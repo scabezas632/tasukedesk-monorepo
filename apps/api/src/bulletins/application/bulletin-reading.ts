@@ -17,7 +17,8 @@ import type { BulletinAgentNames } from './ports/bulletin-agent-names.js';
 import type { BulletinCompanies, BulletinCompany } from './ports/bulletin-companies.js';
 import type { BulletinCustomers } from './ports/bulletin-customers.js';
 import type { BulletinHelpDesk } from './ports/bulletin-help-desk.js';
-import type { BulletinTickets } from './ports/bulletin-tickets.js';
+import type { BulletinProducts } from './ports/bulletin-products.js';
+import type { BulletinTickets, LinkedProductTickets } from './ports/bulletin-tickets.js';
 import type { BulletinReader } from './ports/bulletin.reader.js';
 import type { BulletinWidget, WidgetDirectory } from './ports/widget.directory.js';
 
@@ -30,6 +31,7 @@ export interface BulletinReadingDeps {
   readonly companies: Pick<BulletinCompanies, 'page' | 'namesOf'>;
   readonly customers: Pick<BulletinCustomers, 'affectedCounts' | 'affectedOf'>;
   readonly tickets: BulletinTickets;
+  readonly products: BulletinProducts;
   readonly helpDesk: BulletinHelpDesk;
   readonly policy: BulletinPolicy;
 }
@@ -91,6 +93,8 @@ export interface BulletinView extends Omit<BulletinRow, 'companyCount' | 'lastUp
   readonly updates: readonly BulletinUpdateView[];
   /** Whether the reader may ask who said that it happens to them too (`ListAffectedCustomers`), and there still is somebody to know of. */
   readonly canSeeAffected: boolean;
+  /** The products of the tickets linked to it (§5), the one with the most first; none in a draft. */
+  readonly linkedProducts: ReadonlyArray<LinkedProductTickets & { readonly productName: string }>;
   /** Every widget of the organization with the components of this bulletin that it shows: with none, its customers do not see it. */
   readonly widgets: ReadonlyArray<BulletinWidget & { readonly componentIds: readonly string[] }>;
 }
@@ -133,7 +137,7 @@ class BulletinNames {
     return { ...this.common(bulletin), companyCount: bulletin.audience.kind === 'ALL' ? null : bulletin.audience.companyIds.length, lastUpdate: last === undefined ? null : this.update(last) };
   }
 
-  view(bulletin: BulletinSnapshot, widgets: readonly BulletinWidget[], companies: ReadonlyMap<string, string>): Omit<BulletinView, 'canSeeAffected'> {
+  view(bulletin: BulletinSnapshot, widgets: readonly BulletinWidget[], companies: ReadonlyMap<string, string>): Omit<BulletinView, 'canSeeAffected' | 'linkedProducts'> {
     const seenIn = (widget: BulletinWidget): string[] =>
       bulletin.components.flatMap(({ componentId }) => {
         const visibility = this.catalog.effectiveVisibility(componentId);
@@ -213,7 +217,16 @@ export class GetBulletin {
     ]);
     const view = names.view(bulletin, widgets, companies);
     const somebodyToKnow = isCounted(bulletin) && (view.affectedCount ?? 0) > 0;
-    return Ok({ ...view, canSeeAffected: somebodyToKnow && (await this.deps.helpDesk.productsOf(actor)).length > 0 });
+    const canSeeAffected = somebodyToKnow && (await this.deps.helpDesk.productsOf(actor)).length > 0;
+    return Ok({ ...view, canSeeAffected, linkedProducts: bulletin.publishedAt === null ? [] : await this.linkedProducts(bulletin.id) });
+  }
+
+  private async linkedProducts(bulletinId: string): Promise<BulletinView['linkedProducts']> {
+    const linked = await this.deps.tickets.linkedByProduct(bulletinId);
+    const names = await this.deps.products.namesOf(linked.map(({ productId }) => productId));
+    return linked
+      .flatMap((product) => (names.has(product.productId) ? [{ ...product, productName: names.get(product.productId) as string }] : []))
+      .sort((a, b) => b.count - a.count || a.productName.localeCompare(b.productName, 'es'));
   }
 }
 

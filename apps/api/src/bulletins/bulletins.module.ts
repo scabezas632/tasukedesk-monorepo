@@ -36,6 +36,7 @@ import type { BulletinCompanies } from './application/ports/bulletin-companies.j
 import type { BulletinCustomers } from './application/ports/bulletin-customers.js';
 import type { BulletinHelpDesk } from './application/ports/bulletin-help-desk.js';
 import type { BulletinPublishers } from './application/ports/bulletin-publishers.js';
+import type { BulletinProducts } from './application/ports/bulletin-products.js';
 import type { BulletinTickets } from './application/ports/bulletin-tickets.js';
 import type { BulletinReader } from './application/ports/bulletin.reader.js';
 import type { MaintenanceNotifier } from './application/ports/maintenance.notifier.js';
@@ -59,6 +60,7 @@ import {
   BULLETIN_CUSTOMERS,
   BULLETIN_DEPS,
   BULLETIN_HELP_DESK,
+  BULLETIN_PRODUCTS,
   BULLETIN_PUBLISHERS,
   BULLETIN_STORE,
   BULLETIN_TICKETS,
@@ -125,12 +127,13 @@ class BulletinsHandlerRegistration implements OnModuleInit {
         companies: BulletinCompanies,
         customers: BulletinCustomers,
         tickets: BulletinTickets,
+        products: BulletinProducts,
         helpDesk: BulletinHelpDesk,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
         scheduler: Scheduler,
         clock: Clock,
-      ): BulletinDeps => ({ bulletins, reader: bulletins, catalogs, widgets, agents, companies, customers, tickets, helpDesk, policy: new BulletinPolicy(), unitOfWork, contexts, scheduler, clock }),
+      ): BulletinDeps => ({ bulletins, reader: bulletins, catalogs, widgets, agents, companies, customers, tickets, products, helpDesk, policy: new BulletinPolicy(), unitOfWork, contexts, scheduler, clock }),
       inject: [
         BULLETIN_STORE,
         SERVICE_CATALOG_REPOSITORY,
@@ -139,6 +142,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
         BULLETIN_COMPANIES,
         BULLETIN_CUSTOMERS,
         BULLETIN_TICKETS,
+        BULLETIN_PRODUCTS,
         BULLETIN_HELP_DESK,
         UNIT_OF_WORK,
         DOMAIN_CONTEXT_FACTORY,

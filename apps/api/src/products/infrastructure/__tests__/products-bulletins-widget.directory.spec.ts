@@ -3,7 +3,7 @@ import { None } from '../../../shared/kernel/result.js';
 import type { ProductRow, ProductReader } from '../../application/ports/product.reader.js';
 import { ProductGroup } from '../../domain/product-group.js';
 import type { ProductGroupRepository } from '../../domain/product-group.repository.js';
-import { ProductsBulletinsWidgetDirectory } from '../products-bulletins-widget.directory.js';
+import { ProductsBulletinsProductNames, ProductsBulletinsWidgetDirectory } from '../products-bulletins-widget.directory.js';
 
 const uuid = (n: number): string => `00000000-0000-7000-8000-${n.toString().padStart(12, '0')}`;
 const IDENTITY = { issuer: 'https://x.example', keySource: 'JWKS', jwksHost: 'x', publicKeyIds: [], algorithms: ['RS256'], allowedOrigins: [] } as const;
@@ -20,6 +20,23 @@ const reader = (rows: ProductRow[], pageSize: number): ProductReader => ({
   findById: () => Promise.resolve(None),
 });
 const groupsOf = (groups: ProductGroup[]): Pick<ProductGroupRepository, 'findAll'> => ({ findAll: () => Promise.resolve(groups) });
+
+describe('the products of the tickets linked to a bulletin (ADR-0173 §5)', () => {
+  it('names them, one that no longer takes tickets too, and leaves out who does not exist', async () => {
+    const rows = [product(1, 'Facturación'), product(2, 'Tecnología', { active: false }), product(3, 'Asistencia')];
+    const asked: unknown[] = [];
+    const names = new ProductsBulletinsProductNames({
+      page: (criteria) => {
+        asked.push(criteria);
+        return Promise.resolve(rows.filter(({ id }) => criteria.productIds?.includes(id)));
+      },
+    });
+    expect(await names.namesOf([uuid(1), uuid(2), uuid(9)])).toEqual(new Map([[uuid(1), 'Facturación'], [uuid(2), 'Tecnología']]));
+    expect(asked).toEqual([{ productIds: [uuid(1), uuid(2), uuid(9)], limit: 3 }]);
+    expect(await names.namesOf([])).toEqual(new Map());
+    expect(asked).toHaveLength(1);
+  });
+});
 
 describe('the widgets of an organization (ADR-0173 §3)', () => {
   it('lists the active products and the groups whose customers have an identity, by name, each with the products it gathers', async () => {

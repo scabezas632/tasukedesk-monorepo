@@ -1,4 +1,4 @@
-import { bulletinBoardSchema, bulletinSchema, ticketActivityPageSchema, ticketBulkActionResultsSchema, ticketListSchema, ticketSearchPageSchema, ticketStatusCountsSchema } from '@tasuke/contracts';
+import { bulletinBoardSchema, bulletinSchema, commonReplySchema, commonReplySentSchema, ticketActivityPageSchema, ticketBulkActionResultsSchema, ticketListSchema, ticketSearchPageSchema, ticketStatusCountsSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { CreatePersonalAccessToken } from '../src/identity/application/create-personal-access-token.js';
@@ -189,6 +189,32 @@ describe('tickets through the app: the bulletin they are linked to', () => {
     expect(await view(toTicketId)).toMatchObject({ bulletinId });
     expect(await count()).toBe(2);
     expect((await listed(`bulletinId=${bulletinId}`)).sort()).toEqual([toTicketId, split].sort());
+  });
+
+  // §5: «La respuesta común suma un grupo: los tickets de un producto vinculados a un comunicado.»
+  it('answers the linked tickets of a product together, from one of them, and says to whoever reads the bulletin how many each product has', async () => {
+    const [first, second, ofB, other, bulletinId, another] = [await open(), await open(), await open(w.serviceKeyB), await open(), await incident(), await incident()];
+    for (const ticketId of [first, second]) await link(w.agent(w.ada), ticketId, { bulletinId }).expect(204);
+    await link(w.agent(w.bob), ofB, { bulletinId }).expect(204);
+    await link(w.agent(w.ada), other, { bulletinId: another }).expect(204);
+    const send = (ticketIds: string[], from = first, who = w.agent(w.ada), group: object = { kind: 'BULLETIN', bulletinId, ticketId: from }) =>
+      w.as(w.http.post('/v1/common-replies'), who).send({ group, ticketIds, body: 'Ya funciona.' });
+
+    const products = async (who: Headers) => bulletinSchema.parse((await w.as(w.http.get(`/v1/bulletins/${bulletinId}`), who).expect(200)).body).linkedProducts;
+    const ofEach = [{ productId: w.productA, productName: 'Product AAA', count: 2, openCount: 2 }, { productId: w.productB, productName: 'Product BBB', count: 1, openCount: 1 }];
+    for (const who of [publisher, w.agent(w.bob)]) expect(await products(who)).toEqual(ofEach);
+
+    for (const chosen of [[first, ofB], [first, other], [first, UNKNOWN]])
+      expect(w.problem(await send(chosen).expect(409))).toMatchObject({ code: 'COMMON_REPLY_TICKETS_REFUSED', field: 'ticketIds', reason: 'NOT_IN_GROUP' });
+    expect(w.problem(await send([other], other).expect(404)).code).toBe('COMMON_REPLY_GROUP_NOT_FOUND');
+    for (const [from, who] of [[ofB, w.agent(w.ada)], [first, w.agent(w.bob)], [first, publisher]] as const) expect(w.problem(await send([from], from, who).expect(404)).code).toBe('TICKET_NOT_FOUND');
+    for (const who of [w.grace, w.sam]) expect(w.problem(await send([first], first, w.agent(who)).expect(403)).code).toBe('COMMON_REPLY_NOT_ALLOWED');
+    for (const group of [{ kind: 'BULLETIN', bulletinId }, { kind: 'BULLETIN', ticketId: first }]) expect(w.problem(await send([first], first, w.agent(w.ada), group).expect(422)).code).toBe('VALIDATION_FAILED');
+
+    const { id } = commonReplySentSchema.parse((await send([second, first], first.toUpperCase()).expect(201)).body);
+    const sent = commonReplySchema.parse((await w.as(w.http.get(`/v1/common-replies/${id}`), w.agent(w.ada)).expect(200)).body);
+    expect(sent.group).toEqual({ kind: 'BULLETIN', bulletinId, ticketId: first });
+    expect(sent.tickets.map(({ ticketId }) => ticketId).sort()).toEqual([first, second].sort());
   });
 
   // §4: «el ticket nace vinculado», and a bulletin keeps nobody from writing.

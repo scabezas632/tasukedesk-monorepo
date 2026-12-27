@@ -955,6 +955,8 @@ rutas están en [04](04-casos-de-uso.md).
   mueve el estado del ticket, sus relojes ni sus mensajes, y el cliente no recibe nada. Al mover el ticket a otro producto, el
   nuevo conserva el vínculo; al dividirlo, no.
 - **Cuántos hay vinculados lo sabe quien ve los comunicados; cuáles, solo quien ve esos tickets.** Los descartados no se cuentan.
+  El detalle dice también cuántos son de cada producto y cuántos de ellos siguen abiertos (`linkedProducts`), porque cada
+  mesa de ayuda responde los suyos. Publicar, actualizar o resolver un comunicado no responde ni cierra ninguno.
 - **Los eventos llevan ids, etapas y el horario,** nunca el título ni el texto: `bulletins.bulletin-published`,
   `bulletins.bulletin-updated`, `bulletins.update-corrected`, `bulletins.bulletin-changed` y `bulletins.bulletin-closed`.
 

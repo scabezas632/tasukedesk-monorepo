@@ -113,6 +113,10 @@ export type BulletinCompany = z.infer<typeof bulletinCompanySchema>;
 export const bulletinCompanyPageSchema = z.object({ items: z.array(bulletinCompanySchema), nextCursor: z.string().nullable() }).meta({ id: 'BulletinCompanyPage' });
 export type BulletinCompanyPage = z.infer<typeof bulletinCompanyPageSchema>;
 
+/** ADR-0173 §5: how many of the tickets linked to a bulletin are of one product, and how many of them are neither solved nor closed. Each product answers its own. */
+export const bulletinLinkedProductSchema = z.object({ productId: id, productName: z.string(), count: z.int(), openCount: z.int() }).meta({ id: 'BulletinLinkedProduct' });
+export type BulletinLinkedProduct = z.infer<typeof bulletinLinkedProductSchema>;
+
 const bulletinFields = {
   id,
   /** What the next change names. */
@@ -152,7 +156,8 @@ export type BulletinPageQuery = z.infer<typeof bulletinPageQuerySchema>;
 
 /**
  * `GET /v1/bulletins/:id`. `companies`: those it is for, by name, `null` when it is for every one. `widgets`: every widget of the organization with the components of the
- * bulletin that it shows; with none, its customers do not see it. `canSeeAffected`: whether `affected-contacts` says anything to the caller of this bulletin.
+ * bulletin that it shows; with none, its customers do not see it. `canSeeAffected`: whether `affected-contacts` says anything to the caller of this bulletin. `linkedProducts`: the
+ * products of the linked tickets, the one with the most first, whether the caller has a role in them or not; none in a draft.
  */
 export const bulletinSchema = z
   .object({
@@ -162,6 +167,7 @@ export const bulletinSchema = z
     updates: z.array(bulletinUpdateSchema),
     widgets: z.array(z.object({ kind: z.enum(['PRODUCT', 'PRODUCT_GROUP']), id, name: z.string(), products: z.array(z.string()), componentIds: z.array(id) })),
     canSeeAffected: z.boolean(),
+    linkedProducts: z.array(bulletinLinkedProductSchema),
   })
   .meta({ id: 'Bulletin' });
 export type Bulletin = z.infer<typeof bulletinSchema>;

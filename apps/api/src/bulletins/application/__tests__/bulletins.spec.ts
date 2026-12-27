@@ -27,6 +27,7 @@ import { ServiceCatalogPolicy } from '../service-catalog.policy.js';
 
 const DESK = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_SYSTEM = '00000000-0000-7000-8000-0000000000ab';
+const THIRD_SYSTEM = '00000000-0000-7000-8000-0000000000ac';
 const AUTHOR = '019a0000-0000-7000-8000-0000000000f1';
 const NOTHING = '019a0000-0000-7000-8000-0000000000ff';
 const NORTH = { id: '019a0000-0000-7000-8000-0000000000e1', name: 'Constructora Norte' };
@@ -65,6 +66,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
       companies: new InMemoryBulletinCompanies([NORTH, SOUTH]),
       customers: new InMemoryBulletinCustomers(),
       tickets,
+      products: { namesOf: (ids: readonly string[]) => Promise.resolve(new Map([[DESK, 'Mesa de Ayuda'], [OTHER_SYSTEM, 'Agilice'], [THIRD_SYSTEM, 'Tecnología']].filter(([id]) => ids.includes(id as string)) as [string, string][])) },
       helpDesk: { productsOf: () => Promise.resolve([DESK]) },
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
@@ -175,7 +177,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     expect(await get(id)).toEqual({
       id, version: 2, kind: 'INCIDENT', title: 'No se puede ingresar', stage: 'INVESTIGATING',
       components: [{ id: login, name: 'Ingreso', groupName: 'iBuilder', impact: 'DOWN', archived: false }, { id: upload, name: 'Documentos', groupName: 'iBuilder', impact: 'DEGRADED', archived: false }],
-      companies: null, startedAt: at, schedule: null, createdAt: at, createdBy: ada, publishedAt: at, closedAt: null, affectedCount: 0, canSeeAffected: false, linkedTicketCount: 0, draftText: null,
+      companies: null, startedAt: at, schedule: null, createdAt: at, createdBy: ada, publishedAt: at, closedAt: null, affectedCount: 0, canSeeAffected: false, linkedTicketCount: 0, linkedProducts: [], draftText: null,
       updates: [{ id: expect.any(String) as string, stage: 'INVESTIGATING', text: 'Estamos revisando.', at, author: ada, editedAt: null }],
       widgets: [
         { kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'], componentIds: [login, upload] },
@@ -222,6 +224,21 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
       expect((await new ListClosedBulletins(deps).execute({ actor })).unwrap().items.map((b) => b.linkedTicketCount)).toEqual([2]);
     }
     expect([(await get(incident)).linkedTicketCount, (await get(sketch)).linkedTicketCount]).toEqual([7, null]);
+  });
+
+  // §5: each product answers its own, so whoever reads it is told of which ones they are, with a role in them or not.
+  it('names, in its page, the products of its linked tickets, with how many each one has and how many are still open, the most first', async () => {
+    const [incident, sketch] = [await publish(), await create()];
+    const gone = { productId: NOTHING, count: 1, openCount: 1 };
+    const ofEach = [{ productId: OTHER_SYSTEM, count: 2, openCount: 0 }, { productId: DESK, count: 5, openCount: 3 }, { productId: THIRD_SYSTEM, count: 2, openCount: 2 }, gone];
+    for (const id of [incident, sketch]) tickets.byProduct.set(id, ofEach);
+    for (const actor of [publisher, inDesk('VIEWER')])
+      expect((await new GetBulletin(deps).execute({ actor, bulletinId: incident })).unwrap().linkedProducts).toEqual([
+        { productId: DESK, productName: 'Mesa de Ayuda', count: 5, openCount: 3 },
+        { productId: OTHER_SYSTEM, productName: 'Agilice', count: 2, openCount: 0 },
+        { productId: THIRD_SYSTEM, productName: 'Tecnología', count: 2, openCount: 2 },
+      ]);
+    expect((await get(sketch)).linkedProducts).toEqual([]);
   });
 
   it('offers the companies by name, a page at a time, to whoever writes one', async () => {

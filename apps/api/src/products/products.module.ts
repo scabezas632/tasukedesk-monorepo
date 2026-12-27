@@ -108,8 +108,8 @@ import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_LIST, AUTOMATION_PRODU
 import { ProductsAutomationDirectory } from './infrastructure/automation-directories.js';
 import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
 import { KnowledgeStoreModule } from '../knowledge/knowledge-store.module.js';
-import { BULLETINS_WIDGET_DIRECTORY } from '../bulletins/bulletins.tokens.js';
-import { ProductsBulletinsWidgetDirectory } from './infrastructure/products-bulletins-widget.directory.js';
+import { BULLETIN_PRODUCTS, BULLETINS_WIDGET_DIRECTORY } from '../bulletins/bulletins.tokens.js';
+import { ProductsBulletinsProductNames, ProductsBulletinsWidgetDirectory } from './infrastructure/products-bulletins-widget.directory.js';
 import { KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CALENDAR, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY } from '../knowledge/knowledge.tokens.js';
 import { ProductsKnowledgeCustomerSource } from './infrastructure/products-knowledge-customer.source.js';
 import { ProductsKnowledgeCalendar, ProductsKnowledgeProductDirectory, ProductsKnowledgeTopicDirectory } from './infrastructure/products-knowledge-product.directory.js';
@@ -519,6 +519,8 @@ class ProductsTaskRegistration implements OnModuleInit {
       useFactory: (products: ProductReader, groups: ProductGroupRepository) => new ProductsBulletinsWidgetDirectory(products, groups),
       inject: [PRODUCT_READER, PRODUCT_GROUP_REPOSITORY],
     },
+    // ADR-0173 §5: the names of the products of the tickets linked to a bulletin.
+    { provide: BULLETIN_PRODUCTS, useFactory: (products: ProductReader) => new ProductsBulletinsProductNames(products), inject: [PRODUCT_READER] },
     { provide: KNOWLEDGE_PRODUCT_DIRECTORY, useFactory: (products: ProductReader) => new ProductsKnowledgeProductDirectory(products), inject: [PRODUCT_READER] },
     // ADR-0170 §2, §4: of which product a request is offered articles, and of which ones a customer reads the academy.
     {
@@ -621,7 +623,7 @@ class ProductsTaskRegistration implements OnModuleInit {
     ...SLA_POLICY_EXPORTS,
     TICKET_TRIAGE_DIRECTORY,
     CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY,
-    BULLETINS_WIDGET_DIRECTORY,
+    BULLETIN_PRODUCTS, BULLETINS_WIDGET_DIRECTORY,
     KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CALENDAR,
     AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_NOTICES, AUTOMATION_PRODUCT_LIST,
     PRODUCT_GROUP_REPOSITORY, ...PRODUCT_GROUP_USE_CASES,

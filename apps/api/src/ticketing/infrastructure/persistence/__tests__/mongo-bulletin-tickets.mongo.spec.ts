@@ -32,11 +32,11 @@ describe('MongoBulletinTickets (what Shirase asks of ticketing)', () => {
   });
 
   /** As the store keeps them, in the fields the count reads. */
-  const seed = async (bulletinId: string | null, over: { readonly productId?: string; readonly state?: string } = {}): Promise<void> => {
+  const seed = async (bulletinId: string | null, over: { readonly productId?: string; readonly state?: string; readonly statusCategory?: string } = {}): Promise<void> => {
     sequence += 1;
     const id = `00000000-0000-7000-8000-${String(sequence).padStart(12, '0')}`;
-    const { productId = PRODUCT_A, state = 'PRODUCT' } = over;
-    await tickets.collection.insertOne({ _id: toBinary(id), tenantId: toBinary(TEST_TENANT_ID), number: `IBU-${sequence}`, state, productId: toBinary(productId), bulletinId: bulletinId === null ? null : toBinary(bulletinId), createdAt: new Date() } as never);
+    const { productId = PRODUCT_A, state = 'PRODUCT', statusCategory = 'OPEN' } = over;
+    await tickets.collection.insertOne({ _id: toBinary(id), tenantId: toBinary(TEST_TENANT_ID), number: `IBU-${sequence}`, state, statusCategory, productId: toBinary(productId), bulletinId: bulletinId === null ? null : toBinary(bulletinId), createdAt: new Date() } as never);
   };
 
   it('counts the tickets of each one, of every product, and leaves out one that has none', async () => {
@@ -55,13 +55,26 @@ describe('MongoBulletinTickets (what Shirase asks of ticketing)', () => {
     expect(await linked.linkedCounts([INCIDENT])).toEqual(new Map([[INCIDENT, 1]]));
   });
 
+  // §5: each product answers its own, and whoever resolves the incident is told how many are still open.
+  it('says how many are of each product and how many of those are open, without the discarded ones', async () => {
+    for (const statusCategory of ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED']) await seed(INCIDENT, { statusCategory });
+    await seed(INCIDENT, { productId: PRODUCT_B, statusCategory: 'SOLVED' });
+    await seed(INCIDENT, { productId: PRODUCT_B, state: 'DISCARDED' });
+    await seed(OTHER_INCIDENT, { productId: PRODUCT_B });
+    const byProduct = [...(await linked.linkedByProduct(INCIDENT))].sort((a, b) => a.productId.localeCompare(b.productId));
+    expect(byProduct).toEqual([{ productId: PRODUCT_A, count: 6, openCount: 4 }, { productId: PRODUCT_B, count: 1, openCount: 0 }]);
+    expect(await linked.linkedByProduct(QUIET)).toEqual([]);
+  });
+
   it('never counts the tickets of another tenant (ADR-0030)', async () => {
     await seed(INCIDENT);
     expect(await inTenant(OTHER_TENANT_ID, () => linked.linkedCounts([INCIDENT]))).toEqual(new Map());
+    expect(await inTenant(OTHER_TENANT_ID, () => linked.linkedByProduct(INCIDENT))).toEqual([]);
   });
 
   it('reads only the linked ones, however many tickets there are', async () => {
     for (let i = 0; i < 60; i += 1) await seed(i % 20 === 0 ? INCIDENT : null);
     expect(await documentsRead(db, 'tickets', () => linked.linkedCounts([INCIDENT, QUIET]))).toBeLessThanOrEqual(3);
+    expect(await documentsRead(db, 'tickets', () => linked.linkedByProduct(INCIDENT))).toBeLessThanOrEqual(3);
   });
 });

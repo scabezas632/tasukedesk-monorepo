@@ -64,6 +64,7 @@ describe('the customers an incident happens to', () => {
       companies: new InMemoryBulletinCompanies([{ id: NORTH, name: 'Constructora Norte' }]),
       customers,
       tickets: new InMemoryBulletinTickets(),
+      products: { namesOf: () => Promise.resolve(new Map<string, string>()) },
       helpDesk: { productsOf: (actor: ActorRef) => Promise.resolve(actor === helpDesk ? [DESK] : []) },
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),

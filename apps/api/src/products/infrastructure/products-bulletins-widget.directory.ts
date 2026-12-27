@@ -1,8 +1,19 @@
+import type { BulletinProducts } from '../../bulletins/application/ports/bulletin-products.js';
 import type { BulletinWidget, WidgetDirectory } from '../../bulletins/application/ports/widget.directory.js';
 import type { ProductReader, ProductRow } from '../application/ports/product.reader.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
 
 const PAGE = 100;
+
+/** Implements the bulletins port (ADR-0173 §5): the names of the products of the tickets linked to a bulletin. */
+export class ProductsBulletinsProductNames implements BulletinProducts {
+  constructor(private readonly products: Pick<ProductReader, 'page'>) {}
+
+  async namesOf(productIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    if (productIds.length === 0) return new Map();
+    return new Map((await this.products.page({ productIds, limit: productIds.length })).map(({ id, name }) => [id, name]));
+  }
+}
 
 /** Implements the bulletins port (ADR-0173 §3): the widgets of the organization are those of the products and product groups whose customers have an identity configured. */
 export class ProductsBulletinsWidgetDirectory implements WidgetDirectory {

@@ -22,6 +22,8 @@ export const BULLETIN_TICKETS = Symbol('BulletinTickets');
 export const TICKET_BULLETIN_DIRECTORY = Symbol('TicketBulletinDirectory');
 /** `ProductsBulletinsWidgetDirectory`, bound by `ProductsModule`: the widgets of the organization (`WidgetDirectory`). */
 export const BULLETINS_WIDGET_DIRECTORY = Symbol('BulletinsWidgetDirectory');
+/** Bound by `ProductsModule`: the names of the products of the linked tickets (`BulletinProducts`). */
+export const BULLETIN_PRODUCTS = Symbol('BulletinProducts');
 /** The dependencies the use cases of the catalog share (`ServiceCatalogDeps`). */
 export const SERVICE_CATALOG_DEPS = Symbol('ServiceCatalogDeps');
 /** The dependencies the use cases of the bulletins share (`BulletinDeps`). */

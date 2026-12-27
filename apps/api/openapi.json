@@ -5382,6 +5382,12 @@
             ],
             "type": "string"
           },
+          "linkedProducts": {
+            "items": {
+              "$ref": "#/components/schemas/BulletinLinkedProduct"
+            },
+            "type": "array"
+          },
           "linkedTicketCount": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
@@ -5499,7 +5505,8 @@
           "draftText",
           "updates",
           "widgets",
-          "canSeeAffected"
+          "canSeeAffected",
+          "linkedProducts"
         ],
         "type": "object"
       },
@@ -5727,6 +5734,36 @@
         "required": [
           "id",
           "version"
+        ],
+        "type": "object"
+      },
+      "BulletinLinkedProduct": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "openCount": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "productId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "productId",
+          "productName",
+          "count",
+          "openCount"
         ],
         "type": "object"
       },
