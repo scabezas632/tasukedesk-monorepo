@@ -25,6 +25,7 @@ const snapshotOf = (doc: BulletinDoc): BulletinSnapshot => ({
   createdAt: doc.createdAt,
   publishedAt: doc.publishedAt,
   closedAt: doc.closedAt,
+  affectedTotal: doc.affectedTotal ?? null,
 });
 
 const stateOf = ({ publishedAt, closedAt }: BulletinSnapshot): BulletinState => (publishedAt === null ? 'DRAFT' : closedAt === null ? 'OPEN' : 'CLOSED');
@@ -44,10 +45,11 @@ const documentOf = (s: BulletinSnapshot): Omit<BulletinDoc, 'version' | 'tenantI
   createdAt: s.createdAt,
   publishedAt: s.publishedAt,
   closedAt: s.closedAt,
+  affectedTotal: s.affectedTotal,
 });
 
 const FIELDS: Record<Exclude<keyof BulletinDoc, '_id' | 'tenantId' | 'updates'>, 1> = {
-  version: 1, state: 1, kind: 1, title: 1, components: 1, audience: 1, startedAt: 1, schedule: 1, draft: 1, createdBy: 1, createdAt: 1, publishedAt: 1, closedAt: 1,
+  version: 1, state: 1, kind: 1, title: 1, components: 1, audience: 1, startedAt: 1, schedule: 1, draft: 1, createdBy: 1, createdAt: 1, publishedAt: 1, closedAt: 1, affectedTotal: 1,
 };
 /** What a list reads: the whole bulletin, with the last of its updates. */
 const LISTED = { ...FIELDS, updates: { $slice: -1 } };

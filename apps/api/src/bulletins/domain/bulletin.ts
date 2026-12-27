@@ -28,6 +28,8 @@ export const BULLETIN_CLOSED = 'bulletins.bulletin-closed';
 const MAX_TITLE = 150;
 const MAX_TEXT = 2000;
 export const MAX_BULLETIN_UPDATES = 200;
+/** ADR-0173 §10: how long it is known, once it is over, who said that it happens to them too. */
+const AFFECTED_KEPT_MS = 90 * 24 * 60 * 60 * 1000;
 
 /** ADR-0173 §2: something fails now, or it will stop for a while on purpose. */
 export type BulletinKind = 'INCIDENT' | 'MAINTENANCE';
@@ -76,6 +78,8 @@ export interface BulletinSnapshot {
   readonly createdAt: Date;
   readonly publishedAt: Date | null;
   readonly closedAt: Date | null;
+  /** How many customers said that it happens to them too, once it was forgotten who they are: `null` until then, when they are counted, and always of a maintenance. */
+  readonly affectedTotal: number | null;
 }
 
 interface Described {
@@ -183,7 +187,7 @@ const copy = (s: BulletinSnapshot): BulletinSnapshot => ({
 });
 
 /** A stored document that does not satisfy this is corruption, never a business outcome: loading it throws. The message names the rule and nothing of the data. */
-function assertSnapshotInvariants({ kind, components, startedAt, schedule, draft, updates, publishedAt, closedAt }: BulletinSnapshot): void {
+function assertSnapshotInvariants({ kind, components, startedAt, schedule, draft, updates, publishedAt, closedAt, affectedTotal }: BulletinSnapshot): void {
   const broken = (rule: string): never => {
     throw new Error(`The bulletin snapshot breaks its invariants: ${rule}`);
   };
@@ -194,6 +198,7 @@ function assertSnapshotInvariants({ kind, components, startedAt, schedule, draft
   if (incident !== (schedule === null) || components.some(({ impact }) => incident !== (impact !== null)) || (!incident && startedAt !== null)) broken('an incident with what a maintenance has, or the other way round');
   if ([...updates, ...(draft === null ? [] : [draft])].some(({ stage }) => !STAGES[kind].includes(stage))) broken('a stage of the other kind');
   if (publishedAt !== null && schedule !== null && (schedule.startsAt === null || schedule.endsAt === null)) broken('a published maintenance without its hours');
+  if (affectedTotal !== null && (!incident || closedAt === null)) broken('the final number of affected customers of what is not a closed incident');
 }
 
 /**
@@ -220,7 +225,7 @@ export class Bulletin extends AggregateRoot<string> {
     const parsed = parseDraft(input, known);
     if (parsed.isErr()) return parsed;
     const author = actorSummary(ctx.actor).id;
-    return Ok(new Bulletin({ id: ctx.nextId(), version: 0, ...parsed.unwrap(), updates: [], createdBy: author, createdAt: ctx.now, publishedAt: null, closedAt: null }));
+    return Ok(new Bulletin({ id: ctx.nextId(), version: 0, ...parsed.unwrap(), updates: [], createdBy: author, createdAt: ctx.now, publishedAt: null, closedAt: null, affectedTotal: null }));
   }
 
   static fromSnapshot(snapshot: BulletinSnapshot): Bulletin {
@@ -251,6 +256,17 @@ export class Bulletin extends AggregateRoot<string> {
     if (!this.isOpen || startsAt === null || endsAt === null) return [];
     const end: MaintenanceReminder = { moment: 'END', at: endsAt };
     return this.stage === 'SCHEDULED' ? [{ moment: 'START', at: startsAt }, end] : [end];
+  }
+
+  /** ADR-0173 §10: when to forget who said that it happens to them too. `null` of what is not a closed incident, and once they were forgotten. */
+  get forgetsAffectedAt(): Date | null {
+    const { kind, closedAt, affectedTotal } = this.state;
+    return kind === 'INCIDENT' && closedAt !== null && affectedTotal === null ? new Date(closedAt.getTime() + AFFECTED_KEPT_MS) : null;
+  }
+
+  /** How many they were is nobody's data, and all that stays. Kept once: whoever counts them again, when they are gone, changes nothing. */
+  keepAffected(total: number): void {
+    if (this.forgetsAffectedAt !== null) this.state = { ...this.state, affectedTotal: total };
   }
 
   changeDraft(input: BulletinDraftInput, known: Nameable): Result<void, InvalidBulletinDataError | BulletinPublishedError> {

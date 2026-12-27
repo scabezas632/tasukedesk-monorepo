@@ -180,3 +180,37 @@ describe('a published incident', () => {
     expect(() => Bulletin.fromSnapshot({ ...snapshot, closedAt: clock.now() })).toThrow('invariants');
   });
 });
+
+// ADR-0173 §10: «Me pasa lo mismo» «se borra 90 días después del cierre». How many said it is nobody's data, and stays.
+describe('who said that an incident happens to them too', () => {
+  const inDays = (days: number): Date => new Date(clock.now().getTime() + days * 24 * 3_600_000);
+
+  it('is forgotten 90 days after it is closed, whatever is corrected later', () => {
+    const bulletin = published();
+    expect([drafted().forgetsAffectedAt, bulletin.forgetsAffectedAt]).toEqual([null, null]);
+    bulletin.post({ stage: 'RESOLVED', text: 'Listo' }, ctx()).unwrap();
+    const at = inDays(90);
+    expect(bulletin.forgetsAffectedAt).toEqual(at);
+    clock.advance({ seconds: 3600 });
+    bulletin.correct(bulletin.toSnapshot().updates[0]!.id, 'Lo revisamos.', ctx()).unwrap();
+    expect(bulletin.forgetsAffectedAt).toEqual(at);
+  });
+
+  it('leaves how many they were, once and for good, and says it in no event', () => {
+    const bulletin = published();
+    bulletin.keepAffected(5);
+    expect(bulletin.toSnapshot().affectedTotal).toBeNull(); // open: more may say it
+    bulletin.post({ stage: 'RESOLVED', text: 'Listo' }, ctx()).unwrap();
+    bulletin.pullEvents();
+    bulletin.keepAffected(23);
+    expect([bulletin.toSnapshot().affectedTotal, bulletin.forgetsAffectedAt]).toEqual([23, null]);
+    bulletin.keepAffected(0);
+    expect(bulletin.toSnapshot().affectedTotal).toBe(23);
+    expect(bulletin.pullEvents()).toEqual([]);
+    expect(Bulletin.fromSnapshot(bulletin.toSnapshot()).toSnapshot()).toEqual(bulletin.toSnapshot());
+  });
+
+  it('has no number written while it is open: a stored one that has is corrupt', () => {
+    expect(() => Bulletin.fromSnapshot({ ...published().toSnapshot(), affectedTotal: 1 })).toThrow('affected');
+  });
+});

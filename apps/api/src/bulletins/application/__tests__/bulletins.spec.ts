@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryBulletinCompanies } from '../../../../test/in-memory/in-memory-bulletin-companies.js';
+import { InMemoryBulletinCustomers } from '../../../../test/in-memory/in-memory-bulletin-customers.js';
 import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
@@ -59,6 +60,8 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
       ]),
       agents: { displayNamesOf: (ids: readonly string[]) => Promise.resolve(new Map(ids.filter((id) => id === AUTHOR).map((id) => [id, 'Ada']))) },
       companies: new InMemoryBulletinCompanies([NORTH, SOUTH]),
+      customers: new InMemoryBulletinCustomers(),
+      helpDesk: { productsOf: () => Promise.resolve([DESK]) },
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
       scheduler: new InMemoryScheduler(new FakeIdGenerator()),
@@ -168,7 +171,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     expect(await get(id)).toEqual({
       id, version: 2, kind: 'INCIDENT', title: 'No se puede ingresar', stage: 'INVESTIGATING',
       components: [{ id: login, name: 'Ingreso', groupName: 'iBuilder', impact: 'DOWN', archived: false }, { id: upload, name: 'Documentos', groupName: 'iBuilder', impact: 'DEGRADED', archived: false }],
-      companies: null, startedAt: at, schedule: null, createdAt: at, createdBy: ada, publishedAt: at, closedAt: null, draftText: null,
+      companies: null, startedAt: at, schedule: null, createdAt: at, createdBy: ada, publishedAt: at, closedAt: null, affectedCount: 0, canSeeAffected: false, draftText: null,
       updates: [{ id: expect.any(String) as string, stage: 'INVESTIGATING', text: 'Estamos revisando.', at, author: ada, editedAt: null }],
       widgets: [
         { kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'], componentIds: [login, upload] },

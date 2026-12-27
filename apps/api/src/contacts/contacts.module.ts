@@ -21,7 +21,7 @@ import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
 import type { Clock } from '../shared/kernel/clock.js';
-import { BULLETIN_COMPANIES } from '../bulletins/bulletins.tokens.js';
+import { BULLETIN_COMPANIES, BULLETIN_CUSTOMERS, BULLETIN_HELP_DESK } from '../bulletins/bulletins.tokens.js';
 import { COMPANY_PEOPLE_DIRECTORY, KNOWLEDGE_READER_DIRECTORY, KNOWLEDGE_READER_NAMES } from '../knowledge/knowledge.tokens.js';
 import { ProductsModule } from '../products/products.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
@@ -46,6 +46,7 @@ import { MongoContactReader } from './infrastructure/persistence/mongo-contact.r
 import { ProductsHelpDeskDirectory } from './infrastructure/products-help-desk.directory.js';
 import { ContactsReaderNames } from './infrastructure/reader-names.js';
 import { ContactsBulletinCompanies } from './infrastructure/bulletin-companies.js';
+import { ContactsBulletinHelpDesk } from './infrastructure/bulletin-help-desk.js';
 import { ContactsCompanyPeople } from './infrastructure/company-people.js';
 import { LinkContactToCompany } from './application/link-contact-to-company.js';
 import { ListCompanies } from './application/list-companies.js';
@@ -90,6 +91,7 @@ import { MongoCompanyReader } from './infrastructure/persistence/mongo-company.r
 import { MongoCompanyRepository } from './infrastructure/persistence/mongo-company.repository.js';
 import { JoseCustomerTokenVerifier } from './infrastructure/jose-customer-token.verifier.js';
 import { MongoContactRepository } from './infrastructure/persistence/mongo-contact.repository.js';
+import { MongoBulletinCustomers } from './infrastructure/persistence/mongo-bulletin-customers.js';
 import { MongoContactKnownProducts } from './infrastructure/persistence/mongo-contact-known-products.js';
 import { ContactKnownProductsHandler } from './infrastructure/messaging/contact-known-products.handler.js';
 import { ContactBouncedAddressHandler } from './infrastructure/messaging/contact-bounced-address.handler.js';
@@ -256,7 +258,9 @@ class ContactsHandlerRegistration implements OnModuleInit {
     { provide: CONTACT_KNOWN_PRODUCTS, useFactory: (model: Model<ContactDoc>, tenants: TenantContext) => new MongoContactKnownProducts(new TenantScopedCollection(model, tenants)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
     { provide: KNOWLEDGE_READER_DIRECTORY, useExisting: CONTACT_KNOWN_PRODUCTS },
     { provide: KNOWLEDGE_READER_NAMES, useFactory: (contacts: ContactReader, companies: CompanyReader) => new ContactsReaderNames(contacts, companies), inject: [CONTACT_READER, COMPANY_READER] },
-    { provide: BULLETIN_COMPANIES, useFactory: (contacts: ContactReader, companies: CompanyReader) => new ContactsBulletinCompanies(contacts, companies), inject: [CONTACT_READER, COMPANY_READER] },
+    { provide: BULLETIN_COMPANIES, useFactory: (companies: CompanyReader) => new ContactsBulletinCompanies(companies), inject: [COMPANY_READER] },
+    { provide: BULLETIN_CUSTOMERS, useFactory: (contacts: Model<ContactDoc>, tenant: TenantContext) => new MongoBulletinCustomers(new TenantScopedCollection(contacts, tenant)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
+    { provide: BULLETIN_HELP_DESK, useFactory: (helpDesks: HelpDeskDirectory, policy: ContactReadPolicy) => new ContactsBulletinHelpDesk(helpDesks, policy), inject: [HELP_DESK_DIRECTORY, ContactReadPolicy] },
     { provide: COMPANY_PEOPLE_DIRECTORY, useFactory: (contacts: ContactReader) => new ContactsCompanyPeople(contacts), inject: [CONTACT_READER] },
     {
       provide: FlagBouncedAddress,
@@ -316,6 +320,8 @@ class ContactsHandlerRegistration implements OnModuleInit {
     KNOWLEDGE_READER_DIRECTORY, // what the academy injects so that a product knows who opened its articles (ADR-0170 §10)
     KNOWLEDGE_READER_NAMES, // and to tell its editors who completed them (ADR-0170 §9)
     BULLETIN_COMPANIES, // what Shirase injects to tell something to the customers of some companies only (ADR-0173 §2)
+    BULLETIN_CUSTOMERS, // and to keep who said «Me pasa lo mismo» (ADR-0173 §4)
+    BULLETIN_HELP_DESK, // and to know who may see who they are (ADR-0173 §10)
     COMPANY_PEOPLE_DIRECTORY, // and whoever follows the training of a company who belongs to it (ADR-0170 §10)
   ],
 })

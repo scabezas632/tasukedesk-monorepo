@@ -10,8 +10,12 @@ export const BULLETIN_AGENT_NAMES = Symbol('BulletinAgentNames');
 export const BULLETIN_PUBLISHERS = Symbol('BulletinPublishers');
 /** Bound by `NotificationsModule`: tells an agent that the hour of a maintenance came (`MaintenanceNotifier`). */
 export const MAINTENANCE_NOTIFIER = Symbol('MaintenanceNotifier');
-/** Bound by `ContactsModule`: the companies a bulletin may be for, and the one of a customer (`BulletinCompanies`). */
+/** Bound by `ContactsModule`: the companies a bulletin may be for (`BulletinCompanies`). */
 export const BULLETIN_COMPANIES = Symbol('BulletinCompanies');
+/** Bound by `ContactsModule`: the customers who read the bulletins, and what they said of them (`BulletinCustomers`). */
+export const BULLETIN_CUSTOMERS = Symbol('BulletinCustomers');
+/** Bound by `ContactsModule`: where an agent is help desk (`BulletinHelpDesk`). */
+export const BULLETIN_HELP_DESK = Symbol('BulletinHelpDesk');
 /** `ProductsBulletinsWidgetDirectory`, bound by `ProductsModule`: the widgets of the organization (`WidgetDirectory`). */
 export const BULLETINS_WIDGET_DIRECTORY = Symbol('BulletinsWidgetDirectory');
 /** The dependencies the use cases of the catalog share (`ServiceCatalogDeps`). */

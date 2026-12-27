@@ -1,12 +1,7 @@
 import type { BulletinCompanies, BulletinCompany } from '../../src/bulletins/application/ports/bulletin-companies.js';
 
-/** Same contract as the contacts context: the companies of the organization by name, and the one of each contact. */
+/** Same contract as the contacts context: the companies of the organization by name. */
 export class InMemoryBulletinCompanies implements BulletinCompanies {
-  /** The company of each contact that has one. */
-  readonly ofContact = new Map<string, string>();
-  /** The contacts whose company was asked. */
-  readonly asked: string[] = [];
-
   constructor(private readonly companies: readonly BulletinCompany[] = []) {}
 
   page({ limit, after }: { readonly limit: number; readonly after?: string }): Promise<readonly BulletinCompany[]> {
@@ -16,10 +11,5 @@ export class InMemoryBulletinCompanies implements BulletinCompanies {
 
   namesOf(companyIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
     return Promise.resolve(new Map(this.companies.filter(({ id }) => companyIds.includes(id)).map(({ id, name }) => [id, name])));
-  }
-
-  companyOf(contactId: string): Promise<string | null> {
-    this.asked.push(contactId);
-    return Promise.resolve(this.ofContact.get(contactId) ?? null);
   }
 }

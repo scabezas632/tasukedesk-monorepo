@@ -6,14 +6,16 @@ import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { BulletinDraftLimitReachedError, BulletinNotFoundError } from '../domain/bulletin.errors.js';
-import type { BulletinNotAllowedError, InvalidBulletinDataError } from '../domain/bulletin.errors.js';
+import { BulletinDraftLimitReachedError } from '../domain/bulletin.errors.js';
+import type { BulletinNotAllowedError, BulletinNotFoundError, InvalidBulletinDataError } from '../domain/bulletin.errors.js';
 import { Bulletin } from '../domain/bulletin.js';
 import type { BulletinDescription, BulletinDraftInput, BulletinUpdateInput, Nameable } from '../domain/bulletin.js';
 import type { BulletinRepository } from '../domain/bulletin.repository.js';
 import type { ServiceCatalog } from '../domain/service-catalog.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
+import { planForgetting } from './affected-customers.js';
 import type { BulletinPolicy } from './bulletin.policy.js';
+import { findBulletin } from './find-bulletin.js';
 import { planReminders } from './maintenance-reminders.js';
 import type { BulletinCompanies } from './ports/bulletin-companies.js';
 
@@ -67,11 +69,9 @@ async function nameable(deps: BulletinWritingDeps, { tenantId }: ActorRef, { aud
 }
 
 async function load(deps: BulletinWritingDeps, { bulletinId, version }: ChangeCommand): Promise<Result<Bulletin, BulletinNotFoundError | ConcurrencyError>> {
-  const id = canonicalUuid(bulletinId);
-  const found = id === undefined ? undefined : await deps.bulletins.findById(id);
-  if (found === undefined || found.isNone()) return Err(new BulletinNotFoundError());
-  const bulletin = found.unwrap();
-  return bulletin.version === version ? Ok(bulletin) : Err(new ConcurrencyError('Bulletin', bulletin.id));
+  const found = await findBulletin(deps.bulletins, bulletinId);
+  if (found.isErr() || found.unwrap().version === version) return found;
+  return Err(new ConcurrencyError('Bulletin', found.unwrap().id));
 }
 
 /** Policy first, store second: whoever may not is told nothing of what there is. Reads inside a unit of work go one after the other: they share its transaction. */
@@ -93,6 +93,7 @@ async function change<E>(
     const saved = await deps.bulletins.save(bulletin);
     if (saved.isErr()) return saved;
     await planReminders(deps.scheduler, bulletin, ctx.now);
+    await planForgetting(deps.scheduler, bulletin);
     return Ok({ version: command.version + 1 });
   });
 }

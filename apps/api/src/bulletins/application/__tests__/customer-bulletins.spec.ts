@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { InMemoryBulletinCompanies } from '../../../../test/in-memory/in-memory-bulletin-companies.js';
+import { InMemoryBulletinCustomers } from '../../../../test/in-memory/in-memory-bulletin-customers.js';
 import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -34,16 +34,18 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
   let catalog: ServiceCatalog;
   let clock: FakeClock;
   let contexts: DefaultDomainContextFactory;
-  let companies: InMemoryBulletinCompanies;
+  let customers: InMemoryBulletinCustomers;
   const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: id('f1'), tenantAdmin: true, memberships: [], teamIds: [] };
   const ctx = () => contexts.create({ actor: agent });
+  const belongsTo = (companyId: string | null) => customers.put({ id: contact.contactId, displayName: 'Ana', companyId, knownIn: [] });
 
   beforeEach(() => {
     store = new InMemoryBulletinStore();
     catalogs = new InMemoryServiceCatalogRepository();
     catalog = ServiceCatalog.open(TEST_TENANT_ID);
     clock = new FakeClock();
-    companies = new InMemoryBulletinCompanies([{ id: NORTH, name: 'Norte' }, { id: SOUTH, name: 'Sur' }]);
+    customers = new InMemoryBulletinCustomers();
+    belongsTo(null);
     contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
   });
 
@@ -82,7 +84,7 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
       await catalogs.save(catalog);
       catalog = (await catalogs.findByTenant(TEST_TENANT_ID)).unwrap();
     }
-    return new ListCustomerBulletins({ reader: store, catalogs, companies, clock }).execute({ actor });
+    return new ListCustomerBulletins({ reader: store, catalogs, customers, clock }).execute({ actor });
   };
   const titles = async (actor: Customer) => (await seenBy(actor)).map((b) => b.title);
 
@@ -107,9 +109,9 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
     expect(await titles(customer)).toEqual(['Para todas']);
     // The scope of the token changes nothing: the company is the one Tasuke has, at each reading.
     expect(await titles({ ...customer, companyScope: true })).toEqual(['Para todas']);
-    companies.ofContact.set(customer.contactId, SOUTH);
+    belongsTo(SOUTH);
     expect(await titles(customer)).toEqual(['Norte y Sur', 'Para todas']);
-    companies.ofContact.set(customer.contactId, NORTH);
+    belongsTo(NORTH);
     expect(await titles(customer)).toEqual(['Norte y Sur', 'Solo Norte', 'Para todas']);
     const read = JSON.stringify(await seenBy(customer));
     for (const secret of [NORTH, SOUTH, 'audience', 'compan']) expect(read, secret).not.toContain(secret);
@@ -117,17 +119,34 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
 
   it('asks for the widget too: the company alone shows nothing of another system', async () => {
     await incident('Falla Agilice', [[component('Agilice', 'Ingreso', only(AGILICE)), 'DOWN']], forOnly(NORTH));
-    companies.ofContact.set(contact.contactId, NORTH);
+    belongsTo(NORTH);
     expect([await titles(throughProduct(AGILICE.id)), await titles(throughGroup(IBUILDER.id))]).toEqual([['Falla Agilice'], []]);
   });
 
-  it('keeps what was resolved from the other companies too, and asks for the company only when it decides something', async () => {
+  it('keeps what was resolved from the other companies too', async () => {
     const login = component('iBuilder', 'Ingreso', { kind: 'ALL' });
     await incident('Para todas', [[login, 'DOWN']]);
-    expect([await titles(throughProduct(DESK.id)), companies.asked]).toEqual([['Para todas'], []]);
     await post(await incident('Solo Norte', [[login, 'DOWN']], forOnly(NORTH)), 'RESOLVED', 'Listo');
-    companies.ofContact.set(contact.contactId, SOUTH);
-    expect([await titles(throughProduct(DESK.id)), companies.asked]).toEqual([['Para todas'], [contact.contactId]]);
+    belongsTo(SOUTH);
+    expect(await titles(throughProduct(DESK.id))).toEqual(['Para todas']);
+  });
+
+  it('asks who reads only when there is something to tell, and once', async () => {
+    const login = component('iBuilder', 'Ingreso', { kind: 'ALL' });
+    await draft('Borrador', [[login, 'DOWN']]);
+    expect([await titles(throughProduct(DESK.id)), customers.asked]).toEqual([[], []]);
+    await incident('Una', [[login, 'DOWN']]);
+    await incident('Otra', [[login, 'DOWN']], forOnly(NORTH));
+    expect([await titles(throughProduct(DESK.id)), customers.asked]).toEqual([['Una'], [contact.contactId]]);
+  });
+
+  it('tells a customer of which ones they said that it happens to them too, and of nobody else', async () => {
+    const login = component('iBuilder', 'Ingreso', { kind: 'ALL' });
+    const [mine] = [await incident('Dicha', [[login, 'DOWN']]), await incident('No dicha', [[login, 'DOWN']])];
+    customers.put({ id: id('c2'), displayName: 'Beto', companyId: null, knownIn: [] });
+    await customers.markAffected({ contactId: contact.contactId, bulletinId: mine, at: clock.now() });
+    const affected = async (contactId: string) => Object.fromEntries((await seenBy({ ...throughProduct(DESK.id), contactId })).map((b) => [b.title, b.affected]));
+    expect([await affected(contact.contactId), await affected(id('c2'))]).toEqual([{ Dicha: true, 'No dicha': false }, { Dicha: false, 'No dicha': false }]);
   });
 
   it('names only the components that the widget shows, and the group only when it shows more than one', async () => {
@@ -148,7 +167,7 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
     await post(bulletinId, 'IDENTIFIED', 'Ya sabemos qué es');
     expect(await seenBy(throughProduct(DESK.id))).toEqual([
       {
-        id: bulletinId, kind: 'INCIDENT', title: 'No se puede ingresar', stage: 'IDENTIFIED', components: [{ name: 'Ingreso', groupName: null, impact: 'DOWN' }], startedAt: at, schedule: null, publishedAt: at, closedAt: null,
+        id: bulletinId, kind: 'INCIDENT', title: 'No se puede ingresar', stage: 'IDENTIFIED', components: [{ name: 'Ingreso', groupName: null, impact: 'DOWN' }], startedAt: at, schedule: null, publishedAt: at, closedAt: null, affected: false,
         updates: [
           { id: expect.any(String) as string, stage: 'IDENTIFIED', text: 'Ya sabemos qué es', at: clock.now(), edited: false },
           { id: expect.any(String) as string, stage: 'INVESTIGATING', text: 'Lo revisamos', at, edited: true },
@@ -177,7 +196,7 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
     expect(await seenBy(throughProduct(DESK.id))).toEqual([
       {
         id: bulletinId, kind: 'MAINTENANCE', title: 'Mantención de documentos', stage: 'SCHEDULED', components: [{ name: 'Documentos', groupName: null, impact: null }], startedAt: null,
-        schedule: { startsAt: inHours(48), endsAt: inHours(49) }, publishedAt: at, closedAt: null,
+        schedule: { startsAt: inHours(48), endsAt: inHours(49) }, publishedAt: at, closedAt: null, affected: false,
         updates: [{ id: expect.any(String) as string, stage: 'SCHEDULED', text: 'Mantención de documentos: ampliamos', at, edited: false }],
       },
     ]);
@@ -217,7 +236,7 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
     await maintenance('De Agilice', agile, { starts: 24 });
     await maintenance('De iBuilder, Norte', build, { starts: 12, audience: forOnly(NORTH) });
     expect([await titles(throughGroup(IBUILDER.id)), await titles(throughProduct(AGILICE.id))]).toEqual([['De iBuilder'], ['De Agilice']]);
-    companies.ofContact.set(contact.contactId, NORTH);
+    belongsTo(NORTH);
     expect([await titles(throughGroup(IBUILDER.id)), await titles(throughProduct(AGILICE.id))]).toEqual([['De iBuilder, Norte', 'De iBuilder'], ['De Agilice']]);
   });
 
@@ -226,7 +245,7 @@ describe('what a customer sees of the bulletins (ADR-0173 §3, §4)', () => {
     const bulletinId = await incident('Falla', [[login, 'DOWN']]);
     await seenBy(throughProduct(DESK.id)); // keeps the catalog
     const racing = { openInFull: async () => { const open = await store.openInFull(); await post(bulletinId, 'RESOLVED', 'Listo'); return open; }, closedSince: (since: Date) => store.closedSince(since) };
-    const seen = await new ListCustomerBulletins({ reader: racing, catalogs, companies, clock }).execute({ actor: throughProduct(DESK.id) });
+    const seen = await new ListCustomerBulletins({ reader: racing, catalogs, customers, clock }).execute({ actor: throughProduct(DESK.id) });
     expect(seen.map((b) => b.stage)).toEqual(['RESOLVED']);
   });
 

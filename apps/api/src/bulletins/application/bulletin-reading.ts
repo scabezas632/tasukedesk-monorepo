@@ -4,9 +4,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { BulletinNotFoundError } from '../domain/bulletin.errors.js';
-import type { BulletinNotAllowedError } from '../domain/bulletin.errors.js';
+import type { BulletinNotAllowedError, BulletinNotFoundError } from '../domain/bulletin.errors.js';
 import type { BulletinKind, BulletinSnapshot, BulletinStage, BulletinUpdateSnapshot, ComponentImpact } from '../domain/bulletin.js';
 import type { BulletinRepository } from '../domain/bulletin.repository.js';
 import type { Schedule } from '../domain/schedule.js';
@@ -14,8 +12,11 @@ import { ServiceCatalog } from '../domain/service-catalog.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
 import { isSeenIn } from '../domain/visibility.js';
 import type { BulletinPolicy } from './bulletin.policy.js';
+import { findBulletin } from './find-bulletin.js';
 import type { BulletinAgentNames } from './ports/bulletin-agent-names.js';
 import type { BulletinCompanies, BulletinCompany } from './ports/bulletin-companies.js';
+import type { BulletinCustomers } from './ports/bulletin-customers.js';
+import type { BulletinHelpDesk } from './ports/bulletin-help-desk.js';
 import type { BulletinReader } from './ports/bulletin.reader.js';
 import type { BulletinWidget, WidgetDirectory } from './ports/widget.directory.js';
 
@@ -26,6 +27,8 @@ export interface BulletinReadingDeps {
   readonly widgets: WidgetDirectory;
   readonly agents: BulletinAgentNames;
   readonly companies: Pick<BulletinCompanies, 'page' | 'namesOf'>;
+  readonly customers: Pick<BulletinCustomers, 'affectedCounts' | 'affectedOf'>;
+  readonly helpDesk: BulletinHelpDesk;
   readonly policy: BulletinPolicy;
 }
 
@@ -68,6 +71,8 @@ export interface BulletinRow {
   /** `null`: a draft, which only the panel sees. */
   readonly publishedAt: Date | null;
   readonly closedAt: Date | null;
+  /** How many customers said «Me pasa lo mismo»; `null` of what nobody can say it of: a draft and a maintenance. */
+  readonly affectedCount: number | null;
   /** How many companies it is for; `null`: every one. */
   readonly companyCount: number | null;
   readonly lastUpdate: BulletinUpdateView | null;
@@ -80,6 +85,8 @@ export interface BulletinView extends Omit<BulletinRow, 'companyCount' | 'lastUp
   readonly draftText: string | null;
   /** In the order they were published. */
   readonly updates: readonly BulletinUpdateView[];
+  /** Whether the reader may ask who said that it happens to them too (`ListAffectedCustomers`), and there still is somebody to know of. */
+  readonly canSeeAffected: boolean;
   /** Every widget of the organization with the components of this bulletin that it shows: with none, its customers do not see it. */
   readonly widgets: ReadonlyArray<BulletinWidget & { readonly componentIds: readonly string[] }>;
 }
@@ -92,17 +99,26 @@ export interface BulletinListView {
 
 type Asking = { readonly actor: ActorRef };
 
-/** Puts the names of the components and of the people into bulletins that keep only their ids. */
+/** Published, and the names of who said that it happens to them too are still kept: they are counted. */
+const isCounted = ({ kind, publishedAt, affectedTotal }: BulletinSnapshot): boolean => kind === 'INCIDENT' && publishedAt !== null && affectedTotal === null;
+
+/** Puts what is kept elsewhere into the bulletins: the names of the components and of the people, and how many customers each one happens to. */
 class BulletinNames {
   private constructor(
     private readonly catalog: ServiceCatalog,
     private readonly people: ReadonlyMap<string, string>,
+    private readonly affected: ReadonlyMap<string, number>,
   ) {}
 
   static async of(deps: BulletinReadingDeps, tenantId: string, bulletins: readonly BulletinSnapshot[]): Promise<BulletinNames> {
     const agentIds = new Set(bulletins.flatMap((b) => [b.createdBy, ...b.updates.map((u) => u.authorId)]));
-    const [catalog, people] = await Promise.all([deps.catalogs.findByTenant(tenantId), agentIds.size === 0 ? new Map<string, string>() : deps.agents.displayNamesOf([...agentIds])]);
-    return new BulletinNames(catalog.isSome() ? catalog.unwrap() : ServiceCatalog.open(tenantId), people);
+    const counted = bulletins.filter(isCounted).map((b) => b.id);
+    const [catalog, people, affected] = await Promise.all([
+      deps.catalogs.findByTenant(tenantId),
+      agentIds.size === 0 ? new Map<string, string>() : deps.agents.displayNamesOf([...agentIds]),
+      counted.length === 0 ? new Map<string, number>() : deps.customers.affectedCounts(counted),
+    ]);
+    return new BulletinNames(catalog.isSome() ? catalog.unwrap() : ServiceCatalog.open(tenantId), people, affected);
   }
 
   row(bulletin: BulletinSnapshot): BulletinRow {
@@ -110,7 +126,7 @@ class BulletinNames {
     return { ...this.common(bulletin), companyCount: bulletin.audience.kind === 'ALL' ? null : bulletin.audience.companyIds.length, lastUpdate: last === undefined ? null : this.update(last) };
   }
 
-  view(bulletin: BulletinSnapshot, widgets: readonly BulletinWidget[], companies: ReadonlyMap<string, string>): BulletinView {
+  view(bulletin: BulletinSnapshot, widgets: readonly BulletinWidget[], companies: ReadonlyMap<string, string>): Omit<BulletinView, 'canSeeAffected'> {
     const seenIn = (widget: BulletinWidget): string[] =>
       bulletin.components.flatMap(({ componentId }) => {
         const visibility = this.catalog.effectiveVisibility(componentId);
@@ -131,7 +147,8 @@ class BulletinNames {
       const named = this.catalog.describe(componentId);
       return named === undefined ? [] : [{ id: componentId, ...named, impact }];
     });
-    return { id, version, kind, title, stage, components, startedAt, schedule, createdAt, createdBy: this.person(createdBy), publishedAt, closedAt };
+    const affectedCount = kind === 'MAINTENANCE' || publishedAt === null ? null : (rest.affectedTotal ?? this.affected.get(id) ?? 0);
+    return { id, version, kind, title, stage, components, startedAt, schedule, createdAt, createdBy: this.person(createdBy), publishedAt, closedAt, affectedCount };
   }
 
   private update({ authorId, ...update }: BulletinUpdateSnapshot): BulletinUpdateView {
@@ -177,9 +194,8 @@ export class GetBulletin {
   async execute({ actor, bulletinId }: Asking & { readonly bulletinId: string }): Promise<Result<BulletinView, BulletinNotAllowedError | BulletinNotFoundError>> {
     const allowed = this.deps.policy.mayRead(actor);
     if (allowed.isErr()) return allowed;
-    const id = canonicalUuid(bulletinId);
-    const found = id === undefined ? undefined : await this.deps.bulletins.findById(id);
-    if (found === undefined || found.isNone()) return Err(new BulletinNotFoundError());
+    const found = await findBulletin(this.deps.bulletins, bulletinId);
+    if (found.isErr()) return found;
     const bulletin = found.unwrap().toSnapshot();
     const { audience } = bulletin;
     const [names, widgets, companies] = await Promise.all([
@@ -187,7 +203,9 @@ export class GetBulletin {
       this.deps.widgets.widgets(),
       audience.kind === 'ALL' ? new Map<string, string>() : this.deps.companies.namesOf(audience.companyIds),
     ]);
-    return Ok(names.view(bulletin, widgets, companies));
+    const view = names.view(bulletin, widgets, companies);
+    const somebodyToKnow = isCounted(bulletin) && (view.affectedCount ?? 0) > 0;
+    return Ok({ ...view, canSeeAffected: somebodyToKnow && (await this.deps.helpDesk.productsOf(actor)).length > 0 });
   }
 }
 

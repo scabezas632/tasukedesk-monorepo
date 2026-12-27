@@ -19,7 +19,8 @@ export interface GroupIdentityDoc {
 /**
  * RETENTION (Ley 21.719, Phase 4): everything that identifies a person is kept apart so that an anonymizer clears it in
  * one place. That is the `pii` subdocument (address and display name) and the external user ids inside `identities` and
- * `groupIdentities`: an update that sets `pii` to a tombstone and empties both arrays anonymizes a contact. Nothing personal lives anywhere
+ * `groupIdentities`: an update that sets `pii` to a tombstone and empties both arrays anonymizes a contact. What somebody said of an incident
+ * (`affectedBy`) goes with them too: that update also unsets it. Nothing personal lives anywhere
  * else in this document, and nothing personal ever reaches an event, a log line, a span or the audit trail. The company
  * link is an id and stays, and so do the products that know the contact (ids). The search keys of the name (ADR-0057) are derived from it and live
  * in `pii` with it, so the tombstone clears them too. The anonymizer itself is not built yet; this layout is what it relies on (see its test).
@@ -38,6 +39,11 @@ export interface ContactDoc extends VersionedDoc {
    * contact has it.
    */
   knownInProductIds?: Binary[];
+  /**
+   * ADR-0173 §4, §10: the incidents they said «Me pasa lo mismo» of, each once, and when. Written by Shirase (`MongoBulletinCustomers`), never by the aggregate, and forgotten 90 days
+   * after each one is resolved. Absent on a contact that never said it.
+   */
+  affectedBy?: { bulletinId: Binary; at: Date }[];
   /** ADR-0061 §8: a reply to the current address bounced (the date and the code; the address is under `pii.bouncedEmail`). Absent on contacts stored before it. */
   bounce?: { at: Date; code: string } | null;
   /** When bounces were last settled (the flag cleared, or an authenticated e-mail confirmed the address with no flag): a bounce recorded at or before it never flags. */
@@ -94,6 +100,7 @@ export const ContactSchema = new Schema<ContactDoc>(
     identities: { type: [IdentitySchema], default: [] },
     groupIdentities: { type: [GroupIdentitySchema], default: undefined },
     knownInProductIds: { type: [{ type: Schema.Types.UUID }], default: [] },
+    affectedBy: { type: [new Schema({ bulletinId: { type: Schema.Types.UUID, required: true }, at: { type: Date, required: true } }, { _id: false })], default: undefined },
     bounce: { type: new Schema({ at: { type: Date, required: true }, code: { type: String, required: true } }, { _id: false }), required: false, default: null },
     bounceClearedAt: { type: Date, required: false, default: null },
     pii: { type: PiiSchema, required: true },
@@ -130,3 +137,7 @@ ContactSchema.index(CONTACT_COMPANY_INDEX_KEY);
 // of the pages, so neither the walk nor the count scans or sorts in memory.
 export const CONTACT_EMAIL_DOMAIN_INDEX_KEY = { tenantId: 1, 'pii.emailDomain': 1, companyId: 1, _id: 1 } as const;
 ContactSchema.index(CONTACT_EMAIL_DOMAIN_INDEX_KEY);
+
+// ADR-0173 §4: who said «Me pasa lo mismo» of a bulletin. Partial: most contacts never say it.
+export const CONTACT_AFFECTED_BY_INDEX_KEY = { tenantId: 1, 'affectedBy.bulletinId': 1 } as const;
+ContactSchema.index(CONTACT_AFFECTED_BY_INDEX_KEY, { partialFilterExpression: { 'affectedBy.bulletinId': { $exists: true } } });

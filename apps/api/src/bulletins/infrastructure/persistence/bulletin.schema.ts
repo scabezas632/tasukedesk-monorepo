@@ -26,6 +26,8 @@ export interface BulletinDoc extends VersionedDoc {
   createdAt: Date;
   publishedAt: Date | null;
   closedAt: Date | null;
+  /** How many customers it happened to, written when who they were is forgotten (ADR-0173 §10); absent on a bulletin stored before it existed. */
+  affectedTotal?: number | null;
 }
 
 const STAGES = ['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED', 'SCHEDULED', 'IN_PROGRESS', 'FINISHED'];
@@ -70,6 +72,7 @@ export const BulletinSchema = new Schema<BulletinDoc>(
     createdAt: { type: Date, required: true },
     publishedAt: { type: Date, required: false, default: null },
     closedAt: { type: Date, required: false, default: null },
+    affectedTotal: { type: Number, required: false, default: null },
   },
   { collection: BULLETINS_COLLECTION, versionKey: false, timestamps: false },
 );

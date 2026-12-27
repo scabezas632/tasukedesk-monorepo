@@ -61,6 +61,14 @@ export class BulletinClosedError extends DomainError {
   }
 }
 
+/** What is only of an incident: a maintenance happens to everybody it is for. */
+export class BulletinNotAnIncidentError extends DomainError {
+  readonly code = 'BULLETIN_NOT_AN_INCIDENT';
+  constructor() {
+    super('The bulletin is not an incident');
+  }
+}
+
 export class BulletinDraftLimitReachedError extends DomainError {
   readonly code = 'BULLETIN_DRAFT_LIMIT_REACHED';
   constructor(readonly limit: number) {

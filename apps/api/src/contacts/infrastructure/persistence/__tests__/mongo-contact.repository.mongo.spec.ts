@@ -18,6 +18,7 @@ import { ContactAlreadyExistsError } from '../../../domain/contact.errors.js';
 import { ContactSchema } from '../contact.schema.js';
 import type { ContactDoc } from '../contact.schema.js';
 import { emailFilter, groupIdentityFilter, identityFilter, MongoContactRepository, withoutCompanyByDomainFilter } from '../mongo-contact.repository.js';
+import { MongoBulletinCustomers } from '../mongo-bulletin-customers.js';
 import { MongoContactKnownProducts } from '../mongo-contact-known-products.js';
 import { COMPANY, contactRepositoryContract, OTHER_PRODUCT, PRODUCT } from './contact.repository.contract.js';
 import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID, contextOfCurrentTenant } from '../../../../../test/support/tenant.js';
@@ -96,6 +97,18 @@ describe('MongoContactRepository', () => {
     const ids = (await contacts.collection.findOne({}))?.['knownInProductIds'] as Binary[];
     expect(ids.map((id) => id.sub_type)).toEqual([4, 4, 4]); // BSON UUIDs, never text
     expect((await knownIn()).sort()).toEqual([PRODUCT, COMPANY, OTHER_PRODUCT].sort());
+  });
+
+  // ADR-0173 §10: «guarda contacto, comunicado y fecha», beside the contact and out of its aggregate.
+  it('keeps what a customer said of an incident as an id and a date, which no save of the contact erases nor makes stale', async () => {
+    await reset();
+    const [customers, contact, at] = [new MongoBulletinCustomers(scoped(contacts)), aContact('jane@acme.example.com', 'u-1'), new Date('2026-12-26T12:00:00.000Z')];
+    expectOk(await repository.save(contact));
+    const loaded = (await repository.findById(contact.id)).unwrap();
+    await customers.markAffected({ contactId: contact.id, bulletinId: COMPANY, at }); // any id
+    expectOk(loaded.changeCompany(COMPANY, 'CONTACT_LINK', system()));
+    expectOk(await repository.save(loaded));
+    expect((await contacts.collection.findOne({}))?.['affectedBy']).toEqual([{ bulletinId: toBinary(COMPANY), at }]);
   });
 
   // The products of a new identity are added to the column in the SAME unit of work as the versioned write: if adding them fails, nothing of the save stays

@@ -18,6 +18,8 @@ import type { Clock } from '../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { ForgetAffected, ListAffectedCustomers, MarkAffected } from './application/affected-customers.js';
+import type { ForgetAffectedDeps } from './application/affected-customers.js';
 import { GetBulletin, ListBulletinCompanies, ListBulletins, ListClosedBulletins } from './application/bulletin-reading.js';
 import type { BulletinReadingDeps } from './application/bulletin-reading.js';
 import { ChangeBulletin, ChangeBulletinDraft, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from './application/bulletin-writing.js';
@@ -29,6 +31,8 @@ import { GetServiceCatalog } from './application/get-service-catalog.js';
 import { RemindOfMaintenance } from './application/maintenance-reminders.js';
 import type { BulletinAgentNames } from './application/ports/bulletin-agent-names.js';
 import type { BulletinCompanies } from './application/ports/bulletin-companies.js';
+import type { BulletinCustomers } from './application/ports/bulletin-customers.js';
+import type { BulletinHelpDesk } from './application/ports/bulletin-help-desk.js';
 import type { BulletinPublishers } from './application/ports/bulletin-publishers.js';
 import type { BulletinReader } from './application/ports/bulletin.reader.js';
 import type { MaintenanceNotifier } from './application/ports/maintenance.notifier.js';
@@ -49,7 +53,9 @@ import { BulletinsStoreModule } from './bulletins-store.module.js';
 import {
   BULLETIN_AGENT_NAMES,
   BULLETIN_COMPANIES,
+  BULLETIN_CUSTOMERS,
   BULLETIN_DEPS,
+  BULLETIN_HELP_DESK,
   BULLETIN_PUBLISHERS,
   BULLETIN_STORE,
   BULLETINS_WIDGET_DIRECTORY,
@@ -64,10 +70,10 @@ import { BulletinsController } from './infrastructure/http/bulletins.controller.
 import { CustomerBulletinsController } from './infrastructure/http/customer-bulletins.controller.js';
 import { ServiceComponentsController } from './infrastructure/http/service-components.controller.js';
 import { ProductGroupDeletedHandler } from './infrastructure/messaging/product-group-deleted.handler.js';
-import { BulletinsTaskRegistration } from './infrastructure/scheduling/maintenance-reminder.task-handler.js';
+import { BulletinsTaskRegistration } from './infrastructure/scheduling/bulletins-task-registration.js';
 
 type CatalogDeps = ServiceCatalogDeps & { readonly reader: BulletinReader };
-type BulletinDeps = BulletinWritingDeps & BulletinReadingDeps;
+type BulletinDeps = BulletinWritingDeps & BulletinReadingDeps & ForgetAffectedDeps;
 
 const useCase = <T>(type: Type<T> & (new (deps: CatalogDeps) => T)): FactoryProvider<T> => ({ provide: type, useFactory: (deps: CatalogDeps) => new type(deps), inject: [SERVICE_CATALOG_DEPS] });
 const bulletinUseCase = <T>(type: Type<T> & (new (deps: BulletinDeps) => T)): FactoryProvider<T> => ({ provide: type, useFactory: (deps: BulletinDeps) => new type(deps), inject: [BULLETIN_DEPS] });
@@ -111,20 +117,38 @@ class BulletinsHandlerRegistration implements OnModuleInit {
         widgets: WidgetDirectory,
         agents: BulletinAgentNames,
         companies: BulletinCompanies,
+        customers: BulletinCustomers,
+        helpDesk: BulletinHelpDesk,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
         scheduler: Scheduler,
-      ): BulletinDeps => ({ bulletins, reader: bulletins, catalogs, widgets, agents, companies, policy: new BulletinPolicy(), unitOfWork, contexts, scheduler }),
-      inject: [BULLETIN_STORE, SERVICE_CATALOG_REPOSITORY, BULLETINS_WIDGET_DIRECTORY, BULLETIN_AGENT_NAMES, BULLETIN_COMPANIES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SCHEDULER],
+      ): BulletinDeps => ({ bulletins, reader: bulletins, catalogs, widgets, agents, companies, customers, helpDesk, policy: new BulletinPolicy(), unitOfWork, contexts, scheduler }),
+      inject: [
+        BULLETIN_STORE,
+        SERVICE_CATALOG_REPOSITORY,
+        BULLETINS_WIDGET_DIRECTORY,
+        BULLETIN_AGENT_NAMES,
+        BULLETIN_COMPANIES,
+        BULLETIN_CUSTOMERS,
+        BULLETIN_HELP_DESK,
+        UNIT_OF_WORK,
+        DOMAIN_CONTEXT_FACTORY,
+        SCHEDULER,
+      ],
     },
     ...[GetServiceCatalog, CreateComponentGroup, UpdateComponentGroup, DeleteComponentGroup, ReorderComponentGroups].map((type) => useCase<unknown>(type)),
     ...[CreateServiceComponent, UpdateServiceComponent, DeleteServiceComponent, ReorderServiceComponents, ForgetWidget].map((type) => useCase<unknown>(type)),
     ...[ListBulletins, ListClosedBulletins, GetBulletin, CreateBulletinDraft, ChangeBulletinDraft, DiscardBulletinDraft].map((type) => bulletinUseCase<unknown>(type)),
-    ...[PublishBulletin, PostBulletinUpdate, CorrectBulletinUpdate, ChangeBulletin, ListBulletinCompanies].map((type) => bulletinUseCase<unknown>(type)),
+    ...[PublishBulletin, PostBulletinUpdate, CorrectBulletinUpdate, ChangeBulletin, ListBulletinCompanies, ListAffectedCustomers, ForgetAffected].map((type) => bulletinUseCase<unknown>(type)),
     {
       provide: ListCustomerBulletins,
-      useFactory: (reader: BulletinReader, catalogs: ServiceCatalogRepository, companies: BulletinCompanies, clock: Clock) => new ListCustomerBulletins({ reader, catalogs, companies, clock }),
-      inject: [BULLETIN_STORE, SERVICE_CATALOG_REPOSITORY, BULLETIN_COMPANIES, CLOCK],
+      useFactory: (reader: BulletinReader, catalogs: ServiceCatalogRepository, customers: BulletinCustomers, clock: Clock) => new ListCustomerBulletins({ reader, catalogs, customers, clock }),
+      inject: [BULLETIN_STORE, SERVICE_CATALOG_REPOSITORY, BULLETIN_CUSTOMERS, CLOCK],
+    },
+    {
+      provide: MarkAffected,
+      useFactory: (bulletins: ListCustomerBulletins, customers: BulletinCustomers, clock: Clock) => new MarkAffected({ bulletins, customers, clock }),
+      inject: [ListCustomerBulletins, BULLETIN_CUSTOMERS, CLOCK],
     },
     {
       provide: RemindOfMaintenance,

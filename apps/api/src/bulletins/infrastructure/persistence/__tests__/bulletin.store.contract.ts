@@ -72,6 +72,15 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
     expect((await store.open())[0]).toMatchObject({ kind: 'MAINTENANCE', schedule: { startsAt: later(24), endsAt: later(25), visibleFrom: later(12) }, updates: [{ stage: 'IN_PROGRESS' }] });
   });
 
+  it('keeps how many customers it happened to once who they were is forgotten', async () => {
+    const { store } = await fresh();
+    const [forgotten, recent] = [resolved(), resolved()];
+    forgotten.keepAffected(23);
+    for (const bulletin of [forgotten, recent]) (await store.save(bulletin)).unwrap();
+    expect((await store.findById(forgotten.id)).unwrap().toSnapshot().affectedTotal).toBe(23);
+    expect((await store.closedPage({ limit: 2 })).map(({ affectedTotal }) => affectedTotal)).toEqual([null, 23]);
+  });
+
   it('refuses a stale write and a stale discard, writing nothing', async () => {
     const { store, events } = await fresh();
     const bulletin = drafted();

@@ -7,7 +7,7 @@ import type { ServiceCatalog } from '../domain/service-catalog.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
 import { isSeenIn } from '../domain/visibility.js';
 import type { WidgetRef } from '../domain/visibility.js';
-import type { BulletinCompanies } from './ports/bulletin-companies.js';
+import type { BulletinCustomers } from './ports/bulletin-customers.js';
 import type { BulletinReader } from './ports/bulletin.reader.js';
 
 /** ADR-0173 §4: how long the customers go on seeing what is over. */
@@ -27,6 +27,8 @@ export interface CustomerBulletin {
   readonly schedule: { readonly startsAt: Date; readonly endsAt: Date } | null;
   readonly publishedAt: Date;
   readonly closedAt: Date | null;
+  /** Whether they said «Me pasa lo mismo» of it: what the others said is not theirs to know. */
+  readonly affected: boolean;
   /** Newest first. */
   readonly updates: ReadonlyArray<{ readonly id: string; readonly stage: BulletinStage; readonly text: string; readonly at: Date; readonly edited: boolean }>;
 }
@@ -34,7 +36,7 @@ export interface CustomerBulletin {
 export interface CustomerBulletinDeps {
   readonly reader: Pick<BulletinReader, 'openInFull' | 'closedSince'>;
   readonly catalogs: Pick<ServiceCatalogRepository, 'findByTenant'>;
-  readonly companies: Pick<BulletinCompanies, 'companyOf'>;
+  readonly customers: Pick<BulletinCustomers, 'factsOf'>;
   readonly clock: Clock;
 }
 
@@ -43,7 +45,7 @@ type Customer = Extract<ActorRef, { type: 'CONTACT' }>;
 /** The widget the customer came through is the one of their token, and nothing the request says changes it. */
 const widgetOf = (actor: Customer): WidgetRef => ('groupId' in actor ? { kind: 'PRODUCT_GROUP', id: actor.groupId } : { kind: 'PRODUCT', id: actor.productId });
 
-function shownIn(bulletin: BulletinSnapshot, widget: WidgetRef, catalog: ServiceCatalog): CustomerBulletin | undefined {
+function shownIn(bulletin: BulletinSnapshot, widget: WidgetRef, catalog: ServiceCatalog): Omit<CustomerBulletin, 'affected'> | undefined {
   const { id, kind, title, startedAt, publishedAt, closedAt } = bulletin;
   const components = bulletin.components.flatMap(({ componentId, impact }) => {
     const [visibility, named] = [catalog.effectiveVisibility(componentId), catalog.describe(componentId)];
@@ -57,7 +59,7 @@ function shownIn(bulletin: BulletinSnapshot, widget: WidgetRef, catalog: Service
 }
 
 /** ADR-0173 §4: the incidents before the maintenances, and what is over after what is not. Of the maintenances to come, the one that starts first. */
-const turn = ({ kind, closedAt }: CustomerBulletin): number => (kind === 'INCIDENT' ? 0 : 2) + (closedAt === null ? 0 : 1);
+const turn = ({ kind, closedAt }: Pick<CustomerBulletin, 'kind' | 'closedAt'>): number => (kind === 'INCIDENT' ? 0 : 2) + (closedAt === null ? 0 : 1);
 const inTurn = (a: CustomerBulletin, b: CustomerBulletin): number =>
   turn(a) - turn(b) || (a.closedAt === null && a.schedule !== null && b.schedule !== null ? a.schedule.startsAt.getTime() - b.schedule.startsAt.getTime() : 0);
 
@@ -70,7 +72,7 @@ export class ListCustomerBulletins {
   constructor(private readonly deps: CustomerBulletinDeps) {}
 
   async execute({ actor }: { readonly actor: Customer }): Promise<readonly CustomerBulletin[]> {
-    const { reader, catalogs, companies, clock } = this.deps;
+    const { reader, catalogs, customers, clock } = this.deps;
     const now = clock.now();
     // One after the other: a bulletin closed between the two readings is in both, never in neither, and what counts is that it was closed.
     const open = await reader.openInFull();
@@ -80,10 +82,11 @@ export class ListCustomerBulletins {
     const catalog = await catalogs.findByTenant(actor.tenantId);
     if (catalog.isNone()) return [];
     const widget = widgetOf(actor);
-    const companyId = told.some(({ audience }) => audience.kind === 'SOME') ? await companies.companyOf(actor.contactId) : null;
+    const { companyId, affectedBy } = await customers.factsOf(actor.contactId);
     const shown = told
       .filter(({ audience }) => isFor(audience, companyId))
       .flatMap((bulletin) => shownIn(bulletin, widget, catalog.unwrap()) ?? [])
+      .map((bulletin): CustomerBulletin => ({ ...bulletin, affected: affectedBy.has(bulletin.id) }))
       .sort(inTurn);
     // With one group its name says nothing. One archived since counts while a bulletin still names what it had.
     const groups = new Set([...catalog.unwrap().groupsSeenIn(widget), ...shown.flatMap((bulletin) => bulletin.components.flatMap(({ groupName }) => groupName ?? []))]);

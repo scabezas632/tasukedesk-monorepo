@@ -220,3 +220,12 @@ describe('the hours whoever publishes is reminded of', () => {
     expect(bulletin.publishedBy).toBe('019a0000-0000-7000-8000-0000000000f1');
   });
 });
+
+describe('who said that it happens to them too', () => {
+  it('is nobody in a maintenance: it has nothing to forget nor to count', () => {
+    const bulletin = published();
+    bulletin.post({ stage: 'FINISHED', text: 'Listo' }, ctx()).unwrap();
+    bulletin.keepAffected(3);
+    expect([bulletin.forgetsAffectedAt, bulletin.toSnapshot().affectedTotal]).toEqual([null, null]);
+  });
+});
