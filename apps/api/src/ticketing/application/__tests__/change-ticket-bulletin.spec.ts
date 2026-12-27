@@ -137,6 +137,8 @@ describe('ChangeTicketBulletin (ADR-0173 §5: the help desk that owns a ticket l
     const publisher: ActorRef = { ...(agent(GRACE, null, [HELP_DESK]) as Extract<ActorRef, { type: 'AGENT' }>), tenantAdmin: true, bulletinPublisher: true };
     for (const actor of [publisher, { ...customer, contactId: GRACE } as ActorRef]) expectErr(await change.execute({ actor, ticketId, bulletinId: INCIDENT }), TicketNotFoundError);
     for (const id of ['00000000-0000-7000-8000-0000000000ee', 'IBU-1042']) expectErr(await change.execute({ actor: ada, ticketId: id, bulletinId: INCIDENT }), TicketNotFoundError);
+    const triage = await store({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null }); // no help desk has it yet (ADR-0018)
+    expectErr(await change.execute({ actor: ada, ticketId: triage, bulletinId: INCIDENT }), TicketNotFoundError);
   });
 
   // Assumption of S43, the rule of the related tickets: a solved ticket may still be answered with the others, a closed or a discarded one not.
