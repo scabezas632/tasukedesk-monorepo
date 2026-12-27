@@ -14,7 +14,7 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.41.0 — 2026-12-27
 
-Publicada desde la etiqueta `v0.41.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+Publicada desde la etiqueta `v0.41.0` (commit `dde27db9`). Las referencias de las imágenes y del chart están en
 «Artefactos», al final de esta sección.
 
 Una organización puede avisar a sus clientes de incidentes y mantenciones en el widget, antes de que abran un ticket. Los
@@ -127,9 +127,9 @@ El recorrido completo está en [Un incidente, de punta a punta](05-flujos.md#un-
 
 | Artefacto | Referencia |
 |---|---|
-| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.41.0` (`sha256:PENDIENTE`) |
-| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.41.0` (`sha256:PENDIENTE`) |
-| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.41.0` (`sha256:PENDIENTE`) |
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.41.0` (`sha256:001b07e6aaad128f743d2466d0142e242790d97cfc4e41306e5cb78c736b23ec`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.41.0` (`sha256:4320099e71db8f43d3609a69d9ff6068409016112c6e8eb4540e7866df71215f`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.41.0` (`sha256:5ecf633d4ea4f4fab306b3604199374dcd434c56fc01d65ffd0e9492eea28fcb`) |
 | Archivos del widget y de la academia | `tasuke-widget.js` y `tasuke-academy.js`, cada uno con su `.sha384` y su `.map`, adjuntos a la GitHub Release `v0.41.0` |
 
 ## 0.40.0 — 2026-12-26
