@@ -54,7 +54,7 @@ const state = computed(() => (list.state.status === 'ready' ? 'ready' : list.sta
             v-if="bulletin.closedAt"
             class="cfg-muted"
           >
-            {{ t('shirase.bulletins.resolvedOn', { date: formatDateTime(bulletin.closedAt, locale) }) }}
+            {{ t(`shirase.bulletins.closedOn.${bulletin.kind}`, { date: formatDateTime(bulletin.closedAt, locale) }) }}
           </p>
         </div>
         <NuxtLink

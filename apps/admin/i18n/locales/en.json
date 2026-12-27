@@ -8243,6 +8243,8 @@
         "untilDate": "until {day}, {time}"
       },
       "openCount": "No open incidents | 1 open incident | {count} open incidents",
+      "maintenanceOn": "Maintenance {when}",
+      "maintenanceNow": "Maintenance in progress",
       "groups": "State of each group",
       "ungrouped": "No group",
       "companies": {
@@ -8257,12 +8259,14 @@
       "sinceTime": "Since {time}, {elapsed} ago",
       "sinceDate": "Since {date}, {elapsed} ago",
       "silent": "No news for {elapsed}",
+      "lateStart": "It was due to start {when}",
+      "lateEnd": "It was due to finish {when}",
       "lastUpdateTime": "Last update at {time}, {name}",
       "lastUpdateDate": "Last update on {date}, {name}",
       "someone": "someone who is no longer here",
       "publishUpdate": "Publish update",
       "view": "View bulletin",
-      "drafts": "Drafts and closed",
+      "drafts": "Scheduled, drafts and closed",
       "draftBy": "Draft by {name}, not published",
       "draft": "Draft",
       "keepWriting": "Keep writing",
@@ -8271,11 +8275,15 @@
       "closedCount": "1 closed bulletin | {count} closed bulletins",
       "seeAll": "See all",
       "closedTitle": "Closed bulletins",
+      "closedOn": {
+        "INCIDENT": "Resolved on {date}",
+        "MAINTENANCE": "Finished on {date}"
+      },
       "noneClosed": "There are no closed bulletins yet.",
       "empty": {
         "title": "No bulletins yet",
-        "text": "When something fails, write the first one here: your customers see it in the help, before writing.",
-        "readOnly": "When there is an incident, you will see it here."
+        "text": "When something fails, or you plan a maintenance, write the first one here: your customers see it in the help, before writing.",
+        "readOnly": "When there is an incident or a maintenance, you will see it here."
       },
       "firstUse": {
         "title": "Get Shirase ready before the first incident",
@@ -8435,35 +8443,53 @@
         "incidentTime": "Incident, since {time}",
         "incidentDate": "Incident, since {date}",
         "incident": "Incident",
+        "maintenance": "Maintenance, {window}",
+        "maintenancePlain": "Maintenance",
         "compose": "Publish update",
         "stage": "Stage",
         "message": "Message",
         "messageRequired": "Write the message.",
-        "seenOne": "{widget} sees it.",
-        "seenMany": "{count} widgets see it.",
+        "seenOne": "{widget} sees it, {companies}.",
+        "seenMany": "{count} widgets see it, {companies}.",
         "seenNone": "No widget shows it.",
+        "seenAll": "every company",
+        "seenSome": "only 1 company | only {count} companies",
+        "seenLater": "Customers see it from {day} on.",
+        "seenNever": "No customer will see it: it closes before the day they would.",
+        "neverSeen": "No customer saw it: it closed before the day they would.",
         "publish": "Publish",
-        "publishResolved": "Publish and close the incident",
-        "resolved": "The incident is resolved: it takes no more updates. Its title and its texts can be corrected.",
+        "publishLast": {
+          "INCIDENT": "Publish and close the incident",
+          "MAINTENANCE": "Publish and close the maintenance"
+        },
+        "closed": {
+          "INCIDENT": "The incident is resolved: it takes no more updates. Its title and its texts can be corrected.",
+          "MAINTENANCE": "The maintenance finished: it takes no more updates. Its title and its texts can be corrected."
+        },
+        "late": {
+          "START": "Its start time has passed. If it started, publish an update with the stage “In progress”.",
+          "END": "Its end time has passed. If it finished, publish an update with the stage “Finished”."
+        },
         "updates": "Updates",
         "edited": "Edited",
         "correct": "Correct",
         "correctAt": "Correct the update of {time}",
         "correctText": "Text of the update",
         "save": "Save correction",
+        "when": "When",
+        "changeWhen": "Change the hours",
         "components": "Components",
         "change": "Change",
-        "changeTitle": "Change title and components",
+        "changeTitle": "Change the bulletin",
         "changeSubmit": "Save changes",
         "needComponent": "Choose at least one component.",
         "seenIn": "Seen in",
         "seenNowhere": "In no widget.",
+        "changeCompanies": "Change the companies",
         "draftNote": "Draft, not published.",
         "changeResolvedTitle": "Correct the title",
         "conflict": "Someone else changed this bulletin while you were writing. Check how it is now and try again.",
-        "readsNow": "It now reads: “{text}”",
-        "maintenance": "Maintenance, {window}",
-        "maintenancePlain": "Maintenance"
+        "readsNow": "It now reads: “{text}”"
       },
       "toast": {
         "saved": "Draft saved",
@@ -8472,8 +8498,7 @@
         "changed": "Bulletin saved",
         "updated": "Update published",
         "corrected": "Update corrected"
-      },
-      "resolvedOn": "Resolved on {date}"
+      }
     }
   },
   "dojo": {

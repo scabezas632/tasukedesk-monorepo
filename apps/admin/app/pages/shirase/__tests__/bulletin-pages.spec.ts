@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import es from '../../../../i18n/locales/es.json';
-import { bulletin, catalog, draft, summary } from '../../../components/shirase/__tests__/bulletin-fixtures';
+import { bulletin, catalog, draft, maintenance, summary } from '../../../components/shirase/__tests__/bulletin-fixtures';
 import ClosedPage from '../bulletins/closed.vue';
 import DetailPage from '../bulletins/[id].vue';
 import ListPage from '../bulletins/index.vue';
@@ -11,7 +11,7 @@ import NewPage from '../bulletins/new.vue';
 
 /** The pages outside Nuxt: what each asks of the BFF, what it shows, and where it sends the agent. */
 let api = vi.fn<(url: string, options?: unknown) => Promise<unknown>>();
-let me: { platformAdmin: boolean; bulletinPublisher?: boolean; memberships: { productId: string; role: string }[] };
+let me: { displayName?: string; platformAdmin: boolean; bulletinPublisher?: boolean; memberships: { productId: string; role: string }[] };
 let query: Record<string, string>;
 const push = vi.fn();
 const replace = vi.fn();
@@ -19,7 +19,7 @@ const NuxtLink = { props: ['to'], template: '<a><slot /></a>' };
 let answers: Record<string, unknown>;
 
 beforeEach(() => {
-  me = { platformAdmin: false, bulletinPublisher: true, memberships: [] };
+  me = { displayName: 'Grace Hopper', platformAdmin: false, bulletinPublisher: true, memberships: [] };
   query = {};
   push.mockReset();
   replace.mockReset();
@@ -27,7 +27,7 @@ beforeEach(() => {
     '/api/service-components': catalog,
     '/api/bulletins': { open: [summary()], drafts: [], closedCount: 1 },
     '/api/bulletins/b1': bulletin(),
-    '/api/bulletins/closed?limit=30': { items: [summary({ closedAt: '2026-12-26T11:00:00.000Z', title: 'Correos de compras' })], nextCursor: null },
+    '/api/bulletins/closed?limit=30': { items: [summary({ closedAt: '2026-12-26T11:00:00.000Z', title: 'Correos de compras' }), maintenance({ closedAt: '2026-12-20T11:00:00.000Z', stage: 'FINISHED' })], nextCursor: null },
   };
   api = vi.fn<(url: string, options?: unknown) => Promise<unknown>>((url) => Promise.resolve(answers[url]));
   Object.assign(globalThis, {
@@ -94,6 +94,12 @@ describe('the pages of the bulletins', () => {
     expect(refused.text()).toContain(es.errors.BULLETIN_NOT_ALLOWED);
   });
 
+  it('tells who writes a maintenance that they are the one reminded', async () => {
+    const wrapper = await open(NewPage);
+    await wrapper.get('input[type="radio"][value="MAINTENANCE"]').setValue();
+    expect(wrapper.text()).toContain('le recordamos a Grace Hopper');
+  });
+
   it('reviews a new one before publishing, from its own screen', async () => {
     api.mockImplementation((url: string, options?: unknown) => Promise.resolve(options === undefined ? { ...answers, '/api/bulletins/b9': draft({ id: 'b9', version: 1 }) }[url] : { id: 'b9', version: 1 }));
     const wrapper = await open(NewPage);
@@ -112,5 +118,6 @@ describe('the pages of the bulletins', () => {
     expect(api).toHaveBeenCalledWith('/api/bulletins/closed?limit=30');
     expect(wrapper.text()).toContain('Correos de compras');
     expect(wrapper.text()).toContain('Resuelto el');
+    expect(wrapper.text()).toContain('Terminada el');
   });
 });

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { BulletinBoard, BulletinSummary, ServiceCatalog } from '@tasuke/sdk';
-import { affectedLine, elapsedWords, groupCards, momentWords, silentMinutes, timeToday, worstImpact } from '../../utils/bulletins';
+import { affectedLine, elapsedWords, groupCards, maintenancesOf, momentWords, onlyCompanies, silentMinutes, timeToday, worstImpact } from '../../utils/bulletins';
+import type { GroupCard } from '../../utils/bulletins';
+import { asSentence, maintenanceLine, momentOn, overdue, untilWords, windowWords } from '../../utils/maintenance';
 import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
 import UiTasu from '../ui/UiTasu.vue';
@@ -9,8 +11,9 @@ import ImpactTag from './ImpactTag.vue';
 import StageTag from './StageTag.vue';
 
 /**
- * ADR-0173 §2: the home of Shirase. The state of each group, the open incidents, the drafts and the way to the closed ones; while the organization has no component, the three
- * steps to get there. `now` is the clock of the panel: how long ago and how long without news age with it.
+ * ADR-0173 §2: the home of Shirase. The state of each group, a card for each open incident and each maintenance in progress, and a row for those still to come, the drafts and the
+ * way to the closed ones; while the organization has no component, the three steps to get there. `now` is the clock of the panel: how long ago, how long without news and which
+ * hour of a maintenance came without its stage age with it.
  */
 const props = defineProps<{ board: BulletinBoard; catalog: ServiceCatalog; publishes: boolean; drafts: boolean; administers: boolean; now: number }>();
 const { t, locale } = useI18n();
@@ -20,6 +23,9 @@ const noComponents = computed(() => props.catalog.components.length === 0 && pro
 const firstUse = computed(() => noComponents.value && props.board.open.length === 0 && props.board.drafts.length === 0 && props.board.closedCount === 0);
 const nothing = computed(() => props.board.open.length === 0 && props.board.drafts.length === 0 && props.board.closedCount === 0);
 const cards = computed(() => groupCards(props.catalog, props.board.open));
+const maintenances = computed(() => maintenancesOf(props.board.open));
+const planned = computed(() => maintenances.value.filter(({ stage }) => stage === 'SCHEDULED'));
+const current = computed(() => [...props.board.open.filter(({ kind }) => kind === 'INCIDENT'), ...maintenances.value.filter(({ stage }) => stage !== 'SCHEDULED')]);
 const steps = [
   { id: 'components', to: '/shirase/components' },
   { id: 'publisher', to: '/platform/agents' },
@@ -27,8 +33,21 @@ const steps = [
 ] as const;
 
 const nameOf = (displayName: string | null): string => displayName ?? t('shirase.bulletins.someone');
+const saying = computed(() => ({ t, locale: locale.value, now: props.now }));
 
-function since({ startedAt }: BulletinSummary): string {
+/** What a group has open: its incidents, or else its maintenance. */
+function openIn({ open, maintenance }: GroupCard): string {
+  const { startsAt = null, endsAt = null } = maintenance?.schedule ?? {};
+  if (open > 0 || maintenance === undefined || startsAt === null) return t('shirase.bulletins.openCount', { count: open }, open);
+  if (maintenance.stage === 'SCHEDULED') return t('shirase.bulletins.maintenanceOn', { when: momentOn(startsAt, saying.value) });
+  const now = t('shirase.bulletins.maintenanceNow');
+  return endsAt === null || overdue(maintenance, props.now) !== undefined ? now : `${now}, ${untilWords(endsAt, saying.value)}`;
+}
+
+/** Since when an incident is open, or until when a maintenance goes on. */
+function span(bulletin: BulletinSummary): string {
+  const { startedAt, schedule } = bulletin;
+  if (schedule !== null) return schedule.endsAt === null || overdue(bulletin, props.now) !== undefined ? '' : asSentence(untilWords(schedule.endsAt, saying.value));
   if (startedAt === null) return '';
   const time = timeToday(startedAt, props.now, locale.value);
   const elapsed = elapsedWords(props.now - Date.parse(startedAt));
@@ -42,13 +61,24 @@ function lastUpdate({ lastUpdate: update }: BulletinSummary): string {
   return time === undefined ? t('shirase.bulletins.lastUpdateDate', { date: momentWords(update.at, props.now, locale.value), name }) : t('shirase.bulletins.lastUpdateTime', { time, name });
 }
 
-const silence = (bulletin: BulletinSummary): string | undefined => {
-  const minutes = bulletin.lastUpdate === null ? undefined : silentMinutes(bulletin.lastUpdate.at, props.now);
-  return minutes === undefined ? undefined : t('shirase.bulletins.silent', { elapsed: elapsedWords(minutes * 60_000) });
-};
+/** What asks for somebody: an incident without news, or a maintenance whose hour came without its stage. */
+function forgotten(bulletin: BulletinSummary): string | undefined {
+  const { kind, lastUpdate: update, schedule } = bulletin;
+  if (kind === 'INCIDENT') {
+    const minutes = update === null ? undefined : silentMinutes(update.at, props.now);
+    return minutes === undefined ? undefined : t('shirase.bulletins.silent', { elapsed: elapsedWords(minutes * 60_000) });
+  }
+  const hour = overdue(bulletin, props.now);
+  const came = hour === 'START' ? schedule?.startsAt : hour === 'END' ? schedule?.endsAt : undefined;
+  return came === undefined || came === null ? undefined : t(`shirase.bulletins.${hour === 'START' ? 'lateStart' : 'lateEnd'}`, { when: momentOn(came, saying.value) });
+}
 
+/** «iBuilder · Ingreso. Solo 3 empresas»: nothing is said of one for every company. */
+const about = ({ components, companyCount }: BulletinSummary, ...more: string[]): string =>
+  [affectedLine(components) || t('shirase.bulletins.untitledComponents'), ...more, onlyCompanies(companyCount, t)].filter(Boolean).join('. ');
+const plannedLine = (bulletin: BulletinSummary): string => about(bulletin, ...(bulletin.schedule === null ? [] : [asSentence(windowWords(bulletin.schedule, saying.value))]));
 const draftLine = (draft: BulletinSummary): string =>
-  [affectedLine(draft.components) || t('shirase.bulletins.untitledComponents'), t('shirase.bulletins.draftBy', { name: nameOf(draft.createdBy.displayName) })].join('. ');
+  [about(draft, ...(draft.kind === 'INCIDENT' ? [] : [maintenanceLine(draft.schedule, saying.value)])), t('shirase.bulletins.draftBy', { name: nameOf(draft.createdBy.displayName) })].join('. ');
 </script>
 
 <template>
@@ -119,7 +149,7 @@ const draftLine = (draft: BulletinSummary): string =>
             <ImpactTag :state="card.state" />
           </div>
           <p class="cfg-muted">
-            {{ t('shirase.bulletins.openCount', { count: card.open }, card.open) }}
+            {{ openIn(card) }}
           </p>
         </li>
       </ul>
@@ -136,7 +166,7 @@ const draftLine = (draft: BulletinSummary): string =>
           {{ t('shirase.bulletins.open') }}
         </h2>
         <p
-          v-if="board.open.length === 0"
+          v-if="current.length === 0"
           class="cfg-muted"
         >
           {{ t('shirase.bulletins.noneOpen') }}
@@ -146,29 +176,32 @@ const draftLine = (draft: BulletinSummary): string =>
           class="board__list"
         >
           <li
-            v-for="bulletin in board.open"
+            v-for="bulletin in current"
             :key="bulletin.id"
             class="cfg-card open"
             data-part="open-card"
           >
             <p class="open__line">
-              <ImpactTag :state="worstImpact(bulletin.components) ?? 'DEGRADED'" />
+              <ImpactTag
+                v-if="bulletin.kind === 'INCIDENT'"
+                :state="worstImpact(bulletin.components) ?? 'DEGRADED'"
+              />
               <StageTag :stage="bulletin.stage" />
-              <span class="cfg-muted open__since">{{ since(bulletin) }}</span>
+              <span class="cfg-muted open__since">{{ span(bulletin) }}</span>
               <span
-                v-if="silence(bulletin)"
-                class="open__silent"
-                data-part="silent"
+                v-if="forgotten(bulletin)"
+                class="forgotten open__forgotten"
+                :data-part="bulletin.kind === 'INCIDENT' ? 'silent' : 'late'"
               >
                 <UiIcon
                   name="clock"
                   :size="16"
-                />{{ silence(bulletin) }}
+                />{{ forgotten(bulletin) }}
               </span>
             </p>
             <h3>{{ bulletin.title }}</h3>
             <p class="cfg-muted">
-              {{ affectedLine(bulletin.components) }}
+              {{ about(bulletin) }}
             </p>
             <p
               v-if="bulletin.lastUpdate"
@@ -198,10 +231,46 @@ const draftLine = (draft: BulletinSummary): string =>
         </ul>
 
         <ul
-          v-if="board.drafts.length > 0 || board.closedCount > 0"
+          v-if="planned.length > 0 || board.drafts.length > 0 || board.closedCount > 0"
           class="cfg-card board__rows"
           :aria-label="t('shirase.bulletins.drafts')"
         >
+          <li
+            v-for="bulletin in planned"
+            :key="bulletin.id"
+            class="row"
+            data-part="planned-row"
+          >
+            <UiIcon
+              class="row__mark"
+              name="calendar"
+            />
+            <div class="row__words">
+              <p class="cfg-strong">
+                {{ bulletin.title }}
+              </p>
+              <p class="cfg-muted row__note">
+                {{ plannedLine(bulletin) }}
+              </p>
+            </div>
+            <span
+              v-if="forgotten(bulletin)"
+              class="forgotten"
+              data-part="late"
+            >
+              <UiIcon
+                name="clock"
+                :size="16"
+              />{{ forgotten(bulletin) }}
+            </span>
+            <StageTag :stage="bulletin.stage" />
+            <NuxtLink
+              class="board__link"
+              :to="`/shirase/bulletins/${bulletin.id}`"
+            >
+              {{ t('shirase.bulletins.openIt') }}
+            </NuxtLink>
+          </li>
           <li
             v-for="draft in board.drafts"
             :key="draft.id"
@@ -320,17 +389,20 @@ const draftLine = (draft: BulletinSummary): string =>
   font-size: var(--text-sm);
 }
 
-.open__silent {
+.forgotten {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  margin-inline-start: auto;
   font-size: var(--text-sm);
   font-weight: 700;
 }
 
-.open__silent :deep(svg) {
+.forgotten :deep(svg) {
   color: var(--color-warning-line);
+}
+
+.open__forgotten {
+  margin-inline-start: auto;
 }
 
 .open h3 {

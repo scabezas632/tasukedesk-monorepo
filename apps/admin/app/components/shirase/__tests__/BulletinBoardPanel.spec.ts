@@ -2,7 +2,7 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import BulletinBoardPanel from '../BulletinBoardPanel.vue';
-import { catalog, summary } from './bulletin-fixtures';
+import { catalog, maintenance, person, summary } from './bulletin-fixtures';
 import { setDisplayTimeZone } from '../../../utils/format';
 
 const NuxtLink = { props: ['to'], template: '<a :href="typeof to === \'string\' ? to : to.path + \'?publish=1\'"><slot /></a>' };
@@ -67,5 +67,66 @@ describe('the list of bulletins', () => {
     expect(wrapper.text()).toContain('Aún no hay comunicados');
     expect(wrapper.find('[data-part="state-card"]').exists()).toBe(true);
     expect(make({ board: { open: [], drafts: [], closedCount: 1 } }).text()).toContain('No hay incidentes abiertos.');
+  });
+});
+
+describe('the maintenances in the list', () => {
+  const list = (open: ReturnType<typeof summary>[]) => make({ board: { open, drafts: board.drafts, closedCount: 0 } });
+  const hours = (startsAt: string, endsAt: string) => ({ schedule: { startsAt: `2026-12-26T${startsAt}:00.000Z`, endsAt: `2026-12-26T${endsAt}:00.000Z`, visibleFrom: null } });
+  const cards = (wrapper: ReturnType<typeof make>) => wrapper.findAll('[data-part="state-card"]').map((card) => card.text());
+
+  it('says in the card of a group without incidents when its next one is, or until when it goes on', () => {
+    expect(cards(list([maintenance(), summary()]))).toEqual(['iBuilder Caído1 incidente abierto', 'Agilice OperativoMantención el sábado 2 de enero, 22:00']);
+    expect(cards(list([maintenance({ stage: 'IN_PROGRESS', ...hours('10:00', '23:30') })]))[1]).toContain('Mantención en curso, hasta las 23:30');
+    expect(cards(list([maintenance({ stage: 'IN_PROGRESS', ...hours('09:00', '10:30') })]))[1]).toMatch(/Mantención en curso$/);
+  });
+
+  it('lists a scheduled one before the drafts, with its components and when it is', () => {
+    const wrapper = list([summary(), maintenance()]);
+    expect(wrapper.findAll('[data-part="open-card"]')).toHaveLength(1);
+    expect(wrapper.findAll('[data-part$="-row"]').map((row) => row.attributes('data-part'))).toEqual(['planned-row', 'draft-row']);
+    const row = wrapper.get('[data-part="planned-row"]');
+    expect(row.text()).toContain('Mantención de documentos');
+    expect(row.text()).toContain('Agilice · Documentos. Sábado 2 de enero, 22:00 a 23:30');
+    expect(row.text()).toContain('Programada');
+    expect(row.get('a').text()).toBe('Abrir');
+    expect(row.get('a').attributes('href')).toBe('/shirase/bulletins/m1');
+  });
+
+  it('says which one did not start at its hour', () => {
+    expect(list([maintenance(hours('10:30', '12:00'))]).get('[data-part="planned-row"] [data-part="late"]').text()).toBe('Debía empezar hoy, 10:30');
+    expect(list([maintenance()]).find('[data-part="late"]').exists()).toBe(false);
+  });
+
+  it('shows one in progress as a card after the incidents, until when and with no impact', () => {
+    const lastUpdate = { id: 'u2', stage: 'IN_PROGRESS' as const, text: 'Empezamos.', at: '2026-12-26T10:00:00.000Z', author: person, editedAt: null };
+    const wrapper = list([maintenance({ stage: 'IN_PROGRESS', lastUpdate, ...hours('10:00', '23:30') }), summary()]);
+    const [first, second] = wrapper.findAll('[data-part="open-card"]').map((card) => card.text());
+    expect(first).toContain('No se puede ingresar a iBuilder');
+    expect(second).toContain('En curso');
+    expect(second).toContain('Hasta las 23:30');
+    expect(second).toContain('Publicar actualización');
+    expect(second).not.toContain('Con problemas');
+    expect(second).not.toContain('sin novedades');
+    expect(wrapper.find('[data-part="planned-row"]').exists()).toBe(false);
+  });
+
+  it('says which one did not end at its hour', () => {
+    const card = list([maintenance({ stage: 'IN_PROGRESS', ...hours('09:00', '10:30') })]).get('[data-part="open-card"]');
+    expect(card.get('[data-part="late"]').text()).toBe('Debía terminar hoy, 10:30');
+    expect(card.text()).not.toContain('Hasta las');
+  });
+
+  it('says of a bulletin for some companies how many they are', () => {
+    const wrapper = list([summary({ companyCount: 1 }), maintenance({ companyCount: 3 })]);
+    expect(wrapper.get('[data-part="open-card"]').text()).toContain('Solo 1 empresa');
+    expect(wrapper.get('[data-part="planned-row"]').text()).toContain('Solo 3 empresas');
+    const unfinished = make({ board: { ...board, drafts: [summary({ publishedAt: null, companyCount: 0 })] } });
+    expect(unfinished.get('[data-part="draft-row"]').text()).toContain('Solo algunas empresas');
+    expect(make().text()).not.toContain('empresa');
+  });
+
+  it('says that no incident is open when the only open one is a maintenance to come', () => {
+    expect(list([maintenance()]).text()).toContain('No hay incidentes abiertos.');
   });
 });

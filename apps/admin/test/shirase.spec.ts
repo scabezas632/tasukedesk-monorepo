@@ -7,7 +7,7 @@ import { picture } from './support/pictures';
 import { agent as administrator } from './support/ports';
 import { seedWorkspace, signIn } from './support/seed';
 
-/** ADR-0173 §1, §3, §9: Tasuke Shirase beside Desk and Dojo: who opens it, its components and its incidents. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
+/** ADR-0173 §1, §3, §9: Tasuke Shirase beside Desk and Dojo: who opens it, its components and its bulletins. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
 const title = (page: Page) => page.getByRole('heading', { level: 1, name: message('shirase.components.title') });
 const board = (page: Page) => page.getByRole('heading', { level: 1, name: message('shirase.bulletins.title') });
 const menu = (page: Page) => page.getByRole('navigation', { name: message('shell.nav.label') });
@@ -173,11 +173,67 @@ test('a Publicador publishes an incident, updates it and resolves it @critical',
     await picture(page, 'shirase-bulletin');
     await composer.getByText(message('shirase.bulletins.stage.RESOLVED'), { exact: true }).click();
     await field.fill('Ya se puede ingresar.');
-    await composer.getByRole('button', { name: message('shirase.bulletins.detail.publishResolved') }).click();
+    await composer.getByRole('button', { name: message('shirase.bulletins.detail.publishLast.INCIDENT') }).click();
     await expect(composer).toHaveCount(0);
     await expect(page.locator('[data-part="update"]')).toHaveCount(3);
     await page.goto('/shirase/bulletins/closed');
     await expect(page.locator('[data-part="closed-item"]').filter({ hasText: title })).toBeVisible();
+  });
+});
+
+test('a Publicador plans a maintenance for one company, starts it and ends it @critical', async ({ page }) => {
+  test.setTimeout(150_000);
+  const world = await seedWorkspace();
+  const { system, widget } = await systemWithComponent(world);
+  const company = `Constructora ${world.prefix}`;
+  await (await platformAdminClient()).companiesCreate({ name: company });
+  const title = `Mantención ${world.prefix}`;
+  const nextWeek = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+  await signIn(page, await publisherOf(world, 'Paula'), /\/shirase\/bulletins$/);
+
+  await test.step('say when it is and who it is for, and see it before publishing', async () => {
+    await page.locator('[data-part="new-bulletin"]').click();
+    await page.getByRole('radio', { name: new RegExp(`^${message('shirase.bulletins.editor.kind.MAINTENANCE.name')}\\b`) }).check();
+    await page.locator('[data-part="add-component"]').click();
+    await page.getByRole('button', { name: `${system} · Ingreso`, exact: true }).click();
+    await page.getByLabel(message('shirase.bulletins.editor.titleLabel'), { exact: true }).fill(title);
+    await page.getByLabel(message('shirase.bulletins.editor.message'), { exact: true }).fill('Vamos a cambiar el servidor.');
+    await page.getByLabel(message('shirase.bulletins.editor.window.day'), { exact: true }).fill(nextWeek);
+    await page.getByLabel(message('shirase.bulletins.editor.window.from'), { exact: true }).fill('22:00');
+    await page.getByLabel(message('shirase.bulletins.editor.window.to'), { exact: true }).fill('01:30');
+    await expect(page.locator('[data-part="window-lasts"]')).toContainText('3 h 30 min');
+    await page.getByRole('radio', { name: message('shirase.bulletins.companies.some'), exact: true }).check();
+    await page.getByRole('checkbox', { name: company, exact: true }).check();
+    await picture(page, 'shirase-maintenance-editor');
+    await page.locator('[data-part="review"]').click();
+    const dialog = page.getByRole('dialog', { name: message('shirase.bulletins.publish.title.MAINTENANCE') });
+    await expect(dialog.locator('[data-part="publish-widget"]').filter({ hasText: widget })).toContainText(message('shirase.bulletins.publish.sees'));
+    await expect(dialog.locator('[data-part="publish-companies"]')).toContainText(company);
+    await expect(dialog.locator('[data-part="publish-when"]')).toContainText('22:00');
+    await dialog.locator('[data-part="publish"]').click();
+    await expect(page.locator('[data-part="side-when"]')).toContainText('3 h 30 min');
+    await expect(page.locator('[data-part="side-seen"]')).toContainText(company);
+  });
+
+  await test.step('it waits in the list until somebody says that it started, and that it ended', async () => {
+    await page.goto('/shirase/bulletins');
+    const row = page.locator('[data-part="planned-row"]').filter({ hasText: title });
+    await expect(row).toContainText(message('shirase.bulletins.stage.SCHEDULED'));
+    await row.getByRole('link', { name: message('shirase.bulletins.openIt') }).click();
+    const composer = page.locator('[data-part="composer"]');
+    const field = composer.getByLabel(message('shirase.bulletins.detail.message'), { exact: true });
+    await composer.getByText(message('shirase.bulletins.stage.IN_PROGRESS'), { exact: true }).click();
+    await field.fill('Empezamos.');
+    await composer.locator('[data-part="publish-update"]').click();
+    await expect(page.locator('[data-part="update"]')).toHaveCount(2);
+    await page.goto('/shirase/bulletins');
+    const card = page.locator('[data-part="open-card"]').filter({ hasText: title });
+    await expect(card).toContainText(message('shirase.bulletins.stage.IN_PROGRESS'));
+    await card.getByRole('link', { name: message('shirase.bulletins.view') }).click();
+    await composer.getByText(message('shirase.bulletins.stage.FINISHED'), { exact: true }).click();
+    await field.fill('Terminamos.');
+    await composer.getByRole('button', { name: message('shirase.bulletins.detail.publishLast.MAINTENANCE') }).click();
+    await expect(composer).toHaveCount(0);
   });
 });
 

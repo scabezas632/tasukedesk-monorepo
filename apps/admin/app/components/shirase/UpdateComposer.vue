@@ -3,7 +3,9 @@ import type { BulletinStage } from '../../utils/bulletins';
 import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import type { Bulletin } from '@tasuke/sdk';
 import type { SubmitBulletin } from '../../composables/useBulletins';
-import { BULLETIN_TEXT_MAX, STAGE_ICONS, STAGES } from '../../utils/bulletins';
+import { BULLETIN_TEXT_MAX, closesBulletin, STAGE_ICONS, STAGES } from '../../utils/bulletins';
+import { formatWeekday } from '../../utils/format';
+import { unseenUntil } from '../../utils/maintenance';
 import { problemMessageKey } from '../../utils/problem';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -12,11 +14,11 @@ import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * ADR-0173 §2: one more update of an open bulletin: the stage it sets (any of its kind, back included) and what the customers read. The last one closes it, and the button says
- * so. What is typed stays whatever the bulletin read again says.
+ * so. What is typed stays whatever the bulletin read again says. Its foot says who reads the update once it is published, which for a maintenance its stage may change.
  */
-const props = defineProps<{ bulletin: Bulletin; submit: SubmitBulletin; focus?: boolean }>();
+const props = defineProps<{ bulletin: Bulletin; submit: SubmitBulletin; now: number; focus?: boolean }>();
 const emit = defineEmits<{ dirty: [dirty: boolean] }>();
-const { t, te } = useI18n();
+const { t, te, locale } = useI18n();
 const id = useId();
 
 const picked = ref<BulletinStage>();
@@ -38,9 +40,13 @@ const seeing = computed(() => props.bulletin.widgets.filter((widget) => widget.c
 const seen = computed(() => {
   const [only] = seeing.value;
   if (only === undefined) return t('shirase.bulletins.detail.seenNone');
+  const unseen = stage.value === 'IN_PROGRESS' ? undefined : unseenUntil(props.bulletin, props.now);
+  if (unseen !== undefined) return closesBulletin(stage.value) ? t('shirase.bulletins.detail.seenNever') : t('shirase.bulletins.detail.seenLater', { day: formatWeekday(unseen, locale.value) });
+  const count = props.bulletin.companies?.length;
+  const companies = count === undefined ? t('shirase.bulletins.detail.seenAll') : t('shirase.bulletins.detail.seenSome', { count }, count);
   return seeing.value.length === 1
-    ? t('shirase.bulletins.detail.seenOne', { widget: t('shirase.components.widget', { name: only.name }) })
-    : t('shirase.bulletins.detail.seenMany', { count: seeing.value.length });
+    ? t('shirase.bulletins.detail.seenOne', { widget: t('shirase.components.widget', { name: only.name }), companies })
+    : t('shirase.bulletins.detail.seenMany', { count: seeing.value.length, companies });
 });
 
 async function publish(): Promise<void> {
@@ -119,7 +125,7 @@ async function publish(): Promise<void> {
         :busy="busy"
         @click="publish"
       >
-        <UiIcon name="send" />{{ t(stage === 'RESOLVED' ? 'shirase.bulletins.detail.publishResolved' : 'shirase.bulletins.detail.publish') }}
+        <UiIcon name="send" />{{ t(closesBulletin(stage) ? `shirase.bulletins.detail.publishLast.${bulletin.kind}` : 'shirase.bulletins.detail.publish') }}
       </UiButton>
     </div>
   </section>

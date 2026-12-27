@@ -2,7 +2,10 @@
 import { computed, ref, watch } from 'vue';
 import type { Bulletin, ServiceCatalog } from '@tasuke/sdk';
 import type { SubmitBulletin } from '../../composables/useBulletins';
-import { momentWords, timeToday, worstImpact } from '../../utils/bulletins';
+import { companyNames, momentWords, onlyCompanies, timeToday, worstImpact } from '../../utils/bulletins';
+import type { BulletinPart } from '../../utils/bulletins';
+import { displayTimeZone, formatWeekday } from '../../utils/format';
+import { asSentence, maintenanceLine, overdue, unseenUntil, windowLength, windowWords, zoneCity } from '../../utils/maintenance';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -14,8 +17,9 @@ import UpdateComposer from './UpdateComposer.vue';
 import UpdateList from './UpdateList.vue';
 
 /**
- * ADR-0173 §2, §9: a published incident, and a draft for who may not write it. Who publishes adds updates, corrects texts and changes its title and components; a resolved one
- * takes no more updates and keeps its components, though its title can still be corrected: customers read it a day more. Everyone else reads the same page without the actions.
+ * ADR-0173 §2, §9: a published bulletin, and a draft for who may not write it. Who publishes adds updates, corrects texts and changes what it says of itself; a closed one takes no
+ * more updates and keeps the rest, though its title can still be corrected: customers read it a day more. Everyone else reads the same page without the actions. The hours of a
+ * maintenance change no stage: one that passed is said to who publishes, and the stage is theirs to choose.
  */
 const props = defineProps<{ bulletin: Bulletin; catalog: ServiceCatalog; publishes: boolean; submit: SubmitBulletin; now: number; focusComposer?: boolean }>();
 const emit = defineEmits<{ dirty: [dirty: boolean] }>();
@@ -23,8 +27,10 @@ const { t, locale } = useI18n();
 
 const published = computed(() => props.bulletin.publishedAt !== null);
 const open = computed(() => published.value && props.bulletin.closedAt === null);
+const saying = computed(() => ({ t, locale: locale.value, now: props.now }));
 const overline = computed(() => {
-  const { startedAt } = props.bulletin;
+  const { kind, startedAt, schedule } = props.bulletin;
+  if (kind === 'MAINTENANCE') return maintenanceLine(schedule, saying.value);
   if (startedAt === null) return t('shirase.bulletins.detail.incident');
   const time = timeToday(startedAt, props.now, locale.value);
   return time === undefined
@@ -33,7 +39,32 @@ const overline = computed(() => {
 });
 const impact = computed(() => worstImpact(props.bulletin.components));
 const seeing = computed(() => props.bulletin.widgets.filter((widget) => widget.componentIds.length > 0));
-const changing = ref(false);
+/** What the dialog that changes it was opened for. */
+const changing = ref<BulletinPart>();
+
+const when = computed(() => {
+  const { schedule } = props.bulletin;
+  const words = schedule === null ? '' : asSentence(windowWords(schedule, saying.value));
+  const duration = schedule === null ? undefined : windowLength(schedule);
+  return words === '' ? undefined : { words, lasts: duration && t('shirase.bulletins.editor.window.lasts', { duration, city: zoneCity(displayTimeZone()) }) };
+});
+const late = computed(() => (props.publishes && open.value ? overdue(props.bulletin, props.now) : undefined));
+
+/** The day its customers will see it from, or that they never did. */
+const unseen = computed(() => {
+  const from = unseenUntil(props.bulletin, props.now);
+  if (from === undefined) return undefined;
+  const never = props.bulletin.closedAt !== null;
+  return { never, words: never ? t('shirase.bulletins.detail.neverSeen') : t('shirase.bulletins.detail.seenLater', { day: formatWeekday(from, locale.value) }) };
+});
+const FOLDED_FROM = 4;
+const companies = computed(() => {
+  const chosen = props.bulletin.companies;
+  const count = chosen?.length ?? null;
+  return chosen !== null && chosen.length > 0 && chosen.length < FOLDED_FROM
+    ? { words: t('shirase.bulletins.companies.only', { names: companyNames(chosen, String, locale.value) }), names: [] }
+    : { words: onlyCompanies(count, t) ?? t('shirase.bulletins.companies.all'), names: chosen ?? [] };
+});
 
 const composing = ref(false);
 const correcting = ref(false);
@@ -60,10 +91,18 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
     </UiNotice>
     <div class="detail__columns">
       <div class="detail__main">
+        <UiNotice
+          v-if="late"
+          tone="warning"
+          data-part="late"
+        >
+          {{ t(`shirase.bulletins.detail.late.${late}`) }}
+        </UiNotice>
         <UpdateComposer
           v-if="publishes && open"
           :bulletin="bulletin"
           :submit="submit"
+          :now="now"
           :focus="focusComposer"
           @dirty="(value) => (composing = value)"
         />
@@ -72,7 +111,7 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
           tone="info"
           silent
         >
-          {{ t('shirase.bulletins.detail.resolved') }}
+          {{ t(`shirase.bulletins.detail.closed.${bulletin.kind}`) }}
         </UiNotice>
         <UpdateList
           v-if="published"
@@ -90,6 +129,32 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
         </p>
       </div>
       <aside class="detail__side">
+        <section
+          v-if="when"
+          class="cfg-card side"
+          data-part="side-when"
+        >
+          <h2>{{ t('shirase.bulletins.detail.when') }}</h2>
+          <p>{{ when.words }}</p>
+          <p
+            v-if="when.lasts"
+            class="cfg-muted side__note"
+          >
+            {{ when.lasts }}
+          </p>
+          <p
+            v-if="publishes && open"
+            class="side__change"
+          >
+            <UiButton
+              variant="quiet"
+              data-part="change-when"
+              @click="changing = 'window'"
+            >
+              {{ t('shirase.bulletins.detail.changeWhen') }}
+            </UiButton>
+          </p>
+        </section>
         <section
           class="cfg-card side"
           data-part="side-components"
@@ -115,7 +180,7 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
             <UiButton
               variant="quiet"
               data-part="change"
-              @click="changing = true"
+              @click="changing = 'components'"
             >
               {{ t(open ? 'shirase.bulletins.detail.change' : 'shirase.bulletins.detail.changeResolvedTitle') }}
             </UiButton>
@@ -126,7 +191,13 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
           data-part="side-seen"
         >
           <h2>{{ t('shirase.bulletins.detail.seenIn') }}</h2>
-          <ul v-if="seeing.length > 0">
+          <p
+            v-if="seeing.length === 0"
+            class="cfg-muted"
+          >
+            {{ t('shirase.bulletins.detail.seenNowhere') }}
+          </p>
+          <ul v-else-if="!unseen?.never">
             <li
               v-for="widget in seeing"
               :key="widget.id"
@@ -137,23 +208,54 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
                 :size="16"
               />{{ t('shirase.components.widget', { name: widget.name }) }}
             </li>
+            <li class="side__seen">
+              <UiIcon
+                name="people"
+                :size="16"
+              />
+              <details v-if="companies.names.length > 0">
+                <summary>{{ companies.words }}</summary>
+                <ul>
+                  <li
+                    v-for="company in companies.names"
+                    :key="company.id"
+                  >
+                    {{ company.name }}
+                  </li>
+                </ul>
+              </details>
+              <span v-else>{{ companies.words }}</span>
+            </li>
           </ul>
           <p
-            v-else
-            class="cfg-muted"
+            v-if="unseen && seeing.length > 0"
+            class="cfg-muted side__note"
           >
-            {{ t('shirase.bulletins.detail.seenNowhere') }}
+            {{ unseen.words }}
+          </p>
+          <p
+            v-if="publishes && open"
+            class="side__change"
+          >
+            <UiButton
+              variant="quiet"
+              data-part="change-companies"
+              @click="changing = 'companies'"
+            >
+              {{ t('shirase.bulletins.detail.changeCompanies') }}
+            </UiButton>
           </p>
         </section>
       </aside>
     </div>
     <ChangeDialog
       v-if="publishes"
-      :open="changing"
+      :part="changing"
       :bulletin="bulletin"
       :catalog="catalog"
       :submit="submit"
-      @close="changing = false"
+      :now="now"
+      @close="changing = undefined"
     />
   </div>
 </template>
@@ -216,8 +318,25 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
 
 .side__seen {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.side__seen > :deep(svg) {
+  margin-block-start: 0.25rem;
+}
+
+.side__seen summary {
+  cursor: pointer;
+}
+
+.side__seen details ul {
+  margin-block-start: var(--space-2);
+}
+
+.side__note {
+  font-size: var(--text-sm);
 }
 
 @media (max-width: 63.99rem) {

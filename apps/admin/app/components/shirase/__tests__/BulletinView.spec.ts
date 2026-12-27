@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bulletin } from '@tasuke/sdk';
 import type { BulletinOutcome, SubmitBulletin } from '../../../composables/useBulletins';
 import BulletinView from '../BulletinView.vue';
-import { bulletin, catalog, draft } from './bulletin-fixtures';
+import { bulletin, catalog, companies, draft, maintenanceBulletin, norte, sur } from './bulletin-fixtures';
 import { setDisplayTimeZone } from '../../../utils/format';
 
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
@@ -25,6 +25,7 @@ function make(options: { bulletin?: Bulletin; publishes?: boolean; outcome?: Bul
 }
 type W = ReturnType<typeof make>['wrapper'];
 beforeAll(() => setDisplayTimeZone('UTC'));
+beforeEach(() => vi.stubGlobal('useApi', () => () => Promise.resolve({ items: companies })));
 afterEach(() => {
   document.body.innerHTML = '';
 });
@@ -44,7 +45,8 @@ describe('a published incident', () => {
     expect(wrapper.get('[data-part="side-components"]').text()).toContain('Ingreso');
     expect(wrapper.get('[data-part="side-seen"]').text()).toContain('Widget iBuilder');
     expect(wrapper.get('[data-part="side-seen"]').text()).not.toContain('Widget Agilice');
-    expect(wrapper.text()).toContain('Lo ve el Widget iBuilder.');
+    expect(wrapper.get('[data-part="side-seen"]').text()).toContain('Todas las empresas');
+    expect(wrapper.get('[data-part="composer"]').text()).toContain('Lo ve el Widget iBuilder, todas las empresas.');
   });
 
   it('publishes an update with the stage chosen and clears the composer', async () => {
@@ -161,5 +163,143 @@ describe('a published incident', () => {
     const unpublished = make({ publishes: false, bulletin: draft() }).wrapper;
     expect(unpublished.text()).toContain('Borrador sin publicar.');
     expect(unpublished.text()).toContain('Estamos mirando.');
+  });
+});
+
+const seen = (wrapper: W) => wrapper.get('[data-part="side-seen"]');
+const composer = (wrapper: W) => wrapper.get('[data-part="composer"]');
+const bodyOf = (submit: ReturnType<typeof make>['submit']) => (submit.mock.calls[0]![0] as { body: Record<string, unknown> }).body;
+const saveDialog = async (wrapper: W) => {
+  await wrapper.get('dialog form').trigger('submit');
+  await flushPromises();
+};
+
+describe('a published maintenance', () => {
+  const stages = (...of: ('SCHEDULED' | 'IN_PROGRESS' | 'FINISHED')[]) => of.map((stage, index) => ({ ...maintenanceBulletin().updates[0]!, id: `u${index}`, stage }));
+  const waiting = { startsAt: '2027-01-02T22:00:00.000Z', endsAt: '2027-01-02T23:30:00.000Z', visibleFrom: '2027-01-01T00:00:00.000Z' };
+
+  it('says when it is and how long it lasts, with no impact beside its components', () => {
+    const { wrapper } = make({ bulletin: maintenanceBulletin() });
+    expect(wrapper.get('header').text()).toContain('Mantención, sábado 2 de enero, 22:00 a 23:30');
+    expect(wrapper.get('[data-part="side-when"]').text()).toContain('Sábado 2 de enero, 22:00 a 23:30Dura 1 h 30 min, hora de UTC.');
+    expect(wrapper.get('[data-part="side-components"]').text()).not.toContain('Con problemas');
+    expect(make().wrapper.find('[data-part="side-when"]').exists()).toBe(false);
+  });
+
+  it('closes with «Terminada», which the button says', async () => {
+    const { wrapper, submit } = make({ bulletin: maintenanceBulletin() });
+    await wrapper.get('input[type="radio"][value="FINISHED"]').setValue();
+    expect(wrapper.get('[data-part="publish-update"]').text()).toBe('Publicar y cerrar la mantención');
+    await message(wrapper).setValue('Terminamos.');
+    await click(wrapper, 'publish-update');
+    expect(bodyOf(submit)).toEqual({ expectedVersion: 3, stage: 'FINISHED', text: 'Terminamos.' });
+    const { wrapper: finished } = make({ bulletin: maintenanceBulletin({ stage: 'FINISHED', closedAt: '2026-12-26T10:30:00.000Z', updates: stages('SCHEDULED', 'FINISHED') }) });
+    expect(finished.text()).toContain('La mantención terminó: no recibe más actualizaciones.');
+    expect(finished.find('[data-part="change-when"]').exists()).toBe(false);
+  });
+
+  it.each([
+    ['its start', 'SCHEDULED' as const, '2026-12-26T10:30:00.000Z', '2026-12-26T12:00:00.000Z', 'La hora de inicio ya pasó.'],
+    ['its end', 'IN_PROGRESS' as const, '2026-12-26T09:00:00.000Z', '2026-12-26T10:30:00.000Z', 'La hora de fin ya pasó.'],
+  ])('tells who publishes that %s has passed, and changes no stage by itself', (_, stage, startsAt, endsAt, words) => {
+    const late = maintenanceBulletin({ stage, schedule: { startsAt, endsAt, visibleFrom: null }, updates: stages(stage) });
+    const { wrapper } = make({ bulletin: late });
+    expect(wrapper.get('[data-part="late"]').text()).toContain(words);
+    expect((wrapper.get(`input[type="radio"][value="${stage}"]`).element as HTMLInputElement).checked).toBe(true);
+    expect(make({ bulletin: late, publishes: false }).wrapper.find('[data-part="late"]').exists()).toBe(false);
+    expect(make({ bulletin: maintenanceBulletin() }).wrapper.find('[data-part="late"]').exists()).toBe(false);
+  });
+
+  it('says from which day its customers see it while they do not, and what each stage does to that', async () => {
+    const { wrapper } = make({ bulletin: maintenanceBulletin({ schedule: waiting }) });
+    expect(seen(wrapper).text()).toContain('Los clientes lo ven desde el viernes 1 de enero.');
+    expect(composer(wrapper).text()).toContain('Los clientes lo ven desde el viernes 1 de enero.');
+    await wrapper.get('input[type="radio"][value="IN_PROGRESS"]').setValue();
+    expect(composer(wrapper).text()).toContain('Lo ve el Widget Agilice, todas las empresas.');
+    await wrapper.get('input[type="radio"][value="FINISHED"]').setValue();
+    expect(composer(wrapper).text()).toContain('Ningún cliente la verá: se cierra antes del día en que la verían.');
+  });
+
+  it('is seen before that day once it is in progress, and never when it closed before it', () => {
+    expect(seen(make({ bulletin: maintenanceBulletin({ stage: 'IN_PROGRESS', schedule: waiting, updates: stages('SCHEDULED', 'IN_PROGRESS') }) }).wrapper).text()).not.toContain('desde el');
+    const off = maintenanceBulletin({ stage: 'FINISHED', closedAt: '2026-12-26T10:30:00.000Z', schedule: waiting, updates: stages('SCHEDULED', 'FINISHED') });
+    expect(seen(make({ bulletin: off }).wrapper).text()).toContain('Ningún cliente la vio');
+  });
+
+  it('changes when it is in the same dialog, asking for every hour', async () => {
+    const { wrapper, submit } = make({ bulletin: maintenanceBulletin() });
+    await click(wrapper, 'change-when');
+    const dialog = wrapper.get('dialog');
+    expect(dialog.text()).toContain('Desde que se publicó');
+    expect(dialog.text()).toContain('le recordamos a quien la publicó pasarla a «En curso».');
+    expect(dialog.find('input[value="DOWN"]').exists()).toBe(false);
+    await dialog.get('[data-part="window-to"] input').setValue('');
+    await saveDialog(wrapper);
+    expect(submit).not.toHaveBeenCalled();
+    expect(dialog.get('[data-part="window-to"]').text()).toContain('Escribe la hora.');
+    await dialog.get('[data-part="window-to"] input').setValue('23:45');
+    await saveDialog(wrapper);
+    expect(bodyOf(submit)).toEqual({
+      expectedVersion: 3,
+      kind: 'MAINTENANCE',
+      title: 'Mantención de documentos',
+      components: [{ componentId: 'c3' }],
+      audience: { kind: 'ALL' },
+      schedule: { startsAt: '2027-01-02T22:00:00.000Z', endsAt: '2027-01-02T23:45:00.000Z', visibleFrom: null },
+    });
+  });
+
+  it('reminds nobody of a start that already came', async () => {
+    const { wrapper } = make({ bulletin: maintenanceBulletin({ stage: 'IN_PROGRESS', updates: stages('SCHEDULED', 'IN_PROGRESS') }) });
+    await click(wrapper, 'change-when');
+    expect(wrapper.find('[data-part="window-reminder"]').exists()).toBe(false);
+  });
+});
+
+describe('the dialog that changes a published one', () => {
+  it('opens at what its button says: the hours, or who sees it', async () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const { wrapper } = make({ bulletin: maintenanceBulletin({ companies: [norte] }) });
+    await click(wrapper, 'change-when');
+    expect(document.activeElement).toBe(wrapper.get('[data-part="window-day"] input').element);
+    await click(wrapper, 'close');
+    await click(wrapper, 'change-companies');
+    expect(document.activeElement).toBe(wrapper.get('input[value="SOME"]').element);
+    expect(scrolled.mock.contexts.map((element) => (element as HTMLElement).dataset.part)).toEqual(['change-window-field', 'change-companies-field']);
+    scrolled.mockRestore();
+  });
+});
+
+describe('a bulletin for some companies', () => {
+  it('names them while they are few, and says how many they are in the composer', () => {
+    const { wrapper } = make({ bulletin: bulletin({ companies: [norte, sur] }) });
+    expect(seen(wrapper).text()).toContain('Solo Constructora Norte y Edificios Sur');
+    expect(composer(wrapper).text()).toContain('Lo ve el Widget iBuilder, solo 2 empresas.');
+  });
+
+  it('folds a long list under how many they are', () => {
+    const many = Array.from({ length: 12 }, (_, index) => ({ id: `x${index}`, name: `Empresa ${index}` }));
+    const { wrapper } = make({ bulletin: bulletin({ companies: many }) });
+    expect(seen(wrapper).get('summary').text()).toBe('Solo 12 empresas');
+    expect(seen(wrapper).findAll('details li')).toHaveLength(12);
+  });
+
+  it('changes who sees it, and asks for one at least', async () => {
+    const { wrapper, submit } = make({ bulletin: bulletin({ companies: [norte] }) });
+    await click(wrapper, 'change-companies');
+    const dialog = wrapper.get('dialog');
+    await dialog.get('[data-part="company-remove"]').trigger('click');
+    await saveDialog(wrapper);
+    expect(submit).not.toHaveBeenCalled();
+    expect(dialog.text()).toContain('Elige al menos una empresa');
+    await dialog.get('input[type="radio"][value="ALL"]').setValue();
+    await saveDialog(wrapper);
+    expect(bodyOf(submit).audience).toEqual({ kind: 'ALL' });
+  });
+
+  it('keeps those of a closed one, with nothing to change them', () => {
+    const { wrapper } = make({ bulletin: bulletin({ companies: [norte], stage: 'RESOLVED', closedAt: '2026-12-26T10:30:00.000Z' }) });
+    expect(wrapper.find('[data-part="change-companies"]').exists()).toBe(false);
+    expect(seen(wrapper).text()).toContain('Solo Constructora Norte');
   });
 });

@@ -8243,6 +8243,8 @@
         "untilDate": "hasta el {day}, {time}"
       },
       "openCount": "Sin incidentes abiertos | 1 incidente abierto | {count} incidentes abiertos",
+      "maintenanceOn": "Mantención {when}",
+      "maintenanceNow": "Mantención en curso",
       "groups": "Estado de cada grupo",
       "ungrouped": "Sin grupo",
       "companies": {
@@ -8257,12 +8259,14 @@
       "sinceTime": "Desde las {time}, hace {elapsed}",
       "sinceDate": "Desde el {date}, hace {elapsed}",
       "silent": "Hace {elapsed} sin novedades",
+      "lateStart": "Debía empezar {when}",
+      "lateEnd": "Debía terminar {when}",
       "lastUpdateTime": "Última actualización a las {time}, {name}",
       "lastUpdateDate": "Última actualización el {date}, {name}",
       "someone": "alguien que ya no está",
       "publishUpdate": "Publicar actualización",
       "view": "Ver comunicado",
-      "drafts": "Borradores y cerrados",
+      "drafts": "Programadas, borradores y cerrados",
       "draftBy": "Borrador de {name}, sin publicar",
       "draft": "Borrador",
       "keepWriting": "Seguir escribiendo",
@@ -8271,11 +8275,15 @@
       "closedCount": "1 comunicado cerrado | {count} comunicados cerrados",
       "seeAll": "Ver todos",
       "closedTitle": "Comunicados cerrados",
+      "closedOn": {
+        "INCIDENT": "Resuelto el {date}",
+        "MAINTENANCE": "Terminada el {date}"
+      },
       "noneClosed": "Aún no hay comunicados cerrados.",
       "empty": {
         "title": "Aún no hay comunicados",
-        "text": "Cuando algo falle, escribe aquí el primero: tus clientes lo ven en la ayuda, antes de escribir.",
-        "readOnly": "Cuando haya un incidente, lo verás aquí."
+        "text": "Cuando algo falle o planees una mantención, escribe aquí el primero: tus clientes lo ven en la ayuda, antes de escribir.",
+        "readOnly": "Cuando haya un incidente o una mantención, lo verás aquí."
       },
       "firstUse": {
         "title": "Deja listo Shirase antes del primer incidente",
@@ -8435,35 +8443,53 @@
         "incidentTime": "Incidente, desde las {time}",
         "incidentDate": "Incidente, desde el {date}",
         "incident": "Incidente",
+        "maintenance": "Mantención, {window}",
+        "maintenancePlain": "Mantención",
         "compose": "Publicar actualización",
         "stage": "Etapa",
         "message": "Mensaje",
         "messageRequired": "Escribe el mensaje.",
-        "seenOne": "Lo ve el {widget}.",
-        "seenMany": "Lo ven {count} widgets.",
+        "seenOne": "Lo ve el {widget}, {companies}.",
+        "seenMany": "Lo ven {count} widgets, {companies}.",
         "seenNone": "Ningún widget lo muestra.",
+        "seenAll": "todas las empresas",
+        "seenSome": "solo 1 empresa | solo {count} empresas",
+        "seenLater": "Los clientes lo ven desde el {day}.",
+        "seenNever": "Ningún cliente la verá: se cierra antes del día en que la verían.",
+        "neverSeen": "Ningún cliente la vio: se cerró antes del día en que la verían.",
         "publish": "Publicar",
-        "publishResolved": "Publicar y cerrar el incidente",
-        "resolved": "El incidente está resuelto: no recibe más actualizaciones. Su título y sus textos se pueden corregir.",
+        "publishLast": {
+          "INCIDENT": "Publicar y cerrar el incidente",
+          "MAINTENANCE": "Publicar y cerrar la mantención"
+        },
+        "closed": {
+          "INCIDENT": "El incidente está resuelto: no recibe más actualizaciones. Su título y sus textos se pueden corregir.",
+          "MAINTENANCE": "La mantención terminó: no recibe más actualizaciones. Su título y sus textos se pueden corregir."
+        },
+        "late": {
+          "START": "La hora de inicio ya pasó. Si empezó, publica una actualización con la etapa «En curso».",
+          "END": "La hora de fin ya pasó. Si terminó, publica una actualización con la etapa «Terminada»."
+        },
         "updates": "Actualizaciones",
         "edited": "Editada",
         "correct": "Corregir",
         "correctAt": "Corregir la actualización de las {time}",
         "correctText": "Texto de la actualización",
         "save": "Guardar corrección",
+        "when": "Cuándo",
+        "changeWhen": "Cambiar el horario",
         "components": "Componentes",
         "change": "Cambiar",
-        "changeTitle": "Cambiar título y componentes",
+        "changeTitle": "Cambiar el comunicado",
         "changeSubmit": "Guardar cambios",
         "needComponent": "Elige al menos un componente.",
         "seenIn": "Se ve en",
         "seenNowhere": "En ningún widget.",
+        "changeCompanies": "Cambiar las empresas",
         "draftNote": "Borrador sin publicar.",
         "changeResolvedTitle": "Corregir el título",
         "conflict": "Otra persona cambió este comunicado mientras escribías. Mira cómo quedó y vuelve a intentarlo.",
-        "readsNow": "Ahora dice: «{text}»",
-        "maintenance": "Mantención, {window}",
-        "maintenancePlain": "Mantención"
+        "readsNow": "Ahora dice: «{text}»"
       },
       "toast": {
         "saved": "Borrador guardado",
@@ -8472,8 +8498,7 @@
         "changed": "Comunicado guardado",
         "updated": "Actualización publicada",
         "corrected": "Actualización corregida"
-      },
-      "resolvedOn": "Resuelto el {date}"
+      }
     }
   },
   "dojo": {
