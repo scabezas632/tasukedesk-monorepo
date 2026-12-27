@@ -40,7 +40,7 @@ import type { BulletinPublishers } from './application/ports/bulletin-publishers
 import type { BulletinProducts } from './application/ports/bulletin-products.js';
 import type { BulletinTickets } from './application/ports/bulletin-tickets.js';
 import type { BulletinReader } from './application/ports/bulletin.reader.js';
-import type { MaintenanceNotifier } from './application/ports/maintenance.notifier.js';
+import type { BulletinNotifier } from './application/ports/bulletin.notifier.js';
 import type { WidgetDirectory } from './application/ports/widget.directory.js';
 import {
   CreateComponentGroup,
@@ -61,12 +61,12 @@ import {
   BULLETIN_CUSTOMERS,
   BULLETIN_DEPS,
   BULLETIN_HELP_DESK,
+  BULLETIN_NOTIFIER,
   BULLETIN_PRODUCTS,
   BULLETIN_PUBLISHERS,
   BULLETIN_STORE,
   BULLETIN_TICKETS,
   BULLETINS_WIDGET_DIRECTORY,
-  MAINTENANCE_NOTIFIER,
   SERVICE_CATALOG_DEPS,
   SERVICE_CATALOG_REPOSITORY,
   TICKET_BULLETIN_DIRECTORY,
@@ -172,8 +172,8 @@ class BulletinsHandlerRegistration implements OnModuleInit {
     },
     {
       provide: RemindOfMaintenance,
-      useFactory: (bulletins: BulletinRepository, publishers: BulletinPublishers, notifier: MaintenanceNotifier) => new RemindOfMaintenance({ bulletins, publishers, notifier }),
-      inject: [BULLETIN_STORE, BULLETIN_PUBLISHERS, MAINTENANCE_NOTIFIER],
+      useFactory: (bulletins: BulletinRepository, publishers: BulletinPublishers, notifier: BulletinNotifier) => new RemindOfMaintenance({ bulletins, publishers, notifier }),
+      inject: [BULLETIN_STORE, BULLETIN_PUBLISHERS, BULLETIN_NOTIFIER],
     },
     BulletinsHandlerRegistration,
     BulletinsTaskRegistration,

@@ -6,7 +6,7 @@ import type { DirectMessageNotice } from '../ports/notice-for-direct-message.js'
 const TICKET_ID = '00000000-0000-7000-8000-0000000000c1';
 const PRODUCT_ID = '00000000-0000-7000-8000-0000000000d1';
 const notice = (over: Partial<DirectMessageNotice> = {}): DirectMessageNotice => ({
-  id: 'n1', kind: 'TICKET_ASSIGNED', ticketId: TICKET_ID, ticketNumber: 'IBU-1042', productId: PRODUCT_ID, slaClock: null, slaDueAt: null, automation: null, subscription: null, maintenance: null, ...over,
+  id: 'n1', kind: 'TICKET_ASSIGNED', ticketId: TICKET_ID, ticketNumber: 'IBU-1042', productId: PRODUCT_ID, slaClock: null, slaDueAt: null, automation: null, subscription: null, maintenance: null, incident: null, ...over,
 });
 const ticket: DirectMessageTicket = { number: 'IBU-1042', productName: 'Billing', subject: 'Invoice <b>missing</b> & late', excerptAsSubject: false, contactName: 'Ada Lovelace', companyName: 'ACME Ltda.' };
 const input = (over: Partial<DirectMessageInput> = {}): DirectMessageInput => ({ notice: notice(), ticket, locale: 'es', panelUrl: 'https://desk.example.com', ...over });
@@ -109,6 +109,18 @@ describe('composeDirectMessage', () => {
     expect(message.blocks).toHaveLength(2);
     expect(message.blocks[1]).toMatchObject({ type: 'actions', elements: [{ action_id: 'tasuke_direct_message_open', url: `https://desk.example.com/shirase/bulletins/${maintenance.bulletinId}` }] });
     expect(composeDirectMessage(input({ notice: due, ticket: undefined, locale, panelUrl: undefined })).blocks).toHaveLength(1);
+  });
+
+  // Golden rule 7: neither the service of the alert nor the component, whose names stay in the panel.
+  it.each([
+    ['es', 'Llegó una alerta de monitoreo: revisa el borrador del comunicado', 'Abrir en el panel'],
+    ['en', 'A monitoring alert arrived: review the draft bulletin', 'Open in the panel'],
+  ] as const)('says that an alert left a draft in %s, and opens it in Shirase', (locale, expected, open) => {
+    const incident = { bulletinId: '00000000-0000-7000-8000-0000000000b1' };
+    const message = composeDirectMessage(input({ notice: notice({ kind: 'INCIDENT_DRAFTED', ticketId: null, ticketNumber: null, productId: null, incident }), ticket: undefined, locale }));
+    expect(message.text).toBe(expected);
+    expect(message.blocks).toHaveLength(2);
+    expect(message.blocks[1]).toMatchObject({ elements: [{ text: { text: open }, url: `https://desk.example.com/shirase/bulletins/${incident.bulletinId}` }] });
   });
 
   it('never carries message text, notes, field values, or the e-mail and phone of the customer, whatever the digest and the notice hold', () => {

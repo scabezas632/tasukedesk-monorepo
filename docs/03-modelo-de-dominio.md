@@ -46,11 +46,13 @@ Un **aviso personal** (`AgentNotification`, colección `agent_notifications`) le
 | `CUSTOMER_FIELDS_CHANGED` | el agente asignado al ticket, si hay uno | `TicketCustomFieldsChanged` con el contacto como actor ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md) §10): el cliente editó campos de su ticket. Sin los valores ni los nombres de los campos |
 | `SUBSCRIPTION_TICKET` | cada agente que sigue el contacto del ticket o su empresa, si ve el ticket, salvo quien lo causó; uno por agente aunque siga a los dos | `ticketing.ticket-opened` (contacto y empresa del ticket) y `ticketing.ticket-company-changed` hacia una empresa seguida ([ADR-0140](adr/0140-suscripcion-a-contactos-y-empresas.md) §2). La visibilidad se comprueba al crear el aviso. Un ticket en triaje o importado no avisa |
 | `MAINTENANCE_DUE` | quien publicó la mantención o, si ya no puede publicar, todos los que pueden | la tarea `bulletins.maintenance-reminder` ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §2): llegó su inicio y sigue «Programada», o su fin y sigue abierta. No es de un ticket: llega como aviso de cuenta |
+| `INCIDENT_DRAFTED` | todos los que pueden publicar | la tarea `bulletins.announce-draft` ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6): una alerta del monitoreo dejó un borrador por revisar. Llega como aviso de cuenta |
 
 La regla «quién se entera de qué» es una sola, `NotificationPolicy` (aplicación), para el panel y para un futuro notificador de Slack.
 Un aviso guarda ids, el número del ticket, el producto, el tipo, el reloj de un aviso de SLA (`slaClock`: `FIRST_RESPONSE` o
 `RESOLUTION`) y cuándo se creó y se leyó: nunca texto de un mensaje, el asunto ni
-datos del cliente (reglas de oro 2 y 7). El de una mantención guarda además su título, el que leen los clientes. Un aviso por
+datos del cliente (reglas de oro 2 y 7). El de una mantención guarda además su título, el que leen los clientes, y el de un
+borrador, los nombres de los componentes que fallan y de sus grupos, nunca el de un servicio. Un aviso por
 destinatario y evento de origen. Se conserva 90 días (índice TTL). Si el agente pierde acceso al ticket, el aviso se oculta (no se borra): el acceso se consulta al leer, con la misma regla que la bandeja.
 
 **Avisos de SLA (ADR-0058 §5).** Cada reloj del cliente que corre tiene dos tareas agendadas (`ticketing.sla-notice`, clave
@@ -1008,6 +1010,11 @@ rutas están en [04](04-casos-de-uso.md).
   encima de algo que no vio. Desde que una persona lo guarda, ninguna señal cambia lo que escribió.
 - **Un borrador con alertas es siempre un incidente,** también el de una persona: una mantención no recibe alertas, así que nadie se
   enteraría de que se recuperó.
+- **Quien publica se entera cuando un borrador empieza a tener alertas activas** (`AnnounceDraft`, `INCIDENT_DRAFTED`): cuando una
+  alerta lo prepara, cuando la primera se suma al que escribió una persona, y cuando vuelve a fallar después de una hora con todas
+  recuperadas. No por cada alerta ni por sus repeticiones, ni por un incidente publicado, que los clientes ya conocen. El aviso dice
+  qué falla con el nombre que leen los clientes (hasta cuatro componentes), de qué grupo y desde cuándo; en Slack, solo que hay un
+  borrador por revisar.
 - **Descartar un borrador calla sus alertas.** No preparan otro hasta que se recuperan y vuelven a fallar, o hasta que pasan 24
   horas sin repetirse.
 - **Un borrador recuperado que nadie publicó se descarta solo** 24 horas después de que se recupera la última de sus alertas
@@ -1463,7 +1470,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Nombre visible (del agente; lo manda el proveedor confiable) | `Agent.displayName` (`SyncAgentDisplayName` al ingresar, `RenameAgent`; evento `identity.agent-renamed`) |
 | Imagen del agente | `AgentAvatar` (`Agent.avatar`, puerto `AgentAvatarStore`; `ChangeOwnAvatar`, `RemoveOwnAvatar`, `RemoveAgentAvatar`; eventos `identity.agent-avatar-changed`, `identity.agent-avatar-removed`) |
 | Identidad vinculada (proveedor y sujeto) | `LinkedIdentity` (`Agent.identities`; `LinkOwnIdentity`, `UnlinkOwnIdentity`; eventos `identity.identity-linked`, `identity.identity-unlinked`) |
-| Aviso de cuenta (un aviso que no es de un ticket) | account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`; `ListMyAccountNotices`, `GET /v1/me/account-notices`) |
+| Aviso de cuenta (un aviso que no es de un ticket) | account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`; `ListMyAccountNotices`, `GET /v1/me/account-notices`) |
 | Preferencias del agente | `AgentPreferences` (`Agent.preferences`; `UpdateOwnPreferences`, `PATCH /v1/me/preferences`; evento `identity.agent-preferences-updated`) |
 | Intercambio de token, auditado | `identity.token-exchanged` |
 | Ticket descartado | `DISCARDED` (estado de sistema terminal) |

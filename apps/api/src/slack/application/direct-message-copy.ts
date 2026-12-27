@@ -45,6 +45,7 @@ const ES: DirectMessageCopy = {
     AGENT_RENAMED: () => 'Tu nombre visible cambió',
     AGENT_AVATAR_REMOVED: () => 'Un administrador quitó tu imagen de perfil',
     MAINTENANCE_DUE: () => 'Llegó la hora de una mantención',
+    INCIDENT_DRAFTED: () => 'Llegó una alerta de monitoreo: revisa el borrador del comunicado', // never what fails (golden rule 7)
   },
   subscription: { OPENED: (name) => `Nuevo ticket de ${name}`, LINKED: (name) => `Ticket vinculado a ${name}` },
   maintenance: { START: 'Llegó la hora de una mantención: pásala a «En curso» cuando empiece', END: 'Llegó la hora de terminar una mantención: pásala a «Terminada» o cambia su horario' },
@@ -82,6 +83,7 @@ const EN: DirectMessageCopy = {
     AGENT_RENAMED: () => 'Your display name changed',
     AGENT_AVATAR_REMOVED: () => 'An administrator removed your profile image',
     MAINTENANCE_DUE: () => 'It is time for a maintenance',
+    INCIDENT_DRAFTED: () => 'A monitoring alert arrived: review the draft bulletin',
   },
   subscription: { OPENED: (name) => `New ticket from ${name}`, LINKED: (name) => `Ticket linked to ${name}` },
   maintenance: { START: 'It is time for a maintenance: move it to “In progress” when it starts', END: 'It is time to finish a maintenance: move it to “Finished” or change its schedule' },

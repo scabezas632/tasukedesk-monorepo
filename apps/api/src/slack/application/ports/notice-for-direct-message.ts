@@ -2,13 +2,13 @@ import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 
 /**
  * ADR-0140 §3, §4: what the Slack context knows of a stored notice to tell it as a direct message. Facts only: the kind (as the notifications context names it), the
- * ticket's number and id, the clock and due time of an SLA notice, the rule of an automation notice, what a subscription notice follows and which maintenance is due. Never
- * a message text, an internal note, the title of a bulletin, a custom field value or anything of the customer (golden rules 2 and 7).
+ * ticket's number and id, the clock and due time of an SLA notice, the rule of an automation notice, what a subscription notice follows, which maintenance is due and which
+ * draft an alert left. Never a message text, an internal note, the title of a bulletin or what it is about, a custom field value or anything of the customer (golden rules 2 and 7).
  */
 export interface DirectMessageNotice {
   readonly id: string;
   readonly kind: string;
-  /** `null` only for an account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`). */
+  /** `null` only for an account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`). */
   readonly ticketId: string | null;
   readonly ticketNumber: string | null;
   readonly productId: string | null;
@@ -25,6 +25,8 @@ export interface DirectMessageNotice {
   readonly subscription: { readonly target: 'CONTACT' | 'COMPANY'; readonly targetId: string; readonly reason: 'OPENED' | 'LINKED'; readonly current: boolean } | null;
   /** The bulletin of a `MAINTENANCE_DUE` notice (ADR-0173 §2), and whether it had to begin or to end. */
   readonly maintenance: { readonly bulletinId: string; readonly moment: 'START' | 'END' } | null;
+  /** The draft of an `INCIDENT_DRAFTED` notice (ADR-0173 §6). */
+  readonly incident: { readonly bulletinId: string } | null;
 }
 
 /**

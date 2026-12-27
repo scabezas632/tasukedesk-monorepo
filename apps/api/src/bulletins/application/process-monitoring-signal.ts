@@ -15,6 +15,7 @@ import type { MonitoringSignal, SignalOutcome } from '../domain/monitoring-signa
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
 import { noteAlert } from './alerted-services.js';
 import type { AlertedServices } from './alerted-services.js';
+import { planAnnouncing } from './announce-draft.js';
 import type { AlertedIncident, AlertedIncidents } from './ports/alerted-incidents.js';
 import type { MonitoringAlerts } from './ports/monitoring-alerts.js';
 import type { MonitoringSignals } from './ports/monitoring-signals.js';
@@ -129,6 +130,7 @@ export class ProcessMonitoringSignal {
     if (bulletin.prepareAgain(componentIds, nameOf)) (await this.deps.bulletins.save(bulletin)).unwrap();
     await this.deps.bulletins.keepAlerts(bulletin.id, withFiring(alerts, firing, before));
     await this.deps.alerts.keep(alert.isNone() ? firstFired(firing, bulletin.id, ctx) : firedAgain(alert.unwrap(), firing));
+    await planAnnouncing(this.deps.scheduler, { bulletin, alerts }, firing.at);
   }
 
   /** Of the components that are still offered, in the order the alert names its services. None of them is deleted until this unit of work ends. */

@@ -54,6 +54,8 @@ export const NotificationKind = {
   SUBSCRIPTION_TICKET: 'SUBSCRIPTION_TICKET',
   /** ADR-0173 §2: a maintenance had to begin, or to end, and nobody said so yet. It has no ticket. `maintenance` says which and what it waits for. */
   MAINTENANCE_DUE: 'MAINTENANCE_DUE',
+  /** ADR-0173 §6: an alert of the monitoring left a draft, and somebody has to decide whether the customers are told. It has no ticket. `incident` says which. */
+  INCIDENT_DRAFTED: 'INCIDENT_DRAFTED',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 
@@ -86,7 +88,7 @@ export interface NewAgentNotification {
   readonly id: string;
   readonly recipientId: string;
   readonly kind: NotificationKind;
-  /** The ticket the notice is about; `null` only for an account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`), with `ticketNumber` and `productId`. */
+  /** The ticket the notice is about; `null` only for an account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`), with `ticketNumber` and `productId`. */
   readonly ticketId: string | null;
   /** The human number of the ticket (`IBU-1042`, ADR-0018): what the bell shows. Not personal data. */
   readonly ticketNumber: string | null;
@@ -121,6 +123,23 @@ export interface NewAgentNotification {
   readonly originEnded?: OriginEndedNoticeFacts | null;
   /** ADR-0173 §2: the maintenance of a `MAINTENANCE_DUE` notice. Absent for every other kind. */
   readonly maintenance?: MaintenanceNoticeFacts | null;
+  /** ADR-0173 §6: the draft of an `INCIDENT_DRAFTED` notice. Absent for every other kind. */
+  readonly incident?: IncidentNoticeFacts | null;
+}
+
+/** A few names, and how many more there are. */
+export interface NoticeNames {
+  readonly names: readonly string[];
+  readonly more: number;
+}
+
+/** ADR-0173 §6: what fails, as the customers call it, and since when. Never the services that an alert named, which are internal. */
+export interface IncidentNoticeFacts {
+  readonly bulletinId: string;
+  /** None while nobody said what those services affect. */
+  readonly components: NoticeNames;
+  readonly groups: NoticeNames;
+  readonly since: Date;
 }
 
 /** ADR-0173 §2: whether a maintenance had to begin or to end. */
@@ -184,8 +203,8 @@ export interface AutomationNoticeFacts {
 /**
  * A personal notice of one agent (SP-17). Minimal on purpose (golden rule 7): ids, the number of the ticket and the kind; never a customer's address, a message body
  * or an internal note (golden rule 2), so nothing in it depends on the visibility of a message. An automation notice keeps its rule's text, configuration of
- * the product (ADR-0085 §3), and the one of a maintenance its title, which the customers read (ADR-0173 §2). Whether the agent may still see the ticket is asked
- * when it is read, never stored: a notice of a ticket they lost access to is hidden, not deleted.
+ * the product (ADR-0085 §3), the one of a maintenance its title, which the customers read, and the one of a draft the names of what fails, which they know too
+ * (ADR-0173 §2, §6). Whether the agent may still see the ticket is asked when it is read, never stored: a notice of a ticket they lost access to is hidden, not deleted.
  */
 export interface AgentNotification extends Omit<NewAgentNotification, 'satisfactionRating'> {
   readonly satisfactionRating: number | null;

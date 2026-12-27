@@ -9,13 +9,15 @@ import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decora
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { CountMyUnreadAccountNotices, ListMyAccountNotices, MarkAccountNoticeRead } from '../../application/my-account-notices.js';
+import type { NoticeNames } from '../../domain/agent-notification.js';
 
 /** The id of a notice in a path. Any text up to a bound: what is not an account notice's id is "not found" (404), the same as an id that does not exist. */
 const noticePath = z.object({ id: z.string().min(1).max(100) });
 type NoticePath = z.infer<typeof noticePath>;
+const written = ({ names, more }: NoticeNames) => ({ names: [...names], more });
 
 /**
- * ADR-0102 §3.6: the notices without a ticket of the agent who asks (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, and `MAINTENANCE_DUE` of ADR-0173 §2), under `/v1/me`.
+ * ADR-0102 §3.6: the notices without a ticket of the agent who asks (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, and `MAINTENANCE_DUE` and `INCIDENT_DRAFTED` of ADR-0173), under `/v1/me`.
  * Additive next to `/v1/me/notifications`, whose ticket fields are required: the panel's bell merges both. The agent guard authenticates and builds the actor, the use
  * cases decide (golden rule 9): an agent only ever reads and marks their own. Customers, API keys and no credentials are a 401.
  */
@@ -41,7 +43,12 @@ export class MyAccountNoticesController {
       }),
     );
     return {
-      items: page.items.map((row) => ({ ...row, createdAt: row.createdAt.toISOString(), readAt: row.readAt === null ? null : row.readAt.toISOString() })),
+      items: page.items.map(({ incident, ...row }) => ({
+        ...row,
+        ...(incident === undefined ? {} : { incident: { bulletinId: incident.bulletinId, components: written(incident.components), groups: written(incident.groups), since: incident.since.toISOString() } }),
+        createdAt: row.createdAt.toISOString(),
+        readAt: row.readAt === null ? null : row.readAt.toISOString(),
+      })),
       nextCursor: page.nextCursor,
       unreadCount: page.unreadCount,
     };

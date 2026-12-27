@@ -19,6 +19,7 @@ import { MonitoredService } from '../../domain/monitored-service.js';
 import { receivedSignal } from '../../domain/monitoring-signal.js';
 import type { SignalOutcome } from '../../domain/monitoring-signal.js';
 import { ServiceCatalog } from '../../domain/service-catalog.js';
+import { ANNOUNCE_DRAFT_TASK } from '../announce-draft.js';
 import { MAX_PREPARED_DRAFTS, ProcessMonitoringSignal } from '../process-monitoring-signal.js';
 import { DISCARD_RECOVERED_DRAFT_TASK, DiscardRecoveredDraft } from '../recovered-drafts.js';
 
@@ -100,6 +101,7 @@ describe('what a signal does (ADR-0173 §6)', () => {
     await somebody(id, (bulletin) => bulletin.publish(known.component, ctx()));
     return id;
   };
+  const tasksOf = (type: string) => scheduler.pending().filter((task) => task.type === type);
   const did = (what: SignalOutcome['did'], bulletinId: string | null = null, left: number | null = null): SignalOutcome => ({ did: what, bulletinId, left });
 
   describe('an alert that fires', () => {
@@ -287,16 +289,51 @@ describe('what a signal does (ADR-0173 §6)', () => {
     });
   });
 
+  // «Crea un borrador y avisa a quien publica.»
+  describe('who publishes is told', () => {
+    /** Of which drafts, and since when. */
+    const told = () => tasksOf(ANNOUNCE_DRAFT_TASK).map(({ payload, runAt }) => [payload, runAt.toISOString()]);
+    const that = (bulletinId: string, at: Date) => [{ bulletinId, since: at.toISOString() }, at.toISOString()];
+
+    it('once, that an alert left a draft: neither its repetitions nor the alerts that join it are news', async () => {
+      const [id, at] = [await incidentOf(), clock.now()];
+      clock.advance({ minutes: 90 });
+      await fires();
+      await fires(['auth-api'], { alert: 'issue-2' });
+      expect(told()).toEqual([that(id, at)]);
+    });
+
+    it('that the first alert joined a draft somebody wrote, and never of a published incident', async () => {
+      const [mine, open] = [await drafts([SIGN_IN]), await publishes([BILLING])];
+      expect([await fires(), await fires(['payments-api'], { alert: 'issue-2' })]).toEqual([did('JOINED', mine), did('JOINED', open)]);
+      expect(told()).toEqual([that(mine, clock.now())]);
+    });
+
+    it('again when it fails after an hour with all of its alerts recovered, and not before', async () => {
+      const [id, first] = [await incidentOf(), clock.now()];
+      await recovers();
+      clock.advance({ minutes: 59 });
+      await fires();
+      await recovers();
+      clock.advance({ minutes: 60 });
+      await fires(['auth-api'], { alert: 'issue-2' });
+      expect(told()).toEqual([that(id, first), that(id, clock.now())]);
+    });
+
+    it('nothing of an alert that somebody silenced', async () => {
+      const id = await incidentOf();
+      await somebody(id, (bulletin) => bulletin.discard(ctx()));
+      expect([await fires(), told().length]).toEqual([did('SILENCED', id), 1]);
+    });
+  });
+
   // «Un borrador recuperado que nadie publicó se descarta solo a las 24 horas y queda en el historial.»
   describe('a draft whose alerts recovered', () => {
     const passes = (hours: number) => clock.advance({ minutes: hours * 60 });
     /** Runs the tasks whose hour came. They stay there: a worker that dies after one leaves it to be done again. */
     const discardWhatIsDue = async () => {
       const discard = new DiscardRecoveredDraft({ bulletins, unitOfWork: new InMemoryUnitOfWork(), contexts });
-      for (const { type, payload, runAt } of scheduler.pending()) {
-        expect(type).toBe(DISCARD_RECOVERED_DRAFT_TASK);
-        if (runAt <= clock.now()) expect((await discard.execute({ tenantId: TEST_TENANT_ID, bulletinId: String(payload['bulletinId']) })).isOk()).toBe(true);
-      }
+      for (const { payload, runAt } of tasksOf(DISCARD_RECOVERED_DRAFT_TASK)) if (runAt <= clock.now()) expect((await discard.execute({ tenantId: TEST_TENANT_ID, bulletinId: String(payload['bulletinId']) })).isOk()).toBe(true);
     };
 
     it('is discarded by itself a day after the last of them did, never before, and stays in the history', async () => {
@@ -341,7 +378,7 @@ describe('what a signal does (ADR-0173 §6)', () => {
       passes(24);
       await discardWhatIsDue();
       expect((await read(saved)).discarded).toEqual({ at: clock.now(), by: null });
-      expect([(await read(published)).discarded, (await read(mine)).discarded, scheduler.pending().length]).toEqual([null, null, 1]);
+      expect([(await read(published)).discarded, (await read(mine)).discarded, tasksOf(DISCARD_RECOVERED_DRAFT_TASK).length]).toEqual([null, null, 1]);
     });
 
     it('does nothing for a draft that is not there or that a person discarded', async () => {

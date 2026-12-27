@@ -17,7 +17,7 @@ import type { BulletinWritingDeps } from '../bulletin-writing.js';
 import { BulletinPolicy } from '../bulletin.policy.js';
 import { MAINTENANCE_REMINDER_TASK, RemindOfMaintenance } from '../maintenance-reminders.js';
 import type { RemindOfMaintenanceCommand } from '../maintenance-reminders.js';
-import type { MaintenanceNotice } from '../ports/maintenance.notifier.js';
+import type { MaintenanceNotice } from '../ports/bulletin.notifier.js';
 import { CreateServiceComponent } from '../service-catalog-administration.js';
 import { ServiceCatalogPolicy } from '../service-catalog.policy.js';
 

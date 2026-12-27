@@ -3,7 +3,7 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { Bulletin, MaintenanceReminder } from '../domain/bulletin.js';
 import type { BulletinRepository } from '../domain/bulletin.repository.js';
 import type { BulletinPublishers } from './ports/bulletin-publishers.js';
-import type { MaintenanceNotifier } from './ports/maintenance.notifier.js';
+import type { BulletinNotifier } from './ports/bulletin.notifier.js';
 
 /** The scheduled task of one hour of a maintenance (ADR-0173 §2). */
 export const MAINTENANCE_REMINDER_TASK = 'bulletins.maintenance-reminder';
@@ -33,7 +33,7 @@ export interface RemindOfMaintenanceCommand {
 export interface RemindOfMaintenanceDeps {
   readonly bulletins: Pick<BulletinRepository, 'findById'>;
   readonly publishers: BulletinPublishers;
-  readonly notifier: MaintenanceNotifier;
+  readonly notifier: Pick<BulletinNotifier, 'remind'>;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { Schema } from 'mongoose';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { NoticeNames } from '../../domain/agent-notification.js';
 
 export const AGENT_NOTIFICATIONS_COLLECTION = 'agent_notifications';
 
@@ -36,6 +37,8 @@ export interface AgentNotificationDoc {
   originEnded?: { ticketNumber: string; productId: Binary; state: string } | null;
   /** ADR-0173 §2: the bulletin of a `MAINTENANCE_DUE` notice, its title and the moment it waits for (a closed set). Absent or null otherwise. */
   maintenance?: { bulletinId: Binary; title: string; moment: string } | null;
+  /** ADR-0173 §6: the draft of an `INCIDENT_DRAFTED` notice, and what fails as the customers call it. Absent or null otherwise. */
+  incident?: { bulletinId: Binary; components: NoticeNames; groups: NoticeNames; since: Date } | null;
   sourceEventId: Binary;
   createdAt: Date;
   readAt: Date | null;
@@ -63,6 +66,7 @@ export const AgentNotificationSchema = new Schema<AgentNotificationDoc>(
     subscription: { type: Schema.Types.Mixed, required: false, default: null },
     originEnded: { type: Schema.Types.Mixed, required: false, default: null },
     maintenance: { type: Schema.Types.Mixed, required: false, default: null },
+    incident: { type: Schema.Types.Mixed, required: false, default: null },
     sourceEventId: { type: Schema.Types.UUID, required: true },
     createdAt: { type: Date, required: true },
     readAt: { type: Date, default: null },

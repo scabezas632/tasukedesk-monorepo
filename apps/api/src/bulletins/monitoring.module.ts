@@ -5,6 +5,7 @@ import type { ConfigType } from '@nestjs/config';
 import type { Connection } from 'mongoose';
 import { IdentityModule } from '../identity/identity.module.js';
 import { apiPublicUrlConfig } from '../identity/infrastructure/config/api-public-url.config.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import type { RateLimiter } from '../shared/application/rate-limiter.js';
 import type { Scheduler } from '../shared/application/scheduler.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
@@ -26,8 +27,11 @@ import type { MonitoringReadingDeps } from './application/monitoring-reading.js'
 import { MonitoringPolicy } from './application/monitoring.policy.js';
 import { AddMonitoredServices, AssignMonitoredService, ListMonitoredServices, RemoveMonitoredService } from './application/monitored-services.js';
 import type { MonitoredServiceDeps, MonitoredServiceReadingDeps } from './application/monitored-services.js';
+import { AnnounceDraft } from './application/announce-draft.js';
 import type { AlertedIncidents } from './application/ports/alerted-incidents.js';
 import type { BulletinAgentNames } from './application/ports/bulletin-agent-names.js';
+import type { BulletinPublishers } from './application/ports/bulletin-publishers.js';
+import type { BulletinNotifier } from './application/ports/bulletin.notifier.js';
 import type { MonitoredServiceReader } from './application/ports/monitored-service.reader.js';
 import type { MonitoringAlerts } from './application/ports/monitoring-alerts.js';
 import type { MonitoringConnectionReader } from './application/ports/monitoring-connection.reader.js';
@@ -39,6 +43,8 @@ import { DiscardRecoveredDraft } from './application/recovered-drafts.js';
 import { BulletinsStoreModule } from './bulletins-store.module.js';
 import {
   BULLETIN_AGENT_NAMES,
+  BULLETIN_NOTIFIER,
+  BULLETIN_PUBLISHERS,
   BULLETIN_STORE,
   MONITORED_SERVICE_STORE,
   MONITORING_ALERT_STORE,
@@ -67,7 +73,7 @@ const useCase = <T>(type: Type<T> & (new (deps: MonitoringDeps) => T)): FactoryP
 
 /** The monitoring of Shirase (ADR-0173 §6, §7): Nest wiring only. A module of its own beside `BulletinsModule`, whose stores it shares. */
 @Module({
-  imports: [SharedModule, MongoModule, SchedulingModule, BulletinsStoreModule, IdentityModule, ConfigModule.forFeature(apiPublicUrlConfig)],
+  imports: [SharedModule, MongoModule, SchedulingModule, BulletinsStoreModule, IdentityModule, NotificationsModule, ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [MonitoringConnectionsController, MonitoringSignalsController, MonitoredServicesController],
   providers: [
     { provide: MONITORING_KEY_SECRETS, useClass: CryptoMonitoringKeySecrets },
@@ -128,6 +134,11 @@ const useCase = <T>(type: Type<T> & (new (deps: MonitoringDeps) => T)): FactoryP
         contexts: DomainContextFactory,
       ) => new ProcessMonitoringSignal({ signals, services, catalogs, alerts, bulletins, scheduler, unitOfWork, contexts }),
       inject: [MONITORING_SIGNAL_STORE, MONITORED_SERVICE_STORE, SERVICE_CATALOG_REPOSITORY, MONITORING_ALERT_STORE, BULLETIN_STORE, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: AnnounceDraft,
+      useFactory: (bulletins: BulletinRepository, catalogs: ServiceCatalogRepository, publishers: BulletinPublishers, notifier: BulletinNotifier) => new AnnounceDraft({ bulletins, catalogs, publishers, notifier }),
+      inject: [BULLETIN_STORE, SERVICE_CATALOG_REPOSITORY, BULLETIN_PUBLISHERS, BULLETIN_NOTIFIER],
     },
     {
       provide: DiscardRecoveredDraft,

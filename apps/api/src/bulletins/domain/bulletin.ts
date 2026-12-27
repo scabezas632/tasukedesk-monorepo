@@ -320,6 +320,11 @@ export class Bulletin extends AggregateRoot<string> {
     return this.state.discarded !== null;
   }
 
+  /** Neither published nor discarded. */
+  get isDraft(): boolean {
+    return this.state.draft !== null && !this.isDiscarded;
+  }
+
   /** ADR-0173 §6: an incident that is not over, a draft of a person too. */
   get takesAlerts(): boolean {
     const { kind, closedAt, discarded } = this.state;
@@ -328,8 +333,7 @@ export class Bulletin extends AggregateRoot<string> {
 
   /** ADR-0173 §6: a draft that the monitoring prepared, also once a person saved it, is discarded by itself when its alerts recovered long ago. */
   get discardsItself(): boolean {
-    const { draft, discarded, createdBy } = this.state;
-    return draft !== null && discarded === null && createdBy === null;
+    return this.isDraft && this.state.createdBy === null;
   }
 
   /**

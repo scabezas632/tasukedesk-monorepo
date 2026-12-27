@@ -61,6 +61,7 @@ export const PROFILE_NOTIFICATION_KINDS = Object.freeze([
   'CUSTOMER_FIELDS_CHANGED',
   'SUBSCRIPTION_TICKET',
   'MAINTENANCE_DUE',
+  'INCIDENT_DRAFTED',
 ] as const);
 export type ProfileNotificationKind = (typeof PROFILE_NOTIFICATION_KINDS)[number];
 

@@ -38,7 +38,7 @@ describe('NotificationsNoticeForDirectMessage', () => {
 
   it('reads the notice of its recipient reduced to the facts a message may carry', async () => {
     expect(await adapter.noticeOf(ADA, NOTICE)).toEqual({
-      id: NOTICE, kind: 'AUTOMATION_NOTICE', ticketId: TICKET, ticketNumber: 'IBU-1', productId: PRODUCT, slaClock: null, slaDueAt: null, automation: { ruleName: 'VIP', text: 'Call them' }, subscription: null, maintenance: null,
+      id: NOTICE, kind: 'AUTOMATION_NOTICE', ticketId: TICKET, ticketNumber: 'IBU-1', productId: PRODUCT, slaClock: null, slaDueAt: null, automation: { ruleName: 'VIP', text: 'Call them' }, subscription: null, maintenance: null, incident: null,
     });
   });
 
@@ -49,6 +49,14 @@ describe('NotificationsNoticeForDirectMessage', () => {
     const read = await adapter.noticeOf(ADA, id(0x402));
     expect(read).toMatchObject({ kind: 'MAINTENANCE_DUE', ticketId: null, maintenance: { bulletinId: id(0x401), moment: 'END' } });
     expect(JSON.stringify(read)).not.toContain('documentos');
+  });
+
+  it('says which draft an alert left, never what fails', async () => {
+    const incident = { bulletinId: id(0x401), components: { names: ['Ingreso'], more: 0 }, groups: { names: ['iBuilder'], more: 0 }, since: NOW };
+    await notifications.add(AgentNotification.create({ id: id(0x404), recipientId: ADA, kind: NotificationKind.INCIDENT_DRAFTED, ticketId: null, ticketNumber: null, productId: null, slaClock: null, bounceCode: null, incident, sourceEventId: id(0x405) }, NOW));
+    const read = await adapter.noticeOf(ADA, id(0x404));
+    expect(read).toMatchObject({ kind: 'INCIDENT_DRAFTED', ticketId: null, maintenance: null, incident: { bulletinId: id(0x401) } });
+    expect(JSON.stringify(read)).not.toMatch(/Ingreso|iBuilder/);
   });
 
   it('says when the customer clock of an SLA notice is due, from the ticket now', async () => {

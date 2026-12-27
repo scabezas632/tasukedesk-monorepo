@@ -8,8 +8,8 @@ export const BULLETIN_STORE = Symbol('BulletinStore');
 export const BULLETIN_AGENT_NAMES = Symbol('BulletinAgentNames');
 /** Bound by `IdentityModule`: who may publish now (`BulletinPublishers`). */
 export const BULLETIN_PUBLISHERS = Symbol('BulletinPublishers');
-/** Bound by `NotificationsModule`: tells an agent that the hour of a maintenance came (`MaintenanceNotifier`). */
-export const MAINTENANCE_NOTIFIER = Symbol('MaintenanceNotifier');
+/** Bound by `NotificationsModule`: tells who publishes that the hour of a maintenance came, or that an alert left a draft (`BulletinNotifier`). */
+export const BULLETIN_NOTIFIER = Symbol('BulletinNotifier');
 /** Bound by `ContactsModule`: the companies a bulletin may be for (`BulletinCompanies`). */
 export const BULLETIN_COMPANIES = Symbol('BulletinCompanies');
 /** Bound by `ContactsModule`: the customers who read the bulletins, and what they said of them (`BulletinCustomers`). */

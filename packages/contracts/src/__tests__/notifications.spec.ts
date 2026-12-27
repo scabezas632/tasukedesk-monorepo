@@ -93,6 +93,20 @@ describe('MAINTENANCE_DUE notices (ADR-0173 §2)', () => {
   });
 });
 
+describe('INCIDENT_DRAFTED notices (ADR-0173 §6)', () => {
+  const incident = { bulletinId: ID, components: { names: ['Ingreso', 'App Onsite', 'Facturas'], more: 2 }, groups: { names: ['iBuilder'], more: 0 }, since: '2026-12-27T12:12:00.000Z' };
+  const unread = { id: ID, createdAt: '2026-12-27T12:12:02.000Z', readAt: null };
+  const notice = { ...unread, kind: 'INCIDENT_DRAFTED', incident };
+
+  it('are account notices that say the draft, what fails and since when, and nothing else', () => {
+    expect(accountNoticeSchema.parse({ ...notice, incident: { ...incident, services: ['auth-api'] } })).toEqual(notice);
+    const unknown = { ...incident, components: { names: [], more: 0 }, groups: { names: [], more: 0 } };
+    expect(accountNoticeSchema.parse({ ...notice, incident: unknown }).incident).toEqual(unknown); // nobody said yet what the service affects
+    expect(accountNoticeSchema.safeParse({ ...notice, incident: { ...incident, components: { names: ['a', 'b', 'c', 'd', 'e'], more: 0 } } }).success).toBe(false);
+    expect(accountNoticeSchema.parse({ ...unread, kind: 'AGENT_RENAMED' })).not.toHaveProperty('incident');
+  });
+});
+
 describe('SUBSCRIPTION_TICKET notices and notifications.agent-notified (ADR-0140)', () => {
   const COMPANY = '00000000-0000-7000-8000-00000000c101';
 

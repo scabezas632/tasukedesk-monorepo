@@ -27,11 +27,13 @@ const instant = z.iso.datetime();
  * has a ticket, so they are never in this list (its ticket fields are required): they are account notices, listed by `GET /v1/me/account-notices`.
  * `MAINTENANCE_DUE` (ADR-0173 §2): a maintenance told to the customers had to begin, or to end, and somebody has to say so; told to who published it. It has no ticket
  * either: an account notice too.
+ * `INCIDENT_DRAFTED` (ADR-0173 §6): an alert of the monitoring left a draft, and somebody has to decide whether the customers are told; told to everybody who publishes.
+ * An account notice too. It says what fails as the customers call it, never the services the alert named.
  * `CUSTOMER_FIELDS_CHANGED` (ADR-0118 §10): the customer edited the custom fields of a ticket the agent has; the notice never carries the values.
  * `SUBSCRIPTION_TICKET` (ADR-0140 §2): a ticket of a contact or company the agent follows was opened, or linked to the company (`subscription`).
  */
 export const notificationKindSchema = z
-  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED', 'AUTOMATION_NOTICE', 'SATISFACTION_LOW_RATING', 'INTERNAL_REQUEST_RESOLVED', 'INTERNAL_REQUEST_REPLIED', 'INTERNAL_REQUEST_ORIGIN_ENDED', 'AGENT_RENAMED', 'AGENT_AVATAR_REMOVED', 'CUSTOMER_FIELDS_CHANGED', 'SUBSCRIPTION_TICKET', 'MAINTENANCE_DUE'])
+  .enum(['TICKET_ASSIGNED', 'CUSTOMER_MESSAGE', 'ESCALATION_OPENED', 'ESCALATION_INFORMATION_REQUESTED', 'ESCALATION_RESOLVED', 'ESCALATION_RETURNED', 'ESCALATION_ASSIGNED', 'ESCALATION_UNASSIGNED', 'ESCALATION_RELEASED', 'SLA_AT_RISK', 'SLA_BREACHED', 'ESCALATION_SLA_AT_RISK', 'ESCALATION_SLA_BREACHED', 'REPLY_BOUNCED', 'AUTOMATION_NOTICE', 'SATISFACTION_LOW_RATING', 'INTERNAL_REQUEST_RESOLVED', 'INTERNAL_REQUEST_REPLIED', 'INTERNAL_REQUEST_ORIGIN_ENDED', 'AGENT_RENAMED', 'AGENT_AVATAR_REMOVED', 'CUSTOMER_FIELDS_CHANGED', 'SUBSCRIPTION_TICKET', 'MAINTENANCE_DUE', 'INCIDENT_DRAFTED'])
   .meta({ id: 'NotificationKind' });
 
 /** The clock an SLA notice is about: a customer clock (ADR-0058 §5: the first response or the resolution) or a level clock (§6: the time to take or to resolve). */
@@ -111,10 +113,14 @@ export type UnreadNotificationCount = z.infer<typeof unreadNotificationCountSche
 export const listMyNotificationsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
 export type ListMyNotificationsQuery = z.infer<typeof listMyNotificationsQuerySchema>;
 
+/** Up to four names to read at a glance, and how many more there are. */
+const noticeNamesSchema = z.object({ names: z.array(z.string()).max(4), more: z.number().int().min(0) }).meta({ id: 'NoticeNames' });
+
 /**
  * ADR-0102 §3.6: a notice of the agent that has no ticket, as `GET /v1/me/account-notices` lists it. Clients must tolerate kinds they do not know, and word each kind
  * themselves: `AGENT_RENAMED` with the agent's current name and `rename.provider` (the slug of the provider the name came from, `null` when an administrator renamed the
- * agent); `AGENT_AVATAR_REMOVED` (§2.10) with `avatarRemoval.reason`, why an administrator removed the agent's image; `MAINTENANCE_DUE` (ADR-0173 §2) with `maintenance`.
+ * agent); `AGENT_AVATAR_REMOVED` (§2.10) with `avatarRemoval.reason`, why an administrator removed the agent's image; `MAINTENANCE_DUE` (ADR-0173 §2) with `maintenance`; `INCIDENT_DRAFTED`
+ * (§6) with `incident`.
  * Never the name or the image itself, nor who renamed or removed (golden rule 7: the audit has it).
  */
 export const accountNoticeSchema = z
@@ -127,6 +133,11 @@ export const accountNoticeSchema = z
     avatarRemoval: z.object({ reason: avatarRemovalReasonSchema }).nullable().optional(),
     /** Of a `MAINTENANCE_DUE` notice: its bulletin, the title the customers read, and whether it had to begin or to end. Absent for every other kind. */
     maintenance: z.object({ bulletinId: id, title: z.string(), moment: z.enum(['START', 'END']) }).optional(),
+    /**
+     * Of an `INCIDENT_DRAFTED` notice: the draft, what fails as the customers call it (no component while nobody said what the services of the alert affect), the groups of
+     * those components, and since when. Absent for every other kind.
+     */
+    incident: z.object({ bulletinId: id, components: noticeNamesSchema, groups: noticeNamesSchema, since: instant }).optional(),
     createdAt: instant,
     /** `null` while unread. */
     readAt: instant.nullable(),

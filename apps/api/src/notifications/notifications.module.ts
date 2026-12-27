@@ -40,8 +40,8 @@ import { EscalationTeamMembers } from './infrastructure/escalation-team-members.
 import { TeamHelpDeskSupervisors } from './infrastructure/team-help-desk-supervisors.js';
 import { NotificationsAutomationAgentNotifier, trialAutomationAgentNotifier } from './infrastructure/automation-agent.notifier.js';
 import { AUTOMATION_AGENT_NOTIFIER, AUTOMATION_TRIAL_AGENT_NOTIFIER } from '../automations/automations.tokens.js';
-import { MAINTENANCE_NOTIFIER } from '../bulletins/bulletins.tokens.js';
-import { NotificationsMaintenanceNotifier } from './infrastructure/maintenance.notifier.js';
+import { BULLETIN_NOTIFIER } from '../bulletins/bulletins.tokens.js';
+import { NotificationsBulletinNotifier } from './infrastructure/bulletin.notifier.js';
 import { CountMyUnreadAccountNotices, ListMyAccountNotices, MarkAccountNoticeRead } from './application/my-account-notices.js';
 import { CountMyUnreadNotifications, ListMyNotifications, MarkAllNotificationsRead, MarkNotificationRead } from './application/my-notifications.js';
 import { NotificationPolicy } from './application/notification.policy.js';
@@ -207,10 +207,10 @@ class NotificationHandlerRegistration implements OnModuleInit {
         trialAutomationAgentNotifier({ tickets, policy: new NotificationPolicy(), clock, ids }, teams, access),
       inject: [NOTIFIED_TICKET_DIRECTORY, CLOCK, ID_GENERATOR, ESCALATION_TEAM_DIRECTORY, AGENT_PRODUCT_ACCESS],
     },
-    // ADR-0173 §2: the hour of a maintenance, for the bulletins context.
+    // ADR-0173 §2, §6: the hour of a maintenance and the draft of an alert, for the bulletins context.
     {
-      provide: MAINTENANCE_NOTIFIER,
-      useFactory: (notifications: MongoAgentNotifications, clock: Clock, ids: IdGenerator, announcing: NoticeAnnouncing) => new NotificationsMaintenanceNotifier({ notifications, clock, ids, announcing }),
+      provide: BULLETIN_NOTIFIER,
+      useFactory: (notifications: MongoAgentNotifications, clock: Clock, ids: IdGenerator, announcing: NoticeAnnouncing) => new NotificationsBulletinNotifier({ notifications, clock, ids, announcing }),
       inject: [AGENT_NOTIFICATIONS, CLOCK, ID_GENERATOR, NOTICE_ANNOUNCING],
     },
     {
@@ -251,6 +251,6 @@ class NotificationHandlerRegistration implements OnModuleInit {
     },
     NotificationHandlerRegistration,
   ],
-  exports: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, NotifyAgents, AUTOMATION_AGENT_NOTIFIER, AUTOMATION_TRIAL_AGENT_NOTIFIER, MAINTENANCE_NOTIFIER, CUSTOMER_SUBSCRIPTIONS],
+  exports: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, NotifyAgents, AUTOMATION_AGENT_NOTIFIER, AUTOMATION_TRIAL_AGENT_NOTIFIER, BULLETIN_NOTIFIER, CUSTOMER_SUBSCRIPTIONS],
 })
 export class NotificationsModule {}

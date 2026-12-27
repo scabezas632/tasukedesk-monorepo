@@ -13,8 +13,8 @@ import type { AccountNoticeRow, AgentNotificationReader } from './ports/agent-no
 type AgentActor = Extract<ActorRef, { type: 'AGENT' }>;
 
 /**
- * ADR-0102 §3.6: the agent's notices that have no ticket: those about themself (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`) and the hour of a maintenance they published
- * (`MAINTENANCE_DUE`, ADR-0173 §2). The bell's ticket list (`/v1/me/notifications`) cannot carry them, so they are listed, counted and marked apart; the panel merges both.
+ * ADR-0102 §3.6: the agent's notices that have no ticket: those about themself (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`), the hour of a maintenance they published
+ * (`MAINTENANCE_DUE`, ADR-0173 §2) and the draft that an alert left (`INCIDENT_DRAFTED`, §6). The bell's ticket list (`/v1/me/notifications`) cannot carry them, so they are listed, counted and marked apart; the panel merges both.
  * The policy (golden rule 9): an agent reads and marks only their own; there is no ticket whose visibility to ask about. Anybody else is refused.
  */
 const agentOf = (actor: ActorRef): Result<AgentActor, NotificationsNotAllowedError> => (actor.type === 'AGENT' ? Ok(actor) : Err(new NotificationsNotAllowedError()));

@@ -1,4 +1,5 @@
 import {
+  accountNoticeListSchema,
   bulletinBoardSchema,
   bulletinSchema,
   componentGroupCreatedSchema,
@@ -380,16 +381,19 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       expect(await table()).toMatchObject([{ id, components: [login] }]);
     });
 
-    it('brings a service once, and prepares one draft, when two alerts name it at the same moment and two replicas do their work', async () => {
+    it('brings a service once, and prepares one draft, when two alerts name it at the same moment and three replicas do their work', async () => {
       const [one, other] = [await connect(), await connect()];
       for (let round = 0; round < 4; round++) {
         await Promise.all([one, other].map(({ key }) => send(key, said('fired', [`service-${round}`, 'shared'])).expect(202)));
-        await Promise.all([work(), work()]);
+        await Promise.all([work(), work(), work()]);
         await work();
       }
       expect((await table()).map(({ name }) => name)).toEqual(['service-0', 'service-1', 'service-2', 'service-3', 'shared']);
       expect([await w.count('monitoring_signals'), await w.count('monitoring_alerts'), await w.count('bulletins')]).toEqual([8, 2, 1]);
-      expect((await w.connection.collection('scheduled_tasks').find().toArray()).map((task) => task.status as string)).toEqual(Array.from({ length: 8 }, () => 'COMPLETED'));
+      const did = (await w.connection.collection('monitoring_signals').find().sort({ _id: 1 }).toArray()).map(({ outcome }) => (outcome as { did: string }).did);
+      expect(did).toEqual(['DRAFTED', 'JOINED', ...Array.from({ length: 6 }, () => 'REPEATED')]);
+      const done = (await w.connection.collection('scheduled_tasks').find().toArray()).map(({ type, status }) => [type as string, status as string].join(' '));
+      expect(done.toSorted()).toEqual(['bulletins.announce-draft COMPLETED', ...Array.from({ length: 8 }, () => 'bulletins.process-monitoring-signal COMPLETED')]); // told once too
     });
 
     // Golden rule 7 and ADR-0173 §7: how a service is called inside stays in its table and in the alerts of the incident.
@@ -417,6 +421,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
   describe('its alerts', () => {
     const drafts = async () => bulletinBoardSchema.parse((await w.as(w.http.get('/v1/bulletins'), publisher).expect(200)).body).drafts;
     const read = async (id: string) => bulletinSchema.parse((await w.as(w.http.get(`/v1/bulletins/${id}`), publisher).expect(200)).body);
+    const told = async (who: Headers) => accountNoticeListSchema.parse((await w.as(w.http.get('/v1/me/account-notices'), who).expect(200)).body).items.map(({ kind, incident }) => ({ kind, incident }));
 
     it('prepares one draft of what fails, which a person finishes and publishes', async () => {
       const [login, invoices] = await components('Ingreso', 'Facturas');
@@ -445,6 +450,21 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       for (const message of [said('fired', ['ibuilder-auth']), said('closed', []), { ...said('closed', []), externalId: 'issue-2' }]) await send(key, message).expect(202);
       await work();
       expect([await drafts(), await read(id)]).toMatchObject([[], { version: version + 2, title: 'No se puede ingresar', components: [{ name: 'Ingreso', impact: 'DOWN' }], closedAt: null }]);
+    });
+
+    it('tells everybody who publishes, once, what fails and since when', async () => {
+      const [login, app] = await components('Ingreso', 'App Onsite');
+      await add(['ibuilder-auth'], [login.id, app.id]).expect(204);
+      const { key } = await connect();
+      const since = w.clock.now().toISOString();
+      for (let times = 0; times < 2; times += 1) {
+        await send(key, said('fired', ['ibuilder-auth'])).expect(202);
+        await work();
+        w.clock.advance({ minutes: 4 });
+      }
+      const incident = { bulletinId: (await drafts())[0]!.id, components: { names: ['Ingreso', 'App Onsite'], more: 0 }, groups: { names: ['iBuilder'], more: 0 }, since };
+      for (const who of [publisher, world.owner]) expect(await told(who)).toEqual([{ kind: 'INCIDENT_DRAFTED', incident }]);
+      expect(await told(w.agent(w.ada))).toEqual([]);
     });
 
     it('discards by itself the draft of one that recovered a day ago, and keeps it in the history', async () => {
