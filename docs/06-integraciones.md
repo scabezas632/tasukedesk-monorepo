@@ -368,8 +368,7 @@ Lo rigen [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md) y
 
 New Relic, Datadog, Grafana, Alertmanager o cualquier herramienta que pueda llamar a una dirección web avisa a Tasuke cuando una
 alerta se dispara o se recupera ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6). Tasuke no consulta a la
-herramienta, y una señal nunca publica ni cierra un comunicado. **Por ahora se guarda, se muestra en el panel y anota sus
-servicios:** todavía no prepara un borrador.
+herramienta. **Una señal prepara un borrador; publicar y cerrar es siempre de una persona.**
 
 - **Una conexión por herramienta, no una por servicio.** Es de la organización. La crea, la cambia y la revoca su
   administrador, y la ve quien publica. Hasta 20 en uso.
@@ -417,6 +416,18 @@ los servicios de las alertas activas; de uno que se recuperó, los de todas.
   servicio (suele ser la prueba de la herramienta), un mensaje que no se entiende y uno que pasa de 256 KiB. Para que un grupo
   enorme no llegue a ese tamaño, se limita cuántas alertas manda la herramienta por mensaje: `max_alerts` en Alertmanager y «Max
   Alerts» en Grafana.
+
+**Qué hace una señal que sirve** (todas las reglas, en
+[03](03-modelo-de-dominio.md#la-conexión-con-el-monitoreo-adr-0173-6-y-7)):
+
+| Señal | Qué pasa |
+|---|---|
+| Se disparó | Prepara un incidente en borrador y avisa a quien publica. Si ya hay uno abierto con esos componentes, se suma a él. Mientras nadie guardó el borrador, suma sus componentes y rehace el texto |
+| Se disparó otra vez, con el mismo identificador | Se cuenta en el mismo incidente: no crea otro |
+| Se recuperó | Su incidente lo dice. Un borrador que no tiene ninguna alerta activa se descarta solo 24 horas después |
+
+Si alguien descarta el borrador, sus alertas no preparan otro hasta que se recuperan y vuelven a fallar, o hasta que pasan 24 horas
+sin repetirse. La página de la conexión muestra qué hizo cada señal.
 
 **Qué componentes afecta cada servicio** lo dice quien publica, en Shirase › «Monitoreo» › «Servicios». Una alerta que se dispara
 agrega allí los servicios que nadie conocía, en «Sin componente». También se pueden escribir antes, uno por línea y con el mismo

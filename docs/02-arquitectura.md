@@ -60,8 +60,8 @@ panel se llaman Tasuke Shirase. Es de la organización, no de un producto. Hoy t
 ve cada uno, los incidentes y las mantenciones. A quién le pasa lo mismo que dice un incidente se guarda en `contacts`, detrás de
 un puerto de `bulletins`: se borra con los datos de esa persona. El vínculo con un ticket es un campo del ticket y vive en
 `ticketing`; `bulletins` solo cuenta los vinculados, detrás de otro puerto. También recibe las señales de las herramientas de
-monitoreo, que llegan con una credencial propia (ver [06](06-integraciones.md#monitoreo-tasuke-shirase)), y guarda qué componentes
-afecta cada servicio que nombran.
+monitoreo, que llegan con una credencial propia (ver [06](06-integraciones.md#monitoreo-tasuke-shirase)), guarda qué componentes
+afecta cada servicio que nombran y prepara con ellas borradores que publica una persona.
 
 `identity` agrupa al agente (identidades vinculadas, membresías por producto y marca de
 administrador de plataforma), las API keys, el almacén de `jti` usados y el intercambio de

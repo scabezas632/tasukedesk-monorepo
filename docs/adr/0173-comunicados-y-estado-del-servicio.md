@@ -2,8 +2,8 @@
 
 - Estado: Aceptada (2026-12-26)
 - Implementación: Parcial (la etapa 1, «Comunicados», está completa. La 2, el monitoreo, está en curso: ya se conecta una
-  herramienta, se ven sus señales y se dice qué componentes afecta cada servicio, §7; faltan los borradores, §6. La 3, la página
-  pública, no está autorizada)
+  herramienta, se dice qué componentes afecta cada servicio, §7, y cada alerta prepara un borrador, §6; falta lo que una señal
+  sugiere en un incidente publicado y juntar borradores. La 3, la página pública, no está autorizada)
 - Fecha: 2026-12-26
 - Pedido por el dueño del producto, 2026-12-26: dejar por escrito, como propuesta, una tercera aplicación junto a Desk y
   Dojo que sirva a cualquier empresa y a cualquier herramienta de monitoreo. Ese día aprobó también el reparto: Desk
