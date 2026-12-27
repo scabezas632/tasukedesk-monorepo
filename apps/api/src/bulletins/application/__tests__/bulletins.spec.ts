@@ -15,7 +15,7 @@ import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/supp
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError, InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
-import { BulletinDiscardedError, BulletinDraftLimitReachedError, BulletinIncompleteError, BulletinNotAllowedError, BulletinNotFoundError, BulletinPublishedError, InvalidBulletinDataError } from '../../domain/bulletin.errors.js';
+import { BulletinClosedError, BulletinDiscardedError, BulletinDraftLimitReachedError, BulletinIncompleteError, BulletinNotAllowedError, BulletinNotFoundError, BulletinPublishedError, InvalidBulletinDataError } from '../../domain/bulletin.errors.js';
 import { Bulletin } from '../../domain/bulletin.js';
 import type { IncidentDescription, IncidentDraftInput, MaintenanceDraftInput } from '../../domain/bulletin.js';
 import { withFiring, withRecovery } from '../../domain/incident-alerts.js';
@@ -29,6 +29,9 @@ import { GetBulletin, ListBulletinCompanies, ListBulletins, ListPastBulletins } 
 import type { BulletinReadingDeps } from '../bulletin-reading.js';
 import { BulletinPolicy } from '../bulletin.policy.js';
 import { GetServiceCatalog } from '../get-service-catalog.js';
+import { JoinDrafts } from '../joined-drafts.js';
+import type { JoinDraftsDeps } from '../joined-drafts.js';
+import { DISCARD_RECOVERED_DRAFT_TASK } from '../recovered-drafts.js';
 import { CreateComponentGroup, CreateServiceComponent, DeleteComponentGroup, DeleteServiceComponent } from '../service-catalog-administration.js';
 import type { ServiceCatalogDeps } from '../service-catalog-administration.js';
 import { ServiceCatalogPolicy } from '../service-catalog.policy.js';
@@ -59,7 +62,8 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
   let tickets: InMemoryBulletinTickets;
   let alerts: InMemoryMonitoringAlertStore;
   let services: InMemoryMonitoredServiceStore;
-  let deps: BulletinWritingDeps & BulletinReadingDeps;
+  let deps: BulletinWritingDeps & BulletinReadingDeps & JoinDraftsDeps;
+  let scheduler: InMemoryScheduler;
   let catalogDeps: ServiceCatalogDeps & { readonly reader: InMemoryBulletinStore };
   let group: string;
   let login: string;
@@ -69,7 +73,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     store = new InMemoryBulletinStore();
     clock = new FakeClock();
     tickets = new InMemoryBulletinTickets();
-    [alerts, services] = [new InMemoryMonitoringAlertStore(), new InMemoryMonitoredServiceStore()];
+    [alerts, services, scheduler] = [new InMemoryMonitoringAlertStore(), new InMemoryMonitoredServiceStore(), new InMemoryScheduler(new FakeIdGenerator())];
     const shared = {
       bulletins: store,
       reader: store,
@@ -90,7 +94,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
       connections: { namesOf: (ids: readonly string[]) => Promise.resolve(new Map([NEW_RELIC, GRAFANA].filter(({ id }) => ids.includes(id)).map(({ id, name }) => [id, name]))) },
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
-      scheduler: new InMemoryScheduler(new FakeIdGenerator()),
+      scheduler,
     };
     deps = { ...shared, policy: new BulletinPolicy() };
     catalogDeps = { ...shared, policy: new ServiceCatalogPolicy() };
@@ -123,7 +127,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
       (await Promise.all(answers)).map((answer) => !(answer.isErr() && answer.unwrapErr() instanceof BulletinNotAllowedError));
     return {
       read: await allowed([new ListBulletins(deps).execute({ actor }), new ListPastBulletins(deps).execute({ actor, state: 'CLOSED' }), new ListPastBulletins(deps).execute({ actor, state: 'DISCARDED' }), new GetBulletin(deps).execute(target)]),
-      draft: await allowed([new ListBulletinCompanies(deps).execute({ actor }), new CreateBulletinDraft(deps).execute({ actor, draft: draft() }), new ChangeBulletinDraft(deps).execute({ ...target, draft: draft() }), new DiscardBulletinDraft(deps).execute(target), new IgnoreSuggestedComponent(deps).execute({ ...target, componentId: NOTHING })]),
+      draft: await allowed([new ListBulletinCompanies(deps).execute({ actor }), new CreateBulletinDraft(deps).execute({ actor, draft: draft() }), new ChangeBulletinDraft(deps).execute({ ...target, draft: draft() }), new DiscardBulletinDraft(deps).execute(target), new IgnoreSuggestedComponent(deps).execute({ ...target, componentId: NOTHING }), new JoinDrafts(deps).execute({ ...target, drafts: [{ id: DESK, version: 1 }] })]),
       publish: await allowed([
         new PublishBulletin(deps).execute(target),
         new PostBulletinUpdate(deps).execute({ ...target, update: { stage: 'IDENTIFIED', text: 'x' } }),
@@ -145,7 +149,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     ['customer', contact, [false, false, false]],
     ['API key', service, [false, false, false]],
   ] as const)('lets a %s do its part only', async (_, actor, [read, write, tell]) => {
-    expect(await verdicts(actor)).toEqual({ read: Array(4).fill(read), draft: Array(5).fill(write), publish: Array(4).fill(tell) });
+    expect(await verdicts(actor)).toEqual({ read: Array(4).fill(read), draft: Array(6).fill(write), publish: Array(4).fill(tell) });
   });
 
   it('takes a draft from an agent to the customers by the hand of a Publicador', async () => {
@@ -183,7 +187,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     (await resolve(closed)).unwrap();
     clock.advance({ seconds: 60 });
     (await new DiscardBulletinDraft(deps).execute({ actor: publisher, bulletinId: gone, version: 1 })).unwrap();
-    const discarded = { at: clock.now(), by: { agentId: AUTHOR, displayName: 'Ada' } };
+    const discarded = { at: clock.now(), by: { agentId: AUTHOR, displayName: 'Ada' }, into: null };
     expect((await new ListBulletins(deps).execute({ actor: publisher })).unwrap()).toMatchObject({ open: [], drafts: [], closedCount: 1, discardedCount: 1 });
     const page = async (state: 'CLOSED' | 'DISCARDED') => (await new ListPastBulletins(deps).execute({ actor: publisher, state })).unwrap().items.map((row) => [row.id, row.discarded]);
     expect([await page('CLOSED'), await page('DISCARDED')]).toEqual([[[closed, null]], [[gone, discarded]]]);
@@ -195,14 +199,14 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     const prepared = Bulletin.prepare({ componentIds: [login, upload], nameOf: (id) => (id === login ? 'Ingreso' : 'Documentos'), startedAt: clock.now() }, ctx);
     (await store.save(prepared)).unwrap();
     const { id } = prepared;
-    expect(await get(id)).toMatchObject({ createdBy: null, title: 'Problemas en Ingreso y Documentos', components: [{ id: login, impact: null }, { id: upload, impact: null }], discarded: null });
-    expect((await new ListBulletins(deps).execute({ actor: publisher })).unwrap().drafts).toMatchObject([{ id, createdBy: null }]);
+    expect(await get(id)).toMatchObject({ createdBy: null, untouched: true, title: 'Problemas en Ingreso y Documentos', components: [{ id: login, impact: null }, { id: upload, impact: null }], discarded: null });
+    expect((await new ListBulletins(deps).execute({ actor: publisher })).unwrap().drafts).toMatchObject([{ id, createdBy: null, untouched: true }]);
     const save = (version: number, over: Partial<IncidentDraftInput>) => new ChangeBulletinDraft(deps).execute({ actor: publisher, bulletinId: id, version, draft: { ...draft(), ...over } });
     (await save(1, { title: '', components: [{ componentId: login, impact: 'DOWN' }, { componentId: upload, impact: null }] })).unwrap();
     const told = (version: number) => new PublishBulletin(deps).execute({ actor: publisher, bulletinId: id, version });
     expect((await told(2)).unwrapErr()).toEqual(new BulletinIncompleteError(['title', 'impact']));
     (await save(2, {})).unwrap();
-    expect([(await told(3)).unwrap(), (await get(id)).createdBy]).toEqual([{ version: 4 }, null]);
+    expect([(await told(3)).unwrap(), await get(id)]).toMatchObject([{ version: 4 }, { createdBy: null, untouched: false }]);
   });
 
   // ADR-0173 §6, §9: what the monitoring said of an incident, for whoever may read it.
@@ -368,6 +372,86 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
       });
     });
 
+    // «Varios borradores se pueden juntar a mano en uno, o sumar a un incidente publicado.»
+    describe('in one incident, once somebody joins several', () => {
+      const join = async (bulletinId: string, ids: readonly string[], actor = publisher) => {
+        const drafts = await Promise.all(ids.map(async (id) => ({ id, version: (await get(id)).version })));
+        return new JoinDrafts(deps).execute({ actor, bulletinId, drafts });
+      };
+
+      it('are of the draft that stays, with their components, and the others are in no list: each says where it went', async () => {
+        const [stays, first, second] = [await prepared(login), await prepared(upload), await prepared(login)];
+        const firstFiredAt = clock.now();
+        await fires(first, ['docs-api'], { from: GRAFANA });
+        clock.advance({ minutes: 5 });
+        await fires(stays, ['auth-api'], { identifier: 'issue-2' });
+        await recovers(await fires(second, ['sessions'], { identifier: 'issue-3' }));
+        expect((await join(stays.toUpperCase(), [first, second].map((id) => id.toUpperCase()))).isOk()).toBe(true);
+        const board = await lists();
+        expect([board.drafts.map(({ id }) => id), board.discardedCount]).toEqual([[stays], 0]);
+        expect(await get(stays)).toMatchObject({
+          ...{ version: 2, title: 'Problemas en Ingreso y Documentos', components: [{ id: login }, { id: upload }], startedAt: firstFiredAt, untouched: true },
+          alerts: { sources: ['New Relic', 'Grafana de datos'], services: ['docs-api', 'auth-api', 'sessions'].map((name) => ({ name })), total: 3, active: 2, firstFiredAt, latest: [{ identifier: 'issue-3' }, { identifier: 'issue-2' }, { identifier: 'issue-1' }] },
+        });
+        for (const id of [first, second]) expect(await get(id)).toMatchObject({ version: 2, discarded: { at: clock.now(), by: { agentId: AUTHOR }, into: stays }, alerts: null });
+        expect(store.outbox).toEqual([]);
+      });
+
+      it('are of a published one, which says the same as before and suggests what they bring, though it had been left out', async () => {
+        const affects = async (name: string, componentId: string) => (await services.save(MonitoredService.add({ name, componentIds: [componentId] }, () => true, ctx()).unwrap())).unwrap();
+        await affects('docs-api', upload);
+        const [stays, gone] = [await publish(), await prepared(upload)];
+        for (const [id, identifier] of [[stays, 'issue-1'], [gone, 'issue-2']] as const) await fires(id, ['docs-api'], { identifier });
+        (await new IgnoreSuggestedComponent(deps).execute({ actor: publisher, bulletinId: stays, componentId: upload })).unwrap();
+        const [before, told] = [await get(stays), store.outbox.length];
+        (await join(stays, [gone])).unwrap();
+        expect([await get(stays), store.outbox.length]).toMatchObject([{ ...before, alerts: { total: 2, active: 2, suggestions: [{ componentId: upload }] } }, told]);
+      });
+
+      it('leave the draft that stays a day after the last of them all recovered', async () => {
+        const [stays, gone] = [await prepared(login), await prepared(upload)];
+        await recovers(await fires(stays, ['auth-api']));
+        clock.advance({ minutes: 30 });
+        await recovers(await fires(gone, ['docs-api'], { identifier: 'issue-2' }));
+        const last = clock.now();
+        clock.advance({ minutes: 30 });
+        (await join(stays, [gone])).unwrap();
+        const discardsAt = new Date(last.getTime() + 24 * 3_600_000);
+        expect((await get(stays)).alerts).toMatchObject({ recoveredAt: last, discardsAt });
+        expect(scheduler.pending().filter(({ type }) => type === DISCARD_RECOVERED_DRAFT_TASK)).toMatchObject([{ payload: { bulletinId: stays }, runAt: discardsAt }]);
+      });
+
+      it('or in one without any, as a draft that somebody wrote', async () => {
+        const [stays, gone] = [await create({ components: [], startedAt: null }), await create({ title: 'Otro', components: [{ componentId: upload, impact: 'DEGRADED' }] })];
+        (await join(stays, [gone])).unwrap();
+        expect(await get(stays)).toMatchObject({ version: 2, title: 'No se puede ingresar', components: [{ id: upload, impact: 'DEGRADED' }], alerts: null });
+      });
+
+      it('by the hand of whoever writes drafts, and of who publishes when the customers see the one that stays', async () => {
+        const [stays, open, one, other] = [await create(), await publish(), await prepared(login), await prepared(upload)];
+        expect([(await join(stays, [one], inDesk('AGENT'))).isOk(), (await join(open, [other], inDesk('AGENT'))).unwrapErr()]).toEqual([true, expect.any(BulletinNotAllowedError)]);
+        expect((await get(other)).discarded).toBeNull();
+      });
+
+      it('or in none, and nothing changes, when one of them cannot go or the other cannot take them', async () => {
+        const [stays, gone, open, closed, discarded, works] = [await create(), await prepared(login), await publish(), await publish(), await create(), await createFrom(maintenance())];
+        (await resolve(closed)).unwrap();
+        (await new DiscardBulletinDraft(deps).execute({ actor: publisher, bulletinId: discarded, version: 1 })).unwrap();
+        await fires(gone, ['auth-api']);
+        const state = async () => Promise.all([stays, gone, open, closed, discarded, works].map(get));
+        const before = await state();
+        const joined = async (bulletinId: string, ...drafts: { id: string; version: number }[]) => (await new JoinDrafts(deps).execute({ actor: publisher, bulletinId, drafts })).unwrapErr();
+        const one = { id: gone, version: 1 };
+        expect([await joined(stays, { ...one, version: 2 }), await joined(stays, one, { id: open, version: 2 }), await joined(stays, one, { id: discarded, version: 2 })]).toEqual([expect.any(ConcurrencyError), expect.any(BulletinPublishedError), expect.any(BulletinDiscardedError)]);
+        expect([await joined(closed, one), await joined(discarded, one)]).toEqual([expect.any(BulletinClosedError), expect.any(BulletinDiscardedError)]);
+        expect([await joined(works, one), await joined(stays, one, { id: works, version: 1 })]).toEqual(Array(2).fill(new InvalidBulletinDataError('kind')));
+        const ofPerson = { id: stays, version: 1 }; // what a person wrote does not go into what an alert prepared
+        expect([await joined(gone, { ...one, id: gone.toUpperCase() }), await joined(stays, one, one), await joined(gone, ofPerson)]).toEqual(Array(3).fill(new InvalidBulletinDataError('drafts')));
+        for (const id of [NOTHING, 'not-an-id']) expect([await joined(id, one), await joined(stays, one, { id, version: 1 })]).toEqual(Array(2).fill(expect.any(BulletinNotFoundError)));
+        expect(await state()).toEqual(before);
+      });
+    });
+
     it('shows the last 100 one by one in its page, the newest first, with the identifier its tool gave each', async () => {
       const id = await prepared(login);
       for (let i = 0; i <= 100; i += 1) await fires(id, ['auth-api'], { from: GRAFANA, identifier: `group-${i}` });
@@ -413,7 +497,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     expect(await get(id)).toEqual({
       id, version: 2, kind: 'INCIDENT', title: 'No se puede ingresar', stage: 'INVESTIGATING',
       components: [{ id: login, name: 'Ingreso', groupName: 'iBuilder', impact: 'DOWN', archived: false }, { id: upload, name: 'Documentos', groupName: 'iBuilder', impact: 'DEGRADED', archived: false }],
-      companies: null, startedAt: at, schedule: null, createdAt: at, createdBy: ada, publishedAt: at, closedAt: null, discarded: null, affectedCount: 0, canSeeAffected: false, linkedTicketCount: 0, linkedProducts: [], draftText: null,
+      companies: null, startedAt: at, schedule: null, createdAt: at, createdBy: ada, untouched: false, publishedAt: at, closedAt: null, discarded: null, affectedCount: 0, canSeeAffected: false, linkedTicketCount: 0, linkedProducts: [], draftText: null,
       updates: [{ id: expect.any(String) as string, stage: 'INVESTIGATING', text: 'Estamos revisando.', at, author: ada, editedAt: null }],
       widgets: [
         { kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'], componentIds: [login, upload] },

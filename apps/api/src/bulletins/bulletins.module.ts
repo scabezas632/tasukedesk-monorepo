@@ -30,6 +30,8 @@ import { BulletinPolicy } from './application/bulletin.policy.js';
 import { ListCustomerBulletins } from './application/customer-bulletins.js';
 import { ForgetWidget } from './application/forget-widget.js';
 import { GetServiceCatalog } from './application/get-service-catalog.js';
+import { JoinDrafts } from './application/joined-drafts.js';
+import type { JoinDraftsDeps } from './application/joined-drafts.js';
 import { RemindOfMaintenance } from './application/maintenance-reminders.js';
 import type { AlertedIncidents } from './application/ports/alerted-incidents.js';
 import type { BulletinAgentNames } from './application/ports/bulletin-agent-names.js';
@@ -89,7 +91,7 @@ import { BulletinsTaskRegistration } from './infrastructure/scheduling/bulletins
 import { TicketingBulletinDirectory } from './infrastructure/ticketing-bulletin.directory.js';
 
 type CatalogDeps = ServiceCatalogDeps & { readonly reader: BulletinReader };
-type BulletinDeps = BulletinWritingDeps & BulletinReadingDeps & ForgetAffectedDeps;
+type BulletinDeps = BulletinWritingDeps & BulletinReadingDeps & JoinDraftsDeps & ForgetAffectedDeps;
 
 const useCase = <T>(type: Type<T> & (new (deps: CatalogDeps) => T)): FactoryProvider<T> => ({ provide: type, useFactory: (deps: CatalogDeps) => new type(deps), inject: [SERVICE_CATALOG_DEPS] });
 const bulletinUseCase = <T>(type: Type<T> & (new (deps: BulletinDeps) => T)): FactoryProvider<T> => ({ provide: type, useFactory: (deps: BulletinDeps) => new type(deps), inject: [BULLETIN_DEPS] });
@@ -169,7 +171,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
     },
     ...[GetServiceCatalog, CreateComponentGroup, UpdateComponentGroup, DeleteComponentGroup, ReorderComponentGroups].map((type) => useCase<unknown>(type)),
     ...[CreateServiceComponent, UpdateServiceComponent, DeleteServiceComponent, ReorderServiceComponents, ForgetWidget].map((type) => useCase<unknown>(type)),
-    ...[ListBulletins, ListPastBulletins, GetBulletin, CreateBulletinDraft, ChangeBulletinDraft, DiscardBulletinDraft].map((type) => bulletinUseCase<unknown>(type)),
+    ...[ListBulletins, ListPastBulletins, GetBulletin, CreateBulletinDraft, ChangeBulletinDraft, DiscardBulletinDraft, JoinDrafts].map((type) => bulletinUseCase<unknown>(type)),
     ...[PublishBulletin, PostBulletinUpdate, CorrectBulletinUpdate, ChangeBulletin, IgnoreSuggestedComponent, ListBulletinCompanies, ListAffectedCustomers, ForgetAffected].map((type) => bulletinUseCase<unknown>(type)),
     {
       provide: ListCustomerBulletins,

@@ -18,9 +18,9 @@ export interface AlertedIncidents {
   findAlerted(bulletinId: string): Promise<Option<AlertedIncident>>;
   /**
    * Keeps what is known of its alerts, beside what it says: its version stays, so a person who is writing it when an alert repeats itself or recovers is not told to read it again.
-   * `save` never touches the alerts. Whoever writes them reads them first in the same unit of work: a signal and a person may write at once.
+   * `save` never touches the alerts. Whoever writes them reads them first in the same unit of work: a signal and a person may write at once. `null`: no alert is of it any more.
    */
-  keepAlerts(bulletinId: string, alerts: IncidentAlerts): Promise<void>;
+  keepAlerts(bulletinId: string, alerts: IncidentAlerts | null): Promise<void>;
   /** Of those bulletins, the ones that have any. */
   alertsOf(bulletinIds: readonly string[]): Promise<ReadonlyMap<string, IncidentAlerts>>;
 }

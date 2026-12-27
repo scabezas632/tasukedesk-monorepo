@@ -134,11 +134,16 @@ const bulletinFields = {
   createdAt: instant,
   /** ADR-0173 §6: `null` when the monitoring prepared it. */
   createdBy: bulletinPersonSchema.nullable(),
+  /** The monitoring prepared it and nobody saved it since: what it says is not of a person. */
+  untouched: z.boolean(),
   /** `null`: a draft, or one that was discarded, which no customer sees. */
   publishedAt: instant.nullable(),
   closedAt: instant.nullable(),
-  /** ADR-0173 §6: a draft that nobody published and was discarded stays in the history, as it was. `by`: `null` when nobody did it. `null` in any other bulletin. */
-  discarded: z.object({ at: instant, by: bulletinPersonSchema.nullable() }).nullable(),
+  /**
+   * ADR-0173 §6: a draft that nobody published and was discarded stays in the history, as it was. `by`: `null` when nobody did it. `into`: the incident that it was joined to
+   * (`POST .../joined-drafts`), which has its alerts now: one that was is in no list. `null` in any other bulletin.
+   */
+  discarded: z.object({ at: instant, by: bulletinPersonSchema.nullable(), into: id.nullable() }).nullable(),
   /** ADR-0173 §4: how many customers said that an incident happens to them too; `null` in a draft and in a maintenance. */
   affectedCount: z.int().nullable(),
   /** ADR-0173 §5: how many tickets are linked to it, of every product and without the discarded ones; `null` in a draft. Which ones they are, only Desk says (`GET /v1/tickets?bulletinId=`). */
@@ -249,6 +254,9 @@ export type SaveBulletinDraftRequest = z.infer<typeof saveBulletinDraftRequestSc
 /** Publishing or discarding what was read, and nothing else. */
 export const changeBulletinRequestSchema = z.strictObject({ expectedVersion }).meta({ id: 'ChangeBulletinRequest' });
 export type ChangeBulletinRequest = z.infer<typeof changeBulletinRequestSchema>;
+/** The drafts that become part of another incident, each with the version of it that was read. Of the one that stays none is asked: what somebody wrote in it stays. */
+export const joinDraftsRequestSchema = z.strictObject({ drafts: z.array(z.strictObject({ id, expectedVersion })).min(1).max(50) }).meta({ id: 'JoinDraftsRequest' });
+export type JoinDraftsRequest = z.infer<typeof joinDraftsRequestSchema>;
 /** `kind` is that of the bulletin, which is one or the other for good once it is published. */
 export const describeBulletinRequestSchema = z
   .discriminatedUnion('kind', [

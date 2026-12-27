@@ -5,6 +5,7 @@ import {
   createBulletinRequestSchema,
   customerBulletinSchema,
   describeBulletinRequestSchema,
+  joinDraftsRequestSchema,
   postBulletinUpdateRequestSchema,
   saveBulletinDraftRequestSchema,
   componentGroupOrderRequestSchema,
@@ -73,6 +74,14 @@ describe('requests of the bulletins of Shirase (ADR-0173 §2)', () => {
     const waiting = { ...draft, components: [{ componentId: ID, impact: null }] };
     expect([createBulletinRequestSchema.safeParse(waiting).success, saveBulletinDraftRequestSchema.safeParse({ ...waiting, expectedVersion: 1, title: ' ' }).success]).toEqual([true, true]);
     expect(describeBulletinRequestSchema.safeParse({ expectedVersion: 2, kind: 'INCIDENT', title: 'x', components: waiting.components, audience: { kind: 'ALL' } }).success).toBe(false);
+  });
+
+  it('joins up to fifty drafts, each with the version that was read', () => {
+    const drafts = (count: number) => Array.from({ length: count }, () => ({ id: ID, expectedVersion: 1 }));
+    expect([0, 1, 50, 51].map((count) => joinDraftsRequestSchema.safeParse({ drafts: drafts(count) }).success)).toEqual([false, true, true, false]);
+    for (const wrong of [{ drafts: [{ id: ID }] }, { drafts: [{ id: 'x', expectedVersion: 1 }] }, { drafts: [{ id: ID, expectedVersion: 0 }] }, { drafts: drafts(1), expectedVersion: 1 }]) {
+      expect(joinDraftsRequestSchema.safeParse(wrong).success, JSON.stringify(wrong)).toBe(false);
+    }
   });
 
   it('asks for the version, a text and a component of what the customers already see', () => {

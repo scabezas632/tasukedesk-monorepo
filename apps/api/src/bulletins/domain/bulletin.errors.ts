@@ -1,9 +1,9 @@
 import { DomainError } from '../../shared/kernel/domain-error.js';
 
-/** A field of a bulletin that cannot be: names the field, never the value (golden rule 7). */
+/** A field of a bulletin that cannot be: names the field, never the value (golden rule 7). `drafts`: those that are joined to another, each once and never to itself. */
 export class InvalidBulletinDataError extends DomainError {
   readonly code = 'INVALID_BULLETIN_DATA';
-  constructor(readonly field: 'kind' | 'title' | 'text' | 'components' | 'audience' | 'stage' | 'startedAt' | 'startsAt' | 'endsAt' | 'visibleFrom') {
+  constructor(readonly field: 'kind' | 'title' | 'text' | 'components' | 'audience' | 'stage' | 'startedAt' | 'startsAt' | 'endsAt' | 'visibleFrom' | 'drafts') {
     super(`Invalid bulletin data: ${field}`, { problemField: { field } });
   }
 }

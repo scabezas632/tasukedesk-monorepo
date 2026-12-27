@@ -115,6 +115,18 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
     expect([await store.countPast('DISCARDED'), await store.names(LOGIN), await events()]).toEqual([1, true, []]); // it has history: its component is archived, never deleted
   });
 
+  it('keeps a draft that was joined to another with the one it went to, in no list and in no count', async () => {
+    const { store, events } = await fresh();
+    const [stays, gone, left] = [drafted(), prepared(LOGIN), discarded()];
+    for (const bulletin of [stays, gone, left]) await store.save(bulletin);
+    const read = (await store.findById(gone.id)).unwrap();
+    read.joinInto(stays.id, ctx()).unwrap();
+    (await store.save(read)).unwrap();
+    expect((await store.findById(gone.id)).unwrap().toSnapshot()).toEqual({ ...read.toSnapshot(), version: 2 });
+    const listed = [await store.drafts(), await store.pastPage('DISCARDED', { limit: 5 }), await store.openIncidents()].map((rows) => rows.map(({ id }) => id));
+    expect([...listed, await store.countPast('DISCARDED'), await store.countDrafts('MONITORING'), await events()]).toEqual([[stays.id], [left.id], [stays.id], 1, 0, []]);
+  });
+
   it('tells the drafts, the open, the closed and the discarded apart, newest first', async () => {
     const { store } = await fresh();
     const [d1, d2, o1, o2, c1, x1] = [drafted(), drafted(), published(), published(), resolved(), discarded()];
@@ -175,6 +187,8 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
     read.publish(known.component, ctx()).unwrap();
     expect((await store.save(read)).isOk()).toBe(true);
     expect((await store.findAlerted(bulletin.id)).unwrap()).toMatchObject({ bulletin: { version: 2 }, alerts: second });
+    await store.keepAlerts(bulletin.id, null); // they are of another one now
+    expect([(await store.findAlerted(bulletin.id)).unwrap(), await store.alertsOf([bulletin.id])]).toMatchObject([{ bulletin: { version: 2 }, alerts: null }, new Map()]);
     expect((await store.findAlerted(NOTHING)).isNone()).toBe(true);
   });
 
@@ -195,11 +209,11 @@ export function bulletinStoreContract(make: () => Promise<BulletinStoreHarness>)
     const { store } = await fresh();
     const [mine, open, waiting] = [drafted(), published(), prepared()];
     for (const bulletin of [mine, resolved(), open, discarded(), maintenance(), waiting]) await store.save(bulletin);
-    await store.keepAlerts(waiting.id, alerts({ services: ['legacy-sync', 'reports-api'].map((name) => ({ name, since: clock.now() })) }));
+    await store.keepAlerts(waiting.id, alerts({ services: ['legacy-sync', 'reports-api'].map((name) => ({ name, since: clock.now() })), ignored: [NOTHING] }));
     expect(await store.openIncidents()).toEqual([
-      { id: waiting.id, componentIds: [], services: ['legacy-sync', 'reports-api'] },
-      { id: open.id, componentIds: [LOGIN], services: [] },
-      { id: mine.id, componentIds: [LOGIN], services: [] },
+      { id: waiting.id, componentIds: [], services: ['legacy-sync', 'reports-api'], ignored: [NOTHING] },
+      { id: open.id, componentIds: [LOGIN], services: [], ignored: [] },
+      { id: mine.id, componentIds: [LOGIN], services: [], ignored: [] },
     ]);
   });
 

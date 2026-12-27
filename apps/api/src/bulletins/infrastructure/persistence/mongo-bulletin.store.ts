@@ -1,6 +1,7 @@
 import type { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
@@ -11,6 +12,8 @@ import type { BulletinSnapshot } from '../../domain/bulletin.js';
 import type { BulletinRepository } from '../../domain/bulletin.repository.js';
 import type { IncidentAlerts, OpenIncident } from '../../domain/incident-alerts.js';
 import type { BulletinDoc, BulletinState } from './bulletin.schema.js';
+
+const idOf = (id: Binary | null | undefined): string | null => (id === null || id === undefined ? null : fromBinary(id));
 
 const snapshotOf = (doc: BulletinDoc): BulletinSnapshot => ({
   id: fromBinary(doc._id),
@@ -23,17 +26,18 @@ const snapshotOf = (doc: BulletinDoc): BulletinSnapshot => ({
   schedule: doc.schedule === undefined || doc.schedule === null ? null : { startsAt: doc.schedule.startsAt, endsAt: doc.schedule.endsAt, visibleFrom: doc.schedule.visibleFrom },
   draft: doc.draft === null ? null : { stage: doc.draft.stage, text: doc.draft.text },
   updates: doc.updates.map((u) => ({ id: fromBinary(u.id), stage: u.stage, text: u.text, at: u.at, authorId: fromBinary(u.authorId), editedAt: u.editedAt })),
-  createdBy: doc.createdBy === null ? null : fromBinary(doc.createdBy),
+  createdBy: idOf(doc.createdBy),
   untouched: doc.untouched ?? false,
   createdAt: doc.createdAt,
   publishedAt: doc.publishedAt,
   closedAt: doc.closedAt,
   affectedTotal: doc.affectedTotal ?? null,
-  discarded: doc.discarded === undefined || doc.discarded === null ? null : { at: doc.discarded.at, by: doc.discarded.by === null ? null : fromBinary(doc.discarded.by) },
+  discarded: doc.discarded === undefined || doc.discarded === null ? null : { at: doc.discarded.at, by: idOf(doc.discarded.by), into: idOf(doc.discarded.into) },
 });
 
 const stateOf = ({ publishedAt, closedAt, discarded }: BulletinSnapshot): BulletinState => {
-  if (publishedAt === null) return discarded === null ? 'DRAFT' : 'DISCARDED';
+  if (discarded !== null) return discarded.into === null ? 'DISCARDED' : 'JOINED';
+  if (publishedAt === null) return 'DRAFT';
   return closedAt === null ? 'OPEN' : 'CLOSED';
 };
 
@@ -45,6 +49,11 @@ const alertsOf = ({ connectionIds, services, total, active, firstFiredAt, lastRe
   firstFiredAt,
   lastRecoveredAt,
   ignored: ignored.map(fromBinary),
+});
+
+const alertsDocOf = ({ connectionIds, services, ignored, ...known }: IncidentAlerts): NonNullable<BulletinDoc['alerts']> => ({
+  ...{ connectionIds: connectionIds.map(toBinary), services: services.map((service) => ({ ...service })), ignored: ignored.map(toBinary) },
+  ...known,
 });
 
 const componentsOf = ({ components }: Pick<BulletinSnapshot, 'components'>): BulletinDoc['components'] => components.map((c) => ({ componentId: toBinary(c.componentId), impact: c.impact }));
@@ -66,7 +75,7 @@ const documentOf = (s: BulletinSnapshot): Omit<BulletinDoc, 'version' | 'tenantI
   publishedAt: s.publishedAt,
   closedAt: s.closedAt,
   affectedTotal: s.affectedTotal,
-  discarded: s.discarded === null ? null : { at: s.discarded.at, by: s.discarded.by === null ? null : toBinary(s.discarded.by) },
+  discarded: s.discarded === null ? null : { at: s.discarded.at, by: s.discarded.by === null ? null : toBinary(s.discarded.by), into: s.discarded.into === null ? null : toBinary(s.discarded.into) },
 });
 
 const FIELDS: Record<Exclude<keyof BulletinDoc, '_id' | 'tenantId' | 'updates' | 'alerts'>, 1> = {
@@ -102,8 +111,11 @@ export class MongoBulletinStore implements BulletinRepository, BulletinReader, A
 
   /** Through the model, as `findAlerted`: the driver would read outside the unit of work of the signal. */
   async openIncidents(): Promise<readonly OpenIncident[]> {
-    const docs = await this.bulletins.find({ state: { $in: ['DRAFT', 'OPEN'] }, kind: 'INCIDENT' }, { projection: { 'components.componentId': 1, 'alerts.services.name': 1 }, sort: { _id: -1 } });
-    return docs.map(({ _id, components, alerts }) => ({ id: fromBinary(_id), componentIds: components.map((c) => fromBinary(c.componentId)), services: (alerts?.services ?? []).map(({ name }) => name) }));
+    const docs = await this.bulletins.find({ state: { $in: ['DRAFT', 'OPEN'] }, kind: 'INCIDENT' }, { projection: { 'components.componentId': 1, 'alerts.services.name': 1, 'alerts.ignored': 1 }, sort: { _id: -1 } });
+    return docs.map(({ _id, components, alerts }) => ({
+      ...{ id: fromBinary(_id), componentIds: components.map((c) => fromBinary(c.componentId)) },
+      ...{ services: (alerts?.services ?? []).map(({ name }) => name), ignored: (alerts?.ignored ?? []).map(fromBinary) },
+    }));
   }
 
   async findAlerted(bulletinId: string): Promise<Option<AlertedIncident>> {
@@ -111,9 +123,8 @@ export class MongoBulletinStore implements BulletinRepository, BulletinReader, A
     return doc === null ? None : Some({ bulletin: Bulletin.fromSnapshot(snapshotOf(doc)), alerts: doc.alerts === undefined ? null : alertsOf(doc.alerts) });
   }
 
-  async keepAlerts(bulletinId: string, { connectionIds, services, ignored, ...known }: IncidentAlerts): Promise<void> {
-    const alerts = { connectionIds: connectionIds.map(toBinary), services: services.map((service) => ({ ...service })), ignored: ignored.map(toBinary), ...known };
-    await this.bulletins.updateOne({ _id: toBinary(bulletinId) }, { $set: { alerts } });
+  async keepAlerts(bulletinId: string, alerts: IncidentAlerts | null): Promise<void> {
+    await this.bulletins.updateOne({ _id: toBinary(bulletinId) }, alerts === null ? { $unset: { alerts: 1 } } : { $set: { alerts: alertsDocOf(alerts) } });
   }
 
   async alertsOf(bulletinIds: readonly string[]): Promise<ReadonlyMap<string, IncidentAlerts>> {

@@ -563,6 +563,39 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       expect(await read(id)).toMatchObject({ stage: 'INVESTIGATING', version: version + 2 });
     });
 
+    it('is of the one that stays once a person joins its draft to another, or who publishes to an incident that the customers see', async () => {
+      const [login, app, invoices] = await components('Ingreso', 'App Onsite', 'Facturas');
+      const { key } = await connect();
+      const names = ['ibuilder-auth', 'onsite-gateway', 'invoices-api'] as const;
+      for (const [i, component] of [login, app, invoices].entries()) {
+        await add([names[i]!], [component.id]).expect(204);
+        await send(key, { ...said('fired', [names[i]]), externalId: names[i] }).expect(202);
+        await work();
+      }
+      const [third, second, first] = await drafts();
+      const join = (id: string, gone: { id: string; version: number }, who = publisher) => w.as(w.http.post(`/v1/bulletins/${id}/joined-drafts`), who).send({ drafts: [{ id: gone.id, expectedVersion: gone.version }] });
+
+      await join(first!.id, second!, w.agent(w.ada)).expect(204);
+      expect(await read(first!.id)).toMatchObject({ version: 2, untouched: true, title: 'Problemas en Ingreso y App Onsite', components: [{ name: 'Ingreso' }, { name: 'App Onsite' }], alerts: { total: 2, active: 2 } });
+      expect(await read(second!.id)).toMatchObject({ discarded: { at: w.clock.now().toISOString(), by: { agentId: w.ada }, into: first!.id }, alerts: null });
+      const board = bulletinBoardSchema.parse((await w.as(w.http.get('/v1/bulletins'), publisher).expect(200)).body);
+      expect([board.drafts.map(({ id }) => id), board.discardedCount]).toEqual([[third!.id, first!.id], 0]);
+      expect(w.problem(await join(first!.id, second!).expect(409)).code).toBe('CONCURRENT_MODIFICATION');
+      expect(w.problem(await join(first!.id, { ...second!, version: 2 }).expect(409)).code).toBe('BULLETIN_DISCARDED');
+      expect(w.problem(await join(third!.id, third!).expect(422))).toMatchObject({ code: 'INVALID_BULLETIN_DATA', field: 'drafts' });
+      const ofPerson = bulletinCreatedSchema.parse((await w.as(w.http.post('/v1/bulletins'), publisher).send(written(login.id)).expect(201)).body);
+      expect(w.problem(await join(third!.id, ofPerson).expect(422))).toMatchObject({ code: 'INVALID_BULLETIN_DATA', field: 'drafts' });
+      await w.as(w.http.post(`/v1/bulletins/${ofPerson.id}/discard`), publisher).send({ expectedVersion: ofPerson.version }).expect(204);
+
+      await finish(first!.id, 2, login.id);
+      expect(w.problem(await join(first!.id, third!, w.agent(w.ada)).expect(403)).code).toBe('BULLETIN_NOT_ALLOWED');
+      await join(first!.id, third!).expect(204);
+      for (const name of names) await send(key, { ...said('closed', []), externalId: name }).expect(202);
+      await work();
+      expect(await read(first!.id)).toMatchObject({ version: 4, title: 'No se puede ingresar', components: [{ name: 'Ingreso' }], alerts: { total: 3, active: 0 } });
+      expect(await drafts()).toEqual([]);
+    });
+
     it('discards by itself the draft of one that recovered a day ago, and keeps it in the history', async () => {
       const { key } = await connect();
       for (const message of [said('fired', ['legacy-sync']), said('closed', [])]) await send(key, message).expect(202);

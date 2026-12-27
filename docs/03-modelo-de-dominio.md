@@ -997,20 +997,29 @@ rutas están en [04](04-casos-de-uso.md).
   alerta no sabe. El título y el mensaje son prudentes y salen solo de los nombres de esos componentes; si no hay ninguno, quedan
   vacíos. No lo escribió nadie (`createdBy: null`). Ninguna señal publica, cierra ni cambia lo que ven los clientes.
 - **Lo que falla junto va en un solo incidente.** La alerta se suma al más nuevo que nombra uno de sus componentes: un borrador, de
-  quien sea, o uno publicado que sigue abierto; nunca a una mantención. Si la alerta o el incidente no tiene componentes, al que ya
-  reúne una alerta del mismo servicio.
+  quien sea, o uno publicado que sigue abierto; nunca a una mantención. Si ninguno lo nombra, al más nuevo que ya reúne una alerta
+  del mismo servicio, salvo que una persona haya dicho que lo que afecta no es parte de ese incidente.
 - **`MonitoringAlert`** es una alerta en su incidente: de qué conexión es, qué servicios nombró, cuándo se disparó por primera y por
   última vez, cuántas veces, y cuándo se recuperó. Su identificador vale en su conexión y mientras el incidente sigue abierto;
   después, el mismo es otra alerta. Queda guardada mientras exista el comunicado.
 - **Lo que se sabe de todas** (`IncidentAlerts`: cuántas son, cuántas siguen activas, de qué conexiones y servicios) va en el
-  documento del comunicado, pero no en el agregado: solo lo escribe el monitoreo y no mueve la versión, así que a quien está
-  escribiendo cuando una alerta se repite o se recupera no se le pide que empiece de nuevo.
+  documento del comunicado, pero no en el agregado: no mueve la versión, así que a quien está escribiendo cuando una alerta se
+  repite o se recupera no se le pide que empiece de nuevo.
 - **Lo lee cualquier rol de Desk, con el comunicado** (`BulletinAlerts`): qué conexiones avisaron, qué servicios, cuántas alertas
   siguen activas y las últimas 100 una por una. Lo que lee un cliente se arma del agregado, así que no puede traer nada de esto.
 - **Un componente que trae una alerta y el incidente no nombra, se sugiere** (`suggestions`): mientras esa alerta sigue activa y el
   incidente abierto o en borrador. Una persona lo agrega o lo ignora (`IgnoreSuggestedComponent`). El ignorado no se vuelve a sugerir
   en ese incidente, aunque lo traiga otra alerta, y no cambia lo que dice el comunicado ni su versión. Quitar un componente que una
-  alerta activa trae también lo ignora; quitar uno cuya alerta se recuperó no, porque puede volver a fallar.
+  alerta activa trae también lo ignora; quitar uno cuya alerta se recuperó no, porque puede volver a fallar. De uno que el incidente
+  nombra, o que ninguna de sus alertas trae, no se guarda nada.
+- **Varios borradores se juntan en uno, o se suman a un incidente publicado** (`JoinDrafts`), cuando una persona ve que son la misma
+  falla. El que queda reúne los componentes y las alertas de todos, y la próxima señal de cualquiera va a él. Lo que escribió una
+  persona en él no cambia, y lo que no escribió nadie se rehace. En uno publicado nada cambia para los clientes: se sugieren los
+  componentes que traen esas alertas, también los que ahí se habían ignorado. Lo que se ignoró en los que se van se vuelve a sugerir,
+  porque se dijo de otro incidente. Los otros quedan como estaban, con el incidente al que fueron (`discarded.into`), y no están en
+  ninguna lista. Ningún evento lo dice.
+- **De varios borradores queda el que más trabajó una persona:** el que alguien escribió no entra en uno que preparó el monitoreo,
+  ni el que alguien guardó entra en uno que nadie tocó. Se perderían sus palabras, y el que preparó el monitoreo se descarta solo.
 - **Mientras nadie guarda ese borrador, sigue al día solo** (`untouched`): suma los componentes de las alertas que llegan y rehace
   el título y el mensaje. Cuando así cambia lo que dice, su versión se mueve: quien lo tenía abierto no guarda, publica ni descarta
   encima de algo que no vio. Desde que una persona lo guarda, ninguna señal cambia lo que escribió.
@@ -1420,6 +1429,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | A quién le llega un comunicado (todas las empresas, solo algunas) | `Bulletin.audience` (`ALL`, `SOME`) |
 | Actualización de un comunicado | `BulletinUpdate`; corregida, `editedAt` |
 | Borrador descartado (de un comunicado) | `Bulletin.discarded`; `DiscardBulletinDraft` |
+| Juntar borradores en uno, o sumarlos a un incidente publicado | `JoinDrafts`; en el que se fue, `discarded.into` |
+| Componente que sugiere una alerta; ignorarlo | `suggestedOf`; `IgnoreSuggestedComponent`, `IncidentAlerts.ignored` |
 | «Me pasa lo mismo» (lo dice un cliente de un incidente) | `MarkAffected`; `affectedBy` en el contacto, `affectedTotal` en el comunicado |
 | Vincular un ticket a un comunicado | `ChangeTicketBulletin`; `Ticket.bulletinId`, evento `ticketing.ticket-bulletin-changed` |
 | Con problemas / Caído (un componente en un incidente) | `ComponentImpact` (`DEGRADED`, `DOWN`) |

@@ -75,11 +75,13 @@ export interface BulletinRow {
   readonly createdAt: Date;
   /** `null`: the monitoring prepared it (§6). */
   readonly createdBy: BulletinPerson | null;
+  /** The monitoring prepared it and nobody saved it since. */
+  readonly untouched: boolean;
   /** `null`: a draft, which only the panel sees. */
   readonly publishedAt: Date | null;
   readonly closedAt: Date | null;
-  /** When a draft was discarded and by whom (`null`: by nobody); `null` of what was not. */
-  readonly discarded: { readonly at: Date; readonly by: BulletinPerson | null } | null;
+  /** When a draft was discarded and by whom (`null`: by nobody); `null` of what was not. `into`: the incident that it was joined to, where its alerts are now. */
+  readonly discarded: { readonly at: Date; readonly by: BulletinPerson | null; readonly into: string | null } | null;
   /** How many customers said «Me pasa lo mismo»; `null` of what nobody can say it of: a draft and a maintenance. */
   readonly affectedCount: number | null;
   /** How many tickets are linked to it (§5), for whoever reads it: which ones, only Desk says, to who sees them (§9). `null` in a draft. */
@@ -175,7 +177,7 @@ class BulletinNames {
     return this.alerts.view(bulletin, this.catalog, deps);
   }
 
-  private common({ id, version, kind, title, startedAt, schedule, createdAt, createdBy, publishedAt, closedAt, discarded, ...rest }: BulletinSnapshot): CommonView {
+  private common({ id, version, kind, title, startedAt, schedule, createdAt, createdBy, untouched, publishedAt, closedAt, discarded, ...rest }: BulletinSnapshot): CommonView {
     const { stage } = (rest.updates.at(-1) ?? rest.draft) as { readonly stage: BulletinStage };
     const components = rest.components.flatMap(({ componentId, impact }) => {
       const named = this.catalog.describe(componentId);
@@ -184,9 +186,9 @@ class BulletinNames {
     const affectedCount = kind === 'MAINTENANCE' || publishedAt === null ? null : (rest.affectedTotal ?? this.affected.get(id) ?? 0);
     const linkedTicketCount = publishedAt === null ? null : (this.linked.get(id) ?? 0);
     return {
-      ...{ id, version, kind, title, stage, components, startedAt, schedule, createdAt, publishedAt, closedAt, affectedCount, linkedTicketCount },
+      ...{ id, version, kind, title, stage, components, startedAt, schedule, createdAt, untouched, publishedAt, closedAt, affectedCount, linkedTicketCount },
       createdBy: createdBy === null ? null : this.person(createdBy),
-      discarded: discarded === null ? null : { at: discarded.at, by: discarded.by === null ? null : this.person(discarded.by) },
+      discarded: discarded === null ? null : { at: discarded.at, by: discarded.by === null ? null : this.person(discarded.by), into: discarded.into },
     };
   }
 

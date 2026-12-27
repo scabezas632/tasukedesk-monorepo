@@ -10,7 +10,7 @@ import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
 import type { Option, Result } from '../../src/shared/kernel/result.js';
 import { TenantRows } from './tenant-rows.js';
 
-const isIn = (which: PastBulletins, row: BulletinSnapshot): boolean => (which === 'CLOSED' ? row.closedAt : row.discarded) !== null;
+const isIn = (which: PastBulletins, { closedAt, discarded }: BulletinSnapshot): boolean => (which === 'CLOSED' ? closedAt !== null : discarded?.into === null);
 const listed = (row: BulletinSnapshot): BulletinSnapshot => ({ ...row, updates: row.updates.slice(-1) });
 
 /** Same contract as the Mongo store: the bulletins of each organization, optimistic concurrency on each of them. */
@@ -42,15 +42,21 @@ export class InMemoryBulletinStore implements BulletinRepository, BulletinReader
 
   openIncidents(): Promise<readonly OpenIncident[]> {
     const open = this.newest((row) => row.kind === 'INCIDENT' && row.closedAt === null && row.discarded === null);
-    return Promise.resolve(open.map(({ id, components }) => ({ id, componentIds: components.map((c) => c.componentId), services: (this.alerts.get(id)?.services ?? []).map(({ name }) => name) })));
+    return Promise.resolve(
+      open.map(({ id, components }) => {
+        const alerts = this.alerts.get(id);
+        return { id, componentIds: components.map((c) => c.componentId), services: (alerts?.services ?? []).map(({ name }) => name), ignored: alerts?.ignored ?? [] };
+      }),
+    );
   }
 
   async findAlerted(bulletinId: string): Promise<Option<AlertedIncident>> {
     return (await this.findById(bulletinId)).map((bulletin) => ({ bulletin, alerts: this.alerts.get(bulletinId) ?? null }));
   }
 
-  keepAlerts(bulletinId: string, alerts: IncidentAlerts): Promise<void> {
-    if (this.rows.get(bulletinId) !== undefined) this.alerts.set(bulletinId, alerts);
+  keepAlerts(bulletinId: string, alerts: IncidentAlerts | null): Promise<void> {
+    if (alerts === null) this.alerts.delete(bulletinId);
+    else if (this.rows.get(bulletinId) !== undefined) this.alerts.set(bulletinId, alerts);
     return Promise.resolve();
   }
 

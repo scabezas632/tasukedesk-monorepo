@@ -12,6 +12,7 @@ import {
   correctBulletinUpdateRequestSchema,
   createBulletinRequestSchema,
   describeBulletinRequestSchema,
+  joinDraftsRequestSchema,
   postBulletinUpdateRequestSchema,
   saveBulletinDraftRequestSchema,
 } from '@tasuke/contracts';
@@ -33,6 +34,7 @@ import type {
   CorrectBulletinUpdateRequest,
   CreateBulletinRequest,
   DescribeBulletinRequest,
+  JoinDraftsRequest,
   PostBulletinUpdateRequest,
   SaveBulletinDraftRequest,
 } from '@tasuke/contracts';
@@ -48,6 +50,7 @@ import type { BulletinAlertsRow, BulletinAlertsView } from '../../application/al
 import { GetBulletin, ListBulletinCompanies, ListBulletins, ListPastBulletins } from '../../application/bulletin-reading.js';
 import type { BulletinRow, BulletinUpdateView } from '../../application/bulletin-reading.js';
 import { ChangeBulletin, ChangeBulletinDraft, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../../application/bulletin-writing.js';
+import { JoinDrafts } from '../../application/joined-drafts.js';
 import type { PastBulletins } from '../../application/ports/bulletin.reader.js';
 import { IgnoreSuggestedComponent } from '../../application/suggested-components.js';
 import type { BulletinDraftInput } from '../../domain/bulletin.js';
@@ -90,7 +93,7 @@ const commonOf = ({ components, startedAt, schedule, createdAt, publishedAt, clo
   createdAt: createdAt.toISOString(),
   publishedAt: written(publishedAt),
   closedAt: written(closedAt),
-  discarded: discarded === null ? null : { at: discarded.at.toISOString(), by: discarded.by },
+  discarded: discarded === null ? null : { ...discarded, at: discarded.at.toISOString() },
 });
 const summaryOf = ({ companyCount, lastUpdate, alerts, ...row }: BulletinRow): BulletinSummary => ({
   ...{ ...commonOf(row), companyCount },
@@ -113,6 +116,7 @@ export class BulletinsController {
     private readonly createDraft: CreateBulletinDraft,
     private readonly changeDraft: ChangeBulletinDraft,
     private readonly discardDraft: DiscardBulletinDraft,
+    private readonly joinDrafts: JoinDrafts,
     private readonly publishBulletin: PublishBulletin,
     private readonly changeBulletin: ChangeBulletin,
     private readonly postUpdate: PostBulletinUpdate,
@@ -215,6 +219,19 @@ export class BulletinsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async discard(@Param({ schema: bulletinPath }) path: BulletinPath, @Body({ schema: changeBulletinRequestSchema }) body: ChangeBulletinRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.discardDraft.execute({ actor, bulletinId: path.id, version: body.expectedVersion }));
+  }
+
+  /**
+   * Those drafts become part of this incident, a draft or a published one, with their alerts, and leave the lists. A draft adds their components to its own and keeps what a person
+   * wrote; of a published one nothing changes, it only suggests what their alerts bring, and only a Publicador or the administrator does it. 409 `CONCURRENT_MODIFICATION` when one
+   * of them changed since its `expectedVersion`; 422 `INVALID_BULLETIN_DATA` for one that is a maintenance, is there twice, or that a person worked on more than on the draft that stays.
+   */
+  @Post(':id/joined-drafts')
+  @HttpCode(204)
+  @ApiNoContent({ description: 'The drafts are part of the incident' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async join(@Param({ schema: bulletinPath }) path: BulletinPath, @Body({ schema: joinDraftsRequestSchema }) body: JoinDraftsRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.joinDrafts.execute({ actor, bulletinId: path.id, drafts: body.drafts.map(({ id, expectedVersion }) => ({ id, version: expectedVersion })) }));
   }
 
   /** From here on the customers see it, and there is no undo. A Publicador or the administrator only. 422 `BULLETIN_INCOMPLETE` names in `missing` what it lacks. */

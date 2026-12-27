@@ -38,6 +38,10 @@ export class MongoMonitoringAlertStore implements MonitoringAlerts {
     return (await this.alerts.find({ bulletinId: toBinary(bulletinId) }, { sort: { _id: -1 }, limit })).map(toAlert);
   }
 
+  async move(fromBulletinIds: readonly string[], toBulletinId: string): Promise<void> {
+    await this.alerts.updateMany({ bulletinId: { $in: fromBulletinIds.map(toBinary) } }, { $set: { bulletinId: toBinary(toBulletinId) } });
+  }
+
   async activeServices(bulletinId: string): Promise<readonly AlertedService[]> {
     const active = { bulletinId: toBinary(bulletinId), recoveredAt: null };
     const named = await this.alerts.driver.aggregate<{ _id: string; since: Date }>(active, [{ $unwind: '$services' }, { $group: { _id: '$services', since: { $min: '$firstFiredAt' } } }]);

@@ -217,7 +217,9 @@ Dojo no abre Shirase.
 | Crear, editar, ordenar y eliminar componentes y grupos, y elegir dónde se ven | ❌ | ❌ | ✅ |
 | Ver los comunicados, también los borradores | ✅ | ✅ | ✅ |
 | Escribir, cambiar y descartar borradores, y ver los nombres de las empresas para elegir a cuáles les llega | ✅ ¹⁵ | ✅ | ✅ |
+| Juntar borradores en uno, e ignorar en un borrador un componente que sugiere una alerta | ✅ ¹⁵ | ✅ | ✅ |
 | Publicar, actualizar, corregir y cerrar un incidente o una mantención | ❌ | ✅ | ✅ |
+| Sumar borradores a un incidente publicado, e ignorar ahí un componente que sugiere una alerta | ❌ | ✅ | ✅ |
 | Ver cuántas personas dijeron «Me pasa lo mismo» de un incidente | ✅ | ✅ | ✅ |
 | Ver quiénes son | ✅ ¹⁶ | ❌ | ❌ |
 | Ver cuántos tickets hay vinculados | ✅ | ✅ | ✅ |
@@ -226,7 +228,8 @@ Dojo no abre Shirase.
 | Ver los servicios del monitoreo, decir qué componentes afecta cada uno, agregarlos y quitarlos | ❌ | ✅ | ✅ |
 | Conectar una herramienta, cambiar su clave y revocarla | ❌ | ❌ | ✅ ¹⁸ |
 
-¹⁵ Menos el Lector. Un token de acceso personal puede escribir borradores, pero nunca publica.
+¹⁵ Menos el Lector. Un token de acceso personal puede escribir y juntar borradores, pero nunca publica ni cambia un incidente
+publicado.
 ¹⁶ Solo la mesa de ayuda, y solo a los contactos que conoce su producto: el nombre, la empresa y cuándo lo dijeron. A los 90
 días de resuelto el incidente queda solo la cantidad.
 ¹⁷ Solo los tickets que esa persona ve en Desk. La cantidad los cuenta a todos, menos los descartados, y dice cuántos son de

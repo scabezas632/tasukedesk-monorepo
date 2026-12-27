@@ -1,6 +1,6 @@
 import type { BulletinSnapshot } from '../../domain/bulletin.js';
 
-/** What is over: told to the customers until it was closed, or a draft that nobody published and was discarded. */
+/** What is over: told to the customers until it was closed, or a draft that nobody published and was discarded. One that was joined to another is in neither. */
 export type PastBulletins = 'CLOSED' | 'DISCARDED';
 
 /** What a list needs to name a bulletin: a draft of the monitoring has no title while nobody titled it, and may name no component yet. */

@@ -6,7 +6,7 @@ import type { BulletinKind, BulletinStage, ComponentImpact } from '../../domain/
 export const BULLETINS_COLLECTION = 'bulletins';
 
 /** Where a bulletin is, taken from its dates when it is written: what every list asks for. */
-export type BulletinState = 'DRAFT' | 'DISCARDED' | 'OPEN' | 'CLOSED';
+export type BulletinState = 'DRAFT' | 'DISCARDED' | 'JOINED' | 'OPEN' | 'CLOSED';
 
 /** One document per bulletin (ADR-0173 §2), its updates inside: they are read together, and there are 200 at most. */
 export interface BulletinDoc extends VersionedDoc {
@@ -32,14 +32,15 @@ export interface BulletinDoc extends VersionedDoc {
   closedAt: Date | null;
   /** How many customers it happened to, written when who they were is forgotten (ADR-0173 §10); absent on a bulletin stored before it existed. */
   affectedTotal?: number | null;
-  /** Absent on a bulletin stored before a draft could be discarded: then it was deleted. */
-  discarded?: { at: Date; by: Binary | null } | null;
+  /** Absent on a bulletin stored before a draft could be discarded: then it was deleted. `into`: absent on one discarded before a draft could be joined to another. */
+  discarded?: { at: Date; by: Binary | null; into?: Binary | null } | null;
   /** Absent while no alert is of it. Written beside the bulletin (`keepAlerts`), without moving its version; `ignored`: absent on those kept before a component could be ignored. */
   alerts?: { connectionIds: Binary[]; services: { name: string; since: Date }[]; total: number; active: number; firstFiredAt: Date; lastRecoveredAt: Date | null; ignored?: Binary[] };
 }
 
 const STAGES = ['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED', 'SCHEDULED', 'IN_PROGRESS', 'FINISHED'];
 const hour = { type: Date, required: false, default: null };
+const agentOrBulletin = { type: Schema.Types.UUID, required: false, default: null };
 const alerts = new Schema(
   {
     connectionIds: { type: [{ type: Schema.Types.UUID }], required: true },
@@ -58,7 +59,7 @@ export const BulletinSchema = new Schema<BulletinDoc>(
     _id: { type: Schema.Types.UUID, required: true },
     version: { type: Number, required: true },
     tenantId: { type: Schema.Types.UUID, required: true },
-    state: { type: String, required: true, enum: ['DRAFT', 'DISCARDED', 'OPEN', 'CLOSED'] },
+    state: { type: String, required: true, enum: ['DRAFT', 'DISCARDED', 'JOINED', 'OPEN', 'CLOSED'] },
     kind: { type: String, required: true, enum: ['INCIDENT', 'MAINTENANCE'] },
     title: { type: String, default: '' }, // a required one cannot be empty
     components: {
@@ -94,7 +95,7 @@ export const BulletinSchema = new Schema<BulletinDoc>(
     publishedAt: { type: Date, required: false, default: null },
     closedAt: { type: Date, required: false, default: null },
     affectedTotal: { type: Number, required: false, default: null },
-    discarded: { type: new Schema({ at: { type: Date, required: true }, by: { type: Schema.Types.UUID, required: false, default: null } }, { _id: false }), required: false, default: null },
+    discarded: { type: new Schema({ at: { type: Date, required: true }, by: agentOrBulletin, into: agentOrBulletin }, { _id: false }), required: false, default: null },
     alerts: { type: alerts, required: false },
   },
   { collection: BULLETINS_COLLECTION, versionKey: false, timestamps: false },

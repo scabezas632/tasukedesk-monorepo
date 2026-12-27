@@ -192,7 +192,7 @@ describe('incidents and maintenances through the app: /v1/bulletins', () => {
     await send(`${id}/discard`, { expectedVersion: 1 }, 204);
     expect(await board()).toMatchObject({ open: [], drafts: [], closedCount: 0, discardedCount: 1 });
     const page = async (which: string) => bulletinPageSchema.parse((await w.as(w.http.get(`${bulletins}/${which}`), publisher).expect(200)).body).items;
-    const discarded = { at: w.clock.now().toISOString(), by: { agentId: expect.any(String) as string, displayName: 'Publisher' } };
+    const discarded = { at: w.clock.now().toISOString(), by: { agentId: expect.any(String) as string, displayName: 'Publisher' }, into: null };
     expect([await page('closed'), await page('discarded')]).toEqual([[], [expect.objectContaining({ id, publishedAt: null, lastUpdate: null, discarded })]]);
     expect(await read(id)).toMatchObject({ version: 2, draftText: draft().text, discarded });
     expect((await loginState())?.state).toBe('OPERATIONAL');

@@ -30,6 +30,11 @@ const published = (patch: Partial<IncidentDraftInput> = {}) => {
   bulletin.publish(known.component, ctx()).unwrap();
   return bulletin;
 };
+const nameOf = (id: string) => ({ [LOGIN]: 'Ingreso', [UPLOAD]: 'Documentos' })[id];
+const monitoring = () => contexts.create({ actor: { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId: GONE } });
+const ago = (minutes: number) => new Date(clock.now().getTime() - minutes * 60_000);
+/** The draft of an alert that fired those minutes ago. */
+const preparedAgo = (minutes: number, ...componentIds: string[]) => Bulletin.prepare({ componentIds, nameOf, startedAt: ago(minutes) }, monitoring());
 const events = (bulletin: Bulletin) =>
   bulletin.pullEvents().map((event) => {
     expect(bulletinsEventSchemas[event.type as keyof typeof bulletinsEventSchemas].safeParse(event.payload).success, event.type).toBe(true);
@@ -66,7 +71,7 @@ describe('a draft of an incident (ADR-0173 §2)', () => {
     const bulletin = drafted();
     const before = bulletin.toSnapshot();
     bulletin.discard(ctx()).unwrap();
-    expect(bulletin.toSnapshot()).toEqual({ ...before, discarded: { at: clock.now(), by: actor.agentId } });
+    expect(bulletin.toSnapshot()).toEqual({ ...before, discarded: { at: clock.now(), by: actor.agentId, into: null } });
     expect(events(bulletin)).toEqual([]);
     expect(published().discard(ctx()).unwrapErr()).toBeInstanceOf(BulletinPublishedError);
   });
@@ -74,7 +79,7 @@ describe('a draft of an incident (ADR-0173 §2)', () => {
   it('is discarded by nobody when no person did it', () => {
     const bulletin = drafted();
     bulletin.discard(contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'recovered' } })).unwrap();
-    expect(bulletin.toSnapshot().discarded).toEqual({ at: clock.now(), by: null });
+    expect(bulletin.toSnapshot().discarded).toEqual({ at: clock.now(), by: null, into: null });
   });
 
   it('is over once it is discarded: it is not changed, published nor discarded again', () => {
@@ -90,10 +95,8 @@ describe('a draft of an incident (ADR-0173 §2)', () => {
 });
 
 describe('the draft that the monitoring prepares (ADR-0173 §6)', () => {
-  const nameOf = (id: string) => ({ [LOGIN]: 'Ingreso', [UPLOAD]: 'Documentos' })[id];
-  const firedAt = new Date(clock.now().getTime() - 60_000);
-  const monitoring = () => contexts.create({ actor: { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId: GONE } });
-  const prepared = (...componentIds: string[]) => Bulletin.prepare({ componentIds, nameOf, startedAt: firedAt }, monitoring());
+  const firedAt = ago(1);
+  const prepared = (...componentIds: string[]) => preparedAgo(1, ...componentIds);
 
   it('has a title, a message and the hour of the alert, nobody as its author, and does not say how bad each component is', () => {
     const bulletin = prepared(LOGIN, UPLOAD);
@@ -188,6 +191,105 @@ describe('the alerts of a bulletin a person wrote (ADR-0173 §6)', () => {
     const bulletin = drafted();
     const before = bulletin.toSnapshot();
     expect([bulletin.prepareAgain([UPLOAD], () => 'Documentos'), bulletin.toSnapshot()]).toEqual([false, before]);
+  });
+});
+
+describe('drafts joined in one (ADR-0173 §6)', () => {
+  const [DOWN, DEGRADED] = [{ componentId: LOGIN, impact: 'DOWN' }, { componentId: UPLOAD, impact: 'DEGRADED' }] as const;
+  const saved = (minutes: number, over: Partial<IncidentDraftInput>) => {
+    const bulletin = preparedAgo(minutes, LOGIN);
+    bulletin.changeDraft({ ...input, startedAt: ago(minutes), ...over }, known).unwrap();
+    return bulletin;
+  };
+
+  it('keep what a person wrote in the one that stays, and add their components to it, each once and with the first impact that somebody chose', () => {
+    const bulletin = drafted({ components: [{ componentId: UPLOAD, impact: null }], audience: only(BUILDER), startedAt: ago(5), stage: 'IDENTIFIED' });
+    const before = bulletin.toSnapshot();
+    bulletin.takeIn([preparedAgo(30, UPLOAD), saved(40, { title: 'Otro', components: [DOWN, DEGRADED] })], nameOf).unwrap();
+    expect(bulletin.toSnapshot()).toEqual({ ...before, components: [DEGRADED, DOWN] });
+    expect(events(bulletin)).toEqual([]);
+  });
+
+  it('are written again while nobody wrote in any of them, since the first alert, and follow their alerts as one', () => {
+    const bulletin = preparedAgo(10, LOGIN);
+    bulletin.takeIn([preparedAgo(30, UPLOAD), preparedAgo(5, LOGIN)], nameOf).unwrap();
+    const said = preparedAgo(30, LOGIN, UPLOAD).toSnapshot();
+    expect(bulletin.toSnapshot()).toEqual({ ...said, id: bulletin.id });
+    expect(bulletin.prepareAgain([], (id) => (id === LOGIN ? undefined : nameOf(id)))).toBe(true);
+  });
+
+  it('leave the one that a person saved as they left it, and the alerts of the others do not write in it either', () => {
+    const bulletin = saved(10, { title: 'Otro', components: [DOWN] });
+    bulletin.takeIn([preparedAgo(30, UPLOAD)], nameOf).unwrap();
+    expect(bulletin.toSnapshot()).toMatchObject({ title: 'Otro', components: [DOWN, { componentId: UPLOAD, impact: null }], startedAt: ago(10), untouched: false, createdBy: null });
+    expect(bulletin.prepareAgain([], () => undefined)).toBe(false);
+  });
+
+  // Its words would be lost for those of nobody, and what the monitoring prepared goes away by itself once its alerts recovered: never one that a person wrote.
+  it.each([
+    ['one that a person wrote, into one that nobody did', () => preparedAgo(10, UPLOAD), () => drafted()],
+    ['one that a person wrote, into one of an alert that somebody saved', () => saved(10, { title: 'Otro' }), () => drafted()],
+    ['one that somebody saved, into one that nobody did', () => preparedAgo(10, UPLOAD), () => saved(30, { title: 'Otro' })],
+  ])('never leave %s', (_, stays, goes) => {
+    const bulletin = stays();
+    const before = bulletin.toSnapshot();
+    expect(bulletin.takeIn([preparedAgo(5, LOGIN), goes()], nameOf).unwrapErr()).toEqual(new InvalidBulletinDataError('drafts'));
+    expect(bulletin.toSnapshot()).toEqual(before);
+  });
+
+  it.each([
+    ['the first hour of the others when whoever wrote it said none', [10, 30], 30],
+    ['none when nobody said any', [], undefined],
+  ] as const)('have %s', (_, minutes, expected) => {
+    const bulletin = drafted({ startedAt: null });
+    bulletin.takeIn([drafted(), ...minutes.map((some) => preparedAgo(some, LOGIN))], nameOf).unwrap();
+    expect(bulletin.toSnapshot().startedAt).toEqual(expected === undefined ? null : ago(expected));
+  });
+
+  it('leave out a component that is no longer offered, unless a person had named it in the one that stays', () => {
+    const [ofPerson, ofAlert] = [drafted(), preparedAgo(10, LOGIN)];
+    const onlyUpload = (id: string) => (id === UPLOAD ? 'Documentos' : undefined);
+    for (const bulletin of [ofPerson, ofAlert]) bulletin.takeIn([preparedAgo(5, LOGIN, UPLOAD)], onlyUpload).unwrap();
+    ofPerson.takeIn([Bulletin.prepare({ componentIds: [GONE], nameOf: () => 'Antiguo', startedAt: ago(5) }, monitoring())], onlyUpload).unwrap();
+    expect([ofPerson, ofAlert].map((bulletin) => bulletin.componentIds)).toEqual([[LOGIN, UPLOAD], [UPLOAD]]);
+  });
+
+  // The customers read it: whoever publishes is suggested the components, and says what changes.
+  it('change nothing of what a published incident says, though an alert prepared it and a person wrote one of them', () => {
+    const ofAlert = saved(10, {});
+    ofAlert.publish(known.component, ctx()).unwrap();
+    for (const bulletin of [published(), ofAlert]) {
+      bulletin.pullEvents();
+      const told = bulletin.toSnapshot();
+      bulletin.takeIn([preparedAgo(10, UPLOAD), drafted()], nameOf).unwrap();
+      expect([bulletin.toSnapshot(), events(bulletin)]).toEqual([told, []]);
+    }
+  });
+
+  it('go neither into a maintenance nor into what is over', () => {
+    const [discarded, closed] = [drafted(), published()];
+    discarded.discard(ctx()).unwrap();
+    closed.post({ stage: 'RESOLVED', text: 'Listo' }, ctx()).unwrap();
+    const maintenance = Bulletin.draft(works, known, ctx()).unwrap();
+    const refused = [maintenance, discarded, closed].map((bulletin) => bulletin.takeIn([preparedAgo(10, UPLOAD)], nameOf).unwrapErr());
+    expect(refused).toEqual([new InvalidBulletinDataError('kind'), new BulletinDiscardedError(), new BulletinClosedError()]);
+  });
+
+  it('stay as they were, each with who joined it, when and in which one', () => {
+    const bulletin = preparedAgo(10, LOGIN);
+    const before = bulletin.toSnapshot();
+    bulletin.joinInto(GONE, ctx()).unwrap();
+    const kept = bulletin.toSnapshot();
+    expect(kept).toEqual({ ...before, discarded: { at: clock.now(), by: actor.agentId, into: GONE } });
+    expect([bulletin.isDraft, bulletin.takesAlerts, bulletin.discardsItself, events(bulletin)]).toEqual([false, false, false, []]);
+    expect(Bulletin.fromSnapshot(kept).toSnapshot()).toEqual(kept);
+  });
+
+  it('are neither published, nor discarded, nor a maintenance', () => {
+    const discarded = drafted();
+    discarded.discard(ctx()).unwrap();
+    const refused = [published(), discarded, Bulletin.draft(works, known, ctx()).unwrap()].map((bulletin) => bulletin.joinInto(GONE, ctx()).unwrapErr());
+    expect(refused).toEqual([new BulletinPublishedError(), new BulletinDiscardedError(), new InvalidBulletinDataError('kind')]);
   });
 });
 

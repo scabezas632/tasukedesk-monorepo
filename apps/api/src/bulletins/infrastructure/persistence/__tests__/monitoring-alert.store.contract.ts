@@ -12,7 +12,7 @@ export interface MonitoringAlertStoreHarness {
   reset(): Promise<void>;
 }
 
-const [ONE, OTHER, INCIDENT, ANOTHER] = ['a1', 'a2', 'b1', 'b2'].map((end) => `019a0000-0000-7000-8000-0000000000${end}`) as [string, string, string, string];
+const [ONE, OTHER, INCIDENT, ANOTHER, THIRD] = ['a1', 'a2', 'b1', 'b2', 'b3'].map((end) => `019a0000-0000-7000-8000-0000000000${end}`) as [string, string, string, string, string];
 const [HASH, SECOND_HASH] = ['a1'.repeat(32), 'b2'.repeat(32)];
 const clock = new FakeClock();
 const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
@@ -64,9 +64,25 @@ export function monitoringAlertStoreContract(make: () => Promise<MonitoringAlert
     expect(await alerts.activeServices(ONE)).toEqual([]);
   });
 
-  it('shows nothing of them to another organization', async () => {
+  it('moves those of some incidents to another, each as it was', async () => {
+    const alerts = await fresh();
+    const alert = (hash: string, incident: string) => firstFired(firing({ alert: { hash: hash.repeat(32), shown: hash }, services: [`${hash}-api`] }), incident, ctx());
+    const [mine, moved, recovered, apart] = [alert('c1', INCIDENT), alert('c2', ANOTHER), { ...alert('c3', THIRD), recoveredAt: clock.now() }, alert('c4', ONE)];
+    for (const one of [mine, moved, recovered, apart]) await alerts.keep(one);
+    await alerts.move([ANOTHER, THIRD], INCIDENT);
+    expect(await alerts.of(INCIDENT, 10)).toEqual([{ ...recovered, bulletinId: INCIDENT }, { ...moved, bulletinId: INCIDENT }, mine]);
+    expect([await alerts.of(ANOTHER, 10), await alerts.of(THIRD, 10), await alerts.of(ONE, 10)]).toEqual([[], [], [apart]]);
+    expect((await alerts.latest(ONE, 'c2'.repeat(32))).unwrap().bulletinId).toBe(INCIDENT);
+    expect((await alerts.activeServices(INCIDENT)).map(({ name }) => name)).toEqual(['c1-api', 'c2-api']);
+  });
+
+  it('shows nothing of them to another organization, which moves none', async () => {
     const alerts = await fresh();
     await alerts.keep(firstFired(firing(), INCIDENT, ctx()));
-    await inTenant(OTHER_TENANT_ID, async () => expect([(await alerts.latest(ONE, HASH)).isNone(), await alerts.of(INCIDENT, 10), await alerts.activeServices(INCIDENT)]).toEqual([true, [], []]));
+    await inTenant(OTHER_TENANT_ID, async () => {
+      await alerts.move([INCIDENT], ANOTHER);
+      expect([(await alerts.latest(ONE, HASH)).isNone(), await alerts.of(INCIDENT, 10), await alerts.activeServices(INCIDENT)]).toEqual([true, [], []]);
+    });
+    expect((await alerts.of(INCIDENT, 10)).length).toBe(1);
   });
 }

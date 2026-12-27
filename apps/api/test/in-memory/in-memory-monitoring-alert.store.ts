@@ -24,6 +24,11 @@ export class InMemoryMonitoringAlertStore implements MonitoringAlerts {
     return Promise.resolve(this.newest((one) => one.bulletinId === bulletinId).slice(0, limit));
   }
 
+  move(fromBulletinIds: readonly string[], toBulletinId: string): Promise<void> {
+    for (const alert of this.newest((one) => fromBulletinIds.includes(one.bulletinId))) this.rows.set(alert.id, { ...alert, bulletinId: toBulletinId });
+    return Promise.resolve();
+  }
+
   activeServices(bulletinId: string): Promise<readonly AlertedService[]> {
     const active = this.newest((one) => one.bulletinId === bulletinId && one.recoveredAt === null);
     return Promise.resolve(servicesOf(active.flatMap(({ services, firstFiredAt }) => services.map((name) => ({ name, since: firstFiredAt })))));

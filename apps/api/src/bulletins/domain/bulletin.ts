@@ -86,8 +86,8 @@ export interface BulletinSnapshot {
   readonly closedAt: Date | null;
   /** How many customers said that it happens to them too, once it was forgotten who they are: `null` until then, when they are counted, and always of a maintenance. */
   readonly affectedTotal: number | null;
-  /** When a draft was discarded and by whom: `null`, by nobody. It stays as it was (ADR-0173 §6). */
-  readonly discarded: { readonly at: Date; readonly by: string | null } | null;
+  /** When a draft was discarded and by whom: `null`, by nobody. It stays as it was (ADR-0173 §6). `into`: the incident it was joined to, `null` when nobody joined it. */
+  readonly discarded: { readonly at: Date; readonly by: string | null; readonly into: string | null } | null;
 }
 
 interface Described {
@@ -206,6 +206,9 @@ function prepared(componentIds: readonly string[], nameOf: NameOfComponent): Pic
 
 const sameComponents = (a: readonly AffectedComponent[], b: readonly AffectedComponent[]): boolean =>
   a.length === b.length && a.every(({ componentId, impact }, i) => b[i]?.componentId === componentId && b[i]?.impact === impact);
+
+/** How much a person worked on it: 2, they wrote it; 1, they saved what the monitoring prepared; 0, nobody did. */
+const workOn = ({ createdBy, untouched }: BulletinSnapshot): 0 | 1 | 2 => (createdBy !== null ? 2 : untouched ? 0 : 1);
 
 /** For some companies, and none was chosen. */
 const isForNobody = (audience: Audience): boolean => audience.kind === 'SOME' && audience.companyIds.length === 0;
@@ -367,9 +370,34 @@ export class Bulletin extends AggregateRoot<string> {
 
   /** It was not worth telling. Nobody changes it any more, and no event says it: no customer ever saw it (ADR-0173 §9). */
   discard(ctx: DomainContext): Result<void, BulletinPublishedError | BulletinDiscardedError> {
-    const draft = this.assertDraft();
-    if (draft.isErr()) return draft;
-    this.state = { ...this.state, discarded: { at: ctx.now, by: ctx.actor.type === 'AGENT' ? ctx.actor.agentId : null } };
+    return this.leave(ctx, null);
+  }
+
+  /** ADR-0173 §6: it is part of that incident from now on, which takes it in (`takeIn`). It stays as it was, as one that is discarded, and no event says it either. */
+  joinInto(bulletinId: string, ctx: DomainContext): Result<void, InvalidBulletinDataError | BulletinPublishedError | BulletinDiscardedError> {
+    return this.state.kind === 'INCIDENT' ? this.leave(ctx, bulletinId) : Err(new InvalidBulletinDataError('kind'));
+  }
+
+  /**
+   * ADR-0173 §6: «Varios borradores se pueden juntar a mano en uno, o sumar a un incidente publicado.» A draft adds the components of the others to its own, each once and with the
+   * first impact that somebody chose. What a person wrote in it stays, and what nobody wrote is written again. It takes in none that a person worked on more: their words would be lost
+   * for those of an alert, and what an alert prepared discards itself. Of a published one nothing changes: a person tells its customers.
+   */
+  takeIn(others: readonly Bulletin[], nameOf: NameOfComponent): Result<void, InvalidBulletinDataError | BulletinClosedError | BulletinDiscardedError> {
+    const { kind, startedAt, draft, untouched, closedAt, discarded } = this.state;
+    if (kind !== 'INCIDENT') return Err(new InvalidBulletinDataError('kind'));
+    if (closedAt !== null) return Err(new BulletinClosedError());
+    if (discarded !== null) return Err(new BulletinDiscardedError());
+    if (draft === null) return Ok(undefined);
+    const all = [this, ...others].map(({ state }) => state);
+    if (all.some((one) => workOn(one) > workOn(this.state))) return Err(new InvalidBulletinDataError('drafts'));
+    const impacts = new Map<string, ComponentImpact | null>();
+    for (const { componentId, impact } of all.flatMap((one) => one.components)) impacts.set(componentId, impacts.get(componentId) ?? impact);
+    const hours = all.flatMap((one) => one.startedAt ?? []);
+    const first = hours.length === 0 ? null : new Date(Math.min(...hours.map(Number)));
+    const chosen = this.componentIds; // they stay, though one was archived meanwhile
+    const components = [...impacts].flatMap(([componentId, impact]) => (chosen.includes(componentId) || nameOf(componentId) !== undefined ? [{ componentId, impact }] : []));
+    this.state = { ...this.state, ...(untouched ? { ...prepared([...impacts.keys()], nameOf), startedAt: first } : { components, startedAt: startedAt ?? first }) };
     return Ok(undefined);
   }
 
@@ -444,6 +472,13 @@ export class Bulletin extends AggregateRoot<string> {
     if (endsAt !== null && endsAt <= ctx.now && endsAt.getTime() !== ended?.getTime()) return Err(new InvalidBulletinDataError('endsAt')); // the one it has may pass, and stays
     this.state = { ...state, ...next };
     this.emit(BULLETIN_CHANGED, this.facts(), ctx);
+    return Ok(undefined);
+  }
+
+  private leave(ctx: DomainContext, into: string | null): Result<void, BulletinPublishedError | BulletinDiscardedError> {
+    const draft = this.assertDraft();
+    if (draft.isErr()) return draft;
+    this.state = { ...this.state, discarded: { at: ctx.now, by: ctx.actor.type === 'AGENT' ? ctx.actor.agentId : null, into } };
     return Ok(undefined);
   }
 

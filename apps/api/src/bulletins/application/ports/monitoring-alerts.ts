@@ -10,6 +10,8 @@ export interface MonitoringAlerts {
   keep(alert: MonitoringAlert): Promise<void>;
   /** Those of an incident, the newest first, up to `limit`. */
   of(bulletinId: string, limit: number): Promise<readonly MonitoringAlert[]>;
+  /** Those of these incidents are of another one from now on. It joins the unit of work in progress. */
+  move(fromBulletinIds: readonly string[], toBulletinId: string): Promise<void>;
   /**
    * The services that the active ones of an incident name (`servicesOf`), as they are committed. A unit of work that decides with them writes the incident first: from then on no
    * signal of it commits before that work does.

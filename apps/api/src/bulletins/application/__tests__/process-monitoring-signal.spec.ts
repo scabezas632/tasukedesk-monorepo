@@ -21,6 +21,8 @@ import { receivedSignal } from '../../domain/monitoring-signal.js';
 import type { SignalOutcome } from '../../domain/monitoring-signal.js';
 import { ServiceCatalog } from '../../domain/service-catalog.js';
 import { ANNOUNCE_DRAFT_TASK } from '../announce-draft.js';
+import { BulletinPolicy } from '../bulletin.policy.js';
+import { JoinDrafts } from '../joined-drafts.js';
 import { MAX_PREPARED_DRAFTS, ProcessMonitoringSignal } from '../process-monitoring-signal.js';
 import { DISCARD_RECOVERED_DRAFT_TASK, DiscardRecoveredDraft } from '../recovered-drafts.js';
 
@@ -101,6 +103,12 @@ describe('what a signal does (ADR-0173 §6)', () => {
     const id = await drafts(componentIds);
     await somebody(id, (bulletin) => bulletin.publish(known.component, ctx()));
     return id;
+  };
+  /** Somebody says that those drafts are part of an incident. */
+  const joins = async (id: string, ...goes: readonly string[]): Promise<void> => {
+    const join = new JoinDrafts({ bulletins, alerted: bulletins, alerts, catalogs, scheduler, policy: new BulletinPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts });
+    const drafts = await Promise.all(goes.map(async (gone) => ({ id: gone, version: (await read(gone)).version })));
+    expect((await join.execute({ actor: person, bulletinId: id, drafts })).isOk()).toBe(true);
   };
   const tasksOf = (type: string) => scheduler.pending().filter((task) => task.type === type);
   const did = (what: SignalOutcome['did'], bulletinId: string | null = null, left: number | null = null): SignalOutcome => ({ did: what, bulletinId, left });
@@ -381,7 +389,7 @@ describe('what a signal does (ADR-0173 §6)', () => {
       expect((await read(id)).discarded).toBeNull();
       clock.advance({ milliseconds: 1 });
       for (let twice = 0; twice < 2; twice += 1) await discardWhatIsDue();
-      expect((await read(id)).discarded).toEqual({ at: clock.now(), by: null });
+      expect((await read(id)).discarded).toEqual({ at: clock.now(), by: null, into: null });
       expect(bulletins.outbox).toEqual([]);
     });
 
@@ -411,7 +419,7 @@ describe('what a signal does (ADR-0173 §6)', () => {
       await recovers({ alert: 'issue-2' });
       passes(24);
       await discardWhatIsDue();
-      expect((await read(saved)).discarded).toEqual({ at: clock.now(), by: null });
+      expect((await read(saved)).discarded).toEqual({ at: clock.now(), by: null, into: null });
       expect([(await read(published)).discarded, (await read(mine)).discarded, tasksOf(DISCARD_RECOVERED_DRAFT_TASK).length]).toEqual([null, null, 1]);
     });
 
@@ -428,6 +436,24 @@ describe('what a signal does (ADR-0173 §6)', () => {
     });
   });
 
+  it('goes to the incident that its draft was joined to, whatever it says, and so does another of the same component', async () => {
+    const [stays, gone] = [await incidentOf(), await incidentOf(['payments-api'], { alert: 'issue-2' })];
+    await joins(stays, gone);
+    expect(await fires(['payments-api'], { alert: 'issue-2' })).toEqual(did('REPEATED', stays));
+    expect(await fires(['payments-api'], { alert: 'issue-3' })).toEqual(did('JOINED', stays));
+    expect([await recovers({ alert: 'issue-2' }), await recovers({ alert: 'issue-3' }), await recovers()]).toEqual([did('RECOVERED', stays, 2), did('RECOVERED', stays, 1), did('RECOVERED', stays, 0)]);
+    expect([await alertsOf(gone), (await alertsOf(stays))?.total]).toEqual([undefined, 3]);
+  });
+
+  // A tool gives a new identifier to each failure: the customers already know of it.
+  it('goes to the published incident that its draft was joined to also as another alert, until a person says that what it affects is not part of it', async () => {
+    const [open, gone] = [await publishes([SIGN_IN]), await incidentOf(['payments-api'])];
+    await joins(open, gone);
+    expect(await fires(['payments-api'], { alert: 'issue-2' })).toEqual(did('JOINED', open));
+    await bulletins.keepAlerts(open, withIgnored((await alertsOf(open))!, [BILLING]));
+    expect(await fires(['payments-api'], { alert: 'issue-3' })).toMatchObject({ did: 'DRAFTED' });
+  });
+
   // A worker that dies after its work leaves it to be done again.
   it('does what a signal says once, however many times its work is done', async () => {
     const signals = [await arrives('ACTIVATED', ['auth-api']), await arrives('ACTIVATED', ['auth-api']), await arrives('CLOSED', []), await arrives('ACTIVATED', ['auth-api'])];
@@ -440,7 +466,7 @@ describe('what a signal does (ADR-0173 §6)', () => {
   });
 
   it('knows of the alerts of each incident what they say themselves, whatever comes and in whatever order', async () => {
-    let seed = 7;
+    let [seed, joined] = [7, 0];
     const random = (below: number): number => (seed = (seed * 48_271) % 2_147_483_647) % below;
     const pick = <T>(...options: readonly T[]): T => options[random(options.length)] as T;
     const times = (dates: readonly (Date | null)[]) => dates.map((date) => date?.getTime() ?? 0);
@@ -448,9 +474,13 @@ describe('what a signal does (ADR-0173 §6)', () => {
       clock.advance({ minutes: random(40) });
       const from = { alert: `issue-${random(6)}`, connectionId: pick(NEW_RELIC, GRAFANA) };
       await arrives(pick('ACTIVATED', 'ACTIVATED', 'CLOSED'), pick(['auth-api'], ['auth-api', 'sessions'], ['SESSIONS'], ['payments-api']), from);
-      const open = await bulletins.openIncidents();
-      if (random(12) === 0 && open[0] !== undefined) await somebody(open[0].id, (bulletin) => bulletin.discard(ctx()));
-      for (const { id, services: named } of open) {
+      const [newest, another] = await bulletins.openIncidents();
+      if (random(12) === 0 && newest !== undefined) await somebody(newest.id, (bulletin) => bulletin.discard(ctx()));
+      else if (random(6) === 0 && newest !== undefined && another !== undefined) {
+        await joins(another.id, newest.id);
+        joined += 1;
+      }
+      for (const { id, services: named } of await bulletins.openIncidents()) {
         const [summary, own] = [await alertsOf(id), await alerts.of(id, 1000)];
         const active = own.filter(({ recoveredAt }) => recoveredAt === null).length;
         expect(summary, `signal ${i}`).toMatchObject({ total: own.length, active, firstFiredAt: new Date(Math.min(...times(own.map((one) => one.firstFiredAt)))) });
@@ -459,6 +489,6 @@ describe('what a signal does (ADR-0173 §6)', () => {
         expect(new Set(summary?.connectionIds)).toEqual(new Set(own.map((one) => one.connectionId)));
       }
     }
-    expect((await bulletins.countPast('DISCARDED')) > 5).toBe(true);
+    expect([(await bulletins.countPast('DISCARDED')) > 5, joined > 5]).toEqual([true, true]);
   });
 });

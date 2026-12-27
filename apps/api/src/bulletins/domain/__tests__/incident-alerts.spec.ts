@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beginsToFail, discardsAt, incidentOf, recoveredSince, servicesOf, withFiring, withIgnored, withRecovery } from '../incident-alerts.js';
+import { beginsToFail, discardsAt, incidentOf, joinedAlerts, recoveredSince, servicesOf, withFiring, withIgnored, withRecovery } from '../incident-alerts.js';
 import type { OpenIncident } from '../incident-alerts.js';
 import { MAX_ALERT_SERVICES } from '../monitoring-alert.js';
 import type { Firing } from '../monitoring-alert.js';
@@ -47,6 +47,28 @@ describe('what is known of the alerts of an incident (ADR-0173 §6)', () => {
     expect(withFiring(one, firing(many, 1), 'NEW').services.map(({ name }) => name)).toEqual(['auth-api', ...many.slice(0, MAX_ALERT_SERVICES - 1)]);
   });
 
+  // Somebody says that several incidents are one. What was left out of one that goes was said of another incident: whoever looks at the one that stays is asked.
+  it('is all of it once they are one, and what one of them names is part of it, though the one that stays had left it out', () => {
+    const [login, onsite, billing, reports] = ['c1', 'c2', 'c3', 'c4'];
+    const older = withRecovery(withFiring(null, firing(['sessions', 'AUTH-API'], -10, GRAFANA), 'NEW'), after(3));
+    const joined = joinedAlerts({ componentIds: [login], alerts: withIgnored(one, [onsite, billing]) }, [
+      { componentIds: [], alerts: null },
+      { componentIds: [onsite], alerts: withIgnored(older, [login, reports]) },
+    ]);
+    expect(joined).toEqual({
+      ...{ connectionIds: [NEW_RELIC, GRAFANA], services: [{ name: 'AUTH-API', since: after(-10) }, { name: 'sessions', since: after(-10) }], total: 2, active: 1 },
+      ...{ firstFiredAt: after(-10), lastRecoveredAt: after(3), ignored: [billing] },
+    });
+    expect([joinedAlerts({ componentIds: [], alerts: null }, [{ componentIds: [], alerts: withIgnored(one, [reports]) }]), joinedAlerts({ componentIds: [login], alerts: null }, [])]).toEqual([one, null]);
+  });
+
+  it('recovered when the last of them did, and names no more services than one', () => {
+    const many = (from: string, minutes: number) => withFiring(null, firing(Array.from({ length: MAX_ALERT_SERVICES }, (_, i) => `${from}-${i}`), minutes), 'NEW');
+    const [first, second] = [withRecovery(many('b', 0), after(30)), withRecovery(many('a', 1), after(20))];
+    const joined = joinedAlerts({ componentIds: [], alerts: second }, [{ componentIds: [], alerts: first }]);
+    expect([joined?.services.map(({ name }) => name).toSorted(), joined?.lastRecoveredAt]).toEqual([first.services.map(({ name }) => name).toSorted(), after(30)]);
+  });
+
   // Whoever publishes was told of it already: a tool that repeats itself, or an alert that comes and goes, does not wake anybody again.
   it('begins to fail with its first alert, and again after an hour of calm', () => {
     const calm = withRecovery(one, after(8));
@@ -56,13 +78,15 @@ describe('what is known of the alerts of an incident (ADR-0173 §6)', () => {
 
 describe('the incident an alert is of (ADR-0173 §6)', () => {
   const [SIGN_IN, ONSITE, BILLING] = ['c1', 'c2', 'c3'];
-  const open = (id: string, componentIds: readonly string[], services: readonly string[] = []): OpenIncident => ({ id, componentIds, services });
+  const open = (id: string, componentIds: readonly string[], services: readonly string[] = [], ignored: readonly string[] = []): OpenIncident => ({ id, componentIds, services, ignored });
 
   it.each<readonly [string, { readonly componentIds: readonly string[]; readonly services: readonly string[] }, readonly OpenIncident[], string | undefined]>([
     ['the newest that names one of its components', { componentIds: [ONSITE, SIGN_IN], services: ['x'] }, [open('billing', [BILLING]), open('new', [SIGN_IN, BILLING]), open('old', [ONSITE])], 'new'],
-    ['none when no other names them, though a service is the same', { componentIds: [SIGN_IN], services: ['auth-api'] }, [open('billing', [BILLING], ['auth-api'])], undefined],
+    ['one that already has an alert of the same service, though it does not name what it affects', { componentIds: [SIGN_IN], services: ['Auth-API'] }, [open('other', [BILLING], ['reports']), open('billing', [BILLING], ['auth-api'])], 'billing'],
+    ['none of the same service once a person said that what it affects is not part of it', { componentIds: [SIGN_IN], services: ['auth-api'] }, [open('billing', [BILLING], ['auth-api'], [ONSITE, SIGN_IN])], undefined],
+    ['one of the same service that affects something else too', { componentIds: [SIGN_IN, ONSITE], services: ['auth-api'] }, [open('billing', [BILLING], ['auth-api'], [SIGN_IN])], 'billing'],
     ['one of the same service while nobody said what it affects', { componentIds: [], services: ['Legacy-Sync'] }, [open('other', [], ['reports']), open('same', [], ['legacy-sync'])], 'same'],
-    ['one of the same service whose components a person chose', { componentIds: [], services: ['legacy-sync'] }, [open('chosen', [BILLING], ['legacy-sync'])], 'chosen'],
+    ['one of the same service whose components a person chose', { componentIds: [], services: ['legacy-sync'] }, [open('chosen', [BILLING], ['legacy-sync'], [ONSITE])], 'chosen'],
     ['one without a component, of a service that has one since', { componentIds: [BILLING], services: ['legacy-sync'] }, [open('before', [], ['legacy-sync'])], 'before'],
     ['the one that names a component before a newer one of the same service', { componentIds: [BILLING], services: ['legacy-sync'] }, [open('service', [], ['legacy-sync']), open('component', [BILLING])], 'component'],
     ['none without a component nor a service in common', { componentIds: [], services: ['legacy-sync'] }, [open('a', []), open('b', [BILLING], ['reports'])], undefined],

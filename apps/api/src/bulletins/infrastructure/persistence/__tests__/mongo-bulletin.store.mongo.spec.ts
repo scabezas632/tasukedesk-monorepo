@@ -64,7 +64,7 @@ describe('MongoBulletinStore', () => {
     }),
   );
 
-  it('reads the alerts kept before a component could be ignored', async () => {
+  it('reads the alerts kept before a component could be ignored, and what was discarded before a draft could be joined', async () => {
     await reset();
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const bulletin = Bulletin.prepare({ componentIds: [], nameOf: () => undefined, startedAt: new Date(0) }, contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } }));
@@ -73,6 +73,8 @@ describe('MongoBulletinStore', () => {
     await store.keepAlerts(bulletin.id, alerts);
     await docs.collection.updateOne({ _id: toBinary(bulletin.id) }, { $unset: { 'alerts.ignored': 1 } });
     expect((await store.alertsOf([bulletin.id])).get(bulletin.id)).toEqual(alerts);
+    await docs.collection.updateOne({ _id: toBinary(bulletin.id) }, { $set: { discarded: { at: new Date(0), by: null } } });
+    expect((await store.findById(bulletin.id)).unwrap().toSnapshot().discarded).toEqual({ at: new Date(0), by: null, into: null });
   });
 
   it('reads an incident stored before a bulletin said who it is for, when and how many it happened to, as one for every company, and goes on with it', async () => {

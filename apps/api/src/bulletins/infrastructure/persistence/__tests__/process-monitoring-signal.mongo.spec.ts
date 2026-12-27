@@ -19,14 +19,16 @@ import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import { BulletinPolicy } from '../../../application/bulletin.policy.js';
 import { ChangeBulletinDraft, CreateBulletinDraft, DiscardBulletinDraft, PublishBulletin } from '../../../application/bulletin-writing.js';
 import type { BulletinWritingDeps } from '../../../application/bulletin-writing.js';
+import { JoinDrafts } from '../../../application/joined-drafts.js';
+import type { JoinDraftsDeps } from '../../../application/joined-drafts.js';
 import { ProcessMonitoringSignal } from '../../../application/process-monitoring-signal.js';
 import type { ProcessMonitoringSignalDeps } from '../../../application/process-monitoring-signal.js';
 import { DiscardRecoveredDraft } from '../../../application/recovered-drafts.js';
 import { IgnoreSuggestedComponent } from '../../../application/suggested-components.js';
 import { CreateServiceComponent, DeleteServiceComponent } from '../../../application/service-catalog-administration.js';
 import { ServiceCatalogPolicy } from '../../../application/service-catalog.policy.js';
-import { InvalidBulletinDataError } from '../../../domain/bulletin.errors.js';
-import type { Bulletin } from '../../../domain/bulletin.js';
+import { BulletinDiscardedError, InvalidBulletinDataError } from '../../../domain/bulletin.errors.js';
+import type { Bulletin, BulletinDraftInput } from '../../../domain/bulletin.js';
 import { MonitoredService } from '../../../domain/monitored-service.js';
 import { receivedSignal } from '../../../domain/monitoring-signal.js';
 import type { SignalOutcome } from '../../../domain/monitoring-signal.js';
@@ -108,6 +110,7 @@ describe('the work of a signal at the same moment as something else (ADR-0173 §
     administering = { catalogs, bulletins, widgets: { widgets: () => Promise.resolve([]) }, policy: new ServiceCatalogPolicy(), unitOfWork, contexts };
     components = { signIn: await component('Ingreso'), billing: await component('Facturación') };
     await maps('auth-api', [components.signIn]);
+    await maps('billing-api', [components.billing]);
     await maps('auth-and-billing', [components.signIn, components.billing]);
   });
   afterAll(async () => {
@@ -127,8 +130,8 @@ describe('the work of a signal at the same moment as something else (ADR-0173 §
   const work = (signalId: string, over: Partial<ProcessMonitoringSignalDeps> = {}) => new ProcessMonitoringSignal({ ...working, ...over }).execute({ tenantId: TEST_TENANT_ID, signalId });
   const outcomeOf = async (signalId: string): Promise<SignalOutcome | null> => (await signals.find(signalId)).unwrap().outcome;
   /** A draft that the first alert prepared. */
-  const prepared = async (alert: string): Promise<string> => {
-    const signalId = await arrives('fired', alert, ['auth-api']);
+  const prepared = async (alert: string, service = 'auth-api'): Promise<string> => {
+    const signalId = await arrives('fired', alert, [service]);
     await work(signalId);
     return (await outcomeOf(signalId))?.bulletinId ?? '';
   };
@@ -226,7 +229,7 @@ describe('the work of a signal at the same moment as something else (ADR-0173 §
     const outcome = await outcomeOf(second);
     expect([outcome?.did, outcome?.bulletinId === id]).toEqual([expected, order === 'before']);
     expect((await read(outcome?.bulletinId ?? '')).discarded).toBeNull();
-    expect((await read(id)).discarded).toEqual(order === 'before' ? null : { at: clock.now(), by: null });
+    expect((await read(id)).discarded).toEqual(order === 'before' ? null : { at: clock.now(), by: null, into: null });
     for (const incident of new Set([id, outcome?.bulletinId ?? ''])) await agrees(incident, order);
   });
 
@@ -285,6 +288,154 @@ describe('the work of a signal at the same moment as something else (ADR-0173 §
       await agrees(id, `round ${round}`);
       await wipe();
     }
+  });
+
+  // «Varios borradores se pueden juntar a mano en uno, o sumar a un incidente publicado.»
+  describe('while a person joins two drafts in one', () => {
+    const pair = async (round: number | string = '') => [await prepared(`a${round}`), await prepared(`b${round}`, 'billing-api')] as const;
+    const create = async (draft: BulletinDraftInput) => (await new CreateBulletinDraft(deps).execute({ actor, draft })).unwrap().bulletinId;
+    const joins = (bulletinId: string, gone: string | readonly string[], over: Partial<JoinDraftsDeps> = {}) =>
+      new JoinDrafts({ ...deps, alerts, ...over }).execute({ actor, bulletinId, drafts: [gone].flat().map((id) => ({ id, version: 1 })) });
+    const publishes = async (id: string): Promise<void> => {
+      await somebody(id, (bulletin) => bulletin.changeDraft(written(), known));
+      await somebody(id, (bulletin) => bulletin.publish(known.component, contexts.create({ actor })));
+    };
+    /** Each alert is of one that knows of it, and none was lost. */
+    const accounted = async (ids: readonly string[], total: number, round: string): Promise<void> => {
+      const known = await bulletins.alertsOf(ids);
+      for (const id of known.keys()) await agrees(id, round);
+      expect([...known.values()].reduce((sum, alerted) => sum + alerted.total, 0), round).toBe(total);
+    };
+    /** Whoever does something is overtaken when it is about to name components, for which each waits for the other, or to save what it read. */
+    const overtaken = {
+      naming: (act: () => Promise<unknown>) => ({ catalogs: interrupted(deps.catalogs, 'findToName', act) }),
+      saving: (act: () => Promise<unknown>) => ({ bulletins: interrupted(bulletins, 'save', act) }),
+    };
+    type Overtaken = ReturnType<(typeof overtaken)[keyof typeof overtaken]>;
+    const ORDERS = [['before', false], ['before', true], ['after', false], ['after', true]] as const;
+
+    it.each([
+      ['repeats the alert of the one that goes', 'b', 'billing-api', 2],
+      ['brings another alert to the one that goes', 'c', 'billing-api', 3],
+      ['brings another alert to the one that stays', 'c', 'auth-api', 3],
+    ] as const)('leaves them all in the one that stays, a draft or a published one, when a signal %s at that moment, whichever commits first', async (_, alert, service, total) => {
+      for (const [order, isPublished] of ORDERS) {
+        const [stays, gone] = await pair();
+        if (isPublished) await publishes(stays);
+        const signal = await arrives('fired', alert, [service]);
+        if (order === 'before') expect((await joins(stays, gone, overtaken.naming(() => work(signal)))).isOk()).toBe(true);
+        else await work(signal, overtaken.naming(() => joins(stays, gone)));
+        const reached = order === 'before' && service === 'billing-api' ? gone : stays;
+        expect([(await outcomeOf(signal))?.bulletinId === reached, await alerts.of(gone, 10), [...(await bulletins.alertsOf([stays, gone])).keys()]], order).toEqual([true, [], [stays]]);
+        await accounted([stays], total, order);
+        await wipe();
+      }
+    });
+
+    it.each(ORDERS)('takes an alert as it is when it recovers at that moment: the signal commits %s it, and the one that stays is published: %s', async (order, isPublished) => {
+      const [stays, gone] = await pair();
+      if (isPublished) await publishes(stays);
+      const closed = await arrives('closed', 'b', []);
+      if (order === 'before') expect((await joins(stays, gone, overtaken.saving(() => work(closed)))).isOk()).toBe(true);
+      else await work(closed, { bulletins: interrupted(bulletins, 'keepAlerts', () => joins(stays, gone)) });
+      expect(await outcomeOf(closed)).toEqual({ did: 'RECOVERED', bulletinId: order === 'before' ? gone : stays, left: order === 'before' ? 0 : 1 });
+      expect((await bulletins.alertsOf([stays])).get(stays)).toMatchObject({ total: 2, active: 1, lastRecoveredAt: clock.now() });
+      await accounted([stays, gone], 2, order);
+    });
+
+    it('keeps the first alert that reaches at that moment the draft of a person that goes, whichever commits first', async () => {
+      for (const order of ['before', 'after']) {
+        const [stays, gone] = [await create({ ...written(), components: [{ componentId: components.billing, impact: 'DOWN' }] }), await create(written())];
+        const signal = await arrives('fired', 'a', ['auth-api']);
+        if (order === 'before') expect((await joins(stays, gone, overtaken.naming(() => work(signal)))).isOk()).toBe(true);
+        else await work(signal, overtaken.naming(() => joins(stays, gone)));
+        expect([(await outcomeOf(signal))?.bulletinId, await alerts.of(gone, 10)], order).toEqual([order === 'before' ? gone : stays, []]);
+        await accounted([stays, gone], 1, order);
+        await wipe();
+      }
+    });
+
+    it.each<readonly [string, keyof typeof overtaken, (stays: string, gone: string, over?: Overtaken) => Promise<{ isOk(): boolean }>]>([
+      ['saves the one that goes', 'naming', (_, bulletinId, over) => new ChangeBulletinDraft({ ...deps, ...over }).execute({ actor, bulletinId, version: 1, draft: written() })],
+      ['discards the one that goes', 'saving', (_, bulletinId, over) => new DiscardBulletinDraft({ ...deps, ...over }).execute({ actor, bulletinId, version: 1 })],
+      ['discards the one that stays', 'saving', (bulletinId, _, over) => new DiscardBulletinDraft({ ...deps, ...over }).execute({ actor, bulletinId, version: 1 })],
+      ['joins them the other way round', 'naming', (stays, gone, over) => joins(gone, stays, over)],
+    ])('does one thing or the other when somebody else %s at that moment', async (_, moment, does) => {
+      for (const first of ['the join', 'the other', 'either']) {
+        const [stays, gone] = await pair();
+        const did: Record<string, boolean> = {};
+        const join = async (over?: Overtaken) => void (did['the join'] = (await joins(stays, gone, over)).isOk());
+        const other = async (over?: Overtaken) => void (did['the other'] = (await does(stays, gone, over)).isOk());
+        if (first === 'the join') await other(overtaken[moment](() => join()));
+        else if (first === 'the other') await join(overtaken.naming(() => other()));
+        else await Promise.all([join(), other()]);
+        expect(Object.values(did).toSorted(), first).toEqual([false, true]);
+        if (first !== 'either') expect(did[first]).toBe(true);
+        await accounted([stays, gone], 2, first);
+        await wipe();
+      }
+    });
+
+    it('does it for one of two people who choose the same drafts, whatever signals arrive', async () => {
+      for (let round = 0; round < ROUNDS; round += 1) {
+        const [[one, first], second, other] = [await pair(round), await prepared(`c${round}`, 'legacy-sync'), await prepared(`d${round}`, 'reports-api')];
+        const arrived = [await arrives('closed', `b${round}`, []), await arrives('fired', `e${round}`, ['billing-api']), await arrives('fired', `c${round}`, ['legacy-sync'])];
+        const all = async () => {
+          for (const signal of arrived) await work(signal);
+        };
+        const [mine, theirs] = await Promise.all([joins(one, [first, second]), joins(other, [second, first]), all()]);
+        expect([mine.isOk(), theirs.isOk()].toSorted(), `round ${round}`).toEqual([false, true]);
+        await accounted([one, first, second, other], 5, `round ${round}`);
+        await wipe();
+      }
+    });
+
+    it.each(['before', 'after'])('keeps what somebody saves at that moment in the one that stays, or tells them that it changed: they commit %s it', async (order) => {
+      const [stays, gone] = await pair();
+      const save = (over?: Overtaken) => new ChangeBulletinDraft({ ...deps, ...over }).execute({ actor, bulletinId: stays, version: 1, draft: written() });
+      if (order === 'before') expect((await joins(stays, gone, overtaken.naming(() => save()))).isOk()).toBe(true);
+      else expect((await save(overtaken.naming(() => joins(stays, gone)))).unwrapErr()).toBeInstanceOf(ConcurrencyError);
+      const { title, components: named } = await read(stays);
+      expect([title, named.map(({ componentId }) => componentId)]).toEqual([order === 'before' ? 'No se puede ingresar' : 'Problemas en Ingreso y Facturación', [components.signIn, components.billing]]);
+      await accounted([stays, gone], 2, order);
+    });
+
+    it.each(['before', 'after'])('never publishes, without their seeing it, what is joined at that moment to what somebody publishes: they commit %s it', async (order) => {
+      const [stays, gone] = await pair();
+      (await new ChangeBulletinDraft(deps).execute({ actor, bulletinId: stays, version: 1, draft: written() })).unwrap();
+      const publish = (over?: Overtaken) => new PublishBulletin({ ...deps, ...over }).execute({ actor, bulletinId: stays, version: 2 });
+      if (order === 'before') expect((await joins(stays, gone, overtaken.saving(() => publish()))).isOk()).toBe(true);
+      else expect((await publish(overtaken.saving(() => joins(stays, gone)))).unwrapErr()).toBeInstanceOf(ConcurrencyError);
+      const { components: named, publishedAt } = await read(stays);
+      expect([publishedAt !== null, named.length]).toEqual(order === 'before' ? [true, 1] : [false, 2]);
+      await accounted([stays, gone], 2, order);
+    });
+
+    it('changes nothing that is stored when it is refused', async () => {
+      const [[stays, gone], planned, ofPerson] = [await pair(), await create(works()), await create(written())];
+      const stored = () => Promise.all(['Bulletin', 'MonitoringAlert', 'Outbox'].map((name) => db.connection.model(name).find().sort({ _id: 1 }).lean()));
+      const before = await stored();
+      const refused = [[stays, []], [stays, [stays]], [stays, [gone, gone.toUpperCase()]], [stays, [gone, planned]], [stays, [gone, ofPerson]], [stays, [gone, ADA]], [planned, [gone]], ['not-an-id', [gone]]] as const;
+      for (const [into, ids] of refused) expect((await joins(into, ids)).isErr(), JSON.stringify([into, ids])).toBe(true);
+      expect(await stored()).toEqual(before);
+    });
+
+    // «Un borrador recuperado que nadie publicó se descarta solo a las 24 horas.»
+    it.each([['goes', 'before'], ['goes', 'after'], ['stays', 'before'], ['stays', 'after']] as const)('neither loses an active alert nor joins what is over when the day of the one that %s comes: it commits %s it', async (which, order) => {
+      const [stays, gone] = await pair();
+      const [due, recovered] = which === 'goes' ? [gone, 'b'] : [stays, 'a'];
+      await work(await arrives('closed', recovered, []));
+      clock.advance({ minutes: 24 * 60 });
+      const discard = (over: Partial<ProcessMonitoringSignalDeps> = {}) => new DiscardRecoveredDraft({ ...working, ...over }).execute({ tenantId: TEST_TENANT_ID, bulletinId: due });
+      if (order === 'before') {
+        const refused = (await joins(stays, gone, { bulletins: interrupted(bulletins, 'save', () => discard()) })).unwrapErr();
+        expect(refused).toBeInstanceOf(which === 'goes' ? ConcurrencyError : BulletinDiscardedError);
+      } else expect((await discard({ bulletins: interrupted(bulletins, 'save', () => joins(stays, gone)) })).isOk()).toBe(true);
+      const [itself, joined] = [{ at: clock.now(), by: null, into: null }, { at: clock.now(), by: ADA, into: stays }];
+      const after = order === 'after' ? [null, joined] : which === 'goes' ? [null, itself] : [itself, null];
+      expect([(await read(stays)).discarded, (await read(gone)).discarded]).toEqual(after);
+      await accounted([stays, gone], 2, order);
+    });
   });
 
   // ADR-0173 §3: a draft that names a component nobody knows cannot be read by anybody.

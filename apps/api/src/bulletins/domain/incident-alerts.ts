@@ -1,5 +1,5 @@
 import { serviceKey } from './monitored-service.js';
-import { withServices } from './monitoring-alert.js';
+import { MAX_ALERT_SERVICES, withServices } from './monitoring-alert.js';
 import type { Firing } from './monitoring-alert.js';
 
 const CALM_MS = 60 * 60 * 1000;
@@ -51,6 +51,33 @@ export const withRecovery = (alerts: IncidentAlerts, at: Date): IncidentAlerts =
 
 export const withIgnored = (alerts: IncidentAlerts, componentIds: readonly string[]): IncidentAlerts => ({ ...alerts, ignored: [...new Set([...alerts.ignored, ...componentIds])] });
 
+/** One of several incidents that somebody says that are one. */
+export interface JoinedIncident {
+  readonly componentIds: readonly string[];
+  readonly alerts: IncidentAlerts | null;
+}
+
+/**
+ * Those of the incident that stays once others are part of it. What one of them names is part of it, though it had been left out of the one that stays. What was left out of one that
+ * goes may be suggested again: whoever said so was looking at another incident. `null`: no alert is of any of them.
+ */
+export function joinedAlerts(stays: JoinedIncident, gone: readonly JoinedIncident[]): IncidentAlerts | null {
+  const incidents = [stays, ...gone];
+  const all = incidents.flatMap(({ alerts }) => alerts ?? []);
+  if (all.length === 0) return null;
+  const named = new Set(incidents.flatMap(({ componentIds }) => componentIds));
+  const recoveries = all.flatMap(({ lastRecoveredAt }) => lastRecoveredAt ?? []);
+  return {
+    connectionIds: [...new Set(all.flatMap(({ connectionIds }) => connectionIds))],
+    services: servicesOf(all.flatMap(({ services }) => services)).slice(0, MAX_ALERT_SERVICES),
+    total: all.reduce((sum, { total }) => sum + total, 0),
+    active: all.reduce((sum, { active }) => sum + active, 0),
+    firstFiredAt: new Date(Math.min(...all.map(({ firstFiredAt }) => firstFiredAt.getTime()))),
+    lastRecoveredAt: recoveries.length === 0 ? null : new Date(Math.max(...recoveries.map(Number))),
+    ignored: (stays.alerts?.ignored ?? []).filter((id) => !named.has(id)),
+  };
+}
+
 /** Since when none of them is active; `null` while one is. */
 export const recoveredSince = ({ active, lastRecoveredAt }: IncidentAlerts): Date | null => (active === 0 ? lastRecoveredAt : null);
 
@@ -73,15 +100,18 @@ export interface OpenIncident {
   readonly componentIds: readonly string[];
   /** Those of its alerts. */
   readonly services: readonly string[];
+  /** The components that a person said that are not part of it. */
+  readonly ignored: readonly string[];
 }
 
 /**
- * The incident an alert is of, among those that are open, the newest first: the one that names a component of the alert. While nobody said what a service affects, there is no
- * component to compare: then, one that has an alert of that service.
+ * The incident an alert is of, among those that are open, the newest first: the one that names a component of the alert. When none does, one that already has an alert of the same
+ * service, which suggests what it affects: unless a person said that it is not part of it. A service that keeps failing does not leave one more draft each time.
  */
 export function incidentOf({ componentIds, services }: Pick<OpenIncident, 'componentIds' | 'services'>, open: readonly OpenIncident[]): string | undefined {
   const byComponent = open.find((incident) => incident.componentIds.some((id) => componentIds.includes(id)));
   if (byComponent !== undefined) return byComponent.id;
   const keys = new Set(services.map(serviceKey));
-  return open.find((incident) => (componentIds.length === 0 || incident.componentIds.length === 0) && incident.services.some((name) => keys.has(serviceKey(name))))?.id;
+  const isApart = ({ ignored }: OpenIncident): boolean => componentIds.length > 0 && componentIds.every((id) => ignored.includes(id));
+  return open.find((incident) => !isApart(incident) && incident.services.some((name) => keys.has(serviceKey(name))))?.id;
 }
