@@ -16,6 +16,7 @@ export interface SuggestionQuery {
 
 interface SuggestionsHost extends ReactiveControllerHost {
   readonly api: WidgetApi | undefined;
+  readonly isConnected: boolean;
   /** The one the customer reads in (ADR-0172 §2): the titles come in it. */
   readonly readingLanguage: ArticleLanguage;
 }
@@ -44,6 +45,11 @@ export class ArticleSuggestions implements ReactiveController {
     host.addController(this);
   }
 
+  /** Back on the page, what changed meanwhile is asked for. */
+  hostConnected(): void {
+    this.host.requestUpdate();
+  }
+
   hostDisconnected(): void {
     clearTimeout(this.timer);
   }
@@ -55,6 +61,7 @@ export class ArticleSuggestions implements ReactiveController {
     const about = query === undefined || (!chosen && text === '') ? '' : JSON.stringify([query.aliasId, query.topicId]);
     const asked = about === '' ? '' : JSON.stringify([about, text, this.host.readingLanguage]);
     if (asked === this.asked) return;
+    if (asked !== '' && !this.host.isConnected) return; // it still updates once it left the page, where nobody is writing
     const sameTopic = about === this.about;
     if (query?.aliasId !== this.aliasId) this.items = []; // another alias may be another product, where those of the last one cannot be read
     this.asked = asked;

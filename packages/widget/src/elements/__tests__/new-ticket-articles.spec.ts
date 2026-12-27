@@ -122,6 +122,19 @@ describe('<tasuke-new-ticket> with the articles of the product', () => {
     expect(asked(api.calls)[1]).toEqual({ topicId: ids.b, language: 'es' });
   });
 
+  it('asks for nothing while it is off the page, and catches up once it is back', async () => {
+    const api = stubApi(routes());
+    const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+    await choose(element, 'topic-1', ids.a);
+    element.remove();
+    element.setAttribute('lang', 'en');
+    await pause(element);
+    expect(asked(api.calls)).toEqual([{ topicId: ids.a, language: 'es' }]);
+    document.body.append(element);
+    await pause(element);
+    expect(asked(api.calls)).toEqual([{ topicId: ids.a, language: 'es' }, { topicId: ids.a, language: 'en' }]);
+  });
+
   it('says one article in the singular', async () => {
     stubApi(routes({ 'POST /v1/me/article-suggestions': respond.json({ items: [suggestion()] }) }));
     const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
