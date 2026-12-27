@@ -1,4 +1,4 @@
-import type { MonitoredService, MonitoringConnection, MonitoringSignal } from '@tasuke/sdk';
+import type { MonitoredService, MonitoringConnection, MonitoringSignal, MonitoringSignalOutcome } from '@tasuke/sdk';
 import type { IconName } from '../components/ui/icons';
 import { elapsedWords, timeToday } from './bulletins';
 import { dayOf, startOfDay } from './date-range';
@@ -73,6 +73,25 @@ export function alertDay(iso: string | null, now: number, locale: string, t: Tra
   if (iso === null) return t('shirase.monitoring.services.never', {});
   const time = timeToday(iso, now, locale);
   return time === undefined ? formatDate(iso, locale) : t('shirase.monitoring.services.today', { time });
+}
+
+/** The sentence of what a signal did, before and after the name of its bulletin; `bulletin` is missing when the sentence names none, or one that no longer exists. */
+export interface DeedWords {
+  readonly before: string;
+  readonly bulletin?: { readonly id: string; readonly name: string };
+  readonly after: string;
+}
+
+const NAME_MARK = '\u0000';
+
+/** «Creó el borrador Problemas en Ingreso», «Creó un borrador sin componente», «Queda 1 alerta activa en…»: each language says where the name goes. */
+export function deedWords({ did, bulletin, left }: MonitoringSignalOutcome, t: (key: string, named: Record<string, unknown>, choice: number) => string): DeedWords {
+  const say = (key: string, named: Record<string, unknown> = {}): string => t(`shirase.monitoring.signals.outcome.${key}`, named, left ?? 0);
+  if (did === 'NOTHING' || did === 'NO_ROOM') return { before: say(did), after: '' };
+  const sentence = say(`${did}.${bulletin?.title ? 'titled' : 'untitled'}`, { name: NAME_MARK, count: left ?? 0 });
+  if (bulletin === null) return { before: sentence.replace(NAME_MARK, say('gone')), after: '' };
+  const [before = '', after = ''] = sentence.split(NAME_MARK);
+  return { before, bulletin: { id: bulletin.id, name: bulletin.title || say(bulletin.components === 0 ? 'noComponent' : 'noTitle') }, after };
 }
 
 /** The limits of the API for what is added at once, said before asking it. */

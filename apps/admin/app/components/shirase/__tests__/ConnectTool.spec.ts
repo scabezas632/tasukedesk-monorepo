@@ -134,7 +134,7 @@ describe('connecting a tool', () => {
     await later(5000);
     expect(state(wrapper)).toBe('taken');
     expect(wrapper.text()).toContain('Llegó la primera señal, a las 10:42');
-    expect(wrapper.text()).toContain('La conexión funciona. Por ahora sus señales se guardan y se muestran: todavía no preparan borradores.');
+    expect(wrapper.get('[data-part="first-signal"]').text()).toMatch(/La conexión funciona\.(?! Por ahora)/);
     expect(wrapper.get('[data-part="later"]').text()).toBe(copy.first.open);
     await later(20000);
     expect(signalCalls()).toBe(3);

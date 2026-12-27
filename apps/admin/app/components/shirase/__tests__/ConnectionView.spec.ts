@@ -4,13 +4,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import es from '../../../../i18n/locales/es.json';
 import { setDisplayTimeZone } from '../../../utils/format';
 import ConnectionView from '../monitoring/ConnectionView.vue';
-import { connection, NOW, signal } from './monitoring-fixtures';
+import { connection, NOW, outcome, signal } from './monitoring-fixtures';
 
 const copy = es.shirase.monitoring;
 let api: ReturnType<typeof vi.fn>;
 const actions = { change: vi.fn(), rotate: vi.fn(), endPrevious: vi.fn(), revoke: vi.fn() };
 let items: ReturnType<typeof signal>[];
 const NEW_KEY = 'tsm_00c4f1b29e7a5d38_a-Secret_with_its_own';
+const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
 
 beforeAll(() => setDisplayTimeZone('UTC'));
 beforeEach(() => {
@@ -26,7 +27,7 @@ afterEach(() => {
 
 const CHANGED = 'La clave ya cambió. Revisa cuál tiene ahora la conexión.';
 const make = async (props: Record<string, unknown> = {}) => {
-  const wrapper = mount(ConnectionView, { props: { connection: connection({ ignored: 2 }), administers: true, now: NOW, actions, ...props } as never, attachTo: document.body });
+  const wrapper = mount(ConnectionView, { props: { connection: connection({ ignored: 2 }), administers: true, now: NOW, actions, ...props } as never, attachTo: document.body, global: { stubs: { NuxtLink } } });
   await flushPromises();
   return wrapper;
 };
@@ -41,7 +42,7 @@ const press = async (wrapper: W, part: string) => {
 describe('the page of a connection', () => {
   it('lists its signals with what each one did, all as plain text', async () => {
     items = [
-      signal({ id: 'a', kind: 'RECOVERED', word: 'closed' }),
+      signal({ id: 'a', kind: 'RECOVERED', word: 'closed', outcome: outcome({ did: 'RECOVERED', left: 1 }) }),
       signal({ id: 'b', kind: null, word: '<b>CREATED</b>', ignored: 'UNKNOWN_WORD', services: ['invoices-api'] }),
       signal({ id: 'c', ignored: 'NO_SERVICE', services: [] }),
       signal({ id: 'd', kind: null, word: null, ignored: 'UNREADABLE', services: [] }),
@@ -49,7 +50,7 @@ describe('the page of a connection', () => {
     const wrapper = await make();
     expect(api).toHaveBeenCalledWith('/api/monitoring/connections/c1/signals?limit=30');
     expect(rows(wrapper)[0]!.text()).toContain('Se recuperó');
-    expect(rows(wrapper)[0]!.text()).toContain('Se recibió bien.');
+    expect(rows(wrapper)[0]!.text()).toContain('Queda 1 alerta activa en Problemas en Ingreso');
     expect(rows(wrapper)[0]!.text()).toContain('11:05');
     expect(rows(wrapper)[1]!.text()).toContain('<b>CREATED</b>');
     expect(wrapper.find('[data-part="signals"] b').exists()).toBe(false);
@@ -105,6 +106,21 @@ describe('the page of a connection', () => {
     expect(rows(wrapper)[0]!.text()).toContain('billing');
     await read('2026-12-26T11:59:00.000Z');
     expect(api).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads its signals again with each reading of the connection until every one says what it did', async () => {
+    items = [signal({ outcome: null }), signal({ id: 'other', ignored: 'NO_SERVICE' })];
+    const wrapper = await make();
+    const again = async () => {
+      await wrapper.setProps({ connection: connection({ ignored: 2 }) });
+      await flushPromises();
+    };
+    expect(rows(wrapper)[0]!.text()).toContain('Todavía no se procesó.');
+    items = [signal(), signal({ id: 'other', ignored: 'NO_SERVICE' })];
+    await again();
+    expect(rows(wrapper)[0]!.text()).toContain('Creó el borrador Problemas en Ingreso');
+    await again();
+    expect(api).toHaveBeenCalledTimes(2);
   });
 
   it('says its details, and pastes without the key', async () => {

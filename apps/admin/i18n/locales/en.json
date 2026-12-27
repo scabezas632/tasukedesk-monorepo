@@ -8202,7 +8202,7 @@
       "remove": "Delete",
       "removeGroup": "Delete group",
       "notEmpty": "Move or delete its components first.",
-      "moved": "«{name}» moved to place {position} of {count}.",
+      "moved": "“{name}” moved to place {position} of {count}.",
       "firstUse": {
         "title": "No components yet",
         "text": "A component is a part of your system that can fail, named as the customer names it: Sign in, Purchasing, Billing. Between 5 and 10 per group are recommended."
@@ -8694,7 +8694,7 @@
     },
     "monitoring": {
       "title": "Monitoring",
-      "description": "The signals of your tool arrive here. For now they are kept and shown: they do not prepare drafts yet.",
+      "description": "Your tool sends an alert, Tasuke prepares the draft and a person publishes it.",
       "connect": "Connect a tool",
       "tabs": {
         "label": "What to see of the monitoring",
@@ -8766,7 +8766,7 @@
         "dialog": {
           "names": "Services",
           "namesHint": "One per line, with the same name your tool uses.",
-          "note": "This way the first alert already comes with its components. A service that you do not add is not lost either: it appears in “Without a component”.",
+          "note": "This way the first alert already comes with its components. A service that you do not add is not lost either: it creates a draft without a component.",
           "submit": "Add services | Add 1 service | Add {count} services",
           "noName": "Write at least one service.",
           "tooMany": "You can add up to 100 at a time.",
@@ -8792,7 +8792,7 @@
           "ALERTMANAGER": "With a webhook receiver (Prometheus)",
           "OTHER": "Any tool that can call a web address"
         },
-        "note": "A tool never publishes or closes a bulletin: a person does.",
+        "note": "A tool never publishes nor closes: it prepares the draft, and a person publishes it.",
         "readOnlyTitle": "No tools are connected yet",
         "readOnly": "An administrator of the organization connects them."
       },
@@ -8816,18 +8816,18 @@
         "address": "Address",
         "header": "Header",
         "value": "Value: the key",
-        "kept": "The key you copied when you created the connection. If you lost it, you can change it under «Key».",
+        "kept": "The key you copied when you created the connection. If you lost it, you can change it under “Key”.",
         "keyPlaceholder": "CONNECTION_KEY",
         "body": "Message body",
         "receiver": "Receiver, for alertmanager.yml",
         "signalWords": "fired or recovered",
         "noBody": "No body is needed: we understand the one {tool} already sends.",
-        "route": "Then send to «tasuke» the alerts a customer would notice. Not all of them.",
+        "route": "Then send to “tasuke” the alerts a customer would notice. Not all of them.",
         "NEW_RELIC": {
-          "destination": "Create a «Webhook» destination with this address.",
+          "destination": "Create a “Webhook” destination with this address.",
           "header": "Add a header to it.",
           "body": "In your workflow, pick that destination and paste the body.",
-          "enable": "In the workflow, turn on the «Activated» and «Closed» notifications: without the second one we will not know it recovered."
+          "enable": "In the workflow, turn on the “Activated” and “Closed” notifications: without the second one we will not know it recovered."
         },
         "DATADOG": {
           "destination": "In the webhooks integration, create a webhook with this address.",
@@ -8835,7 +8835,7 @@
           "body": "Paste this body."
         },
         "GRAFANA": {
-          "destination": "Create a «Webhook» contact point with this address.",
+          "destination": "Create a “Webhook” contact point with this address.",
           "header": "Add the header to it."
         },
         "OTHER": {
@@ -8850,13 +8850,13 @@
         "waitingTextOther": "Send a test notification from your tool. This page updates by itself.",
         "unread": "We could not check whether a signal arrived. We will try again in a few seconds.",
         "taken": "The first signal arrived, at {time}",
-        "works": "The connection works. For now its signals are kept and shown: they do not prepare drafts yet.",
+        "works": "The connection works.",
         "missingOne": "The connection works. What is left is to say which component {name} is.",
         "missingMany": "The connection works. What is left is to say which components {count} services are.",
         "choose": "Choose its component | Choose their components",
         "ignored": "A signal arrived and we ignored it",
         "ignoredNoService": "It does not say which service fails. If it was the test of your tool, that is normal: the connection already works.",
-        "ignoredWord": "We do not know the word «{word}».",
+        "ignoredWord": "We do not know the word “{word}”.",
         "ignoredUnreadable": "We did not understand the message. Check that the body is the one above.",
         "ignoredUnreadableOwn": "We did not understand the message. Check that the address and the header are the ones above.",
         "timeout": "5 minutes went by and nothing arrives",
@@ -8887,9 +8887,36 @@
         "unreadable": "Unreadable",
         "none": "None",
         "more": "and {count} more",
-        "taken": "Received well.",
+        "outcome": {
+          "pending": "Not processed yet.",
+          "DRAFTED": {
+            "titled": "It created the draft {name}",
+            "untitled": "It created a draft {name}"
+          },
+          "JOINED": {
+            "titled": "It joined {name}",
+            "untitled": "It joined a draft {name}"
+          },
+          "REPEATED": {
+            "titled": "It repeated itself in {name}",
+            "untitled": "It repeated itself in a draft {name}"
+          },
+          "SILENCED": {
+            "titled": "It did nothing: the draft {name} was discarded.",
+            "untitled": "It did nothing: a draft {name} was discarded."
+          },
+          "RECOVERED": {
+            "titled": "No alerts are active in {name} | 1 alert is still active in {name} | {count} alerts are still active in {name}",
+            "untitled": "No alerts are active in a draft {name} | 1 alert is still active in a draft {name} | {count} alerts are still active in a draft {name}"
+          },
+          "NOTHING": "There was no open incident.",
+          "NO_ROOM": "It created no draft: too many are already waiting for a review. Publish or discard some.",
+          "noComponent": "without a component",
+          "noTitle": "without a title",
+          "gone": "that no longer exists"
+        },
         "ignoredLead": "Ignored.",
-        "UNKNOWN_WORD": "We do not know the word «{word}».",
+        "UNKNOWN_WORD": "We do not know the word “{word}”.",
         "NO_SERVICE": "It does not say which service fails.",
         "UNREADABLE": "We did not understand the message.",
         "empty": "No signal has arrived in the last 7 days.",

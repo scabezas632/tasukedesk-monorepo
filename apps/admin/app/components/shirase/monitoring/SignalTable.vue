@@ -4,6 +4,7 @@ import type { MonitoringSignal } from '@tasuke/sdk';
 import { momentWords } from '../../../utils/bulletins';
 import UiIcon from '../../ui/UiIcon.vue';
 import ServiceName from './ServiceName.vue';
+import SignalOutcome from './SignalOutcome.vue';
 
 /** The signals of a connection. A word and the names of services are somebody else's text: interpolated as text, never as anything else. */
 defineProps<{ signals: readonly MonitoringSignal[]; now: number }>();
@@ -102,18 +103,7 @@ const COLUMNS = ['time', 'signal', 'services', 'did'] as const;
           role="cell"
           :data-label="t('shirase.monitoring.signals.did')"
         >
-          <span
-            v-if="signal.ignored === null"
-            class="signals__did"
-          >{{ t('shirase.monitoring.signals.taken') }}</span>
-          <span
-            v-else
-            class="signals__did signals__did--ignored"
-          ><UiIcon
-            class="signals__warning"
-            name="triangle-alert"
-            :size="16"
-          /><span><strong>{{ t('shirase.monitoring.signals.ignoredLead') }}</strong> {{ t(`shirase.monitoring.signals.${signal.ignored}`, { word: signal.word ?? '' }) }}</span></span>
+          <SignalOutcome :signal="signal" />
         </td>
       </tr>
     </tbody>
@@ -132,28 +122,17 @@ const COLUMNS = ['time', 'signal', 'services', 'did'] as const;
 }
 
 .signals__signal {
-  width: 9.5rem;
+  width: 8rem;
 }
 
 .signals__services {
-  width: 35%;
-}
-
-.signals__kind,
-.signals__did--ignored {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-1);
+  width: 28%;
 }
 
 .signals__kind {
+  display: flex;
   align-items: center;
-}
-
-.signals__warning {
-  flex: none;
-  margin-top: 0.2em;
-  color: var(--color-warning-line);
+  gap: var(--space-1);
 }
 
 .signals__word {

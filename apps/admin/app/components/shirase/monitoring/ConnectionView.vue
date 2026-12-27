@@ -40,9 +40,11 @@ const PAGE = 30;
 const list = createPagedList<MonitoringSignal>({ api, url: `/api/monitoring/connections/${encodeURIComponent(props.connection.id)}/signals`, limit: PAGE });
 const filter = ref('all');
 watch(filter, (value) => void list.load(value === 'ignored' ? { ignored: 'true' } : {}), { immediate: true });
-// With each reading of the connection, a new signal shows by itself, and those that could not be read are asked again; except to who went on to the older ones: reading the first page again would take them away.
+/** What a signal does is known a moment after it arrives. */
+const unfinished = (): boolean => list.state.items.some(({ ignored, outcome }) => ignored === null && outcome === null);
+// With each reading of the connection, a new signal shows by itself, what the last ones did too, and those that could not be read are asked again; except to who went on to the older ones: reading the first page again would take them away.
 watch(() => props.connection, (read, before) => {
-  if ((read.lastSignalAt !== before.lastSignalAt || list.state.stale) && list.state.items.length <= PAGE) void list.reload();
+  if ((read.lastSignalAt !== before.lastSignalAt || list.state.stale || unfinished()) && list.state.items.length <= PAGE) void list.reload();
 });
 const paging = computed(() => ({ hasMore: list.state.nextCursor !== null, loadingMore: list.state.loadingMore, refreshing: false, loadMoreError: list.state.loadMoreError }));
 const tabs = computed(() => [

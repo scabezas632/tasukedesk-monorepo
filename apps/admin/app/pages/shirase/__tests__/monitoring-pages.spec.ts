@@ -58,7 +58,7 @@ describe('the pages of monitoring', () => {
     const wrapper = await show(ListPage);
     expect(wrapper.get('h1').text()).toBe(copy.title);
     expect(wrapper.text()).toContain('New Relic producción');
-    expect(wrapper.text()).toContain('todavía no preparan borradores');
+    expect(wrapper.text()).toContain('Tu herramienta avisa, Tasuke prepara el borrador y una persona lo publica.');
     expect(api.mock.calls[0]![0]).toMatch(/^\/api\/monitoring\/connections\?ignoredSince=\d{4}-\d{2}-\d{2}T\d{2}%3A00%3A00\.000Z$/);
   });
 

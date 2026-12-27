@@ -8694,7 +8694,7 @@
     },
     "monitoring": {
       "title": "Monitoreo",
-      "description": "Aquí llegan las señales de tu herramienta. Por ahora se guardan y se muestran: todavía no preparan borradores.",
+      "description": "Tu herramienta avisa, Tasuke prepara el borrador y una persona lo publica.",
       "connect": "Conectar una herramienta",
       "tabs": {
         "label": "Qué ver del monitoreo",
@@ -8766,7 +8766,7 @@
         "dialog": {
           "names": "Servicios",
           "namesHint": "Uno por línea, con el mismo nombre que usa tu herramienta.",
-          "note": "Así la primera alerta ya llega con sus componentes. Un servicio que no agregues tampoco se pierde: aparece en «Sin componente».",
+          "note": "Así la primera alerta ya llega con sus componentes. Un servicio que no agregues tampoco se pierde: crea un borrador sin componente.",
           "submit": "Agregar servicios | Agregar 1 servicio | Agregar {count} servicios",
           "noName": "Escribe al menos un servicio.",
           "tooMany": "Puedes agregar hasta 100 a la vez.",
@@ -8792,7 +8792,7 @@
           "ALERTMANAGER": "Con un receptor webhook (Prometheus)",
           "OTHER": "Cualquiera que pueda llamar a una dirección web"
         },
-        "note": "Una herramienta nunca publica ni cierra un comunicado: eso lo hace una persona.",
+        "note": "Una herramienta nunca publica ni cierra: prepara el borrador, y lo publica una persona.",
         "readOnlyTitle": "Aún no hay herramientas conectadas",
         "readOnly": "Las conecta un administrador de la organización."
       },
@@ -8850,7 +8850,7 @@
         "waitingTextOther": "Envía una notificación de prueba desde tu herramienta. Esta página se actualiza sola.",
         "unread": "No pudimos comprobar si llegó una señal. Lo intentamos de nuevo en unos segundos.",
         "taken": "Llegó la primera señal, a las {time}",
-        "works": "La conexión funciona. Por ahora sus señales se guardan y se muestran: todavía no preparan borradores.",
+        "works": "La conexión funciona.",
         "missingOne": "La conexión funciona. Falta decir de qué componente es {name}.",
         "missingMany": "La conexión funciona. Falta decir de qué componentes son {count} servicios.",
         "choose": "Elegir su componente | Elegir sus componentes",
@@ -8887,7 +8887,34 @@
         "unreadable": "Ilegible",
         "none": "Ninguno",
         "more": "y {count} más",
-        "taken": "Se recibió bien.",
+        "outcome": {
+          "pending": "Todavía no se procesó.",
+          "DRAFTED": {
+            "titled": "Creó el borrador {name}",
+            "untitled": "Creó un borrador {name}"
+          },
+          "JOINED": {
+            "titled": "Se sumó a {name}",
+            "untitled": "Se sumó a un borrador {name}"
+          },
+          "REPEATED": {
+            "titled": "Se repitió en {name}",
+            "untitled": "Se repitió en un borrador {name}"
+          },
+          "SILENCED": {
+            "titled": "No hizo nada: el borrador {name} se descartó.",
+            "untitled": "No hizo nada: se descartó un borrador {name}."
+          },
+          "RECOVERED": {
+            "titled": "No quedan alertas activas en {name} | Queda 1 alerta activa en {name} | Quedan {count} alertas activas en {name}",
+            "untitled": "No quedan alertas activas en un borrador {name} | Queda 1 alerta activa en un borrador {name} | Quedan {count} alertas activas en un borrador {name}"
+          },
+          "NOTHING": "No había un incidente abierto.",
+          "NO_ROOM": "No creó un borrador: ya hay demasiados esperando revisión. Publica o descarta algunos.",
+          "noComponent": "sin componente",
+          "noTitle": "sin título",
+          "gone": "que ya no existe"
+        },
         "ignoredLead": "Ignorada.",
         "UNKNOWN_WORD": "No conocemos la palabra «{word}».",
         "NO_SERVICE": "No dice qué servicio falla.",
