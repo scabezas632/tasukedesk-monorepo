@@ -8674,6 +8674,7 @@
         "labelHint": "La que ya usas en tus reglas: service, job, app… Si la dejas vacía, será service.",
         "create": "Crear la conexión",
         "created": "La conexión está creada.",
+        "unsure": "No sabemos si la conexión se creó. Revisa la lista de Monitoreo antes de intentarlo de nuevo.",
         "paste": "Pega estos datos en {tool}",
         "pasteAlertmanager": "Pega esto en {tool}",
         "pasteOther": "Pega estos datos en tu herramienta",

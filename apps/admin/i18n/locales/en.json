@@ -8674,6 +8674,7 @@
         "labelHint": "The one you already use in your rules: service, job, app… Left empty, it will be service.",
         "create": "Create the connection",
         "created": "The connection is created.",
+        "unsure": "We do not know whether the connection was created. Check the list in Monitoring before trying again.",
         "paste": "Paste this data in {tool}",
         "pasteAlertmanager": "Paste this in {tool}",
         "pasteOther": "Paste this data in your tool",

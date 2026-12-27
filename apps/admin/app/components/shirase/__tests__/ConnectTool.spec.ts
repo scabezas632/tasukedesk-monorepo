@@ -107,11 +107,21 @@ describe('connecting a tool', () => {
     expect(wrapper.get('fieldset').attributes('disabled')).toBeUndefined();
   });
 
+  // The answer was lost, not the connection: a second try would leave two, one with a key nobody saw.
+  it.each([['no answer', new Error('offline')], ['a failure of the API', { data: { data: { code: 'INTERNAL_ERROR' } } }]])('says that it may have been created when it got %s', async (_, failure) => {
+    api.mockRejectedValueOnce(failure);
+    const wrapper = make();
+    await create(wrapper);
+    expect(wrapper.get('form [role="alert"]').text()).toBe('No sabemos si la conexión se creó. Revisa la lista de Monitoreo antes de intentarlo de nuevo.');
+    expect(wrapper.find('[data-part="create"]').exists()).toBe(true);
+  });
+
   it('asks for the signals every 5 s, keeps listening after an ignored one and ends with a taken one', async () => {
     const wrapper = make();
     await create(wrapper);
     await later(5000);
     expect(signalCalls()).toBe(1);
+    expect(api).toHaveBeenLastCalledWith('/api/monitoring/connections/c9/signals?limit=100', { timeout: 10_000 }); // the next one waits for it, so it may not wait for ever
     signals = [signal({ id: 'i', services: [], ignored: 'NO_SERVICE' })];
     await later(5000);
     expect(state(wrapper)).toBe('ignored');

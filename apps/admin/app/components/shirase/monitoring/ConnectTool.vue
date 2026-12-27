@@ -22,6 +22,8 @@ const { t, te } = useI18n();
 const api = useApi();
 const POLL_MS = 5000;
 const WAIT_MS = 5 * 60_000;
+/** How long one of those questions may take: the next one waits for it. */
+const ANSWER_MS = 10_000;
 
 const nameOf = (tool: MonitoringTool): string => (tool === 'OTHER' ? '' : t(`shirase.monitoring.tools.${tool}`));
 const chosen = ref<MonitoringTool>(props.tool);
@@ -53,7 +55,7 @@ async function poll(): Promise<void> {
   if (reading) return;
   reading = true;
   try {
-    const page = await api<MonitoringSignalPage>(`/api/monitoring/connections/${encodeURIComponent(made.value!.id)}/signals?limit=100`);
+    const page = await api<MonitoringSignalPage>(`/api/monitoring/connections/${encodeURIComponent(made.value!.id)}/signals?limit=100`, { timeout: ANSWER_MS });
     unread.value = false;
     signal.value = firstSignal(page.items) ?? signal.value;
     timedOut.value = signal.value === undefined && now.value - since >= WAIT_MS; // said of an answer only: not being able to ask is not a tool that sends nothing
@@ -78,6 +80,13 @@ async function create(): Promise<void> {
     stop = startPolling(() => void poll(), POLL_MS);
   });
 }
+
+const refusal = computed(() => {
+  const code = creation.code.value;
+  if (code === undefined) return undefined;
+  // Without an answer it may have been created all the same, and trying again would leave two.
+  return t(['UNKNOWN', 'INTERNAL_ERROR'].includes(code) ? 'shirase.monitoring.connectPage.unsure' : problemMessageKey(code, (key) => te(key)));
+});
 
 const pasteTitle = computed(() => {
   if (chosen.value === 'OTHER') return t('shirase.monitoring.connectPage.pasteOther');
@@ -162,10 +171,10 @@ const pasteTitle = computed(() => {
           </div>
         </fieldset>
         <UiNotice
-          v-if="creation.code.value"
+          v-if="refusal"
           tone="error"
         >
-          {{ t(problemMessageKey(creation.code.value, (key) => te(key))) }}
+          {{ refusal }}
         </UiNotice>
         <div v-if="!made">
           <UiButton
