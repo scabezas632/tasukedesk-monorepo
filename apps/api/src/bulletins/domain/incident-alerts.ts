@@ -3,6 +3,7 @@ import { withServices } from './monitoring-alert.js';
 import type { Firing } from './monitoring-alert.js';
 
 const CALM_MS = 60 * 60 * 1000;
+const FORGOTTEN_MS = 24 * CALM_MS;
 
 /**
  * What is known of the alerts of an incident without reading them one by one (ADR-0173 §6): there may be thousands. It is kept beside the incident, not in it: only the monitoring
@@ -35,6 +36,12 @@ export const withRecovery = (alerts: IncidentAlerts, at: Date): IncidentAlerts =
 
 /** Since when none of them is active; `null` while one is. */
 export const recoveredSince = ({ active, lastRecoveredAt }: IncidentAlerts): Date | null => (active === 0 ? lastRecoveredAt : null);
+
+/** When a draft of the monitoring that nobody publishes is discarded: a day after the last of its alerts recovered. `null` while one is active. */
+export function discardsAt(alerts: IncidentAlerts): Date | null {
+  const since = recoveredSince(alerts);
+  return since === null ? null : new Date(since.getTime() + FORGOTTEN_MS);
+}
 
 /** Whether an alert that fires now is news for who publishes: the first one, or the first after an hour with all of them recovered. */
 export function beginsToFail(known: IncidentAlerts | null, at: Date): boolean {

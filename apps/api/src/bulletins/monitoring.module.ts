@@ -35,6 +35,7 @@ import type { MonitoringKeySecrets } from './application/ports/monitoring-key-se
 import type { MonitoringSignals } from './application/ports/monitoring-signals.js';
 import { ProcessMonitoringSignal } from './application/process-monitoring-signal.js';
 import { MONITORING_SIGNALS_PER_MINUTE, ReceiveMonitoringSignal } from './application/receive-monitoring-signal.js';
+import { DiscardRecoveredDraft } from './application/recovered-drafts.js';
 import { BulletinsStoreModule } from './bulletins-store.module.js';
 import {
   BULLETIN_AGENT_NAMES,
@@ -122,10 +123,16 @@ const useCase = <T>(type: Type<T> & (new (deps: MonitoringDeps) => T)): FactoryP
         catalogs: ServiceCatalogRepository,
         alerts: MonitoringAlerts,
         bulletins: BulletinRepository & AlertedIncidents,
+        scheduler: Scheduler,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
-      ) => new ProcessMonitoringSignal({ signals, services, catalogs, alerts, bulletins, unitOfWork, contexts }),
-      inject: [MONITORING_SIGNAL_STORE, MONITORED_SERVICE_STORE, SERVICE_CATALOG_REPOSITORY, MONITORING_ALERT_STORE, BULLETIN_STORE, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      ) => new ProcessMonitoringSignal({ signals, services, catalogs, alerts, bulletins, scheduler, unitOfWork, contexts }),
+      inject: [MONITORING_SIGNAL_STORE, MONITORED_SERVICE_STORE, SERVICE_CATALOG_REPOSITORY, MONITORING_ALERT_STORE, BULLETIN_STORE, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: DiscardRecoveredDraft,
+      useFactory: (bulletins: BulletinRepository & AlertedIncidents, unitOfWork: UnitOfWork, contexts: DomainContextFactory) => new DiscardRecoveredDraft({ bulletins, unitOfWork, contexts }),
+      inject: [BULLETIN_STORE, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     MonitoringTaskRegistration,
   ],

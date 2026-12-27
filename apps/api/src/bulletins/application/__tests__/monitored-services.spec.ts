@@ -54,7 +54,7 @@ describe('the services of the monitoring (ADR-0173 §7)', () => {
     [store, monitoring, catalogs] = [new InMemoryMonitoredServiceStore(), new InMemoryMonitoringStore(), new InMemoryServiceCatalogRepository()];
     scheduler = new InMemoryScheduler(new FakeIdGenerator());
     deps = { services: store, table: store, reader: monitoring, catalogs, policy: new MonitoringPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()) };
-    processSignal = new ProcessMonitoringSignal({ ...deps, catalogs, signals: monitoring.signals, alerts: new InMemoryMonitoringAlertStore(), bulletins: new InMemoryBulletinStore() });
+    processSignal = new ProcessMonitoringSignal({ ...deps, catalogs, scheduler, signals: monitoring.signals, alerts: new InMemoryMonitoringAlertStore(), bulletins: new InMemoryBulletinStore() });
     const component = (id: string, name: string, over: object = {}) => ({ id, name, description: null, groupId: SYSTEM, visibility: null, archived: false, ...over });
     await catalogs.save(
       ServiceCatalog.fromSnapshot({

@@ -21,6 +21,7 @@ import { ChangeBulletinDraft, CreateBulletinDraft, DiscardBulletinDraft, Publish
 import type { BulletinWritingDeps } from '../../../application/bulletin-writing.js';
 import { ProcessMonitoringSignal } from '../../../application/process-monitoring-signal.js';
 import type { ProcessMonitoringSignalDeps } from '../../../application/process-monitoring-signal.js';
+import { DiscardRecoveredDraft } from '../../../application/recovered-drafts.js';
 import { CreateServiceComponent, DeleteServiceComponent } from '../../../application/service-catalog-administration.js';
 import { ServiceCatalogPolicy } from '../../../application/service-catalog.policy.js';
 import { InvalidBulletinDataError } from '../../../domain/bulletin.errors.js';
@@ -102,7 +103,7 @@ describe('the work of a signal at the same moment as something else (ADR-0173 §
     [bulletins, alerts, services] = [new MongoBulletinStore(scoped(bulletinDocs), writer), new MongoMonitoringAlertStore(scoped(alertDocs)), new MongoMonitoredServiceStore(scoped(serviceDocs), writer)];
     signals = new MongoMonitoringSignalStore(scoped(signalDocs), scoped(connectionDocs));
     deps = { bulletins, alerted: bulletins, catalogs, companies: new InMemoryBulletinCompanies(), policy: new BulletinPolicy(), unitOfWork, scheduler: new InMemoryScheduler(new FakeIdGenerator()), contexts };
-    working = { signals, services, catalogs, alerts, bulletins, unitOfWork, contexts };
+    working = { signals, services, catalogs, alerts, bulletins, scheduler: deps.scheduler, unitOfWork, contexts };
     administering = { catalogs, bulletins, widgets: { widgets: () => Promise.resolve([]) }, policy: new ServiceCatalogPolicy(), unitOfWork, contexts };
     components = { signIn: await component('Ingreso'), billing: await component('Facturación') };
     await maps('auth-api', [components.signIn]);
@@ -209,6 +210,37 @@ describe('the work of a signal at the same moment as something else (ADR-0173 §
     expect(await outcomeOf(closed)).toEqual({ did: 'RECOVERED', bulletinId: id, left: 0 });
     expect(await alerts.of(id, 10)).toEqual([expect.objectContaining({ times: 2, recoveredAt: clock.now() })]);
     expect((await bulletins.alertsOf([id])).get(id)).toMatchObject({ total: 1, active: 0 });
+  });
+
+  // Whichever is first, the alert that fires is in a draft that somebody can still publish.
+  it.each([['before', 'JOINED'], ['after', 'DRAFTED']] as const)('never discards a draft that an alert joins at that moment: the signal commits %s it', async (order, expected) => {
+    const id = await prepared('a');
+    await work(await arrives('closed', 'a', []));
+    clock.advance({ minutes: 24 * 60 });
+    const second = await arrives('fired', 'b', ['auth-api']);
+    const discard = (over: Partial<ProcessMonitoringSignalDeps> = {}) => new DiscardRecoveredDraft({ ...working, ...over }).execute({ tenantId: TEST_TENANT_ID, bulletinId: id });
+    if (order === 'before') expect((await discard({ bulletins: interrupted(bulletins, 'save', () => work(second)) })).isOk()).toBe(true);
+    else await work(second, { bulletins: interrupted(bulletins, 'keepAlerts', () => discard()) });
+    const outcome = await outcomeOf(second);
+    expect([outcome?.did, outcome?.bulletinId === id]).toEqual([expected, order === 'before']);
+    expect((await read(outcome?.bulletinId ?? '')).discarded).toBeNull();
+    expect((await read(id)).discarded).toEqual(order === 'before' ? null : { at: clock.now(), by: null });
+    for (const incident of new Set([id, outcome?.bulletinId ?? ''])) await agrees(incident, order);
+  });
+
+  // «Un borrador recuperado que nadie publicó se descarta solo»: what a person saves in it at that moment goes with it to the history.
+  it.each<readonly [string, (id: string) => Promise<unknown>, object]>([
+    ['publishes it', async (bulletinId) => (await new PublishBulletin(deps).execute({ actor, bulletinId, version: 2 })).unwrap(), { version: 3, title: 'No se puede ingresar', discarded: null }],
+    ['saves it', (id) => somebody(id, (bulletin) => bulletin.changeDraft({ ...written(), title: 'Lentitud' }, known)), { version: 4, title: 'Lentitud', discarded: { by: null } }],
+    ['discards it', async (bulletinId) => (await new DiscardBulletinDraft(deps).execute({ actor, bulletinId, version: 2 })).unwrap(), { version: 3, discarded: { by: ADA } }],
+  ])('loses nothing of a person who %s when the day of the draft comes', async (_, does, left) => {
+    const id = await prepared('a');
+    await somebody(id, (bulletin) => bulletin.changeDraft(written(), known));
+    await work(await arrives('closed', 'a', []));
+    clock.advance({ minutes: 24 * 60 });
+    const discarding = new DiscardRecoveredDraft({ ...working, bulletins: interrupted(bulletins, 'save', () => does(id)) });
+    expect((await discarding.execute({ tenantId: TEST_TENANT_ID, bulletinId: id })).isOk()).toBe(true);
+    expect(await read(id)).toMatchObject(left);
   });
 
   it.each<readonly [string, (id: string, version: number) => Promise<{ isOk(): boolean }>]>([

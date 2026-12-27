@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { beginsToFail, incidentOf, recoveredSince, withFiring, withRecovery } from '../incident-alerts.js';
+import { beginsToFail, discardsAt, incidentOf, recoveredSince, withFiring, withRecovery } from '../incident-alerts.js';
 import type { OpenIncident } from '../incident-alerts.js';
 import { MAX_ALERT_SERVICES } from '../monitoring-alert.js';
 import type { Firing } from '../monitoring-alert.js';
@@ -27,6 +27,7 @@ describe('what is known of the alerts of an incident (ADR-0173 §6)', () => {
     expect(calm).toEqual({ ...one, active: 0, lastRecoveredAt: after(8) });
     expect(withFiring(calm, firing(['auth-api'], 20), 'RECOVERED')).toEqual({ ...one, active: 1, lastRecoveredAt: after(8) });
     expect([one, calm].map(recoveredSince)).toEqual([null, after(8)]);
+    expect([one, calm].map(discardsAt)).toEqual([null, after(8 + 24 * 60)]);
   });
 
   it('keeps the first services when they never end', () => {

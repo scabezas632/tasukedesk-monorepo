@@ -5,6 +5,7 @@ import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bull
 import { InMemoryMonitoredServiceStore } from '../../../../test/in-memory/in-memory-monitored-service.store.js';
 import { InMemoryMonitoringAlertStore } from '../../../../test/in-memory/in-memory-monitoring-alert.store.js';
 import { InMemoryMonitoringStore } from '../../../../test/in-memory/in-memory-monitoring.store.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -19,6 +20,7 @@ import { receivedSignal } from '../../domain/monitoring-signal.js';
 import type { SignalOutcome } from '../../domain/monitoring-signal.js';
 import { ServiceCatalog } from '../../domain/service-catalog.js';
 import { MAX_PREPARED_DRAFTS, ProcessMonitoringSignal } from '../process-monitoring-signal.js';
+import { DISCARD_RECOVERED_DRAFT_TASK, DiscardRecoveredDraft } from '../recovered-drafts.js';
 
 const [ADA, NEW_RELIC, GRAFANA, SYSTEM, SIGN_IN, ONSITE, BILLING, OLD] = ['f1', 'a1', 'a2', 'b1', 'c1', 'c2', 'c3', 'c4'].map((end) => `019a0000-0000-7000-8000-0000000000${end}`) as [string, string, string, string, string, string, string, string];
 const person: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: true, memberships: [], teamIds: [] };
@@ -33,10 +35,12 @@ describe('what a signal does (ADR-0173 §6)', () => {
   let services: InMemoryMonitoredServiceStore;
   let catalogs: InMemoryServiceCatalogRepository;
   let contexts: DefaultDomainContextFactory;
+  let scheduler: InMemoryScheduler;
 
   beforeEach(async () => {
     clock = new FakeClock();
     contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+    scheduler = new InMemoryScheduler(new FakeIdGenerator());
     [bulletins, alerts, monitoring, services, catalogs] = [new InMemoryBulletinStore(), new InMemoryMonitoringAlertStore(), new InMemoryMonitoringStore(), new InMemoryMonitoredServiceStore(), new InMemoryServiceCatalogRepository()];
     const component = (id: string, name: string, archived = false) => ({ id, name, description: null, groupId: SYSTEM, visibility: null, archived });
     await catalogs.save(
@@ -59,7 +63,7 @@ describe('what a signal does (ADR-0173 §6)', () => {
     await services.save(service);
   }
   const work = (signalId: string) =>
-    new ProcessMonitoringSignal({ signals: monitoring.signals, services, catalogs, alerts, bulletins, unitOfWork: new InMemoryUnitOfWork(), contexts }).execute({ tenantId: TEST_TENANT_ID, signalId });
+    new ProcessMonitoringSignal({ signals: monitoring.signals, services, catalogs, alerts, bulletins, scheduler, unitOfWork: new InMemoryUnitOfWork(), contexts }).execute({ tenantId: TEST_TENANT_ID, signalId });
   /** A signal arrives and its work is done. Answers its id. */
   const arrives = async (word: string, names: readonly string[], { alert = 'issue-1', connectionId = NEW_RELIC } = {}): Promise<string> => {
     const said = { alert: { hash: Buffer.from(alert).toString('hex').padEnd(64, '0'), shown: alert }, word, services: names };
@@ -280,6 +284,76 @@ describe('what a signal does (ADR-0173 §6)', () => {
       await somebody(id, (bulletin) => bulletin.post({ stage: 'RESOLVED', text: 'Listo.' }, ctx()));
       const [before, told] = [await alertsOf(id), await read(id)];
       expect([await recovers(), await alertsOf(id), await read(id)]).toEqual([did('NOTHING'), before, told]);
+    });
+  });
+
+  // «Un borrador recuperado que nadie publicó se descarta solo a las 24 horas y queda en el historial.»
+  describe('a draft whose alerts recovered', () => {
+    const passes = (hours: number) => clock.advance({ minutes: hours * 60 });
+    /** Runs the tasks whose hour came. They stay there: a worker that dies after one leaves it to be done again. */
+    const discardWhatIsDue = async () => {
+      const discard = new DiscardRecoveredDraft({ bulletins, unitOfWork: new InMemoryUnitOfWork(), contexts });
+      for (const { type, payload, runAt } of scheduler.pending()) {
+        expect(type).toBe(DISCARD_RECOVERED_DRAFT_TASK);
+        if (runAt <= clock.now()) expect((await discard.execute({ tenantId: TEST_TENANT_ID, bulletinId: String(payload['bulletinId']) })).isOk()).toBe(true);
+      }
+    };
+
+    it('is discarded by itself a day after the last of them did, never before, and stays in the history', async () => {
+      const id = await incidentOf();
+      await fires(['auth-api'], { alert: 'issue-2' });
+      await recovers();
+      passes(1);
+      await recovers({ alert: 'issue-2' });
+      clock.advance({ milliseconds: DAY - 1 });
+      await discardWhatIsDue();
+      expect((await read(id)).discarded).toBeNull();
+      clock.advance({ milliseconds: 1 });
+      for (let twice = 0; twice < 2; twice += 1) await discardWhatIsDue();
+      expect((await read(id)).discarded).toEqual({ at: clock.now(), by: null });
+      expect(bulletins.outbox).toEqual([]);
+    });
+
+    it('stays while one of them is active, and a day more after each recovery', async () => {
+      const id = await incidentOf();
+      await recovers();
+      passes(23);
+      await fires();
+      passes(1);
+      await discardWhatIsDue();
+      expect((await read(id)).discarded).toBeNull();
+      await recovers();
+      passes(23);
+      await discardWhatIsDue();
+      expect((await read(id)).discarded).toBeNull();
+      passes(1);
+      await discardWhatIsDue();
+      expect((await read(id)).discarded).not.toBeNull();
+    });
+
+    it('is discarded by itself also when a person saved it, but neither once they published it nor when they wrote it', async () => {
+      const [saved, published, mine] = [await incidentOf(), await incidentOf(['payments-api'], { alert: 'issue-2' }), await drafts([])];
+      for (const [id, componentId] of [[saved, SIGN_IN], [published, BILLING]] as const) await somebody(id, (bulletin) => bulletin.changeDraft(input([componentId]), known));
+      await somebody(published, (bulletin) => bulletin.publish(known.component, ctx()));
+      await bulletins.keepAlerts(mine, (await alertsOf(saved))!);
+      await recovers();
+      await recovers({ alert: 'issue-2' });
+      passes(24);
+      await discardWhatIsDue();
+      expect((await read(saved)).discarded).toEqual({ at: clock.now(), by: null });
+      expect([(await read(published)).discarded, (await read(mine)).discarded, scheduler.pending().length]).toEqual([null, null, 1]);
+    });
+
+    it('does nothing for a draft that is not there or that a person discarded', async () => {
+      const id = await incidentOf();
+      await recovers();
+      await somebody(id, (bulletin) => bulletin.discard(ctx()));
+      const { discarded } = await read(id);
+      passes(24);
+      await discardWhatIsDue();
+      expect((await read(id)).discarded).toEqual(discarded);
+      const discard = new DiscardRecoveredDraft({ bulletins, unitOfWork: new InMemoryUnitOfWork(), contexts });
+      expect((await discard.execute({ tenantId: TEST_TENANT_ID, bulletinId: SYSTEM })).isOk()).toBe(true);
     });
   });
 

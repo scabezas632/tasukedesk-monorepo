@@ -446,5 +446,15 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       await work();
       expect([await drafts(), await read(id)]).toMatchObject([[], { version: version + 2, title: 'No se puede ingresar', components: [{ name: 'Ingreso', impact: 'DOWN' }], closedAt: null }]);
     });
+
+    it('discards by itself the draft of one that recovered a day ago, and keeps it in the history', async () => {
+      const { key } = await connect();
+      for (const message of [said('fired', ['legacy-sync']), said('closed', [])]) await send(key, message).expect(202);
+      await work();
+      expect(await w.count('bulletins', { state: 'DRAFT' })).toBe(1);
+      w.clock.advance({ minutes: 24 * 60 });
+      await work();
+      expect(await w.count('bulletins', { state: 'DISCARDED', 'discarded.by': null })).toBe(1);
+    });
   });
 });

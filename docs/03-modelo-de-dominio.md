@@ -1010,6 +1010,10 @@ rutas están en [04](04-casos-de-uso.md).
   enteraría de que se recuperó.
 - **Descartar un borrador calla sus alertas.** No preparan otro hasta que se recuperan y vuelven a fallar, o hasta que pasan 24
   horas sin repetirse.
+- **Un borrador recuperado que nadie publicó se descarta solo** 24 horas después de que se recupera la última de sus alertas
+  (`DiscardRecoveredDraft`, una tarea que se programa al recuperarse) y queda en el historial, sin nadie que lo haya descartado
+  (`discarded.by: null`). Vale también para uno de una alerta que una persona guardó; nunca para uno que escribió una persona. Si
+  una alerta vuelve a fallar antes, se queda.
 - **Hasta 50 borradores de alertas sin publicar** (`MAX_PREPARED_DRAFTS`), aparte de los 100 de las personas. Cuando no hay lugar,
   la señal lo dice y la próxima vez que se repita la alerta se prueba de nuevo.
 - **Cada señal guarda lo que hizo** (`outcome`): preparó un borrador (`DRAFTED`), se sumó a un incidente (`JOINED`), se repitió en el

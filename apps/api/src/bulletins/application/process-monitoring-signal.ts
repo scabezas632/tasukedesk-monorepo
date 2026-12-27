@@ -1,4 +1,4 @@
-import type { ScheduleTask } from '../../shared/application/scheduler.js';
+import type { Scheduler, ScheduleTask } from '../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
 import { None, Ok } from '../../shared/kernel/result.js';
@@ -18,6 +18,7 @@ import type { AlertedServices } from './alerted-services.js';
 import type { AlertedIncident, AlertedIncidents } from './ports/alerted-incidents.js';
 import type { MonitoringAlerts } from './ports/monitoring-alerts.js';
 import type { MonitoringSignals } from './ports/monitoring-signals.js';
+import { planDiscarding } from './recovered-drafts.js';
 
 /** The scheduled task that does what a signal asks for (ADR-0173 §6). */
 export const PROCESS_MONITORING_SIGNAL_TASK = 'bulletins.process-monitoring-signal';
@@ -39,6 +40,7 @@ export interface ProcessMonitoringSignalDeps {
   readonly catalogs: Pick<ServiceCatalogRepository, 'findToName'>;
   readonly alerts: Pick<MonitoringAlerts, 'latest' | 'keep'>;
   readonly bulletins: Pick<BulletinRepository, 'save' | 'countDrafts'> & Omit<AlertedIncidents, 'alertsOf'>;
+  readonly scheduler: Pick<Scheduler, 'schedule'>;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
 }
@@ -111,6 +113,7 @@ export class ProcessMonitoringSignal {
     if (known !== alerts) {
       await this.deps.bulletins.keepAlerts(bulletin.id, known);
       await this.deps.alerts.keep({ ...last.unwrap(), recoveredAt: at });
+      await planDiscarding(this.deps.scheduler, { bulletin, alerts: known });
     }
     return bulletin.isDiscarded ? did('SILENCED', bulletin.id) : did('RECOVERED', bulletin.id, known.active);
   }
