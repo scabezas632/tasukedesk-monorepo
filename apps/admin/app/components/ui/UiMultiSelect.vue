@@ -108,6 +108,11 @@ function set(value: string, on: boolean): void {
   border-radius: var(--radius-sm);
 }
 
+/* The hover of a button takes the whole background, and the chevron with it. */
+.multi :deep(.multi__trigger:hover:not(:disabled)) {
+  background: var(--color-surface-sunken) var(--chevron-down) no-repeat right 0.5rem center / 1rem;
+}
+
 .multi :deep(.multi__trigger[aria-expanded='true']) {
   border-color: var(--color-ink);
 }
