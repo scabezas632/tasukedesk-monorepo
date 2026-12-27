@@ -35,6 +35,9 @@ const valid: Record<string, Record<string, unknown>> = {
   SUBJECT_CHANGED: {},
   COMPANY_CHANGED: { fromCompanyId: null, toCompanyId: COMPANY },
   TOPIC_CHANGED: { fromTopicId: null, toTopicId: TOPIC },
+  // ADR-0173 §5: the bulletin by id; whoever may read it finds it in Shirase.
+  BULLETIN_LINKED: { bulletinId: TOPIC },
+  BULLETIN_UNLINKED: { bulletinId: TOPIC },
   // ADR-0091 §7: the tags that entered and left, by id; the panel shows each with its current name.
   TAGS_CHANGED: { addedTagIds: [TOPIC], removedTagIds: [] },
   // ADR-0118 §3: each field by id and key with the values before and after.

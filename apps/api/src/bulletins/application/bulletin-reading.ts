@@ -17,6 +17,7 @@ import type { BulletinAgentNames } from './ports/bulletin-agent-names.js';
 import type { BulletinCompanies, BulletinCompany } from './ports/bulletin-companies.js';
 import type { BulletinCustomers } from './ports/bulletin-customers.js';
 import type { BulletinHelpDesk } from './ports/bulletin-help-desk.js';
+import type { BulletinTickets } from './ports/bulletin-tickets.js';
 import type { BulletinReader } from './ports/bulletin.reader.js';
 import type { BulletinWidget, WidgetDirectory } from './ports/widget.directory.js';
 
@@ -28,6 +29,7 @@ export interface BulletinReadingDeps {
   readonly agents: BulletinAgentNames;
   readonly companies: Pick<BulletinCompanies, 'page' | 'namesOf'>;
   readonly customers: Pick<BulletinCustomers, 'affectedCounts' | 'affectedOf'>;
+  readonly tickets: BulletinTickets;
   readonly helpDesk: BulletinHelpDesk;
   readonly policy: BulletinPolicy;
 }
@@ -73,6 +75,8 @@ export interface BulletinRow {
   readonly closedAt: Date | null;
   /** How many customers said «Me pasa lo mismo»; `null` of what nobody can say it of: a draft and a maintenance. */
   readonly affectedCount: number | null;
+  /** How many tickets are linked to it (§5), for whoever reads it: which ones, only Desk says, to who sees them (§9). `null` in a draft. */
+  readonly linkedTicketCount: number | null;
   /** How many companies it is for; `null`: every one. */
   readonly companyCount: number | null;
   readonly lastUpdate: BulletinUpdateView | null;
@@ -102,23 +106,26 @@ type Asking = { readonly actor: ActorRef };
 /** Published, and the names of who said that it happens to them too are still kept: they are counted. */
 const isCounted = ({ kind, publishedAt, affectedTotal }: BulletinSnapshot): boolean => kind === 'INCIDENT' && publishedAt !== null && affectedTotal === null;
 
-/** Puts what is kept elsewhere into the bulletins: the names of the components and of the people, and how many customers each one happens to. */
+/** Puts what is kept elsewhere into the bulletins: the names of the components and of the people, how many customers each one happens to and how many tickets it has. */
 class BulletinNames {
   private constructor(
     private readonly catalog: ServiceCatalog,
     private readonly people: ReadonlyMap<string, string>,
     private readonly affected: ReadonlyMap<string, number>,
+    private readonly linked: ReadonlyMap<string, number>,
   ) {}
 
   static async of(deps: BulletinReadingDeps, tenantId: string, bulletins: readonly BulletinSnapshot[]): Promise<BulletinNames> {
     const agentIds = new Set(bulletins.flatMap((b) => [b.createdBy, ...b.updates.map((u) => u.authorId)]));
     const counted = bulletins.filter(isCounted).map((b) => b.id);
-    const [catalog, people, affected] = await Promise.all([
+    const published = bulletins.filter((b) => b.publishedAt !== null).map((b) => b.id);
+    const [catalog, people, affected, linked] = await Promise.all([
       deps.catalogs.findByTenant(tenantId),
       agentIds.size === 0 ? new Map<string, string>() : deps.agents.displayNamesOf([...agentIds]),
       counted.length === 0 ? new Map<string, number>() : deps.customers.affectedCounts(counted),
+      published.length === 0 ? new Map<string, number>() : deps.tickets.linkedCounts(published),
     ]);
-    return new BulletinNames(catalog.isSome() ? catalog.unwrap() : ServiceCatalog.open(tenantId), people, affected);
+    return new BulletinNames(catalog.isSome() ? catalog.unwrap() : ServiceCatalog.open(tenantId), people, affected, linked);
   }
 
   row(bulletin: BulletinSnapshot): BulletinRow {
@@ -148,7 +155,8 @@ class BulletinNames {
       return named === undefined ? [] : [{ id: componentId, ...named, impact }];
     });
     const affectedCount = kind === 'MAINTENANCE' || publishedAt === null ? null : (rest.affectedTotal ?? this.affected.get(id) ?? 0);
-    return { id, version, kind, title, stage, components, startedAt, schedule, createdAt, createdBy: this.person(createdBy), publishedAt, closedAt, affectedCount };
+    const linkedTicketCount = publishedAt === null ? null : (this.linked.get(id) ?? 0);
+    return { id, version, kind, title, stage, components, startedAt, schedule, createdAt, createdBy: this.person(createdBy), publishedAt, closedAt, affectedCount, linkedTicketCount };
   }
 
   private update({ authorId, ...update }: BulletinUpdateSnapshot): BulletinUpdateView {

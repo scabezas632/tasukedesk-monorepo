@@ -100,6 +100,8 @@ export class InMemoryTicketListReader implements TicketListReader {
     if (statuses?.some((id) => id === undefined) === true) return []; // one that is not an id: nothing, like the store
     const [company, contact] = [criteria.companyId === undefined ? undefined : canonicalUuid(criteria.companyId), criteria.contactId === undefined ? undefined : canonicalUuid(criteria.contactId)];
     if ((criteria.companyId !== undefined && company === undefined) || (criteria.contactId !== undefined && contact === undefined)) return [];
+    const bulletin = typeof criteria.bulletinId === 'string' ? canonicalUuid(criteria.bulletinId) : criteria.bulletinId; // `null`: the tickets linked to none
+    if (typeof criteria.bulletinId === 'string' && bulletin === undefined) return []; // not an id: nothing, like the store
     const assignees = criteria.assignees?.map((assignee) => (assignee === 'UNASSIGNED' ? null : canonicalUuid(assignee.agentId)));
     if ((criteria.productId !== undefined && product === undefined) || [teams, topics, tags, companyTags, assignees].some((values) => values?.some((id) => id === undefined) === true)) return [];
     const { after } = criteria;
@@ -158,6 +160,7 @@ export class InMemoryTicketListReader implements TicketListReader {
       .filter((s) => tags === undefined || s.tagIds.some((id) => tags.includes(id)))
       .filter((s) => companyTags === undefined || this.tickets.companyTagIdsOf(s.id).some((id) => companyTags.includes(id)))
       .filter((s) => company === undefined || s.contact.companyId === company)
+      .filter((s) => bulletin === undefined || s.bulletinId === bulletin)
       .filter((s) => contact === undefined || s.contactId === contact)
       .filter((s) => {
         if (criteria.breachedAsOf === undefined) return true;

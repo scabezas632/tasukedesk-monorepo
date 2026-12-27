@@ -155,6 +155,8 @@ export interface AgentTicketView extends Partial<ImportedSource> {
   readonly satisfactionSurveySuppressed: boolean;
   /** ADR-0091 §2: the tags of the ticket by id, in the order they were added. Internal marks: the customer's view never carries them (§6). */
   readonly tagIds: readonly string[];
+  /** ADR-0173 §5: the bulletin of Shirase the ticket is linked to, or `null`. Internal: the customer's view never carries it. */
+  readonly bulletinId: string | null;
   /**
    * ADR-0116 §8: the product group the ticket entered through and the label of the alias the customer chose, `null` for a ticket that did not enter through a group.
    * Always set, as the wire requires them.
@@ -534,6 +536,7 @@ export class GetTicket {
       ...(movedTo === undefined ? {} : { movedTo }),
       satisfactionSurveySuppressed: snapshot.satisfactionSurveySuppressed,
       tagIds: snapshot.tagIds,
+      bulletinId: snapshot.bulletinId,
       groupId: snapshot.groupId,
       aliasLabel: snapshot.aliasLabel,
       systemContext: ticket.systemContext,

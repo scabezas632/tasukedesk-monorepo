@@ -35,6 +35,7 @@ import {
 import type { RequesterConflictError } from '../domain/ticketing.errors.js';
 import { attachmentIdsOf, linkCustomerAttachments, linkCustomerFieldAttachments } from './link-attachments.js';
 import type { FieldFiles, LinkFieldAttachmentsError, MessageAttachments } from './link-attachments.js';
+import type { BulletinDirectory } from './ports/bulletin.directory.js';
 import type { ContactDirectory, RequesterClaims } from './ports/contact.directory.js';
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { TicketAliasDirectory } from './ports/ticket-alias.directory.js';
@@ -66,6 +67,11 @@ export interface OpenTicketCommand {
    * that sends any is refused (403), and the text is still required (the subject and the excerpt come from it, ADR-0039).
    */
   readonly attachmentIds?: readonly string[];
+  /**
+   * ADR-0173 §4: the bulletin of Shirase a customer writes for («Abrir consulta»): the ticket is born linked to it. Never refused, since a bulletin keeps nobody from
+   * writing: one their widget does not show them is dropped, and so is any a service sends.
+   */
+  readonly bulletinId?: string;
   /**
    * ADR-0118 §8: where the ticket was opened and the customer's technical data, as the widget (or a backend) sent them. Never refused: what may not be kept is
    * dropped, and the page is kept only from an origin the widget allows (ADR-0044). Agents only; never in an event or a log line (golden rule 7).
@@ -196,6 +202,8 @@ export class OpenTicket {
     private readonly origins: WidgetOriginDirectory,
     /** ADR-0118 §3-§5: the custom field form of the product for the ticket's topic, which the values of a new ticket must fit. */
     private readonly forms: CustomFieldFormDirectory,
+    /** ADR-0173 §4: whether the widget of the customer shows them the bulletin they write for. */
+    private readonly bulletins: Pick<BulletinDirectory, 'isShownTo'>,
     /** The customer's uploads and the limits of the installation (ADR-0111 §1); without them a request with files is a wiring fault. */
     private readonly files?: MessageAttachments,
   ) {}
@@ -236,6 +244,7 @@ export class OpenTicket {
     if (customFields.isErr()) return customFields;
     const { values: customFieldValues, files: fieldFiles } = customFields.unwrap();
     const systemContext = await this.systemContextOf(command.systemContext, entry === undefined ? { productId } : { groupId: entry.groupId });
+    const bulletinId = await this.bulletinOf(command);
 
     let contactId: string;
     if (command.actor.type === 'CONTACT') {
@@ -273,6 +282,7 @@ export class OpenTicket {
           ...(entry === undefined ? {} : { groupId: entry.groupId, aliasId: entry.aliasId, aliasLabel: entry.aliasLabel }),
           systemContext,
           customFields: customFieldValues,
+          bulletinId,
         },
         ctx,
       );
@@ -333,6 +343,12 @@ export class OpenTicket {
       return scoped.isErr() ? scoped : Ok({ productId: actor.productId, source: TicketSource.API });
     }
     return Err(new OpenTicketNotAllowedError());
+  }
+
+  /** ADR-0173 §4: the bulletin the ticket is born linked to: one the widget of this customer shows them now, or none. */
+  private async bulletinOf({ actor, bulletinId }: OpenTicketCommand): Promise<string | null> {
+    const id = bulletinId === undefined ? undefined : canonicalUuid(bulletinId);
+    return id !== undefined && actor.type === 'CONTACT' && (await this.bulletins.isShownTo(actor, id)) ? id : null;
   }
 
   /**

@@ -269,6 +269,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const ticketId = await created(http.post('/v1/tickets').set(await customer()).send({ subject: `Canary Subject ${label}`, body: `Canary body of ${label}` }));
       // The tag on the ticket and on its company, read field included (the dispatchers are stopped: its refresh runs here), so that a filter or a list that ignores the tenant finds them.
       await http.post(`/v1/tickets/${ticketId}/tags`).set(boss).send({ add: [tagId], remove: [] }).expect(200);
+      await http.put(`/v1/tickets/${ticketId}/bulletin`).set(boss).send({ bulletinId }).expect(204);
       await http.put(`/v1/tickets/${ticketId}/customer-company`).set(boss).send({ companyId }).expect(204);
       await http.put(`/v1/products/${ids.productId}/company-tags/${companyId}`).set(boss).send({ tagIds: [tagId] }).expect(200);
       await tenants.run(tenantId, () => app.get(RefreshTicketCompanyTags).ofTicket(ticketId));

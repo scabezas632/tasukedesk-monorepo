@@ -46,6 +46,7 @@ export const ticket = (overrides: Partial<AgentTicketView> = {}): AgentTicketVie
   statusCategory: 'NEW',
   topicId: 't1',
   tagIds: [],
+  bulletinId: null,
   groupId: null,
   aliasLabel: null,
   assigneeId: 'a1',

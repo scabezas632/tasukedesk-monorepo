@@ -7,8 +7,9 @@ import { agentMark, personMark, priorityMark, statusMark } from './select-marks'
 import type { SelectMark } from './select-marks';
 import { refusalMessageKey } from './transitions';
 
-/** ADR-0084 §1: what one bulk action does to every selected ticket. */
-export type BulkActionType = TicketBulkAction['type'];
+/** ADR-0084 §1: what one bulk action of the inbox does to every selected ticket. Linking several with a bulletin starts from the bulletin (ADR-0173 §5), never here. */
+type InboxBulkAction = Exclude<TicketBulkAction, { type: 'LINK_BULLETIN' }>;
+export type BulkActionType = InboxBulkAction['type'];
 
 /** What a bulk action needs of a selected ticket: its id, and the number and subject that name it. */
 export interface BulkTicket {
@@ -119,7 +120,7 @@ export function bulkChoices(type: BulkActionType, { me, lookup, tickets, t, sepa
 }
 
 /** The action the API takes for a value chosen in its picker. */
-export function actionOf(type: BulkActionType, value: string): TicketBulkAction {
+export function actionOf(type: BulkActionType, value: string): InboxBulkAction {
   switch (type) {
     case 'ASSIGN':
       return { type, agentId: value === NOBODY ? null : value };
@@ -151,7 +152,7 @@ export function createTicketBulkActions({ apply, refresh }: TicketBulkActionsDep
   const state = reactive<TicketBulkActionsState>({ applying: undefined, outcome: undefined });
   let said = 0;
 
-  async function run(tickets: readonly BulkTicket[], action: TicketBulkAction, value: string): Promise<BulkOutcome | undefined> {
+  async function run(tickets: readonly BulkTicket[], action: InboxBulkAction, value: string): Promise<BulkOutcome | undefined> {
     if (state.applying !== undefined) return undefined;
     state.applying = { count: tickets.length };
     state.outcome = undefined;

@@ -1,5 +1,6 @@
 import type { TicketActivityEntry } from '@tasuke/sdk';
 import type { Lookup } from './directory';
+import { bulletinPath } from './bulletins';
 import { bounceReasonKey } from './delivery';
 import { browserStorage } from './inbox-layout';
 import { satisfactionRatingLabel } from './satisfaction-rating';
@@ -54,6 +55,8 @@ const TOLD: Record<FactType, true> = {
   ATTACHMENT_OBTAINED: true,
   TICKET_RELATED: true,
   TICKET_UNRELATED: true,
+  BULLETIN_LINKED: true,
+  BULLETIN_UNLINKED: true,
   PARTICIPANTS_CHANGED: true,
   TICKET_IMPORTED: true,
   INTERNAL_REQUEST_OPENED: true,
@@ -324,6 +327,10 @@ export function describeFact(entry: TicketActivityEntry, context: ActivityContex
     case 'TICKET_UNRELATED':
       // ADR-0076 §1: the fact names the other ticket by id only; the line says it and the link opens it.
       return said(entry.type, {}, {}, [{ key: `${PREFIX}.link.relatedTicket`, to: ticketPath(entry.relatedTicketId) }]);
+    case 'BULLETIN_LINKED':
+    case 'BULLETIN_UNLINKED':
+      // ADR-0173 §5: the same for the bulletin.
+      return said(entry.type, {}, {}, [{ key: `${PREFIX}.link.bulletin`, to: bulletinPath(entry.bulletinId) }]);
     case 'TICKET_IMPORTED': {
       // ADR-0078 §2: «Importado desde Zendesk #12345»: the help desk by its name, the number it had there.
       const imported = { system: t(`tickets.imported.system.${entry.importedFrom}`), number: entry.externalNumber };

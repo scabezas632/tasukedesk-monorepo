@@ -865,12 +865,15 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     answering(probe('attacker', 'GET', `/v1/tickets?companyTagId=${b.tagId}`, 200), NO_TICKETS),
     answering(probe('attacker', 'GET', `/v1/tickets?productId=${b.productId}&tagId=${b.tagId}`, 200), NO_TICKETS),
     answering(probe('attacker', 'GET', `/v1/tickets?productId=${b.productId}&companyTagId=${b.tagId}`, 200), NO_TICKETS),
+    // ADR-0173 §5: B's ticket is linked to B's bulletin.
+    answering(probe('attacker', 'GET', `/v1/tickets?bulletinId=${b.bulletinId}`, 200), NO_TICKETS),
   ],
   'GET /v1/tickets/status-counts': (_, b) => [
     probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}`, 200),
     probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}&statusIds=${b.statusId}`, 200),
     answering(probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}&tagId=${b.tagId}`, 200), { counts: [] }),
     answering(probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}&companyTagId=${b.tagId}`, 200), { counts: [] }),
+    answering(probe('attacker', 'GET', `/v1/tickets/status-counts?productId=${b.productId}&bulletinId=${b.bulletinId}`, 200), { counts: [] }),
   ],
   'GET /v1/tickets/topic-counts': (_, b) => [answering(probe('attacker', 'GET', `/v1/tickets/topic-counts?productId=${b.productId}&createdFrom=2020-01-01T00:00:00.000Z&createdTo=2099-01-01T00:00:00.000Z`, 200), { counts: [] })],
   // ADR-0082 §5: the text search reads through the tenant chokepoint, like the list: B's tickets (whose subjects say «Canary Subject») never come back to A.
@@ -879,6 +882,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', '/v1/tickets/search', 200, { q: 'Canary Subject', productId: b.productId }),
     probe('attacker', 'POST', '/v1/tickets/search', 200, { q: 'Canary Subject', tagId: [b.tagId] }),
     probe('attacker', 'POST', '/v1/tickets/search', 200, { q: 'Canary Subject', companyTagId: [b.tagId] }),
+    probe('attacker', 'POST', '/v1/tickets/search', 200, { q: 'Canary Subject', bulletinId: b.bulletinId }),
   ],
   // ADR-0082 §2: the organization's own search engine, read and chosen in A only (the store under test has no Atlas Search, so the text indexes are what A can choose).
   'GET /v1/ticket-search/engine': () => [probe('attacker', 'GET', '/v1/ticket-search/engine', 200)],
@@ -1033,6 +1037,9 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
       results: [notFoundIn(b.relatedTicketId), notFoundIn(b.ticketId)],
     }),
     answering(probe('attacker', 'POST', '/v1/ticket-bulk-actions', 200, { ticketIds: [b.ticketId], action: { type: 'DISCARD', reason: 'SPAM' } }), { results: [notFoundIn(b.ticketId)] }),
+    answering(probe('attacker', 'POST', '/v1/ticket-bulk-actions', 200, { ticketIds: [a.ticketId, b.ticketId], action: { type: 'LINK_BULLETIN', bulletinId: b.bulletinId } }), {
+      results: [{ ticketId: a.ticketId, outcome: 'REFUSED', code: 'BULLETIN_NOT_AVAILABLE' }, notFoundIn(b.ticketId)],
+    }),
   ],
   'GET /v1/common-replies/{id}': (_, b) => [probe('attacker', 'GET', `/v1/common-replies/${b.commonReplyId}`, NOT_FOUND)],
   'POST /v1/common-replies/{id}/cancel': (_, b) => [probe('attacker', 'POST', `/v1/common-replies/${b.commonReplyId}/cancel`, NOT_FOUND)],
@@ -1045,6 +1052,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/tickets/{id}/topic': (a, b) => [
     probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/topic`, NOT_FOUND, { topicId: b.topicId }),
     probe('attacker', 'PUT', `/v1/tickets/${a.ticketId}/topic`, UNKNOWN_REFERENCE, { topicId: b.topicId }),
+  ],
+  // ADR-0173 §5: B's ticket is not there, and B's bulletin is not available on A's.
+  'PUT /v1/tickets/{id}/bulletin': (a, b) => [
+    probe('attacker', 'PUT', `/v1/tickets/${b.ticketId}/bulletin`, NOT_FOUND, { bulletinId: null }),
+    probe('attacker', 'PUT', `/v1/tickets/${a.ticketId}/bulletin`, UNKNOWN_REFERENCE, { bulletinId: b.bulletinId }),
   ],
   // ADR-0091 §2: B's ticket is not there, and B's tag is not one of A's product, so it is not available on A's ticket.
   'POST /v1/tickets/{id}/tags': (a, b) => [
@@ -1433,8 +1445,8 @@ describe.each<[string, WorldLocation]>([
     const bossOfB = await world.tokenOf('b', b.bossId);
     expect(((await b.http.get('/v1/imports/zendesk/runs/current').set(bossOfB).expect(200)).body as { run: { id: string } }).run.id).toBe(zendeskOfB.runId);
     await b.http.get(`/v1/imports/zendesk/runs/${zendeskOfB.runId}/report`).set(bossOfB).expect(200);
-    // And B has what the tag probes look for: their empty answers in A are the tenancy, never tags that are not there.
-    for (const filter of [`tagId=${b.tagId}`, `companyTagId=${b.tagId}`]) {
+    // And B has what the probes of the tags and of the bulletin look for: their empty answers in A are the tenancy, never something that is not there.
+    for (const filter of [`tagId=${b.tagId}`, `companyTagId=${b.tagId}`, `bulletinId=${b.bulletinId}`]) {
       const own = (await b.http.get(`/v1/tickets?productId=${b.productId}&${filter}`).set(bossOfB).expect(200)).body as { items: Array<{ id: string }> };
       expect(own.items.map((item) => item.id)).toEqual([b.ticketId]);
     }

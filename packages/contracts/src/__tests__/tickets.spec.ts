@@ -5,6 +5,7 @@ import {
   changeTicketPriorityRequestSchema,
   changeTicketSubjectRequestSchema,
   changeTicketTopicRequestSchema,
+  changeTicketBulletinRequestSchema,
   changeTicketTagsRequestSchema,
   changeTicketParticipantsRequestSchema,
   ticketTagsSchema,
@@ -230,6 +231,7 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
     discard: null,
     satisfactionSurveySuppressed: false,
     tagIds: [OTHER],
+    bulletinId: null,
     groupId: null,
     aliasLabel: null,
     systemContext: null,
@@ -564,6 +566,17 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       ['anything next to it', { topicId: ID, productId: ID }],
     ])('refuses %s', (_, body) => {
       expect(changeTicketTopicRequestSchema.safeParse(body).success).toBe(false);
+    });
+  });
+
+  describe('linking a ticket to a bulletin (PUT /v1/tickets/:id/bulletin, ADR-0173 §5)', () => {
+    it('takes a bulletin by id, or none to take the link away, and says which', () => {
+      expect([ID, null].map((bulletinId) => changeTicketBulletinRequestSchema.parse({ bulletinId }))).toEqual([{ bulletinId: ID }, { bulletinId: null }]);
+      for (const body of [{}, { bulletinId: 'none' }, { bulletinId: ID, reply: 'x' }]) expect(changeTicketBulletinRequestSchema.safeParse(body).success).toBe(false);
+    });
+
+    it('takes the bulletin a customer writes about when they open the ticket', () => {
+      expect(openTicketRequestSchema.parse({ body: 'x', bulletinId: ID })).toEqual({ body: 'x', bulletinId: ID });
     });
   });
 
@@ -981,6 +994,12 @@ describe('what the API answers: allowlists, not mirrors (golden rules 2 and 7)',
       it('takes the tags of the ticket and the tags of its company, one or several each', () => {
         expect(listTicketsQuerySchema.parse({ tagId: ID, companyTagId: [ID, OTHER] })).toEqual({ tagId: [ID], companyTagId: [ID, OTHER] });
         for (const query of [{ tagId: 'churn' }, { companyTagId: [ID, 'churn'] }, { tagId: [] }]) expect(listTicketsQuerySchema.safeParse(query).success).toBe(false);
+      });
+
+      // ADR-0173 §5: the tickets of a bulletin, and the ones that may be linked to it, which have none.
+      it('takes one bulletin, or none', () => {
+        expect([ID, 'none'].map((bulletinId) => listTicketsQuerySchema.parse({ bulletinId }).bulletinId)).toEqual([ID, 'none']);
+        for (const bulletinId of ['', 'null', [ID, OTHER]]) expect(listTicketsQuerySchema.safeParse({ bulletinId }).success).toBe(false);
       });
 
       it('takes a limit of 1 and of 100, the bounds of a page', () => {

@@ -38,6 +38,7 @@ export const searchTicketsRequestSchema = z
     topicScope: list.topicScope,
     tagId: list.tagId,
     companyTagId: list.companyTagId,
+    bulletinId: list.bulletinId, // ADR-0173 §5
     companyId: list.companyId,
     contactId: list.contactId,
     discarded: z.boolean().optional(),

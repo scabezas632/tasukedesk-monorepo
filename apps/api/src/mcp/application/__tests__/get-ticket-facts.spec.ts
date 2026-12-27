@@ -55,6 +55,7 @@ const agentView: AgentTicketView = {
   discard: null,
   satisfactionSurveySuppressed: false,
   tagIds: [],
+  bulletinId: '00000000-0000-7000-8000-0000000000b9',
   groupId: null,
   aliasLabel: null,
   sla: { firstResponse: clock('BREACHED'), resolution: clock('AT_RISK') },

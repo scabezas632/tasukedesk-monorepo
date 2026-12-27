@@ -52,6 +52,7 @@ const TICKET_ACTIVITY_EVENT_TYPES = [
   'ticketing.ticket-subject-changed',
   'ticketing.ticket-company-changed',
   'ticketing.ticket-topic-changed',
+  'ticketing.ticket-bulletin-changed',
   'ticketing.ticket-tags-changed',
   'ticketing.ticket-participants-changed',
   'ticketing.ticket-custom-fields-changed',
@@ -150,6 +151,11 @@ function factsOf(type: ActivityEventType, payload: unknown): ReadonlyArray<reado
     case 'ticketing.ticket-topic-changed': {
       const changed = parse(type, payload);
       return [[changed.ticketId, { type: 'TOPIC_CHANGED', fromTopicId: changed.from, toTopicId: changed.to }]];
+    }
+    case 'ticketing.ticket-bulletin-changed': {
+      const { ticketId, bulletinId, previousBulletinId } = parse(type, payload);
+      if (bulletinId !== null) return [[ticketId, { type: 'BULLETIN_LINKED', bulletinId }]]; // in the place of another one: only the new one is told
+      return previousBulletinId === null ? [] : [[ticketId, { type: 'BULLETIN_UNLINKED', bulletinId: previousBulletinId }]];
     }
     case 'ticketing.ticket-tags-changed': {
       const changed = parse(type, payload);

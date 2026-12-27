@@ -16,6 +16,7 @@ import {
   TicketsOfSeveralProductsError,
 } from '../domain/ticketing.errors.js';
 import type { AssignTicket } from './assign-ticket.js';
+import type { ChangeTicketBulletin } from './change-ticket-bulletin.js';
 import type { ChangeTicketPriority } from './change-ticket-priority.js';
 import type { ChangeTicketTopic } from './change-ticket-topic.js';
 import type { DiscardTicket } from './discard-ticket.js';
@@ -39,7 +40,8 @@ export type TicketBulkAction =
   | { readonly type: 'SET_STATUS_CATEGORY'; readonly category: StatusCategory }
   | { readonly type: 'RELATE'; readonly mainTicketId: string }
   | { readonly type: 'DISCARD'; readonly reason: string }
-  | { readonly type: 'RESTORE' };
+  | { readonly type: 'RESTORE' }
+  | { readonly type: 'LINK_BULLETIN'; readonly bulletinId: string };
 
 export interface ApplyTicketBulkActionCommand {
   /** An agent, authenticated with a Tasuke access token. */
@@ -66,6 +68,7 @@ export interface TicketBulkActionDeps {
   readonly assign: Pick<AssignTicket, 'execute'>;
   readonly changePriority: Pick<ChangeTicketPriority, 'execute'>;
   readonly changeTopic: Pick<ChangeTicketTopic, 'execute'>;
+  readonly changeBulletin: Pick<ChangeTicketBulletin, 'execute'>;
   readonly transition: Pick<TransitionTicket, 'execute'>;
   readonly relate: Pick<RelateTickets, 'execute'>;
   readonly discard: Pick<DiscardTicket, 'execute'>;
@@ -91,8 +94,9 @@ export const INTERNAL_ERROR_CODE = 'INTERNAL_ERROR';
  * those of changing it alone. What one ticket refuses does not stop the others: each is reported as changed, unchanged or refused with its code (§4).
  *
  * The whole action is refused only for what does not depend on each ticket: no ticket, more than 100, one twice, a value that is not an id, a main ticket
- * outside the selection, or tickets the actor SEES of more than one product (§2). A ticket the actor does not see weighs nothing in that check and is reported
- * as not found, the same as an id that does not exist, so the action reveals neither that it exists nor its product.
+ * outside the selection, or tickets the actor SEES of more than one product (§2; a bulletin may have those of several, ADR-0173 §5). A ticket the actor does
+ * not see weighs nothing in that check and is reported as not found, the same as an id that does not exist, so the action reveals neither that it exists nor
+ * its product.
  *
  * - `SET_STATUS_CATEGORY` (§3): the target of each ticket is the one active status of that category an edge of its own workflow version reaches from its
  *   status; none or several is refused with its own code, a ticket already in the category is unchanged. The refusals `TransitionTicket` gives before it reads
@@ -116,7 +120,7 @@ export class ApplyTicketBulkAction {
     if (command.action.type === 'RELATE' && (mainTicketId === undefined || !ids.includes(mainTicketId))) return Err(new InvalidTicketDataError('mainTicketId'));
 
     const visible = (await this.deps.tickets.findByIds(ids)).filter((ticket) => this.deps.access.canRead(command.actor, ticket));
-    if (new Set(visible.map((ticket) => ticket.productId)).size > 1) return Err(new TicketsOfSeveralProductsError());
+    if (command.action.type !== 'LINK_BULLETIN' && new Set(visible.map((ticket) => ticket.productId)).size > 1) return Err(new TicketsOfSeveralProductsError());
 
     const targets: CategoryTargetCache = new Map();
     const results = new Map<string, TicketBulkResult>();
@@ -159,6 +163,8 @@ export class ApplyTicketBulkAction {
         return outcomeOf(ticketId, await this.deps.discard.execute({ ...base, reason: action.reason }), () => true, alreadyDiscarded);
       case 'RESTORE':
         return outcomeOf(ticketId, await this.deps.restore.execute(base), () => true, notDiscarded);
+      case 'LINK_BULLETIN':
+        return outcomeOf(ticketId, await this.deps.changeBulletin.execute({ ...base, bulletinId: action.bulletinId }), (r) => r.changed);
     }
   }
 

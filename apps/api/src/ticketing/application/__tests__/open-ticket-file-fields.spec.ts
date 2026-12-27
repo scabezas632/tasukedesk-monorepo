@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { aCustomField, FakeAliasDirectory, FakeContactDirectory, FakeCustomFieldFormDirectory, FakeProductIntakeDirectory, FakeTopicDirectory, FakeWidgetOriginDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { aCustomField, FakeAliasDirectory, FakeBulletinDirectory, FakeContactDirectory, FakeCustomFieldFormDirectory, FakeProductIntakeDirectory, FakeTopicDirectory, FakeWidgetOriginDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryAttachmentRepository } from '../../../../test/in-memory/in-memory-attachment.repository.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
@@ -69,6 +69,7 @@ describe('opening a ticket with FILE custom fields (ADR-0143)', () => {
       new FakeAliasDirectory(),
       new FakeWidgetOriginDirectory(),
       forms,
+      new FakeBulletinDirectory(),
       { attachments, limits },
     );
   };

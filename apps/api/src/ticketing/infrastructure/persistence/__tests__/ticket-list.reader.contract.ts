@@ -703,6 +703,34 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
       });
     });
 
+    describe('the filter by the bulletin of Shirase a ticket is linked to (ADR-0173 §5)', () => {
+      const INCIDENT = '00000000-0000-7000-8000-00000000b001';
+      const OTHER_INCIDENT = '00000000-0000-7000-8000-00000000b002';
+      const everyone = agent([role(PRODUCT_A, 'SUPERVISOR'), role(PRODUCT_B, 'SUPERVISOR')], []);
+      const ids = async (criteria: Partial<TicketListCriteria>, actor = everyone): Promise<string[]> =>
+        (await world.reader.page({ scope: teamScopeOf(actor), limit: 50, ...criteria })).map((r) => r.id);
+
+      it('narrows to the tickets of a bulletin, of every product the scope reaches and no other, with the rest of the filters', async () => {
+        const [first, urgent, ofB] = [await seed({ bulletinId: INCIDENT }), await seed({ bulletinId: INCIDENT, priority: 'URGENT', ownerTeamId: TEAM_2 }), await seed({ bulletinId: INCIDENT, productId: PRODUCT_B, ownerTeamId: TEAM_3 })];
+        await seed({ bulletinId: OTHER_INCIDENT });
+        await seed({});
+        expect(await ids({ bulletinId: INCIDENT })).toEqual([ofB, urgent, first]);
+        expect(await ids({ bulletinId: INCIDENT.toUpperCase(), sort: 'oldest' })).toEqual([first, urgent, ofB]);
+        expect(await ids({ bulletinId: INCIDENT, priorities: ['URGENT'] })).toEqual([urgent]);
+        expect(await ids({ bulletinId: INCIDENT }, agent([role(PRODUCT_A, 'SUPERVISOR')], []))).toEqual([urgent, first]);
+        expect(await ids({ bulletinId: INCIDENT }, agent([role(PRODUCT_A, 'AGENT')], [TEAM_1]))).toEqual([first]);
+        expect((await world.reader.rowsByIds({ scope: teamScopeOf(everyone), bulletinId: INCIDENT }, [first, ofB])).map((row) => row.id).sort()).toEqual([first, ofB].sort());
+      });
+
+      it('narrows to the tickets linked to no bulletin with `null`, and to nothing for a value that is not an id', async () => {
+        const free = await seed({});
+        await seed({ bulletinId: INCIDENT });
+        expect(await ids({ bulletinId: null })).toEqual([free]);
+        expect(await ids({ bulletinId: 'none' })).toEqual([]);
+        expect(await ids({ bulletinId: OTHER_INCIDENT })).toEqual([]);
+      });
+    });
+
     // ADR-0118 §10, Q9: the custom field filters, already checked against the catalog by the use case, and the values of the columns of the inbox.
     describe('the custom field filters and columns', () => {
       const PLATFORM = '00000000-0000-7000-8000-00000000f001';

@@ -42,6 +42,8 @@ export type TicketActivityFact =
   | { readonly type: 'SUBJECT_CHANGED' }
   | { readonly type: 'COMPANY_CHANGED'; readonly fromCompanyId: string | null; readonly toCompanyId: string | null }
   | { readonly type: 'TOPIC_CHANGED'; readonly fromTopicId: string | null; readonly toTopicId: string }
+  /** ADR-0173 §5: the ticket was linked to a bulletin of Shirase, in the place of the one it had, or to none any more; by id. */
+  | { readonly type: 'BULLETIN_LINKED' | 'BULLETIN_UNLINKED'; readonly bulletinId: string }
   /** ADR-0091 §7: the tags that entered and the ones that left the ticket, by id. */
   | { readonly type: 'TAGS_CHANGED'; readonly addedTagIds: string[]; readonly removedTagIds: string[] }
   /** ADR-0141 §7: an agent added `addedCount` people to the copy of the ticket and removed `removedCount`; how many, never who. */

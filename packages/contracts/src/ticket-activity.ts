@@ -63,6 +63,9 @@ export const ticketActivityEntrySchema = z
     fact('SUBJECT_CHANGED', {}),
     fact('COMPANY_CHANGED', { fromCompanyId: id.nullable(), toCompanyId: id.nullable() }),
     fact('TOPIC_CHANGED', { fromTopicId: id.nullable(), toTopicId: id }),
+    /** ADR-0173 §5: the ticket was linked to a bulletin of Shirase (in place of the one it had, if any), or it no longer is. By id: whoever reads the bulletin finds it there. */
+    fact('BULLETIN_LINKED', { bulletinId: id }),
+    fact('BULLETIN_UNLINKED', { bulletinId: id }),
     /** ADR-0091 §7: tags entered or left the ticket, by id (at most the 50 a ticket keeps); the panel shows each with its current name, archived ones marked. */
     fact('TAGS_CHANGED', { addedTagIds: z.array(id).max(50), removedTagIds: z.array(id).max(50) }),
     /**

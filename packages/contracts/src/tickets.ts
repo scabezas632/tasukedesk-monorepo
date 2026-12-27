@@ -254,6 +254,8 @@ export const openTicketRequestSchema = z
     customFields: customFieldValuesRequestSchema.optional(),
     /** ADR-0118 §8: the product's context (`CONTEXT` fields), dropped silently where it does not fit; never refuses the ticket for its content. */
     context: ticketContextRequestSchema.optional(),
+    /** ADR-0173 §4: the bulletin a customer writes about: the ticket is born linked to it. One that their widget does not show, or that a service names, is ignored; never refuses the ticket. */
+    bulletinId: id.optional(),
   })
   .meta({ id: 'OpenTicketRequest' });
 export type OpenTicketRequest = z.infer<typeof openTicketRequestSchema>;
@@ -713,6 +715,8 @@ export const agentTicketViewSchema = z
     satisfactionSurveySuppressed: z.boolean(),
     /** ADR-0091 §2: the tags of the ticket by id, in the order they were added (the panel names them from the product's catalog). Internal marks: agents only (§6). */
     tagIds: z.array(id).max(50),
+    /** ADR-0173 §5: the bulletin of Shirase the ticket is linked to (`GET /v1/bulletins/:id`, for any agent), or `null`. Agents only. */
+    bulletinId: id.nullable(),
     /** ADR-0116 §8: the product group the ticket entered through, `null` for a ticket that did not (and for the tickets before groups). Recorded, not shown. */
     groupId: id.nullable(),
     /** ADR-0116 §8: the label of the alias the customer chose, as it was when the ticket opened; `null` exactly when `groupId` is. Agents only. */
@@ -904,6 +908,10 @@ export type ChangeTicketPriorityRequest = z.infer<typeof changeTicketPriorityReq
  */
 export const changeTicketTopicRequestSchema = z.strictObject({ topicId: z.uuid() }).meta({ id: 'ChangeTicketTopicRequest' });
 export type ChangeTicketTopicRequest = z.infer<typeof changeTicketTopicRequestSchema>;
+
+/** `PUT /v1/tickets/:id/bulletin` (ADR-0173 §5): the bulletin of Shirase the ticket is linked to, one at most, or `null` to take the link away. STRICT. */
+export const changeTicketBulletinRequestSchema = z.strictObject({ bulletinId: id.nullable() }).meta({ id: 'ChangeTicketBulletinRequest' });
+export type ChangeTicketBulletinRequest = z.infer<typeof changeTicketBulletinRequestSchema>;
 export type ChangeTicketSubjectRequest = z.infer<typeof changeTicketSubjectRequestSchema>;
 
 /**
@@ -1080,6 +1088,8 @@ export const listTicketsQuerySchema = z.strictObject({
    */
   tagId: oneOrMany(id).optional(),
   companyTagId: oneOrMany(id).optional(),
+  /** ADR-0173 §5: the tickets linked to this bulletin of Shirase, of every product the agent sees, or `none`: the ones linked to no bulletin. */
+  bulletinId: z.union([id, z.literal('none')]).optional(),
   /**
    * `true` lists the discarded tickets instead of the ones in a workflow (ADR-0024: they are not in the normal list), with the same visibility rules. Each item says why and
    * when it was discarded (`discard`). `false` is the normal list. A query string is text, so it is the word.

@@ -80,6 +80,8 @@ export interface TicketListFilterQuery {
   readonly tagIds?: readonly string[];
   /** ADR-0091 §4: the tickets whose company has any of these tags in the ticket's product. */
   readonly companyTagIds?: readonly string[];
+  /** ADR-0173 §5: the tickets linked to this bulletin of Shirase, or `none`: the ones linked to none. */
+  readonly bulletinId?: string;
   /** List the discarded tickets (ADR-0024) instead of the ones in a workflow. */
   readonly discarded?: boolean;
   /** ADR-0058 §4, «Vencidos»: only the tickets with a customer clock breached at the instant of the request. `false` is no filter. */
@@ -273,6 +275,8 @@ export class TicketListFilters {
     if (query.tagIds !== undefined && tagIds === undefined) return Err(new InvalidTicketQueryError('tagId'));
     const companyTagIds = query.companyTagIds === undefined ? undefined : valuesOf(query.companyTagIds, canonicalUuid);
     if (query.companyTagIds !== undefined && companyTagIds === undefined) return Err(new InvalidTicketQueryError('companyTagId'));
+    const bulletinId = query.bulletinId === 'none' ? null : query.bulletinId === undefined ? undefined : canonicalUuid(query.bulletinId);
+    if (query.bulletinId !== undefined && bulletinId === undefined) return Err(new InvalidTicketQueryError('bulletinId'));
     const customFieldColumns = query.customFieldColumns === undefined ? undefined : valuesOf(query.customFieldColumns, canonicalUuid);
     if (query.customFieldColumns !== undefined && customFieldColumns === undefined) return Err(new InvalidTicketQueryError('customFieldColumn'));
     const created = rangeOf(query.createdFrom, query.createdTo, 'createdFrom', 'createdTo');
@@ -295,6 +299,7 @@ export class TicketListFilters {
       ...(contactId === undefined ? {} : { contactId }),
       ...(tagIds === undefined ? {} : { tagIds }),
       ...(companyTagIds === undefined ? {} : { companyTagIds }),
+      ...(bulletinId === undefined ? {} : { bulletinId }),
       ...(customFieldColumns === undefined ? {} : { customFieldColumns }),
       ...(query.discarded === true ? { discarded: true } : {}),
       ...created.unwrap(),

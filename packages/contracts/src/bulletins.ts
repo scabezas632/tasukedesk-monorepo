@@ -132,6 +132,8 @@ const bulletinFields = {
   closedAt: instant.nullable(),
   /** ADR-0173 §4: how many customers said that an incident happens to them too; `null` in a draft and in a maintenance. */
   affectedCount: z.int().nullable(),
+  /** ADR-0173 §5: how many tickets are linked to it, of every product and without the discarded ones; `null` in a draft. Which ones they are, only Desk says (`GET /v1/tickets?bulletinId=`). */
+  linkedTicketCount: z.int().nullable(),
 };
 
 /** `companyCount`: how many companies it is for, `null` when it is for every one. */

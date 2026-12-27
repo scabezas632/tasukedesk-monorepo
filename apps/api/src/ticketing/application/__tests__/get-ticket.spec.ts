@@ -225,15 +225,18 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
       expect(expectOk(await get.execute({ actor: customer(), ticketId }))).toMatchObject({ editableCustomFields: [] }); // without the form, none
     });
 
-    // ADR-0091 §6: tags are internal marks; the agent reads them, the customer reads nothing of them.
-    it('reads nothing of the tags of the ticket, which the agent reads by id', async () => {
-      const TAG = '00000000-0000-7000-8000-00000000a0a1';
+    // ADR-0091 §6, ADR-0173 §5: internal marks; the agent reads them, the customer reads nothing of them.
+    const MARK = '00000000-0000-7000-8000-00000000a0a1';
+    it.each([
+      ['the tags of the ticket', { tagIds: [MARK] }],
+      ['the bulletin the ticket is linked to', { bulletinId: MARK }],
+    ])('reads nothing of %s, which the agent reads by id', async (_, mark) => {
       const stored = (await tickets.findById(ticketId)).unwrap();
-      expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored.toSnapshot(), tagIds: [TAG] })));
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored.toSnapshot(), ...mark })));
       const mine = expectOk(await get.execute({ actor: customer(), ticketId }));
-      expect(Object.keys(mine)).not.toContain('tagIds');
-      expect(JSON.stringify(mine)).not.toContain(TAG);
-      expect(expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).toMatchObject({ viewer: 'AGENT', tagIds: [TAG] });
+      for (const key of Object.keys(mark)) expect(Object.keys(mine)).not.toContain(key);
+      expect(JSON.stringify(mine)).not.toContain(MARK);
+      expect(expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).toMatchObject({ viewer: 'AGENT', ...mark });
     });
 
     // Golden rule 2: an internal note never reaches a customer-facing query, and nothing of it hints that it exists.
@@ -678,6 +681,7 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
         discard: null,
         satisfactionSurveySuppressed: false,
         tagIds: [],
+        bulletinId: null, // ADR-0173 §5: linked to no bulletin
         groupId: null, // ADR-0116 §8: no group: the ticket did not enter through one
         aliasLabel: null,
         systemContext: null, // ADR-0118 §8: opened without one

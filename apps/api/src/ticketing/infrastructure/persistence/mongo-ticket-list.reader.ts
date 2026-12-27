@@ -118,6 +118,13 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
     if (tagIds === null) return undefined;
     clauses.push({ [field]: anyOf(tagIds) });
   }
+  if (criteria.bulletinId === null) clauses.push({ bulletinId: null });
+  else if (criteria.bulletinId !== undefined) {
+    // ADR-0173 §5: `$type` repeats the filter of the partial index that has only the linked tickets; without it the planner cannot tell that the index has them all.
+    const bulletinId = canonicalUuid(criteria.bulletinId);
+    if (bulletinId === undefined) return undefined;
+    clauses.push({ bulletinId: { $eq: toBinary(bulletinId), $type: 'binData' } });
+  }
   if (criteria.contactId !== undefined) {
     const contactId = canonicalUuid(criteria.contactId);
     if (contactId === undefined) return undefined;

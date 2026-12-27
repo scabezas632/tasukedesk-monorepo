@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { aCustomField, FakeAliasDirectory, FakeContactDirectory, FakeCustomFieldFormDirectory, FakeProductIntakeDirectory, FakeTopicDirectory, FakeWidgetOriginDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { aCustomField, FakeAliasDirectory, FakeBulletinDirectory, FakeContactDirectory, FakeCustomFieldFormDirectory, FakeProductIntakeDirectory, FakeTopicDirectory, FakeWidgetOriginDirectory, slaKeeper, FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -65,6 +65,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
   let aliases: FakeAliasDirectory;
   let origins: FakeWidgetOriginDirectory;
   let forms: FakeCustomFieldFormDirectory;
+  let bulletins: FakeBulletinDirectory;
   let open: OpenTicket;
   const clock = new FakeClock(new Date('2026-06-01T12:00:00.000Z'));
   const ids = new FakeIdGenerator();
@@ -79,11 +80,12 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
     aliases = new FakeAliasDirectory();
     origins = new FakeWidgetOriginDirectory();
     forms = new FakeCustomFieldFormDirectory();
+    bulletins = new FakeBulletinDirectory();
     intake.offer({ productId: PRODUCT, prefix: 'IBU', ownerTeamId: TEAM, statusId: STATUS, workflowVersion: 3 });
     intake.offer({ productId: OTHER_PRODUCT, prefix: 'OTH', ownerTeamId: OTHER_TEAM, statusId: OTHER_STATUS, workflowVersion: 1 });
     contacts.add({ contactId: JANE, email: SECRET_EMAIL, displayName: SECRET_NAME, companyId: COMPANY });
     contacts.add({ contactId: JOHN, email: 'john@acme.example.com', displayName: 'John Roe' });
-    open = new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(), aliases, origins, forms);
+    open = new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(), aliases, origins, forms, bulletins);
   });
 
   const command = (override: Partial<OpenTicketCommand> = {}): OpenTicketCommand => ({ actor: service(), body: SECRET_BODY, requester: { email: SECRET_EMAIL }, ...override });
@@ -254,6 +256,50 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
   });
 
   // ADR-0118 §8: the API keeps the page only from an origin the widget allows (ADR-0044), without its query or fragment, and never refuses a ticket for its context.
+  describe('from a bulletin of Shirase (ADR-0173 §4: «Abrir consulta», the ticket is born linked)', () => {
+    const INCIDENT = '00000000-0000-7000-8000-00000000ab01'; // letters: its upper case is another spelling of the same id
+    const HIDDEN = '00000000-0000-7000-8000-00000000ab02';
+    const bulletinOf = async (ticketId: string) => (await ticketOf(ticketId)).toSnapshot().bulletinId;
+
+    it('links the ticket to one the widget of the customer shows, of a product or of a group, and says so after the ticket was opened', async () => {
+      bulletins.show(JANE, INCIDENT);
+      const { ticketId } = expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, bulletinId: INCIDENT.toUpperCase() }));
+      expect(await bulletinOf(ticketId)).toBe(INCIDENT);
+      expect(tickets.outbox.map((e) => [e.type, e.actor])).toEqual([
+        ['ticketing.ticket-opened', { type: 'CONTACT', id: JANE }],
+        ['ticketing.ticket-bulletin-changed', { type: 'CONTACT', id: JANE }],
+      ]);
+      expect(tickets.outbox[1]?.payload).toEqual({ ticketId, productId: PRODUCT, bulletinId: INCIDENT, previousBulletinId: null });
+      aliases.set(GROUP, ALIAS, { productId: OTHER_PRODUCT, topicId: TOPIC, label: 'Anomalía en el sistema' });
+      const ofGroup = expectOk(await open.execute({ actor: groupCustomer(), body: SECRET_BODY, aliasId: ALIAS, bulletinId: INCIDENT }));
+      expect(await bulletinOf(ofGroup.ticketId)).toBe(INCIDENT);
+    });
+
+    it('opens it all the same, linked to none, for one their widget does not show, and for a value that is no id', async () => {
+      bulletins.publish(HIDDEN);
+      for (const bulletinId of [HIDDEN, 'the outage']) {
+        const { ticketId } = expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, bulletinId }));
+        expect(await bulletinOf(ticketId)).toBeNull();
+      }
+      expect(tickets.outbox.map((e) => e.type)).toEqual(['ticketing.ticket-opened', 'ticketing.ticket-opened']);
+      expect(bulletins.asked).toEqual([HIDDEN]);
+    });
+
+    it("ignores the one a product's backend sends, asking about none: it sees no widget", async () => {
+      bulletins.show(JANE, INCIDENT);
+      const { ticketId } = expectOk(await open.execute(command({ bulletinId: INCIDENT })));
+      expect(await bulletinOf(ticketId)).toBeNull();
+      expect(bulletins.asked).toEqual([]);
+    });
+
+    it('answers a replay with the ticket as it was, linking nothing', async () => {
+      bulletins.show(JANE, INCIDENT);
+      const first = expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, externalId: 'again' }));
+      expect(expectOk(await open.execute({ actor: customer(), body: SECRET_BODY, externalId: 'again', bulletinId: INCIDENT }))).toEqual({ ...first, created: false });
+      expect(await bulletinOf(first.ticketId)).toBeNull();
+    });
+  });
+
   describe('the system context (ADR-0118 §8)', () => {
     const APP = 'https://app.example.com';
     const sent = { sourcePage: { url: `${APP}/obras/12/planos?token=s3cr3t#tab`, title: 'Planos' }, browser: 'Chrome 131', os: 'Windows', viewport: { width: 1280, height: 720 }, language: 'es-CL', widgetVersion: '0.11.0' };
@@ -456,7 +502,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
       topics.allow(PRODUCT, TOPIC);
       const first = expectOk(await open.execute(command({ externalId: 'ext-topic', topicId: TOPIC })));
       const archivedLater = new FakeTopicDirectory(); // knows no active topic
-      const reopen = new OpenTicket(tickets, messages, numbers, intake, archivedLater, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(), aliases, origins, forms);
+      const reopen = new OpenTicket(tickets, messages, numbers, intake, archivedLater, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(), aliases, origins, forms, bulletins);
       expect(expectOk(await reopen.execute(command({ externalId: 'ext-topic', topicId: TOPIC }))).ticketId).toBe(first.ticketId);
     });
 
@@ -526,7 +572,7 @@ describe('OpenTicket (docs/04, ADR-0018, ADR-0020, ADR-0025)', () => {
   });
 
   describe('SLA clocks (ADR-0058 §8: a ticket gets them when it enters a product whose SLA is on)', () => {
-    const openWith = (terms: FakeSlaTermsDirectory) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(terms), aliases, origins, forms);
+    const openWith = (terms: FakeSlaTermsDirectory) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(clock, ids), slaKeeper(terms), aliases, origins, forms, bulletins);
 
     it('starts both clocks from the creation, with the targets of the priority of the ticket', async () => {
       const terms = new FakeSlaTermsDirectory();

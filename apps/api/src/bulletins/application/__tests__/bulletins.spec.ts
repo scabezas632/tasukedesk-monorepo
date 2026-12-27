@@ -4,6 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryBulletinCompanies } from '../../../../test/in-memory/in-memory-bulletin-companies.js';
 import { InMemoryBulletinCustomers } from '../../../../test/in-memory/in-memory-bulletin-customers.js';
 import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
+import { InMemoryBulletinTickets } from '../../../../test/in-memory/in-memory-bulletin-tickets.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -41,6 +42,7 @@ const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId
 describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
   let store: InMemoryBulletinStore;
   let clock: FakeClock;
+  let tickets: InMemoryBulletinTickets;
   let deps: BulletinWritingDeps & BulletinReadingDeps;
   let catalogDeps: ServiceCatalogDeps & { readonly reader: InMemoryBulletinStore };
   let group: string;
@@ -50,6 +52,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
   beforeEach(async () => {
     store = new InMemoryBulletinStore();
     clock = new FakeClock();
+    tickets = new InMemoryBulletinTickets();
     const shared = {
       bulletins: store,
       reader: store,
@@ -61,6 +64,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
       agents: { displayNamesOf: (ids: readonly string[]) => Promise.resolve(new Map(ids.filter((id) => id === AUTHOR).map((id) => [id, 'Ada']))) },
       companies: new InMemoryBulletinCompanies([NORTH, SOUTH]),
       customers: new InMemoryBulletinCustomers(),
+      tickets,
       helpDesk: { productsOf: () => Promise.resolve([DESK]) },
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
@@ -171,7 +175,7 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     expect(await get(id)).toEqual({
       id, version: 2, kind: 'INCIDENT', title: 'No se puede ingresar', stage: 'INVESTIGATING',
       components: [{ id: login, name: 'Ingreso', groupName: 'iBuilder', impact: 'DOWN', archived: false }, { id: upload, name: 'Documentos', groupName: 'iBuilder', impact: 'DEGRADED', archived: false }],
-      companies: null, startedAt: at, schedule: null, createdAt: at, createdBy: ada, publishedAt: at, closedAt: null, affectedCount: 0, canSeeAffected: false, draftText: null,
+      companies: null, startedAt: at, schedule: null, createdAt: at, createdBy: ada, publishedAt: at, closedAt: null, affectedCount: 0, canSeeAffected: false, linkedTicketCount: 0, draftText: null,
       updates: [{ id: expect.any(String) as string, stage: 'INVESTIGATING', text: 'Estamos revisando.', at, author: ada, editedAt: null }],
       widgets: [
         { kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'], componentIds: [login, upload] },
@@ -205,6 +209,19 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     expect((await new ChangeBulletin(deps).execute({ actor: publisher, bulletinId: id, version: 2, description: draft(unknown) })).unwrapErr()).toEqual(new InvalidBulletinDataError('audience'));
     (await new ChangeBulletin(deps).execute({ actor: publisher, bulletinId: id, version: 2, description: draft() })).unwrap();
     expect((await get(id)).companies).toBeNull();
+  });
+
+  // §9: «Quien solo tiene este rol ve cuántos hay vinculados, nunca cuáles».
+  it('says how many tickets are linked to each one, a maintenance too, to everybody who reads it, and nothing of a draft', async () => {
+    const [incident, planned, solved, sketch] = [await publish(), await publishFrom(maintenance()), await publish(), await create()];
+    (await resolve(solved)).unwrap();
+    for (const [id, count] of [[incident, 7], [solved, 2], [sketch, 1]] as const) tickets.linked.set(id, count);
+    for (const actor of [publisher, inDesk('VIEWER')]) {
+      const { open, drafts } = (await new ListBulletins(deps).execute({ actor })).unwrap();
+      expect([...open, ...drafts].map((b) => [b.id, b.linkedTicketCount])).toEqual([[planned, 0], [incident, 7], [sketch, null]]);
+      expect((await new ListClosedBulletins(deps).execute({ actor })).unwrap().items.map((b) => b.linkedTicketCount)).toEqual([2]);
+    }
+    expect([(await get(incident)).linkedTicketCount, (await get(sketch)).linkedTicketCount]).toEqual([7, null]);
   });
 
   it('offers the companies by name, a page at a time, to whoever writes one', async () => {

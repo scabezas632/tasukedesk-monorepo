@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Header, HttpCode, Param, Patch, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
-import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketTagsRequestSchema, changeTicketParticipantsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, ticketParticipantsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, moveTicketToProductRequestSchema, splitTicketRequestSchema, ticketMovedToProductSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, ticketTopicCountsQuerySchema, ticketTopicCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
-import type { Attachment, MessageEmail, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketTagsRequest, ChangeTicketParticipantsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, TicketParticipants, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, MoveTicketToProductRequest, SplitTicketRequest, TicketMovedToProduct, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketTopicCounts, TicketTopicCountsQuery, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
+import { assignTicketRequestSchema, changeTicketPriorityRequestSchema, changeTicketSubjectRequestSchema, changeTicketTopicRequestSchema, changeTicketBulletinRequestSchema, changeTicketTagsRequestSchema, changeTicketParticipantsRequestSchema, ticketTagsSchema, setTicketSatisfactionSurveySuppressedRequestSchema, customerMessageCreatedSchema, customerOpenTicketsSchema, ticketParticipantsSchema, linkTicketCustomerCompanyRequestSchema, discardTicketRequestSchema, moveTicketToProductRequestSchema, splitTicketRequestSchema, ticketMovedToProductSchema, listTicketsQuerySchema, messageCreatedSchema, openTicketRequestSchema, ticketAssignmentSchema, ticketDiscardSchema, ticketListSchema, ticketStatusCountsQuerySchema, ticketStatusCountsSchema, ticketTopicCountsQuerySchema, ticketTopicCountsSchema, noteRequestSchema, ticketMessageRequestSchema, ticketOpenedSchema, ticketTransitionSchema, ticketViewSchema, transitionTicketRequestSchema, listTicketActivityQuerySchema, ticketActivityPageSchema, searchTicketsRequestSchema, ticketSearchPageSchema } from '@tasuke/contracts';
+import type { Attachment, MessageEmail, AssignTicketRequest, ChangeTicketPriorityRequest, ChangeTicketSubjectRequest, ChangeTicketTopicRequest, ChangeTicketBulletinRequest, ChangeTicketTagsRequest, ChangeTicketParticipantsRequest, TicketTags, SetTicketSatisfactionSurveySuppressedRequest, CustomerMessageCreated, CustomerOpenTickets, TicketParticipants, LinkTicketCustomerCompanyRequest, DiscardTicketRequest, MoveTicketToProductRequest, SplitTicketRequest, TicketMovedToProduct, ListTicketsQuery as WireListTicketsQuery, MessageCreated, NoteRequest, OpenTicketRequest, TicketAssignment, TicketDiscard, TicketList as WireTicketList, TicketStatusCounts, TicketTopicCounts, TicketTopicCountsQuery, TicketStatusCountsQuery, TicketMessageRequest, TicketOpened, TicketTransition, TicketView as WireTicketView, TransitionTicketRequest, AgentTicketView as WireAgentTicketView, ListTicketActivityQuery, TicketActivityPage, SearchTicketsRequest, TicketSearchPage as WireTicketSearchPage } from '@tasuke/contracts';
 import { problemDetailsSchema, ticketHasOpenDependenciesProblemSchema, changeTicketCustomFieldsRequestSchema, ticketCustomFieldsSchema } from '@tasuke/contracts';
 import type { ChangeTicketCustomFieldsRequest, TicketCustomFields } from '@tasuke/contracts';
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
@@ -21,6 +21,7 @@ import { AddInternalNote } from '../../application/add-internal-note.js';
 import { AssignTicket } from '../../application/assign-ticket.js';
 import { ChangeTicketPriority } from '../../application/change-ticket-priority.js';
 import { ChangeTicketTopic } from '../../application/change-ticket-topic.js';
+import { ChangeTicketBulletin } from '../../application/change-ticket-bulletin.js';
 import { ChangeTicketTags } from '../../application/change-ticket-tags.js';
 import { ChangeTicketCustomFields } from '../../application/change-ticket-custom-fields.js';
 import { CUSTOM_FIELDS_422 } from './custom-fields-openapi.js';
@@ -174,6 +175,7 @@ export class TicketsController {
     private readonly changeTicketSubject: ChangeTicketSubject,
     private readonly changeTicketPriority: ChangeTicketPriority,
     private readonly changeTicketTopic: ChangeTicketTopic,
+    private readonly changeTicketBulletin: ChangeTicketBulletin,
     private readonly changeTicketTags: ChangeTicketTags,
     private readonly setTicketSatisfactionSurveySuppressed: SetTicketSatisfactionSurveySuppressed,
     private readonly linkCustomerCompany: LinkTicketCustomerToCompany,
@@ -221,6 +223,7 @@ export class TicketsController {
         ...(body.subject === undefined ? {} : { subject: body.subject }),
         ...(body.requester === undefined ? {} : { requester: { email: body.requester.email, ...(body.requester.displayName === undefined ? {} : { displayName: body.requester.displayName }) } }),
         ...(body.attachmentIds === undefined ? {} : { attachmentIds: body.attachmentIds }),
+        ...(body.bulletinId === undefined ? {} : { bulletinId: body.bulletinId }), // ADR-0173 §4: the use case drops one the customer is not shown
         ...(body.systemContext === undefined ? {} : { systemContext: body.systemContext }), // ADR-0118 §8: the use case cleans it and drops what it may not keep
         ...(body.customFields === undefined ? {} : { customFields: body.customFields }), // ADR-0118 §3: the use case validates them against the product's form
         ...(token === undefined ? {} : { tokenData: token }), // ADR-0118 §7, §8: the verified token of THIS request, for a customer only
@@ -264,6 +267,7 @@ export class TicketsController {
         ...(query.topicScope === undefined ? {} : { topicScope: query.topicScope }),
         ...(query.tagId === undefined ? {} : { tagIds: query.tagId }), // ADR-0091 §4
         ...(query.companyTagId === undefined ? {} : { companyTagIds: query.companyTagId }),
+        ...(query.bulletinId === undefined ? {} : { bulletinId: query.bulletinId }), // ADR-0173 §5
         ...(query.companyId === undefined ? {} : { companyId: query.companyId }),
         ...(query.contactId === undefined ? {} : { contactId: query.contactId }),
         ...(query.discarded === undefined ? {} : { discarded: query.discarded === 'true' }),
@@ -308,6 +312,7 @@ export class TicketsController {
         ...(body.topicScope === undefined ? {} : { topicScope: body.topicScope }),
         ...(body.tagId === undefined ? {} : { tagIds: body.tagId }), // ADR-0091 §4
         ...(body.companyTagId === undefined ? {} : { companyTagIds: body.companyTagId }),
+        ...(body.bulletinId === undefined ? {} : { bulletinId: body.bulletinId }), // ADR-0173 §5
         ...(body.companyId === undefined ? {} : { companyId: body.companyId }),
         ...(body.contactId === undefined ? {} : { contactId: body.contactId }),
         ...(body.discarded === undefined ? {} : { discarded: body.discarded }),
@@ -357,6 +362,7 @@ export class TicketsController {
         ...(query.topicScope === undefined ? {} : { topicScope: query.topicScope }),
         ...(query.tagId === undefined ? {} : { tagIds: query.tagId }), // ADR-0091 §4
         ...(query.companyTagId === undefined ? {} : { companyTagIds: query.companyTagId }),
+        ...(query.bulletinId === undefined ? {} : { bulletinId: query.bulletinId }), // ADR-0173 §5
         ...(query.companyId === undefined ? {} : { companyId: query.companyId }),
         ...(query.contactId === undefined ? {} : { contactId: query.contactId }),
         ...(query.discarded === undefined ? {} : { discarded: query.discarded === 'true' }),
@@ -493,6 +499,20 @@ export class TicketsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async changeTopic(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketTopicRequestSchema }) body: ChangeTicketTopicRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.changeTicketTopic.execute({ actor, ticketId: path.id, topicId: body.topicId }));
+  }
+
+  /**
+   * ADR-0173 §5 (docs/04 `ChangeTicketBulletin`): the members of the owner team link the ticket to a published bulletin of Shirase, in the place of the one it has, or take the link
+   * away with `null`. Nothing else of the ticket moves and the customer never knows; told in the history and audited by ids only (golden rule 7). Idempotent: the bulletin it already
+   * has answers 204 and writes nothing. 403 `TICKET_BULLETIN_NOT_ALLOWED` to one who sees the ticket and may not; 404 to whoever does not see it, who only publishes bulletins
+   * included; 409 to link a CLOSED or discarded one, which `null` always takes; 422 `BULLETIN_NOT_AVAILABLE` for a draft or a bulletin that does not exist.
+   */
+  @Put(':id/bulletin')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The ticket is linked so' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async changeBulletin(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: changeTicketBulletinRequestSchema }) body: ChangeTicketBulletinRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.changeTicketBulletin.execute({ actor, ticketId: path.id, bulletinId: body.bulletinId }));
   }
 
   /**

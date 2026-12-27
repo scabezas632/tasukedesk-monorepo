@@ -14,10 +14,12 @@ import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import type { TicketSplitsReader } from './application/ports/ticket-splits.reader.js';
 import type { TicketRepository } from './domain/ticket.repository.js';
+import { MongoBulletinTickets } from './infrastructure/persistence/mongo-bulletin-tickets.js';
 import { MongoResolutionTicketsReader } from './infrastructure/persistence/mongo-resolution-tickets.reader.js';
 import { MongoSupportTicketCountsReader } from './infrastructure/persistence/mongo-support-ticket-counts.reader.js';
 import { MongoTicketRepository } from './infrastructure/persistence/mongo-ticket.repository.js';
 import { RESOLUTION_TICKETS_READER, SUPPORT_TICKET_COUNTS_READER } from '../analytics/analytics.tokens.js';
+import { BULLETIN_TICKETS } from '../bulletins/bulletins.tokens.js';
 import { TicketSchema } from './infrastructure/persistence/ticket.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
 import { TicketContactPresenceReader } from './infrastructure/ticket-contact-presence.reader.js';
@@ -126,8 +128,14 @@ class TicketingEventRegistration implements OnModuleInit {
       useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new MongoResolutionTicketsReader(new TenantScopedCollection(model, tenants)),
       inject: [TICKET_MODEL, TENANT_CONTEXT],
     },
+    // Implements the bulletins port `BulletinTickets`: how many tickets are linked to each bulletin (ADR-0173 §5), never which.
+    {
+      provide: BULLETIN_TICKETS,
+      useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new MongoBulletinTickets(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_MODEL, TENANT_CONTEXT],
+    },
     TicketingEventRegistration,
   ],
-  exports: [RESOLUTION_TICKETS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, CUSTOM_FIELD_UNIFICATION_TICKETS, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
+  exports: [BULLETIN_TICKETS, RESOLUTION_TICKETS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, CUSTOM_FIELD_UNIFICATION_TICKETS, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
 })
 export class TicketStoreModule {}

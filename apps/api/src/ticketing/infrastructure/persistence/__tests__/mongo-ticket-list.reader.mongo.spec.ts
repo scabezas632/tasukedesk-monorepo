@@ -61,6 +61,8 @@ describe('MongoTicketListReader', () => {
   const PLAN_CONTACT = '00000000-0000-7000-8000-0000000000c9';
   /** The company of a few snapshots among many (the history of a company is a few among 120). */
   const PLAN_COMPANY = '00000000-0000-7000-8000-0000000000d1';
+  /** The bulletin of a few tickets among many (ADR-0173 §5). */
+  const PLAN_BULLETIN = '00000000-0000-7000-8000-00000000b001';
   const PLAN_CONTACT_TICKETS = 5; // in product A; the same customer has 2 more in product B
   const PLAN_BASE = new Date('2026-06-01T12:00:00.000Z').getTime();
   /** ADR-0064 §5: two statuses per category, so a column of the board is a quarter of a product's tickets and only an index that names the status reads little. */
@@ -114,6 +116,7 @@ describe('MongoTicketListReader', () => {
         statusId: toBinary(PLAN_STATUSES[i % 4] as string), // NEW for the even ones, OPEN for the odd ones, as the category says
         contactId: toBinary(own ? PLAN_CONTACT : ids.next()),
         ...(i % 10 === 3 ? { contact: { ...(base['contact'] as object), companyId: toBinary(PLAN_COMPANY) } } : {}),
+        ...(i % 15 === 4 ? { bulletinId: toBinary(PLAN_BULLETIN) } : {}),
         createdAt: at,
         lastMessageAt: at,
         // ADR-0058 §4: one ticket in eight has a running clock, due an hour and a half after it opened; the plans of «Vencidos» run at PLAN_NOW.
@@ -454,6 +457,10 @@ describe('MongoTicketListReader', () => {
       ['the history of a company, oldest first, as an agent of their teams', { scope: asAgent, companyId: PLAN_COMPANY, sort: 'oldest' }, 'tenantId_1_contact.companyId_1_createdAt_-1__id_-1'],
       ['the history of a customer in one product', { scope: everything, contactId: PLAN_CONTACT, productId: PRODUCT_A }, 'tenantId_1_contactId_1_productId_1_createdAt_-1__id_-1'],
       ['the second page of the history of a customer in one product', { scope: everything, contactId: PLAN_CONTACT, productId: PRODUCT_A, after }, 'tenantId_1_contactId_1_productId_1_createdAt_-1__id_-1'],
+      // ADR-0173 §5: the tickets of a bulletin, whatever their product. Its index holds only the linked ones, so it costs the tickets without a bulletin nothing.
+      ['the tickets of a bulletin, as a supervisor', { scope: everything, bulletinId: PLAN_BULLETIN }, 'tenantId_1_bulletinId_1_createdAt_-1__id_-1'],
+      ['the tickets of a bulletin, as an agent of their teams', { scope: asAgent, bulletinId: PLAN_BULLETIN }, 'tenantId_1_bulletinId_1_createdAt_-1__id_-1'],
+      ['the tickets of a bulletin, oldest first', { scope: everything, bulletinId: PLAN_BULLETIN, sort: 'oldest' }, 'tenantId_1_bulletinId_1_createdAt_-1__id_-1'],
     ])('%s: the index that names it, in order, with no sort stage', async (_, criteria, indexName) => {
       await seedForPlans();
       const text = await plan(criteria);

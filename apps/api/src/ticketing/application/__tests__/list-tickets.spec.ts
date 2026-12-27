@@ -626,6 +626,24 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
     });
   });
 
+  // ADR-0173 §5: which tickets a bulletin of Shirase has, for whoever sees them.
+  describe('the filter by bulletin', () => {
+    const INCIDENT = '00000000-0000-7000-8000-00000000b001';
+
+    it('lists the tickets of a bulletin in any spelling of its id, and with `none` the ones that have none', async () => {
+      const linked = await seed({ bulletinId: INCIDENT });
+      const free = await seed({});
+      expect(expectOk(await run(supervisor, { bulletinId: INCIDENT.toUpperCase() })).items.map((item) => item.id)).toEqual([linked]);
+      expect(expectOk(await run(supervisor, { bulletinId: 'none' })).items.map((item) => item.id)).toEqual([free]);
+    });
+
+    it('refuses a value that is neither, reading nothing', async () => {
+      const asked = vi.spyOn(reader, 'page');
+      expect(expectErr(await run(supervisor, { bulletinId: 'the outage' }), InvalidTicketQueryError).field).toBe('bulletinId');
+      expect(asked).not.toHaveBeenCalled();
+    });
+  });
+
   // ADR-0118 §10, Q9: a filter by custom field value within one product, and the values of the columns the inbox shows.
   describe('the custom field filters and columns', () => {
     const PLATFORM = '00000000-0000-7000-8000-00000000f001';

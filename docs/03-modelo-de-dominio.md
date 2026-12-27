@@ -98,6 +98,8 @@ correo que respondía a un ticket de un producto inactivo, ADR-0115 §4; nace so
   Problema de Login"; ADR-0042); el nombre es único entre hermanos y cualquier nodo es seleccionable.
   Lo administra `PRODUCT_ADMIN` y un tema en uso se archiva, no se borra. Los miembros del equipo
   dueño lo cambian con `ChangeTicketTopic` (a otro tema activo: un cambio nunca deja el ticket sin tema). No es la categoría de estado (`StatusCategory`).
+- `bulletinId`: el comunicado de Tasuke Shirase al que está vinculado, o `null` ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §5; ver
+  [Comunicados](#comunicados-de-tasuke-shirase-adr-0173-2)).
 
 ### Ingreso, mensajes y acceso (ADR-0034)
 
@@ -946,6 +948,12 @@ rutas están en [04](04-casos-de-uso.md).
   cliente no ve cuántos son.
 - **A los 90 días del cierre se olvida quiénes eran** (`ForgetAffected`, una tarea que se programa al cerrarlo; §10). Antes se
   escribe en el comunicado cuántos fueron (`affectedTotal`), que es lo único que queda.
+- **Un ticket se vincula a un comunicado** (`Ticket.bulletinId`, §5), a uno como máximo: vincularlo a otro lo reemplaza. Lo hace la
+  mesa de ayuda dueña del ticket (`ChangeTicketBulletin`), o el ticket nace vinculado cuando el cliente escribe por un comunicado
+  que su widget le muestra (§4). Es un vínculo propio, no el de «relacionado», y puede reunir tickets de varios productos. No
+  mueve el estado del ticket, sus relojes ni sus mensajes, y el cliente no recibe nada. Al mover el ticket a otro producto, el
+  nuevo conserva el vínculo; al dividirlo, no.
+- **Cuántos hay vinculados lo sabe quien ve los comunicados; cuáles, solo quien ve esos tickets.** Los descartados no se cuentan.
 - **Los eventos llevan ids, etapas y el horario,** nunca el título ni el texto: `bulletins.bulletin-published`,
   `bulletins.bulletin-updated`, `bulletins.update-corrected`, `bulletins.bulletin-changed` y `bulletins.bulletin-closed`.
 
@@ -1327,6 +1335,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | A quién le llega un comunicado (todas las empresas, solo algunas) | `Bulletin.audience` (`ALL`, `SOME`) |
 | Actualización de un comunicado | `BulletinUpdate`; corregida, `editedAt` |
 | «Me pasa lo mismo» (lo dice un cliente de un incidente) | `MarkAffected`; `affectedBy` en el contacto, `affectedTotal` en el comunicado |
+| Vincular un ticket a un comunicado | `ChangeTicketBulletin`; `Ticket.bulletinId`, evento `ticketing.ticket-bulletin-changed` |
 | Con problemas / Caído (un componente en un incidente) | `ComponentImpact` (`DEGRADED`, `DOWN`) |
 | Estado de un componente (Operativo, En mantención, Con problemas, Caído) | `ComponentState` (`OPERATIONAL`, `MAINTENANCE`, `DEGRADED`, `DOWN`) |
 | Dónde se ve un componente | `visibility` (`ALL`, `SOME`); el widget, `WidgetDirectory` |

@@ -4,6 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryBulletinCompanies } from '../../../../test/in-memory/in-memory-bulletin-companies.js';
 import { InMemoryBulletinCustomers } from '../../../../test/in-memory/in-memory-bulletin-customers.js';
 import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
+import { InMemoryBulletinTickets } from '../../../../test/in-memory/in-memory-bulletin-tickets.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -62,6 +63,7 @@ describe('the customers an incident happens to', () => {
       agents: { displayNamesOf: () => Promise.resolve(new Map<string, string>()) },
       companies: new InMemoryBulletinCompanies([{ id: NORTH, name: 'Constructora Norte' }]),
       customers,
+      tickets: new InMemoryBulletinTickets(),
       helpDesk: { productsOf: (actor: ActorRef) => Promise.resolve(actor === helpDesk ? [DESK] : []) },
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),

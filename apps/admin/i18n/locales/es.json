@@ -481,7 +481,9 @@
     "BULLETIN_CLOSED": "El comunicado ya está cerrado: solo se pueden corregir su título y sus textos.",
     "BULLETIN_NOT_AN_INCIDENT": "El comunicado es una mantención: esto se dice solo de un incidente.",
     "BULLETIN_DRAFT_LIMIT_REACHED": "Hay 100 borradores guardados, que es el máximo. Publica o descarta alguno para guardar este.",
-    "BULLETIN_UPDATE_LIMIT_REACHED": "El comunicado llegó al máximo de actualizaciones: solo se puede cerrar."
+    "BULLETIN_UPDATE_LIMIT_REACHED": "El comunicado llegó al máximo de actualizaciones: solo se puede cerrar.",
+    "BULLETIN_NOT_AVAILABLE": "Ese comunicado no está publicado o ya no existe.",
+    "TICKET_BULLETIN_NOT_ALLOWED": "Solo la mesa de ayuda dueña del ticket lo vincula a un comunicado."
   },
   "errorPage": {
     "notFound": {
@@ -1010,6 +1012,7 @@
         "FOLLOW_UP": "Abrir el ticket anterior",
         "MOVE": "Abrir el ticket de origen",
         "relatedTicket": "Abrir el otro ticket",
+        "bulletin": "Abrir el comunicado",
         "internalRequest": "Abrir la solicitud interna",
         "INACTIVE_PRODUCT_REPLY": "Abrir el ticket original"
       },
@@ -1222,6 +1225,14 @@
       "TICKET_UNRELATED": {
         "summary": "{actor} quitó la relación con otro ticket",
         "detail": "Los tickets ya no están relacionados. Las derivaciones a las que se vinculó no cambian."
+      },
+      "BULLETIN_LINKED": {
+        "summary": "{actor} vinculó el ticket a un comunicado",
+        "detail": "El ticket cuenta entre los vinculados a ese comunicado. El cliente no recibe nada por el vínculo."
+      },
+      "BULLETIN_UNLINKED": {
+        "summary": "{actor} quitó el vínculo con un comunicado",
+        "detail": "El ticket ya no cuenta entre los vinculados a ese comunicado."
       },
       "TICKET_IMPORTED": {
         "summary": "Importado desde {system} #{number}",

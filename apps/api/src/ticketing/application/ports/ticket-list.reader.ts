@@ -125,6 +125,8 @@ export interface TicketListCriteria {
   readonly tagIds?: readonly string[];
   /** ADR-0091 §4: the tickets whose company has ANY of these tags in the ticket's product (the read field `companyTagIds`, kept from the outbox). Empty: none. */
   readonly companyTagIds?: readonly string[];
+  /** ADR-0173 §5: the tickets linked to this bulletin of Shirase, in every product the scope reaches; `null`: the ones linked to none. */
+  readonly bulletinId?: string | null;
   /** The tickets of this customer: the history of a customer. */
   readonly contactId?: string;
   /**

@@ -11,6 +11,8 @@ import type { OnApplicationBootstrap, OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import type { Connection, Model } from 'mongoose';
+import { BulletinsModule } from '../bulletins/bulletins.module.js';
+import { TICKET_BULLETIN_DIRECTORY } from '../bulletins/bulletins.tokens.js';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { TICKET_CONTACT_COMPANY_LINKER, TICKET_CONTACT_DIRECTORY, TICKET_PARTICIPANT_CONTACTS } from '../contacts/contacts.tokens.js';
 import { ContactAuthGuard } from '../contacts/infrastructure/http/contact-auth.guard.js';
@@ -69,6 +71,7 @@ import { ResendReply } from './application/resend-reply.js';
 import type { AgentDirectory } from './application/ports/agent.directory.js';
 import type { ProductAgentDirectory } from './application/ports/product-agent.directory.js';
 import type { CustomerReplyChannel } from './application/ports/customer-reply.channel.js';
+import type { BulletinDirectory } from './application/ports/bulletin.directory.js';
 import type { ReplySettingsDirectory } from './application/ports/reply-settings.directory.js';
 import { DeliverReplyTaskHandler } from './infrastructure/delivery/deliver-reply.task-handler.js';
 import { ProductSignatureImages } from './infrastructure/delivery/product-signature-images.js';
@@ -150,6 +153,7 @@ import { AddInternalNote } from './application/add-internal-note.js';
 import { AssignTicket } from './application/assign-ticket.js';
 import { ChangeTicketPriority } from './application/change-ticket-priority.js';
 import { ChangeTicketTopic } from './application/change-ticket-topic.js';
+import { ChangeTicketBulletin } from './application/change-ticket-bulletin.js';
 import { ChangeTicketTags } from './application/change-ticket-tags.js';
 import { CountCustomerOpenTickets } from './application/count-customer-open-tickets.js';
 import { LinkTicketCustomerToCompany } from './application/link-ticket-customer-to-company.js';
@@ -424,7 +428,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
  * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ProductErasureModule, ContactsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig), ConfigModule.forFeature(secretSealingConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ProductErasureModule, ContactsModule, IdentityModule, BulletinsModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig), ConfigModule.forFeature(secretSealingConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [TicketsController, MyTicketsController, MyAliasesController, MyAttachmentsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, InternalRequestsController, CommonRepliesController, TicketBulkActionsController, TicketSearchEngineController, TicketMigrationsController, PublicFieldRequestController],
   providers: [
     // ADR-0115 §3: a deleted product takes its common replies with it (none without tickets).
@@ -706,10 +710,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         aliases: TicketAliasDirectory,
         origins: WidgetOriginDirectory,
         forms: CustomFieldFormDirectory,
+        bulletins: BulletinDirectory,
         attachments: AttachmentRepository,
         config: AttachmentsConfig,
-      ) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, uow, contexts, sla, aliases, origins, forms, { attachments, limits: config.limits }),
-      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, TICKET_ALIAS_DIRECTORY, TICKET_WIDGET_ORIGIN_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, ATTACHMENT_REPOSITORY, attachmentsConfig.KEY],
+      ) => new OpenTicket(tickets, messages, numbers, intake, topics, contacts, uow, contexts, sla, aliases, origins, forms, bulletins, { attachments, limits: config.limits }),
+      inject: [TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TICKET_TOPIC_DIRECTORY, TICKET_CONTACT_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, TicketSlaKeeper, TICKET_ALIAS_DIRECTORY, TICKET_WIDGET_ORIGIN_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TICKET_BULLETIN_DIRECTORY, ATTACHMENT_REPOSITORY, attachmentsConfig.KEY],
     },
     {
       provide: AddInternalNote,
@@ -818,6 +823,12 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       useFactory: (tickets: TicketRepository, statuses: StatusDirectory, topics: TopicDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
         new ChangeTicketTopic(tickets, statuses, topics, policy, uow, contexts),
       inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_TOPIC_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: ChangeTicketBulletin,
+      useFactory: (tickets: TicketRepository, statuses: StatusDirectory, bulletins: BulletinDirectory, policy: TicketAccessPolicy, uow: UnitOfWork, contexts: DomainContextFactory) =>
+        new ChangeTicketBulletin(tickets, statuses, bulletins, policy, uow, contexts),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_BULLETIN_DIRECTORY, TicketAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       // ADR-0118 §10: the custom field values of a ticket, by an agent of its product and by its customer; the form comes from the products context.
@@ -1168,13 +1179,14 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         assign: AssignTicket,
         changePriority: ChangeTicketPriority,
         changeTopic: ChangeTicketTopic,
+        changeBulletin: ChangeTicketBulletin,
         transition: TransitionTicket,
         relate: RelateTickets,
         discard: DiscardTicket,
         restore: RestoreDiscardedTicket,
       ) =>
-        new ApplyTicketBulkAction({ tickets, statuses, workflows, access, logger: new NestAppLogger(ApplyTicketBulkAction.name), assign, changePriority, changeTopic, transition, relate, discard, restore }),
-      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, TransitionTicket, RelateTickets, DiscardTicket, RestoreDiscardedTicket],
+        new ApplyTicketBulkAction({ tickets, statuses, workflows, access, logger: new NestAppLogger(ApplyTicketBulkAction.name), assign, changePriority, changeTopic, changeBulletin, transition, relate, discard, restore }),
+      inject: [TICKET_REPOSITORY, TICKET_STATUS_DIRECTORY, TICKET_WORKFLOW_DIRECTORY, TicketAccessPolicy, AssignTicket, ChangeTicketPriority, ChangeTicketTopic, ChangeTicketBulletin, TransitionTicket, RelateTickets, DiscardTicket, RestoreDiscardedTicket],
     },
     { provide: TICKET_AUTOMATION_LIMIT_READER, useExisting: AUTOMATION_TICKET_LIMIT_READER },
     // ADR-0095 §10: the ticket store also reads the splits of a ticket. The TICKET_REPOSITORY factory (TicketStoreModule) returns

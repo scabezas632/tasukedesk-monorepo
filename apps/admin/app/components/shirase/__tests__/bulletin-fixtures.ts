@@ -30,6 +30,7 @@ export const summary = (over: Partial<BulletinSummary> = {}): BulletinSummary =>
   closedAt: null,
   companyCount: null,
   affectedCount: null,
+  linkedTicketCount: 0,
   lastUpdate: { id: 'u2', stage: 'IDENTIFIED', text: 'Encontramos la causa.', at: '2026-12-26T10:00:00.000Z', author: person, editedAt: null },
   ...over,
 });

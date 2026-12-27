@@ -39,6 +39,7 @@ describe('searchTicketsRequestSchema (POST /v1/tickets/search, ADR-0082 §5: a r
       slaAtRisk: true,
       slaAtRiskOnly: true,
       syncRole: 'PENDING_COMMUNICATION',
+      bulletinId: 'none',
       cursor: 'abc',
       pageSize: 50,
     };

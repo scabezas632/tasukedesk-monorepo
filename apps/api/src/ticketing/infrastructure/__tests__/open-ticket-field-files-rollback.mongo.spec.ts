@@ -3,7 +3,7 @@ import type { Model } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { aCustomField, FakeAliasDirectory, FakeContactDirectory, FakeCustomFieldFormDirectory, FakeProductIntakeDirectory, FakeTopicDirectory, FakeWidgetOriginDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { aCustomField, FakeAliasDirectory, FakeBulletinDirectory, FakeContactDirectory, FakeCustomFieldFormDirectory, FakeProductIntakeDirectory, FakeTopicDirectory, FakeWidgetOriginDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { openTestDatabase } from '../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../test/support/mongo.js';
@@ -80,7 +80,7 @@ describe('opening a ticket with FILE fields on the real unit of work (MongoDB)',
     contacts.add({ contactId: JANE, email: 'jane@acme.example.com', displayName: 'Jane Doe' });
     const forms = new FakeCustomFieldFormDirectory();
     forms.define(PRODUCT, [aCustomField({ id: INVOICE, key: 'invoice', type: 'FILE', maxFiles: 2, accepts: ['PDF'] })]);
-    open = new OpenTicket(tickets, messages, new InMemoryTicketNumberSequence(), intake, new FakeTopicDirectory(), contacts, unitOfWork, new DefaultDomainContextFactory(clock, ids), slaKeeper(), new FakeAliasDirectory(), new FakeWidgetOriginDirectory(), forms, {
+    open = new OpenTicket(tickets, messages, new InMemoryTicketNumberSequence(), intake, new FakeTopicDirectory(), contacts, unitOfWork, new DefaultDomainContextFactory(clock, ids), slaKeeper(), new FakeAliasDirectory(), new FakeWidgetOriginDirectory(), forms, new FakeBulletinDirectory(), {
       attachments,
       limits: AttachmentLimits.DEFAULTS,
     });

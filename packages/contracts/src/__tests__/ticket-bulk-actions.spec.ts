@@ -25,6 +25,7 @@ describe('ticket bulk actions (ADR-0084 §8)', () => {
     [{ type: 'RELATE', mainTicketId: A }],
     [{ type: 'DISCARD', reason: 'SPAM' }],
     [{ type: 'RESTORE' }],
+    [{ type: 'LINK_BULLETIN', bulletinId: TOPIC }],
   ])('takes the action %o', (action) => {
     expect(ticketBulkActionRequestSchema.parse({ ticketIds: [A, B], action })).toEqual({ ticketIds: [A, B], action });
   });
@@ -37,6 +38,7 @@ describe('ticket bulk actions (ADR-0084 §8)', () => {
     ['a topic that is not an id', { type: 'SET_TOPIC', topicId: 'billing' }],
     ['a field of another action', { type: 'RESTORE', reason: 'SPAM' }],
     ['a missing value', { type: 'ASSIGN' }],
+    ['a link to no bulletin', { type: 'LINK_BULLETIN', bulletinId: null }], // unlinking is done one ticket at a time
   ])('refuses %s', (_, action) => {
     expect(ticketBulkActionRequestSchema.safeParse({ ticketIds: [A], action }).success).toBe(false);
   });

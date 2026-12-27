@@ -29,7 +29,7 @@ export class TicketBulkActionsController {
    * Applies the action to each selected ticket, one after the other, and answers 200 with each ticket's outcome in the order of `ticketIds`: `CHANGED`,
    * `UNCHANGED` or `REFUSED` with the code its single change would answer (`TICKET_NOT_FOUND` for a ticket the agent does not see), or `INTERNAL_ERROR` when one failed unexpectedly. 422 `VALIDATION_FAILED` for no
    * ticket, more than 100, a repeat, a main ticket outside the selection or an invalid action; 422 `TICKETS_OF_SEVERAL_PRODUCTS` when the tickets the agent
-   * sees belong to more than one product. Nothing is undone: what changed stays changed.
+   * sees belong to more than one product, which only `LINK_BULLETIN` takes (ADR-0173 §5). Nothing is undone: what changed stays changed.
    */
   @Post()
   @HttpCode(200)

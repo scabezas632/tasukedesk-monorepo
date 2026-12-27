@@ -481,7 +481,9 @@
     "BULLETIN_CLOSED": "The bulletin is closed: only its title and its texts can be corrected.",
     "BULLETIN_NOT_AN_INCIDENT": "The bulletin is a maintenance: this is said of an incident only.",
     "BULLETIN_DRAFT_LIMIT_REACHED": "There are 100 saved drafts, which is the limit. Publish or discard one to save this one.",
-    "BULLETIN_UPDATE_LIMIT_REACHED": "The bulletin reached its limit of updates: it can only be closed."
+    "BULLETIN_UPDATE_LIMIT_REACHED": "The bulletin reached its limit of updates: it can only be closed.",
+    "BULLETIN_NOT_AVAILABLE": "That bulletin is not published or no longer exists.",
+    "TICKET_BULLETIN_NOT_ALLOWED": "Only the help desk that owns the ticket links it to a bulletin."
   },
   "errorPage": {
     "notFound": {
@@ -1010,6 +1012,7 @@
         "FOLLOW_UP": "Open the previous ticket",
         "MOVE": "Open the original ticket",
         "relatedTicket": "Open the other ticket",
+        "bulletin": "Open the bulletin",
         "internalRequest": "Open the internal request",
         "INACTIVE_PRODUCT_REPLY": "Open the original ticket"
       },
@@ -1222,6 +1225,14 @@
       "TICKET_UNRELATED": {
         "summary": "{actor} removed the relation with another ticket",
         "detail": "The tickets are no longer related. The escalations it was linked to do not change."
+      },
+      "BULLETIN_LINKED": {
+        "summary": "{actor} linked the ticket to a bulletin",
+        "detail": "The ticket counts among the ones linked to that bulletin. The customer receives nothing for the link."
+      },
+      "BULLETIN_UNLINKED": {
+        "summary": "{actor} removed the link with a bulletin",
+        "detail": "The ticket no longer counts among the ones linked to that bulletin."
       },
       "TICKET_IMPORTED": {
         "summary": "Imported from {system} #{number}",

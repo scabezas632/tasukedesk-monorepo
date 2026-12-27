@@ -52,7 +52,7 @@ function viewOf(messages: readonly Message[], files: Record<string, AttachmentVi
   return {
     viewer: 'AGENT', id: TICKET, number: 'BIL-7', productId: PRODUCT, ownerTeamId: idOf(900), assigneeId: null, statusId: idOf(901), statusCategory: 'OPEN', workflowVersion: 1, priority: 'NORMAL',
     topicId: null, source: 'EMAIL', contact: { contactId: CONTACT, displayName: 'Jane', companyId: null }, createdAt: at(0), lastMessageAt: at(0), messageCount: messages.length, subject: null,
-    originalSubject: null, excerpt: '', discard: null, satisfactionSurveySuppressed: false, tagIds: [], groupId: null, aliasLabel: null,
+    originalSubject: null, excerpt: '', discard: null, satisfactionSurveySuppressed: false, tagIds: [], bulletinId: null, groupId: null, aliasLabel: null,
     messages: messages.map((message) => {
       const { id, visibility, author, body, bodyFormat, createdAt, reply: delivery, email } = message.toSnapshot();
       return {

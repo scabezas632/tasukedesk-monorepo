@@ -64,6 +64,9 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     ['an unlink', { type: 'TICKET_UNLINKED', escalationId: 'x1', teamId: 'tech' }, 'Samuel desvinculó el ticket de la derivación a Tecnología', 'Equipo actual: Tecnología.'],
     ['a relation', { type: 'TICKET_RELATED', relatedTicketId: 'tk7' }, 'Samuel relacionó el ticket con otro ticket', 'Los dos tickets quedaron relacionados: una respuesta común desde uno llega al otro.'],
     ['an unrelation', { type: 'TICKET_UNRELATED', relatedTicketId: 'tk7' }, 'Samuel quitó la relación con otro ticket', 'Los tickets ya no están relacionados. Las derivaciones a las que se vinculó no cambian.'],
+    // ADR-0173 §5: the fact names the bulletin by id only, as the relation names the other ticket.
+    ['a link with a bulletin', { type: 'BULLETIN_LINKED', bulletinId: 'b1' }, 'Samuel vinculó el ticket a un comunicado', 'El ticket cuenta entre los vinculados a ese comunicado. El cliente no recibe nada por el vínculo.'],
+    ['an unlink from a bulletin', { type: 'BULLETIN_UNLINKED', bulletinId: 'b1' }, 'Samuel quitó el vínculo con un comunicado', 'El ticket ya no cuenta entre los vinculados a ese comunicado.'],
   ])('%s', (_, fact, line, detail) => {
     const described = describeFact(entry(fact), context);
     expect(text(described.summary)).toBe(line);
@@ -287,6 +290,7 @@ describe('the line and the detail of each fact (ADR-0067 §2)', () => {
     expect(describeFact(entry({ type: 'TICKET_OPENED', source: 'WEB', contactId: 'ct1', originKind: 'SPLIT', originTicketId: 'tk1' }), context).links).toEqual([{ key: 'tickets.activity.link.SPLIT', to: '/inbox/tk1' }]);
     expect(describeFact(entry({ type: 'TICKET_RELATED', relatedTicketId: 'tk7' }), context).links).toEqual([{ key: 'tickets.activity.link.relatedTicket', to: '/inbox/tk7' }]);
     expect(describeFact(entry({ type: 'TICKET_UNRELATED', relatedTicketId: 'tk7' }), context).links).toEqual([{ key: 'tickets.activity.link.relatedTicket', to: '/inbox/tk7' }]);
+    for (const type of ['BULLETIN_LINKED', 'BULLETIN_UNLINKED']) expect(describeFact(entry({ type, bulletinId: 'b1' }), context).links).toEqual([{ key: 'tickets.activity.link.bulletin', to: '/shirase/bulletins/b1' }]);
     expect(describeFact(entry({ type: 'PRIORITY_CHANGED', from: 'LOW', to: 'HIGH' }), context).links).toEqual([]);
   });
 

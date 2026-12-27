@@ -99,6 +99,10 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     ['ticketing.ticket-subject-changed', { ticketId: TICKET, productId: PRODUCT }, { type: 'SUBJECT_CHANGED' }],
     ['ticketing.ticket-company-changed', { ticketId: TICKET, productId: PRODUCT, from: COMPANY, to: null }, { type: 'COMPANY_CHANGED', fromCompanyId: COMPANY, toCompanyId: null }],
     ['ticketing.ticket-topic-changed', { ticketId: TICKET, productId: PRODUCT, from: null, to: TOPIC }, { type: 'TOPIC_CHANGED', fromTopicId: null, toTopicId: TOPIC }],
+    // ADR-0173 §5: linked to a bulletin of Shirase, to another in its place, and to none any more: one line each, by id.
+    ['ticketing.ticket-bulletin-changed', { ticketId: TICKET, productId: PRODUCT, bulletinId: TOPIC, previousBulletinId: null }, { type: 'BULLETIN_LINKED', bulletinId: TOPIC }],
+    ['ticketing.ticket-bulletin-changed', { ticketId: TICKET, productId: PRODUCT, bulletinId: TOPIC, previousBulletinId: STATUS }, { type: 'BULLETIN_LINKED', bulletinId: TOPIC }],
+    ['ticketing.ticket-bulletin-changed', { ticketId: TICKET, productId: PRODUCT, bulletinId: null, previousBulletinId: TOPIC }, { type: 'BULLETIN_UNLINKED', bulletinId: TOPIC }],
     // ADR-0091 §7: who, which tags entered and which left, by id.
     ['ticketing.ticket-tags-changed', { ticketId: TICKET, productId: PRODUCT, added: [TOPIC], removed: [STATUS] }, { type: 'TAGS_CHANGED', addedTagIds: [TOPIC], removedTagIds: [STATUS] }],
     // ADR-0141 §7: who, and how many addresses entered and left the copy, never which.
@@ -290,7 +294,7 @@ describe('TicketActivityHandler (ADR-0067 §3, §6)', () => {
     for (const excluded of ['ticketing.customer-message-added', 'ticketing.internal-note-added', 'ticketing.reply-scheduled', 'ticketing.reply-delivered', 'ticketing.reply-failed', 'escalations.note-added']) {
       expect(types).not.toContain(excluded);
     }
-    expect(types).toHaveLength(45); // ADR-0142 §6: the ticket took the current workflow version; ADR-0095 §8: a move to another product; ADR-0154 §2: the end of the origin ticket (two events); ADR-0110: the internal requests of the ticket; ADR-0118 §3: custom field values; ADR-0141 §7: who is in copy
+    expect(types).toHaveLength(46); // ADR-0173 §5: the bulletin of the ticket; ADR-0142 §6: the ticket took the current workflow version; ADR-0095 §8: a move to another product; ADR-0154 §2: the end of the origin ticket (two events); ADR-0110: the internal requests of the ticket; ADR-0118 §3: custom field values; ADR-0141 §7: who is in copy
   });
 
   it('fails an event that breaks its contract for good, without echoing it', async () => {

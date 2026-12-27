@@ -15,6 +15,7 @@ export const MAX_BULK_ACTION_TICKETS = 100;
 /**
  * ADR-0084 §1: the ONE thing done to every selected ticket, each with the value of its single change. `SET_STATUS_CATEGORY` names a category, not a status:
  * each ticket moves to the status of that category its own workflow reaches (§3). `RELATE` relates every other selected ticket with `mainTicketId`, one of them.
+ * `LINK_BULLETIN` (ADR-0173 §5) links them all to one bulletin of Shirase, and is the only one that takes tickets of several products.
  */
 export const ticketBulkActionSchema = z
   .discriminatedUnion('type', [
@@ -25,6 +26,7 @@ export const ticketBulkActionSchema = z
     z.strictObject({ type: z.literal('RELATE'), mainTicketId: id }),
     z.strictObject({ type: z.literal('DISCARD'), reason: discardReason }),
     z.strictObject({ type: z.literal('RESTORE') }),
+    z.strictObject({ type: z.literal('LINK_BULLETIN'), bulletinId: id }),
   ])
   .meta({ id: 'TicketBulkAction' });
 export type TicketBulkAction = z.infer<typeof ticketBulkActionSchema>;

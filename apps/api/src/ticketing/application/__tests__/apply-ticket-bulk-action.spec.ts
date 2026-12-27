@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { FakeOpenEscalationsReader, FakeProductAgentDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { FakeBulletinDirectory, FakeOpenEscalationsReader, FakeProductAgentDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRelationRepository } from '../../../../test/in-memory/in-memory-ticket-relation.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
@@ -21,6 +21,7 @@ import { InvalidTicketDataError, TicketsOfSeveralProductsError } from '../../dom
 import { ApplyTicketBulkAction } from '../apply-ticket-bulk-action.js';
 import type { ApplyTicketBulkActionCommand, TicketBulkAction, TicketBulkActionDeps } from '../apply-ticket-bulk-action.js';
 import { AssignTicket } from '../assign-ticket.js';
+import { ChangeTicketBulletin } from '../change-ticket-bulletin.js';
 import { ChangeTicketPriority } from '../change-ticket-priority.js';
 import { ChangeTicketTopic } from '../change-ticket-topic.js';
 import { DiscardTicket } from '../discard-ticket.js';
@@ -47,6 +48,7 @@ const ADA = '00000000-0000-7000-8000-0000000000e1';
 const LINUS = '00000000-0000-7000-8000-0000000000e3';
 const TOPIC = '00000000-0000-7000-8000-0000000000f1';
 const UNKNOWN = '00000000-0000-7000-8000-0000000000ff';
+const INCIDENT = '00000000-0000-7000-8000-00000000b001';
 
 const agent = (agentId: string, memberships: readonly { productId: string; role: ProductRole }[], teamIds: readonly string[]): ActorRef => ({
   type: 'AGENT',
@@ -131,6 +133,8 @@ describe('ApplyTicketBulkAction (ADR-0084: one action on the selected tickets of
     agents.add(PRODUCT, LINUS, 'AGENT');
     const topics = new FakeTopicDirectory();
     topics.allow(PRODUCT, TOPIC);
+    const bulletins = new FakeBulletinDirectory();
+    bulletins.publish(INCIDENT);
     const intake = new FakeProductIntakeDirectory();
     const access = new TicketAccessPolicy();
     const uow = new InMemoryUnitOfWork();
@@ -145,6 +149,7 @@ describe('ApplyTicketBulkAction (ADR-0084: one action on the selected tickets of
       assign: new AssignTicket(tickets, statuses, agents, access, uow, contexts),
       changePriority: new ChangeTicketPriority(tickets, statuses, access, uow, contexts, sla),
       changeTopic: new ChangeTicketTopic(tickets, statuses, topics, access, uow, contexts),
+      changeBulletin: new ChangeTicketBulletin(tickets, statuses, bulletins, access, uow, contexts),
       transition: new TransitionTicket(tickets, workflows, escalations, access, uow, contexts, sla, dependencies),
       relate: new RelateTickets({ tickets, relations, statuses, access, unitOfWork: uow, contexts }),
       discard: new DiscardTicket(tickets, new InMemoryMessageRepository(), access, uow, contexts, sla),
@@ -171,6 +176,29 @@ describe('ApplyTicketBulkAction (ADR-0084: one action on the selected tickets of
       expectErr(await run([mine, other], { type: 'SET_PRIORITY', priority: 'HIGH' }, both), TicketsOfSeveralProductsError);
       expect(tickets.outbox).toEqual([]);
       expect(await stored(mine)).toMatchObject({ priority: 'NORMAL', version: 1 });
+    });
+
+    // ADR-0173 §5: «Un incidente puede traer tickets de varios productos».
+    it('links the tickets of several products to one bulletin, each refused with its own code', async () => {
+      const both = agent(ADA, [{ productId: PRODUCT, role: 'AGENT' }, { productId: OTHER_PRODUCT, role: 'AGENT' }], [TEAM]);
+      const [mine, linked] = [await store(), await store({ bulletinId: INCIDENT })];
+      const other = await store({ productId: OTHER_PRODUCT, ...inStatus(OTHER_NEW, StatusCategory.NEW) });
+      const [closed, ofOthers] = [await store(inStatus(CLOSED, StatusCategory.CLOSED)), await store({ ownerTeamId: OTHER_TEAM })];
+      expect(expectOk(await run([mine, linked, other, closed, ofOthers, UNKNOWN], { type: 'LINK_BULLETIN', bulletinId: INCIDENT }, both))).toEqual([
+        { ticketId: mine, outcome: 'CHANGED' },
+        { ticketId: linked, outcome: 'UNCHANGED' },
+        { ticketId: other, outcome: 'CHANGED' },
+        { ticketId: closed, outcome: 'REFUSED', refusal: { code: 'TICKET_NOT_MODIFIABLE' } },
+        { ticketId: ofOthers, outcome: 'REFUSED', refusal: { code: 'TICKET_BULLETIN_NOT_ALLOWED' } },
+        { ticketId: UNKNOWN, outcome: 'REFUSED', refusal: { code: 'TICKET_NOT_FOUND' } },
+      ]);
+      expect([await stored(mine), await stored(other)]).toMatchObject([{ bulletinId: INCIDENT }, { bulletinId: INCIDENT }]);
+      expect(tickets.outbox.map((e) => [e.type, e.correlationId])).toEqual([
+        ['ticketing.ticket-bulletin-changed', 'corr-bulk'],
+        ['ticketing.ticket-bulletin-changed', 'corr-bulk'],
+      ]);
+      const free = await store();
+      expect(expectOk(await run([free], { type: 'LINK_BULLETIN', bulletinId: UNKNOWN }))).toEqual([{ ticketId: free, outcome: 'REFUSED', refusal: { code: 'BULLETIN_NOT_AVAILABLE' } }]);
     });
 
     it('reports a ticket of another product the actor does not see as not found, exactly as an id that does not exist, and changes the rest', async () => {

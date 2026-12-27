@@ -12,6 +12,9 @@ export type ComponentState = ServiceCatalog['groups'][number]['state'];
 /** What a published bulletin is changed for: one dialog, and a button by each. */
 export type BulletinPart = 'components' | 'window' | 'companies';
 
+/** The page of a bulletin in the panel, for every link that opens one. */
+export const bulletinPath = (bulletinId: string): string => `/shirase/bulletins/${encodeURIComponent(bulletinId)}`;
+
 /** ADR-0173 §9: publishing, updating, correcting and closing are of the Publicador and of the administrator of the organization. The API says the same; this only hides what it refuses. */
 export const mayPublish = (agent: AgentMe | undefined): boolean => agent !== undefined && (agent.platformAdmin || agent.bulletinPublisher === true);
 

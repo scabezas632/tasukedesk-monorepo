@@ -3,7 +3,7 @@ import type { Model } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { aCustomField, FakeAliasDirectory, FakeContactDirectory, FakeCustomFieldFormDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeTopicDirectory, FakeWidgetOriginDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
+import { aCustomField, FakeAliasDirectory, FakeBulletinDirectory, FakeContactDirectory, FakeCustomFieldFormDirectory, FakeProductIntakeDirectory, FakeStatusDirectory, FakeTopicDirectory, FakeWidgetOriginDirectory, slaKeeper } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { openTestDatabase } from '../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../test/support/mongo.js';
@@ -104,7 +104,7 @@ describe('changing the files of a FILE field on the real unit of work (MongoDB)'
     const statuses = new FakeStatusDirectory();
     statuses.set(PRODUCT, NEW_STATUS, StatusCategory.OPEN);
     const files = { attachments, limits: AttachmentLimits.DEFAULTS };
-    const open = new OpenTicket(tickets, messages, new InMemoryTicketNumberSequence(), intake, new FakeTopicDirectory(), contacts, unitOfWork, contexts, slaKeeper(), new FakeAliasDirectory(), new FakeWidgetOriginDirectory(), forms, files);
+    const open = new OpenTicket(tickets, messages, new InMemoryTicketNumberSequence(), intake, new FakeTopicDirectory(), contacts, unitOfWork, contexts, slaKeeper(), new FakeAliasDirectory(), new FakeWidgetOriginDirectory(), forms, new FakeBulletinDirectory(), files);
     ticketId = expectOk(await open.execute({ actor: customer, body: 'My invoice' })).ticketId;
     byCustomer = new ChangeMyTicketCustomFields(tickets, statuses, forms, new TicketAccessPolicy(), unitOfWork, contexts, undefined, files);
     byAgent = new ChangeTicketCustomFields(tickets, statuses, forms, new TicketAccessPolicy(), unitOfWork, contexts, files, messages);

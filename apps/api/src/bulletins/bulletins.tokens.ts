@@ -16,6 +16,10 @@ export const BULLETIN_COMPANIES = Symbol('BulletinCompanies');
 export const BULLETIN_CUSTOMERS = Symbol('BulletinCustomers');
 /** Bound by `ContactsModule`: where an agent is help desk (`BulletinHelpDesk`). */
 export const BULLETIN_HELP_DESK = Symbol('BulletinHelpDesk');
+/** Bound by `TicketStoreModule`: how many tickets are linked to each bulletin (`BulletinTickets`). */
+export const BULLETIN_TICKETS = Symbol('BulletinTickets');
+/** `TicketingBulletinDirectory`, exported by `BulletinsModule`: what the ticketing context asks of the bulletins (its `BulletinDirectory`). */
+export const TICKET_BULLETIN_DIRECTORY = Symbol('TicketBulletinDirectory');
 /** `ProductsBulletinsWidgetDirectory`, bound by `ProductsModule`: the widgets of the organization (`WidgetDirectory`). */
 export const BULLETINS_WIDGET_DIRECTORY = Symbol('BulletinsWidgetDirectory');
 /** The dependencies the use cases of the catalog share (`ServiceCatalogDeps`). */
