@@ -16,17 +16,20 @@ export function encodeIdCursor(id: string): string {
   return Buffer.from(JSON.stringify([id])).toString('base64url');
 }
 
+/** The `length` values a cursor carries, not checked yet; `undefined` for a text no cursor has. */
+function valuesOf(text: string, length: number): readonly unknown[] | undefined {
+  if (text === '' || text.length > MAX_CURSOR_LENGTH || !/^[A-Za-z0-9_-]+$/.test(text)) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'));
+    return Array.isArray(parsed) && parsed.length === length ? (parsed as unknown[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** `None` for anything that is not a cursor this module made: the use case turns it into an error about the query, naming the field and never the value. */
 export function decodeIdCursor(text: string): Option<string> {
-  if (text === '' || text.length > MAX_CURSOR_LENGTH || !/^[A-Za-z0-9_-]+$/.test(text)) return None;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'));
-  } catch {
-    return None;
-  }
-  if (!Array.isArray(parsed) || parsed.length !== 1) return None;
-  const [id] = parsed as [unknown];
+  const [id] = valuesOf(text, 1) ?? [];
   const canonical = typeof id === 'string' ? canonicalUuid(id) : undefined;
   return canonical === undefined ? None : Some(canonical);
 }
@@ -74,15 +77,7 @@ export function encodeNumberCursor(value: number): string {
 
 /** `None` for anything that is not a cursor this function made (an id cursor included): a positive safe integer, alone. */
 export function decodeNumberCursor(text: string): Option<number> {
-  if (text === '' || text.length > MAX_CURSOR_LENGTH || !/^[A-Za-z0-9_-]+$/.test(text)) return None;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'));
-  } catch {
-    return None;
-  }
-  if (!Array.isArray(parsed) || parsed.length !== 1) return None;
-  const [value] = parsed as [unknown];
+  const [value] = valuesOf(text, 1) ?? [];
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 ? Some(value) : None;
 }
 
@@ -102,4 +97,41 @@ export function numberPageOf<T extends { readonly number: number }>(rows: readon
   const items = rows.slice(0, limit);
   const last = items[items.length - 1];
   return { items, nextCursor: rows.length > limit && last !== undefined ? encodeNumberCursor(last.number) : null };
+}
+
+/** Where a row is in a list ordered by an instant, the last one first: the id breaks a tie. */
+export interface InstantPlace {
+  readonly at: Date;
+  readonly id: string;
+}
+
+/** The cursor of a list ordered by an instant, for rows whose id is not their order (what somebody did, named by who did it). Opaque and unsigned, as the id cursor. */
+export function encodeInstantCursor({ at, id }: InstantPlace): string {
+  return Buffer.from(JSON.stringify([at.getTime(), id])).toString('base64url');
+}
+
+/** `None` for anything that is not a cursor this function made. */
+export function decodeInstantCursor(text: string): Option<InstantPlace> {
+  const [time, id] = valuesOf(text, 2) ?? [];
+  const canonical = typeof id === 'string' ? canonicalUuid(id) : undefined;
+  const at = new Date(typeof time === 'number' ? time : Number.NaN);
+  return canonical === undefined || Number.isNaN(at.getTime()) ? None : Some({ at, id: canonical });
+}
+
+/** What a page of a list ordered by an instant asks of the store, or the field of the query that is wrong. */
+export type InstantPageBounds = { readonly ok: true; readonly limit: number; readonly after: InstantPlace | undefined } | { readonly ok: false; readonly field: 'limit' | 'cursor' };
+
+export function instantPageBounds(query: PageQuery): InstantPageBounds {
+  const limit = limitOf(query);
+  if (limit === undefined) return { ok: false, field: 'limit' };
+  if (query.cursor === undefined) return { ok: true, limit, after: undefined };
+  const after = decodeInstantCursor(query.cursor);
+  return after.isNone() ? { ok: false, field: 'cursor' } : { ok: true, limit, after: after.unwrap() };
+}
+
+/** The page and where the next begins, as `pageOf` does, for rows that carry their instant. */
+export function instantPageOf<T extends InstantPlace>(rows: readonly T[], limit: number): { readonly items: readonly T[]; readonly nextCursor: string | null } {
+  const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
+  return { items, nextCursor: rows.length > limit && last !== undefined ? encodeInstantCursor(last) : null };
 }

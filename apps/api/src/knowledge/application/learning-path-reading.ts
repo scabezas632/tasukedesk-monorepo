@@ -1,4 +1,4 @@
-import { DEFAULT_PAGE_SIZE, pageBounds } from '../../shared/application/page-query.js';
+import { encodeInstantCursor, instantPageBounds } from '../../shared/application/page-query.js';
 import type { PageQuery } from '../../shared/application/page-query.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
@@ -108,38 +108,17 @@ export interface CompleterPage {
   readonly nextCursor: string | null;
 }
 
-const MAX_CURSOR_LENGTH = 200;
-/** The last person of the page, as stored: the day and who. Opaque and unsigned like every cursor of the API: it chooses where to start, never what is seen. */
-const encodeCursor = ({ completedAt, contactId }: Completer): string => Buffer.from(JSON.stringify([completedAt.getTime(), contactId])).toString('base64url');
-
-/** `undefined` for anything `encodeCursor` did not make. */
-function decodeCursor(text: string): Completer | undefined {
-  if (text.length > MAX_CURSOR_LENGTH) return undefined;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'));
-  } catch {
-    return undefined;
-  }
-  const [at, id, ...rest] = Array.isArray(parsed) ? (parsed as unknown[]) : [];
-  const contactId = typeof id === 'string' ? canonicalUuid(id) : undefined;
-  const completedAt = new Date(typeof at === 'number' ? at : Number.NaN);
-  return contactId === undefined || rest.length > 0 || Number.isNaN(completedAt.getTime()) ? undefined : { contactId, completedAt };
-}
-
 export interface CompletersDeps {
   readonly progress: Pick<LearningProgressStore, 'completersOf'>;
   readonly people: KnowledgeReaderNames;
   readonly certificates: Pick<CertificateRepository, 'ofPeople'>;
 }
 
-export async function completerPage({ progress, people, certificates }: CompletersDeps, what: Completable, { limit: asked, cursor }: PageQuery): Promise<Result<CompleterPage, InvalidListQueryError>> {
-  const bounds = pageBounds({ limit: asked });
+export async function completerPage({ progress, people, certificates }: CompletersDeps, what: Completable, page: PageQuery): Promise<Result<CompleterPage, InvalidListQueryError>> {
+  const bounds = instantPageBounds(page);
   if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
-  const after = cursor === undefined ? undefined : decodeCursor(cursor);
-  if (cursor !== undefined && after === undefined) return Err(new InvalidListQueryError('cursor'));
-  const limit = asked ?? DEFAULT_PAGE_SIZE;
-  const { total, completers } = await progress.completersOf(what, { limit: limit + 1, after });
+  const { limit, after } = bounds;
+  const { total, completers } = await progress.completersOf(what, { limit: limit + 1, after: after === undefined ? undefined : { completedAt: after.at, contactId: after.id } });
   const shown = completers.slice(0, limit);
   const [contactIds, last] = [shown.map(({ contactId }) => contactId), shown.at(-1)];
   const [names, issued] = shown.length === 0 ? [new Map<string, never>(), new Map<string, never>()] : await Promise.all([people.namesOf(contactIds), certificates.ofPeople(what.id, contactIds)]);
@@ -149,7 +128,7 @@ export async function completerPage({ progress, people, certificates }: Complete
       const [known, certificate] = [names.get(completer.contactId), issued.get(completer.contactId)];
       return known === undefined ? [] : [{ ...completer, ...known, certificate: certificate === undefined ? null : issuedCertificateOf(certificate) }];
     }),
-    nextCursor: completers.length > limit && last !== undefined ? encodeCursor(last) : null,
+    nextCursor: completers.length > limit && last !== undefined ? encodeInstantCursor({ at: last.completedAt, id: last.contactId }) : null,
   });
 }
 
