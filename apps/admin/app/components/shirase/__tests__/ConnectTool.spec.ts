@@ -143,7 +143,8 @@ describe('connecting a tool', () => {
   const waits = service({ components: [] });
   it.each([
     ['one', ['ibuilder-auth'], [waits, service({ id: 's2', name: 'other', components: [] })], 'La conexión funciona. Falta decir de qué componente es ibuilder-auth.', 'Elegir su componente'],
-    ['several', ['Ibuilder-AUTH', 'billing', 'known'], [waits, service({ id: 's2', name: 'billing', components: [] }), service({ id: 's3', name: 'known' })], 'La conexión funciona. Falta decir de qué componentes son 2 servicios.', 'Elegir sus componentes'],
+    ['one that is not in the table yet', ['ibuilder-auth'], [], 'La conexión funciona. Falta decir de qué componente es ibuilder-auth.', 'Elegir su componente'],
+    ['several', ['Ibuilder-AUTH', 'billing', 'BILLING', 'known'], [waits, service({ id: 's3', name: 'known' })], 'La conexión funciona. Falta decir de qué componentes son 2 servicios.', 'Elegir sus componentes'],
   ])('leads to choose the components when %s of the services of the first signal has none', async (_, names, listed, words, action) => {
     services = listed;
     const wrapper = make();

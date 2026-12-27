@@ -90,9 +90,10 @@ export function serviceNames(typed: string): string[] {
   return [...names.values()];
 }
 
-/** The services of a signal that nobody said yet what they affect. */
+/** The services of a signal that nobody said yet what they affect; one that is not in the table joins it a moment after its signal. */
 export function withoutComponent(names: readonly string[], services: readonly MonitoredService[]): string[] {
-  return services.filter(({ name, components }) => components.length === 0 && names.some((other) => serviceKey(other) === serviceKey(name))).map(({ name }) => name);
+  const known = new Set(services.filter(({ components }) => components.length > 0).map(({ name }) => serviceKey(name)));
+  return serviceNames(names.join('\n')).filter((name) => !known.has(serviceKey(name)));
 }
 
 /** The message to paste, for the tools that let it be written; `signal` stands for the word of another tool. */
