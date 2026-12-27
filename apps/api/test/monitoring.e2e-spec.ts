@@ -38,6 +38,11 @@ describe('the monitoring through the app: /v1/monitoring', () => {
     expect(answer.headers['cache-control']).toBe('no-store');
     return monitoringConnectionCreatedSchema.parse(answer.body);
   };
+  /** Changes `key`, and answers the new one. */
+  const rotate = async (id: string, key: string): Promise<string> => {
+    const answer = await w.as(w.http.post(`${connections}/${id}/key-rotation`), world.owner).send({ keyPrefix: key.slice(4, 20) }).expect(201);
+    return monitoringKeyRotatedSchema.parse(answer.body).key;
+  };
   const list = async (who = publisher): Promise<MonitoringConnectionList['items']> => monitoringConnectionListSchema.parse((await w.as(w.http.get(connections), who).expect(200)).body).items;
   const read = async (id: string, who = publisher): Promise<MonitoringConnection> => monitoringConnectionSchema.parse((await w.as(w.http.get(`${connections}/${id}`), who).expect(200)).body);
 
@@ -54,7 +59,9 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       });
 
       await w.as(w.http.put(`${connections}/${id}`), world.owner).send({ name: 'Grafana de producción', serviceLabel: 'service' }).expect(204);
-      const answer = await w.as(w.http.post(`${connections}/${id}/key-rotation`), world.owner).expect(201);
+      const change = () => w.as(w.http.post(`${connections}/${id}/key-rotation`), world.owner).send({ keyPrefix: first.keyPrefix });
+      const answer = await change().expect(201);
+      expect(w.problem(await change().expect(409)).code).toBe('CONCURRENT_MODIFICATION'); // it is not the key it has any more
       expect(answer.headers['cache-control']).toBe('no-store');
       const tomorrow = new Date(w.clock.now().getTime() + 24 * 3_600_000).toISOString();
       expect(monitoringKeyRotatedSchema.parse(answer.body).previousKeyValidUntil).toBe(tomorrow);
@@ -78,7 +85,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       logs.start();
       onTestFinished(() => void vi.restoreAllMocks());
       const { id, key } = await connect({ tool: 'OTHER', name: 'Canary name' });
-      const rotated = monitoringKeyRotatedSchema.parse((await w.as(w.http.post(`${connections}/${id}/key-rotation`), world.owner).expect(201)).body).key;
+      const rotated = await rotate(id, key);
       await w.dispatcher.drain();
       const secrets = [key, rotated].map((one) => one.slice('tsm_0123456789abcdef_'.length));
       const stored = JSON.stringify(await w.connection.collection('monitoring_connections').find().toArray());
@@ -105,7 +112,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
         expect((await problem(w.http.post(`${connections}/${unknown}/revocation`), 404)).code).toBe('MONITORING_CONNECTION_NOT_FOUND');
       }
       await w.as(w.http.post(`${connections}/${id}/revocation`), world.owner).expect(204);
-      for (const change of [() => w.http.put(`${connections}/${id}`).send({ name: 'x' }), () => w.http.post(`${connections}/${id}/key-rotation`), () => w.http.delete(`${connections}/${id}/previous-key`)]) {
+      for (const change of [() => w.http.put(`${connections}/${id}`).send({ name: 'x' }), () => w.http.post(`${connections}/${id}/key-rotation`).send({ keyPrefix: 'x' }), () => w.http.delete(`${connections}/${id}/previous-key`)]) {
         expect((await problem(change(), 409)).code).toBe('MONITORING_CONNECTION_REVOKED');
       }
       for (let i = 0; i < 20; i++) await connect({ tool: 'OTHER', name: `tool ${i}` });
@@ -120,7 +127,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       const writes = [
         () => w.http.post(connections).send({ tool: 'OTHER', name: 'x' }),
         () => w.http.put(`${connections}/${id}`).send({ name: 'x' }),
-        () => w.http.post(`${connections}/${id}/key-rotation`),
+        () => w.http.post(`${connections}/${id}/key-rotation`).send({ keyPrefix: 'x' }),
         () => w.http.delete(`${connections}/${id}/previous-key`),
         () => w.http.post(`${connections}/${id}/revocation`),
       ];
@@ -175,7 +182,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
     it('takes the current key, and the previous one for a day, and answers every other credential the same 401', async () => {
       const { id, key: previous } = await connect();
       const revoked = await connect();
-      const current = monitoringKeyRotatedSchema.parse((await w.as(w.http.post(`${connections}/${id}/key-rotation`), world.owner).expect(201)).body).key;
+      const current = await rotate(id, previous);
       for (const key of [previous, current, revoked.key]) await send(key, said('fired')).expect(202);
       await w.as(w.http.post(`${connections}/${revoked.id}/revocation`), world.owner).expect(204);
       w.clock.advance({ minutes: 24 * 60 });
@@ -201,11 +208,12 @@ describe('the monitoring through the app: /v1/monitoring', () => {
     });
 
     it('refuses a message that is too large, and a connection that sends too many', async () => {
-      const [one, other] = [await connect(), await connect()];
+      const [one, other] = [await connect(), await connect()]; // a connection may send eight here
       const sized = (bytes: number) => `"${'x'.repeat(bytes - 2)}"`;
       expect(w.problem(await send(one.key, sized(256 * 1024 + 1)).expect(413)).code).toBe('MONITORING_SIGNAL_TOO_LARGE');
       await send(one.key, sized(256 * 1024)).expect(202);
-      for (let i = 1; i < 8; i++) await send(one.key, said('fired')).expect(202);
+      expect((await kept(one.id)).items.map((signal) => signal.ignored)).toEqual(['UNREADABLE', 'TOO_LARGE']);
+      for (let i = 2; i < 8; i++) await send(one.key, said('fired')).expect(202);
       const refused = await send(one.key, said('fired')).expect(429);
       expect([w.problem(refused).code, refused.headers['retry-after']]).toEqual(['RATE_LIMITED', '42']);
       await send(other.key, said('fired')).expect(202);

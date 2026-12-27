@@ -388,7 +388,7 @@ prepara un borrador.
 |---|---|
 | `externalId` | El identificador de la alerta en la herramienta: el mismo al dispararse, al repetirse y al recuperarse |
 | `signal` | Qué pasó, con la palabra de la herramienta |
-| `services` | Los servicios afectados, en una lista o en un solo texto. Se leen hasta 100, de 200 caracteres |
+| `services` | Los servicios afectados, en una lista o en un solo texto. De los primeros 1000 se leen hasta 100 distintos, de 200 caracteres |
 
 **El formato original de Alertmanager y Grafana,** sin tocar nada: el identificador es `groupKey`, lo que pasó es `status`, y cada
 alerta nombra su servicio en una etiqueta, que se elige en la conexión (`service` por defecto). De un grupo que falla se leen
@@ -405,13 +405,15 @@ los servicios de las alertas activas; de uno que se recuperó, los de todas.
 |---|---|
 | 202, sin cuerpo | Toda señal que llega con una clave que sirve, también si se ignora. El motivo se ve en el panel, porque lo arregla quien configura la conexión |
 | 401 `AUTHENTICATION_FAILED` | La clave falta o no sirve, sin decir por qué |
-| 413 `MONITORING_SIGNAL_TOO_LARGE` | El mensaje pasa de 256 KiB. No se guarda |
+| 413 `MONITORING_SIGNAL_TOO_LARGE` | El mensaje pasa de 256 KiB. No se lee, y el panel muestra que llegó y por qué no sirvió |
 | 429 `RATE_LIMITED`, con `Retry-After` | Más de 120 señales en un minuto de una misma conexión. No se guardan |
 
 - **Cada señal se guarda 7 días,** solo con lo que se leyó: nunca el mensaje entero. Quien publica ve la hora, la palabra, los
   servicios y, si se ignoró, el motivo.
 - **Se ignora** una palabra que no está en la tabla (por ejemplo, `CREATED` de New Relic), una que se disparó y no nombra ningún
-  servicio (suele ser la prueba de la herramienta) y un mensaje que no se entiende.
+  servicio (suele ser la prueba de la herramienta), un mensaje que no se entiende y uno que pasa de 256 KiB. Para que un grupo
+  enorme no llegue a ese tamaño, se limita cuántas alertas manda la herramienta por mensaje: `max_alerts` en Alertmanager y «Max
+  Alerts» en Grafana.
 
 **Cómo se configura cada una.** El panel da los mismos pasos con la dirección y la clave ya escritas.
 

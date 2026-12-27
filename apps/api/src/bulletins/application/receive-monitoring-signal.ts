@@ -4,7 +4,8 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { DEFAULT_SERVICE_LABEL } from '../domain/monitoring-connection.js';
-import { receivedSignal } from '../domain/monitoring-signal.js';
+import { oversizedSignal, receivedSignal } from '../domain/monitoring-signal.js';
+import { MonitoringSignalTooLargeError } from '../domain/monitoring.errors.js';
 import type { MonitoringActorRef } from './authenticate-monitoring-key.js';
 import type { MonitoringConnectionReader } from './ports/monitoring-connection.reader.js';
 import type { MonitoringSignalReader } from './ports/monitoring-signal.reader.js';
@@ -28,10 +29,15 @@ export interface ReceiveMonitoringSignalDeps {
 export class ReceiveMonitoringSignal {
   constructor(private readonly deps: ReceiveMonitoringSignalDeps) {}
 
-  async execute({ actor, message }: { readonly actor: MonitoringActorRef; readonly message: Uint8Array }): Promise<Result<void, RateLimitedError>> {
+  /** `message`: `undefined` when it was over the limit. */
+  async execute({ actor, message }: { readonly actor: MonitoringActorRef; readonly message: Uint8Array | undefined }): Promise<Result<void, RateLimitedError | MonitoringSignalTooLargeError>> {
     const { connections, contexts, messages, pace, signals } = this.deps;
     const turn = await pace.consume(actor.connectionId);
     if (!turn.allowed) return Err(new RateLimitedError(turn.retryAfterSeconds));
+    if (message === undefined) {
+      await signals.record(oversizedSignal(actor.connectionId, contexts.create({ actor })));
+      return Err(new MonitoringSignalTooLargeError());
+    }
     const { serviceLabel } = (await connections.find(actor.connectionId)).unwrap(); // the one whose key was just accepted; no connection is ever deleted
     await signals.record(receivedSignal(actor.connectionId, messages.read(message, serviceLabel ?? DEFAULT_SERVICE_LABEL), contexts.create({ actor })));
     return Ok(undefined);

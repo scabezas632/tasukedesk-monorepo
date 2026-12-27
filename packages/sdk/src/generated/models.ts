@@ -8278,6 +8278,7 @@ export const MonitoringSignalIgnored = {
   UNKNOWN_WORD: 'UNKNOWN_WORD',
   NO_SERVICE: 'NO_SERVICE',
   UNREADABLE: 'UNREADABLE',
+  TOO_LARGE: 'TOO_LARGE',
 } as const;
 
 /**
@@ -10608,6 +10609,14 @@ export interface RevokeSessionRequest {
      * @maxLength 2048
      */
   refreshToken: string;
+}
+
+export interface RotateMonitoringKeyRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  keyPrefix: string;
 }
 
 export interface SatisfactionLowRatingReason {

@@ -65,7 +65,8 @@ export class ListMonitoringConnections {
     if (allowed.isErr()) return allowed;
     const rows = await reader.list();
     if (rows.length === 0) return Ok([]);
-    const [names, ignored] = await Promise.all([agents.displayNamesOf([...new Set(rows.map((row) => row.createdBy))]), signals.ignoredSince(query.ignoredSince ?? new Date(clock.now().getTime() - DAY_MS))]);
+    const since = query.ignoredSince ?? new Date(clock.now().getTime() - DAY_MS);
+    const [names, ignored] = await Promise.all([agents.displayNamesOf([...new Set(rows.map((row) => row.createdBy))]), signals.ignoredSince(since, rows.map((row) => row.id))]);
     return Ok(
       rows.map(({ id, tool, name, createdBy, createdAt, lastSignalAt, revokedAt }) => ({
         id,
@@ -92,7 +93,7 @@ export class GetMonitoringConnection {
     if (found.isErr()) return found;
     const { createdBy, previousKeyValidUntil, ...row } = found.unwrap();
     const now = clock.now();
-    const [names, ignored] = await Promise.all([agents.displayNamesOf([createdBy]), signals.ignoredSince(new Date(now.getTime() - MONITORING_SIGNAL_DAYS * DAY_MS))]);
+    const [names, ignored] = await Promise.all([agents.displayNamesOf([createdBy]), signals.ignoredSince(new Date(now.getTime() - MONITORING_SIGNAL_DAYS * DAY_MS), [row.id])]);
     return Ok({
       ...row,
       createdBy: { agentId: createdBy, displayName: names.get(createdBy) ?? null },

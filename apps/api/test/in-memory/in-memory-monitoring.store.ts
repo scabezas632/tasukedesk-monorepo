@@ -68,9 +68,11 @@ export class InMemoryMonitoringStore implements MonitoringConnectionRepository, 
     return Promise.resolve(wanted.sort((a, b) => (a.id < b.id ? 1 : -1)).slice(0, limit));
   }
 
-  ignoredSince(since: Date): Promise<ReadonlyMap<string, number>> {
+  ignoredSince(since: Date, connectionIds: readonly string[]): Promise<ReadonlyMap<string, number>> {
     const counts = new Map<string, number>();
-    for (const { connectionId, ignored, receivedAt } of this.signals.values()) if (ignored !== null && receivedAt >= since) counts.set(connectionId, (counts.get(connectionId) ?? 0) + 1);
+    for (const { connectionId, ignored, receivedAt } of this.signals.values()) {
+      if (connectionIds.includes(connectionId) && ignored !== null && receivedAt >= since) counts.set(connectionId, (counts.get(connectionId) ?? 0) + 1);
+    }
     return Promise.resolve(counts);
   }
 

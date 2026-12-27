@@ -1,7 +1,7 @@
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
-import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -101,11 +101,16 @@ export interface RotatedMonitoringKey {
   readonly previousKeyValidUntil: Date;
 }
 
+/**
+ * Changes the key that whoever asks sees, named by its `keyPrefix`. If somebody changed it already, or the answer to them was lost and they try again, nothing changes: once more
+ * would end the key that the tool still uses, and nobody would know.
+ */
 export class RotateMonitoringKey {
   constructor(private readonly deps: MonitoringAdministrationDeps) {}
 
-  execute(command: ConnectionCommand): Promise<Result<RotatedMonitoringKey, Refusal | MonitoringConnectionRevokedError>> {
-    return change(this.deps, command, (connection, ctx) => {
+  execute(command: ConnectionCommand & { readonly keyPrefix: string }): Promise<Result<RotatedMonitoringKey, Refusal | MonitoringConnectionRevokedError>> {
+    return change(this.deps, command, (connection, ctx): Result<RotatedMonitoringKey, ConcurrencyError | MonitoringConnectionRevokedError> => {
+      if (!connection.isRevoked && connection.toSnapshot().key.prefix !== command.keyPrefix) return Err(new ConcurrencyError('MonitoringConnection', connection.id));
       const key = this.deps.secrets.generate();
       return connection.rotateKey(key, ctx).map((previousKeyValidUntil) => ({ key: key.plaintext, previousKeyValidUntil }));
     });

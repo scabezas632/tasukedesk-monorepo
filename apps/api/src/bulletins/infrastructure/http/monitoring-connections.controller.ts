@@ -9,6 +9,7 @@ import {
   monitoringConnectionSchema,
   monitoringKeyRotatedSchema,
   monitoringSignalPageSchema,
+  rotateMonitoringKeyRequestSchema,
 } from '@tasuke/contracts';
 import type {
   ChangeMonitoringConnectionRequest,
@@ -20,6 +21,7 @@ import type {
   MonitoringConnectionList,
   MonitoringKeyRotated,
   MonitoringSignalPage,
+  RotateMonitoringKeyRequest,
 } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
@@ -112,13 +114,16 @@ export class MonitoringConnectionsController {
     orProblem(await this.changeConnection.execute({ actor, connectionId: path.id, name: body.name, serviceLabel: body.serviceLabel }));
   }
 
-  /** A new key, in full and once. The one it had works for 24 hours more, so the tool is changed without losing an alert; one before that stops working now. */
+  /**
+   * A new key, in full and once, in place of the one that `keyPrefix` names, which works for 24 hours more, so the tool is changed without losing an alert; one before that stops
+   * working now. 409 `CONCURRENT_MODIFICATION` when that is not its key any more, so trying again is safe.
+   */
   @Post(':id/key-rotation')
   @Header('Cache-Control', 'no-store')
   @ApiOk(monitoringKeyRotatedSchema, { status: 201, description: 'The connection has a new key. The `key` exists ONLY in this response' })
-  @ApiProblems(401, 403, 404, 409, 500)
-  async rotateKey(@Param({ schema: connectionPath }) path: ConnectionPath, @CurrentActor() actor: AgentActorRef): Promise<MonitoringKeyRotated> {
-    const { key, previousKeyValidUntil } = orProblem(await this.rotateConnectionKey.execute({ actor, connectionId: path.id }));
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async rotateKey(@Param({ schema: connectionPath }) path: ConnectionPath, @Body({ schema: rotateMonitoringKeyRequestSchema }) body: RotateMonitoringKeyRequest, @CurrentActor() actor: AgentActorRef): Promise<MonitoringKeyRotated> {
+    const { key, previousKeyValidUntil } = orProblem(await this.rotateConnectionKey.execute({ actor, connectionId: path.id, keyPrefix: body.keyPrefix }));
     return { key, previousKeyValidUntil: previousKeyValidUntil.toISOString() };
   }
 

@@ -7,6 +7,7 @@ import {
   listMonitoringSignalsQuerySchema,
   monitoringConnectionSchema,
   monitoringSignalSchema,
+  rotateMonitoringKeyRequestSchema,
 } from '../index.js';
 
 const ID = '019a0000-0000-7000-8000-0000000000a1';
@@ -25,6 +26,11 @@ describe('requests of the connections with the monitoring (ADR-0173 §6)', () =>
     expect(createMonitoringConnectionRequestSchema.safeParse({ tool: 'ZABBIX', name: 'a' }).success).toBe(false);
     expect(createMonitoringConnectionRequestSchema.safeParse({ tool: 'OTHER', name: 'a', key: 'tsm_mine' }).success).toBe(false);
     expect(changeMonitoringConnectionRequestSchema.safeParse({ tool: 'OTHER', name: 'a' }).success).toBe(false);
+  });
+
+  it('changes a key that is named by the part of it that is no secret', () => {
+    expect(rotateMonitoringKeyRequestSchema.safeParse({ keyPrefix: '0123456789abcdef' }).success).toBe(true);
+    for (const wrong of [{}, { keyPrefix: '' }, { keyPrefix: 'x'.repeat(101) }, { keyPrefix: 'a', key: 'tsm_mine' }]) expect(rotateMonitoringKeyRequestSchema.safeParse(wrong).success).toBe(false);
   });
 
   it('counts the ignored signals from an instant with its offset, or from none', () => {

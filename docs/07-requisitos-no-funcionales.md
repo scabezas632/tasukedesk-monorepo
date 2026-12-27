@@ -13,8 +13,8 @@
   ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6) no traen firma: las autentica la clave de su conexión, que solo
   sirve para enviarlas ([09](09-autenticacion.md#herramientas-de-monitoreo-adr-0173)).
 - **Límites de las señales de monitoreo** (`POST /v1/monitoring/signals`): 256 KiB por mensaje y 120 por minuto y por conexión, que
-  se cuentan después de aceptar la clave. Pasado el ritmo, 429 `RATE_LIMITED` con `Retry-After`. Son fijos, y cada proceso cuenta
-  por su cuenta: N réplicas dejan pasar N veces el ritmo.
+  se cuentan después de aceptar la clave. Un mensaje más grande no se lee, pero también cuenta. Pasado el ritmo, 429 `RATE_LIMITED`
+  con `Retry-After`. Son fijos, y cada proceso cuenta por su cuenta: N réplicas dejan pasar N veces el ritmo.
 - Los permisos se definen por producto, equipo y rol de producto (`AGENT`, `SUPERVISOR`,
   `PRODUCT_ADMIN`), más la marca global `PLATFORM_ADMIN` que no da acceso a tickets
   (ADR-0017).

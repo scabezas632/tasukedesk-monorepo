@@ -771,7 +771,9 @@ y no de un producto ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) �
 - **Formato y guardado.** `tsm_<prefijo>_<secreto>`, en la cabecera `X-Monitoring-Key`. Se guarda solo el hash del secreto, y la
   clave completa aparece una única vez, en la respuesta 201 (`no-store`) que la crea o la cambia.
 - **Cambiarla sin perder alertas.** La anterior sirve 24 horas más, mientras se pega la nueva en la herramienta. Si se filtró, se
-  corta en el momento. Cambiarla otra vez termina con la más vieja: nunca sirven más de dos. Revocar la conexión termina con todas.
+  corta en el momento. Cambiarla otra vez termina con la más vieja: nunca sirven más de dos. Por eso cada cambio nombra la clave
+  que cambia (`keyPrefix`): si se perdió la respuesta y alguien repite el pedido, es un 409 y la herramienta no se queda sin la
+  suya. Revocar la conexión termina con todas.
 - **Organización.** El directorio global conoce la organización de cada clave por el hash del secreto, como con una clave de API.
 - **Un solo 401.** `AUTHENTICATION_FAILED`, con el desafío `MonitoringKey`, para toda clave que no sirve: falta, está mal
   escrita, no existe, venció, se revocó, es de una organización suspendida o llegó con el encabezado `Origin`, que solo manda un

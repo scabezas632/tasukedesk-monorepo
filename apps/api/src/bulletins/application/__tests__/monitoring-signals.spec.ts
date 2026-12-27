@@ -12,7 +12,7 @@ import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { MonitoringConnection } from '../../domain/monitoring-connection.js';
 import type { MonitoringTool } from '../../domain/monitoring-connection.js';
 import type { SignalContent } from '../../domain/monitoring-signal.js';
-import { MonitoringConnectionNotFoundError, MonitoringNotAllowedError } from '../../domain/monitoring.errors.js';
+import { MonitoringConnectionNotFoundError, MonitoringNotAllowedError, MonitoringSignalTooLargeError } from '../../domain/monitoring.errors.js';
 import { GetMonitoringConnection, ListMonitoringConnections, ListMonitoringSignals } from '../monitoring-reading.js';
 import { MonitoringPolicy } from '../monitoring.policy.js';
 import { ReceiveMonitoringSignal } from '../receive-monitoring-signal.js';
@@ -54,6 +54,11 @@ describe('the signals of the monitoring (ADR-0173 §6)', () => {
       message: new Uint8Array(),
     });
   };
+  const receiveTooLarge = (connectionId: string) =>
+    new ReceiveMonitoringSignal({ connections: store, messages: { read: () => undefined }, signals: store, pace, contexts }).execute({
+      actor: { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId },
+      message: undefined,
+    });
   const reading = () => ({ reader: store, signals: store, agents: { displayNamesOf: () => Promise.resolve(new Map<string, string>()) }, policy: new MonitoringPolicy(), clock });
   const signals = (connectionId: string, query: { actor?: ActorRef; ignoredOnly?: boolean; limit?: number; cursor?: string } = {}) => new ListMonitoringSignals(reading()).execute({ actor: publisher, connectionId, ...query });
   const shown = async (connectionId: string, ignoredOnly = false) => (await signals(connectionId, { ignoredOnly })).unwrap().items;
@@ -100,8 +105,19 @@ describe('the signals of the monitoring (ADR-0173 §6)', () => {
     for (let i = 0; i < 5; i += 1) await receive(id);
     const refused = (await receive(id)).unwrapErr();
     expect(refused).toBeInstanceOf(RateLimitedError);
-    expect(refused.retryAfterSeconds).toBe(42);
+    expect(refused).toMatchObject({ retryAfterSeconds: 42 });
     expect([(await shown(id)).length, (await receive(other)).isOk()]).toEqual([5, true]);
+  });
+
+  // A tool sends its largest message when everything fails at once: refused without a trace, its connection would look silent.
+  it('refuses a message that is too large, and says in its connection that it arrived', async () => {
+    const id = await connect();
+    expect((await receiveTooLarge(id)).unwrapErr()).toBeInstanceOf(MonitoringSignalTooLargeError);
+    expect((await shown(id)).map(({ kind, word, services, ignored }) => [kind, word, services, ignored])).toEqual([[null, null, [], 'TOO_LARGE']]);
+    expect(await read(id)).toMatchObject({ lastSignalAt: clock.now(), ignored: 1 });
+    for (let i = 1; i < 5; i += 1) await receiveTooLarge(id);
+    expect((await receiveTooLarge(id)).unwrapErr()).toBeInstanceOf(RateLimitedError);
+    expect(await shown(id)).toHaveLength(5);
   });
 
   it('shows them a page at a time', async () => {

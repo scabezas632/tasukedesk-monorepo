@@ -9,6 +9,6 @@ export interface MonitoringSignals {
   record(signal: MonitoringSignal): Promise<void>;
   /** The signals of a connection, or only its ignored ones, the newest first; with `after`, those that arrived before that one. */
   page(query: { readonly connectionId: string; readonly ignoredOnly: boolean; readonly limit: number; readonly after?: string }): Promise<readonly MonitoringSignal[]>;
-  /** How many signals of each connection were ignored since `since`; a connection with none is left out. */
-  ignoredSince(since: Date): Promise<ReadonlyMap<string, number>>;
+  /** How many signals of each of those connections were ignored since `since`; one with none is left out. */
+  ignoredSince(since: Date, connectionIds: readonly string[]): Promise<ReadonlyMap<string, number>>;
 }

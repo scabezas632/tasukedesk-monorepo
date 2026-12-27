@@ -1381,6 +1381,7 @@ export {
   monitoringSignalPageSchema,
   monitoringSignalSchema,
   monitoringToolSchema,
+  rotateMonitoringKeyRequestSchema,
 } from './monitoring.js';
 export type {
   ChangeMonitoringConnectionRequest,
@@ -1395,4 +1396,5 @@ export type {
   MonitoringSignal,
   MonitoringSignalPage,
   MonitoringTool,
+  RotateMonitoringKeyRequest,
 } from './monitoring.js';

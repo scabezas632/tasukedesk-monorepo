@@ -23,6 +23,10 @@ export type ChangeMonitoringConnectionRequest = z.infer<typeof changeMonitoringC
 export const monitoringConnectionCreatedSchema = z.object({ id, key: z.string() }).meta({ id: 'MonitoringConnectionCreated' });
 export type MonitoringConnectionCreated = z.infer<typeof monitoringConnectionCreatedSchema>;
 
+/** The key to change, named by the part of it that is no secret (`keyPrefix` of the connection): 409 `CONCURRENT_MODIFICATION` when somebody changed it already. */
+export const rotateMonitoringKeyRequestSchema = z.strictObject({ keyPrefix: z.string().min(1).max(100) }).meta({ id: 'RotateMonitoringKeyRequest' });
+export type RotateMonitoringKeyRequest = z.infer<typeof rotateMonitoringKeyRequestSchema>;
+
 /** The only answer with the new key in full, and until when the previous one still works. */
 export const monitoringKeyRotatedSchema = z.object({ key: z.string(), previousKeyValidUntil: instant }).meta({ id: 'MonitoringKeyRotated' });
 export type MonitoringKeyRotated = z.infer<typeof monitoringKeyRotatedSchema>;
@@ -66,8 +70,8 @@ export const monitoringConnectionSchema = z
 export type MonitoringConnection = z.infer<typeof monitoringConnectionSchema>;
 
 /**
- * What a tool sent (ADR-0173 §6). `word`: what happened, as the tool says it, and `kind` what it means here; both `null` when the message could not be read, and `kind` alone when
- * the word is unknown. `ignored`: why it did nothing, `null` when it was taken. All of it is somebody else's text: show it as plain text, to the team only.
+ * What a tool sent (ADR-0173 §6). `word`: what happened, as the tool says it, and `kind` what it means here; both `null` when the message could not be read or was too large, and
+ * `kind` alone when the word is unknown. `ignored`: why it did nothing, `null` when it was taken. All of it is somebody else's text: show it as plain text, to the team only.
  */
 export const monitoringSignalSchema = z
   .object({
@@ -76,7 +80,7 @@ export const monitoringSignalSchema = z
     kind: z.enum(['FIRED', 'RECOVERED']).nullable(),
     word: z.string().nullable(),
     services: z.array(z.string()),
-    ignored: z.enum(['UNKNOWN_WORD', 'NO_SERVICE', 'UNREADABLE']).nullable(),
+    ignored: z.enum(['UNKNOWN_WORD', 'NO_SERVICE', 'UNREADABLE', 'TOO_LARGE']).nullable(),
   })
   .meta({ id: 'MonitoringSignal' });
 export type MonitoringSignal = z.infer<typeof monitoringSignalSchema>;

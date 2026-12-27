@@ -6,7 +6,7 @@ const RECOVERED: ReadonlySet<string> = new Set(['recovered', 'resolved', 'closed
 
 export const SIGNAL_KINDS = ['FIRED', 'RECOVERED'] as const;
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
-export const IGNORED_SIGNAL_REASONS = ['UNKNOWN_WORD', 'NO_SERVICE', 'UNREADABLE'] as const;
+export const IGNORED_SIGNAL_REASONS = ['UNKNOWN_WORD', 'NO_SERVICE', 'UNREADABLE', 'TOO_LARGE'] as const;
 export type IgnoredSignalReason = (typeof IGNORED_SIGNAL_REASONS)[number];
 
 export const MAX_SIGNAL_SERVICES = 100;
@@ -27,9 +27,9 @@ export interface MonitoringSignal {
   readonly id: string;
   readonly connectionId: string;
   readonly receivedAt: Date;
-  /** `null`: the message could not be read. */
+  /** `null`: the message could not be read, or was too large to be. */
   readonly content: SignalContent | null;
-  /** `null`: its word is unknown, or it could not be read. */
+  /** `null`: its word is unknown, or nothing was read. */
   readonly kind: SignalKind | null;
   /** Why it does nothing; `null` when it is taken. */
   readonly ignored: IgnoredSignalReason | null;
@@ -57,4 +57,9 @@ function reasonToIgnore(content: SignalContent | undefined, kind: SignalKind | n
 export function receivedSignal(connectionId: string, content: SignalContent | undefined, ctx: DomainContext): MonitoringSignal {
   const kind = content === undefined ? null : (signalKindOf(content.word) ?? null);
   return { id: ctx.nextId(), connectionId, receivedAt: ctx.now, content: content ?? null, kind, ignored: reasonToIgnore(content, kind) };
+}
+
+/** A message over the limit, which nobody reads. It is kept because a tool sends its largest one when everything fails at once, and its connection would look silent. */
+export function oversizedSignal(connectionId: string, ctx: DomainContext): MonitoringSignal {
+  return { id: ctx.nextId(), connectionId, receivedAt: ctx.now, content: null, kind: null, ignored: 'TOO_LARGE' };
 }

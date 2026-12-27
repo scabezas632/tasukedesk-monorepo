@@ -38,8 +38,9 @@ export class MongoMonitoringSignalStore implements MonitoringSignals {
     return (await this.signals.driver.find(filter, { sort: { _id: -1 }, limit })).map(toSignal);
   }
 
-  async ignoredSince(since: Date): Promise<ReadonlyMap<string, number>> {
-    const counted = await this.signals.driver.aggregate<{ _id: Binary; ignored: number }>({ ...IGNORED, receivedAt: { $gte: since } }, [{ $group: { _id: '$connectionId', ignored: { $sum: 1 } } }]);
+  async ignoredSince(since: Date, connectionIds: readonly string[]): Promise<ReadonlyMap<string, number>> {
+    const filter = { ...IGNORED, connectionId: { $in: connectionIds.map(toBinary) }, receivedAt: { $gte: since } };
+    const counted = await this.signals.driver.aggregate<{ _id: Binary; ignored: number }>(filter, [{ $group: { _id: '$connectionId', ignored: { $sum: 1 } } }]);
     return new Map(counted.map(({ _id, ignored }) => [fromBinary(_id), ignored]));
   }
 }

@@ -18,7 +18,7 @@ export interface MonitoringSignalStoreHarness {
 }
 
 const ADA = '019a0000-0000-7000-8000-0000000000f1';
-const [ONE, OTHER] = ['019a0000-0000-7000-8000-0000000000c1', '019a0000-0000-7000-8000-0000000000c2'];
+const [ONE, OTHER, THIRD] = ['019a0000-0000-7000-8000-0000000000c1', '019a0000-0000-7000-8000-0000000000c2', '019a0000-0000-7000-8000-0000000000c3'];
 const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: true, memberships: [], teamIds: [] };
 const clock = new FakeClock(TTL_SAFE_EPOCH);
 const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
@@ -64,9 +64,11 @@ export function monitoringSignalStoreContract(make: () => Promise<MonitoringSign
     await arrives(h, ONE, fired);
     await arrives(h, ONE, undefined);
     await arrives(h, OTHER, fired);
-    expect(await h.signals.ignoredSince(receivedAt)).toEqual(new Map([[ONE, 2]]));
+    await arrives(h, THIRD, unknown);
+    expect(await h.signals.ignoredSince(receivedAt, [ONE, OTHER])).toEqual(new Map([[ONE, 2]]));
+    expect(await h.signals.ignoredSince(receivedAt, [THIRD, ONE])).toEqual(new Map([[ONE, 2], [THIRD, 1]]));
     clock.advance({ minutes: 1 });
-    expect(await h.signals.ignoredSince(clock.now())).toEqual(new Map());
+    expect(await h.signals.ignoredSince(clock.now(), [ONE])).toEqual(new Map());
   });
 
   it('says when a connection last heard from its tool: never an earlier moment, and saving the connection leaves it', async () => {
@@ -90,7 +92,7 @@ export function monitoringSignalStoreContract(make: () => Promise<MonitoringSign
     const h = await fresh();
     await arrives(h, ONE, unknown);
     await inTenant(OTHER_TENANT_ID, async () => {
-      expect([await h.signals.page({ connectionId: ONE, ignoredOnly: false, limit: 10 }), await h.signals.ignoredSince(new Date(0))]).toEqual([[], new Map()]);
+      expect([await h.signals.page({ connectionId: ONE, ignoredOnly: false, limit: 10 }), await h.signals.ignoredSince(new Date(0), [ONE])]).toEqual([[], new Map()]);
     });
   });
 }

@@ -7,6 +7,7 @@ import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import {
   InvalidMonitoringConnectionDataError,
   MonitoringConnectionLimitReachedError,
@@ -58,11 +59,14 @@ describe('the connections with the monitoring (ADR-0173 §6)', () => {
     const answer = await authenticate(key);
     return answer.isOk() ? 'OK' : answer.unwrapErr().reason;
   };
+  const prefixOf = (key: string): string => key.slice(4, 20);
+  /** Changes `key`, the one that whoever asks sees. */
+  const rotate = (connectionId: string, key: string) => new RotateMonitoringKey(deps).execute({ actor: admin, connectionId, keyPrefix: prefixOf(key) });
   /** Every write, on a connection that does not exist: the policy answers before any lookup. */
   const writes = (actor: ActorRef) => [
     create({ actor }),
     new ChangeMonitoringConnection(deps).execute({ actor, connectionId: UNKNOWN, name: 'x' }),
-    new RotateMonitoringKey(deps).execute({ actor, connectionId: UNKNOWN }),
+    new RotateMonitoringKey(deps).execute({ actor, connectionId: UNKNOWN, keyPrefix: 'x' }),
     new EndPreviousMonitoringKey(deps).execute({ actor, connectionId: UNKNOWN }),
     new RevokeMonitoringConnection(deps).execute({ actor, connectionId: UNKNOWN }),
   ];
@@ -112,30 +116,39 @@ describe('the connections with the monitoring (ADR-0173 §6)', () => {
 
   it('changes the key: the previous one works for a day, or until somebody ends it', async () => {
     const { connectionId, key } = await created();
-    const rotated = (await new RotateMonitoringKey(deps).execute({ actor: admin, connectionId })).unwrap();
+    const rotated = (await rotate(connectionId, key)).unwrap();
     expect(rotated.previousKeyValidUntil).toEqual(new Date(clock.now().getTime() + 24 * 3_600_000));
     expect([await reasonOf(key), await reasonOf(rotated.key)]).toEqual(['OK', 'OK']);
-    expect((await read(publisher, connectionId)).unwrap()).toMatchObject({ keyPrefix: rotated.key.slice(4, 20), previousKeyValidUntil: rotated.previousKeyValidUntil });
+    expect((await read(publisher, connectionId)).unwrap()).toMatchObject({ keyPrefix: prefixOf(rotated.key), previousKeyValidUntil: rotated.previousKeyValidUntil });
 
     clock.advance({ minutes: 24 * 60 });
     expect([await reasonOf(key), await reasonOf(rotated.key)]).toEqual(['KEY_REVOKED', 'OK']);
     expect((await read(publisher, connectionId)).unwrap().previousKeyValidUntil).toBeNull();
 
-    const again = (await new RotateMonitoringKey(deps).execute({ actor: admin, connectionId })).unwrap();
+    const again = (await rotate(connectionId, rotated.key)).unwrap();
     expect((await new EndPreviousMonitoringKey(deps).execute({ actor: admin, connectionId })).isOk()).toBe(true);
     expect([await reasonOf(rotated.key), await reasonOf(again.key)]).toEqual(['UNKNOWN_KEY', 'OK']);
     expect((await read(publisher, connectionId)).unwrap().previousKeyValidUntil).toBeNull();
   });
 
+  // The answer with the new key was lost, or two people change it at once: trying again would end the key that the tool uses, and nobody would know.
+  it('does not change a key that somebody changed already', async () => {
+    const { connectionId, key } = await created();
+    const [first, repeated] = [await rotate(connectionId, key), await rotate(connectionId, key)];
+    expect(repeated.unwrapErr()).toBeInstanceOf(ConcurrencyError);
+    expect([await reasonOf(key), await reasonOf(first.unwrap().key)]).toEqual(['OK', 'OK']);
+    expect(store.outbox.filter((event) => event.type === 'bulletins.monitoring-connection-key-rotated')).toHaveLength(1);
+  });
+
   it('revokes for good: no key opens, nothing changes any more, and it is still shown', async () => {
     const { connectionId, key } = await created();
-    const rotated = (await new RotateMonitoringKey(deps).execute({ actor: admin, connectionId })).unwrap();
+    const rotated = (await rotate(connectionId, key)).unwrap();
     const revoke = new RevokeMonitoringConnection(deps);
     expect([(await revoke.execute({ actor: admin, connectionId })).isOk(), (await revoke.execute({ actor: admin, connectionId })).isOk()]).toEqual([true, true]);
     expect([await reasonOf(key), await reasonOf(rotated.key)]).toEqual(['UNKNOWN_KEY', 'KEY_REVOKED']);
     for (const refused of [
       await new ChangeMonitoringConnection(deps).execute({ actor: admin, connectionId, name: 'x' }),
-      await new RotateMonitoringKey(deps).execute({ actor: admin, connectionId }),
+      await rotate(connectionId, rotated.key),
       await new EndPreviousMonitoringKey(deps).execute({ actor: admin, connectionId }),
     ]) {
       expect(refused.unwrapErr()).toBeInstanceOf(MonitoringConnectionRevokedError);

@@ -46,6 +46,7 @@ describe('the reader of the signals (ADR-0173 §6)', () => {
       ['nothing', undefined, []],
       ['a long name', ['x'.repeat(201)], ['x'.repeat(200)]],
       ['too many', Array.from({ length: 101 }, (_, i) => `s${i}`), Array.from({ length: 100 }, (_, i) => `s${i}`)],
+      ['a list that never ends, of which it reads a thousand', [...Array<string>(999).fill('a'), 'b', 'c'], ['a', 'b']],
     ])('reads the services of %s', (_, services, expected) => {
       expect(read({ externalId: 'issue-1', signal: 'ACTIVATED', services })).toEqual({ alert: { hash: sha256('issue-1'), shown: 'issue-1' }, word: 'ACTIVATED', services: expected });
     });
@@ -54,6 +55,11 @@ describe('the reader of the signals (ADR-0173 §6)', () => {
       const [one, other, number] = [`${'x'.repeat(300)}1`, `${'x'.repeat(300)}2`, 42].map((externalId) => read({ externalId, signal: 'fired', services: 'a' })?.alert);
       expect([one?.shown, other?.shown, number]).toEqual(['x'.repeat(300), 'x'.repeat(300), { hash: sha256('42'), shown: '42' }]);
       expect(one?.hash).not.toBe(other?.hash);
+    });
+
+    it('takes the digits of a long number as they were written, so two alerts never look the same', () => {
+      const shown = ['1234567890123456789', '1234567890123456790', '1.50', '1e400'].map((number) => readText(`{"externalId":${number},"signal":"fired","services":[${number}]}`));
+      expect(shown.map((read) => [read?.alert.shown, read?.services[0]])).toEqual(['1234567890123456789', '1234567890123456790', '1.50', '1e400'].map((number) => [number, number]));
     });
 
     it('cuts a long word', () => {

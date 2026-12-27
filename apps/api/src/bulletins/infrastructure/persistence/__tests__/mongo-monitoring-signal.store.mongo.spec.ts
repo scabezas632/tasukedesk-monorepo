@@ -54,7 +54,7 @@ describe('the Mongo store of the signals of the monitoring', () => {
     expect(indexes.filter((index) => index.expireAfterSeconds !== undefined).map((index) => [index.key, index.expireAfterSeconds])).toEqual([[{ receivedAt: 1 }, 604_800]]);
   });
 
-  it('reads a page, and counts the ignored ones, by an index of the organization', async () => {
+  it('reads a page of all, a page of the ignored ones and their count, each by an index of the connection', async () => {
     await reset();
     const [clock, mine] = [new FakeClock(TTL_SAFE_EPOCH), '019a0000-0000-7000-8000-0000000000c1'];
     const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
@@ -65,14 +65,20 @@ describe('the Mongo store of the signals of the monitoring', () => {
       await signals.record(receivedSignal(connectionId, i % 3 === 0 ? undefined : { alert: { hash: 'a1'.repeat(32), shown: 'g' }, word: 'firing', services: ['a'] }, ctx()));
     }
     /** How many times each index was used so far, by its fields. */
-    const uses = async () => new Map((await docs.collection.aggregate<{ key: object; accesses: { ops: number | bigint } }>([{ $indexStats: {} }]).toArray()).map(({ key, accesses }) => [Object.keys(key).join(' '), Number(accesses.ops)]));
+    const uses = async () =>
+      new Map(
+        (await docs.collection.aggregate<{ key: object; accesses: { ops: number | bigint }; spec: { partialFilterExpression?: object } }>([{ $indexStats: {} }]).toArray()).map(({ key, accesses, spec }) => [
+          `${Object.keys(key).join(' ')}${spec.partialFilterExpression === undefined ? '' : ', ignored only'}`,
+          Number(accesses.ops),
+        ]),
+      );
     const usedBy = async (work: () => Promise<unknown>): Promise<string[]> => {
       const before = await uses();
       await work();
       return [...(await uses())].filter(([index, ops]) => ops > (before.get(index) ?? 0)).map(([index]) => index);
     };
     expect(await usedBy(() => signals.page({ connectionId: mine, ignoredOnly: false, limit: 26 }))).toEqual(['tenantId connectionId _id']);
-    expect(await usedBy(() => signals.page({ connectionId: mine, ignoredOnly: true, limit: 26 }))).toEqual(['tenantId connectionId _id']);
-    expect(await usedBy(() => signals.ignoredSince(new Date(clock.now().getTime() - 3_600_000)))).toEqual(['tenantId receivedAt']);
+    expect(await usedBy(() => signals.page({ connectionId: mine, ignoredOnly: true, limit: 26 }))).toEqual(['tenantId connectionId _id, ignored only']);
+    expect(await usedBy(() => signals.ignoredSince(new Date(clock.now().getTime() - 3_600_000), [mine]))).toEqual(['tenantId connectionId receivedAt, ignored only']);
   });
 });

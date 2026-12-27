@@ -15,7 +15,7 @@ export interface MonitoringSignalDoc {
   receivedAt: Date;
   content: { alert: SignalContent['alert']; word: string; services: string[] } | null;
   kind: SignalKind | null;
-  /** Absent when the signal was taken: the index of the ignored ones holds only those that have it. */
+  /** Absent when the signal was taken: the indexes of the ignored ones hold only those that have it. */
   ignored?: IgnoredSignalReason;
 }
 
@@ -37,6 +37,8 @@ export const MonitoringSignalSchema = new Schema<MonitoringSignalDoc>(
 
 // The signals of a connection, the newest first (UUIDv7 is the order of arrival).
 MonitoringSignalSchema.index({ tenantId: 1, connectionId: 1, _id: -1 });
-// How many were ignored since a moment.
-MonitoringSignalSchema.index({ tenantId: 1, receivedAt: 1 }, { partialFilterExpression: { ignored: { $exists: true } } });
+// The ignored ones, a few among many, and how many of them there are since a moment.
+const ignoredOnly = { partialFilterExpression: { ignored: { $exists: true } } };
+MonitoringSignalSchema.index({ tenantId: 1, connectionId: 1, _id: -1 }, { ...ignoredOnly, name: 'ignored_by_connection' });
+MonitoringSignalSchema.index({ tenantId: 1, connectionId: 1, receivedAt: 1 }, ignoredOnly);
 MonitoringSignalSchema.index({ receivedAt: 1 }, { expireAfterSeconds: MONITORING_SIGNAL_DAYS * 24 * 3600 });

@@ -3,7 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { plainText, receivedSignal, signalKindOf } from '../monitoring-signal.js';
+import { oversizedSignal, plainText, receivedSignal, signalKindOf } from '../monitoring-signal.js';
 import type { MonitoringSignal, SignalContent } from '../monitoring-signal.js';
 
 const CONNECTION = '019a0000-0000-7000-8000-0000000000c1';
@@ -30,6 +30,10 @@ describe('a signal of a monitoring tool (ADR-0173 §6)', () => {
     ['a message that nobody could read', undefined, { kind: null, ignored: 'UNREADABLE', content: null }],
   ])('takes or ignores %s', (_, said, expected) => {
     expect(receivedSignal(CONNECTION, said, ctx)).toMatchObject({ connectionId: CONNECTION, receivedAt: clock.now(), content: said ?? null, ...expected });
+  });
+
+  it('keeps that a message arrived although it was too large to read', () => {
+    expect(oversizedSignal(CONNECTION, ctx)).toMatchObject({ connectionId: CONNECTION, receivedAt: clock.now(), content: null, kind: null, ignored: 'TOO_LARGE' });
   });
 
   it('reads a name in one line and one form, cut by characters', () => {
