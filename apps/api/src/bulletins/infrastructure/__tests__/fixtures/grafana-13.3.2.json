@@ -1,0 +1,76 @@
+{
+  "oneRecovered": {
+    "receiver": "tasuke",
+    "status": "firing",
+    "alerts": [
+      {
+        "status": "resolved",
+        "labels": {
+          "alertname": "invoices-errors",
+          "grafana_folder": "probe",
+          "service": "invoices-api",
+          "team": "billing"
+        },
+        "annotations": {
+          "grafana_state_reason": "Updated",
+          "summary": "5xx over 5%"
+        },
+        "startsAt": "2026-12-27T05:04:50Z",
+        "endsAt": "2026-12-27T05:05:10.026646283Z",
+        "generatorURL": "http://localhost:13099/alerting/grafana/invoices-errors/view?orgId=1",
+        "fingerprint": "52231f6847a6a15d",
+        "silenceURL": "http://localhost:13099/alerting/silence/new?alertmanager=grafana&matcher=__alert_rule_uid__%3Dinvoices-errors&matcher=service%3Dinvoices-api&matcher=team%3Dbilling&orgId=1",
+        "dashboardURL": "",
+        "panelURL": "",
+        "ruleUID": "invoices-errors",
+        "values": null,
+        "valueString": "[ var='A' labels={} type='math' value=1 ]",
+        "orgId": 1
+      },
+      {
+        "status": "firing",
+        "labels": {
+          "alertname": "payments-errors",
+          "grafana_folder": "probe",
+          "service": "payments-api",
+          "team": "billing"
+        },
+        "annotations": {
+          "summary": "5xx over 5%"
+        },
+        "startsAt": "2026-12-27T05:04:50Z",
+        "endsAt": "0001-01-01T00:00:00Z",
+        "generatorURL": "http://localhost:13099/alerting/grafana/payments-errors/view?orgId=1",
+        "fingerprint": "289726e90ec10e3e",
+        "silenceURL": "http://localhost:13099/alerting/silence/new?alertmanager=grafana&matcher=__alert_rule_uid__%3Dpayments-errors&matcher=service%3Dpayments-api&matcher=team%3Dbilling&orgId=1",
+        "dashboardURL": "",
+        "panelURL": "",
+        "ruleUID": "payments-errors",
+        "values": {
+          "A": 1
+        },
+        "valueString": "[ var='A' labels={} type='math' value=1 ]",
+        "orgId": 1
+      }
+    ],
+    "groupLabels": {
+      "team": "billing"
+    },
+    "commonLabels": {
+      "grafana_folder": "probe",
+      "team": "billing"
+    },
+    "commonAnnotations": {
+      "summary": "5xx over 5%"
+    },
+    "externalURL": "http://localhost:13099/",
+    "appVersion": "13.3.2",
+    "version": "1",
+    "groupKey": "{}:{team=\"billing\"}",
+    "truncatedAlerts": 0,
+    "orgId": 1,
+    "title": "[FIRING:1, RESOLVED:1] billing (probe)",
+    "state": "alerting",
+    "message": "**Firing**\n\nValue: A=1\nLabels:\n - alertname = payments-errors\n - grafana_folder = probe\n - service = payments-api\n - team = billing\nAnnotations:\n - summary = 5xx over 5%\nSource: http://localhost:13099/alerting/grafana/payments-errors/view?orgId=1\nSilence: http://localhost:13099/alerting/silence/new?alertmanager=grafana&matcher=__alert_rule_uid__%3Dpayments-errors&matcher=service%3Dpayments-api&matcher=team%3Dbilling&orgId=1\n\n\n**Resolved**\n\nValue: [no value]\nLabels:\n - alertname = invoices-errors\n - grafana_folder = probe\n - service = invoices-api\n - team = billing\nAnnotations:\n - grafana_state_reason = Updated\n - summary = 5xx over 5%\nSource: http://localhost:13099/alerting/grafana/invoices-errors/view?orgId=1\nSilence: http://localhost:13099/alerting/silence/new?alertmanager=grafana&matcher=__alert_rule_uid__%3Dinvoices-errors&matcher=service%3Dinvoices-api&matcher=team%3Dbilling&orgId=1\n"
+  }
+}

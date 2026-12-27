@@ -1,6 +1,7 @@
 import type request from 'supertest';
 import { decodeJwt } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { MONITORING_KEY_HEADER } from '../src/bulletins/infrastructure/http/monitoring-key.header.js';
 import { createOpenApiDocument } from '../src/shared/infrastructure/http/openapi/create-openapi-document.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { TenantContext } from '../src/shared/infrastructure/tenancy/tenant-context.js';
@@ -1122,6 +1123,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/monitoring/connections': () => [probe('attacker', 'GET', '/v1/monitoring/connections', 200)],
   'POST /v1/monitoring/connections': () => [probe('attacker', 'POST', '/v1/monitoring/connections', 201, { tool: 'OTHER', name: 'Another tool' })],
   'GET /v1/monitoring/connections/{id}': (_, b) => [probe('attacker', 'GET', `/v1/monitoring/connections/${b.monitoringConnectionId}`, NOT_FOUND)],
+  'GET /v1/monitoring/connections/{id}/signals': (_, b) => [probe('attacker', 'GET', `/v1/monitoring/connections/${b.monitoringConnectionId}/signals`, NOT_FOUND)],
   'PUT /v1/monitoring/connections/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/monitoring/connections/${b.monitoringConnectionId}`, NOT_FOUND, { name: 'Hijack' })],
   'POST /v1/monitoring/connections/{id}/key-rotation': (_, b) => [probe('attacker', 'POST', `/v1/monitoring/connections/${b.monitoringConnectionId}/key-rotation`, NOT_FOUND)],
   'DELETE /v1/monitoring/connections/{id}/previous-key': (_, b) => [probe('attacker', 'DELETE', `/v1/monitoring/connections/${b.monitoringConnectionId}/previous-key`, NOT_FOUND)],
@@ -1602,6 +1604,7 @@ describe.each<[string, WorldLocation]>([
       ['the API key of B, opening a ticket', (b) => Promise.resolve(b.service), 'POST', () => '/v1/tickets', { body: 'From B', requester: { email: 'b@customer.example.com' } }, 201],
       ['the API key of B, on the support indicators', (b) => Promise.resolve(b.service), 'GET', () => '/v1/support-indicators?date=2026-01-05', undefined, 200],
       ['the API key of B, on the resolution indicators', (b) => Promise.resolve(b.service), 'GET', () => '/v1/resolution-indicators?date=2026-01-05', undefined, 200],
+      ['the key of B\'s monitoring, sending a signal', (b) => Promise.resolve({ [MONITORING_KEY_HEADER]: b.monitoringKey }), 'POST', () => '/v1/monitoring/signals', { externalId: '1', signal: 'fired', services: ['invoices-api'] }, 202],
       ['the token of B\'s customer with B\'s product key, on their tickets', (b) => b.customer(), 'GET', () => '/v1/me/tickets', undefined, 200],
       ['the token of B\'s customer with B\'s product key, on a ticket of A', (b) => b.customer(), 'GET', (a) => `/v1/tickets/${a.ticketId}`, undefined, 404],
     ])('%s is resolved to B: nothing of A is read or written', async (_, credential, method, path, body, status) => {

@@ -1,0 +1,45 @@
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { MonitoringSignals } from '../../application/ports/monitoring-signals.js';
+import type { MonitoringSignal } from '../../domain/monitoring-signal.js';
+import type { MonitoringConnectionDoc } from './monitoring-connection.schema.js';
+import type { MonitoringSignalDoc } from './monitoring-signal.schema.js';
+
+const IGNORED = { ignored: { $exists: true } } as const;
+
+const toSignal = ({ _id, connectionId, receivedAt, content, kind, ignored }: MonitoringSignalDoc): MonitoringSignal => ({
+  id: fromBinary(_id),
+  connectionId: fromBinary(connectionId),
+  receivedAt,
+  content: content === null ? null : { alert: { hash: content.alert.hash, shown: content.alert.shown }, word: content.word, services: content.services },
+  kind,
+  ignored: ignored ?? null,
+});
+
+/** The signals of the monitoring (ADR-0173 §6), which forget themselves, and the last moment each connection heard from its tool, which does not. */
+export class MongoMonitoringSignalStore implements MonitoringSignals {
+  constructor(
+    private readonly signals: TenantScopedCollection<MonitoringSignalDoc>,
+    private readonly connections: TenantScopedCollection<MonitoringConnectionDoc>,
+  ) {}
+
+  /** The signal first. If the second write fails, the tool is told so and the next signal says the moment again. */
+  async record({ id, connectionId, receivedAt, content, kind, ignored }: MonitoringSignal): Promise<void> {
+    const connection = toBinary(connectionId);
+    await this.signals.create([
+      { _id: toBinary(id), connectionId: connection, receivedAt, content: content === null ? null : { ...content, services: [...content.services] }, kind, ...(ignored === null ? {} : { ignored }) },
+    ]);
+    await this.connections.updateOne({ _id: connection }, { $max: { lastSignalAt: receivedAt } }); // two at once may be written out of their order
+  }
+
+  async page({ connectionId, ignoredOnly, limit, after }: { readonly connectionId: string; readonly ignoredOnly: boolean; readonly limit: number; readonly after?: string }): Promise<readonly MonitoringSignal[]> {
+    const filter = { connectionId: toBinary(connectionId), ...(ignoredOnly ? IGNORED : {}), ...(after === undefined ? {} : { _id: { $lt: toBinary(after) } }) };
+    return (await this.signals.driver.find(filter, { sort: { _id: -1 }, limit })).map(toSignal);
+  }
+
+  async ignoredSince(since: Date): Promise<ReadonlyMap<string, number>> {
+    const counted = await this.signals.driver.aggregate<{ _id: Binary; ignored: number }>({ ...IGNORED, receivedAt: { $gte: since } }, [{ $group: { _id: '$connectionId', ignored: { $sum: 1 } } }]);
+    return new Map(counted.map(({ _id, ignored }) => [fromBinary(_id), ignored]));
+  }
+}

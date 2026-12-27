@@ -1,11 +1,13 @@
-import { monitoringConnectionCreatedSchema, monitoringConnectionListSchema, monitoringConnectionSchema, monitoringKeyRotatedSchema } from '@tasuke/contracts';
-import type { MonitoringConnection, MonitoringConnectionList } from '@tasuke/contracts';
+import { monitoringConnectionCreatedSchema, monitoringConnectionListSchema, monitoringConnectionSchema, monitoringKeyRotatedSchema, monitoringSignalPageSchema } from '@tasuke/contracts';
+import type { MonitoringConnection, MonitoringConnectionList, MonitoringSignalPage } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { CreatePersonalAccessToken } from '../src/identity/application/create-personal-access-token.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
+import { API_KEY_HEADER } from '../src/identity/infrastructure/http/api-key.header.js';
 import { ConfigurePersonalAccessTokensSetting } from '../src/installation/application/personal-access-tokens-setting.js';
+import { BudgetRateLimiter } from './fakes/fake-rate-limiter.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { captureLogs } from './support/log-capture.js';
 import { expectOk } from './support/result.js';
@@ -17,13 +19,15 @@ import type { Headers } from './support/ticketing-world.js';
  * The monitoring of Shirase through the real app (ADR-0173 §6, §9). What another organization sees and changes is `cross-tenant-routes`.
  */
 describe('the monitoring through the app: /v1/monitoring', () => {
-  const world = configurationWorld({ scheduler: { enabled: false }, apiPublicUrl: 'https://desk.example.test' });
+  const pace = new BudgetRateLimiter(8, 42);
+  const world = configurationWorld({ scheduler: { enabled: false }, apiPublicUrl: 'https://desk.example.test', monitoringSignalRateLimiter: pace });
   const { w } = world;
   const connections = '/v1/monitoring/connections';
   let publisher: Headers;
 
   beforeEach(async () => {
-    await w.connection.collection('monitoring_connections').deleteMany({});
+    pace.reset();
+    for (const collection of ['monitoring_connections', 'monitoring_signals']) await w.connection.collection(collection).deleteMany({});
     const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Publisher' }));
     await w.as(w.http.put(`/v1/agents/${agentId}/bulletin-publisher`), world.owner).expect(204);
     publisher = { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` };
@@ -46,7 +50,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       const first = await read(id);
       expect(first).toEqual({
         ...{ id, tool: 'GRAFANA', name: 'Grafana', createdBy, createdAt, lastSignalAt: null, revokedAt: null },
-        ...{ serviceLabel: 'app', keyPrefix: expect.stringMatching(/^[0-9a-f]{16}$/) as string, keyCreatedAt: createdAt, previousKeyValidUntil: null, signalsUrl: 'https://desk.example.test/v1/monitoring/signals' },
+        ...{ serviceLabel: 'app', keyPrefix: expect.stringMatching(/^[0-9a-f]{16}$/) as string, keyCreatedAt: createdAt, previousKeyValidUntil: null, signalsUrl: 'https://desk.example.test/v1/monitoring/signals', ignored: 0 },
       });
 
       await w.as(w.http.put(`${connections}/${id}`), world.owner).send({ name: 'Grafana de producción', serviceLabel: 'service' }).expect(204);
@@ -94,8 +98,10 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       expect(await problem(w.http.post(connections).send({ tool: 'NEW_RELIC', name: 'x', serviceLabel: 'service' }), 422)).toMatchObject({ code: 'INVALID_MONITORING_CONNECTION_DATA', field: 'serviceLabel' });
       expect(await problem(w.http.post(connections).send({ tool: 'ZABBIX', name: 'x' }), 422)).toMatchObject({ code: 'VALIDATION_FAILED' });
       expect(await problem(w.http.get(`${connections}?ignoredSince=yesterday`), 422)).toMatchObject({ code: 'VALIDATION_FAILED' });
+      expect(await problem(w.http.get(`${connections}/${id}/signals?limit=0`), 422)).toMatchObject({ code: 'VALIDATION_FAILED' });
+      expect(await problem(w.http.get(`${connections}/${id}/signals?cursor=mine`), 422)).toMatchObject({ code: 'INVALID_LIST_QUERY', field: 'cursor' });
       for (const unknown of [UNKNOWN, 'not-an-id']) {
-        expect((await problem(w.http.get(`${connections}/${unknown}`), 404)).code).toBe('MONITORING_CONNECTION_NOT_FOUND');
+        for (const what of ['', '/signals']) expect((await problem(w.http.get(`${connections}/${unknown}${what}`), 404)).code).toBe('MONITORING_CONNECTION_NOT_FOUND');
         expect((await problem(w.http.post(`${connections}/${unknown}/revocation`), 404)).code).toBe('MONITORING_CONNECTION_NOT_FOUND');
       }
       await w.as(w.http.post(`${connections}/${id}/revocation`), world.owner).expect(204);
@@ -118,7 +124,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
         () => w.http.delete(`${connections}/${id}/previous-key`),
         () => w.http.post(`${connections}/${id}/revocation`),
       ];
-      const reads = [() => w.http.get(connections), () => w.http.get(`${connections}/${id}`)];
+      const reads = [() => w.http.get(connections), () => w.http.get(`${connections}/${id}`), () => w.http.get(`${connections}/${id}/signals`)];
       const refused = async (who: Headers, requests: typeof writes) => {
         for (const request of requests) expect(w.problem(await w.as(request(), who).expect(403)).code).toBe('MONITORING_NOT_ALLOWED');
       };
@@ -126,6 +132,102 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       for (const who of [personal, w.agent(w.ada), await world.productAdminOf(w.productA), await world.agentWithoutRole()]) await refused(who, [...writes, ...reads]);
       for (const request of [...writes, ...reads]) await request().expect(401);
       for (const who of [publisher, world.owner]) expect(await list(who)).toMatchObject([{ id, revokedAt: null }]);
+    });
+  });
+
+  describe('its signals', () => {
+    const signals = '/v1/monitoring/signals';
+    const send = (key: string, message: object | string, headers: Headers = {}) =>
+      w.as(w.http.post(signals), { 'X-Monitoring-Key': key, 'Content-Type': 'application/json', ...headers }).send(typeof message === 'string' ? message : JSON.stringify(message));
+    const said = (signal: string, services: unknown = ['invoices-api']) => ({ externalId: 'issue-1', signal, services });
+    const kept = async (id: string, query = ''): Promise<MonitoringSignalPage> => monitoringSignalPageSchema.parse((await w.as(w.http.get(`${connections}/${id}/signals${query}`), publisher).expect(200)).body);
+
+    it('takes what a tool sends in either format, answers nothing, and shows who publishes what it did with it', async () => {
+      const { id, key } = await connect({ tool: 'ALERTMANAGER', name: 'Alertmanager', serviceLabel: 'app' });
+      const group = { groupKey: '{}:{alertname="HighErrorRate"}', status: 'firing', alerts: [{ status: 'firing', labels: { app: 'invoices-api' } }, { status: 'resolved', labels: { app: 'payments-api' } }] };
+      for (const message of [group, said('CLOSED', []), said('CREATED'), said('fired', []), 'not JSON', '']) {
+        w.clock.advance({ minutes: 1 });
+        const answer = await send(key, message).expect(202);
+        expect([answer.text, answer.headers['content-type']]).toEqual(['', undefined]);
+      }
+      const { items, nextCursor } = await kept(id);
+      expect(items.map(({ kind, word, services, ignored }) => [kind, word, services, ignored])).toEqual([
+        [null, null, [], 'UNREADABLE'],
+        [null, null, [], 'UNREADABLE'],
+        ['FIRED', 'fired', [], 'NO_SERVICE'],
+        [null, 'CREATED', ['invoices-api'], 'UNKNOWN_WORD'],
+        ['RECOVERED', 'CLOSED', [], null],
+        ['FIRED', 'firing', ['invoices-api'], null],
+      ]);
+      const lastSignalAt = w.clock.now().toISOString();
+      expect([items[0]?.receivedAt, nextCursor]).toEqual([lastSignalAt, null]);
+      expect(await read(id)).toMatchObject({ lastSignalAt, ignored: 4 });
+      expect(await list()).toMatchObject([{ id, lastSignalAt, ignored: 4 }]);
+      const today = monitoringConnectionListSchema.parse((await w.as(w.http.get(connections).query({ ignoredSince: lastSignalAt }), publisher).expect(200)).body);
+      expect(today.items).toMatchObject([{ id, ignored: 1 }]);
+
+      const first = await kept(id, '?ignored=true&limit=3');
+      const second = await kept(id, `?ignored=true&limit=3&cursor=${first.nextCursor ?? ''}`);
+      expect([...first.items, ...second.items].map((signal) => signal.ignored)).toEqual(['UNREADABLE', 'UNREADABLE', 'NO_SERVICE', 'UNKNOWN_WORD']);
+      expect(second.nextCursor).toBeNull();
+    });
+
+    it('takes the current key, and the previous one for a day, and answers every other credential the same 401', async () => {
+      const { id, key: previous } = await connect();
+      const revoked = await connect();
+      const current = monitoringKeyRotatedSchema.parse((await w.as(w.http.post(`${connections}/${id}/key-rotation`), world.owner).expect(201)).body).key;
+      for (const key of [previous, current, revoked.key]) await send(key, said('fired')).expect(202);
+      await w.as(w.http.post(`${connections}/${revoked.id}/revocation`), world.owner).expect(204);
+      w.clock.advance({ minutes: 24 * 60 });
+
+      const unknown = `tsm_${'0'.repeat(16)}_${'a'.repeat(43)}`;
+      const refused = [
+        () => w.http.post(signals).send(said('fired')),
+        () => send('', said('fired')),
+        () => send('tsm_mine', 'not JSON'),
+        ...[unknown, previous, revoked.key, `${current}, ${current}`, `${current.slice(0, -1)}${current.endsWith('A') ? 'E' : 'A'}`, w.serviceKeyA].map((key) => () => send(key, said('fired'))),
+        () => send(current, said('fired'), { Origin: 'https://app.example.test' }),
+        ...[{ [API_KEY_HEADER]: current }, { Authorization: `Bearer ${current}` }, world.owner].map((elsewhere) => () => w.as(w.http.post(signals), elsewhere).send(said('fired'))),
+      ];
+      const answers = new Set<string>();
+      for (const request of refused) {
+        const answer = await request().expect(401);
+        const { status, code, title, detail } = w.problem(answer);
+        answers.add(JSON.stringify([answer.headers['www-authenticate'], status, code, title, detail]));
+      }
+      expect([...answers]).toEqual([expect.stringMatching(/^\["MonitoringKey",401,"AUTHENTICATION_FAILED",/)]);
+      await send(current, said('fired')).expect(202);
+      expect(await w.count('monitoring_signals')).toBe(4);
+    });
+
+    it('refuses a message that is too large, and a connection that sends too many', async () => {
+      const [one, other] = [await connect(), await connect()];
+      const sized = (bytes: number) => `"${'x'.repeat(bytes - 2)}"`;
+      expect(w.problem(await send(one.key, sized(256 * 1024 + 1)).expect(413)).code).toBe('MONITORING_SIGNAL_TOO_LARGE');
+      await send(one.key, sized(256 * 1024)).expect(202);
+      for (let i = 1; i < 8; i++) await send(one.key, said('fired')).expect(202);
+      const refused = await send(one.key, said('fired')).expect(429);
+      expect([w.problem(refused).code, refused.headers['retry-after']]).toEqual(['RATE_LIMITED', '42']);
+      await send(other.key, said('fired')).expect(202);
+      expect(await w.count('monitoring_signals')).toBe(9);
+    });
+
+    // What arrives is somebody else's text: it stays in the signals, and the message itself nowhere.
+    it('leaves nothing of a signal in a log, an event, the audit or its connection, and keeps only what it reads of it', async () => {
+      const logs = captureLogs();
+      logs.start();
+      onTestFinished(() => void vi.restoreAllMocks());
+      const { id, key } = await connect();
+      for (const message of [{ ...said('fired', ['canary-service']), externalId: 'canary-alert', title: 'Canary title' }, said('canary-word'), 'Canary text']) await send(key, message).expect(202);
+      await send(`${key}x`, 'Canary text').expect(401);
+      await w.dispatcher.drain();
+      const elsewhere = JSON.stringify([...(await Promise.all(['outbox', 'audit_entries', 'monitoring_connections'].map((name) => w.connection.collection(name).find().toArray()))), logs.lines]);
+      logs.expectLive();
+      expect(elsewhere).not.toMatch(/canary/i);
+      expect(elsewhere).not.toContain(key);
+      const stored = JSON.stringify(await w.connection.collection('monitoring_signals').find().toArray());
+      expect(['canary-service', 'canary-alert', 'canary-word', 'Canary title', 'Canary text'].map((text) => stored.includes(text))).toEqual([true, true, true, false, false]);
+      expect(JSON.stringify(await kept(id))).not.toContain('canary-alert');
     });
   });
 });

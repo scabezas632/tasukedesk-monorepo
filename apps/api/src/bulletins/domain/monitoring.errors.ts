@@ -32,6 +32,14 @@ export class MonitoringConnectionLimitReachedError extends DomainError {
   }
 }
 
+/** ADR-0173 §6: a message over the limit is not read. */
+export class MonitoringSignalTooLargeError extends DomainError {
+  readonly code = 'MONITORING_SIGNAL_TOO_LARGE';
+  constructor() {
+    super('The signal is too large');
+  }
+}
+
 /** ADR-0173 §9: who may not see the monitoring, or not change its connections. */
 export class MonitoringNotAllowedError extends DomainError {
   readonly code = 'MONITORING_NOT_ALLOWED';

@@ -302,7 +302,9 @@ import type {
   MonitoringConnectionCreated,
   MonitoringConnectionList,
   MonitoringConnectionsListParams,
+  MonitoringConnectionsSignalsParams,
   MonitoringKeyRotated,
+  MonitoringSignalPage,
   MoveTicketToProductRequest,
   MoveTopicRequest,
   MoveWorkflowCanvasNodeRequest,
@@ -8644,6 +8646,36 @@ export const monitoringConnectionsRevoke = async (id: string, options?: Paramete
   {
     ...options,
     method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getMonitoringConnectionsSignalsUrl = (id: string,
+    params?: MonitoringConnectionsSignalsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/monitoring/connections/${encodeURIComponent(String(id))}/signals?${stringifiedParams}` : `/v1/monitoring/connections/${encodeURIComponent(String(id))}/signals`
+}
+
+export const monitoringConnectionsSignals = async (id: string,
+    params?: MonitoringConnectionsSignalsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<MonitoringSignalPage> => {
+
+  return tasukeFetch<MonitoringSignalPage>(getMonitoringConnectionsSignalsUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

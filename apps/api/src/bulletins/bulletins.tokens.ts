@@ -31,6 +31,11 @@ export const BULLETIN_DEPS = Symbol('BulletinDeps');
 export const MONITORING_CONNECTION_MODEL = Symbol('MonitoringConnectionModel');
 /** `MongoMonitoringConnectionStore`: the connections with the monitoring, both the `MonitoringConnectionRepository` and the `MonitoringConnectionReader` (ADR-0173 §6). */
 export const MONITORING_CONNECTION_STORE = Symbol('MonitoringConnectionStore');
+export const MONITORING_SIGNAL_MODEL = Symbol('MonitoringSignalModel');
+/** `MongoMonitoringSignalStore`: what the monitoring tools sent in the last days (`MonitoringSignals`). */
+export const MONITORING_SIGNAL_STORE = Symbol('MonitoringSignalStore');
+/** How many signals a connection may send in a minute, shared by every replica (`RateLimiter`). */
+export const MONITORING_SIGNAL_RATE_LIMITER = Symbol('MonitoringSignalRateLimiter');
 /** `CryptoMonitoringKeySecrets`: what touches the material of their keys (`MonitoringKeySecrets`). */
 export const MONITORING_KEY_SECRETS = Symbol('MonitoringKeySecrets');
 /** The dependencies the use cases of the monitoring share (`MonitoringAdministrationDeps` and `MonitoringReadingDeps`). */

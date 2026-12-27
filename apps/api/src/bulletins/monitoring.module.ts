@@ -2,28 +2,46 @@ import { Module } from '@nestjs/common';
 import type { FactoryProvider, Type } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
+import type { Connection } from 'mongoose';
 import { IdentityModule } from '../identity/identity.module.js';
 import { apiPublicUrlConfig } from '../identity/infrastructure/config/api-public-url.config.js';
+import type { RateLimiter } from '../shared/application/rate-limiter.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { MongoRateLimiter, RateLimitWindowSchema } from '../shared/infrastructure/mongo-rate-limiter.js';
+import type { RateLimitWindowDoc } from '../shared/infrastructure/mongo-rate-limiter.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { DIRECTORY_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { AuthenticateMonitoringKey } from './application/authenticate-monitoring-key.js';
 import { ChangeMonitoringConnection, CreateMonitoringConnection, EndPreviousMonitoringKey, RevokeMonitoringConnection, RotateMonitoringKey } from './application/monitoring-administration.js';
 import type { MonitoringAdministrationDeps } from './application/monitoring-administration.js';
-import { GetMonitoringConnection, ListMonitoringConnections } from './application/monitoring-reading.js';
+import { GetMonitoringConnection, ListMonitoringConnections, ListMonitoringSignals } from './application/monitoring-reading.js';
 import type { MonitoringReadingDeps } from './application/monitoring-reading.js';
 import { MonitoringPolicy } from './application/monitoring.policy.js';
 import type { BulletinAgentNames } from './application/ports/bulletin-agent-names.js';
 import type { MonitoringConnectionReader } from './application/ports/monitoring-connection.reader.js';
 import type { MonitoringKeySecrets } from './application/ports/monitoring-key-secrets.js';
+import type { MonitoringSignals } from './application/ports/monitoring-signals.js';
+import { MONITORING_SIGNALS_PER_MINUTE, ReceiveMonitoringSignal } from './application/receive-monitoring-signal.js';
 import { BulletinsStoreModule } from './bulletins-store.module.js';
-import { BULLETIN_AGENT_NAMES, MONITORING_CONNECTION_STORE, MONITORING_DEPS, MONITORING_KEY_SECRETS, MONITORING_SIGNALS_URL } from './bulletins.tokens.js';
+import {
+  BULLETIN_AGENT_NAMES,
+  MONITORING_CONNECTION_STORE,
+  MONITORING_DEPS,
+  MONITORING_KEY_SECRETS,
+  MONITORING_SIGNAL_RATE_LIMITER,
+  MONITORING_SIGNAL_STORE,
+  MONITORING_SIGNALS_URL,
+} from './bulletins.tokens.js';
 import type { MonitoringConnectionRepository } from './domain/monitoring-connection.repository.js';
 import { CryptoMonitoringKeySecrets } from './infrastructure/crypto-monitoring-key-secrets.js';
 import { MonitoringConnectionsController } from './infrastructure/http/monitoring-connections.controller.js';
+import { MONITORING_SIGNALS_PATH } from './infrastructure/http/monitoring-signal-body.js';
+import { MonitoringSignalsController } from './infrastructure/http/monitoring-signals.controller.js';
+import { JsonMonitoringSignalReader } from './infrastructure/json-monitoring-signal.reader.js';
 
 type MonitoringDeps = MonitoringAdministrationDeps & MonitoringReadingDeps;
 const useCase = <T>(type: Type<T> & (new (deps: MonitoringDeps) => T)): FactoryProvider<T> => ({ provide: type, useFactory: (deps: MonitoringDeps) => new type(deps), inject: [MONITORING_DEPS] });
@@ -31,28 +49,47 @@ const useCase = <T>(type: Type<T> & (new (deps: MonitoringDeps) => T)): FactoryP
 /** The monitoring of Shirase (ADR-0173 §6): Nest wiring only. A module of its own beside `BulletinsModule`, whose stores it shares. */
 @Module({
   imports: [SharedModule, MongoModule, BulletinsStoreModule, IdentityModule, ConfigModule.forFeature(apiPublicUrlConfig)],
-  controllers: [MonitoringConnectionsController],
+  controllers: [MonitoringConnectionsController, MonitoringSignalsController],
   providers: [
     { provide: MONITORING_KEY_SECRETS, useClass: CryptoMonitoringKeySecrets },
     {
       provide: MONITORING_SIGNALS_URL,
-      useFactory: ({ publicUrl }: ConfigType<typeof apiPublicUrlConfig>): string | null => (publicUrl === undefined ? null : `${publicUrl}/v1/monitoring/signals`),
+      useFactory: ({ publicUrl }: ConfigType<typeof apiPublicUrlConfig>): string | null => (publicUrl === undefined ? null : `${publicUrl}${MONITORING_SIGNALS_PATH}`),
       inject: [apiPublicUrlConfig.KEY],
     },
     {
       provide: MONITORING_DEPS,
       useFactory: (
         connections: MonitoringConnectionRepository & MonitoringConnectionReader,
+        signals: MonitoringSignals,
         secrets: MonitoringKeySecrets,
         agents: BulletinAgentNames,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
         clock: Clock,
-      ): MonitoringDeps => ({ connections, reader: connections, signals: { ignoredSince: () => Promise.resolve(new Map()) }, secrets, agents, policy: new MonitoringPolicy(), unitOfWork, contexts, clock }),
-      inject: [MONITORING_CONNECTION_STORE, MONITORING_KEY_SECRETS, BULLETIN_AGENT_NAMES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLOCK],
+      ): MonitoringDeps => ({ connections, reader: connections, signals, secrets, agents, policy: new MonitoringPolicy(), unitOfWork, contexts, clock }),
+      inject: [MONITORING_CONNECTION_STORE, MONITORING_SIGNAL_STORE, MONITORING_KEY_SECRETS, BULLETIN_AGENT_NAMES, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLOCK],
     },
-    ...[ListMonitoringConnections, GetMonitoringConnection, CreateMonitoringConnection, ChangeMonitoringConnection].map((type) => useCase<unknown>(type)),
-    ...[RotateMonitoringKey, EndPreviousMonitoringKey, RevokeMonitoringConnection].map((type) => useCase<unknown>(type)),
+    ...[ListMonitoringConnections, GetMonitoringConnection, ListMonitoringSignals].map((type) => useCase<unknown>(type)),
+    ...[CreateMonitoringConnection, ChangeMonitoringConnection, RotateMonitoringKey, EndPreviousMonitoringKey, RevokeMonitoringConnection].map((type) => useCase<unknown>(type)),
+    {
+      provide: AuthenticateMonitoringKey,
+      useFactory: (connections: MonitoringConnectionRepository, secrets: MonitoringKeySecrets, clock: Clock) => new AuthenticateMonitoringKey(connections, secrets, clock),
+      inject: [MONITORING_CONNECTION_STORE, MONITORING_KEY_SECRETS, CLOCK],
+    },
+    // Its windows live with those of the other shared limiters (`rate_limit_windows`, the directory database); the same schema object, so Mongoose hands back the model that exists.
+    {
+      provide: MONITORING_SIGNAL_RATE_LIMITER,
+      useFactory: (directory: Connection, clock: Clock): RateLimiter =>
+        new MongoRateLimiter(directory.model<RateLimitWindowDoc>('RateLimitWindow', RateLimitWindowSchema), clock, { name: 'monitoring-signals', limit: MONITORING_SIGNALS_PER_MINUTE, windowSeconds: 60 }),
+      inject: [DIRECTORY_CONNECTION, CLOCK],
+    },
+    {
+      provide: ReceiveMonitoringSignal,
+      useFactory: (connections: MonitoringConnectionReader, signals: MonitoringSignals, pace: RateLimiter, contexts: DomainContextFactory) =>
+        new ReceiveMonitoringSignal({ connections, messages: new JsonMonitoringSignalReader(), signals, pace, contexts }),
+      inject: [MONITORING_CONNECTION_STORE, MONITORING_SIGNAL_STORE, MONITORING_SIGNAL_RATE_LIMITER, DOMAIN_CONTEXT_FACTORY],
+    },
   ],
 })
 export class MonitoringModule {}

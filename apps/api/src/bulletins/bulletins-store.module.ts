@@ -14,14 +14,26 @@ import type { TenantModels } from '../shared/infrastructure/persistence/tenant-m
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
-import { BULLETIN_MODEL, BULLETIN_STORE, MONITORING_CONNECTION_MODEL, MONITORING_CONNECTION_STORE, SERVICE_CATALOG_MODEL, SERVICE_CATALOG_REPOSITORY } from './bulletins.tokens.js';
+import {
+  BULLETIN_MODEL,
+  BULLETIN_STORE,
+  MONITORING_CONNECTION_MODEL,
+  MONITORING_CONNECTION_STORE,
+  MONITORING_SIGNAL_MODEL,
+  MONITORING_SIGNAL_STORE,
+  SERVICE_CATALOG_MODEL,
+  SERVICE_CATALOG_REPOSITORY,
+} from './bulletins.tokens.js';
 import { BulletinSchema } from './infrastructure/persistence/bulletin.schema.js';
 import type { BulletinDoc } from './infrastructure/persistence/bulletin.schema.js';
 import { MongoBulletinStore } from './infrastructure/persistence/mongo-bulletin.store.js';
 import { MongoMonitoringConnectionStore } from './infrastructure/persistence/mongo-monitoring-connection.store.js';
+import { MongoMonitoringSignalStore } from './infrastructure/persistence/mongo-monitoring-signal.store.js';
 import { MongoServiceCatalogRepository } from './infrastructure/persistence/mongo-service-catalog.repository.js';
 import { MonitoringConnectionSchema } from './infrastructure/persistence/monitoring-connection.schema.js';
 import type { MonitoringConnectionDoc } from './infrastructure/persistence/monitoring-connection.schema.js';
+import { MonitoringSignalSchema } from './infrastructure/persistence/monitoring-signal.schema.js';
+import type { MonitoringSignalDoc } from './infrastructure/persistence/monitoring-signal.schema.js';
 import { ServiceCatalogSchema } from './infrastructure/persistence/service-catalog.schema.js';
 import type { ServiceCatalogDoc } from './infrastructure/persistence/service-catalog.schema.js';
 
@@ -35,7 +47,7 @@ class BulletinsEventRegistration implements OnModuleInit {
   }
 }
 
-/** The stores of Shirase, its components, its bulletins and its connections with the monitoring (ADR-0173 §2, §3, §6): a module of its own, like the other stores. */
+/** The stores of Shirase, its components, its bulletins, its connections with the monitoring and their signals (ADR-0173 §2, §3, §6): a module of its own, like the other stores. */
 @Module({
   imports: [MongoModule, EventingModule],
   providers: [
@@ -58,8 +70,15 @@ class BulletinsEventRegistration implements OnModuleInit {
         new MongoMonitoringConnectionStore(new TenantScopedCollection(model, tenants), writer, directory),
       inject: [MONITORING_CONNECTION_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT, GLOBAL_DIRECTORY],
     },
+    { provide: MONITORING_SIGNAL_MODEL, useFactory: (models: TenantModels) => models.model<MonitoringSignalDoc>('MonitoringSignal', MonitoringSignalSchema), inject: [TENANT_MODELS] },
+    {
+      provide: MONITORING_SIGNAL_STORE,
+      useFactory: (signals: Model<MonitoringSignalDoc>, connections: Model<MonitoringConnectionDoc>, tenants: TenantContext) =>
+        new MongoMonitoringSignalStore(new TenantScopedCollection(signals, tenants), new TenantScopedCollection(connections, tenants)),
+      inject: [MONITORING_SIGNAL_MODEL, MONITORING_CONNECTION_MODEL, TENANT_CONTEXT],
+    },
     BulletinsEventRegistration,
   ],
-  exports: [SERVICE_CATALOG_REPOSITORY, BULLETIN_STORE, MONITORING_CONNECTION_STORE],
+  exports: [SERVICE_CATALOG_REPOSITORY, BULLETIN_STORE, MONITORING_CONNECTION_STORE, MONITORING_SIGNAL_STORE],
 })
 export class BulletinsStoreModule {}

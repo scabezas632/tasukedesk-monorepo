@@ -4,6 +4,7 @@ import type { MonitoringSignals } from '../../src/bulletins/application/ports/mo
 import { MonitoringConnection } from '../../src/bulletins/domain/monitoring-connection.js';
 import type { MonitoringConnectionSnapshot } from '../../src/bulletins/domain/monitoring-connection.js';
 import type { MonitoringConnectionRepository } from '../../src/bulletins/domain/monitoring-connection.repository.js';
+import type { MonitoringSignal } from '../../src/bulletins/domain/monitoring-signal.js';
 import { ConcurrencyError } from '../../src/shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../src/shared/kernel/domain-event.js';
 import { Err, None, Ok, Some } from '../../src/shared/kernel/result.js';
@@ -13,6 +14,9 @@ import { TenantRows } from './tenant-rows.js';
 /** The same contract as the Mongo stores of the monitoring: the connections and the signals that arrived for them. */
 export class InMemoryMonitoringStore implements MonitoringConnectionRepository, MonitoringConnectionReader, MonitoringSignals {
   private readonly rows = new TenantRows<MonitoringConnectionSnapshot>();
+  private readonly signals = new TenantRows<MonitoringSignal>();
+  /** When each connection last heard from its tool. */
+  private readonly lastSignals = new TenantRows<Date>();
   readonly outbox: DomainEvent[] = [];
 
   connections(): MonitoringConnectionSnapshot[] {
@@ -52,16 +56,32 @@ export class InMemoryMonitoringStore implements MonitoringConnectionRepository, 
     return Promise.resolve(row === undefined ? None : Some(this.rowOf(row)));
   }
 
-  ignoredSince(): Promise<ReadonlyMap<string, number>> {
-    return Promise.resolve(new Map());
+  record(signal: MonitoringSignal): Promise<void> {
+    this.signals.set(signal.id, signal);
+    const last = this.lastSignals.get(signal.connectionId);
+    if (last === undefined || last < signal.receivedAt) this.lastSignals.set(signal.connectionId, signal.receivedAt);
+    return Promise.resolve();
+  }
+
+  page({ connectionId, ignoredOnly, limit, after }: { readonly connectionId: string; readonly ignoredOnly: boolean; readonly limit: number; readonly after?: string }): Promise<readonly MonitoringSignal[]> {
+    const wanted = this.signals.values().filter((one) => one.connectionId === connectionId && (!ignoredOnly || one.ignored !== null) && (after === undefined || one.id < after));
+    return Promise.resolve(wanted.sort((a, b) => (a.id < b.id ? 1 : -1)).slice(0, limit));
+  }
+
+  ignoredSince(since: Date): Promise<ReadonlyMap<string, number>> {
+    const counts = new Map<string, number>();
+    for (const { connectionId, ignored, receivedAt } of this.signals.values()) if (ignored !== null && receivedAt >= since) counts.set(connectionId, (counts.get(connectionId) ?? 0) + 1);
+    return Promise.resolve(counts);
   }
 
   clear(): void {
     this.rows.clear();
+    this.signals.clear();
+    this.lastSignals.clear();
     this.outbox.length = 0;
   }
 
   private rowOf({ id, tool, name, serviceLabel, key, previousKey, createdBy, createdAt, revokedAt }: MonitoringConnectionSnapshot): MonitoringConnectionRow {
-    return { id, tool, name, serviceLabel, keyPrefix: key.prefix, keyCreatedAt: key.createdAt, previousKeyValidUntil: previousKey?.validUntil ?? null, createdBy, createdAt, lastSignalAt: null, revokedAt };
+    return { id, tool, name, serviceLabel, keyPrefix: key.prefix, keyCreatedAt: key.createdAt, previousKeyValidUntil: previousKey?.validUntil ?? null, createdBy, createdAt, lastSignalAt: this.lastSignals.get(id) ?? null, revokedAt };
   }
 }

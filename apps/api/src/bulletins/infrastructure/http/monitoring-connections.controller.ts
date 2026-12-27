@@ -3,19 +3,23 @@ import {
   changeMonitoringConnectionRequestSchema,
   createMonitoringConnectionRequestSchema,
   listMonitoringConnectionsQuerySchema,
+  listMonitoringSignalsQuerySchema,
   monitoringConnectionCreatedSchema,
   monitoringConnectionListSchema,
   monitoringConnectionSchema,
   monitoringKeyRotatedSchema,
+  monitoringSignalPageSchema,
 } from '@tasuke/contracts';
 import type {
   ChangeMonitoringConnectionRequest,
   CreateMonitoringConnectionRequest,
   ListMonitoringConnectionsQuery,
+  ListMonitoringSignalsQuery,
   MonitoringConnection,
   MonitoringConnectionCreated,
   MonitoringConnectionList,
   MonitoringKeyRotated,
+  MonitoringSignalPage,
 } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
@@ -25,7 +29,7 @@ import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decora
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { ChangeMonitoringConnection, CreateMonitoringConnection, EndPreviousMonitoringKey, RevokeMonitoringConnection, RotateMonitoringKey } from '../../application/monitoring-administration.js';
-import { GetMonitoringConnection, ListMonitoringConnections } from '../../application/monitoring-reading.js';
+import { GetMonitoringConnection, ListMonitoringConnections, ListMonitoringSignals } from '../../application/monitoring-reading.js';
 import { MONITORING_SIGNALS_URL } from '../../bulletins.tokens.js';
 
 /** The id of a connection in a path. Any text up to a bound: what is not one of them is "not found" (404). */
@@ -44,6 +48,7 @@ export class MonitoringConnectionsController {
   constructor(
     private readonly listConnections: ListMonitoringConnections,
     private readonly getConnection: GetMonitoringConnection,
+    private readonly listSignals: ListMonitoringSignals,
     private readonly createConnection: CreateMonitoringConnection,
     private readonly changeConnection: ChangeMonitoringConnection,
     private readonly rotateConnectionKey: RotateMonitoringKey,
@@ -88,6 +93,15 @@ export class MonitoringConnectionsController {
       previousKeyValidUntil: written(view.previousKeyValidUntil),
       signalsUrl: this.signalsUrl,
     };
+  }
+
+  /** What its tool sent in the last 7 days, the newest first, or only what was ignored, with the reason. A page at a time. */
+  @Get(':id/signals')
+  @ApiOk(monitoringSignalPageSchema)
+  @ApiProblems(401, 403, 404, 422, 500)
+  async signals(@Param({ schema: connectionPath }) path: ConnectionPath, @Query({ schema: listMonitoringSignalsQuerySchema }) query: ListMonitoringSignalsQuery, @CurrentActor() actor: AgentActorRef): Promise<MonitoringSignalPage> {
+    const { items, nextCursor } = orProblem(await this.listSignals.execute({ actor, connectionId: path.id, ignoredOnly: query.ignored, limit: query.limit, cursor: query.cursor }));
+    return { items: items.map((signal) => ({ ...signal, receivedAt: signal.receivedAt.toISOString(), services: [...signal.services] })), nextCursor };
   }
 
   /** Its name, and the label that names the service in Grafana and Alertmanager. 409 for a revoked connection, as every change of one. */

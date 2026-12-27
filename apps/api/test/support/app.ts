@@ -7,6 +7,8 @@ import mongoose from 'mongoose';
 import type { Connection } from 'mongoose';
 import { inject } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
+import { MONITORING_SIGNAL_RATE_LIMITER } from '../../src/bulletins/bulletins.tokens.js';
+import { useMonitoringRawBody } from '../../src/bulletins/infrastructure/http/monitoring-signal-body.js';
 import type { CustomerTokenVerifier } from '../../src/contacts/application/ports/customer-token.verifier.js';
 import { CUSTOMER_TOKEN_VERIFIER } from '../../src/contacts/contacts.tokens.js';
 import type { OpenEscalationsReader } from '../../src/ticketing/application/ports/open-escalations.reader.js';
@@ -211,6 +213,8 @@ export interface TestAppOptions {
   readonly mcpOAuthMetadataRateLimiter?: RateLimiter;
   /** The per-agent limiter of `POST /v1/mcp`. Left out: unlimited. */
   readonly mcpOAuthGateRateLimiter?: RateLimiter;
+  /** The limiter of the signals of each monitoring connection (ADR-0173 §6). Left out: unlimited. */
+  readonly monitoringSignalRateLimiter?: RateLimiter;
 }
 
 /** The URI of the shared replica set pointing at one database. */
@@ -267,6 +271,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(MCP_OAUTH_ADDRESS_RATE_LIMITER).useValue(options.mcpOAuthAddressRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(MCP_OAUTH_METADATA_RATE_LIMITER).useValue(options.mcpOAuthMetadataRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(MCP_OAUTH_GATE_RATE_LIMITER).useValue(options.mcpOAuthGateRateLimiter ?? new UnlimitedRateLimiter());
+  builder = builder.overrideProvider(MONITORING_SIGNAL_RATE_LIMITER).useValue(options.monitoringSignalRateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(INSTALLATION_DIAGNOSIS).useValue(options.installation?.diagnosis ?? { run: () => Promise.resolve([]) });
   builder = builder.overrideProvider(INSTALLATION_RATE_LIMITER).useValue(options.installation?.rateLimiter ?? new UnlimitedRateLimiter());
   builder = builder.overrideProvider(INSTALLATION_ADDRESSES).useFactory({ factory: (client: InstallationGmailClient) => () => installationAddressesOf(options.installation?.publicUrl, client.current()), inject: [INSTALLATION_GMAIL_CLIENT] });
@@ -280,6 +285,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
     configureApp(app, options.trustedProxies === undefined ? {} : { trustedProxies: options.trustedProxies });
     useMcpRawBodies(app); // as main.ts does
     useLinearRawBodies(app);
+    useMonitoringRawBody(app);
     await app.init();
   } catch (error) {
     // A failed boot (database down) must not leak the half-started app: its shutdown hooks release what opened.

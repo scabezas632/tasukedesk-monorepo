@@ -5,6 +5,7 @@ import {
   MonitoringConnectionNotFoundError,
   MonitoringConnectionRevokedError,
   MonitoringNotAllowedError,
+  MonitoringSignalTooLargeError,
 } from '../../../bulletins/domain/monitoring.errors.js';
 import {
   ComponentGroupLimitReachedError,
@@ -935,6 +936,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [MonitoringConnectionNotFoundError, 404, 'Monitoring connection not found'],
   [MonitoringConnectionRevokedError, 409, 'Monitoring connection revoked'],
   [MonitoringConnectionLimitReachedError, 409, 'Monitoring connection limit reached'],
+  [MonitoringSignalTooLargeError, 413, 'Monitoring signal too large'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

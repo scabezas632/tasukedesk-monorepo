@@ -4,7 +4,9 @@ import {
   changeMonitoringConnectionRequestSchema,
   createMonitoringConnectionRequestSchema,
   listMonitoringConnectionsQuerySchema,
+  listMonitoringSignalsQuerySchema,
   monitoringConnectionSchema,
+  monitoringSignalSchema,
 } from '../index.js';
 
 const ID = '019a0000-0000-7000-8000-0000000000a1';
@@ -47,8 +49,22 @@ describe('what is answered of a connection', () => {
       keyCreatedAt: AT,
       previousKeyValidUntil: null,
       signalsUrl: null,
+      ignored: 2,
     };
     expect(monitoringConnectionSchema.parse({ ...connection, secretHash: 'ab'.repeat(32), key: 'tsm_x' })).toEqual(connection);
+  });
+});
+
+describe('the signals of a connection (ADR-0173 §6)', () => {
+  it('asks for all of them or for the ignored ones, a page at a time', () => {
+    expect(listMonitoringSignalsQuerySchema.parse({ ignored: 'true', limit: '50', cursor: 'abc' })).toEqual({ ignored: true, limit: 50, cursor: 'abc' });
+    expect(listMonitoringSignalsQuerySchema.parse({})).toEqual({});
+    for (const wrong of [{ ignored: 'maybe' }, { limit: '0' }, { limit: '101' }, { service: 'invoices-api' }]) expect(listMonitoringSignalsQuerySchema.safeParse(wrong).success).toBe(false);
+  });
+
+  it('shows what one said and why it was ignored, and drops the identifier of its alert', () => {
+    const signal = { id: ID, receivedAt: AT, kind: null, word: 'CREATED', services: ['invoices-api'], ignored: 'UNKNOWN_WORD' };
+    expect(monitoringSignalSchema.parse({ ...signal, connectionId: ID, content: { alert: { hash: 'ab'.repeat(32), shown: 'issue-1' } } })).toEqual(signal);
   });
 });
 

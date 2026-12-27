@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { bulletinPersonSchema } from './bulletins.js';
+import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime();
@@ -49,9 +50,39 @@ export type ListMonitoringConnectionsQuery = z.infer<typeof listMonitoringConnec
 
 /**
  * `keyPrefix`: the part of the key that is no secret, to tell which one a tool has. `previousKeyValidUntil`: `null` when no previous key works any more. `signalsUrl`: where the
- * tool sends its signals; `null` when the installation does not know its own public address.
+ * tool sends its signals; `null` when the installation does not know its own public address. `ignored`: how many of the signals that are kept, those of 7 days, were ignored.
  */
 export const monitoringConnectionSchema = z
-  .object({ ...connectionFields, serviceLabel: z.string().nullable(), keyPrefix: z.string(), keyCreatedAt: instant, previousKeyValidUntil: instant.nullable(), signalsUrl: z.string().nullable() })
+  .object({
+    ...connectionFields,
+    serviceLabel: z.string().nullable(),
+    keyPrefix: z.string(),
+    keyCreatedAt: instant,
+    previousKeyValidUntil: instant.nullable(),
+    signalsUrl: z.string().nullable(),
+    ignored: z.int(),
+  })
   .meta({ id: 'MonitoringConnection' });
 export type MonitoringConnection = z.infer<typeof monitoringConnectionSchema>;
+
+/**
+ * What a tool sent (ADR-0173 §6). `word`: what happened, as the tool says it, and `kind` what it means here; both `null` when the message could not be read, and `kind` alone when
+ * the word is unknown. `ignored`: why it did nothing, `null` when it was taken. All of it is somebody else's text: show it as plain text, to the team only.
+ */
+export const monitoringSignalSchema = z
+  .object({
+    id,
+    receivedAt: instant,
+    kind: z.enum(['FIRED', 'RECOVERED']).nullable(),
+    word: z.string().nullable(),
+    services: z.array(z.string()),
+    ignored: z.enum(['UNKNOWN_WORD', 'NO_SERVICE', 'UNREADABLE']).nullable(),
+  })
+  .meta({ id: 'MonitoringSignal' });
+export type MonitoringSignal = z.infer<typeof monitoringSignalSchema>;
+/** `GET /v1/monitoring/connections/{id}/signals`: the signals of the last 7 days, the newest first. */
+export const monitoringSignalPageSchema = z.object({ items: z.array(monitoringSignalSchema), nextCursor: z.string().nullable() }).meta({ id: 'MonitoringSignalPage' });
+export type MonitoringSignalPage = z.infer<typeof monitoringSignalPageSchema>;
+/** `ignored`: only the ones that did nothing. */
+export const listMonitoringSignalsQuerySchema = z.strictObject({ ignored: z.stringbool().optional(), limit: pageLimitSchema, cursor: pageCursorSchema });
+export type ListMonitoringSignalsQuery = z.infer<typeof listMonitoringSignalsQuerySchema>;

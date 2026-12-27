@@ -1,0 +1,174 @@
+{
+  "firing": {
+    "receiver": "tasuke",
+    "status": "firing",
+    "alerts": [
+      {
+        "status": "firing",
+        "labels": {
+          "alertname": "HighErrorRate",
+          "service": "invoices-api",
+          "severity": "critical"
+        },
+        "annotations": {
+          "summary": "5xx over 5%"
+        },
+        "startsAt": "2026-12-27T05:01:54.334355344Z",
+        "endsAt": "0001-01-01T00:00:00Z",
+        "generatorURL": "http://prom/graph",
+        "fingerprint": "9745e356567ada8e"
+      }
+    ],
+    "notification_reason": "first notification",
+    "groupLabels": {
+      "alertname": "HighErrorRate"
+    },
+    "commonLabels": {
+      "alertname": "HighErrorRate",
+      "service": "invoices-api",
+      "severity": "critical"
+    },
+    "commonAnnotations": {
+      "summary": "5xx over 5%"
+    },
+    "routeLabels": {},
+    "externalURL": "http://alertmanager.example.test",
+    "version": "4",
+    "groupKey": "{}:{alertname=\"HighErrorRate\"}",
+    "truncatedAlerts": 0
+  },
+  "twoFiring": {
+    "receiver": "tasuke",
+    "status": "firing",
+    "alerts": [
+      {
+        "status": "firing",
+        "labels": {
+          "alertname": "HighErrorRate",
+          "service": "invoices-api",
+          "severity": "critical"
+        },
+        "annotations": {
+          "summary": "5xx over 5%"
+        },
+        "startsAt": "2026-12-27T05:01:54.334355344Z",
+        "endsAt": "0001-01-01T00:00:00Z",
+        "generatorURL": "http://prom/graph",
+        "fingerprint": "9745e356567ada8e"
+      },
+      {
+        "status": "firing",
+        "labels": {
+          "alertname": "HighErrorRate",
+          "service": "payments-api",
+          "severity": "critical"
+        },
+        "annotations": {
+          "summary": "5xx over 5%"
+        },
+        "startsAt": "2026-12-27T05:01:57.341680882Z",
+        "endsAt": "0001-01-01T00:00:00Z",
+        "generatorURL": "",
+        "fingerprint": "9ebc82f04146c38f"
+      }
+    ],
+    "notification_reason": "new alerts added",
+    "groupLabels": {
+      "alertname": "HighErrorRate"
+    },
+    "commonLabels": {
+      "alertname": "HighErrorRate",
+      "severity": "critical"
+    },
+    "commonAnnotations": {
+      "summary": "5xx over 5%"
+    },
+    "routeLabels": {},
+    "externalURL": "http://alertmanager.example.test",
+    "version": "4",
+    "groupKey": "{}:{alertname=\"HighErrorRate\"}",
+    "truncatedAlerts": 0
+  },
+  "oneRecovered": {
+    "receiver": "tasuke",
+    "status": "firing",
+    "alerts": [
+      {
+        "status": "resolved",
+        "labels": {
+          "alertname": "HighErrorRate",
+          "service": "invoices-api",
+          "severity": "critical"
+        },
+        "annotations": {},
+        "startsAt": "2026-12-27T05:01:54.334355344Z",
+        "endsAt": "2026-12-27T05:02:03Z",
+        "generatorURL": "",
+        "fingerprint": "9745e356567ada8e"
+      },
+      {
+        "status": "firing",
+        "labels": {
+          "alertname": "HighErrorRate",
+          "service": "payments-api",
+          "severity": "critical"
+        },
+        "annotations": {
+          "summary": "5xx over 5%"
+        },
+        "startsAt": "2026-12-27T05:01:57.341680882Z",
+        "endsAt": "0001-01-01T00:00:00Z",
+        "generatorURL": "",
+        "fingerprint": "9ebc82f04146c38f"
+      }
+    ],
+    "notification_reason": "some alerts resolved",
+    "groupLabels": {
+      "alertname": "HighErrorRate"
+    },
+    "commonLabels": {
+      "alertname": "HighErrorRate",
+      "severity": "critical"
+    },
+    "commonAnnotations": {},
+    "routeLabels": {},
+    "externalURL": "http://alertmanager.example.test",
+    "version": "4",
+    "groupKey": "{}:{alertname=\"HighErrorRate\"}",
+    "truncatedAlerts": 0
+  },
+  "resolved": {
+    "receiver": "tasuke",
+    "status": "resolved",
+    "alerts": [
+      {
+        "status": "resolved",
+        "labels": {
+          "alertname": "HighErrorRate",
+          "service": "payments-api",
+          "severity": "critical"
+        },
+        "annotations": {},
+        "startsAt": "2026-12-27T05:01:57.341680882Z",
+        "endsAt": "2026-12-27T05:02:03Z",
+        "generatorURL": "",
+        "fingerprint": "9ebc82f04146c38f"
+      }
+    ],
+    "notification_reason": "all alerts resolved",
+    "groupLabels": {
+      "alertname": "HighErrorRate"
+    },
+    "commonLabels": {
+      "alertname": "HighErrorRate",
+      "service": "payments-api",
+      "severity": "critical"
+    },
+    "commonAnnotations": {},
+    "routeLabels": {},
+    "externalURL": "http://alertmanager.example.test",
+    "version": "4",
+    "groupKey": "{}:{alertname=\"HighErrorRate\"}",
+    "truncatedAlerts": 0
+  }
+}
