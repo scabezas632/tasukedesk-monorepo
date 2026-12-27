@@ -109,6 +109,8 @@ export interface TicketDoc extends VersionedDoc {
   satisfactionSurveySuppressed?: boolean;
   /** ADR-0091 §2: the ids of the ticket's tags, in the order they were added; absent on a ticket stored before it → no tags. */
   tagIds?: Binary[];
+  /** ADR-0173 §5: the bulletin of Shirase the ticket is linked to, or null; absent on a ticket stored before it → none. */
+  bulletinId?: Binary | null;
   /**
    * ADR-0116 §8: the product group and the alias the ticket entered through, and the alias label it stored (configuration an administrator wrote, not personal
    * data, so not under `pii`). All three null for a ticket that entered otherwise; absent on a ticket stored before ADR-0116 → read as null, with no migration.
@@ -363,6 +365,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     resolutionCycle: { type: Number, required: false, default: 0 },
     satisfactionSurveySuppressed: { type: Boolean, required: false, default: false },
     tagIds: { type: [{ type: Schema.Types.UUID }], required: false, default: [] },
+    bulletinId: { type: Schema.Types.UUID, required: false, default: null },
     groupId: { type: Schema.Types.UUID, required: false, default: null },
     aliasId: { type: Schema.Types.UUID, required: false, default: null },
     aliasLabel: { type: String, required: false, default: null },
@@ -472,6 +475,8 @@ TicketSchema.index({ tenantId: 1, 'contact.companyId': 1, createdAt: -1, _id: -1
 // ADR-0091 §4: the filters by tag of the ticket and by tag of its company (multikey: one entry per tag). They only take tickets away, never order them, so the planner may
 // answer a rare tag through them (and sort what it found) or keep reading the scope's index in order and check the tags of each document.
 TicketSchema.index({ tenantId: 1, tagIds: 1 });
+// ADR-0173 §5: the tickets of a bulletin, of every product, in the order of the list; and how many they are. Partial: most tickets are linked to none.
+TicketSchema.index({ tenantId: 1, bulletinId: 1, createdAt: -1, _id: -1 }, { partialFilterExpression: { bulletinId: { $type: 'binData' } } });
 TicketSchema.index({ tenantId: 1, companyTagIds: 1 });
 // ADR-0118 §10, §14: the inbox filter by custom field value (within one product): one `$elemMatch` per field on the field and its value, which this multikey index
 // bounds (one entry per value, and per option of a MULTI_SELECT's list). It filters, never orders, like the tags. Built on every location by the forward migration

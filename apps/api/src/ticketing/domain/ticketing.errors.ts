@@ -7,7 +7,7 @@ import type { MarkdownBodyRejection } from '../../shared/kernel/message-body.js'
 export type TicketField =
   | 'number' | 'productId' | 'ownerTeamId' | 'statusId' | 'workflowVersion' | 'priority' | 'topicId' | 'source' | 'externalId' | 'contactId' | 'contact' | 'assigneeId' | 'messageId' | 'statusCategory' | 'reason' | 'origin' | 'subject' | 'companyId' | 'includeOtherOpenTickets'
   | 'importedFrom' | 'createdAt' | 'statusChangedAt' | 'lastMessageAt' | 'messageCount' | 'ticketIds' | 'mainTicketId' | 'tagIds' | 'movedToTicketId'
-  | 'groupId' | 'aliasId' | 'aliasLabel' | 'migrationId';
+  | 'groupId' | 'aliasId' | 'aliasLabel' | 'migrationId' | 'bulletinId';
 
 export class InvalidTicketDataError extends DomainError {
   readonly code = 'INVALID_TICKET_DATA';
@@ -323,7 +323,7 @@ export class TicketDiscardNotAllowedError extends DomainError {
 /** What an agent asked of the ticket list that cannot be answered: a field that is not what it says (a filter, the size of a page, the cursor). The message names the field only. */
 export class InvalidTicketQueryError extends DomainError {
   readonly code = 'INVALID_TICKET_QUERY';
-  constructor(readonly field: 'limit' | 'cursor' | 'productId' | 'ownerTeamId' | 'statusCategory' | 'statusId' | 'statusIds' | 'assignee' | 'sort' | 'direction' | 'sortCustomFieldId' | 'number' | 'zendeskNumber' | 'priority' | 'source' | 'topicId' | 'topicScope' | 'companyId' | 'contactId' | 'tagId' | 'companyTagId' | 'customField' | 'customFieldColumn' | 'createdFrom' | 'createdTo' | 'solvedFrom' | 'solvedTo') {
+  constructor(readonly field: 'limit' | 'cursor' | 'productId' | 'ownerTeamId' | 'statusCategory' | 'statusId' | 'statusIds' | 'assignee' | 'sort' | 'direction' | 'sortCustomFieldId' | 'number' | 'zendeskNumber' | 'priority' | 'source' | 'topicId' | 'topicScope' | 'companyId' | 'contactId' | 'tagId' | 'companyTagId' | 'bulletinId' | 'customField' | 'customFieldColumn' | 'createdFrom' | 'createdTo' | 'solvedFrom' | 'solvedTo') {
     super(`Invalid ticket query: ${field}`, { problemField: { field } });
   }
 }
@@ -689,6 +689,25 @@ export class TicketRelationNotAllowedError extends DomainError {
   readonly code = 'TICKET_RELATION_NOT_ALLOWED';
   constructor() {
     super('The actor may not relate tickets of this help desk');
+  }
+}
+
+/**
+ * ADR-0173 §5: linking a ticket to a bulletin of Shirase, and taking the link away, are for the members of the ticket's OWNER help desk, the rule of relating: the
+ * linked ones are who a common reply goes to. Who sees the ticket without being of that team is refused.
+ */
+export class TicketBulletinNotAllowedError extends DomainError {
+  readonly code = 'TICKET_BULLETIN_NOT_ALLOWED';
+  constructor() {
+    super('The actor may not link the tickets of this help desk to a bulletin');
+  }
+}
+
+/** ADR-0173 §5: a ticket is linked to a published bulletin of the organization, open or closed. */
+export class BulletinNotAvailableError extends DomainError {
+  readonly code = 'BULLETIN_NOT_AVAILABLE';
+  constructor() {
+    super('The bulletin does not exist or is not published');
   }
 }
 

@@ -94,6 +94,7 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
         resolutionCycle: 0,
         satisfactionSurveySuppressed: false,
         tagIds: [], // ADR-0091 §2: a ticket opens without tags
+        bulletinId: null, // ADR-0173 §5: nor linked to a bulletin
         groupId: null, // ADR-0116 §8: it did not enter through a product group
         aliasId: null,
         aliasLabel: null,
@@ -706,6 +707,84 @@ describe('Ticket (docs/03, ADR-0018, ADR-0025)', () => {
       const discarded = loaded({ state: DISCARDED_STATE });
       expect(expectErr(discarded.changeContactCompany(OTHER_COMPANY, undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
       expect(discarded.toSnapshot().contact.companyId).toBe(COMPANY);
+    });
+  });
+
+  describe('changeBulletin (ADR-0173 §5: the help desk links the ticket to a bulletin of Shirase, one at most)', () => {
+    const INCIDENT = '00000000-0000-7000-8000-00000000b001';
+    const OTHER_INCIDENT = '00000000-0000-7000-8000-00000000b002';
+
+    it('keeps the bulletin and records the one it has now and the one it had, by id', () => {
+      const ticket = loaded();
+      expectOk(ticket.changeBulletin(INCIDENT, StatusCategory.OPEN, ctx()));
+      expect(ticket.bulletinId).toBe(INCIDENT);
+      expectOk(ticket.changeBulletin(OTHER_INCIDENT, StatusCategory.OPEN, ctx()));
+      expectOk(ticket.changeBulletin(null, StatusCategory.OPEN, ctx()));
+      expect(ticket.bulletinId).toBeNull();
+      expect(eventsOf(ticket)).toEqual([
+        ['ticketing.ticket-bulletin-changed', { ticketId: ticket.id, productId: PRODUCT, bulletinId: INCIDENT, previousBulletinId: null }],
+        ['ticketing.ticket-bulletin-changed', { ticketId: ticket.id, productId: PRODUCT, bulletinId: OTHER_INCIDENT, previousBulletinId: INCIDENT }],
+        ['ticketing.ticket-bulletin-changed', { ticketId: ticket.id, productId: PRODUCT, bulletinId: null, previousBulletinId: OTHER_INCIDENT }],
+      ]);
+      for (const event of ticket.peekEvents()) expect(ticketingEventSchemas['ticketing.ticket-bulletin-changed'].safeParse(event.payload).success).toBe(true);
+    });
+
+    it.each([INCIDENT, null])('is idempotent: the link it already has (%s) changes nothing and records nothing', (bulletinId) => {
+      const ticket = loaded({ bulletinId });
+      expectOk(ticket.changeBulletin(bulletinId, StatusCategory.OPEN, ctx()));
+      expect(ticket.peekEvents()).toEqual([]);
+    });
+
+    it('moves nothing else of the ticket: neither its status, its clocks nor its messages', () => {
+      const ticket = loaded();
+      const before = ticket.toSnapshot();
+      expectOk(ticket.changeBulletin(INCIDENT, StatusCategory.OPEN, ctx()));
+      expect(ticket.toSnapshot()).toEqual({ ...before, bulletinId: INCIDENT });
+    });
+
+    it('takes a SOLVED ticket: the incident may be written after its tickets were answered', () => {
+      const ticket = loaded();
+      expectOk(ticket.changeBulletin(INCIDENT, StatusCategory.SOLVED, ctx()));
+      expect(ticket.bulletinId).toBe(INCIDENT);
+    });
+
+    it('refuses to link a CLOSED ticket, a DISCARDED one and one in triage', () => {
+      expect(expectErr(loaded().changeBulletin(INCIDENT, StatusCategory.CLOSED, ctx()), TicketNotModifiableError).reason).toBe('CLOSED');
+      expect(expectErr(loaded({ state: DISCARDED_STATE }).changeBulletin(INCIDENT, undefined, ctx()), TicketNotModifiableError).reason).toBe('DISCARDED');
+      const triage = loaded({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
+      expect(expectErr(triage.changeBulletin(INCIDENT, undefined, ctx()), TicketNotModifiableError).reason).toBe('PENDING_TRIAGE');
+    });
+
+    it('takes a wrong link away whatever became of the ticket', () => {
+      const closed = loaded({ bulletinId: INCIDENT });
+      expectOk(closed.changeBulletin(null, StatusCategory.CLOSED, ctx()));
+      const discarded = loaded({ bulletinId: INCIDENT, state: DISCARDED_STATE });
+      expectOk(discarded.changeBulletin(null, undefined, ctx()));
+      expect([closed.bulletinId, discarded.bulletinId]).toEqual([null, null]);
+    });
+
+    it.each(['', 'Caída del ingreso', 'not-a-uuid', '00000000-0000-7000-8000-00000000B001'])('refuses %j as a bulletin, changing nothing', (bulletinId) => {
+      const ticket = loaded({ bulletinId: OTHER_INCIDENT });
+      expect(expectErr(ticket.changeBulletin(bulletinId, StatusCategory.OPEN, ctx()), InvalidTicketDataError).field).toBe('bulletinId');
+      expect(ticket.bulletinId).toBe(OTHER_INCIDENT);
+    });
+
+    it('opens linked to the bulletin its customer writes about, and says so right after it opened', () => {
+      const ticket = aTicket({ bulletinId: INCIDENT });
+      expect(ticket.toSnapshot().bulletinId).toBe(INCIDENT);
+      expect(ticket.peekEvents().map((event) => event.type)).toEqual(['ticketing.ticket-opened', 'ticketing.ticket-bulletin-changed']);
+      expect(ticket.peekEvents()[1]?.payload).toEqual({ ticketId: ticket.id, productId: PRODUCT, bulletinId: INCIDENT, previousBulletinId: null });
+      expect(aTicket({ bulletinId: null }).peekEvents()).toHaveLength(1);
+    });
+
+    it('does not open about something that is no bulletin', () => {
+      expect(expectErr(Ticket.open(input({ bulletinId: 'Caída del ingreso' }), ctx()), InvalidTicketDataError).field).toBe('bulletinId');
+    });
+
+    it('reads a ticket stored before there were bulletins as linked to none', () => {
+      const before = loaded().toSnapshot();
+      delete (before as { bulletinId?: unknown }).bulletinId;
+      expect(Ticket.fromSnapshot(before).bulletinId).toBeNull();
     });
   });
 

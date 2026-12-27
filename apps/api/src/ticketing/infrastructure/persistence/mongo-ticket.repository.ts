@@ -188,6 +188,7 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     resolutionCycle: doc.resolutionCycle ?? 0,
     satisfactionSurveySuppressed: doc.satisfactionSurveySuppressed ?? false,
     tagIds: (doc.tagIds ?? []).map(fromBinary), // a ticket stored before ADR-0091 has no tags
+    bulletinId: optionalId(doc.bulletinId ?? null), // nor one of before ADR-0173 a bulletin
     ...entryOf(doc),
     // ADR-0118 §8 under `pii`; a document of the layout before 2026-11-21-001 (or of an older pod) has no such key and keeps it outside; one before ADR-0118 has none.
     systemContext: systemContextOf(doc.pii?.systemContext === undefined ? (doc.systemContext ?? null) : doc.pii.systemContext),
@@ -245,6 +246,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     resolutionCycle: s.resolutionCycle,
     satisfactionSurveySuppressed: s.satisfactionSurveySuppressed,
     tagIds: s.tagIds.map(toBinary), // the whole set, never absent: removing every tag is an update that must stick
+    bulletinId: optionalBinary(s.bulletinId), // null, never absent, for the same reason
     groupId: optionalBinary(s.groupId),
     aliasId: optionalBinary(s.aliasId),
     aliasLabel: s.aliasLabel,

@@ -205,6 +205,11 @@ export const ticketingEventSchemas = {
   /** The owner team changed the topic of the ticket (ADR-0042): any topic of the product's tree, by id; `from` is `null` for a ticket that had none, `to` is always a topic. No name of a topic travels. */
   'ticketing.ticket-topic-changed': z.strictObject({ ticketId: id, productId: id, from: id.nullable(), to: id }),
   /**
+   * ADR-0173 §5: the ticket was linked to a bulletin of Shirase, by an agent or by its customer when they opened it, or no longer is: the bulletin it has now and the one it
+   * had, by id. Never the title, nor for which companies the bulletin is.
+   */
+  'ticketing.ticket-bulletin-changed': z.strictObject({ ticketId: id, productId: id, bulletinId: id.nullable(), previousBulletinId: id.nullable() }),
+  /**
    * Tags entered or left the ticket (ADR-0091 §2): the ones that entered and the ones that left, by id, each at most the 50 a ticket keeps. Never a name of a tag (§6): the
    * panel shows each with its current name. Recorded on a CLOSED or discarded ticket too: tagging is not work.
    */

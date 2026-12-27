@@ -148,6 +148,14 @@ export class TicketAccessPolicy {
   }
 
   /**
+   * Link the ticket to a bulletin of Shirase, or take the link away (ADR-0173 §5): the rule of relating it, for the same reason. Publishing bulletins gives no part
+   * in it (§9): that role sees how many tickets are linked, never which.
+   */
+  canLinkToBulletin(actor: ActorRef, ticket: Ticket): boolean {
+    return this.canRelate(actor, ticket);
+  }
+
+  /**
    * Discard and restore (ADR-0024, ADR-0025): the members of the ticket's OWNER team, with at least `AGENT` in the product. It asks
    * for the team of THE ticket, never the product's help desk looked up now. Seeing the ticket is not enough: a `SUPERVISOR` outside
    * the team sees it and does not discard it, as they do not take it for themselves. A ticket in triage has its own branch (the triage

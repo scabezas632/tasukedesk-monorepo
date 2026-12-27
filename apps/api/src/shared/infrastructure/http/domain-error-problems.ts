@@ -372,6 +372,8 @@ import {
   TicketMoveNotAllowedError,
   ProductNotInTicketGroupError,
   TopicNotAvailableError,
+  TicketBulletinNotAllowedError,
+  BulletinNotAvailableError,
   TransitionNotAllowedError,
   TransitionValidationFailedError,
   TicketHasOpenDependenciesError,
@@ -639,6 +641,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AssigneeNotInProductError, 422, 'Assignee not in product'],
   [ProductNotAcceptingTicketsError, 409, 'Product not accepting tickets'],
   [TopicNotAvailableError, 422, 'Topic not available'],
+  [BulletinNotAvailableError, 422, 'Bulletin not available'],
   [AliasNotAvailableError, 422, 'Alias not available'],
   [TagNotAvailableError, 422, 'Tag not available'],
   [TicketTagLimitReachedError, 422, 'Ticket tag limit reached'],
@@ -754,6 +757,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [TicketNotRelatableError, 409, 'Ticket not relatable'],
   [RelationLimitReachedError, 409, 'Relation limit reached'],
   [TicketRelationNotAllowedError, 403, 'Ticket relation not allowed'],
+  [TicketBulletinNotAllowedError, 403, 'Ticket bulletin not allowed'],
   // ADR-0110 §2: the target of an internal request does not receive them from this ticket.
   [InternalRequestTargetNotAvailableError, 422, 'Internal request target not available'],
   // ADR-0110 §5: only the interlocutor of an internal request writes to the other product.

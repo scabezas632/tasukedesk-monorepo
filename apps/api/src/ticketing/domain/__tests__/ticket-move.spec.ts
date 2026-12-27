@@ -137,6 +137,16 @@ describe('Ticket.openMovedFrom (the new ticket of a move to another product, ADR
     expect(expectOk(Ticket.openMovedFrom(origin(), into(), contextAt(MOVED_AT))).toSnapshot()).toMatchObject({ groupId: null, aliasId: null, aliasLabel: null });
   });
 
+  // ADR-0173 §5: an incident brings tickets of several products, so the case goes on being about it in the destination.
+  it('stays linked to the bulletin of the origin, and says so in the new ticket', () => {
+    const INCIDENT = '00000000-0000-7000-8000-00000000b001';
+    const moved = expectOk(Ticket.openMovedFrom(origin({ bulletinId: INCIDENT }), into(), contextAt(MOVED_AT)));
+    expect(moved.bulletinId).toBe(INCIDENT);
+    expect(moved.peekEvents().map((event) => event.type)).toEqual(['ticketing.ticket-opened', 'ticketing.ticket-bulletin-changed', TICKET_MOVED_TO_PRODUCT]);
+    expect(moved.peekEvents()[1]?.payload).toEqual({ ticketId: moved.id, productId: TO_PRODUCT, bulletinId: INCIDENT, previousBulletinId: null });
+    expect(expectOk(Ticket.openMovedFrom(origin(), into(), contextAt(MOVED_AT))).bulletinId).toBeNull();
+  });
+
   // ADR-0118 §11: the new ticket inherits the system context of the case (where it was opened and the customer's technical data).
   it('inherits the system context of the origin, and none from an origin without one', () => {
     const systemContext = { sourcePage: { url: 'https://app.example.com/obras/12', title: null }, browser: 'Chrome 131', os: null, viewport: null, language: 'es-CL', widgetVersion: null };

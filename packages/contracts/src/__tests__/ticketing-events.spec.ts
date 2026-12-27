@@ -38,6 +38,8 @@ const valid = {
   // ADR-0078 §2: an imported ticket, with its new number and its Zendesk number namespaced; ids, closed sets and patterns only.
   'ticketing.ticket-imported': { ticketId: TICKET, number: 'IBU-42', productId: PRODUCT, ownerTeamId: TEAM, statusId: STATUS, statusCategory: 'WAITING_CUSTOMER', workflowVersion: 3, contactId: CONTACT, assigneeId: null, importedFrom: 'ZENDESK', externalId: 'zendesk:12345' },
   'ticketing.ticket-topic-changed': { ticketId: TICKET, productId: PRODUCT, from: null, to: TOPIC },
+  // ADR-0173 §5: the bulletin the ticket is linked to and the one it had, by id: never their title nor that it is for some companies.
+  'ticketing.ticket-bulletin-changed': { ticketId: TICKET, productId: PRODUCT, bulletinId: TOPIC, previousBulletinId: null },
   // ADR-0091 §2: tags entered or left the ticket, by id only.
   'ticketing.ticket-tags-changed': { ticketId: TICKET, productId: PRODUCT, added: [TOPIC], removed: [] },
   // ADR-0118 §3: custom field values that entered, changed or left, by field id and key, with the values (history only, never an integration).

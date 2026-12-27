@@ -1,6 +1,7 @@
 import { DEFAULT_ACKNOWLEDGEMENT_SETTINGS } from '../../src/shared/kernel/acknowledgement-template.js';
 import type { AcknowledgementSettings } from '../../src/shared/kernel/acknowledgement-template.js';
 import { DEFAULT_ESCALATION_NOTICE_SETTINGS } from '../../src/shared/kernel/escalation-notice-template.js';
+import type { BulletinDirectory } from '../../src/ticketing/application/ports/bulletin.directory.js';
 import type { EscalationNoticeSettings } from '../../src/shared/kernel/escalation-notice-template.js';
 import type { AgentDirectory, AgentTimeZoneDirectory } from '../../src/ticketing/application/ports/agent.directory.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../src/shared/kernel/public-page-appearance.js';
@@ -133,6 +134,34 @@ export class FakeTopicDirectory implements TopicDirectory {
   subtreeOf(topicId: string): Promise<readonly string[]> {
     this.asked.push(topicId);
     return Promise.resolve(this.subtrees.get(topicId) ?? []);
+  }
+}
+
+/** The published bulletins, and what the widget of each customer shows of them (ADR-0173 §4, §5), set by the test. */
+export class FakeBulletinDirectory implements BulletinDirectory {
+  private readonly published = new Set<string>();
+  private readonly shown = new Set<string>();
+  /** Every bulletin asked about, by its id as it came. */
+  readonly asked: string[] = [];
+
+  publish(bulletinId: string): void {
+    this.published.add(bulletinId);
+  }
+
+  /** Published, and in the widget of this customer. */
+  show(contactId: string, bulletinId: string): void {
+    this.publish(bulletinId);
+    this.shown.add(`${contactId}|${bulletinId}`);
+  }
+
+  isPublished(bulletinId: string): Promise<boolean> {
+    this.asked.push(bulletinId);
+    return Promise.resolve(this.published.has(bulletinId));
+  }
+
+  isShownTo(customer: Parameters<BulletinDirectory['isShownTo']>[0], bulletinId: string): Promise<boolean> {
+    this.asked.push(bulletinId);
+    return Promise.resolve(this.shown.has(`${customer.contactId}|${bulletinId}`));
   }
 }
 

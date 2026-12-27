@@ -509,6 +509,19 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect((await stored(ticket)).toSnapshot().tagIds).toEqual([]);
     });
 
+    // ADR-0173 §5: the bulletin of a ticket survives a reload, and taking the link away sticks.
+    it('persists the bulletin a ticket is linked to, and its removal', async () => {
+      const INCIDENT = '00000000-0000-7000-8000-00000000b001';
+      const ticket = aTicket();
+      expectOk(ticket.changeBulletin(INCIDENT, StatusCategory.NEW, ctx));
+      expectOk(await world.repository.save(ticket));
+      const loaded = await stored(ticket);
+      expect(loaded.bulletinId).toBe(INCIDENT);
+      expectOk(loaded.changeBulletin(null, StatusCategory.NEW, ctx));
+      expectOk(await world.repository.save(loaded));
+      expect((await stored(ticket)).bulletinId).toBeNull();
+    });
+
     // ADR-0072 §6: the start of the retention of the attachments survives a reload, and a move back to work clears it in the store too.
     it('persists when the retention of a ticket started, and its clearing when the ticket goes back to work', async () => {
       const ticket = aTicket();

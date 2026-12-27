@@ -109,6 +109,11 @@ export interface TicketSnapshot {
    */
   tagIds: string[];
   /**
+   * ADR-0173 §5: the bulletin of Shirase the ticket is linked to, one at most, or `null`. Never in a customer view, a notice or an integration, and it moves nothing of the
+   * ticket: neither its status nor its clocks.
+   */
+  bulletinId: string | null;
+  /**
    * ADR-0116 §8: the product group the ticket entered through. Only in its stored document: no view, widget, panel or integration shows it; it bounds moves (§13),
    * rules (§14) and reports (§15). `null` for a ticket that did not enter through a group, and for one stored before ADR-0116. A move or a split inherits it (§13).
    */
@@ -234,6 +239,8 @@ export interface OpenTicketInput {
   readonly systemContext?: SystemContext | null;
   /** ADR-0118 §3: the values the use case validated against the product's form (`applyCustomFieldChanges`); left out for none. Never named in the opening event. */
   readonly customFields?: readonly TicketCustomFieldValue[];
+  /** ADR-0173 §4, §5: the bulletin the request is about (its customer said so, or the case came from a ticket that had it); left out, or null, for none. */
+  readonly bulletinId?: string | null;
   /**
    * ADR-0125 §1: how many messages the ticket starts with when copies of another ticket's context come before its first one (the copies and the first
    * message), at least 1; left out for a ticket that starts with its first message alone.
@@ -334,6 +341,8 @@ export const TICKET_COMPANY_CHANGED = 'ticketing.ticket-company-changed';
 export const TICKET_TOPIC_CHANGED = 'ticketing.ticket-topic-changed';
 /** ADR-0091 §2: tags entered or left the ticket. The tags by id, never a name (§6). */
 export const TICKET_TAGS_CHANGED = 'ticketing.ticket-tags-changed';
+/** ADR-0173 §5: the ticket was linked to a bulletin of Shirase, or no longer is. The bulletin it has and the one it had, by id. */
+export const TICKET_BULLETIN_CHANGED = 'ticketing.ticket-bulletin-changed';
 /** ADR-0118 §3: custom field values entered, changed or left the ticket: each field by id and key with the value before and after. Never to an integration. */
 export const TICKET_CUSTOM_FIELDS_CHANGED = 'ticketing.ticket-custom-fields-changed';
 export const TICKET_TRIAGED = 'ticketing.ticket-triaged';
@@ -531,6 +540,8 @@ export class Ticket extends AggregateRoot<string> {
     const entry = entryOf(input);
     if (entry.isErr()) return entry;
     const { groupId, aliasId, aliasLabel } = entry.unwrap();
+    const bulletinId = input.bulletinId ?? null;
+    if (bulletinId !== null && !isCanonicalUuid(bulletinId)) return invalid('bulletinId');
 
     const ticket = new Ticket({
       id: ctx.nextId(),
@@ -562,6 +573,7 @@ export class Ticket extends AggregateRoot<string> {
       resolutionCycle: 0,
       satisfactionSurveySuppressed: false,
       tagIds: [],
+      bulletinId,
       groupId,
       aliasId,
       aliasLabel,
@@ -593,6 +605,7 @@ export class Ticket extends AggregateRoot<string> {
         ctx,
       ),
     );
+    if (bulletinId !== null) ticket.recordBulletinChange(input.productId, null, ctx); // every link is told by its own event, the one a ticket is born with too
     return Ok(ticket);
   }
 
@@ -601,7 +614,8 @@ export class Ticket extends AggregateRoot<string> {
    * default NEW status, current workflow version, no assignee, no tags), with the origin `MOVE`; unlike a split's, it carries the case over: the same contact,
    * company and customer snapshot, the same source (an e-mail ticket is still answered by e-mail), the priority (fixed, not the product's), the subject the
    * help desk works with and the one it was opened with, the excerpt, and the group, alias and label it entered through (ADR-0116 §13). Never the topic of the origin (another product's catalog) nor its external id (the key
-   * of intake stays the origin's). It starts with `messageCount` messages, created now, and no first response: a copied reply is no delivery (golden rule 4).
+   * of intake stays the origin's). It stays linked to the bulletin of the origin, which may bring tickets of several products (ADR-0173 §5). It starts with
+   * `messageCount` messages, created now, and no first response: a copied reply is no delivery (golden rule 4).
    * It records `ticket-opened` and then `ticket-moved-to-product`. Whether `from` may move, and the copies themselves, are the use case's.
    */
   static openMovedFrom(from: Ticket, input: MovedTicketInput, ctx: DomainContext): Result<Ticket, InvalidTicketDataError> {
@@ -631,6 +645,7 @@ export class Ticket extends AggregateRoot<string> {
         aliasLabel: source.aliasLabel,
         systemContext: source.systemContext, // ADR-0118 §11: where the case was opened stays with it
         customFields: input.customFields ?? [], // ADR-0118 §11: the compatible values, part of the ticket as opened
+        bulletinId: source.bulletinId,
       },
       ctx,
     );
@@ -691,6 +706,7 @@ export class Ticket extends AggregateRoot<string> {
       resolutionCycle: 0,
       satisfactionSurveySuppressed: false,
       tagIds: [],
+      bulletinId: null,
       ...NO_ENTRY, // only a widget of a product group opens a ticket with an entry (ADR-0116 §8)
       systemContext: null, // e-mail has no system context (ADR-0118 §8)
       customFields: [], // nor custom field values: the sender cannot fill them (ADR-0118 §6)
@@ -776,6 +792,7 @@ export class Ticket extends AggregateRoot<string> {
       resolutionCycle,
       satisfactionSurveySuppressed: false,
       tagIds: [],
+      bulletinId: null,
       ...NO_ENTRY, // only a widget of a product group opens a ticket with an entry (ADR-0116 §8)
       systemContext: null, // an import has no system context (ADR-0118 §8)
       customFields: [], // nor custom field values (ADR-0118 §6)
@@ -822,6 +839,11 @@ export class Ticket extends AggregateRoot<string> {
   /** ADR-0118 §3: the custom field values of the ticket, as a copy. */
   get customFields(): TicketCustomFieldValue[] {
     return copyCustomFieldValues(this.state.customFields);
+  }
+
+  /** ADR-0173 §5: the bulletin of Shirase the ticket is linked to, or `null`. */
+  get bulletinId(): string | null {
+    return this.state.bulletinId;
   }
 
   /** The help desk an imported ticket came from (ADR-0078 §2); `undefined` for every other ticket. */
@@ -1097,6 +1119,31 @@ export class Ticket extends AggregateRoot<string> {
     this.state = { ...this.state, tagIds };
     this.record(eventOf(TICKET_TAGS_CHANGED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, added, removed }, ctx));
     return Ok({ added: [...added], removed: [...removed] });
+  }
+
+  /**
+   * ADR-0173 §5: links the ticket to a bulletin of Shirase, in place of the one it had, or to none with `null`. A SOLVED ticket takes it (an incident is often written after its
+   * first tickets), a CLOSED or DISCARDED one does not, and one in triage has no help desk to say so; a link is taken away from any of them. It moves no status, clock nor message:
+   * a bulletin never answers, closes or changes a ticket. Idempotent: the link it already has changes nothing and records nothing. Whether the bulletin is published, and who may
+   * link, are the use case's.
+   */
+  changeBulletin(bulletinId: string | null, category: StatusCategory | undefined, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
+    if (bulletinId !== null && (typeof bulletinId !== 'string' || !isCanonicalUuid(bulletinId))) return invalid('bulletinId');
+    const previous = this.state.bulletinId;
+    const productId = this.state.productId;
+    if (bulletinId !== null) {
+      const blocked = this.blockedBy(category);
+      if (blocked !== undefined) return Err(new TicketNotModifiableError(blocked));
+      if (productId === null) return Err(new TicketNotModifiableError('PENDING_TRIAGE'));
+    }
+    if (previous === bulletinId || productId === null) return Ok(undefined); // a ticket in triage has no link to take away
+    this.state = { ...this.state, bulletinId };
+    this.recordBulletinChange(productId, previous, ctx);
+    return Ok(undefined);
+  }
+
+  private recordBulletinChange(productId: string, previousBulletinId: string | null, ctx: DomainContext): void {
+    this.record(eventOf(TICKET_BULLETIN_CHANGED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, bulletinId: this.state.bulletinId, previousBulletinId }, ctx));
   }
 
   /**
@@ -1737,6 +1784,7 @@ function copy(snapshot: TicketSnapshot): TicketSnapshot {
     resolutionCycle: snapshot.resolutionCycle ?? 0,
     satisfactionSurveySuppressed: snapshot.satisfactionSurveySuppressed ?? false,
     tagIds: [...(snapshot.tagIds ?? [])], // a snapshot of before ADR-0091 has no tags
+    bulletinId: snapshot.bulletinId ?? null, // a snapshot of before ADR-0173 has none
     // A snapshot of before ADR-0116 §8 has none: the ticket did not enter through a group.
     groupId: snapshot.groupId ?? null,
     aliasId: snapshot.aliasId ?? null,
