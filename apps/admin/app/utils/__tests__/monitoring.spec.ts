@@ -4,7 +4,7 @@ import { alertmanagerReceiver, firstSignal, labelToSend, lastSeenWords, momentOf
 
 const t = (key: string, named: Record<string, unknown> = {}): string => [key.split('.').at(-1), ...Object.values(named)].join(' ');
 const NOW = Date.parse('2026-12-26T12:00:00.000Z');
-const signal = (over: Partial<MonitoringSignal>): MonitoringSignal => ({ id: 's1', receivedAt: '2026-12-26T10:00:00.000Z', kind: 'FIRED', word: 'fired', services: [], ignored: null, ...over });
+const signal = (over: Partial<MonitoringSignal>): MonitoringSignal => ({ id: 's1', receivedAt: '2026-12-26T10:00:00.000Z', kind: 'FIRED', word: 'fired', services: [], ignored: null, outcome: null, ...over });
 
 describe('the moments of a connection', () => {
   it.each([

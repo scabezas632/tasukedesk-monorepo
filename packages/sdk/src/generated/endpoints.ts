@@ -90,6 +90,7 @@ import type {
   BulletinsAffectedContactsParams,
   BulletinsClosedParams,
   BulletinsCompaniesParams,
+  BulletinsDiscardedParams,
   CannedResponseAttachment,
   CannedResponseCreated,
   CannedResponseHistory,
@@ -1535,6 +1536,34 @@ export const getBulletinsCompaniesUrl = (params?: BulletinsCompaniesParams,) => 
 export const bulletinsCompanies = async (params?: BulletinsCompaniesParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<BulletinCompanyPage> => {
 
   return tasukeFetch<BulletinCompanyPage>(getBulletinsCompaniesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getBulletinsDiscardedUrl = (params?: BulletinsDiscardedParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/bulletins/discarded?${stringifiedParams}` : `/v1/bulletins/discarded`
+}
+
+export const bulletinsDiscarded = async (params?: BulletinsDiscardedParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<BulletinPage> => {
+
+  return tasukeFetch<BulletinPage>(getBulletinsDiscardedUrl(params),
   {
     ...options,
     method: 'GET'

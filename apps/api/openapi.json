@@ -412,6 +412,34 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "incident": {
+            "additionalProperties": false,
+            "properties": {
+              "bulletinId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "components": {
+                "$ref": "#/components/schemas/FewNames"
+              },
+              "groups": {
+                "$ref": "#/components/schemas/FewNames"
+              },
+              "since": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "bulletinId",
+              "components",
+              "groups",
+              "since"
+            ],
+            "type": "object"
+          },
           "kind": {
             "$ref": "#/components/schemas/NotificationKind"
           },
@@ -5384,6 +5412,14 @@
             "nullable": true,
             "type": "integer"
           },
+          "alerts": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BulletinAlerts"
+              }
+            ],
+            "nullable": true
+          },
           "canSeeAffected": {
             "type": "boolean"
           },
@@ -5412,7 +5448,36 @@
             "type": "string"
           },
           "createdBy": {
-            "$ref": "#/components/schemas/BulletinPerson"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BulletinPerson"
+              }
+            ],
+            "nullable": true
+          },
+          "discarded": {
+            "additionalProperties": false,
+            "nullable": true,
+            "properties": {
+              "at": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              "by": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/BulletinPerson"
+                  }
+                ],
+                "nullable": true
+              }
+            },
+            "required": [
+              "at",
+              "by"
+            ],
+            "type": "object"
           },
           "draftText": {
             "nullable": true,
@@ -5547,6 +5612,7 @@
           "createdBy",
           "publishedAt",
           "closedAt",
+          "discarded",
           "affectedCount",
           "linkedTicketCount",
           "companies",
@@ -5554,7 +5620,8 @@
           "updates",
           "widgets",
           "canSeeAffected",
-          "linkedProducts"
+          "linkedProducts",
+          "alerts"
         ],
         "type": "object"
       },
@@ -5619,6 +5686,198 @@
         ],
         "type": "object"
       },
+      "BulletinAlerts": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "discardsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "firstFiredAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "latest": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "firstFiredAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "id": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "identifier": {
+                  "type": "string"
+                },
+                "lastFiredAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "recoveredAt": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                },
+                "services": {
+                  "$ref": "#/components/schemas/FewNames"
+                },
+                "source": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "times": {
+                  "maximum": 9007199254740991,
+                  "minimum": -9007199254740991,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "source",
+                "identifier",
+                "services",
+                "firstFiredAt",
+                "lastFiredAt",
+                "times",
+                "recoveredAt"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "recoveredAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "services": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "componentIds": {
+                  "items": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "id": {
+                  "format": "uuid",
+                  "nullable": true,
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "since": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "componentIds",
+                "since"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "total": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sources",
+          "total",
+          "active",
+          "firstFiredAt",
+          "recoveredAt",
+          "discardsAt",
+          "services",
+          "latest"
+        ],
+        "type": "object"
+      },
+      "BulletinAlertsSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "discardsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "firstFiredAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "recoveredAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "services": {
+            "$ref": "#/components/schemas/FewNames"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "total": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sources",
+          "total",
+          "active",
+          "firstFiredAt",
+          "recoveredAt",
+          "discardsAt",
+          "services"
+        ],
+        "type": "object"
+      },
       "BulletinAudience": {
         "oneOf": [
           {
@@ -5671,6 +5930,11 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "discardedCount": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
           "drafts": {
             "items": {
               "$ref": "#/components/schemas/BulletinSummary"
@@ -5687,7 +5951,8 @@
         "required": [
           "open",
           "drafts",
-          "closedCount"
+          "closedCount",
+          "discardedCount"
         ],
         "type": "object"
       },
@@ -5906,6 +6171,14 @@
             "nullable": true,
             "type": "integer"
           },
+          "alerts": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BulletinAlertsSummary"
+              }
+            ],
+            "nullable": true
+          },
           "closedAt": {
             "format": "date-time",
             "nullable": true,
@@ -5930,7 +6203,36 @@
             "type": "string"
           },
           "createdBy": {
-            "$ref": "#/components/schemas/BulletinPerson"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BulletinPerson"
+              }
+            ],
+            "nullable": true
+          },
+          "discarded": {
+            "additionalProperties": false,
+            "nullable": true,
+            "properties": {
+              "at": {
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "type": "string"
+              },
+              "by": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/BulletinPerson"
+                  }
+                ],
+                "nullable": true
+              }
+            },
+            "required": [
+              "at",
+              "by"
+            ],
+            "type": "object"
           },
           "id": {
             "format": "uuid",
@@ -6012,10 +6314,12 @@
           "createdBy",
           "publishedAt",
           "closedAt",
+          "discarded",
           "affectedCount",
           "linkedTicketCount",
           "companyCount",
-          "lastUpdate"
+          "lastUpdate",
+          "alerts"
         ],
         "type": "object"
       },
@@ -9098,6 +9402,7 @@
                         "DEGRADED",
                         "DOWN"
                       ],
+                      "nullable": true,
                       "type": "string"
                     }
                   },
@@ -13124,6 +13429,28 @@
         ],
         "type": "object"
       },
+      "FewNames": {
+        "additionalProperties": false,
+        "properties": {
+          "more": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array"
+          }
+        },
+        "required": [
+          "names",
+          "more"
+        ],
+        "type": "object"
+      },
       "FileCategory": {
         "enum": [
           "IMAGE",
@@ -16174,6 +16501,14 @@
             "nullable": true,
             "type": "string"
           },
+          "outcome": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MonitoringSignalOutcome"
+              }
+            ],
+            "nullable": true
+          },
           "receivedAt": {
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
@@ -16196,7 +16531,56 @@
           "kind",
           "word",
           "services",
-          "ignored"
+          "ignored",
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "MonitoringSignalOutcome": {
+        "additionalProperties": false,
+        "properties": {
+          "bulletin": {
+            "additionalProperties": false,
+            "nullable": true,
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ],
+            "type": "object"
+          },
+          "did": {
+            "enum": [
+              "DRAFTED",
+              "JOINED",
+              "REPEATED",
+              "SILENCED",
+              "RECOVERED",
+              "NOTHING",
+              "NO_ROOM"
+            ],
+            "type": "string"
+          },
+          "left": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "did",
+          "bulletin",
+          "left"
         ],
         "type": "object"
       },
@@ -16420,7 +16804,8 @@
           "AGENT_AVATAR_REMOVED",
           "CUSTOMER_FIELDS_CHANGED",
           "SUBSCRIPTION_TICKET",
-          "MAINTENANCE_DUE"
+          "MAINTENANCE_DUE",
+          "INCIDENT_DRAFTED"
         ],
         "type": "string"
       },
@@ -21135,6 +21520,7 @@
                         "DEGRADED",
                         "DOWN"
                       ],
+                      "nullable": true,
                       "type": "string"
                     }
                   },
@@ -21178,7 +21564,6 @@
               },
               "title": {
                 "maxLength": 150,
-                "minLength": 1,
                 "type": "string"
               }
             },
@@ -34965,6 +35350,88 @@
         ]
       }
     },
+    "/v1/bulletins/discarded": {
+      "get": {
+        "operationId": "bulletinsDiscarded",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulletinPage"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "Bulletins"
+        ]
+      }
+    },
     "/v1/bulletins/{id}": {
       "get": {
         "operationId": "bulletinsRead",
@@ -35266,7 +35733,7 @@
         },
         "responses": {
           "204": {
-            "description": "The draft was deleted"
+            "description": "The draft was discarded"
           },
           "401": {
             "content": {

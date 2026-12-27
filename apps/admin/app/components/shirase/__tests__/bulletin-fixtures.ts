@@ -28,6 +28,8 @@ export const summary = (over: Partial<BulletinSummary> = {}): BulletinSummary =>
   createdBy: person,
   publishedAt: '2026-12-26T09:13:00.000Z',
   closedAt: null,
+  discarded: null,
+  alerts: null,
   companyCount: null,
   affectedCount: null,
   linkedTicketCount: 0,
@@ -39,6 +41,7 @@ export const bulletin = (over: Partial<Bulletin> = {}): Bulletin => {
   const { lastUpdate, companyCount, ...base } = summary();
   return {
     ...base,
+    alerts: null,
     version: lastUpdate === null ? 1 : base.version,
     companies: companyCount === null ? null : [],
     draftText: null,

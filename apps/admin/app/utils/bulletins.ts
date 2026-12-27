@@ -283,7 +283,7 @@ export function draftRequest(form: DraftForm, timeZone: string): CreateBulletinR
 export function changeRequest(form: DraftForm, read: Bulletin, expectedVersion: number, timeZone: string): DescribeBulletinRequest | undefined {
   const request = draftRequest(form, timeZone);
   const { title, audience } = request;
-  if (request.kind === 'INCIDENT') return { expectedVersion, kind: 'INCIDENT', title, audience, components: request.components };
+  if (request.kind === 'INCIDENT') return { expectedVersion, kind: 'INCIDENT', title, audience, components: form.components.map((component) => ({ ...component })) };
   const untouched = JSON.stringify(form.window) === JSON.stringify(windowOf(read.schedule, timeZone));
   const { startsAt, endsAt, visibleFrom } = (untouched ? read.schedule : null) ?? request.schedule;
   return startsAt === null || endsAt === null ? undefined : { expectedVersion, kind: 'MAINTENANCE', title, audience, components: request.components, schedule: { startsAt, endsAt, visibleFrom } };

@@ -78,7 +78,7 @@ const about = ({ components, companyCount }: BulletinSummary, ...more: string[])
   [affectedLine(components) || t('shirase.bulletins.untitledComponents'), ...more, onlyCompanies(companyCount, t)].filter(Boolean).join('. ');
 const plannedLine = (bulletin: BulletinSummary): string => about(bulletin, ...(bulletin.schedule === null ? [] : [asSentence(windowWords(bulletin.schedule, saying.value))]));
 const draftLine = (draft: BulletinSummary): string =>
-  [about(draft, ...(draft.kind === 'INCIDENT' ? [] : [maintenanceLine(draft.schedule, saying.value)])), t('shirase.bulletins.draftBy', { name: nameOf(draft.createdBy.displayName) })].join('. ');
+  [about(draft, ...(draft.kind === 'INCIDENT' ? [] : [maintenanceLine(draft.schedule, saying.value)])), t('shirase.bulletins.draftBy', { name: nameOf(draft.createdBy?.displayName ?? null) })].join('. ');
 </script>
 
 <template>

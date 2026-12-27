@@ -11,7 +11,7 @@ export const connection = (over: Partial<MonitoringConnection> = {}): Monitoring
   ...summary(), serviceLabel: null, keyPrefix: '8f2a41c09be70d13', keyCreatedAt: '2026-12-03T09:00:00.000Z', previousKeyValidUntil: null, signalsUrl: URL_SIGNALS, ignored: 0, ...over,
 });
 
-export const signal = (over: Partial<MonitoringSignal> = {}): MonitoringSignal => ({ id: 's1', receivedAt: '2026-12-26T11:05:00.000Z', kind: 'FIRED', word: 'fired', services: ['ibuilder-auth'], ignored: null, ...over });
+export const signal = (over: Partial<MonitoringSignal> = {}): MonitoringSignal => ({ id: 's1', receivedAt: '2026-12-26T11:05:00.000Z', kind: 'FIRED', word: 'fired', services: ['ibuilder-auth'], ignored: null, outcome: null, ...over });
 
 export const service = (over: Partial<MonitoredService> = {}): MonitoredService => ({
   id: 's1', name: 'ibuilder-auth', components: [{ id: 'c1', name: 'Ingreso', groupName: 'iBuilder' }], lastAlertAt: '2026-12-26T09:12:00.000Z', lastAlertBy: { id: 'c1', name: 'New Relic producción', tool: 'NEW_RELIC' }, ...over,
