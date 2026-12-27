@@ -106,7 +106,7 @@ describe('what a signal does (ADR-0173 §6)', () => {
   };
   /** Somebody says that those drafts are part of an incident. */
   const joins = async (id: string, ...goes: readonly string[]): Promise<void> => {
-    const join = new JoinDrafts({ bulletins, alerted: bulletins, alerts, catalogs, scheduler, policy: new BulletinPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts });
+    const join = new JoinDrafts({ bulletins, alerted: bulletins, alerts, services, catalogs, scheduler, policy: new BulletinPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts });
     const drafts = await Promise.all(goes.map(async (gone) => ({ id: gone, version: (await read(gone)).version })));
     expect((await join.execute({ actor: person, bulletinId: id, drafts })).isOk()).toBe(true);
   };

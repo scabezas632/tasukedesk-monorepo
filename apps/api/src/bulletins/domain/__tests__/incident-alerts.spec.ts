@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { beginsToFail, discardsAt, incidentOf, joinedAlerts, recoveredSince, servicesOf, withFiring, withIgnored, withRecovery } from '../incident-alerts.js';
 import type { OpenIncident } from '../incident-alerts.js';
+import type { MonitoredServiceSnapshot } from '../monitored-service.js';
 import { MAX_ALERT_SERVICES } from '../monitoring-alert.js';
 import type { Firing } from '../monitoring-alert.js';
 
@@ -54,18 +55,32 @@ describe('what is known of the alerts of an incident (ADR-0173 §6)', () => {
     const joined = joinedAlerts({ componentIds: [login], alerts: withIgnored(one, [onsite, billing]) }, [
       { componentIds: [], alerts: null },
       { componentIds: [onsite], alerts: withIgnored(older, [login, reports]) },
-    ]);
+    ], []);
     expect(joined).toEqual({
       ...{ connectionIds: [NEW_RELIC, GRAFANA], services: [{ name: 'AUTH-API', since: after(-10) }, { name: 'sessions', since: after(-10) }], total: 2, active: 1 },
       ...{ firstFiredAt: after(-10), lastRecoveredAt: after(3), ignored: [billing] },
     });
-    expect([joinedAlerts({ componentIds: [], alerts: null }, [{ componentIds: [], alerts: withIgnored(one, [reports]) }]), joinedAlerts({ componentIds: [login], alerts: null }, [])]).toEqual([one, null]);
+    expect([joinedAlerts({ componentIds: [], alerts: null }, [{ componentIds: [], alerts: withIgnored(one, [reports]) }], []), joinedAlerts({ componentIds: [login], alerts: null }, [], [])]).toEqual([one, null]);
+  });
+
+  // A draft that somebody saved names no more than they chose: what a later alert of it brings waits there for a person to decide.
+  it('leaves to be decided what one that goes had not decided, though the one that stays had left it out, unless both did', () => {
+    const [login, onsite, billing, reports] = ['c1', 'c2', 'c3', 'c4'];
+    const affects = (name: string, ...componentIds: string[]): MonitoredServiceSnapshot => ({ id: name, name, componentIds, createdAt: START, version: 1 });
+    const table = [affects('AUTH-api', login, onsite), affects('sessions', billing), affects('reports', reports)];
+    const stays = { componentIds: [], alerts: withIgnored(one, [login, onsite, billing, reports]) };
+    const gone = (services: readonly string[], ...ignored: string[]) => ({ componentIds: [], alerts: withIgnored(withFiring(null, firing(services), 'NEW'), ignored) });
+    const left = (...drafts: ReturnType<typeof gone>[]) => joinedAlerts(stays, drafts, table)?.ignored;
+    expect(left(gone(['auth-api']))).toEqual([billing, reports]);
+    expect(left(gone(['auth-api'], login), gone(['Sessions', 'unknown']))).toEqual([login, reports]);
+    expect(left(gone(['auth-api', 'sessions', 'reports'], login, onsite, billing, reports))).toEqual([login, onsite, billing, reports]);
+    expect(left(gone(['auth-api'], login), gone(['auth-api'], onsite))).toEqual([billing, reports]);
   });
 
   it('recovered when the last of them did, and names no more services than one', () => {
     const many = (from: string, minutes: number) => withFiring(null, firing(Array.from({ length: MAX_ALERT_SERVICES }, (_, i) => `${from}-${i}`), minutes), 'NEW');
     const [first, second] = [withRecovery(many('b', 0), after(30)), withRecovery(many('a', 1), after(20))];
-    const joined = joinedAlerts({ componentIds: [], alerts: second }, [{ componentIds: [], alerts: first }]);
+    const joined = joinedAlerts({ componentIds: [], alerts: second }, [{ componentIds: [], alerts: first }], []);
     expect([joined?.services.map(({ name }) => name).toSorted(), joined?.lastRecoveredAt]).toEqual([first.services.map(({ name }) => name).toSorted(), after(30)]);
   });
 

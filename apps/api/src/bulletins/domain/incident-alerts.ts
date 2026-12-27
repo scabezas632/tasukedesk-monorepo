@@ -1,4 +1,5 @@
-import { serviceKey } from './monitored-service.js';
+import { broughtBy, serviceKey } from './monitored-service.js';
+import type { MonitoredServiceSnapshot } from './monitored-service.js';
 import { MAX_ALERT_SERVICES, withServices } from './monitoring-alert.js';
 import type { Firing } from './monitoring-alert.js';
 
@@ -58,14 +59,16 @@ export interface JoinedIncident {
 }
 
 /**
- * Those of the incident that stays once others are part of it. What one of them names is part of it, though it had been left out of the one that stays. What was left out of one that
- * goes may be suggested again: whoever said so was looking at another incident. `null`: no alert is of any of them.
+ * Those of the incident that stays once others are part of it. What one that goes names, or its alerts bring and nobody had decided there, is not left out any more, though it was of the
+ * one that stays. What was left out of one that goes may be suggested again: whoever said so was looking at another incident. `table`: what is said of the services of those that go.
+ * `null`: no alert is of any of them.
  */
-export function joinedAlerts(stays: JoinedIncident, gone: readonly JoinedIncident[]): IncidentAlerts | null {
+export function joinedAlerts(stays: JoinedIncident, gone: readonly JoinedIncident[], table: readonly MonitoredServiceSnapshot[]): IncidentAlerts | null {
   const incidents = [stays, ...gone];
   const all = incidents.flatMap(({ alerts }) => alerts ?? []);
   if (all.length === 0) return null;
-  const named = new Set(incidents.flatMap(({ componentIds }) => componentIds));
+  const undecided = ({ alerts }: JoinedIncident) => (alerts === null ? [] : [...broughtBy(alerts.services.map(({ name }) => name), table).keys()].filter((id) => !alerts.ignored.includes(id)));
+  const back = new Set([...incidents.flatMap(({ componentIds }) => componentIds), ...gone.flatMap(undecided)]);
   const recoveries = all.flatMap(({ lastRecoveredAt }) => lastRecoveredAt ?? []);
   return {
     connectionIds: [...new Set(all.flatMap(({ connectionIds }) => connectionIds))],
@@ -74,7 +77,7 @@ export function joinedAlerts(stays: JoinedIncident, gone: readonly JoinedInciden
     active: all.reduce((sum, { active }) => sum + active, 0),
     firstFiredAt: new Date(Math.min(...all.map(({ firstFiredAt }) => firstFiredAt.getTime()))),
     lastRecoveredAt: recoveries.length === 0 ? null : new Date(Math.max(...recoveries.map(Number))),
-    ignored: (stays.alerts?.ignored ?? []).filter((id) => !named.has(id)),
+    ignored: (stays.alerts?.ignored ?? []).filter((id) => !back.has(id)),
   };
 }
 

@@ -408,6 +408,18 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
         expect([await get(stays), store.outbox.length]).toMatchObject([{ ...before, alerts: { total: 2, active: 2, suggestions: [{ componentId: upload }] } }, told]);
       });
 
+      it.each([
+        ['suggest again what the one that stays had left out, while nobody had decided in the one that goes', false],
+        ['do not suggest again what both had left out', true],
+      ])('%s', async (_, both) => {
+        (await services.save(MonitoredService.add({ name: 'docs-api', componentIds: [upload] }, () => true, ctx()).unwrap())).unwrap();
+        const [stays, gone] = [await publish(), await create()]; // a person wrote it: its alert only suggests the component
+        for (const [id, identifier] of [[stays, 'issue-1'], [gone, 'issue-2']] as const) await fires(id, ['docs-api'], { identifier });
+        for (const bulletinId of both ? [stays, gone] : [stays]) (await new IgnoreSuggestedComponent(deps).execute({ actor: publisher, bulletinId, componentId: upload })).unwrap();
+        (await join(stays, [gone])).unwrap();
+        expect((await get(stays)).alerts?.suggestions.map(({ componentId }) => componentId)).toEqual(both ? [] : [upload]);
+      });
+
       it('leave the draft that stays a day after the last of them all recovered', async () => {
         const [stays, gone] = [await prepared(login), await prepared(upload)];
         await recovers(await fires(stays, ['auth-api']));

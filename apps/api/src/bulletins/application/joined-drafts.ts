@@ -10,6 +10,7 @@ import { BulletinNotFoundError, InvalidBulletinDataError } from '../domain/bulle
 import type { BulletinClosedError, BulletinDiscardedError, BulletinNotAllowedError, BulletinPublishedError } from '../domain/bulletin.errors.js';
 import type { BulletinRepository } from '../domain/bulletin.repository.js';
 import { joinedAlerts } from '../domain/incident-alerts.js';
+import type { MonitoredServiceRepository } from '../domain/monitored-service.repository.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
 import type { BulletinPolicy } from './bulletin.policy.js';
 import type { AlertedIncident, AlertedIncidents } from './ports/alerted-incidents.js';
@@ -20,6 +21,7 @@ export interface JoinDraftsDeps {
   readonly bulletins: Pick<BulletinRepository, 'save'>;
   readonly alerted: Pick<AlertedIncidents, 'findAlerted' | 'keepAlerts'>;
   readonly alerts: Pick<MonitoringAlerts, 'move'>;
+  readonly services: Pick<MonitoredServiceRepository, 'findByNames'>;
   readonly catalogs: Pick<ServiceCatalogRepository, 'findToName'>;
   readonly scheduler: Pick<Scheduler, 'schedule'>;
   readonly policy: BulletinPolicy;
@@ -46,7 +48,7 @@ export class JoinDrafts {
   constructor(private readonly deps: JoinDraftsDeps) {}
 
   async execute({ actor, correlationId, bulletinId, drafts }: JoinDraftsCommand): Promise<Result<void, Refusal>> {
-    const { alerted, alerts, bulletins, catalogs, contexts, policy, scheduler, unitOfWork } = this.deps;
+    const { alerted, alerts, bulletins, catalogs, contexts, policy, scheduler, services, unitOfWork } = this.deps;
     const allowed = policy.mayDraft(actor);
     if (allowed.isErr()) return allowed;
     const spelled = [bulletinId, ...drafts.map(({ id }) => id)].map((id) => canonicalUuid(id) ?? id);
@@ -80,7 +82,9 @@ export class JoinDrafts {
         const saved = await bulletins.save(stays);
         if (saved.isErr()) return saved;
       }
-      const all = joinedAlerts({ componentIds: stays.componentIds, alerts: known }, gone.map(({ bulletin, alerts: its }) => ({ componentIds: bulletin.componentIds, alerts: its })));
+      const table = await services.findByNames(gone.flatMap(({ alerts: its }) => its?.services.map(({ name }) => name) ?? []));
+      const part = ({ bulletin, alerts: its }: AlertedIncident) => ({ componentIds: bulletin.componentIds, alerts: its });
+      const all = joinedAlerts(part({ bulletin: stays, alerts: known }), gone.map(part), table.map((service) => service.toSnapshot()));
       if (all === null) return Ok(undefined);
       await alerts.move(gone.map(({ bulletin }) => bulletin.id), stays.id);
       await alerted.keepAlerts(stays.id, all);

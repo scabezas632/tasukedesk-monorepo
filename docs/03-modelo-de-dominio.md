@@ -1015,9 +1015,9 @@ rutas están en [04](04-casos-de-uso.md).
 - **Varios borradores se juntan en uno, o se suman a un incidente publicado** (`JoinDrafts`), cuando una persona ve que son la misma
   falla. El que queda reúne los componentes y las alertas de todos, y la próxima señal de cualquiera va a él. Lo que escribió una
   persona en él no cambia, y lo que no escribió nadie se rehace. En uno publicado nada cambia para los clientes: se sugieren los
-  componentes que traen esas alertas, también los que ahí se habían ignorado. Lo que se ignoró en los que se van se vuelve a sugerir,
-  porque se dijo de otro incidente. Los otros quedan como estaban, con el incidente al que fueron (`discarded.into`), y no están en
-  ninguna lista. Ningún evento lo dice.
+  componentes que traen esas alertas. Lo que nombra o tiene sugerido un borrador que se va se sugiere aunque en el que queda se haya
+  ignorado, y lo que se ignoró solo en el que se va se vuelve a sugerir, porque se dijo de otro incidente. Los otros quedan como
+  estaban, con el incidente al que fueron (`discarded.into`), y no están en ninguna lista. Ningún evento lo dice.
 - **De varios borradores queda el que más trabajó una persona:** el que alguien escribió no entra en uno que preparó el monitoreo,
   ni el que alguien guardó entra en uno que nadie tocó. Se perderían sus palabras, y el que preparó el monitoreo se descarta solo.
 - **Mientras nadie guarda ese borrador, sigue al día solo** (`untouched`): suma los componentes de las alertas que llegan y rehace
