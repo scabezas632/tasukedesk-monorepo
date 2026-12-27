@@ -12,3 +12,8 @@ GET /v1/me/notifications added the new `MAINTENANCE_DUE` enum value to the `item
 # ADR-0173: the history of a ticket gains its link to a bulletin, made and taken away (BULLETIN_LINKED, BULLETIN_UNLINKED).
 # Accepted by the product owner on 2026-12-27.
 GET /v1/tickets/{id}/activity added `subschema #12, subschema #13` to the `items/items/` response property `oneOf` list for the response status `200`
+#
+# ADR-0173: a common reply gains the group BULLETIN, the tickets of a product linked to a bulletin.
+# Accepted by the product owner on 2026-12-27.
+GET /v1/common-replies/{id} added `subschema #3` to the `group` response property `oneOf` list for the response status `200`
+POST /v1/common-replies/{id}/cancel added `subschema #3` to the `group` response property `oneOf` list for the response status `200`
