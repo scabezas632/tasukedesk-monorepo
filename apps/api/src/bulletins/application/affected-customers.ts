@@ -100,26 +100,29 @@ export class ListAffectedCustomers {
 export interface ForgetAffectedDeps {
   readonly bulletins: Pick<BulletinRepository, 'findById' | 'save'>;
   readonly customers: Pick<BulletinCustomers, 'affectedCounts' | 'forgetAffected'>;
+  readonly clock: Clock;
 }
 
 /**
  * ADR-0173 §10: «Se borra 90 días después del cierre.» How many they were is written on the bulletin first, and only then are they forgotten: cut in between, the next run goes on
- * with the number that was written. An open incident forgets nobody.
+ * with the number that was written. An open incident forgets nobody. Asked before that day, it forgets nobody either and answers which day it is.
  */
 export class ForgetAffected {
   constructor(private readonly deps: ForgetAffectedDeps) {}
 
-  async execute({ bulletinId }: { readonly bulletinId: string }): Promise<Result<void, ConcurrencyError>> {
-    const { bulletins, customers } = this.deps;
+  async execute({ bulletinId }: { readonly bulletinId: string }): Promise<Result<Date | null, ConcurrencyError>> {
+    const { bulletins, customers, clock } = this.deps;
     const found = await bulletins.findById(bulletinId);
-    if (found.isNone()) return Ok(undefined);
+    if (found.isNone()) return Ok(null);
     const bulletin = found.unwrap();
-    if (bulletin.forgetsAffectedAt !== null) {
+    const day = bulletin.forgetsAffectedAt;
+    if (day !== null) {
+      if (day > clock.now()) return Ok(day);
       bulletin.keepAffected((await customers.affectedCounts([bulletin.id])).get(bulletin.id) ?? 0);
       const saved = await bulletins.save(bulletin);
       if (saved.isErr()) return saved;
     }
     if (bulletin.toSnapshot().affectedTotal !== null) await customers.forgetAffected(bulletin.id);
-    return Ok(undefined);
+    return Ok(null);
   }
 }

@@ -90,7 +90,7 @@ describe('the customers an incident happens to', () => {
   const say = (bulletinId: string, actor: Customer = customer(ANA)) => new MarkAffected({ bulletins: bulletinsOf(), customers, clock }).execute({ actor, bulletinId });
   const read = async (bulletinId: string, actor = publisher) => (await new GetBulletin(deps).execute({ actor, bulletinId })).unwrap();
   const who = (bulletinId: string, actor: ActorRef = helpDesk, page: { limit?: number; cursor?: string } = {}) => new ListAffectedCustomers(deps).execute({ actor, bulletinId, ...page });
-  const forget = (bulletinId: string) => new ForgetAffected({ bulletins: store, customers }).execute({ bulletinId });
+  const forget = (bulletinId: string) => new ForgetAffected({ bulletins: store, customers, clock }).execute({ bulletinId });
 
   describe('saying it', () => {
     it('counts each customer once, however many times they say it, and tells only them that they did', async () => {
@@ -222,18 +222,34 @@ describe('the customers an incident happens to', () => {
       await say(other);
       await post(bulletinId, 'RESOLVED');
       expect((await read(bulletinId, helpDesk)).canSeeAffected).toBe(true);
-      expect((await forget(bulletinId)).isOk()).toBe(true);
+      clock.advance({ seconds: 90 * DAY });
+      expect((await forget(bulletinId)).unwrap()).toBeNull();
       expect(await customers.affectedCounts([bulletinId, other])).toEqual(new Map([[other, 1]]));
       const { affectedCount, canSeeAffected } = await read(bulletinId, helpDesk);
       expect([affectedCount, canSeeAffected]).toEqual([3, false]);
       expect((await who(bulletinId)).unwrap()).toEqual({ total: 0, others: 3, items: [], nextCursor: null });
     });
 
+    it('waits for its day, whenever it is asked before', async () => {
+      const bulletinId = await publish();
+      await say(bulletinId);
+      await post(bulletinId, 'RESOLVED');
+      const day = inSeconds(90 * DAY);
+      clock.advance({ seconds: 90 * DAY - 1 });
+      expect((await forget(bulletinId)).unwrap()).toEqual(day);
+      expect((await customers.affectedCounts([bulletinId])).get(bulletinId)).toBe(1);
+      expect((await read(bulletinId, helpDesk)).canSeeAffected).toBe(true);
+      clock.advance({ seconds: 1 });
+      expect((await forget(bulletinId)).unwrap()).toBeNull();
+      expect(await customers.affectedCounts([bulletinId])).toEqual(new Map());
+    });
+
     it('goes on from where it was cut: the number is written before they are forgotten', async () => {
       const bulletinId = await publish();
       await say(bulletinId);
       await post(bulletinId, 'RESOLVED');
-      const cut = new ForgetAffected({ bulletins: store, customers: { affectedCounts: (ids) => customers.affectedCounts(ids), forgetAffected: () => Promise.reject(new Error('store unavailable')) } });
+      clock.advance({ seconds: 90 * DAY });
+      const cut = new ForgetAffected({ bulletins: store, clock, customers: { affectedCounts: (ids) => customers.affectedCounts(ids), forgetAffected: () => Promise.reject(new Error('store unavailable')) } });
       await expect(cut.execute({ bulletinId })).rejects.toThrow('store unavailable');
       expect((await customers.affectedCounts([bulletinId])).get(bulletinId)).toBe(1);
       expect((await forget(bulletinId)).isOk()).toBe(true);
@@ -244,7 +260,8 @@ describe('the customers an incident happens to', () => {
       const [bulletinId, open] = [await publish(), await publish()];
       for (const target of [bulletinId, open]) await say(target);
       await post(bulletinId, 'RESOLVED');
-      const busy = new ForgetAffected({ bulletins: { findById: (target) => store.findById(target), save: () => Promise.resolve(Err(new ConcurrencyError('Bulletin', bulletinId))) }, customers });
+      clock.advance({ seconds: 90 * DAY });
+      const busy = new ForgetAffected({ bulletins: { findById: (target) => store.findById(target), save: () => Promise.resolve(Err(new ConcurrencyError('Bulletin', bulletinId))) }, customers, clock });
       expect((await busy.execute({ bulletinId })).unwrapErr()).toBeInstanceOf(ConcurrencyError);
       for (const target of [open, NOTHING]) expect((await forget(target)).isOk()).toBe(true);
       expect(await customers.affectedCounts([bulletinId, open])).toEqual(new Map([[bulletinId, 1], [open, 1]]));

@@ -156,11 +156,17 @@ describe('incidents and maintenances through the app: /v1/bulletins', () => {
     await send(`${id}/updates`, { expectedVersion: 2, stage: 'RESOLVED', text: 'Ya funciona.' });
     const tasks = w.connection.collection('scheduled_tasks');
     const forgetting = { type: 'bulletins.forget-affected' };
-    expect(((await tasks.findOne(forgetting))?.['runAt'] as Date).getTime() - w.clock.now().getTime()).toBe(90 * 86_400_000);
+    const day = new Date(w.clock.now().getTime() + 90 * 86_400_000);
+    const plannedFor = async () => (await tasks.findOne(forgetting))?.['runAt'] as Date;
+    const known = () => w.connection.collection('contacts').countDocuments({ 'affectedBy.0': { $exists: true } });
+    const runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
+    expect(await plannedFor()).toEqual(day);
     await tasks.updateOne(forgetting, { $set: { runAt: w.clock.now() } });
-    await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
-    expect(await people(deskOfA)).toEqual({ total: 0, others: 1, items: [], nextCursor: null });
-    expect([(await read(id)).affectedCount, await w.connection.collection('contacts').countDocuments({ 'affectedBy.0': { $exists: true } })]).toEqual([1, 0]);
+    await runner.runDue(); // whatever makes it run before, it waits for that day
+    expect([await plannedFor(), (await people(deskOfA)).total]).toEqual([day, 1]);
+    w.clock.advance({ minutes: 90 * 24 * 60 });
+    await runner.runDue();
+    expect([await known(), (await w.connection.collection('bulletins').findOne({}))?.['affectedTotal']]).toEqual([0, 1]);
   });
 
   it('answers each refusal with its code', async () => {

@@ -48,7 +48,7 @@ export class CustomerBulletinsController {
 
   /**
    * «Me pasa lo mismo» of an open incident: it counts this customer once, however many times it is said, and promises no answer. 404 `BULLETIN_NOT_FOUND` for what `GET
-   * /v1/me/bulletins` does not show them; 409 `BULLETIN_NOT_AN_INCIDENT` for a maintenance and `BULLETIN_CLOSED` once it is resolved.
+   * /v1/me/bulletins` does not show them; 409 `BULLETIN_NOT_AN_INCIDENT` for a maintenance and `BULLETIN_CLOSED` for what is still shown once resolved.
    */
   @Put(':bulletinId/affected')
   @HttpCode(204)

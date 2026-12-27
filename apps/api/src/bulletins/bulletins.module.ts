@@ -122,7 +122,8 @@ class BulletinsHandlerRegistration implements OnModuleInit {
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
         scheduler: Scheduler,
-      ): BulletinDeps => ({ bulletins, reader: bulletins, catalogs, widgets, agents, companies, customers, helpDesk, policy: new BulletinPolicy(), unitOfWork, contexts, scheduler }),
+        clock: Clock,
+      ): BulletinDeps => ({ bulletins, reader: bulletins, catalogs, widgets, agents, companies, customers, helpDesk, policy: new BulletinPolicy(), unitOfWork, contexts, scheduler, clock }),
       inject: [
         BULLETIN_STORE,
         SERVICE_CATALOG_REPOSITORY,
@@ -134,6 +135,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
         UNIT_OF_WORK,
         DOMAIN_CONTEXT_FACTORY,
         SCHEDULER,
+        CLOCK,
       ],
     },
     ...[GetServiceCatalog, CreateComponentGroup, UpdateComponentGroup, DeleteComponentGroup, ReorderComponentGroups].map((type) => useCase<unknown>(type)),
