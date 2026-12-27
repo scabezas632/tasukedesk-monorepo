@@ -8,6 +8,61 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.41.0',
+    date: '2026-12-27',
+    changes: [
+      {
+        title: { es: 'Tasuke Shirase: avisa antes de que te escriban', en: 'Tasuke Shirase: tell customers before they write' },
+        text: {
+          es: 'El menú suma una tercera aplicación, Shirase. Ahí se publican los incidentes y las mantenciones, y los clientes los ven en la ayuda, antes de abrir un ticket. Cada uno ve solo lo que afecta a su sistema, y un comunicado puede ser solo para algunas empresas. Quien tiene un rol en Desk, salvo Lector, puede escribir borradores. Para publicar hace falta el rol Publicador, que da el administrador de la organización.',
+          en: 'The menu has a third application, Shirase. Incidents and maintenances are published there, and customers see them in the help, before opening a ticket. Each one sees only what affects their system, and a bulletin can be for some companies only. Whoever has a role in Desk, except Viewer, can write drafts. Publishing takes the Publisher role, which the administrator of the organization gives.',
+        },
+      },
+      {
+        title: { es: 'A cuántas personas les pasa lo mismo', en: 'How many people it happens to' },
+        text: {
+          es: 'Ante un incidente, un cliente puede decir «Me pasa lo mismo» sin abrir un ticket. Shirase muestra cuántas personas lo dijeron, y la mesa de ayuda puede ver quiénes son.',
+          en: 'When there is an incident, a customer can say “This affects me too” without opening a ticket. Shirase shows how many people said it, and the help desk can see who they are.',
+        },
+      },
+      {
+        title: { es: 'Los tickets de un incidente, juntos', en: 'The tickets of an incident, together' },
+        text: {
+          es: 'Vincula un ticket a un comunicado desde el ticket, o varios a la vez desde el comunicado. Los que el cliente abre por ese problema ya llegan vinculados. Después puedes responder a todos con una sola respuesta, también cuando el incidente se resuelve.',
+          en: 'Link a ticket to a bulletin from the ticket, or several at once from the bulletin. Those a customer opens about that problem arrive already linked. Then you can answer them all with a single reply, also when the incident is resolved.',
+        },
+      },
+      {
+        title: { es: 'Artículos, rutas y exámenes en español y en inglés', en: 'Articles, learning paths and exams in Spanish and in English' },
+        text: {
+          es: 'En Dojo, un artículo puede estar en los dos idiomas, y cada uno se publica por separado. Si cambia el original, la traducción queda «Por actualizar» hasta que alguien la corrija o marque «Sigue al día». El cliente elige en qué idioma leer, y lo que completa en uno vale para el otro.',
+          en: 'In Dojo, an article can be in both languages, and each one is published on its own. When the original changes, the translation is left “To update” until somebody corrects it or marks it “Still up to date”. The customer chooses the language to read in, and what they complete in one counts for the other.',
+        },
+      },
+      {
+        title: { es: 'La configuración compartida, también en Dojo', en: 'The shared settings, in Dojo too' },
+        text: {
+          es: 'Los temas, la marca, la identidad de clientes, los productos, las personas y el acceso están ahora en los dos menús, para quien ya los administraba en Desk. Ya no hace falta salir de Dojo para preparar una academia.',
+          en: 'The topics, the brand, the customer identity, the products, the people and the sign-in are now in both menus, for whoever already managed them in Desk. There is no need to leave Dojo to set up an academy.',
+        },
+      },
+      {
+        title: { es: 'Encuentra un tema al lado de los artículos', en: 'Find a topic beside the articles' },
+        text: {
+          es: 'En Dojo, los temas al lado de los artículos son un árbol que se pliega, con un buscador cuando hay muchos. Y al buscar un artículo, aparece una sola vez aunque esté en varios temas.',
+          en: 'In Dojo, the topics beside the articles are a tree that folds, with a search when there are many. And an article you search for appears only once, even when it is in several topics.',
+        },
+      },
+      {
+        title: { es: 'Los nombres largos se leen completos', en: 'Long names can be read in full' },
+        text: {
+          es: 'Al elegir temas o etiquetas en una lista larga, un nombre de varios renglones quedaba escrito sobre el siguiente. Ahora cada uno ocupa su lugar.',
+          en: 'When choosing topics or tags in a long list, a name of several lines was written over the next one. Now each one takes its own room.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.40.0',
     date: '2026-12-26',
     changes: [

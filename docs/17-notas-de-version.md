@@ -12,6 +12,126 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.41.0 — 2026-12-27
+
+Publicada desde la etiqueta `v0.41.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Una organización puede avisar a sus clientes de incidentes y mantenciones en el widget, antes de que abran un ticket. Los
+publica en Tasuke Shirase, la tercera aplicación del panel. Además, la academia puede estar en español y en inglés. Sin
+migraciones ni variables nuevas. **Un producto en español que no define `lang` en el widget tiene que agregarlo:** sin él,
+el widget ahora sigue el idioma del navegador.
+
+### Qué trae
+
+- **Tasuke Shirase, para avisar de incidentes y mantenciones** ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md)). Los
+  clientes no ven ningún cambio hasta que alguien publica.
+  - **En el widget,** el cliente ve el incidente en el inicio y al empezar una consulta, con su última actualización. Puede
+    decir «Me pasa lo mismo» sin abrir un ticket, o escribir por ese problema. Una mantención se anuncia con su día y su
+    horario, en la hora de quien la lee. Nada de esto impide abrir un ticket.
+  - **Cada cliente ve solo lo suyo.** La organización define sus componentes, los agrupa por sistema y elige en qué widgets se
+    ve cada grupo. Un comunicado puede ser solo para algunas empresas. Lo decide la API, no el widget.
+  - **Un rol nuevo, «Publicador»,** de toda la organización. Los borradores los escribe también quien tiene un rol en Desk,
+    salvo «Lector»; publican solo el Publicador y el administrador de la organización. Quien solo tiene ese rol nunca ve un
+    ticket ([Roles y permisos](18-roles-y-permisos.md#tasuke-shirase)).
+  - **Los tickets de un incidente, juntos.** Se vinculan desde el ticket o desde el incidente, y los que el cliente abre por
+    ese problema ya nacen vinculados. Shirase dice cuántos tiene cada producto y a cuántas personas les pasa lo mismo. La
+    mesa de ayuda les responde con una sola respuesta, también al resolverlo. Ninguna actualización responde ni cierra un
+    ticket sola.
+- **La academia en español y en inglés** ([ADR-0172](adr/0172-articulos-en-varios-idiomas.md)): los artículos, los exámenes y las
+  rutas.
+  - **Cada idioma se escribe y se publica por separado,** en pestañas del mismo artículo. Cuando cambia el original, la
+    traducción queda «Por actualizar», y «Sigue al día» quita la marca si el cambio no la afecta.
+  - **El cliente lee en el idioma que eligió,** si no en el que pasa el producto en `lang`, y si no en el de su navegador. Lo que
+    no está en ese idioma se muestra en el original, con la marca «En español» o «En inglés».
+  - **Completar un artículo o aprobar un examen vale para los dos idiomas.**
+- **Tasuke Dojo tiene en su menú la configuración que comparte con Desk:** los temas, la marca, la identidad de clientes, los
+  productos, las personas y el acceso, para quien ya los administraba.
+- **Los temas se encuentran más rápido en Dojo.** Al lado de los artículos hay un árbol que se pliega y un buscador. Una
+  búsqueda de artículos muestra cada uno una sola vez, en «Resultados».
+- **Correcciones del panel.** En una lista larga, un nombre de varios renglones ya no queda escrito sobre el siguiente: pasaba
+  en los temas de una respuesta rápida o de un artículo y en las etiquetas de un ticket o de una empresa. Los artículos
+  archivados de un tema archivado vuelven a aparecer. Y una búsqueda de artículos ya no puede quedar vacía cuando varias
+  personas buscan a la vez justo después de una publicación o de una actualización.
+
+### Cambios que rompen
+
+**El idioma del widget y de la academia.** Sin `lang`, siguen el idioma del navegador; hasta 0.40.0 eran siempre en español.
+`lang="es"` lo conserva ([Widget para clientes](06-integraciones.md#widget-para-clientes)).
+
+En `/v1`, aceptados por el dueño del producto el 2026-12-26 y el 2026-12-27
+(`.github/oasdiff/accepted-breaks-v0.40.0.txt`). Una integración que valide estas respuestas contra las de 0.40.0 tiene que
+aceptarlos:
+
+- **Avisos:** `GET /v1/me/account-notices` y `GET /v1/me/notifications` pueden devolver el tipo nuevo `MAINTENANCE_DUE` en
+  `kind`.
+- **Historial:** `GET /v1/tickets/{id}/activity` puede devolver los hechos `BULLETIN_LINKED` y `BULLETIN_UNLINKED`.
+- **Respuesta común:** `GET /v1/common-replies/{id}` y `POST /v1/common-replies/{id}/cancel` pueden devolver el grupo `BULLETIN`
+  en `group`.
+
+Lo nuevo es aditivo:
+
+- **Rutas:** las de `/v1/bulletins`, `/v1/service-components`, `/v1/component-groups` y `/v1/me/bulletins`;
+  `PUT /v1/tickets/{id}/bulletin`; `PUT` y `DELETE` de `/v1/agents/{id}/bulletin-publisher`; y las de
+  `/v1/knowledge/articles/{id}/translations/{language}`.
+- **Campos:** `bulletinId`, opcional al abrir un ticket y presente en su vista de agente; `bulletinPublisher`, opcional, en los
+  agentes y en `GET /v1/me`; `maintenance`, opcional, en los avisos; y `language`, `languages` y `translations` en lo que la
+  academia lee y guarda.
+- **Filtros:** `bulletinId` en `GET /v1/tickets`, en sus conteos por estado y en la búsqueda; `language` en las lecturas de la
+  academia; y `BULLETINS` en `application`, en `GET /v1/agents`.
+
+### Actualizar desde 0.40.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones, variables nuevas ni cambios en el
+chart ni en los archivos de Docker Compose. Respaldar antes.
+
+- **Antes de actualizar, definir `lang`** en cada producto que use el widget o la academia: `lang="es"` si está en español. Si
+  carga el widget sin una versión en la dirección, el cambio le llega apenas se actualiza la API.
+- **Índices nuevos:** al arrancar, la API crea uno en `tickets`, uno en `contacts` y dos en `articles`, además de las colecciones
+  de Shirase.
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.40.0 no conoce Shirase ni las
+  traducciones: deja fallidos sus eventos, que no llegan a la auditoría, y sus tareas, como el aviso de la hora de una
+  mantención. Publicar comunicados y traducir recién cuando termine la actualización.
+- **Avisar a los agentes** que el selector del menú suma Shirase.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.41.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). Un widget anterior sigue funcionando, sin los comunicados ni los idiomas.
+- **Desde 0.39.0 o antes:** vale además lo de [«Actualizar desde 0.39.0»](#actualizar-desde-0390).
+- **Volver a 0.40.0:** arranca sin restaurar el respaldo. Shirase deja de responder y los clientes leen cada artículo en su
+  idioma original. Los comunicados, los vínculos y las traducciones quedan guardados hasta volver a esta versión, con dos
+  excepciones:
+  - 0.40.0 guarda un examen sin sus traducciones: no editar los que estén traducidos;
+  - las tareas de Shirase que venzan mientras tanto quedan fallidas y no se reintentan. Son el aviso de la hora de una
+    mantención y el borrado, a los 90 días, de quién dijo «Me pasa lo mismo».
+
+**Para empezar con Shirase:**
+
+1. En «Personas», el administrador de la organización da el rol «Publicador».
+2. En Shirase, «Componentes», define lo que puede fallar, con el nombre que usa el cliente, y elige en qué widgets se ve.
+3. Cuando algo falle, quien publica escribe el incidente. Antes de publicarlo ve qué widgets lo van a mostrar.
+
+El recorrido completo está en [Un incidente, de punta a punta](05-flujos.md#un-incidente-de-punta-a-punta-adr-0173).
+
+### Limitaciones conocidas (0.41.0)
+
+- Un comunicado se ve en el widget y en el panel. No sale por correo ni por Slack, no tiene una página pública y no se conecta
+  con una herramienta de monitoreo: siempre lo publica una persona.
+- Un comunicado está en un solo idioma.
+- Si Tasuke Desk tampoco responde, los clientes no pueden leer los comunicados.
+- Las traducciones las escribe una persona. Los idiomas son dos, español e inglés, y los nombres de los temas y de la academia
+  siguen en uno solo.
+- El selector de idioma del artículo todavía no se probó en Safari.
+- Siguen las [limitaciones de 0.40.0](#limitaciones-conocidas-0400), salvo la de las traducciones.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.41.0` (`sha256:PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.41.0` (`sha256:PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.41.0` (`sha256:PENDIENTE`) |
+| Archivos del widget y de la academia | `tasuke-widget.js` y `tasuke-academy.js`, cada uno con su `.sha384` y su `.map`, adjuntos a la GitHub Release `v0.41.0` |
+
 ## 0.40.0 — 2026-12-26
 
 Publicada desde la etiqueta `v0.40.0` (commit `2caa0e7a`). Las referencias de las imágenes y del chart están en
