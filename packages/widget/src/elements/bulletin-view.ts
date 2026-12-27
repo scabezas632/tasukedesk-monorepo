@@ -1,5 +1,6 @@
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
+import { live } from 'lit/directives/live.js';
 import type { CustomerBulletin } from '@tasuke/sdk';
 import { formatShortDay, formatTime, formatWeekday, isSameDay } from '../format/dates.js';
 import { bulletinEn, bulletinEs } from '../i18n/messages.js';
@@ -20,6 +21,14 @@ interface View {
 export interface Affecting {
   readonly mark: (id: string) => void;
   readonly stateOf: (id: string) => 'sending' | MessageKey | undefined;
+}
+
+/** What a new request knows of them: the lines the customer opened, by whether each is open now, and the one they write about. */
+export interface FormLines {
+  readonly opened: ReadonlyMap<string, boolean>;
+  readonly toggle: (id: string) => void;
+  readonly about: string | undefined;
+  readonly choose: (id: string | undefined) => void;
 }
 
 type Key = keyof typeof bulletinEs;
@@ -169,25 +178,49 @@ function renderRow(view: View, item: CustomerBulletin, name: 'bulletin-line' | '
   </button>`;
 }
 
-/** The new request (16C): one line per open incident, then per maintenance to come or in progress, that opens in place to show its last update. It is apart from the form's fields, and never takes focus. */
-export function renderFormBulletins(view: View, items: readonly CustomerBulletin[], expanded: ReadonlySet<string>, toggle: (id: string) => void): TemplateResult | typeof nothing {
-  const current = items.filter((item) => item.closedAt === null);
+/**
+ * The new request (16C): one line per open incident, then per maintenance to come or in progress, that opens in place to show its last update and to say that the request is about it. One the
+ * customer opened stays when it is resolved meanwhile, and says so. They are apart from the form's fields, and never take focus.
+ */
+export function renderFormBulletins(view: View, items: readonly CustomerBulletin[], lines: FormLines): TemplateResult | typeof nothing {
+  const current = items.filter((item) => item.closedAt === null || lines.opened.has(item.id));
   if (current.length === 0) return nothing;
   return html`<section class="bulletins" part="bulletins" aria-label=${say(view, 'status')}>
     ${current.map((item) => {
-      const shown = expanded.has(item.id);
-      return html`<div class="bulletin-disclosure ${isMaintenance(item) ? 'bulletin-maintenance' : ''}" part="bulletin-disclosure">
-        <button type="button" class="bulletin-toggle" part="bulletin-toggle" aria-expanded=${shown ? 'true' : 'false'} aria-controls=${`bulletin-${item.id}`} @click=${() => toggle(item.id)}>
+      const shown = lines.opened.get(item.id) === true;
+      const look = isMaintenance(item) ? 'bulletin-maintenance' : item.closedAt === null ? '' : 'bulletin-resolved';
+      return html`<div class="bulletin-disclosure ${look}" part="bulletin-disclosure">
+        <button type="button" class="bulletin-toggle" part="bulletin-toggle" aria-expanded=${shown ? 'true' : 'false'} aria-controls=${`bulletin-${item.id}`} @click=${() => lines.toggle(item.id)}>
           ${iconOf(item)}<span class="bulletin-row-main"
-            ><span class="bulletin-row-title">${item.title}</span> <span class="bulletin-row-meta">${metaOf(view, item)}</span></span
+            ><span class="bulletin-row-title">${item.title}</span> <span class="bulletin-row-meta">${metaOf(view, item)}</span>${!shown && lines.about === item.id
+              ? html` <span class="bulletin-chosen" part="bulletin-chosen">${check('')}${say(view, aboutOf(item))}</span>`
+              : nothing}</span
           >${shown ? up('bulletin-chevron') : down('bulletin-chevron')}
         </button>
         <div id=${`bulletin-${item.id}`} class="bulletin-more" ?hidden=${!shown}>
-          ${shown && item.updates[0] !== undefined ? html`<p class="bulletin-text" part="bulletin-text">${item.updates[0].text}</p>` : nothing}
+          ${shown ? [item.updates[0] === undefined ? nothing : html`<p class="bulletin-text" part="bulletin-text">${item.updates[0].text}</p>`, renderAbout(view, item, lines)] : nothing}
         </div>
       </div>`;
     })}
   </section>`;
+}
+
+const aboutOf = (item: CustomerBulletin): 'about' | 'aboutMaintenance' => (isMaintenance(item) ? 'aboutMaintenance' : 'about');
+
+/** «Escribo por este problema»: about one at most, and never ticked by itself. It says that they are answered all the same. */
+function renderAbout(view: View, item: CustomerBulletin, { about, choose }: FormLines): TemplateResult {
+  const note = `bulletin-${item.id}-about`;
+  return html`<div class="bulletin-about">
+    <label part="bulletin-about"
+      ><input
+        type="checkbox"
+        aria-describedby=${note}
+        .checked=${live(about === item.id)}
+        @change=${(event: Event) => choose((event.target as HTMLInputElement).checked ? item.id : undefined)}
+      />${say(view, aboutOf(item))}</label
+    >
+    <p id=${note} class="bulletin-row-meta" part="bulletin-about-text">${say(view, `${aboutOf(item)}Text`)}</p>
+  </div>`;
 }
 
 /**
@@ -392,10 +425,38 @@ export const bulletinStyles = () => [
       width: 1rem;
       height: 1rem;
     }
+    .bulletin-chosen {
+      display: flex;
+      align-items: center;
+      gap: var(--_space-1);
+      font-size: 0.8125rem;
+      font-weight: 700;
+    }
+    .bulletin-chosen svg {
+      flex: none;
+      width: 1rem;
+      height: 1rem;
+    }
     .bulletin-more:not([hidden]) {
-      margin: 0 var(--_space-3);
-      padding: var(--_space-2) 0 var(--_space-3);
+      padding: 0 var(--_space-3) var(--_space-3);
+    }
+    .bulletin-about {
+      margin-top: var(--_space-3);
       border-top: 1px solid color-mix(in srgb, var(--_warn-line) 45%, var(--_warn-tint));
+    }
+    .bulletin-about label {
+      display: flex;
+      align-items: center;
+      gap: var(--_space-3);
+      min-height: var(--_tap);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .bulletin-about input {
+      flex: none;
+      width: 1.25rem;
+      height: 1.25rem;
+      margin: 0;
     }
     .bulletin-maintenance,
     .impact[data-impact='maintenance'] {
@@ -410,8 +471,11 @@ export const bulletinStyles = () => [
     .impact[data-impact='maintenance'] .state-icon {
       color: var(--_muted);
     }
-    .bulletin-maintenance .bulletin-more {
+    .bulletin-maintenance .bulletin-about {
       border-top-color: var(--_line);
+    }
+    .bulletin-resolved .bulletin-about {
+      border-top-color: color-mix(in srgb, var(--_calm-line) 45%, var(--_calm-tint));
     }
     .bulletin-detail {
       display: flex;

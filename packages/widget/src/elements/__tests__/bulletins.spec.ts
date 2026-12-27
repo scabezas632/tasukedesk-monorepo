@@ -257,6 +257,16 @@ describe('the incidents on the home', () => {
     expect(focused(element)).toBe(part(element, 'bulletin-open'));
     expect(events.map((event) => event.type)).toEqual(['tasuke:bulletin-opened', 'tasuke:new-ticket-requested', 'tasuke:bulletin-closed']);
   });
+
+  it('names the incident in the request opened from its detail, and none in «Nueva consulta»', async () => {
+    const events = recordEvents('tasuke:new-ticket-requested');
+    stub(listed(down));
+    const element = await home();
+    await click(element, part(element, 'new-ticket'));
+    await click(element, part(element, 'bulletin-open'));
+    await click(element, part(element, 'bulletin-request'));
+    expect(events.map((event) => event.detail)).toEqual([{}, { bulletinId: down.id }]);
+  });
 });
 
 // ADR-0173 §2, §4 (19B): what is planned is told quietly, after what fails.
@@ -501,7 +511,6 @@ describe('the incidents over a new request', () => {
     expect(shadow(element).querySelector(`#${lines[0]?.getAttribute('aria-controls') ?? 'none'}`)).not.toBeNull();
     await click(element, lines[0]);
     expect(part(element, 'bulletin-text')).toBeNull();
-    expect(shadow(element).querySelector('input[type="checkbox"]')).toBeNull();
   });
 
   it('draws the maintenances after them, and nothing of a finished one', async () => {
@@ -540,6 +549,163 @@ describe('the incidents over a new request', () => {
   });
 });
 
+// ADR-0173 §4, §5 (16C, 17A): the customer says what they write about, and the request is born linked to it.
+describe('a request about one of them', () => {
+  type Listed = ReturnType<typeof listed>;
+  const sending = (...bulletins: Listed[]) =>
+    stubApi({ 'GET /v1/me/bulletins': bulletins, 'GET /v1/me/tickets': tickets, 'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1050' }, 201) });
+  const toggles = (element: Element) => parts(element, 'bulletin-toggle');
+  const boxes = (element: Element) => [...shadow(element).querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+  const ticked = (element: Element) => boxes(element).map((box) => box.checked);
+  async function send(element: TasukeNewTicket): Promise<void> {
+    const message = shadow(element).querySelector('textarea') as HTMLTextAreaElement;
+    message.value = 'No puedo entrar';
+    message.dispatchEvent(new Event('input'));
+    await click(element, part(element, 'submit'));
+  }
+  const sent = (api: ReturnType<typeof stubApi>) => api.calls.filter(({ method }) => method === 'POST').map(({ body }) => (body as { bulletinId?: string }).bulletinId);
+
+  it('is offered in the line once it opens, never ticked by itself, and sent once they tick it', async () => {
+    const api = sending(listed(down));
+    const element = await form();
+    expect(boxes(element)).toEqual([]);
+    await click(element, toggles(element)[0]);
+    const [box] = boxes(element);
+    expect(box?.checked).toBe(false);
+    expect(text(box?.closest('label'))).toBe('Escribo por este problema');
+    expect(text(shadow(element).getElementById(box?.getAttribute('aria-describedby') ?? ''))).toBe('Te respondemos igual, y tu consulta queda unida al incidente.');
+    await click(element, box);
+    expect(ticked(element)).toEqual([true]);
+    await send(element);
+    expect(sent(api)).toEqual([down.id]);
+  });
+
+  it('goes without any when they tick none, or change their mind', async () => {
+    const api = sending(listed(down));
+    const element = await form();
+    await click(element, toggles(element)[0]);
+    await click(element, boxes(element)[0]);
+    await click(element, boxes(element)[0]);
+    expect(ticked(element)).toEqual([false]);
+    await send(element);
+    expect(sent(api)).toEqual([undefined]);
+  });
+
+  it('is about one at most: another takes its place', async () => {
+    const api = sending(listed(down, slow));
+    const element = await form();
+    for (const toggle of toggles(element)) await click(element, toggle);
+    await click(element, boxes(element)[0]);
+    await click(element, boxes(element)[1]);
+    expect(ticked(element)).toEqual([false, true]);
+    await send(element);
+    expect(sent(api)).toEqual([slow.id]);
+  });
+
+  it('still says it in the line once it is closed', async () => {
+    const api = sending(listed(down));
+    const element = await form();
+    await click(element, toggles(element)[0]);
+    await click(element, boxes(element)[0]);
+    expect(text(toggles(element)[0])).toBe('No se puede ingresar Caído. Identificado, 10:40');
+    await click(element, toggles(element)[0]);
+    expect(boxes(element)).toEqual([]);
+    expect(text(toggles(element)[0])).toBe('No se puede ingresar Caído. Identificado, 10:40 Escribo por este problema');
+    await send(element);
+    expect(sent(api)).toEqual([down.id]);
+  });
+
+  it.each([
+    ['es', 'Escribo por esta mantención', 'Te respondemos igual, y tu consulta queda unida a la mantención.'],
+    ['en', 'I am writing about this maintenance', 'We will answer you all the same, and your request will be linked to the maintenance.'],
+  ])('names a maintenance as what it is (%s)', async (lang, words, note) => {
+    const api = sending(listed(planned));
+    const element = await form({ lang });
+    await click(element, toggles(element)[0]);
+    const [box] = boxes(element);
+    expect(text(box?.closest('label'))).toBe(words);
+    expect(text(shadow(element).getElementById(box?.getAttribute('aria-describedby') ?? ''))).toBe(note);
+    await click(element, box);
+    await send(element);
+    expect(sent(api)).toEqual([planned.id]);
+  });
+
+  it('starts with the one the page names (`bulletin-id`) open and ticked, without taking the focus', async () => {
+    const api = sending(listed(slow, down));
+    const element = await form({ 'bulletin-id': down.id });
+    expect(toggles(element).map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+    expect(ticked(element)).toEqual([true]);
+    expect(focused(element)).toBeNull();
+    await send(element);
+    expect(sent(api)).toEqual([down.id]);
+  });
+
+  it('starts with one already resolved when they opened it from there', async () => {
+    const api = sending(listed(down, resolved));
+    const element = await form({ 'bulletin-id': resolved.id });
+    expect(toggles(element).map((toggle) => text(toggle))).toEqual(['No se puede ingresar Caído. Identificado, 10:40', 'No llegaban los correos Resuelto a las 11:17']);
+    expect(ticked(element)).toEqual([true]);
+    await send(element);
+    expect(sent(api)).toEqual([resolved.id]);
+  });
+
+  it('keeps the line they opened when it is resolved meanwhile: it says so, and still takes the tick', async () => {
+    const api = sending(listed(down), listed({ ...resolved, id: down.id, title: down.title }));
+    const element = await form();
+    await click(element, toggles(element)[0]);
+    boxes(element)[0]?.focus();
+    await click(element, boxes(element)[0]);
+    await tick(element);
+    expect(text(toggles(element)[0])).toBe('No se puede ingresar Resuelto a las 11:17');
+    expect(ticked(element)).toEqual([true]);
+    expect(focused(element)).toBe(boxes(element)[0]);
+    await click(element, boxes(element)[0]);
+    await click(element, toggles(element)[0]);
+    expect(toggles(element)).toHaveLength(1);
+    await click(element, toggles(element)[0]);
+    await click(element, boxes(element)[0]);
+    await send(element);
+    expect(sent(api)).toEqual([down.id]);
+  });
+
+  it.each([
+    ['one that is no longer for them', () => sending(listed(down), listed()), down.id],
+    ['one nobody published', () => sending(listed()), ids.c],
+  ])('neither shows nor sends %s', async (_, answering, id) => {
+    const api = answering();
+    const element = await form({ 'bulletin-id': id });
+    await tick(element);
+    expect(toggles(element)).toEqual([]);
+    await send(element);
+    expect(sent(api)).toEqual([undefined]);
+  });
+
+  it('is forgotten once sent: the next request starts about nothing', async () => {
+    const api = sending(listed(down));
+    const element = await form({ 'bulletin-id': down.id });
+    await send(element);
+    await click(element, part(element, 'home'));
+    expect(toggles(element).map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual(['false']);
+    await send(element);
+    expect(sent(api)).toEqual([down.id, undefined]);
+  });
+
+  it('works through a group key', async () => {
+    const api = stubApi({
+      'GET /v1/me/bulletins': listed(slow),
+      'GET /v1/me/aliases': respond.json({ items: [{ id: ids.b, label: 'Ayuda', topics: [] }] }),
+      'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1050' }, 201),
+    });
+    const element = await form({ 'group-key': 'grp-1', 'bulletin-id': slow.id });
+    const alias = shadow(element).querySelector('select') as HTMLSelectElement;
+    alias.value = ids.b;
+    alias.dispatchEvent(new Event('change'));
+    await settle(element);
+    await send(element);
+    expect(sent(api)).toEqual([slow.id]);
+  });
+});
+
 describe('the incidents in the launcher', () => {
   const view = <T extends Element>(element: TasukeLauncher, tag: string) => shadow(element).querySelector(tag) as unknown as T & { updateComplete: Promise<boolean> };
   async function open(): Promise<TasukeLauncher> {
@@ -569,7 +735,19 @@ describe('the incidents in the launcher', () => {
     expect(text(part(element, 'title'))).toBe('Nueva consulta');
     const request = view<TasukeNewTicket>(element, 'tasuke-new-ticket');
     await settle(request);
-    expect(parts(request, 'bulletin-toggle')).toHaveLength(1);
+    expect(parts(request, 'bulletin-toggle').map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual(['true']);
+    expect(shadow(request).querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(true);
+    expect(focused(request)).toBe(shadow(request).querySelector('#subject'));
+
+    await click(element, part(element, 'back'));
+    await settle(element);
+    const again = view<TasukeMyTickets>(element, 'tasuke-my-tickets');
+    await settle(again);
+    await click(again, part(again, 'new-ticket'));
+    await settle(element);
+    const plain = view<TasukeNewTicket>(element, 'tasuke-new-ticket');
+    await settle(plain);
+    expect(parts(plain, 'bulletin-toggle').map((toggle) => toggle.getAttribute('aria-expanded'))).toEqual(['false']);
   });
 
   it('shows them on the home and not over «Ver todas tus consultas»', async () => {

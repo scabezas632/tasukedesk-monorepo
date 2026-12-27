@@ -91,6 +91,10 @@ const FIELD_ERROR: Readonly<Record<Field, MessageKey>> = { subject: 'newTicket.i
  * `closeArticle()`) goes back to it. They never hold «Enviar consulta»: a read that is slow or fails says nothing. None opens while the request is being sent, or
  * «Sí» would say that nothing was sent when it was. While the form does not say `suggestsArticles`, nothing is asked for and nothing changes.
  *
+ * Over the fields, the open incidents and the maintenances of the service (ADR-0173 §4), one line each. An opened one offers «Escribo por este problema», and the request is then born linked to
+ * it: one at most, never ticked by itself, or the one the page names (`bulletin-id`). Parts: `bulletins`, `bulletin-disclosure`, `bulletin-toggle`, `bulletin-text`, `bulletin-about`,
+ * `bulletin-about-text`, `bulletin-chosen`.
+ *
  * `layout="panel"` is the launcher's: its header names the view, so the form's heading is for assistive technology only, and the submit stays docked at the foot of
  * the panel. Files (ADR-0111 §6) are chosen under the message, uploaded one by one with their progress, and sent with the request; «Enviar consulta» waits while
  * one uploads or a refused one is still listed, and the request still needs its text. Parts: `form`, `topic-card`, `topic`, `topic-1`, `topic-2`, `topic-3`,
@@ -286,6 +290,7 @@ export class TasukeNewTicket extends TasukeElement {
     sourcePage: { attribute: 'source-page' },
     fieldValues: { attribute: 'field-values', converter: hostValuesAttribute },
     context: { converter: hostValuesAttribute },
+    bulletinId: { attribute: 'bulletin-id' },
   };
 
   /** `panel` inside the launcher; anything else, or nothing, is a form on the host's page. */
@@ -307,6 +312,11 @@ export class TasukeNewTicket extends TasukeElement {
    * sent as the request's `context`, read when the customer sends. The API keeps only what is declared.
    */
   declare context: HostValues | undefined;
+  /**
+   * The incident or maintenance the request is about (ADR-0173 §4): the one the customer ticks, or the one the page names (attribute `bulletin-id`) when they open the request from its detail.
+   * Sent only while it is ticked on screen, and forgotten with the draft.
+   */
+  declare bulletinId: string | undefined;
 
   /** The active topics of the product, as the API answers them (by level and name). Empty: no topic field. */
   declare private topics: readonly CustomerTopic[];
@@ -335,9 +345,9 @@ export class TasukeNewTicket extends TasukeElement {
   declare private fieldErrors: Readonly<Record<string, MessageKey>>;
   /** The latest read of the form: only its answer lands. */
   private formRead: object | undefined;
-  /** The incidents of the service, said over the form (ADR-0173 §4), and those the customer opened. */
+  /** The incidents of the service, said over the form (ADR-0173 §4), and the lines the customer opened, by whether each is open now. */
   private readonly bulletins = new BulletinFeed(this, () => true);
-  private readonly openBulletins = new Set<string>();
+  private readonly bulletinLines = new Map<string, boolean>();
   /** The files of the request being written (ADR-0111 §6). */
   private readonly files = new AttachmentDraft(this);
   /** The articles offered for the request, and the one open in place of the form (ADR-0170 §4). */
@@ -378,7 +388,6 @@ export class TasukeNewTicket extends TasukeElement {
     this.catalog = { kind: 'none' };
     this.resetFields();
     this.forgetArticles();
-    this.openBulletins.clear();
     this.bulletins.connect(api);
     if (api === undefined) return;
     if (this.forGroup) {
@@ -412,7 +421,7 @@ export class TasukeNewTicket extends TasukeElement {
   }
 
   private toggleBulletin(id: string): void {
-    if (!this.openBulletins.delete(id)) this.openBulletins.add(id);
+    this.bulletinLines.set(id, this.bulletinLines.get(id) !== true);
     this.requestUpdate();
   }
 
@@ -511,6 +520,7 @@ export class TasukeNewTicket extends TasukeElement {
   /** A FILE field's value changes when its uploaded files do: its error clears then, as a typed field's does in `setFieldValue`. */
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
+    if (changed.has('bulletinId') && this.bulletinId) this.bulletinLines.set(this.bulletinId, true);
     let errors: Record<string, MessageKey> = this.fieldErrors;
     for (const [key, draft] of this.fieldFiles) {
       const ids = draft.attachmentIds.join(',');
@@ -733,6 +743,8 @@ export class TasukeNewTicket extends TasukeElement {
     this.fieldErrors = {};
     this.subject = '';
     this.message = '';
+    this.bulletinId = undefined;
+    this.bulletinLines.clear();
     this.forgetArticles();
     for (const draft of this.fieldFiles.values()) draft.clear();
   }
@@ -772,6 +784,7 @@ export class TasukeNewTicket extends TasukeElement {
       const aliasId = this.aliasId;
       const systemContext = currentSystemContext(this.sourcePage); // read now, not at load: a single-page application may have moved on
       const context = contextOf(this.context);
+      const about = this.bulletins.items.find(({ id }) => id === this.bulletinId);
       const opened = await api.openTicket({
         body,
         ...(subject === '' ? {} : { subject }),
@@ -780,6 +793,7 @@ export class TasukeNewTicket extends TasukeElement {
         ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
         ...(systemContext === undefined ? {} : { systemContext }),
         ...(context === undefined ? {} : { context }),
+        ...(about === undefined ? {} : { bulletinId: about.id }),
         ...(Object.keys(fields.values).length === 0 ? {} : { customFields: fields.values }),
       });
       const path = this.pathNames;
@@ -841,9 +855,10 @@ export class TasukeNewTicket extends TasukeElement {
 
   /** The form stays in the page, hidden, while an article is open: nothing of it is lost. */
   private renderForm(): TemplateResult {
+    const lines = { opened: this.bulletinLines, toggle: (id: string) => this.toggleBulletin(id), about: this.bulletinId, choose: (id: string | undefined) => (this.bulletinId = id) };
     return html`<form part="form" novalidate aria-labelledby="title" ?hidden=${this.reader.open !== undefined} @submit=${(event: Event) => void this.submit(event)}>
       <h2 id="title" class=${this.inPanel ? 'visually-hidden' : ''}>${this.t('newTicket.title')}</h2>
-      ${renderFormBulletins(this, this.bulletins.items, this.openBulletins, (id) => this.toggleBulletin(id))} ${this.renderFound()} ${this.renderTopic()} ${this.renderCustomFields()}
+      ${renderFormBulletins(this, this.bulletins.items, lines)} ${this.renderFound()} ${this.renderTopic()} ${this.renderCustomFields()}
       <section class="card" part="message-card">
         <div class="field">
           <label for="subject">${this.t('newTicket.subject')} <span class="optional">${this.t('newTicket.optional')}</span></label>

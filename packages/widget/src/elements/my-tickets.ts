@@ -23,6 +23,11 @@ export interface BulletinOpenedDetail {
   readonly bulletinId: string;
 }
 
+/** Detail of `tasuke:new-ticket-requested`: the incident or maintenance the request is about, when it was opened from its detail (`bulletin-id` of the form). */
+export interface NewTicketRequestedDetail {
+  readonly bulletinId?: string;
+}
+
 type ListState =
   | { readonly kind: 'loading' }
   | { readonly kind: 'error'; readonly key: MessageKey }
@@ -84,7 +89,7 @@ const HOW_IT_WORKS: ReadonlyArray<readonly [MessageKey, MessageKey]> = [
  * requests, with «Abrir una consulta». Of an open incident the customer says «Me pasa lo mismo», once. They never hold the requests back, and a reading that fails shows nothing.
  *
  * With no requests yet, both explain how it works in three steps. Events: `tasuke:ticket-selected` ({ ticketId }) when a request is opened,
- * `tasuke:new-ticket-requested` ({}) from «Nueva consulta» (and «Abrir una consulta»), `tasuke:bulletin-opened` ({ bulletinId }) and `tasuke:bulletin-closed` ({}) around the detail of one, `tasuke:all-tickets-requested` ({}) from the home's «Ver todas tus consultas». Parts: `header`,
+ * `tasuke:new-ticket-requested` from «Nueva consulta» ({}) and from «Abrir una consulta» ({ bulletinId }), `tasuke:bulletin-opened` ({ bulletinId }) and `tasuke:bulletin-closed` ({}) around the detail of one, `tasuke:all-tickets-requested` ({}) from the home's «Ver todas tus consultas». Parts: `header`,
  * `new-ticket`, `home-card`, `waiting-ticket`, `recent`, `all-tickets`, `ticket-group`, `older-tickets`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`,
  * `ticket-meta`, `ticket-alias` (the alias of a request opened through a group, ADR-0116), `load-more`, `how-it-works`, `state`, `skeleton`, `tasu`; of the service: `bulletins`, `bulletin-card`, `bulletin-impact`, `bulletin-stage`,
  * `bulletin-title`, `bulletin-components`, `bulletin-text`, `bulletin-open`, `bulletin-line`, `bulletin-resolved`, `bulletin-maintenance`, `bulletin-news`, `bulletin-detail`,
@@ -489,9 +494,10 @@ export class TasukeMyTickets extends TasukeElement {
 
   private renderView(): TemplateResult {
     if (this.openId !== undefined) this.shown = this.bulletins.items.find((item) => item.id === this.openId) ?? this.shown;
-    if (this.openId !== undefined && this.shown !== undefined) {
-      const affecting = this.bulletins.items.includes(this.shown) ? this.affecting : undefined;
-      return renderBulletinDetail(this, this.shown, this.headed, { back: () => void this.closeBulletin(), request: () => this.requestNew(), affecting });
+    const shown = this.shown;
+    if (this.openId !== undefined && shown !== undefined) {
+      const affecting = this.bulletins.items.includes(shown) ? this.affecting : undefined;
+      return renderBulletinDetail(this, shown, this.headed, { back: () => void this.closeBulletin(), request: () => this.requestNew(shown.id), affecting });
     }
     const service = !this.headed || this.home ? html`<div class="service">${renderHomeBulletins(this, this.bulletins.items, (id) => void this.openBulletin(id), this.affecting)}</div>` : nothing;
     if (this.home) return html`${service}${this.renderBody()}`;
@@ -504,8 +510,8 @@ export class TasukeMyTickets extends TasukeElement {
     `;
   }
 
-  private requestNew(): void {
-    this.emit('tasuke:new-ticket-requested', {});
+  private requestNew(bulletinId?: string): void {
+    this.emit<NewTicketRequestedDetail>('tasuke:new-ticket-requested', bulletinId === undefined ? {} : { bulletinId });
   }
 
   private renderBody(): TemplateResult {

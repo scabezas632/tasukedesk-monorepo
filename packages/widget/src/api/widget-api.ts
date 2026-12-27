@@ -64,6 +64,8 @@ export interface OpenTicketInput {
   readonly customFields?: Readonly<Record<string, CustomFieldInputValue>> | undefined;
   /** The product's context the page gave (ADR-0118 §8), by the key of a PAGE `CONTEXT` field; the API keeps only what is declared. */
   readonly context?: Readonly<Record<string, string | number>> | undefined;
+  /** The incident or maintenance the customer says they write about (ADR-0173 §4): the request is born linked to it. */
+  readonly bulletinId?: string | undefined;
 }
 
 /** How much of a file went out, from 0 to 1. */
@@ -163,6 +165,7 @@ export class WidgetApi {
         ...(input.systemContext === undefined ? {} : { systemContext: input.systemContext }),
         ...(input.customFields === undefined || Object.keys(input.customFields).length === 0 ? {} : { customFields: requestValuesOf(input.customFields) }),
         ...(input.context === undefined || Object.keys(input.context).length === 0 ? {} : { context: { ...input.context } }),
+        ...(input.bulletinId === undefined ? {} : { bulletinId: input.bulletinId }),
       }),
     );
     this.forgetFirstPage();

@@ -5,7 +5,7 @@ import { hostValuesAttribute, hostValuesOf } from './host-values.js';
 import type { HostValues } from './host-values.js';
 import { bulletinStatus as translateBulletinStatus } from './bulletin-view.js';
 import { back, close, speech } from './icons.js';
-import type { TicketSelectedDetail } from './my-tickets.js';
+import type { NewTicketRequestedDetail, TicketSelectedDetail } from './my-tickets.js';
 import { ownStyles } from './own-styles.js';
 import { clampPanelSize, clearPanelSize, draggedSize, keyboardResize, panelLimits, panelSizeKey, readPanelSize, writePanelSize } from './panel-size.js';
 import type { DragStart, PanelSize } from './panel-size.js';
@@ -24,7 +24,7 @@ type View =
   /** `bulletin` while the home shows an incident's detail (ADR-0173 §4): the header names it and Back returns to the home. */
   | { readonly kind: Entry; readonly bulletin?: boolean }
   /** `sent` while the form shows the confirmation of the request it sent; `reading` while an article is open over it (ADR-0170 §4): the header keeps naming the request. */
-  | { readonly kind: 'new'; readonly from: Entry; readonly sent: boolean; readonly reading: boolean }
+  | { readonly kind: 'new'; readonly from: Entry; readonly bulletinId: string | undefined; readonly sent: boolean; readonly reading: boolean }
   /** `replying` while the request shows its reply view (ADR-0107 point 5). */
   | { readonly kind: 'thread'; readonly ticketId: string; readonly from: Entry; readonly replying: boolean };
 
@@ -776,7 +776,8 @@ export class TasukeLauncher extends TasukeElement {
           .headed=${true}
           .getToken=${this.getToken}
           @tasuke:ticket-selected=${(event: CustomEvent<TicketSelectedDetail>) => this.go({ kind: 'thread', ticketId: event.detail.ticketId, from, replying: false }, 'back')}
-          @tasuke:new-ticket-requested=${() => this.go({ kind: 'new', from, sent: false, reading: false }, 'form')}
+          @tasuke:new-ticket-requested=${(event: CustomEvent<NewTicketRequestedDetail>) =>
+            this.go({ kind: 'new', from, bulletinId: event.detail.bulletinId, sent: false, reading: false }, 'form')}
           @tasuke:all-tickets-requested=${() => this.go({ kind: 'list' }, 'back')}
           @tasuke:bulletin-opened=${() => (this.view = { kind: from, bulletin: true })}
           @tasuke:bulletin-closed=${() => (this.view = { kind: from })}
@@ -796,6 +797,7 @@ export class TasukeLauncher extends TasukeElement {
           theme=${connection.theme}
           layout="panel"
           source-page=${this.sourcePage ?? nothing}
+          bulletin-id=${view.bulletinId ?? nothing}
           .fieldValues=${this.fieldValues}
           .context=${this.context}
           .getToken=${this.getToken}

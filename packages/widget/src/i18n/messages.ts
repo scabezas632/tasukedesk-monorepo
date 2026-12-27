@@ -576,6 +576,10 @@ export const bulletinEs = {
   affected: 'Me pasa lo mismo',
   noted: 'Anotado, gracias',
   notedText: 'Sigue las novedades aquí. No hace falta que abras una consulta.',
+  about: 'Escribo por este problema',
+  aboutText: 'Te respondemos igual, y tu consulta queda unida al incidente.',
+  aboutMaintenance: 'Escribo por esta mantención',
+  aboutMaintenanceText: 'Te respondemos igual, y tu consulta queda unida a la mantención.',
   news: 'Aviso de servicio: {title}. {impact}.',
 };
 
@@ -618,6 +622,10 @@ export const bulletinEn: Catalog<typeof bulletinEs> = {
   affected: 'This affects me too',
   noted: 'Noted, thank you',
   notedText: 'Follow the updates here. You do not need to open a request.',
+  about: 'I am writing about this problem',
+  aboutText: 'We will answer you all the same, and your request will be linked to the incident.',
+  aboutMaintenance: 'I am writing about this maintenance',
+  aboutMaintenanceText: 'We will answer you all the same, and your request will be linked to the maintenance.',
   news: 'Service notice: {title}. {impact}.',
 };
 
