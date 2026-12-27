@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue';
+import { computed } from 'vue';
 import type { ComponentVisibility } from '@tasuke/sdk';
+import ChoiceField from './ChoiceField.vue';
 import { widgetChoices } from '../../utils/service-catalog';
 import type { Audience, AudienceMode, CatalogWidget } from '../../utils/service-catalog';
 
@@ -10,38 +11,30 @@ import type { Audience, AudienceMode, CatalogWidget } from '../../utils/service-
 const props = defineProps<{ modelValue: Audience; mode: AudienceMode; widgets: readonly CatalogWidget[]; stored?: ComponentVisibility; error?: string }>();
 const emit = defineEmits<{ 'update:modelValue': [audience: Audience] }>();
 const { t } = useI18n();
-const id = useId();
+const options = computed(() => [
+  { value: 'SOME', label: t('shirase.components.audience.some') },
+  { value: 'ALL', label: t('shirase.components.audience.all'), note: t('shirase.components.audience.allNote') },
+]);
 const choices = computed(() => widgetChoices(props.widgets, props.stored, props.modelValue.selected));
 const sentence = computed(() => (props.mode === 'SINGLE' ? t('shirase.components.audience.single', { widget: t('shirase.components.widget', { name: props.widgets[0]?.name ?? '' }) }) : t('shirase.components.audience.none')));
-const choose = (choice: 'SOME' | 'ALL'): void => emit('update:modelValue', { ...props.modelValue, choice });
+const choose = (choice: string): void => emit('update:modelValue', { ...props.modelValue, choice: choice === 'ALL' ? 'ALL' : 'SOME' });
 const tick = (key: string, on: boolean): void => emit('update:modelValue', { ...props.modelValue, selected: on ? [...props.modelValue.selected, key] : props.modelValue.selected.filter((other) => other !== key) });
 </script>
 
 <template>
-  <fieldset
+  <ChoiceField
     v-if="mode === 'ASK'"
-    class="audience"
-    :aria-describedby="error ? `${id}-error` : undefined"
+    :legend="t('shirase.components.audience.question')"
+    :options="options"
+    :model-value="modelValue.choice ?? ''"
+    :error="error"
+    @update:model-value="choose"
   >
-    <legend>{{ t('shirase.components.audience.question') }}</legend>
-    <label class="audience__option">
-      <input
-        type="radio"
-        :name="id"
-        value="SOME"
-        :checked="modelValue.choice === 'SOME'"
-        @change="choose('SOME')"
-      >
-      <span>{{ t('shirase.components.audience.some') }}</span>
-    </label>
-    <div
-      v-if="modelValue.choice === 'SOME'"
-      class="audience__widgets"
-    >
+    <template #SOME>
       <label
         v-for="widget in choices"
         :key="widget.key"
-        class="audience__option"
+        class="widget"
         data-part="widget"
       >
         <input
@@ -49,37 +42,16 @@ const tick = (key: string, on: boolean): void => emit('update:modelValue', { ...
           :checked="modelValue.selected.includes(widget.key)"
           @change="tick(widget.key, ($event.target as HTMLInputElement).checked)"
         >
-        <span class="audience__words">
+        <span class="widget__words">
           <span>{{ widget.name === undefined ? t('shirase.components.unavailable') : t('shirase.components.widget', { name: widget.name }) }}</span>
           <span
             v-if="widget.products.length > 0"
-            class="audience__note"
+            class="widget__products"
           >{{ widget.products.join(', ') }}</span>
         </span>
       </label>
-    </div>
-    <label class="audience__option">
-      <input
-        type="radio"
-        :name="id"
-        value="ALL"
-        :checked="modelValue.choice === 'ALL'"
-        @change="choose('ALL')"
-      >
-      <span class="audience__words">
-        <span>{{ t('shirase.components.audience.all') }}</span>
-        <span class="audience__note">{{ t('shirase.components.audience.allNote') }}</span>
-      </span>
-    </label>
-    <p
-      v-if="error"
-      :id="`${id}-error`"
-      class="field__error"
-      data-part="audience-error"
-    >
-      {{ error }}
-    </p>
-  </fieldset>
+    </template>
+  </ChoiceField>
   <p
     v-else
     data-part="audience-sentence"
@@ -89,22 +61,7 @@ const tick = (key: string, on: boolean): void => emit('update:modelValue', { ...
 </template>
 
 <style scoped>
-.audience {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.audience legend {
-  padding: 0;
-  font-size: var(--text-sm);
-  font-weight: 700;
-}
-
-.audience__option {
+.widget {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
@@ -113,25 +70,21 @@ const tick = (key: string, on: boolean): void => emit('update:modelValue', { ...
   cursor: pointer;
 }
 
-.audience__option input {
+.widget input {
   flex: none;
   width: 1.125rem;
   height: 1.125rem;
+  margin: 0.1875rem 0 0;
   accent-color: var(--color-action);
 }
 
-.audience__widgets {
-  display: grid;
-  padding-inline-start: var(--space-6);
-}
-
-.audience__words {
+.widget__words {
   display: grid;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.audience__note {
+.widget__products {
   font-size: var(--text-sm);
   color: var(--color-ink-muted);
 }

@@ -129,11 +129,11 @@ describe('the dialog of a group', () => {
     expect(dialog(wrapper).findAll('input:checked')).toHaveLength(0);
     await type(wrapper, 'Agilice');
     await send(wrapper);
-    expect(dialog(wrapper).get('[data-part="audience-error"]').text()).toBe(copy.audience.choose);
+    expect(dialog(wrapper).get('[data-part="choice-error"]').text()).toBe(copy.audience.choose);
     await radio(wrapper, 'SOME').setValue();
     expect(dialog(wrapper).findAll('[data-part="widget"]').map((row) => row.text())).toEqual(['Widget iBuilderMesa de Ayuda, Tecnología', 'Widget AgiliceSoporte Agilice']);
     await send(wrapper);
-    expect(dialog(wrapper).get('[data-part="audience-error"]').text()).toBe(copy.audience.pickWidget);
+    expect(dialog(wrapper).get('[data-part="choice-error"]').text()).toBe(copy.audience.pickWidget);
     expect(submit).not.toHaveBeenCalled();
     await tick(wrapper, 'Agilice').setValue(true);
     await send(wrapper);
@@ -198,7 +198,7 @@ describe('the dialog of a group', () => {
     expect(dialog(wrapper).get('.notice').text()).toBe(es.errors.VISIBILITY_REQUIRED);
     await wrapper.setProps({ catalog });
     expect(dialog(wrapper).find('.notice').exists()).toBe(false);
-    expect(dialog(wrapper).get('[data-part="audience-error"]').text()).toBe(es.errors.VISIBILITY_REQUIRED);
+    expect(dialog(wrapper).get('[data-part="choice-error"]').text()).toBe(es.errors.VISIBILITY_REQUIRED);
   });
 
   it('keeps what was typed and says a refusal where it belongs', async () => {
@@ -211,7 +211,7 @@ describe('the dialog of a group', () => {
     expect((dialog(wrapper).get('input.field__control').element as HTMLInputElement).value).toBe('iBuilder');
     submit.mockResolvedValueOnce({ ok: false, code: 'WIDGET_NOT_AVAILABLE' });
     await send(wrapper);
-    expect(dialog(wrapper).get('[data-part="audience-error"]').text()).toBe(es.errors.WIDGET_NOT_AVAILABLE);
+    expect(dialog(wrapper).get('[data-part="choice-error"]').text()).toBe(es.errors.WIDGET_NOT_AVAILABLE);
     submit.mockResolvedValueOnce({ ok: false, code: 'COMPONENT_GROUP_LIMIT_REACHED' });
     await send(wrapper);
     expect(dialog(wrapper).get('.notice').text()).toBe(es.errors.COMPONENT_GROUP_LIMIT_REACHED);

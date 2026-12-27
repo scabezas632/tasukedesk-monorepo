@@ -78,7 +78,7 @@ test('the administrator of the organization makes a group with a component, says
     const dialog = page.getByRole('dialog', { name: message('shirase.components.group.newTitle') });
     await dialog.getByLabel(message('config.name.label')).fill(system);
     await dialog.getByRole('button', { name: message('shirase.components.group.create') }).click();
-    await expect(dialog.locator('[data-part="audience-error"]')).toHaveText(message('shirase.components.audience.choose'));
+    await expect(dialog.locator('[data-part="choice-error"]')).toHaveText(message('shirase.components.audience.choose'));
     await dialog.getByRole('radio', { name: message('shirase.components.audience.some') }).check();
     await dialog.getByRole('checkbox', { name: new RegExp(`^${widget}\\b`) }).check();
     await picture(page, 'shirase-group-dialog');
