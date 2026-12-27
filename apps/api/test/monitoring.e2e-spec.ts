@@ -16,6 +16,8 @@ import { CreatePersonalAccessToken } from '../src/identity/application/create-pe
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { API_KEY_HEADER } from '../src/identity/infrastructure/http/api-key.header.js';
 import { ConfigurePersonalAccessTokensSetting } from '../src/installation/application/personal-access-tokens-setting.js';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { BudgetRateLimiter } from './fakes/fake-rate-limiter.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { captureLogs } from './support/log-capture.js';
@@ -36,7 +38,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
 
   beforeEach(async () => {
     pace.reset();
-    for (const collection of ['monitoring_connections', 'monitoring_signals', 'monitored_services', 'service_catalogs']) await w.connection.collection(collection).deleteMany({});
+    for (const collection of ['monitoring_connections', 'monitoring_signals', 'monitored_services', 'service_catalogs', 'scheduled_tasks']) await w.connection.collection(collection).deleteMany({});
     const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Publisher' }));
     await w.as(w.http.put(`/v1/agents/${agentId}/bulletin-publisher`), world.owner).expect(204);
     publisher = { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` };
@@ -60,6 +62,8 @@ describe('the monitoring through the app: /v1/monitoring', () => {
   const send = (key: string, message: object | string, headers: Headers = {}) =>
     w.as(w.http.post(signals), { 'X-Monitoring-Key': key, 'Content-Type': 'application/json', ...headers }).send(typeof message === 'string' ? message : JSON.stringify(message));
   const said = (signal: string, services: unknown = ['invoices-api']) => ({ externalId: 'issue-1', signal, services });
+  /** Does the work the signals left, as the runner of a replica does every two seconds. */
+  const work = () => w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
   /** A token of the administrator for scripts: it never reaches the monitoring. */
   const personalToken = async (): Promise<Headers> => {
     expectOk(await w.app.get(ConfigurePersonalAccessTokensSetting).execute({ actor: admin, enabled: true }));
@@ -272,8 +276,9 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       const { id, key } = await connect();
       for (const message of [{ ...said('fired', ['canary-service']), externalId: 'canary-alert', title: 'Canary title' }, said('canary-word'), 'Canary text']) await send(key, message).expect(202);
       await send(`${key}x`, 'Canary text').expect(401);
+      await work();
       await w.dispatcher.drain();
-      const elsewhere = JSON.stringify([...(await Promise.all(['outbox', 'audit_entries', 'monitoring_connections'].map((name) => w.connection.collection(name).find().toArray()))), logs.lines]);
+      const elsewhere = JSON.stringify([...(await Promise.all(['outbox', 'audit_entries', 'monitoring_connections', 'scheduled_tasks'].map((name) => w.connection.collection(name).find().toArray()))), logs.lines]);
       logs.expectLive();
       expect(elsewhere).not.toMatch(/canary/i);
       expect(elsewhere).not.toContain(key);
@@ -305,6 +310,9 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       const firstAlertAt = w.clock.now().toISOString();
       const by = { id, name: 'New Relic', tool: 'NEW_RELIC' };
       await send(key, said('fired', ['ibuilder-auth', 'invoices-api'])).expect(202);
+      expect(await table()).toEqual([]); // the tool has its answer before the work is done
+      w.clock.advance({ minutes: 1 });
+      await work();
       const arrived = await table();
       expect(arrived.map(({ name, components: affects, lastAlertAt, lastAlertBy }) => [name, affects, lastAlertAt, lastAlertBy])).toEqual([['ibuilder-auth', [], firstAlertAt, by], ['invoices-api', [], firstAlertAt, by]]);
 
@@ -314,6 +322,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       await send(key, said('closed', ['invoices-api', 'only-recovered'])).expect(202); // one that recovers is no alert
       await send(key, said('CREATED', ['of-an-unknown-word'])).expect(202); // nor is what was ignored
       await send(key, said('fired', ['Payments-API'])).expect(202);
+      await work();
       expect((await table()).map(({ name, components: affects, lastAlertAt, lastAlertBy }) => [name, affects, lastAlertAt, lastAlertBy])).toEqual([
         ['ibuilder-auth', [login, invoices], firstAlertAt, by],
         ['invoices-api', [], firstAlertAt, by],
@@ -326,6 +335,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       expect(w.problem(await w.as(w.http.delete(`${services}/${arrived[1]!.id}`), publisher).expect(404)).code).toBe('MONITORED_SERVICE_NOT_FOUND');
       expect((await table()).map(({ name, components: affects }) => [name, affects.length])).toEqual([['ibuilder-auth', 0], ['payments-api', 1], ['payments-worker', 1]]);
       await send(key, said('fired')).expect(202);
+      await work();
       expect((await table()).find(({ name }) => name === 'invoices-api')).toMatchObject({ components: [] }); // an alert brings it back
     });
 
@@ -368,11 +378,16 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       expect(await table()).toMatchObject([{ id, components: [login] }]);
     });
 
-    it('brings a service once when two alerts name it at the same moment', async () => {
+    it('brings a service once when two alerts name it at the same moment, and two replicas do their work', async () => {
       const [one, other] = [await connect(), await connect()];
-      for (let round = 0; round < 4; round++) await Promise.all([one, other].map(({ key }) => send(key, said('fired', [`service-${round}`, 'shared'])).expect(202)));
+      for (let round = 0; round < 4; round++) {
+        await Promise.all([one, other].map(({ key }) => send(key, said('fired', [`service-${round}`, 'shared'])).expect(202)));
+        await Promise.all([work(), work()]);
+        await work();
+      }
       expect((await table()).map(({ name }) => name)).toEqual(['service-0', 'service-1', 'service-2', 'service-3', 'shared']);
       expect(await w.count('monitoring_signals')).toBe(8);
+      expect((await w.connection.collection('scheduled_tasks').find().toArray()).map((task) => task.status as string)).toEqual(Array.from({ length: 8 }, () => 'COMPLETED'));
     });
 
     // Golden rule 7 and ADR-0173 §7: how a service is called inside stays in its table.
@@ -383,6 +398,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       const [login] = await components('Ingreso');
       const { key } = await connect();
       await send(key, said('fired', ['canary-arrived'])).expect(202);
+      await work();
       await add(['canary-added'], [login.id]).expect(204);
       await assign(await idOf('canary-arrived'), [login.id]).expect(204);
       await w.as(w.http.delete(`${services}/${await idOf('canary-added')}`), publisher).expect(204);
@@ -390,7 +406,8 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       const audited = await w.connection.collection('audit_entries').find({ aggregateType: 'MonitoredService' }).sort({ occurredAt: 1, _id: 1 }).toArray();
       expect(audited.map((entry) => (entry.eventType as string).replace('bulletins.monitored-service-', '')).toSorted()).toEqual(['added', 'assigned', 'removed']); // an alert decides nothing
       logs.expectLive();
-      expect(JSON.stringify([audited, await w.connection.collection('outbox').find().toArray(), logs.lines])).not.toContain('canary');
+      const tasks = await w.connection.collection('scheduled_tasks').find().toArray();
+      expect(JSON.stringify([audited, await w.connection.collection('outbox').find().toArray(), tasks, logs.lines])).not.toContain('canary');
     });
   });
 });

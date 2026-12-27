@@ -5,6 +5,7 @@ import { FakeMonitoringKeySecrets } from '../../../../test/fakes/fake-monitoring
 import { UnlimitedRateLimiter } from '../../../../test/fakes/fake-rate-limiter.js';
 import { InMemoryMonitoredServiceStore } from '../../../../test/in-memory/in-memory-monitored-service.store.js';
 import { InMemoryMonitoringStore } from '../../../../test/in-memory/in-memory-monitoring.store.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -20,6 +21,7 @@ import { ServiceCatalog } from '../../domain/service-catalog.js';
 import { AddMonitoredServices, AssignMonitoredService, ListMonitoredServices, RemoveMonitoredService } from '../monitored-services.js';
 import type { MonitoredServiceDeps, MonitoredServiceReadingDeps } from '../monitored-services.js';
 import { MonitoringPolicy } from '../monitoring.policy.js';
+import { ProcessMonitoringSignal } from '../process-monitoring-signal.js';
 import { ReceiveMonitoringSignal } from '../receive-monitoring-signal.js';
 
 const ADA = '019a0000-0000-7000-8000-0000000000f1';
@@ -41,11 +43,13 @@ describe('the services of the monitoring (ADR-0173 §7)', () => {
   let store: InMemoryMonitoredServiceStore;
   let monitoring: InMemoryMonitoringStore;
   let catalogs: InMemoryServiceCatalogRepository;
+  let scheduler: InMemoryScheduler;
   let deps: MonitoredServiceDeps & MonitoredServiceReadingDeps;
 
   beforeEach(async () => {
     clock = new FakeClock();
     [store, monitoring, catalogs] = [new InMemoryMonitoredServiceStore(), new InMemoryMonitoringStore(), new InMemoryServiceCatalogRepository()];
+    scheduler = new InMemoryScheduler(new FakeIdGenerator());
     deps = { services: store, table: store, reader: monitoring, catalogs, policy: new MonitoringPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()) };
     const component = (id: string, name: string, over: object = {}) => ({ id, name, description: null, groupId: SYSTEM, visibility: null, archived: false, ...over });
     await catalogs.save(
@@ -72,11 +76,21 @@ describe('the services of the monitoring (ADR-0173 §7)', () => {
     await monitoring.save(connection);
     return connection.id;
   };
-  /** An alert of that connection. */
-  const alert = async (connectionId: string, services: readonly string[], word = 'ACTIVATED') => {
+  /** A signal of that connection arrives, and its work waits. */
+  const arrives = async (connectionId: string, services: readonly string[], word = 'ACTIVATED') => {
     const said: SignalContent = { alert: { hash: 'a1'.repeat(32), shown: 'issue-1' }, word, services };
-    const receive = new ReceiveMonitoringSignal({ connections: monitoring, messages: { read: () => said }, signals: monitoring, services: store, pace: new UnlimitedRateLimiter(), contexts: deps.contexts });
+    const receive = new ReceiveMonitoringSignal({ connections: monitoring, messages: { read: () => said }, signals: monitoring.signals, scheduler, pace: new UnlimitedRateLimiter(), unitOfWork: deps.unitOfWork, contexts: deps.contexts });
     (await receive.execute({ actor: { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId }, message: new Uint8Array() })).unwrap();
+  };
+  /** Does the work that waits. It stays there: a worker that dies after it leaves it to be done again. */
+  const work = async () => {
+    const processSignal = new ProcessMonitoringSignal({ signals: monitoring.signals, services: store, contexts: deps.contexts });
+    for (const { payload } of scheduler.pending()) await processSignal.execute({ tenantId: TEST_TENANT_ID, signalId: String(payload['signalId']) });
+  };
+  /** An alert of that connection, with its work done. */
+  const alert = async (connectionId: string, services: readonly string[], word?: string) => {
+    await arrives(connectionId, services, word);
+    await work();
   };
 
   describe('what an alert does', () => {
@@ -93,6 +107,25 @@ describe('the services of the monitoring (ADR-0173 §7)', () => {
       expect(store.outbox.map((event) => event.type)).toEqual(['bulletins.monitored-service-added']); // the one that somebody added
     });
 
+    it('says when an alert came, however late its work is done, and the same when it is done twice', async () => {
+      const connectionId = await connect();
+      await arrives(connectionId, ['auth-api']);
+      const cameAt = clock.now();
+      clock.advance({ minutes: 10 });
+      await work();
+      const once = await list();
+      expect(once).toMatchObject([{ name: 'auth-api', components: [], lastAlertAt: cameAt }]);
+      await assign(once[0]!.id, [SIGN_IN]);
+      await work();
+      expect(await list()).toMatchObject([{ id: once[0]!.id, components: [{ id: SIGN_IN }], lastAlertAt: cameAt }]);
+    });
+
+    it('does nothing for a signal that is no longer kept', async () => {
+      const processSignal = new ProcessMonitoringSignal({ signals: monitoring.signals, services: store, contexts: deps.contexts });
+      await processSignal.execute({ tenantId: TEST_TENANT_ID, signalId: UNKNOWN });
+      expect(await list()).toEqual([]);
+    });
+
     it('keeps nothing of a signal that recovered or that was ignored', async () => {
       const connectionId = await connect();
       await add(['auth-api']);
@@ -106,9 +139,16 @@ describe('the services of the monitoring (ADR-0173 §7)', () => {
       await alert(connectionId, ['one-more', 'and-another', 'service-0']);
       const services = await list();
       expect([services.length, services.filter((service) => service.lastAlertAt !== null).map((service) => service.name)]).toEqual([MAX_MONITORED_SERVICES, ['one-more', 'service-0']]);
-      expect(await monitoring.page({ connectionId, ignoredOnly: false, limit: 10 })).toHaveLength(1);
+      expect(await monitoring.signals.page({ connectionId, ignoredOnly: false, limit: 10 })).toHaveLength(1);
       expect((await add(['by-hand'])).unwrapErr()).toBeInstanceOf(MonitoredServiceLimitReachedError);
       expect((await add(['service-0'])).isOk()).toBe(true); // it is there already
+    });
+
+    it('counts one service written in two ways once, so it takes the place of no other', async () => {
+      const connectionId = await connect();
+      for (let i = 0; i < MAX_MONITORED_SERVICES - 2; i += 1) await store.keepArrived(MonitoredService.arrived(`service-${i}`, deps.contexts.create({ actor: publisher })));
+      await alert(connectionId, ['One-More', 'one-more', 'and-another']);
+      expect((await list()).filter((service) => service.lastAlertAt !== null).map((service) => service.name)).toEqual(['and-another', 'one-more']);
     });
   });
 

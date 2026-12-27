@@ -7,5 +7,5 @@ describe('the in-memory store of the monitoring', () => {
   const store = new InMemoryMonitoringStore();
   const reset = () => Promise.resolve(store.clear());
   monitoringConnectionStoreContract(() => Promise.resolve({ store, reset, events: () => Promise.resolve(store.outbox.map((event) => event.type)) }));
-  monitoringSignalStoreContract(() => Promise.resolve({ signals: store, connections: store, reset }));
+  monitoringSignalStoreContract(() => Promise.resolve({ signals: store.signals, connections: store, reset }));
 });

@@ -3,8 +3,9 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeMonitoringKeySecrets } from '../../../../test/fakes/fake-monitoring-key-secrets.js';
 import { BudgetRateLimiter } from '../../../../test/fakes/fake-rate-limiter.js';
-import { InMemoryMonitoredServiceStore } from '../../../../test/in-memory/in-memory-monitored-service.store.js';
 import { InMemoryMonitoringStore } from '../../../../test/in-memory/in-memory-monitoring.store.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
+import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { RateLimitedError } from '../../../identity/domain/identity.errors.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -30,6 +31,7 @@ describe('the signals of the monitoring (ADR-0173 §6)', () => {
   let store: InMemoryMonitoringStore;
   let contexts: DefaultDomainContextFactory;
   let pace: BudgetRateLimiter;
+  let scheduler: InMemoryScheduler;
   /** The labels the messages were read with. */
   let labels: string[];
 
@@ -38,6 +40,7 @@ describe('the signals of the monitoring (ADR-0173 §6)', () => {
     store = new InMemoryMonitoringStore();
     contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
     pace = new BudgetRateLimiter(5, 42);
+    scheduler = new InMemoryScheduler(new FakeIdGenerator());
     labels = [];
   });
 
@@ -50,17 +53,17 @@ describe('the signals of the monitoring (ADR-0173 §6)', () => {
   /** `said`: what the message says; `null`, that nobody can read it. */
   const receive = (connectionId: string, said: SignalContent | null = fired) => {
     const messages = { read: (_: Uint8Array, label: string) => (labels.push(label), said ?? undefined) };
-    return new ReceiveMonitoringSignal({ connections: store, messages, signals: store, services: new InMemoryMonitoredServiceStore(), pace, contexts }).execute({
+    return new ReceiveMonitoringSignal({ connections: store, messages, signals: store.signals, scheduler, pace, unitOfWork: new InMemoryUnitOfWork(), contexts }).execute({
       actor: { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId },
       message: new Uint8Array(),
     });
   };
   const receiveTooLarge = (connectionId: string) =>
-    new ReceiveMonitoringSignal({ connections: store, messages: { read: () => undefined }, signals: store, services: new InMemoryMonitoredServiceStore(), pace, contexts }).execute({
+    new ReceiveMonitoringSignal({ connections: store, messages: { read: () => undefined }, signals: store.signals, scheduler, pace, unitOfWork: new InMemoryUnitOfWork(), contexts }).execute({
       actor: { type: 'INTEGRATION', tenantId: TEST_TENANT_ID, integration: 'MONITORING', connectionId },
       message: undefined,
     });
-  const reading = () => ({ reader: store, signals: store, agents: { displayNamesOf: () => Promise.resolve(new Map<string, string>()) }, policy: new MonitoringPolicy(), clock });
+  const reading = () => ({ reader: store, signals: store.signals, agents: { displayNamesOf: () => Promise.resolve(new Map<string, string>()) }, policy: new MonitoringPolicy(), clock });
   const signals = (connectionId: string, query: { actor?: ActorRef; ignoredOnly?: boolean; limit?: number; cursor?: string } = {}) => new ListMonitoringSignals(reading()).execute({ actor: publisher, connectionId, ...query });
   const shown = async (connectionId: string, ignoredOnly = false) => (await signals(connectionId, { ignoredOnly })).unwrap().items;
   const read = async (connectionId: string) => (await new GetMonitoringConnection(reading()).execute({ actor: publisher, connectionId })).unwrap();
@@ -79,6 +82,22 @@ describe('the signals of the monitoring (ADR-0173 §6)', () => {
       ['FIRED', 'ACTIVATED', ['invoices-api'], null],
     ]);
     expect((await shown(id, true)).map(({ ignored }) => ignored)).toEqual(['UNREADABLE', 'NO_SERVICE', 'UNKNOWN_WORD']);
+  });
+
+  // «La señal se guarda y se procesa aparte.» Whatever keeps its work from being done, the tool already has its answer.
+  it('leaves the work of an alert for later, one after another in the order they came, and has none for the rest', async () => {
+    const [id, other] = [await connect(), await connect()];
+    await receive(id);
+    const first = clock.now();
+    clock.advance({ seconds: 1 });
+    await receive(other);
+    for (const said of [{ ...fired, word: 'CREATED' }, { ...fired, services: [] }, null]) await receive(id, said);
+    await receiveTooLarge(id);
+    const taken = async (connectionId: string) => (await shown(connectionId)).filter((signal) => signal.ignored === null).map((signal) => signal.id);
+    const [[mine], [theirs]] = [await taken(id), await taken(other)] as [[string], [string]];
+    const work = (signalId: string, runAt: Date) => ({ type: 'bulletins.process-monitoring-signal', payload: { signalId }, runAt, sequence: { key: 'bulletins.process-monitoring-signal', position: signalId } });
+    expect(scheduler.pending()).toMatchObject([work(mine, first), work(theirs, clock.now())]);
+    expect(mine < theirs).toBe(true);
   });
 
   it('says when a connection last heard from its tool, by an ignored signal too, and how many were ignored', async () => {

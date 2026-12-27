@@ -50,7 +50,7 @@ describe('the connections with the monitoring (ADR-0173 §6)', () => {
 
   const create = (over: Partial<Parameters<CreateMonitoringConnection['execute']>[0]> = {}) => new CreateMonitoringConnection(deps).execute({ actor: admin, tool: 'NEW_RELIC', name: 'New Relic', ...over });
   const created = async (over: Partial<Parameters<CreateMonitoringConnection['execute']>[0]> = {}) => (await create(over)).unwrap();
-  const reading = () => ({ reader: store, signals: store, agents: { displayNamesOf: () => Promise.resolve(new Map([[ADA, 'Ada Lovelace']])) }, policy: deps.policy, clock });
+  const reading = () => ({ reader: store, signals: store.signals, agents: { displayNamesOf: () => Promise.resolve(new Map([[ADA, 'Ada Lovelace']])) }, policy: deps.policy, clock });
   const list = (actor: ActorRef, ignoredSince = clock.now()) => new ListMonitoringConnections(reading()).execute({ actor, ignoredSince });
   const read = (actor: ActorRef, connectionId: string) => new GetMonitoringConnection(reading()).execute({ actor, connectionId });
   /** Whether the door takes the key now. */

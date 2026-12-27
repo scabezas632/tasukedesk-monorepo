@@ -48,6 +48,14 @@ export function monitoringSignalStoreContract(make: () => Promise<MonitoringSign
     expect(await h.signals.page({ connectionId: ONE, ignoredOnly: false, limit: 10 })).toEqual(arrived.reverse());
   });
 
+  it('finds one by its id, as it was read', async () => {
+    const h = await fresh();
+    const [signal, unread] = [await arrives(h, ONE, fired), await arrives(h, ONE, undefined)];
+    for (const kept of [signal, unread]) expect((await h.signals.find(kept.id)).unwrap()).toEqual(kept);
+    expect((await h.signals.find(OTHER)).isNone()).toBe(true);
+    await inTenant(OTHER_TENANT_ID, async () => expect((await h.signals.find(signal.id)).isNone()).toBe(true));
+  });
+
   it('answers a page of all of them or of the ignored ones, after the one that is named', async () => {
     const h = await fresh();
     const [first, second, third, fourth] = [await arrives(h, ONE, undefined), await arrives(h, ONE, fired), await arrives(h, ONE, unknown), await arrives(h, ONE, fired)];

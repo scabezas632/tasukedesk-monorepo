@@ -408,6 +408,9 @@ los servicios de las alertas activas; de uno que se recuperó, los de todas.
 | 413 `MONITORING_SIGNAL_TOO_LARGE` | El mensaje pasa de 256 KiB. No se lee, y el panel muestra que llegó y por qué no sirvió |
 | 429 `RATE_LIMITED`, con `Retry-After` | Más de 120 señales en un minuto de una misma conexión. No se guardan |
 
+- **La señal se guarda y se procesa aparte.** La herramienta recibe su respuesta antes de que Tasuke haga lo que la señal pide. Si no se
+  pudo guardar, recibe un error y la manda otra vez; si falla lo que viene después, Tasuke lo reintenta solo. Las señales de una
+  organización se procesan de a una, en el orden en que llegaron.
 - **Cada señal se guarda 7 días,** solo con lo que se leyó: nunca el mensaje entero. Quien publica ve la hora, la palabra, los
   servicios y, si se ignoró, el motivo.
 - **Se ignora** una palabra que no está en la tabla (por ejemplo, `CREATED` de New Relic), una que se disparó y no nombra ningún

@@ -982,6 +982,9 @@ rutas están en [04](04-casos-de-uso.md).
   nombres que solo se distinguen por las mayúsculas son el mismo servicio.
 - **Una alerta que se dispara agrega los servicios que nadie conocía,** sin componente, y anota en todos los que nombra cuándo
   llegó y por qué conexión. Con los 1000 ocupados, la señal se guarda igual y el servicio nuevo queda fuera.
+- **Eso lo hace una tarea aparte** (`ProcessMonitoringSignal`, `bulletins.process-monitoring-signal`), que se programa en la misma
+  transacción que guarda la señal: quedan las dos o ninguna. Las de una organización corren de a una, en el orden en que llegaron, y
+  repetir una no cambia nada. Se reintenta durante un minuto y medio; una que no se pudo hacer deja pasar a la siguiente.
 - **Quien publica dice qué componentes afecta cada uno.** También puede agregarlo antes de su primera alerta, y quitarlo: la próxima
   alerta que lo nombre lo trae de vuelta, sin componente. Si se eliminan o se archivan todos sus componentes, vuelve a esperar uno.
 - **Su nombre es interno:** nunca va a un cliente, a un evento, a la auditoría ni a los registros.

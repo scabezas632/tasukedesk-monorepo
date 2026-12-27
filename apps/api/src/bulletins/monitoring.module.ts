@@ -6,11 +6,14 @@ import type { Connection } from 'mongoose';
 import { IdentityModule } from '../identity/identity.module.js';
 import { apiPublicUrlConfig } from '../identity/infrastructure/config/api-public-url.config.js';
 import type { RateLimiter } from '../shared/application/rate-limiter.js';
+import type { Scheduler } from '../shared/application/scheduler.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { MongoRateLimiter, RateLimitWindowSchema } from '../shared/infrastructure/mongo-rate-limiter.js';
 import type { RateLimitWindowDoc } from '../shared/infrastructure/mongo-rate-limiter.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { DIRECTORY_CONNECTION, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
+import { SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
@@ -28,6 +31,7 @@ import type { MonitoredServiceReader } from './application/ports/monitored-servi
 import type { MonitoringConnectionReader } from './application/ports/monitoring-connection.reader.js';
 import type { MonitoringKeySecrets } from './application/ports/monitoring-key-secrets.js';
 import type { MonitoringSignals } from './application/ports/monitoring-signals.js';
+import { ProcessMonitoringSignal } from './application/process-monitoring-signal.js';
 import { MONITORING_SIGNALS_PER_MINUTE, ReceiveMonitoringSignal } from './application/receive-monitoring-signal.js';
 import { BulletinsStoreModule } from './bulletins-store.module.js';
 import {
@@ -50,13 +54,14 @@ import { MonitoringConnectionsController } from './infrastructure/http/monitorin
 import { MONITORING_SIGNALS_PATH } from './infrastructure/http/monitoring-signal-body.js';
 import { MonitoringSignalsController } from './infrastructure/http/monitoring-signals.controller.js';
 import { JsonMonitoringSignalReader } from './infrastructure/json-monitoring-signal.reader.js';
+import { MonitoringTaskRegistration } from './infrastructure/scheduling/monitoring-task-registration.js';
 
 type MonitoringDeps = MonitoringAdministrationDeps & MonitoringReadingDeps & MonitoredServiceDeps & MonitoredServiceReadingDeps;
 const useCase = <T>(type: Type<T> & (new (deps: MonitoringDeps) => T)): FactoryProvider<T> => ({ provide: type, useFactory: (deps: MonitoringDeps) => new type(deps), inject: [MONITORING_DEPS] });
 
 /** The monitoring of Shirase (ADR-0173 §6, §7): Nest wiring only. A module of its own beside `BulletinsModule`, whose stores it shares. */
 @Module({
-  imports: [SharedModule, MongoModule, BulletinsStoreModule, IdentityModule, ConfigModule.forFeature(apiPublicUrlConfig)],
+  imports: [SharedModule, MongoModule, SchedulingModule, BulletinsStoreModule, IdentityModule, ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [MonitoringConnectionsController, MonitoringSignalsController, MonitoredServicesController],
   providers: [
     { provide: MONITORING_KEY_SECRETS, useClass: CryptoMonitoringKeySecrets },
@@ -100,10 +105,16 @@ const useCase = <T>(type: Type<T> & (new (deps: MonitoringDeps) => T)): FactoryP
     },
     {
       provide: ReceiveMonitoringSignal,
-      useFactory: (connections: MonitoringConnectionReader, signals: MonitoringSignals, services: MonitoredServiceRepository, pace: RateLimiter, contexts: DomainContextFactory) =>
-        new ReceiveMonitoringSignal({ connections, messages: new JsonMonitoringSignalReader(), signals, services, pace, contexts }),
-      inject: [MONITORING_CONNECTION_STORE, MONITORING_SIGNAL_STORE, MONITORED_SERVICE_STORE, MONITORING_SIGNAL_RATE_LIMITER, DOMAIN_CONTEXT_FACTORY],
+      useFactory: (connections: MonitoringConnectionReader, signals: MonitoringSignals, scheduler: Scheduler, pace: RateLimiter, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new ReceiveMonitoringSignal({ connections, messages: new JsonMonitoringSignalReader(), signals, scheduler, pace, unitOfWork, contexts }),
+      inject: [MONITORING_CONNECTION_STORE, MONITORING_SIGNAL_STORE, SCHEDULER, MONITORING_SIGNAL_RATE_LIMITER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
+    {
+      provide: ProcessMonitoringSignal,
+      useFactory: (signals: MonitoringSignals, services: MonitoredServiceRepository, contexts: DomainContextFactory) => new ProcessMonitoringSignal({ signals, services, contexts }),
+      inject: [MONITORING_SIGNAL_STORE, MONITORED_SERVICE_STORE, DOMAIN_CONTEXT_FACTORY],
+    },
+    MonitoringTaskRegistration,
   ],
 })
 export class MonitoringModule {}

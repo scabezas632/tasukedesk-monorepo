@@ -1,6 +1,8 @@
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { Option } from '../../../shared/kernel/result.js';
 import type { MonitoringSignals } from '../../application/ports/monitoring-signals.js';
 import type { MonitoringSignal } from '../../domain/monitoring-signal.js';
 import type { MonitoringConnectionDoc } from './monitoring-connection.schema.js';
@@ -24,13 +26,17 @@ export class MongoMonitoringSignalStore implements MonitoringSignals {
     private readonly connections: TenantScopedCollection<MonitoringConnectionDoc>,
   ) {}
 
-  /** The signal first. If the second write fails, the tool is told so and the next signal says the moment again. */
   async record({ id, connectionId, receivedAt, content, kind, ignored }: MonitoringSignal): Promise<void> {
     const connection = toBinary(connectionId);
     await this.signals.create([
       { _id: toBinary(id), connectionId: connection, receivedAt, content: content === null ? null : { ...content, services: [...content.services] }, kind, ...(ignored === null ? {} : { ignored }) },
     ]);
     await this.connections.updateOne({ _id: connection }, { $max: { lastSignalAt: receivedAt } }); // two at once may be written out of their order
+  }
+
+  async find(id: string): Promise<Option<MonitoringSignal>> {
+    const doc = await this.signals.findOne({ _id: toBinary(id) });
+    return doc === null ? None : Some(toSignal(doc));
   }
 
   async page({ connectionId, ignoredOnly, limit, after }: { readonly connectionId: string; readonly ignoredOnly: boolean; readonly limit: number; readonly after?: string }): Promise<readonly MonitoringSignal[]> {
