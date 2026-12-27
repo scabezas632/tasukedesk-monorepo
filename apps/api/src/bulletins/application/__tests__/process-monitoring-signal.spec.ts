@@ -237,6 +237,14 @@ describe('what a signal does (ADR-0173 §6)', () => {
       expect([await bulletins.countDrafts('MONITORING'), (await alerts.of(id, 10))[0]?.times]).toEqual([0, 4]);
     });
 
+    it('changes nothing of the draft that was discarded, whatever it brings by then', async () => {
+      const id = await discarded();
+      const kept = await read(id);
+      await maps('auth-api', [SIGN_IN, ONSITE, BILLING]);
+      expect(await fires(['auth-api', 'payments-api'])).toEqual(did('SILENCED', id));
+      expect(await read(id)).toEqual(kept);
+    });
+
     it('prepares another once it recovered and fires again', async () => {
       const id = await discarded();
       expect([await recovers(), await alertsOf(id)]).toEqual([did('SILENCED', id), expect.objectContaining({ active: 0, lastRecoveredAt: clock.now() })]);

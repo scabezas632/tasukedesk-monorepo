@@ -391,6 +391,7 @@ describe('the monitoring through the app: /v1/monitoring', () => {
       }
       expect((await table()).map(({ name }) => name)).toEqual(['service-0', 'service-1', 'service-2', 'service-3', 'shared']);
       expect([await w.count('monitoring_signals'), await w.count('monitoring_alerts'), await w.count('bulletins')]).toEqual([8, 2, 1]);
+      // Whichever replica takes them, the scheduler works them one at a time and in the order of their ids.
       const did = (await w.connection.collection('monitoring_signals').find().sort({ _id: 1 }).toArray()).map(({ outcome }) => (outcome as { did: string }).did);
       expect(did).toEqual(['DRAFTED', 'JOINED', ...Array.from({ length: 6 }, () => 'REPEATED')]);
       const done = (await w.connection.collection('scheduled_tasks').find().toArray()).map(({ type, status }) => [type as string, status as string].join(' '));
