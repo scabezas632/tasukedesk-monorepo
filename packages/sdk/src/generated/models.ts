@@ -480,6 +480,22 @@ export interface AddCustomFieldRequest {
   visibleToCustomer?: boolean;
 }
 
+export interface AddMonitoredServicesRequest {
+  /**
+     * @minItems 1
+     * @maxItems 630
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  componentIds: string[];
+  /**
+     * @minItems 1
+     * @maxItems 100
+     * @items.minLength 1
+     * @items.maxLength 200
+     */
+  names: string[];
+}
+
 export type AddOrganizationCustomFieldRequestFill = typeof AddOrganizationCustomFieldRequestFill[keyof typeof AddOrganizationCustomFieldRequestFill];
 
 
@@ -2373,6 +2389,14 @@ export interface AssignCompanySlaPolicyRequest {
 export interface AssignEscalationRequest {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   agentId: string;
+}
+
+export interface AssignMonitoredServiceRequest {
+  /**
+     * @maxItems 630
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  componentIds: string[];
 }
 
 export interface AssignTicketRequest {
@@ -8166,6 +8190,53 @@ export type Me = AgentMe | ContactMe | GroupContactMe;
 export interface MessageCreated {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
+}
+
+export type MonitoredServiceComponentsItem = {
+  /** @nullable */
+  groupName: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+};
+
+export type MonitoredServiceLastAlertByTool = typeof MonitoredServiceLastAlertByTool[keyof typeof MonitoredServiceLastAlertByTool];
+
+
+export const MonitoredServiceLastAlertByTool = {
+  NEW_RELIC: 'NEW_RELIC',
+  DATADOG: 'DATADOG',
+  GRAFANA: 'GRAFANA',
+  ALERTMANAGER: 'ALERTMANAGER',
+  OTHER: 'OTHER',
+} as const;
+
+/**
+ * @nullable
+ */
+export type MonitoredServiceLastAlertBy = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+  tool: MonitoredServiceLastAlertByTool;
+} | null;
+
+export interface MonitoredService {
+  components: MonitoredServiceComponentsItem[];
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  lastAlertAt: string | null;
+  /** @nullable */
+  lastAlertBy: MonitoredServiceLastAlertBy;
+  name: string;
+}
+
+export interface MonitoredServiceList {
+  items: MonitoredService[];
 }
 
 export type MonitoringConnectionTool = typeof MonitoringConnectionTool[keyof typeof MonitoringConnectionTool];

@@ -368,8 +368,8 @@ Lo rigen [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md) y
 
 New Relic, Datadog, Grafana, Alertmanager o cualquier herramienta que pueda llamar a una dirección web avisa a Tasuke cuando una
 alerta se dispara o se recupera ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6). Tasuke no consulta a la
-herramienta, y una señal nunca publica ni cierra un comunicado. **Por ahora solo se guarda y se muestra en el panel:** todavía no
-prepara un borrador.
+herramienta, y una señal nunca publica ni cierra un comunicado. **Por ahora se guarda, se muestra en el panel y anota sus
+servicios:** todavía no prepara un borrador.
 
 - **Una conexión por herramienta, no una por servicio.** Es de la organización. La crea, la cambia y la revoca su
   administrador, y la ve quien publica. Hasta 20 en uso.
@@ -414,6 +414,10 @@ los servicios de las alertas activas; de uno que se recuperó, los de todas.
   servicio (suele ser la prueba de la herramienta), un mensaje que no se entiende y uno que pasa de 256 KiB. Para que un grupo
   enorme no llegue a ese tamaño, se limita cuántas alertas manda la herramienta por mensaje: `max_alerts` en Alertmanager y «Max
   Alerts» en Grafana.
+
+**Qué componentes afecta cada servicio** lo dice quien publica, en Shirase › «Monitoreo» › «Servicios». Una alerta que se dispara
+agrega allí los servicios que nadie conocía, en «Sin componente». También se pueden escribir antes, uno por línea y con el mismo
+nombre que usa la herramienta (las mayúsculas no cuentan). Ese nombre nunca llega a un cliente.
 
 **Cómo se configura cada una.** El panel, en Shirase › «Monitoreo» › «Conectar una herramienta», da los mismos pasos con la
 dirección y la clave ya escritas, y avisa solo cuando llega la primera señal.

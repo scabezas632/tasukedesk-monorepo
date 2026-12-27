@@ -960,7 +960,7 @@ rutas están en [04](04-casos-de-uso.md).
 - **Los eventos llevan ids, etapas y el horario,** nunca el título ni el texto: `bulletins.bulletin-published`,
   `bulletins.bulletin-updated`, `bulletins.update-corrected`, `bulletins.bulletin-changed` y `bulletins.bulletin-closed`.
 
-### La conexión con el monitoreo ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6)
+### La conexión con el monitoreo ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6 y §7)
 
 - **`MonitoringConnection`** es una por herramienta (`tool`: `NEW_RELIC`, `DATADOG`, `GRAFANA`, `ALERTMANAGER` u `OTHER`) y es de
   la organización. Tiene un nombre y, solo en Grafana y Alertmanager, la etiqueta que nombra al servicio (`serviceLabel`, por
@@ -977,11 +977,21 @@ rutas están en [04](04-casos-de-uso.md).
   del tamaño máximo, así que nadie lo leyó). A una que se recuperó no le hace falta un servicio, porque su alerta ya dice cuál es.
 - **Es texto de otro, sin confianza, y es interno** (reglas de oro 2 y 7). El panel lo muestra como texto simple a quien publica.
   Nunca va a un cliente, a un evento, a la auditoría ni a los registros.
-- **Por ahora, una señal que sirve solo se guarda y se muestra.** El borrador que prepara y la tabla que dice de qué componente
-  es cada servicio (§7) llegan en las entregas que siguen.
-- **Los eventos llevan ids y el prefijo de la clave,** nunca el nombre: `bulletins.monitoring-connection-created`,
+- **`MonitoredService`** (§7) dice qué nota un cliente cuando falla un servicio del monitoreo: tiene el nombre que le da la
+  herramienta y los componentes que afecta (`componentIds`), que pueden ser varios. Es de la organización, que tiene hasta 1000. Dos
+  nombres que solo se distinguen por las mayúsculas son el mismo servicio.
+- **Una alerta que se dispara agrega los servicios que nadie conocía,** sin componente, y anota en todos los que nombra cuándo
+  llegó y por qué conexión. Con los 1000 ocupados, la señal se guarda igual y el servicio nuevo queda fuera.
+- **Quien publica dice qué componentes afecta cada uno.** También puede agregarlo antes de su primera alerta, y quitarlo: la próxima
+  alerta que lo nombre lo trae de vuelta, sin componente. Si se eliminan o se archivan todos sus componentes, vuelve a esperar uno.
+- **Su nombre es interno:** nunca va a un cliente, a un evento, a la auditoría ni a los registros.
+- **Por ahora, una señal que sirve se guarda, se muestra y anota sus servicios.** El borrador que prepara llega en la entrega que
+  sigue.
+- **Los eventos llevan ids y el prefijo de la clave,** nunca un nombre: `bulletins.monitoring-connection-created`,
   `bulletins.monitoring-connection-changed`, `bulletins.monitoring-connection-key-rotated`,
-  `bulletins.monitoring-connection-previous-key-ended` y `bulletins.monitoring-connection-revoked`.
+  `bulletins.monitoring-connection-previous-key-ended` y `bulletins.monitoring-connection-revoked`; y, con los ids de los
+  componentes, `bulletins.monitored-service-added`, `bulletins.monitored-service-assigned` y `bulletins.monitored-service-removed`.
+  Un servicio que llega en una alerta no tiene evento, porque nadie decidió nada.
 
 ### Artículos de Tasuke Dojo ([ADR-0170](adr/0170-academia-para-clientes.md) §1)
 
@@ -1369,6 +1379,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Clave de una conexión; cambiarla, cortar la anterior | `tsm_…`, en `X-Monitoring-Key`; `RotateMonitoringKey`, `EndPreviousMonitoringKey` |
 | Señal (lo que envía una herramienta de monitoreo) | `MonitoringSignal`; se disparó, `FIRED`; se recuperó, `RECOVERED` |
 | Señal ignorada y su motivo | `MonitoringSignal.ignored` (`UNKNOWN_WORD`, `NO_SERVICE`, `UNREADABLE`, `TOO_LARGE`) |
+| Servicio (del monitoreo) y los componentes que afecta; sin componente | `MonitoredService`, `componentIds`; la lista vacía |
 | Responsable y fecha de revisión de un artículo | `Article.ownerId`, `Article.reviewOn`; su estado, `ArticleReviewState` |
 | Sigue vigente (un artículo) | `RenewArticle` |
 | Aviso (dentro de un artículo: Nota, Consejo, Atención) | callout (`NOTE`, `TIP`, `WARNING`) |

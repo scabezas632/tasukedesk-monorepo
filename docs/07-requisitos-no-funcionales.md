@@ -181,7 +181,8 @@ esa proyección con actor y fecha; un ticket nacido de otro (seguimiento o divis
 `TicketOpened`. También quedan: toda concesión, cambio y revocación de rol, de la marca `platformAdmin`, la creación y desactivación
 de agentes, la vinculación de identidades (solo el proveedor), la creación y revocación de claves de API (id, producto, prefijo,
 sin etiqueta, secreto ni hash), la creación, el cambio y la revocación de una conexión con el monitoreo y los cambios de su clave
-(id y prefijo, sin nombre, secreto ni hash; nunca las señales) y el intercambio de tokens: `identity.token-exchanged` (agente y proveedor) cuando entra un agente
+(id y prefijo, sin nombre, secreto ni hash; nunca las señales), qué componentes afecta cada servicio del monitoreo cuando alguien lo
+decide (ids, nunca el nombre) y el intercambio de tokens: `identity.token-exchanged` (agente y proveedor) cuando entra un agente
 activo. Lo demás **no** se audita: un token que no verifica no prueba a nadie, y una identidad que el proveedor respaldó pero que
 ningún agente activo tiene es una cuenta del proveedor, no de Tasuke; cada intento sería una fila de un outbox que no se purga y
 cualquier cuenta corriente del proveedor podría hacerlo crecer. Esos casos se registran en el log con una razón constante (y el

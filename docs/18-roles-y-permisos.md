@@ -223,6 +223,7 @@ Dojo no abre Shirase.
 | Ver cuántos tickets hay vinculados | ✅ | ✅ | ✅ |
 | Ver cuáles son | ✅ ¹⁷ | ❌ | ❌ |
 | Ver las conexiones con herramientas de monitoreo y lo que enviaron | ❌ | ✅ | ✅ |
+| Ver los servicios del monitoreo, decir qué componentes afecta cada uno, agregarlos y quitarlos | ❌ | ✅ | ✅ |
 | Conectar una herramienta, cambiar su clave y revocarla | ❌ | ❌ | ✅ ¹⁸ |
 
 ¹⁵ Menos el Lector. Un token de acceso personal puede escribir borradores, pero nunca publica.

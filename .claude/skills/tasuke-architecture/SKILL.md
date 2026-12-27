@@ -30,7 +30,8 @@ apps/api/src/
                       the widgets each one is seen in, and the incidents and maintenances (`Bulletin`). Who says that an incident happens to them too
                       is personal data and lives in `contacts`, behind its port `BulletinCustomers`: never in an event. The link of a ticket to one is
                       `Ticket.bulletinId`, in ticketing (which asks its port `BulletinDirectory`); here the linked ones are only counted (`BulletinTickets`).
-                      The monitoring (§6) lives here too: `MonitoringConnection` is the aggregate, and a `MonitoringSignal` is a record kept 7 days, no event
+                      The monitoring (§6) lives here too: `MonitoringConnection` is the aggregate, and a `MonitoringSignal` is a record kept 7 days, no event.
+                      `MonitoredService` says which components a service affects (§7); an alert adds the ones nobody knew (`noteAlert`), without an event
   shared/             Kernel (shared/kernel): Result/Option, DomainEvent, Clock, ids, base errors
 ```
 
