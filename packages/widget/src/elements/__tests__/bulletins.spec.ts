@@ -6,7 +6,7 @@ import '../new-ticket.js';
 import type { TasukeLauncher } from '../launcher.js';
 import type { TasukeMyTickets } from '../my-tickets.js';
 import type { TasukeNewTicket } from '../new-ticket.js';
-import { click, focused, listItem, ids, mount, part, parts, recordEvents, respond, settle, shadow, stubApi, text } from './support.js';
+import { click, focused, held, listItem, ids, mount, part, parts, recordEvents, respond, settle, shadow, stubApi, text } from './support.js';
 
 process.env['TZ'] = 'UTC';
 const NOW = new Date('2026-12-26T12:00:00.000Z');
@@ -43,6 +43,7 @@ const down: CustomerBulletin = {
   schedule: null,
   publishedAt: '2026-12-26T09:12:00.000Z',
   closedAt: null,
+  affected: false,
   updates: [update(2, 'IDENTIFIED', '2026-12-26T10:40:00.000Z', 'Encontramos la causa.', true), update(1, 'INVESTIGATING', '2026-12-26T09:12:00.000Z', 'Estamos buscando <b>la causa</b>.')],
 };
 
@@ -319,6 +320,132 @@ describe('the maintenances on the home', () => {
     const element = await home();
     expect(part(element, 'bulletin-maintenance')).toBeNull();
     expect(card(element)).not.toBeNull();
+  });
+});
+
+// ADR-0173 §4 (15A, 17A, 18A): said once of an open incident, and it promises nobody an answer.
+describe('«Me pasa lo mismo»', () => {
+  const route = `/v1/me/bulletins/${down.id}/affected`;
+  const done = () => new Response(null, { status: 204 });
+  type Answers = Parameters<typeof stubApi>[0][string];
+  const saying = (mark: Answers, ...bulletins: Extract<Answers, unknown[]>) => stubApi({ 'GET /v1/me/bulletins': bulletins, 'GET /v1/me/tickets': tickets, [`PUT ${route}`]: mark });
+  const button = (element: Element) => part(element, 'bulletin-affected');
+  const noted = (element: Element) => part(element, 'bulletin-noted');
+  const foot = (element: Element) => [...(part(element, 'bulletin-foot') as HTMLElement).children].map((child) => child.getAttribute('part'));
+
+  it('is said once from the card: a line takes the place of the button, and its focus', async () => {
+    const mark = held();
+    const api = saying(mark.answer, listed(down));
+    const element = await home();
+    expect(text(button(element))).toBe('Me pasa lo mismo');
+    button(element)?.focus();
+    await click(element, button(element));
+    expect(button(element)?.getAttribute('aria-disabled')).toBe('true');
+    await click(element, button(element));
+    mark.waiting[0]?.(done());
+    await settle(element);
+    expect(api.calls.filter(({ method }) => method === 'PUT').map(({ path }) => path)).toEqual([route]);
+    expect(button(element)).toBeNull();
+    expect(text(noted(element))).toBe('Anotado, gracias Sigue las novedades aquí. No hace falta que abras una consulta.');
+    expect(focused(element)).toBe(noted(element));
+    expect(text(part(element, 'bulletin-open'))).toBe('Ver novedades');
+  });
+
+  it('is said from the detail, before «Abrir una consulta», and the home knows it', async () => {
+    saying(done(), listed(down));
+    const element = await home();
+    await click(element, part(element, 'bulletin-open'));
+    expect(foot(element)).toEqual(['bulletin-affected', 'bulletin-request']);
+    await click(element, button(element));
+    expect(foot(element)).toEqual(['bulletin-noted', 'bulletin-request']);
+    expect(focused(element)).toBe(noted(element));
+    await click(element, part(element, 'bulletin-back'));
+    expect(noted(element)).not.toBeNull();
+  });
+
+  it('shows what the customer had said before, and takes no focus', async () => {
+    stub(listed({ ...down, affected: true }));
+    const element = await home();
+    expect(button(element)).toBeNull();
+    expect(noted(element)).not.toBeNull();
+    expect(focused(element)).toBeNull();
+  });
+
+  it.each([
+    ['a resolved incident', { ...resolved, affected: true }, 'bulletin-resolved'],
+    ['a maintenance', planned, 'bulletin-maintenance'],
+  ])('is not for %s', async (_, item, row) => {
+    stub(listed(item));
+    const element = await home();
+    await click(element, part(element, row));
+    expect(foot(element)).toEqual(['bulletin-request']);
+  });
+
+  it('stays said when a reading that began before arrives after', async () => {
+    const reading = held();
+    saying(done(), listed(down), reading.answer);
+    const element = await home();
+    await tick(element);
+    await click(element, button(element));
+    reading.waiting[0]?.(listed(down));
+    await settle(element);
+    expect(noted(element)).not.toBeNull();
+  });
+
+  it('leaves the focus where the customer went meanwhile', async () => {
+    const mark = held();
+    saying(mark.answer, listed(down));
+    const element = await home();
+    await click(element, button(element));
+    await click(element, part(element, 'bulletin-open'));
+    mark.waiting[0]?.(done());
+    await settle(element);
+    expect(noted(element)).not.toBeNull();
+    expect(focused(element)).toBe(part(element, 'bulletin-title'));
+  });
+
+  it('reads again one that was resolved meanwhile: its green line says it, and holds the focus', async () => {
+    saying(respond.problem(409, 'BULLETIN_CLOSED'), listed(down), listed({ ...resolved, id: down.id }));
+    const element = await home();
+    await click(element, button(element));
+    expect(part(element, 'bulletin-affected-error')).toBeNull();
+    expect(part(element, 'bulletin-resolved')).not.toBeNull();
+    expect(focused(element)).toBe(part(element, 'bulletin-resolved'));
+  });
+
+  it('reads again one that is no longer for this customer: its open detail stops offering it', async () => {
+    saying(respond.problem(404, 'BULLETIN_NOT_FOUND'), listed(down), listed());
+    const element = await home();
+    await click(element, part(element, 'bulletin-open'));
+    await click(element, button(element));
+    expect(foot(element)).toEqual(['bulletin-request']);
+    expect(focused(element)).toBe(part(element, 'bulletin-title'));
+  });
+
+  it.each([
+    ['a failure of the API', respond.problem(500, 'INTERNAL'), 'Algo salió mal de nuestro lado. Inténtalo otra vez en un momento.'],
+    ['too many requests', respond.problem(429, 'RATE_LIMITED'), 'Enviaste muchas solicitudes seguidas. Espera un momento e inténtalo otra vez.'],
+    ['a refusal of one that is still open', respond.problem(404, 'NOT_FOUND'), 'Algo salió mal de nuestro lado. Inténtalo otra vez en un momento.'],
+  ])('says it could not on %s, and may be tried again', async (_, refusal, words) => {
+    saying([refusal, done()], listed(down));
+    const element = await home();
+    button(element)?.focus();
+    await click(element, button(element));
+    const error = part(element, 'bulletin-affected-error');
+    expect(error?.getAttribute('role')).toBe('alert');
+    expect(text(error)).toBe(words);
+    expect(focused(element)).toBe(button(element));
+    await click(element, button(element));
+    expect(part(element, 'bulletin-affected-error')).toBeNull();
+    expect(noted(element)).not.toBeNull();
+  });
+
+  it('is written in English', async () => {
+    saying(done(), listed(down));
+    const element = await home({ lang: 'en' });
+    expect(text(button(element))).toBe('This affects me too');
+    await click(element, button(element));
+    expect(text(noted(element))).toBe('Noted, thank you Follow the updates here. You do not need to open a request.');
   });
 });
 

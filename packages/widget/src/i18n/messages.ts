@@ -573,6 +573,9 @@ export const bulletinEs = {
   finishedAtOne: 'Terminada a la {time}',
   finishedOn: 'Terminada el {day} a las {time}',
   request: 'Abrir una consulta',
+  affected: 'Me pasa lo mismo',
+  noted: 'Anotado, gracias',
+  notedText: 'Sigue las novedades aquí. No hace falta que abras una consulta.',
   news: 'Aviso de servicio: {title}. {impact}.',
 };
 
@@ -612,6 +615,9 @@ export const bulletinEn: Catalog<typeof bulletinEs> = {
   finishedAtOne: 'Finished at {time}',
   finishedOn: 'Finished on {day} at {time}',
   request: 'Open a request',
+  affected: 'This affects me too',
+  noted: 'Noted, thank you',
+  notedText: 'Follow the updates here. You do not need to open a request.',
   news: 'Service notice: {title}. {impact}.',
 };
 

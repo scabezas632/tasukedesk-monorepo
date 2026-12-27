@@ -4,6 +4,7 @@ import type { CustomerBulletin, CustomerTicketList, CustomerTicketListItem } fro
 import { errorKeyOf } from '../api/error-copy.js';
 import { BulletinFeed } from './bulletin-feed.js';
 import { bulletinStyles, renderBulletinDetail, renderHomeBulletins, renderNews } from './bulletin-view.js';
+import type { Affecting } from './bulletin-view.js';
 import { formatDay, formatShortDay } from '../format/dates.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
@@ -80,14 +81,14 @@ const HOW_IT_WORKS: ReadonlyArray<readonly [MessageKey, MessageKey]> = [
  *   a way to all of them.
  *
  * Over either, the published incidents and maintenances of the service (ADR-0173 §4), read on opening and every minute while visible; each opens its detail in place of the
- * requests, with «Abrir una consulta». They never hold the requests back, and a reading that fails shows nothing.
+ * requests, with «Abrir una consulta». Of an open incident the customer says «Me pasa lo mismo», once. They never hold the requests back, and a reading that fails shows nothing.
  *
  * With no requests yet, both explain how it works in three steps. Events: `tasuke:ticket-selected` ({ ticketId }) when a request is opened,
  * `tasuke:new-ticket-requested` ({}) from «Nueva consulta» (and «Abrir una consulta»), `tasuke:bulletin-opened` ({ bulletinId }) and `tasuke:bulletin-closed` ({}) around the detail of one, `tasuke:all-tickets-requested` ({}) from the home's «Ver todas tus consultas». Parts: `header`,
  * `new-ticket`, `home-card`, `waiting-ticket`, `recent`, `all-tickets`, `ticket-group`, `older-tickets`, `ticket-list`, `ticket`, `ticket-button`, `ticket-number`, `ticket-subject`,
  * `ticket-meta`, `ticket-alias` (the alias of a request opened through a group, ADR-0116), `load-more`, `how-it-works`, `state`, `skeleton`, `tasu`; of the service: `bulletins`, `bulletin-card`, `bulletin-impact`, `bulletin-stage`,
  * `bulletin-title`, `bulletin-components`, `bulletin-text`, `bulletin-open`, `bulletin-line`, `bulletin-resolved`, `bulletin-maintenance`, `bulletin-news`, `bulletin-detail`,
- * `bulletin-back`, `bulletin-since`, `bulletin-timeline`, `bulletin-update`, `bulletin-foot`, `bulletin-request`.
+ * `bulletin-back`, `bulletin-since`, `bulletin-timeline`, `bulletin-update`, `bulletin-foot`, `bulletin-request`, `bulletin-affected`, `bulletin-affected-error`, `bulletin-noted`.
  */
 export class TasukeMyTickets extends TasukeElement {
   static override styles = [
@@ -333,6 +334,7 @@ export class TasukeMyTickets extends TasukeElement {
   private readonly bulletins = new BulletinFeed(this, () => !this.headed || this.home);
   /** The incident shown in detail, as last read: it stays while open, whatever a later reading brings. */
   private shown: CustomerBulletin | undefined;
+  private readonly affecting: Affecting = { mark: (id) => void this.sayAffected(id), stateOf: (id) => this.bulletins.sayingOf(id) };
   /** The latest read of the first page; an older answer is dropped. */
   private request = 0;
   /**
@@ -382,8 +384,28 @@ export class TasukeMyTickets extends TasukeElement {
     this.toggleAttribute('data-detail', false);
     this.emit('tasuke:bulletin-closed', {});
     await this.updateComplete;
-    const root = this.renderRoot;
-    (root.querySelector<HTMLElement>(`[data-bulletin="${CSS.escape(id)}"]`) ?? root.querySelector<HTMLElement>('[part~="new-ticket"]'))?.focus();
+    this.focusFirst(`[data-bulletin="${CSS.escape(id)}"]`, '[part~="new-ticket"]');
+  }
+
+  /**
+   * «Me pasa lo mismo». When its button goes, the focus goes to what says it now: the line that thanks them, or the incident as it is by then. Not when the customer moved it meanwhile; a
+   * screen reader and Safari press a button without giving it the focus, so where it was before counts as the button.
+   */
+  private async sayAffected(id: string): Promise<void> {
+    const root = this.renderRoot as ShadowRoot;
+    const before = root.activeElement;
+    if (!(await this.bulletins.sayAffected(id))) return;
+    await this.updateComplete;
+    const now = root.activeElement;
+    if (now === null ? document.activeElement !== document.body : now !== before) return;
+    this.focusFirst(`[data-noted="${CSS.escape(id)}"]`, '#bulletin-title', `[data-bulletin="${CSS.escape(id)}"]`, '[part~="new-ticket"]');
+  }
+
+  private focusFirst(...selectors: readonly string[]): void {
+    for (const selector of selectors) {
+      const target = this.renderRoot.querySelector<HTMLElement>(selector);
+      if (target !== null) return target.focus();
+    }
   }
 
   /**
@@ -468,9 +490,10 @@ export class TasukeMyTickets extends TasukeElement {
   private renderView(): TemplateResult {
     if (this.openId !== undefined) this.shown = this.bulletins.items.find((item) => item.id === this.openId) ?? this.shown;
     if (this.openId !== undefined && this.shown !== undefined) {
-      return renderBulletinDetail(this, this.shown, this.headed, { back: () => void this.closeBulletin(), request: () => this.requestNew() });
+      const affecting = this.bulletins.items.includes(this.shown) ? this.affecting : undefined;
+      return renderBulletinDetail(this, this.shown, this.headed, { back: () => void this.closeBulletin(), request: () => this.requestNew(), affecting });
     }
-    const service = !this.headed || this.home ? html`<div class="service">${renderHomeBulletins(this, this.bulletins.items, (id) => void this.openBulletin(id))}</div>` : nothing;
+    const service = !this.headed || this.home ? html`<div class="service">${renderHomeBulletins(this, this.bulletins.items, (id) => void this.openBulletin(id), this.affecting)}</div>` : nothing;
     if (this.home) return html`${service}${this.renderBody()}`;
     return html`
       <div class="head" part="header">

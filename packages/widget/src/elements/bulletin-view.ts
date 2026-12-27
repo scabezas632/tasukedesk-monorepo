@@ -3,17 +3,23 @@ import type { TemplateResult } from 'lit';
 import type { CustomerBulletin } from '@tasuke/sdk';
 import { formatShortDay, formatTime, formatWeekday, isSameDay } from '../format/dates.js';
 import { bulletinEn, bulletinEs } from '../i18n/messages.js';
-import type { Locale } from '../i18n/messages.js';
+import type { Locale, MessageKey } from '../i18n/messages.js';
 import { textOf, translate } from '../i18n/translate.js';
 import { serviceColors } from '../theme/theme.js';
-import { back, check, chevron, crossCircle, down, up, warning, wrench } from './icons.js';
+import { back, check, chevron, crossCircle, down, hand, up, warning, wrench } from './icons.js';
 
-// The incidents and maintenances of the service as the customer reads them (ADR-0173 §4; designs 15A, 16C, 17A, 19B). Everything they say is text, drawn as text; never who
+// The incidents and maintenances of the service as the customer reads them (ADR-0173 §4; designs 15A, 16C, 17A, 18A, 19B). Everything they say is text, drawn as text; never who
 // wrote it, nor the name of a product of the team. What is planned is told quietly, in the colours of any other row.
 
 /** What the drawing needs of its element. */
 interface View {
   readonly language: Locale;
+}
+
+/** «Me pasa lo mismo» of an element: says it of an incident, and whether it is on its way or why it could not be said. */
+export interface Affecting {
+  readonly mark: (id: string) => void;
+  readonly stateOf: (id: string) => 'sending' | MessageKey | undefined;
 }
 
 type Key = keyof typeof bulletinEs;
@@ -109,8 +115,27 @@ export function renderNews(view: View, fresh: readonly CustomerBulletin[]): Temp
   return html`<p class="visually-hidden" part="bulletin-news" role="status">${news}</p>`;
 }
 
+function renderAffected(view: View, { id }: CustomerBulletin, { mark, stateOf }: Affecting, look: 'action' | 'secondary'): TemplateResult {
+  return html`<button type="button" class=${look} part="bulletin-affected" aria-disabled=${stateOf(id) === 'sending' ? 'true' : 'false'} @click=${() => mark(id)}>
+    ${hand('')}${say(view, 'affected')}
+  </button>`;
+}
+
+function renderAffectedError(view: View, { id }: CustomerBulletin, { stateOf }: Affecting): TemplateResult | typeof nothing {
+  const state = stateOf(id);
+  return state === undefined || state === 'sending' ? nothing : html`<p class="field-error" part="bulletin-affected-error" role="alert">${translate(view.language, state)}</p>`;
+}
+
+/** Once said (18A): the line that takes the place of the button, and its focus. It says where to follow the incident, and promises no answer. */
+function renderNoted(view: View, { id }: CustomerBulletin): TemplateResult {
+  return html`<div class="bulletin-noted" part="bulletin-noted" data-noted=${id} tabindex="-1">
+    ${check('state-icon')}
+    <p><strong>${say(view, 'noted')}</strong> ${say(view, 'notedText')}</p>
+  </div>`;
+}
+
 /** The home (15A, 19B): a card for the first open incident, a line for every other one, a green line for each resolved, then one for each maintenance. Nothing without any. */
-export function renderHomeBulletins(view: View, items: readonly CustomerBulletin[], open: (id: string) => void): TemplateResult | typeof nothing {
+export function renderHomeBulletins(view: View, items: readonly CustomerBulletin[], open: (id: string) => void, affecting: Affecting): TemplateResult | typeof nothing {
   if (items.length === 0) return nothing;
   const incidents = items.filter((item) => !isMaintenance(item));
   const [first, ...others] = incidents.filter((item) => item.closedAt === null);
@@ -123,7 +148,12 @@ export function renderHomeBulletins(view: View, items: readonly CustomerBulletin
           <h3 id="bulletin-first" part="bulletin-title">${first.title}</h3>
           <p class="bulletin-components" part="bulletin-components">${componentsOf(first)}</p>
           ${first.updates[0] === undefined ? nothing : html`<p class="bulletin-text" part="bulletin-text">${first.updates[0].text}</p>`}
-          <button type="button" class="quiet" part="bulletin-open" data-bulletin=${first.id} @click=${() => open(first.id)}>${say(view, 'open')}</button>
+          ${first.affected ? renderNoted(view, first) : nothing}
+          <div class="bulletin-actions">
+            ${first.affected ? nothing : renderAffected(view, first, affecting, 'secondary')}
+            <button type="button" class="quiet" part="bulletin-open" data-bulletin=${first.id} @click=${() => open(first.id)}>${say(view, 'open')}</button>
+          </div>
+          ${first.affected ? nothing : renderAffectedError(view, first, affecting)}
         </article>`}
     ${others.map((item) => renderRow(view, item, 'bulletin-line', open))} ${resolved.map((item) => renderRow(view, item, 'bulletin-resolved', open))}
     ${items.filter(isMaintenance).map((item) => renderRow(view, item, 'bulletin-maintenance', open))}
@@ -157,8 +187,17 @@ export function renderFormBulletins(view: View, items: readonly CustomerBulletin
   </section>`;
 }
 
-/** The detail (17A): since when, or when it is, what it affects and every update, newest first. Inside the launcher its header names the view and holds Back (`headed`). */
-export function renderBulletinDetail(view: View, item: CustomerBulletin, headed: boolean, actions: { readonly back: () => void; readonly request: () => void }): TemplateResult {
+/**
+ * The detail (17A): since when, or when it is, what it affects and every update, newest first. Inside the launcher its header names the view and holds Back (`headed`). Without
+ * `affecting` the incident is no longer among the customer's, and takes no «Me pasa lo mismo»; nor does a resolved one, or a maintenance.
+ */
+export function renderBulletinDetail(
+  view: View,
+  item: CustomerBulletin,
+  headed: boolean,
+  actions: { readonly back: () => void; readonly request: () => void; readonly affecting: Affecting | undefined },
+): TemplateResult {
+  const affecting = isMaintenance(item) || item.closedAt !== null ? undefined : actions.affecting;
   const when = isMaintenance(item) ? windowOf(view, item.schedule) : at(view, item.startedAt ?? item.publishedAt, { today: 'since', one: 'sinceOne', day: 'sinceDay' });
   return html`<div class="bulletin-detail" part="bulletin-detail">
     ${headed
@@ -181,6 +220,11 @@ export function renderBulletinDetail(view: View, item: CustomerBulletin, headed:
       )}
     </ol>
     <div class="bulletin-foot" part="bulletin-foot">
+      ${affecting === undefined
+        ? nothing
+        : item.affected
+          ? renderNoted(view, item)
+          : html`${renderAffected(view, item, affecting, 'action')}${renderAffectedError(view, item, affecting)}`}
       <button type="button" class="secondary" part="bulletin-request" @click=${actions.request}>${say(view, 'request')}</button>
     </div>
   </div>`;
@@ -208,7 +252,7 @@ export const bulletinStyles = () => [
       grid-template-columns: minmax(0, 1fr);
       justify-items: start;
       gap: var(--_space-1);
-      padding: var(--_space-3) var(--_space-4) var(--_space-2);
+      padding: var(--_space-3) var(--_space-4);
       box-shadow: var(--_elevation-raised);
     }
     .bulletins h3,
@@ -250,6 +294,7 @@ export const bulletinStyles = () => [
       height: 0.875rem;
     }
     .impact[data-impact='resolved'] .state-icon,
+    .bulletin-noted .state-icon,
     .bulletin-resolved .state-icon {
       color: var(--_calm-icon);
     }
@@ -279,6 +324,30 @@ export const bulletinStyles = () => [
     }
     .bulletin-card .quiet {
       padding: 0;
+    }
+    .bulletin-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0 var(--_space-4);
+      margin-top: var(--_space-2);
+    }
+    .bulletin-noted {
+      display: flex;
+      gap: var(--_space-2);
+      justify-self: stretch;
+      margin-top: var(--_space-2);
+      padding-top: var(--_space-3);
+      border-top: 1px solid color-mix(in srgb, var(--_warn-line) 45%, var(--_warn-tint));
+    }
+    .bulletin-foot .bulletin-noted {
+      border-top-color: var(--_line);
+    }
+    .bulletin-noted strong {
+      display: block;
+    }
+    .bulletin-noted:focus:not(:focus-visible) {
+      outline: none;
     }
     .bulletin-row,
     .bulletin-toggle {
@@ -417,6 +486,7 @@ export const bulletinStyles = () => [
     }
     .bulletin-foot {
       display: grid;
+      gap: var(--_space-2);
       margin-top: auto;
       padding-block: var(--_space-3) var(--_space-4);
     }

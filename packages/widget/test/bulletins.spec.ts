@@ -16,6 +16,13 @@ test('a customer reads an incident on the home, opens a request from it and keep
     await expect(panel.getByRole('button', { name: copy('myTickets.newTicket') })).toBeInViewport();
   });
 
+  await test.step('«Me pasa lo mismo» leaves its place, and the focus, to the line that thanks them', async () => {
+    await panel.getByRole('button', { name: bulletinEs.affected }).press('Enter');
+    await expect(panel.locator('[part~="bulletin-noted"]')).toBeFocused();
+    await expect(panel.locator('[part~="bulletin-noted"]')).toContainText(bulletinEs.noted);
+    await expect(panel.getByRole('button', { name: bulletinEs.affected })).toHaveCount(0);
+  });
+
   await test.step('the detail takes the focus, lists the updates and returns to where it was', async () => {
     const open = panel.getByRole('button', { name: bulletinEs.open });
     await open.click();

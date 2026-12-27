@@ -38,6 +38,11 @@ export const wrench = (className: string): TemplateResult =>
   icon(className, svg`<path d="M16.67 6.25a3.75 3.75 0 0 1-5 3.5L6.25 15.17a1.58 1.58 0 0 1-2.25-2.25L9.42 7.5a3.75 3.75 0 0 1 4.75-4.75l-2.34 2.33 2.25 2.25 2.34-2.33c.16.42.25.83.25 1.25z" />`);
 export const award = (className: string): TemplateResult => icon(className, svg`<circle cx="10" cy="7.5" r="4.75" /><path d="M7.1 11.4L6 17.25l4-2.25 4 2.25-1.1-5.85" />`);
 export const magnifier = (className: string): TemplateResult => icon(className, svg`<circle cx="8.75" cy="8.75" r="5.25" /><path d="M12.6 12.6l4.15 4.15" />`);
+export const hand = (className: string): TemplateResult =>
+  icon(
+    className,
+    svg`<path d="M5.5 11V5.75a1.5 1.5 0 0 1 3 0V9.5M8.5 9.25V4a1.5 1.5 0 0 1 3 0v5.25M11.5 9.25v-4a1.5 1.5 0 0 1 3 0v4.5M14.5 8.25a1.5 1.5 0 0 1 3 0v3.5c0 3.5-2.4 5.75-6 5.75-2.6 0-4.1-1-5.4-3l-2.6-4a1.4 1.4 0 0 1 2.3-1.6L5.5 11" />`,
+  );
 export const up = (className: string): TemplateResult => icon(className, svg`<path d="M5 12l5-5 5 5" />`);
 export const pencil = (className: string): TemplateResult => icon(className, svg`<path d="M12.75 4.25l3 3L7 16l-3.75.75L4 13zM11 6l3 3" />`);
 export const down = (className: string): TemplateResult => icon(className, svg`<path d="M5 8l5 5 5-5" />`);

@@ -130,6 +130,7 @@ export function demoBulletin(name: FakeBulletin, now: Date): CustomerBulletin {
       schedule: null,
       publishedAt: startedAt,
       closedAt,
+      affected: false,
       updates: updates.map(([stage, minutes, text], index) => ({ id: `${id.slice(0, -2)}${index + 10}`, stage, text, at: minutesBefore(now, minutes), edited: false })),
     };
   };
@@ -340,6 +341,10 @@ export class FakeApi {
       if (/ \/v1\/me\/(?:academy|article|certificates|exams|learning-paths)/.test(route)) return await this.articles(route, caller, request, response);
       if (/ \/v1\/me\/company-progress/.test(route)) return this.company(route, caller, response, url.searchParams);
       if (route === 'GET /v1/me/bulletins') return send(response, 200, { items: [...(this.bulletins.get(customer) ?? [])] } satisfies CustomerBulletinList);
+      if ((match = /^PUT \/v1\/me\/bulletins\/([^/]+)\/affected$/.exec(route))) {
+        this.markAffected(customer, decodeURIComponent(match[1] ?? ''));
+        return send(response, 204);
+      }
       if (route === 'GET /v1/me/form') return send(response, 200, this.form(caller));
       if (route === 'GET /v1/me/attachments/rules') {
         const { extensions, ...limits } = CUSTOMER_ATTACHMENT_RULES;
@@ -356,6 +361,16 @@ export class FakeApi {
       if (error instanceof Problem) return sendProblem(response, url.pathname, error);
       throw error;
     }
+  }
+
+  /** ADR-0173 §4: «Me pasa lo mismo», said once of an open incident among those published for the customer. */
+  private markAffected(customer: string, id: string): void {
+    const published = this.bulletins.get(customer) ?? [];
+    const bulletin = published.find((item) => item.id === id);
+    if (bulletin === undefined) throw new Problem(404, 'BULLETIN_NOT_FOUND');
+    if (bulletin.kind === 'MAINTENANCE') throw new Problem(409, 'BULLETIN_NOT_AN_INCIDENT');
+    if (bulletin.closedAt !== null) throw new Problem(409, 'BULLETIN_CLOSED');
+    this.bulletins.set(customer, published.map((item) => (item.id === id ? { ...item, affected: true } : item)));
   }
 
   /** ADR-0107 point 18: no token, the product key alone; one 404 for a key it does not know; a strong ETag that answers 304 when it still holds. */
