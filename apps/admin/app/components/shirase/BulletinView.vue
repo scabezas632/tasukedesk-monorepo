@@ -18,6 +18,7 @@ import AffectedDialog from './AffectedDialog.vue';
 import BulletinHead from './BulletinHead.vue';
 import ChangeDialog from './ChangeDialog.vue';
 import ClosedDialog from './ClosedDialog.vue';
+import DraftAlerts from './DraftAlerts.vue';
 import ImpactTag from './ImpactTag.vue';
 import LinkTicketsDialog from './LinkTicketsDialog.vue';
 import LinkedTicketsDialog from './LinkedTicketsDialog.vue';
@@ -185,6 +186,11 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
         >
           {{ bulletin.draftText }}
         </p>
+        <DraftAlerts
+          v-if="!published && bulletin.alerts"
+          :alerts="bulletin.alerts"
+          :now="now"
+        />
       </div>
       <aside class="detail__side">
         <AffectedCard

@@ -54,6 +54,11 @@ const id = useId();
 </template>
 
 <style scoped>
+.field__error {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
 .choice {
   display: grid;
   gap: var(--space-1);
@@ -66,6 +71,10 @@ const id = useId();
 .choice--row {
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
   column-gap: var(--space-4);
+}
+
+.choice--row .field__error {
+  grid-column: 1 / -1;
 }
 
 .choice legend {

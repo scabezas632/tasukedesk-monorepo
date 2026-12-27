@@ -75,6 +75,8 @@ describe('the bulletins of Shirase', () => {
   it.each([
     ['POST', '/api/bulletins', '/v1/bulletins', draft, 201, { id: BULLETIN, version: 1 }],
     ['PUT', `/api/bulletins/${BULLETIN}/draft`, `/v1/bulletins/${BULLETIN}/draft`, { expectedVersion: 1, ...draft }, 200, { version: 2 }],
+    // What an alert brought: no impact yet, and no title when nobody knows what it affects.
+    ['PUT', `/api/bulletins/${BULLETIN}/draft`, `/v1/bulletins/${BULLETIN}/draft`, { expectedVersion: 1, ...draft, title: '', components: [{ componentId: COMPONENT, impact: null }] }, 200, { version: 2 }],
     ['POST', `/api/bulletins/${BULLETIN}/discard`, `/v1/bulletins/${BULLETIN}/discard`, { expectedVersion: 1 }, 204, undefined],
     ['POST', `/api/bulletins/${BULLETIN}/publish`, `/v1/bulletins/${BULLETIN}/publish`, { expectedVersion: 1 }, 200, { version: 2 }],
     ['PUT', `/api/bulletins/${BULLETIN}`, `/v1/bulletins/${BULLETIN}`, { expectedVersion: 2, kind: 'INCIDENT', title: 'Otro', components: draft.components, audience: { kind: 'ALL' } }, 200, { version: 3 }],
@@ -96,6 +98,11 @@ describe('the bulletins of Shirase', () => {
     for (const audience of [undefined, { kind: 'SOME' }, { kind: 'ALL', companyIds: [COMPANY] }, { kind: 'SOME', companyIds: ['nope'] }]) expect((await mutate(jar, 'POST', '/api/bulletins', { ...draft, audience })).status).toBe(422);
     for (const wrong of [{ components: draft.components }, { schedule: null }, { stage: 'SCHEDULED' }]) expect((await mutate(jar, 'POST', '/api/bulletins', { ...maintenance, text: '', ...wrong })).status).toBe(422);
     expect((await mutate(jar, 'PUT', `/api/bulletins/${BULLETIN}`, { expectedVersion: 2, ...maintenance, schedule: { ...schedule, endsAt: null } })).status).toBe(422);
+    // A new one needs a title, and a published one says an impact.
+    for (const wrong of [draft, { ...maintenance, text: '' }]) expect((await mutate(jar, 'POST', '/api/bulletins', { ...wrong, title: '' })).status).toBe(422);
+    expect((await mutate(jar, 'PUT', `/api/bulletins/${BULLETIN}/draft`, { expectedVersion: 1, ...maintenance, text: '', title: '' })).status).toBe(422);
+    const withoutImpact = { expectedVersion: 2, kind: 'INCIDENT', title: 'Otro', audience: { kind: 'ALL' }, components: [{ componentId: COMPONENT, impact: null }] };
+    expect((await mutate(jar, 'PUT', `/api/bulletins/${BULLETIN}`, withoutImpact)).status).toBe(422);
     expect((await mutate(jar, 'POST', `/api/bulletins/${BULLETIN}/publish`, {})).status).toBe(422);
     expect((await mutate(jar, 'POST', `/api/bulletins/${BULLETIN}/updates`, { expectedVersion: 1, stage: 'IDENTIFIED', text: '' })).status).toBe(422);
     expect((await mutate(jar, 'POST', '/api/bulletins/nope/discard', { expectedVersion: 1 })).status).toBe(422);

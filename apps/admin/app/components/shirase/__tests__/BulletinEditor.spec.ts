@@ -119,9 +119,8 @@ describe('the editor of an incident', () => {
 
   it('warns that no customer will see it when no widget shows it', async () => {
     const nobody = draft({ widgets: [{ kind: 'PRODUCT', id: 'w1', name: 'iBuilder', products: [], componentIds: [] }] });
-    const { wrapper } = make({ bulletin: nobody });
+    const { wrapper } = make({ bulletin: nobody, stored: nobody });
     await click(wrapper, 'review');
-    await wrapper.setProps({ bulletin: draft({ version: 4, widgets: nobody.widgets }) });
     expect(wrapper.get('[data-part="publish-nobody"]').text()).toContain('Ningún cliente lo verá');
     expect(wrapper.get('[data-part="publish"]').text()).toBe('Publicar sin que nadie lo vea');
   });
@@ -442,12 +441,12 @@ describe('who a bulletin is for', () => {
   });
 
   it('names them in the publish dialog, the first ones when they are many', async () => {
-    const some = draft({ companies: [norte, sur] });
-    const { wrapper } = make({ bulletin: some, stored: some });
-    await click(wrapper, 'review');
-    expect(wrapper.get('[data-part="publish-companies"]').text()).toBe('Dentro de esos widgets: Constructora Norte y Edificios Sur');
-    const many = draft({ version: 4, companies: [norte, sur, companies[2]!, { id: 'co4', name: 'Obras Oriente' }] });
-    await wrapper.setProps({ bulletin: many });
-    expect(wrapper.get('[data-part="publish-companies"]').text()).toBe('Dentro de esos widgets: Constructora Norte, Edificios Sur y 2 más');
+    const said = async (bulletin: Bulletin) => {
+      const { wrapper } = make({ bulletin, stored: bulletin });
+      await click(wrapper, 'review');
+      return wrapper.get('[data-part="publish-companies"]').text();
+    };
+    expect(await said(draft({ companies: [norte, sur] }))).toBe('Dentro de esos widgets: Constructora Norte y Edificios Sur');
+    expect(await said(draft({ companies: [norte, sur, companies[2]!, { id: 'co4', name: 'Obras Oriente' }] }))).toBe('Dentro de esos widgets: Constructora Norte, Edificios Sur y 2 más');
   });
 });

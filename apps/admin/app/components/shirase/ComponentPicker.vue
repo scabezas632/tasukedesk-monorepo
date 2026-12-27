@@ -7,12 +7,21 @@ import type { DraftForm } from '../../utils/bulletins';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiMenu from '../ui/UiMenu.vue';
+import BroughtBy from './BroughtBy.vue';
 
 /**
  * ADR-0173 §2: the components a bulletin names: those an incident affects, each «Con problemas» or «Caído», or those of a maintenance (`planned`), which says no impact. `named` says
- * the names of the ones the catalog no longer offers (archived).
+ * the names of the ones the catalog no longer offers (archived). One that an alert brought says by which services (`broughtBy`) and comes without its impact, which only a person knows:
+ * `asked` points out the ones that still have none.
  */
-const props = defineProps<{ modelValue: DraftForm['components']; catalog: ServiceCatalog; named?: readonly BulletinComponent[]; planned?: boolean }>();
+const props = defineProps<{
+  modelValue: DraftForm['components'];
+  catalog: ServiceCatalog;
+  named?: readonly BulletinComponent[];
+  planned?: boolean;
+  broughtBy?: (componentId: string) => readonly string[];
+  asked?: boolean;
+}>();
 const emit = defineEmits<{ 'update:modelValue': [components: DraftForm['components']] }>();
 const { t } = useI18n();
 const id = useId();
@@ -22,9 +31,10 @@ const chosen = computed(() =>
   props.modelValue.map((component) => {
     const entry = entries.value.find((candidate) => candidate.id === component.componentId);
     const kept = props.named?.find((candidate) => candidate.id === component.componentId);
-    return { ...component, label: componentLabel(entry ?? kept ?? { name: component.componentId, groupName: null }), archived: entry === undefined };
+    return { ...component, label: componentLabel(entry ?? kept ?? { name: component.componentId, groupName: null }), archived: entry === undefined, by: props.broughtBy?.(component.componentId) ?? [] };
   }),
 );
+const unknown = computed(() => !props.planned && props.modelValue.some(({ impact }) => impact === null));
 const left = computed(() => entries.value.filter((entry) => !props.modelValue.some((component) => component.componentId === entry.id)));
 const IMPACTS: readonly ComponentImpact[] = ['DEGRADED', 'DOWN'];
 
@@ -50,12 +60,18 @@ const set = (componentId: string, impact: ComponentImpact): void =>
           <span class="cfg-strong">{{ component.label }}</span>
           <span
             v-if="component.archived"
-            class="field__error"
+            class="picker__error"
           >{{ t('shirase.bulletins.editor.archived') }}</span>
+          <BroughtBy
+            v-if="component.by.length > 0"
+            :services="component.by"
+          />
         </div>
         <fieldset
           v-if="!planned"
           class="segment"
+          :aria-describedby="component.impact === null ? `${id}-choose` : undefined"
+          :data-invalid="asked && component.impact === null ? 'true' : undefined"
         >
           <legend class="sr-only">
             {{ t('shirase.bulletins.editor.impactOf', { name: component.label }) }}
@@ -123,6 +139,18 @@ const set = (componentId: string, impact: ComponentImpact): void =>
         </div>
       </template>
     </UiMenu>
+    <p
+      v-if="unknown"
+      :id="`${id}-choose`"
+      class="picker__choose"
+      :class="{ 'picker__error': asked }"
+      data-part="choose-impact"
+    >
+      <UiIcon
+        :name="asked ? 'triangle-alert' : 'info'"
+        :size="16"
+      />{{ t('shirase.bulletins.editor.chooseImpact') }}
+    </p>
   </div>
 </template>
 
@@ -160,6 +188,25 @@ const set = (componentId: string, impact: ComponentImpact): void =>
   overflow-wrap: anywhere;
 }
 
+.picker__choose {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+.picker__choose :deep(svg) {
+  flex: none;
+  margin-top: 0.15em;
+}
+
+.picker__error {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
 .picker__choices {
   max-height: min(20rem, 60vh);
   overflow-y: auto;
@@ -173,6 +220,10 @@ const set = (componentId: string, impact: ComponentImpact): void =>
   background: var(--color-surface-sunken);
   border: 0;
   border-radius: var(--radius-md);
+}
+
+.segment[data-invalid='true'] {
+  outline: 2px solid var(--color-error-line);
 }
 
 .segment__option {

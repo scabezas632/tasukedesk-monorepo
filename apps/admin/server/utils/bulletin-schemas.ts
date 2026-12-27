@@ -10,7 +10,9 @@ const expectedVersion = z.number().int().min(1);
 const instant = z.iso.datetime();
 const incident = { kind: z.literal('INCIDENT'), title, audience, components: z.array(z.object({ componentId: uuid, impact }).strict()).max(630) };
 const maintenance = { kind: z.literal('MAINTENANCE'), title, audience, components: z.array(z.object({ componentId: uuid }).strict()).max(630) };
-const incidentDraft = { ...incident, startedAt: instant.nullable(), stage: z.enum(['INVESTIGATING', 'IDENTIFIED', 'MONITORING']), text };
+/** What an alert brings has no impact until a person says it, and no title while nobody knows what it affects. */
+const draftComponents = z.array(z.object({ componentId: uuid, impact: impact.nullable() }).strict()).max(630);
+const incidentDraft = { ...incident, components: draftComponents, startedAt: instant.nullable(), stage: z.enum(['INVESTIGATING', 'IDENTIFIED', 'MONITORING']), text };
 const maintenanceDraft = { ...maintenance, schedule: z.object({ startsAt: instant.nullable(), endsAt: instant.nullable(), visibleFrom: instant.nullable() }).strict(), text };
 
 export const bulletinParams = z.object({ id: uuid });
@@ -18,7 +20,7 @@ export const bulletinUpdateParams = z.object({ id: uuid, updateId: uuid });
 export const closedBulletinsQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(1000).optional() }).strict();
 export const affectedContactsQuery = closedBulletinsQuery;
 export const bulletinCreateBody = z.discriminatedUnion('kind', [z.object(incidentDraft).strict(), z.object(maintenanceDraft).strict()]);
-export const bulletinDraftBody = z.discriminatedUnion('kind', [z.object({ expectedVersion, ...incidentDraft }).strict(), z.object({ expectedVersion, ...maintenanceDraft }).strict()]);
+export const bulletinDraftBody = z.discriminatedUnion('kind', [z.object({ expectedVersion, ...incidentDraft, title: z.string().max(300) }).strict(), z.object({ expectedVersion, ...maintenanceDraft }).strict()]);
 export const bulletinVersionBody = z.object({ expectedVersion }).strict();
 export const bulletinChangeBody = z.discriminatedUnion('kind', [
   z.object({ expectedVersion, ...incident, components: incident.components.min(1) }).strict(),

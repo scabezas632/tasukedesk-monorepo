@@ -3,11 +3,12 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import es from '../../../../i18n/locales/es.json';
-import { bulletin, catalog, draft, maintenance, person, prepared, summary } from '../../../components/shirase/__tests__/bulletin-fixtures';
+import { alertsDetail, bulletin, catalog, draft, maintenance, person, prepared, preparedBulletin, summary } from '../../../components/shirase/__tests__/bulletin-fixtures';
 import ClosedPage from '../bulletins/closed.vue';
 import DetailPage from '../bulletins/[id].vue';
 import ListPage from '../bulletins/index.vue';
 import NewPage from '../bulletins/new.vue';
+import { toasts } from '../../../utils/toasts';
 
 /** The pages outside Nuxt: what each asks of the BFF, what it shows, and where it sends the agent. */
 let api = vi.fn<(url: string, options?: unknown) => Promise<unknown>>();
@@ -109,6 +110,50 @@ describe('the pages of the bulletins', () => {
     const read = await open(DetailPage);
     expect(read.find('[data-part="save"]').exists()).toBe(false);
     expect(read.text()).toContain('Borrador sin publicar.');
+  });
+
+  it('keeps reading the draft that is being written, and says when it changed or could not be read', async () => {
+    vi.useFakeTimers();
+    try {
+      answers['/api/bulletins/b1'] = preparedBulletin({ title: 'Problemas en Ingreso' });
+      const wrapper = await open(DetailPage);
+      const title = () => (wrapper.get('[data-part="title"] input').element as HTMLInputElement).value;
+      const said = () => ['renewed', 'stale'].filter((part) => wrapper.find(`[data-part="${part}"]`).exists());
+      expect([title(), said()]).toEqual(['Problemas en Ingreso', []]);
+      answers['/api/bulletins/b1'] = preparedBulletin({ version: 2 });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect([title(), said()]).toEqual(['Problemas en Ingreso y App Onsite', ['renewed']]);
+      api.mockRejectedValue(new Error('offline'));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect([title(), said()]).toEqual(['Problemas en Ingreso y App Onsite', ['renewed', 'stale']]);
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('tells the table what was said of each service, reads the draft once more, and says which one it could not', async () => {
+    toasts.value = [];
+    const names = ['legacy-sync', 'pdf-worker'];
+    const services = names.map((name) => ({ id: null, name, componentIds: [], since: '2026-12-26T09:05:00.000Z' }));
+    answers['/api/bulletins/b1'] = preparedBulletin({ title: '', draftText: '', components: [], alerts: alertsDetail({ services }) });
+    api.mockImplementation((url, options) => {
+      if (url !== '/api/monitoring/services') return Promise.resolve(options === undefined ? answers[url] : { version: 1 });
+      const { body } = options as { body: { names: string[] } };
+      return body.names[0] === 'pdf-worker' ? Promise.reject(new Error('offline')) : Promise.resolve(undefined);
+    });
+    const wrapper = await open(DetailPage);
+    for (const row of wrapper.findAll('[data-part="unknown-service"]')) {
+      await row.get('[data-part="multi-select-trigger"]').trigger('click');
+      await row.findAll('.check').find((option) => option.text() === 'iBuilder · Ingreso')!.get('input').setValue(true);
+    }
+    api.mockClear();
+    await wrapper.get('[data-part="save"]').trigger('click');
+    await flushPromises();
+    const sent = api.mock.calls.filter(([, options]) => options !== undefined);
+    expect(sent.slice(1)).toEqual(names.map((name) => ['/api/monitoring/services', { method: 'POST', body: { names: [name], componentIds: ['c1'] } }]));
+    expect(api.mock.calls.filter(([url, options]) => url === '/api/bulletins/b1' && options === undefined)).toHaveLength(2);
+    expect(toasts.value.filter(({ kind }) => kind === 'error').map(({ message }) => message)).toEqual([expect.stringContaining('cuando falla pdf-worker')]);
   });
 
   it('opens a discarded one to be read, also for who writes, and says how it ended', async () => {

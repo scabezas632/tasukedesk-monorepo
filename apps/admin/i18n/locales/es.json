@@ -8326,7 +8326,33 @@
         "recoveredLine": "{told} y se recuperó {when}. | {told} y se recuperaron {when}.",
         "of": "Alerta de {source} por {services} | Alertas de {source} por {services}",
         "atTime": "a las {time}",
-        "discards": "Se descarta solo {when}."
+        "discards": "Se descarta solo {when}.",
+        "since": "{source} avisó {when}. | {source} avisaron {when}.",
+        "allActive": "La alerta sigue activa. | Las {count} alertas siguen activas.",
+        "someActive": "1 de las {total} alertas sigue activa. | {count} de las {total} alertas siguen activas.",
+        "allRecovered": "La alerta se recuperó {when}. | Las {count} alertas se recuperaron, la última {when}.",
+        "by": "Por",
+        "see": "Ver alertas",
+        "title": "Alertas de este borrador",
+        "columns": {
+          "services": "Servicios",
+          "fired": "Se disparó",
+          "now": "Ahora",
+          "identifier": "Identificador"
+        },
+        "identifierIn": "Identificador en {source}",
+        "times": "{when} | {when}, {count} veces",
+        "activeNow": "Activa",
+        "recoveredNow": "Recuperada",
+        "newest": "Aquí está la más reciente, de {total}. | Aquí están las {count} más recientes, de {total}.",
+        "onlyTeam": "Esto lo ve solo tu equipo. Nada de aquí llega al texto del cliente."
+      },
+      "unknown": {
+        "text": "Todavía no sabemos qué nota el cliente cuando falla este servicio. | Todavía no sabemos qué nota el cliente cuando fallan estos servicios.",
+        "sinceTime": "Desde las {time}",
+        "sinceDate": "Desde el {date}",
+        "remember": "Recordarlo para la próxima alerta",
+        "more": "Ver 1 servicio más | Ver {count} servicios más"
       },
       "discard": {
         "title": "¿Descartar el borrador?",
@@ -8411,7 +8437,8 @@
           "MAINTENANCE": {
             "name": "Mantención",
             "note": "Un corte previsto, con su inicio y su fin."
-          }
+          },
+          "alerted": "Una alerta llegó a este borrador: tiene que ser un incidente."
         },
         "what": {
           "INCIDENT": "¿Qué está fallando?",
@@ -8422,6 +8449,8 @@
         "impactOf": "Estado de {name}",
         "removeComponent": "Quitar {name}",
         "archived": "Archivado: quítalo para publicar.",
+        "components": "Componentes del comunicado",
+        "chooseImpact": "Elige «Con problemas» o «Caído» en cada uno: la alerta no lo sabe.",
         "say": "Qué le dices al cliente",
         "titleLabel": "Título",
         "titleHint": {
@@ -8445,8 +8474,6 @@
         "whoPublishes": "Un Publicador lo publica.",
         "savedAt": "Borrador guardado a las {time}",
         "discard": "Descartar borrador",
-        "discardTitle": "¿Descartar el borrador?",
-        "discardText": "Se elimina este borrador. Nadie lo vio y no se puede recuperar.",
         "preview": "Así lo verá el cliente",
         "previewButton": "Vista previa",
         "previewWidget": "Widget de la vista previa",
@@ -8510,7 +8537,11 @@
         },
         "conflict": "Otra persona cambió este borrador mientras escribías. Si guardas, queda lo tuyo y se pierde lo suyo.",
         "takeTheirs": "Usar lo que guardó",
-        "seeIt": "Ver comunicado"
+        "conflictAlert": "Este borrador cambió mientras escribías: otra persona lo guardó o llegó otra alerta. Si guardas, queda lo tuyo.",
+        "takeNew": "Usar lo nuevo",
+        "renewed": "El borrador cambió mientras lo mirabas. Revisa cómo quedó antes de seguir.",
+        "seeIt": "Ver comunicado",
+        "seeDraft": "Ver borrador"
       },
       "publish": {
         "title": {
@@ -8589,7 +8620,8 @@
         "published": "Comunicado publicado",
         "changed": "Comunicado guardado",
         "updated": "Actualización publicada",
-        "corrected": "Actualización corregida"
+        "corrected": "Actualización corregida",
+        "notRemembered": "No pudimos recordar qué nota el cliente cuando falla {name}. Puedes decirlo en Monitoreo, en «Servicios»."
       },
       "linked": {
         "title": "Tickets vinculados",

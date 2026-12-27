@@ -6,8 +6,8 @@ import { alertWords } from '../../../utils/monitoring';
 import { problemMessageKey } from '../../../utils/problem';
 import UiButton from '../../ui/UiButton.vue';
 import UiIcon from '../../ui/UiIcon.vue';
-import UiMultiSelect from '../../ui/UiMultiSelect.vue';
 import UiNotice from '../../ui/UiNotice.vue';
+import ServiceComponents from './ServiceComponents.vue';
 import ServiceName from './ServiceName.vue';
 
 /** A service that came in an alert and nobody said yet what it affects. Choosing saves nothing by itself: the row would leave while several are being chosen. */
@@ -33,11 +33,10 @@ const { busy, code, run } = useMonitoringAction();
       >{{ alertWords(service, now, locale, t) }}</span>
     </div>
     <div class="waiting__choice">
-      <UiMultiSelect
+      <ServiceComponents
         v-if="options.length > 0"
+        :name="service.name"
         :model-value="chosen"
-        :label="t('shirase.monitoring.services.componentsOf', { name: service.name })"
-        :placeholder="t(`shirase.monitoring.services.${chosen.length > 0 ? 'components' : 'choose'}`)"
         :options="options"
         @update:model-value="picked = $event"
       />
@@ -104,25 +103,11 @@ const { busy, code, run } = useMonitoringAction();
   grid-column: 3;
 }
 
-/* It stands alone in its row, not in a bar of filters: the height and the corners of a field, and its list opens towards the page. */
-.waiting__choice :deep(.multi__trigger) {
-  align-items: flex-start;
-  width: 16rem;
-  min-height: var(--tap);
-  padding-inline-start: var(--space-3);
-  font-size: var(--text-base);
-  border-radius: var(--radius-md);
-}
-
-.waiting__choice :deep(.multi__panel) {
-  inset-inline: auto 0;
-}
-
 .waiting__error {
   grid-column: 1 / -1;
 }
 
-/* On a phone the choice goes under the name, as wide as the row. */
+/* On a phone the choice goes under the name. */
 @media (max-width: 47.99rem) {
   .waiting {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -138,21 +123,6 @@ const { busy, code, run } = useMonitoringAction();
 
   .waiting__choice:empty {
     display: none;
-  }
-
-  .waiting__choice :deep(.multi),
-  .waiting__choice :deep(.menu) {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .waiting__choice :deep(.multi__trigger) {
-    width: 100%;
-    max-width: none;
-  }
-
-  .waiting__choice :deep(.multi__panel) {
-    inset-inline: 0 auto;
   }
 }
 </style>

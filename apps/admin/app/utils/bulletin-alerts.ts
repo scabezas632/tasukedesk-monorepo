@@ -33,15 +33,31 @@ export function atWords(iso: string, { t, locale, now }: Counting): string {
   return time === undefined ? momentOfDay(iso, now, locale, t) : t('shirase.bulletins.alerts.atTime', { time });
 }
 
+/** «Se descarta solo mañana.», with the time when it is today; none of a draft that does not go away by itself. */
+function discardWords(discardsAt: string | null, { t, locale, now }: Counting): string[] {
+  if (discardsAt === null) return [];
+  const when = timeToday(discardsAt, now, locale) === undefined ? dayWords(discardsAt, now, locale, t) : momentOfDay(discardsAt, now, locale, t);
+  return [t('shirase.bulletins.alerts.discards', { when })];
+}
+
 /** «New Relic avisó por legacy-sync a las 08:05 y se recuperó a las 08:20. Se descarta solo mañana.» */
 export function recoveredLine(alerts: BulletinAlertsSummary, saying: Counting): string {
-  const { t, locale, now } = saying;
+  const { t } = saying;
   const { sources, services, firstFiredAt, recoveredAt, discardsAt } = alerts;
   const told = t('shirase.bulletins.alerts.told', { source: sourceWords(alerts, saying), services: fewWords(services, saying), when: atWords(firstFiredAt, saying) }, Math.max(1, sources.length));
   const recovered = recoveredAt === null ? `${told}.` : t('shirase.bulletins.alerts.recoveredLine', { told, when: atWords(recoveredAt, saying) }, services.names.length + services.more);
-  if (discardsAt === null) return recovered;
-  const when = timeToday(discardsAt, now, locale) === undefined ? dayWords(discardsAt, now, locale, t) : momentOfDay(discardsAt, now, locale, t);
-  return `${recovered} ${t('shirase.bulletins.alerts.discards', { when })}`;
+  return [recovered, ...discardWords(discardsAt, saying)].join(' ');
+}
+
+/** «New Relic avisó a las 09:12. Las 2 alertas siguen activas.» */
+export function alertsLine(alerts: Omit<BulletinAlertsSummary, 'services'>, saying: Counting): string {
+  const { t } = saying;
+  const { sources, total, active, firstFiredAt, recoveredAt, discardsAt } = alerts;
+  const said = [t('shirase.bulletins.alerts.since', { source: sourceWords(alerts, saying), when: atWords(firstFiredAt, saying) }, Math.max(1, sources.length))];
+  if (active === total) said.push(t('shirase.bulletins.alerts.allActive', { count: total }, total));
+  else if (active > 0) said.push(t('shirase.bulletins.alerts.someActive', { count: active, total }, active));
+  else if (recoveredAt !== null) said.push(t('shirase.bulletins.alerts.allRecovered', { count: total, when: atWords(recoveredAt, saying) }, total));
+  return [...said, ...discardWords(discardsAt, saying)].join(' ');
 }
 
 /** «Alertas de New Relic y Grafana por legacy-sync». */

@@ -202,8 +202,8 @@ export interface DraftForm {
   kind: BulletinKind;
   title: string;
   text: string;
-  /** The impact is of an incident only. */
-  components: { componentId: string; impact: ComponentImpact }[];
+  /** The impact is of an incident only; `null`: nobody said it yet, as in what an alert brought. */
+  components: { componentId: string; impact: ComponentImpact | null }[];
   /** The companies it is for; `null`: every one. With none it is a draft to finish. */
   companyIds: string[] | null;
   /** Of an incident. */
@@ -275,7 +275,7 @@ export function formOfBulletin(bulletin: Bulletin, timeZone: string): DraftForm 
     kind: bulletin.kind,
     title: bulletin.title,
     text: bulletin.draftText ?? '',
-    components: bulletin.components.map(({ id, impact }) => ({ componentId: id, impact: impact ?? 'DEGRADED' })),
+    components: bulletin.components.map(({ id, impact }) => ({ componentId: id, impact: impact ?? (bulletin.kind === 'INCIDENT' ? null : 'DEGRADED') })),
     companyIds: companyIdsOf(bulletin),
     stage: (['INVESTIGATING', 'IDENTIFIED', 'MONITORING'] as const).find((stage) => stage === bulletin.stage) ?? 'INVESTIGATING',
     ...started,
@@ -290,11 +290,14 @@ export function draftRequest(form: DraftForm, timeZone: string): CreateBulletinR
     : { kind: 'MAINTENANCE', ...said, components: form.components.map(({ componentId }) => ({ componentId })), schedule: scheduleOf(form.window, timeZone) };
 }
 
-/** What a published one says from now on; `undefined` for a maintenance without one of its hours. Those nobody touched go back as `read` has them, not cut to the minute. */
+/** What a published one says from now on; `undefined` while it lacks an impact, or one of the hours of a maintenance. Those nobody touched go back as `read` has them, not cut to the minute. */
 export function changeRequest(form: DraftForm, read: Bulletin, expectedVersion: number, timeZone: string): DescribeBulletinRequest | undefined {
   const request = draftRequest(form, timeZone);
   const { title, audience } = request;
-  if (request.kind === 'INCIDENT') return { expectedVersion, kind: 'INCIDENT', title, audience, components: form.components.map((component) => ({ ...component })) };
+  if (request.kind === 'INCIDENT') {
+    const components = form.components.flatMap(({ componentId, impact }) => (impact === null ? [] : [{ componentId, impact }]));
+    return components.length < form.components.length ? undefined : { expectedVersion, kind: 'INCIDENT', title, audience, components };
+  }
   const untouched = JSON.stringify(form.window) === JSON.stringify(windowOf(read.schedule, timeZone));
   const { startsAt, endsAt, visibleFrom } = (untouched ? read.schedule : null) ?? request.schedule;
   return startsAt === null || endsAt === null ? undefined : { expectedVersion, kind: 'MAINTENANCE', title, audience, components: request.components, schedule: { startsAt, endsAt, visibleFrom } };

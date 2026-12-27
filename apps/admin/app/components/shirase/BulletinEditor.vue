@@ -1,13 +1,28 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { Bulletin, ServiceCatalog } from '@tasuke/sdk';
 import type { BulletinAction, BulletinOutcome, SubmitBulletin } from '../../composables/useBulletins';
-import { BULLETIN_TEXT_MAX, BULLETIN_TITLE_MAX, draftForm, draftRequest, formOfBulletin, instantOf, onlyCompanies, previewWidgets, spansGroups, STAGES } from '../../utils/bulletins';
+import { useServiceChoices } from '../../composables/useServiceChoices';
+import type { RememberServices } from '../../composables/useServiceChoices';
+import {
+  BULLETIN_TEXT_MAX,
+  BULLETIN_TITLE_MAX,
+  catalogEntries,
+  componentLabel,
+  draftForm,
+  draftRequest,
+  formOfBulletin,
+  instantOf,
+  onlyCompanies,
+  previewWidgets,
+  spansGroups,
+  STAGES,
+} from '../../utils/bulletins';
 import type { BulletinKind, DraftForm } from '../../utils/bulletins';
 import { displayTimeZone, formatDateTime } from '../../utils/format';
 import { windowProblems } from '../../utils/maintenance';
+import { wordsForCustomers } from '../../utils/prepared-draft';
 import { problemMessageKey } from '../../utils/problem';
-import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -19,15 +34,20 @@ import ChoiceField from './ChoiceField.vue';
 import CompanyField from './CompanyField.vue';
 import ComponentPicker from './ComponentPicker.vue';
 import CustomerPreview from './CustomerPreview.vue';
+import DiscardDialog from './DiscardDialog.vue';
+import DraftAlerts from './DraftAlerts.vue';
 import PublishDialog from './PublishDialog.vue';
+import UnknownServices from './UnknownServices.vue';
 import WindowField from './WindowField.vue';
 
 /**
- * ADR-0173 §2: the draft of an incident or a maintenance, a new one or a saved one; its first question is which. A title is all it takes to save it; publishing is of who
- * publishes. What was typed is this screen's: the bulletin read again only gives the version the next change names, and nothing is sent again by itself. When somebody else saved
- * it first, the notice says that saving now keeps this text, and offers theirs instead. `agentName` is who is reminded of the hours of a maintenance, if they publish it.
+ * ADR-0173 §2, §6: the draft of an incident or a maintenance, a new one or a saved one; its first question is which, but for the one that an alert left, which is an incident that
+ * comes written. A title is all it takes to save one that a person started; publishing is of who publishes.
+ * What was typed is this screen's, and nothing is sent again by itself. A draft may change meanwhile (somebody else saved it, another alert came): what is new is taken, and said, only
+ * while nothing was typed; else the next change is refused, and the notice says that saving now keeps this text and offers the other instead.
+ * `agentName` is who is reminded of the hours of a maintenance, if they publish it. `remember` tells the table of the services what a person said here of them.
  */
-const props = defineProps<{ bulletin?: Bulletin | undefined; catalog: ServiceCatalog; publishes: boolean; agentName: string; submit: SubmitBulletin; now: number }>();
+const props = defineProps<{ bulletin?: Bulletin | undefined; catalog: ServiceCatalog; publishes: boolean; agentName: string; submit: SubmitBulletin; remember?: RememberServices; now: number }>();
 const emit = defineEmits<{ saved: [id: string]; published: [id: string]; discarded: []; dirty: [dirty: boolean]; show: [] }>();
 const { t, te } = useI18n();
 
@@ -35,8 +55,10 @@ const zone = displayTimeZone();
 const start = props.bulletin === undefined ? draftForm(props.now, zone, 'INCIDENT') : formOfBulletin(props.bulletin, zone);
 const form = ref<DraftForm>(start);
 const saved = ref(JSON.stringify(start));
-const dirty = computed(() => JSON.stringify(form.value) !== saved.value);
-watch(dirty, (value) => emit('dirty', value), { immediate: true });
+/** The version of what is on screen, which the next change names. A newer reading does not move it, so the API refuses to write over what nobody here has seen. */
+const version = ref(props.bulletin?.version ?? 1);
+/** Nobody wrote it: the monitoring prepared it. */
+const prepared = computed(() => props.bulletin?.createdBy === null);
 
 const kinds = computed(() => (['INCIDENT', 'MAINTENANCE'] as const).map((kind) => ({ value: kind, label: t(`shirase.bulletins.editor.kind.${kind}.name`), note: t(`shirase.bulletins.editor.kind.${kind}.note`) })));
 /** What was typed stays. A maintenance has no start of its own to give to an incident, which offers this moment. */
@@ -45,9 +67,32 @@ function setKind(kind: string): void {
   form.value = { ...form.value, kind: kind as BulletinKind, day, time };
 }
 
+const entries = computed(() => catalogEntries(props.catalog));
+const wordsOf = (components: DraftForm['components']) =>
+  wordsForCustomers(components.flatMap(({ componentId }) => [...entries.value, ...(props.bulletin?.components ?? [])].find(({ id: known }) => known === componentId)?.name ?? []));
+/** The title and the message that an alert left name the components: each one follows them until a person writes it. */
+function setComponents(components: DraftForm['components']): void {
+  const { title, text } = form.value;
+  const [before, after] = [wordsOf(form.value.components), wordsOf(components)];
+  const follow = prepared.value ? { title: title === before.title ? after.title : title, text: text === before.text ? after.text : text } : {};
+  form.value = { ...form.value, components, ...follow };
+}
+const alerts = computed(() => props.bulletin?.alerts ?? null);
+const services = useServiceChoices({ alerts: () => alerts.value, components: () => form.value.components, change: setComponents, remember: () => (props.publishes ? props.remember : undefined) });
+const { unknown } = services;
+const options = computed(() => entries.value.map((entry) => ({ value: entry.id, label: componentLabel(entry) })));
+
+const dirty = computed(() => JSON.stringify(form.value) !== saved.value || services.pending.value.length > 0);
+watch(dirty, (value) => emit('dirty', value), { immediate: true });
+
 const busy = ref(false);
 const code = ref<string>();
 const savedAt = ref<string>();
+/** The content changed on screen by itself, and nothing was typed since. */
+const renewed = ref(false);
+watch(dirty, (value) => {
+  if (value) renewed.value = false;
+});
 
 /** What it was last checked for: saving asks for less than publishing. Each problem goes away as it is put right. */
 const checked = ref<'SAVE' | 'PUBLISH'>();
@@ -56,7 +101,11 @@ const problems = computed(() => {
   const publishing = checked.value === 'PUBLISH';
   const starts = kind === 'INCIDENT' ? instantOf(day, time, zone) : null;
   return {
-    title: checked.value !== undefined && title.trim() === '',
+    // What an alert is of is an incident: it may come while a maintenance is being written.
+    kind: kind === 'MAINTENANCE' && alerts.value !== null,
+    impacts: publishing && kind === 'INCIDENT' && components.some(({ impact }) => impact === null),
+    // The one of an alert may wait without a title, as it came.
+    title: title.trim() === '' && (publishing || (checked.value === 'SAVE' && !prepared.value)),
     incomplete: publishing && (components.length === 0 || text.trim() === ''),
     // The clock of the panel moves every half a minute.
     startsLater: publishing && starts !== null && Date.parse(starts) > props.now + 60_000,
@@ -68,9 +117,9 @@ const root = useTemplateRef<HTMLElement>('root');
 /** Takes the agent to what has to be put right: the first field with a problem, or the notice, which from the foot of a phone is out of sight. */
 async function pointOut(): Promise<void> {
   await nextTick();
-  const field = root.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"] input:checked');
-  if (field) field.focus();
-  else root.value?.querySelector('[data-part="notice"]')?.scrollIntoView({ block: 'nearest' });
+  const field = root.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]');
+  if (field) (field.querySelector<HTMLElement>('input:checked') ?? field.querySelector<HTMLElement>('input') ?? field).focus();
+  else root.value?.querySelector('[data-part="notice"], [data-part="renewed"]')?.scrollIntoView({ block: 'nearest' });
 }
 
 /** Whether it can be saved, or taken to the publish dialog; if not, it says why. */
@@ -89,99 +138,136 @@ function passes(what: 'SAVE' | 'PUBLISH'): boolean {
 const createdId = ref<string>();
 const id = computed(() => props.bulletin?.id ?? createdId.value);
 
+/** Why there is no draft left here, once it was read: somebody else published it or discarded it. Not while a change of this screen, which may be what did it, is on its way. */
+const ended = computed(() => {
+  if (busy.value || !props.bulletin) return undefined;
+  if (props.bulletin.publishedAt !== null) return 'BULLETIN_PUBLISHED';
+  return props.bulletin.discarded === null ? undefined : 'BULLETIN_DISCARDED';
+});
+
+function take(read: Bulletin): void {
+  form.value = formOfBulletin(read, zone);
+  saved.value = JSON.stringify(form.value);
+  version.value = read.version;
+  checked.value = undefined;
+  code.value = undefined;
+}
+/** A newer reading is taken while nothing was typed: a draft that nobody saved follows its alerts, and what one sees is what one publishes. */
+function follow(): void {
+  const read = props.bulletin;
+  if (busy.value || read === undefined || read.version <= version.value || ended.value !== undefined || dirty.value) return;
+  take(read);
+  renewed.value = true;
+}
+watch(() => props.bulletin, follow);
+
+/** The end of a change that did not take the agent elsewhere. What was read meanwhile is looked at now, and after a refusal the next change is over what the notice speaks of. */
+function settle(): void {
+  busy.value = false;
+  follow();
+  if (code.value === 'CONCURRENT_MODIFICATION') version.value = Math.max(version.value, props.bulletin?.version ?? 1);
+  if (code.value !== undefined || renewed.value) void pointOut();
+}
+
 async function send(action: BulletinAction): Promise<BulletinOutcome> {
   code.value = undefined;
+  renewed.value = false;
   const outcome = await props.submit(action);
-  if (!outcome.ok) {
-    code.value = outcome.code;
-    void pointOut();
-  }
+  if (!outcome.ok) code.value = outcome.code;
   return outcome;
 }
 
 /** Saves what is on screen; `undefined` when the API refused. */
-async function store(): Promise<{ id: string; version: number } | undefined> {
+async function store(): Promise<string | undefined> {
   const body = draftRequest(form.value, zone);
   const sent = JSON.stringify(form.value);
   const current = id.value;
-  // A draft created here but not read yet has the version it was created with.
-  const version = props.bulletin?.version ?? createdVersion;
-  const outcome = current === undefined ? await send({ kind: 'create', body }) : await send({ kind: 'draft', id: current, body: { expectedVersion: version, ...body } });
+  const outcome = current === undefined ? await send({ kind: 'create', body }) : await send({ kind: 'draft', id: current, body: { expectedVersion: version.value, ...body } });
   if (!outcome.ok) return undefined;
   saved.value = sent;
   savedAt.value = formatDateTime(new Date(props.now).toISOString(), 'es', zone).slice(-5);
   if (current === undefined) createdId.value = outcome.id;
-  createdVersion = outcome.version ?? version;
-  return { id: (current ?? outcome.id)!, version: createdVersion };
+  version.value = outcome.version ?? version.value;
+  await services.keep();
+  return current ?? outcome.id;
 }
-let createdVersion = 1;
 
 async function save(): Promise<void> {
   if (busy.value || !passes('SAVE')) return;
   busy.value = true;
   const stored = await store();
-  busy.value = false;
-  if (stored !== undefined) emit('saved', stored.id);
+  settle();
+  if (stored !== undefined) emit('saved', stored);
 }
 
-const reviewing = ref(false);
+/** What the publish dialog speaks of, which is what it publishes, whatever is read meanwhile. */
+const reviewed = shallowRef<Bulletin>();
 async function review(): Promise<void> {
   if (busy.value || !passes('PUBLISH')) return;
   busy.value = true;
   const stored = await store();
-  busy.value = false;
-  // The dialog speaks of the answer of the API: without the version just saved read back, it says nothing.
-  if (stored === undefined) return;
-  if (props.bulletin?.version === stored.version) reviewing.value = true;
-  else code.value = 'UNKNOWN';
+  const [mine, read] = [version.value, props.bulletin];
+  // The dialog speaks of the answer of the API: without the version just saved read back, it says nothing, and one that came after it is to be seen here first.
+  if (stored !== undefined && read?.version !== mine) code.value = (read?.version ?? 0) < mine ? 'UNKNOWN' : 'CONCURRENT_MODIFICATION';
+  settle();
+  if (stored !== undefined && read?.version === mine) reviewed.value = read;
 }
 
 /** «Seguir editando»: a new one is now a saved draft with its own address. */
 function closeReview(): void {
-  reviewing.value = false;
+  reviewed.value = undefined;
   if (createdId.value !== undefined) emit('saved', createdId.value);
 }
 
 async function publish(): Promise<void> {
-  const current = props.bulletin;
+  const current = reviewed.value;
   if (busy.value || current === undefined) return;
   busy.value = true;
   const outcome = await send({ kind: 'publish', id: current.id, body: { expectedVersion: current.version } });
-  busy.value = false;
-  reviewing.value = false;
+  reviewed.value = undefined;
+  // Published, it stays busy: the page goes on to the bulletin, and there is no draft here to speak of.
   if (outcome.ok) emit('published', current.id);
+  else settle();
 }
 
-const discarding = ref(false);
+/** The question to discard it, open while it is asked: the version that was on screen then, how many alerts it had, and why the API refused the last time. */
+const discarding = shallowRef<{ readonly version: number; readonly known: number; readonly refusal?: string }>();
+const askToDiscard = (asked: number, refusal?: string): void => {
+  discarding.value = { version: asked, known: alerts.value?.total ?? 0, ...(refusal === undefined ? {} : { refusal }) };
+};
 async function discard(): Promise<void> {
-  const current = props.bulletin;
-  if (busy.value || current === undefined) return;
+  const [asked, current] = [discarding.value, id.value];
+  if (busy.value || asked === undefined || current === undefined) return;
   busy.value = true;
-  const outcome = await send({ kind: 'discard', id: current.id, body: { expectedVersion: current.version } });
-  busy.value = false;
-  if (!outcome.ok) return;
-  discarding.value = false;
-  saved.value = JSON.stringify(form.value);
-  emit('discarded');
+  const outcome = await props.submit({ kind: 'discard', id: current, body: { expectedVersion: asked.version } });
+  if (outcome.ok) {
+    await services.keep();
+    saved.value = JSON.stringify(form.value);
+    discarding.value = undefined;
+    return emit('discarded');
+  }
+  // Closed before the answer came, it is the page that says it.
+  if (discarding.value === undefined) code.value = outcome.code;
+  settle();
+  if (ended.value !== undefined) discarding.value = undefined;
+  else if (discarding.value !== undefined) askToDiscard(props.bulletin?.version ?? asked.version, outcome.code);
 }
 
 const stageOptions = computed(() => STAGES.INCIDENT.filter((stage) => stage !== 'RESOLVED').map((stage) => ({ value: stage, label: t(`shirase.bulletins.stage.${stage}`) })));
 const setStage = (stage: string): void => {
   form.value.stage = stage as DraftForm['stage'];
 };
-/** What refused the change: one that lost to whoever published it is told as published, since there is no draft left to save. */
-const refusal = computed(() => (code.value === 'CONCURRENT_MODIFICATION' && (props.bulletin?.publishedAt ?? null) !== null ? 'BULLETIN_PUBLISHED' : code.value));
+const refusal = computed(() => ended.value ?? code.value);
 const message = computed(() => {
-  if (problems.value.incomplete) return t('shirase.bulletins.editor.incomplete');
-  if (refusal.value === 'CONCURRENT_MODIFICATION') return t('shirase.bulletins.editor.conflict');
+  if (problems.value.incomplete && ended.value === undefined) return t('shirase.bulletins.editor.incomplete');
+  if (refusal.value === 'CONCURRENT_MODIFICATION') return t(`shirase.bulletins.editor.${prepared.value ? 'conflictAlert' : 'conflict'}`);
   return refusal.value === undefined ? undefined : t(problemMessageKey(refusal.value, (key) => te(key)));
 });
 
 function takeTheirs(): void {
   if (props.bulletin === undefined) return;
-  form.value = formOfBulletin(props.bulletin, zone);
-  saved.value = JSON.stringify(form.value);
-  code.value = undefined;
+  services.forget();
+  take(props.bulletin);
 }
 
 const ids = computed(() => form.value.components.map((component) => component.componentId));
@@ -244,16 +330,16 @@ const previewing = ref(false);
     >
       {{ message }}
       <template
-        v-if="refusal === 'BULLETIN_PUBLISHED' || refusal === 'CONCURRENT_MODIFICATION'"
+        v-if="ended || refusal === 'CONCURRENT_MODIFICATION'"
         #actions
       >
         <UiButton
-          v-if="refusal === 'BULLETIN_PUBLISHED'"
+          v-if="ended"
           variant="secondary"
           data-part="see-it"
           @click="$emit('show')"
         >
-          {{ t('shirase.bulletins.editor.seeIt') }}
+          {{ t(`shirase.bulletins.editor.${ended === 'BULLETIN_PUBLISHED' ? 'seeIt' : 'seeDraft'}`) }}
         </UiButton>
         <UiButton
           v-else
@@ -261,18 +347,27 @@ const previewing = ref(false);
           data-part="take-theirs"
           @click="takeTheirs"
         >
-          {{ t('shirase.bulletins.editor.takeTheirs') }}
+          {{ t(`shirase.bulletins.editor.${prepared ? 'takeNew' : 'takeTheirs'}`) }}
         </UiButton>
       </template>
+    </UiNotice>
+    <UiNotice
+      v-else-if="renewed"
+      tone="info"
+      data-part="renewed"
+    >
+      {{ t('shirase.bulletins.editor.renewed') }}
     </UiNotice>
 
     <div class="editor__columns">
       <div class="cfg-card editor__sheet">
         <ChoiceField
+          v-if="!prepared"
           row
           :legend="t('shirase.bulletins.editor.kind.question')"
           :options="kinds"
           :model-value="form.kind"
+          :error="problems.kind ? t('shirase.bulletins.editor.kind.alerted') : undefined"
           @update:model-value="setKind"
         />
         <section class="block">
@@ -283,11 +378,29 @@ const previewing = ref(false);
             >1</span>{{ t(`shirase.bulletins.editor.what.${form.kind}`) }}
           </h2>
           <div class="block__body">
+            <template v-if="unknown.length > 0">
+              <UnknownServices
+                :services="unknown"
+                :options="options"
+                :chosen-of="services.chosenOf"
+                :is-ticked="services.isTicked"
+                :remembers="publishes && remember !== undefined"
+                :now="now"
+                @choose="services.choose"
+                @tick="services.tick"
+              />
+              <h3 class="block__sub">
+                {{ t('shirase.bulletins.editor.components') }}
+              </h3>
+            </template>
             <ComponentPicker
-              v-model="form.components"
+              :model-value="form.components"
               :catalog="catalog"
               :named="bulletin?.components"
               :planned="form.kind === 'MAINTENANCE'"
+              :brought-by="services.broughtBy"
+              :asked="problems.impacts"
+              @update:model-value="setComponents"
             />
             <UiNotice
               v-if="spansGroups(catalog, ids)"
@@ -296,6 +409,11 @@ const previewing = ref(false);
             >
               {{ t('shirase.bulletins.editor.systems') }}
             </UiNotice>
+            <DraftAlerts
+              v-if="alerts"
+              :alerts="alerts"
+              :now="now"
+            />
           </div>
         </section>
         <section class="block">
@@ -376,7 +494,7 @@ const previewing = ref(false);
           <UiButton
             variant="quiet"
             data-part="discard"
-            @click="discarding = true"
+            @click="askToDiscard(version)"
           >
             <UiIcon name="trash" />{{ t('shirase.bulletins.editor.discard') }}
           </UiButton>
@@ -431,23 +549,22 @@ const previewing = ref(false);
       />
     </UiDialog>
     <PublishDialog
-      :open="reviewing"
-      :bulletin="bulletin"
+      :open="reviewed !== undefined"
+      :bulletin="reviewed"
       :busy="busy"
       :now="now"
       @publish="publish"
       @close="closeReview"
     />
-    <ConfigDialog
-      :open="discarding"
-      :title="t('shirase.bulletins.editor.discardTitle')"
-      :submit-label="t('shirase.bulletins.editor.discard')"
+    <DiscardDialog
+      :open="discarding !== undefined"
+      :alerts="alerts"
+      :known="discarding?.known ?? 0"
       :busy="busy"
-      @submit="discard"
-      @close="discarding = false"
-    >
-      <p>{{ t('shirase.bulletins.editor.discardText') }}</p>
-    </ConfigDialog>
+      :refusal="discarding?.refusal"
+      @discard="discard"
+      @close="discarding = undefined"
+    />
   </div>
 </template>
 
@@ -497,6 +614,10 @@ const previewing = ref(false);
   border-radius: 50%;
 }
 
+.block__sub {
+  font-size: var(--text-sm);
+}
+
 .block__body {
   display: grid;
   gap: var(--space-4);
@@ -525,10 +646,14 @@ const previewing = ref(false);
   display: none;
 }
 
-/* In a column a select keeps the width of its words: here it stands beside two inputs and is their size. */
+/* In a column a select keeps the width of its words: here it stands beside two inputs, and is their size and at their height. */
 .block__since :deep(.field__control) {
   align-self: stretch;
   min-height: var(--tap);
+}
+
+.block__since :deep(.field > .field__label) {
+  min-height: 1.5rem;
 }
 
 /* The sheet of the phone already says it in its title. */

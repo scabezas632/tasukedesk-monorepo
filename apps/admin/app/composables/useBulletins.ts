@@ -69,21 +69,34 @@ export interface Kept<T> {
   readonly refresh: () => Promise<void>;
 }
 
-/** What a screen reads and reads again: a failed reading keeps what was on screen, and only the answer to the last reading asked counts. */
+/**
+ * What a screen reads and reads again: a failed reading keeps what was on screen, and only the answer to the last reading asked counts. One that another overtook ends with it, so who
+ * waited for it finds on screen something no older than what it asked for.
+ */
 export function useKept<T>(read: () => Promise<T>): Kept<T> {
   const data = shallowRef<T>();
   const error = ref<unknown>();
   let asked = 0;
-  const refresh = async (): Promise<void> => {
-    const mine = ++asked;
+  let last: Promise<void> = Promise.resolve();
+  async function ask(mine: number): Promise<void> {
+    let show: () => void;
     try {
       const answer = await read();
-      if (mine !== asked) return;
-      data.value = answer;
-      error.value = undefined;
+      show = () => {
+        data.value = answer;
+        error.value = undefined;
+      };
     } catch (failure) {
-      if (mine === asked) error.value = failure;
+      show = () => {
+        error.value = failure;
+      };
     }
+    if (mine !== asked) return last;
+    show();
+  }
+  const refresh = (): Promise<void> => {
+    last = ask(++asked);
+    return last;
   };
   void refresh();
   return { data, error, refresh };
@@ -136,7 +149,8 @@ export function useBulletin(id: () => string | undefined) {
   const submit: SubmitBulletin = async (action) => {
     const outcome = await sendBulletin(api, action, t);
     if (action.kind === 'create' && outcome.ok) created = outcome.id;
-    if (action.kind !== 'discard' && (outcome.ok || outcome.code !== 'UNKNOWN')) await kept.refresh();
+    // A discarded one is left behind; one that was not is read as any other that was refused.
+    if (outcome.ok ? action.kind !== 'discard' : outcome.code !== 'UNKNOWN') await kept.refresh();
     return outcome;
   };
   return { ...kept, submit };

@@ -9,9 +9,11 @@ import UiState from '../../../components/ui/UiState.vue';
 import { useBulletin, useBulletinCatalog, useKeptPage } from '../../../composables/useBulletins';
 import { useNow } from '../../../composables/useNow';
 import { usePolling } from '../../../composables/usePolling';
+import type { RememberServices } from '../../../composables/useServiceChoices';
 import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
 import { bulletinTitle } from '../../../utils/bulletin-alerts';
 import { mayDraft, mayPublish } from '../../../utils/bulletins';
+import { pushToast } from '../../../utils/toasts';
 
 /** ADR-0173 §2: one bulletin: a draft opens the editor for who may write it; a published one, and a discarded one, its page. */
 const { t } = useI18n();
@@ -33,10 +35,24 @@ watch(
   },
   { immediate: true },
 );
-/** A published page stays fresh like the queues; what is being typed is the screen's own. */
-usePolling(() => {
-  if (editing.value === false) void bulletin.refresh();
-}, 30_000);
+/** It stays fresh like the queues, also while it is written: the editor says what changed, and never takes what was typed. */
+usePolling(() => void bulletin.refresh(), 30_000);
+
+const api = useApi();
+/** Read again at the end, the draft says what the table knows now. */
+const remember: RememberServices = async (services) => {
+  const kept: string[] = [];
+  for (const { name, componentIds } of services) {
+    try {
+      await api('/api/monitoring/services', { method: 'POST', body: { names: [name], componentIds } });
+      kept.push(name);
+    } catch {
+      pushToast({ kind: 'error', message: t('shirase.bulletins.toast.notRemembered', { name }) });
+    }
+  }
+  await bulletin.refresh();
+  return kept;
+};
 
 const dirty = ref(false);
 const unsaved = useUnsavedChanges(dirty, () => true);
@@ -54,7 +70,7 @@ const { state, code, stale, retry } = useKeptPage(bulletin, catalog);
 <template>
   <div class="page">
     <UiNotice
-      v-if="stale && editing === false"
+      v-if="stale"
       class="page__stale"
       tone="warning"
       data-part="stale"
@@ -87,6 +103,7 @@ const { state, code, stale, retry } = useKeptPage(bulletin, catalog);
       :publishes="mayPublish(agent)"
       :agent-name="agent?.displayName ?? ''"
       :submit="bulletin.submit"
+      :remember="remember"
       :now="now"
       @dirty="(value) => (dirty = value)"
       @published="published"

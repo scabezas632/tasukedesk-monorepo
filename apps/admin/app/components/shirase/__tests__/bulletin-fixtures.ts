@@ -1,4 +1,4 @@
-import type { Bulletin, BulletinAlertsSummary, BulletinSummary, ServiceCatalog } from '@tasuke/sdk';
+import type { Bulletin, BulletinAlerts, BulletinAlertsSummary, BulletinSummary, ServiceCatalog } from '@tasuke/sdk';
 
 /** The same organization for every spec of the bulletins: two systems, one widget each. */
 export const ibuilder = { kind: 'PRODUCT' as const, id: 'w1', name: 'iBuilder', products: [] };
@@ -89,6 +89,32 @@ export const prepared = (over: Partial<BulletinSummary> = {}): BulletinSummary =
     lastUpdate: null,
     linkedTicketCount: null,
     alerts: alertsSummary(),
+    ...over,
+  });
+
+/** The same two alerts one by one, with what a customer notices of each service. */
+export const alertsDetail = (over: Partial<BulletinAlerts> = {}): BulletinAlerts => ({
+  ...alertsSummary(),
+  services: [
+    { id: 's1', name: 'ibuilder-auth', componentIds: ['c1'], since: '2026-12-26T09:12:00.000Z' },
+    { id: 's2', name: 'onsite-gateway', componentIds: ['c2'], since: '2026-12-26T09:15:00.000Z' },
+  ],
+  latest: [
+    { id: 'al2', source: 'New Relic', identifier: 'b07e5519', services: { names: ['ibuilder-auth', 'onsite-gateway'], more: 0 }, firstFiredAt: '2026-12-26T09:15:00.000Z', lastFiredAt: '2026-12-26T09:18:00.000Z', times: 2, recoveredAt: null },
+    { id: 'al1', source: 'New Relic', identifier: '8f41a7c2', services: { names: ['ibuilder-auth'], more: 0 }, firstFiredAt: '2026-12-26T09:12:00.000Z', lastFiredAt: '2026-12-26T09:20:00.000Z', times: 6, recoveredAt: null },
+  ],
+  ...over,
+});
+
+export const preparedBulletin = (over: Partial<Bulletin> = {}): Bulletin =>
+  draft({
+    id: 'd2',
+    version: 1,
+    title: 'Problemas en Ingreso y App Onsite',
+    draftText: 'Algunas personas pueden tener problemas con Ingreso y App Onsite. Estamos revisando y avisaremos aquí.',
+    components: prepared().components,
+    createdBy: null,
+    alerts: alertsDetail(),
     ...over,
   });
 

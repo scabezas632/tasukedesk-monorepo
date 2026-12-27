@@ -6,7 +6,7 @@ import type { Bulletin } from '@tasuke/sdk';
 import type { BulletinOutcome, SubmitBulletin } from '../../../composables/useBulletins';
 import AffectedDialog from '../AffectedDialog.vue';
 import BulletinView from '../BulletinView.vue';
-import { bulletin, catalog, companies, draft, maintenanceBulletin, norte, sur } from './bulletin-fixtures';
+import { bulletin, catalog, companies, draft, maintenanceBulletin, norte, preparedBulletin, sur } from './bulletin-fixtures';
 import { setDisplayTimeZone } from '../../../utils/format';
 
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
@@ -179,6 +179,17 @@ const saveDialog = async (wrapper: W) => {
   await wrapper.get('dialog form').trigger('submit');
   await flushPromises();
 };
+
+describe('a draft that an alert left', () => {
+  it('says its alerts to who only reads it, also once it was discarded', async () => {
+    for (const over of [{}, { discarded: { at: '2026-12-26T10:00:00.000Z', by: null } }]) {
+      const { wrapper } = make({ bulletin: preparedBulletin(over), publishes: false });
+      expect(wrapper.get('[data-part="draft-alerts"] p').text()).toBe('New Relic avisó a las 09:12. Las 2 alertas siguen activas.');
+      await click(wrapper, 'see-alerts');
+      expect(wrapper.findAll('dialog[open] [data-part="alert-row"]')).toHaveLength(2);
+    }
+  });
+});
 
 describe('a published maintenance', () => {
   const stages = (...of: ('SCHEDULED' | 'IN_PROGRESS' | 'FINISHED')[]) => of.map((stage, index) => ({ ...maintenanceBulletin().updates[0]!, id: `u${index}`, stage }));

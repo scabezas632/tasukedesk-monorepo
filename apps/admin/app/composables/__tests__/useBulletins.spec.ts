@@ -46,6 +46,23 @@ describe('a new bulletin', () => {
   });
 });
 
+describe('a bulletin that was changed', () => {
+  const discard = { kind: 'discard', id: 'b1', body: { expectedVersion: 1 } } as const;
+
+  it('is read again when its discard was refused, and left behind once it is discarded', async () => {
+    Object.assign(globalThis, { useApi: () => api, useI18n: () => ({ t }) });
+    const bulletin = useBulletin(() => 'b1');
+    await flushPromises();
+    const readings = () => api.mock.calls.filter(([, options]) => options === undefined).length;
+    expect(readings()).toBe(1);
+    api.mockRejectedValueOnce({ data: { data: { code: 'CONCURRENT_MODIFICATION' } } });
+    expect(await bulletin.submit(discard)).toEqual({ ok: false, code: 'CONCURRENT_MODIFICATION' });
+    expect(readings()).toBe(2);
+    await bulletin.submit(discard);
+    expect(readings()).toBe(2);
+  });
+});
+
 describe('what a screen of bulletins keeps reading', () => {
   it('keeps what was read when a later reading fails, and says so', async () => {
     const read = vi.fn().mockResolvedValueOnce('first').mockRejectedValueOnce(new Error('down')).mockResolvedValue('third');
@@ -67,5 +84,20 @@ describe('what a screen of bulletins keeps reading', () => {
     late('old');
     await flushPromises();
     expect(kept.data.value).toBe('new');
+  });
+
+  // Who waited for a reading goes on with what is on screen, so it is there: a reading that another one overtook ends with it.
+  it('ends a reading that was overtaken only when the last one ended', async () => {
+    const ends: ((value: string) => void)[] = [];
+    const kept = useKept(() => new Promise<string>((resolve) => ends.push(resolve)));
+    const seen: (string | undefined)[] = [];
+    const mine = kept.refresh().then(() => seen.push(kept.data.value));
+    void kept.refresh();
+    ends[1]!('mine');
+    await flushPromises();
+    expect(seen).toEqual([]);
+    ends[2]!('newest');
+    await mine;
+    expect(seen).toEqual(['newest']);
   });
 });

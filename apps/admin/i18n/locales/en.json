@@ -8326,7 +8326,33 @@
         "recoveredLine": "{told} and it recovered {when}. | {told} and they recovered {when}.",
         "of": "Alert of {source} about {services} | Alerts of {source} about {services}",
         "atTime": "at {time}",
-        "discards": "It is discarded by itself {when}."
+        "discards": "It is discarded by itself {when}.",
+        "since": "{source} sent an alert {when}. | {source} sent alerts {when}.",
+        "allActive": "The alert is still active. | The {count} alerts are still active.",
+        "someActive": "1 of the {total} alerts is still active. | {count} of the {total} alerts are still active.",
+        "allRecovered": "The alert recovered {when}. | The {count} alerts recovered, the last one {when}.",
+        "by": "From",
+        "see": "See alerts",
+        "title": "Alerts of this draft",
+        "columns": {
+          "services": "Services",
+          "fired": "Fired",
+          "now": "Now",
+          "identifier": "Identifier"
+        },
+        "identifierIn": "Identifier in {source}",
+        "times": "{when} | {when}, {count} times",
+        "activeNow": "Active",
+        "recoveredNow": "Recovered",
+        "newest": "This is the most recent one, of {total}. | These are the {count} most recent ones, of {total}.",
+        "onlyTeam": "Only your team sees this. Nothing here reaches the text of the customer."
+      },
+      "unknown": {
+        "text": "We do not know yet what the customer notices when this service fails. | We do not know yet what the customer notices when these services fail.",
+        "sinceTime": "Since {time}",
+        "sinceDate": "Since {date}",
+        "remember": "Remember it for the next alert",
+        "more": "See 1 more service | See {count} more services"
       },
       "discard": {
         "title": "Discard the draft?",
@@ -8411,7 +8437,8 @@
           "MAINTENANCE": {
             "name": "Maintenance",
             "note": "A planned outage, with its start and its end."
-          }
+          },
+          "alerted": "An alert came to this draft: it has to be an incident."
         },
         "what": {
           "INCIDENT": "What is failing?",
@@ -8422,6 +8449,8 @@
         "impactOf": "State of {name}",
         "removeComponent": "Remove {name}",
         "archived": "Archived: remove it to publish.",
+        "components": "Components of the bulletin",
+        "chooseImpact": "Choose “Having problems” or “Down” for each one: the alert does not know it.",
         "say": "What you tell the customer",
         "titleLabel": "Title",
         "titleHint": {
@@ -8445,8 +8474,6 @@
         "whoPublishes": "A Publisher publishes it.",
         "savedAt": "Draft saved at {time}",
         "discard": "Discard draft",
-        "discardTitle": "Discard the draft?",
-        "discardText": "This draft is deleted. Nobody saw it and it cannot be recovered.",
         "preview": "How the customer will see it",
         "previewButton": "Preview",
         "previewWidget": "Widget of the preview",
@@ -8510,7 +8537,11 @@
         },
         "conflict": "Someone else changed this draft while you were writing. If you save, yours stays and theirs is lost.",
         "takeTheirs": "Use what they saved",
-        "seeIt": "View bulletin"
+        "conflictAlert": "This draft changed while you were writing: somebody else saved it or another alert came. If you save, yours stays.",
+        "takeNew": "Use what is new",
+        "renewed": "The draft changed while you were looking at it. Check how it is now before you go on.",
+        "seeIt": "View bulletin",
+        "seeDraft": "See draft"
       },
       "publish": {
         "title": {
@@ -8589,7 +8620,8 @@
         "published": "Bulletin published",
         "changed": "Bulletin saved",
         "updated": "Update published",
-        "corrected": "Update corrected"
+        "corrected": "Update corrected",
+        "notRemembered": "We could not remember what the customer notices when {name} fails. You can say it in Monitoring, under “Services”."
       },
       "linked": {
         "title": "Linked tickets",

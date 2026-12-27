@@ -9,6 +9,7 @@ const titleOf = (few: FewNames): string => `Problemas en ${list(few)}`;
 /**
  * The title and the first message of the draft of an alert (ADR-0173 §6): prudent, and made only of the names of the components. Nothing a tool said goes in them, not even the
  * name of a service. They are in Spanish because an organization has no language of its own, and a person reads them before any customer does. Without a component, they are empty.
+ * The panel makes the same ones for the components a person chooses in that draft (`apps/admin/app/utils/prepared-draft.ts`): change both.
  */
 export function wordsForCustomers(componentNames: readonly string[], maxTitle: number): { readonly title: string; readonly text: string } {
   let few = fewNames(componentNames);

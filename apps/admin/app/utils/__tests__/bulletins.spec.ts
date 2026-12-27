@@ -141,6 +141,13 @@ describe('the form of a draft', () => {
     const forSome = (companies: Bulletin['companies']) => draftRequest(formOfBulletin({ ...bulletin, companies }, 'UTC'), 'UTC').audience;
     expect([forSome([{ id: 'e1', name: 'Norte' }]), forSome([])]).toEqual([{ kind: 'SOME', companyIds: ['e1'] }, { kind: 'SOME', companyIds: [] }]);
   });
+
+  it('keeps without an impact what an alert brought, in a draft only', () => {
+    const brought = { kind: 'INCIDENT', title: '', draftText: null, stage: 'INVESTIGATING', startedAt: '2026-12-26T09:12:00.000Z', components: [{ id: 'c1', name: 'Ingreso', groupName: 'iBuilder', impact: null, archived: false }], companies: null } as unknown as Bulletin;
+    const form = formOfBulletin(brought, 'UTC');
+    expect(draftRequest(form, 'UTC')).toMatchObject({ title: '', components: [{ componentId: 'c1', impact: null }] });
+    expect(changeRequest(form, brought, 2, 'UTC')).toBeUndefined();
+  });
 });
 
 describe('when a maintenance is', () => {
