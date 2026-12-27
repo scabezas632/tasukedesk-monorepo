@@ -20,8 +20,8 @@ import UiTabs from '../../ui/UiTabs.vue';
 import SignalTable from './SignalTable.vue';
 import ToolSteps from './ToolSteps.vue';
 
-/** ADR-0173 §6: the signals of a connection and what is known of it. Only the administrator of the organization changes it, and a revoked one nobody does. */
-const props = defineProps<{ connection: MonitoringConnection; administers: boolean; now: number; actions: ConnectionActions }>();
+/** ADR-0173 §6: the signals of a connection and what is known of it. Only the administrator of the organization changes it, and a revoked one nobody does. `stale`: it could not be read again. */
+const props = defineProps<{ connection: MonitoringConnection; administers: boolean; now: number; stale?: boolean; actions: ConnectionActions }>();
 const { t, te, locale } = useI18n();
 const api = useApi();
 
@@ -40,9 +40,9 @@ const PAGE = 30;
 const list = createPagedList<MonitoringSignal>({ api, url: `/api/monitoring/connections/${encodeURIComponent(props.connection.id)}/signals`, limit: PAGE });
 const filter = ref('all');
 watch(filter, (value) => void list.load(value === 'ignored' ? { ignored: 'true' } : {}), { immediate: true });
-// A new signal shows by itself, except to who went on to the older ones: reading the first page again would take them away.
-watch(() => props.connection.lastSignalAt, () => {
-  if (list.state.items.length <= PAGE) void list.reload();
+// With each reading of the connection, a new signal shows by itself, and those that could not be read are asked again; except to who went on to the older ones: reading the first page again would take them away.
+watch(() => props.connection, (read, before) => {
+  if ((read.lastSignalAt !== before.lastSignalAt || list.state.stale) && list.state.items.length <= PAGE) void list.reload();
 });
 const paging = computed(() => ({ hasMore: list.state.nextCursor !== null, loadingMore: list.state.loadingMore, refreshing: false, loadMoreError: list.state.loadMoreError }));
 const tabs = computed(() => [
@@ -105,7 +105,10 @@ async function answer(): Promise<void> {
   if (done || stale) asking.value = undefined;
 }
 const cutNew = async (): Promise<void> => {
-  ended.value = await cut.run(() => props.actions.endPrevious(prefixOf(rotated.value!.key)));
+  const shown = rotated.value!;
+  const done = await cut.run(() => props.actions.endPrevious(prefixOf(shown.key)));
+  if (rotated.value === shown) ended.value = done;
+  else cut.reset(); // the dialog that asked is gone: its answer says nothing of the key in this one
 };
 const DIALOGS: Readonly<Record<Question, { title: string; text: string; submit: string }>> = {
   revoke: { title: 'revoke.title', text: 'revoke.text', submit: 'revoke.action' },
@@ -117,6 +120,14 @@ const dialog = computed(() => DIALOGS[asking.value ?? 'revoke']);
 
 <template>
   <div class="connection">
+    <UiNotice
+      v-if="stale || list.state.stale"
+      class="connection__notice"
+      tone="warning"
+      data-part="stale"
+    >
+      {{ t('inbox.stale') }}
+    </UiNotice>
     <UiNotice
       v-if="connection.revokedAt"
       class="connection__notice"

@@ -36,6 +36,8 @@ function choose(tool: MonitoringTool): void {
 const made = ref<{ id: string; key: string; url: string }>();
 const signal = ref<MonitoringSignal>();
 const timedOut = ref(false);
+/** The last time it asked, it had no answer. */
+const unread = ref(false);
 const now = ref(Date.now());
 let since = 0;
 let stop: (() => void) | undefined;
@@ -48,16 +50,16 @@ onBeforeUnmount(() => {
 
 async function poll(): Promise<void> {
   now.value = Date.now();
-  timedOut.value = signal.value === undefined && now.value - since >= WAIT_MS;
   if (reading) return;
   reading = true;
   try {
     const page = await api<MonitoringSignalPage>(`/api/monitoring/connections/${encodeURIComponent(made.value!.id)}/signals?limit=100`);
+    unread.value = false;
     signal.value = firstSignal(page.items) ?? signal.value;
-    if (signal.value) timedOut.value = false;
+    timedOut.value = signal.value === undefined && now.value - since >= WAIT_MS; // said of an answer only: not being able to ask is not a tool that sends nothing
     if (signal.value?.ignored === null) stop?.();
   } catch {
-    // The next turn asks again.
+    unread.value = true; // the next turn asks again
   } finally {
     reading = false;
   }
@@ -212,6 +214,7 @@ const pasteTitle = computed(() => {
             :secret="made.key"
             :signal="signal"
             :timed-out="timedOut"
+            :unread="unread"
             :now="now"
           />
         </div>

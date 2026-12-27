@@ -14,10 +14,15 @@ const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
 let api: ReturnType<typeof vi.fn<(url: string, options?: { method: string }) => Promise<unknown>>>;
 let platformAdmin: boolean;
 let query: Record<string, string>;
+/** Who is asking could not be read. */
+let nobody: boolean;
+const askWho = vi.fn();
 
 beforeEach(() => {
   platformAdmin = true;
   query = {};
+  nobody = false;
+  askWho.mockReset();
   api = vi.fn((url: string) => {
     if (url.includes('/signals')) return Promise.resolve({ items: [], nextCursor: null });
     if (url.includes('/connections/')) return Promise.resolve(connection());
@@ -27,7 +32,7 @@ beforeEach(() => {
     useApi: () => api,
     useHead: () => undefined,
     useRoute: () => ({ params: { id: 'c1' }, query }),
-    useWorkspace: () => ({ me: { error: ref(undefined), refresh: vi.fn() }, agent: ref({ platformAdmin }) }),
+    useWorkspace: () => ({ me: { error: ref(nobody ? new Error('offline') : undefined), refresh: askWho }, agent: ref(nobody ? undefined : { platformAdmin }) }),
   });
 });
 afterEach(() => {
@@ -52,6 +57,12 @@ describe('the pages of monitoring', () => {
   it('says why the list could not be read', async () => {
     api.mockRejectedValueOnce({ data: { data: { code: 'MONITORING_NOT_ALLOWED' } } });
     expect((await show(ListPage)).text()).toContain(es.errors.MONITORING_NOT_ALLOWED);
+  });
+
+  it('says that who is asking could not be read, instead of loading for ever, and asks it again', async () => {
+    nobody = true;
+    for (const page of [ListPage, ConnectionPage, ConnectPage]) await (await show(page)).get('[role="alert"] button').trigger('click');
+    expect(askWho).toHaveBeenCalledTimes(3);
   });
 
   it('opens the guided page with the tool of the address, for the administrator only', async () => {
@@ -110,6 +121,27 @@ describe('the pages of monitoring', () => {
       api.mockRejectedValueOnce(new Error('offline'));
       await vi.advanceTimersByTimeAsync(30_000);
       expect(wrapper.text()).toContain('Grafana de pruebas');
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A page that is old without saying it looks like a tool that stopped sending.
+  it.each([['the connections', ListPage], ['a connection', ConnectionPage]])('says that %s are not up to date when they cannot be read again, until they can', async (_, page) => {
+    vi.useFakeTimers();
+    try {
+      const wrapper = await show(page);
+      const working = api.getMockImplementation()!;
+      const stale = () => wrapper.findAll('[data-part="stale"]').map((notice) => notice.text());
+      expect(stale()).toEqual([]);
+      api.mockRejectedValue(new Error('offline'));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(stale()).toEqual([es.inbox.stale]);
+      expect(wrapper.text()).toContain('New Relic producción');
+      api.mockImplementation(working);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(stale()).toEqual([]);
       wrapper.unmount();
     } finally {
       vi.useRealTimers();

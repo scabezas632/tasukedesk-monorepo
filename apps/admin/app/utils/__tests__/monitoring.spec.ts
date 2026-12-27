@@ -16,6 +16,10 @@ describe('the moments of a connection', () => {
     expect(momentOfDay(iso, NOW, 'es', t, 'UTC')).toBe(said);
   });
 
+  it('says the minute of the day the same way in English', () => {
+    expect(['2026-12-26T00:05:00.000Z', '2026-12-26T22:42:00.000Z', '2026-12-03T21:05:00.000Z'].map((iso) => momentOfDay(iso, NOW, 'en', t, 'UTC'))).toEqual(['today 00:05', 'today 22:42', 'other Dec 3, 2026 21:05']);
+  });
+
   it('says how many minutes ago what just happened', () => {
     expect(lastSeenWords('2026-12-26T11:48:00.000Z', NOW, 'es', t, 'UTC')).toBe('ago 12 min');
     expect(lastSeenWords('2026-12-26T11:59:40.000Z', NOW, 'es', t, 'UTC')).toBe('justNow');

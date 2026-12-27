@@ -79,6 +79,34 @@ describe('the page of a connection', () => {
     expect(api).toHaveBeenLastCalledWith('/api/monitoring/connections/c1/signals?limit=30&ignored=true');
   });
 
+  it('reads again the tab that could not be read, and not the other one', async () => {
+    const wrapper = await make();
+    api.mockRejectedValueOnce(new Error('offline'));
+    await wrapper.findAll('[role="tab"]')[1]!.trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-part="signals"] [role="alert"] button').trigger('click');
+    await flushPromises();
+    expect(api.mock.calls.slice(1)).toEqual(Array.from({ length: 2 }, () => ['/api/monitoring/connections/c1/signals?limit=30&ignored=true']));
+    expect(rows(wrapper)).toHaveLength(1);
+  });
+
+  it('says that its signals are not up to date when the new ones could not be read, and reads them with the next reading of the connection', async () => {
+    const wrapper = await make();
+    const read = async (lastSignalAt: string) => {
+      await wrapper.setProps({ connection: connection({ lastSignalAt }) });
+      await flushPromises();
+      return wrapper.findAll('[data-part="stale"]').map((notice) => notice.text());
+    };
+    api.mockRejectedValueOnce(new Error('offline'));
+    expect(await read('2026-12-26T11:59:00.000Z')).toEqual([es.inbox.stale]);
+    expect(rows(wrapper)).toHaveLength(1);
+    items = [signal({ id: 'new', services: ['billing'] })];
+    expect(await read('2026-12-26T11:59:00.000Z')).toEqual([]); // no other signal came
+    expect(rows(wrapper)[0]!.text()).toContain('billing');
+    await read('2026-12-26T11:59:00.000Z');
+    expect(api).toHaveBeenCalledTimes(3);
+  });
+
   it('says its details, and pastes without the key', async () => {
     const wrapper = await make({ connection: connection({ tool: 'GRAFANA', serviceLabel: 'job' }) });
     expect(wrapper.get('[data-part="details"]').text()).toContain('Grace Hopper');
@@ -181,6 +209,22 @@ describe('the page of a connection', () => {
     expect(open(wrapper).text()).toContain(CHANGED);
     expect(open(wrapper).text()).not.toContain(copy.key.cutDone);
     expect((open(wrapper).get('input').element as HTMLInputElement).value).toBe(NEW_KEY);
+  });
+
+  it.each([['done', undefined], ['refused', new Error('offline')]])('says nothing in the dialog of a newer key about the cut that was asked in the one before (%s)', async (_, failure) => {
+    let answer!: () => void;
+    actions.endPrevious.mockReturnValueOnce(new Promise<void>((resolve, reject) => (answer = () => (failure ? reject(failure) : resolve()))));
+    const wrapper = await make();
+    await press(wrapper, 'rotate');
+    await press(wrapper, 'cut-new');
+    await press(wrapper, 'done');
+    actions.rotate.mockResolvedValueOnce({ key: 'tsm_7e1f0a9b3c5d2468_another', previousKeyValidUntil: '2026-12-27T10:42:00.000Z' });
+    await press(wrapper, 'rotate');
+    answer();
+    await flushPromises();
+    expect(open(wrapper).text()).not.toContain(copy.key.cutDone);
+    expect(open(wrapper).find('[data-part="cut-new"]').exists()).toBe(true);
+    expect(open(wrapper).findAll('[role="alert"]')).toEqual([]);
   });
 
   it('says of a signal over the limit that it is too large, not unreadable', async () => {

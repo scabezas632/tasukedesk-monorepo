@@ -4,27 +4,22 @@ import ConfigPage from '../../../components/config/ConfigPage.vue';
 import ConfigPageAction from '../../../components/config/ConfigPageAction.vue';
 import BulletinBoardPanel from '../../../components/shirase/BulletinBoardPanel.vue';
 import UiIcon from '../../../components/ui/UiIcon.vue';
-import { useBulletinBoard, useBulletinCatalog } from '../../../composables/useBulletins';
+import UiNotice from '../../../components/ui/UiNotice.vue';
+import { useBulletinBoard, useBulletinCatalog, useKeptPage } from '../../../composables/useBulletins';
 import { useNow } from '../../../composables/useNow';
 import { usePolling } from '../../../composables/usePolling';
 import { mayDraft, mayPublish } from '../../../utils/bulletins';
-import { problemCode } from '../../../utils/problem';
 
-/** ADR-0173 §2: Shirase › «Comunicados», its home. It refreshes itself like the other queues, keeping what is on screen when a reading fails. */
+/** ADR-0173 §2: Shirase › «Comunicados», its home. It refreshes itself like the other queues, keeping what is on screen, and saying so, when a reading fails. */
 const { t } = useI18n();
 useHead({ title: () => t('shirase.bulletins.title') });
-const { me, agent } = useWorkspace();
+const { agent } = useWorkspace();
 const board = useBulletinBoard();
 const catalog = useBulletinCatalog();
 const now = useNow();
-const refresh = (): Promise<unknown> => Promise.all([board.refresh(), catalog.refresh()]);
-usePolling(() => void refresh(), 30_000);
-
-const ready = computed(() => board.data.value !== undefined && catalog.data.value !== undefined && agent.value !== undefined);
-const failure = computed<unknown>(() => (ready.value ? undefined : (board.error.value ?? catalog.error.value ?? me.error.value)));
-const state = computed(() => (ready.value ? 'ready' : failure.value === undefined || failure.value === null ? 'loading' : 'error'));
+const { state, code, stale, retry } = useKeptPage(board, catalog);
+usePolling(() => void Promise.all([board.refresh(), catalog.refresh()]), 30_000);
 const hasComponents = computed(() => catalog.data.value !== undefined && (catalog.data.value.components.length > 0 || catalog.data.value.groups.some((group) => group.components.length > 0)));
-const retry = (): Promise<unknown> => Promise.all([me.refresh(), refresh()]);
 </script>
 
 <template>
@@ -33,7 +28,7 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), refresh()]);
     :description="t('shirase.bulletins.description')"
     product-name=""
     :state="state"
-    :code="state === 'error' ? problemCode(failure) : undefined"
+    :code="code"
     @retry="retry"
   >
     <ConfigPageAction v-if="mayDraft(agent) && hasComponents">
@@ -50,6 +45,13 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), refresh()]);
         >{{ t('shirase.bulletins.newShort') }}</span>
       </NuxtLink>
     </ConfigPageAction>
+    <UiNotice
+      v-if="stale"
+      tone="warning"
+      data-part="stale"
+    >
+      {{ t('inbox.stale') }}
+    </UiNotice>
     <BulletinBoardPanel
       v-if="board.data.value && catalog.data.value"
       :board="board.data.value"

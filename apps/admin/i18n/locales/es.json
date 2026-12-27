@@ -8716,6 +8716,7 @@
         "waiting": "Esperando la primera señal…",
         "waitingText": "Envía una notificación de prueba desde {tool}. Esta página se actualiza sola.",
         "waitingTextOther": "Envía una notificación de prueba desde tu herramienta. Esta página se actualiza sola.",
+        "unread": "No pudimos comprobar si llegó una señal. Lo intentamos de nuevo en unos segundos.",
         "taken": "Llegó la primera señal, a las {time}",
         "works": "La conexión funciona. Por ahora sus señales se guardan y se muestran: todavía no preparan borradores.",
         "ignored": "Llegó una señal y la ignoramos",

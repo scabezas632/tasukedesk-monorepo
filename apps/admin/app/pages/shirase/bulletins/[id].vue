@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 import BulletinEditor from '../../../components/shirase/BulletinEditor.vue';
 import BulletinView from '../../../components/shirase/BulletinView.vue';
 import ConfigDialog from '../../../components/config/ConfigDialog.vue';
 import UiButton from '../../../components/ui/UiButton.vue';
+import UiNotice from '../../../components/ui/UiNotice.vue';
 import UiState from '../../../components/ui/UiState.vue';
-import { useBulletin, useBulletinCatalog } from '../../../composables/useBulletins';
+import { useBulletin, useBulletinCatalog, useKeptPage } from '../../../composables/useBulletins';
 import { useNow } from '../../../composables/useNow';
 import { usePolling } from '../../../composables/usePolling';
 import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
 import { mayDraft, mayPublish } from '../../../utils/bulletins';
-import { problemCode } from '../../../utils/problem';
 
 /** ADR-0173 §2: one bulletin: a draft opens the editor for who may write it; a published one, its page. */
 const { t } = useI18n();
@@ -47,17 +47,23 @@ const published = (): void => {
   dirty.value = false;
   editing.value = false;
 };
-const ready = computed(() => bulletin.data.value !== undefined && catalog.data.value !== undefined && editing.value !== undefined);
-const failure = computed<unknown>(() => (ready.value ? undefined : (bulletin.error.value ?? catalog.error.value)));
-const retry = (): Promise<unknown> => Promise.all([bulletin.refresh(), catalog.refresh()]);
+const { state, code, stale, retry } = useKeptPage(bulletin, catalog);
 </script>
 
 <template>
   <div class="page">
+    <UiNotice
+      v-if="stale && editing === false"
+      class="page__stale"
+      tone="warning"
+      data-part="stale"
+    >
+      {{ t('inbox.stale') }}
+    </UiNotice>
     <UiState
-      v-if="failure"
+      v-if="state === 'error'"
       kind="error"
-      :code="problemCode(failure)"
+      :code="code"
     >
       <template #actions>
         <UiButton
@@ -69,7 +75,7 @@ const retry = (): Promise<unknown> => Promise.all([bulletin.refresh(), catalog.r
       </template>
     </UiState>
     <UiState
-      v-else-if="!ready"
+      v-else-if="state === 'loading' || editing === undefined"
       kind="loading"
       :title="t('config.loading')"
     />
@@ -112,6 +118,10 @@ const retry = (): Promise<unknown> => Promise.all([bulletin.refresh(), catalog.r
 <style scoped>
 .page {
   padding: var(--space-5) var(--space-5) var(--space-6);
+}
+
+.page__stale {
+  margin-block-end: var(--space-4);
 }
 
 @media (max-width: 47.99rem) {

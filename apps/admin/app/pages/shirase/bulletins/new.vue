@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import BulletinEditor from '../../../components/shirase/BulletinEditor.vue';
 import ConfigDialog from '../../../components/config/ConfigDialog.vue';
 import UiButton from '../../../components/ui/UiButton.vue';
 import UiState from '../../../components/ui/UiState.vue';
-import { useBulletin, useBulletinCatalog } from '../../../composables/useBulletins';
+import { useBulletin, useBulletinCatalog, useKeptPage } from '../../../composables/useBulletins';
 import { useNow } from '../../../composables/useNow';
 import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
 import { mayDraft, mayPublish } from '../../../utils/bulletins';
-import { problemCode } from '../../../utils/problem';
 
 /** ADR-0173 §2: a new incident or maintenance. Its draft gets its own address once it is saved. */
 const { t } = useI18n();
@@ -25,20 +24,20 @@ const go = (path: string): void => {
   dirty.value = false;
   void router.replace(path);
 };
-const failure = computed<unknown>(() => (catalog.data.value === undefined ? catalog.error.value : undefined));
+const { state, code, retry } = useKeptPage(catalog);
 </script>
 
 <template>
   <div class="page">
     <UiState
-      v-if="failure"
+      v-if="state === 'error'"
       kind="error"
-      :code="problemCode(failure)"
+      :code="code"
     >
       <template #actions>
         <UiButton
           variant="secondary"
-          @click="catalog.refresh()"
+          @click="retry"
         >
           {{ t('common.retry') }}
         </UiButton>

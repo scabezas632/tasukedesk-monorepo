@@ -9,14 +9,19 @@ import ComponentsPage from '../components.vue';
 /** The page outside Nuxt: what it asks of the BFF and what it shows in each state. It reads no product: a Publicador has none. */
 let api: ReturnType<typeof vi.fn>;
 let platformAdmin: boolean;
+/** Who is asking could not be read. */
+let nobody: boolean;
+const askWho = vi.fn();
 
 beforeEach(() => {
   platformAdmin = true;
+  nobody = false;
+  askWho.mockReset();
   api = vi.fn(() => Promise.resolve({ groups: [], components: [], widgets: [] }));
   Object.assign(globalThis, {
     useApi: () => api,
     useHead: () => undefined,
-    useWorkspace: () => ({ me: { error: ref(undefined), refresh: vi.fn() }, agent: ref({ platformAdmin }) }),
+    useWorkspace: () => ({ me: { error: ref(nobody ? new Error('offline') : undefined), refresh: askWho }, agent: ref(nobody ? undefined : { platformAdmin }) }),
     useAsyncData: (_key: string, handler: () => Promise<unknown>) => {
       const data: Ref<unknown> = ref();
       const error = ref<unknown>();
@@ -55,6 +60,14 @@ describe('the page of components', () => {
     await flushPromises();
     expect(wrapper.find('[data-part="read-only"]').exists()).toBe(true);
     expect(wrapper.find('[data-part="new-group"]').exists()).toBe(false);
+  });
+
+  it('says that who is asking could not be read, instead of loading for ever, and asks it again', async () => {
+    nobody = true;
+    const wrapper = mountPage();
+    await flushPromises();
+    await wrapper.get('[role="alert"] button').trigger('click');
+    expect(askWho).toHaveBeenCalledOnce();
   });
 
   it('says why it could not be read and reads again', async () => {

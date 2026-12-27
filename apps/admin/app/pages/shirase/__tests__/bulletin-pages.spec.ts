@@ -17,8 +17,13 @@ const push = vi.fn();
 const replace = vi.fn();
 const NuxtLink = { props: ['to'], template: '<a><slot /></a>' };
 let answers: Record<string, unknown>;
+/** Who is asking could not be read. */
+let nobody: boolean;
+const askWho = vi.fn();
 
 beforeEach(() => {
+  nobody = false;
+  askWho.mockReset();
   me = { displayName: 'Grace Hopper', platformAdmin: false, bulletinPublisher: true, memberships: [] };
   query = {};
   push.mockReset();
@@ -34,7 +39,7 @@ beforeEach(() => {
     useApi: () => api,
     useHead: () => undefined,
     definePageMeta: () => undefined,
-    useWorkspace: () => ({ me: { error: ref(undefined), refresh: vi.fn() }, agent: ref(me), productList: ref([]) }),
+    useWorkspace: () => ({ me: { error: ref(nobody ? new Error('offline') : undefined), refresh: askWho }, agent: ref(nobody ? undefined : me), productList: ref([]) }),
     useRoute: () => ({ params: { id: 'b1' }, query }),
     useRouter: () => ({ push, replace }),
   });
@@ -60,6 +65,12 @@ describe('the pages of the bulletins', () => {
     expect((await open(ListPage)).find('[data-part="new-bulletin"]').exists()).toBe(false);
   });
 
+  it('says that who is asking could not be read, instead of loading for ever, and asks it again', async () => {
+    nobody = true;
+    for (const page of [ListPage, DetailPage, NewPage]) await (await open(page)).get('[role="alert"] button').trigger('click');
+    expect(askWho).toHaveBeenCalledTimes(3);
+  });
+
   it('says why the list could not be read and reads it again', async () => {
     api.mockRejectedValue({ data: { data: { code: 'BULLETIN_NOT_ALLOWED' } } });
     const wrapper = await open(ListPage);
@@ -68,6 +79,25 @@ describe('the pages of the bulletins', () => {
     await wrapper.get('[role="alert"] button').trigger('click');
     await flushPromises();
     expect(wrapper.find('[data-part="open-card"]').exists()).toBe(true);
+  });
+
+  it.each([['the list', ListPage], ['a published one', DetailPage]])('says that %s is not up to date when it cannot be read again, until it can', async (_, page) => {
+    vi.useFakeTimers();
+    try {
+      const wrapper = await open(page);
+      const title = wrapper.get('h1').text();
+      const stale = () => wrapper.findAll('[data-part="stale"]').map((notice) => notice.text());
+      expect(stale()).toEqual([]);
+      api.mockRejectedValue(new Error('offline'));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect([stale(), wrapper.get('h1').text()]).toEqual([[es.inbox.stale], title]);
+      api.mockImplementation((url) => Promise.resolve(answers[url]));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(stale()).toEqual([]);
+      wrapper.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('opens a published one as its page and a draft as the editor', async () => {

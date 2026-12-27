@@ -152,6 +152,20 @@ describe('connecting a tool', () => {
     expect(state(wrapper)).toBe('taken');
   });
 
+  it('says when it could not ask whether a signal came, and never that nothing arrives, until it can', async () => {
+    const wrapper = make();
+    await create(wrapper);
+    const working = api.getMockImplementation()!;
+    const unread = () => wrapper.findAll('[data-part="unread"]').map((notice) => notice.text());
+    expect(unread()).toEqual([]);
+    api.mockRejectedValue(new Error('offline'));
+    await later(5 * 60_000);
+    expect([unread(), state(wrapper)]).toEqual([['No pudimos comprobar si llegó una señal. Lo intentamos de nuevo en unos segundos.'], 'waiting']);
+    api.mockImplementation(working);
+    await later(5000);
+    expect([unread(), state(wrapper)]).toEqual([[], 'timeout']);
+  });
+
   it('stops listening when the page is left', async () => {
     const wrapper = make();
     await create(wrapper);

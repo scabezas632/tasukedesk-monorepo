@@ -8,8 +8,8 @@ import UiButton from '../../ui/UiButton.vue';
 import UiNotice from '../../ui/UiNotice.vue';
 import CopyBlock from './CopyBlock.vue';
 
-/** The third block of the guided page: what has arrived since the connection was made. `signal` is the first one taken, else the last one ignored. */
-const props = defineProps<{ connectionId: string; tool: MonitoringTool; url: string; secret: string; signal?: MonitoringSignal; timedOut: boolean; now: number }>();
+/** The third block of the guided page: what has arrived since the connection was made. `signal` is the first one taken, else the last one ignored; `unread`: the last time it was asked, there was no answer. */
+const props = defineProps<{ connectionId: string; tool: MonitoringTool; url: string; secret: string; signal?: MonitoringSignal; timedOut: boolean; unread: boolean; now: number }>();
 const { t, locale } = useI18n();
 const terminal = ref(false);
 
@@ -44,6 +44,13 @@ const arrived = computed(() => props.signal !== undefined);
     data-part="first-signal"
     :data-state="state"
   >
+    <UiNotice
+      v-if="unread"
+      tone="warning"
+      data-part="unread"
+    >
+      {{ t('shirase.monitoring.first.unread') }}
+    </UiNotice>
     <UiNotice
       :tone="TONES[state]"
       :title="title"

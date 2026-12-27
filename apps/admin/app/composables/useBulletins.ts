@@ -1,4 +1,4 @@
-import { ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import type { Ref } from 'vue';
 import type {
   Bulletin,
@@ -87,6 +87,23 @@ export function useKept<T>(read: () => Promise<T>): Kept<T> {
   };
   void refresh();
   return { data, error, refresh };
+}
+
+/**
+ * How a page stands over what it reads: ready once all of it, and who is asking, were read; until then a failure is the page's. A later one leaves the page there, which may hold a dialog or
+ * typed text, and `stale` says that what is on screen is old.
+ */
+export function useKeptPage(...kept: ReadonlyArray<{ readonly data: Ref<unknown>; readonly error: Ref<unknown>; readonly refresh: () => Promise<unknown> }>) {
+  const { me, agent } = useWorkspace();
+  const read = computed(() => agent.value !== undefined && kept.every(({ data }) => (data.value ?? undefined) !== undefined));
+  const failed = computed(() => kept.map(({ error }) => error.value ?? undefined).find((error) => error !== undefined));
+  const failure = computed(() => (read.value ? undefined : (failed.value ?? me.error.value ?? undefined)));
+  return {
+    state: computed(() => (read.value ? 'ready' : failure.value === undefined ? 'loading' : 'error')),
+    code: computed(() => (failure.value === undefined ? undefined : problemCode(failure.value))),
+    stale: computed(() => read.value && failed.value !== undefined),
+    retry: (): Promise<unknown> => Promise.all([me.refresh(), ...kept.map(({ refresh }) => refresh())]),
+  };
 }
 
 /** The catalog of the organization, which the bulletins name their components from and which says where each is seen. */
