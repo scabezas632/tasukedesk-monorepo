@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { useId } from 'vue';
 
-/** A question with a few answers, as a list of radios: each with its note, and what it opens (the slot of its value) only while it is the one chosen. */
-defineProps<{ legend: string; options: readonly { readonly value: string; readonly label: string; readonly note?: string | undefined }[]; modelValue: string; error?: string | undefined; row?: boolean }>();
+/**
+ * A question with a few answers, as a list of radios: each with its note, and what it opens (the slot of its value) only while it is the one chosen. The note of a `disabled` one says why
+ * it cannot be; `hideLegend` keeps the question for screen readers only, where what is above it asks the same.
+ */
+defineProps<{ legend: string; options: readonly { readonly value: string; readonly label: string; readonly note?: string | undefined; readonly disabled?: boolean }[]; modelValue: string; error?: string | undefined; row?: boolean; hideLegend?: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 const id = useId();
 </script>
@@ -14,7 +17,9 @@ const id = useId();
     :aria-describedby="error ? `${id}-error` : undefined"
     :data-invalid="error ? 'true' : undefined"
   >
-    <legend>{{ legend }}</legend>
+    <legend :class="{ 'sr-only': hideLegend }">
+      {{ legend }}
+    </legend>
     <template
       v-for="option in options"
       :key="option.value"
@@ -25,6 +30,7 @@ const id = useId();
           :name="id"
           :value="option.value"
           :checked="modelValue === option.value"
+          :disabled="option.disabled"
           @change="emit('update:modelValue', option.value)"
         >
         <span class="choice__words">
@@ -108,6 +114,14 @@ const id = useId();
 
 .choice__option:has(:checked) .choice__label {
   font-weight: 700;
+}
+
+.choice__option:has(:disabled) {
+  cursor: not-allowed;
+}
+
+.choice__option:has(:disabled) .choice__label {
+  color: var(--color-ink-muted);
 }
 
 .choice__note {

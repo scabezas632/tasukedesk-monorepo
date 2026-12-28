@@ -5,8 +5,8 @@ import { useMonitoringAction } from '../../../composables/useMonitoring';
 import type { StatusPagesActions } from '../../../composables/useStatusPages';
 import { problemMessageKey } from '../../../utils/problem';
 import { browserTimeZone, timeZoneChoices } from '../../../utils/products';
-import { componentsWords, countsLine, statusPageRows, zoneWords } from '../../../utils/status-pages';
-import type { StatusPageRow } from '../../../utils/status-pages';
+import { addressOf, componentsWords, countsLine, statusPageRows, zoneWords } from '../../../utils/status-pages';
+import type { StatusPageAddress, StatusPageRow } from '../../../utils/status-pages';
 import { pushToast } from '../../../utils/toasts';
 import ConfigFirstUse from '../../config/ConfigFirstUse.vue';
 import ConfigPageAction from '../../config/ConfigPageAction.vue';
@@ -85,9 +85,10 @@ function askAddress(key: string): void {
   reset();
   moving.value = key;
 }
-async function saveAddress({ key, page }: StatusPageRow, slug: string): Promise<void> {
-  if (slug !== page.slug) {
-    if (!(await run(() => props.actions.move(key, slug)))) return;
+async function saveAddress({ key, page }: StatusPageRow, address: StatusPageAddress): Promise<void> {
+  const now = addressOf(page);
+  if (address.domain !== now.domain || address.slug !== now.slug) {
+    if (!(await run(() => props.actions.move(key, address)))) return;
     pushToast({ kind: 'success', message: copy('toast.addressSaved') });
   }
   leaveAddress();
@@ -240,10 +241,12 @@ const settings = computed(() => [
     />
     <AddressDialog
       :row="moved"
+      :rows="rows"
+      :domains="pages.domains"
       :base-url="pages.baseUrl"
       :busy="busy"
       :error="code"
-      @save="(slug) => moved && saveAddress(moved, slug)"
+      @save="(address) => moved && saveAddress(moved, address)"
       @close="leaveAddress"
     />
   </div>

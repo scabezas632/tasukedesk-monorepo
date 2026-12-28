@@ -48,7 +48,8 @@ describe('the public status pages', () => {
     ['PATCH', '/settings', { timeZone: 'America/Santiago', showsUngrouped: true, history: 'BARS' }],
     ['PUT', '/general/switch', { on: true, timeZone: 'America/Santiago' }],
     ['PUT', `/${ID}/switch`, { on: false }],
-    ['PUT', `/${ID}/address`, { slug: 'obras' }],
+    ['PUT', `/${ID}/address`, { domain: null, slug: 'obras' }],
+    ['PUT', '/general/address', { domain: 'status.example.test', slug: null }],
   ] as const)('%s %s asks the API the same', async (method, path, body) => {
     api.stub(method, `${BASE}${path}`, { status: 204 });
     expect((await mutate(jar, method, `${ROUTE}${path}`, body)).status).toBe(204);
@@ -58,7 +59,7 @@ describe('the public status pages', () => {
   it('refuses what is not the shape of a request, before asking the API', async () => {
     for (const body of [{ timeZone: '' }, { showsUngrouped: 'yes' }, { history: 'CHART' }, { other: true }]) expect((await mutate(jar, 'PATCH', `${ROUTE}/settings`, body)).status).toBe(422);
     for (const body of [{}, { on: 'yes' }, { on: true, slug: 'x' }]) expect((await mutate(jar, 'PUT', `${ROUTE}/${ID}/switch`, body)).status).toBe(422);
-    for (const body of [{}, { slug: '' }, { slug: 'x', on: true }]) expect((await mutate(jar, 'PUT', `${ROUTE}/general/address`, body)).status).toBe(422);
+    for (const body of [{}, { slug: 'x' }, { domain: null, slug: '' }, { domain: '', slug: null }, { domain: null, slug: 'x', on: true }]) expect((await mutate(jar, 'PUT', `${ROUTE}/general/address`, body)).status).toBe(422);
     expect((await mutate(jar, 'PUT', `${ROUTE}/nope/switch`, { on: true })).status).toBe(422);
     expect((await send(jar, `${ROUTE}/nope/preview`)).status).toBe(422);
     expect(api.calls).toEqual([]);

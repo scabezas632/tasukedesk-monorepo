@@ -75,7 +75,7 @@ describe('the page of the public status pages', () => {
     await send(wrapper);
     await press(wrapper, 'Componentes sin grupo en la página general');
     expect(api.mock.calls.slice(1)).toEqual([
-      ['/api/status-pages/g1/address', { method: 'PUT', body: { slug: 'obras' } }],
+      ['/api/status-pages/g1/address', { method: 'PUT', body: { domain: null, slug: 'obras' } }],
       ['/api/status-pages'],
       ['/api/status-pages/settings', { method: 'PATCH', body: { showsUngrouped: true } }],
       ['/api/status-pages'],

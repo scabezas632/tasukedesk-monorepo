@@ -9115,7 +9115,17 @@
         "label": "Dirección",
         "hint": "Letras minúsculas, números y guiones.",
         "kept": "Si la cambias, la dirección anterior lleva a la nueva.",
-        "invalid": "Usa solo letras minúsculas, números y guiones, sin guion al principio ni al final."
+        "invalid": "Usa solo letras minúsculas, números y guiones, sin guion al principio ni al final.",
+        "domain": "Dominio",
+        "domainHint": "Los agrega quien opera Tasuke Desk, con su registro DNS y su certificado.",
+        "noDomain": "Sin dominio",
+        "alone": "El dominio solo",
+        "takenBy": "Ya lo usa la página de {name}.",
+        "takenByGeneral": "Ya lo usa la página general.",
+        "ending": "Con un final",
+        "endingLabel": "Final de la dirección",
+        "proposed": "Se propone a partir del nombre del grupo.",
+        "noDomains": "Esta instalación no tiene dominios para las páginas de estado. Conviene que quien opera Tasuke Desk los agregue antes de compartir el enlace. Si después le das uno a esta página, este enlace lleva a él."
       },
       "zone": {
         "title": "Hora de las páginas",

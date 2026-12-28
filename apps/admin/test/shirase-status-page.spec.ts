@@ -11,10 +11,16 @@ import { seedWorkspace, signIn } from './support/seed';
 const copy = (key: string, values: Record<string, string> = {}) => message(`shirase.statusPage.${key}`, values);
 const rowOf = (page: Page, system: string) => page.locator('[data-part="page"]').filter({ hasText: system });
 const switchOf = (page: Page, system: string) => rowOf(page, system).getByRole('switch', { name: copy('group.label', { name: system }) });
-/** The stack does not tell the API where its users find it, so its links say its usual port. */
+/** The stack does not tell the API where its users find it, so the links without a domain say its usual port. */
 const here = (link: string) => `${urls.api}${new URL(link).pathname}`;
 
-test('a system gets a page at its own address, that shows only that system to whoever has the link @critical', async ({ page, browser }) => {
+/** A domain is of one page at a time: a try that failed leaves it free for the next one. */
+test.afterEach(async () => {
+  const admin = await platformAdminClient();
+  for (const { id, on } of (await admin.statusPagesRead()).groups) if (on) await admin.statusPagesTurn(id, { on: false });
+});
+
+test('a system gets a page at a domain of the installation, that shows only that system to whoever has the link @critical', async ({ page, browser }) => {
   test.setTimeout(150_000);
   const world = await seedWorkspace();
   const admin = await platformAdminClient();
@@ -39,23 +45,23 @@ test('a system gets a page at its own address, that shows only that system to wh
     await picture(page, 'status-page-turn-on');
     await question.locator('[data-part="change"]').click();
     const address = page.getByRole('dialog', { name: copy('address.title', { name: system }) });
-    await address.getByLabel(copy('address.label')).fill('con espacios');
+    await address.getByLabel(copy('address.endingLabel')).fill('con espacios');
     await address.getByRole('button', { name: message('common.save') }).click();
     await expect(address.locator('[data-part="error"]')).toHaveText(copy('address.invalid'));
     await picture(page, 'status-page-address');
-    await address.getByLabel(copy('address.label')).fill(slug);
+    await address.getByLabel(copy('address.endingLabel')).fill(slug);
     await address.getByRole('button', { name: message('common.save') }).click();
-    await expect(question.locator('[data-part="where"]')).toContainText(`/${slug}`);
+    await expect(question.locator('[data-part="where"]')).toContainText(`${new URL(urls.status).host}/${slug}`);
     await question.getByRole('button', { name: copy('turnOn.submit') }).click();
     await expect(question).toHaveCount(0);
     await expect(switchOf(page, system)).toBeChecked();
     first = (await rowOf(page, system).locator('[data-part="open"]').getAttribute('href'))!;
-    expect(new URL(first).pathname.endsWith(`/${slug}`)).toBe(true);
+    expect(first).toBe(`${urls.status}/${slug}`);
     await picture(page, 'status-page-list');
   });
 
   await test.step('without a session, its page tells how that system is, and names no other', async () => {
-    await visitor.goto(here(first));
+    await visitor.goto(first);
     await expect(visitor.getByRole('heading', { level: 1 })).toContainText(system);
     await expect(visitor.getByText(title)).toBeVisible();
     await expect(visitor.getByText(other)).toHaveCount(0);
@@ -90,17 +96,35 @@ test('a system gets a page at its own address, that shows only that system to wh
     await context.close();
   });
 
-  await test.step('the previous address leads to the new one, and one that is off tells nobody why', async () => {
-    await rowOf(page, system).locator('[data-part="change"]').click();
-    const address = page.getByRole('dialog', { name: copy('address.title', { name: system }) });
+  await test.step('it may have the domain for itself, or none, and the previous address always leads to the new one', async () => {
+    const [change, address] = [rowOf(page, system).locator('[data-part="change"]'), page.getByRole('dialog', { name: copy('address.title', { name: system }) })];
+    const leadsTo = async (link: string) => {
+      const answer = await visitor.request.get(link, { maxRedirects: 0 });
+      return [answer.status(), answer.headers().location];
+    };
+    await change.click();
+    await address.getByRole('radio', { name: copy('address.alone') }).check();
+    await address.getByRole('button', { name: message('common.save') }).click();
+    await expect(rowOf(page, system).locator('[data-part="address"]')).toHaveText(new URL(urls.status).host);
+    expect(await leadsTo(first)).toEqual([302, `${urls.status}/`]);
+    await visitor.goto(urls.status);
+    await expect(visitor.getByRole('heading', { level: 1 })).toContainText(system);
+
+    await change.click();
+    await address.getByRole('combobox', { name: copy('address.domain') }).selectOption({ label: copy('address.noDomain') });
     await address.getByLabel(copy('address.label')).fill(`${slug}-2`);
     await address.getByRole('button', { name: message('common.save') }).click();
-    await expect(rowOf(page, system).locator('[data-part="address"]')).toContainText(`/${slug}-2`);
-    const moved = await visitor.request.get(here(first), { maxRedirects: 0 });
-    expect([moved.status(), moved.headers().location]).toEqual([302, `${first}-2`]);
+    await expect(rowOf(page, system).locator('[data-part="address"]')).toContainText(`/v1/public/status/${slug}-2`);
+    const link = (await rowOf(page, system).locator('[data-part="open"]').getAttribute('href'))!;
+    expect(await leadsTo(urls.status)).toEqual([302, link]);
+    await visitor.goto(here(link));
+    await expect(visitor.getByRole('heading', { level: 1 })).toContainText(system);
+  });
+
+  await test.step('one that is off tells nobody why', async () => {
     await switchOf(page, system).click();
     await expect(switchOf(page, system)).not.toBeChecked();
-    expect((await visitor.goto(here(first)))!.status()).toBe(404);
+    expect((await visitor.goto(first))!.status()).toBe(404);
     await expect(visitor.getByText(system)).toHaveCount(0);
   });
   await visitor.context().close();

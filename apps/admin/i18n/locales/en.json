@@ -9115,7 +9115,17 @@
         "label": "Address",
         "hint": "Lower case letters, digits and hyphens.",
         "kept": "If you change it, the previous address leads to the new one.",
-        "invalid": "Use only lower case letters, digits and hyphens, without a hyphen at the beginning or the end."
+        "invalid": "Use only lower case letters, digits and hyphens, without a hyphen at the beginning or the end.",
+        "domain": "Domain",
+        "domainHint": "Whoever operates Tasuke Desk adds them, with their DNS record and their certificate.",
+        "noDomain": "Without a domain",
+        "alone": "The domain alone",
+        "takenBy": "The {name} page already uses it.",
+        "takenByGeneral": "The general page already uses it.",
+        "ending": "With an ending",
+        "endingLabel": "Ending of the address",
+        "proposed": "It is proposed from the name of the group.",
+        "noDomains": "This installation has no domains for the status pages. It is best that whoever operates Tasuke Desk adds them before the link is shared. If you give this page one later, this link leads to it."
       },
       "zone": {
         "title": "Time of the pages",

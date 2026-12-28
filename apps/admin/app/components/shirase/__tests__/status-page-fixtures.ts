@@ -5,15 +5,17 @@ export const ZONE = 'America/Santiago';
 
 type Summary = StatusPages['general'];
 
-/** A page that is off, of three components without problems, unless told otherwise. */
+/** A page that is off, of three components without problems, where the installation has no domains, unless told otherwise. */
 export const summary = (over: Partial<Summary> = {}): Summary => {
-  const slug = over.slug ?? 'ibuilder';
-  return { on: false, slug, url: `${BASE}${slug}`, components: ['Ingreso', 'Asistencia', 'App Onsite'], state: 'OPERATIONAL', openCount: 0, closedCount: 0, ...over };
+  const { slug = 'ibuilder', domain = null, alone = false } = over;
+  const url = domain === null ? `${BASE}${slug}` : `https://${domain}/${alone ? '' : slug}`;
+  return { on: false, slug, domain, alone, url, components: ['Ingreso', 'Asistencia', 'App Onsite'], state: 'OPERATIONAL', openCount: 0, closedCount: 0, ...over };
 };
 
 /** iBuilder is on, with an incident; IConstruye is off, and Agilice has no component. */
 export const pages = (over: Partial<StatusPages> = {}): StatusPages => ({
   baseUrl: BASE,
+  domains: [],
   timeZone: ZONE,
   history: 'LIST',
   monitored: false,

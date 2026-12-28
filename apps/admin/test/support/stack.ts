@@ -125,6 +125,7 @@ export async function startStack(): Promise<Stack> {
         BOOTSTRAP_ADMIN_PROVIDER: agent.provider,
         BOOTSTRAP_ADMIN_SUBJECT: agent.subject,
         BOOTSTRAP_ADMIN_NAME: agent.displayName,
+        STATUS_PUBLIC_URLS: urls.status,
         TRUSTED_PROXIES: 'loopback', // the panel runs on this machine: its X-Forwarded-For is honored
         GMAIL_OAUTH_CLIENT_ID: gmail.clientId,
         GMAIL_OAUTH_CLIENT_SECRET: gmail.clientSecret,

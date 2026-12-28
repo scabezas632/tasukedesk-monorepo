@@ -10,9 +10,10 @@ describe('the public status pages, as the panel reads them', () => {
     expect(statusPageRows(pages()).map(({ key, name }) => [key, name])).toEqual([['general', null], ['g1', 'iBuilder'], ['g2', 'IConstruye'], ['g3', 'Agilice']]);
   });
 
-  it('shows an address without its protocol, and opens the preview of a page by its name in the API', () => {
+  it('shows an address without its protocol, nor the slash that ends a domain alone, and opens the preview of a page by its name in the API', () => {
     expect(shownAddress('https://desk.example.test/v1/public/status/ibuilder')).toBe('desk.example.test/v1/public/status/ibuilder');
     expect(shownAddress('http://localhost:3000/v1/public/status/http://x')).toBe('localhost:3000/v1/public/status/http://x');
+    expect(['https://status.example.test/', 'https://status.example.test/ibuilder', 'https://desk.example.test/v1/public/status/'].map(shownAddress)).toEqual(['status.example.test', 'status.example.test/ibuilder', 'desk.example.test/v1/public/status/']);
     expect([previewPath('general'), previewPath('g1')]).toEqual(['/api/status-pages/general/preview', '/api/status-pages/g1/preview']);
   });
 

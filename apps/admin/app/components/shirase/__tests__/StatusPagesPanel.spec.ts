@@ -220,20 +220,36 @@ describe('turning a page on', () => {
 });
 
 describe('the address of a page', () => {
-  const field = (wrapper: W) => dialog(wrapper)!.get('input');
+  const field = (wrapper: W) => dialog(wrapper)!.get('input:not([type="radio"])');
+  const hint = (wrapper: W) => dialog(wrapper)!.get('.field__hint').text();
+  /** The dialog of a page that is off is reached from the question of turning it on. */
+  const askFrom = async (wrapper: W, name: string) => {
+    await press(toggle(wrapper, name));
+    await press(dialog(wrapper)!.get('[data-part="change"]'));
+  };
 
-  it('is changed from its row: only what it ends in, after what all of them begin with', async () => {
+  it('is changed from its row: only what it ends in, after what all of them begin with, while the installation has no domains', async () => {
     const wrapper = make();
     await press(row(wrapper, 'iBuilder').get('[data-part="change"]'));
     expect(dialog(wrapper)!.get('h2').text()).toBe('Dirección de la página de iBuilder');
     expect(dialog(wrapper)!.get('[data-part="prefix"]').text()).toBe('desk.example.test/v1/public/status/');
     expect((field(wrapper).element as HTMLInputElement).value).toBe('ibuilder');
-    expect(dialog(wrapper)!.get('[data-part="kept"]').text()).toBe('Si la cambias, la dirección anterior lleva a la nueva.');
+    expect(hint(wrapper)).toBe('Letras minúsculas, números y guiones. Si la cambias, la dirección anterior lleva a la nueva.');
+    expect(dialog(wrapper)!.findAll('select, input[type="radio"], [data-part="kept"]')).toEqual([]);
+    expect(dialog(wrapper)!.get('[data-part="no-domains"]').text()).toBe(
+      'Esta instalación no tiene dominios para las páginas de estado. Conviene que quien opera Tasuke Desk los agregue antes de compartir el enlace. Si después le das uno a esta página, este enlace lleva a él.',
+    );
     await field(wrapper).setValue(' iBuilder-Chile ');
     await send(wrapper);
-    expect(actions.move.mock.calls).toEqual([['g1', 'ibuilder-chile']]);
+    expect(actions.move.mock.calls).toEqual([['g1', { domain: null, slug: 'ibuilder-chile' }]]);
     expect(dialog(wrapper)).toBeUndefined();
     expect(toasts.value.map(({ message }) => message)).toEqual(['Dirección guardada']);
+  });
+
+  it('is changed for the general page too, whose ending comes from no group', async () => {
+    const wrapper = make();
+    await askFrom(wrapper, 'General');
+    expect([dialog(wrapper)!.get('h2').text(), hint(wrapper)]).toEqual(['Dirección de la página general', 'Letras minúsculas, números y guiones.']);
   });
 
   it('asks nothing of the API for the same address nor for one that cannot be', async () => {
@@ -243,30 +259,30 @@ describe('the address of a page', () => {
     await send(wrapper);
     expect(dialog(wrapper)!.get('[data-part="error"]').text()).toBe('Usa solo letras minúsculas, números y guiones, sin guion al principio ni al final.');
     await field(wrapper).setValue('ibuilder');
+    expect(dialog(wrapper)!.find('[data-part="error"]').exists()).toBe(false); // it was of what is not there any more
     await send(wrapper);
     expect([dialog(wrapper), actions.move.mock.calls, toasts.value]).toEqual([undefined, [], []]);
   });
 
   it.each([
-    ['STATUS_PAGE_ADDRESS_TAKEN', es.errors.STATUS_PAGE_ADDRESS_TAKEN],
-    ['INVALID_STATUS_PAGE_DATA', copy.address.invalid],
-  ])('says the refusal %s at the field, which keeps what was typed', async (code, words) => {
+    ['STATUS_PAGE_ADDRESS_TAKEN', 'at the field', 'true'],
+    ['INVALID_STATUS_PAGE_DATA', 'under the form, because it may be of the domain too', undefined],
+  ] as const)('says the refusal %s once, %s, and keeps what was typed', async (code, _, invalid) => {
     actions.move.mockRejectedValue(refusal(code));
     const wrapper = make();
     await press(row(wrapper, 'iBuilder').get('[data-part="change"]'));
     await field(wrapper).setValue('iconstruye');
     await send(wrapper);
-    expect(dialog(wrapper)!.findAll('[data-part="error"]').map((error) => error.text())).toEqual([words]);
-    expect(field(wrapper).attributes('aria-invalid')).toBe('true');
+    expect(dialog(wrapper)!.findAll('[data-part="error"]').map((error) => error.text())).toEqual([es.errors[code]]);
+    expect(field(wrapper).attributes('aria-invalid')).toBe(invalid);
     expect((field(wrapper).element as HTMLInputElement).value).toBe('iconstruye');
   });
 
   it('is changed on the way to turning the page on, and comes back there with the new one', async () => {
     const wrapper = make();
-    await press(toggle(wrapper, 'IConstruye'));
-    await press(dialog(wrapper)!.get('[data-part="change"]'));
+    await askFrom(wrapper, 'IConstruye');
     expect(dialog(wrapper)!.get('h2').text()).toBe('Dirección de la página de IConstruye');
-    expect(dialog(wrapper)!.find('[data-part="kept"]').exists()).toBe(false);
+    expect(hint(wrapper)).toBe('Letras minúsculas, números y guiones. Se propone a partir del nombre del grupo.');
     await press(dialog(wrapper)!.get('[data-part="cancel"]'));
     expect(dialog(wrapper)!.get('h2').text()).toBe('¿Encender la página de IConstruye?');
 
@@ -293,6 +309,112 @@ describe('the address of a page', () => {
     await press(toggle(wrapper, 'IConstruye'));
     expect(dialog(wrapper)!.text()).toContain('¿Encender la página de IConstruye?');
     expect(wrapper.find('[data-part="notice"]').exists()).toBe(false);
+  });
+});
+
+describe('the address of a page where the installation has domains', () => {
+  const [SHARED, OWN] = ['status.ibuilder.test', 'status.iconstruye.test'];
+  const iBuilder = (over = {}) => ({ id: 'g1', name: 'iBuilder', ...summary({ on: true, domain: SHARED, alone: true, ...over }) });
+  const iConstruye = (over = {}) => ({ id: 'g2', name: 'IConstruye', ...summary({ on: true, slug: 'iconstruye', domain: SHARED, ...over }) });
+  /** iBuilder has the first domain for itself, and IConstruye an ending there. */
+  const there = (over: Partial<StatusPages> = {}) => pages({ domains: [SHARED, OWN], general: summary({ slug: 'general', domain: OWN, alone: true }), groups: [iBuilder(), iConstruye()], ...over });
+  const openOf = async (name: string, given = there()) => {
+    const wrapper = make(given);
+    await press(row(wrapper, name).get('[data-part="change"]'));
+    return wrapper;
+  };
+  const select = (wrapper: W) => dialog(wrapper)!.get('select');
+  /** Each way as it is offered: its words, and whether it is chosen or cannot be. */
+  const ways = (wrapper: W) =>
+    dialog(wrapper)!.findAll('label:has(input[type="radio"])').map((way) => {
+      const { checked, disabled } = way.get('input').element as HTMLInputElement;
+      return [way.findAll('span > span').map((words) => words.text()).join(' | '), disabled ? 'disabled' : checked ? 'chosen' : 'free'];
+    });
+  const choose = (wrapper: W, value: 'ALONE' | 'ENDING') => dialog(wrapper)!.get(`input[value="${value}"]`).setValue(true);
+
+  it('says a domain alone by its name, in the list and before the page is on', async () => {
+    const wrapper = make(there({ groups: [iBuilder(), iConstruye({ on: false, domain: OWN, alone: true })] }));
+    expect(row(wrapper, 'iBuilder').get('[data-part="address"]').text()).toBe('status.ibuilder.test');
+    await press(toggle(wrapper, 'IConstruye'));
+    expect(dialog(wrapper)!.get('[data-part="where"]').text()).toContain('Quedará en status.iconstruye.test');
+    await press(dialog(wrapper)!.get('[data-part="change"]'));
+    expect(ways(wrapper)[0]).toEqual([`El dominio solo | ${OWN}`, 'chosen']);
+    expect(dialog(wrapper)!.find('[data-part="kept"]').exists()).toBe(false); // nobody has its address yet
+  });
+
+  it('offers the domains of the installation, and in one that another page has for itself only an ending', async () => {
+    const wrapper = await openOf('IConstruye');
+    expect(select(wrapper).findAll('option').map((option) => option.text())).toEqual([SHARED, OWN, 'Sin dominio']);
+    expect((select(wrapper).element as HTMLSelectElement).value).toBe(SHARED);
+    const described = select(wrapper).attributes('aria-describedby')!;
+    expect(dialog(wrapper)!.get(`[id="${described}"]`).text()).toBe('Los agrega quien opera Tasuke Desk, con su registro DNS y su certificado.');
+    expect(ways(wrapper)).toEqual([['El dominio solo | Ya lo usa la página de iBuilder.', 'disabled'], ['Con un final', 'chosen']]);
+    expect([dialog(wrapper)!.get('legend').text(), dialog(wrapper)!.get('legend').classes()]).toEqual(['Dirección', ['sr-only']]);
+    expect([dialog(wrapper)!.get('[data-part="prefix"]').text(), (dialog(wrapper)!.get('input:not([type="radio"])').element as HTMLInputElement).value]).toEqual([`${SHARED}/`, 'iconstruye']);
+    expect(dialog(wrapper)!.get('[data-part="kept"]').text()).toBe('Si la cambias, la dirección anterior lleva a la nueva.');
+    expect(dialog(wrapper)!.find('[data-part="no-domains"]').exists()).toBe(false);
+  });
+
+  it('proposes a domain that nobody has for itself alone, and gives it to the page', async () => {
+    const wrapper = await openOf('IConstruye');
+    await select(wrapper).setValue(OWN);
+    expect(ways(wrapper)).toEqual([[`El dominio solo | ${OWN}`, 'chosen'], [`Con un final | ${OWN}/iconstruye`, 'free']]); // the general page is off: it does not have it yet
+    expect(dialog(wrapper)!.find('[data-part="prefix"]').exists()).toBe(false);
+    await send(wrapper);
+    expect(actions.move.mock.calls).toEqual([['g2', { domain: OWN, slug: null }]]);
+    expect([dialog(wrapper), toasts.value.map(({ message }) => message)]).toEqual([undefined, ['Dirección guardada']]);
+  });
+
+  it('gives an ending to one that had a domain for itself, which stays free for it', async () => {
+    const wrapper = await openOf('iBuilder');
+    expect(ways(wrapper)).toEqual([[`El dominio solo | ${SHARED}`, 'chosen'], [`Con un final | ${SHARED}/ibuilder`, 'free']]);
+    await choose(wrapper, 'ENDING');
+    expect(ways(wrapper)[1]).toEqual(['Con un final', 'chosen']);
+    await send(wrapper);
+    expect(actions.move.mock.calls).toEqual([['g1', { domain: SHARED, slug: 'ibuilder' }]]);
+  });
+
+  it('comes back to what the page has with its domain, also when it could have it alone', async () => {
+    const wrapper = await openOf('IConstruye', there({ groups: [iBuilder(), iConstruye({ domain: OWN })] }));
+    await select(wrapper).setValue(SHARED);
+    await select(wrapper).setValue(OWN);
+    expect(ways(wrapper)).toEqual([[`El dominio solo | ${OWN}`, 'free'], ['Con un final', 'chosen']]);
+  });
+
+  it('says that the general page has it, and asks nothing for the address that the page has', async () => {
+    const wrapper = await openOf('iBuilder', there({ general: summary({ slug: 'general', on: true, domain: OWN, alone: true }) }));
+    await select(wrapper).setValue(OWN);
+    expect(ways(wrapper)).toEqual([['El dominio solo | Ya lo usa la página general.', 'disabled'], ['Con un final', 'chosen']]);
+    await select(wrapper).setValue(SHARED);
+    expect(ways(wrapper)[0]).toEqual([`El dominio solo | ${SHARED}`, 'chosen']);
+    await send(wrapper);
+    expect([dialog(wrapper), actions.move.mock.calls, toasts.value]).toEqual([undefined, [], []]); // the same address: nothing to ask
+  });
+
+  it('leaves a page without a domain, at the address that every one of them has', async () => {
+    const wrapper = await openOf('IConstruye');
+    await select(wrapper).setValue('');
+    expect(dialog(wrapper)!.findAll('input[type="radio"]')).toEqual([]);
+    expect(dialog(wrapper)!.get('[data-part="prefix"]').text()).toBe('desk.example.test/v1/public/status/');
+    await send(wrapper);
+    expect(actions.move.mock.calls).toEqual([['g2', { domain: null, slug: 'iconstruye' }]]);
+  });
+
+  it('says once, where it was chosen, that another page took it meanwhile, until something else is chosen', async () => {
+    const said = (wrapper: W) => dialog(wrapper)!.findAll('[data-part="choice-error"], [data-part="error"]').map((error) => [error.attributes('data-part'), error.text()]);
+    actions.move.mockRejectedValue(refusal('STATUS_PAGE_ADDRESS_TAKEN'));
+    const wrapper = await openOf('IConstruye');
+    await dialog(wrapper)!.get('input:not([type="radio"])').setValue('compras');
+    await send(wrapper);
+    expect(said(wrapper)).toEqual([['error', 'Otra página ya tiene esa dirección.']]);
+
+    await dialog(wrapper)!.get('input:not([type="radio"])').setValue('con espacios');
+    await select(wrapper).setValue(OWN); // alone: what was typed is of the other way
+    expect(said(wrapper)).toEqual([]);
+    await send(wrapper);
+    expect(said(wrapper)).toEqual([['choice-error', 'Otra página ya tiene esa dirección.']]);
+    await choose(wrapper, 'ENDING');
+    expect(said(wrapper)).toEqual([]);
   });
 });
 

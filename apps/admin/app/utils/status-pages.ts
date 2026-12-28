@@ -1,7 +1,9 @@
-import type { StatusPages } from '@tasuke/sdk';
+import type { ChangeStatusPageAddressRequest, StatusPages } from '@tasuke/sdk';
 
 /** The public status pages of the organization (ADR-0173 §8) as the panel reads and asks them. The API decides; nothing here mounts anything. */
 export type StatusPageSummary = StatusPages['general'];
+/** Where a page answers: at one of the domains of the installation, for itself (`slug: null`) or with an ending, or at none of them. */
+export type StatusPageAddress = ChangeStatusPageAddressRequest;
 
 /** The general page, by the name the API gives it; every other one goes by the id of its group. */
 export const GENERAL_PAGE = 'general';
@@ -18,12 +20,14 @@ export const statusPageRows = ({ general, groups }: StatusPages): StatusPageRow[
 /** How a page looks, on or not: a document of the BFF, for a tab of its own. */
 export const previewPath = (key: string): string => `/api/status-pages/${encodeURIComponent(key)}/preview`;
 
-/** An address as it is said, without its protocol. */
-export const shownAddress = (url: string): string => url.replace(/^https?:\/\//, '');
+export const addressOf = ({ domain, alone, slug }: StatusPageSummary): StatusPageAddress => ({ domain, slug: alone ? null : slug });
+
+/** An address as it is said, without its protocol, nor the slash after a domain alone. */
+export const shownAddress = (url: string): string => url.replace(/^https?:\/\//, '').replace(/^([^/]+)\/$/, '$1');
 
 const MAX_SLUG = 60;
 const SLUG = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
-/** What an address ends in, from what somebody typed; `undefined` when it cannot be. Which ones are free or kept is the API's to say. */
+/** The ending of an address, from what somebody typed; `undefined` when it cannot be. Which ones are free or kept is the API's to say. */
 export function cleanSlug(typed: string): string | undefined {
   const slug = typed.trim().toLowerCase();
   return slug.length <= MAX_SLUG && SLUG.test(slug) ? slug : undefined;

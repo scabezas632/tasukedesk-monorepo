@@ -1,12 +1,13 @@
 import type { ConfigureStatusPagesRequest, StatusPages } from '@tasuke/sdk';
 import { browserTimeZone } from '../utils/products';
+import type { StatusPageAddress } from '../utils/status-pages';
 import { useKept } from './useBulletins';
 
 /** Everything the page of the public status pages changes (ADR-0173 §8), each page by its `key`. Each one rejects with the refusal of the API. */
 export interface StatusPagesActions {
   turn(page: string, on: boolean): Promise<void>;
-  /** What the address of a page ends in. */
-  move(page: string, slug: string): Promise<void>;
+  /** Where a page answers. */
+  move(page: string, address: StatusPageAddress): Promise<void>;
   /** What all of them share. */
   configure(settings: ConfigureStatusPagesRequest): Promise<void>;
 }
@@ -27,7 +28,7 @@ export function useStatusPages() {
   const actions: StatusPagesActions = {
     // The pages take the zone of whoever turns the first one on, and keep the one they have.
     turn: (page, on) => send(`${of(page)}/switch`, 'PUT', on ? { on, timeZone: browserTimeZone() } : { on }),
-    move: (page, slug) => send(`${of(page)}/address`, 'PUT', { slug }),
+    move: (page, address) => send(`${of(page)}/address`, 'PUT', { ...address }),
     configure: (settings) => send('settings', 'PATCH', { ...settings }),
   };
   return { ...kept, actions };

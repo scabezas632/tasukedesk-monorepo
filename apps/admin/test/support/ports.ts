@@ -20,6 +20,8 @@ export const setupPorts = { api: setupBase, admin: setupBase + 1, idp: setupBase
 export const urls = {
   admin: `http://localhost:${ports.admin}`,
   api: `http://127.0.0.1:${ports.api}`,
+  /** The domain of the installation for its status pages (ADR-0173 §8): the same API, by a name that nothing else of the stack calls it by. */
+  status: `http://localhost:${ports.api}`,
   idp: `http://127.0.0.1:${ports.idp}`,
   design: `http://localhost:${ports.design}`,
   designShots: `http://localhost:${ports.designShots}`,
