@@ -41,4 +41,9 @@ export class InMemoryPortalSessionStore implements PortalSessionStore {
     for (const { id } of this.sessions.values().filter((session) => session.secretHash === secretHash)) this.sessions.delete(id);
     return Promise.resolve();
   }
+
+  endOf(ownerId: string, identity: string | null): Promise<void> {
+    for (const session of this.sessions.values()) if (session.ownerId === ownerId && session.identity !== identity) this.sessions.delete(session.id);
+    return Promise.resolve();
+  }
 }

@@ -56,8 +56,9 @@ export interface PortalSessionDoc {
   secretHash: string;
   domain: string;
   identity: string;
+  ownerId: Binary;
   contactId: Binary;
-  companyScope: boolean;
+  followsCompanyId: Binary | null;
   openedAt: Date;
   expiresAt: Date;
 }
@@ -69,12 +70,14 @@ export const PortalSessionSchema = new Schema<PortalSessionDoc>(
     secretHash: { type: String, required: true },
     domain: { type: String, required: true },
     identity: { type: String, required: true },
+    ownerId: { type: Schema.Types.UUID, required: true },
     contactId: { type: Schema.Types.UUID, required: true },
-    companyScope: { type: Boolean, required: true },
+    followsCompanyId: { type: Schema.Types.UUID, default: null },
     openedAt: { type: Date, required: true },
     expiresAt: { type: Date, required: true },
   },
   { collection: PORTAL_SESSIONS_COLLECTION, versionKey: false, timestamps: false },
 );
 PortalSessionSchema.index({ tenantId: 1, secretHash: 1 }, { unique: true });
+PortalSessionSchema.index({ tenantId: 1, ownerId: 1 });
 PortalSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });

@@ -21,7 +21,8 @@ const session: PortalSession = {
   domain: 'academia.example.com',
   identity: 'print-1',
   contactId: '00000000-0000-7000-8000-0000000000c1',
-  companyScope: true,
+  ownerId: '00000000-0000-7000-8000-0000000000aa',
+  followsCompanyId: '00000000-0000-7000-8000-0000000000d1',
   openedAt: NOW,
   expiresAt: later(28_800),
 };
@@ -74,6 +75,21 @@ export function portalSessionStoreContract(make: () => Promise<PortalSessionStor
     expect([(await store.bySecret('nada')).isNone(), (await store.byId('nada')).isNone()]).toEqual([true, true]);
     for (let time = 0; time < 2; time += 1) await store.end('secret-1');
     expect([(await store.bySecret('secret-1')).isNone(), (await store.byId(session.id)).isNone(), (await store.bySecret('secret-2')).isSome()]).toEqual([true, true, true]);
+  });
+
+  it('ends those of a product, but the ones with the keys it has now', async () => {
+    const others = [
+      { ...session, id: '00000000-0000-7000-8000-0000000000f2', secretHash: 'secret-2', identity: 'print-2', followsCompanyId: null },
+      { ...session, id: '00000000-0000-7000-8000-0000000000f3', secretHash: 'secret-3', ownerId: '00000000-0000-7000-8000-0000000000ab' },
+    ];
+    for (const one of [session, ...others]) await store.open(one);
+    const left = async () => (await Promise.all(['secret-1', 'secret-2', 'secret-3'].map((secret) => store.bySecret(secret)))).map((found) => found.isSome());
+    await inTenant(OTHER_TENANT_ID, () => store.endOf(session.ownerId, null));
+    expect(await left()).toEqual([true, true, true]);
+    await store.endOf(session.ownerId, 'print-2');
+    expect([await left(), (await store.bySecret('secret-2')).unwrap()]).toEqual([[false, true, true], others[0]]);
+    await store.endOf(session.ownerId, null);
+    expect(await left()).toEqual([false, false, true]);
   });
 
   it('keeps those of each organization apart', async () => {

@@ -25,8 +25,11 @@ export interface PortalSession {
   readonly secretHash: string;
   readonly domain: string;
   readonly identity: string;
+  /** The product or the group whose portal it is. */
+  readonly ownerId: string;
   readonly contactId: string;
-  readonly companyScope: boolean;
+  /** The company that the product said they follow; `null` for none. The person may move to another, which they do not follow. */
+  readonly followsCompanyId: string | null;
   readonly openedAt: Date;
   readonly expiresAt: Date;
 }
@@ -41,4 +44,6 @@ export interface PortalSessionStore {
   byId(id: string): Promise<Option<PortalSession>>;
   /** One that is not there is no error. */
   end(secretHash: string): Promise<void>;
+  /** Ends every session of a product or a group but those opened with that identity; all of them with `null`. */
+  endOf(ownerId: string, identity: string | null): Promise<void>;
 }

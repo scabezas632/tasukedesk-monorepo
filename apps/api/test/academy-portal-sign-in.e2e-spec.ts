@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CreateCompany } from '../src/contacts/application/create-company.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { captureLogs } from './support/log-capture.js';
-import { SECRET_EMAIL, SECRET_NAME } from './support/ticketing-world.js';
+import { expectOk } from './support/result.js';
+import { admin, SECRET_EMAIL, SECRET_NAME } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
 const [DOMAIN, SECOND, DESK] = ['academia.example.com', 'aprende.example.com', 'desk.example.com'];
 const SIGN_IN = 'https://app.example.com/entrar';
 const ARTICLE = '00000000-0000-7000-8000-0000000000f1';
+/** The one that `w.group()` gives its first group. */
+const GROUP_ISSUER = 'https://auth.portal-1.example.com';
 const OWN_PAGE = { 'Sec-Fetch-Site': 'same-origin' };
 const OTHER_SITE = { 'Sec-Fetch-Site': 'cross-site', Origin: 'https://app.example.com' };
 
@@ -177,6 +181,42 @@ describe('entering a portal of the academy through the app', () => {
     expect((await changed.token()).status).toBe(200);
     await w.http.put(`/v1/products/${w.productA}/customer-identity`).set(boss).send({ issuer: 'https://new.example.com', jwksUri: 'https://keys.example.com/jwks.json' }).expect(204);
     expect((await changed.token()).status).toBe(401);
+    await w.dispatcher.drain();
+    await w.http.put(`/v1/products/${w.productA}/customer-identity`).set(boss).send({ issuer: 'https://auth.acme.example.com', jwksUri: 'https://keys.acme.example.com/jwks.json' }).expect(204);
+    expect((await changed.token()).status).toBe(401); // the old keys do not bring back whoever they let in before
+    expect((await (await enter()).customer.token()).status).toBe(200);
+  });
+
+  it('shows the people of the company that the product said, and not those of another that the person moves to', async () => {
+    for (const name of ['Acme', 'Beta']) expectOk(await w.app.get(CreateCompany).execute({ actor: admin, name }));
+    await w.http.patch(`/v1/knowledge/products/${w.productA}/settings`).set(boss).send({ showsCompanyProgress: true }).expect(204);
+    const ana = { sub: 'ana', name: 'Ana', email: 'ana@acme.test' };
+    const people = async (customer: ReturnType<typeof browser>) => (await academyWith(customer, '/v1/me/company-progress/people')).status;
+    const { customer } = await enter({ ...ana, company: 'Acme', companyScope: true });
+    expect(await people(customer)).toBe(200);
+
+    await enter({ ...ana, company: 'Beta' });
+    expect(await people(customer)).toBe(403);
+    expect((await academyWith(customer)).status).toBe(200); // the rest of the academy is still theirs
+  });
+
+  it('is for the customers of a group with its own keys, as the contact that its widget knows', async () => {
+    const groupId = await w.group();
+    await w.groupAlias(groupId, w.productA, 'Acceso');
+    await w.http.patch(`/v1/knowledge/product-groups/${groupId}/portal`).set(world.owner).send({ name: 'Academia', domain: SECOND, accountName: 'iBuilder', signInUrl: SIGN_IN, on: true }).expect(204);
+    const { Authorization = '' } = await w.customer({ iss: GROUP_ISSUER });
+    await w.http.get('/v1/me/academy').set({ Authorization, 'group-key': groupId }).expect(200);
+
+    const customer = browser(SECOND);
+    const { nonce } = await customer.press();
+    expect((await comeBack(await signed(nonce), SECOND)).headers['location']).toBe('/?sign-in=failed'); // the keys of one of its products
+    const returned = await comeBack(await signed(nonce, { iss: GROUP_ISSUER }), SECOND);
+    expect((await customer.finish(String(returned.headers['location']))).headers['location']).toBe('/');
+    const { accessToken } = (await customer.token()).body as { accessToken: string };
+    const ask = (key: Headers) => w.http.get('/v1/me/academy').set({ Host: SECOND, Authorization: `Bearer ${accessToken}`, ...key });
+    await ask({ 'group-key': groupId }).expect(200);
+    await ask({ 'product-key': w.productA }).expect(401);
+    expect(await w.connection.collection('contacts').countDocuments({ 'groupIdentities.0': { $exists: true } })).toBe(1);
   });
 
   it('is of its domain: another portal does not take its session, nor has the installation those routes', async () => {

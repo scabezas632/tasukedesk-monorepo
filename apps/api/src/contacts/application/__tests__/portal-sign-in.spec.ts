@@ -7,6 +7,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
+import type { Contact } from '../../domain/contact.js';
 import { InvalidContactDataError } from '../../domain/contact.errors.js';
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../domain/customer-authentication.errors.js';
 import { PortalSignInFailedError } from '../../domain/portal-session.errors.js';
@@ -18,6 +19,7 @@ import type { PortalSignInClaims } from '../ports/portal-tokens.js';
 import type { ResolveContactCommand, ResolveContactError, ResolvedContact } from '../resolve-contact.js';
 
 const [PRODUCT, GROUP, CONTACT, COMPANY, ARTICLE] = ['aa', 'ba', 'c1', 'd1', 'f1'].map((end) => `00000000-0000-7000-8000-0000000000${end}`) as [string, string, string, string, string];
+const OTHER_COMPANY = '00000000-0000-7000-8000-0000000000d2';
 const [DOMAIN, OTHER_DOMAIN] = ['academia.example.com', 'academy.example.org'];
 const START = new Date('2026-12-28T12:00:00.000Z');
 const customer = { externalUserId: 'user-1', email: 'ana@example.test', displayName: 'Ana Pérez', companyName: 'Constructora Norte', companyScope: true };
@@ -32,8 +34,10 @@ describe('entering a portal', () => {
   let signed: Result<Omit<PortalSignInClaims, 'nonce'> & { readonly nonce?: string }, CustomerAuthenticationFailedError | CustomerIdentityUnavailableError>;
   let resolved: Result<ResolvedContact, ResolveContactError>;
   let asked: ResolveContactCommand[];
+  /** The company of the contact now. */
+  let company: string | null;
   let nonce: string;
-  let deps: ConstructorParameters<typeof BeginPortalVisit>[0] & ConstructorParameters<typeof ReturnToPortal>[0] & ConstructorParameters<typeof FinishPortalVisit>[0] & Omit<ConstructorParameters<typeof PortalSessions>[0], 'tokens'>;
+  let deps: ConstructorParameters<typeof BeginPortalVisit>[0] & ConstructorParameters<typeof ReturnToPortal>[0] & ConstructorParameters<typeof FinishPortalVisit>[0] & Omit<ConstructorParameters<typeof PortalSessions>[0], 'tokens' | 'contacts'>;
   let sessions: PortalSessions;
 
   const identity = (owner: CustomerIdentityOwner, issuer = 'https://auth.example.test'): CustomerIdentityConfig => ({ owner, issuer, jwksUri: 'https://auth.example.test/jwks', publicKeys: [], algorithms: ['ES256'], allowedOrigins: [] });
@@ -46,6 +50,7 @@ describe('entering a portal', () => {
     signed = Ok({ customer, jti: 'token-1', uselessFrom: new Date(START.getTime() + 330_000) });
     resolved = Ok({ contactId: CONTACT, companyId: COMPANY, created: false });
     asked = [];
+    company = COMPANY;
     let secret = 0;
     const resolver = { execute: (command: ResolveContactCommand) => (asked.push(command), Promise.resolve(resolved)) };
     const secrets = { next: () => `secret-${(secret += 1)}`, digest: (value: string) => `digest(${value})` };
@@ -61,7 +66,8 @@ describe('entering a portal', () => {
     };
     const onAt = (domain: string) => Promise.resolve(portals.has(domain) ? Some(portals.get(domain) as CustomerPortal) : None);
     deps = { portals: { onAt }, identities, secrets, store, verifier, resolver, clock, ids: new FakeIdGenerator() };
-    sessions = new PortalSessions({ ...deps, tokens });
+    const contacts = { findById: (id: string) => Promise.resolve(id === CONTACT ? Some({ companyId: company } as Contact) : None) };
+    sessions = new PortalSessions({ ...deps, tokens, contacts });
   });
 
   const at = (instant: Date) => {
@@ -264,6 +270,36 @@ describe('entering a portal', () => {
       expect(await customerNow(secret)).toBe('ended');
       config = null;
       expect(await customerNow(secret)).toBe('ended');
+    });
+
+    it('follows the company that the product said, and no other that the person moves to', async () => {
+      const { secret } = await enter();
+      company = OTHER_COMPANY;
+      expect(await customerNow(secret)).toEqual({ contactId: CONTACT, companyScope: false });
+      company = null;
+      expect(await customerNow(secret)).toEqual({ contactId: CONTACT, companyScope: false });
+      company = COMPANY;
+      expect(await customerNow(secret)).toEqual({ contactId: CONTACT, companyScope: true });
+    });
+
+    it('ended by other keys, does not come back with the old ones', async () => {
+      const [{ secret }, owner] = [await enter(), { productId: PRODUCT }];
+      config = { ...identity(owner), allowedOrigins: ['https://app.example.com'] };
+      await sessions.endOutdated(owner);
+      expect(await customerNow(secret)).toMatchObject({ contactId: CONTACT }); // only the sites of the widget changed
+      config = identity(owner, 'https://new.example.test');
+      await sessions.endOutdated({ groupId: GROUP });
+      expect(store.sessions.values()).toHaveLength(1); // that was of another
+      await sessions.endOutdated(owner);
+      config = identity(owner);
+      expect(await customerNow(secret)).toBe('ended');
+
+      signed = Ok({ customer, jti: 'token-2', uselessFrom: new Date(START.getTime() + 330_000) });
+      const again = await enter();
+      config = null; // it says no longer how it signs them, or it was turned off
+      await sessions.endOutdated(owner);
+      config = identity(owner);
+      expect(await customerNow(again.secret)).toBe('ended');
     });
 
     it('is of its domain and of the academy of its portal, and of no other', async () => {

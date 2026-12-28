@@ -114,6 +114,7 @@ import { RandomPortalSecrets } from './infrastructure/random-portal-secrets.js';
 import { MongoContactRepository } from './infrastructure/persistence/mongo-contact.repository.js';
 import { MongoBulletinCustomers } from './infrastructure/persistence/mongo-bulletin-customers.js';
 import { MongoContactKnownProducts } from './infrastructure/persistence/mongo-contact-known-products.js';
+import { PortalIdentityChangedHandler } from './infrastructure/messaging/portal-identity-changed.handler.js';
 import { ContactKnownProductsHandler } from './infrastructure/messaging/contact-known-products.handler.js';
 import { ContactBouncedAddressHandler } from './infrastructure/messaging/contact-bounced-address.handler.js';
 import { FlagBouncedAddress } from './application/flag-bounced-address.js';
@@ -145,7 +146,7 @@ class ContactsEventRegistration implements OnModuleInit {
  * Registers the contacts consumers of other contexts' events before the dispatcher starts (a late registration fails the boot, see `EventHandlerRegistry`): a ticket in a
  * product makes the product know its contact (ADR-0057), which the directory reads from the contact; a bounced reply flags the contact's address (ADR-0061 §8). And one of
  * its own: a domain added to a company links the contacts of that domain without company (ADR-0092 §1), outside the admin's request; and the events of contacts and
- * company domains recount the suggestions of companies (ADR-0092 §3).
+ * company domains recount the suggestions of companies (ADR-0092 §3). Other keys of the customers end the sessions of a portal that the old ones opened (ADR-0176 §5).
  */
 @Injectable()
 class ContactsHandlerRegistration implements OnModuleInit {
@@ -156,6 +157,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
     @Inject(FlagBouncedAddress) private readonly flagBounced: FlagBouncedAddress,
     @Inject(LinkContactsByCompanyDomain) private readonly linkByDomain: LinkContactsByCompanyDomain,
     @Inject(RefreshCompanySuggestion) private readonly refreshSuggestion: RefreshCompanySuggestion,
+    @Inject(PortalSessions) private readonly portals: PortalSessions,
   ) {}
 
   onModuleInit(): void {
@@ -163,6 +165,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
     this.registry.register(new ContactBouncedAddressHandler(this.flagBounced));
     this.registry.register(new ContactCompanyDomainHandler(this.linkByDomain));
     this.registry.register(new CompanySuggestionsHandler(this.refreshSuggestion));
+    this.registry.register(new PortalIdentityChangedHandler(this.portals));
   }
 }
 
@@ -269,9 +272,9 @@ class ContactsHandlerRegistration implements OnModuleInit {
     },
     {
       provide: PortalSessions,
-      useFactory: (portals: CustomerPortals, identities: CustomerIdentityLookup, store: PortalSessionStore, tokens: PortalTokens, secrets: PortalSecrets, clock: Clock) =>
-        new PortalSessions({ portals, identities, store, tokens, secrets, clock }),
-      inject: [CUSTOMER_PORTALS, CUSTOMER_IDENTITY_LOOKUP, PORTAL_SESSION_STORE, PORTAL_TOKENS, PORTAL_SECRETS, CLOCK],
+      useFactory: (portals: CustomerPortals, identities: CustomerIdentityLookup, store: PortalSessionStore, contacts: ContactRepository, tokens: PortalTokens, secrets: PortalSecrets, clock: Clock) =>
+        new PortalSessions({ portals, identities, store, contacts, tokens, secrets, clock }),
+      inject: [CUSTOMER_PORTALS, CUSTOMER_IDENTITY_LOOKUP, PORTAL_SESSION_STORE, CONTACT_REPOSITORY, PORTAL_TOKENS, PORTAL_SECRETS, CLOCK],
     },
     { provide: BeginPortalVisit, useFactory: (portals: CustomerPortals, secrets: PortalSecrets, clock: Clock) => new BeginPortalVisit({ portals, secrets, clock }), inject: [CUSTOMER_PORTALS, PORTAL_SECRETS, CLOCK] },
     {

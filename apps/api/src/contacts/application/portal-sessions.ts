@@ -1,6 +1,7 @@
 import type { Clock } from '../../shared/kernel/clock.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
+import type { ContactRepository } from '../domain/contact.repository.js';
 import { portalIdentityOf } from './portal-identity.js';
 import type { PortalIdentityLookup } from './portal-identity.js';
 import type { CustomerPortals } from './ports/customer-portals.js';
@@ -16,7 +17,8 @@ export const PORTAL_TOKEN_SECONDS = 5 * 60;
 interface Deps {
   readonly portals: CustomerPortals;
   readonly identities: PortalIdentityLookup;
-  readonly store: Pick<PortalSessionStore, 'bySecret' | 'byId' | 'end'>;
+  readonly store: Pick<PortalSessionStore, 'bySecret' | 'byId' | 'end' | 'endOf'>;
+  readonly contacts: Pick<ContactRepository, 'findById'>;
   readonly tokens: PortalTokens;
   readonly secrets: Pick<PortalSecrets, 'digest'>;
   readonly clock: Clock;
@@ -59,12 +61,28 @@ export class PortalSessions {
     const itsOwner = await this.ownerOf(session);
     if (itsOwner.isNone()) return None;
     const { productId, groupId } = itsOwner.unwrap();
-    return productId === owner.productId && groupId === owner.groupId ? Some({ contactId: session.contactId, companyScope: session.companyScope }) : None;
+    return productId === owner.productId && groupId === owner.groupId ? Some({ contactId: session.contactId, companyScope: await this.followsTheirCompany(session) }) : None;
   }
 
   /** «Salir»: in the portal, and not in the product. */
   async end(secret: string): Promise<void> {
     await this.deps.store.end(this.deps.secrets.digest(secret));
+  }
+
+  /**
+   * ADR-0176 §5: once a product or a group signs its customers with other keys, or stops doing it, what the old ones opened is over for good: putting them back does not bring it back. Those opened
+   * with the keys it has now stay, so nobody has to enter again when only the sites of its widget change.
+   */
+  async endOutdated(owner: CustomerIdentityOwner): Promise<void> {
+    const now = await portalIdentityOf(this.deps.identities, this.deps.secrets, owner);
+    await this.deps.store.endOf(owner.productId ?? owner.groupId, now.isSome() ? now.unwrap().print : null);
+  }
+
+  /** What the product said was of the company they had then. The contact may have moved since, by the widget or by hand, and nobody said that they follow the new one. */
+  private async followsTheirCompany({ contactId, followsCompanyId }: PortalSession): Promise<boolean> {
+    if (followsCompanyId === null) return false;
+    const contact = await this.deps.contacts.findById(contactId);
+    return contact.isSome() && contact.unwrap().companyId === followsCompanyId;
   }
 
   private async sessionAt(domain: string, secret: string): Promise<Option<PortalSession>> {

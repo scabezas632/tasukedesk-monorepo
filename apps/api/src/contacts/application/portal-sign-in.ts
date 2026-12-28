@@ -142,7 +142,8 @@ export class FinishPortalVisit {
     const resolved = await resolver.execute({ actor, systemUser: systemUserOf(owner, customer) });
     if (resolved.isErr()) return failed(resolved.unwrapErr() instanceof InvalidContactDataError ? 'INVALID_CLAIMS' : 'CONTACT_BUSY');
     const [secret, expiresAt, contact] = [secrets.next(), after(now, PORTAL_SESSION_SECONDS), resolved.unwrap()];
-    await store.open({ id: ids.next(), secretHash: secrets.digest(secret), domain, identity: print, contactId: contact.contactId, companyScope: companyScopeOf(customer, contact), openedAt: now, expiresAt });
+    const followsCompanyId = companyScopeOf(customer, contact) ? contact.companyId : null;
+    await store.open({ id: ids.next(), secretHash: secrets.digest(secret), domain, identity: print, ownerId: owner.productId ?? owner.groupId, contactId: contact.contactId, followsCompanyId, openedAt: now, expiresAt });
     return Ok({ secret, expiresAt, articleId: visit.articleId });
   }
 }

@@ -170,6 +170,7 @@ documentación trae un ejemplo completo para copiar. Si no usa el widget, ademá
   certificados. El portal no guarda nada de eso ni puede pedir lo de otra persona.
 - **Lo de su empresa:** las condiciones de ADR-0170 §10 no cambian. El producto lo dice en el token con `companyScope`, la
   empresa está registrada en Tasuke Desk y el administrador encendió «Las empresas ven el avance de su gente».
+  Una sesión sigue solo a la empresa que nombró el token: si la persona pasa a otra, deja de ver ese avance hasta que vuelva a entrar.
 
 **Quien trabaja con varias empresas (etapa 2)**
 

@@ -9,8 +9,9 @@ import type { PortalReturnDoc, PortalSessionDoc } from './portal-session.schema.
 
 function sessionOf(doc: PortalSessionDoc | null): Option<PortalSession> {
   if (doc === null) return None;
-  const { _id, secretHash, domain, identity, contactId, companyScope, openedAt, expiresAt } = doc;
-  return Some({ id: fromBinary(_id), secretHash, domain, identity, contactId: fromBinary(contactId), companyScope, openedAt, expiresAt });
+  const { _id, secretHash, domain, identity, ownerId, contactId, followsCompanyId, openedAt, expiresAt } = doc;
+  const company = followsCompanyId === null ? null : fromBinary(followsCompanyId);
+  return Some({ id: fromBinary(_id), secretHash, domain, identity, ownerId: fromBinary(ownerId), contactId: fromBinary(contactId), followsCompanyId: company, openedAt, expiresAt });
 }
 
 /** `portal_returns` and `portal_sessions` (ADR-0176 §4, §5) behind the tenant chokepoint. The database removes what expired. */
@@ -49,8 +50,9 @@ export class MongoPortalSessionStore implements PortalSessionStore {
     });
   }
 
-  async open({ id, contactId, ...session }: PortalSession): Promise<void> {
-    await this.sessions.create([{ _id: toBinary(id), contactId: toBinary(contactId), ...session }]);
+  async open({ id, ownerId, contactId, followsCompanyId, ...session }: PortalSession): Promise<void> {
+    const company = followsCompanyId === null ? null : toBinary(followsCompanyId);
+    await this.sessions.create([{ _id: toBinary(id), ownerId: toBinary(ownerId), contactId: toBinary(contactId), followsCompanyId: company, ...session }]);
   }
 
   async bySecret(secretHash: string): Promise<Option<PortalSession>> {
@@ -64,5 +66,9 @@ export class MongoPortalSessionStore implements PortalSessionStore {
 
   async end(secretHash: string): Promise<void> {
     await this.sessions.deleteOne({ secretHash });
+  }
+
+  async endOf(ownerId: string, identity: string | null): Promise<void> {
+    await this.sessions.deleteMany({ ownerId: toBinary(ownerId), ...(identity === null ? {} : { identity: { $ne: identity } }) });
   }
 }
