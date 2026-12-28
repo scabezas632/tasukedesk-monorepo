@@ -1331,6 +1331,14 @@ rutas están en [04](04-casos-de-uso.md).
   ruta, nunca el nombre, el motivo ni el código de su enlace. Los ajustes del producto registran `knowledge.settings-changed`:
   cuáles cambiaron (`keys`, con `certificate` para el diseño de los certificados), si el widget sugiere artículos y si los
   certificados pueden ser públicos, nunca el nombre de la academia ni un texto de sus certificados.
+- **Portal de la academia** (`AcademyPortal`, [ADR-0176](adr/0176-portal-de-la-academia.md)): el sitio propio donde los clientes
+  leen la academia. Es de un producto o de un grupo, y cada uno tiene uno solo, apagado al principio. Para encenderlo hacen
+  falta un dominio de la instalación (`ACADEMY_PUBLIC_URLS` o la dirección para clientes), el nombre de la cuenta, la dirección
+  de ingreso y la identidad de los clientes de ese producto o grupo. En un dominio hay un solo portal encendido. Mientras está
+  encendido, no se pueden vaciar esos datos. El de un producto se llama como su academia; el de un grupo tiene su propio nombre.
+  Lo administra quien administra el producto, o el administrador de la organización si es de un grupo. Se borra con su producto
+  o con su grupo. Registra `knowledge.academy-portal-changed`: de quién es, qué cambió (`keys`) y si quedó encendido, nunca un
+  texto, una dirección ni un dominio.
 
 ## Sesión del panel (ADR-0040)
 

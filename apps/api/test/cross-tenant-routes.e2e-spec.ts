@@ -197,6 +197,11 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/knowledge/products/{productId}/topics': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/topics`, 200), { items: [] })],
   'GET /v1/knowledge/products/{productId}/settings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/settings`, 200), { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificate: { ...PLAIN_LOOK.design, signature: null }, certificateBrand: PLAIN_LOOK.brand, certificateAddress: { url: 'http://localhost:3000', forCustomers: false } })], // the attacker's forged role names B's id; B has them on, a name and a page
   'PATCH /v1/knowledge/products/{productId}/settings': (_, b) => [probe('attacker', 'PATCH', `/v1/knowledge/products/${b.productId}/settings`, 403, { suggestsArticles: false, academyName: null, academyUrl: null })],
+  // ADR-0176 §1: nor has B's product or group a portal there.
+  'GET /v1/knowledge/products/{productId}/portal': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/portal`, NOT_FOUND)],
+  'PATCH /v1/knowledge/products/{productId}/portal': (_, b) => [probe('attacker', 'PATCH', `/v1/knowledge/products/${b.productId}/portal`, NOT_FOUND, { accountName: 'Hijack' })],
+  'GET /v1/knowledge/product-groups/{groupId}/portal': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/product-groups/${b.productGroupId}/portal`, NOT_FOUND)],
+  'PATCH /v1/knowledge/product-groups/{groupId}/portal': (_, b) => [probe('attacker', 'PATCH', `/v1/knowledge/product-groups/${b.productGroupId}/portal`, NOT_FOUND, { accountName: 'Hijack' })],
   'POST /v1/knowledge/products/{productId}/article-links': (_, b) => [answering(probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/article-links`, 200, { q: '', topicId: null }), { items: [] })],
   // ADR-0170 §4, §10: what B's customer read is neither told, counted nor erased from A, whose attacker's forged role names B's product.
   'GET /v1/knowledge/tickets/{ticketId}/readings': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/tickets/${b.ticketId}/readings`, 200), { items: [] })],

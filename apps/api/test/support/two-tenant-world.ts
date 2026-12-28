@@ -63,7 +63,7 @@ const TENANT_COLLECTIONS = [
   'agent_notifications', 'company_sla_policies', 'company_tags', 'ticket_relations', 'ticket_dependencies', 'common_replies',
   'zendesk_import_connections', 'zendesk_import_setups', 'zendesk_import_runs', 'zendesk_import_items', 'mcp_signing_key_rings', 'mcp_grants',
   'articles', 'article_versions', 'article_editors', 'article_images', 'article_videos', 'article_readings', 'article_showings', 'learning_paths', 'learning_progress', 'exams', 'exam_attempts', 'certificates',
-  'knowledge_settings',
+  'knowledge_settings', 'academy_portals',
 ] as const;
 
 interface TestKey {
@@ -309,6 +309,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const question = { id: QUESTION_ID, kind: 'TRUE_FALSE', text: `Canary question of ${label}`, options: [], answer: true, reviewArticleId: articleId };
       await http.put(`/v1/knowledge/exams/path/${learningPathId}`).set(boss).send({ expectedVersion: 0, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [question] }).expect(200);
       await http.patch(`/v1/knowledge/products/${ids.productId}/settings`).set(boss).send({ suggestsArticles: true, sharesCertificates: true, showsCompanyProgress: true, academyName: `Canary academy ${label}`, academyUrl: `https://canary-${label.toLowerCase()}.example.com/academy` }).expect(204);
+      for (const owner of [`products/${ids.productId}`, `product-groups/${productGroupId}`]) await http.patch(`/v1/knowledge/${owner}/portal`).set(boss).send({ accountName: `Canary account ${label}` }).expect(204);
       const cannedResponseAttachmentId = await created(http.post(`/v1/canned-responses/${cannedResponseId}/attachments`).set(boss).attach('file', FILES.pdf, `canary-${label.toLowerCase()}.pdf`));
       const signatureAttachmentId = await created(http.post(`/v1/products/${ids.productId}/reply-settings/signature-attachments`).set(boss).attach('file', FILES.png, `canary-${label.toLowerCase()}-logo.png`));
       const detachedSignatureAttachmentId = await created(http.post(`/v1/products/${ids.productId}/reply-settings/signature-attachments`).set(boss).attach('file', FILES.png, `canary-${label.toLowerCase()}-old-logo.png`));

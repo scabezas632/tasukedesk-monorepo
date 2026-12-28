@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { None, Some } from '../../../shared/kernel/result.js';
+import type { ProductGroup } from '../../domain/product-group.js';
+import type { Product } from '../../domain/product.js';
+import { ProductsAcademyPortalOwners } from '../products-academy-portal-owners.js';
+
+const [PRODUCT, GROUP] = ['00000000-0000-7000-8000-0000000000aa', '00000000-0000-7000-8000-0000000000ba'];
+const identity = { issuer: 'https://issuer.example.test' };
+
+// ADR-0176 §1: a portal says the name of its owner and whether it signs its customers, never who signs them.
+describe('ProductsAcademyPortalOwners', () => {
+  const asked: string[] = [];
+  const owners = (customerIdentity: object | null) =>
+    new ProductsAcademyPortalOwners(
+      { findById: (id) => Promise.resolve((asked.push(id), id === PRODUCT ? Some({ name: 'iBuilder Obras', customerIdentity } as unknown as Product) : None)) },
+      { findById: (id) => Promise.resolve((asked.push(id), id === GROUP ? Some({ name: 'iBuilder', customerIdentity } as unknown as ProductGroup) : None)) },
+    );
+
+  it('answers the name and whether its customers are identified, and nothing else', async () => {
+    expect((await owners(identity).find({ productId: PRODUCT })).unwrap()).toEqual({ name: 'iBuilder Obras', identified: true });
+    expect((await owners(null).find({ groupId: GROUP.toUpperCase() })).unwrap()).toEqual({ name: 'iBuilder', identified: false });
+  });
+
+  it('finds neither a group among the products, a product among the groups, nor what is not an id', async () => {
+    asked.length = 0;
+    expect((await owners(identity).find({ productId: GROUP })).isNone()).toBe(true);
+    expect((await owners(identity).find({ groupId: PRODUCT })).isNone()).toBe(true);
+    expect((await owners(identity).find({ productId: 'nada' })).isNone()).toBe(true);
+    expect(asked).toEqual([GROUP, PRODUCT]); // a store of BSON UUIDs would throw on the last one
+  });
+});

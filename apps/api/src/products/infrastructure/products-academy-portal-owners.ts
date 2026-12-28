@@ -1,0 +1,23 @@
+import type { AcademyPortalOwnerFacts, AcademyPortalOwners } from '../../knowledge/application/ports/academy-portal-owners.js';
+import type { AcademyPortalOwner } from '../../knowledge/domain/academy-portal.js';
+import type { Option } from '../../shared/kernel/result.js';
+import { None } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { ProductGroupRepository } from '../domain/product-group.repository.js';
+import type { ProductRepository } from '../domain/product.repository.js';
+
+const factsOf = ({ name, customerIdentity }: { readonly name: string; readonly customerIdentity: object | null }): AcademyPortalOwnerFacts => ({ name, identified: customerIdentity !== null });
+
+/** Implements the knowledge port (ADR-0176 §1): the name of a product or a group, and whether it says how it signs its customers; never its issuer nor its keys. */
+export class ProductsAcademyPortalOwners implements AcademyPortalOwners {
+  constructor(
+    private readonly products: Pick<ProductRepository, 'findById'>,
+    private readonly groups: Pick<ProductGroupRepository, 'findById'>,
+  ) {}
+
+  async find({ productId, groupId }: AcademyPortalOwner): Promise<Option<AcademyPortalOwnerFacts>> {
+    const id = canonicalUuid(productId ?? groupId);
+    if (id === undefined) return None; // BSON UUIDs would throw on it
+    return productId === undefined ? (await this.groups.findById(id)).map(factsOf) : (await this.products.findById(id)).map(factsOf);
+  }
+}

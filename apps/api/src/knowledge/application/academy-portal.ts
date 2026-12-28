@@ -1,0 +1,103 @@
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import type { ProductAdministrationNotAllowedError } from '../../shared/kernel/product-access.errors.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { AcademyPortalNotFoundError } from '../domain/academy-portal.errors.js';
+import type { AcademyPortalDomainTakenError, AcademyPortalNotReadyError, InvalidAcademyPortalError } from '../domain/academy-portal.errors.js';
+import type { AcademyPortalChanges, AcademyPortalOwner, AcademyPortalValues } from '../domain/academy-portal.js';
+import type { AcademyPortalRepository } from '../domain/academy-portal.repository.js';
+import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
+import type { AcademyPortalPolicy } from './academy-portal.policy.js';
+import type { AcademyPortalOwnerFacts, AcademyPortalOwners } from './ports/academy-portal-owners.js';
+
+/** A domain that the installation has for the portals (ADR-0176 §2). */
+export interface AcademyPortalDomain {
+  readonly name: string;
+  readonly url: string;
+}
+
+/** What somebody decided of a portal, and what they need to know to decide the rest. */
+export interface AcademyPortalView extends AcademyPortalValues {
+  /** What heads it: the name of the academy, or that of its product or group while it has none. */
+  readonly title: string;
+  /** Where it is, or would be once it is on; `null` without a domain, or with one that the installation no longer has. */
+  readonly url: string | null;
+  readonly identified: boolean;
+  /** `taken`: another portal is on there. */
+  readonly domains: readonly (AcademyPortalDomain & { readonly taken: boolean })[];
+}
+
+interface Deps {
+  readonly portals: AcademyPortalRepository;
+  readonly owners: AcademyPortalOwners;
+  readonly policy: AcademyPortalPolicy;
+  readonly domains: readonly AcademyPortalDomain[];
+}
+
+const canonicalOwner = (owner: AcademyPortalOwner): AcademyPortalOwner =>
+  owner.productId === undefined ? { groupId: canonicalUuid(owner.groupId) ?? owner.groupId } : { productId: canonicalUuid(owner.productId) ?? owner.productId };
+
+/** The policy answers first, so «it does not exist» tells nothing to who may not know. */
+async function ownerFor({ owners, policy }: Deps, actor: ActorRef, owner: AcademyPortalOwner): Promise<Result<AcademyPortalOwnerFacts, ProductAdministrationNotAllowedError | AcademyPortalNotFoundError>> {
+  const allowed = policy.check(actor, owner);
+  if (allowed.isErr()) return Err(allowed.unwrapErr());
+  const found = await owners.find(owner);
+  return found.isNone() ? Err(new AcademyPortalNotFoundError()) : Ok(found.unwrap());
+}
+
+/** ADR-0176 §3: the portal of a product or of a group as it is now, for who administers it. */
+export class GetAcademyPortal {
+  constructor(private readonly deps: Deps & { readonly settings: Pick<KnowledgeSettingsRepository, 'of'> }) {}
+
+  async execute({ actor, owner: named }: { readonly actor: ActorRef; readonly owner: AcademyPortalOwner }): Promise<Result<AcademyPortalView, ProductAdministrationNotAllowedError | AcademyPortalNotFoundError>> {
+    const owner = canonicalOwner(named);
+    const facts = await ownerFor(this.deps, actor, owner);
+    if (facts.isErr()) return Err(facts.unwrapErr());
+    const [portal, taken, academyName] = await Promise.all([this.deps.portals.of(owner), this.deps.portals.takenDomains(), this.academyNameOf(owner)]);
+    const { name, identified } = facts.unwrap();
+    const { values } = portal;
+    return Ok({
+      ...values,
+      title: values.name ?? academyName ?? name,
+      url: this.deps.domains.find((domain) => domain.name === values.domain)?.url ?? null,
+      identified,
+      domains: this.deps.domains.map((domain) => ({ ...domain, taken: (taken.get(domain.name) ?? portal.id) !== portal.id })),
+    });
+  }
+
+  private async academyNameOf({ productId }: AcademyPortalOwner): Promise<string | null> {
+    return productId === undefined ? null : (await this.deps.settings.of(productId)).values.academyName;
+  }
+}
+
+export interface ChangeAcademyPortalCommand {
+  readonly actor: ActorRef;
+  readonly owner: AcademyPortalOwner;
+  readonly changes: AcademyPortalChanges;
+  readonly correlationId?: string | undefined;
+}
+
+/** ADR-0176 §1-§3: who administers the identity of the customers sets their portal up, and turns it on and off. Left as it was, nothing is written. */
+export class ChangeAcademyPortal {
+  constructor(private readonly deps: Deps & { readonly contexts: DomainContextFactory }) {}
+
+  async execute({
+    actor,
+    owner: named,
+    changes,
+    correlationId,
+  }: ChangeAcademyPortalCommand): Promise<
+    Result<void, ProductAdministrationNotAllowedError | AcademyPortalNotFoundError | InvalidAcademyPortalError | AcademyPortalNotReadyError | AcademyPortalDomainTakenError | ConcurrencyError>
+  > {
+    const owner = canonicalOwner(named);
+    const facts = await ownerFor(this.deps, actor, owner);
+    if (facts.isErr()) return Err(facts.unwrapErr());
+    const portal = await this.deps.portals.of(owner);
+    const changed = portal.change(changes, this.deps.contexts.create({ actor, correlationId }), { domains: this.deps.domains.map(({ name }) => name), identified: facts.unwrap().identified });
+    if (changed.isErr()) return changed;
+    return portal.peekEvents().length === 0 ? Ok(undefined) : this.deps.portals.save(portal);
+  }
+}

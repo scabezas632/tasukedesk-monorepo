@@ -24,6 +24,7 @@ import {
   WidgetNotAvailableError,
 } from '../../../bulletins/domain/service-catalog.errors.js';
 import { InvalidStatusPageDataError, StatusPageAddressTakenError } from '../../../bulletins/domain/status-pages.errors.js';
+import { AcademyPortalDomainTakenError, AcademyPortalNotFoundError, AcademyPortalNotReadyError, InvalidAcademyPortalError } from '../../../knowledge/domain/academy-portal.errors.js';
 import { ArticleImageNotFoundError, ArticleImageTooLargeError, InvalidArticleImageError, UnsupportedArticleImageTypeError } from '../../../knowledge/domain/article-image.errors.js';
 import { ArticleVideoIncompleteError, ArticleVideoNotFoundError, ArticleVideosNotConfiguredError, InvalidArticleVideoError } from '../../../knowledge/domain/article-video.errors.js';
 import {
@@ -884,6 +885,11 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CertificateLinkNotOfferedError, 409, 'Certificate link not offered'],
   [InvalidAnnulmentError, 422, 'Invalid annulment'],
   [InvalidKnowledgeSettingsError, 422, 'Invalid academy settings'],
+  // ADR-0176 §1-§3: its portal. `missing` says what it cannot be on without.
+  [InvalidAcademyPortalError, 422, 'Invalid academy portal'],
+  [AcademyPortalNotReadyError, 422, 'Academy portal not ready'],
+  [AcademyPortalDomainTakenError, 409, 'Academy portal domain taken'],
+  [AcademyPortalNotFoundError, 404, 'Academy portal not found'],
   // ADR-0170 §1: their images. One that is too big, of another type or that cannot be used is refused as an avatar is; one the caller may not see is a 404.
   [ArticleImageTooLargeError, 413, 'Article image too large'],
   [UnsupportedArticleImageTypeError, 415, 'Unsupported article image type'],

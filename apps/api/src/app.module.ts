@@ -40,6 +40,7 @@ import { McpAuthorizationModule } from './mcp/mcp-authorization.module.js';
 import { ZendeskImportHttpModule } from './ticketing/infrastructure/import/zendesk-import-http.module.js';
 import { ZendeskImportModule } from './ticketing/infrastructure/import/zendesk-import.module.js';
 import { LinearModule } from './linear/linear.module.js';
+import { AcademyPortalModule } from './knowledge/academy-portal.module.js';
 import { KnowledgeModule } from './knowledge/knowledge.module.js';
 import { BulletinsModule } from './bulletins/bulletins.module.js';
 import { MonitoringModule } from './bulletins/monitoring.module.js';
@@ -72,6 +73,7 @@ import { AnalyticsModule } from './analytics/analytics.module.js';
     EscalationsModule,
     CannedResponsesModule,
     KnowledgeModule,
+    AcademyPortalModule,
     // ADR-0173: Shirase, incidents and maintenances, the monitoring that warns of them and the pages that show them to anybody.
     BulletinsModule,
     MonitoringModule,

@@ -8,6 +8,7 @@ import type { ArticleImageStore } from '../application/ports/article-images.js';
 import type { ArticleVideoStore } from '../application/ports/article-videos.js';
 import type { ArticleFileBytes } from '../application/sweep-unused-article-files.js';
 import type { ArticleFileKind } from '../domain/article-file.js';
+import type { AcademyPortalDoc } from './persistence/academy-portal.schema.js';
 import type { ArticleFileDoc } from './persistence/article-file.schema.js';
 import type { ArticleImageDoc } from './persistence/article-image.schema.js';
 import type { ArticleReadingDoc } from './persistence/article-reading.schema.js';
@@ -23,7 +24,7 @@ import type { LearningProgressDoc } from './persistence/learning-progress.schema
 
 /**
  * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the academy: the articles and the paths of a product, archived ones included, with every version that was published and
- * their exams, what its customers were shown, read, answered and completed, the certificates they were issued, its settings and the rows of its images and videos; the files themselves go once
+ * their exams, what its customers were shown, read, answered and completed, the certificates they were issued, its settings, its portal and the rows of its images and videos; the files themselves go once
  * the deletion committed.
  */
 export class KnowledgeProductEraser implements ProductDataEraser {
@@ -38,6 +39,8 @@ export class KnowledgeProductEraser implements ProductDataEraser {
       readonly videos: TenantScopedCollection<ArticleVideoDoc>;
       /** One document per product, under its id. */
       readonly settings: TenantScopedCollection<KnowledgeSettingsDoc>;
+      /** The same (ADR-0176 §1). */
+      readonly portals: TenantScopedCollection<AcademyPortalDoc>;
       readonly readings: TenantScopedCollection<ArticleReadingDoc>;
       readonly showings: TenantScopedCollection<ArticleShowingDoc>;
       readonly paths: TenantScopedCollection<LearningPathDoc>;
@@ -63,7 +66,7 @@ export class KnowledgeProductEraser implements ProductDataEraser {
   }
 
   async erase(target: ProductErasureTarget): Promise<AfterProductErasure | undefined> {
-    const { articles, versions, editors, images, videos, settings, readings, showings, paths, progress, exams, attempts, certificates, imageStore, videoStore } = this.deps;
+    const { articles, versions, editors, images, videos, settings, portals, readings, showings, paths, progress, exams, attempts, certificates, imageStore, videoStore } = this.deps;
     const productId = toBinary(target.productId);
     const imageIds = await this.takeFiles(images, productId);
     const videoIds = await this.takeFiles(videos, productId);
@@ -78,6 +81,7 @@ export class KnowledgeProductEraser implements ProductDataEraser {
     await versions.deleteMany({ productId });
     await articles.deleteMany({ productId });
     await settings.deleteMany({ _id: productId });
+    await portals.deleteMany({ _id: productId });
     if (imageIds.length + videoIds.length === 0) return undefined;
     return async () => {
       await this.eraseBytes('image', imageStore, target, imageIds);

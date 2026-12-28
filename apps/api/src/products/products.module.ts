@@ -111,7 +111,8 @@ import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANN
 import { KnowledgeStoreModule } from '../knowledge/knowledge-store.module.js';
 import { BULLETIN_PRODUCTS, BULLETINS_WIDGET_DIRECTORY, STATUS_PAGE_APPEARANCE } from '../bulletins/bulletins.tokens.js';
 import { ProductsBulletinsProductNames, ProductsBulletinsWidgetDirectory } from './infrastructure/products-bulletins-widget.directory.js';
-import { KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CALENDAR, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY } from '../knowledge/knowledge.tokens.js';
+import { ACADEMY_PORTAL_OWNERS, KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CALENDAR, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY } from '../knowledge/knowledge.tokens.js';
+import { ProductsAcademyPortalOwners } from './infrastructure/products-academy-portal-owners.js';
 import { ProductsKnowledgeCustomerSource } from './infrastructure/products-knowledge-customer.source.js';
 import { ProductsKnowledgeCalendar, ProductsKnowledgeProductDirectory, ProductsKnowledgeTopicDirectory } from './infrastructure/products-knowledge-product.directory.js';
 import { ProductsStatusBoardDirectory, TICKET_STATUS_BOARD_DIRECTORY } from './infrastructure/ticketing-status-board.directory.js';
@@ -523,6 +524,8 @@ class ProductsTaskRegistration implements OnModuleInit {
     // ADR-0173 §5: the names of the products of the tickets linked to a bulletin.
     { provide: BULLETIN_PRODUCTS, useFactory: (products: ProductReader) => new ProductsBulletinsProductNames(products), inject: [PRODUCT_READER] },
     { provide: KNOWLEDGE_PRODUCT_DIRECTORY, useFactory: (products: ProductReader) => new ProductsKnowledgeProductDirectory(products), inject: [PRODUCT_READER] },
+    // ADR-0176 §1: the product or the group a portal of the academy is of.
+    { provide: ACADEMY_PORTAL_OWNERS, useFactory: (products: ProductRepository, groups: ProductGroupRepository) => new ProductsAcademyPortalOwners(products, groups), inject: [PRODUCT_REPOSITORY, PRODUCT_GROUP_REPOSITORY] },
     // ADR-0170 §2, §4: of which product a request is offered articles, and of which ones a customer reads the academy.
     {
       provide: KNOWLEDGE_CUSTOMER_SOURCE,
@@ -632,7 +635,7 @@ class ProductsTaskRegistration implements OnModuleInit {
     TICKET_TRIAGE_DIRECTORY,
     CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY,
     BULLETIN_PRODUCTS, BULLETINS_WIDGET_DIRECTORY, STATUS_PAGE_APPEARANCE,
-    KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CALENDAR,
+    ACADEMY_PORTAL_OWNERS, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CALENDAR,
     AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_NOTICES, AUTOMATION_PRODUCT_LIST,
     PRODUCT_GROUP_REPOSITORY, ...PRODUCT_GROUP_USE_CASES,
   ],

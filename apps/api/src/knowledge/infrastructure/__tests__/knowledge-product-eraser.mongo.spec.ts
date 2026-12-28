@@ -17,6 +17,7 @@ import { KnowledgeProductEraser } from '../knowledge-product-eraser.js';
 const COLLECTIONS = ['articles', 'article_versions', 'article_editors', 'article_images', 'article_videos', 'article_readings', 'article_showings', 'learning_paths', 'learning_progress', 'exams', 'exam_attempts', 'certificates'];
 /** One document per product, under its id. */
 const SETTINGS = 'knowledge_settings';
+const PORTALS = 'academy_portals';
 
 describe('what a deleted product takes with it from the academy (ADR-0115 §3)', () => {
   let db: TestDatabase;
@@ -40,8 +41,10 @@ describe('what a deleted product takes with it from the academy (ADR-0115 §3)',
       await db.connection.collection(name).deleteMany({});
       await seedForProducts(db.connection, name, (productId) => ({ productId }));
     }
-    await db.connection.collection(SETTINGS).deleteMany({});
-    await seedForProducts(db.connection, SETTINGS, (productId) => ({ _id: productId }), { onePerProduct: true });
+    for (const name of [SETTINGS, PORTALS]) {
+      await db.connection.collection(name).deleteMany({});
+      await seedForProducts(db.connection, name, (productId) => ({ _id: productId }), { onePerProduct: true });
+    }
     files = new Map();
     for (const name of ['article_images', 'article_videos']) {
       for (const doc of await db.connection.collection(name).find({}).toArray()) {
@@ -52,18 +55,18 @@ describe('what a deleted product takes with it from the academy (ADR-0115 §3)',
       }
     }
     const [articles, versions, editors, images, videos, readings, showings, paths, progress, exams, attempts, certificates] = COLLECTIONS.map((name) => scoped(looseModel(db.connection, name)) as never) as [never, never, never, never, never, never, never, never, never, never, never, never];
-    eraserWith = (store) => new KnowledgeProductEraser({ articles, versions, editors, images, videos, readings, showings, paths, progress, exams, attempts, certificates, settings: scoped(looseModel(db.connection, SETTINGS)) as never, imageStore, videoStore: store, logger });
+    eraserWith = (store) => new KnowledgeProductEraser({ articles, versions, editors, images, videos, readings, showings, paths, progress, exams, attempts, certificates, settings: scoped(looseModel(db.connection, SETTINGS)) as never, portals: scoped(looseModel(db.connection, PORTALS)) as never, imageStore, videoStore: store, logger });
     eraser = eraserWith(Some(videoStore));
   });
   const erased = (collection: 'article_images' | 'article_videos'): string => files.get(`${collection}/${TEST_TENANT_ID}/${ERASED_PRODUCT}`) ?? '';
   /** What is left of the files, by store. */
   const kept = (): string[][] => [imageStore.keys(), videoStore.keys()];
 
-  it('erases its articles, their versions, who was editing and reading them, how often they were shown, its paths and who completed what, its exams and who took them, the certificates it gave, its images, its videos and its settings; nothing of another product or organization', async () => {
+  it('erases its articles, their versions, who was editing and reading them, how often they were shown, its paths and who completed what, its exams and who took them, the certificates it gave, its images, its videos, its settings and its portal; nothing of another product or organization', async () => {
     expect(await inTenant(TEST_TENANT_ID, () => eraser.count(ERASURE_TARGET))).toEqual({ articles: 1, learningPaths: 1, certificates: 1 });
     const after = await inTenant(TEST_TENANT_ID, () => eraser.erase(ERASURE_TARGET));
     for (const name of COLLECTIONS) expect(await copiesLeft(db.connection, name)).toEqual(['kept', 'other-tenant']);
-    expect(await copiesLeft(db.connection, SETTINGS)).toEqual(['kept']);
+    for (const name of [SETTINGS, PORTALS]) expect(await copiesLeft(db.connection, name)).toEqual(['kept']);
 
     const [image, video] = [`${TEST_TENANT_ID}/${erased('article_images')}`, `${TEST_TENANT_ID}/${erased('article_videos')}/480p`];
     expect(kept()).toEqual([expect.arrayContaining([image]), expect.arrayContaining([video])]); // the transaction may still roll back

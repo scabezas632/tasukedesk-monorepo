@@ -3,7 +3,6 @@ import type { FactoryProvider, OnModuleInit, Type } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import type { Model } from 'mongoose';
-import { academyPublicUrlsConfig } from '../config/academy-public-urls.config.js';
 import { customerPublicUrlConfig } from '../config/customer-public-url.config.js';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
@@ -112,6 +111,7 @@ import { PublicCertificatesController } from './infrastructure/http/public-certi
 import { KnowledgeProductEraser } from './infrastructure/knowledge-product-eraser.js';
 import { ArticleReadingsHandler } from './infrastructure/messaging/article-readings.handler.js';
 import { LearningPathsHandler } from './infrastructure/messaging/learning-paths.handler.js';
+import type { AcademyPortalDoc } from './infrastructure/persistence/academy-portal.schema.js';
 import type { ArticleImageDoc } from './infrastructure/persistence/article-image.schema.js';
 import type { ArticleReadingDoc } from './infrastructure/persistence/article-reading.schema.js';
 import type { ArticleShowingDoc } from './infrastructure/persistence/article-showing.schema.js';
@@ -127,6 +127,7 @@ import { KnowledgeTaskRegistration } from './infrastructure/scheduling/sweep-unu
 import { MemoryArticleSearch } from './infrastructure/search/memory-article.search.js';
 import { KnowledgeStoreModule } from './knowledge-store.module.js';
 import {
+  ACADEMY_PORTAL_MODEL,
   ARTICLE_EDITING_STORE,
   ARTICLE_EDITOR_MODEL,
   ARTICLE_FILE_SWEEPS,
@@ -311,7 +312,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
  * the other goes through a published event or the panel. What it asks of a product and of an agent comes through ports those contexts implement.
  */
 @Module({
-  imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule, ...[customerPublicUrlConfig, apiPublicUrlConfig, academyPublicUrlsConfig].map((config) => ConfigModule.forFeature(config))],
+  imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule, ...[customerPublicUrlConfig, apiPublicUrlConfig].map((config) => ConfigModule.forFeature(config))],
   controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleVideosController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController, CustomerExamsController, CustomerCertificatesController, CustomerCompanyProgressController, LearningPathsController, ExamsController, CertificatesController, PublicCertificatesController],
   providers: [
     { provide: KnowledgeAccessPolicy, useFactory: () => new KnowledgeAccessPolicy() },
@@ -595,6 +596,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         images: Model<ArticleImageDoc>,
         videos: Model<ArticleVideoDoc>,
         settings: Model<KnowledgeSettingsDoc>,
+        portals: Model<AcademyPortalDoc>,
         readings: Model<ArticleReadingDoc>,
         showings: Model<ArticleShowingDoc>,
         paths: Model<LearningPathDoc>,
@@ -613,6 +615,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
           images: new TenantScopedCollection(images, tenants),
           videos: new TenantScopedCollection(videos, tenants),
           settings: new TenantScopedCollection(settings, tenants),
+          portals: new TenantScopedCollection(portals, tenants),
           readings: new TenantScopedCollection(readings, tenants),
           showings: new TenantScopedCollection(showings, tenants),
           paths: new TenantScopedCollection(paths, tenants),
@@ -631,6 +634,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         ARTICLE_IMAGE_MODEL,
         ARTICLE_VIDEO_MODEL,
         KNOWLEDGE_SETTINGS_MODEL,
+        ACADEMY_PORTAL_MODEL,
         ARTICLE_READING_MODEL,
         ARTICLE_SHOWING_MODEL,
         LEARNING_PATH_MODEL,

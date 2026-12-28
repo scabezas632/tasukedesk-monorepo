@@ -1023,6 +1023,19 @@ export type {
 export { mySubscriptionListSchema, mySubscriptionSchema, subscriptionPathSchema, subscriptionTargetSchema } from './subscriptions.js';
 export type { MySubscription, MySubscriptionList, SubscriptionPath, SubscriptionTarget } from './subscriptions.js';
 export { NOTIFICATIONS_AGENT_NOTIFIED, NOTIFICATIONS_SUBSCRIPTION_ADDED, NOTIFICATIONS_SUBSCRIPTION_REMOVED, notificationsEventSchemas, type NotificationsEventType } from './notifications-events.js';
+export {
+  academyPortalLanguageSchema,
+  academyPortalSchema,
+  changeAcademyPortalRequestSchema,
+  changeGroupAcademyPortalRequestSchema,
+  MAX_PORTAL_ACCOUNT_NAME,
+  MAX_PORTAL_LINK_LABEL,
+  MAX_PORTAL_LINKS,
+  MAX_PORTAL_URL,
+  MAX_PORTAL_WELCOME_TEXT,
+  MAX_PORTAL_WELCOME_TITLE,
+} from './academy-portal.js';
+export type { AcademyPortal, AcademyPortalLanguage, ChangeAcademyPortalRequest, ChangeGroupAcademyPortalRequest } from './academy-portal.js';
 export { knowledgeEventSchemas } from './knowledge-events.js';
 export type { KnowledgeEventType } from './knowledge-events.js';
 export {

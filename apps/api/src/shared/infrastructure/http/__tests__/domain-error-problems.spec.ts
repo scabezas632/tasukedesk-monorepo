@@ -1,3 +1,4 @@
+import { AcademyPortalDomainTakenError, AcademyPortalNotFoundError, AcademyPortalNotReadyError, InvalidAcademyPortalError } from '../../../../knowledge/domain/academy-portal.errors.js';
 import { ArticleImageNotFoundError, ArticleImageTooLargeError, InvalidArticleImageError, UnsupportedArticleImageTypeError } from '../../../../knowledge/domain/article-image.errors.js';
 import { ArticleVideoIncompleteError, ArticleVideoNotFoundError, ArticleVideosNotConfiguredError, InvalidArticleVideoError } from '../../../../knowledge/domain/article-video.errors.js';
 import {
@@ -237,6 +238,10 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new CertificateLinkNotOfferedError(), 409, 'Certificate link not offered', 'CERTIFICATE_LINK_NOT_OFFERED'],
     [new InvalidAnnulmentError('REQUIRED'), 422, 'Invalid annulment', 'INVALID_ANNULMENT'],
     [new InvalidKnowledgeSettingsError('academyName', 'TOO_LONG'), 422, 'Invalid academy settings', 'INVALID_KNOWLEDGE_SETTINGS'],
+    [new InvalidAcademyPortalError('links.0.url', 'INVALID'), 422, 'Invalid academy portal', 'INVALID_ACADEMY_PORTAL'],
+    [new AcademyPortalNotReadyError(['domain']), 422, 'Academy portal not ready', 'ACADEMY_PORTAL_NOT_READY'],
+    [new AcademyPortalDomainTakenError(), 409, 'Academy portal domain taken', 'ACADEMY_PORTAL_DOMAIN_TAKEN'],
+    [new AcademyPortalNotFoundError(), 404, 'Academy portal not found', 'ACADEMY_PORTAL_NOT_FOUND'],
     [new ArticleImageTooLargeError(), 413, 'Article image too large', 'ARTICLE_IMAGE_TOO_LARGE'],
     [new UnsupportedArticleImageTypeError(), 415, 'Unsupported article image type', 'UNSUPPORTED_ARTICLE_IMAGE_TYPE'],
     [new InvalidArticleImageError('ANIMATED'), 422, 'Invalid article image', 'INVALID_ARTICLE_IMAGE'],

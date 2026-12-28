@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { annulCertificateRequestSchema, answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createLearningPathRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ANNULMENT_REASON, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEOS, MAX_ATTEMPTS_PER_DAY, MAX_CERTIFICATE_TITLE, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_PATH_ARTICLES, MAX_PATH_DESCRIPTION, MAX_PATH_TITLE, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SIGNATURE_NAME, MAX_SIGNATURE_ROLE, MAX_SUGGESTED_ARTICLES, MIN_QUESTION_OPTIONS, certificateFrameSchema, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
+import { annulCertificateRequestSchema, answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeGroupAcademyPortalRequestSchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createLearningPathRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ANNULMENT_REASON, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEOS, MAX_ATTEMPTS_PER_DAY, MAX_CERTIFICATE_TITLE, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_PATH_ARTICLES, MAX_PATH_DESCRIPTION, MAX_PATH_TITLE, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SIGNATURE_NAME, MAX_SIGNATURE_ROLE, MAX_SUGGESTED_ARTICLES, MAX_PORTAL_ACCOUNT_NAME, MAX_PORTAL_LINK_LABEL, MAX_PORTAL_LINKS, MAX_PORTAL_URL, MAX_PORTAL_WELCOME_TEXT, MAX_PORTAL_WELCOME_TITLE, MIN_QUESTION_OPTIONS, certificateFrameSchema, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
 import type { SaveExamRequest } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
+import * as portal from '../src/knowledge/domain/academy-portal.js';
 import { ARTICLE_PARAMETER, MAX_ACADEMY_URL as MAX_KEPT_ACADEMY_URL } from '../src/knowledge/domain/academy-page.js';
 import * as images from '../src/knowledge/domain/article-image.js';
 import { ReadingPlace } from '../src/knowledge/domain/article-reading.js';
@@ -133,6 +134,30 @@ describe('the limits of the article contracts are the limits of the domain', () 
   ] as const)('lets the domain judge the length of the name and of the address of the academy (%#)', (changes, accepted) => {
     expect(changeKnowledgeSettingsRequestSchema.safeParse(changes).success).toBe(true);
     expect(settings.KnowledgeSettings.initial(productId).change(changes, ctx).isOk()).toBe(accepted);
+  });
+
+  it('bounds what a portal says as its aggregate does (ADR-0176 §3)', () => {
+    expect([MAX_PORTAL_LINKS, MAX_PORTAL_ACCOUNT_NAME, MAX_PORTAL_LINK_LABEL, MAX_PORTAL_WELCOME_TITLE, MAX_PORTAL_WELCOME_TEXT, MAX_PORTAL_URL]).toEqual([
+      portal.MAX_PORTAL_LINKS, portal.MAX_PORTAL_ACCOUNT_NAME, portal.MAX_PORTAL_LINK_LABEL, portal.MAX_PORTAL_WELCOME_TITLE, portal.MAX_PORTAL_WELCOME_TEXT, portal.MAX_PORTAL_URL,
+    ]);
+  });
+
+  const inBoth = (text: string) => ({ es: text, en: '' });
+  it.each([
+    [{ name: '😀'.repeat(MAX_ACADEMY_NAME) }, true],
+    [{ name: 'x'.repeat(MAX_ACADEMY_NAME + 1) }, false],
+    [{ accountName: '😀'.repeat(MAX_PORTAL_ACCOUNT_NAME) }, true],
+    [{ accountName: 'x'.repeat(MAX_PORTAL_ACCOUNT_NAME + 1) }, false],
+    [{ signInUrl: 'https://app.example.com/'.padEnd(MAX_PORTAL_URL, 'x') }, true],
+    [{ signInUrl: 'https://app.example.com/'.padEnd(MAX_PORTAL_URL + 1, 'x') }, false],
+    [{ welcome: { title: inBoth('😀'.repeat(MAX_PORTAL_WELCOME_TITLE)), text: inBoth('😀'.repeat(MAX_PORTAL_WELCOME_TEXT)) } }, true],
+    [{ welcome: { title: inBoth('x'.repeat(MAX_PORTAL_WELCOME_TITLE + 1)), text: inBoth('') } }, false],
+    [{ welcome: { title: inBoth(''), text: inBoth('x'.repeat(MAX_PORTAL_WELCOME_TEXT + 1)) } }, false],
+    [{ links: [{ label: inBoth('😀'.repeat(MAX_PORTAL_LINK_LABEL)), url: 'https://www.example.com' }] }, true],
+    [{ links: [{ label: inBoth('x'.repeat(MAX_PORTAL_LINK_LABEL + 1)), url: 'https://www.example.com' }] }, false],
+  ])('lets the domain judge the length of what a portal says (%#)', (changes, accepted) => {
+    expect(changeGroupAcademyPortalRequestSchema.safeParse(changes).success).toBe(true);
+    expect(portal.AcademyPortal.initial({ groupId: productId }).change(changes, ctx, { domains: [], identified: true }).isOk()).toBe(accepted);
   });
 
   it('names an article in the address of the academy as the academy reads it (ADR-0170 §8)', async () => {
