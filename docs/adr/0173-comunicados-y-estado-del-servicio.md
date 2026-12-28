@@ -302,7 +302,8 @@ Le muestra cómo está un sistema a cualquiera que tenga el enlace, sin iniciar 
 - **Termina en un nombre corto,** propuesto a partir del grupo y único en la organización. Se guarda al encender la página, así
   que renombrar el grupo no rompe un enlace. Apagada, la conserva mientras un administrador no se la dé a otra.
 - **Una página con un dominio para ella sola no reserva el final que no muestra** *(corregido el 2026-12-28)*. Antes se rechazaba
-  como dirección de otra página, sin que se viera en ninguna. Ahora se le da a la que lo pide, y la primera no se mueve.
+  como dirección de otra página, sin que se viera en ninguna. Ahora se le da a la que lo pide, y la primera no se mueve. Un enlace
+  sin dominio que terminaba así pasa a abrir la otra, y el panel lo dice antes de guardar.
 - **Si se cambia, la anterior lleva a la nueva** mientras la página esté encendida, también al pasar de un dominio a otro. Vale
   para las últimas diez con dominio y las últimas diez sin él, y deja de valer si un administrador le da esa dirección a otra
   página.

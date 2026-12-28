@@ -9159,7 +9159,9 @@
         "proposed": "Se propone a partir del nombre del grupo.",
         "noDomains": "Esta instalación no tiene dominios para las páginas de estado. Conviene que quien opera Tasuke Desk los agregue antes de compartir el enlace. Si después le das uno a esta página, este enlace lleva a él.",
         "endingTakenBy": "La página de {name} ya usa ese final.",
-        "endingTakenByGeneral": "La página general ya usa ese final."
+        "endingTakenByGeneral": "La página general ya usa ese final.",
+        "takesFrom": "Hoy {address} abre la página de {name}. Si guardas, esa dirección pasa a esta página.",
+        "takesFromGeneral": "Hoy {address} abre la página general. Si guardas, esa dirección pasa a esta página."
       },
       "zone": {
         "title": "Hora de las páginas",

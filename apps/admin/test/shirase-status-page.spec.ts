@@ -129,11 +129,28 @@ test('a system gets a page at a domain of the installation, that shows only that
     await visitor.goto(urls.status);
     await expect(visitor.getByRole('heading', { level: 1 })).toContainText(system);
 
+    // Alone in its domain it shows no ending: the one it had is free for another page, which is told whose links it takes.
+    await switchOf(page, other).click();
+    const [question, theirs] = [page.getByRole('dialog', { name: copy('turnOn.title', { name: other }) }), page.getByRole('dialog', { name: copy('address.title', { name: other }) })];
+    await question.locator('[data-part="change"]').click();
+    await theirs.getByRole('combobox', { name: copy('address.domain') }).selectOption({ label: copy('address.noDomain') });
+    await expect(theirs.locator('[data-part="takes"]')).toHaveCount(0);
+    await theirs.getByLabel(copy('address.label')).fill(slug);
+    await expect(theirs.locator('[data-part="takes"]')).toContainText(system);
+    await page.setViewportSize({ width: 320, height: 720 }); // an address has no spaces to break at
+    expect(await theirs.evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)).toBe(0);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await picture(page, 'status-page-address-takes');
+    await theirs.getByRole('button', { name: message('common.save') }).click();
+    await expect(question.locator('[data-part="where"]')).toContainText(`/v1/public/status/${slug}`);
+    await question.getByRole('button', { name: message('common.cancel') }).click();
+    await expect(rowOf(page, system).locator('[data-part="address"]')).toHaveText(new URL(urls.status).host);
+
     await change.click();
     await address.getByRole('combobox', { name: copy('address.domain') }).selectOption({ label: copy('address.noDomain') });
-    await address.getByLabel(copy('address.label')).fill(`${slug}-2`);
+    await address.getByLabel(copy('address.label')).fill(`${slug}-3`);
     await address.getByRole('button', { name: message('common.save') }).click();
-    await expect(rowOf(page, system).locator('[data-part="address"]')).toContainText(`/v1/public/status/${slug}-2`);
+    await expect(rowOf(page, system).locator('[data-part="address"]')).toContainText(`/v1/public/status/${slug}-3`);
     const link = (await rowOf(page, system).locator('[data-part="open"]').getAttribute('href'))!;
     expect(await leadsTo(urls.status)).toEqual([302, link]);
     await visitor.goto(here(link));

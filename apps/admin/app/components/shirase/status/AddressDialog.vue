@@ -73,6 +73,17 @@ const beside = computed(() => {
   return namesake.value.name === null ? copy('endingTakenByGeneral') : copy('endingTakenBy', { name: namesake.value.name });
 });
 
+/**
+ * What the typed ending takes from another page. One alone in its domain does not show the ending it keeps, so it is free; but the address without a domain that ends in it opens that page, and
+ * whoever was sent that link would land in this one.
+ */
+const takes = computed(() => {
+  const from = alone.value ? undefined : props.rows.find(({ key, page }) => key !== props.row?.key && page.on && page.alone && page.slug === cleanSlug(typed.value));
+  if (from === undefined) return undefined;
+  const address = `${shownAddress(props.baseUrl)}${from.page.slug}`;
+  return from.name === null ? copy('takesFromGeneral', { address }) : copy('takesFrom', { address, name: from.name });
+});
+
 /** Without domains the box is for that, so what happens to the former address goes with the rest of the hint. */
 const hint = computed(() => {
   if (props.domains.length > 0 || props.row === undefined) return copy('hint');
@@ -141,6 +152,14 @@ function save(): void {
       </template>
     </ChoiceField>
     <UiNotice
+      v-if="takes !== undefined"
+      class="address__takes"
+      tone="warning"
+      data-part="takes"
+    >
+      {{ takes }}
+    </UiNotice>
+    <UiNotice
       v-if="domains.length === 0"
       tone="warning"
       silent
@@ -168,6 +187,11 @@ function save(): void {
 
 .address__domain :deep(.field__control) {
   inline-size: 100%;
+}
+
+/* An address has no spaces: in a phone it would make the whole dialog wider than itself. */
+.address__takes {
+  overflow-wrap: anywhere;
 }
 
 .address__hint {

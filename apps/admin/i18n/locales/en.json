@@ -9159,7 +9159,9 @@
         "proposed": "It is proposed from the name of the group.",
         "noDomains": "This installation has no domains for the status pages. It is best that whoever operates Tasuke Desk adds them before the link is shared. If you give this page one later, this link leads to it.",
         "endingTakenBy": "The {name} page already uses that ending.",
-        "endingTakenByGeneral": "The general page already uses that ending."
+        "endingTakenByGeneral": "The general page already uses that ending.",
+        "takesFrom": "Today {address} opens the page of {name}. If you save, that address passes to this page.",
+        "takesFromGeneral": "Today {address} opens the general page. If you save, that address passes to this page."
       },
       "zone": {
         "title": "Time of the pages",

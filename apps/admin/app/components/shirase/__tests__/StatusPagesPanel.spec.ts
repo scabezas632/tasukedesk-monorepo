@@ -445,6 +445,37 @@ describe('the address of a page where the installation has domains', () => {
     expect(actions.move.mock.calls).toEqual([['g2', { domain: null, slug: 'iconstruye' }]]);
   });
 
+  // The ending of a page alone in its domain is free, but the address without a domain that ends in it opens that page: whoever got that link would land in another system.
+  it('says, before it is saved, whose page the address opens today and that it passes to this one', async () => {
+    const takes = (wrapper: W) => dialog(wrapper)!.findAll('[data-part="takes"]').map((notice) => [notice.attributes('role'), notice.text()]);
+    const wrapper = await openOf('IConstruye');
+    const ending = () => dialog(wrapper)!.get('input:not([type="radio"])');
+    expect(takes(wrapper)).toEqual([]);
+    await ending().setValue(' iBuilder ');
+    const words = ['status', 'Hoy desk.example.test/v1/public/status/ibuilder abre la página de iBuilder. Si guardas, esa dirección pasa a esta página.'];
+    expect(takes(wrapper)).toEqual([words]);
+    await select(wrapper).setValue(''); // without a domain it is that very address
+    expect(takes(wrapper)).toEqual([words]);
+    await select(wrapper).setValue(OWN); // alone in a domain it takes no ending
+    expect(takes(wrapper)).toEqual([]);
+    await choose(wrapper, 'ENDING');
+    expect(takes(wrapper)).toEqual([words]);
+    await send(wrapper);
+    expect(actions.move.mock.calls).toEqual([['g2', { domain: OWN, slug: 'ibuilder' }]]);
+  });
+
+  it.each([
+    ['the general page', { general: summary({ slug: 'general', on: true, domain: OWN, alone: true }) }, 'general', ['Hoy desk.example.test/v1/public/status/general abre la página general. Si guardas, esa dirección pasa a esta página.']],
+    ['a page that is off, whose links open nothing', {}, 'general', []],
+    ['its own ending, which it has alone in a domain', { groups: [iConstruye({ domain: OWN, alone: true })] }, 'iconstruye', []],
+    ['one that a page shows, which is refused', { groups: [iBuilder({ alone: false }), iConstruye()] }, 'ibuilder', []],
+  ])('says so only of what another page is opened by today: %s', async (_, given, typed, words) => {
+    const wrapper = await openOf('IConstruye', there(given));
+    await choose(wrapper, 'ENDING');
+    await dialog(wrapper)!.get('input:not([type="radio"])').setValue(typed);
+    expect(dialog(wrapper)!.findAll('[data-part="takes"]').map((notice) => notice.text())).toEqual(words);
+  });
+
   it('says once, where it was chosen, that another page took it meanwhile, until something else is chosen', async () => {
     const said = (wrapper: W) => dialog(wrapper)!.findAll('[data-part="choice-error"], [data-part="error"]').map((error) => [error.attributes('data-part'), error.text()]);
     actions.move.mockRejectedValue(refusal('STATUS_PAGE_ADDRESS_TAKEN'));
