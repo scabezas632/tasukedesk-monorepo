@@ -6,6 +6,7 @@ const stage = z.enum(['INVESTIGATING', 'IDENTIFIED', 'MONITORING', 'RESOLVED', '
 const groupFacts = z.strictObject({ componentGroupId: id });
 /** `componentGroupId`: the group the component is in, `null` for one without a group. */
 const componentFacts = z.strictObject({ componentId: id, componentGroupId: id.nullable() });
+const statusPageFacts = z.strictObject({ componentGroupId: id.nullable() });
 const connectionFacts = z.strictObject({ connectionId: id });
 const keyPrefix = z.string().regex(/^[0-9a-f]{16}$/);
 /** `componentIds`: all of them, from now on. */
@@ -58,6 +59,12 @@ export const bulletinsEventSchemas = {
   'bulletins.monitored-service-added': serviceFacts,
   'bulletins.monitored-service-assigned': serviceFacts,
   'bulletins.monitored-service-removed': z.strictObject({ monitoredServiceId: id }),
+  /** A public status page (ADR-0173 §8): that of a group, or the general one with `null`. Never its name nor its address. */
+  'bulletins.status-page-turned-on': statusPageFacts,
+  'bulletins.status-page-turned-off': statusPageFacts,
+  'bulletins.status-page-address-changed': statusPageFacts,
+  /** What changed of all of them, and whether the general one shows the components without a group from now on. */
+  'bulletins.status-pages-configured': z.strictObject({ changed: z.array(z.enum(['TIME_ZONE', 'UNGROUPED'])).min(1), showsUngrouped: z.boolean() }),
 } as const;
 
 export type BulletinsEventType = keyof typeof bulletinsEventSchemas;

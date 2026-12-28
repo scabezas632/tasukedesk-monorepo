@@ -48,3 +48,6 @@ export const MONITORING_KEY_SECRETS = Symbol('MonitoringKeySecrets');
 export const MONITORING_DEPS = Symbol('MonitoringDeps');
 /** Where a tool sends its signals, or `null` when the installation does not know its own public address (`string | null`). */
 export const MONITORING_SIGNALS_URL = Symbol('MonitoringSignalsUrl');
+export const STATUS_PAGES_MODEL = Symbol('StatusPagesModel');
+/** `MongoStatusPagesRepository`: the public status pages of an organization (`StatusPagesRepository`, ADR-0173 §8). */
+export const STATUS_PAGES_REPOSITORY = Symbol('StatusPagesRepository');

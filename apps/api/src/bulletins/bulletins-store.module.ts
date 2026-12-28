@@ -27,6 +27,8 @@ import {
   MONITORING_SIGNAL_STORE,
   SERVICE_CATALOG_MODEL,
   SERVICE_CATALOG_REPOSITORY,
+  STATUS_PAGES_MODEL,
+  STATUS_PAGES_REPOSITORY,
 } from './bulletins.tokens.js';
 import { BulletinSchema } from './infrastructure/persistence/bulletin.schema.js';
 import type { BulletinDoc } from './infrastructure/persistence/bulletin.schema.js';
@@ -36,6 +38,7 @@ import { MongoMonitoringAlertStore } from './infrastructure/persistence/mongo-mo
 import { MongoMonitoringConnectionStore } from './infrastructure/persistence/mongo-monitoring-connection.store.js';
 import { MongoMonitoringSignalStore } from './infrastructure/persistence/mongo-monitoring-signal.store.js';
 import { MongoServiceCatalogRepository } from './infrastructure/persistence/mongo-service-catalog.repository.js';
+import { MongoStatusPagesRepository } from './infrastructure/persistence/mongo-status-pages.repository.js';
 import { MonitoredServiceSchema } from './infrastructure/persistence/monitored-service.schema.js';
 import type { MonitoredServiceDoc } from './infrastructure/persistence/monitored-service.schema.js';
 import { MonitoringAlertSchema } from './infrastructure/persistence/monitoring-alert.schema.js';
@@ -46,6 +49,8 @@ import { MonitoringSignalSchema } from './infrastructure/persistence/monitoring-
 import type { MonitoringSignalDoc } from './infrastructure/persistence/monitoring-signal.schema.js';
 import { ServiceCatalogSchema } from './infrastructure/persistence/service-catalog.schema.js';
 import type { ServiceCatalogDoc } from './infrastructure/persistence/service-catalog.schema.js';
+import { StatusPagesSchema } from './infrastructure/persistence/status-pages.schema.js';
+import type { StatusPagesDoc } from './infrastructure/persistence/status-pages.schema.js';
 
 /** Registers the payload contract of every bulletins event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. */
 @Injectable()
@@ -57,7 +62,7 @@ class BulletinsEventRegistration implements OnModuleInit {
   }
 }
 
-/** The stores of Shirase, its components, its bulletins, its connections with the monitoring, their signals, their alerts and its services (ADR-0173 §2, §3, §6, §7): a module of its own, like the other stores. */
+/** The stores of Shirase, its components, its bulletins, its connections with the monitoring, their signals, their alerts, its services and its public pages (ADR-0173 §2, §3, §6, §7, §8): a module of its own, like the other stores. */
 @Module({
   imports: [MongoModule, EventingModule],
   providers: [
@@ -99,8 +104,14 @@ class BulletinsEventRegistration implements OnModuleInit {
       useFactory: (model: Model<MonitoringAlertDoc>, tenants: TenantContext) => new MongoMonitoringAlertStore(new TenantScopedCollection(model, tenants)),
       inject: [MONITORING_ALERT_MODEL, TENANT_CONTEXT],
     },
+    { provide: STATUS_PAGES_MODEL, useFactory: (models: TenantModels) => models.model<StatusPagesDoc>('StatusPages', StatusPagesSchema), inject: [TENANT_MODELS] },
+    {
+      provide: STATUS_PAGES_REPOSITORY,
+      useFactory: (model: Model<StatusPagesDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoStatusPagesRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [STATUS_PAGES_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    },
     BulletinsEventRegistration,
   ],
-  exports: [SERVICE_CATALOG_REPOSITORY, BULLETIN_STORE, MONITORING_CONNECTION_STORE, MONITORED_SERVICE_STORE, MONITORING_SIGNAL_STORE, MONITORING_ALERT_STORE],
+  exports: [SERVICE_CATALOG_REPOSITORY, BULLETIN_STORE, MONITORING_CONNECTION_STORE, MONITORED_SERVICE_STORE, MONITORING_SIGNAL_STORE, MONITORING_ALERT_STORE, STATUS_PAGES_REPOSITORY],
 })
 export class BulletinsStoreModule {}
