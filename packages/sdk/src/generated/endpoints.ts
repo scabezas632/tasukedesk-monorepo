@@ -107,6 +107,7 @@ import type {
   ChangeLearningPathRequest,
   ChangeMonitoringConnectionRequest,
   ChangeOrganizationCustomFieldRequest,
+  ChangeStatusPageAddressRequest,
   ChangeTeamLevelRequest,
   ChangeTicketBulletinRequest,
   ChangeTicketCustomFieldsRequest,
@@ -167,6 +168,7 @@ import type {
   ConfigureReplySettingsRequest,
   ConfigureSatisfactionSurveyRequest,
   ConfigureSlackDirectMessagesRequest,
+  ConfigureStatusPagesRequest,
   ConfirmArticleTranslationRequest,
   ConnectSlackAppRequest,
   ConnectZendeskRequest,
@@ -468,10 +470,12 @@ import type {
   StartedZendeskImportRun,
   StatusCatalog,
   StatusCreated,
+  StatusPages,
   StyleWorkflowCanvasEdgeRequest,
   SuggestArticlesRequest,
   SupportIndicators,
   SupportIndicatorsReadParams,
+  SwitchStatusPageRequest,
   TagCreated,
   TagList,
   Team,
@@ -13587,6 +13591,155 @@ export const slackChannelsChannels = async ( options?: Parameters<typeof tasukeF
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getStatusPagesReadUrl = () => {
+
+
+
+
+  return `/v1/status-pages`
+}
+
+export const statusPagesRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<StatusPages> => {
+
+  return tasukeFetch<StatusPages>(getStatusPagesReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getStatusPagesConfigureUrl = () => {
+
+
+
+
+  return `/v1/status-pages/settings`
+}
+
+export const statusPagesConfigure = async (configureStatusPagesRequest: ConfigureStatusPagesRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getStatusPagesConfigureUrl(),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureStatusPagesRequest)
+  }
+);}
+
+
+
+export const getStatusPagesMoveUrl = (page: string,) => {
+
+
+
+
+  return `/v1/status-pages/${encodeURIComponent(String(page))}/address`
+}
+
+export const statusPagesMove = async (page: string,
+    changeStatusPageAddressRequest: ChangeStatusPageAddressRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getStatusPagesMoveUrl(page),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeStatusPageAddressRequest)
+  }
+);}
+
+
+
+export const getStatusPagesPreviewUrl = (page: string,) => {
+
+
+
+
+  return `/v1/status-pages/${encodeURIComponent(String(page))}/preview`
+}
+
+export const statusPagesPreview = async (page: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<string> => {
+
+  return tasukeFetch<string>(getStatusPagesPreviewUrl(page),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getStatusPagesTurnUrl = (page: string,) => {
+
+
+
+
+  return `/v1/status-pages/${encodeURIComponent(String(page))}/switch`
+}
+
+export const statusPagesTurn = async (page: string,
+    switchStatusPageRequest: SwitchStatusPageRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getStatusPagesTurnUrl(page),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(switchStatusPageRequest)
   }
 );}
 

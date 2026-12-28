@@ -1099,6 +1099,12 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/component-groups/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/component-groups/${b.componentGroupId}`, NOT_FOUND, { name: 'Hijack', visibility: { kind: 'ALL' } })],
   'DELETE /v1/component-groups/{id}': (_, b) => [probe('attacker', 'DELETE', `/v1/component-groups/${b.componentGroupId}`, NOT_FOUND)],
   'PUT /v1/component-groups/order': (_, b) => [probe('attacker', 'PUT', '/v1/component-groups/order', UNKNOWN_REFERENCE, { groupIds: [b.componentGroupId] })],
+  // ADR-0173 §8: so are the public status pages: A reads its own, and a page of B's group, which is on, is no page of A.
+  'GET /v1/status-pages': () => [probe('attacker', 'GET', '/v1/status-pages', 200)],
+  'PATCH /v1/status-pages/settings': () => [probe('attacker', 'PATCH', '/v1/status-pages/settings', 204, { showsUngrouped: true })],
+  'PUT /v1/status-pages/{page}/switch': (_, b) => [probe('attacker', 'PUT', `/v1/status-pages/${b.componentGroupId}/switch`, NOT_FOUND, { on: false })],
+  'PUT /v1/status-pages/{page}/address': (_, b) => [probe('attacker', 'PUT', `/v1/status-pages/${b.componentGroupId}/address`, NOT_FOUND, { slug: 'hijack' })],
+  'GET /v1/status-pages/{page}/preview': (_, b) => [probe('attacker', 'GET', `/v1/status-pages/${b.componentGroupId}/preview`, NOT_FOUND)],
   // ADR-0173 §2: B's bulletins, a draft or a published one, are not there for A, and neither B's component nor its company can be named by a bulletin of A.
   'GET /v1/bulletins': () => [probe('attacker', 'GET', '/v1/bulletins', 200)],
   'GET /v1/bulletins/closed': () => [probe('attacker', 'GET', '/v1/bulletins/closed', 200)],

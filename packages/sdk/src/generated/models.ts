@@ -3900,6 +3900,14 @@ export interface ChangeOrganizationCustomFieldRequest {
   options: CustomFieldOption[];
 }
 
+export interface ChangeStatusPageAddressRequest {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  slug: string;
+}
+
 export interface ChangeTeamLevelRequest {
   /**
      * @minimum 1
@@ -4867,6 +4875,15 @@ export interface ConfigureSatisfactionSurveyRequest {
 
 export interface ConfigureSlackDirectMessagesRequest {
   enabled: boolean;
+}
+
+export interface ConfigureStatusPagesRequest {
+  showsUngrouped?: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  timeZone?: string;
 }
 
 export interface ConfirmArticleTranslationRequest {
@@ -12099,6 +12116,79 @@ export interface StatusCreated {
   id: string;
 }
 
+export type StatusPagesGeneralState = typeof StatusPagesGeneralState[keyof typeof StatusPagesGeneralState];
+
+
+export const StatusPagesGeneralState = {
+  OPERATIONAL: 'OPERATIONAL',
+  MAINTENANCE: 'MAINTENANCE',
+  DEGRADED: 'DEGRADED',
+  DOWN: 'DOWN',
+} as const;
+
+export type StatusPagesGeneral = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  closedCount: number;
+  components: string[];
+  on: boolean;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  openCount: number;
+  slug: string;
+  state: StatusPagesGeneralState;
+  url: string;
+};
+
+export type StatusPagesGroupsItemState = typeof StatusPagesGroupsItemState[keyof typeof StatusPagesGroupsItemState];
+
+
+export const StatusPagesGroupsItemState = {
+  OPERATIONAL: 'OPERATIONAL',
+  MAINTENANCE: 'MAINTENANCE',
+  DEGRADED: 'DEGRADED',
+  DOWN: 'DOWN',
+} as const;
+
+export type StatusPagesGroupsItem = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  closedCount: number;
+  components: string[];
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  name: string;
+  on: boolean;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  openCount: number;
+  slug: string;
+  state: StatusPagesGroupsItemState;
+  url: string;
+};
+
+export type StatusPagesUngrouped = {
+  components: string[];
+  shown: boolean;
+};
+
+export interface StatusPages {
+  baseUrl: string;
+  general: StatusPagesGeneral;
+  groups: StatusPagesGroupsItem[];
+  /** @nullable */
+  timeZone: string | null;
+  ungrouped: StatusPagesUngrouped;
+}
+
 export type WorkflowCanvasAnchor = typeof WorkflowCanvasAnchor[keyof typeof WorkflowCanvasAnchor];
 
 
@@ -12303,6 +12393,15 @@ export interface SupportIndicators {
   timeZone: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   to: string;
+}
+
+export interface SwitchStatusPageRequest {
+  on: boolean;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  timeZone?: string;
 }
 
 export interface Tag {

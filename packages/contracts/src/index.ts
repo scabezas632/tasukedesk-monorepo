@@ -1418,4 +1418,12 @@ export type {
   MonitoringTool,
   RotateMonitoringKeyRequest,
 } from './monitoring.js';
-export { organizationStatusPagePathSchema, statusPagePathSchema } from './status-pages.js';
+export {
+  changeStatusPageAddressRequestSchema,
+  configureStatusPagesRequestSchema,
+  organizationStatusPagePathSchema,
+  statusPagePathSchema,
+  statusPagesSchema,
+  switchStatusPageRequestSchema,
+} from './status-pages.js';
+export type { ChangeStatusPageAddressRequest, ConfigureStatusPagesRequest, StatusPages, SwitchStatusPageRequest } from './status-pages.js';

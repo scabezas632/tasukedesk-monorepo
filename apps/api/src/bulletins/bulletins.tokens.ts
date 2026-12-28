@@ -57,3 +57,5 @@ export const STATUS_PAGE_APPEARANCE = Symbol('StatusPageAppearance');
 export const STATUS_PAGE_LINKS = Symbol('StatusPageLinks');
 /** How often one address may open them (`RateLimiter`). */
 export const STATUS_PAGE_RATE_LIMITER = Symbol('StatusPageRateLimiter');
+/** What the use cases of those pages share. */
+export const STATUS_PAGES_DEPS = Symbol('StatusPagesDeps');

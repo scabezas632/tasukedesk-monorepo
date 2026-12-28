@@ -26,6 +26,9 @@ export interface StatusPageOf {
   readonly name: string;
 }
 
+/** The page of all the systems whose own page is on. */
+export const GENERAL_STATUS_PAGE: StatusPageOf = { groupId: null, name: 'general' };
+
 export interface StatusPageSnapshot {
   /** `null`: the general page. */
   readonly groupId: string | null;

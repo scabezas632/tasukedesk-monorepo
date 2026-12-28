@@ -263,6 +263,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         http.post('/v1/component-groups').set(boss).send({ name: `Canary System ${label}`, visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT_GROUP', id: productGroupId }] } }),
       );
       const serviceComponentId = await created(http.post('/v1/service-components').set(boss).send({ name: `Canary Component ${label}`, groupId: componentGroupId }));
+      await http.put(`/v1/status-pages/${componentGroupId}/switch`).set(boss).send({ on: true }).expect(204);
       const draftBulletin = (kind: string, audience: object = { kind: 'ALL' }) =>
         created(http.post('/v1/bulletins').set(boss).send({ kind: 'INCIDENT', title: `Canary ${kind} ${label}`, components: [{ componentId: serviceComponentId, impact: 'DOWN' }], audience, startedAt: null, stage: 'INVESTIGATING', text: `Canary Text ${label}` }));
       const bulletinDraftId = await draftBulletin('Sketch', { kind: 'SOME', companyIds: [companyId] });
