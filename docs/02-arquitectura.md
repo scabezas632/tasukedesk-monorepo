@@ -197,8 +197,8 @@ que no contienen datos personales (regla de oro 7). Detalle en
   con el que se la pidió es parte de su dirección, así que una página no responde en el dominio de otra. Un dominio no dice de qué
   organización es la página: por eso existen solo en la instalación propia (modo `single`).
 - **Dominios de los portales de la academia (ADR-0176 §2).** Otros nombres de la misma API, opcionales (`ACADEMY_PUBLIC_URLS`); la
-  dirección para clientes también puede ser uno. El mismo middleware deja pasar ahí lo que `<tasuke-academy>` pide y responde 404
-  a lo demás.
+  dirección para clientes también puede ser uno. El mismo middleware convierte ahí `/`, `/sign-in`, `/sign-out` y `/token` en las
+  rutas del portal, deja pasar lo que `<tasuke-academy>` pide y responde 404 a lo demás.
 
 ## Organizaciones (tenant)
 

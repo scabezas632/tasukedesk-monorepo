@@ -8,6 +8,9 @@ import { renderPublicPage } from './public-page.js';
 /** The pages of the address for the customers: that of a certificate (ADR-0170 §7) and that of the status of a system (ADR-0173 §8). */
 const PAGE = /^\/v1\/public\/(?:certificates|status)\//;
 const LOGO = /^\/v1\/widget\/logos\//;
+/** The short addresses of the portal of an academy (ADR-0176 §4), under its route of the API here. */
+const PORTAL_ROUTE = '/v1/public/academy';
+const PORTAL = /^\/(?:sign-in(?:\/(?:return|finish))?|sign-out|token)?$/;
 /** What the portal loads and `<tasuke-academy>` asks for: never a ticket, nor the suggestions that go beside the request form. */
 const ACADEMY = [LOGO, /^\/v1\/widget\/(?:appearance|(?:[^/]+\/)?tasuke-academy\.js)$/, /^\/v1\/me\/(?:academy|learning-paths|article-search|articles|exams|certificates|company-progress)(?:\/|$)/];
 /** What answers there: those pages, and the logo they show. */
@@ -57,7 +60,7 @@ const hostOf = (host: string): string => host.toLowerCase().replace(/:\d+$/, '')
  * ADR-0170 §8: the address for the customers serves the public pages, and a portal of the academy if one takes it, so what is public is in another origin than the session of the team. A link that was shared with the address
  * of the installation, before there was one for the customers, leads there. Any other host is left as it was: a proxy may write its own, and a probe asks by the address of the machine.
  * ADR-0173 §8: a domain for the status pages serves them at short addresses, `/` and `/<ending>`, which become the route of the API here, and not even a certificate besides.
- * ADR-0176 §2: a domain for a portal of the academy has what the academy asks the API for. The address for the customers may be one of them, beside its public pages.
+ * ADR-0176 §2: a domain for a portal of the academy has its short addresses and what the academy asks the API for. The address for the customers may be one of them, beside its public pages.
  * Registered before the routes (`configureApp`).
  */
 export function customerAddressMiddleware({ customers, api, status, academy }: InstallationAddresses) {
@@ -76,6 +79,11 @@ export function customerAddressMiddleware({ customers, api, status, academy }: I
     }
     if (academyHosts.has(host)) {
       request.academyDomain = host;
+      if (PORTAL.test(request.path)) {
+        const query = request.url.indexOf('?');
+        request.url = `${PORTAL_ROUTE}${request.path === '/' ? '' : request.path}${query === -1 ? '' : request.url.slice(query)}`;
+        return next();
+      }
       const served = host === customersHost ? [...PUBLIC, ...ACADEMY] : ACADEMY;
       return served.some((pattern) => pattern.test(request.path)) ? next() : notFound(request, response);
     }

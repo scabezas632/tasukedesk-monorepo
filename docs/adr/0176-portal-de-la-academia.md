@@ -128,7 +128,7 @@ Portal     comprueba el token y la visita, entrega un código de un solo uso y a
 - Los mismos datos que para el widget: `iss`, `sub`, `email`, `name` y, si corresponde, `company` y `companyScope`. **El `sub`
   tiene que ser el mismo** que usa el widget: de eso depende que el avance sea uno solo.
 - Además, el número de la visita (`nonce`) y un identificador del token (`jti`).
-- Su audiencia es propia: `tasuke-portal` *(nombre propuesto)*. Un token del widget no abre una sesión, y uno del portal no
+- Su audiencia es propia: `tasuke-portal`, y ninguna otra a la vez. Un token del widget no abre una sesión, y uno del portal no
   sirve en el widget. Dura 5 minutos como máximo.
 
 **Qué cuida**
@@ -156,8 +156,9 @@ documentación trae un ejemplo completo para copiar. Si no usa el widget, ademá
 - **Dura 8 horas,** una jornada, y no se renueva sola. Al vencer, la academia sigue en pantalla con un aviso. Si el cliente
   mantiene su sesión en el producto, vuelve a entrar con un clic.
 - **«Salir» la termina** en el portal, no en el producto.
-- **La academia no cambia.** El portal le entrega un token corto que emite Tasuke Desk para esa sesión, con emisor y audiencia
-  propios. Abre las rutas de la academia y ninguna otra: ni los tickets ni nada del equipo (regla de oro 10).
+- **La academia no cambia.** El portal le entrega un token corto que emite Tasuke Desk para esa sesión, con emisor y
+  audiencia propios (`tasuke-portal` y `tasuke-academy`). Dura 5 minutos como máximo y se comprueba contra la sesión en
+  cada pedido. Abre las rutas de la academia y ninguna otra: ni los tickets ni nada del equipo (regla de oro 10).
 - **Lo que dijo el producto vale hasta que vence la sesión.** Si le quita el acceso a alguien, esa persona puede seguir leyendo
   hasta 8 horas. Apagar el portal o cambiar la identidad de clientes termina todas las sesiones al instante.
 - **La página no se guarda en caché, no se puede mostrar dentro de otra** y solo carga archivos de su propio dominio, salvo los

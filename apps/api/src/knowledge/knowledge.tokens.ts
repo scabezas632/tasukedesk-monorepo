@@ -28,6 +28,8 @@ export const KNOWLEDGE_SETTINGS_REPOSITORY = Symbol('KnowledgeSettingsRepository
 /** The domains the installation has for the portals (ADR-0176 §2). */
 export const ACADEMY_PORTAL_DOMAINS = Symbol('AcademyPortalDomains');
 export const ACADEMY_PORTAL_MODEL = Symbol('AcademyPortalModel');
+/** `RateLimiter`: how often one address may ask for the sign-in of a portal. */
+export const ACADEMY_PORTAL_RATE_LIMITER = Symbol('AcademyPortalRateLimiter');
 export const ACADEMY_PORTAL_REPOSITORY = Symbol('AcademyPortalRepository');
 export const ARTICLE_READING_MODEL = Symbol('ArticleReadingModel');
 export const ARTICLE_READING_STORE = Symbol('ArticleReadingStore');
