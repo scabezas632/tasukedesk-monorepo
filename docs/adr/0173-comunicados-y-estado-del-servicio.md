@@ -3,8 +3,8 @@
 - Estado: Aceptada (2026-12-26)
 - Implementación: Parcial (las etapas 1, «Comunicados», y 2, el monitoreo, están completas; de la 2 falta probar New Relic y
   Datadog con una cuenta real. De la 3, la página pública, están la de cada grupo y la general, con la lista por mes o la
-  barra por día, y su pantalla en el panel. Faltan los dominios, y que el diálogo para publicar y «Componentes» digan que algo
-  se ve también ahí)
+  barra por día, en un dominio propio o sin él, y su pantalla en el panel. Falta que el diálogo para publicar y «Componentes»
+  digan que algo se ve también ahí)
 - Fecha: 2026-12-26
 - Pedido por el dueño del producto, 2026-12-26: dejar por escrito, como propuesta, una tercera aplicación junto a Desk y
   Dojo que sirva a cualquier empresa y a cualquier herramienta de monitoreo. Ese día aprobó también el reparto: Desk
@@ -297,12 +297,18 @@ Le muestra cómo está un sistema a cualquiera que tenga el enlace, sin iniciar 
 
 **En qué dirección**
 - **Termina en un nombre corto,** propuesto a partir del grupo y único en la organización. Se guarda al encender la página, así
-  que renombrar el grupo, o apagarla y volver a encenderla, no rompe un enlace.
+  que renombrar el grupo no rompe un enlace. Apagada, la conserva mientras un administrador no se la dé a otra.
 - **Si se cambia, la anterior lleva a la nueva** mientras la página esté encendida. Vale para las últimas diez, y deja de valer
   si un administrador le da esa dirección a otra página.
-- **Puede responder en un dominio de ese sistema, o en uno que comparte con otras.** Los agrega quien opera la instalación, con
-  su registro DNS y su certificado. Sin dominio, responde en la dirección para clientes (ADR-0170 §8) y, si no hay, en la de
-  la instalación.
+- **Puede responder en un dominio de ese sistema, o en uno que comparte con otras:** `status.ventas.com`, o
+  `status.empresa.com/ventas`.
+  - Los agrega quien opera la instalación, con su registro DNS y su certificado
+    ([13](../13-instalacion/03-configuracion.md#dominios-para-las-páginas-de-estado)). El administrador elige en el panel cuál
+    usa cada página, y el panel propone el que lleva el nombre de su sistema.
+  - En un dominio responden solo sus páginas. Pedida ahí la de otro, es una que no está disponible.
+  - Sin dominio, responde en la dirección para clientes (ADR-0170 §8) y, si no hay, en la de la instalación. Ahí vuelve también
+    cuando su dominio se quita, y los enlaces con ese dominio dejan de servir.
+  - En el servicio alojado espera, como la dirección para clientes, a que una organización pueda usar dominios propios.
 - **Una apagada, una que nunca existió y un enlace mal copiado responden lo mismo,** sin decir cuál es.
 
 **Qué cuida**

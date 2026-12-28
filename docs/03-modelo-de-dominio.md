@@ -1064,6 +1064,14 @@ rutas están en [04](04-casos-de-uso.md).
 - **La dirección termina en `slug`,** de 1 a 60 letras minúsculas sin acento, números o guiones, sin un guion en las puntas. Se
   propone a partir del nombre del grupo (la general, `general`), con `-2` si otra ya lo tiene, y se guarda al encender la página o
   cuando alguien lo elige. Desde ahí, renombrar el grupo no lo cambia.
+- **Puede tener un dominio (`domain`), de los que agrega quien opera la instalación** (`STATUS_PUBLIC_URLS`): para ella sola
+  (`alone`), o con su `slug` al final cuando lo comparte.
+  - Se propone el que tiene el nombre del grupo en alguna de sus partes, sin contar la última. Si ninguno lo tiene, el primero de la
+    lista: con su final, y sin él para la general.
+  - Conserva siempre su `slug`, así que su dirección sin dominio también lleva a ella. Si el dominio deja de estar en la
+    instalación, responde en esa hasta que vuelva.
+- **Una dirección es de una sola página.** Pedir la de otra que está encendida es un 409. La de una apagada sí se puede tomar, y esa
+  otra empieza de nuevo con la que se le proponga.
 - **Las direcciones anteriores llevan a la nueva** (`ChangeStatusPageAddress`): las últimas 10, mientras la página esté encendida y
   tenga algo que mostrar. Una propuesta nunca toma una de ellas; un administrador sí puede dársela a otra página, y entonces lleva
   a esa.
@@ -1464,7 +1472,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Dónde se ve un componente | `visibility` (`ALL`, `SOME`); el widget, `WidgetDirectory` |
 | Página de estado (de un grupo, o la general) | `StatusPages`; la que abre cualquiera, `GetStatusPage` (`GET /v1/public/status/:slug`) |
 | Encender o apagar una página de estado | `SwitchStatusPage` (`PUT /v1/status-pages/:page/switch`) |
-| Dirección de una página de estado; las anteriores | `slug`, `formerSlugs`; `ChangeStatusPageAddress` |
+| Dirección de una página de estado; las anteriores | `domain`, `alone` y `slug`; `formerAddresses`; `ChangeStatusPageAddress` |
+| Dominio para las páginas de estado | `StatusDomain`; `STATUS_PUBLIC_URLS` (en el chart, `statusPublicUrls`) |
 | Lo que comparten las páginas de estado (hora, forma de los últimos 90 días, componentes sin grupo) | `ConfigureStatusPages`; `timeZone`, `history`, `showsUngrouped` |
 | Conexión con el monitoreo (de una herramienta) | `MonitoringConnection`; la herramienta, `tool` |
 | Clave de una conexión; cambiarla, cortar la anterior | `tsm_…`, en `X-Monitoring-Key`; `RotateMonitoringKey`, `EndPreviousMonitoringKey` |

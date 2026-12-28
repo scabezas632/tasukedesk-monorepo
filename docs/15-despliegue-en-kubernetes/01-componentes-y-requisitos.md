@@ -38,7 +38,9 @@ bucket quedan fuera del chart (los módulos de Terraform del paso 4 los crean).
 `/v1`, la API (el widget de los productos y sus backends la llaman en `<publicUrl>/v1`). Los dos nombres de antes
 (`hosts.panel` y `hosts.api`) siguen disponibles como alternativa; no se combinan con `publicUrl`. Un nombre más, opcional
 (`customerPublicUrl`), sirve a los clientes las páginas públicas: las de los certificados y las de estado
-([Dirección para clientes](04-valores-e-instalacion.md#dirección-para-clientes)).
+([Dirección para clientes](04-valores-e-instalacion.md#dirección-para-clientes)). Las de estado pueden tener además sus
+propios dominios (`statusPublicUrls`,
+[Dominios para las páginas de estado](04-valores-e-instalacion.md#dominios-para-las-páginas-de-estado)).
 
 Contenedores endurecidos: usuario sin privilegios (uid 1000), sistema de archivos raíz de solo lectura con un `emptyDir`
 en `/tmp`, sin capacidades (`drop: ALL`), sin escalada de privilegios y perfil seccomp `RuntimeDefault`. Ningún pod monta
@@ -51,9 +53,9 @@ el token de la API de Kubernetes.
 - **AWS Load Balancer Controller** (v2.7 o posterior) instalado, con su IngressClass `alb`. Las subredes llevan las
   etiquetas que usa para ubicar el ALB: `kubernetes.io/role/elb=1` en las públicas (ALB `internet-facing`) o
   `kubernetes.io/role/internal-elb=1` en las privadas (ALB `internal`).
-- **Certificado de ACM** en la región del cluster que cubra el nombre (por ejemplo `desk.tuempresa.com`) y, si va a haber una,
-  el de la dirección para clientes. El módulo `acm-certificate` lo crea y valida en Route 53; si el DNS está en otro
-  proveedor, crear allí el CNAME de validación que muestra ACM y esperar el estado `Issued`.
+- **Certificado de ACM** en la región del cluster que cubra el nombre (por ejemplo `desk.tuempresa.com`) y, si va a haberlos,
+  el de la dirección para clientes y los de las páginas de estado. El módulo `acm-certificate` lo crea y valida en Route 53; si
+  el DNS está en otro proveedor, crear allí el CNAME de validación que muestra ACM y esperar el estado `Issued`.
 - **MongoDB Atlas**: un cluster dedicado (M10 o superior) de la serie 8.x, en la misma región que EKS. Los dedicados
   admiten VPC peering y PrivateLink, y tienen respaldos continuos con restauración a un punto en el tiempo; los
   compartidos no sirven para producción.

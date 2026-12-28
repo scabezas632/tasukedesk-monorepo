@@ -192,6 +192,10 @@ que no contienen datos personales (regla de oro 7). Detalle en
     (ADR-0030 §3). Ese id no es un secreto; lo que no se puede adivinar son los 128 bits al azar que lo siguen.
   - **Una página de estado es de la organización de la instalación.** Donde hay varias, la dirección la nombra
     (`/v1/public/status/<organización>/<página>`): no es un enlace secreto, y lo que muestra es para todos los clientes.
+- **Dominios de las páginas de estado (ADR-0173 §8).** Son más nombres de la misma API, opcionales (`STATUS_PUBLIC_URLS`). Ese
+  middleware convierte ahí `/` y `/<final>` en la ruta de la página, deja pasar el logotipo y responde 404 a lo demás. El nombre
+  con el que se la pidió es parte de su dirección, así que una página no responde en el dominio de otra. Un dominio no dice de qué
+  organización es la página: por eso existen solo en la instalación propia (modo `single`).
 
 ## Organizaciones (tenant)
 

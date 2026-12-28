@@ -20,6 +20,7 @@ las imágenes por la caché de extracción de ECR (paso 1) y la etiqueta por def
 ```yaml
 publicUrl: https://desk.tuempresa.com    # un nombre: /v1 a la API, el resto al panel
 # customerPublicUrl: https://academia.tuempresa.com   # opcional: ver «Dirección para clientes»
+# statusPublicUrls: [https://status.tuempresa.com]     # opcional: ver «Dominios para las páginas de estado»
 
 api:
   image:
@@ -63,7 +64,7 @@ El primer administrador ([13 §6](../13-instalacion/04-arranque-y-verificacion.m
 `BOOTSTRAP_ADMIN_*` en `api.env`) y el cliente de Google ([13 §3](../13-instalacion/02-imagenes-dns-y-google.md#3-cliente-oauth-de-google-workspace))
 son iguales que en Compose. El chart arma lo que depende de la topología y se niega a renderizar si `api.env` o
 `panel.env` lo repiten: `PORT`, `PUBLIC_URL` (o, con `hosts.*`, `API_PUBLIC_URL` y `PROBLEM_TYPE_BASE_URI`),
-`CUSTOMER_PUBLIC_URL` y `TRUSTED_PROXIES` de la API; `NUXT_TASUKE_API_URL`, `PUBLIC_URL` (o `NUXT_PANEL_ORIGIN`),
+`CUSTOMER_PUBLIC_URL`, `STATUS_PUBLIC_URLS` y `TRUSTED_PROXIES` de la API; `NUXT_TASUKE_API_URL`, `PUBLIC_URL` (o `NUXT_PANEL_ORIGIN`),
 `NUXT_SESSION_PASSWORD` y `NUXT_TRUSTED_PROXY_HOPS` del panel; también falla si se definen `publicUrl` y `hosts.*` a la vez, o
 ninguno; `MIGRATIONS_AUTO_RUN` (ver «Actualizar»); `ATTACHMENT_STORE` y `ATTACHMENT_S3_*`, que salen de `api.attachments`; y
 `ARTICLE_VIDEO_*`, que salen de `api.articleVideos`.
@@ -158,6 +159,27 @@ spec:
                   name: use-annotation
 ```
 
+### Dominios para las páginas de estado
+
+Opcional ([ADR-0173](../adr/0173-comunicados-y-estado-del-servicio.md) §8). `statusPublicUrls` es una lista de orígenes `https`
+donde responden solo las páginas de estado: uno por sistema, o uno que comparten. Cuál usa cada página se elige en el panel
+([13](../13-instalacion/03-configuracion.md#dominios-para-las-páginas-de-estado)).
+
+```yaml
+statusPublicUrls:
+  - https://status.tuempresa.com
+  - https://status.ventas.com
+```
+
+- El chart agrega cada nombre a la Ingress, con todas sus rutas hacia la API. External-dns crea también su registro, si está
+  dentro de su `domain_name`; si no, hay que crearlo a mano hacia el mismo ALB.
+- **El certificado tiene que cubrir cada nombre.** Para uno de otro dominio sirve un certificado aparte: `ingress.certificateArn`
+  acepta varios, separados por comas.
+- El chart se niega a renderizar si un nombre se repite, si ya es el de otra dirección de la instalación o si no es un origen
+  `https` en minúsculas.
+- **Para cambiar un dominio por otro,** sumar el nuevo sin sacar el anterior y elegirlo en cada página: mientras el anterior siga en
+  la lista, sus enlaces llevan al nuevo.
+
 ### Casilla de correo (ADR-0048)
 
 `api.gmail.clientId` activa la conexión de casillas; el resto está en
@@ -189,7 +211,7 @@ correr el diagnóstico y qué falta (la dirección de retorno en Google y conect
 1. **DNS:** con external-dns, nada (el registro aparece solo en uno o dos minutos: `dig +short desk.tuempresa.com`).
    Sin él, leer el nombre del ALB, `kubectl get ingress -n tasuke -o jsonpath='{.items[0].status.loadBalancer.ingress[0].hostname}'`,
    y crear un registro CNAME (o alias en Route 53) del nombre hacia él. Con `hosts.*`, uno por nombre, y otro para la
-   dirección para clientes, si hay una.
+   dirección para clientes y para cada dominio de las páginas de estado, si los hay.
 2. **Primer administrador:** `kubectl logs deploy/tasuke-desk-api -n tasuke | grep installation_setup_code` y abrir
    `<publicUrl>/setup` ([13 §6](../13-instalacion/04-arranque-y-verificacion.md#6-primer-administrador)). Con varias réplicas de la API, cada una
    escribe su código y cualquiera sirve.

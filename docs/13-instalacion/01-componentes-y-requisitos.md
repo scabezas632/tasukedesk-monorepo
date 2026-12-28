@@ -38,6 +38,10 @@ Qué instala el kit de `deploy/compose` y qué necesita el servidor antes de emp
 responden solo las páginas públicas: las de los certificados de la academia y las de estado. Sin él, responden en `PUBLIC_URL`
 ([Dirección para clientes](03-configuracion.md#dirección-para-clientes)).
 
+**Y dominios para las páginas de estado, también opcionales** (`STATUS_PUBLIC_URLS`, por ejemplo `https://status.tuempresa.com`).
+Pueden ser uno por sistema, o uno que comparten todos
+([Dominios para las páginas de estado](03-configuracion.md#dominios-para-las-páginas-de-estado)).
+
 Caddy conserva el encabezado `Host` y agrega `X-Forwarded-For` con la dirección del visitante. La API confía en la
 subred interna `edge` (Caddy y el panel) como proxies (`TRUSTED_PROXIES`, [07](../07-requisitos-no-funcionales.md)), y
 el panel confía en un salto (`NUXT_TRUSTED_PROXY_HOPS=1`): así los frenos por dirección cuentan a cada visitante y no

@@ -121,7 +121,8 @@ Opcional. Es un nombre aparte para las páginas públicas, que abre cualquiera q
 
 - la de un certificado de la academia, si su dueño lo hace público ([ADR-0170](../adr/0170-academia-para-clientes.md) §7 y §8);
 - las de estado, que enciende la administración de la organización en Tasuke Shirase
-  ([ADR-0173](../adr/0173-comunicados-y-estado-del-servicio.md) §8).
+  ([ADR-0173](../adr/0173-comunicados-y-estado-del-servicio.md) §8). Pueden tener además
+  [dominios propios](#dominios-para-las-páginas-de-estado).
 
 Sin configurar nada, esos enlaces empiezan con `PUBLIC_URL`. Con este nombre no muestran la dirección del panel, y en él no
 responde nada más.
@@ -151,6 +152,43 @@ Tasuke Dojo, o de que se encienda una página de estado en Tasuke Shirase. Un en
   `docker compose up -d` y `docker compose restart caddy`. El registro DNS del nombre anterior tiene que seguir apuntando al
   servidor mientras haya enlaces que lo usen.
 - **Si se quita, también:** en esa copia va el valor de `PUBLIC_URL`, sin barra al final, en lugar de `{$CUSTOMER_SITE}`.
+
+## Dominios para las páginas de estado
+
+Opcional ([ADR-0173](../adr/0173-comunicados-y-estado-del-servicio.md) §8). Las páginas de estado de Tasuke Shirase pueden
+responder en nombres propios, donde no responde nada más. Hay dos formas, y se pueden combinar:
+
+| Para tener | En `STATUS_PUBLIC_URLS` | En el panel, en «Cambiar» |
+|---|---|---|
+| Un dominio por sistema, como `status.ventas.com` | Uno por sistema | Cada página con el suyo, «El dominio solo» |
+| Un dominio que comparten, como `status.tuempresa.com/ventas` | Uno | Cada página con ese, «Con un final»; la general puede tenerlo solo |
+
+1. Crear el registro DNS de cada nombre hacia el mismo servidor y esperar a que resuelva
+   (`dig +short status.tuempresa.com`).
+2. En `.env`, todos en una línea y con un espacio después de cada coma:
+
+   ```bash
+   STATUS_PUBLIC_URLS=https://status.tuempresa.com, https://status.ventas.com
+   ```
+
+   Cada uno sigue las reglas de la dirección para clientes: solo el origen, sin barra al final, y con un nombre que ninguna otra
+   dirección de la instalación usa.
+3. `docker compose up -d`. Caddy obtiene el certificado TLS de cada nombre y le manda todos sus pedidos a la API. Si la lista
+   tiene un error, la API no arranca, y Caddy puede no arrancar tampoco: el registro de la API dice qué corregir.
+4. `docker compose run --rm api doctor`: «Dominios de las páginas de estado» dice si cada nombre resuelve y si su certificado TLS
+   sirve.
+5. En el panel, en Tasuke Shirase › Página de estado, el administrador de la organización le da a cada página su dominio. Una que
+   todavía no se encendió ya propone uno.
+
+El instalador no los pregunta, y `./scripts/install.sh --force` los conserva.
+
+**Los enlaces ya compartidos:**
+
+- **Los que una página tenía antes siguen sirviendo:** llevan a su dominio mientras esté encendida.
+- **Para cambiar un dominio por otro,** sumar el nuevo sin sacar el anterior, y elegirlo en cada página. Los enlaces con el
+  anterior llevan al nuevo mientras los dos estén en la lista.
+- **Si se saca uno que una página usa,** los enlaces con ese dominio dejan de servir. La página vuelve a responder en la dirección
+  para clientes o, si no hay, en `PUBLIC_URL`. Si el dominio vuelve a la lista, la página vuelve a él.
 
 ## Adjuntos
 

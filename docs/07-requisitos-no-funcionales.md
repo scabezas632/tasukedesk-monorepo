@@ -16,9 +16,10 @@
   se cuentan después de aceptar la clave. Un mensaje más grande no se lee, pero también cuenta. Pasado el ritmo, 429 `RATE_LIMITED`
   con `Retry-After`. Son fijos, y cada proceso cuenta por su cuenta: N réplicas dejan pasar N veces el ritmo.
 - **Límite de las páginas de estado** (`GET /v1/public/status/…`, [ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §8): 300 por
-  minuto y por dirección (IPv6, por `/64`), porque una oficina entera sale por una sola y todos la abren cuando algo falla. Después,
-  429 `RATE_LIMITED` con `Retry-After`. Es fijo, y también lo cuenta cada proceso. Los pedidos de una misma página que llegan mientras
-  se lee comparten esa lectura, y no se guarda nada después: el siguiente ve lo que haya en ese momento.
+  minuto y por dirección (IPv6, por `/64`), porque una oficina entera sale por una sola y todos la abren cuando algo falla. Es uno
+  solo para todas las páginas, también en sus dominios. Después, 429 `RATE_LIMITED` con `Retry-After`. Es fijo, y también lo cuenta
+  cada proceso. Los pedidos de una misma página que llegan mientras se lee comparten esa lectura, y no se guarda nada después: el
+  siguiente ve lo que haya en ese momento.
 - Los permisos se definen por producto, equipo y rol de producto (`AGENT`, `SUPERVISOR`,
   `PRODUCT_ADMIN`), más la marca global `PLATFORM_ADMIN` que no da acceso a tickets
   (ADR-0017).

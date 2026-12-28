@@ -90,6 +90,8 @@ clients are thin.
   certificate (ADR-0170 §7, `certificate-page.ts`) is not drawn there, though it takes the same look; it collects nothing.
 - A status page (ADR-0173 §8, `status-page.ts` in `apps/api/src/bulletins/infrastructure/http/`) collects nothing either and takes the look of the
   organization. Only the API draws it: «Ver cómo queda» opens that same HTML (`GET /v1/status-pages/:page/preview`), so the panel has no copy to change.
+  It may answer at a domain of the installation (`STATUS_PUBLIC_URLS`), where the middleware below turns `/` and `/<ending>` into its route: whatever it
+  loads from its own origin needs a way through there too, as its logo has.
 - The sheet of a certificate is drawn three times, and the three change together: by the API (`certificate-sheet.ts` in
   `apps/api/src/knowledge/infrastructure/http/`), by the academy (`packages/widget/src/elements/certificate-sheet.ts`) and by the preview
   of the panel (`components/dojo/CertificatePreview.vue`, with the words of `utils/certificate-sample.ts`).
@@ -159,7 +161,8 @@ clients are thin.
   the catalog again after every change, also a refused one.
 - The public status pages (ADR-0173 §8) are read and changed with `useStatusPages`; `utils/status-pages.ts` holds their words and checks. Everybody in Shirase
   reads that screen and copies a link, and only the administrator of the organization changes it. Before one is turned on, `TurnOnDialog.vue` names every component
-  that becomes public. `zoneWords` says the zone as the page does (`status-page-times.ts` in the API): change both.
+  that becomes public. `zoneWords` says the zone as the page does (`status-page-times.ts` in the API): change both. The domains come from the installation, never
+  from the panel: `AddressDialog.vue` only chooses among them, and the API is the one that says whether an address is free.
 - A page of Shirase reads with `useKept` (`composables/useBulletins.ts`) and takes its state from `useKeptPage`: a refresh that fails keeps what was on
   screen and says that it is old, where `useAsyncData` alone would empty it.
 - The draft that an alert left (ADR-0173 §6): `utils/bulletin-alerts.ts` says what the tools told, and `utils/prepared-draft.ts` writes a title and a message with
