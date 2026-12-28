@@ -23,6 +23,7 @@ import {
   VisibilityRequiredError,
   WidgetNotAvailableError,
 } from '../../../bulletins/domain/service-catalog.errors.js';
+import { InvalidStatusPageDataError, StatusPageAddressTakenError } from '../../../bulletins/domain/status-pages.errors.js';
 import { ArticleImageNotFoundError, ArticleImageTooLargeError, InvalidArticleImageError, UnsupportedArticleImageTypeError } from '../../../knowledge/domain/article-image.errors.js';
 import { ArticleVideoIncompleteError, ArticleVideoNotFoundError, ArticleVideosNotConfiguredError, InvalidArticleVideoError } from '../../../knowledge/domain/article-video.errors.js';
 import {
@@ -945,6 +946,9 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvalidMonitoredServiceDataError, 422, 'Invalid monitored service data'],
   [MonitoredServiceNotFoundError, 404, 'Monitored service not found'],
   [MonitoredServiceLimitReachedError, 409, 'Monitored service limit reached'],
+  // ADR-0173 §8: its public pages.
+  [InvalidStatusPageDataError, 422, 'Invalid status page data'],
+  [StatusPageAddressTakenError, 409, 'Status page address taken'],
 ] as const satisfies ReadonlyArray<readonly [DomainErrorClass, number, string]>;
 
 export function problemRowFor(error: DomainError): { status: number; title: string } | undefined {

@@ -15,18 +15,24 @@ const READABLE = 4.5;
 const PROBLEM: HexColor = parseHexColor('#b91c1c').unwrap();
 const DONE: HexColor = parseHexColor('#15803d').unwrap();
 
-/** The colours of one theme: the ones an admin chose as they are (ADR-0119 warns them), and the ones this page derives always readable on the surface. */
-function paletteOf({ accent, accentInk, ink, surface, edge, headerBackground, headerInk }: ResolvedWidgetColors): string {
+/** The colours of one theme, by the name of their variable: the ones an admin chose as they are (ADR-0119 warns them), and the ones this page derives always readable on the surface. */
+function colorsOf({ accent, accentInk, ink, surface, edge, headerBackground, headerInk }: ResolvedWidgetColors) {
   const readable = (color: HexColor): HexColor => closestPassingColor(color, surface, READABLE);
   const tint = mix(accent, surface, 0.1);
-  const colors: Readonly<Record<string, HexColor>> = {
+  return {
     accent, 'accent-ink': accentInk, ink, surface, edge, header: headerBackground, 'header-ink': headerInk,
     tint, mark: closestPassingColor(ink, tint, READABLE), line: mix(ink, surface, 0.15), soft: readable(mix(ink, surface, 0.68)), link: readable(accent), problem: readable(PROBLEM), done: readable(DONE),
   };
-  return Object.entries(colors).map(([name, color]) => `--${name}: ${color};`).join(' ');
 }
 
-function variablesOf({ colors, radius, theme }: PublicPageAppearance): string {
+export type PublicPageColors = ReturnType<typeof colorsOf>;
+type OwnColors = (colors: PublicPageColors) => Readonly<Record<string, HexColor>>;
+
+function variablesOf({ colors, radius, theme }: PublicPageAppearance, own: OwnColors): string {
+  const paletteOf = (chosen: ResolvedWidgetColors): string => {
+    const shared = colorsOf(chosen);
+    return Object.entries({ ...shared, ...own(shared) }).map(([name, color]) => `--${name}: ${color};`).join(' ');
+  };
   const scheme = theme === WidgetTheme.AUTO ? 'light dark' : theme;
   const first = `:root { color-scheme: ${scheme}; --radius: ${String(radius)}px; ${paletteOf(theme === WidgetTheme.DARK ? colors.dark : colors.light)} }`;
   return theme === WidgetTheme.AUTO ? `${first}\n    @media ${DARK_SCHEME} { :root { ${paletteOf(colors.dark)} } }` : first;
@@ -138,7 +144,7 @@ const RULES = `
 export const DONE_ICON = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 /** The style sheet of a public page, in the look of its product. Every value in it is a colour or a number the kernel parsed, never text somebody wrote. */
-const styleOf = (appearance: PublicPageAppearance, own: string): string => `\n    ${variablesOf(appearance)}${RULES}${own}`;
+const styleOf = (appearance: PublicPageAppearance, rules: string, colors: OwnColors): string => `\n    ${variablesOf(appearance, colors)}${RULES}${rules}`;
 
 export interface PublicPageFrame {
   readonly locale: CustomerLanguage;
@@ -152,6 +158,8 @@ export interface PublicPageFrame {
   readonly preview?: LinkPreview;
   /** Rules of this page alone, after the shared ones. */
   readonly styles?: string;
+  /** Colours of this page alone, by the name of their variable, made from the shared ones of each theme. */
+  readonly colors?: OwnColors;
   /** `true` leaves out the card, the header and the footer: the page lays out its own boxes. */
   readonly open?: boolean;
 }
@@ -161,17 +169,18 @@ export interface LinkPreview {
   readonly title: string;
   readonly description: string;
   readonly url: string;
-  readonly siteName: string;
+  /** `null` for a page of nobody whose name can be said. */
+  readonly siteName: string | null;
   readonly image: string | null;
 }
 
 function previewTags({ title, description, url, siteName, image }: LinkPreview): string {
-  const tags = Object.entries({ type: 'website', title, description, url, site_name: siteName, ...(image !== null && { image }) });
+  const tags = Object.entries({ type: 'website', title, description, url, ...(siteName !== null && { site_name: siteName }), ...(image !== null && { image }) });
   return tags.map(([name, content]) => `\n  <meta property="og:${name}" content="${escapeHtml(content)}">`).join('');
 }
 
 /** ADR-0163 §5, §6: the frame every public page shares: the header, a card and the footer of the product, in its look. `main` is HTML its page already escaped. */
-export function renderPublicPage({ locale, title, productName, appearance, footer = true, preview, styles = '', open = false }: PublicPageFrame, main: string): string {
+export function renderPublicPage({ locale, title, productName, appearance, footer = true, preview, styles = '', colors = () => ({}), open = false }: PublicPageFrame, main: string): string {
   const named = productName !== '';
   const card = `<div class="card">
 ${named ? headerOf(productName, appearance) : ''}
@@ -186,7 +195,7 @@ ${named && footer ? `<footer>${escapeHtml(appearance.texts[locale].footer)}</foo
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(title)}</title>${preview === undefined ? '' : previewTags(preview)}
-  <style>${styleOf(appearance, styles)}</style>
+  <style>${styleOf(appearance, styles, colors)}</style>
 </head>
 <body class="on-${appearance.background}">
 ${open ? `<main class="open">\n  ${main}\n</main>` : card}
@@ -208,7 +217,7 @@ function headerOf(productName: string, appearance: PublicPageAppearance): string
 }
 
 /** The logo of the theme the page is in, a missing one being the other, as in the widget (ADR-0107 §21). Beside the name of the product it is decoration, so it says nothing. */
-function logoOf({ logo, theme }: PublicPageAppearance, says: string): string {
+export function logoOf({ logo, theme }: PublicPageAppearance, says: string): string {
   const light = logo.light ?? logo.dark;
   const dark = logo.dark ?? logo.light;
   const shown = theme === WidgetTheme.DARK ? dark : light;
