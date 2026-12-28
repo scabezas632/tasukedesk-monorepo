@@ -23,6 +23,7 @@ import type { ArticleReadingStore } from './application/ports/article-reading.st
 import type { ArticleShowingStore } from './application/ports/article-showing.store.js';
 import type { ExamAttemptStore } from './application/ports/exam-attempt.store.js';
 import type { LearningProgressStore } from './application/ports/learning-progress.store.js';
+import type { AcademyPortalRepository } from './domain/academy-portal.repository.js';
 import type { ArticleRepository } from './domain/article.repository.js';
 import type { CertificateRepository } from './domain/certificate.repository.js';
 import type { ExamRepository } from './domain/exam.repository.js';
@@ -32,6 +33,8 @@ import { articleImageStoreOf } from './infrastructure/article-images/article-ima
 import { ArticleTopicReferences } from './infrastructure/article-topic-references.js';
 import { articleVideoStoreConfig, articleVideoStoreOf } from './infrastructure/article-videos/article-video-store.config.js';
 import { KnowledgeArticleSuggestionSwitch } from './infrastructure/knowledge-article-suggestion.switch.js';
+import { AcademyPortalSchema } from './infrastructure/persistence/academy-portal.schema.js';
+import type { AcademyPortalDoc } from './infrastructure/persistence/academy-portal.schema.js';
 import { ArticleImageSchema } from './infrastructure/persistence/article-image.schema.js';
 import type { ArticleImageDoc } from './infrastructure/persistence/article-image.schema.js';
 import { ArticleReadingSchema } from './infrastructure/persistence/article-reading.schema.js';
@@ -54,6 +57,7 @@ import { LearningPathSchema } from './infrastructure/persistence/learning-path.s
 import type { LearningPathDoc } from './infrastructure/persistence/learning-path.schema.js';
 import { LearningProgressSchema } from './infrastructure/persistence/learning-progress.schema.js';
 import type { LearningProgressDoc } from './infrastructure/persistence/learning-progress.schema.js';
+import { MongoAcademyPortalRepository } from './infrastructure/persistence/mongo-academy-portal.repository.js';
 import { MongoArticleEditingStore } from './infrastructure/persistence/mongo-article-editing.store.js';
 import { MongoArticleImageRepository } from './infrastructure/persistence/mongo-article-image.repository.js';
 import { MongoArticleReadingStore } from './infrastructure/persistence/mongo-article-reading.store.js';
@@ -67,6 +71,8 @@ import { MongoKnowledgeSettingsRepository } from './infrastructure/persistence/m
 import { MongoLearningPathRepository } from './infrastructure/persistence/mongo-learning-path.repository.js';
 import { MongoLearningProgressStore } from './infrastructure/persistence/mongo-learning-progress.store.js';
 import {
+  ACADEMY_PORTAL_MODEL,
+  ACADEMY_PORTAL_REPOSITORY,
   ARTICLE_EDITING_STORE,
   ARTICLE_EDITOR_MODEL,
   ARTICLE_IMAGE_MODEL,
@@ -153,6 +159,13 @@ class KnowledgeEventRegistration implements OnModuleInit {
       useFactory: (model: Model<KnowledgeSettingsDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoKnowledgeSettingsRepository(new TenantScopedCollection(model, tenants), writer),
       inject: [KNOWLEDGE_SETTINGS_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
+    // ADR-0176 §1: the portals of the academy, of a product or of a group.
+    { provide: ACADEMY_PORTAL_MODEL, useFactory: (models: TenantModels) => models.model<AcademyPortalDoc>('AcademyPortal', AcademyPortalSchema), inject: [TENANT_MODELS] },
+    {
+      provide: ACADEMY_PORTAL_REPOSITORY,
+      useFactory: (model: Model<AcademyPortalDoc>, writer: AggregateWriter, tenants: TenantContext): AcademyPortalRepository => new MongoAcademyPortalRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [ACADEMY_PORTAL_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    },
     { provide: ARTICLE_READING_MODEL, useFactory: (models: TenantModels) => models.model<ArticleReadingDoc>('ArticleReading', ArticleReadingSchema), inject: [TENANT_MODELS] },
     {
       provide: ARTICLE_READING_STORE,
@@ -222,6 +235,8 @@ class KnowledgeEventRegistration implements OnModuleInit {
     TOPIC_ARTICLE_REFERENCES,
     KNOWLEDGE_SETTINGS_MODEL,
     KNOWLEDGE_SETTINGS_REPOSITORY,
+    ACADEMY_PORTAL_MODEL,
+    ACADEMY_PORTAL_REPOSITORY,
     LEARNING_PATH_MODEL,
     LEARNING_PATH_REPOSITORY,
     LEARNING_PROGRESS_MODEL,

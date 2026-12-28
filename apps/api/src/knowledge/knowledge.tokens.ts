@@ -11,6 +11,8 @@ export const KNOWLEDGE_APPEARANCE_DIRECTORY = Symbol('KnowledgeAppearanceDirecto
 /** Another `KnowledgeAppearanceDirectory`: with the logos where the public pages are, the only place they load them from. */
 export const KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY = Symbol('KnowledgePublicPageAppearanceDirectory');
 export const KNOWLEDGE_CALENDAR = Symbol('KnowledgeCalendar');
+/** `AcademyPortalOwners` (ADR-0176 §1). */
+export const ACADEMY_PORTAL_OWNERS = Symbol('AcademyPortalOwners');
 
 /** Its own store, bound by `KnowledgeStoreModule`. */
 export const ARTICLE_MODEL = Symbol('ArticleModel');
@@ -23,6 +25,10 @@ export const ARTICLE_VERSION_REPOSITORY = Symbol('ArticleVersionRepository');
 export const ARTICLE_EDITING_STORE = Symbol('ArticleEditingStore');
 export const KNOWLEDGE_SETTINGS_MODEL = Symbol('KnowledgeSettingsModel');
 export const KNOWLEDGE_SETTINGS_REPOSITORY = Symbol('KnowledgeSettingsRepository');
+/** The domains the installation has for the portals (ADR-0176 §2). */
+export const ACADEMY_PORTAL_DOMAINS = Symbol('AcademyPortalDomains');
+export const ACADEMY_PORTAL_MODEL = Symbol('AcademyPortalModel');
+export const ACADEMY_PORTAL_REPOSITORY = Symbol('AcademyPortalRepository');
 export const ARTICLE_READING_MODEL = Symbol('ArticleReadingModel');
 export const ARTICLE_READING_STORE = Symbol('ArticleReadingStore');
 export const ARTICLE_SHOWING_MODEL = Symbol('ArticleShowingModel');
