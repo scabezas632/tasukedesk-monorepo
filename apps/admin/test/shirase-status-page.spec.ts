@@ -61,6 +61,21 @@ test('a system gets a page at its own address, that shows only that system to wh
     await expect(visitor.getByText(other)).toHaveCount(0);
   });
 
+  await test.step('the last 90 days of the pages are told with a bar for each day once that is chosen', async () => {
+    const choice = page.locator('[data-part="history"]').getByRole('combobox', { name: copy('history.title') });
+    await choice.selectOption('BARS');
+    await expect(choice).toHaveValue('BARS');
+    await visitor.reload();
+    const bars = visitor.getByRole('img', { name: /^Ingreso, / });
+    await expect(bars).toBeVisible();
+    await expect(bars.locator('path.is-down')).toHaveCount(1);
+    await choice.selectOption('LIST');
+    await expect(choice).toHaveValue('LIST');
+    await visitor.reload();
+    await expect(visitor.getByRole('heading', { level: 1 })).toContainText(system);
+    await expect(bars).toHaveCount(0);
+  });
+
   await test.step('who publishes copies the link, and changes nothing', async () => {
     const context = await browser.newContext();
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);

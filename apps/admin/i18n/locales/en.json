@@ -9121,6 +9121,14 @@
         "title": "Time of the pages",
         "line": "The pages will say “{zone}”."
       },
+      "history": {
+        "title": "Last 90 days",
+        "line": "The bars mark the days with notices and keep the list below, folded.",
+        "monitored": "With monitoring connected, the bars are the better choice.",
+        "bars": "A bar for each day",
+        "barsRecommended": "A bar for each day (recommended)",
+        "list": "A list by month"
+      },
       "sameInstallation": "These pages live in this same installation. If all of Tasuke Desk goes down, so do they: they are for partial failures.",
       "firstUse": {
         "title": "There are no components yet",
@@ -9131,7 +9139,9 @@
         "turnedOn": "The {name} page is now public",
         "generalTurnedOn": "The general page is now public",
         "addressSaved": "Address saved",
-        "zoneSaved": "Time saved"
+        "zoneSaved": "Time saved",
+        "barsShown": "The pages now show a bar for each day",
+        "listShown": "The pages now show a list by month"
       }
     }
   },

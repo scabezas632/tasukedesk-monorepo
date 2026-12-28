@@ -87,6 +87,9 @@ describe('the list of the public status pages', () => {
     expect(rows(wrapper).map((found) => found.get('[data-part="state-tag"]').text())).toEqual(['Apagada', 'Encendida', 'Apagada', 'Apagada', 'Apagados']);
     expect(row(wrapper, 'iBuilder').find('[data-part="copy"]').exists()).toBe(true);
     expect(wrapper.get('[data-part="zone"]').text()).toContain('America/Santiago');
+    const shared = make(pages({ history: 'BARS', monitored: true }), false).get('[data-part="history"]').text();
+    expect(shared).toContain('Una barra por día');
+    expect(shared).not.toMatch(/recomendada|conviene/); // advice for who chooses
   });
 
   it('leads to the components when there is none, which is when no page has anything to show', () => {
@@ -330,5 +333,42 @@ describe('what all the pages share', () => {
     const off = pages().groups.filter(({ on }) => !on);
     expect(chosen(pages({ timeZone: null, groups: off }))).toBe(browserTimeZone());
     expect(chosen(pages({ timeZone: null }))).toBe('UTC');
+  });
+
+  describe('how the last 90 days are told', () => {
+    const history = (wrapper: W) => wrapper.get('[data-part="history"]');
+    const choices = (wrapper: W): string[] => history(wrapper).findAll('option').map((option) => option.text());
+    const chosen = (wrapper: W): string => (history(wrapper).get('select').element as HTMLSelectElement).value;
+
+    it('is a list or the bars, and each says so once it is chosen', async () => {
+      const wrapper = make();
+      expect([chosen(wrapper), choices(wrapper)]).toEqual(['LIST', ['Una barra por día', 'Una lista por mes']]);
+      expect(history(wrapper).text()).toContain('La barra marca los días con comunicados y deja la lista debajo, plegada.');
+      await history(wrapper).get('select').setValue('BARS');
+      await flushPromises();
+      expect(actions.configure.mock.calls).toEqual([[{ history: 'BARS' }]]);
+      const other = make(pages({ history: 'BARS' }));
+      await history(other).get('select').setValue('LIST');
+      await flushPromises();
+      expect(actions.configure).toHaveBeenLastCalledWith({ history: 'LIST' });
+      expect(toasts.value.map(({ message }) => message)).toEqual(['Las páginas ya muestran una barra por día', 'Las páginas ya muestran una lista por mes']);
+    });
+
+    it('recommends the bars while a monitoring is connected, whichever is chosen', () => {
+      for (const given of ['LIST', 'BARS'] as const) {
+        const wrapper = make(pages({ history: given, monitored: true }));
+        expect([chosen(wrapper), choices(wrapper)]).toEqual([given, ['Una barra por día (recomendada)', 'Una lista por mes']]);
+        expect(history(wrapper).text()).toContain('Con el monitoreo conectado conviene la barra.');
+      }
+    });
+
+    it('goes back to what the pages have when it is refused', async () => {
+      actions.configure.mockRejectedValue(refusal('SERVICE_CATALOG_NOT_ALLOWED'));
+      const wrapper = make();
+      await history(wrapper).get('select').setValue('BARS');
+      await flushPromises();
+      expect([chosen(wrapper), toasts.value]).toEqual(['LIST', []]);
+      expect(wrapper.get('[data-part="notice"]').text()).toBe(es.errors.SERVICE_CATALOG_NOT_ALLOWED);
+    });
   });
 });

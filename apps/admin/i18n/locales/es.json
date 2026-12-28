@@ -9121,6 +9121,14 @@
         "title": "Hora de las páginas",
         "line": "Las páginas dirán «{zone}»."
       },
+      "history": {
+        "title": "Últimos 90 días",
+        "line": "La barra marca los días con comunicados y deja la lista debajo, plegada.",
+        "monitored": "Con el monitoreo conectado conviene la barra.",
+        "bars": "Una barra por día",
+        "barsRecommended": "Una barra por día (recomendada)",
+        "list": "Una lista por mes"
+      },
       "sameInstallation": "Estas páginas viven en esta misma instalación. Si se cae todo Tasuke Desk, también se caen: sirven para fallas parciales.",
       "firstUse": {
         "title": "Todavía no hay componentes",
@@ -9131,7 +9139,9 @@
         "turnedOn": "La página de {name} ya es pública",
         "generalTurnedOn": "La página general ya es pública",
         "addressSaved": "Dirección guardada",
-        "zoneSaved": "Hora guardada"
+        "zoneSaved": "Hora guardada",
+        "barsShown": "Las páginas ya muestran una barra por día",
+        "listShown": "Las páginas ya muestran una lista por mes"
       }
     }
   },

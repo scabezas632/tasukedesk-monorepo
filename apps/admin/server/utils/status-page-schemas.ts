@@ -8,4 +8,4 @@ const timeZone = z.string().min(1).max(64);
 export const statusPageParams = z.object({ page: z.union([z.literal('general'), uuid]) });
 export const statusPageSwitchBody = z.object({ on: z.boolean(), timeZone: timeZone.optional() }).strict();
 export const statusPageAddressBody = z.object({ slug: z.string().min(1).max(200) }).strict();
-export const statusPagesSettingsBody = z.object({ timeZone: timeZone.optional(), showsUngrouped: z.boolean().optional() }).strict();
+export const statusPagesSettingsBody = z.object({ timeZone: timeZone.optional(), showsUngrouped: z.boolean().optional(), history: z.enum(['LIST', 'BARS']).optional() }).strict();

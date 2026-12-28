@@ -15,6 +15,8 @@ export const summary = (over: Partial<Summary> = {}): Summary => {
 export const pages = (over: Partial<StatusPages> = {}): StatusPages => ({
   baseUrl: BASE,
   timeZone: ZONE,
+  history: 'LIST',
+  monitored: false,
   general: summary({ slug: 'general', state: 'DOWN', openCount: 1, closedCount: 4 }),
   groups: [
     { id: 'g1', name: 'iBuilder', ...summary({ on: true, state: 'DOWN', openCount: 1, closedCount: 4 }) },

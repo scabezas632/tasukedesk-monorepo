@@ -100,6 +100,24 @@ const zones = computed(() => timeZoneChoices(zone.value).map((value) => ({ value
 async function chooseZone(timeZone: string): Promise<void> {
   if (await run(() => props.actions.configure({ timeZone }))) pushToast({ kind: 'success', message: copy('toast.zoneSaved') });
 }
+
+/** With a monitoring connected the bars are recommended: what fails is told without waiting for somebody to notice it, so they leave little out. It is advice for who chooses. */
+type History = StatusPages['history'];
+const advised = computed(() => props.administers && props.pages.monitored);
+const histories = computed<Array<{ value: History; label: string }>>(() => [
+  { value: 'BARS', label: copy(advised.value ? 'history.barsRecommended' : 'history.bars') },
+  { value: 'LIST', label: copy('history.list') },
+]);
+async function chooseHistory(value: string): Promise<void> {
+  const history = value as History;
+  if (await run(() => props.actions.configure({ history }))) pushToast({ kind: 'success', message: copy(history === 'BARS' ? 'toast.barsShown' : 'toast.listShown') });
+}
+
+/** What all the pages share, each with how it is now and what else it may be. */
+const settings = computed(() => [
+  { key: 'zone', title: copy('zone.title'), line: copy('zone.line', { zone: zoneWords(zone.value, locale.value) }), value: zone.value, options: zones.value, choose: chooseZone },
+  { key: 'history', title: copy('history.title'), line: copy(advised.value ? 'history.monitored' : 'history.line'), value: props.pages.history, options: histories.value, choose: chooseHistory },
+]);
 </script>
 
 <template>
@@ -176,30 +194,34 @@ async function chooseZone(timeZone: string): Promise<void> {
           @toggle="toggleUngrouped"
         />
       </ul>
-      <section
-        class="cfg-card pages__setting"
-        data-part="zone"
-      >
-        <div>
-          <h2 class="pages__title">
-            {{ copy('zone.title') }}
-          </h2>
-          <p class="cfg-muted">
-            {{ copy('zone.line', { zone: zoneWords(zone, locale) }) }}
-          </p>
-        </div>
-        <UiSelect
-          v-if="administers"
-          class="pages__select"
-          :label="copy('zone.title')"
-          hide-label
-          controlled
-          :model-value="zone"
-          :options="zones"
-          @update:model-value="chooseZone"
-        />
-        <span v-else>{{ zoneLabel(zone) }}</span>
-      </section>
+      <div class="cfg-card pages__shared">
+        <section
+          v-for="{ key, title, line, value, options, choose } in settings"
+          :key="key"
+          class="pages__setting"
+          :data-part="key"
+        >
+          <div>
+            <h2 class="pages__title">
+              {{ title }}
+            </h2>
+            <p class="cfg-muted">
+              {{ line }}
+            </p>
+          </div>
+          <UiSelect
+            v-if="administers"
+            class="pages__select"
+            :label="title"
+            hide-label
+            controlled
+            :model-value="value"
+            :options="options"
+            @update:model-value="choose"
+          />
+          <span v-else>{{ options.find((option) => option.value === value)?.label }}</span>
+        </section>
+      </div>
       <UiNotice
         tone="info"
         silent
@@ -249,19 +271,44 @@ async function chooseZone(timeZone: string): Promise<void> {
   border-top: 1px solid var(--color-line);
 }
 
+.pages__shared {
+  padding: 0;
+}
+
+.pages__setting + .pages__setting {
+  border-top: 1px solid var(--color-line);
+}
+
 .pages__setting {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-5);
 }
 
+/* Beside the names of the list above, and as one of them. */
 .pages__title {
-  font-size: var(--text-md);
+  font: inherit;
+  font-weight: 600;
 }
 
 .pages__select {
-  max-inline-size: 100%;
+  inline-size: min(20rem, 100%);
+}
+
+.pages__select :deep(.field__control) {
+  inline-size: 100%;
+}
+
+@media (max-width: 47.99rem) {
+  .pages__setting {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .pages__select {
+    inline-size: 100%;
+  }
 }
 </style>
