@@ -17,6 +17,9 @@ export interface StatusPageRow {
 
 export const statusPageRows = ({ general, groups }: StatusPages): StatusPageRow[] => [{ key: GENERAL_PAGE, name: null, page: general }, ...groups.map((group) => ({ key: group.id, name: group.name, page: group }))];
 
+/** «Página de estado de iBuilder», wherever it is named among the widgets. `null`: the general one. */
+export const statusPageName = (name: string | null, t: (key: string, named: Record<string, unknown>) => string): string => t(`shirase.statusPage.named.${name === null ? 'general' : 'group'}`, { name });
+
 /** How a page looks, on or not: a document of the BFF, for a tab of its own. */
 export const previewPath = (key: string): string => `/api/status-pages/${encodeURIComponent(key)}/preview`;
 

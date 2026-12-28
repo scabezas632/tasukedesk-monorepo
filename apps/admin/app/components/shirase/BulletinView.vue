@@ -9,6 +9,7 @@ import { companyNames, componentLabel, momentWords, onlyCompanies, timeToday, wo
 import type { BulletinPart, BulletinStage } from '../../utils/bulletins';
 import { displayTimeZone, formatWeekday } from '../../utils/format';
 import { asSentence, maintenanceLine, overdue, unseenUntil, windowLength, windowWords, zoneCity } from '../../utils/maintenance';
+import { statusPageName } from '../../utils/status-pages';
 import CommonReplyDialog from '../tickets/CommonReplyDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -88,7 +89,11 @@ const overline = computed(() => {
     : t('shirase.bulletins.detail.incidentTime', { time });
 });
 const impact = computed(() => worstImpact(props.bulletin.components));
-const seeing = computed(() => props.bulletin.widgets.filter((widget) => widget.componentIds.length > 0));
+/** Where it is seen: the widgets that show it and the public pages that tell it. */
+const places = computed(() => [
+  ...props.bulletin.widgets.filter(({ componentIds }) => componentIds.length > 0).map(({ kind, id, name }) => ({ key: `${kind}:${id}`, icon: 'eye' as const, words: t('shirase.components.widget', { name }) })),
+  ...props.bulletin.statusPages.filter(({ shown }) => shown).map(({ groupId, name }) => ({ key: `page:${groupId}`, icon: 'globe' as const, words: statusPageName(name, t) })),
+]);
 /** What the dialog that changes it was opened for, and the component that an alert suggested, for who comes to add it. */
 const changing = ref<BulletinPart>();
 const adding = ref<string>();
@@ -332,21 +337,21 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
         >
           <h2>{{ t('shirase.bulletins.detail.seenIn') }}</h2>
           <p
-            v-if="seeing.length === 0"
+            v-if="places.length === 0"
             class="cfg-muted"
           >
             {{ t('shirase.bulletins.detail.seenNowhere') }}
           </p>
           <ul v-else-if="!unseen?.never">
             <li
-              v-for="widget in seeing"
-              :key="widget.id"
+              v-for="place in places"
+              :key="place.key"
               class="side__seen"
             >
               <UiIcon
-                name="eye"
+                :name="place.icon"
                 :size="16"
-              />{{ t('shirase.components.widget', { name: widget.name }) }}
+              />{{ place.words }}
             </li>
             <li class="side__seen">
               <UiIcon
@@ -368,7 +373,7 @@ watch([composing, correcting, open], () => emit('dirty', (open.value && composin
             </li>
           </ul>
           <p
-            v-if="unseen && seeing.length > 0"
+            v-if="unseen && places.length > 0"
             class="cfg-muted side__note"
           >
             {{ unseen.words }}

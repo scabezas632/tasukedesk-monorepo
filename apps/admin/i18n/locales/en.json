@@ -8611,7 +8611,12 @@
         "seeIt": "View bulletin",
         "seeDraft": "See draft",
         "joined": "This draft was merged with another one.",
-        "seeJoined": "See the one that stays"
+        "seeJoined": "See the one that stays",
+        "onlyPage": "It will be seen only on the status page.",
+        "withPage": {
+          "onlyWidget": "It will be seen in {widget} and on the status page.",
+          "manyWidgets": "It will be seen in {count} widgets and on the status page."
+        }
       },
       "publish": {
         "title": {
@@ -8628,9 +8633,19 @@
         "later": "Customers see it from {day} on. Publishing cannot be undone: if something is wrong, you correct it or close it.",
         "nobody": "No customer will see it: no widget shows these components.",
         "keepEditing": "Keep editing",
-        "one": "Publish for {widget}",
-        "many": "Publish for {count} widgets",
-        "none": "Publish with nobody seeing it"
+        "none": "Publish with nobody seeing it",
+        "anyone": "Anyone with the link, without signing in",
+        "everyCompany": "It only shows those that are for every customer",
+        "for": "Publish for {customers}",
+        "in": "Publish to {places}",
+        "place": {
+          "widget": "the {name} widget",
+          "widgets": "{count} widgets",
+          "itsPage": "its status page",
+          "page": "the {name} status page",
+          "generalPage": "the general status page",
+          "pages": "{count} status pages"
+        }
       },
       "detail": {
         "incidentTime": "Incident, since {time}",
@@ -8687,7 +8702,10 @@
         "draftNote": "Draft, not published.",
         "changeResolvedTitle": "Correct the title",
         "conflict": "Someone else changed this bulletin while you were writing. Check how it is now and try again.",
-        "readsNow": "It now reads: “{text}”"
+        "readsNow": "It now reads: “{text}”",
+        "seenOnPage": "It is seen only on the status page.",
+        "seenOnPageToo": "It is also seen on the status page.",
+        "goesPublic": "With this change, anyone can read it on the status page, with all its updates."
       },
       "toast": {
         "saved": "Draft saved",
@@ -8764,7 +8782,8 @@
         "left": "{count} linked ticket is still open | {count} linked tickets are still open",
         "note": "The bulletin does not reply to it or close it. | The bulletin does not reply to them or close them.",
         "together": "You can reply to all of them together; one reply goes out per product.",
-        "done": "Done"
+        "done": "Done",
+        "onPage": "It stays on the status page for 90 days."
       }
     },
     "monitoring": {
@@ -9159,6 +9178,10 @@
         "zoneSaved": "Time saved",
         "barsShown": "The pages now show a bar for each day",
         "listShown": "The pages now show a list by month"
+      },
+      "named": {
+        "general": "General status page",
+        "group": "{name} status page"
       }
     }
   },

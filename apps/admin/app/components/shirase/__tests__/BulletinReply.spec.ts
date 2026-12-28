@@ -6,7 +6,7 @@ import { ref } from 'vue';
 import type { AgentMe, Bulletin, BulletinLinkedProduct } from '@tasuke/sdk';
 import CommonReplyDialog from '../../tickets/CommonReplyDialog.vue';
 import BulletinView from '../BulletinView.vue';
-import { bulletin, catalog, maintenanceBulletin } from './bulletin-fixtures';
+import { bulletin, catalog, maintenanceBulletin, statusPage } from './bulletin-fixtures';
 import { setDisplayTimeZone } from '../../../utils/format';
 
 /** ADR-0173 §5: the common reply to the tickets linked to a bulletin: one goes out by product, from its card or from the step after closing it. */
@@ -181,5 +181,19 @@ describe('the step after closing it', () => {
     const nowhere = await close(bulletin({ ...linkedBy(helpDesk), widgets: [] }), resolved);
     expect(step(nowhere).text()).toContain('Duró 2 h 5 min. Ningún cliente lo verá: ningún widget muestra estos componentes.');
     expect(step(nowhere).text()).not.toContain('Los clientes');
+  });
+
+  it('says how long a public page keeps it, unless nobody saw it there either', async () => {
+    const both = await close(bulletin({ ...linkedBy(helpDesk), statusPages: [statusPage()] }), resolved);
+    expect(step(both).text()).toContain('Los clientes lo verán como «Resuelto» hasta mañana a las 11:17. Queda 90 días en la página de estado.');
+    const page = await close(bulletin({ ...linkedBy(helpDesk), widgets: [], statusPages: [statusPage()] }), resolved);
+    expect(step(page).text()).toContain('Duró 2 h 5 min. Queda 90 días en la página de estado.');
+    const untold = await close(bulletin({ ...linkedBy(helpDesk), statusPages: [statusPage({ shown: false })] }), resolved);
+    expect(step(untold).text()).toContain('Los clientes lo verán como «Resuelto» hasta mañana a las 11:17.');
+    expect(step(untold).text()).not.toContain('90 días');
+    const schedule = { startsAt: '2027-01-02T22:00:00.000Z', endsAt: '2027-01-02T23:30:00.000Z', visibleFrom: '2026-12-30T00:00:00.000Z' };
+    const unseen = await close(maintenanceBulletin({ ...linkedBy(helpDesk), widgets: [], schedule, statusPages: [statusPage()] }), { stage: 'FINISHED', closedAt: '2026-12-26T11:17:00.000Z' }, maintenanceBulletin);
+    expect(step(unseen).text()).toContain('Ningún cliente la vio: se cerró antes del día en que la verían.');
+    expect(step(unseen).text()).not.toContain('90 días');
   });
 });

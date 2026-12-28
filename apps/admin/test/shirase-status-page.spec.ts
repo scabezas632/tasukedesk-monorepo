@@ -29,7 +29,8 @@ test('a system gets a page at a domain of the installation, that shows only that
   const { id: groupId } = await admin.serviceComponentsAddGroup({ name: system, visibility: { kind: 'ALL' } });
   const { id: componentId } = await admin.serviceComponentsAddComponent({ name: 'Ingreso', groupId });
   await admin.serviceComponentsAddComponent({ name: 'Compras', groupId: (await admin.serviceComponentsAddGroup({ name: other, visibility: { kind: 'ALL' } })).id });
-  const draft = await admin.bulletinsCreate({ kind: 'INCIDENT', title, text: 'Buscamos la causa.', audience: { kind: 'ALL' }, stage: 'INVESTIGATING', startedAt: new Date().toISOString(), components: [{ componentId, impact: 'DOWN' }] });
+  const incident = { kind: 'INCIDENT' as const, title, text: 'Buscamos la causa.', audience: { kind: 'ALL' as const }, stage: 'INVESTIGATING' as const, startedAt: new Date().toISOString(), components: [{ componentId, impact: 'DOWN' as const }] };
+  const draft = await admin.bulletinsCreate(incident);
   await admin.bulletinsPublish(draft.id, { expectedVersion: draft.version });
   const slug = `estado-${world.prefix.toLowerCase()}`;
   const visitor = await (await browser.newContext()).newPage();
@@ -80,6 +81,24 @@ test('a system gets a page at a domain of the installation, that shows only that
     await visitor.reload();
     await expect(visitor.getByRole('heading', { level: 1 })).toContainText(system);
     await expect(bars).toHaveCount(0);
+  });
+
+  await test.step('its components and the dialog that publishes name the page, and what is published is there', async () => {
+    await page.goto('/shirase/components');
+    const seen = page.locator('[data-part="group"]').filter({ hasText: system }).locator('[data-part="seen-in"]');
+    await expect(seen.getByRole('link', { name: message('shirase.components.page.own') })).toHaveAttribute('href', '/shirase/status-page');
+    const another = `Asistencia no marca ${world.prefix}`;
+    const { id } = await admin.bulletinsCreate({ ...incident, title: another });
+    await page.goto(`/shirase/bulletins/${id}`);
+    await page.locator('[data-part="review"]').click();
+    await expect(page.locator('[data-part="publish-page"]').filter({ hasText: system })).toContainText(message('shirase.bulletins.publish.anyone'));
+    await expect(page.locator('[data-part="publish"]')).toContainText(message('shirase.bulletins.publish.place.page', { name: system }));
+    await picture(page, 'status-page-publish');
+    await page.locator('[data-part="publish"]').click();
+    await expect(page.locator('[data-part="side-seen"]')).toContainText(copy('named.group', { name: system }));
+    await visitor.reload();
+    await expect(visitor.getByText(another)).toBeVisible();
+    await page.goto('/shirase/status-page');
   });
 
   await test.step('who publishes copies the link, and changes nothing', async () => {

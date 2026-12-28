@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { ServiceCatalog } from '@tasuke/sdk';
-import { catalogEntries, previewWidgets, scheduleOf, STAGE_ICONS, timeToday, worstImpact } from '../../utils/bulletins';
+import { catalogEntries, onStatusPage, previewWidgets, scheduleOf, STAGE_ICONS, timeToday, worstImpact } from '../../utils/bulletins';
 import type { DraftForm } from '../../utils/bulletins';
 import { displayTimeZone } from '../../utils/format';
 import { asSentence, windowWords } from '../../utils/maintenance';
@@ -42,7 +42,7 @@ const when = computed(() =>
 
 const note = computed(() => {
   if (ids.value.length === 0) return t('shirase.bulletins.editor.pickFirst');
-  if (seeing.value.length === 0) return t('shirase.bulletins.editor.nobody');
+  if (seeing.value.length === 0) return t(`shirase.bulletins.editor.${onStatusPage(props.catalog, props.form) ? 'onlyPage' : 'nobody'}`);
   if (notSeeing.value.length === 0) return undefined;
   const list = new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(notSeeing.value.map((candidate) => widgetName(candidate.name)));
   return t(notSeeing.value.length === 1 ? 'shirase.bulletins.editor.notSeenOne' : 'shirase.bulletins.editor.notSeenMany', { widgets: list });

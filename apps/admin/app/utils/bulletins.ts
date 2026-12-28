@@ -2,7 +2,7 @@ import type { AgentMe, Bulletin, BulletinAudience, BulletinSchedule, BulletinSum
 import type { IconName } from '../components/ui/icons';
 import { dayAfter, dayOf, startOfDay } from './date-range';
 import { formatDate, formatDateTime, UNKNOWN_DATE } from './format';
-import { widgetKey } from './service-catalog';
+import { onPublicPage, widgetKey } from './service-catalog';
 
 /** The bulletins of Shirase (ADR-0173 §2, §3, §9) as the panel reads and asks them. The API decides; nothing here mounts anything. */
 export type BulletinKind = BulletinSummary['kind'];
@@ -193,6 +193,10 @@ export function previewWidgets(catalog: ServiceCatalog, componentIds: readonly s
 export function spansGroups(catalog: ServiceCatalog, componentIds: readonly string[]): boolean {
   return new Set(catalogEntries(catalog).filter((entry) => componentIds.includes(entry.id)).map((entry) => entry.groupId)).size > 1;
 }
+
+/** ADR-0173 §8: whether a public page would tell it: one that is on and names a component of it, unless it is for some companies. */
+export const onStatusPage = (catalog: ServiceCatalog, { components, companyIds }: Pick<DraftForm, 'components' | 'companyIds'>): boolean =>
+  companyIds === null && catalogEntries(catalog).some(({ id, groupId }) => onPublicPage(catalog, groupId) && components.some(({ componentId }) => componentId === id));
 
 /** When a maintenance is, as its form asks it: `YYYY-MM-DD` and `HH:mm`, in the zone the panel shows dates in. */
 export interface MaintenanceWindow {

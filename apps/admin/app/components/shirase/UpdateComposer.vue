@@ -45,14 +45,18 @@ defineExpose({ pick });
 const seeing = computed(() => props.bulletin.widgets.filter((widget) => widget.componentIds.length > 0));
 const seen = computed(() => {
   const [only] = seeing.value;
-  if (only === undefined) return t('shirase.bulletins.detail.seenNone');
+  const onPage = props.bulletin.statusPages.some((page) => page.shown);
+  if (only === undefined && !onPage) return t('shirase.bulletins.detail.seenNone');
   const unseen = stage.value === 'IN_PROGRESS' ? undefined : unseenUntil(props.bulletin, props.now);
   if (unseen !== undefined) return closesBulletin(stage.value) ? t('shirase.bulletins.detail.seenNever') : t('shirase.bulletins.detail.seenLater', { day: formatWeekday(unseen, locale.value) });
+  if (only === undefined) return t('shirase.bulletins.detail.seenOnPage');
   const count = props.bulletin.companies?.length;
   const companies = count === undefined ? t('shirase.bulletins.detail.seenAll') : t('shirase.bulletins.detail.seenSome', { count }, count);
-  return seeing.value.length === 1
-    ? t('shirase.bulletins.detail.seenOne', { widget: t('shirase.components.widget', { name: only.name }), companies })
-    : t('shirase.bulletins.detail.seenMany', { count: seeing.value.length, companies });
+  const widgets =
+    seeing.value.length === 1
+      ? t('shirase.bulletins.detail.seenOne', { widget: t('shirase.components.widget', { name: only.name }), companies })
+      : t('shirase.bulletins.detail.seenMany', { count: seeing.value.length, companies });
+  return onPage ? `${widgets} ${t('shirase.bulletins.detail.seenOnPageToo')}` : widgets;
 });
 
 async function publish(): Promise<void> {

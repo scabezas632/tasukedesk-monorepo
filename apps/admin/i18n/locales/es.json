@@ -8611,7 +8611,12 @@
         "seeIt": "Ver comunicado",
         "seeDraft": "Ver borrador",
         "joined": "Este borrador se juntó con otro.",
-        "seeJoined": "Ver el que quedó"
+        "seeJoined": "Ver el que quedó",
+        "onlyPage": "Se verá solo en la página de estado.",
+        "withPage": {
+          "onlyWidget": "Se verá en el {widget} y en la página de estado.",
+          "manyWidgets": "Se verá en {count} widgets y en la página de estado."
+        }
       },
       "publish": {
         "title": {
@@ -8628,9 +8633,19 @@
         "later": "Los clientes lo ven desde el {day}. Publicar no se puede deshacer: si algo está mal, lo corriges o lo cierras.",
         "nobody": "Ningún cliente lo verá: ningún widget muestra estos componentes.",
         "keepEditing": "Seguir editando",
-        "one": "Publicar para el {widget}",
-        "many": "Publicar para {count} widgets",
-        "none": "Publicar sin que nadie lo vea"
+        "none": "Publicar sin que nadie lo vea",
+        "anyone": "Cualquiera con el enlace, sin iniciar sesión",
+        "everyCompany": "Solo muestra los que son para todos los clientes",
+        "for": "Publicar para {customers}",
+        "in": "Publicar en {places}",
+        "place": {
+          "widget": "el widget {name}",
+          "widgets": "{count} widgets",
+          "itsPage": "su página de estado",
+          "page": "la página de estado de {name}",
+          "generalPage": "la página de estado general",
+          "pages": "{count} páginas de estado"
+        }
       },
       "detail": {
         "incidentTime": "Incidente, desde las {time}",
@@ -8687,7 +8702,10 @@
         "draftNote": "Borrador sin publicar.",
         "changeResolvedTitle": "Corregir el título",
         "conflict": "Otra persona cambió este comunicado mientras escribías. Mira cómo quedó y vuelve a intentarlo.",
-        "readsNow": "Ahora dice: «{text}»"
+        "readsNow": "Ahora dice: «{text}»",
+        "seenOnPage": "Se ve solo en la página de estado.",
+        "seenOnPageToo": "También se ve en la página de estado.",
+        "goesPublic": "Con este cambio, cualquiera podrá leerlo en la página de estado, con todas sus actualizaciones."
       },
       "toast": {
         "saved": "Borrador guardado",
@@ -8764,7 +8782,8 @@
         "left": "Queda {count} ticket vinculado abierto | Quedan {count} tickets vinculados abiertos",
         "note": "El comunicado no lo responde ni lo cierra. | El comunicado no los responde ni los cierra.",
         "together": "Puedes contestarles a todos juntos; sale una respuesta por producto.",
-        "done": "Listo"
+        "done": "Listo",
+        "onPage": "Queda 90 días en la página de estado."
       }
     },
     "monitoring": {
@@ -9159,6 +9178,10 @@
         "zoneSaved": "Hora guardada",
         "barsShown": "Las páginas ya muestran una barra por día",
         "listShown": "Las páginas ya muestran una lista por mes"
+      },
+      "named": {
+        "general": "Página de estado general",
+        "group": "Página de estado de {name}"
       }
     }
   },

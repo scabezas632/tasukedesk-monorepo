@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Bulletin } from '@tasuke/sdk';
+import type { Bulletin, ServiceCatalog } from '@tasuke/sdk';
 import type { BulletinOutcome, SubmitBulletin } from '../../../composables/useBulletins';
 import BulletinEditor from '../BulletinEditor.vue';
-import { catalog, companies, draft, maintenanceBulletin, norte, sur } from './bulletin-fixtures';
+import { agilice, catalog, companies, draft, generalPage, ibuilder, maintenanceBulletin, norte, publicCatalog, statusPage, sur } from './bulletin-fixtures';
 import { setDisplayTimeZone } from '../../../utils/format';
 
 const NOW = Date.parse('2026-12-26T09:12:00.000Z');
@@ -15,7 +15,7 @@ beforeEach(() => {
   vi.stubGlobal('useApi', () => api);
 });
 
-function make(options: { bulletin?: Bulletin; publishes?: boolean; outcomes?: BulletinOutcome[]; theirs?: Bulletin; stored?: Bulletin } = {}) {
+function make(options: { bulletin?: Bulletin; publishes?: boolean; outcomes?: BulletinOutcome[]; theirs?: Bulletin; stored?: Bulletin; catalog?: ServiceCatalog } = {}) {
   const outcomes = [...(options.outcomes ?? [])];
   const submit = vi.fn<SubmitBulletin>(async () => {
     const outcome = outcomes.shift() ?? { ok: true, id: 'b1', version: 4 };
@@ -25,7 +25,7 @@ function make(options: { bulletin?: Bulletin; publishes?: boolean; outcomes?: Bu
     return outcome;
   });
   const wrapper = mount(BulletinEditor, {
-    props: { bulletin: options.bulletin, catalog, publishes: options.publishes ?? true, agentName: 'Grace Hopper', submit, now: NOW } as never,
+    props: { bulletin: options.bulletin, catalog: options.catalog ?? catalog, publishes: options.publishes ?? true, agentName: 'Grace Hopper', submit, now: NOW } as never,
     global: { stubs: { NuxtLink } },
     attachTo: document.body,
   });
@@ -111,7 +111,7 @@ describe('the editor of an incident', () => {
     await click(wrapper, 'review');
     const widgets = wrapper.findAll('[data-part="publish-widget"]').map((row) => row.text());
     expect(widgets).toEqual(['Widget iBuilderMuestra IngresoLo ve', 'Widget AgiliceNo muestra ninguno de estos componentesNo lo ve']);
-    expect(wrapper.get('[data-part="publish"]').text()).toBe('Publicar para el Widget iBuilder');
+    expect(wrapper.get('[data-part="publish"]').text()).toBe('Publicar para el widget iBuilder');
     await click(wrapper, 'publish');
     expect(submit).toHaveBeenLastCalledWith({ kind: 'publish', id: 'b1', body: { expectedVersion: 4 } });
     expect(wrapper.emitted('published')).toEqual([['b1']]);
@@ -123,6 +123,73 @@ describe('the editor of an incident', () => {
     await click(wrapper, 'review');
     expect(wrapper.get('[data-part="publish-nobody"]').text()).toContain('Ningún cliente lo verá');
     expect(wrapper.get('[data-part="publish"]').text()).toBe('Publicar sin que nadie lo vea');
+    expect(wrapper.find('[data-part="publish-companies"]').exists()).toBe(false); // of no widget
+  });
+
+  // ADR-0173 §8: whoever has the link of a page that is on reads it, so publishing makes it public.
+  describe('with public pages that are on', () => {
+    const rows = (wrapper: W) => wrapper.findAll('[data-part="publish-widget"], [data-part="publish-page"]').map((row) => row.text());
+    const review = async (over: Partial<Bulletin>) => {
+      const stored = draft(over);
+      const { wrapper } = make({ bulletin: stored, stored });
+      await click(wrapper, 'review');
+      return wrapper;
+    };
+    const agiliceRow = 'Widget AgiliceNo muestra ninguno de estos componentesNo lo ve';
+
+    it('lists them with the widgets, first who sees it', async () => {
+      const wrapper = await review({ statusPages: [statusPage({ groupId: 'g2', name: 'Agilice', componentIds: [], shown: false }), statusPage(), generalPage()] });
+      expect(rows(wrapper)).toEqual([
+        'Widget iBuilderMuestra IngresoLo ve',
+        'Página de estado de iBuilderCualquiera con el enlace, sin iniciar sesiónLo ve',
+        'Página de estado generalCualquiera con el enlace, sin iniciar sesiónLo ve',
+        agiliceRow,
+        'Página de estado de AgiliceNo muestra ninguno de estos componentesNo lo ve',
+      ]);
+    });
+
+    it('says that they do not tell what is for some companies', async () => {
+      const wrapper = await review({ companies: [norte], statusPages: [statusPage({ shown: false })] });
+      expect(rows(wrapper)).toEqual(['Widget iBuilderMuestra IngresoLo ve', 'Página de estado de iBuilderSolo muestra los que son para todos los clientesNo lo ve', agiliceRow]);
+      expect(wrapper.get('[data-part="publish"]').text()).toBe('Publicar para el widget iBuilder');
+    });
+
+    const [own, desk] = [{ ...ibuilder, componentIds: ['c1'] }, { ...agilice, name: 'Mesa de Ayuda', componentIds: ['c1'] }];
+    it.each([
+      [[own], [statusPage()], 'Publicar en el widget iBuilder y su página de estado'],
+      [[desk], [statusPage()], 'Publicar en el widget Mesa de Ayuda y la página de estado de iBuilder'],
+      [[own], [generalPage()], 'Publicar en el widget iBuilder y la página de estado general'],
+      [[own], [statusPage(), generalPage()], 'Publicar en el widget iBuilder y 2 páginas de estado'],
+      [[own, desk], [statusPage()], 'Publicar en 2 widgets y la página de estado de iBuilder'],
+      [[], [statusPage()], 'Publicar en la página de estado de iBuilder'],
+      [[own, desk], [], 'Publicar para 2 widgets'],
+    ])('says in the button where it goes: %#', async (widgets, statusPages, label) => {
+      expect((await review({ widgets, statusPages })).get('[data-part="publish"]').text()).toBe(label);
+    });
+
+    it('does not say that nobody will see what only a page tells', async () => {
+      const wrapper = await review({ widgets: [{ ...ibuilder, componentIds: [] }], statusPages: [statusPage()] });
+      expect(wrapper.find('[data-part="publish-nobody"]').exists()).toBe(false);
+      expect(wrapper.find('[data-part="publish-companies"]').exists()).toBe(false);
+      const nobody = await review({ widgets: [{ ...ibuilder, componentIds: [] }], statusPages: [statusPage({ shown: false })] });
+      expect(nobody.get('[data-part="publish-nobody"]').text()).toContain('Ningún cliente lo verá');
+      expect(nobody.get('[data-part="publish"]').text()).toBe('Publicar sin que nadie lo vea');
+    });
+
+    it('says it while it is written too, unless it is for some companies', async () => {
+      const { wrapper } = make({ catalog: publicCatalog });
+      const who = () => wrapper.get('.editor__who').text();
+      const note = () => wrapper.get('[data-part="preview"]').text();
+      await add(wrapper, 'iBuilder · Ingreso');
+      expect(who()).toBe('Se verá en el Widget iBuilder y en la página de estado.');
+      await wrapper.setProps({ catalog: { ...publicCatalog, groups: publicCatalog.groups.map((group) => ({ ...group, visibility: { kind: 'ALL' as const } })) } });
+      expect(who()).toBe('Se verá en 2 widgets y en la página de estado.');
+      await wrapper.setProps({ catalog: { ...publicCatalog, groups: publicCatalog.groups.map((group) => ({ ...group, visibility: { kind: 'SOME' as const, widgets: [] } })) } });
+      for (const said of [who, note]) expect(said()).toContain('Se verá solo en la página de estado.');
+      await wrapper.get('input[type="radio"][value="SOME"]').setValue();
+      await flushPromises();
+      for (const said of [who, note]) expect(said()).toContain('Ningún cliente lo verá: ningún widget muestra estos componentes.');
+    });
   });
 
   it('asks for a component and a message before the publish dialog, where they are seen', async () => {

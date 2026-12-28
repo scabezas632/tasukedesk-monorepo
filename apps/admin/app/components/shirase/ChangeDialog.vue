@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { Bulletin, BulletinComponent, ServiceCatalog } from '@tasuke/sdk';
 import type { SubmitBulletin } from '../../composables/useBulletins';
-import { BULLETIN_TITLE_MAX, changeRequest, componentLabel, formOfBulletin } from '../../utils/bulletins';
+import { BULLETIN_TITLE_MAX, changeRequest, componentLabel, formOfBulletin, onStatusPage } from '../../utils/bulletins';
 import type { BulletinPart, DraftForm } from '../../utils/bulletins';
 import { displayTimeZone } from '../../utils/format';
 import { movesEnd, windowProblems } from '../../utils/maintenance';
@@ -29,6 +29,8 @@ const version = ref(1);
 const busy = ref(false);
 const code = ref<string>();
 const closed = computed(() => props.bulletin.closedAt !== null);
+/** ADR-0173 §8: whether the change puts in a public page what none tells yet, so whoever has the link reads what was written for some companies. */
+const goesPublic = computed(() => onStatusPage(props.catalog, form.value) && !props.bulletin.statusPages.some(({ shown: told }) => told));
 /** Whether somebody tried to save it: from then on each problem is said, and goes away as it is put right. */
 const checked = ref(false);
 const problems = computed(() => {
@@ -163,6 +165,13 @@ async function save(): Promise<void> {
           :named="bulletin.companies"
           :error="problems.companies ? t('shirase.bulletins.editor.companies.required') : undefined"
         />
+        <UiNotice
+          v-if="goesPublic"
+          tone="warning"
+          data-part="goes-public"
+        >
+          {{ t('shirase.bulletins.detail.goesPublic') }}
+        </UiNotice>
       </template>
       <UiNotice
         v-if="code === 'CONCURRENT_MODIFICATION'"

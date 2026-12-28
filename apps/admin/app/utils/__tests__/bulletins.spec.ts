@@ -13,6 +13,7 @@ import {
   instantOf,
   mayDraft,
   mayPublish,
+  onStatusPage,
   previewWidgets,
   scheduleOf,
   silentMinutes,
@@ -30,10 +31,11 @@ const w2 = { kind: 'PRODUCT' as const, id: 'w2' };
 const catalog: ServiceCatalog = {
   widgets: [{ ...w1, name: 'iBuilder', products: [] }, { ...w2, name: 'Agilice', products: [] }],
   groups: [
-    { id: 'g1', name: 'iBuilder', visibility: { kind: 'SOME', widgets: [w1] }, state: 'DOWN', components: [{ id: 'c1', name: 'Ingreso', state: 'DOWN' }, { id: 'c2', name: 'App', state: 'DEGRADED' }] },
-    { id: 'g2', name: 'Agilice', visibility: { kind: 'ALL' }, state: 'OPERATIONAL', components: [{ id: 'c3', name: 'Documentos', state: 'OPERATIONAL' }] },
+    { id: 'g1', name: 'iBuilder', visibility: { kind: 'SOME', widgets: [w1] }, onStatusPage: false, state: 'DOWN', components: [{ id: 'c1', name: 'Ingreso', state: 'DOWN' }, { id: 'c2', name: 'App', state: 'DEGRADED' }] },
+    { id: 'g2', name: 'Agilice', visibility: { kind: 'ALL' }, onStatusPage: false, state: 'OPERATIONAL', components: [{ id: 'c3', name: 'Documentos', state: 'OPERATIONAL' }] },
   ],
   components: [{ id: 'c4', name: 'Correo', state: 'OPERATIONAL', visibility: { kind: 'SOME', widgets: [w2] } }],
+  ungroupedOnStatusPage: false,
 };
 
 describe('who does what with a bulletin', () => {
@@ -114,6 +116,15 @@ describe('who will see it', () => {
     ]);
     expect(previewWidgets(catalog, ['c3']).map((widget) => widget.componentIds)).toEqual([['c3'], ['c3']]);
     expect(previewWidgets(catalog, []).every((widget) => widget.componentIds.length === 0)).toBe(true);
+  });
+
+  it('knows whether a public page that is on names one of them', () => {
+    const pages = { ...catalog, groups: catalog.groups.map((group) => ({ ...group, onStatusPage: group.id === 'g1' })) };
+    const naming = (...ids: string[]) => ({ companyIds: null, components: ids.map((componentId) => ({ componentId, impact: null })) });
+    expect([naming('c1'), naming('c3', 'c2'), naming('c3'), naming('c4'), naming()].map((form) => onStatusPage(pages, form))).toEqual([true, true, false, false, false]);
+    expect([naming('c1'), naming('c4')].map((form) => onStatusPage({ ...catalog, ungroupedOnStatusPage: true }, form))).toEqual([false, true]);
+    // What is for some companies is not for whoever has the link.
+    expect(onStatusPage(pages, { ...naming('c1'), companyIds: ['co1'] })).toBe(false);
   });
 
   it('says when the components are of more than one group, those without one apart', () => {

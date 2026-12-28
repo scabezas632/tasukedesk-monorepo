@@ -15,6 +15,7 @@ import {
   formOfBulletin,
   instantOf,
   onlyCompanies,
+  onStatusPage,
   previewWidgets,
   spansGroups,
   STAGES,
@@ -325,10 +326,11 @@ const nothingFails = computed(() => ids.value.length === 0 && unknown.value.leng
 const seeing = computed(() => previewWidgets(props.catalog, ids.value).filter((widget) => widget.componentIds.length > 0));
 const who = computed(() => {
   if (ids.value.length === 0) return t('shirase.bulletins.editor.pickFirst');
-  const [first] = seeing.value;
-  if (first === undefined) return t('shirase.bulletins.editor.nobody');
-  const widgets =
-    seeing.value.length === 1 ? t('shirase.bulletins.editor.onlyWidget', { widget: t('shirase.components.widget', { name: first.name }) }) : t('shirase.bulletins.editor.manyWidgets', { count: seeing.value.length });
+  const [first, ...others] = seeing.value;
+  const onPage = onStatusPage(props.catalog, form.value);
+  if (first === undefined) return t(`shirase.bulletins.editor.${onPage ? 'onlyPage' : 'nobody'}`);
+  const words = others.length > 0 ? 'manyWidgets' : 'onlyWidget';
+  const widgets = t(`shirase.bulletins.editor.${onPage ? 'withPage.' : ''}${words}`, { widget: t('shirase.components.widget', { name: first.name }), count: others.length + 1 });
   const only = onlyCompanies(form.value.companyIds?.length ?? null, t);
   return only === undefined ? widgets : `${widgets} ${only}.`;
 });

@@ -2,25 +2,25 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
-import type { Bulletin } from '@tasuke/sdk';
+import type { Bulletin, ServiceCatalog } from '@tasuke/sdk';
 import type { BulletinOutcome, SubmitBulletin } from '../../../composables/useBulletins';
 import AffectedDialog from '../AffectedDialog.vue';
 import BulletinView from '../BulletinView.vue';
-import { alertsDetail, bulletin, catalog, companies, draft, maintenanceBulletin, norte, preparedBulletin, suggestion, sur } from './bulletin-fixtures';
+import { alertsDetail, bulletin, catalog, companies, draft, generalPage, maintenanceBulletin, norte, preparedBulletin, publicCatalog, statusPage, suggestion, sur } from './bulletin-fixtures';
 import { setDisplayTimeZone } from '../../../utils/format';
 import { toasts } from '../../../utils/toasts';
 
 const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
 const NOW = Date.parse('2026-12-26T10:55:00.000Z');
 
-function make(options: { bulletin?: Bulletin; publishes?: boolean; outcome?: BulletinOutcome; theirs?: Bulletin; focusComposer?: boolean } = {}) {
+function make(options: { bulletin?: Bulletin; catalog?: ServiceCatalog; publishes?: boolean; outcome?: BulletinOutcome; theirs?: Bulletin; focusComposer?: boolean } = {}) {
   const submit = vi.fn<SubmitBulletin>(async () => {
     const outcome = options.outcome ?? { ok: true, version: 4 };
     if (!outcome.ok) await wrapper.setProps({ bulletin: options.theirs ?? bulletin({ version: 8 }) });
     return outcome;
   });
   const wrapper = mount(BulletinView, {
-    props: { bulletin: options.bulletin ?? bulletin(), catalog, publishes: options.publishes ?? true, submit, now: NOW, focusComposer: options.focusComposer ?? false } as never,
+    props: { bulletin: options.bulletin ?? bulletin(), catalog: options.catalog ?? catalog, publishes: options.publishes ?? true, submit, now: NOW, focusComposer: options.focusComposer ?? false } as never,
     global: { stubs: { NuxtLink } },
     attachTo: document.body,
   });
@@ -405,6 +405,16 @@ describe('a published maintenance', () => {
     expect(composer(wrapper).text()).toContain('Ningún cliente la verá: se cierra antes del día en que la verían.');
   });
 
+  it('says that day of what only a public page tells, and of nothing that nobody sees', () => {
+    const from = 'Los clientes lo ven desde el viernes 1 de enero.';
+    const only = seen(make({ bulletin: maintenanceBulletin({ schedule: waiting, widgets: [], statusPages: [statusPage()] }) }).wrapper);
+    expect(only.text()).toContain('Página de estado de iBuilder');
+    expect(only.text()).toContain(from);
+    const nowhere = seen(make({ bulletin: maintenanceBulletin({ schedule: waiting, widgets: [] }) }).wrapper);
+    expect(nowhere.text()).toContain('En ningún widget.');
+    expect(nowhere.text()).not.toContain(from);
+  });
+
   it('is seen before that day once it is in progress, and never when it closed before it', () => {
     expect(seen(make({ bulletin: maintenanceBulletin({ stage: 'IN_PROGRESS', schedule: waiting, updates: stages('SCHEDULED', 'IN_PROGRESS') }) }).wrapper).text()).not.toContain('desde el');
     const off = maintenanceBulletin({ stage: 'FINISHED', closedAt: '2026-12-26T10:30:00.000Z', schedule: waiting, updates: stages('SCHEDULED', 'FINISHED') });
@@ -474,11 +484,42 @@ describe('the dialog that changes a published one', () => {
   });
 });
 
+describe('a bulletin that public pages tell', () => {
+  const lines = (wrapper: W) => seen(wrapper).findAll('li').map((line) => line.text());
+
+  it('names them after the widgets, and says so beside the update that is being written', () => {
+    const { wrapper } = make({ bulletin: bulletin({ statusPages: [statusPage(), statusPage({ groupId: 'g2', name: 'Agilice', componentIds: [], shown: false }), generalPage()] }) });
+    expect(lines(wrapper)).toEqual(['Widget iBuilder', 'Página de estado de iBuilder', 'Página de estado general', 'Todas las empresas']);
+    expect(composer(wrapper).text()).toContain('Lo ve el Widget iBuilder, todas las empresas. También se ve en la página de estado.');
+  });
+
+  it('is not one that nobody sees when no widget shows it', () => {
+    const { wrapper } = make({ bulletin: bulletin({ widgets: [], statusPages: [statusPage()] }) });
+    expect(lines(wrapper)).toEqual(['Página de estado de iBuilder', 'Todas las empresas']);
+    expect(seen(wrapper).text()).not.toContain('En ningún widget.');
+    expect(composer(wrapper).text()).toContain('Se ve solo en la página de estado.');
+    const nowhere = make({ bulletin: bulletin({ widgets: [] }) }).wrapper;
+    expect(seen(nowhere).text()).toContain('En ningún widget.');
+    expect(composer(nowhere).text()).toContain('Ningún widget lo muestra.');
+  });
+
+  it('is told there from the same day', () => {
+    const planned = maintenanceBulletin({ widgets: [], schedule: { startsAt: '2027-01-02T22:00:00.000Z', endsAt: '2027-01-02T23:30:00.000Z', visibleFrom: '2027-01-01T00:00:00.000Z' }, statusPages: [statusPage({ groupId: 'g2', name: 'Agilice', componentIds: ['c3'] })] });
+    const { wrapper } = make({ bulletin: planned });
+    for (const said of [seen(wrapper), composer(wrapper)]) expect(said.text()).toContain('Los clientes lo ven desde el viernes 1 de enero.');
+  });
+});
+
 describe('a bulletin for some companies', () => {
   it('names them while they are few, and says how many they are in the composer', () => {
     const { wrapper } = make({ bulletin: bulletin({ companies: [norte, sur] }) });
     expect(seen(wrapper).text()).toContain('Solo Constructora Norte y Edificios Sur');
     expect(composer(wrapper).text()).toContain('Lo ve el Widget iBuilder, solo 2 empresas.');
+  });
+
+  it('says that a public page does not tell it', () => {
+    const { wrapper } = make({ bulletin: bulletin({ companies: [norte], statusPages: [statusPage({ shown: false })] }) });
+    for (const said of [seen(wrapper), composer(wrapper)]) expect(said.text().toLowerCase()).not.toContain('página de estado');
   });
 
   it('folds a long list under how many they are', () => {
@@ -499,6 +540,21 @@ describe('a bulletin for some companies', () => {
     await dialog.get('input[type="radio"][value="ALL"]').setValue();
     await saveDialog(wrapper);
     expect(bodyOf(submit).audience).toEqual({ kind: 'ALL' });
+  });
+
+  it('warns who opens it to every company that a public page will tell it, unless one does already or none is on', async () => {
+    const opened = async (over: Partial<Bulletin>, of: ServiceCatalog) => {
+      const { wrapper } = make({ bulletin: bulletin(over), catalog: of });
+      await click(wrapper, 'change-companies');
+      const before = wrapper.find('[data-part="goes-public"]').exists();
+      await wrapper.get('dialog input[type="radio"][value="ALL"]').setValue();
+      const notice = wrapper.find('[data-part="goes-public"]');
+      return { before, after: notice.exists() ? notice.text() : undefined };
+    };
+    const untold = { companies: [norte], statusPages: [statusPage({ shown: false })] };
+    expect(await opened(untold, publicCatalog)).toEqual({ before: false, after: 'Con este cambio, cualquiera podrá leerlo en la página de estado, con todas sus actualizaciones.' });
+    expect(await opened({ statusPages: [statusPage()] }, publicCatalog)).toEqual({ before: false, after: undefined });
+    expect(await opened({ companies: [norte] }, catalog)).toEqual({ before: false, after: undefined });
   });
 
   it('keeps those of a closed one, with nothing to change them', () => {
