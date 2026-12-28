@@ -11,7 +11,9 @@
   dirección para clientes, que de la academia sirve por ahora solo las páginas de los certificados. De la 3: «Avance de tu
   empresa», por persona y por ruta y artículo. Faltan las etapas 4 y 5)
 - Modificada por: [ADR-0173](0173-comunicados-y-estado-del-servicio.md) (§8: el selector suma Tasuke Shirase, y la dirección
-  para clientes sirve también las páginas de estado; §9: un rol más, Publicador, que es de la organización)
+  para clientes sirve también las páginas de estado; §9: un rol más, Publicador, que es de la organización) y
+  [ADR-0176](0176-portal-de-la-academia.md) (§8: la academia puede tener un portal propio donde el cliente entra con su cuenta; §10, en su
+  etapa 2: la marca de quien sigue a su empresa puede valer para más de una)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.

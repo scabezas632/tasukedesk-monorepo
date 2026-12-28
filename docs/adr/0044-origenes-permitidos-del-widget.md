@@ -3,6 +3,7 @@
 - Estado: Aceptada
 - Implementación: Completa
 - Modificada por: [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (orígenes permitidos también por grupo)
+  y [ADR-0176](0176-portal-de-la-academia.md) (el dominio de un portal de la academia encendido cuenta como origen permitido)
 - Fecha: 2026-10-09
 
 ## Contexto

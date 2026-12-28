@@ -336,7 +336,9 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   página por organización con «Mis solicitudes» que reutilice los componentes del widget. Hoy el cliente ya ve
   sus tickets con el widget dentro del producto, con la API o por correo. Si se retoma, el punto difícil es
   cómo inicia sesión un cliente sin producto (enlace mágico por correo o SSO del producto): requiere el
-  correo saliente y un ADR propio.
+  correo saliente y un ADR propio. El portal de la academia
+  ([ADR-0176](adr/0176-portal-de-la-academia.md), Aceptada) resuelve el ingreso con la cuenta del producto y
+  deja lista la sesión del cliente.
 - «Encontrar mis organizaciones» por correo: la persona escribe su correo y recibe los enlaces a las
   organizaciones donde es agente. Depende del correo saliente; el ingreso nunca deduce la organización del
   proveedor de identidad ([ADR-0046](adr/0046-proveedores-de-identidad-por-organizacion.md) §14).
