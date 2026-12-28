@@ -169,18 +169,19 @@ export class BulletinsController {
     return { id: bulletinId, version };
   }
 
-  /** The bulletin with its updates, how many tickets of each product are linked to it, the alerts of the monitoring and, for each widget of the organization, which of its components it shows. */
+  /** The bulletin with its updates, how many tickets of each product are linked to it, the alerts of the monitoring, which of its components each widget of the organization shows and which public status pages tell it. */
   @Get(':id')
   @ApiOk(bulletinSchema)
   @ApiProblems(401, 403, 404, 500)
   async read(@Param({ schema: bulletinPath }) path: BulletinPath, @CurrentActor() actor: AgentActorRef): Promise<Bulletin> {
-    const { updates, widgets, draftText, companies, canSeeAffected, linkedProducts, alerts, ...bulletin } = orProblem(await this.getBulletin.execute({ actor, bulletinId: path.id }));
+    const { updates, widgets, statusPages, draftText, companies, canSeeAffected, linkedProducts, alerts, ...bulletin } = orProblem(await this.getBulletin.execute({ actor, bulletinId: path.id }));
     return {
       ...commonOf(bulletin),
       companies: companies === null ? null : [...companies],
       draftText,
       updates: updates.map(updateOf),
       widgets: widgets.map((widget) => ({ ...widget, products: [...widget.products], componentIds: [...widget.componentIds] })),
+      statusPages: statusPages.map((page) => ({ ...page, componentIds: [...page.componentIds] })),
       canSeeAffected,
       linkedProducts: [...linkedProducts],
       alerts: alerts === null ? null : alertsOf(alerts),

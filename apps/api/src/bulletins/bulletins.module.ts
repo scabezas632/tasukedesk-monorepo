@@ -30,6 +30,7 @@ import { BulletinPolicy } from './application/bulletin.policy.js';
 import { ListCustomerBulletins } from './application/customer-bulletins.js';
 import { ForgetWidget } from './application/forget-widget.js';
 import { GetServiceCatalog } from './application/get-service-catalog.js';
+import type { ServiceCatalogReadingDeps } from './application/get-service-catalog.js';
 import { JoinDrafts } from './application/joined-drafts.js';
 import type { JoinDraftsDeps } from './application/joined-drafts.js';
 import { RemindOfMaintenance } from './application/maintenance-reminders.js';
@@ -77,11 +78,13 @@ import {
   MONITORING_CONNECTION_STORE,
   SERVICE_CATALOG_DEPS,
   SERVICE_CATALOG_REPOSITORY,
+  STATUS_PAGES_REPOSITORY,
   TICKET_BULLETIN_DIRECTORY,
 } from './bulletins.tokens.js';
 import type { BulletinRepository } from './domain/bulletin.repository.js';
 import type { MonitoredServiceRepository } from './domain/monitored-service.repository.js';
 import type { ServiceCatalogRepository } from './domain/service-catalog.repository.js';
+import type { StatusPagesRepository } from './domain/status-pages.repository.js';
 import { BulletinsProductEraser } from './infrastructure/bulletins-product-eraser.js';
 import { BulletinsController } from './infrastructure/http/bulletins.controller.js';
 import { CustomerBulletinsController } from './infrastructure/http/customer-bulletins.controller.js';
@@ -90,7 +93,7 @@ import { ProductGroupDeletedHandler } from './infrastructure/messaging/product-g
 import { BulletinsTaskRegistration } from './infrastructure/scheduling/bulletins-task-registration.js';
 import { TicketingBulletinDirectory } from './infrastructure/ticketing-bulletin.directory.js';
 
-type CatalogDeps = ServiceCatalogDeps & { readonly reader: BulletinReader };
+type CatalogDeps = ServiceCatalogDeps & ServiceCatalogReadingDeps;
 type BulletinDeps = BulletinWritingDeps & BulletinReadingDeps & JoinDraftsDeps & ForgetAffectedDeps;
 
 const useCase = <T>(type: Type<T> & (new (deps: CatalogDeps) => T)): FactoryProvider<T> => ({ provide: type, useFactory: (deps: CatalogDeps) => new type(deps), inject: [SERVICE_CATALOG_DEPS] });
@@ -116,16 +119,17 @@ class BulletinsHandlerRegistration implements OnModuleInit {
   providers: [
     {
       provide: SERVICE_CATALOG_DEPS,
-      useFactory: (catalogs: ServiceCatalogRepository, bulletins: BulletinRepository & BulletinReader, widgets: WidgetDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory): CatalogDeps => ({
+      useFactory: (catalogs: ServiceCatalogRepository, bulletins: BulletinRepository & BulletinReader, pages: StatusPagesRepository, widgets: WidgetDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory): CatalogDeps => ({
         catalogs,
         bulletins,
         reader: bulletins,
+        pages,
         widgets,
         policy: new ServiceCatalogPolicy(),
         unitOfWork,
         contexts,
       }),
-      inject: [SERVICE_CATALOG_REPOSITORY, BULLETIN_STORE, BULLETINS_WIDGET_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      inject: [SERVICE_CATALOG_REPOSITORY, BULLETIN_STORE, STATUS_PAGES_REPOSITORY, BULLETINS_WIDGET_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     {
       provide: BULLETIN_DEPS,
@@ -135,6 +139,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
         services: MonitoredServiceRepository,
         connections: MonitoringConnectionReader,
         catalogs: ServiceCatalogRepository,
+        pages: StatusPagesRepository,
         widgets: WidgetDirectory,
         agents: BulletinAgentNames,
         companies: BulletinCompanies,
@@ -148,7 +153,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
         clock: Clock,
       ): BulletinDeps => ({
         ...{ bulletins, reader: bulletins, alerted: bulletins, alerts, services, connections },
-        ...{ catalogs, widgets, agents, companies, customers, tickets, products, helpDesk, policy: new BulletinPolicy(), unitOfWork, contexts, scheduler, clock },
+        ...{ catalogs, pages, widgets, agents, companies, customers, tickets, products, helpDesk, policy: new BulletinPolicy(), unitOfWork, contexts, scheduler, clock },
       }),
       inject: [
         BULLETIN_STORE,
@@ -156,6 +161,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
         MONITORED_SERVICE_STORE,
         MONITORING_CONNECTION_STORE,
         SERVICE_CATALOG_REPOSITORY,
+        STATUS_PAGES_REPOSITORY,
         BULLETINS_WIDGET_DIRECTORY,
         BULLETIN_AGENT_NAMES,
         BULLETIN_COMPANIES,

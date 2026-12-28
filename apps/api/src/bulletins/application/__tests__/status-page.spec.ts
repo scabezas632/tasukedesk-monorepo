@@ -14,6 +14,7 @@ import type { BulletinStage, ComponentImpact } from '../../domain/bulletin.js';
 import { ServiceCatalog } from '../../domain/service-catalog.js';
 import { StatusPages } from '../../domain/status-pages.js';
 import { GetStatusPage } from '../get-status-page.js';
+import { statusPagesOf } from '../status-page-content.js';
 import type { StatusPageContent } from '../status-page-content.js';
 
 const HOUR = 3600;
@@ -249,6 +250,30 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
     catalog.deleteComponent(login, true, ctx()).unwrap();
     const { systems, past } = await shown('ibuilder');
     expect([systems[0]?.components.map(({ name }) => name), past[0]?.components]).toEqual([['App'], [{ name: 'Ingreso', systemName: null, impact: 'DOWN' }]]);
+  });
+
+  // What the panel says before anybody reads the page (`GetBulletin`) and what the page shows are one rule.
+  it('tells each bulletin exactly where it is said that it does', async () => {
+    const [login, old, buy, web] = [component('iBuilder', 'Ingreso'), component('iBuilder', 'Módulo'), component('IConstruye', 'Compras'), component(null, 'Sitio web')];
+    const [gone, secret] = [component('Antiguo', 'Planillas'), component('Interno', 'Sueldos')];
+    component(null, 'Correo');
+    turnOn('iBuilder', 'IConstruye', 'Antiguo', null);
+    for (const [title, componentIds] of [['De uno', [login]], ['De varios', [buy, login, secret]], ['Sin grupo', [web]], ['Archivado', [old]], ['De un grupo sin nada', [gone]], ['Apagado', [secret]]] as const)
+      await incident(title, componentIds.map((componentId) => [componentId, 'DOWN']));
+    await incident('Del Norte', [[login, 'DOWN']], { audience: NORTH });
+    for (const archived of [old, gone]) catalog.deleteComponent(archived, true, ctx()).unwrap();
+    const nameOf = (componentId: string) => catalog.toSnapshot().components.find(({ id }) => id === componentId)?.name;
+    for (const showsUngrouped of [false, true]) {
+      pages.configure({ showsUngrouped }, ctx()).unwrap();
+      for (const [slug, groupId] of [['ibuilder', groupOf('iBuilder')], ['iconstruye', groupOf('IConstruye')], ['general', null]] as const) {
+        const { open: told } = await shown(slug);
+        const said = (await store.openInFull()).flatMap((bulletin) =>
+          statusPagesOf({ pages, catalog: catalog.toSnapshot() }, bulletin).filter((page) => page.groupId === groupId && page.shown).map(({ componentIds }) => [bulletin.title, componentIds.map(nameOf)]),
+        );
+        expect(said, `${slug} ${String(showsUngrouped)}`).toEqual(told.map(({ title, components }) => [title, components.map(({ name }) => name)]));
+        expect(said.length, slug).toBeGreaterThan(0);
+      }
+    }
   });
 
   it('shows once, as resolved, what is resolved between its two readings', async () => {

@@ -62,7 +62,7 @@ export class ServiceComponentsController {
     private readonly reorderComponents: ReorderServiceComponents,
   ) {}
 
-  /** The groups in order with their components and the state of each, the components without a group and the widgets of the organization: for any role in Desk, a Publicador and the administrator. */
+  /** The groups in order with their components, the state of each and whether its public status page is on, the components without a group and the widgets of the organization: for any role in Desk, a Publicador and the administrator. */
   @Get('service-components')
   @UseGuards(AgentAuthGuard)
   @ApiOk(serviceCatalogSchema)

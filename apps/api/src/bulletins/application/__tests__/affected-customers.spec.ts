@@ -10,6 +10,7 @@ import { InMemoryMonitoringAlertStore } from '../../../../test/in-memory/in-memo
 import { InMemoryMonitoringStore } from '../../../../test/in-memory/in-memory-monitoring.store.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
+import { InMemoryStatusPagesRepository } from '../../../../test/in-memory/in-memory-status-pages.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { InMemoryWidgetDirectory } from '../../../../test/in-memory/in-memory-widget-directory.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -62,6 +63,7 @@ describe('the customers an incident happens to', () => {
       bulletins: store,
       reader: store,
       catalogs: new InMemoryServiceCatalogRepository(),
+      pages: new InMemoryStatusPagesRepository(),
       widgets: new InMemoryWidgetDirectory([{ kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'] }, { kind: 'PRODUCT', id: BUILDER, name: 'Agilice', products: ['Agilice'] }]),
       agents: { displayNamesOf: () => Promise.resolve(new Map<string, string>()) },
       companies: new InMemoryBulletinCompanies([{ id: NORTH, name: 'Constructora Norte' }]),

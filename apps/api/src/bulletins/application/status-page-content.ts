@@ -78,6 +78,33 @@ function systemsOf({ pages, catalog }: Pick<StatusPageFacts, 'pages' | 'catalog'
     .filter(({ components }) => components.length > 0);
 }
 
+/** A component that a bulletin affects, with its system in the page: `undefined` when the page names neither. One that was archived since goes on being of its group, so what was told of it stays told. */
+function namedIn(systems: readonly System[], { components }: StatusPageFacts['catalog'], componentId: string): { readonly component: ServiceComponentSnapshot; readonly system: System } | undefined {
+  const component = components.find(({ id }) => id === componentId);
+  const system = component && systems.find(({ groupId }) => groupId === component.groupId);
+  return component && system && { component, system };
+}
+
+/** A public page that is on and has something to show, and what it tells of a bulletin. */
+export interface StatusPageOfBulletin {
+  /** `null`, as its name: the general one. */
+  readonly groupId: string | null;
+  readonly name: string | null;
+  /** The components of the bulletin that it names. */
+  readonly componentIds: readonly string[];
+  /** Whether it tells the bulletin: with one of its components, and only what is for every customer. */
+  readonly shown: boolean;
+}
+
+/** Where a bulletin is told, or would be once it is published: the pages of the groups, in the order of the catalog, and then the general one. */
+export function statusPagesOf({ pages, catalog }: Pick<StatusPageFacts, 'pages' | 'catalog'>, { components, audience }: Pick<BulletinSnapshot, 'components' | 'audience'>): readonly StatusPageOfBulletin[] {
+  return [...catalog.groups, { id: null, name: null }].flatMap(({ id: groupId, name }) => {
+    const systems = pages.isOn(groupId) ? systemsOf({ pages, catalog }, groupId) : [];
+    const componentIds = components.map(({ componentId }) => componentId).filter((id) => namedIn(systems, catalog, id) !== undefined);
+    return systems.length === 0 ? [] : [{ groupId, name, componentIds, shown: componentIds.length > 0 && isFor(audience, null) }];
+  });
+}
+
 const underWay = ({ kind, updates }: BulletinSnapshot): boolean => kind === 'INCIDENT' || updates.at(-1)?.stage === 'IN_PROGRESS';
 
 function pageBulletinOf(bulletin: BulletinSnapshot, components: StatusPageBulletin['components']): StatusPageBulletin {
@@ -102,9 +129,8 @@ export function statusPageContent(facts: StatusPageFacts, groupId: string | null
   if (systems.length === 0) return undefined;
   const told = facts.told.flatMap((bulletin) => {
     const components = bulletin.components.flatMap(({ componentId, impact }) => {
-      const component = facts.catalog.components.find(({ id }) => id === componentId);
-      const system = component === undefined ? undefined : systems.find((one) => one.groupId === component.groupId);
-      return component === undefined || system === undefined ? [] : [{ name: component.name, systemName: systems.length > 1 ? system.name : null, impact }];
+      const named = namedIn(systems, facts.catalog, componentId);
+      return named === undefined ? [] : [{ name: named.component.name, systemName: systems.length > 1 ? named.system.name : null, impact }];
     });
     return components.length === 0 ? [] : [{ bulletin, shown: pageBulletinOf(bulletin, components) }];
   });

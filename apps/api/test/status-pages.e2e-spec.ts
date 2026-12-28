@@ -1,4 +1,4 @@
-import { statusPagesSchema } from '@tasuke/contracts';
+import { bulletinSchema, serviceCatalogSchema, statusPagesSchema } from '@tasuke/contracts';
 import type { BulletinAudience } from '@tasuke/contracts';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -84,6 +84,25 @@ describe('the public status pages through the app: /v1/status-pages and /v1/publ
 
     await change(`${builder}/switch`, { on: false }).expect(204);
     for (const gone of [link, `${BASE}general`]) expect((await visit(gone).expect(404)).text, gone).toBe(unavailable);
+  });
+
+  it('says in the panel, of each bulletin and of each group, which of the pages that are on show it', async () => {
+    const company = (await post('/v1/companies', { name: 'Constructora Norte' })).id;
+    const [all, some] = [await incident('No se puede ingresar', login), await incident('Falla del norte', login, { kind: 'SOME', companyIds: [company] })];
+    const viewer = (await world.agentWith(w.productA, 'VIEWER')).headers;
+    const pagesOf = async (id: string) => bulletinSchema.strict().parse((await w.as(w.http.get(`/v1/bulletins/${id}`), viewer).expect(200)).body).statusPages;
+    const groups = async () => {
+      const catalog = serviceCatalogSchema.strict().parse((await w.as(w.http.get('/v1/service-components'), viewer).expect(200)).body);
+      return [...catalog.groups.map(({ name, onStatusPage }) => [name, onStatusPage]), catalog.ungroupedOnStatusPage];
+    };
+    expect([await pagesOf(all), await groups()]).toEqual([[], [['IConstruye', false], ['iBuilder', false], false]]);
+
+    for (const page of [builder, ids.buyer, 'general']) await change(`${page}/switch`, { on: true }).expect(204);
+    await change('settings', { showsUngrouped: true }).expect(204);
+    await change(`${ids.buyer}/switch`, { on: false }).expect(204);
+    const both = [{ groupId: builder, name: 'iBuilder', componentIds: [login], shown: true }, { groupId: null, name: null, componentIds: [login], shown: true }];
+    expect([await pagesOf(all), await groups()]).toEqual([both, [['IConstruye', false], ['iBuilder', true], true]]);
+    expect(await pagesOf(some)).toEqual(both.map((page) => ({ ...page, shown: false })));
   });
 
   it('tells the last 90 days of every page with bars once that is chosen, and says while a monitoring is connected, which is when they are recommended', async () => {

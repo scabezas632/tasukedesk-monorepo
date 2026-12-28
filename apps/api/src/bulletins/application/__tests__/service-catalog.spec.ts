@@ -3,12 +3,14 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
+import { InMemoryStatusPagesRepository } from '../../../../test/in-memory/in-memory-status-pages.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { InMemoryWidgetDirectory } from '../../../../test/in-memory/in-memory-widget-directory.js';
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { ServiceCatalogNotAllowedError } from '../../domain/service-catalog.errors.js';
+import { StatusPages } from '../../domain/status-pages.js';
 import { ForgetWidget } from '../forget-widget.js';
 import { GetServiceCatalog } from '../get-service-catalog.js';
 import {
@@ -40,16 +42,18 @@ const system: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'te
 describe('the components of an organization (ADR-0173 §3, §9)', () => {
   let catalogs: InMemoryServiceCatalogRepository;
   let widgets: InMemoryWidgetDirectory;
+  let statusPages: InMemoryStatusPagesRepository;
   const store = new InMemoryBulletinStore();
   let deps: ServiceCatalogDeps;
 
   beforeEach(() => {
     catalogs = new InMemoryServiceCatalogRepository();
+    statusPages = new InMemoryStatusPagesRepository();
     widgets = new InMemoryWidgetDirectory([{ kind: 'PRODUCT', id: PRODUCT, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'] }]);
     deps = { catalogs, bulletins: store, widgets, policy: new ServiceCatalogPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()) };
   });
 
-  const read = (actor: ActorRef) => new GetServiceCatalog({ ...deps, reader: store }).execute({ actor });
+  const read = (actor: ActorRef) => new GetServiceCatalog({ ...deps, reader: store, pages: statusPages }).execute({ actor });
   /** Every write, each on ids that do not exist: the policy answers before any lookup. */
   const writes = (actor: ActorRef) => [
     new CreateComponentGroup(deps).execute({ actor, name: 'x' }),
@@ -81,10 +85,36 @@ describe('the components of an organization (ADR-0173 §3, §9)', () => {
     const inside = (await create.execute({ actor: admin, name: 'Ingreso', description: 'Entrar', groupId: groupId.toUpperCase() })).unwrap().componentId;
     const alone = (await create.execute({ actor: admin, name: 'Asistencia' })).unwrap().componentId;
     expect((await read(publisher)).unwrap()).toEqual({
-      groups: [{ id: groupId, name: 'iBuilder', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: PRODUCT }] }, state: 'OPERATIONAL', components: [{ id: inside, name: 'Ingreso', description: 'Entrar', state: 'OPERATIONAL' }] }],
+      groups: [{ id: groupId, name: 'iBuilder', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: PRODUCT }] }, state: 'OPERATIONAL', onStatusPage: false, components: [{ id: inside, name: 'Ingreso', description: 'Entrar', state: 'OPERATIONAL' }] }],
       components: [{ id: alone, name: 'Asistencia', state: 'OPERATIONAL', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: PRODUCT }] } }],
       widgets: [{ kind: 'PRODUCT', id: PRODUCT, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'] }],
+      ungroupedOnStatusPage: false,
     });
+  });
+
+  // §8: a component of a group whose page is on is public as soon as it is there, so whoever adds the first one has to know too.
+  it('says which groups have their public page on, and whether the general one shows what has no group', async () => {
+    const add = async (name: string) => (await new CreateComponentGroup(deps).execute({ actor: admin, name })).unwrap().groupId;
+    const [first, second] = [await add('iBuilder'), await add('Agilice')];
+    const said = async () => {
+      const { groups, ungroupedOnStatusPage } = (await read(viewer)).unwrap();
+      return [groups.map((group) => group.onStatusPage), ungroupedOnStatusPage];
+    };
+    const ctx = deps.contexts.create({ actor: admin });
+    const change = async (work: (pages: StatusPages) => unknown) => {
+      const pages = (await statusPages.findByTenant(TEST_TENANT_ID)).unwrapOr(StatusPages.open(TEST_TENANT_ID));
+      work(pages);
+      (await statusPages.save(pages)).unwrap();
+    };
+    expect(await said()).toEqual([[false, false], false]);
+    await change((pages) => pages.turnOn({ groupId: second, name: 'Agilice' }, [], ctx));
+    await change((pages) => pages.configure({ showsUngrouped: true }, ctx).unwrap());
+    expect(await said()).toEqual([[false, true], false]); // the general one, which is where they show, is off
+    await change((pages) => pages.turnOn({ groupId: null, name: 'general' }, [], ctx));
+    expect(await said()).toEqual([[false, true], true]);
+    await change((pages) => pages.configure({ showsUngrouped: false }, ctx).unwrap());
+    await change((pages) => pages.turnOn({ groupId: first, name: 'iBuilder' }, [], ctx));
+    expect(await said()).toEqual([[true, true], false]);
   });
 
   it('writes nothing for a change that changes nothing', async () => {

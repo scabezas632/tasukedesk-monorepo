@@ -30,12 +30,16 @@ export type ComponentState = z.infer<typeof componentStateSchema>;
 
 const componentFields = { id, name: z.string(), description: z.string().optional(), state: componentStateSchema };
 
-/** `GET /v1/service-components`: the groups in order with their components, the components without a group, and the widgets of the organization. A response schema is an allowlist. */
+/**
+ * `GET /v1/service-components`: the groups in order with their components, the components without a group, and the widgets of the organization. `onStatusPage`: whether the public page of
+ * the group is on (§8), and `ungroupedOnStatusPage`, whether the general one shows those without a group: whoever has the link sees them. A response schema is an allowlist.
+ */
 export const serviceCatalogSchema = z
   .object({
-    groups: z.array(z.object({ id, name: z.string(), visibility: componentVisibilitySchema, state: componentStateSchema, components: z.array(z.object(componentFields)) })),
+    groups: z.array(z.object({ id, name: z.string(), visibility: componentVisibilitySchema, onStatusPage: z.boolean(), state: componentStateSchema, components: z.array(z.object(componentFields)) })),
     components: z.array(z.object({ ...componentFields, visibility: componentVisibilitySchema })),
     widgets: z.array(z.object({ kind: z.enum(['PRODUCT', 'PRODUCT_GROUP']), id, name: z.string(), products: z.array(z.string()) })),
+    ungroupedOnStatusPage: z.boolean(),
   })
   .meta({ id: 'ServiceCatalog' });
 export type ServiceCatalog = z.infer<typeof serviceCatalogSchema>;
@@ -196,8 +200,10 @@ export type BulletinPageQuery = z.infer<typeof bulletinPageQuerySchema>;
 
 /**
  * `GET /v1/bulletins/:id`. `companies`: those it is for, by name, `null` when it is for every one. `widgets`: every widget of the organization with the components of the
- * bulletin that it shows; with none, its customers do not see it. `canSeeAffected`: whether `affected-contacts` says anything to the caller of this bulletin. `linkedProducts`: the
- * products of the linked tickets, the one with the most first, whether the caller has a role in them or not; none in a draft. `alerts`: `null` when no alert is of it.
+ * bulletin that it shows; with none, its customers do not see it. `statusPages`: the public pages that are on and have something to show (§8), the general one last and without
+ * `groupId` nor `name`; `shown`, whether whoever has its link reads the bulletin there, or would once it is published. `canSeeAffected`: whether `affected-contacts` says anything to the
+ * caller of this bulletin. `linkedProducts`: the products of the linked tickets, the one with the most first, whether the caller has a role in them or not; none in a draft. `alerts`:
+ * `null` when no alert is of it.
  */
 export const bulletinSchema = z
   .object({
@@ -206,6 +212,7 @@ export const bulletinSchema = z
     draftText: z.string().nullable(),
     updates: z.array(bulletinUpdateSchema),
     widgets: z.array(z.object({ kind: z.enum(['PRODUCT', 'PRODUCT_GROUP']), id, name: z.string(), products: z.array(z.string()), componentIds: z.array(id) })),
+    statusPages: z.array(z.object({ groupId: id.nullable(), name: z.string().nullable(), componentIds: z.array(id), shown: z.boolean() })),
     canSeeAffected: z.boolean(),
     linkedProducts: z.array(bulletinLinkedProductSchema),
     alerts: bulletinAlertsSchema.nullable(),

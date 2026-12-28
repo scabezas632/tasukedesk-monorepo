@@ -10,6 +10,8 @@ import type { BulletinRepository } from '../domain/bulletin.repository.js';
 import type { Schedule } from '../domain/schedule.js';
 import { ServiceCatalog } from '../domain/service-catalog.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
+import { StatusPages } from '../domain/status-pages.js';
+import type { StatusPagesRepository } from '../domain/status-pages.repository.js';
 import { isSeenIn } from '../domain/visibility.js';
 import { BulletinAlerts } from './alert-reading.js';
 import type { AlertReadingDeps, BulletinAlertsRow, BulletinAlertsView } from './alert-reading.js';
@@ -23,12 +25,15 @@ import type { BulletinProducts } from './ports/bulletin-products.js';
 import type { BulletinTickets, LinkedProductTickets } from './ports/bulletin-tickets.js';
 import type { BulletinReader, PastBulletins } from './ports/bulletin.reader.js';
 import type { BulletinWidget, WidgetDirectory } from './ports/widget.directory.js';
+import { statusPagesOf } from './status-page-content.js';
+import type { StatusPageOfBulletin } from './status-page-content.js';
 
 export interface BulletinReadingDeps extends AlertReadingDeps {
   readonly bulletins: Pick<BulletinRepository, 'findById'>;
   readonly reader: BulletinReader;
   readonly catalogs: ServiceCatalogRepository;
   readonly widgets: WidgetDirectory;
+  readonly pages: Pick<StatusPagesRepository, 'findByTenant'>;
   readonly agents: BulletinAgentNames;
   readonly companies: Pick<BulletinCompanies, 'page' | 'namesOf'>;
   readonly customers: Pick<BulletinCustomers, 'affectedCounts' | 'affectedOf'>;
@@ -109,6 +114,8 @@ export interface BulletinView extends CommonView {
   readonly linkedProducts: ReadonlyArray<LinkedProductTickets & { readonly productName: string }>;
   /** Every widget of the organization with the components of this bulletin that it shows: with none, its customers do not see it. */
   readonly widgets: ReadonlyArray<BulletinWidget & { readonly componentIds: readonly string[] }>;
+  /** The public pages that are on (§8), where whoever has a link reads it. */
+  readonly statusPages: readonly StatusPageOfBulletin[];
   readonly alerts: BulletinAlertsView | null;
 }
 
@@ -158,7 +165,7 @@ class BulletinNames {
     };
   }
 
-  view(bulletin: BulletinSnapshot, widgets: readonly BulletinWidget[], companies: ReadonlyMap<string, string>): Omit<BulletinView, 'canSeeAffected' | 'linkedProducts' | 'alerts'> {
+  view(bulletin: BulletinSnapshot, widgets: readonly BulletinWidget[], pages: StatusPages, companies: ReadonlyMap<string, string>): Omit<BulletinView, 'canSeeAffected' | 'linkedProducts' | 'alerts'> {
     const seenIn = (widget: BulletinWidget): string[] =>
       bulletin.components.flatMap(({ componentId }) => {
         const visibility = this.catalog.effectiveVisibility(componentId);
@@ -170,6 +177,7 @@ class BulletinNames {
       draftText: bulletin.draft?.text ?? null,
       updates: bulletin.updates.map((u) => this.update(u)),
       widgets: widgets.map((widget) => ({ ...widget, componentIds: seenIn(widget) })),
+      statusPages: statusPagesOf({ pages, catalog: this.catalog.toSnapshot() }, bulletin),
     };
   }
 
@@ -241,12 +249,13 @@ export class GetBulletin {
     if (found.isErr()) return found;
     const bulletin = found.unwrap().toSnapshot();
     const { audience } = bulletin;
-    const [names, widgets, companies] = await Promise.all([
+    const [names, widgets, pages, companies] = await Promise.all([
       BulletinNames.of(this.deps, actor.tenantId, [bulletin]),
       this.deps.widgets.widgets(),
+      this.deps.pages.findByTenant(actor.tenantId),
       audience.kind === 'ALL' ? new Map<string, string>() : this.deps.companies.namesOf(audience.companyIds),
     ]);
-    const view = names.view(bulletin, widgets, companies);
+    const view = names.view(bulletin, widgets, pages.unwrapOr(StatusPages.open(actor.tenantId)), companies);
     const somebodyToKnow = isCounted(bulletin) && (view.affectedCount ?? 0) > 0;
     const canSeeAffected = somebodyToKnow && (await this.deps.helpDesk.productsOf(actor)).length > 0;
     const [linkedProducts, alerts] = await Promise.all([bulletin.publishedAt === null ? [] : this.linkedProducts(bulletin.id), names.alertsOf(bulletin, this.deps)]);

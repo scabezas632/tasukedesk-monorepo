@@ -9,6 +9,7 @@ import { InMemoryMonitoredServiceStore } from '../../../../test/in-memory/in-mem
 import { InMemoryMonitoringAlertStore } from '../../../../test/in-memory/in-memory-monitoring-alert.store.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
+import { InMemoryStatusPagesRepository } from '../../../../test/in-memory/in-memory-status-pages.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { InMemoryWidgetDirectory } from '../../../../test/in-memory/in-memory-widget-directory.js';
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -23,6 +24,7 @@ import { MonitoredService } from '../../domain/monitored-service.js';
 import { firstFired } from '../../domain/monitoring-alert.js';
 import type { MonitoringAlert } from '../../domain/monitoring-alert.js';
 import { ServiceComponentNotFoundError } from '../../domain/service-catalog.errors.js';
+import { StatusPages } from '../../domain/status-pages.js';
 import { ChangeBulletinDraft, ChangeBulletin, CorrectBulletinUpdate, CreateBulletinDraft, DiscardBulletinDraft, PostBulletinUpdate, PublishBulletin } from '../bulletin-writing.js';
 import type { BulletinWritingDeps } from '../bulletin-writing.js';
 import { GetBulletin, ListBulletinCompanies, ListBulletins, ListPastBulletins } from '../bulletin-reading.js';
@@ -62,9 +64,10 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
   let tickets: InMemoryBulletinTickets;
   let alerts: InMemoryMonitoringAlertStore;
   let services: InMemoryMonitoredServiceStore;
+  let statusPages: InMemoryStatusPagesRepository;
   let deps: BulletinWritingDeps & BulletinReadingDeps & JoinDraftsDeps;
   let scheduler: InMemoryScheduler;
-  let catalogDeps: ServiceCatalogDeps & { readonly reader: InMemoryBulletinStore };
+  let catalogDeps: ServiceCatalogDeps & { readonly reader: InMemoryBulletinStore; readonly pages: InMemoryStatusPagesRepository };
   let group: string;
   let login: string;
   let upload: string;
@@ -74,10 +77,12 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
     clock = new FakeClock();
     tickets = new InMemoryBulletinTickets();
     [alerts, services, scheduler] = [new InMemoryMonitoringAlertStore(), new InMemoryMonitoredServiceStore(), new InMemoryScheduler(new FakeIdGenerator())];
+    statusPages = new InMemoryStatusPagesRepository();
     const shared = {
       bulletins: store,
       reader: store,
       catalogs: new InMemoryServiceCatalogRepository(),
+      pages: statusPages,
       widgets: new InMemoryWidgetDirectory([
         { kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'] },
         { kind: 'PRODUCT', id: OTHER_SYSTEM, name: 'Agilice', products: ['Agilice'] },
@@ -515,9 +520,40 @@ describe('the bulletins of an organization (ADR-0173 §2, §3, §9)', () => {
         { kind: 'PRODUCT', id: DESK, name: 'Mesa de Ayuda', products: ['Mesa de Ayuda'], componentIds: [login, upload] },
         { kind: 'PRODUCT', id: OTHER_SYSTEM, name: 'Agilice', products: ['Agilice'], componentIds: [] },
       ],
+      statusPages: [],
       alerts: null,
     });
     expect((await get(await create())).draftText).toBe('Estamos revisando.');
+  });
+
+  // §8: before it is published too, because publishing it is what makes it public.
+  it('says which public pages that are on tell it, with the components that each one names', async () => {
+    const inGroup = async (name: string, groupId: string | null) => (await new CreateServiceComponent(catalogDeps).execute({ actor: admin, name, groupId, ...(groupId === null ? { visibility: { kind: 'ALL' as const } } : {}) })).unwrap().componentId;
+    const groupOf = async (name: string) => (await new CreateComponentGroup(catalogDeps).execute({ actor: admin, name, visibility: { kind: 'ALL' } })).unwrap().groupId;
+    const [other, off, empty] = [await groupOf('Agilice'), await groupOf('Apagado'), await groupOf('Vacío')];
+    const [alone, hidden] = [await inGroup('Correo', null), await inGroup('Oculto', off)];
+    await inGroup('Firma', other);
+    const change = async (work: (pages: StatusPages, ctx: Parameters<StatusPages['turnOn']>[2]) => unknown) => {
+      const pages = (await statusPages.findByTenant(TEST_TENANT_ID)).unwrapOr(StatusPages.open(TEST_TENANT_ID));
+      work(pages, deps.contexts.create({ actor: admin }));
+      (await statusPages.save(pages)).unwrap();
+    };
+    const impact = 'DOWN' as const;
+    const from = draft({ components: [login, alone, hidden].map((componentId) => ({ componentId, impact })) });
+    const sketch = await createFrom(from);
+    expect((await get(sketch)).statusPages).toEqual([]);
+
+    await change((pages, ctx) => [{ groupId: null, name: 'general' }, { groupId: empty, name: 'Vacío' }, { groupId: other, name: 'Agilice' }, { groupId: group, name: 'iBuilder' }].forEach((page) => pages.turnOn(page, [], ctx)));
+    const ofGroups = [{ groupId: group, name: 'iBuilder', componentIds: [login], shown: true }, { groupId: other, name: 'Agilice', componentIds: [], shown: false }];
+    expect((await get(sketch)).statusPages).toEqual([...ofGroups, { groupId: null, name: null, componentIds: [login], shown: true }]);
+
+    await change((pages, ctx) => pages.configure({ showsUngrouped: true }, ctx).unwrap());
+    const everywhere = [...ofGroups, { groupId: null, name: null, componentIds: [login, alone], shown: true }];
+    expect((await get(await publishFrom(from))).statusPages).toEqual(everywhere);
+
+    // What is for some companies is for nobody who reads a page without saying who they are.
+    const some = await createFrom({ ...from, audience: { kind: 'SOME', companyIds: [NORTH.id] } });
+    expect((await get(some)).statusPages).toEqual(everywhere.map((page) => ({ ...page, shown: false })));
   });
 
   it('shows a maintenance with its window, and moves it while it is open', async () => {
