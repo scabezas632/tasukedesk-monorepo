@@ -492,7 +492,9 @@
     "INVALID_MONITORED_SERVICE_DATA": "Revisa los servicios y sus componentes: puede que alguno de los componentes ya no esté.",
     "MONITORED_SERVICE_NOT_FOUND": "Ese servicio ya no está en la lista.",
     "MONITORED_SERVICE_LIMIT_REACHED": "Ya hay 1000 servicios, que es el máximo. Quita alguno para agregar otros.",
-    "MONITORING_NOT_ALLOWED": "No tienes permiso para esto en el monitoreo."
+    "MONITORING_NOT_ALLOWED": "No tienes permiso para esto en el monitoreo.",
+    "STATUS_PAGE_ADDRESS_TAKEN": "Otra página ya tiene esa dirección.",
+    "INVALID_STATUS_PAGE_DATA": "Ese dato no sirve para la página de estado. Revísalo e inténtalo de nuevo."
   },
   "errorPage": {
     "notFound": {
@@ -9044,6 +9046,91 @@
         "servicesAdded": "1 servicio agregado. | {count} servicios agregados.",
         "serviceSaved": "Componentes guardados.",
         "serviceRemoved": "Servicio quitado."
+      }
+    },
+    "statusPage": {
+      "title": "Página de estado",
+      "description": "Lo que cualquiera con el enlace ve de tus sistemas, sin iniciar sesión.",
+      "readOnly": "Solo quien administra la organización puede cambiar las páginas.",
+      "brand": "Cambiar la marca",
+      "list": "Páginas de estado",
+      "on": "Encendida",
+      "off": "Apagada",
+      "general": {
+        "name": "General",
+        "label": "Página general",
+        "line": "Todos los sistemas encendidos, en una sola página.",
+        "needsSystem": "Enciende antes la página de un sistema.",
+        "needsUngrouped": "Enciende antes los componentes sin grupo.",
+        "unseen": "Nadie la ve: no hay ningún sistema encendido."
+      },
+      "group": {
+        "label": "Página de {name}",
+        "needsComponents": "Sin componentes: agrégale uno para poder encenderla.",
+        "unseen": "Nadie la ve: este grupo no tiene componentes."
+      },
+      "ungrouped": {
+        "name": "Componentes sin grupo",
+        "label": "Componentes sin grupo en la página general",
+        "line": "{components}. Solo salen en la página general.",
+        "on": "Encendidos",
+        "off": "Apagados"
+      },
+      "count": {
+        "components": "{count} componente | {count} componentes",
+        "open": "{count} comunicado abierto | {count} comunicados abiertos",
+        "closed": "{count} comunicado cerrado de los últimos 90 días | {count} comunicados cerrados de los últimos 90 días",
+        "closedToo": "{count} cerrado de los últimos 90 días | {count} cerrados de los últimos 90 días",
+        "both": "{open} y {closed}",
+        "more": "{count} más | {count} más"
+      },
+      "copy": "Copiar enlace",
+      "copied": "Enlace copiado",
+      "copyFailed": "No se pudo copiar: selecciona la dirección y cópiala a mano.",
+      "open": "Abrir",
+      "change": "Cambiar",
+      "action": "{action}: {page}",
+      "newTab": "(se abre en otra pestaña)",
+      "turnOn": {
+        "title": "¿Encender la página de {name}?",
+        "generalTitle": "¿Encender la página general?",
+        "where": "Quedará en",
+        "public": "Qué se hace público",
+        "publicText": "{components}, con su estado.",
+        "told": "También {bulletins}:",
+        "see": "verlo | verlos",
+        "who": "Quién la ve",
+        "whoText": "Cualquiera con el enlace, sin iniciar sesión. No aparece en los buscadores.",
+        "hidden": "Qué no sale",
+        "hiddenText": "Los comunicados para algunas empresas y los demás sistemas, que ni se nombran.",
+        "generalHiddenText": "Los comunicados para algunas empresas y los sistemas apagados, que ni se nombran.",
+        "sameInstallation": "Vive en esta misma instalación: si se cae todo Tasuke Desk, también se cae esta página.",
+        "preview": "Ver cómo queda",
+        "submit": "Encender la página"
+      },
+      "address": {
+        "title": "Dirección de la página de {name}",
+        "generalTitle": "Dirección de la página general",
+        "label": "Dirección",
+        "hint": "Letras minúsculas, números y guiones.",
+        "kept": "Si la cambias, la dirección anterior lleva a la nueva.",
+        "invalid": "Usa solo letras minúsculas, números y guiones, sin guion al principio ni al final."
+      },
+      "zone": {
+        "title": "Hora de las páginas",
+        "line": "Las páginas dirán «{zone}»."
+      },
+      "sameInstallation": "Estas páginas viven en esta misma instalación. Si se cae todo Tasuke Desk, también se caen: sirven para fallas parciales.",
+      "firstUse": {
+        "title": "Todavía no hay componentes",
+        "text": "Una página de estado muestra los componentes de tus sistemas. Primero hay que crearlos.",
+        "action": "Ir a Componentes"
+      },
+      "toast": {
+        "turnedOn": "La página de {name} ya es pública",
+        "generalTurnedOn": "La página general ya es pública",
+        "addressSaved": "Dirección guardada",
+        "zoneSaved": "Hora guardada"
       }
     }
   },

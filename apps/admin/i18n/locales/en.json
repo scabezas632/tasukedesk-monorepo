@@ -492,7 +492,9 @@
     "INVALID_MONITORED_SERVICE_DATA": "Check the services and their components: one of the components may no longer be there.",
     "MONITORED_SERVICE_NOT_FOUND": "That service is no longer in the list.",
     "MONITORED_SERVICE_LIMIT_REACHED": "There are already 1000 services, the maximum. Remove one to add others.",
-    "MONITORING_NOT_ALLOWED": "You are not allowed to do this with monitoring."
+    "MONITORING_NOT_ALLOWED": "You are not allowed to do this with monitoring.",
+    "STATUS_PAGE_ADDRESS_TAKEN": "Another page already has that address.",
+    "INVALID_STATUS_PAGE_DATA": "The status page cannot take that value. Check it and try again."
   },
   "errorPage": {
     "notFound": {
@@ -9044,6 +9046,91 @@
         "servicesAdded": "1 service added. | {count} services added.",
         "serviceSaved": "Components saved.",
         "serviceRemoved": "Service removed."
+      }
+    },
+    "statusPage": {
+      "title": "Status page",
+      "description": "What anyone with the link sees of your systems, without signing in.",
+      "readOnly": "Only the administrator of the organization can change the pages.",
+      "brand": "Change the brand",
+      "list": "Status pages",
+      "on": "On",
+      "off": "Off",
+      "general": {
+        "name": "General",
+        "label": "General page",
+        "line": "Every system that is on, in a single page.",
+        "needsSystem": "Turn on the page of a system first.",
+        "needsUngrouped": "Turn on the components without a group first.",
+        "unseen": "Nobody sees it: no system is on."
+      },
+      "group": {
+        "label": "{name} page",
+        "needsComponents": "No components: add one to be able to turn it on.",
+        "unseen": "Nobody sees it: this group has no components."
+      },
+      "ungrouped": {
+        "name": "Components without a group",
+        "label": "Components without a group in the general page",
+        "line": "{components}. They only show in the general page.",
+        "on": "On",
+        "off": "Off"
+      },
+      "count": {
+        "components": "{count} component | {count} components",
+        "open": "{count} open bulletin | {count} open bulletins",
+        "closed": "{count} bulletin closed in the last 90 days | {count} bulletins closed in the last 90 days",
+        "closedToo": "{count} closed in the last 90 days | {count} closed in the last 90 days",
+        "both": "{open} and {closed}",
+        "more": "{count} more | {count} more"
+      },
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "copyFailed": "It could not be copied: select the address and copy it by hand.",
+      "open": "Open",
+      "change": "Change",
+      "action": "{action}: {page}",
+      "newTab": "(opens in another tab)",
+      "turnOn": {
+        "title": "Turn on the {name} page?",
+        "generalTitle": "Turn on the general page?",
+        "where": "It will be at",
+        "public": "What becomes public",
+        "publicText": "{components}, with their state.",
+        "told": "Also {bulletins}:",
+        "see": "see it | see them",
+        "who": "Who sees it",
+        "whoText": "Anyone with the link, without signing in. Search engines do not show it.",
+        "hidden": "What does not come out",
+        "hiddenText": "The bulletins for some companies and the other systems, which are not even named.",
+        "generalHiddenText": "The bulletins for some companies and the systems that are off, which are not even named.",
+        "sameInstallation": "It lives in this same installation: if all of Tasuke Desk goes down, so does this page.",
+        "preview": "See how it looks",
+        "submit": "Turn the page on"
+      },
+      "address": {
+        "title": "Address of the {name} page",
+        "generalTitle": "Address of the general page",
+        "label": "Address",
+        "hint": "Lower case letters, digits and hyphens.",
+        "kept": "If you change it, the previous address leads to the new one.",
+        "invalid": "Use only lower case letters, digits and hyphens, without a hyphen at the beginning or the end."
+      },
+      "zone": {
+        "title": "Time of the pages",
+        "line": "The pages will say “{zone}”."
+      },
+      "sameInstallation": "These pages live in this same installation. If all of Tasuke Desk goes down, so do they: they are for partial failures.",
+      "firstUse": {
+        "title": "There are no components yet",
+        "text": "A status page shows the components of your systems. They have to be created first.",
+        "action": "Go to Components"
+      },
+      "toast": {
+        "turnedOn": "The {name} page is now public",
+        "generalTurnedOn": "The general page is now public",
+        "addressSaved": "Address saved",
+        "zoneSaved": "Time saved"
       }
     }
   },
