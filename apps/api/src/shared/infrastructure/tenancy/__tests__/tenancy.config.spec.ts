@@ -133,8 +133,8 @@ describe('hosted mode refuses the environment of the default tenant (S9)', () =>
     expect(refusal({ PUBLIC_URL: 'https://desk.example.com' }).variables).toEqual(['PUBLIC_URL']);
   });
 
-  it('fails the boot when CUSTOMER_PUBLIC_URL is set (ADR-0170 §8: there it waits for the domains of each organization)', () => {
-    expect(refusal({ CUSTOMER_PUBLIC_URL: 'https://academia.example.com' }).variables).toEqual(['CUSTOMER_PUBLIC_URL']);
+  it.each(['CUSTOMER_PUBLIC_URL', 'STATUS_PUBLIC_URLS'])('fails the boot when %s is set (ADR-0170 §8, ADR-0173 §8: there it waits for the domains of each organization)', (variable) => {
+    expect(refusal({ [variable]: 'https://academia.example.com' }).variables).toEqual([variable]);
   });
 
   it('leaves single mode free to use them', () => {

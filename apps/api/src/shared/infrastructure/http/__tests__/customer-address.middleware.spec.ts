@@ -1,15 +1,23 @@
-import { Controller, Get, VersioningType } from '@nestjs/common';
+import { Controller, Get, Req, VersioningType } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { customerAddressMiddleware } from '../customer-address.middleware.js';
+import type { AddressedRequest } from '../customer-address.middleware.js';
 
 @Controller({ version: '1' })
 class SomeRoutes {
-  @Get(['public/certificates/:code', 'public/status/:slug', 'public/status/:organization/:slug', 'widget/logos/:owner/:ref', 'widget/tasuke-widget.js', 'public/field-requests/:token', 'tickets', 'me/certificates'])
+  @Get(['public/certificates/:code', 'public/status/:organization/:slug', 'widget/logos/:owner/:ref', 'widget/tasuke-widget.js', 'public/field-requests/:token', 'tickets', 'me/certificates'])
   answer(): string {
     return 'answered';
+  }
+}
+@Controller({ path: 'public/status', version: '1' })
+class StatusRoutes {
+  @Get(['', ':slug'])
+  answer(@Req() { path, statusDomain }: AddressedRequest): string {
+    return statusDomain === undefined ? 'answered' : `${path} of ${statusDomain}`;
   }
 }
 
@@ -20,7 +28,7 @@ const STATUS = '/v1/public/status/ibuilder';
 describe('the address for the customers', () => {
   const apps: NestExpressApplication[] = [];
   const appWith = async (addresses: Parameters<typeof customerAddressMiddleware>[0]): Promise<NestExpressApplication> => {
-    const app = (await Test.createTestingModule({ controllers: [SomeRoutes] }).compile()).createNestApplication<NestExpressApplication>();
+    const app = (await Test.createTestingModule({ controllers: [SomeRoutes, StatusRoutes] }).compile()).createNestApplication<NestExpressApplication>();
     app.enableVersioning({ type: VersioningType.URI, prefix: 'v' });
     app.set('trust proxy', ['loopback']);
     app.use(customerAddressMiddleware(addresses));
@@ -31,7 +39,7 @@ describe('the address for the customers', () => {
   const ask = (path: string, host: string, headers: Record<string, string> = {}) => request(app.getHttpServer()).get(path).set({ Host: host, ...headers });
 
   beforeAll(async () => {
-    app = await appWith({ customers: 'https://academia.example.com', api: 'https://desk.example.com/api' });
+    app = await appWith({ customers: 'https://academia.example.com', api: 'https://desk.example.com/api', status: ['status.example.com', 'status.example.org'] });
   });
   afterAll(() => Promise.all(apps.map((one) => one.close())));
 
@@ -41,7 +49,7 @@ describe('the address for the customers', () => {
 
   it('is that name in any port, so a proxy that leaves it out opens nothing else', async () => {
     for (const host of ['academia.example.com:8443', 'academia.example.com.:8443']) await ask('/v1/tickets', host).expect(404);
-    const onAPort = await appWith({ customers: 'https://academia.example.com:8443', api: 'https://desk.example.com:8443' });
+    const onAPort = await appWith({ customers: 'https://academia.example.com:8443', api: 'https://desk.example.com:8443', status: [] });
     const askThere = (path: string, host: string) => request(onAPort.getHttpServer()).get(path).set('Host', host);
     await askThere('/v1/tickets', 'academia.example.com').expect(404);
     expect((await askThere(CERTIFICATE, 'desk.example.com').expect(301)).headers.location).toBe(`https://academia.example.com:8443${CERTIFICATE}`);
@@ -75,7 +83,38 @@ describe('the address for the customers', () => {
   });
 
   it('is nothing when there is none: every route is where it was', async () => {
-    const plain = await appWith({ customers: undefined, api: 'https://desk.example.com' });
+    const plain = await appWith({ customers: undefined, api: 'https://desk.example.com', status: [] });
     for (const path of ['/v1/tickets', CERTIFICATE]) await request(plain.getHttpServer()).get(path).set('Host', 'desk.example.com').expect(200);
+  });
+
+  /** ADR-0173 §8: a domain of the status pages has their short addresses, and nothing else. */
+  describe('a domain for the status pages', () => {
+    it.each([
+      ['/', '/v1/public/status'],
+      ['/ibuilder', '/v1/public/status/ibuilder'],
+      ['/iBuilder/?utm_source=mail', '/v1/public/status/iBuilder'],
+      ['/v1', '/v1/public/status/v1'],
+    ])('answers %s with the page there', async (path, route) => {
+      expect((await ask(path, 'status.example.com').expect(200)).text).toBe(`${route} of status.example.com`);
+      expect((await ask(path, 'STATUS.example.org:8443').expect(200)).text).toBe(`${route} of status.example.org`);
+    });
+
+    it('serves the logo that its pages show', async () => {
+      expect((await ask('/v1/widget/logos/p/sun', 'status.example.com').expect(200)).text).toBe('answered');
+    });
+
+    it.each(['/v1/tickets', CERTIFICATE, STATUS, '/v1/widget/tasuke-widget.js', '/ibuilder/obras', '/favicon.ico', '//evil.example'])('has no %s', async (path) => {
+      const answer = await ask(path, 'status.example.com').expect(404);
+      expect(answer.text).toContain('Esta página no existe');
+      expect(answer.headers).toMatchObject({ 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
+    });
+
+    it('needs no address for the customers, and leaves that of the installation as it was', async () => {
+      const alone = await appWith({ customers: undefined, api: 'https://desk.example.com', status: ['status.example.com'] });
+      const askThere = (path: string, host: string) => request(alone.getHttpServer()).get(path).set('Host', host);
+      expect((await askThere('/ibuilder', 'status.example.com').expect(200)).text).toBe('/v1/public/status/ibuilder of status.example.com');
+      await askThere('/v1/tickets', 'status.example.com').expect(404);
+      for (const path of ['/v1/tickets', STATUS]) expect((await askThere(path, 'desk.example.com').expect(200)).text).toBe('answered');
+    });
   });
 });

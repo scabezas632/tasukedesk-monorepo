@@ -11,19 +11,25 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1']);
  */
 export const parsePublicUrlEnv = (env: NodeJS.ProcessEnv): string | undefined => parseOriginEnv(env, PUBLIC_URL_VARIABLE);
 
-/**
- * An origin only (no path but `/`, no credentials, query or fragment), https, or plain http on this machine (`kubectl port-forward`, local development): the rule of the hosted
- * panel's base URL. `undefined` when the variable is not set or blank; a bad value fails the boot naming the variable only.
- */
+/** `undefined` when the variable is not set or blank; a value that is no origin (`originOf`) fails the boot naming the variable only. */
 export function parseOriginEnv(env: NodeJS.ProcessEnv, variable: string): string | undefined {
   const raw = env[variable]?.trim() ?? '';
   if (raw === '') return undefined;
-  if (!URL.canParse(raw)) throw new InvalidEnvironmentError([variable]);
+  const origin = originOf(raw);
+  if (origin === undefined) throw new InvalidEnvironmentError([variable]);
+  return origin;
+}
+
+/**
+ * An origin only (no path but `/`, no credentials, query or fragment), https, or plain http on this machine (`kubectl port-forward`, local development): the rule of the hosted
+ * panel's base URL. `undefined` for anything else.
+ */
+export function originOf(raw: string): string | undefined {
+  if (!URL.canParse(raw)) return undefined;
   const url = new URL(raw);
   const secure = url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK.has(url.hostname));
   const originOnly = url.username === '' && url.password === '' && url.pathname === '/' && url.search === '' && url.hash === '' && !raw.includes('?') && !raw.includes('#');
-  if (!secure || !originOnly) throw new InvalidEnvironmentError([variable]);
-  return url.origin;
+  return secure && originOnly ? url.origin : undefined;
 }
 
 /**
