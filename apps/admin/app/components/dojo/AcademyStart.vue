@@ -21,12 +21,13 @@ interface Step {
 }
 
 const steps = computed<readonly Step[]>(() => {
-  const { suggestsArticles, academyUrl, certificateAddress } = props.settings;
+  const { suggestsArticles, academyUrl, portal, certificateAddress } = props.settings;
+  const where = academyUrl ?? portal?.url; // ADR-0176 §1
   const published = props.published ?? 0;
   const all: Step[] = [
     { key: 'publish', done: published > 0, detail: published > 0 ? t('dojo.settings.start.publish.done', published) : t('dojo.settings.start.publish.pending') },
     { key: 'suggestions', done: suggestsArticles, detail: suggestsArticles ? t('dojo.settings.start.suggestions.done') : t('dojo.settings.start.suggestions.pending') },
-    { key: 'academy', done: academyUrl !== null, detail: academyUrl?.replace('https://', '') ?? t('dojo.settings.start.academy.pending') },
+    { key: 'academy', done: where !== undefined, detail: where?.replace('https://', '') ?? t('dojo.settings.start.academy.pending') },
   ];
   const address = certificateAddress.forCustomers;
   if (props.selfHosted) all.push({ key: 'certificates', done: address, detail: address ? certificateAddress.url.replace('https://', '') : t('dojo.settings.start.certificates.pending') });

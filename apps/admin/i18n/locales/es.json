@@ -5084,7 +5084,8 @@
         "label": "Secciones del grupo",
         "aliases": "Alias y productos",
         "identity": "Identidad de clientes",
-        "appearance": "Apariencia del widget"
+        "appearance": "Apariencia del widget",
+        "portal": "Portal de la academia"
       },
       "groupKey": {
         "title": "Clave del grupo",
@@ -9223,6 +9224,7 @@
         "hint": "Es el título que leen los clientes, y el nombre que llevan los certificados. Si lo dejas vacío, leen «Academia» y no se emiten certificados.",
         "url": "Dirección de la academia",
         "urlHint": "La página de {product} que tiene la etiqueta. Con ella, el equipo puede insertar artículos en sus respuestas y el enlace los abre ahí.",
+        "urlPortal": "Si la dejas en blanco, los enlaces abren el portal.",
         "urlInvalid": "Escribe la dirección completa de la página, que empiece con https://.",
         "saved": "Se guardaron los datos de la academia.",
         "purpose": "Los artículos por tema, con buscador, dentro de {product}.",
@@ -10131,6 +10133,121 @@
       "name": {
         "es": "español",
         "en": "inglés"
+      }
+    },
+    "portal": {
+      "title": "Portal de la academia",
+      "description": "Un sitio en un dominio propio donde tus clientes entran a la academia con la cuenta que ya tienen.",
+      "descriptionOfGroup": "Un sitio en un dominio propio donde los clientes del grupo entran con su cuenta y ven los artículos y las rutas de todos sus productos.",
+      "saved": "Se guardó el portal.",
+      "turnedOn": "El portal está encendido.",
+      "turnedOff": "El portal está apagado.",
+      "card": {
+        "purpose": "Un sitio en un dominio propio, donde tus clientes entran con su cuenta.",
+        "setUp": "Configurar el portal",
+        "ofGroup": "Es el portal de un grupo de productos. Este producto puede tener el suyo.",
+        "address": "Dirección",
+        "change": "Cambiar"
+      },
+      "state": {
+        "title": "Estado",
+        "purpose": "Muestra la misma academia que tu producto: lo que el cliente hace en un lugar se ve en el otro.",
+        "missing": "Para encenderlo falta: {needs}.",
+        "ready": "Todo listo para encenderlo.",
+        "needs": {
+          "domain": "un dominio",
+          "accountName": "el nombre de la cuenta",
+          "signInUrl": "la página de ingreso",
+          "identity": "la identidad de los clientes"
+        },
+        "unidentified": "Nadie puede entrar mientras no esté configurada la identidad de los clientes.",
+        "identify": "Configurarla",
+        "lost": "La instalación ya no tiene el dominio {domain}, así que nadie puede entrar al portal. Elige otro dominio.",
+        "address": "Dirección del portal",
+        "open": "Abrir"
+      },
+      "entry": {
+        "title": "Entrada",
+        "purpose": "Dónde está el portal y cómo entran tus clientes.",
+        "domain": "Dominio",
+        "chooseDomain": "Elige un dominio",
+        "domainHint": "Los agrega quien opera Tasuke Desk, con su registro DNS y su certificado.",
+        "taken": "{domain} (lo usa otro portal)",
+        "noDomains": "Esta instalación no tiene dominios para portales. Los agrega quien opera Tasuke Desk (ACADEMY_PUBLIC_URLS), con su registro DNS y su certificado.",
+        "noDomainsHosted": "El servicio alojado todavía no permite usar un dominio propio, así que el portal no se puede encender.",
+        "account": "Nombre de la cuenta",
+        "accountHint": "Va en el botón, después de «Entrar con». Usa el nombre que tus clientes conocen.",
+        "signIn": "Página de ingreso",
+        "signInHint": "La página de tu producto que identifica al cliente y lo devuelve al portal con un token firmado.",
+        "return": "Dirección de regreso",
+        "returnHint": "Dásela a quien programa la página de ingreso: ahí devuelve al cliente."
+      },
+      "welcome": {
+        "title": "Bienvenida y encabezado",
+        "purpose": "Lo que lee quien todavía no entró, y los enlaces que ve siempre.",
+        "named": "El portal se llama «{name}», como tu academia.",
+        "rename": "Cambiar el nombre",
+        "name": "Nombre de la academia",
+        "nameHint": "El título del portal. Si lo dejas en blanco, es el nombre del grupo.",
+        "language": "Idioma",
+        "languages": {
+          "es": "Español",
+          "en": "Inglés",
+          "browser": "El del navegador"
+        },
+        "textsLanguage": "Idioma de los textos",
+        "fallback": {
+          "es": "Si lo dejas en blanco, se lee en inglés.",
+          "en": "Si lo dejas en blanco, se lee en español."
+        },
+        "heading": "Título",
+        "headingHint": "Si lo dejas en blanco, es el nombre de la academia.",
+        "text": "Texto",
+        "textHint": "Si lo dejas en blanco, invita a entrar para ver los artículos y seguir el avance.",
+        "links": "Enlaces",
+        "linksHint": "Hasta {max}. Por ejemplo, tu sitio o tu página de ayuda.",
+        "linkOf": "Enlace {number}",
+        "linkLabel": "Texto del enlace",
+        "linkUrl": "Dirección",
+        "addLink": "Agregar un enlace",
+        "removeLink": "Quitar",
+        "removeLinkOf": "Quitar el enlace {number}"
+      },
+      "preview": {
+        "title": "Vista previa",
+        "purpose": "La bienvenida con los cambios sin guardar.",
+        "device": "Pantalla",
+        "desktop": "Computador",
+        "phone": "Teléfono",
+        "summary": "La bienvenida del portal como se ve en: {device}.",
+        "failed": "No se pudo actualizar la vista previa.",
+        "look": "El logotipo, los colores y los bordes son los de las páginas públicas.",
+        "lookOfGroup": "El logotipo, los colores y los bordes son los del widget del grupo.",
+        "changeLook": "Cambiarlos"
+      },
+      "turnOn": {
+        "action": "Encender el portal",
+        "title": "¿Encender el portal?",
+        "submit": "Encender",
+        "where": "Quedará en",
+        "who": "Entra solo quien tenga una cuenta en tu producto. La bienvenida la puede ver cualquiera.",
+        "replies": "Los artículos que el equipo inserta en sus respuestas se abrirán en el portal, salvo que la academia tenga guardada otra dirección.",
+        "unsaved": "También se guardan los cambios que hiciste."
+      },
+      "turnOff": {
+        "action": "Apagar el portal",
+        "title": "¿Apagar el portal?",
+        "submit": "Apagar",
+        "text": "Quien esté dentro sale y la dirección deja de funcionar. La academia dentro de tu producto sigue igual, y nadie pierde su avance."
+      },
+      "errors": {
+        "domain": "Elige un dominio.",
+        "accountName": "Escribe el nombre de la cuenta.",
+        "signInUrl": "Escribe la dirección de la página de ingreso.",
+        "address": "Escribe la dirección completa, que empiece con https://.",
+        "linkLabel": "Escribe el texto del enlace.",
+        "linkUrl": "Escribe la dirección del enlace.",
+        "tooLong": "Usa {max} caracteres como máximo."
       }
     }
   }

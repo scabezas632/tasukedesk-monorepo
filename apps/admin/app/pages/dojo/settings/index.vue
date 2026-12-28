@@ -5,13 +5,14 @@ import ConfigPage from '../../../components/config/ConfigPage.vue';
 import AcademySettings from '../../../components/dojo/AcademySettings.vue';
 import AcademyStart from '../../../components/dojo/AcademyStart.vue';
 import ArticleSuggestionsSetting from '../../../components/dojo/ArticleSuggestionsSetting.vue';
+import PortalSetting from '../../../components/dojo/PortalSetting.vue';
 import CompanyProgressSetting from '../../../components/dojo/CompanyProgressSetting.vue';
 import PublicCertificatesSetting from '../../../components/dojo/PublicCertificatesSetting.vue';
 import { useDojoArticles } from '../../../composables/useDojoArticles';
 import { articleAccessAllows } from '../../../utils/article-access';
 import { problemCode } from '../../../utils/problem';
 
-/** ADR-0170 §4, §7, §8, §10: what the administrator of the product in use decides of its academy. Nobody else has it in the menu; at its address the page says whose it is and reads nothing. */
+/** ADR-0170 §4, §7, §8, §10, ADR-0176 §1: what the administrator of the product in use decides of its academy. Nobody else has it in the menu; at its address the page says whose it is and reads nothing. */
 const { t } = useI18n();
 useHead({ title: () => t('dojo.settings.title') });
 
@@ -87,6 +88,7 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), catalog.refresh
           :settings="settings.data.value"
           :submit="submit"
         />
+        <PortalSetting :settings="settings.data.value" />
         <PublicCertificatesSetting
           :product-id="product.id"
           :settings="settings.data.value"

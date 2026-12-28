@@ -10,6 +10,8 @@ export const ports = {
   google: Number(process.env.E2E_FAKE_GOOGLE_PORT ?? 3109),
   /** A fake of S3 (test code of the API): where the stack keeps the videos of the articles (ADR-0170 §1). */
   s3: Number(process.env.E2E_FAKE_S3_PORT ?? 3108),
+  /** The proxy, with its certificate, before the portal of an academy (`portal-site.ts`). */
+  portal: Number(process.env.E2E_PORTAL_PORT ?? 3107),
 };
 
 const setupBase = Number(process.env.E2E_SETUP_PORT ?? 3110);
@@ -22,6 +24,8 @@ export const urls = {
   api: `http://127.0.0.1:${ports.api}`,
   /** The domain of the installation for its status pages (ADR-0173 §8): the same API, by a name that nothing else of the stack calls it by. */
   status: `http://localhost:${ports.api}`,
+  /** The domain of the installation for a portal of the academy (ADR-0176 §2), which only the browser of its test finds (`portal-site.ts`). */
+  portal: 'https://academia.example.test',
   idp: `http://127.0.0.1:${ports.idp}`,
   design: `http://localhost:${ports.design}`,
   designShots: `http://localhost:${ports.designShots}`,

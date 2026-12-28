@@ -558,6 +558,20 @@ export const knowledgeSettingsBody = z
       .optional(),
   })
   .strict();
+/** ADR-0176 §3: what is written of the portal of an academy; the lengths are coarse, the API counts characters. Only that of a group is named here. */
+const portalText = (max: number) => z.object({ es: z.string().max(4 * max), en: z.string().max(4 * max) }).strict();
+const portalShown = {
+  accountName: z.string().max(160).nullable().optional(),
+  welcome: z.object({ title: portalText(100), text: portalText(500) }).strict().optional(),
+  links: z.array(z.object({ label: portalText(40), url: z.string().max(2000) }).strict()).max(3).optional(),
+};
+const portalName = { name: z.string().max(320).nullable().optional() };
+export const academyPortalBody = z
+  .object({ ...portalShown, on: z.boolean().optional(), domain: z.string().max(253).nullable().optional(), signInUrl: z.string().max(2000).nullable().optional(), language: z.enum(['es', 'en', 'browser']).optional() })
+  .strict();
+export const groupAcademyPortalBody = academyPortalBody.extend(portalName);
+export const academyPortalPreviewBody = z.object({ ...portalShown, locale: z.enum(['es', 'en']) }).strict();
+export const groupAcademyPortalPreviewBody = academyPortalPreviewBody.extend(portalName);
 /** ADR-0170 §4: what an agent looks for to link in a reply, and the topic of the ticket. */
 export const articleLinksBody = z.object({ q: z.string().max(200), topicId: uuid.nullable() }).strict();
 export const productReaderParams = z.object({ productId: uuid, contactId: uuid });

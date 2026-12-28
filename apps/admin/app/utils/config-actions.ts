@@ -1,3 +1,5 @@
+import { portalPath } from './academy-portal';
+import type { PortalChanges, PortalOwner } from './academy-portal';
 import type { IdentityRequest } from './product-config';
 import type { ConfigureReplySettingsRequest, ConfigureSatisfactionSurveyRequest, UpdateTimeInStatusReportSettingsRequest } from '@tasuke/sdk';
 import type { ProviderRequest } from './identity-providers';
@@ -17,6 +19,8 @@ export type ConfigAction =
   | { readonly kind: 'dojo.certificates'; readonly productId: string; readonly sharesCertificates: boolean }
   | { readonly kind: 'dojo.companies'; readonly productId: string; readonly showsCompanyProgress: boolean }
   | { readonly kind: 'dojo.certificateDesign'; readonly productId: string; readonly certificate: CertificateSettings }
+  /** ADR-0176 §3: what changes of the portal of an academy, of a product or of a group. */
+  | { readonly kind: 'dojo.portal'; readonly owner: PortalOwner; readonly changes: PortalChanges }
   | { readonly kind: 'timeInStatusReport.configure'; readonly productId: string; readonly minimumRole: UpdateTimeInStatusReportSettingsRequest['minimumRole'] }
   | { readonly kind: 'team.addMember'; readonly teamId: string; readonly agentId: string }
   | { readonly kind: 'team.removeMember'; readonly teamId: string; readonly agentId: string }
@@ -151,6 +155,10 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       };
     case 'dojo.certificateDesign':
       return { method: 'PATCH', url: `/api/knowledge/products/${id(action.productId)}/settings`, body: { certificate: action.certificate }, successKey: 'dojo.certificateDesign.saved' };
+    case 'dojo.portal': {
+      const { on } = action.changes;
+      return { method: 'PATCH', url: portalPath(action.owner), body: action.changes, successKey: on === undefined ? 'dojo.portal.saved' : on ? 'dojo.portal.turnedOn' : 'dojo.portal.turnedOff' };
+    }
     case 'dojo.companies':
       return {
         method: 'PATCH',

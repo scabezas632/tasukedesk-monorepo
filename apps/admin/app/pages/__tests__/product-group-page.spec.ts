@@ -10,6 +10,7 @@ import GroupPage from '../platform/product-groups/[groupId].vue';
 import AliasesTab from '../platform/product-groups/[groupId]/index.vue';
 import IdentityTab from '../platform/product-groups/[groupId]/identity.vue';
 import AppearanceTab from '../platform/product-groups/[groupId]/appearance.vue';
+import PortalTab from '../platform/product-groups/[groupId]/portal.vue';
 
 /**
  * One product group's page outside Nuxt (ADR-0116): the auto-imported composables are globals the test arranges, so what the page asks of the BFF can be answered. The page is a
@@ -30,6 +31,16 @@ const group = {
 };
 const appearance = { options: {}, organization: {}, resolved: resolveWidgetAppearance({ product: {}, organization: {} }), contrastWarnings: [] };
 
+const PORTAL = `/api/knowledge/product-groups/${GROUP}/portal`;
+const text = { es: '', en: '' };
+const portal = {
+  on: false, name: null, title: 'Suite', domain: null, url: null, accountName: null, signInUrl: null, language: 'es', welcome: { title: text, text }, links: [], identified: false,
+  domains: [{ name: 'academia.example.com', url: 'https://academia.example.com', returnUrl: 'https://academia.example.com/sign-in/return', taken: false }],
+};
+
+let leaving: ((to: { path: string }) => unknown) | undefined;
+vi.mock('vue-router', () => ({ onBeforeRouteLeave: (guard: typeof leaving) => void (leaving = guard), onBeforeRouteUpdate: () => undefined }));
+
 let answers: Record<string, (options?: { method?: string }) => Promise<unknown>>;
 let api: ReturnType<typeof vi.fn>;
 let navigateTo: ReturnType<typeof vi.fn>;
@@ -41,6 +52,8 @@ beforeEach(() => {
     '/api/platform/products': () => Promise.resolve({ items: [{ id: 'p1', name: 'iBuilder', prefix: 'IBU', active: true }] }),
     [`/api/product-groups/${GROUP}/topics`]: () => Promise.resolve({ items: [{ productId: 'p1', topics: [{ id: 't1', name: 'Anomalías', archived: false }] }] }),
     [`/api/product-groups/${GROUP}/widget-appearance`]: () => Promise.resolve(appearance),
+    [PORTAL]: () => Promise.resolve(portal),
+    [`${PORTAL}/preview`]: () => Promise.resolve('<h1>Suite</h1>'),
   };
   api = vi.fn((url: string, options?: { method?: string }) => answers[url]?.(options) ?? Promise.reject(new Error(`unexpected ${url}`)));
   navigateTo = vi.fn(() => Promise.resolve());
@@ -52,7 +65,7 @@ beforeEach(() => {
     useRoute: () => ({ params: { groupId: GROUP }, path }),
     useApi: () => api,
     useHead: () => undefined,
-    useWorkspace: () => ({ me, agent }),
+    useWorkspace: () => ({ me, agent, selfHosted: ref(true) }),
     useAsyncData: (_key: unknown, handler: () => Promise<unknown>, options: { watch?: unknown[] } = {}) => {
       const data = ref<unknown>();
       const error = ref<unknown>();
@@ -123,18 +136,19 @@ describe('the page of a product group', () => {
     wrapper.unmount();
   });
 
-  it('links its three tabs, one address each, and marks the one of the address as the current page', async () => {
+  it('links its four tabs, one address each, and marks the one of the address as the current page', async () => {
     path = `${BASE}/identity`;
     const wrapper = mountPage();
     await flushPromises();
     const links = tabs(wrapper);
-    expect(links.map((link) => link.attributes('href'))).toEqual([BASE, `${BASE}/identity`, `${BASE}/appearance`]);
+    expect(links.map((link) => link.attributes('href'))).toEqual([BASE, `${BASE}/identity`, `${BASE}/appearance`, `${BASE}/portal`]);
     expect(links.map((link) => link.text())).toEqual([
       es.platform.productGroups.tabs.aliases,
       expect.stringContaining(es.platform.productGroups.tabs.identity),
       es.platform.productGroups.tabs.appearance,
+      es.platform.productGroups.tabs.portal,
     ]);
-    expect(links.map((link) => link.attributes('aria-current'))).toEqual([undefined, 'page', undefined]);
+    expect(links.map((link) => link.attributes('aria-current'))).toEqual([undefined, 'page', undefined, undefined]);
     wrapper.unmount();
   });
 
@@ -217,7 +231,7 @@ describe('the «Apariencia del widget» tab', () => {
     const wrapper = mountPage(AppearanceTab);
     await flushPromises();
     expect(wrapper.find('[data-part="group-not-found"]').exists()).toBe(false);
-    expect(tabs(wrapper)).toHaveLength(3);
+    expect(tabs(wrapper)).toHaveLength(4);
     const section = wrapper.get('[data-part="group-appearance"]');
     expect(section.get('[role="alert"]').text()).toContain(es.errors.UNKNOWN);
     expect(section.find('[data-part="widget-save"]').exists()).toBe(false);
@@ -245,6 +259,38 @@ describe('the «Apariencia del widget» tab', () => {
     expect(section.find('[data-part="widget-save"]').exists()).toBe(true);
     expect(api).toHaveBeenCalledWith(`/api/product-groups/${GROUP}/widget-appearance`);
     expect(api).not.toHaveBeenCalledWith(`/api/product-groups/${GROUP}/topics`);
+    wrapper.unmount();
+  });
+
+  // ADR-0176 §1: the portal of the academy of a group, for the administrator of the organization.
+  it('sets up the portal of its academy, named here and with the look and the identity of the group', async () => {
+    path = `${BASE}/portal`;
+    const wrapper = mountPage(PortalTab);
+    await flushPromises();
+    expect(wrapper.get('[data-part="portal-identity"]').attributes('href')).toBe(`${BASE}/identity`);
+    expect(wrapper.get('[data-part="portal-look"]').attributes('href')).toBe(`${BASE}/appearance`);
+    expect(wrapper.get('iframe').attributes('srcdoc')).toBe('<h1>Suite</h1>');
+    await wrapper.get('[data-part="portal-name"] input').setValue('Academia');
+    const asked = leaving?.({ path: BASE }) as Promise<boolean>;
+    await flushPromises();
+    await wrapper.get('[data-part="keep-editing"]').trigger('click');
+    expect(await asked).toBe(false);
+    await wrapper.get('[data-part="group-portal"] [data-part="portal-save"]').trigger('click');
+    await flushPromises();
+    expect(api).toHaveBeenCalledWith(PORTAL, expect.objectContaining({ method: 'PATCH', body: { name: 'Academia' } }));
+    expect(api.mock.calls.filter(([url, options]) => url === PORTAL && options === undefined)).toHaveLength(2);
+    wrapper.unmount();
+  });
+
+  it('says in its section that the portal could not be read, and reads it again', async () => {
+    answers[PORTAL] = () => Promise.reject(problem(500, 'UNKNOWN'));
+    const wrapper = mountPage(PortalTab);
+    await flushPromises();
+    expect(tabs(wrapper)).toHaveLength(4);
+    answers[PORTAL] = () => Promise.resolve(portal);
+    await wrapper.get('[data-part="portal-retry"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="portal-domain"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

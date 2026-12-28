@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useTemplateRef } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import type { KnowledgeSettings } from '@tasuke/sdk';
 import { useDialogAction } from '../../composables/useDialogAction';
 import type { SubmitAction } from '../../composables/useDialogAction';
@@ -9,12 +9,16 @@ import SettingDialog from './SettingDialog.vue';
 
 /**
  * ADR-0170 §8, «Academia» (presentational): the heading the customers read over the articles of the product, and the page of the product where they read them, which a link in a reply opens.
- * The academy is open once it has that page. Left blank, it has no name of its own, and replies link none.
+ * The academy is open once it has that page, or a portal (ADR-0176 §1), where a link goes while no other page is written. Left blank without one, it has no name of its own, and replies link none.
  */
 const props = defineProps<{ productId: string; productName: string; settings: KnowledgeSettings; submit: SubmitAction }>();
 const { t } = useI18n();
 const action = useDialogAction(props.submit);
 const dialog = useTemplateRef<{ open: () => void }>('dialog');
+
+/** Where a link in a reply opens it. */
+const where = computed(() => props.settings.academyUrl ?? props.settings.portal?.url);
+const urlHint = computed(() => [t('dojo.settings.academy.urlHint', { product: props.productName }), ...(props.settings.portal ? [t('dojo.settings.academy.urlPortal')] : [])].join(' '));
 
 const [name, url] = [ref(''), ref('')];
 const wrongUrl = ref(false);
@@ -42,8 +46,8 @@ defineExpose({ open: (): void => dialog.value?.open() });
     data-part="academy-settings"
     :title="t('dojo.settings.academy.title')"
     :purpose="t('dojo.settings.academy.purpose', { product: productName })"
-    :on="settings.academyUrl !== null"
-    :state-label="settings.academyUrl === null ? t('dojo.settings.academy.state.off') : t('dojo.settings.academy.state.on')"
+    :on="where !== undefined"
+    :state-label="where === undefined ? t('dojo.settings.academy.state.off') : t('dojo.settings.academy.state.on')"
     :first-use="t('dojo.settings.academy.giveAddress')"
     :change="t('dojo.settings.academy.change')"
     :busy="action.busy.value"
@@ -52,7 +56,7 @@ defineExpose({ open: (): void => dialog.value?.open() });
     @opened="fill"
   >
     <dl
-      v-if="settings.academyName !== null || settings.academyUrl !== null"
+      v-if="settings.academyName !== null || where !== undefined"
       class="facts"
       data-part="academy-facts"
     >
@@ -61,11 +65,11 @@ defineExpose({ open: (): void => dialog.value?.open() });
         <dd>{{ settings.academyName ?? t('dojo.settings.academy.facts.unnamed') }}</dd>
       </div>
       <div
-        v-if="settings.academyUrl !== null"
+        v-if="where !== undefined"
         class="facts__item"
       >
         <dt>{{ t('dojo.settings.academy.facts.url') }}</dt>
-        <dd>{{ settings.academyUrl }}</dd>
+        <dd>{{ where }}</dd>
       </div>
     </dl>
     <template #fields>
@@ -86,7 +90,7 @@ defineExpose({ open: (): void => dialog.value?.open() });
         inputmode="url"
         placeholder="https://"
         :label="t('dojo.settings.academy.url')"
-        :hint="t('dojo.settings.academy.urlHint', { product: productName })"
+        :hint="urlHint"
         :error="wrongUrl ? t('dojo.settings.academy.urlInvalid') : undefined"
         :maxlength="MAX_ACADEMY_URL"
       />

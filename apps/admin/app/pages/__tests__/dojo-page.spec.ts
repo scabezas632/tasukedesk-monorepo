@@ -90,7 +90,7 @@ beforeEach(() => {
   params = reactive({ id: ID });
   [meta, head] = [{}, {}];
   answers = {
-    [SETTINGS]: { suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificateAddress: { url: 'https://academia.example.com', forCustomers: true }, certificate: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' }, signature: null }, certificateBrand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' } },
+    [SETTINGS]: { suggestsArticles: false, academyName: null, academyUrl: null, portal: null, sharesCertificates: false, showsCompanyProgress: false, certificateAddress: { url: 'https://academia.example.com', forCustomers: true }, certificate: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' }, signature: null }, certificateBrand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' } },
     '/api/knowledge/articles': { items: [listed] },
     '/api/knowledge/products/p1/topics': { items: [{ id: 't1', productId: 'p1', name: 'Cuenta', parentTopicId: null, depth: 1, archived: false }] },
     [`/api/knowledge/articles/${ID}`]: article,
@@ -132,7 +132,7 @@ afterEach(() => {
   mounted = [];
   vi.unstubAllGlobals();
 });
-const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
+const NuxtLink = { props: { to: {}, custom: Boolean }, template: '<slot v-if="custom" :href="String(to)" :navigate="() => undefined" /><a v-else :href="String(to)"><slot /></a>' };
 async function open(page: Component) {
   const wrapper = mount(page, { global: { stubs: { NuxtLink } }, attachTo: document.body });
   mounted.push(wrapper);
@@ -519,6 +519,32 @@ describe('the settings of Dojo', () => {
       const link = card(await open(SettingsPage), 'public-certificates').get('a[href="/dojo/settings/certificate"]');
       expect(link.text()).toBe('Personalizar el certificado');
     }
+  });
+
+  it('takes to the portal of the academy, off, on, or that of a group (ADR-0176 §1)', async () => {
+    administered();
+    const portal = async (used: object | null) => {
+      saved({ portal: used });
+      const shown = card(await open(SettingsPage), 'academy-portal');
+      return { state: shown.get('[data-part="state-tag"]').text(), link: shown.get('a[href="/dojo/settings/portal"]').text(), firstUse: shown.find('[data-part="first-use"]').exists(), said: shown.text() };
+    };
+    expect(await portal(null)).toMatchObject({ state: 'Apagado', link: 'Configurar el portal', firstUse: true });
+    const on = await portal({ url: 'https://academia.example.com', ofGroup: false });
+    expect(on).toMatchObject({ state: 'Encendido', link: 'Cambiar', firstUse: false });
+    expect(on.said).toContain('https://academia.example.com');
+    expect(on.said).not.toContain(es.dojo.portal.card.ofGroup);
+    expect(await portal({ url: 'https://academia.example.com', ofGroup: true })).toMatchObject({ state: 'Encendido', link: 'Configurar el portal', said: expect.stringContaining(es.dojo.portal.card.ofGroup) });
+  });
+
+  it('has the academy open where its portal is on, and says that a link goes there while no address is saved', async () => {
+    administered();
+    saved({ portal: { url: 'https://academia.example.com', ofGroup: false } });
+    const wrapper = await open(SettingsPage);
+    expect(state(wrapper, 'academy-settings')).toBe('Abierta');
+    expect(card(wrapper, 'academy-settings').get('[data-part="academy-facts"]').text()).toContain('https://academia.example.com');
+    await press(wrapper, 'academy-settings');
+    expect(field(wrapper, 'url').element.value).toBe('');
+    expect(dialog(wrapper, 'academy-settings').text()).toContain(es.dojo.settings.academy.urlPortal);
   });
 
   it('shows what is on as such, with «Configurar», or «Cambiar» for the academy and what it holds', async () => {

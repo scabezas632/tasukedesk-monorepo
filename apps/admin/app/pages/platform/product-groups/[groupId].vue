@@ -24,8 +24,8 @@ const groupId = computed(() => String(route.params.groupId));
 const { me, agent } = useWorkspace();
 
 /**
- * ADR-0116 §1, §5, §6: one product group of the organization, for its administrator. The page is its header (name, «Renombrar», «Eliminar grupo») and three tabs, one route each
- * (`[groupId]/index.vue`, `identity.vue`, `appearance.vue`): the group is read once here and given to the tab, which reads what only it needs, so a tab that fails fails alone. The
+ * ADR-0116 §1, §5, §6: one product group of the organization, for its administrator. The page is its header (name, «Renombrar», «Eliminar grupo») and four tabs, one route each
+ * (`[groupId]/index.vue`, `identity.vue`, `appearance.vue`, `portal.vue`): the group is read once here and given to the tab, which reads what only it needs, so a tab that fails fails alone. The
  * tabs render only inside `ProductGroupScope`, mounted once the group is loaded: loading, a failed read and a missing group are said here, never inside a tab.
  */
 const entitled = computed(() => agent.value?.platformAdmin === true);

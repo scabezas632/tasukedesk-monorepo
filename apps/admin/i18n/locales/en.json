@@ -5084,7 +5084,8 @@
         "label": "Group sections",
         "aliases": "Aliases and products",
         "identity": "Customer identity",
-        "appearance": "Widget appearance"
+        "appearance": "Widget appearance",
+        "portal": "Academy portal"
       },
       "groupKey": {
         "title": "Group key",
@@ -9223,6 +9224,7 @@
         "hint": "The heading customers read, and the name on the certificates. If you leave it blank, they read «Academy» and no certificates are issued.",
         "url": "Address of the academy",
         "urlHint": "The page of {product} that has the tag. With it, the team can insert articles in their replies and the link opens them there.",
+        "urlPortal": "If you leave it blank, the links open the portal.",
         "urlInvalid": "Write the whole address of the page, starting with https://.",
         "saved": "The details of the academy were saved.",
         "purpose": "The articles by topic, with a search, inside {product}.",
@@ -10131,6 +10133,121 @@
       "name": {
         "es": "Spanish",
         "en": "English"
+      }
+    },
+    "portal": {
+      "title": "Academy portal",
+      "description": "A site on a domain of its own where your customers open the academy with the account they already have.",
+      "descriptionOfGroup": "A site on a domain of its own where the customers of the group sign in with their account and see the articles and paths of all its products.",
+      "saved": "The portal was saved.",
+      "turnedOn": "The portal is on.",
+      "turnedOff": "The portal is off.",
+      "card": {
+        "purpose": "A site on a domain of its own, where your customers sign in with their account.",
+        "setUp": "Set up the portal",
+        "ofGroup": "It is the portal of a product group. This product can have its own.",
+        "address": "Address",
+        "change": "Change"
+      },
+      "state": {
+        "title": "Status",
+        "purpose": "It shows the same academy as your product: what a customer does in one place shows in the other.",
+        "missing": "To turn it on it still needs: {needs}.",
+        "ready": "Everything is ready to turn it on.",
+        "needs": {
+          "domain": "a domain",
+          "accountName": "the account name",
+          "signInUrl": "the sign-in page",
+          "identity": "the customer identity"
+        },
+        "unidentified": "Nobody can sign in until the customer identity is set up.",
+        "identify": "Set it up",
+        "lost": "The installation no longer has the domain {domain}, so nobody can open the portal. Choose another domain.",
+        "address": "Portal address",
+        "open": "Open"
+      },
+      "entry": {
+        "title": "Sign-in",
+        "purpose": "Where the portal is and how your customers get in.",
+        "domain": "Domain",
+        "chooseDomain": "Choose a domain",
+        "domainHint": "Whoever runs Tasuke Desk adds them, with their DNS record and certificate.",
+        "taken": "{domain} (used by another portal)",
+        "noDomains": "This installation has no domains for portals. Whoever runs Tasuke Desk adds them (ACADEMY_PUBLIC_URLS), with their DNS record and certificate.",
+        "noDomainsHosted": "The hosted service does not support your own domain yet, so the portal cannot be turned on.",
+        "account": "Account name",
+        "accountHint": "It goes on the button, after “Sign in with”. Use the name your customers know.",
+        "signIn": "Sign-in page",
+        "signInHint": "The page of your product that identifies the customer and sends them back to the portal with a signed token.",
+        "return": "Return address",
+        "returnHint": "Give it to whoever builds the sign-in page: that is where it sends the customer back."
+      },
+      "welcome": {
+        "title": "Welcome and header",
+        "purpose": "What people read before they sign in, and the links they always see.",
+        "named": "The portal is called “{name}”, like your academy.",
+        "rename": "Change the name",
+        "name": "Academy name",
+        "nameHint": "The title of the portal. If you leave it blank, it is the name of the group.",
+        "language": "Language",
+        "languages": {
+          "es": "Spanish",
+          "en": "English",
+          "browser": "The browser's"
+        },
+        "textsLanguage": "Language of the texts",
+        "fallback": {
+          "es": "If you leave it blank, it is shown in English.",
+          "en": "If you leave it blank, it is shown in Spanish."
+        },
+        "heading": "Title",
+        "headingHint": "If you leave it blank, it is the name of the academy.",
+        "text": "Text",
+        "textHint": "If you leave it blank, it invites people to sign in to read the articles and keep track of their progress.",
+        "links": "Links",
+        "linksHint": "Up to {max}. For example, your website or your help page.",
+        "linkOf": "Link {number}",
+        "linkLabel": "Link text",
+        "linkUrl": "Address",
+        "addLink": "Add a link",
+        "removeLink": "Remove",
+        "removeLinkOf": "Remove link {number}"
+      },
+      "preview": {
+        "title": "Preview",
+        "purpose": "The welcome with your unsaved changes.",
+        "device": "Screen",
+        "desktop": "Computer",
+        "phone": "Phone",
+        "summary": "The welcome of the portal as seen on: {device}.",
+        "failed": "The preview could not be updated.",
+        "look": "The logo, colours and corners are those of the public pages.",
+        "lookOfGroup": "The logo, colours and corners are those of the group's widget.",
+        "changeLook": "Change them"
+      },
+      "turnOn": {
+        "action": "Turn on the portal",
+        "title": "Turn on the portal?",
+        "submit": "Turn on",
+        "where": "It will be at",
+        "who": "Only people with an account in your product can sign in. Anybody can see the welcome.",
+        "replies": "Articles that the team adds to its replies will open in the portal, unless the academy has another address saved.",
+        "unsaved": "The changes you made are saved too."
+      },
+      "turnOff": {
+        "action": "Turn off the portal",
+        "title": "Turn off the portal?",
+        "submit": "Turn off",
+        "text": "Whoever is signed in is signed out and the address stops working. The academy inside your product stays the same, and nobody loses their progress."
+      },
+      "errors": {
+        "domain": "Choose a domain.",
+        "accountName": "Write the account name.",
+        "signInUrl": "Write the address of the sign-in page.",
+        "address": "Write the whole address, starting with https://.",
+        "linkLabel": "Write the link text.",
+        "linkUrl": "Write the link address.",
+        "tooLong": "Use {max} characters at most."
       }
     }
   }

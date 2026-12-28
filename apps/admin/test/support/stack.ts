@@ -126,6 +126,8 @@ export async function startStack(): Promise<Stack> {
         BOOTSTRAP_ADMIN_SUBJECT: agent.subject,
         BOOTSTRAP_ADMIN_NAME: agent.displayName,
         STATUS_PUBLIC_URLS: urls.status,
+        ACADEMY_PUBLIC_URLS: urls.portal,
+        WIDGET_BUNDLE_DIR: `${repositoryRoot}packages/widget/dist/served`, // the portal loads the academy from the API, as its image serves it
         TRUSTED_PROXIES: 'loopback', // the panel runs on this machine: its X-Forwarded-For is honored
         GMAIL_OAUTH_CLIENT_ID: gmail.clientId,
         GMAIL_OAUTH_CLIENT_SECRET: gmail.clientSecret,

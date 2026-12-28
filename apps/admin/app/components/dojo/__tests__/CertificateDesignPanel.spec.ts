@@ -7,7 +7,7 @@ import type { ConfigOutcome } from '../../../utils/config-actions';
 import CertificateDesignPanel from '../CertificateDesignPanel.vue';
 
 const DESIGN: CertificateSettings = { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' }, signature: null };
-const SETTINGS: KnowledgeSettings = { suggestsArticles: false, academyName: 'Academia Obra Pro', academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificate: DESIGN, certificateBrand: { logo: 'https://desk.example.com/logo.png', header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' }, certificateAddress: { url: 'https://academia.example.com', forCustomers: true } };
+const SETTINGS: KnowledgeSettings = { suggestsArticles: false, academyName: 'Academia Obra Pro', academyUrl: null, portal: null, sharesCertificates: false, showsCompanyProgress: false, certificate: DESIGN, certificateBrand: { logo: 'https://desk.example.com/logo.png', header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' }, certificateAddress: { url: 'https://academia.example.com', forCustomers: true } };
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
 const words = es.dojo.certificateDesign;
 

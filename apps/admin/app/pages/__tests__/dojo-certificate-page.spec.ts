@@ -8,7 +8,7 @@ import es from '../../../i18n/locales/es.json';
 import CertificatePage from '../dojo/settings/certificate.vue';
 
 const HELP: KnowledgeProduct = { id: 'p1', name: 'Obra Pro', active: true, access: 'ADMIN', academyName: 'Academia Obra Pro' };
-const settingsOf = (frame: 'classic' | 'plain' = 'classic'): KnowledgeSettings => ({ suggestsArticles: false, academyName: 'Academia Obra Pro', academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, certificate: { header: 'band', frame, medal: true, title: { es: 'Certificado', en: 'Certificate' }, signature: null }, certificateBrand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' }, certificateAddress: { url: 'https://academia.example.com', forCustomers: true } });
+const settingsOf = (frame: 'classic' | 'plain' = 'classic'): KnowledgeSettings => ({ suggestsArticles: false, academyName: 'Academia Obra Pro', academyUrl: null, portal: null, sharesCertificates: false, showsCompanyProgress: false, certificate: { header: 'band', frame, medal: true, title: { es: 'Certificado', en: 'Certificate' }, signature: null }, certificateBrand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' }, certificateAddress: { url: 'https://academia.example.com', forCustomers: true } });
 
 let products: Ref<KnowledgeProduct[]>;
 let productId: Ref<string | undefined>;

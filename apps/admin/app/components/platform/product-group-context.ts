@@ -28,5 +28,6 @@ export const PRODUCT_GROUP_TABS = [
   { id: 'aliases', path: '', labelKey: 'platform.productGroups.tabs.aliases' },
   { id: 'identity', path: '/identity', labelKey: 'platform.productGroups.tabs.identity' },
   { id: 'appearance', path: '/appearance', labelKey: 'platform.productGroups.tabs.appearance' },
+  { id: 'portal', path: '/portal', labelKey: 'platform.productGroups.tabs.portal' },
 ] as const;
 export type ProductGroupTabId = (typeof PRODUCT_GROUP_TABS)[number]['id'];
