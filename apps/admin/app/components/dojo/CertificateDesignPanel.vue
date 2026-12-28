@@ -13,10 +13,12 @@ import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import UiOptionCards from '../ui/UiOptionCards.vue';
 import UiSwitch from '../ui/UiSwitch.vue';
+import BesidePreview from './BesidePreview.vue';
 import CertificateLogoCard from './CertificateLogoCard.vue';
 import CertificatePreview from './CertificatePreview.vue';
 import CertificateTexts from './CertificateTexts.vue';
 import CertificateThumb from './CertificateThumb.vue';
+import SegmentChoice from './SegmentChoice.vue';
 
 /**
  * ADR-0170 §7: how the certificates of a product look, chosen in a draft that the preview follows at once; «Guardar cambios» sends it whole through `submit`. A read of the same product keeps what was
@@ -116,89 +118,68 @@ async function save(): Promise<void> {
         {{ t('dojo.certificateDesign.nameIt') }}
       </NuxtLink>
     </UiNotice>
-    <div class="design__grid">
-      <div class="design__cards">
-        <CertificateLogoCard
-          :product-id="productId"
-          :product-name="productName"
-          :academy-name="settings.academyName"
-          :brand="settings.certificateBrand"
-          :header="draft.header"
-          :frame="draft.frame"
-          :manages-brand="managesBrand"
-          @update:header="change({ header: $event })"
+    <BesidePreview>
+      <CertificateLogoCard
+        :product-id="productId"
+        :product-name="productName"
+        :academy-name="settings.academyName"
+        :brand="settings.certificateBrand"
+        :header="draft.header"
+        :frame="draft.frame"
+        :manages-brand="managesBrand"
+        @update:header="change({ header: $event })"
+      />
+      <ConfigCard
+        :title="t('dojo.certificateDesign.style.title')"
+        :purpose="t('dojo.certificateDesign.style.purpose')"
+      >
+        <div class="choices">
+          <UiOptionCards
+            name="certificate-frame"
+            :legend="t('dojo.certificateDesign.frame.legend')"
+            :options="frames"
+            :model-value="draft.frame"
+            @update:model-value="setFrame"
+          >
+            <template #preview="{ option }">
+              <CertificateThumb
+                :header="draft.header"
+                :frame="option.value"
+                :brand="settings.certificateBrand"
+              />
+            </template>
+          </UiOptionCards>
+        </div>
+        <UiSwitch
+          :label="t('dojo.certificateDesign.medal.label')"
+          :hint="t('dojo.certificateDesign.medal.hint')"
+          :model-value="draft.medal"
+          @update:model-value="change({ medal: $event })"
         />
-        <ConfigCard
-          :title="t('dojo.certificateDesign.style.title')"
-          :purpose="t('dojo.certificateDesign.style.purpose')"
-        >
-          <div class="choices">
-            <UiOptionCards
-              name="certificate-frame"
-              :legend="t('dojo.certificateDesign.frame.legend')"
-              :options="frames"
-              :model-value="draft.frame"
-              @update:model-value="setFrame"
-            >
-              <template #preview="{ option }">
-                <CertificateThumb
-                  :header="draft.header"
-                  :frame="option.value"
-                  :brand="settings.certificateBrand"
-                />
-              </template>
-            </UiOptionCards>
-          </div>
-          <UiSwitch
-            :label="t('dojo.certificateDesign.medal.label')"
-            :hint="t('dojo.certificateDesign.medal.hint')"
-            :model-value="draft.medal"
-            @update:model-value="change({ medal: $event })"
-          />
-        </ConfigCard>
-        <CertificateTexts
-          v-model:language="language"
-          :draft="draft"
-          :errors="errors"
-          @change="change"
-        />
-      </div>
-      <div class="design__preview">
+      </ConfigCard>
+      <CertificateTexts
+        v-model:language="language"
+        :draft="draft"
+        :errors="errors"
+        @change="change"
+      />
+      <template #preview>
         <ConfigCard
           :title="t('dojo.certificateDesign.preview.title')"
           :purpose="t('dojo.certificateDesign.preview.purpose')"
         >
           <div class="segments">
-            <div
-              class="segment"
-              role="group"
-              :aria-label="t('dojo.certificateDesign.preview.state')"
-            >
-              <button
-                v-for="value in [false, true]"
-                :key="String(value)"
-                type="button"
-                :aria-pressed="annulled === value ? 'true' : 'false'"
-                @click="annulled = value"
-              >
-                {{ t(`dojo.certificateDesign.preview.${value ? 'annulled' : 'valid'}`) }}
-              </button>
-            </div>
-            <div
-              class="segment"
-              role="group"
-              :aria-label="t('dojo.certificateDesign.preview.device')"
-            >
-              <button
-                v-for="value in (['desktop', 'phone'] as const)"
-                :key="value"
-                type="button"
-                :aria-pressed="device === value ? 'true' : 'false'"
-                @click="chosen = value"
-              >
-                {{ t(`dojo.certificateDesign.preview.${value}`) }}
-              </button>
-            </div>
+            <SegmentChoice
+              v-model="annulled"
+              :label="t('dojo.certificateDesign.preview.state')"
+              :options="[false, true].map((value) => ({ value, label: t(`dojo.certificateDesign.preview.${value ? 'annulled' : 'valid'}`) }))"
+            />
+            <SegmentChoice
+              :model-value="device"
+              :label="t('dojo.certificateDesign.preview.device')"
+              :options="(['desktop', 'phone'] as const).map((value) => ({ value, label: t(`dojo.certificateDesign.preview.${value}`) }))"
+              @update:model-value="chosen = $event"
+            />
           </div>
           <div class="ground">
             <CertificatePreview
@@ -218,8 +199,8 @@ async function save(): Promise<void> {
             {{ t('dojo.certificateDesign.preview.note') }}
           </UiNotice>
         </ConfigCard>
-      </div>
-    </div>
+      </template>
+    </BesidePreview>
   </div>
 </template>
 
@@ -234,36 +215,6 @@ async function save(): Promise<void> {
 .design {
   display: grid;
   gap: var(--space-4);
-  container-type: inline-size;
-}
-
-.design__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-4);
-}
-
-.design__cards {
-  display: grid;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
-.design__preview {
-  min-width: 0;
-}
-
-/* Beside the cards where both have room, and in sight while they scroll. */
-@container (min-width: 60rem) {
-  .design__grid {
-    grid-template-columns: minmax(30rem, 1fr) minmax(0, 40rem);
-  }
-
-  .design__preview {
-    position: sticky;
-    top: calc(var(--pinned-row, 0px) + var(--space-4));
-  }
 }
 
 /* Three in a row where each has room for its words, the drawing over its radio; one under another below that. */
@@ -301,31 +252,6 @@ async function save(): Promise<void> {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-3);
-}
-
-.segment {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-md);
-}
-
-.segment button {
-  min-height: var(--tap);
-  padding: 0 var(--space-3);
-  font-size: var(--text-sm);
-  color: var(--color-ink);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-.segment button[aria-pressed='true'] {
-  font-weight: 700;
-  color: var(--color-action-text);
-  background: var(--color-selected);
 }
 
 /* The sheet on a tinted ground, which keeps white paper apart from the card in both themes. */
