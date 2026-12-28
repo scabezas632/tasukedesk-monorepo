@@ -312,6 +312,8 @@ Le muestra cómo está un sistema a cualquiera que tenga el enlace, sin iniciar 
   - En el servicio alojado espera, como la dirección para clientes, a que una organización pueda usar dominios propios.
 - **Una apagada, una que nunca existió y un enlace mal copiado responden lo mismo,** sin decir cuál es.
 
+- **Si no se puede mostrar en ese momento, también responde una página,** que pide volver a intentarlo en un minuto. No dice por
+  qué ni que el servicio esté mal: quien la abre suele hacerlo justo cuando algo falla.
 **Qué cuida**
 - **No recoge nada,** igual que las páginas públicas de la academia (ADR-0170 §2). No tiene scripts ni cookies, y pide no
   aparecer en buscadores. Usa la marca de la organización (ADR-0163).

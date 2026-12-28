@@ -121,7 +121,9 @@ middleware (raw body, request id) → guards (authenticate) → interceptors (be
 - **One `@Catch()` filter is the only writer of error bodies** (`ProblemDetailsFilter`, built on
   `HttpAdapterHost` so it stays platform-agnostic). It also converts Nest's own `HttpException`s
   (404 route, 405, guards), maps unexpected faults to a generic 500, logs once and never leaks the
-  exception message or stack. Nest 12 has no built-in Problem Details support.
+  exception message or stack. Nest 12 has no built-in Problem Details support. The exceptions are bounded to one
+  controller with `@UseFilters`, because who asks cannot read a Problem: the MCP protocol errors, and the public status page
+  (`StatusPageFailureFilter`), which answers a person with a page. They reuse `classifyException` and `buildProblem`.
 - Validation: `new StandardSchemaValidationPipe({ exceptionFactory })` (verified option) throws a
   `ValidationProblemException`, which the filter renders with `errors[]`.
 - Guards still throw Nest exceptions, now with a stable code:

@@ -48,6 +48,9 @@ export interface StatusPageCopy {
   /** A link that does not answer: never why. */
   readonly unavailable: string;
   readonly unavailableText: string;
+  /** A page that is not shown now, because of a fault or of too many openings: never which. */
+  readonly failed: string;
+  readonly failedText: string;
 }
 
 /** «las 10:42», and «la 01:05»: always in one line. */
@@ -87,6 +90,8 @@ const COPY: Readonly<Record<CustomerLanguage, StatusPageCopy>> = {
     kinds: { INCIDENT: 'Incidente', MAINTENANCE: 'Mantención' },
     unavailable: 'Esta página no está disponible',
     unavailableText: 'Revisa que el enlace esté completo. Si te lo enviaron, pide que te lo envíen de nuevo.',
+    failed: 'No podemos mostrar el estado ahora',
+    failedText: 'Vuelve a intentarlo en un minuto.',
   },
   en: {
     title: (system) => (system === null ? 'Service status' : `${system} status`),
@@ -120,6 +125,8 @@ const COPY: Readonly<Record<CustomerLanguage, StatusPageCopy>> = {
     kinds: { INCIDENT: 'Incident', MAINTENANCE: 'Maintenance' },
     unavailable: 'This page is not available',
     unavailableText: 'Check that the link is complete. If somebody sent it to you, ask them to send it again.',
+    failed: 'We cannot show the status right now',
+    failedText: 'Try again in a minute.',
   },
 };
 

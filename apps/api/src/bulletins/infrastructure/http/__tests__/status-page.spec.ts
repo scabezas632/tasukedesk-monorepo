@@ -7,7 +7,7 @@ import type { PublicPageAppearance } from '../../../../shared/kernel/public-page
 import type { ShownStatusPage } from '../../../application/get-status-page.js';
 import type { StatusPageBulletin, StatusPageContent } from '../../../application/status-page-content.js';
 import type { ComponentState } from '../../../domain/component-state.js';
-import { renderStatusPage, renderUnavailableStatusPage } from '../status-page.js';
+import { renderFailedStatusPage, renderStatusPage, renderUnavailableStatusPage } from '../status-page.js';
 
 const NOW = new Date('2026-12-27T13:42:00.000Z'); // 10:42 in Chile
 /** An hour of a day there. */
@@ -341,6 +341,14 @@ describe('a public status page', () => {
     expect(words(bodyOf(html))).toBe('Esta página no está disponible Revisa que el enlace esté completo. Si te lo enviaron, pide que te lo envíen de nuevo.');
     expect(words(bodyOf(renderUnavailableStatusPage('en')))).toBe('This page is not available Check that the link is complete. If somebody sent it to you, ask them to send it again.');
     expect(html).toContain('<title>Esta página no está disponible</title>');
+    expect(html).not.toMatch(/og:|<img|<a /);
+  });
+
+  it('says that it cannot be shown now, and neither why nor that anything is wrong with the service', () => {
+    const html = renderFailedStatusPage('es');
+    expect(words(bodyOf(html))).toBe('No podemos mostrar el estado ahora Vuelve a intentarlo en un minuto.');
+    expect(words(bodyOf(renderFailedStatusPage('en')))).toBe('We cannot show the status right now Try again in a minute.');
+    expect(html).toContain('<title>No podemos mostrar el estado ahora</title>');
     expect(html).not.toMatch(/og:|<img|<a /);
   });
 });

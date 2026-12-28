@@ -1,9 +1,9 @@
-import { VersioningType } from '@nestjs/common';
+import { Logger, VersioningType } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BudgetRateLimiter } from '../../../../../test/fakes/fake-rate-limiter.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { ORGANIZATIONS_BY_SLUG } from '../../../../shared/infrastructure/directory/directory.tokens.js';
@@ -52,6 +52,7 @@ describe('the public route of a status page', () => {
     await app.init();
   });
   afterAll(() => app.close());
+  afterEach(() => vi.restoreAllMocks());
   beforeEach(() => {
     limiter = new BudgetRateLimiter(100, 60);
     named.mockClear();
@@ -108,11 +109,30 @@ describe('the public route of a status page', () => {
     expect(alone).not.toHaveBeenCalled();
   });
 
-  it('is asked for so many times by one address, and then reads nothing', async () => {
+  // Whoever opens one just when something fails reads a page, not the body of an API.
+  const PAGE_HEADERS = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' };
+
+  it('is asked for so many times by one address, and then says in a page to come back later, without reading anything', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockReturnValue();
     limiter = new BudgetRateLimiter(1, 60);
     await open('ibuilder').expect(200);
-    const refused = await open('acme/ibuilder').expect(429);
-    expect(refused.headers).toMatchObject({ 'retry-after': '60', 'content-type': 'application/problem+json; charset=utf-8' });
+    const refused = await open('acme/ibuilder').set('Accept-Language', 'en').expect(429);
+    expect(refused.headers).toMatchObject({ ...PAGE_HEADERS, 'retry-after': '60' });
+    expect(refused.headers['content-security-policy']).toMatch(/^default-src 'none'/);
+    expect(refused.text).toContain('We cannot show the status right now');
     expect([alone.mock.calls.length, named.mock.calls.length, show.mock.calls.length]).toEqual([1, 0, 1]);
+    expect(warn.mock.calls).toEqual([['status_page_rate_limited scope=address'], ['request_failed status=429 code=RATE_LIMITED']]);
+  });
+
+  it('says in that page too that a fault keeps it from being shown, and nothing of the fault, which the log has without its message', async () => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockReturnValue();
+    show.mockRejectedValue(Object.assign(new TypeError('ana@example.com cannot be reached'), { code: 'ECONNREFUSED' }));
+    const answer = await open('ibuilder').expect(500);
+    expect(answer.headers).toMatchObject(PAGE_HEADERS);
+    expect(answer.headers['retry-after']).toBeUndefined();
+    expect(answer.text).toContain('No podemos mostrar el estado ahora');
+    expect(answer.text).not.toMatch(/ana@|TypeError|ECONNREFUSED/);
+    expect(error.mock.calls).toEqual([['request_failed status=500 error=TypeError errorCode=ECONNREFUSED', expect.stringMatching(/^\s+at /)]]);
+    expect(String(error.mock.calls)).not.toContain('ana@');
   });
 });

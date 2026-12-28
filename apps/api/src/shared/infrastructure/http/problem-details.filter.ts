@@ -22,7 +22,7 @@ const MAX_ERROR_STATUS = 599;
  * `Error.stack` starts with `name: message`, and messages of third-party errors can echo values (a Mongo
  * duplicate key carries the offending e-mail). Only the frames are safe to log (observability-logging).
  */
-function stackFrames(exception: unknown): string | undefined {
+export function stackFrames(exception: unknown): string | undefined {
   if (!(exception instanceof Error) || exception.stack === undefined) return undefined;
   return exception.stack
     .split('\n')

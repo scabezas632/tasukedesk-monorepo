@@ -20,6 +20,7 @@ const WRENCH = glyph('M20 7.5a4.5 4.5 0 0 1-6 4.2L7.5 18.2a1.9 1.9 0 0 1-2.7-2.7
 const CALENDAR = glyph('M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M4 10h16 M8 4v4 M16 4v4');
 const CHEVRON = glyph('M6 9l6 6 6-6');
 const LINK = glyph('M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1');
+const CLOCK = glyph('M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M12 8v4.5l3 2');
 
 const STATES: Readonly<Record<ComponentState, { readonly tone: string; readonly icon: string }>> = {
   OPERATIONAL: { tone: 'is-well', icon: CHECK },
@@ -70,13 +71,23 @@ export function renderStatusPage({ locale, content, appearance, now }: ShownStat
   return renderPublicPage({ locale, title, productName: '', appearance, open: true, styles: STATUS_PAGE_STYLES, colors: statusPageColors, ...preview }, parts.join('\n  '));
 }
 
+/** What is said in the place of a page. In the look of every organization, since it does not say whose it would be. */
+const renderInstead = (locale: CustomerLanguage, mark: string, title: string, text: string): string =>
+  renderPublicPage(
+    { locale, title, productName: '', appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, open: true, styles: STATUS_PAGE_STYLES, colors: statusPageColors },
+    `<section class="card gone"><span class="mark">${mark}</span><div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(text)}</p></div></section>`,
+  );
+
 /** The same for a page that is off, one that never was and what is no address: neither whose it would be nor why it does not answer. */
 export function renderUnavailableStatusPage(locale: CustomerLanguage): string {
-  const { unavailable: title, unavailableText } = statusPageCopyOf(locale);
-  return renderPublicPage(
-    { locale, title, productName: '', appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, open: true, styles: STATUS_PAGE_STYLES, colors: statusPageColors },
-    `<section class="card gone"><span class="mark">${LINK}</span><div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(unavailableText)}</p></div></section>`,
-  );
+  const { unavailable, unavailableText } = statusPageCopyOf(locale);
+  return renderInstead(locale, LINK, unavailable, unavailableText);
+}
+
+/** The same for a fault and for too many openings: the link may be a good one, and how the service is was not read. */
+export function renderFailedStatusPage(locale: CustomerLanguage): string {
+  const { failed, failedText } = statusPageCopyOf(locale);
+  return renderInstead(locale, CLOCK, failed, failedText);
 }
 
 /** Whose page it is and when it was read. The logo keeps the background that it was chosen for: that of the header, or that of a card. */

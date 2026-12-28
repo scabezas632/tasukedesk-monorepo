@@ -1,7 +1,8 @@
-import { Controller, Get, Header, Param, Req, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Param, Req, Res, UseFilters, UseGuards } from '@nestjs/common';
 import { organizationStatusPagePathSchema, statusPagePathSchema } from '@tasuke/contracts';
 import { PublicPageHeaders } from '../../../shared/infrastructure/http/public-page-headers.js';
 import { GetStatusPage } from '../../application/get-status-page.js';
+import { StatusPageFailureFilter } from './status-page-failure.filter.js';
 import { StatusPageAddressGuard, StatusPageOrganizationGuard } from './status-page.guards.js';
 import type { StatusPageRequest } from './status-page.guards.js';
 import { renderStatusPage, renderUnavailableStatusPage } from './status-page.js';
@@ -14,6 +15,7 @@ interface PageAnswer {
 /** ADR-0173 §8: the public status pages, for anybody with the link. Nobody signs in to read one, and it takes nothing from whoever does. */
 @Controller({ path: 'public/status', version: '1' })
 @UseGuards(StatusPageAddressGuard, StatusPageOrganizationGuard)
+@UseFilters(StatusPageFailureFilter)
 export class PublicStatusPagesController {
   constructor(private readonly page: GetStatusPage) {}
 
