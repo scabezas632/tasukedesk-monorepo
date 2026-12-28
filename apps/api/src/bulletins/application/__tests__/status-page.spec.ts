@@ -1,0 +1,299 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
+import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
+import { InMemoryStatusPagesRepository } from '../../../../test/in-memory/in-memory-status-pages.repository.js';
+import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
+import type { Audience } from '../../domain/audience.js';
+import { Bulletin } from '../../domain/bulletin.js';
+import type { BulletinStage, ComponentImpact } from '../../domain/bulletin.js';
+import { ServiceCatalog } from '../../domain/service-catalog.js';
+import { StatusPages } from '../../domain/status-pages.js';
+import { GetStatusPage } from '../get-status-page.js';
+import type { StatusPageContent } from '../status-page-content.js';
+
+const HOUR = 3600;
+const DAY = 24 * HOUR;
+const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: true, memberships: [], teamIds: [] };
+const NORTH: Audience = { kind: 'SOME', companyIds: ['019a0000-0000-7000-8000-0000000000e1'] };
+const LOOK = { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, logo: { light: 'https://desk.test/logo', dark: null } };
+
+describe('what a public status page shows (ADR-0173 §8)', () => {
+  let store: InMemoryBulletinStore;
+  let catalogs: InMemoryServiceCatalogRepository;
+  let stored: InMemoryStatusPagesRepository;
+  let catalog: ServiceCatalog;
+  let pages: StatusPages;
+  let clock: FakeClock;
+  let contexts: DefaultDomainContextFactory;
+  const ctx = () => contexts.create({ actor: agent });
+  const inHours = (hours: number): Date => new Date(clock.now().getTime() + hours * HOUR * 1000);
+
+  beforeEach(() => {
+    [store, catalogs, stored, clock] = [new InMemoryBulletinStore(), new InMemoryServiceCatalogRepository(), new InMemoryStatusPagesRepository(), new FakeClock()];
+    contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
+    [catalog, pages] = [ServiceCatalog.open(TEST_TENANT_ID), StatusPages.open(TEST_TENANT_ID)];
+  });
+
+  const groupOf = (name: string): string => catalog.toSnapshot().groups.find((g) => g.name === name)?.id ?? catalog.createGroup({ name, visibility: { kind: 'ALL' } }, [], ctx()).unwrap();
+  const component = (group: string | null, name: string): string =>
+    catalog.createComponent({ name, ...(group === null ? { groupId: null, visibility: { kind: 'ALL' } } : { groupId: groupOf(group) }) }, [], ctx()).unwrap();
+  const turnOn = (...groups: Array<string | null>) => groups.forEach((name) => pages.turnOn(name === null ? { groupId: null, name: 'general' } : { groupId: groupOf(name), name }, ctx()));
+  const incident = async (title: string, components: Array<[string, ComponentImpact]>, { audience = { kind: 'ALL' }, startedAt = null }: { audience?: Audience; startedAt?: Date | null } = {}) => {
+    const input = { kind: 'INCIDENT' as const, title, components: components.map(([componentId, impact]) => ({ componentId, impact })), audience, startedAt, stage: 'INVESTIGATING' as const, text: `${title}: revisando` };
+    const bulletin = Bulletin.draft(input, { component: () => true, company: () => true }, ctx()).unwrap();
+    bulletin.publish(() => true, ctx()).unwrap();
+    await store.save(bulletin);
+    return bulletin.id;
+  };
+  const maintenance = async (title: string, componentId: string, starts: number, { from, audience = { kind: 'ALL' } }: { from?: number; audience?: Audience } = {}) => {
+    const schedule = { startsAt: inHours(starts), endsAt: inHours(starts + 1), visibleFrom: from === undefined ? null : inHours(from) };
+    const bulletin = Bulletin.draft({ kind: 'MAINTENANCE', title, components: [{ componentId }], audience, schedule, text: `${title}: ampliamos` }, { component: () => true, company: () => true }, ctx()).unwrap();
+    bulletin.publish(() => true, ctx()).unwrap();
+    await store.save(bulletin);
+    return bulletin.id;
+  };
+  const post = async (bulletinId: string, stage: BulletinStage, text = 'Seguimos') => {
+    const bulletin = (await store.findById(bulletinId)).unwrap();
+    bulletin.post({ stage, text }, ctx()).unwrap();
+    (await store.save(bulletin)).unwrap();
+  };
+  const open = async (slug: string, acceptLanguage?: string) => {
+    if (catalog.hasChanges) await catalogs.save(catalog);
+    if (pages.hasChanges) await stored.save(pages);
+    [catalog, pages] = [(await catalogs.findByTenant(TEST_TENANT_ID)).unwrapOr(ServiceCatalog.open(TEST_TENANT_ID)), (await stored.findByTenant(TEST_TENANT_ID)).unwrapOr(StatusPages.open(TEST_TENANT_ID))];
+    return await new GetStatusPage({ pages: stored, catalogs, reader: store, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, clock }).execute({ tenantId: TEST_TENANT_ID, slug, acceptLanguage });
+  };
+  const shown = async (slug: string): Promise<StatusPageContent> => {
+    const view = await open(slug);
+    if (view.kind !== 'PAGE') throw new Error(`no page at ${slug}`);
+    return view.content;
+  };
+  const titles = (content: StatusPageContent) => [content.open, content.scheduled, content.past].map((some) => some.map(({ title }) => title));
+
+  it('shows the system of its group alone, and says nothing that names another one', async () => {
+    const [build, buy] = [component('iBuilder', 'Ingreso'), component('IConstruye', 'Compras')];
+    component(null, 'Sitio web');
+    turnOn('iBuilder', 'IConstruye', null);
+    pages.configure({ showsUngrouped: true }, ctx()).unwrap();
+    await incident('No se puede ingresar', [[build, 'DOWN']]);
+    await incident('Fallan las compras', [[buy, 'DEGRADED']]);
+    await post(await incident('Compras lentas', [[buy, 'DEGRADED']]), 'RESOLVED');
+    await maintenance('Ampliamos compras', buy, 24);
+    const content = await shown('ibuilder');
+    expect([content.name, content.systems, titles(content)]).toEqual(['iBuilder', [{ name: 'iBuilder', components: [{ name: 'Ingreso', state: 'DOWN' }] }], [['No se puede ingresar'], [], []]]);
+    for (const other of ['IConstruye', 'ompras', 'Sitio web']) expect(JSON.stringify(content), other).not.toContain(other);
+  });
+
+  it('never shows what is for some companies only, nor lets anybody guess it from how a component is', async () => {
+    const login = component('iBuilder', 'Ingreso');
+    turnOn('iBuilder', null);
+    await incident('Falla del Norte', [[login, 'DOWN']], { audience: NORTH });
+    await post(await incident('Lentitud del Norte', [[login, 'DEGRADED']], { audience: NORTH }), 'RESOLVED');
+    await maintenance('Mantención del Norte', login, 24, { audience: NORTH });
+    await post(await maintenance('Cambio del Norte', login, 1, { audience: NORTH }), 'IN_PROGRESS');
+    for (const slug of ['ibuilder', 'general']) {
+      const content = await shown(slug);
+      expect([titles(content), content.systems[0]?.components]).toEqual([[[], [], []], [{ name: 'Ingreso', state: 'OPERATIONAL' }]]);
+      expect(JSON.stringify(content)).not.toContain('Norte');
+    }
+  });
+
+  it('names on the page of each system only its own components of what affects several', async () => {
+    const [build, buy] = [component('iBuilder', 'Ingreso'), component('IConstruye', 'Compras')];
+    turnOn('iBuilder', 'IConstruye');
+    await incident('Falla el correo', [[build, 'DOWN'], [buy, 'DEGRADED']]);
+    expect((await shown('ibuilder')).open[0]?.components).toEqual([{ name: 'Ingreso', systemName: null, impact: 'DOWN' }]);
+    expect((await shown('iconstruye')).open[0]?.components).toEqual([{ name: 'Compras', systemName: null, impact: 'DEGRADED' }]);
+  });
+
+  it('answers the same to a page that is off, to one that never was and to what is no address', async () => {
+    component('iBuilder', 'Ingreso');
+    component('IConstruye', 'Compras');
+    turnOn('iBuilder', 'IConstruye');
+    pages.turnOff(groupOf('IConstruye'), ctx());
+    for (const slug of ['iconstruye', 'general', 'otra', '', '../ibuilder']) expect(await open(slug), slug).toEqual({ kind: 'UNAVAILABLE', locale: 'es' });
+  });
+
+  it('reads no bulletin for an address where there is no page', async () => {
+    const never = () => Promise.reject(new Error('read'));
+    const page = new GetStatusPage({ pages: stored, catalogs, reader: { openInFull: never, closedSince: never }, appearances: { appearanceOf: never }, clock });
+    expect(await page.execute({ tenantId: TEST_TENANT_ID, slug: 'ibuilder', acceptLanguage: 'en' })).toEqual({ kind: 'UNAVAILABLE', locale: 'en' });
+    expect(await page.execute({ tenantId: undefined, slug: 'ibuilder', acceptLanguage: undefined })).toEqual({ kind: 'UNAVAILABLE', locale: 'es' });
+  });
+
+  it('shows in the general page only the systems whose page is on, each with its components, and says whose each one is', async () => {
+    const [build, buy, web] = [component('iBuilder', 'Ingreso'), component('IConstruye', 'Ingreso'), component(null, 'Sitio web')];
+    const secret = component('Interno', 'Planillas');
+    turnOn(null, 'iBuilder', 'IConstruye');
+    await incident('Falla el ingreso', [[build, 'DOWN'], [buy, 'DEGRADED'], [web, 'DOWN'], [secret, 'DOWN']]);
+    await incident('Fallan las planillas', [[secret, 'DOWN']]);
+    const content = await shown('general');
+    expect([content.name, content.systems, titles(content)[0]]).toEqual([
+      null,
+      [{ name: 'iBuilder', components: [{ name: 'Ingreso', state: 'DOWN' }] }, { name: 'IConstruye', components: [{ name: 'Ingreso', state: 'DEGRADED' }] }],
+      ['Falla el ingreso'],
+    ]);
+    expect(content.open[0]?.components).toEqual([{ name: 'Ingreso', systemName: 'iBuilder', impact: 'DOWN' }, { name: 'Ingreso', systemName: 'IConstruye', impact: 'DEGRADED' }]);
+    for (const other of ['Interno', 'lanillas', 'Sitio web']) expect(JSON.stringify(content), other).not.toContain(other);
+  });
+
+  it('shows there the components without a group once it is told to, after the systems and without a name', async () => {
+    const [, web] = [component('iBuilder', 'Ingreso'), component(null, 'Sitio web')];
+    turnOn(null, 'iBuilder');
+    pages.configure({ showsUngrouped: true }, ctx()).unwrap();
+    await incident('Falla el sitio', [[web, 'DEGRADED']]);
+    const content = await shown('general');
+    expect(content.systems).toEqual([{ name: 'iBuilder', components: [{ name: 'Ingreso', state: 'OPERATIONAL' }] }, { name: null, components: [{ name: 'Sitio web', state: 'DEGRADED' }] }]);
+    expect(content.open[0]?.components).toEqual([{ name: 'Sitio web', systemName: null, impact: 'DEGRADED' }]);
+  });
+
+  it('says whose a component is only when it shows more than one system', async () => {
+    const login = component('iBuilder', 'Ingreso');
+    component('IConstruye', 'Compras');
+    turnOn(null, 'iBuilder');
+    await incident('Falla el ingreso', [[login, 'DOWN']]);
+    expect((await shown('general')).open[0]?.components[0]?.systemName).toBeNull();
+    turnOn('IConstruye');
+    expect((await shown('general')).open[0]?.components[0]?.systemName).toBe('iBuilder');
+  });
+
+  it('is not there while it has no component to show', async () => {
+    groupOf('Vacío');
+    const old = component('Antiguo', 'Módulo');
+    turnOn(null, 'Vacío', 'Antiguo');
+    await post(await incident('Falla antigua', [[old, 'DOWN']]), 'RESOLVED');
+    catalog.deleteComponent(old, true, ctx()).unwrap();
+    expect([(await open('vacio')).kind, (await open('antiguo')).kind, (await open('general')).kind]).toEqual(['UNAVAILABLE', 'UNAVAILABLE', 'UNAVAILABLE']);
+    component('iBuilder', 'Ingreso');
+    turnOn('iBuilder');
+    expect(JSON.stringify(await shown('general'))).not.toContain('Antiguo');
+    catalog.deleteGroup(groupOf('Antiguo'), ctx()).unwrap(); // archived: it still names what it had
+    expect([(await open('antiguo')).kind, titles(await shown('general'))]).toEqual(['UNAVAILABLE', [[], [], []]]);
+  });
+
+  it('says of each component the worst that was told of it, and a maintenance only while it is under way', async () => {
+    const [login, docs, app, mail] = [component('iBuilder', 'Ingreso'), component('iBuilder', 'Documentos'), component('iBuilder', 'App'), component('iBuilder', 'Correo')];
+    turnOn('iBuilder');
+    await incident('Lento', [[login, 'DEGRADED'], [mail, 'DEGRADED']]);
+    await incident('Caído', [[login, 'DOWN']]);
+    await maintenance('De mañana', app, 24);
+    await post(await maintenance('De ahora', docs, 1), 'IN_PROGRESS');
+    expect((await shown('ibuilder')).systems[0]?.components.map(({ state }) => state)).toEqual(['DOWN', 'MAINTENANCE', 'OPERATIONAL', 'DEGRADED']);
+  });
+
+  it('puts first what happens now, the incidents before the maintenances, and then what is to come by its hour', async () => {
+    const login = component('iBuilder', 'Ingreso');
+    turnOn('iBuilder');
+    await post(await maintenance('Ya empezó', login, 1), 'IN_PROGRESS');
+    await incident('Primero', [[login, 'DOWN']]);
+    await maintenance('Pasado mañana', login, 48);
+    await maintenance('Mañana', login, 24);
+    await incident('Segundo', [[login, 'DOWN']]);
+    expect(titles(await shown('ibuilder'))).toEqual([['Segundo', 'Primero', 'Ya empezó'], ['Mañana', 'Pasado mañana'], []]);
+  });
+
+  it('keeps a maintenance to itself until its day, and for good when it is called off before', async () => {
+    const login = component('iBuilder', 'Ingreso');
+    turnOn('iBuilder');
+    await maintenance('Desde mañana', login, 72, { from: 24 });
+    await post(await maintenance('No se hará', login, 72, { from: 24 }), 'FINISHED');
+    expect(titles(await shown('ibuilder'))).toEqual([[], [], []]);
+    clock.advance({ seconds: DAY });
+    expect(titles(await shown('ibuilder'))).toEqual([[], ['Desde mañana'], []]);
+  });
+
+  it('keeps for 90 days what is over, the last one that happened first, with when it began and ended', async () => {
+    const login = component('iBuilder', 'Ingreso');
+    turnOn('iBuilder');
+    const start = clock.now();
+    const planned = await maintenance('Hecha', login, 1);
+    const off = await maintenance('Suspendida', login, 48);
+    const long = await incident('Larga', [[login, 'DOWN']], { startedAt: inHours(-2) }); // the last one that was told, and the first one that began
+    clock.advance({ seconds: HOUR });
+    await post(planned, 'IN_PROGRESS');
+    clock.advance({ seconds: HOUR });
+    await post(planned, 'FINISHED');
+    const finished = clock.now();
+    clock.advance({ seconds: HOUR });
+    await post(off, 'FINISHED');
+    const calledOff = clock.now();
+    clock.advance({ seconds: HOUR });
+    await post(long, 'RESOLVED');
+    const solved = clock.now();
+    const { past } = await shown('ibuilder');
+    expect(past.map(({ title, startedAt, closedAt }) => [title, startedAt, closedAt])).toEqual([
+      ['Suspendida', null, calledOff], // it never began: only the day somebody said so
+      ['Hecha', new Date(start.getTime() + HOUR * 1000), finished],
+      ['Larga', new Date(start.getTime() - 2 * HOUR * 1000), solved],
+    ]);
+    clock.advance({ seconds: 90 * DAY });
+    expect(titles(await shown('ibuilder'))[2]).toEqual(['Larga']);
+    clock.advance({ seconds: 1 });
+    expect(titles(await shown('ibuilder'))[2]).toEqual([]);
+  });
+
+  it('goes on naming in what is over a component that is not there any more', async () => {
+    const [login] = [component('iBuilder', 'Ingreso'), component('iBuilder', 'App')];
+    turnOn('iBuilder');
+    await post(await incident('Falla', [[login, 'DOWN']]), 'RESOLVED');
+    catalog.deleteComponent(login, true, ctx()).unwrap();
+    const { systems, past } = await shown('ibuilder');
+    expect([systems[0]?.components.map(({ name }) => name), past[0]?.components]).toEqual([['App'], [{ name: 'Ingreso', systemName: null, impact: 'DOWN' }]]);
+  });
+
+  it('shows once, as resolved, what is resolved between its two readings', async () => {
+    const login = component('iBuilder', 'Ingreso');
+    turnOn('iBuilder');
+    const bulletinId = await incident('Falla', [[login, 'DOWN']]);
+    await shown('ibuilder'); // keeps the catalog and the pages
+    const racing = { openInFull: async () => { const before = await store.openInFull(); await post(bulletinId, 'RESOLVED'); return before; }, closedSince: (since: Date) => store.closedSince(since) };
+    const view = await new GetStatusPage({ pages: stored, catalogs, reader: racing, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, clock }).execute({ tenantId: TEST_TENANT_ID, slug: 'ibuilder', acceptLanguage: undefined });
+    expect(view.kind === 'PAGE' && [titles(view.content), view.content.systems[0]?.components]).toEqual([[[], [], ['Falla']], [{ name: 'Ingreso', state: 'OPERATIONAL' }]]);
+  });
+
+  it('answers what anybody reads and nothing of who wrote it, whom it is for or since when it is seen', async () => {
+    const login = component('iBuilder', 'Ingreso');
+    turnOn('iBuilder');
+    pages.configure({ timeZone: 'America/Santiago' }, ctx()).unwrap();
+    const bulletinId = await incident('No se puede ingresar', [[login, 'DOWN']]);
+    const at = clock.now();
+    const bulletin = (await store.findById(bulletinId)).unwrap();
+    bulletin.correct(bulletin.toSnapshot().updates[0]!.id, 'Lo revisamos', ctx()).unwrap();
+    await store.save(bulletin);
+    clock.advance({ seconds: 60 });
+    await post(bulletinId, 'IDENTIFIED', 'Ya sabemos qué es');
+    expect(await open('ibuilder', 'en-US,es')).toEqual({
+      kind: 'PAGE', locale: 'en', now: clock.now(), appearance: { ...LOOK, timeZone: 'America/Santiago' },
+      content: {
+        name: 'iBuilder', systems: [{ name: 'iBuilder', components: [{ name: 'Ingreso', state: 'DOWN' }] }], scheduled: [], past: [],
+        open: [
+          {
+            kind: 'INCIDENT', title: 'No se puede ingresar', components: [{ name: 'Ingreso', systemName: null, impact: 'DOWN' }], startedAt: at, schedule: null, closedAt: null,
+            updates: [{ stage: 'IDENTIFIED', text: 'Ya sabemos qué es', at: clock.now(), edited: false }, { stage: 'INVESTIGATING', text: 'Lo revisamos', at, edited: true }],
+          },
+        ],
+      },
+    });
+  });
+
+  it('leads from the address it had to the one it has, while the page is on', async () => {
+    component('iBuilder', 'Ingreso');
+    turnOn('iBuilder');
+    pages.changeSlug({ groupId: groupOf('iBuilder'), name: 'iBuilder' }, 'obras', ctx()).unwrap();
+    expect([await open('ibuilder'), await open('Obras')]).toEqual([{ kind: 'MOVED', slug: 'obras' }, { kind: 'MOVED', slug: 'obras' }]);
+    pages.turnOff(groupOf('iBuilder'), ctx());
+    expect((await open('ibuilder')).kind).toBe('UNAVAILABLE');
+  });
+
+  it('writes its hours in UTC while no zone was chosen', async () => {
+    component('iBuilder', 'Ingreso');
+    turnOn('iBuilder');
+    const view = await open('ibuilder');
+    expect(view.kind === 'PAGE' && view.appearance.timeZone).toBe('UTC');
+  });
+});

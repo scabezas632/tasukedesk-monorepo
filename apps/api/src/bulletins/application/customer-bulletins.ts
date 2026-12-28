@@ -1,7 +1,6 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import { isFor } from '../domain/audience.js';
-import { isShown } from '../domain/bulletin.js';
 import type { BulletinKind, BulletinSnapshot, BulletinStage, ComponentImpact } from '../domain/bulletin.js';
 import type { ServiceCatalog } from '../domain/service-catalog.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
@@ -9,6 +8,7 @@ import { isSeenIn } from '../domain/visibility.js';
 import type { WidgetRef } from '../domain/visibility.js';
 import type { BulletinCustomers } from './ports/bulletin-customers.js';
 import type { BulletinReader } from './ports/bulletin.reader.js';
+import { toldBulletins } from './told-bulletins.js';
 
 /** ADR-0173 §4: how long the customers go on seeing what is over. */
 const CLOSED_SHOWN_MS = 24 * 60 * 60 * 1000;
@@ -73,11 +73,7 @@ export class ListCustomerBulletins {
 
   async execute({ actor }: { readonly actor: Customer }): Promise<readonly CustomerBulletin[]> {
     const { reader, catalogs, customers, clock } = this.deps;
-    const now = clock.now();
-    // One after the other: a bulletin closed between the two readings is in both, never in neither, and what counts is that it was closed.
-    const open = await reader.openInFull();
-    const closed = await reader.closedSince(new Date(now.getTime() - CLOSED_SHOWN_MS));
-    const told = [...open.filter((bulletin) => !closed.some((other) => other.id === bulletin.id)), ...closed].filter((bulletin) => isShown(bulletin, now));
+    const told = await toldBulletins(reader, { now: clock.now(), closedForMs: CLOSED_SHOWN_MS });
     if (told.length === 0) return []; // most of the time: nothing else is read
     const catalog = await catalogs.findByTenant(actor.tenantId);
     if (catalog.isNone()) return [];

@@ -100,6 +100,14 @@ export class StatusPages extends AggregateRoot<string> {
     return this.changed;
   }
 
+  get timeZone(): string | null {
+    return this.state.timeZone;
+  }
+
+  get showsUngrouped(): boolean {
+    return this.state.showsUngrouped;
+  }
+
   toSnapshot(): StatusPagesSnapshot {
     return { ...this.state, version: this.version, pages: this.state.pages.map(copyPage) };
   }
