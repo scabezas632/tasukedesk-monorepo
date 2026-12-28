@@ -29,6 +29,16 @@ export interface StatusPageCopy {
   readonly others: string;
   readonly footnote: string;
   readonly past: string;
+  /** The bars of a component for whoever does not see them: `marked`, the days that something was told of. */
+  readonly bars: (component: string, marked: readonly string[]) => string;
+  /** What was told of a day: `OPERATIONAL`, nothing. */
+  readonly days: Readonly<Record<ComponentState, string>>;
+  /** One day, or from the first to the last of some in a row. */
+  readonly dayRun: (from: string, to?: string) => string;
+  /** Where the bars begin and end. */
+  readonly ends: readonly [first: string, last: string];
+  /** What unfolds the list below the bars. */
+  readonly seeAll: (count: number) => string;
   readonly nothing: string;
   readonly nothingElse: string;
   readonly edited: string;
@@ -64,6 +74,11 @@ const COPY: Readonly<Record<CustomerLanguage, StatusPageCopy>> = {
     others: 'Otros componentes',
     footnote: '«Operativo» quiere decir que no hay problemas informados.',
     past: 'Últimos 90 días',
+    bars: (component, marked) => `${component}, un cuadro por día de los últimos 90. ${marked.length === 0 ? 'Sin comunicados' : marked.join('; ')}.`,
+    days: { OPERATIONAL: 'Sin comunicados', MAINTENANCE: 'Mantención', DEGRADED: 'Con problemas', DOWN: 'Caído' },
+    dayRun: (from, to) => (to === undefined ? from : `Del ${from} al ${to}`),
+    ends: ['Hace 90 días', 'Hoy'],
+    seeAll: (count) => (count === 1 ? 'Ver el comunicado' : `Ver los ${String(count)} comunicados`),
     nothing: 'No hubo comunicados en los últimos 90 días.',
     nothingElse: 'No hubo más comunicados en los últimos 90 días.',
     edited: 'Editada',
@@ -92,6 +107,11 @@ const COPY: Readonly<Record<CustomerLanguage, StatusPageCopy>> = {
     others: 'Other components',
     footnote: '“Operational” means that no problems have been reported.',
     past: 'Last 90 days',
+    bars: (component, marked) => `${component}, one box for each of the last 90 days. ${marked.length === 0 ? 'No notices' : marked.join('; ')}.`,
+    days: { OPERATIONAL: 'No notices', MAINTENANCE: 'Maintenance', DEGRADED: 'Having problems', DOWN: 'Down' },
+    dayRun: (from, to) => (to === undefined ? from : `${from} to ${to}`),
+    ends: ['90 days ago', 'Today'],
+    seeAll: (count) => (count === 1 ? 'See the notice' : `See the ${String(count)} notices`),
     nothing: 'There were no notices in the last 90 days.',
     nothingElse: 'There were no other notices in the last 90 days.',
     edited: 'Edited',

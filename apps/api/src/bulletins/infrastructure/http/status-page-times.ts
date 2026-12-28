@@ -1,5 +1,5 @@
 import type { CustomerLanguage } from '../../../shared/kernel/reply-settings.js';
-import { dayOfWall, wallOf } from '../../../shared/kernel/zoned-time.js';
+import { dayOfWall, MS_PER_DAY, wallOf } from '../../../shared/kernel/zoned-time.js';
 
 const TAGS: Readonly<Record<CustomerLanguage, string>> = { es: 'es-CL', en: 'en-US' };
 const CLOCKS: Readonly<Record<CustomerLanguage, Intl.DateTimeFormatOptions>> = {
@@ -20,6 +20,8 @@ export interface StatusPageTimes {
   readonly clock: (at: Date) => string;
   /** «27 dic», «Dec 27». */
   readonly shortDay: (at: Date) => string;
+  /** The same, of the day that was so many before today. */
+  readonly daysAgo: (days: number) => string;
   /** «27 de diciembre», «December 27». */
   readonly day: (at: Date) => string;
   /** «domingo 27 de diciembre», «Sunday, December 27». */
@@ -35,7 +37,7 @@ export const capitalized = (words: string): string => `${words.charAt(0).toUpper
 
 export function statusPageTimes(locale: CustomerLanguage, timeZone: string, now: Date): StatusPageTimes {
   const formatted = (options: Intl.DateTimeFormatOptions) => {
-    const formatter = new Intl.DateTimeFormat(TAGS[locale], { ...options, timeZone });
+    const formatter = new Intl.DateTimeFormat(TAGS[locale], { timeZone, ...options });
     return (at: Date): string => formatter.format(at).replace(/\s/gu, ' ');
   };
   const [clock, name, namedWithYear, shortMonth, weekdayAlone, dayAlone, weekday] = [
@@ -47,11 +49,14 @@ export function statusPageTimes(locale: CustomerLanguage, timeZone: string, now:
     return wall.getUTCFullYear() * MONTHS_OF_A_YEAR + wall.getUTCMonth();
   };
   const dayNumber = (at: Date): number => dayOfWall(wallOf(timeZone, at.getTime()));
+  // A day of the calendar, which is no moment of any zone.
+  const calendarDay = formatted({ day: 'numeric', month: 'short', timeZone: 'UTC' });
   const zone = new Intl.DateTimeFormat(TAGS[locale], { timeZone, timeZoneName: 'longGeneric' }).formatToParts(now).find(({ type }) => type === 'timeZoneName')?.value ?? timeZone;
   return {
     zone: zone === NOBODYS_ZONE ? 'UTC' : zone.replace(STANDARD, ''),
     clock: (at) => clock(at).replace(' ', '\u00a0'),
     shortDay: formatted({ day: 'numeric', month: 'short' }),
+    daysAgo: (days) => calendarDay(new Date((dayNumber(now) - days) * MS_PER_DAY)),
     day: formatted({ day: 'numeric', month: 'long' }),
     weekday: (at) => (locale === 'es' ? weekday(at).replace(',', '') : weekday(at)),
     month: (at) => capitalized(monthNumber(now) - monthNumber(at) < MONTHS_OF_A_YEAR ? name(at) : namedWithYear(at)),

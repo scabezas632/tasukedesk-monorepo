@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { renderPublicPage } from '../../../../shared/infrastructure/http/public-page.js';
-import { contrastRatio, parseHexColor } from '../../../../shared/kernel/color-contrast.js';
+import { contrastRatio, hueGap, parseHexColor } from '../../../../shared/kernel/color-contrast.js';
+import type { HexColor } from '../../../../shared/kernel/color-contrast.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../../shared/kernel/public-page-appearance.js';
 import type { PublicPageAppearance } from '../../../../shared/kernel/public-page-appearance.js';
 import type { ShownStatusPage } from '../../../application/get-status-page.js';
 import type { StatusPageBulletin, StatusPageContent } from '../../../application/status-page-content.js';
+import type { ComponentState } from '../../../domain/component-state.js';
 import { renderStatusPage, renderUnavailableStatusPage } from '../status-page.js';
 
 const NOW = new Date('2026-12-27T13:42:00.000Z'); // 10:42 in Chile
@@ -38,6 +40,11 @@ const CALM: StatusPageContent = {
   name: 'iBuilder', open: [], scheduled: [], past: [],
   systems: [{ name: 'iBuilder', components: [{ name: 'Ingreso', state: 'OPERATIONAL' }, { name: 'Asistencia', state: 'OPERATIONAL' }] }],
 };
+/** How a component was each day, by how many ago: the others are quiet. */
+const days = (marked: Readonly<Record<number, ComponentState>> = {}): ComponentState[] => Array.from({ length: 90 }, (_, index) => marked[89 - index] ?? 'OPERATIONAL');
+const BARS: StatusPageContent['systems'] = [
+  { name: 'iBuilder', components: [{ name: 'Ingreso', state: 'OPERATIONAL', days: days({ 46: 'DOWN' }) }, { name: 'Asistencia', state: 'DEGRADED', days: days({ 9: 'DEGRADED', 5: 'MAINTENANCE', 6: 'MAINTENANCE', 7: 'MAINTENANCE' }) }] },
+];
 const look = (over: Partial<PublicPageAppearance> = {}): PublicPageAppearance => ({ ...DEFAULT_PUBLIC_PAGE_APPEARANCE, timeZone: 'America/Santiago', ...over });
 const page = (over: Partial<StatusPageContent> = {}, view: Partial<ShownStatusPage> = {}, url?: string): string =>
   renderStatusPage({ kind: 'PAGE', locale: 'es', appearance: look(), now: NOW, ...view, content: { ...CALM, ...over } }, url);
@@ -47,6 +54,7 @@ const styleOf = (html: string): string => /<style>([\s\S]*)<\/style>/.exec(html)
 const words = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 /** The parts of the page, in order, each as a person reads it. */
 const parts = (html: string): string[] => [...bodyOf(html).matchAll(/<section[\s\S]*?<\/section>/g)].map(([part]) => words(part));
+const lastDays = (html: string): string => parts(html).at(-1) ?? '';
 /** Its titles, in order, with their level. */
 const outline = (html: string): string[] => [...bodyOf(html).matchAll(/<(h[1-6])[^>]*>([\s\S]*?)<\/h[1-6]>/g)].map(([, level = '', title = '']) => `${level} ${words(title)}`);
 /** What the first of the open ones says under its title. */
@@ -166,11 +174,9 @@ describe('a public status page', () => {
   });
 
   describe('the last 90 days', () => {
-    const history = (html: string): string => parts(html).at(-1) ?? '';
-
     it('go by month, each with its day, what it was and how long it took, and all that was told once it is opened', () => {
       const html = page({ past: [SOLVED, DONE] });
-      expect(history(html)).toBe(
+      expect(lastDays(html)).toBe(
         'Últimos 90 días Diciembre 18 dic Asistencia mostraba marcas atrasadas Incidente · Asistencia 2 h 5 min Incidente · Asistencia Viernes 18 de diciembre, de 09:20 a 11:25 11:25 Resuelto Las marcas ya están al día. 09:32 Investigando Aparecen con atraso. ' +
           'Noviembre 5 nov Mantención de App Onsite Mantención · App Onsite 1 h 30 min Mantención · App Onsite Jueves 5 de noviembre, de 22:00 a 23:30 23:30 Terminada Terminamos. No hubo más comunicados en los últimos 90 días.',
       );
@@ -184,24 +190,78 @@ describe('a public status page', () => {
 
     it('say both days of what ended on another, and the day of each update that is not of the first', () => {
       const closedAt = at('2026-12-19', '01:10');
-      expect(history(page({ past: [{ ...SOLVED, closedAt, updates: [told('RESOLVED', closedAt, 'Listo.'), ...SOLVED.updates.slice(1)] }] }))).toContain(
+      expect(lastDays(page({ past: [{ ...SOLVED, closedAt, updates: [told('RESOLVED', closedAt, 'Listo.'), ...SOLVED.updates.slice(1)] }] }))).toContain(
         '15 h 50 min Incidente · Asistencia Desde el viernes 18 de diciembre a las 09:20 hasta el sábado 19 de diciembre a la 01:10 19 dic 01:10 Resuelto Listo. 09:32 Investigando',
       );
     });
 
     it('say of a maintenance that was never done the day that somebody said so, and no duration', () => {
-      const html = history(page({ past: [{ ...DONE, startedAt: null }] }));
+      const html = lastDays(page({ past: [{ ...DONE, startedAt: null }] }));
       expect(html).toContain('5 nov Mantención de App Onsite Mantención · App Onsite Mantención · App Onsite Jueves 5 de noviembre a las 23:30 23:30 Terminada');
       expect(html).not.toMatch(/\d (h|min)/);
     });
 
     it('say whose each component is in a page of several systems', () => {
       const components = [on('Ingreso', 'DOWN', 'iBuilder'), on('Compras', 'DOWN', 'IConstruye')];
-      expect(history(page({ past: [{ ...SOLVED, components }] }))).toContain('Incidente · iBuilder · Ingreso e IConstruye · Compras');
+      expect(lastDays(page({ past: [{ ...SOLVED, components }] }))).toContain('Incidente · iBuilder · Ingreso e IConstruye · Compras');
     });
 
     it('say that there was nothing more also when all there is is open or to come', () => {
-      for (const over of [{ open: [INCIDENT] }, { scheduled: [PLANNED] }, { past: [SOLVED] }]) expect(history(page(over))).toMatch(/No hubo más comunicados en los últimos 90 días\.$/);
+      for (const over of [{ open: [INCIDENT] }, { scheduled: [PLANNED] }, { past: [SOLVED] }]) expect(lastDays(page(over))).toMatch(/No hubo más comunicados en los últimos 90 días\.$/);
+    });
+  });
+
+  describe('the last 90 days, once the organization chooses the bars', () => {
+    /** The bars of each component, a run of days that were alike after another: its colour, the day it begins, how many there are and what it says. */
+    const runs = (html: string) =>
+      [...bodyOf(html).matchAll(/<svg class="days"[^>]*>([\s\S]*?)<\/svg>/g)].map(([, svg = '']) =>
+        [...svg.matchAll(/<path class="([\w-]+)" d="M([\d.]+) 1\.5([^"]*)"(?:\/>|><title>([^<]*)<\/title><\/path>)/g)].map(([, tone, x, bars = '', title]) => [tone, (Number(x) - 1.5) / 7, bars.split('z').length - 1, title]),
+      );
+    const labels = (html: string) => [...bodyOf(html).matchAll(/<svg class="days"[^>]* aria-label="([^"]*)"/g)].map(([, label]) => label);
+
+    it('show how each component is and was, what each colour means, and the list folded below', () => {
+      const html = page({ systems: BARS, past: [SOLVED, DONE] });
+      expect(lastDays(html)).toMatch(
+        /^Últimos 90 días Ingreso Operativo 11 nov: Caído Asistencia Con problemas 18 dic: Con problemas Del 20 dic al 22 dic: Mantención Hace 90 días Hoy Sin comunicados Mantención Con problemas Caído Ver los 2 comunicados Diciembre 18 dic Asistencia mostraba .* No hubo más comunicados en los últimos 90 días\.$/,
+      );
+      expect(bodyOf(html)).toMatch(/<details class="all"><summary>Ver los 2 comunicados/);
+      expect(outline(html).slice(-3)).toEqual(['h2 Últimos 90 días', 'h3 Diciembre', 'h3 Noviembre']);
+    });
+
+    it('are a bar for each day, those that were not quiet in the colour of what was told', () => {
+      expect(runs(page({ systems: BARS }))).toEqual([
+        [['is-well', 0, 43, undefined], ['is-down', 43, 1, '11 nov: Caído'], ['is-well', 44, 46, undefined]],
+        [['is-well', 0, 80, undefined], ['is-degraded', 80, 1, '18 dic: Con problemas'], ['is-well', 81, 1, undefined], ['is-maintenance', 82, 3, 'Del 20 dic al 22 dic: Mantención'], ['is-well', 85, 5, undefined]],
+      ]);
+    });
+
+    it('say in words which days those were, for whoever does not see them', () => {
+      expect(labels(page({ systems: BARS }))).toEqual([
+        'Ingreso, un cuadro por día de los últimos 90. 11 nov: Caído.',
+        'Asistencia, un cuadro por día de los últimos 90. 18 dic: Con problemas; Del 20 dic al 22 dic: Mantención.',
+      ]);
+      expect(labels(page({ systems: [{ name: 'iBuilder', components: [{ name: 'App', state: 'OPERATIONAL', days: days() }] }] }))).toEqual(['App, un cuadro por día de los últimos 90. Sin comunicados.']);
+    });
+
+    it('say it in English', () => {
+      const html = page({ systems: BARS, past: [SOLVED] }, { locale: 'en' });
+      expect(lastDays(html)).toMatch(/^Last 90 days Ingreso Operational Nov 11: Down Asistencia Having problems Dec 18: Having problems Dec 20 to Dec 22: Maintenance 90 days ago Today No notices Maintenance Having problems Down See the notice December/);
+      expect(labels(html)[0]).toBe('Ingreso, one box for each of the last 90 days. Nov 11: Down.');
+    });
+
+    it('fold nothing when nothing is over, and say how many there are when it is', () => {
+      const calm = page({ systems: BARS });
+      expect(lastDays(calm)).toMatch(/Caído No hubo comunicados en los últimos 90 días\.$/);
+      expect(lastDays(page({ systems: BARS, open: [INCIDENT] }))).toMatch(/Caído No hubo más comunicados en los últimos 90 días\.$/);
+      expect(bodyOf(calm)).not.toContain('<details');
+      expect(lastDays(page({ systems: BARS, past: [SOLVED] }))).toContain('Ver el comunicado Diciembre');
+    });
+
+    it('say whose each component is in a page of several systems', () => {
+      const [one] = BARS;
+      const html = page({ name: null, systems: [one!, { name: 'IConstruye', components: [{ name: 'Compras', state: 'OPERATIONAL', days: days() }] }, { name: null, components: [{ name: 'Sitio web', state: 'OPERATIONAL', days: days() }] }] });
+      for (const name of ['iBuilder · Ingreso Operativo', 'IConstruye · Compras Operativo', 'Hoy']) expect(lastDays(html)).toContain(name);
+      expect(labels(html).at(-1)).toMatch(/^Sitio web, /);
     });
   });
 
@@ -209,19 +269,25 @@ describe('a public status page', () => {
     const nasty = '<img src=x onerror=alert(1)>&"\n<b>dos</b>';
     const bulletin = { ...INCIDENT, title: nasty, components: [on(nasty, 'DOWN', nasty)], updates: [told('INVESTIGATING', today('10:12'), nasty)] };
     const html = page({ name: nasty, systems: [{ name: nasty, components: [{ name: nasty, state: 'DOWN' }] }], open: [bulletin, { ...bulletin, ...RUNNING, title: nasty }], scheduled: [{ ...PLANNED, title: nasty, components: bulletin.components, updates: [told('SCHEDULED', NOW, nasty)] }], past: [{ ...SOLVED, title: nasty, components: bulletin.components }] }, {}, 'https://status.example.com/"><b>');
-    const system = { name: nasty, components: [{ name: nasty, state: 'DOWN' as const }] };
+    const system = { name: nasty, components: [{ name: nasty, state: 'DOWN' as const, days: days({ 0: 'DOWN' }) }] };
     for (const written of [html, page({ name: null, systems: [system, { ...system, name: `${nasty}2` }] })]) expect(written).not.toMatch(/<img|<b>/);
     expect(styleOf(html)).toMatch(/\.told p[^{]*\{[^}]*white-space: pre-line/);
   });
 
   it('asks for nothing, runs nothing and takes nothing from another place: its only link is itself', () => {
-    const html = page({ open: [INCIDENT], scheduled: [PLANNED], past: [SOLVED] });
+    const html = page({ systems: BARS, open: [INCIDENT], scheduled: [PLANNED], past: [SOLVED] });
     expect(html).not.toMatch(/<script|<form|<input|<button|<iframe|@import|@font-face|url\(|javascript:|\son\w+=/i);
     expect(bodyOf(html).match(/<a [^>]*>/g)).toEqual(['<a href="">']);
   });
 
   describe('its look', () => {
     const LOGO = 'https://status.example.com/v1/widget/logos/t/sun';
+    const hex = (value: string): HexColor => parseHexColor(value).unwrap();
+    /** The colours by their names, of the light theme and of the dark one. */
+    const palettes = (light: PublicPageAppearance['colors']['light'], dark = light): Array<Record<string, HexColor>> => {
+      const html = page({}, { appearance: look({ theme: 'auto', colors: { light, dark } }) });
+      return [...styleOf(html).matchAll(/:root \{([^}]*)\}/g)].map(([, rules = '']) => Object.fromEntries([...rules.matchAll(/--([\w-]+): (#[0-9a-f]{6});/g)].map(([, name = '', color = '']) => [name, hex(color)])));
+    };
     const ground = (over: Partial<PublicPageAppearance>): string | undefined => /<div class="top">\s*<div class="whose">([\s\S]*?)<h1>/.exec(page({}, { appearance: look(over) }))?.[1]?.trim();
 
     it('has the logo over the background that was chosen for it, and none when the pages show only the name', () => {
@@ -232,14 +298,21 @@ describe('a public status page', () => {
     });
 
     it('can be read in every theme and over every background, whatever the brand is', () => {
-      const [pale, dark] = [parseHexColor('#fde047').unwrap(), parseHexColor('#1f2937').unwrap()];
+      const [pale, dark] = [hex('#fde047'), hex('#1f2937')];
       const { light } = DEFAULT_PUBLIC_PAGE_APPEARANCE.colors;
-      const colors = { light: { ...light, accent: pale, accentInk: dark }, dark: { ...light, accent: dark, surface: dark, ink: pale } };
-      const html = page({}, { appearance: look({ theme: 'auto', colors }) });
-      const themes = [...styleOf(html).matchAll(/:root \{([^}]*)\}/g)].map(([, rules = '']) => Object.fromEntries([...rules.matchAll(/--([\w-]+): (#[0-9a-f]{6});/g)].map(([, name = '', color = '']) => [name, parseHexColor(color).unwrap()])));
+      const themes = palettes({ ...light, accent: pale, accentInk: dark }, { ...light, accent: dark, surface: dark, ink: pale });
       expect(themes).toHaveLength(2);
-      const pairs = [['mark', 'tint'], ['tint-soft', 'tint'], ['tint-link', 'tint'], ['down-ink', 'down-tint'], ['degraded-ink', 'degraded-tint'], ['maintenance-ink', 'maintenance-tint'], ['surface', 'problem'], ['surface', 'warn'], ['surface', 'link'], ['surface', 'done']];
+      const pairs = [['mark', 'tint'], ['tint-soft', 'tint'], ['tint-link', 'tint'], ['down-ink', 'down-tint'], ['degraded-ink', 'degraded-tint'], ['maintenance-ink', 'maintenance-tint'], ['surface', 'problem'], ['surface', 'warn'], ['surface', 'link'], ['surface', 'done'], ['surface', 'maintenance']];
       for (const [theme, palette] of themes.entries()) for (const [ink = '', over = ''] of pairs) expect([theme, ink, over, contrastRatio(palette[ink]!, palette[over]!) >= 4.5]).toEqual([theme, ink, over, true]);
+    });
+
+    it('paints a maintenance with the brand, unless that colour already says something else here', () => {
+      const { light, dark } = DEFAULT_PUBLIC_PAGE_APPEARANCE.colors;
+      const branded = (accent: string) => palettes({ ...light, accent: hex(accent) }, { ...dark, accent: hex(accent) });
+      for (const accent of ['#1e3a8a', '#7c3aed', '#0891b2', '#374151', '#111111']) for (const { maintenance, link } of branded(accent)) expect([accent, maintenance]).toEqual([accent, link]);
+      for (const accent of ['#f97316', '#facc15', '#dc2626', '#db2777', '#16a34a']) {
+        for (const palette of branded(accent)) for (const other of ['problem', 'warn', 'done']) expect([accent, other, hueGap(palette.maintenance!, palette[other]!)! > 60]).toEqual([accent, other, true]);
+      }
     });
 
     it('keeps its styles and its colours to itself', () => {

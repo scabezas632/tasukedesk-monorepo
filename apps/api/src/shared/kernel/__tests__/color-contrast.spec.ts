@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HexColor } from '../color-contrast.js';
-import { closestPassingColor, contrastRatio, mix, parseHexColor, relativeLuminance } from '../color-contrast.js';
+import { closestPassingColor, contrastRatio, hueGap, mix, parseHexColor, relativeLuminance } from '../color-contrast.js';
 
 const hex = (value: string): HexColor => parseHexColor(value).unwrap();
 
@@ -47,6 +47,12 @@ describe('colour contrast (ADR-0107 §20)', () => {
 
   it.each([-0.1, 1.1, Number.NaN])('refuses a weight outside 0–1 (%d)', (weight) => {
     expect(() => mix(hex('#111827'), hex('#ffffff'), weight)).toThrow(RangeError);
+  });
+
+  it('says how far apart two hues are, the short way round, and nothing of a grey, which has none', () => {
+    const gap = (a: string, b: string): number | undefined => hueGap(hex(a), hex(b));
+    expect([gap('#ff0000', '#00ff00'), gap('#ff0000', '#ff00ff'), gap('#ff00ff', '#ff0000'), gap('#ff0000', '#800000')]).toEqual([120, 60, 60, 0]);
+    expect([gap('#808080', '#ff0000'), gap('#ff0000', '#000000'), gap('#ff0000', '#7f7a7a')]).toEqual([undefined, undefined, undefined]);
   });
 
   describe('closestPassingColor', () => {

@@ -48,7 +48,7 @@ interface Voice {
 
 type Component = StatusPageBulletin['components'][number];
 /** ADR-0173 §4: with whose it is only in a page of several systems. */
-const nameOf = ({ systemName, name }: Component): string => (systemName === null ? name : `${systemName} · ${name}`);
+const nameOf = ({ systemName, name }: Pick<Component, 'systemName' | 'name'>): string => (systemName === null ? name : `${systemName} · ${name}`);
 
 /**
  * ADR-0173 §8: a public status page as HTML, whole without a script: what happens now or that nothing was reported, the maintenances to come, how each component is and the last 90 days, in the look
@@ -152,11 +152,14 @@ function leafOf(at: Date, times: StatusPageTimes): string {
 const windowOf = ({ startsAt, endsAt }: NonNullable<StatusPageBulletin['schedule']>, { copy, times }: Voice): string =>
   copy.window(times.clock(startsAt), times.clock(endsAt), ...(times.sameDay(startsAt, endsAt) ? [] : [times.day(endsAt)]));
 
+const stateWords = (state: ComponentState, icon: string, { copy }: Voice): string => `<span class="state ${STATES[state].tone}">${icon}${escapeHtml(copy.states[state])}</span>`;
+
 /** The components of one system. The page of a system says «Componentes», since its title already names it, as the general one does when it shows no system at all. */
-function componentsOf({ name, components }: StatusPageSystem, page: StatusPageContent, index: number, { copy }: Voice): string {
+function componentsOf({ name, components }: StatusPageSystem, page: StatusPageContent, index: number, voice: Voice): string {
+  const { copy } = voice;
   const alone = page.name !== null || (name === null && page.systems.length === 1);
   const heading = alone ? `<h2>${escapeHtml(copy.components)}</h2>` : name === null ? `<h2 class="unseen">${escapeHtml(copy.others)}</h2>` : `<h2>${escapeHtml(name)}</h2>`;
-  const rows = components.map(({ name: component, state }) => `<li><span class="name">${escapeHtml(component)}</span> <span class="state ${STATES[state].tone}">${STATES[state].icon}${escapeHtml(copy.states[state])}</span></li>`);
+  const rows = components.map(({ name: component, state }) => `<li><span class="name">${escapeHtml(component)}</span> ${stateWords(state, STATES[state].icon, voice)}</li>`);
   const note = index === page.systems.length - 1 ? `\n    <p class="note">${escapeHtml(copy.footnote)}</p>` : '';
   return `<section class="card list${!alone && name === null ? ' untitled' : ''}">
     ${heading}
@@ -167,7 +170,57 @@ function componentsOf({ name, components }: StatusPageSystem, page: StatusPageCo
 /** The day that something over is told in: the one it began, or the one somebody closed it when it never did. */
 const dayOf = ({ startedAt, closedAt, updates }: StatusPageBulletin): Date | undefined => startedAt ?? closedAt ?? updates[0]?.at;
 
-function pastOf({ open, scheduled, past }: StatusPageContent, voice: Voice): string {
+function pastOf(content: StatusPageContent, voice: Voice): string {
+  const { copy } = voice;
+  const [bars, list, count] = [barsOf(content, voice), listOf(content, voice), content.past.length];
+  const below = bars === '' || count === 0 ? list : `<details class="all"><summary>${escapeHtml(copy.seeAll(count))}${CHEVRON}</summary>\n    ${list}</details>`;
+  return `<section class="card past">
+    <h2>${escapeHtml(copy.past)}</h2>
+    ${bars}${below}
+  </section>`;
+}
+
+/** Every component with its bars, and what they mean: only in the pages of an organization that chose them. */
+function barsOf({ systems }: StatusPageContent, voice: Voice): string {
+  const { copy } = voice;
+  const rows = systems.flatMap((system) =>
+    system.components.flatMap(({ name, state, days }) => {
+      if (days === undefined) return [];
+      const whose = nameOf({ name, systemName: systems.length > 1 ? system.name : null });
+      return [`<li><div><span class="name">${escapeHtml(whose)}</span> ${stateWords(state, state === 'OPERATIONAL' ? '' : STATES[state].icon, voice)}</div>${daysOf(whose, days, voice)}</li>`];
+    }),
+  );
+  if (rows.length === 0) return '';
+  const [first, last] = copy.ends;
+  const key = (['OPERATIONAL', 'MAINTENANCE', 'DEGRADED', 'DOWN'] as const).map((state) => `<li class="${STATES[state].tone}">${escapeHtml(copy.days[state])}</li>`);
+  return `<ul class="bars">\n      ${rows.join('\n      ')}\n    </ul>
+    <p class="ends"><span>${escapeHtml(first)}</span> <span>${escapeHtml(last)}</span></p>
+    <ul class="key">${key.join(' ')}</ul>
+    `;
+}
+
+/** A bar of 5 by 30 and the way to the next one, 7 on. Its stroke of 3 is part of it, and rounds its corners. */
+const BAR = 'h2v27h-2zm7 0';
+
+/** A bar for each day of a component, the oldest first. Those in a row that were alike are drawn at once, which keeps the page light. */
+function daysOf(component: string, days: readonly ComponentState[], { copy, times }: Voice): string {
+  const runs = days.flatMap((state, from) => {
+    if (days[from - 1] === state) return [];
+    const next = days.findIndex((other, index) => index > from && other !== state);
+    return [{ state, from, to: (next === -1 ? days.length : next) - 1 }];
+  });
+  const dayAt = (index: number): string => times.daysAgo(days.length - 1 - index);
+  const drawn = runs.map(({ state, from, to }) => ({
+    path: `<path class="${STATES[state].tone}" d="M${String(from * 7 + 1.5)} 1.5${BAR.repeat(to - from + 1)}"`,
+    title: state === 'OPERATIONAL' ? [] : [`${copy.dayRun(dayAt(from), ...(to === from ? [] : [dayAt(to)]))}: ${copy.days[state]}`],
+  }));
+  const label = copy.bars(component, drawn.flatMap(({ title }) => title));
+  const paths = drawn.map(({ path, title: [title] }) => (title === undefined ? `${path}/>` : `${path}><title>${escapeHtml(title)}</title></path>`));
+  return `<svg class="days" viewBox="0 0 628 30" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(label)}">${paths.join('')}</svg>`;
+}
+
+/** What is over, by months. */
+function listOf({ open, scheduled, past }: StatusPageContent, voice: Voice): string {
   const { copy, times } = voice;
   const months = new Map<string, string[]>();
   for (const bulletin of past) {
@@ -178,10 +231,7 @@ function pastOf({ open, scheduled, past }: StatusPageContent, voice: Voice): str
   }
   const groups = [...months].map(([month, rows]) => `<div><h3>${escapeHtml(month)}</h3>\n    ${rows.join('\n    ')}</div>`);
   const end = open.length + scheduled.length + past.length === 0 ? copy.nothing : copy.nothingElse;
-  return `<section class="card past">
-    <h2>${escapeHtml(copy.past)}</h2>
-    ${[...groups, `<p class="end">${escapeHtml(end)}</p>`].join('\n    ')}
-  </section>`;
+  return [...groups, `<p class="end">${escapeHtml(end)}</p>`].join('\n    ');
 }
 
 function pastOne({ kind, title, components, startedAt, closedAt, updates }: StatusPageBulletin, day: Date, voice: Voice): string {

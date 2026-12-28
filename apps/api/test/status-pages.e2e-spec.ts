@@ -70,6 +70,23 @@ describe('the public status pages through the app: /v1/status-pages and /v1/publ
     for (const gone of [link, `${BASE}general`]) expect((await visit(gone).expect(404)).text, gone).toBe(unavailable);
   });
 
+  it('tells the last 90 days of every page with bars once that is chosen, and says while a monitoring is connected, which is when they are recommended', async () => {
+    const link = `${BASE}ibuilder`;
+    await incident('No se puede ingresar', login);
+    await change(`${builder}/switch`, { on: true }).expect(204);
+    expect(await read()).toMatchObject({ history: 'LIST', monitored: false });
+    expect(await shown(link)).not.toContain('class="days"');
+
+    await change('settings', { history: 'BARS' }).expect(204);
+    const { id } = await post('/v1/monitoring/connections', { tool: 'GRAFANA', name: 'Producción' });
+    expect(await read()).toMatchObject({ history: 'BARS', monitored: true });
+    expect(await shown(link)).toMatch(/<svg class="days"[^>]* aria-label="Ingreso, un cuadro por día de los últimos 90\. [^"]*: Caído\."/);
+
+    await w.as(w.http.post(`/v1/monitoring/connections/${id}/revocation`), world.owner).expect(204);
+    expect(await read()).toMatchObject({ history: 'BARS', monitored: false });
+    await change('settings', { history: 'CHART' }).expect(422);
+  });
+
   it('answers at the address for the customers, where the one that a page had leads to the one it has', async () => {
     await change(`${builder}/switch`, { on: true }).expect(204);
     await change(`${builder}/address`, { slug: 'obras' }).expect(204);

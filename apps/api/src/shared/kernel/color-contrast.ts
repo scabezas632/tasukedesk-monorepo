@@ -77,6 +77,17 @@ function hexOfHsl([hue, saturation, lightness]: Hsl): HexColor {
   return hexOf([at(0), at(8), at(4)]);
 }
 
+/** Below this saturation a colour is read as a grey. */
+const GREY = 0.1;
+
+/** The degrees between the hues of two colours, 0 to 180: `undefined` when one of them is a grey, which has none. */
+export function hueGap(a: HexColor, b: HexColor): number | undefined {
+  const [[one, oneSaturation], [other, otherSaturation]] = [hslOf(a), hslOf(b)];
+  if (Math.min(oneSaturation, otherSaturation) < GREY) return undefined;
+  const degrees = Math.abs(one - other);
+  return Math.min(degrees, 360 - degrees);
+}
+
 const LIGHTNESS_STEP = 1 / 1000;
 const BLACK = '#000000' as HexColor;
 const WHITE = '#ffffff' as HexColor;

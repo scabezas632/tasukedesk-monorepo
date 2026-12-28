@@ -1,18 +1,23 @@
 import type { PublicPageColors } from '../../../shared/infrastructure/http/public-page.js';
-import { closestPassingColor, mix, parseHexColor } from '../../../shared/kernel/color-contrast.js';
+import { closestPassingColor, hueGap, mix, parseHexColor } from '../../../shared/kernel/color-contrast.js';
 import type { HexColor } from '../../../shared/kernel/color-contrast.js';
 
 /** WCAG AA for text. */
 const READABLE = 4.5;
 const WARN: HexColor = parseHexColor('#b45309').unwrap();
+/** What a maintenance is painted with where the colour of the brand reads as another state. */
+const PLANNED: HexColor = parseHexColor('#1d4ed8').unwrap();
+/** Two colours whose hues are closer than these degrees are taken for the same one. */
+const SAME_HUE = 35;
 
 /** The colours that only a status page has: a background for each way of not being well, and an ink that can be read on each. */
-export function statusPageColors({ accent, ink, surface, tint, soft, link, problem }: PublicPageColors): Readonly<Record<string, HexColor>> {
+export function statusPageColors({ accent: brand, ink, surface, tint, soft, link, problem, done }: PublicPageColors): Readonly<Record<string, HexColor>> {
   const over = (background: HexColor, color: HexColor): HexColor => closestPassingColor(color, background, READABLE);
   const warn = over(surface, WARN);
-  const [down, degraded, maintenance] = [mix(problem, surface, 0.1), mix(warn, surface, 0.1), mix(accent, surface, 0.14)];
+  const planned = [problem, warn, done].some((state) => (hueGap(brand, state) ?? 180) < SAME_HUE) ? PLANNED : brand;
+  const [down, degraded, maintenance] = [mix(problem, surface, 0.1), mix(warn, surface, 0.1), mix(planned, surface, 0.14)];
   return {
-    warn, 'tint-soft': over(tint, soft), 'tint-link': over(tint, link),
+    warn, maintenance: over(surface, planned), calm: mix(done, surface, 0.42), 'tint-soft': over(tint, soft), 'tint-link': over(tint, link),
     'down-tint': down, 'down-ink': over(down, ink), 'degraded-tint': degraded, 'degraded-ink': over(degraded, ink), 'maintenance-tint': maintenance, 'maintenance-ink': over(maintenance, ink),
   };
 }
@@ -48,9 +53,10 @@ export const STATUS_PAGE_STYLES = `
     .card.open-one { padding: 0; }
     .now { padding: 20px 28px; }
     .now + .told { padding: 22px 28px 24px; }
+    .is-well { --tone: var(--calm); }
     .is-down { --tone: var(--problem); --behind: var(--down-tint); --over: var(--down-ink); }
     .is-degraded { --tone: var(--warn); --behind: var(--degraded-tint); --over: var(--degraded-ink); }
-    .is-maintenance { --tone: var(--link); --behind: var(--maintenance-tint); --over: var(--maintenance-ink); }
+    .is-maintenance { --tone: var(--maintenance); --behind: var(--maintenance-tint); --over: var(--maintenance-ink); }
     .now, .state.is-down, .state.is-degraded, .state.is-maintenance { background: var(--behind); color: var(--over); }
     .now .mark { background: var(--tone); }
     .now strong { font-weight: 600; }
@@ -73,7 +79,7 @@ export const STATUS_PAGE_STYLES = `
     .leaf .month { width: 100%; padding: 3px 0; background: var(--accent); color: var(--accent-ink); font-size: .8125rem; font-weight: 700; text-align: center; }
     .leaf .day { padding-top: 6px; font-size: 1.875rem; font-weight: 700; line-height: 1.15; }
     .leaf .weekday { color: var(--quiet); font-size: .8125rem; font-weight: 500; }
-    .plan .label { display: flex; align-items: center; gap: 8px; color: var(--anchor); font-size: .9375rem; font-weight: 600; }
+    .plan .label { display: flex; align-items: center; gap: 8px; color: var(--maintenance); font-size: .9375rem; font-weight: 600; }
     .plan .label svg { width: 18px; height: 18px; }
     .plan h2 { margin-top: 2px; font-size: 1.25rem; }
     .plan .hours { color: var(--quiet); }
@@ -102,11 +108,27 @@ export const STATUS_PAGE_STYLES = `
     .past summary .took { font-size: .9375rem; white-space: nowrap; }
     .past .day, .past .kind, .past .took, .past summary svg, .past .when, .past .end { color: var(--quiet); }
     .past summary svg { grid-column: 4; width: 20px; height: 20px; }
-    .past details[open] summary svg { transform: rotate(180deg); }
+    .past details[open] > summary svg { transform: rotate(180deg); }
     .opened { padding: 18px; border-radius: var(--radius); background: var(--tint); color: var(--text); }
     .opened .when { margin-bottom: 12px; font-size: .9375rem; }
     .past .end { padding-top: 16px; font-size: .9375rem; }
     .past div + .end { border-top: 1px solid var(--line); }
+    .bars { margin-top: 12px; }
+    .bars li { padding: 14px 0; border-top: 1px solid var(--line); }
+    .bars li div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+    .bars .name { margin: 0; font-weight: 500; min-width: 0; }
+    .bars .state { font-size: .9375rem; }
+    .days { width: 100%; height: 30px; }
+    .days path { fill: var(--tone); stroke: var(--tone); stroke-width: 3; }
+    .ends, .key { display: flex; color: var(--quiet); font-size: .875rem; }
+    .ends { justify-content: space-between; }
+    .key { flex-wrap: wrap; gap: 0 18px; margin-top: 4px; }
+    .key li { display: flex; align-items: center; gap: 6px; }
+    .key li::before { content: ''; width: 12px; height: 12px; border-radius: 3px; background: var(--tone); forced-color-adjust: none; }
+    .past .all { margin-top: 14px; }
+    .past .all[open] { padding-bottom: 0; }
+    .past .all > summary { display: flex; justify-content: space-between; min-height: 56px; font-weight: 500; }
+    .key + .end { margin-top: 14px; border-top: 1px solid var(--line); }
     .gone { display: flex; align-items: flex-start; gap: 16px; }
     .gone h1 { font-size: 1.375rem; }
     .gone p { margin-top: 6px; color: var(--quiet); }
@@ -131,7 +153,7 @@ export const STATUS_PAGE_STYLES = `
       .plan .told { grid-column: 1 / 3; margin-top: 16px; }
       .past h3 { display: none; }
       .past h2 { margin-bottom: 6px; }
-      .past div:first-of-type details:first-of-type { border-top: 0; }
+      .past > div:first-of-type details:first-of-type { border-top: 0; }
       .past summary { grid-template-columns: auto minmax(0, 1fr) 20px; column-gap: 0; }
       .past summary .what { grid-column: 1 / 3; padding-right: 12px; }
       .past summary .kind { display: none; }

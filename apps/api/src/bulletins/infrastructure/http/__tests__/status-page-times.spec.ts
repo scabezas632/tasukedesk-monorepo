@@ -20,6 +20,12 @@ describe('the times of a status page', () => {
     expect([sameDay(AT, LATE), sameDay(LATE, new Date('2026-12-28T04:00:00.000Z'))]).toEqual([true, false]);
   });
 
+  it('names a day by how many ago it was there, also across a change of the clock', () => {
+    expect([chile('es').daysAgo(0), chile('es').daysAgo(9), chile('en').daysAgo(89)]).toEqual(['27 dic', '18 dic', 'Sep 29']);
+    // Half an hour before midnight in New York, whose clock went back on the 1st of November: 57 times 24 hours before it was past midnight there.
+    expect(statusPageTimes('en', 'America/New_York', new Date('2026-12-28T04:30:00.000Z')).daysAgo(57)).toBe('Oct 31');
+  });
+
   it('cuts the date of a calendar into its month, its day and its day of the week', () => {
     const start = new Date('2027-01-03T01:00:00.000Z'); // 22:00 of the 2nd
     expect(chile('es').leaf(start)).toEqual({ month: 'ENE', day: '2', weekday: 'sábado' });
