@@ -16,12 +16,9 @@ export interface CustomerPublicUrlConfig {
 const ORIGIN_ALONE = /^[ \t\r\n]*https?:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d+)?[ \t\r\n]*$/i;
 export const isOriginAlone = (raw: string): boolean => ORIGIN_ALONE.test(raw);
 
-/** The first of these variables whose address has that host, whatever its port or its path. One that is not valid is left to its own parser. */
+/** The first of these variables with an address at that host, whatever its port or its path; one may hold a list (`parsePublicDomains`). What is not valid is left to its own parser. */
 export const variableAtHost = <V extends string>(env: NodeJS.ProcessEnv, hostname: string, variables: readonly V[]): V | undefined =>
-  variables.find((variable) => {
-    const raw = env[variable]?.trim() ?? '';
-    return URL.canParse(raw) && new URL(raw).hostname.replace(/\.$/, '') === hostname;
-  });
+  variables.find((variable) => (env[variable] ?? '').split(/[\s,]+/).some((address) => URL.canParse(address) && new URL(address).hostname.replace(/\.$/, '') === hostname));
 
 /**
  * Optional, and an origin like `PUBLIC_URL`, but written as one: the Compose kit gives this same text to its proxy, for which anything after the name is a path, the only one it would serve. It

@@ -20,6 +20,7 @@ export const CHECK_TITLES: Readonly<Record<DoctorCheck, string>> = {
   'public-url': 'Dirección pública',
   'customer-public-url': 'Dirección para clientes',
   'status-public-urls': 'Dominios de las páginas de estado',
+  'academy-public-urls': 'Dominios de los portales de la academia',
   widget: 'Widget',
 };
 
@@ -77,6 +78,7 @@ export const NOTES = {
   PUBLIC_URL_UNSET: { text: fixed('PUBLIC_URL no está configurada (panel y API en dos nombres): la dirección pública no se comprueba.') },
   CUSTOMER_PUBLIC_URL_UNSET: { text: fixed('Sin dirección para clientes (CUSTOMER_PUBLIC_URL): las páginas públicas (certificados y páginas de estado) responden en la dirección de la instalación.') },
   STATUS_PUBLIC_URLS_UNSET: { text: fixed('Sin dominios para las páginas de estado (STATUS_PUBLIC_URLS): responden en la dirección para clientes y, si no hay, en la de la instalación.') },
+  ACADEMY_PUBLIC_URLS_UNSET: { text: fixed('Sin dominios para los portales de la academia (ACADEMY_PUBLIC_URLS): uno de ellos puede usar la dirección para clientes, si hay.') },
   GMAIL_CLIENT_CONFIGURED: {
     text: fixed('El cliente OAuth de Gmail está configurado (su secreto no se muestra). La dirección de retorno de abajo debe estar autorizada en ese cliente (Google Cloud).'),
   },

@@ -30,6 +30,8 @@ import type { GuardedFetch } from '../../src/shared/infrastructure/jose/guarded-
 import { secretSealingConfig } from '../../src/shared/infrastructure/secrets/secret-sealing.config.js';
 import { ZENDESK_FETCH } from '../../src/ticketing/ticketing.tokens.js';
 import { customerPublicUrlConfig } from '../../src/config/customer-public-url.config.js';
+import { academyPublicUrlsConfig } from '../../src/config/academy-public-urls.config.js';
+import type { AcademyPublicUrlsConfig } from '../../src/config/academy-public-urls.config.js';
 import { statusPublicUrlsConfig } from '../../src/config/status-public-urls.config.js';
 import type { StatusPublicUrlsConfig } from '../../src/config/status-public-urls.config.js';
 import { apiPublicUrlConfig } from '../../src/identity/infrastructure/config/api-public-url.config.js';
@@ -177,6 +179,8 @@ export interface TestAppOptions {
   readonly customerPublicUrl?: string;
   /** The domains the installation has for its status pages (`STATUS_PUBLIC_URLS`, ADR-0173 §8), each as its origin. Left out: none, whatever the process environment holds. */
   readonly statusPublicUrls?: readonly string[];
+  /** The domains it has for the portals of the academy (`ACADEMY_PUBLIC_URLS`, ADR-0176 §2), each as its origin. Left out: none, whatever the process environment holds. */
+  readonly academyPublicUrls?: readonly string[];
   /**
    * ADR-0052 §4: the setup code of an installation without an administrator. Left out: the boot offers none (every other test app has no administrator and would keep a
    * code nobody asked for) and the starts with a code are not limited. Given: the boot offers one, with these secrets (scripted codes) and this per-address limiter.
@@ -260,6 +264,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(apiPublicUrlConfig.KEY).useValue(options.apiPublicUrl === undefined ? {} : { publicUrl: options.apiPublicUrl });
   builder = builder.overrideProvider(customerPublicUrlConfig.KEY).useValue(options.customerPublicUrl === undefined ? {} : { url: options.customerPublicUrl });
   builder = builder.overrideProvider(statusPublicUrlsConfig.KEY).useValue({ domains: (options.statusPublicUrls ?? []).map((url) => ({ name: new URL(url).hostname, url })) } satisfies StatusPublicUrlsConfig);
+  builder = builder.overrideProvider(academyPublicUrlsConfig.KEY).useValue({ domains: (options.academyPublicUrls ?? []).map((url) => ({ name: new URL(url).hostname, url })) } satisfies AcademyPublicUrlsConfig);
   // One fetch plays every OIDC provider of a test, the organization's and the installation's (F38).
   if (options.oidcFetch !== undefined) builder = builder.overrideProvider(OIDC_FETCH).useValue(options.oidcFetch).overrideProvider(OIDC_INSTALLATION_FETCH).useValue(options.oidcFetch);
   if (options.requestTenant !== undefined) builder = builder.overrideProvider(REQUEST_TENANT).useFactory({ factory: options.requestTenant, inject: [TENANT_CONTEXT] });

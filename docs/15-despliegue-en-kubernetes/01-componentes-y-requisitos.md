@@ -40,7 +40,9 @@ bucket quedan fuera del chart (los módulos de Terraform del paso 4 los crean).
 (`customerPublicUrl`), sirve a los clientes las páginas públicas: las de los certificados y las de estado
 ([Dirección para clientes](04-valores-e-instalacion.md#dirección-para-clientes)). Las de estado pueden tener además sus
 propios dominios (`statusPublicUrls`,
-[Dominios para las páginas de estado](04-valores-e-instalacion.md#dominios-para-las-páginas-de-estado)).
+[Dominios para las páginas de estado](04-valores-e-instalacion.md#dominios-para-las-páginas-de-estado)), y también los
+portales de la academia (`academyPublicUrls`,
+[Dominios para los portales de la academia](04-valores-e-instalacion.md#dominios-para-los-portales-de-la-academia)).
 
 Contenedores endurecidos: usuario sin privilegios (uid 1000), sistema de archivos raíz de solo lectura con un `emptyDir`
 en `/tmp`, sin capacidades (`drop: ALL`), sin escalada de privilegios y perfil seccomp `RuntimeDefault`. Ningún pod monta

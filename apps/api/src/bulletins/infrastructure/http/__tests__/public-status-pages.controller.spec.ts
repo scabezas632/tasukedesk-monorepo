@@ -46,7 +46,7 @@ describe('the public route of a status page', () => {
       ],
     }).compile();
     app = module.createNestApplication<NestExpressApplication>();
-    app.use(customerAddressMiddleware({ customers: undefined, api: undefined, status: ['status.ibuilder.com'] }));
+    app.use(customerAddressMiddleware({ customers: undefined, api: undefined, status: ['status.ibuilder.com'], academy: [] }));
     app.enableVersioning({ type: VersioningType.URI, prefix: 'v' });
     app.useGlobalFilters(new ProblemDetailsFilter(module.get(HttpAdapterHost), 'https://desk.example.com/problems'));
     await app.init();

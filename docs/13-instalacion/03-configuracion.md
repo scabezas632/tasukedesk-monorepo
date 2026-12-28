@@ -124,8 +124,8 @@ Opcional. Es un nombre aparte para las páginas públicas, que abre cualquiera q
   ([ADR-0173](../adr/0173-comunicados-y-estado-del-servicio.md) §8). Pueden tener además
   [dominios propios](#dominios-para-las-páginas-de-estado).
 
-Sin configurar nada, esos enlaces empiezan con `PUBLIC_URL`. Con este nombre no muestran la dirección del panel, y en él no
-responde nada más.
+Sin configurar nada, esos enlaces empiezan con `PUBLIC_URL`. Con este nombre no muestran la dirección del panel. En él no
+responde nada más, salvo un [portal de la academia](#dominios-para-los-portales-de-la-academia) si lo elige.
 
 1. Crear el registro DNS de ese nombre hacia el mismo servidor y esperar a que resuelva
    (`dig +short academia.tuempresa.com`).
@@ -189,6 +189,35 @@ El instalador no los pregunta, y `./scripts/install.sh --force` los conserva.
   anterior llevan al nuevo mientras los dos estén en la lista.
 - **Si se saca uno que una página usa,** los enlaces con ese dominio dejan de servir. La página vuelve a responder en la dirección
   para clientes o, si no hay, en `PUBLIC_URL`. Si el dominio vuelve a la lista, la página vuelve a él.
+
+## Dominios para los portales de la academia
+
+Opcional ([ADR-0176](../adr/0176-portal-de-la-academia.md) §2). Un portal es la academia de un producto, o de un grupo de
+productos, en un dominio de la empresa, donde el cliente entra con la cuenta que ya tiene. Siempre necesita un dominio propio:
+en `PUBLIC_URL` está la sesión del equipo.
+
+| Para tener | Qué configurar |
+|---|---|
+| Un solo portal | La [dirección para clientes](#dirección-para-clientes), por ejemplo `https://academy.tuempresa.com`. Los certificados públicos usan el mismo nombre |
+| Varios portales, o uno en un nombre aparte | `ACADEMY_PUBLIC_URLS`, con uno por portal |
+
+1. Crear el registro DNS de cada nombre hacia el mismo servidor y esperar a que resuelva
+   (`dig +short academy.tuempresa.com`).
+2. En `.env`, todos en una línea y con un espacio después de cada coma:
+
+   ```bash
+   ACADEMY_PUBLIC_URLS=https://academy.tuempresa.com, https://academy.otramarca.com
+   ```
+
+   Siguen las reglas de los dominios de las páginas de estado. **La dirección para clientes no se repite aquí:** un portal ya la
+   puede elegir, y con el mismo nombre dos veces ni la API ni Caddy arrancan.
+3. `docker compose up -d`. Caddy obtiene el certificado TLS de cada nombre.
+4. `docker compose run --rm api doctor`: «Dominios de los portales de la academia» dice si cada nombre resuelve y si su
+   certificado TLS sirve.
+5. En el panel, en Tasuke Dojo › Portal de la academia, el administrador elige el dominio y enciende el portal.
+
+El instalador no los pregunta, y `./scripts/install.sh --force` los conserva. Si se saca de la lista uno que un portal usa, ese
+portal deja de responder hasta que se elija otro.
 
 ## Adjuntos
 

@@ -181,24 +181,26 @@ for name in 'api CUSTOMER_PUBLIC_URL' 'caddy CUSTOMER_SITE'; do
 done
 end_case
 
-begin_case "without domains for the status pages the API gets none, and Caddy another site nobody reaches"
-grep -q '^STATUS_PUBLIC_URLS=' "$settings" && fail "STATUS_PUBLIC_URLS was written"
-[ "$(given api STATUS_PUBLIC_URLS)" = '' ] || fail "the API gets $(given api STATUS_PUBLIC_URLS)"
-[ "$(given caddy STATUS_SITES)" = 'http://unset.invalid:8098' ] || fail "Caddy gets $(given caddy STATUS_SITES)"
-end_case
-
 # Written as docs/13 says: one line, a space after each comma.
-domains='https://status.example.com, https://status.example.org'
-begin_case "the domains for the status pages are kept, and the API and Caddy get them as they are written"
-printf 'STATUS_PUBLIC_URLS=%s\n' "$domains" >> "$settings"
-run_install
-[ "$status" -eq 0 ] || fail "exit status $status, expected 0"
-[ "$(grep -cx "STATUS_PUBLIC_URLS=$domains" "$settings")" -eq 1 ] || fail "STATUS_PUBLIC_URLS is not there exactly once"
-for name in 'api STATUS_PUBLIC_URLS' 'caddy STATUS_SITES'; do
-  # shellcheck disable=SC2086 # two arguments
-  [ "$(given $name)" = "$domains" ] || fail "$name is $(given $name)"
-done
-end_case
+domain_list() { # <variable> <Caddy's name for it> <the port of nobody> <what the domains are for>
+  begin_case "without domains for $4 the API gets none, and Caddy another site nobody reaches"
+  grep -q "^$1=" "$settings" && fail "$1 was written"
+  [ "$(given api "$1")" = '' ] || fail "the API gets $(given api "$1")"
+  [ "$(given caddy "$2")" = "http://unset.invalid:$3" ] || fail "Caddy gets $(given caddy "$2")"
+  end_case
+
+  domains="https://$3.example.com, https://$3.example.org"
+  begin_case "the domains for $4 are kept, and the API and Caddy get them as they are written"
+  printf '%s=%s\n' "$1" "$domains" >> "$settings"
+  run_install
+  [ "$status" -eq 0 ] || fail "exit status $status, expected 0"
+  [ "$(grep -cx "$1=$domains" "$settings")" -eq 1 ] || fail "$1 is not there exactly once"
+  [ "$(given api "$1")" = "$domains" ] || fail "api $1 is $(given api "$1")"
+  [ "$(given caddy "$2")" = "$domains" ] || fail "caddy $2 is $(given caddy "$2")"
+  end_case
+}
+domain_list STATUS_PUBLIC_URLS STATUS_SITES 8098 "the status pages"
+domain_list ACADEMY_PUBLIC_URLS ACADEMY_SITES 8097 "the portals of the academy"
 
 if [ "$failures" -gt 0 ]; then
   printf '\n%s check(s) failed. Output of the last run:\n' "$failures"

@@ -113,6 +113,17 @@ variable "status_hosts" {
   default     = []
 }
 
+variable "academy_hosts" {
+  description = <<-EOT
+    Optional: the names of the domains for the portals of the academy (the chart's academyPublicUrls, ADR-0176), e.g.
+    ["academy.aws.tuempresa.com"]: only a portal answers there. Never customer_host, which a portal may take too. With
+    dns_zone_name each must be inside that zone, and the certificate covers them; without it, acm_certificate_arn must
+    cover them too.
+  EOT
+  type        = list(string)
+  default     = []
+}
+
 variable "dns_zone_name" {
   description = <<-EOT
     The subdomain delegated to Route 53 once (ADR-0052, docs/15), e.g. desk.tuempresa.com itself or aws.tuempresa.com
@@ -125,7 +136,7 @@ variable "dns_zone_name" {
 }
 
 variable "acm_certificate_arn" {
-  description = "ACM certificate covering public_host (and customer_host and status_hosts), in the cluster's region. Only without dns_zone_name."
+  description = "ACM certificate covering public_host (and customer_host, status_hosts and academy_hosts), in the cluster's region. Only without dns_zone_name."
   type        = string
   default     = null
 }

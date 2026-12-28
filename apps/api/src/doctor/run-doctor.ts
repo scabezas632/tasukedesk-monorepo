@@ -175,8 +175,10 @@ export async function runDoctor(env: NodeJS.ProcessEnv, adapters: DoctorAdapters
   );
   findings.push(...(await guarded('public-url', () => checkPublicUrl(config.publicUrl, adapters.publicUrl, adapters.clock))));
   findings.push(...(await guarded('customer-public-url', () => checkPublicUrl(config.customerPublicUrl, adapters.publicUrl, adapters.clock, 'customer-public-url'))));
-  const statusUrls = config.statusPublicUrls?.length === 0 ? [null] : (config.statusPublicUrls ?? [undefined]);
-  findings.push(...(await guarded('status-public-urls', async () => (await Promise.all(statusUrls.map((url) => checkPublicUrl(url, adapters.publicUrl, adapters.clock, 'status-public-urls')))).flat())));
+  for (const [check, urls] of [['status-public-urls', config.statusPublicUrls], ['academy-public-urls', config.academyPublicUrls]] as const) {
+    const each = urls?.length === 0 ? [null] : (urls ?? [undefined]);
+    findings.push(...(await guarded(check, async () => (await Promise.all(each.map((url) => checkPublicUrl(url, adapters.publicUrl, adapters.clock, check)))).flat())));
+  }
   const widget = widgetBundleConfigOf(env);
   findings.push(...(widget === undefined ? skipped('widget', 'SKIPPED_INVALID_CONFIGURATION') : await guarded('widget', () => WIDGET_BUNDLE_FILES.flatMap((file) => checkWidgetBundle(widget, file, adapters.widgetBundle(widget.directory, file))))));
   return findings;

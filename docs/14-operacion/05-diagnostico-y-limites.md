@@ -39,6 +39,7 @@ helm test tasuke-desk -n tasuke --logs
 | Dirección pública | Que el nombre de `PUBLIC_URL` resuelva y que su certificado sea válido para ese nombre y no venza en menos de 14 días (se omite con `http://localhost`) |
 | Dirección para clientes | Lo mismo con el nombre de `CUSTOMER_PUBLIC_URL` ([13](../13-instalacion/03-configuracion.md#dirección-para-clientes)). Sin esa dirección se omite (`CUSTOMER_PUBLIC_URL_UNSET`) |
 | Dominios de las páginas de estado | Lo mismo con cada nombre de `STATUS_PUBLIC_URLS` ([13](../13-instalacion/03-configuracion.md#dominios-para-las-páginas-de-estado)). Sin dominios se omite (`STATUS_PUBLIC_URLS_UNSET`) |
+| Dominios de los portales de la academia | Lo mismo con cada nombre de `ACADEMY_PUBLIC_URLS` ([13](../13-instalacion/03-configuracion.md#dominios-para-los-portales-de-la-academia)). Sin dominios se omite (`ACADEMY_PUBLIC_URLS_UNSET`) |
 | Widget | Que la API tenga los dos archivos que sirve, el del widget (`/v1/widget/tasuke-widget.js`, [ADR-0113](../adr/0113-distribuir-el-widget-desde-la-api.md)) y el de la academia (`/v1/widget/tasuke-academy.js`, [ADR-0170](../adr/0170-academia-para-clientes.md)), en `WIDGET_BUNDLE_DIR` (por defecto `/app/widget`, donde los trae la imagen): sus formas precomprimidas y la versión de la dirección versionada. Cada archivo que falte es un aviso (`WIDGET_BUNDLE_MISSING`) que lo nombra: la API funciona igual y las rutas de ese archivo responden 404 |
 
 Cada problema trae un código estable (por ejemplo `MONGO_NOT_REPLICA_SET` o `PUBLIC_URL_CERT_INVALID`), su causa en una

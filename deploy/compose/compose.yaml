@@ -106,6 +106,8 @@ services:
       CUSTOMER_PUBLIC_URL: ${CUSTOMER_PUBLIC_URL:-}
       # Optional: the domains for the status pages (ADR-0173 §8, docs/13), one line with a space after each comma.
       STATUS_PUBLIC_URLS: ${STATUS_PUBLIC_URLS:-}
+      # Optional: the domains for the portals of the academy (ADR-0176 §2, docs/13), written the same way.
+      ACADEMY_PUBLIC_URLS: ${ACADEMY_PUBLIC_URLS:-}
       # Caddy and the panel's server are the only hops on the edge network: both may report the visitor's address.
       TRUSTED_PROXIES: ${TASUKE_EDGE_SUBNET:-172.30.70.0/24}
     depends_on:
@@ -181,6 +183,7 @@ services:
       # Caddy needs some address for each optional site: without one, a name that does not exist on a port that is not published.
       CUSTOMER_SITE: ${CUSTOMER_PUBLIC_URL:-http://unset.invalid:8099}
       STATUS_SITES: ${STATUS_PUBLIC_URLS:-http://unset.invalid:8098}
+      ACADEMY_SITES: ${ACADEMY_PUBLIC_URLS:-http://unset.invalid:8097}
       HTTP_PORT: ${HTTP_PORT:-80}
       HTTPS_PORT: ${HTTPS_PORT:-443}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}

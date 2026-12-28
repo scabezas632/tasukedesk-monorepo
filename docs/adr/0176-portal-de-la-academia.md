@@ -76,13 +76,15 @@ cada pocos minutos.
 
 - **Siempre en un dominio propio,** como `academy.tuempresa.com`. Sin dominio no se puede encender. En la dirección de la
   instalación está la sesión del equipo, y las dos no deben compartir origen.
-- **Lo agrega quien opera la instalación,** en `ACADEMY_PUBLIC_URLS` *(nombre propuesto)*, con las mismas reglas que los
+- **Lo agrega quien opera la instalación,** en `ACADEMY_PUBLIC_URLS`, con las mismas reglas que los
   dominios de estado: solo el origen, `https`, con su registro DNS y su certificado. El administrador elige en el panel cuál
   usa. El diagnóstico de la instalación comprueba cada uno.
 - **Un dominio, un portal.** Ahí responden solo el portal y lo que su academia necesita. Cualquier otra ruta, también las del
   panel, dice «Esta página no existe».
 - **Puede ser también la dirección para clientes** (`CUSTOMER_PUBLIC_URL`). Una organización con un solo portal usa ese único
   nombre, y sus certificados se comparten con él. Las páginas públicas se siguen viendo sin iniciar sesión.
+  - No se repite en `ACADEMY_PUBLIC_URLS`: el portal la puede elegir con solo definirla. El proxy de Compose no arranca con el
+    mismo nombre dos veces.
   - Con varios portales, la dirección para clientes sigue siendo una por organización: la de uno de ellos, u otro nombre.
   - Conviene definirla antes de compartir el primer certificado. Un enlace compartido antes, con la dirección de la
     instalación, sigue sirviendo, porque lleva a la nueva (ADR-0170 §8).

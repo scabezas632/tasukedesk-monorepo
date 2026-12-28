@@ -60,6 +60,17 @@ describe('the configuration check', () => {
     expect(same.config.statusPublicUrls).toBeUndefined();
   });
 
+  it('reads the domains for the portals of the academy, none unless they are set, and names the entry it refuses (ADR-0176 §2)', () => {
+    const urls = ['https://academy.example.com', 'https://academy.example.org'];
+    const { findings, config } = checkConfiguration(installationEnv({ ACADEMY_PUBLIC_URLS: urls.join(', ') }));
+
+    expect(findings[0]?.facts).toMatchObject({ academyPublicUrls: urls });
+    expect(config.academyPublicUrls).toEqual(urls);
+    expect(checkConfiguration(installationEnv()).config.academyPublicUrls).toEqual([]);
+    const same = checkConfiguration(installationEnv({ CUSTOMER_PUBLIC_URL: urls[0], ACADEMY_PUBLIC_URLS: urls.join(', ') }));
+    expect(same.findings[0]).toMatchObject({ code: 'CONFIG_INVALID', facts: { variables: ['ACADEMY_PUBLIC_URLS'], where: ['ACADEMY_PUBLIC_URLS: entry 1: the same host as CUSTOMER_PUBLIC_URL'] } });
+  });
+
   it('reads the Gmail client, its redirect URI derived from PUBLIC_URL', () => {
     const { findings, config } = checkConfiguration(installationEnv({ GMAIL_OAUTH_CLIENT_ID: 'example.apps.googleusercontent.com', GMAIL_OAUTH_CLIENT_SECRET: 'gmail-secret' }));
 

@@ -42,6 +42,10 @@ responden solo las páginas públicas: las de los certificados de la academia y 
 Pueden ser uno por sistema, o uno que comparten todos
 ([Dominios para las páginas de estado](03-configuracion.md#dominios-para-las-páginas-de-estado)).
 
+**Y dominios para los portales de la academia, también opcionales** (`ACADEMY_PUBLIC_URLS`, por ejemplo
+`https://academy.tuempresa.com`). Con un solo portal alcanza con la dirección para clientes
+([Dominios para los portales de la academia](03-configuracion.md#dominios-para-los-portales-de-la-academia)).
+
 Caddy conserva el encabezado `Host` y agrega `X-Forwarded-For` con la dirección del visitante. La API confía en la
 subred interna `edge` (Caddy y el panel) como proxies (`TRUSTED_PROXIES`, [07](../07-requisitos-no-funcionales.md)), y
 el panel confía en un salto (`NUXT_TRUSTED_PROXY_HOPS=1`): así los frenos por dirección cuentan a cada visitante y no

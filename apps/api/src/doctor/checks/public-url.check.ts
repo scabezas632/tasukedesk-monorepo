@@ -14,10 +14,10 @@ const isCertificateError = (code: string): boolean => /CERT|SELF_SIGNED|UNABLE_T
 const day = (date: Date): string => date.toISOString().slice(0, 10);
 
 /** The addresses people open from outside, each a check of its own, and what is said of one that is not set. */
-const UNSET = { 'public-url': 'PUBLIC_URL_UNSET', 'customer-public-url': 'CUSTOMER_PUBLIC_URL_UNSET', 'status-public-urls': 'STATUS_PUBLIC_URLS_UNSET' } as const;
+const UNSET = { 'public-url': 'PUBLIC_URL_UNSET', 'customer-public-url': 'CUSTOMER_PUBLIC_URL_UNSET', 'status-public-urls': 'STATUS_PUBLIC_URLS_UNSET', 'academy-public-urls': 'ACADEMY_PUBLIC_URLS_UNSET' } as const;
 
 /**
- * `PUBLIC_URL`, the address for the customers (`CUSTOMER_PUBLIC_URL`, ADR-0170 §8) or one of the domains for the status pages (`STATUS_PUBLIC_URLS`, ADR-0173 §8), from inside the installation: its name resolves and, over https, a verified TLS handshake succeeds with a certificate that covers the host (Node's
+ * `PUBLIC_URL`, the address for the customers (`CUSTOMER_PUBLIC_URL`, ADR-0170 §8) or one of the domains for the status pages (`STATUS_PUBLIC_URLS`, ADR-0173 §8) or for the portals of the academy (`ACADEMY_PUBLIC_URLS`, ADR-0176 §2), from inside the installation: its name resolves and, over https, a verified TLS handshake succeeds with a certificate that covers the host (Node's
  * own chain and host name verification). A local address (port-forward) has nothing to check. A socket that cannot connect only warns: many networks do not let a
  * server reach its own public address, while people outside can.
  *

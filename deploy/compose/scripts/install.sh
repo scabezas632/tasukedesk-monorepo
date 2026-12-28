@@ -19,7 +19,8 @@
 # written again from the answers, keeping from the old .env the database name, users, passwords and replica set key
 # (the database already uses them) and, unless the answers change it, the MongoDB topology (external URI and
 # COMPOSE_FILE), the registry, the edge subnet, the address for the customers (CUSTOMER_PUBLIC_URL) and the domains for
-# the status pages (STATUS_PUBLIC_URLS), both added by hand: links already shared lead there. The secrets files
+# the status pages (STATUS_PUBLIC_URLS) and for the portals of the academy (ACADEMY_PUBLIC_URLS), all added by hand:
+# links already shared lead there. The secrets files
 # (api.secrets.env, panel.secrets.env) are never replaced. The new files are validated with `docker compose config`
 # before they replace anything; an interrupted run leaves the old files as they were.
 #
@@ -533,7 +534,7 @@ cp panel.env.example "$staging/panel.env"
 
 # --force: the database already exists with these; scripts/init.sh generates only what is still a placeholder.
 for name in TASUKE_DATABASE MONGO_ROOT_USERNAME MONGO_ROOT_PASSWORD MONGO_APP_USERNAME MONGO_APP_PASSWORD MONGO_REPLICA_SET_KEY \
-  TASUKE_REGISTRY TASUKE_EDGE_SUBNET CUSTOMER_PUBLIC_URL STATUS_PUBLIC_URLS; do
+  TASUKE_REGISTRY TASUKE_EDGE_SUBNET CUSTOMER_PUBLIC_URL STATUS_PUBLIC_URLS ACADEMY_PUBLIC_URLS; do
   kept=$(raw_value "$name" .env)
   case $kept in '' | '<'*) ;; *) set_value "$staging/.env" "$name" "$kept" ;; esac
 done

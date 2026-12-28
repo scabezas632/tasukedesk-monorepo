@@ -69,6 +69,7 @@ describe('runDoctor', () => {
       { check: 'videos', status: 'skip', code: 'ARTICLE_VIDEOS_OFF' },
       { check: 'customer-public-url', status: 'skip', code: 'CUSTOMER_PUBLIC_URL_UNSET' },
       { check: 'status-public-urls', status: 'skip', code: 'STATUS_PUBLIC_URLS_UNSET' },
+      { check: 'academy-public-urls', status: 'skip', code: 'ACADEMY_PUBLIC_URLS_UNSET' },
     ]);
   });
 
@@ -83,6 +84,12 @@ describe('runDoctor', () => {
 
     expect(await of('https://status.example.com, https://status.example.org')).toEqual([['PUBLIC_URL_READY', 'status.example.com'], ['PUBLIC_URL_READY', 'status.example.org']]);
     expect(await of('https://status.example.com,https://status.example.org')).toEqual([['SKIPPED_INVALID_CONFIGURATION', undefined]]);
+  });
+
+  it('checks each domain for the portals of the academy too (ADR-0176 §2)', async () => {
+    const findings = await runDoctor(installationEnv({ ACADEMY_PUBLIC_URLS: 'https://academy.example.com, https://academy.example.org' }), adapters());
+
+    expect(findings.filter(({ check }) => check === 'academy-public-urls').map(({ code, facts }) => [code, facts?.['host']])).toEqual([['PUBLIC_URL_READY', 'academy.example.com'], ['PUBLIC_URL_READY', 'academy.example.org']]);
   });
 
   it('skips what needs the database when MongoDB does not answer, the GridFS store included', async () => {

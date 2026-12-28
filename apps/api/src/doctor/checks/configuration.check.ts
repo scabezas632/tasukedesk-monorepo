@@ -3,6 +3,7 @@ import { parseGmailEnv } from '../../email/infrastructure/gmail.config.js';
 import type { GmailOAuthSettings } from '../../email/infrastructure/gmail.config.js';
 import { parseCustomerPublicUrlEnv } from '../../config/customer-public-url.config.js';
 import { parsePublicUrlEnv } from '../../config/public-url.config.js';
+import { parseAcademyPublicUrlsEnv } from '../../config/academy-public-urls.config.js';
 import { parseStatusPublicUrlsEnv } from '../../config/status-public-urls.config.js';
 import { parseLinearEnv } from '../../linear/infrastructure/linear.config.js';
 import { parseTrustedProxiesEnv } from '../../config/trusted-proxies.config.js';
@@ -40,6 +41,7 @@ const PARSERS = {
   apiPublicUrl: parseApiPublicUrlEnv,
   customerPublicUrl: parseCustomerPublicUrlEnv,
   statusPublicUrls: parseStatusPublicUrlsEnv,
+  academyPublicUrls: parseAcademyPublicUrlsEnv,
   problemTypeBaseUri: readProblemTypeBaseUri,
   trustedProxies: parseTrustedProxiesEnv,
   agentAuth: parseAgentAuthEnv,
@@ -75,6 +77,8 @@ export interface DoctorConfig {
   readonly customerPublicUrl?: string | null;
   /** `STATUS_PUBLIC_URLS` (ADR-0173 §8), their origins; `undefined` when one is not valid. */
   readonly statusPublicUrls?: readonly string[];
+  /** `ACADEMY_PUBLIC_URLS` (ADR-0176 §2), their origins; `undefined` when one is not valid. */
+  readonly academyPublicUrls?: readonly string[];
   readonly providers?: readonly AgentIdentityProviderConfig[];
   readonly attachments?: AttachmentsConfig;
   /** ADR-0170 §1: where the videos of articles are kept; without a store there are none. */
@@ -98,6 +102,7 @@ function featuresOf(parsed: Required<Parsed>): Facts {
     ...(parsed.publicUrl === undefined ? {} : { publicUrl: parsed.publicUrl }),
     ...(parsed.customerPublicUrl.url !== undefined && { customerPublicUrl: parsed.customerPublicUrl.url }),
     ...(parsed.statusPublicUrls.domains.length > 0 && { statusPublicUrls: parsed.statusPublicUrls.domains.map(({ url }) => url) }),
+    ...(parsed.academyPublicUrls.domains.length > 0 && { academyPublicUrls: parsed.academyPublicUrls.domains.map(({ url }) => url) }),
     signInProviders: parsed.agentAuth.providers.map((provider) => `${provider.name} (${provider.kind ?? 'BRIDGE'})`),
     ...(mode === TenancyMode.SINGLE && { firstAdministrator: parsed.bootstrapAdmin === undefined ? 'setup code' : 'BOOTSTRAP_ADMIN_*' }),
     attachmentStore: attachmentStoreLabel(parsed.attachments),
@@ -138,6 +143,7 @@ export function checkConfiguration(env: NodeJS.ProcessEnv): { readonly findings:
     ...('publicUrl' in parsed && { publicUrl: parsed.publicUrl ?? null }),
     ...(parsed.customerPublicUrl !== undefined && { customerPublicUrl: parsed.customerPublicUrl.url ?? null }),
     ...(parsed.statusPublicUrls !== undefined && { statusPublicUrls: parsed.statusPublicUrls.domains.map(({ url }) => url) }),
+    ...(parsed.academyPublicUrls !== undefined && { academyPublicUrls: parsed.academyPublicUrls.domains.map(({ url }) => url) }),
     ...(parsed.agentAuth !== undefined && { providers: parsed.agentAuth.providers }),
     ...(parsed.attachments !== undefined && { attachments: parsed.attachments }),
     ...(parsed.articleVideos !== undefined && { articleVideos: parsed.articleVideos }),

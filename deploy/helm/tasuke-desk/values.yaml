@@ -37,6 +37,13 @@ customerPublicUrl: ""
 # back there, and the links to that domain stop working (docs/15).
 statusPublicUrls: []
 
+# Optional: the domains for the portals of the academy (ADR-0176 §2), a list of https origins with a name of its own each,
+# e.g. [https://academy.example.com]. In the panel the administrator gives a portal one of them (Dojo › Portal de la
+# academia). Only that portal answers there (ACADEMY_PUBLIC_URLS): the Ingress gives each whole host to the API. Every name
+# needs a DNS record and a certificate too (ingress.certificateArn). A portal may also take the address for the customers:
+# leave it only in customerPublicUrl. A portal whose domain leaves this list stops answering (docs/15).
+academyPublicUrls: []
+
 # ADR-0052: generate the installation's keys into the Secret <fullname>-generated on the first install and keep them
 # (helm.sh/resource-policy: keep; every upgrade reads them back). Keys: AGENT_TOKEN_SIGNING_KEY (Ed25519, PKCS8),
 # AGENT_TOKEN_KEY_ID, AGENT_SESSION_TOKEN_SECRET, SECRET_SEALING_KEYS, SECRET_SEALING_ACTIVE_KEY_ID and
@@ -397,7 +404,7 @@ ingress:
   className: alb
   # internet-facing or internal.
   scheme: internet-facing
-  # ACM certificate ARN(s), comma-separated, covering every host, those of customerPublicUrl and statusPublicUrls too (deploy/terraform/acm-certificate creates one). Empty: the controller discovers a matching
+  # ACM certificate ARN(s), comma-separated, covering every host, those of customerPublicUrl, statusPublicUrls and academyPublicUrls too (deploy/terraform/acm-certificate creates one). Empty: the controller discovers a matching
   # certificate from the Ingress tls hosts.
   certificateArn: ""
   sslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06

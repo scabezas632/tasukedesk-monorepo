@@ -40,7 +40,8 @@
 # The address for the customers, optional (CUSTOMER_PUBLIC_URL in .env, ADR-0170 §8, docs/13-instalacion.md), for example
 # https://academia.example.com, without a slash at the end (here it would be a path; the API does not start with one). Its
 # name must resolve to this server too; Caddy obtains its certificate. All of it goes to the API, which answers there the
-# public pages (certificates and status pages) and nothing else: never the panel, nor the rest of /v1.
+# public pages (certificates and status pages), and a portal of the academy if one takes it (ADR-0176 §2): never the panel,
+# nor the rest of /v1.
 {$CUSTOMER_SITE} {
 	import every_site
 	reverse_proxy api:3000
@@ -51,6 +52,15 @@
 # is the list of addresses of the site below. Each name must resolve to this server; Caddy obtains a certificate for each.
 # All of them go to the API, which answers there the status pages and nothing else.
 {$STATUS_SITES} {
+	import every_site
+	reverse_proxy api:3000
+}
+
+# The domains for the portals of the academy, optional (ACADEMY_PUBLIC_URLS in .env, ADR-0176 §2, docs/13-instalacion.md),
+# written as those of the status pages, for example https://academy.example.com, https://academy.example.org. Never the
+# address for the customers, which a portal may use too: it is the site above. All of them go to the API, which answers
+# there the portal, what its academy asks for and nothing else.
+{$ACADEMY_SITES} {
 	import every_site
 	reverse_proxy api:3000
 }

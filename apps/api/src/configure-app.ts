@@ -1,5 +1,7 @@
 import { VersioningType } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { academyPublicUrlsConfig } from './config/academy-public-urls.config.js';
+import type { AcademyPublicUrlsConfig } from './config/academy-public-urls.config.js';
 import { customerPublicUrlConfig } from './config/customer-public-url.config.js';
 import type { CustomerPublicUrlConfig } from './config/customer-public-url.config.js';
 import { statusPublicUrlsConfig } from './config/status-public-urls.config.js';
@@ -40,10 +42,11 @@ export function configureApp(app: NestExpressApplication, options: ConfigureAppO
   // Before the routes, so every request is timed, the ones no route matches included (SP-14; a no-op while the metrics are off).
   // An app built without the MetricsModule (a test of a few controllers) records nothing.
   app.use(httpMetricsMiddleware(providedBy<Metrics>(app, METRICS, NOOP_METRICS)));
-  // Before the routes, because it decides which of them answer at the address for the customers (ADR-0170 §8) and at the domains of the status pages (ADR-0173 §8).
+  // Before the routes, because it decides which of them answer at the address for the customers (ADR-0170 §8) and at the domains of the status pages (ADR-0173 §8) and of the academy portals (ADR-0176 §2).
   const { url: customers } = providedBy<CustomerPublicUrlConfig>(app, customerPublicUrlConfig.KEY, {});
   const { domains } = providedBy<StatusPublicUrlsConfig>(app, statusPublicUrlsConfig.KEY, { domains: [] });
-  app.use(customerAddressMiddleware({ customers, api: providedBy<ApiPublicUrlConfig>(app, apiPublicUrlConfig.KEY, {}).publicUrl, status: domains.map(({ name }) => name) }));
+  const { domains: academy } = providedBy<AcademyPublicUrlsConfig>(app, academyPublicUrlsConfig.KEY, { domains: [] });
+  app.use(customerAddressMiddleware({ customers, api: providedBy<ApiPublicUrlConfig>(app, apiPublicUrlConfig.KEY, {}).publicUrl, status: domains.map(({ name }) => name), academy: academy.map(({ name }) => name) }));
 }
 
 /** What the app provides for the token, or `otherwise` in one built without its module. */

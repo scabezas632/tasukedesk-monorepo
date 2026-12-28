@@ -118,7 +118,7 @@ spec:
                   name: http
     {{- end }}
     {{- range $publicPagesHosts }}
-    # The address for the customers (ADR-0170 §8) or a domain for the status pages (ADR-0173 §8). The API alone answers there, and nothing but the public pages of that name.
+    # The address for the customers (ADR-0170 §8), or a domain for the status pages (ADR-0173 §8) or for a portal of the academy (ADR-0176 §2). The API alone answers there, and nothing but the pages of that name.
     - host: {{ . | quote }}
       http:
         paths:

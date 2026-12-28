@@ -21,6 +21,7 @@ las imágenes por la caché de extracción de ECR (paso 1) y la etiqueta por def
 publicUrl: https://desk.tuempresa.com    # un nombre: /v1 a la API, el resto al panel
 # customerPublicUrl: https://academia.tuempresa.com   # opcional: ver «Dirección para clientes»
 # statusPublicUrls: [https://status.tuempresa.com]     # opcional: ver «Dominios para las páginas de estado»
+# academyPublicUrls: [https://academy.tuempresa.com]   # opcional: ver «Dominios para los portales de la academia»
 
 api:
   image:
@@ -64,7 +65,7 @@ El primer administrador ([13 §6](../13-instalacion/04-arranque-y-verificacion.m
 `BOOTSTRAP_ADMIN_*` en `api.env`) y el cliente de Google ([13 §3](../13-instalacion/02-imagenes-dns-y-google.md#3-cliente-oauth-de-google-workspace))
 son iguales que en Compose. El chart arma lo que depende de la topología y se niega a renderizar si `api.env` o
 `panel.env` lo repiten: `PORT`, `PUBLIC_URL` (o, con `hosts.*`, `API_PUBLIC_URL` y `PROBLEM_TYPE_BASE_URI`),
-`CUSTOMER_PUBLIC_URL`, `STATUS_PUBLIC_URLS` y `TRUSTED_PROXIES` de la API; `NUXT_TASUKE_API_URL`, `PUBLIC_URL` (o `NUXT_PANEL_ORIGIN`),
+`CUSTOMER_PUBLIC_URL`, `STATUS_PUBLIC_URLS`, `ACADEMY_PUBLIC_URLS` y `TRUSTED_PROXIES` de la API; `NUXT_TASUKE_API_URL`, `PUBLIC_URL` (o `NUXT_PANEL_ORIGIN`),
 `NUXT_SESSION_PASSWORD` y `NUXT_TRUSTED_PROXY_HOPS` del panel; también falla si se definen `publicUrl` y `hosts.*` a la vez, o
 ninguno; `MIGRATIONS_AUTO_RUN` (ver «Actualizar»); `ATTACHMENT_STORE` y `ATTACHMENT_S3_*`, que salen de `api.attachments`; y
 `ARTICLE_VIDEO_*`, que salen de `api.articleVideos`.
@@ -179,6 +180,20 @@ statusPublicUrls:
   `https` en minúsculas.
 - **Para cambiar un dominio por otro,** sumar el nuevo sin sacar el anterior y elegirlo en cada página: mientras el anterior siga en
   la lista, sus enlaces llevan al nuevo.
+
+### Dominios para los portales de la academia
+
+Opcional ([ADR-0176](../adr/0176-portal-de-la-academia.md) §2). `academyPublicUrls` es una lista de orígenes `https`, uno por
+portal. Cuál usa cada portal se elige en el panel
+([13](../13-instalacion/03-configuracion.md#dominios-para-los-portales-de-la-academia)).
+
+```yaml
+academyPublicUrls:
+  - https://academy.tuempresa.com
+```
+
+- **Con un solo portal alcanza con `customerPublicUrl`,** que el portal también puede elegir. Ese nombre no se repite en la lista.
+- El registro DNS, el certificado y las comprobaciones del chart son los de los dominios de las páginas de estado.
 
 ### Casilla de correo (ADR-0048)
 

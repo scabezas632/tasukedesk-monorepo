@@ -147,25 +147,35 @@ hosts
 {{- regexReplaceAll "^https://([^:/]+).*$" (include "tasuke.customerPublicUrl" .) "${1}" }}
 {{- end }}
 
+{{/* The hosts of a list of origins (as "tasuke.ownDomains" writes it), comma-separated. */}}
+{{- define "tasuke.hostsOf" -}}
+{{- $hosts := list }}
+{{- range compact (splitList ", " .) }}
+{{- $hosts = append $hosts (regexReplaceAll "^https://([^:/]+).*$" . "${1}") }}
+{{- end }}
+{{- join "," $hosts }}
+{{- end }}
+
 {{/*
-ADR-0173 §8: statusPublicUrls, validated: a list of https origins, each with a name of its own. As the API reads them, with a comma and a space
-between them and no trailing slash; empty when there is none.
+A value with a list of https origins, each with a name of its own, validated: pass (dict "urls" .Values.statusPublicUrls "key" "statusPublicUrls"
+"example" "https://status.example.com" "pages" "the status pages answer" "taken" (list <the hosts in use>)). As the API reads them, with a comma and a
+space between them and no trailing slash; empty when there is none.
 */}}
-{{- define "tasuke.statusPublicUrls" -}}
-{{- with .Values.statusPublicUrls }}
+{{- define "tasuke.ownDomains" -}}
+{{- $key := .key }}{{ $example := .example }}{{ $pages := .pages }}{{ $taken := .taken }}
+{{- with .urls }}
 {{- if not (kindIs "slice" .) }}
-{{- fail "statusPublicUrls must be a list of https origins (e.g. [https://status.example.com])" }}
+{{- fail (printf "%s must be a list of https origins (e.g. [%s])" $key $example) }}
 {{- end }}
 {{- $urls := list }}
-{{- $taken := append (splitList "," (include "tasuke.installationHosts" $)) (include "tasuke.customerHost" $) }}
 {{- range . }}
 {{- $url := . | toString | trimSuffix "/" }}
 {{- if not (regexMatch "^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$" $url) }}
-{{- fail "each of statusPublicUrls must be an https origin in lower case without a path (e.g. https://status.example.com)" }}
+{{- fail (printf "each of %s must be an https origin in lower case without a path (e.g. %s)" $key $example) }}
 {{- end }}
 {{- $host := regexReplaceAll "^https://([^:/]+).*$" $url "${1}" }}
 {{- if has $host $taken }}
-{{- fail (printf "statusPublicUrls: %s is already in use, and only the status pages answer in each of these names (docs/15)" $host) }}
+{{- fail (printf "%s: %s is already in use, and only %s in each of these names (docs/15)" $key $host $pages) }}
 {{- end }}
 {{- $taken = append $taken $host }}
 {{- $urls = append $urls $url }}
@@ -174,13 +184,22 @@ between them and no trailing slash; empty when there is none.
 {{- end }}
 {{- end }}
 
-{{/* The hosts where only public pages answer, comma-separated: that of customerPublicUrl and those of statusPublicUrls; empty when there is neither. */}}
-{{- define "tasuke.publicPagesHosts" -}}
-{{- $hosts := list (include "tasuke.customerHost" .) }}
-{{- range compact (splitList ", " (include "tasuke.statusPublicUrls" .)) }}
-{{- $hosts = append $hosts (regexReplaceAll "^https://([^:/]+).*$" . "${1}") }}
+{{/* ADR-0173 §8: statusPublicUrls, validated. */}}
+{{- define "tasuke.statusPublicUrls" -}}
+{{- $taken := append (splitList "," (include "tasuke.installationHosts" .)) (include "tasuke.customerHost" .) }}
+{{- include "tasuke.ownDomains" (dict "urls" .Values.statusPublicUrls "key" "statusPublicUrls" "example" "https://status.example.com" "pages" "the status pages answer" "taken" $taken) }}
 {{- end }}
-{{- join "," (compact $hosts) }}
+
+{{/* ADR-0176 §2: academyPublicUrls, validated. Never the host of customerPublicUrl, which a portal may take without being here. */}}
+{{- define "tasuke.academyPublicUrls" -}}
+{{- $status := splitList "," (include "tasuke.hostsOf" (include "tasuke.statusPublicUrls" .)) }}
+{{- $taken := concat (append (splitList "," (include "tasuke.installationHosts" .)) (include "tasuke.customerHost" .)) $status }}
+{{- include "tasuke.ownDomains" (dict "urls" .Values.academyPublicUrls "key" "academyPublicUrls" "example" "https://academy.example.com" "pages" "the portal of an academy answers" "taken" $taken) }}
+{{- end }}
+
+{{/* The hosts that are the API's alone, comma-separated: that of customerPublicUrl and those of statusPublicUrls and academyPublicUrls; empty when there is none. */}}
+{{- define "tasuke.publicPagesHosts" -}}
+{{- join "," (compact (list (include "tasuke.customerHost" .) (include "tasuke.hostsOf" (include "tasuke.statusPublicUrls" .)) (include "tasuke.hostsOf" (include "tasuke.academyPublicUrls" .)))) }}
 {{- end }}
 
 {{/* The public address of the panel and of the API, for the notes: the same with publicUrl. */}}
@@ -211,7 +230,7 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
 (api.existingSecret); a name defined here wins over the same key in the Secret.
 */}}
 {{- define "tasuke.apiEnv" -}}
-{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "PUBLIC_URL" "API_PUBLIC_URL" "CUSTOMER_PUBLIC_URL" "STATUS_PUBLIC_URLS" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT" "ATTACHMENT_STORE_PREVIOUS" "ATTACHMENT_PREVIOUS_S3_BUCKET" "ATTACHMENT_PREVIOUS_S3_REGION" "ATTACHMENT_PREVIOUS_S3_PREFIX" "ATTACHMENT_PREVIOUS_S3_KMS_KEY_ID" "ATTACHMENT_PREVIOUS_S3_ENDPOINT" "ARTICLE_VIDEO_STORE" "ARTICLE_VIDEO_S3_BUCKET" "ARTICLE_VIDEO_S3_REGION" "ARTICLE_VIDEO_S3_PREFIX" "ARTICLE_VIDEO_S3_KMS_KEY_ID" "ARTICLE_VIDEO_S3_ENDPOINT" "GMAIL_OAUTH_CLIENT_ID" "GMAIL_OAUTH_REDIRECT_URI" "GMAIL_POLL_INTERVAL_SECONDS" "METRICS_ENABLED" "METRICS_PORT" "METRICS_HOST")) }}
+{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "PUBLIC_URL" "API_PUBLIC_URL" "CUSTOMER_PUBLIC_URL" "STATUS_PUBLIC_URLS" "ACADEMY_PUBLIC_URLS" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT" "ATTACHMENT_STORE_PREVIOUS" "ATTACHMENT_PREVIOUS_S3_BUCKET" "ATTACHMENT_PREVIOUS_S3_REGION" "ATTACHMENT_PREVIOUS_S3_PREFIX" "ATTACHMENT_PREVIOUS_S3_KMS_KEY_ID" "ATTACHMENT_PREVIOUS_S3_ENDPOINT" "ARTICLE_VIDEO_STORE" "ARTICLE_VIDEO_S3_BUCKET" "ARTICLE_VIDEO_S3_REGION" "ARTICLE_VIDEO_S3_PREFIX" "ARTICLE_VIDEO_S3_KMS_KEY_ID" "ARTICLE_VIDEO_S3_ENDPOINT" "GMAIL_OAUTH_CLIENT_ID" "GMAIL_OAUTH_REDIRECT_URI" "GMAIL_POLL_INTERVAL_SECONDS" "METRICS_ENABLED" "METRICS_PORT" "METRICS_HOST")) }}
 {{- range $name, $value := .Values.api.env }}
 - name: {{ $name }}
   value: {{ $value | toString | quote }}
@@ -236,6 +255,10 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
 {{- end }}
 {{- with include "tasuke.statusPublicUrls" . }}
 - name: STATUS_PUBLIC_URLS
+  value: {{ . | quote }}
+{{- end }}
+{{- with include "tasuke.academyPublicUrls" . }}
+- name: ACADEMY_PUBLIC_URLS
   value: {{ . | quote }}
 {{- end }}
 - name: TRUSTED_PROXIES

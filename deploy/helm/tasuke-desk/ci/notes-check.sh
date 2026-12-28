@@ -80,6 +80,11 @@ case_ "a domain for the status pages beside one public address with external-dns
 external-dns creates and keeps the records of the hosts" \
 "-" --set-json 'statusPublicUrls=["https://status.example.com"]'
 
+case_ "a domain for a portal of the academy: named, and its record is to be created too" ci-values \
+"Academy portals: https://academy.example.com
+create the records yourself" \
+"Status pages:" --set-json 'academyPublicUrls=["https://academy.example.com"]'
+
 case_ "port-forward without an Ingress" port-forward-values \
 "Panel: http://localhost:3001
 kubectl port-forward -n tasuke svc/tasuke-desk-panel 3001:80
