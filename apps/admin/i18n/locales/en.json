@@ -8922,7 +8922,8 @@
           "destination": "Create a “Webhook” destination with this address.",
           "header": "Add a header to it.",
           "body": "In your workflow, pick that destination and paste the body.",
-          "enable": "In the workflow, turn on the “Activated” and “Closed” notifications: without the second one we will not know it recovered."
+          "enable": "In the workflow, turn on the “Activated” and “Closed” notifications: without the second one we will not know it recovered.",
+          "services": "With this body, each alert policy is a service in Shirase. If you would rather have each entity be one, change “accumulations.policyName” to “entitiesData.names”."
         },
         "DATADOG": {
           "destination": "In the webhooks integration, create a webhook with this address.",

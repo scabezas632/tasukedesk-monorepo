@@ -437,6 +437,12 @@ La tabla de §6 salió de la documentación de cada herramienta, leída el 2026-
 - **New Relic avisa al cerrar un issue,** según su
   [documentación](https://docs.newrelic.com/docs/alerts/get-notified/alert-event-workflows/): «Closed» viene encendido, y
   «Activated» se enciende en el workflow.
+- **En New Relic, el servicio es la política de alertas.** Desde el 2026-12-28, el cuerpo que da el panel la nombra con
+  `accumulations.policyName`: toda alerta sale de una. Antes nombraba la entidad, que
+  [puede faltar](https://docs.newrelic.com/docs/alerts/create-alert/condition-details/alert-event-attributes/) porque una
+  alerta también puede apuntar a una consulta, y New Relic
+  [no guarda un cuerpo](https://docs.newrelic.com/docs/alerts/get-notified/message-templates/) al que le falta un dato anidado.
+  `entitiesData.names` sigue sirviendo para quien vigila muchas aplicaciones con una sola política.
 - **Alertmanager permite editar el cuerpo desde la 0.32.0,** según su
   [registro de cambios](https://raw.githubusercontent.com/prometheus/alertmanager/main/CHANGELOG.md). No hace falta: su formato
   original alcanza.

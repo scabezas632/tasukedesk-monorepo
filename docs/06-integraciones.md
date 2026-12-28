@@ -441,8 +441,13 @@ dirección y la clave ya escritas, y avisa solo cuando llega la primera señal.
   «Closed» encendidas, y este cuerpo:
 
   ```
-  { "externalId": {{ json issueId }}, "signal": {{ json state }}, "services": {{ json entitiesData.names }} }
+  { "externalId": {{ json issueId }}, "signal": {{ json state }}, "services": {{ json accumulations.policyName }} }
   ```
+
+  Así, cada política de alertas es un servicio, y en «Servicios» se escribe con el nombre que tiene en New Relic. Si una misma
+  política vigila muchas aplicaciones, conviene que el servicio sea cada entidad: se cambia `accumulations.policyName` por
+  `entitiesData.names`. Sirve solo si las alertas están asociadas a una entidad, porque New Relic
+  [no guarda un cuerpo](https://docs.newrelic.com/docs/alerts/get-notified/message-templates/) al que le falta un dato anidado.
 
 - **Datadog:** un webhook de su integración con la dirección, la cabecera y este cuerpo. Datadog solo repite un envío si la
   respuesta es 5XX: una señal rechazada con 429 no vuelve.

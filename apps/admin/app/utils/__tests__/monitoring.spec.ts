@@ -50,8 +50,7 @@ describe('what each tool is given', () => {
   });
 
   it('gives the bodies of the integration guide', () => {
-    expect(JSON.stringify(toolBody('NEW_RELIC', 'x')!.replace(/\s+/g, ' '))).toContain('{{ json entitiesData.names }}');
-    expect(toolBody('NEW_RELIC', 'x')!.replace(/\s+/g, ' ')).toBe('{ "externalId": {{ json issueId }}, "signal": {{ json state }}, "services": {{ json entitiesData.names }} }');
+    expect(toolBody('NEW_RELIC', 'x')!.replace(/\s+/g, ' ')).toBe('{ "externalId": {{ json issueId }}, "signal": {{ json state }}, "services": {{ json accumulations.policyName }} }');
     expect(JSON.parse(toolBody('DATADOG', 'x')!)).toEqual({ externalId: '$ALERT_CYCLE_KEY', signal: '$ALERT_TRANSITION', services: ['$TAGS[service]'] });
     expect(JSON.parse(toolBody('OTHER', 'fired o recovered')!)).toEqual({ externalId: '…', signal: 'fired o recovered', services: ['…'] });
     expect([toolBody('GRAFANA', 'x'), toolBody('ALERTMANAGER', 'x')]).toEqual([undefined, undefined]);

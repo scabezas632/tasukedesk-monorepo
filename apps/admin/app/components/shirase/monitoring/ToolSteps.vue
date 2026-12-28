@@ -84,6 +84,13 @@ const noBody = computed(() => t('shirase.monitoring.steps.noBody', { tool: t(`sh
           :label="t('shirase.monitoring.steps.body')"
           :value="body"
         />
+        <p
+          v-if="tool === 'NEW_RELIC'"
+          class="cfg-muted"
+          data-part="services-note"
+        >
+          {{ said('services') }}
+        </p>
       </li>
       <li v-if="tool === 'NEW_RELIC'">
         <p>{{ said('enable') }}</p>

@@ -8922,7 +8922,8 @@
           "destination": "Crea un destino «Webhook» con esta dirección.",
           "header": "Agrégale una cabecera.",
           "body": "En tu workflow, elige ese destino y pega el cuerpo.",
-          "enable": "En el workflow, activa los avisos «Activated» y «Closed»: sin el segundo no sabremos que se recuperó."
+          "enable": "En el workflow, activa los avisos «Activated» y «Closed»: sin el segundo no sabremos que se recuperó.",
+          "services": "Con este cuerpo, cada política de alertas es un servicio en Shirase. Si prefieres que lo sea cada entidad, cambia «accumulations.policyName» por «entitiesData.names»."
         },
         "DATADOG": {
           "destination": "En la integración de webhooks, crea un webhook con esta dirección.",

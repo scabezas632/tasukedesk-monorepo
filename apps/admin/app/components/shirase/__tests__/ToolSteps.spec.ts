@@ -17,9 +17,17 @@ describe('what to paste in each tool', () => {
   it('gives New Relic the address, the header, the key, the body and the two notifications', () => {
     const wrapper = make({ tool: 'NEW_RELIC' });
     expect(values(wrapper)).toEqual([URL_SIGNALS, 'X-Monitoring-Key', 'tsm_abc']);
-    expect(code(wrapper)).toEqual(['{ "externalId": {{ json issueId }}, "signal": {{ json state }}, "services": {{ json entitiesData.names }} }']);
+    expect(code(wrapper)).toEqual(['{ "externalId": {{ json issueId }}, "signal": {{ json state }}, "services": {{ json accumulations.policyName }} }']);
     expect(wrapper.text()).toContain(steps.NEW_RELIC.enable);
     expect(wrapper.findAll('ol > li')).toHaveLength(4);
+  });
+
+  it('says that a service of New Relic is an alert policy, and what to change for it to be an entity', () => {
+    const wrapper = make({ tool: 'NEW_RELIC' });
+    expect(wrapper.get('[data-part="services-note"]').text()).toBe(steps.NEW_RELIC.services);
+    expect(code(wrapper)[0]).toContain('accumulations.policyName');
+    for (const name of ['accumulations.policyName', 'entitiesData.names']) expect(steps.NEW_RELIC.services).toContain(`«${name}»`);
+    for (const tool of ['DATADOG', 'GRAFANA', 'ALERTMANAGER', 'OTHER']) expect(make({ tool }).find('[data-part="services-note"]').exists(), tool).toBe(false);
   });
 
   it('gives Datadog its own body, and another tool the own format', () => {

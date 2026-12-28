@@ -113,9 +113,9 @@ export function withoutComponent(names: readonly string[], services: readonly Mo
   return serviceNames(names.join('\n')).filter((name) => !known.has(serviceKey(name)));
 }
 
-/** The message to paste, for the tools that let it be written; `signal` stands for the word of another tool. */
+/** The message to paste, for the tools that let it be written; `signal` stands for the word of another tool. In New Relic a service is the alert policy, which every alert has: one that belongs to no entity may name none, and New Relic does not save a body whose nested value is missing. */
 export function toolBody(tool: MonitoringTool, signal: string): string | undefined {
-  if (tool === 'NEW_RELIC') return '{\n  "externalId": {{ json issueId }},\n  "signal": {{ json state }},\n  "services": {{ json entitiesData.names }}\n}';
+  if (tool === 'NEW_RELIC') return '{\n  "externalId": {{ json issueId }},\n  "signal": {{ json state }},\n  "services": {{ json accumulations.policyName }}\n}';
   if (tool === 'DATADOG') return '{\n  "externalId": "$ALERT_CYCLE_KEY",\n  "signal": "$ALERT_TRANSITION",\n  "services": ["$TAGS[service]"]\n}';
   if (tool === 'OTHER') return `{\n  "externalId": "…",\n  "signal": ${JSON.stringify(signal)},\n  "services": ["…"]\n}`;
   return undefined;
