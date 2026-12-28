@@ -61,7 +61,7 @@ describe('the portal of an academy', () => {
       title: 'iBuilder Obras',
       url: null,
       identified: true,
-      domains: DOMAINS.map((domain) => ({ ...domain, taken: false })),
+      domains: DOMAINS.map((domain) => ({ ...domain, returnUrl: `${domain.url}/sign-in/return`, taken: false })),
     });
     identified = false;
     expect(await view(boss, OF_GROUP)).toMatchObject({ title: 'iBuilder', identified: false });

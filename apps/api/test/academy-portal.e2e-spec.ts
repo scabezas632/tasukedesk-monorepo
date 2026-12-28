@@ -50,6 +50,14 @@ describe('the portals of the academy through the app', () => {
     await change(ofProduct(), boss, { ...COMPLETE, on: true, language: 'browser', welcome, links }).expect(204);
     expect(await read(ofProduct(), boss)).toMatchObject({ ...COMPLETE, on: true, url: `https://${ACADEMY}`, identified: true, language: 'browser', welcome, links });
 
+    const preview = (body: object, headers = boss) => w.http.post(`${ofProduct()}/preview`).set(headers).send(body);
+    const seen = await preview({ locale: 'en', accountName: 'Otra cuenta', links: [] }).expect(200).expect('Content-Type', 'text/html; charset=utf-8').expect('Cache-Control', 'no-store');
+    expect(seen.text).toMatch(/<h1>Bienvenido<\/h1>[\s\S]*Sign in with Otra cuenta/);
+    await preview({ locale: 'es', links: [{ label: { es: 'x', en: '' }, url: 'javascript:alert(1)' }] }).expect(422);
+    await preview({ locale: 'es', name: 'Academia' }).expect(422);
+    for (const other of await world.notAdminsOfA()) await preview({ locale: 'es' }, other).expect(403);
+    expect(await read(ofProduct(), boss)).toMatchObject({ ...COMPLETE, links }); // it kept nothing
+
     const home = () => w.http.get('/').set('Host', ACADEMY);
     const shown = await home().expect(200).expect('Content-Type', 'text/html; charset=utf-8');
     expect(shown.text).toMatch(/<h1>Bienvenido<\/h1>[\s\S]*Aprende a usar iBuilder[\s\S]*Entrar con iBuilder/); // the browser says no language: it is in Spanish

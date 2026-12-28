@@ -4,7 +4,7 @@ import type { ProductGroup } from '../../domain/product-group.js';
 import type { Product } from '../../domain/product.js';
 import { ProductsAcademyPortalOwners } from '../products-academy-portal-owners.js';
 
-const [PRODUCT, GROUP] = ['00000000-0000-7000-8000-0000000000aa', '00000000-0000-7000-8000-0000000000ba'];
+const [PRODUCT, GROUP, OTHER] = ['00000000-0000-7000-8000-0000000000aa', '00000000-0000-7000-8000-0000000000ba', '00000000-0000-7000-8000-0000000000bb'];
 const identity = { issuer: 'https://issuer.example.test' };
 
 // ADR-0176 §1: a portal says the name of its owner and whether it signs its customers, never who signs them.
@@ -13,13 +13,21 @@ describe('ProductsAcademyPortalOwners', () => {
   const owners = (customerIdentity: object | null, active = true) =>
     new ProductsAcademyPortalOwners(
       { findById: (id) => Promise.resolve((asked.push(id), id === PRODUCT ? Some({ name: 'iBuilder Obras', customerIdentity, active } as unknown as Product) : None)) },
-      { findById: (id) => Promise.resolve((asked.push(id), id === GROUP ? Some({ name: 'iBuilder', customerIdentity } as unknown as ProductGroup) : None)) },
+      {
+        findById: (id) => Promise.resolve((asked.push(id), id === GROUP ? Some({ name: 'iBuilder', customerIdentity } as unknown as ProductGroup) : None)),
+        findAll: () => Promise.resolve([{ id: OTHER, members: [] }, { id: GROUP, members: [PRODUCT] }] as unknown as ProductGroup[]),
+      },
     );
 
   it('answers the name and whether its customers are identified and whether it is turned on, which a group always is', async () => {
     expect((await owners(identity, false).find({ productId: PRODUCT })).unwrap()).toMatchObject({ active: false });
     expect((await owners(identity).find({ productId: PRODUCT })).unwrap()).toEqual({ name: 'iBuilder Obras', identified: true, active: true });
     expect((await owners(null).find({ groupId: GROUP.toUpperCase() })).unwrap()).toEqual({ name: 'iBuilder', identified: false, active: true });
+  });
+
+  it('answers the groups that have the product', async () => {
+    expect(await owners(identity).groupsWith(PRODUCT.toUpperCase())).toEqual([GROUP]);
+    expect(await owners(identity).groupsWith(GROUP)).toEqual([]);
   });
 
   it('finds neither a group among the products, a product among the groups, nor what is not an id', async () => {

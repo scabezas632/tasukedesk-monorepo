@@ -11,15 +11,16 @@ import { WidgetLogoUrls } from './http/widget-logo-urls.js';
 export class ProductsAcademyPortalLooks implements AcademyPortalLooks {
   constructor(
     private readonly appearances: Pick<GetPublicWidgetAppearance, 'execute'>,
+    private readonly urls: WidgetLogoUrls,
     private readonly logger: AppLogger = new NestAppLogger(ProductsAcademyPortalLooks.name),
   ) {}
 
-  async lookOf({ productId, groupId }: AcademyPortalOwner, base: string): Promise<PublicPageAppearance> {
+  async lookOf({ productId, groupId }: AcademyPortalOwner, base?: string): Promise<PublicPageAppearance> {
     try {
       const found = await this.appearances.execute({ productKey: productId, groupKey: groupId });
       if (found.isErr()) return DEFAULT_PUBLIC_PAGE_APPEARANCE;
       const { ownerId, publicPages: { logo, ...look } } = found.unwrap();
-      const urls = new WidgetLogoUrls(base);
+      const urls = base === undefined ? this.urls : new WidgetLogoUrls(base);
       return { ...look, logo: { light: urls.urlOf(ownerId, logo.light), dark: urls.urlOf(ownerId, logo.dark) }, timeZone: DEFAULT_PUBLIC_PAGE_APPEARANCE.timeZone };
     } catch (error) {
       this.logger.warn('academy_portal_look_unavailable', { code: error instanceof Error ? error.name : 'UNKNOWN' });

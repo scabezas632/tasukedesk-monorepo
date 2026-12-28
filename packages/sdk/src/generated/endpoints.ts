@@ -348,6 +348,8 @@ import type {
   PersonalAccessTokensOwnListParams,
   PersonalAccessTokensSetting,
   PostBulletinUpdateRequest,
+  PreviewAcademyPortalRequest,
+  PreviewGroupAcademyPortalRequest,
   Product,
   ProductAgentList,
   ProductAgentsListParams,
@@ -6171,6 +6173,42 @@ return tasukeFetch<void>(getAcademyPortalsChangeOfGroupUrl(groupId),
 
 
 
+export const getAcademyPortalsPreviewOfGroupUrl = (groupId: string,) => {
+
+
+
+
+  return `/v1/knowledge/product-groups/${encodeURIComponent(String(groupId))}/portal/preview`
+}
+
+export const academyPortalsPreviewOfGroup = async (groupId: string,
+    previewGroupAcademyPortalRequest: PreviewGroupAcademyPortalRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<string> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<string>(getAcademyPortalsPreviewOfGroupUrl(groupId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(previewGroupAcademyPortalRequest)
+  }
+);}
+
+
+
 export const getKnowledgeProductsListUrl = () => {
 
 
@@ -6378,6 +6416,42 @@ return tasukeFetch<void>(getAcademyPortalsChangeOfProductUrl(productId),
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(changeAcademyPortalRequest)
+  }
+);}
+
+
+
+export const getAcademyPortalsPreviewOfProductUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/knowledge/products/${encodeURIComponent(String(productId))}/portal/preview`
+}
+
+export const academyPortalsPreviewOfProduct = async (productId: string,
+    previewAcademyPortalRequest: PreviewAcademyPortalRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<string> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<string>(getAcademyPortalsPreviewOfProductUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(previewAcademyPortalRequest)
   }
 );}
 

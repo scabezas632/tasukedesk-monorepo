@@ -526,7 +526,11 @@ class ProductsTaskRegistration implements OnModuleInit {
     { provide: BULLETIN_PRODUCTS, useFactory: (products: ProductReader) => new ProductsBulletinsProductNames(products), inject: [PRODUCT_READER] },
     { provide: KNOWLEDGE_PRODUCT_DIRECTORY, useFactory: (products: ProductReader) => new ProductsKnowledgeProductDirectory(products), inject: [PRODUCT_READER] },
     // ADR-0176 §1: the product or the group a portal of the academy is of.
-    { provide: ACADEMY_PORTAL_LOOKS, useFactory: (appearances: GetPublicWidgetAppearance) => new ProductsAcademyPortalLooks(appearances), inject: [GetPublicWidgetAppearance] },
+    {
+      provide: ACADEMY_PORTAL_LOOKS,
+      useFactory: (appearances: GetPublicWidgetAppearance, api: ConfigType<typeof apiPublicUrlConfig>) => new ProductsAcademyPortalLooks(appearances, new WidgetLogoUrls(api.publicUrl)),
+      inject: [GetPublicWidgetAppearance, apiPublicUrlConfig.KEY],
+    },
     { provide: ACADEMY_PORTAL_OWNERS, useFactory: (products: ProductRepository, groups: ProductGroupRepository) => new ProductsAcademyPortalOwners(products, groups), inject: [PRODUCT_REPOSITORY, PRODUCT_GROUP_REPOSITORY] },
     // ADR-0170 §2, §4: of which product a request is offered articles, and of which ones a customer reads the academy.
     {

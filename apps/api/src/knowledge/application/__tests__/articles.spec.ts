@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryAcademyPortalRepository } from '../../../../test/fakes/in-memory-academy-portal.repository.js';
 import { InMemoryArticleEditingStore } from '../../../../test/fakes/in-memory-article-editing.store.js';
 import { InMemoryArticleImageRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
@@ -17,6 +18,7 @@ import { ARTICLE_CREATED, ARTICLE_PUBLISHED, MAX_ARTICLES } from '../../domain/a
 import type { ArticleContent } from '../../domain/article.js';
 import type { KnowledgeSettingsChanges } from '../../domain/knowledge-settings.js';
 import { LearningPath } from '../../domain/learning-path.js';
+import { AcademyPages } from '../academy-pages.js';
 import { AnnounceArticleEditing, LeaveArticleEditing } from '../article-editing.js';
 import { GetArticle, GetArticleVersion, ListArticles, ListArticleVersions, ListKnowledgeTopics } from '../article-reading.js';
 import { ChangeArticleReview, ListKnowledgeAuthors, RenewArticle } from '../article-review.js';
@@ -86,7 +88,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
     };
   });
 
-  const reading = () => ({ articles, versions, videos: new InMemoryArticleVideoRepository(), topics: topicDirectory, authors: authorDirectory, settings, paths, names, clock, policy: new KnowledgeAccessPolicy() });
+  const reading = () => ({ articles, versions, videos: new InMemoryArticleVideoRepository(), topics: topicDirectory, authors: authorDirectory, settings, pages: new AcademyPages({ settings, portals: new InMemoryAcademyPortalRepository(), owners: { groupsWith: () => Promise.resolve([]) }, domains: [] }), paths, names, clock, policy: new KnowledgeAccessPolicy() });
   const presence = () => ({ articles, editing, names, clock, policy: new KnowledgeAccessPolicy() });
   const create = async (overrides: Partial<ArticleContent> = {}): Promise<string> => expectOk(await new CreateArticle(deps).execute({ actor: author, productId: PRODUCT, content: content(overrides) })).articleId;
   const versionOf = async (articleId: string): Promise<number> => (await articles.findById(articleId)).unwrap().version;
@@ -354,7 +356,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
       expectOk(await new ArchiveArticle(deps).execute({ actor: editor, articleId: gone, expectedVersion: await versionOf(gone) }));
       const live = await published();
       const untouched = () => Promise.reject(new Error('read'));
-      const blind = new GetArticle({ ...reading(), settings: { of: untouched }, paths: { listPublished: untouched } });
+      const blind = new GetArticle({ ...reading(), settings: { of: untouched }, pages: { of: untouched }, paths: { listPublished: untouched } });
       for (const [actor, articleId] of [[reader, live], [author, draft], [author, gone]] as const) {
         expect(expectOk(await blind.execute({ actor, articleId })).places).toBeNull();
       }

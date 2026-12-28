@@ -11,7 +11,7 @@ const CANARY = 'canarywordsearched';
 
 /** ADR-0170 §2, §8, §11 through the real app: the academy as a customer opens it in the page of their product, or of their group. */
 describe('the academy of a customer (ADR-0170 §2, §8)', () => {
-  const { w, people, topic, settings, drafted, published, leavesNoTrace } = academyWorld();
+  const { w, people, topic, settings, drafted, published, leavesNoTrace } = academyWorld({ academyPublicUrls: ['https://academia.example.com'] });
   let { editor, boss, topicId } = people();
   beforeEach(() => void ({ editor, boss, topicId } = people()));
 
@@ -165,6 +165,24 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
       await w.dispatcher.drain();
       for (const collection of ['audit_entries', 'outbox']) expect(JSON.stringify(await w.connection.collection(collection).find({}).toArray())).not.toContain('app.example.com');
       expect(await w.count('audit_entries', { eventType: 'knowledge.settings-changed', 'facts.keys': ['academyUrl'] })).toBe(2);
+    });
+
+    it('is read in the portal of the product while it is on, unless its administrator said another page (ADR-0176 §1)', async () => {
+      const agent = w.agent(w.ada);
+      const id = await published({ title: 'Entrar' });
+      const portal = (changes: object) => w.as(w.http.patch(`/v1/knowledge/products/${w.productA}/portal`), boss).send(changes).expect(204);
+      const urls = async () => (await links(agent)).map(({ url }) => url);
+      const inUse = async () => knowledgeSettingsSchema.parse((await settings(boss).expect(200)).body).portal;
+
+      await portal({ on: true, domain: 'academia.example.com', accountName: 'iBuilder', signInUrl: 'https://app.example.com/entrar' });
+      expect(await urls()).toEqual([`https://academia.example.com/?tasuke-article=${id}`]);
+      expect(await inUse()).toEqual({ url: 'https://academia.example.com', ofGroup: false });
+      await page('https://app.example.com/academia').expect(204);
+      expect(await urls()).toEqual([`https://app.example.com/academia?tasuke-article=${id}`]);
+      expect(await inUse()).toEqual({ url: 'https://academia.example.com', ofGroup: false });
+      await page(null).expect(204);
+      await portal({ on: false });
+      expect([await urls(), await inUse()]).toEqual([[], null]);
     });
 
     it('is looked for without a trace, and only by who has a role in the product', async () => {

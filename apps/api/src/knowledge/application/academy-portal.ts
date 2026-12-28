@@ -20,6 +20,9 @@ export interface AcademyPortalDomain {
   readonly url: string;
 }
 
+/** Where the product hands its customer back, in the domain of a portal (ADR-0176 §4). */
+export const PORTAL_RETURN_PATH = '/sign-in/return';
+
 /** What somebody decided of a portal, and what they need to know to decide the rest. */
 export interface AcademyPortalView extends AcademyPortalValues {
   /** What heads it: the name of the academy, or that of its product or group while it has none. */
@@ -28,21 +31,22 @@ export interface AcademyPortalView extends AcademyPortalValues {
   readonly url: string | null;
   readonly identified: boolean;
   /** `taken`: another portal is on there. */
-  readonly domains: readonly (AcademyPortalDomain & { readonly taken: boolean })[];
+  /** `returnUrl`: where the page of the product would hand the customer back there (§4), for who writes that page. */
+  readonly domains: readonly (AcademyPortalDomain & { readonly returnUrl: string; readonly taken: boolean })[];
 }
 
 interface Deps {
   readonly portals: AcademyPortalRepository;
-  readonly owners: AcademyPortalOwners;
+  readonly owners: Pick<AcademyPortalOwners, 'find'>;
   readonly policy: AcademyPortalPolicy;
   readonly domains: readonly AcademyPortalDomain[];
 }
 
-const canonicalOwner = (owner: AcademyPortalOwner): AcademyPortalOwner =>
+export const canonicalOwner = (owner: AcademyPortalOwner): AcademyPortalOwner =>
   owner.productId === undefined ? { groupId: canonicalUuid(owner.groupId) ?? owner.groupId } : { productId: canonicalUuid(owner.productId) ?? owner.productId };
 
 /** The policy answers first, so «it does not exist» tells nothing to who may not know. */
-async function ownerFor({ owners, policy }: Deps, actor: ActorRef, owner: AcademyPortalOwner): Promise<Result<AcademyPortalOwnerFacts, ProductAdministrationNotAllowedError | AcademyPortalNotFoundError>> {
+export async function ownerFor({ owners, policy }: Pick<Deps, 'owners' | 'policy'>, actor: ActorRef, owner: AcademyPortalOwner): Promise<Result<AcademyPortalOwnerFacts, ProductAdministrationNotAllowedError | AcademyPortalNotFoundError>> {
   const allowed = policy.check(actor, owner);
   if (allowed.isErr()) return Err(allowed.unwrapErr());
   const found = await owners.find(owner);
@@ -65,7 +69,7 @@ export class GetAcademyPortal {
       title: (await academyPortalTitleOf(this.deps.settings, owner, values.name)) ?? name,
       url: this.deps.domains.find((domain) => domain.name === values.domain)?.url ?? null,
       identified,
-      domains: this.deps.domains.map((domain) => ({ ...domain, taken: (taken.get(domain.name) ?? portal.id) !== portal.id })),
+      domains: this.deps.domains.map((domain) => ({ ...domain, returnUrl: `${domain.url}${PORTAL_RETURN_PATH}`, taken: (taken.get(domain.name) ?? portal.id) !== portal.id })),
     });
   }
 }

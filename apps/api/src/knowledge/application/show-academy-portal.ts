@@ -1,13 +1,18 @@
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { ProductAdministrationNotAllowedError } from '../../shared/kernel/product-access.errors.js';
 import type { PublicPageAppearance } from '../../shared/kernel/public-page-appearance.js';
 import { publicPageLocaleOf } from '../../shared/kernel/public-page-locale.js';
 import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
-import { None, Some } from '../../shared/kernel/result.js';
-import type { Option } from '../../shared/kernel/result.js';
+import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
+import type { Option, Result } from '../../shared/kernel/result.js';
 import { AcademyPortalLanguage } from '../domain/academy-portal.js';
-import type { AcademyPortalOwner, AcademyPortalValues, PortalText } from '../domain/academy-portal.js';
+import type { AcademyPortalNotFoundError, InvalidAcademyPortalError } from '../domain/academy-portal.errors.js';
+import type { AcademyPortalChanges, AcademyPortalOwner, AcademyPortalValues, PortalText } from '../domain/academy-portal.js';
 import type { AcademyPortalRepository } from '../domain/academy-portal.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
+import { canonicalOwner, ownerFor } from './academy-portal.js';
 import type { AcademyPortalDomain } from './academy-portal.js';
+import type { AcademyPortalPolicy } from './academy-portal.policy.js';
 import { academyPortalTitleOf } from './academy-portal-title.js';
 import type { AcademyPortalLooks } from './ports/academy-portal-looks.js';
 import type { AcademyPortalOwners } from './ports/academy-portal-owners.js';
@@ -15,7 +20,7 @@ import type { AcademyPortalOwners } from './ports/academy-portal-owners.js';
 /** The page of a portal, in the one language it is shown in. */
 export interface AcademyPortalPage {
   readonly owner: AcademyPortalOwner;
-  /** Its address: `https://academy.example.com`. */
+  /** Its address: `https://academy.example.com`; `''` in a preview, which asks nothing. */
   readonly url: string;
   readonly locale: CustomerLanguage;
   readonly title: string;
@@ -31,10 +36,15 @@ const languageOf = (chosen: AcademyPortalValues['language'], acceptLanguage: str
   chosen === AcademyPortalLanguage.BROWSER ? publicPageLocaleOf(acceptLanguage) : chosen;
 /** «Lo que falte se ve en español», and what only English has is better than nothing. */
 const textIn = (text: PortalText, locale: CustomerLanguage): string => text[locale] || text.es || text.en;
+const writtenIn = ({ welcome, links }: AcademyPortalValues, locale: CustomerLanguage): Pick<AcademyPortalPage, 'locale' | 'welcome' | 'links'> => ({
+  locale,
+  welcome: { title: textIn(welcome.title, locale), text: textIn(welcome.text, locale) },
+  links: links.map(({ label, url }) => ({ label: textIn(label, locale), url })),
+});
 
 interface Deps {
   readonly portals: Pick<AcademyPortalRepository, 'atDomain'>;
-  readonly owners: AcademyPortalOwners;
+  readonly owners: Pick<AcademyPortalOwners, 'find'>;
   readonly settings: Pick<KnowledgeSettingsRepository, 'of'>;
   readonly looks: AcademyPortalLooks;
   readonly domains: readonly AcademyPortalDomain[];
@@ -52,16 +62,35 @@ export class ShowAcademyPortal {
     const { owner, values } = found.unwrap();
     const [facts, title, appearance] = await Promise.all([owners.find(owner), academyPortalTitleOf(settings, owner, values.name), looks.lookOf(owner, url)]);
     if (facts.isNone() || !facts.unwrap().active || values.accountName === null) return None;
-    const locale = languageOf(values.language, acceptLanguage);
-    return Some({
-      owner,
-      url,
-      locale,
-      title: title ?? facts.unwrap().name,
-      accountName: values.accountName,
-      welcome: { title: textIn(values.welcome.title, locale), text: textIn(values.welcome.text, locale) },
-      links: values.links.map(({ label, url: to }) => ({ label: textIn(label, locale), url: to })),
-      appearance,
-    });
+    const { accountName } = values;
+    return Some({ owner, url, title: title ?? facts.unwrap().name, accountName, appearance, ...writtenIn(values, languageOf(values.language, acceptLanguage)) });
+  }
+}
+
+export interface PreviewAcademyPortalQuery {
+  readonly actor: ActorRef;
+  readonly owner: AcademyPortalOwner;
+  /** The one to see it in, whatever the portal is in. */
+  readonly locale: CustomerLanguage;
+  /** What is being written. */
+  readonly changes: AcademyPortalChanges;
+}
+
+/**
+ * ADR-0176 §3, «Una vista previa»: the page as it would be with what is being written, on or not, for who sets it up. It keeps nothing, and asks for nothing that is still missing: without the
+ * name of the account, the button has that of its owner.
+ */
+export class PreviewAcademyPortal {
+  constructor(private readonly deps: Omit<Deps, 'portals' | 'domains'> & { readonly portals: Pick<AcademyPortalRepository, 'of'>; readonly policy: AcademyPortalPolicy }) {}
+
+  async execute({ actor, owner: named, locale, changes }: PreviewAcademyPortalQuery): Promise<Result<AcademyPortalPage, ProductAdministrationNotAllowedError | AcademyPortalNotFoundError | InvalidAcademyPortalError>> {
+    const owner = canonicalOwner(named);
+    const facts = await ownerFor(this.deps, actor, owner);
+    if (facts.isErr()) return Err(facts.unwrapErr());
+    const written = (await this.deps.portals.of(owner)).valuesWith(changes);
+    if (written.isErr()) return Err(written.unwrapErr());
+    const [values, { name }] = [written.unwrap(), facts.unwrap()];
+    const [title, appearance] = await Promise.all([academyPortalTitleOf(this.deps.settings, owner, values.name), this.deps.looks.lookOf(owner)]);
+    return Ok({ owner, url: '', title: title ?? name, accountName: values.accountName ?? name, appearance, ...writtenIn(values, locale) });
   }
 }

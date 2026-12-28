@@ -65,7 +65,7 @@ describe('an article in another language (ADR-0172 §4)', () => {
     };
   });
 
-  const reading = () => ({ articles, versions, videos: new InMemoryArticleVideoRepository(), topics, authors, settings: new InMemoryKnowledgeSettingsRepository(), paths: new InMemoryLearningPathRepository(), names, clock, policy });
+  const reading = () => ({ articles, versions, videos: new InMemoryArticleVideoRepository(), topics, authors, settings: new InMemoryKnowledgeSettingsRepository(), pages: { of: () => Promise.resolve(null) }, paths: new InMemoryLearningPathRepository(), names, clock, policy });
   const versionOf = async (articleId: string): Promise<number> => (await articles.findById(articleId)).unwrap().version;
   const on = async (articleId: string) => ({ articleId, language: 'en' as const, expectedVersion: await versionOf(articleId) });
   const published = async (): Promise<string> => {

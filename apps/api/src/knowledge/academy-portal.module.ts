@@ -19,7 +19,7 @@ import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { ChangeAcademyPortal, GetAcademyPortal } from './application/academy-portal.js';
 import type { AcademyPortalDomain } from './application/academy-portal.js';
 import { AcademyPortalPolicy } from './application/academy-portal.policy.js';
-import { ShowAcademyPortal } from './application/show-academy-portal.js';
+import { PreviewAcademyPortal, ShowAcademyPortal } from './application/show-academy-portal.js';
 import type { AcademyPortalLooks } from './application/ports/academy-portal-looks.js';
 import type { AcademyPortalOwners } from './application/ports/academy-portal-owners.js';
 import type { AcademyPortalRepository } from './domain/academy-portal.repository.js';
@@ -78,6 +78,12 @@ class AcademyPortalHandlerRegistration implements OnModuleInit {
       useFactory: (portals: AcademyPortalRepository, settings: KnowledgeSettingsRepository, owners: AcademyPortalOwners, looks: AcademyPortalLooks, domains: readonly AcademyPortalDomain[]) =>
         new ShowAcademyPortal({ portals, settings, owners, looks, domains }),
       inject: [ACADEMY_PORTAL_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, ACADEMY_PORTAL_OWNERS, ACADEMY_PORTAL_LOOKS, ACADEMY_PORTAL_DOMAINS],
+    },
+    {
+      provide: PreviewAcademyPortal,
+      useFactory: (portals: AcademyPortalRepository, settings: KnowledgeSettingsRepository, owners: AcademyPortalOwners, looks: AcademyPortalLooks, policy: AcademyPortalPolicy) =>
+        new PreviewAcademyPortal({ portals, settings, owners, looks, policy }),
+      inject: [ACADEMY_PORTAL_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, ACADEMY_PORTAL_OWNERS, ACADEMY_PORTAL_LOOKS, AcademyPortalPolicy],
     },
     { provide: ACADEMY_PORTAL_PAGE_HEADERS, useFactory: (videos: ConfigType<typeof articleVideoStoreConfig>) => academyPortalHeaders(articleVideoOriginOf(videos)), inject: [articleVideoStoreConfig.KEY] },
     AcademyPortalHandlerRegistration,

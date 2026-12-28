@@ -192,6 +192,7 @@ export interface AcademyPlace {
 
 export interface AcademyPortalDomain {
   name: string;
+  returnUrl: string;
   taken: boolean;
   url: string;
 }
@@ -238,6 +239,11 @@ export interface AcademyPortal {
   /** @nullable */
   url: string | null;
   welcome: AcademyPortalWelcome;
+}
+
+export interface AcademyPortalInUse {
+  ofGroup: boolean;
+  url: string;
 }
 
 export interface AcademyTopic {
@@ -7974,6 +7980,7 @@ export interface KnowledgeSettings {
   certificate: CertificateSettings;
   certificateAddress: CertificateAddress;
   certificateBrand: CertificateBrand;
+  portal: AcademyPortalInUse | null;
   sharesCertificates: boolean;
   showsCompanyProgress: boolean;
   suggestsArticles: boolean;
@@ -9724,6 +9731,115 @@ export interface PostBulletinUpdateRequest {
      * @maxLength 2000
      */
   text: string;
+}
+
+export type PreviewAcademyPortalRequestLinksItemLabel = {
+  /** @maxLength 160 */
+  en: string;
+  /** @maxLength 160 */
+  es: string;
+};
+
+export type PreviewAcademyPortalRequestLinksItem = {
+  label: PreviewAcademyPortalRequestLinksItemLabel;
+  /** @maxLength 2000 */
+  url: string;
+};
+
+export type PreviewAcademyPortalRequestLocale = typeof PreviewAcademyPortalRequestLocale[keyof typeof PreviewAcademyPortalRequestLocale];
+
+
+export const PreviewAcademyPortalRequestLocale = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type PreviewAcademyPortalRequestWelcomeText = {
+  /** @maxLength 2000 */
+  en: string;
+  /** @maxLength 2000 */
+  es: string;
+};
+
+export type PreviewAcademyPortalRequestWelcomeTitle = {
+  /** @maxLength 400 */
+  en: string;
+  /** @maxLength 400 */
+  es: string;
+};
+
+export type PreviewAcademyPortalRequestWelcome = {
+  text: PreviewAcademyPortalRequestWelcomeText;
+  title: PreviewAcademyPortalRequestWelcomeTitle;
+};
+
+export interface PreviewAcademyPortalRequest {
+  /**
+     * @maxLength 160
+     * @nullable
+     */
+  accountName?: string | null;
+  /** @maxItems 3 */
+  links?: PreviewAcademyPortalRequestLinksItem[];
+  locale: PreviewAcademyPortalRequestLocale;
+  welcome?: PreviewAcademyPortalRequestWelcome;
+}
+
+export type PreviewGroupAcademyPortalRequestLinksItemLabel = {
+  /** @maxLength 160 */
+  en: string;
+  /** @maxLength 160 */
+  es: string;
+};
+
+export type PreviewGroupAcademyPortalRequestLinksItem = {
+  label: PreviewGroupAcademyPortalRequestLinksItemLabel;
+  /** @maxLength 2000 */
+  url: string;
+};
+
+export type PreviewGroupAcademyPortalRequestLocale = typeof PreviewGroupAcademyPortalRequestLocale[keyof typeof PreviewGroupAcademyPortalRequestLocale];
+
+
+export const PreviewGroupAcademyPortalRequestLocale = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type PreviewGroupAcademyPortalRequestWelcomeText = {
+  /** @maxLength 2000 */
+  en: string;
+  /** @maxLength 2000 */
+  es: string;
+};
+
+export type PreviewGroupAcademyPortalRequestWelcomeTitle = {
+  /** @maxLength 400 */
+  en: string;
+  /** @maxLength 400 */
+  es: string;
+};
+
+export type PreviewGroupAcademyPortalRequestWelcome = {
+  text: PreviewGroupAcademyPortalRequestWelcomeText;
+  title: PreviewGroupAcademyPortalRequestWelcomeTitle;
+};
+
+export interface PreviewGroupAcademyPortalRequest {
+  /**
+     * @maxLength 160
+     * @nullable
+     */
+  accountName?: string | null;
+  /** @maxItems 3 */
+  links?: PreviewGroupAcademyPortalRequestLinksItem[];
+  locale: PreviewGroupAcademyPortalRequestLocale;
+  /**
+     * @maxLength 320
+     * @nullable
+     */
+  name?: string | null;
+  welcome?: PreviewGroupAcademyPortalRequestWelcome;
 }
 
 export interface ProblemDetails {

@@ -12,6 +12,7 @@ import { resolveCertificate } from '../domain/certificate-design.js';
 import type { CertificateSettings } from '../domain/certificate-design.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { KnowledgeSettingsChanges, KnowledgeSettingsValues } from '../domain/knowledge-settings.js';
+import type { AcademyPages, AcademyPortalInUse } from './academy-pages.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import type { CertificateAddress, CertificateLinks } from './ports/certificate-links.js';
 import type { KnowledgeAppearanceDirectory } from './ports/knowledge-appearance.directory.js';
@@ -25,6 +26,8 @@ export interface KnowledgeSettingsView extends KnowledgeSettingsValues {
   readonly certificateBrand: CertificateBrand;
   /** Where the public pages of its certificates answer, or would (ADR-0170 §8). */
   readonly certificateAddress: CertificateAddress;
+  /** The portal that is on for its customers, its own or of a group (ADR-0176 §1): where a link in a reply leads while `academyUrl` is `null`. */
+  readonly portal: AcademyPortalInUse | null;
 }
 
 /** ADR-0170 §9: what a product decided of its academy, for who administers it. */
@@ -35,14 +38,15 @@ export class GetKnowledgeSettings {
       readonly appearances: KnowledgeAppearanceDirectory;
       readonly policy: KnowledgeAccessPolicy;
       readonly links: Pick<CertificateLinks, 'address'>;
+      readonly pages: Pick<AcademyPages, 'portalOf'>;
     },
   ) {}
 
   async execute(query: { readonly actor: ActorRef; readonly productId: string }): Promise<Result<KnowledgeSettingsView, ArticleNotAllowedError>> {
     const productId = canonicalUuid(query.productId) ?? query.productId;
     if (!this.deps.policy.allows(query.actor, productId, 'ADMIN')) return Err(new ArticleNotAllowedError());
-    const [settings, appearance] = await Promise.all([this.deps.settings.of(productId), this.deps.appearances.appearanceOf(productId)]);
-    return Ok({ ...settings.values, certificate: resolveCertificate(settings.certificate, appearance.header), certificateBrand: certificateBrandOf(appearance), certificateAddress: this.deps.links.address });
+    const [settings, appearance, portal] = await Promise.all([this.deps.settings.of(productId), this.deps.appearances.appearanceOf(productId), this.deps.pages.portalOf(productId)]);
+    return Ok({ ...settings.values, certificate: resolveCertificate(settings.certificate, appearance.header), certificateBrand: certificateBrandOf(appearance), certificateAddress: this.deps.links.address, portal });
   }
 }
 

@@ -19,7 +19,7 @@ const text = z.object({ es: z.string(), en: z.string() }).meta({ id: 'AcademyPor
  * `GET` of the portal of the academy of a product or of a group (ADR-0176 §1-§3), for who administers the identity of its customers. `on`: it answers in its domain. `name`: only of a group, which
  * has no «Nombre de la academia»; always `null` for a product. `title`: what heads it: the name of the academy, or that of the product or the group while it has none. `accountName`: the account of
  * its button, «Entrar con …». `signInUrl`: the page of the product that says who its customer is (§4). `welcome`: plain text for who has not signed in; `''` in a language shows the other one, in
- * its links too. `domains`: those that who runs the installation has for the portals (`ACADEMY_PUBLIC_URLS` and the address for the customers); `taken`: another portal is on there. `url`: where it
+ * its links too. `domains`: those that who runs the installation has for the portals (`ACADEMY_PUBLIC_URLS` and the address for the customers); `taken`: another portal is on there; `returnUrl`: where the page of `signInUrl` hands the customer back (§4). `url`: where it
  * is, or would be once it is on; `null` without a domain, or with one that the installation no longer has. `identified`: its owner says how it signs its customers, without which it is not turned on.
  */
 export const academyPortalSchema = z
@@ -35,7 +35,7 @@ export const academyPortalSchema = z
     welcome: z.object({ title: text, text }).meta({ id: 'AcademyPortalWelcome' }),
     links: z.array(z.object({ label: text, url: z.string() }).meta({ id: 'AcademyPortalLink' })),
     identified: z.boolean(),
-    domains: z.array(z.object({ name: z.string(), url: z.string(), taken: z.boolean() }).meta({ id: 'AcademyPortalDomain' })),
+    domains: z.array(z.object({ name: z.string(), url: z.string(), returnUrl: z.string(), taken: z.boolean() }).meta({ id: 'AcademyPortalDomain' })),
   })
   .meta({ id: 'AcademyPortal' });
 export type AcademyPortal = z.infer<typeof academyPortalSchema>;
@@ -53,10 +53,21 @@ const changes = {
   links: z.array(z.strictObject({ label: writtenIn(MAX_PORTAL_LINK_LABEL), url: written(MAX_PORTAL_URL) })).max(MAX_PORTAL_LINKS).optional(),
 };
 
+const groupName = written(MAX_ACADEMY_NAME).nullable().optional();
+
 /** `PATCH` of that of a product: only what is sent changes, and the welcome and the links are replaced whole. An address is an `https` one, and a link says something in some language. STRICT. */
 export const changeAcademyPortalRequestSchema = z.strictObject(changes).meta({ id: 'ChangeAcademyPortalRequest' });
 export type ChangeAcademyPortalRequest = z.infer<typeof changeAcademyPortalRequestSchema>;
 
 /** The same for that of a group, which is named here too; left blank, it has no name of its own. STRICT. */
-export const changeGroupAcademyPortalRequestSchema = z.strictObject({ ...changes, name: written(MAX_ACADEMY_NAME).nullable().optional() }).meta({ id: 'ChangeGroupAcademyPortalRequest' });
+export const changeGroupAcademyPortalRequestSchema = z.strictObject({ ...changes, name: groupName }).meta({ id: 'ChangeGroupAcademyPortalRequest' });
 export type ChangeGroupAcademyPortalRequest = z.infer<typeof changeGroupAcademyPortalRequestSchema>;
+
+/** `POST` of the preview of that of a product (ADR-0176 §3): what is being written, before it is kept. `locale`: the language to see it in, whatever the portal is in. STRICT. */
+const shown = { locale: z.enum(['es', 'en']), accountName: changes.accountName, welcome: changes.welcome, links: changes.links };
+export const previewAcademyPortalRequestSchema = z.strictObject(shown).meta({ id: 'PreviewAcademyPortalRequest' });
+export type PreviewAcademyPortalRequest = z.infer<typeof previewAcademyPortalRequestSchema>;
+
+/** The same for that of a group, with its name. STRICT. */
+export const previewGroupAcademyPortalRequestSchema = z.strictObject({ ...shown, name: groupName }).meta({ id: 'PreviewGroupAcademyPortalRequest' });
+export type PreviewGroupAcademyPortalRequest = z.infer<typeof previewGroupAcademyPortalRequestSchema>;

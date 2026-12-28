@@ -17,6 +17,7 @@ import type { ArticleContent, ArticleLanguage, ArticleSnapshot, PublishedArticle
 import { byTitle } from '../domain/topic-shelves.js';
 import { videoLengthsIn } from './article-videos.js';
 import type { ArticleVideoLength } from './article-videos.js';
+import type { AcademyPages } from './academy-pages.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import { loadArticle } from './load-article.js';
 import type { ArticleAccessError } from './load-article.js';
@@ -32,6 +33,7 @@ export interface ArticleReadingDeps {
   readonly names: KnowledgeAgentNames;
   readonly authors: KnowledgeAuthorDirectory;
   readonly settings: Pick<KnowledgeSettingsRepository, 'of'>;
+  readonly pages: Pick<AcademyPages, 'of'>;
   readonly paths: Pick<LearningPathRepository, 'listPublished'>;
   readonly clock: Clock;
   readonly policy: KnowledgeAccessPolicy;
@@ -203,13 +205,13 @@ async function withVideos(deps: Pick<ArticleReadingDeps, 'videos'>, productId: s
 }
 
 /** Only an administrator reads the settings and only an editor the paths: whoever writes is told here what of them is about their article. */
-async function placesOf(deps: Pick<ArticleReadingDeps, 'settings' | 'paths' | 'clock'>, { id, productId, reviewOn }: Pick<ArticleSnapshot, 'id' | 'productId' | 'reviewOn'>): Promise<ArticlePlaces> {
-  const [settings, published] = await Promise.all([deps.settings.of(productId), deps.paths.listPublished([productId])]);
-  const { suggestsArticles, academyUrl } = settings.values;
+async function placesOf(deps: Pick<ArticleReadingDeps, 'settings' | 'pages' | 'paths' | 'clock'>, { id, productId, reviewOn }: Pick<ArticleSnapshot, 'id' | 'productId' | 'reviewOn'>): Promise<ArticlePlaces> {
+  const [settings, page, published] = await Promise.all([deps.settings.of(productId), deps.pages.of(productId), deps.paths.listPublished([productId])]);
+  const { suggestsArticles } = settings.values;
   return {
     // The same rule that leaves an article out of the suggestions (§3, §4).
     widget: suggestsArticles && (reviewOn === null || reviewStateOf(reviewOn, deps.clock.now()) !== ArticleReviewState.OVERDUE),
-    academy: academyUrl !== null,
+    academy: page !== null,
     paths: published
       .filter((path) => path.articleIds.includes(id))
       .map((path) => ({ id: path.id, title: path.title }))
@@ -218,7 +220,7 @@ async function placesOf(deps: Pick<ArticleReadingDeps, 'settings' | 'paths' | 'c
 }
 
 export class GetArticle {
-  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'videos' | 'names' | 'authors' | 'settings' | 'paths' | 'clock' | 'policy'>) {}
+  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'videos' | 'names' | 'authors' | 'settings' | 'pages' | 'paths' | 'clock' | 'policy'>) {}
 
   async execute(query: { readonly actor: ActorRef; readonly articleId: string }): Promise<Result<ArticleView, ArticleAccessError>> {
     const loaded = await loadArticle(this.deps, query.actor, query.articleId, 'READER');

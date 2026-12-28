@@ -3,6 +3,7 @@ import type { FactoryProvider, OnModuleInit, Type } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import type { Model } from 'mongoose';
+import { academyDomainsOf, academyPublicUrlsConfig } from '../config/academy-public-urls.config.js';
 import { customerPublicUrlConfig } from '../config/customer-public-url.config.js';
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
@@ -31,6 +32,7 @@ import type { IdGenerator } from '../shared/kernel/id-generator.js';
 import type { Option } from '../shared/kernel/result.js';
 import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
+import { AcademyPages } from './application/academy-pages.js';
 import { AnnounceArticleEditing, LeaveArticleEditing } from './application/article-editing.js';
 import { ReadArticleImage, UploadArticleImage } from './application/article-images.js';
 import { CountShownArticles, GetArticleIndicators } from './application/article-indicators.js';
@@ -64,6 +66,7 @@ import { GetLearningPath, ListArticleCompleters, ListLearningPaths, ListPathComp
 import { ArchiveLearningPath, ChangeLearningPath, CreateLearningPath, PublishLearningPath, RestoreLearningPath } from './application/learning-path-writing.js';
 import type { LearningPathWritingDeps } from './application/learning-path-writing.js';
 import { ListKnowledgeProducts } from './application/list-knowledge-products.js';
+import type { AcademyPortalOwners } from './application/ports/academy-portal-owners.js';
 import type { ArticleImageNormalizer, ArticleImageStore } from './application/ports/article-images.js';
 import type { ArticleEditingStore } from './application/ports/article-editing.store.js';
 import type { ArticleReadingStore } from './application/ports/article-reading.store.js';
@@ -85,6 +88,7 @@ import type { KnowledgeTopicDirectory } from './application/ports/knowledge-topi
 import type { LearningProgressStore } from './application/ports/learning-progress.store.js';
 import { SweepUnusedArticleFiles } from './application/sweep-unused-article-files.js';
 import type { ArticleFileKind } from './domain/article-file.js';
+import type { AcademyPortalRepository } from './domain/academy-portal.repository.js';
 import type { ArticleImageRepository } from './domain/article-image.repository.js';
 import type { ArticleVideoRepository } from './domain/article-video.repository.js';
 import type { ArticleRepository, ArticleVersionRepository } from './domain/article.repository.js';
@@ -128,6 +132,8 @@ import { MemoryArticleSearch } from './infrastructure/search/memory-article.sear
 import { KnowledgeStoreModule } from './knowledge-store.module.js';
 import {
   ACADEMY_PORTAL_MODEL,
+  ACADEMY_PORTAL_OWNERS,
+  ACADEMY_PORTAL_REPOSITORY,
   ARTICLE_EDITING_STORE,
   ARTICLE_EDITOR_MODEL,
   ARTICLE_FILE_SWEEPS,
@@ -204,11 +210,12 @@ const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): F
     names: KnowledgeAgentNames,
     authors: KnowledgeAuthorDirectory,
     settings: KnowledgeSettingsRepository,
+    pages: AcademyPages,
     paths: LearningPathRepository,
     clock: Clock,
     policy: KnowledgeAccessPolicy,
-  ) => new useCase({ articles, versions, videos, topics, names, authors, settings, paths, clock, policy }),
-  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AGENT_NAMES, KNOWLEDGE_AUTHOR_DIRECTORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PATH_REPOSITORY, CLOCK, KnowledgeAccessPolicy],
+  ) => new useCase({ articles, versions, videos, topics, names, authors, settings, pages, paths, clock, policy }),
+  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AGENT_NAMES, KNOWLEDGE_AUTHOR_DIRECTORY, KNOWLEDGE_SETTINGS_REPOSITORY, AcademyPages, LEARNING_PATH_REPOSITORY, CLOCK, KnowledgeAccessPolicy],
 });
 
 const browsing = <T>(useCase: Type<T> & (new (deps: AcademyDeps) => T)): FactoryProvider<T> => ({
@@ -312,10 +319,16 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
  * the other goes through a published event or the panel. What it asks of a product and of an agent comes through ports those contexts implement.
  */
 @Module({
-  imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule, ...[customerPublicUrlConfig, apiPublicUrlConfig].map((config) => ConfigModule.forFeature(config))],
+  imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule, ...[customerPublicUrlConfig, academyPublicUrlsConfig, apiPublicUrlConfig].map((config) => ConfigModule.forFeature(config))],
   controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleVideosController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController, CustomerExamsController, CustomerCertificatesController, CustomerCompanyProgressController, LearningPathsController, ExamsController, CertificatesController, PublicCertificatesController],
   providers: [
     { provide: KnowledgeAccessPolicy, useFactory: () => new KnowledgeAccessPolicy() },
+    {
+      provide: AcademyPages,
+      useFactory: (settings: KnowledgeSettingsRepository, portals: AcademyPortalRepository, owners: AcademyPortalOwners, customers: ConfigType<typeof customerPublicUrlConfig>, academy: ConfigType<typeof academyPublicUrlsConfig>) =>
+        new AcademyPages({ settings, portals, owners, domains: academyDomainsOf(customers, academy) }),
+      inject: [KNOWLEDGE_SETTINGS_REPOSITORY, ACADEMY_PORTAL_REPOSITORY, ACADEMY_PORTAL_OWNERS, customerPublicUrlConfig.KEY, academyPublicUrlsConfig.KEY],
+    },
     {
       provide: ListKnowledgeProducts,
       useFactory: (products: KnowledgeProductDirectory, settings: KnowledgeSettingsRepository, policy: KnowledgeAccessPolicy, videos: Option<ArticleVideoStore>) => new ListKnowledgeProducts(products, settings, policy, videos.isSome()),
@@ -396,8 +409,9 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetKnowledgeSettings,
-      useFactory: (settings: KnowledgeSettingsRepository, links: CertificateLinks, appearances: KnowledgeAppearanceDirectory, policy: KnowledgeAccessPolicy) => new GetKnowledgeSettings({ settings, links, appearances, policy }),
-      inject: [KNOWLEDGE_SETTINGS_REPOSITORY, CERTIFICATE_LINKS, KNOWLEDGE_APPEARANCE_DIRECTORY, KnowledgeAccessPolicy],
+      useFactory: (settings: KnowledgeSettingsRepository, links: CertificateLinks, pages: AcademyPages, appearances: KnowledgeAppearanceDirectory, policy: KnowledgeAccessPolicy) =>
+        new GetKnowledgeSettings({ settings, links, pages, appearances, policy }),
+      inject: [KNOWLEDGE_SETTINGS_REPOSITORY, CERTIFICATE_LINKS, AcademyPages, KNOWLEDGE_APPEARANCE_DIRECTORY, KnowledgeAccessPolicy],
     },
     {
       provide: ChangeKnowledgeSettings,
@@ -423,9 +437,9 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     {
       provide: ListArticleLinks,
-      useFactory: (articles: ArticleRepository, settings: KnowledgeSettingsRepository, products: KnowledgeProductDirectory, topics: KnowledgeTopicDirectory, search: ArticleSearch, policy: KnowledgeAccessPolicy, clock: Clock) =>
-        new ListArticleLinks({ articles, settings, products, topics, search, policy, clock }),
-      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY, ARTICLE_SEARCH, KnowledgeAccessPolicy, CLOCK],
+      useFactory: (articles: ArticleRepository, pages: AcademyPages, products: KnowledgeProductDirectory, topics: KnowledgeTopicDirectory, search: ArticleSearch, policy: KnowledgeAccessPolicy, clock: Clock) =>
+        new ListArticleLinks({ articles, pages, products, topics, search, policy, clock }),
+      inject: [ARTICLE_REPOSITORY, AcademyPages, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY, ARTICLE_SEARCH, KnowledgeAccessPolicy, CLOCK],
     },
     {
       provide: GetCustomerArticle,

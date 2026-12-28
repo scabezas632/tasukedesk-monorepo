@@ -22,6 +22,7 @@ const desk = (role: ProductRole, productId = PRODUCT): ActorRef => ({ type: 'AGE
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, productId: PRODUCT, companyScope: false };
 
 const values = (overrides: Partial<KnowledgeSettingsValues> = {}): KnowledgeSettingsValues => ({ suggestsArticles: false, academyName: null, academyUrl: null, sharesCertificates: false, showsCompanyProgress: false, ...overrides });
+const PORTAL = { url: 'https://portal.example', ofGroup: false };
 const ADDRESS = { url: 'https://academia.example', forCustomers: true };
 const DESIGN = { header: 'logo', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' }, signature: null } as const;
 
@@ -37,12 +38,12 @@ describe('the settings of the academy of a product', () => {
     const products = { findMany: (ids: readonly string[]) => Promise.resolve(ids.includes(PRODUCT) ? [{ id: PRODUCT, name: 'Mesa de ayuda', active: true }] : []) };
     const appearances = { appearanceOf: () => Promise.resolve({ ...DEFAULT_PUBLIC_PAGE_APPEARANCE, header: 'logo' as const }) };
     change = new ChangeKnowledgeSettings({ settings, products, appearances, policy, contexts: new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()) });
-    read = new GetKnowledgeSettings({ settings, appearances, policy, links: { address: ADDRESS } });
+    read = new GetKnowledgeSettings({ settings, appearances, policy, links: { address: ADDRESS }, pages: { portalOf: (productId) => Promise.resolve(productId === PRODUCT ? PORTAL : null) } });
   });
 
   it('are off until the administrator of the product turns them on, and back', async () => {
     const admin = desk('PRODUCT_ADMIN');
-    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toEqual({ ...values(), certificate: DESIGN, certificateBrand: certificateBrandOf(DEFAULT_PUBLIC_PAGE_APPEARANCE), certificateAddress: ADDRESS });
+    expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toEqual({ ...values(), certificate: DESIGN, certificateBrand: certificateBrandOf(DEFAULT_PUBLIC_PAGE_APPEARANCE), certificateAddress: ADDRESS, portal: PORTAL });
     expectOk(await change.execute({ actor: admin, productId: PRODUCT.toUpperCase(), changes: { suggestsArticles: true } }));
     expect(expectOk(await read.execute({ actor: admin, productId: PRODUCT }))).toMatchObject(values({ suggestsArticles: true }));
     expectOk(await change.execute({ actor: admin, productId: PRODUCT, changes: { suggestsArticles: true } })); // as it was: nothing is written

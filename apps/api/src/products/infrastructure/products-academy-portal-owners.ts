@@ -16,12 +16,17 @@ const factsOf = ({ name, customerIdentity, active = true }: { readonly name: str
 export class ProductsAcademyPortalOwners implements AcademyPortalOwners {
   constructor(
     private readonly products: Pick<ProductRepository, 'findById'>,
-    private readonly groups: Pick<ProductGroupRepository, 'findById'>,
+    private readonly groups: Pick<ProductGroupRepository, 'findById' | 'findAll'>,
   ) {}
 
   async find({ productId, groupId }: AcademyPortalOwner): Promise<Option<AcademyPortalOwnerFacts>> {
     const id = canonicalUuid(productId ?? groupId);
     if (id === undefined) return None; // BSON UUIDs would throw on it
     return productId === undefined ? (await this.groups.findById(id)).map(factsOf) : (await this.products.findById(id)).map(factsOf);
+  }
+
+  async groupsWith(productId: string): Promise<readonly string[]> {
+    const id = canonicalUuid(productId) ?? productId;
+    return (await this.groups.findAll()).filter(({ members }) => members.includes(id)).map((group) => group.id);
   }
 }

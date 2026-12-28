@@ -297,11 +297,12 @@ export const certificateSettingsSchema = z.object({ ...design, signature: certif
 export type CertificateSettings = z.infer<typeof certificateSettingsSchema>;
 /**
  * `GET /v1/knowledge/products/:productId/settings` (ADR-0170 §4, §8): what a product decided of its academy. `suggestsArticles`: its widget offers articles before a ticket. `academyName`: what
- * the customers see over it; `null` while it has no name of its own. `academyUrl`: the page of the product where it is; `null` while nobody said it, and then no reply links an article.
+ * the customers see over it; `null` while it has no name of its own. `academyUrl`: the page of the product where it is; `null` while nobody said it, and then a reply links an article only with a `portal`.
  * `sharesCertificates` (§7): each person may make theirs public. `certificateAddress`: where the public ones are; `forCustomers`: that address is the one the installation keeps for its customers,
  * and not its own. A link that was already shared cannot be corrected, so it is decided first (§8). `showsCompanyProgress` (§10): whoever a token of the product marks with `companyScope` sees
  * what the people of their company completed and passed, at `GET /v1/me/company-progress/people`. `certificate` (§7): the design in force: while nobody customised it, the classic frame with its
- * medal, the default titles, no signature and the header of the public pages of the product. `certificateBrand`: what they take from the brand, which is changed there.
+ * medal, the default titles, no signature and the header of the public pages of the product. `certificateBrand`: what they take from the brand, which is changed there. `portal` (ADR-0176 §1): the
+ * one that is on for its customers, its own or `ofGroup`, where a reply links the articles while there is no `academyUrl`; `null` without one.
  */
 export const knowledgeSettingsSchema = z
   .object({
@@ -313,6 +314,7 @@ export const knowledgeSettingsSchema = z
     certificate: certificateSettingsSchema,
     certificateBrand: certificateBrandSchema,
     certificateAddress: z.object({ url: z.string(), forCustomers: z.boolean() }).meta({ id: 'CertificateAddress' }),
+    portal: z.object({ url: z.string(), ofGroup: z.boolean() }).meta({ id: 'AcademyPortalInUse' }).nullable(),
   })
   .meta({ id: 'KnowledgeSettings' });
 export type KnowledgeSettings = z.infer<typeof knowledgeSettingsSchema>;

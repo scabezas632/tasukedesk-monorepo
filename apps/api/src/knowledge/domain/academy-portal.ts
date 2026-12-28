@@ -171,7 +171,7 @@ export class AcademyPortal extends AggregateRoot<string> {
 
   /** All or nothing. Records nothing when it stays as it was; the event says which settings changed, and never an address, a name nor a text. */
   change(changes: AcademyPortalChanges, ctx: DomainContext, setting: AcademyPortalSetting): Result<void, InvalidAcademyPortalError | AcademyPortalNotReadyError> {
-    const parsed = this.parse(changes, setting.domains);
+    const parsed = this.valuesWith(changes, setting.domains);
     if (parsed.isErr()) return Err(parsed.unwrapErr());
     const values = parsed.unwrap();
     const missing = values.on ? this.missing(values, setting) : [];
@@ -190,7 +190,8 @@ export class AcademyPortal extends AggregateRoot<string> {
     return { ...this.state };
   }
 
-  private parse(changes: AcademyPortalChanges, domains: readonly string[]): Result<AcademyPortalValues, Refusal> {
+  /** What it would say with those changes, checked as what is kept is. Nothing changes, and nobody asks for what it lacks to be on. */
+  valuesWith(changes: AcademyPortalChanges, domains: readonly string[] = []): Result<AcademyPortalValues, InvalidAcademyPortalError> {
     const { on = this.state.on, language = this.state.language, domain = this.state.domain } = changes;
     if (this.state.owner.productId !== undefined && (changes.name ?? null) !== null) return Err(new InvalidAcademyPortalError('name', 'INVALID'));
     const name = lineOf(changes.name === undefined ? this.state.name : changes.name, MAX_ACADEMY_NAME, 'name');

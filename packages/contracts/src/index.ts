@@ -1028,6 +1028,8 @@ export {
   academyPortalSchema,
   changeAcademyPortalRequestSchema,
   changeGroupAcademyPortalRequestSchema,
+  previewAcademyPortalRequestSchema,
+  previewGroupAcademyPortalRequestSchema,
   MAX_PORTAL_ACCOUNT_NAME,
   MAX_PORTAL_LINK_LABEL,
   MAX_PORTAL_LINKS,
@@ -1035,7 +1037,7 @@ export {
   MAX_PORTAL_WELCOME_TEXT,
   MAX_PORTAL_WELCOME_TITLE,
 } from './academy-portal.js';
-export type { AcademyPortal, AcademyPortalLanguage, ChangeAcademyPortalRequest, ChangeGroupAcademyPortalRequest } from './academy-portal.js';
+export type { AcademyPortal, AcademyPortalLanguage, ChangeAcademyPortalRequest, ChangeGroupAcademyPortalRequest, PreviewAcademyPortalRequest, PreviewGroupAcademyPortalRequest } from './academy-portal.js';
 export { knowledgeEventSchemas } from './knowledge-events.js';
 export type { KnowledgeEventType } from './knowledge-events.js';
 export {

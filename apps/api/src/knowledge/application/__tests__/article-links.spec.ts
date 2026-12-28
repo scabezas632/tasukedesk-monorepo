@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryAcademyPortalRepository } from '../../../../test/fakes/in-memory-academy-portal.repository.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -10,6 +11,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { ArticleNotAllowedError } from '../../domain/article.errors.js';
 import type { SuggestableArticle } from '../../domain/article.repository.js';
 import { Article } from '../../domain/article.js';
+import { AcademyPages } from '../academy-pages.js';
 import { ListArticleLinks } from '../article-links.js';
 import { KnowledgeAccessPolicy } from '../knowledge-access.policy.js';
 import type { ArticleSearchText } from '../ports/article-search.js';
@@ -55,7 +57,7 @@ describe('ListArticleLinks', () => {
     found = [];
     links = new ListArticleLinks({
       articles,
-      settings,
+      pages: new AcademyPages({ settings, portals: new InMemoryAcademyPortalRepository(), owners: { groupsWith: () => Promise.resolve([]) }, domains: [] }),
       products: { findMany: (ids) => Promise.resolve(ids.map((id) => ({ id, name: 'Obra Pro', active }))) },
       topics: { topicsOf: (productId) => Promise.resolve([[ACCESS, 'Acceso'], [BILLING, 'Facturas']].map(([id = '', name = '']) => ({ id, productId, name, parentTopicId: null, depth: 1, archived: false }))) },
       search: { find: (query) => (searches.push(query), Promise.resolve(found)) },
