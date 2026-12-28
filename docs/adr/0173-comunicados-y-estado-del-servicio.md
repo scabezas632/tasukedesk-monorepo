@@ -2,8 +2,9 @@
 
 - Estado: Aceptada (2026-12-26)
 - Implementación: Parcial (las etapas 1, «Comunicados», y 2, el monitoreo, están completas; de la 2 falta probar New Relic y
-  Datadog con una cuenta real. De la 3, la página pública, están la de cada grupo y la general, y su pantalla en el panel.
-  Faltan la barra por día, los dominios, y que el diálogo para publicar y «Componentes» digan que algo se ve también ahí)
+  Datadog con una cuenta real. De la 3, la página pública, están la de cada grupo y la general, con la lista por mes o la
+  barra por día, y su pantalla en el panel. Faltan los dominios, y que el diálogo para publicar y «Componentes» digan que algo
+  se ve también ahí)
 - Fecha: 2026-12-26
 - Pedido por el dueño del producto, 2026-12-26: dejar por escrito, como propuesta, una tercera aplicación junto a Desk y
   Dojo que sirva a cualquier empresa y a cualquier herramienta de monitoreo. Ese día aprobó también el reparto: Desk
@@ -288,7 +289,10 @@ Le muestra cómo está un sistema a cualquiera que tenga el enlace, sin iniciar 
 - **No mira en qué widgets se ve un grupo (§3).** Encender su página es otra decisión, y antes de tomarla el panel nombra cada
   componente que se hace público.
 - **Los últimos 90 días son una lista por mes o una barra por día,** lo mismo en todas las páginas. Lo elige el administrador.
-  Ninguna de las dos dice un porcentaje: cuentan lo que se informó, no lo que se midió.
+  - La barra tiene un cuadro por día y por componente, con el color de lo peor que se informó ese día. La lista queda debajo,
+    plegada.
+  - Ninguna de las dos dice un porcentaje: cuentan lo que se informó, no lo que se midió. Por eso un día tranquilo es «Sin
+    comunicados», y no «Operativo».
 - **Las horas van en una sola zona, y la página la nombra.** Empieza por la del navegador de quien enciende la primera.
 
 **En qué dirección**

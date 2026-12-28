@@ -1068,6 +1068,11 @@ rutas están en [04](04-casos-de-uso.md).
   tenga algo que mostrar. Una propuesta nunca toma una de ellas; un administrador sí puede dársela a otra página, y entonces lleva
   a esa.
 - **Todas dicen la hora en la misma zona** (`timeZone`). La primera que se enciende trae la del navegador de quien lo hace.
+- **Todas cuentan igual los últimos 90 días** (`history`): `LIST`, una lista por mes, o `BARS`, que suma un cuadro por día y por
+  componente (`daysOf`). El panel recomienda las barras mientras haya una conexión de monitoreo en uso (`monitored`).
+  - Un cuadro tiene lo peor que se informó ese día, y los días empiezan a la medianoche de la zona de la página.
+  - Un comunicado marca todos los días que duró, con el impacto que dice ahora: no se guarda cuál tenía cada día.
+  - Una mantención cuenta desde que empezó de verdad, y una que nunca se hizo no marca ninguno.
 - **Solo las cambia la administración de la organización.** Los eventos llevan ids, nunca un nombre ni una dirección:
   `bulletins.status-page-turned-on`, `bulletins.status-page-turned-off` y `bulletins.status-page-address-changed`, con el grupo
   (`null`, la general); y `bulletins.status-pages-configured`, con lo que cambió.
@@ -1460,7 +1465,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Página de estado (de un grupo, o la general) | `StatusPages`; la que abre cualquiera, `GetStatusPage` (`GET /v1/public/status/:slug`) |
 | Encender o apagar una página de estado | `SwitchStatusPage` (`PUT /v1/status-pages/:page/switch`) |
 | Dirección de una página de estado; las anteriores | `slug`, `formerSlugs`; `ChangeStatusPageAddress` |
-| Lo que comparten las páginas de estado (hora, componentes sin grupo) | `ConfigureStatusPages`; `timeZone`, `showsUngrouped` |
+| Lo que comparten las páginas de estado (hora, forma de los últimos 90 días, componentes sin grupo) | `ConfigureStatusPages`; `timeZone`, `history`, `showsUngrouped` |
 | Conexión con el monitoreo (de una herramienta) | `MonitoringConnection`; la herramienta, `tool` |
 | Clave de una conexión; cambiarla, cortar la anterior | `tsm_…`, en `X-Monitoring-Key`; `RotateMonitoringKey`, `EndPreviousMonitoringKey` |
 | Señal (lo que envía una herramienta de monitoreo) | `MonitoringSignal`; se disparó, `FIRED`; se recuperó, `RECOVERED` |

@@ -228,7 +228,7 @@ Dojo no abre Shirase.
 | Ver los servicios del monitoreo, decir qué componentes afecta cada uno, agregarlos y quitarlos | ❌ | ✅ | ✅ |
 | Conectar una herramienta, cambiar su clave y revocarla | ❌ | ❌ | ✅ ¹⁸ |
 | Ver las páginas de estado en el panel, cómo quedan y copiar su enlace | ✅ | ✅ | ✅ |
-| Encender y apagar las páginas de estado, y cambiar su dirección y su hora | ❌ | ❌ | ✅ ¹⁹ |
+| Encender y apagar las páginas de estado, y cambiar su dirección, su hora y cómo cuentan los últimos 90 días | ❌ | ❌ | ✅ ¹⁹ |
 
 ¹⁵ Menos el Lector. Un token de acceso personal puede escribir y juntar borradores, pero nunca publica ni cambia un incidente
 publicado.

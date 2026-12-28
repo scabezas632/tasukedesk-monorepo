@@ -242,8 +242,7 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
      publicado las alertas sugieren componentes y cuándo pasar a «En observación». Falta probar New Relic y Datadog con una cuenta
      real.
   3. Página pública (en curso): una por sistema y una general, que muestran su estado, lo que está abierto y los últimos 90 días
-     a cualquiera que tenga el enlace. Faltan la barra por día, los dominios propios, y que Shirase diga que un comunicado
-     también se ve ahí.
+     a cualquiera que tenga el enlace. Faltan los dominios propios, y que Shirase diga que un comunicado también se ve ahí.
 - Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket
   y en un informe por producto, por categoría y estado, en tiempo de reloj y en horas hábiles; acceso con un ajuste
   propio de rol mínimo.
