@@ -13,6 +13,7 @@ export interface AcademyPortalDoc extends VersionedDoc, Omit<AcademyPortalValues
   owner: 'PRODUCT' | 'GROUP';
   /** `on` is the name of a method of Mongoose's documents. */
   enabled: boolean;
+  onSince: Date | null;
   updatedAt: Date;
   updatedBy: Binary | null;
 }
@@ -27,6 +28,7 @@ export const AcademyPortalSchema = new Schema<AcademyPortalDoc>(
     tenantId: { type: Schema.Types.UUID, required: true },
     owner: { type: String, required: true },
     enabled: { type: Boolean, required: true },
+    onSince: { type: Date, default: null },
     name: { type: String, default: null },
     domain: { type: String, default: null },
     accountName: { type: String, default: null },

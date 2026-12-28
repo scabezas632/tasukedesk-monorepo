@@ -12,7 +12,7 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const GROUP = '00000000-0000-7000-8000-0000000000ba';
 const ANA = '00000000-0000-7000-8000-0000000000e1';
 const NOW = new Date('2026-12-28T12:00:00.000Z');
-const ctx = () => new DefaultDomainContextFactory(new FakeClock(NOW), new FakeIdGenerator()).create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [], teamIds: [] } });
+const ctx = (now = NOW) => new DefaultDomainContextFactory(new FakeClock(now), new FakeIdGenerator()).create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [], teamIds: [] } });
 
 /** What the installation has for it, and that its owner says how it signs its customers. */
 const READY: AcademyPortalSetting = { domains: ['academia.example.com', 'academy.example.org'], identified: true };
@@ -45,6 +45,24 @@ describe('the portal of an academy', () => {
     const portal = changed(ofProduct(), { ...COMPLETE, on: true });
     expect(portal.values).toEqual({ ...OFF, ...COMPLETE, on: true });
     expect(portal.toSnapshot()).toMatchObject({ owner: { productId: PRODUCT }, updatedAt: NOW, updatedBy: ANA });
+  });
+
+  it('knows since when it is on: one that was off meanwhile is on since later', () => {
+    const [later, muchLater] = [new Date(NOW.getTime() + 1_000), new Date(NOW.getTime() + 2_000)];
+    const portal = changed(ofProduct(), COMPLETE);
+    const since = (changes: AcademyPortalChanges, now: Date) => {
+      expectOk(portal.change(changes, ctx(now), READY));
+      return portal.toSnapshot().onSince;
+    };
+    expect([portal.toSnapshot().onSince, since({ on: true }, NOW), since({ language: 'en' }, later), since({ on: true }, later)]).toEqual([null, NOW, NOW, NOW]);
+    expect([since({ on: false }, later), since({ on: true }, muchLater)]).toEqual([null, muchLater]);
+  });
+
+  it('is on since later once it moves to another domain, where nobody has entered', () => {
+    const later = new Date(NOW.getTime() + 1_000);
+    const portal = changed(ofProduct(), { ...COMPLETE, on: true });
+    expectOk(portal.change({ domain: 'academy.example.org' }, ctx(later), READY));
+    expect(portal.toSnapshot().onSince).toEqual(later);
   });
 
   it('tells every thing that is missing to turn it on, and stays off', () => {

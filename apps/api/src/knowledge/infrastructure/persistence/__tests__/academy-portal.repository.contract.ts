@@ -55,8 +55,8 @@ export function academyPortalContract(make: () => Promise<AcademyPortalWorld>): 
       links: [{ label: { es: 'Inicio', en: '' }, url: 'https://example.com/' }],
     } as const;
     await kept(GROUP, decided);
-    expect((await world.portals.of(GROUP)).toSnapshot()).toEqual({ owner: GROUP, version: 1, ...decided, updatedAt: NOW, updatedBy: ANA });
-    expect((await world.portals.of(PRODUCT)).toSnapshot()).toMatchObject({ owner: PRODUCT, version: 0, on: false });
+    expect((await world.portals.of(GROUP)).toSnapshot()).toEqual({ owner: GROUP, version: 1, ...decided, onSince: NOW, updatedAt: NOW, updatedBy: ANA });
+    expect((await world.portals.of(PRODUCT)).toSnapshot()).toMatchObject({ owner: PRODUCT, version: 0, on: false, onSince: null });
     expect(await inTenant(OTHER_TENANT_ID, async () => (await world.portals.of(GROUP)).version)).toBe(0);
     expect(await world.events()).toEqual([{ type: ACADEMY_PORTAL_CHANGED, payload: { ...GROUP, keys: ['on', 'name', 'domain', 'accountName', 'signInUrl', 'language', 'welcome', 'links'], on: true } }]);
   });

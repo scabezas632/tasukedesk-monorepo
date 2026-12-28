@@ -67,6 +67,8 @@ export interface AcademyPortalSetting {
 export interface AcademyPortalSnapshot extends AcademyPortalValues {
   readonly owner: AcademyPortalOwner;
   readonly version: number;
+  /** Since when it is on in its domain; `null` while it is off. Whoever entered before that has to enter again (§5). */
+  readonly onSince: Date | null;
   /** `null` while nobody changed it. */
   readonly updatedAt: Date | null;
   readonly updatedBy: string | null;
@@ -140,6 +142,7 @@ export class AcademyPortal extends AggregateRoot<string> {
     return new AcademyPortal({
       owner,
       version: 0,
+      onSince: null,
       on: false,
       name: null,
       domain: null,
@@ -175,7 +178,9 @@ export class AcademyPortal extends AggregateRoot<string> {
     if (missing.length > 0) return Err(new AcademyPortalNotReadyError(missing));
     const keys = KEYS.filter((key) => JSON.stringify(values[key]) !== JSON.stringify(this.state[key]));
     if (keys.length === 0) return Ok(undefined);
-    this.state = { ...this.state, ...values, updatedAt: ctx.now, updatedBy: ctx.actor.type === 'AGENT' ? ctx.actor.agentId : null };
+    const goesOn = this.state.on && this.state.domain === values.domain;
+    const onSince = values.on ? (goesOn ? this.state.onSince : ctx.now) : null;
+    this.state = { ...this.state, ...values, onSince, updatedAt: ctx.now, updatedBy: ctx.actor.type === 'AGENT' ? ctx.actor.agentId : null };
     const { owner } = this.state;
     this.record(eventOf(ACADEMY_PORTAL_CHANGED, { type: 'AcademyPortal', id: this.id, productId: owner.productId ?? null }, { ...owner, keys, on: values.on }, ctx));
     return Ok(undefined);
