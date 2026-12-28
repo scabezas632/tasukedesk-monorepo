@@ -68,6 +68,7 @@ describe('runDoctor', () => {
     expect(findings.filter((item) => item.status !== 'ok')).toEqual([
       { check: 'videos', status: 'skip', code: 'ARTICLE_VIDEOS_OFF' },
       { check: 'customer-public-url', status: 'skip', code: 'CUSTOMER_PUBLIC_URL_UNSET' },
+      { check: 'status-public-urls', status: 'skip', code: 'STATUS_PUBLIC_URLS_UNSET' },
     ]);
   });
 
@@ -75,6 +76,13 @@ describe('runDoctor', () => {
     const findings = await runDoctor(installationEnv({ CUSTOMER_PUBLIC_URL: 'https://academia.example.com' }), adapters());
 
     expect(findings.filter((item) => item.code === 'PUBLIC_URL_READY').map(({ check, facts }) => [check, facts?.['host']])).toEqual([['public-url', 'desk.example.com'], ['customer-public-url', 'academia.example.com']]);
+  });
+
+  it('checks each domain for the status pages, and none when they are not valid (ADR-0173 §8)', async () => {
+    const of = async (urls: string) => (await runDoctor(installationEnv({ STATUS_PUBLIC_URLS: urls }), adapters())).filter(({ check }) => check === 'status-public-urls').map(({ code, facts }) => [code, facts?.['host']]);
+
+    expect(await of('https://status.example.com, https://status.example.org')).toEqual([['PUBLIC_URL_READY', 'status.example.com'], ['PUBLIC_URL_READY', 'status.example.org']]);
+    expect(await of('https://status.example.com,https://status.example.org')).toEqual([['SKIPPED_INVALID_CONFIGURATION', undefined]]);
   });
 
   it('skips what needs the database when MongoDB does not answer, the GridFS store included', async () => {

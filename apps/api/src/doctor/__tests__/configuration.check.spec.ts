@@ -47,6 +47,19 @@ describe('the configuration check', () => {
     expect(same.config.customerPublicUrl).toBeUndefined();
   });
 
+  it('reads the domains for the status pages, none unless they are set, and names the entry it refuses (ADR-0173 §8)', () => {
+    const urls = ['https://status.example.com', 'https://status.example.org'];
+    const { findings, config } = checkConfiguration(installationEnv({ STATUS_PUBLIC_URLS: urls.join(', ') }));
+
+    expect(findings[0]?.facts).toMatchObject({ statusPublicUrls: urls });
+    expect(config.statusPublicUrls).toEqual(urls);
+    const without = checkConfiguration(installationEnv());
+    expect([without.config.statusPublicUrls, without.findings[0]?.facts?.['statusPublicUrls']]).toEqual([[], undefined]);
+    const same = checkConfiguration(installationEnv({ STATUS_PUBLIC_URLS: 'https://status.example.com, https://desk.example.com' }));
+    expect(same.findings[0]).toMatchObject({ code: 'CONFIG_INVALID', facts: { variables: ['STATUS_PUBLIC_URLS'], where: ['STATUS_PUBLIC_URLS: entry 2: the same host as PUBLIC_URL'] } });
+    expect(same.config.statusPublicUrls).toBeUndefined();
+  });
+
   it('reads the Gmail client, its redirect URI derived from PUBLIC_URL', () => {
     const { findings, config } = checkConfiguration(installationEnv({ GMAIL_OAUTH_CLIENT_ID: 'example.apps.googleusercontent.com', GMAIL_OAUTH_CLIENT_SECRET: 'gmail-secret' }));
 
