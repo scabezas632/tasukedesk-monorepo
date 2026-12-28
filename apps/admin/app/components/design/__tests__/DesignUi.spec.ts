@@ -104,12 +104,13 @@ describe('the Ui sections of the catalog', () => {
   });
 
   it('shows the select with a disabled option, disabled, described by a text and controlled', () => {
-    const selects = section(mount(DesignUi), 'ui-select').findAll('select');
+    const shown = section(mount(DesignUi), 'ui-select');
+    const selects = shown.findAll('select');
     expect(selects.some((select) => select.find('option:disabled').exists())).toBe(true);
     expect(selects.some((select) => (select.element as HTMLSelectElement).disabled)).toBe(true);
-    const described = selects.find((select) => select.attributes('aria-describedby') !== undefined);
-    expect(described).toBeDefined();
-    expect(section(mount(DesignUi), 'ui-select').find(`#${described!.attributes('aria-describedby')!}`).exists()).toBe(true);
+    const describers = selects.flatMap((select) => select.attributes('aria-describedby')?.split(' ') ?? []);
+    expect(describers.length).toBeGreaterThan(1); // a text of the page, and the hint of its own
+    for (const id of describers) expect(shown.find(`[id="${id}"]`).exists(), id).toBe(true);
   });
 
   it('keeps a controlled select on its value when another option is chosen', async () => {
