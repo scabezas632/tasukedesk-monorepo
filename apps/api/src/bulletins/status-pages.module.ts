@@ -22,6 +22,7 @@ import { TenancyModule } from '../tenancy/tenancy.module.js';
 import { TENANT_REPOSITORY } from '../tenancy/tenancy.tokens.js';
 import { GetStatusPage } from './application/get-status-page.js';
 import type { BulletinReader } from './application/ports/bulletin.reader.js';
+import type { MonitoringConnectionReader } from './application/ports/monitoring-connection.reader.js';
 import type { StatusPageAppearanceDirectory } from './application/ports/status-page-appearance.js';
 import type { StatusPageLinks } from './application/ports/status-page-links.js';
 import { ServiceCatalogPolicy } from './application/service-catalog.policy.js';
@@ -30,7 +31,7 @@ import type { StatusPagesAdministrationDeps } from './application/status-pages-a
 import { GetStatusPages, PreviewStatusPage } from './application/status-pages-reading.js';
 import type { StatusPagesReadingDeps } from './application/status-pages-reading.js';
 import { BulletinsStoreModule } from './bulletins-store.module.js';
-import { BULLETIN_STORE, SERVICE_CATALOG_REPOSITORY, STATUS_PAGE_APPEARANCE, STATUS_PAGE_LINKS, STATUS_PAGE_RATE_LIMITER, STATUS_PAGES_DEPS, STATUS_PAGES_REPOSITORY } from './bulletins.tokens.js';
+import { BULLETIN_STORE, MONITORING_CONNECTION_STORE, SERVICE_CATALOG_REPOSITORY, STATUS_PAGE_APPEARANCE, STATUS_PAGE_LINKS, STATUS_PAGE_RATE_LIMITER, STATUS_PAGES_DEPS, STATUS_PAGES_REPOSITORY } from './bulletins.tokens.js';
 import type { ServiceCatalogRepository } from './domain/service-catalog.repository.js';
 import type { StatusPagesRepository } from './domain/status-pages.repository.js';
 import { PublicStatusPagesController } from './infrastructure/http/public-status-pages.controller.js';
@@ -61,13 +62,14 @@ const useCase = <T>(type: Type<T> & (new (deps: StatusPagesDeps) => T)): Factory
         pages: StatusPagesRepository,
         catalogs: ServiceCatalogRepository,
         reader: BulletinReader,
+        connections: MonitoringConnectionReader,
         appearances: StatusPageAppearanceDirectory,
         links: StatusPageLinks,
         unitOfWork: UnitOfWork,
         contexts: DomainContextFactory,
         clock: Clock,
-      ): StatusPagesDeps => ({ pages, catalogs, reader, appearances, links, policy: new ServiceCatalogPolicy(), unitOfWork, contexts, clock }),
-      inject: [STATUS_PAGES_REPOSITORY, SERVICE_CATALOG_REPOSITORY, BULLETIN_STORE, STATUS_PAGE_APPEARANCE, STATUS_PAGE_LINKS, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLOCK],
+      ): StatusPagesDeps => ({ pages, catalogs, reader, connections, appearances, links, policy: new ServiceCatalogPolicy(), unitOfWork, contexts, clock }),
+      inject: [STATUS_PAGES_REPOSITORY, SERVICE_CATALOG_REPOSITORY, BULLETIN_STORE, MONITORING_CONNECTION_STORE, STATUS_PAGE_APPEARANCE, STATUS_PAGE_LINKS, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLOCK],
     },
     ...[GetStatusPage, GetStatusPages, PreviewStatusPage, SwitchStatusPage, ChangeStatusPageAddress, ConfigureStatusPages].map((type) => useCase<unknown>(type)),
   ],

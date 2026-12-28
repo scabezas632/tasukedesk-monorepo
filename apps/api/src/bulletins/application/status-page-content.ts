@@ -1,6 +1,8 @@
+import { MS_PER_DAY } from '../../shared/kernel/zoned-time.js';
 import { isFor } from '../domain/audience.js';
+import { beganAt } from '../domain/bulletin.js';
 import type { BulletinKind, BulletinSnapshot, BulletinStage, ComponentImpact } from '../domain/bulletin.js';
-import { stateOf } from '../domain/component-state.js';
+import { DAYS_TOLD, daysOf, stateOf } from '../domain/component-state.js';
 import type { ComponentState } from '../domain/component-state.js';
 import type { ServiceCatalogSnapshot, ServiceComponentSnapshot } from '../domain/service-catalog.js';
 import type { StatusPages } from '../domain/status-pages.js';
@@ -8,7 +10,10 @@ import type { BulletinReader } from './ports/bulletin.reader.js';
 import { toldBulletins } from './told-bulletins.js';
 
 /** ADR-0173 §8: how long a public page goes on telling what is over. */
-const PAST_SHOWN_MS = 90 * 24 * 60 * 60 * 1000;
+const PAST_SHOWN_MS = DAYS_TOLD * MS_PER_DAY;
+
+/** The zone of the hours and the days of a page: whoever turned on the first one may have had none to say. */
+export const zoneOf = ({ timeZone }: Pick<StatusPages, 'timeZone'>): string => timeZone ?? 'UTC';
 
 export interface StatusPageBulletin {
   readonly kind: BulletinKind;
@@ -27,7 +32,8 @@ export interface StatusPageBulletin {
 export interface StatusPageSystem {
   /** `null`: the components without a group. */
   readonly name: string | null;
-  readonly components: ReadonlyArray<{ readonly name: string; readonly state: ComponentState }>;
+  /** `days`: how each of the last 90 was told, the oldest first, only while the organization chooses the bars. */
+  readonly components: ReadonlyArray<{ readonly name: string; readonly state: ComponentState; readonly days?: readonly ComponentState[] }>;
 }
 
 /** What a public page says: never who wrote it, whom it is for, since when it is seen nor that there is anything else. */
@@ -49,6 +55,8 @@ export interface StatusPageFacts {
   readonly catalog: Pick<ServiceCatalogSnapshot, 'groups' | 'components'>;
   /** What was told to every customer. */
   readonly told: readonly BulletinSnapshot[];
+  /** When that was read. */
+  readonly now: Date;
 }
 
 /** ADR-0173 §8: a page shows only what is for every customer. What is for some companies is not for whoever reads a page without saying who they are. */
@@ -72,11 +80,12 @@ function systemsOf({ pages, catalog }: Pick<StatusPageFacts, 'pages' | 'catalog'
 
 const underWay = ({ kind, updates }: BulletinSnapshot): boolean => kind === 'INCIDENT' || updates.at(-1)?.stage === 'IN_PROGRESS';
 
-function pageBulletinOf({ kind, title, startedAt, schedule, closedAt, updates }: BulletinSnapshot, components: StatusPageBulletin['components']): StatusPageBulletin {
+function pageBulletinOf(bulletin: BulletinSnapshot, components: StatusPageBulletin['components']): StatusPageBulletin {
+  const { kind, title, schedule, closedAt, updates } = bulletin;
   const { startsAt, endsAt } = schedule ?? { startsAt: null, endsAt: null };
   return {
     kind, title, components, closedAt,
-    startedAt: startedAt ?? updates.find(({ stage }) => stage === 'IN_PROGRESS')?.at ?? null,
+    startedAt: beganAt(bulletin),
     schedule: startsAt === null || endsAt === null ? null : { startsAt, endsAt },
     updates: updates.map(({ stage, text, at, editedAt }) => ({ stage, text, at, edited: editedAt !== null })).reverse(),
   };
@@ -102,9 +111,11 @@ export function statusPageContent(facts: StatusPageFacts, groupId: string | null
   const open = told.filter(({ bulletin }) => bulletin.closedAt === null);
   const now = open.filter(({ bulletin }) => underWay(bulletin)).map(({ shown }) => shown);
   const states = open.map(({ bulletin }) => bulletin);
+  const { pages, now: at } = facts;
+  const daysTold = ({ id }: ServiceComponentSnapshot) => (pages.history === 'BARS' ? { days: daysOf(id, told.map(({ bulletin }) => bulletin), { timeZone: zoneOf(pages), now: at }) } : {});
   return {
     name: groupId === null ? null : (systems[0]?.name ?? null),
-    systems: systems.map(({ name, components }) => ({ name, components: components.map((component) => ({ name: component.name, state: stateOf(component.id, states) })) })),
+    systems: systems.map(({ name, components }) => ({ name, components: components.map((component) => ({ name: component.name, state: stateOf(component.id, states), ...daysTold(component) })) })),
     open: [...now.filter(({ kind }) => kind === 'INCIDENT'), ...now.filter(({ kind }) => kind === 'MAINTENANCE')],
     scheduled: open.filter(({ bulletin }) => !underWay(bulletin)).map(({ shown }) => shown).sort((a, b) => time(a.schedule?.startsAt) - time(b.schedule?.startsAt)),
     past: told.filter(({ bulletin }) => bulletin.closedAt !== null).map(({ shown }) => shown).sort((a, b) => time(b.startedAt ?? b.closedAt) - time(a.startedAt ?? a.closedAt)),

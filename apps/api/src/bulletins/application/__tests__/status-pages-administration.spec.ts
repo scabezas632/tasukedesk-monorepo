@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
+import { InMemoryMonitoringStore } from '../../../../test/in-memory/in-memory-monitoring.store.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
 import { InMemoryStatusPagesRepository } from '../../../../test/in-memory/in-memory-status-pages.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -13,9 +14,11 @@ import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-pa
 import { Err } from '../../../shared/kernel/result.js';
 import type { Audience } from '../../domain/audience.js';
 import { Bulletin } from '../../domain/bulletin.js';
+import { MonitoringConnection } from '../../domain/monitoring-connection.js';
 import { ComponentGroupNotFoundError, ServiceCatalogNotAllowedError } from '../../domain/service-catalog.errors.js';
 import { ServiceCatalog } from '../../domain/service-catalog.js';
 import { InvalidStatusPageDataError, StatusPageAddressTakenError } from '../../domain/status-pages.errors.js';
+import type { StatusPagesSettings } from '../../domain/status-pages.js';
 import { ServiceCatalogPolicy } from '../service-catalog.policy.js';
 import { ChangeStatusPageAddress, ConfigureStatusPages, SwitchStatusPage } from '../status-pages-administration.js';
 import type { StatusPagesAdministrationDeps } from '../status-pages-administration.js';
@@ -42,6 +45,7 @@ describe('the public status pages, for the panel (ADR-0173 §8, §9)', () => {
   let catalogs: InMemoryServiceCatalogRepository;
   let pages: InMemoryStatusPagesRepository;
   let clock: FakeClock;
+  let connections: InMemoryMonitoringStore;
   let deps: StatusPagesReadingDeps & StatusPagesAdministrationDeps;
   /** The groups and the components, by name. */
   let ids: Record<string, string>;
@@ -54,8 +58,9 @@ describe('the public status pages, for the panel (ADR-0173 §8, §9)', () => {
 
   beforeEach(async () => {
     [store, catalogs, pages, clock, ids] = [new InMemoryBulletinStore(), new InMemoryServiceCatalogRepository(), new InMemoryStatusPagesRepository(), new FakeClock(), {}];
+    connections = new InMemoryMonitoringStore();
     deps = {
-      pages, catalogs, reader: store, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, links: { baseOf: () => Promise.resolve(BASE) }, clock,
+      pages, catalogs, reader: store, connections, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, links: { baseOf: () => Promise.resolve(BASE) }, clock,
       policy: new ServiceCatalogPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
     };
     await changeCatalog((catalog) => {
@@ -81,7 +86,7 @@ describe('the public status pages, for the panel (ADR-0173 §8, §9)', () => {
   const group = async (name: string) => (await read()).groups.find((one) => one.name === name)!;
   const turn = (name: string | null, on: boolean, timeZone?: string) => new SwitchStatusPage(deps).execute({ actor: admin, groupId: name === null ? null : (ids[name] ?? name), on, timeZone });
   const move = (name: string | null, slug: string) => new ChangeStatusPageAddress(deps).execute({ actor: admin, groupId: name === null ? null : (ids[name] ?? name), slug });
-  const configure = (settings: { timeZone?: string; showsUngrouped?: boolean }) => new ConfigureStatusPages(deps).execute({ actor: admin, ...settings });
+  const configure = (settings: StatusPagesSettings) => new ConfigureStatusPages(deps).execute({ actor: admin, ...settings });
   const preview = (name: string | null, actor: ActorRef = viewer, acceptLanguage?: string) => new PreviewStatusPage(deps).execute({ actor, groupId: name === null ? null : (ids[name] ?? name), acceptLanguage });
 
   it.each([['the administrator of the organization', admin], ['a Lector of a product', viewer], ['a product administrator', productAdmin], ['a Publicador', publisher]])('lets %s read them and see how one looks', async (_, actor) => {
@@ -106,7 +111,7 @@ describe('the public status pages, for the panel (ADR-0173 §8, §9)', () => {
 
   it('starts with all of them off, and says the address that each one will have and what it would show', async () => {
     expect(await read()).toEqual({
-      baseUrl: BASE, timeZone: null,
+      baseUrl: BASE, timeZone: null, history: 'LIST', monitored: false,
       general: { on: false, slug: 'general', url: `${BASE}general`, components: [], ...NOTHING },
       groups: [
         { id: ids['iBuilder'], name: 'iBuilder', on: false, slug: 'ibuilder', url: `${BASE}ibuilder`, components: ['Ingreso', 'Asistencia'], ...NOTHING },
@@ -170,6 +175,25 @@ describe('the public status pages, for the panel (ADR-0173 §8, §9)', () => {
     (await configure({})).unwrap();
     expect((await read()).ungrouped.shown).toBe(true);
     expect((await configure({ timeZone: 'nowhere' })).unwrapErr()).toBeInstanceOf(InvalidStatusPageDataError);
+  });
+
+  it('tells the last 90 days of every page as it is chosen, in the one that is seen before turning it on too', async () => {
+    const drawn = async () => (await preview('iBuilder')).unwrap().shown?.content.systems[0]?.components.map(({ days }) => days?.length);
+    expect(await drawn()).toEqual([undefined, undefined]);
+    (await configure({ history: 'BARS' })).unwrap();
+    expect([(await read()).history, await drawn()]).toEqual(['BARS', [90, 90]]);
+    (await configure({ history: 'LIST' })).unwrap();
+    expect([(await read()).history, await drawn()]).toEqual(['LIST', [undefined, undefined]]);
+  });
+
+  it('says whether there is a monitoring connected, which is when the bars are worth it', async () => {
+    const connection = MonitoringConnection.create({ tool: 'NEW_RELIC', name: 'Producción', key: { prefix: '0123456789abcdef', secretHash: 'a'.repeat(64) }, createdBy: PRODUCT }, ctx()).unwrap();
+    (await connections.save(connection)).unwrap();
+    expect((await read()).monitored).toBe(true);
+    const stored = (await connections.findById(connection.id)).unwrap();
+    stored.revoke(ctx());
+    (await connections.save(stored)).unwrap();
+    expect((await read()).monitored).toBe(false);
   });
 
   it('changes the address of a page, on or not, unless it cannot be one or another page has it', async () => {

@@ -20,6 +20,9 @@ const RESERVED_SLUGS: ReadonlySet<string> = new Set(['v1']);
 /** For a name without a letter or a digit that an address can have. */
 const UNNAMED_SLUG = 'status';
 
+/** ADR-0173 §8: how the pages tell the last 90 days: as a list by month, or with a bar of a day each for every component and that list folded below. */
+export type StatusPageHistory = 'LIST' | 'BARS';
+
 /** A page of a group, or the general one (`groupId: null`), with the name its address is proposed from. */
 export interface StatusPageOf {
   readonly groupId: string | null;
@@ -47,6 +50,7 @@ export interface StatusPagesSnapshot {
   readonly timeZone: string | null;
   /** Whether the general page shows the components without a group. */
   readonly showsUngrouped: boolean;
+  readonly history: StatusPageHistory;
   /** Those that were on once, or have an address somebody chose. */
   readonly pages: readonly StatusPageSnapshot[];
 }
@@ -54,6 +58,7 @@ export interface StatusPagesSnapshot {
 export interface StatusPagesSettings {
   readonly timeZone?: string | undefined;
   readonly showsUngrouped?: boolean | undefined;
+  readonly history?: StatusPageHistory | undefined;
 }
 
 const isPlace = (timeZone: string): boolean => /^[A-Za-z]/.test(timeZone) && isKnownTimeZone(timeZone);
@@ -90,7 +95,7 @@ export class StatusPages extends AggregateRoot<string> {
 
   /** The pages of an organization that never turned one on: version 0, nothing recorded (the first change is what stores them). */
   static open(tenantId: string): StatusPages {
-    return new StatusPages({ id: tenantId, version: 0, timeZone: null, showsUngrouped: false, pages: [] });
+    return new StatusPages({ id: tenantId, version: 0, timeZone: null, showsUngrouped: false, history: 'LIST', pages: [] });
   }
 
   static fromSnapshot(snapshot: StatusPagesSnapshot): StatusPages {
@@ -109,6 +114,10 @@ export class StatusPages extends AggregateRoot<string> {
 
   get showsUngrouped(): boolean {
     return this.state.showsUngrouped;
+  }
+
+  get history(): StatusPageHistory {
+    return this.state.history;
   }
 
   toSnapshot(): StatusPagesSnapshot {
@@ -171,9 +180,9 @@ export class StatusPages extends AggregateRoot<string> {
   /** What is left out stays as it is. */
   configure(settings: StatusPagesSettings, ctx: DomainContext): Result<void, InvalidStatusPageDataError> {
     if (settings.timeZone !== undefined && !isPlace(settings.timeZone)) return Err(new InvalidStatusPageDataError('timeZone'));
-    const { timeZone, showsUngrouped } = this.state;
-    const next = { timeZone: settings.timeZone ?? timeZone, showsUngrouped: settings.showsUngrouped ?? showsUngrouped };
-    const changed = [...(next.timeZone === timeZone ? [] : ['TIME_ZONE']), ...(next.showsUngrouped === showsUngrouped ? [] : ['UNGROUPED'])];
+    const { timeZone, showsUngrouped, history } = this.state;
+    const next = { timeZone: settings.timeZone ?? timeZone, showsUngrouped: settings.showsUngrouped ?? showsUngrouped, history: settings.history ?? history };
+    const changed = [...(next.timeZone === timeZone ? [] : ['TIME_ZONE']), ...(next.showsUngrouped === showsUngrouped ? [] : ['UNGROUPED']), ...(next.history === history ? [] : ['HISTORY'])];
     if (changed.length === 0) return Ok(undefined);
     this.state = { ...this.state, ...next };
     this.changed = true;

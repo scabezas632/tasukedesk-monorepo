@@ -354,6 +354,46 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
     });
   });
 
+  describe('told as bars', () => {
+    /** The days that are not quiet of each component, by how many ago they were. */
+    const marked = async (slug: string) =>
+      Object.fromEntries((await shown(slug)).systems.flatMap(({ components }) => components.map(({ name, days }) => [name, days && Object.fromEntries(days.flatMap((state, i) => (state === 'OPERATIONAL' ? [] : [[days.length - 1 - i, state]])))])));
+
+    it('says how each component was on each of the last 90 days, once somebody chooses it', async () => {
+      const [login, app] = [component('iBuilder', 'Ingreso'), component('iBuilder', 'App')];
+      turnOn('iBuilder');
+      await post(await incident('Falla', [[login, 'DOWN']]), 'RESOLVED');
+      clock.advance({ seconds: 3 * DAY });
+      await incident('Lento', [[login, 'DEGRADED'], [app, 'DEGRADED']]);
+      expect(await marked('ibuilder')).toEqual({ Ingreso: undefined, App: undefined });
+      pages.configure({ history: 'BARS' }, ctx()).unwrap();
+      expect(await marked('ibuilder')).toEqual({ Ingreso: { 3: 'DOWN', 0: 'DEGRADED' }, App: { 0: 'DEGRADED' } });
+      expect((await shown('ibuilder')).systems[0]?.components[0]?.days).toHaveLength(90);
+    });
+
+    it('marks no day with what the page does not show', async () => {
+      const [build, buy] = [component('iBuilder', 'Ingreso'), component('IConstruye', 'Compras')];
+      turnOn('iBuilder', 'IConstruye');
+      pages.configure({ history: 'BARS' }, ctx()).unwrap();
+      await incident('Falla del Norte', [[build, 'DOWN']], { audience: NORTH });
+      await incident('Fallan las compras', [[buy, 'DOWN']]);
+      expect([await marked('ibuilder'), await marked('iconstruye')]).toEqual([{ Ingreso: {} }, { Compras: { 0: 'DOWN' } }]);
+    });
+
+    it('begins each day at the midnight of the page', async () => {
+      const login = component('iBuilder', 'Ingreso');
+      turnOn('iBuilder');
+      pages.configure({ history: 'BARS' }, ctx()).unwrap();
+      const midnight = new Date(clock.now()).setUTCHours(24, 0, 0, 0);
+      clock.advance({ seconds: (midnight - clock.now().getTime()) / 1000 + HOUR }); // one in the morning in UTC, the evening before in Santiago
+      await post(await incident('Falla', [[login, 'DOWN']]), 'RESOLVED');
+      clock.advance({ seconds: 12 * HOUR });
+      expect(await marked('ibuilder')).toEqual({ Ingreso: { 0: 'DOWN' } });
+      pages.configure({ timeZone: 'America/Santiago' }, ctx()).unwrap();
+      expect(await marked('ibuilder')).toEqual({ Ingreso: { 1: 'DOWN' } });
+    });
+  });
+
   it('writes its hours in UTC while no zone was chosen', async () => {
     component('iBuilder', 'Ingreso');
     turnOn('iBuilder');

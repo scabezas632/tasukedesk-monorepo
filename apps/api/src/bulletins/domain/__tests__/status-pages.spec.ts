@@ -125,6 +125,14 @@ describe('the public status pages of an organization (ADR-0173 §8)', () => {
     for (const timeZone of ['Mars/Olympus', '+03:00', '']) expect(pages.configure({ timeZone }, ctx()).unwrapErr().field).toBe('timeZone');
   });
 
+  it('tells the last 90 days as a list until somebody chooses the bars, for all the pages at once', () => {
+    const pages = pagesWith(GENERAL);
+    expect(pages.history).toBe('LIST');
+    pages.configure({ history: 'BARS' }, ctx()).unwrap();
+    pages.configure({ showsUngrouped: true }, ctx()).unwrap(); // which leaves it as it is
+    expect([pages.history, pages.toSnapshot().history]).toEqual(['BARS', 'BARS']);
+  });
+
   it('forgets the pages of the groups that are gone, with their addresses', () => {
     const pages = pagesWith(IBUILDER, ICONSTRUYE, GENERAL);
     pages.keepOnly(new Set([ICONSTRUYE.groupId]));
@@ -137,7 +145,7 @@ describe('the public status pages of an organization (ADR-0173 §8)', () => {
     pages.turnOn(IBUILDER, ctx());
     pages.turnOff(ICONSTRUYE.groupId, ctx());
     pages.changeSlug(IBUILDER, 'ibuilder', ctx()).unwrap();
-    pages.configure({ showsUngrouped: false }, ctx()).unwrap();
+    pages.configure({ showsUngrouped: false, history: 'LIST' }, ctx()).unwrap();
     expect([pages.hasChanges, events(pages)]).toEqual([false, []]);
   });
 
@@ -148,6 +156,7 @@ describe('the public status pages of an organization (ADR-0173 §8)', () => {
     pages.changeSlug(IBUILDER, 'obras', ctx()).unwrap();
     pages.turnOff(null, ctx());
     pages.configure({ timeZone: 'America/Santiago', showsUngrouped: true }, ctx()).unwrap();
+    pages.configure({ history: 'BARS' }, ctx()).unwrap();
     const recorded = events(pages);
     expect(recorded).toEqual([
       ['bulletins.status-page-turned-on', { componentGroupId: IBUILDER.groupId }],
@@ -155,6 +164,7 @@ describe('the public status pages of an organization (ADR-0173 §8)', () => {
       ['bulletins.status-page-address-changed', { componentGroupId: IBUILDER.groupId }],
       ['bulletins.status-page-turned-off', { componentGroupId: null }],
       ['bulletins.status-pages-configured', { changed: ['TIME_ZONE', 'UNGROUPED'], showsUngrouped: true }],
+      ['bulletins.status-pages-configured', { changed: ['HISTORY'], showsUngrouped: true }],
     ]);
     for (const [type, payload] of recorded) expect(bulletinsEventSchemas[type as keyof typeof bulletinsEventSchemas].safeParse(payload).success).toBe(true);
   });

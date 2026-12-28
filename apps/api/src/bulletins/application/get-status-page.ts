@@ -8,7 +8,7 @@ import type { StatusPages } from '../domain/status-pages.js';
 import type { BulletinReader } from './ports/bulletin.reader.js';
 import type { StatusPageAppearanceDirectory } from './ports/status-page-appearance.js';
 import type { StatusPageLinks } from './ports/status-page-links.js';
-import { statusPageContent, toldToEverybody } from './status-page-content.js';
+import { statusPageContent, toldToEverybody, zoneOf } from './status-page-content.js';
 import type { StatusPageContent } from './status-page-content.js';
 
 export interface StatusPageReadingDeps {
@@ -19,9 +19,6 @@ export interface StatusPageReadingDeps {
   readonly links: StatusPageLinks;
   readonly clock: Clock;
 }
-
-/** The hours of a page without a zone: whoever turned it on had none to say. */
-const NO_ZONE = 'UTC';
 
 /** What a page shows, whoever reads it: the language is each one's. */
 export interface StatusPageReading {
@@ -59,10 +56,10 @@ export async function readStatusPage(deps: Omit<StatusPageReadingDeps, 'pages' |
   const catalog = await deps.catalogs.findByTenant(tenantId);
   if (catalog.isNone()) return undefined;
   const now = deps.clock.now();
-  const content = statusPageContent({ pages, catalog: catalog.unwrap().toSnapshot(), told: await toldToEverybody(deps.reader, now) }, groupId);
+  const content = statusPageContent({ pages, catalog: catalog.unwrap().toSnapshot(), told: await toldToEverybody(deps.reader, now), now }, groupId);
   if (content === undefined) return undefined;
   const look = await deps.appearances.appearanceOf(tenantId);
-  return { content, appearance: { ...look, timeZone: pages.timeZone ?? NO_ZONE }, now };
+  return { content, appearance: { ...look, timeZone: zoneOf(pages) }, now };
 }
 
 /** What is at an address: a page, with the address it has. */

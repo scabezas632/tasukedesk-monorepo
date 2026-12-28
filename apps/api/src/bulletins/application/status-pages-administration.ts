@@ -87,6 +87,6 @@ export class ConfigureStatusPages {
   constructor(private readonly deps: StatusPagesAdministrationDeps) {}
 
   execute(command: Command & StatusPagesSettings) {
-    return change(this.deps, command, (pages, _, ctx) => pages.configure({ timeZone: command.timeZone, showsUngrouped: command.showsUngrouped }, ctx));
+    return change(this.deps, command, (pages, _, ctx) => pages.configure({ timeZone: command.timeZone, showsUngrouped: command.showsUngrouped, history: command.history }, ctx));
   }
 }

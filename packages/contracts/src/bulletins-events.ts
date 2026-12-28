@@ -64,7 +64,7 @@ export const bulletinsEventSchemas = {
   'bulletins.status-page-turned-off': statusPageFacts,
   'bulletins.status-page-address-changed': statusPageFacts,
   /** What changed of all of them, and whether the general one shows the components without a group from now on. */
-  'bulletins.status-pages-configured': z.strictObject({ changed: z.array(z.enum(['TIME_ZONE', 'UNGROUPED'])).min(1), showsUngrouped: z.boolean() }),
+  'bulletins.status-pages-configured': z.strictObject({ changed: z.array(z.enum(['TIME_ZONE', 'UNGROUPED', 'HISTORY'])).min(1), showsUngrouped: z.boolean() }),
 } as const;
 
 export type BulletinsEventType = keyof typeof bulletinsEventSchemas;

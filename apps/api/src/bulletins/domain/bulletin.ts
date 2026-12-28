@@ -252,6 +252,9 @@ export function isShown({ schedule, updates, publishedAt, closedAt }: Pick<Bulle
   return (schedule?.visibleFrom ?? publishedAt) <= until || updates.some(({ stage }) => stage === 'IN_PROGRESS');
 }
 
+/** Since when an incident fails, or when a maintenance really began, whatever its hours said: `null` while nobody said so. */
+export const beganAt = ({ startedAt, updates }: Pick<BulletinSnapshot, 'startedAt' | 'updates'>): Date | null => startedAt ?? updates.find(({ stage }) => stage === 'IN_PROGRESS')?.at ?? null;
+
 /**
  * An incident or a maintenance told to the customers (ADR-0173 §2). It is born a draft, which only the panel sees and may be discarded; once published every update adds to the
  * others and nothing is taken back: a mistake is corrected, marked as edited, or the bulletin is closed, which its last stage does. No hour changes its stage: somebody says it.

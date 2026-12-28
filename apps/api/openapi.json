@@ -9044,6 +9044,13 @@
       "ConfigureStatusPagesRequest": {
         "additionalProperties": false,
         "properties": {
+          "history": {
+            "enum": [
+              "LIST",
+              "BARS"
+            ],
+            "type": "string"
+          },
           "showsUngrouped": {
             "type": "boolean"
           },
@@ -23760,6 +23767,16 @@
             },
             "type": "array"
           },
+          "history": {
+            "enum": [
+              "LIST",
+              "BARS"
+            ],
+            "type": "string"
+          },
+          "monitored": {
+            "type": "boolean"
+          },
           "timeZone": {
             "nullable": true,
             "type": "string"
@@ -23787,6 +23804,8 @@
         "required": [
           "baseUrl",
           "timeZone",
+          "history",
+          "monitored",
           "general",
           "groups",
           "ungrouped"

@@ -7,6 +7,9 @@ export const statusPagePathSchema = z.object({ slug: z.string().min(1) });
 export const organizationStatusPagePathSchema = statusPagePathSchema.extend({ organization: z.string().min(1) });
 
 const timeZone = z.string().min(1).max(64);
+/** How a page tells the last 90 days: as a list by month, or with a bar of a day each for every component and that list folded below. */
+export const statusPageHistorySchema = z.enum(['LIST', 'BARS']);
+export type StatusPageHistory = z.infer<typeof statusPageHistorySchema>;
 
 const statusPageFields = {
   /** Whether anybody who has the link sees it. */
@@ -32,6 +35,10 @@ export const statusPagesSchema = z
     baseUrl: z.string(),
     /** The IANA zone their hours are written in; `null` while nobody turned one on, and then they are in UTC. */
     timeZone: z.string().nullable(),
+    /** How all of them tell the last 90 days. */
+    history: statusPageHistorySchema,
+    /** Whether a monitoring is connected, one that nobody revoked: that is when the bars are recommended. */
+    monitored: z.boolean(),
     general: z.object(statusPageFields),
     groups: z.array(z.object({ id: z.uuid(), name: z.string(), ...statusPageFields })),
     /** The components without a group, which only the general page shows, and only when `shown`. */
@@ -49,5 +56,5 @@ export const changeStatusPageAddressRequestSchema = z.strictObject({ slug: z.str
 export type ChangeStatusPageAddressRequest = z.infer<typeof changeStatusPageAddressRequestSchema>;
 
 /** `PATCH /v1/status-pages/settings`: what is left out stays as it is. STRICT. */
-export const configureStatusPagesRequestSchema = z.strictObject({ timeZone: timeZone.optional(), showsUngrouped: z.boolean().optional() }).meta({ id: 'ConfigureStatusPagesRequest' });
+export const configureStatusPagesRequestSchema = z.strictObject({ timeZone: timeZone.optional(), showsUngrouped: z.boolean().optional(), history: statusPageHistorySchema.optional() }).meta({ id: 'ConfigureStatusPagesRequest' });
 export type ConfigureStatusPagesRequest = z.infer<typeof configureStatusPagesRequestSchema>;

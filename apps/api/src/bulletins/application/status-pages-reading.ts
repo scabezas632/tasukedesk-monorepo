@@ -10,13 +10,14 @@ import { ComponentGroupNotFoundError } from '../domain/service-catalog.errors.js
 import type { ServiceCatalogNotAllowedError } from '../domain/service-catalog.errors.js';
 import type { ServiceCatalogSnapshot } from '../domain/service-catalog.js';
 import { GENERAL_STATUS_PAGE, StatusPages } from '../domain/status-pages.js';
-import type { StatusPageOf } from '../domain/status-pages.js';
+import type { StatusPageHistory, StatusPageOf } from '../domain/status-pages.js';
 import { readStatusPage } from './get-status-page.js';
 import type { ShownStatusPage, StatusPageReadingDeps } from './get-status-page.js';
+import type { MonitoringConnectionReader } from './ports/monitoring-connection.reader.js';
 import type { ServiceCatalogPolicy } from './service-catalog.policy.js';
 import { statusPageContent, toldToEverybody } from './status-page-content.js';
 
-export type StatusPagesReadingDeps = StatusPageReadingDeps & { readonly policy: Pick<ServiceCatalogPolicy, 'mayRead'> };
+export type StatusPagesReadingDeps = StatusPageReadingDeps & { readonly policy: Pick<ServiceCatalogPolicy, 'mayRead'>; readonly connections: Pick<MonitoringConnectionReader, 'list'> };
 
 export interface StatusPageSummary {
   readonly on: boolean;
@@ -35,6 +36,9 @@ export interface StatusPagesView {
   /** What the address of every page begins with. */
   readonly baseUrl: string;
   readonly timeZone: string | null;
+  readonly history: StatusPageHistory;
+  /** Whether a monitoring is connected: with one the bars are worth it, since what fails does not wait for somebody to notice it. */
+  readonly monitored: boolean;
   readonly general: StatusPageSummary;
   /** In the order of the catalog. */
   readonly groups: ReadonlyArray<StatusPageSummary & { readonly id: string; readonly name: string }>;
@@ -70,9 +74,10 @@ export class GetStatusPages {
   async execute({ actor }: { readonly actor: ActorRef }): Promise<Result<StatusPagesView, ServiceCatalogNotAllowedError>> {
     const allowed = this.deps.policy.mayRead(actor);
     if (allowed.isErr()) return allowed;
-    const [{ pages, catalog }, told, baseUrl] = await Promise.all([loaded(this.deps, actor.tenantId), toldToEverybody(this.deps.reader, this.deps.clock.now()), this.deps.links.baseOf(actor.tenantId)]);
+    const now = this.deps.clock.now();
+    const [{ pages, catalog }, told, baseUrl, connections] = await Promise.all([loaded(this.deps, actor.tenantId), toldToEverybody(this.deps.reader, now), this.deps.links.baseOf(actor.tenantId), this.deps.connections.list()]);
     const summaryOf = (page: StatusPageOf): StatusPageSummary => {
-      const content = statusPageContent({ pages, catalog, told }, page.groupId);
+      const content = statusPageContent({ pages, catalog, told, now }, page.groupId);
       const components = content?.systems.flatMap((system) => system.components) ?? [];
       const slug = pages.slugOf(page);
       return {
@@ -84,6 +89,8 @@ export class GetStatusPages {
     return Ok({
       baseUrl,
       timeZone: pages.timeZone,
+      history: pages.history,
+      monitored: connections.some(({ revokedAt }) => revokedAt === null),
       general: summaryOf(GENERAL_STATUS_PAGE),
       groups: groupsOf(catalog).map(({ id, name }) => ({ id, name, ...summaryOf({ groupId: id, name }) })),
       ungrouped: { shown: pages.showsUngrouped, components: catalog.components.filter(({ archived, groupId }) => !archived && groupId === null).map(({ name }) => name) },

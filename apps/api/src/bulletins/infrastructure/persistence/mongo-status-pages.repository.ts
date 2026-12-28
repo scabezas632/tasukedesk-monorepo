@@ -24,6 +24,7 @@ export class MongoStatusPagesRepository implements StatusPagesRepository {
         version: doc.version,
         timeZone: doc.timeZone,
         showsUngrouped: doc.showsUngrouped,
+        history: doc.history,
         pages: doc.pages.map(({ groupId, on, slug, formerSlugs }) => ({ groupId: groupId === null ? null : fromBinary(groupId), on, slug, formerSlugs })),
       }),
     );
@@ -31,12 +32,13 @@ export class MongoStatusPagesRepository implements StatusPagesRepository {
 
   /** Throws `TenantIsolationError` for the pages of another organization (their id is the tenant's): a bug of the caller, refused before any write. */
   async save(pages: StatusPages): Promise<Result<void, ConcurrencyError>> {
-    const { id, timeZone, showsUngrouped, pages: all } = pages.toSnapshot();
+    const { id, timeZone, showsUngrouped, history, pages: all } = pages.toSnapshot();
     if (id !== this.pages.tenantId()) throw new TenantIsolationError('The status pages are saved in their own tenant only');
     const document = {
       _id: toBinary(id),
       timeZone,
       showsUngrouped,
+      history,
       pages: all.map(({ groupId, on, slug, formerSlugs }) => ({ groupId: groupId === null ? null : toBinary(groupId), on, slug, formerSlugs: [...formerSlugs] })),
     };
     return await this.writer.saveAggregate(this.pages, pages, { aggregateType: 'StatusPages', document });

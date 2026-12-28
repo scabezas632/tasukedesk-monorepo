@@ -27,7 +27,7 @@ function somePages(tenantId: ActorRef['tenantId'] = TEST_TENANT_ID): StatusPages
   pages.turnOn(IBUILDER, ctx(tenantId));
   pages.changeSlug(IBUILDER, 'obras', ctx(tenantId)).unwrap();
   pages.turnOff(IBUILDER.groupId, ctx(tenantId));
-  pages.configure({ timeZone: 'America/Santiago', showsUngrouped: true }, ctx(tenantId)).unwrap();
+  pages.configure({ timeZone: 'America/Santiago', showsUngrouped: true, history: 'BARS' }, ctx(tenantId)).unwrap();
   return pages;
 }
 

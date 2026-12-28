@@ -4877,7 +4877,16 @@ export interface ConfigureSlackDirectMessagesRequest {
   enabled: boolean;
 }
 
+export type ConfigureStatusPagesRequestHistory = typeof ConfigureStatusPagesRequestHistory[keyof typeof ConfigureStatusPagesRequestHistory];
+
+
+export const ConfigureStatusPagesRequestHistory = {
+  LIST: 'LIST',
+  BARS: 'BARS',
+} as const;
+
 export interface ConfigureStatusPagesRequest {
+  history?: ConfigureStatusPagesRequestHistory;
   showsUngrouped?: boolean;
   /**
      * @minLength 1
@@ -12175,6 +12184,14 @@ export type StatusPagesGroupsItem = {
   url: string;
 };
 
+export type StatusPagesHistory = typeof StatusPagesHistory[keyof typeof StatusPagesHistory];
+
+
+export const StatusPagesHistory = {
+  LIST: 'LIST',
+  BARS: 'BARS',
+} as const;
+
 export type StatusPagesUngrouped = {
   components: string[];
   shown: boolean;
@@ -12184,6 +12201,8 @@ export interface StatusPages {
   baseUrl: string;
   general: StatusPagesGeneral;
   groups: StatusPagesGroupsItem[];
+  history: StatusPagesHistory;
+  monitored: boolean;
   /** @nullable */
   timeZone: string | null;
   ungrouped: StatusPagesUngrouped;

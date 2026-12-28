@@ -1,6 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { StatusPageHistory } from '../../domain/status-pages.js';
 
 export const STATUS_PAGES_COLLECTION = 'status_pages';
 
@@ -13,6 +14,7 @@ export interface StatusPagesDoc extends VersionedDoc {
   tenantId: Binary;
   timeZone: string | null;
   showsUngrouped: boolean;
+  history: StatusPageHistory;
   /** `groupId` is `null` in the general page. */
   pages: { groupId: Binary | null; on: boolean; slug: string; formerSlugs: string[] }[];
 }
@@ -34,6 +36,7 @@ export const StatusPagesSchema = new Schema<StatusPagesDoc>(
     tenantId: { type: Schema.Types.UUID, required: true },
     timeZone: { type: String, required: false, default: null },
     showsUngrouped: { type: Boolean, required: true },
+    history: { type: String, required: true },
     pages: { type: [PageSchema], required: true },
   },
   { collection: STATUS_PAGES_COLLECTION, versionKey: false, timestamps: false },
