@@ -180,6 +180,7 @@ const checkedAt = computed(() => new Intl.DateTimeFormat(locale.value, { dateSty
   background: var(--color-surface);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
+  overflow-wrap: anywhere; /* a finding names folders and variables, wider than a phone when they do not break */
 }
 
 .install__card h2 {
@@ -237,7 +238,6 @@ const checkedAt = computed(() => new Intl.DateTimeFormat(locale.value, { dateSty
 .install__facts dd {
   grid-column: 2;
   margin: 0;
-  overflow-wrap: anywhere;
 }
 
 .install__address {
