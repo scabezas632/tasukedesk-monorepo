@@ -1,9 +1,6 @@
 import { publicPageLocaleOf } from '../../kernel/public-page-locale.js';
-import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../kernel/public-page-appearance.js';
-import type { CustomerLanguage } from '../../kernel/reply-settings.js';
-import { escapeHtml } from './escape-html.js';
+import { renderMissingPage } from './missing-page.js';
 import { PUBLIC_PAGE_HEADERS } from './public-page-headers.js';
-import { renderPublicPage } from './public-page.js';
 
 /** The pages of the address for the customers: that of a certificate (ADR-0170 §7) and that of the status of a system (ADR-0173 §8). */
 const PAGE = /^\/v1\/public\/(?:certificates|status)\//;
@@ -17,11 +14,6 @@ const ACADEMY = [LOGO, /^\/v1\/widget\/(?:appearance|(?:[^/]+\/)?tasuke-academy\
 const PUBLIC = [PAGE, LOGO];
 /** What a domain for the status pages has besides the logo: itself, and one ending. */
 const ENDING = /^\/([a-z0-9-]*)\/?$/i;
-
-const COPY: Readonly<Record<CustomerLanguage, { readonly title: string; readonly next: string }>> = {
-  es: { title: 'Esta página no existe', next: 'Revisa que la dirección esté completa.' },
-  en: { title: 'This page does not exist', next: 'Check that the address is complete.' },
-};
 
 export interface InstallationAddresses {
   /** `CUSTOMER_PUBLIC_URL`; `undefined` when the installation has no address for its customers. */
@@ -93,10 +85,7 @@ export function customerAddressMiddleware({ customers, api, status, academy }: I
 }
 
 function notFound(request: AddressedRequest, response: PageSink): void {
-  const locale = publicPageLocaleOf(request.headers['accept-language']);
-  const { title, next } = COPY[locale];
-  const page = renderPublicPage({ locale, title, productName: '', appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE }, `<h1>${escapeHtml(title)}</h1><p class="message">${escapeHtml(next)}</p>`);
-  answer(response, 404, { 'Content-Type': 'text/html; charset=utf-8' }, page);
+  answer(response, 404, { 'Content-Type': 'text/html; charset=utf-8' }, renderMissingPage(publicPageLocaleOf(request.headers['accept-language'])));
 }
 
 function answer(response: PageSink, status: number, headers: Readonly<Record<string, string>>, body?: string): void {
