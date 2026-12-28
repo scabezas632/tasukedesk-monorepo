@@ -235,7 +235,7 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     const academy = await openAcademy(page);
     const field = academy.getByRole('searchbox', { name: copy('academy.search') });
     await field.pressSequentially('correo', { delay: 30 });
-    await expect(academy.getByRole('status')).toHaveText(copy('academy.foundMany', { count: '2', words: 'correo' }));
+    await expect(academy.getByRole('status').and(part(academy, 'found'))).toHaveText(copy('academy.foundMany', { count: '2', words: 'correo' }));
     await expect(titled(academy, copy('academy.foundMany', { count: '2', words: 'correo' }))).toBeVisible();
     await expect(row(academy, 'Usuario no encontrado').locator('strong')).toHaveText('correo');
     await expect(part(academy, 'topics')).toHaveCount(0);

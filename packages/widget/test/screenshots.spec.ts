@@ -13,7 +13,8 @@ import { DEFAULT_APPEARANCE } from '../dev/fake-api.ts';
  * Pictures for design review, not assertions about behavior: `E2E_SCREENSHOTS=1 corepack pnpm turbo run test:e2e
  * --filter=@tasuke/widget` writes them to packages/widget/.impeccable/review/ (git-ignored), or to WIDGET_SHOTS_DIR. They use
  * the demo host page and its seeded demo customer (dev/demo-seed.ts): Tasuke defaults, and the fictional «Ruta Cargo» theme
- * with the brand layer off, and a fictional product appearance (ADR-0107 points 18 and 21: an accent of its own and a logo per theme).
+ * with the brand layer off, and a fictional product appearance (ADR-0107 points 18 and 21: an accent of its own and a logo per theme). WIDGET_SHOTS_TEXT=150 takes
+ * them all with the text at that size (ADR-0175).
  */
 test.skip(process.env['E2E_SCREENSHOTS'] !== '1', 'screenshots are taken on request (E2E_SCREENSHOTS=1)');
 const directory = process.env['WIDGET_SHOTS_DIR'] ?? fileURLToPath(new URL('../.impeccable/review/', import.meta.url));
@@ -34,6 +35,9 @@ async function openAll(page: Page): Promise<void> {
 }
 
 test.beforeAll(() => mkdirSync(directory, { recursive: true }));
+
+const textSize = process.env['WIDGET_SHOTS_TEXT'];
+if (textSize !== undefined) test.beforeEach(({ page }) => page.addInitScript((size) => localStorage.setItem('tasuke.widget.text-size', size), textSize));
 
 for (const [device, viewport] of Object.entries(viewports)) {
   for (const [look, query] of Object.entries(looks)) {
@@ -601,6 +605,51 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       for (let question = 0; question < 12; question += 1) await goOn('Al cerrar la obra');
       await expect(part('question-place')).toContainText('13');
       await shoot('long', false);
+    });
+  }
+}
+
+// ADR-0175: the steps that make the text larger, and the whole at the largest one, where the header has the least room (the product's logo beside a title).
+for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {
+  for (const theme of device === 'narrow' ? ['light'] : ['light', 'dark']) {
+    test(`text size, ${device}, ${theme}: the steps in the panel and in the academy, and their views at 150 %`, async ({ page }) => {
+      test.skip(textSize !== undefined, 'it goes through the sizes itself');
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ colorScheme: theme as 'light' | 'dark' });
+      await serveProduct(page);
+      const [launcher, academy] = [page.locator('tasuke-launcher'), page.locator('tasuke-academy')];
+      const shoot = (view: string, fullPage = false) => page.screenshot({ path: `${directory}/text-size-${device}-${theme}-${view}.png`, fullPage });
+      const newTicket = async (): Promise<void> => {
+        await launcher.getByRole('button', { name: copy('myTickets.newTicket') }).click();
+        await expect(launcher.getByLabel(copy('newTicket.subject'))).toBeVisible();
+      };
+      await openLauncher(page, '');
+      await page.waitForTimeout(300);
+      await newTicket();
+      await shoot('100-new');
+      await launcher.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
+      await launcher.locator('[part~="text-size-button"]').click();
+      await shoot('100-steps');
+      for (let step = 0; step < 3; step += 1) await launcher.locator('[part~="text-size-larger"]').click();
+      await shoot('150-steps');
+      await launcher.locator('[part~="text-size-button"]').click();
+      await shoot('150-home');
+      await newTicket();
+      await shoot('150-new');
+      await launcher.getByRole('button', { name: copy('launcher.back'), exact: true }).click();
+      await launcher.getByRole('button', { name: /No puedo subir el libro/ }).click();
+      await expect(launcher.locator('[part~="letter"]')).toHaveCount(6);
+      await shoot('150-thread');
+      await page.goto(`/demo/academy.html?customer=text-${device}-${theme}&theme=${theme}`);
+      await expect(academy.locator('[part~="topic-button"]')).toHaveCount(4);
+      await page.evaluate(() => document.fonts.ready);
+      await shoot('150-academy-home', true);
+      await goTo(academy, 'Aplicación móvil');
+      await academy.getByRole('button', { name: /Recuperar el acceso/ }).click();
+      await expect(academy.locator('[part~="inline-image"]')).toBeVisible();
+      await shoot('150-academy-article', true);
+      for (let step = 0; step < 3; step += 1) await academy.locator('[part~="text-size-smaller"]').click();
+      await shoot('100-academy-article', true);
     });
   }
 }

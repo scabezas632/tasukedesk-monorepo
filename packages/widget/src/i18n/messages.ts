@@ -16,6 +16,13 @@ export const es = {
     retry: 'Reintentar',
     loading: 'Cargando…',
   },
+  /** ADR-0175: the buttons that make the text of the widget and of the academy smaller or larger. */
+  textSize: {
+    name: 'Tamaño del texto',
+    smaller: 'Texto más pequeño',
+    larger: 'Texto más grande',
+    value: '{size}\u00a0%',
+  },
   launcher: {
     pill: 'Ayuda',
     open: 'Abrir ayuda',
@@ -298,6 +305,12 @@ export const en: Catalog<typeof es> = {
     close: 'Close',
     retry: 'Try again',
     loading: 'Loading…',
+  },
+  textSize: {
+    name: 'Text size',
+    smaller: 'Smaller text',
+    larger: 'Larger text',
+    value: '{size}%',
   },
   launcher: {
     pill: 'Help',

@@ -1,5 +1,5 @@
 import { LitElement } from 'lit';
-import type { PropertyDeclarations, PropertyValues } from 'lit';
+import type { CSSResultGroup, CSSResultOrNative, PropertyDeclarations, PropertyValues } from 'lit';
 import type { ArticleLanguage, WidgetFont, WidgetVariant } from '@tasuke/sdk';
 import { readAppearance, watchAppearance } from '../api/appearance.js';
 import type { WidgetAppearance } from '../api/appearance.js';
@@ -8,9 +8,11 @@ import type { WidgetApi, WidgetKey } from '../api/widget-api.js';
 import type { GetToken } from '../api/token-source.js';
 import { browserLanguage, resolveLocale, translate } from '../i18n/translate.js';
 import { articleLanguageKey, followArticleLanguage, readingLanguageOf } from './reading-language.js';
+import { followTextSize, textSizeOf } from './text-size.js';
 import type { Locale, MessageKey } from '../i18n/messages.js';
 import { appearanceCss, applyAppearanceCss, fontCss } from '../theme/appearance-sheet.js';
 import { registerBrandFont } from '../theme/brand-font.js';
+import { scaledText, textSizeCss } from '../theme/scaled-text.js';
 import { theme } from '../theme/theme.js';
 
 /** Properties that decide which API, product and customer an element talks to. */
@@ -45,11 +47,15 @@ function choiceOf<T extends string>(options: readonly T[], attribute: string | u
  * (`lang`, else the browser's), the brand layer (`brand="off"` removes Tasu, the seal and the Tasuke mark; `tasu="off"` and `seal="off"` remove one each), the
  * theme (`theme`, read by the CSS), and the product's appearance (ADR-0107 point 18), read with `api-url` and `product-key` alone, before any token, and
  * written into the shadow root as the layer between the host's `--tasuke-*` and the defaults. An explicit attribute (`theme`, `tasu`, `seal`, `variant`,
- * `font`) wins over the product's value (point 19). Elements are configured in any order: `configured()` runs once the connection is complete, and again
+ * `font`) wins over the product's value (point 19). Its text is drawn at the size the customer chose in this browser (ADR-0175). Elements are configured in any order: `configured()` runs once the connection is complete, and again
  * whenever it changes.
  */
 export abstract class TasukeElement extends LitElement {
   static override styles = [theme];
+
+  protected static override finalizeStyles(styles?: CSSResultGroup): CSSResultOrNative[] {
+    return super.finalizeStyles(styles).map(scaledText);
+  }
 
   static override properties: PropertyDeclarations = {
     apiUrl: { attribute: 'api-url' },
@@ -100,6 +106,8 @@ export abstract class TasukeElement extends LitElement {
   private appearanceKey: string | undefined;
   private stopWatching: (() => void) | undefined;
   private stopFollowing: (() => void) | undefined;
+  /** The size of the text its sheet was last written with. */
+  private drawnTextSize = 100;
   /** The reading language at the last update. */
   private seenReading: ArticleLanguage | undefined;
 
@@ -183,7 +191,9 @@ export abstract class TasukeElement extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     this.brandFontAsked = false;
-    this.stopFollowing = followArticleLanguage(() => this.requestUpdate());
+    const stops = [followArticleLanguage, followTextSize].map((follow) => follow(() => this.requestUpdate()));
+    this.stopFollowing = () => stops.forEach((stop) => stop());
+    if (this.hasUpdated && textSizeOf() !== this.drawnTextSize) this.requestUpdate(); // chosen while it was out of the page
     if (this.hasUpdated) this.watchAppearance(); // back in the page: the first update watches otherwise
   }
 
@@ -230,7 +240,8 @@ export abstract class TasukeElement extends LitElement {
   }
 
   /**
-   * Writes the element's sheet when the product or the font changes: the product's appearance, then the font rule (`fontCss`), after the theme. The bundled face
+   * Writes the element's sheet when the product, the font or the size of the text changes: the product's appearance, then the font rule (`fontCss`) and the size
+   * (`textSizeCss`), after the theme. The bundled face
    * is registered only when this element writes in it, and once it knows its product: a host that sets `font="host"` in the same script as `api-url` and
    * `product-key`, but after the element was defined, never makes the page decode a face it does not use.
    */
@@ -241,9 +252,11 @@ export abstract class TasukeElement extends LitElement {
       this.brandFontAsked = true;
       registerBrandFont();
     }
-    if (!(changed as PropertyValues).has('appearance') && !changed.has('font')) return; // `appearance` is protected: not a key of `this` from outside
+    const textSize = textSizeOf();
+    if (!(changed as PropertyValues).has('appearance') && !changed.has('font') && textSize === this.drawnTextSize) return; // `appearance` is protected: not a key of `this` from outside
     if (!(this.renderRoot instanceof ShadowRoot)) return;
-    const css = [this.appearance === undefined ? '' : appearanceCss(this.appearance), fontCss(font)].filter((rule) => rule !== '').join('\n');
+    this.drawnTextSize = textSize;
+    const css = [this.appearance === undefined ? '' : appearanceCss(this.appearance), fontCss(font), textSizeCss(textSize)].filter((rule) => rule !== '').join('\n');
     applyAppearanceCss(this.renderRoot, css === '' ? undefined : css);
   }
 

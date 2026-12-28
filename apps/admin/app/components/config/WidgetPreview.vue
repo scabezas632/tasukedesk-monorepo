@@ -147,7 +147,13 @@ const selectView = (id: string): void => {
               <span class="w-brand__name">{{ productName || sample('support') }}</span>
             </template>
           </span>
-          <span class="w-close">×</span>
+          <span
+            class="w-tools"
+            data-part="preview-tools"
+          >
+            <span class="w-text-size">Aa</span>
+            <span class="w-close">×</span>
+          </span>
         </div>
         <template v-if="view === 'home' || view === 'empty'">
           <span class="w-head__title">{{ sample('greeting') }}</span>
@@ -381,6 +387,18 @@ const selectView = (id: string): void => {
 .w-brand__mark svg {
   width: 1rem;
   height: 1rem;
+}
+
+.w-tools {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* What opens the size of the text in the widget (ADR-0175). */
+.w-text-size {
+  font-weight: 700;
 }
 
 .w-close {

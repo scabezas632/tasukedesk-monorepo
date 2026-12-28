@@ -47,6 +47,14 @@ describe('the widget preview', () => {
     expect(marked.get('[data-part="preview-header"]').text()).toContain('Billing');
   });
 
+  it('draws in the header of every view what opens the size of the text, beside Close (ADR-0175)', async () => {
+    const wrapper = mountPreview({}, { logoUrl: '/logo.webp' });
+    for (const view of ['home', 'empty', 'thread', 'solved'] as const) {
+      await openView(wrapper, view);
+      expect(wrapper.get('[data-part="preview-tools"]').text(), view).toMatch(/^Aa\s*×$/);
+    }
+  });
+
   it('shows only the product name when the brand layer is off', () => {
     const plain = mountPreview({}, { brand: false });
     expect(plain.find('[data-part="preview-mark"]').exists()).toBe(false);

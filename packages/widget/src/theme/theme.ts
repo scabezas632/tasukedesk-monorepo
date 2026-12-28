@@ -96,6 +96,8 @@ export const theme = css`
     --_elevation-raised: 0 1px 2px color-mix(in srgb, var(--_shadow-ink) 6%, transparent), 0 8px 24px color-mix(in srgb, var(--_shadow-ink) 10%, transparent);
     --_elevation-flat: 0 0 0 1px var(--_line);
 
+    /* ADR-0175 §2: how many times its size the customer reads the text at; scaled-text.ts multiplies every font size by it. */
+    --_text: 1;
     --_tap: 2.75rem;
     --_space-1: 0.25rem;
     --_space-2: 0.5rem;
@@ -364,7 +366,7 @@ export const theme = css`
     display: inline-flex;
     align-items: center;
     min-height: 1.375rem;
-    padding: 0 var(--_space-2);
+    padding: 0.125rem var(--_space-2);
     border: 1px solid var(--_edge);
     border-radius: var(--_radius-sm);
     background: var(--_sunken);

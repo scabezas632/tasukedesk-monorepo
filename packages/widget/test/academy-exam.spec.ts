@@ -39,7 +39,7 @@ test.describe('the exams of <tasuke-academy> (ADR-0170 §6)', () => {
     await expect(titled(academy, `${copy('academy.examOf')} ${ARTICLE_TITLE}`)).toBeFocused();
     await expect(asked(academy, first)).toBeInViewport();
     await expect(asked(academy, first)).toHaveAccessibleDescription(copy('academy.questionPlace', { place: '1', count: '2' }));
-    await expect(academy.getByRole('group')).toHaveAccessibleName(`${copy('academy.questionPlace', { place: '1', count: '2' })} ${first}`);
+    await expect(academy.getByRole('group').and(academy.locator('fieldset'))).toHaveAccessibleName(`${copy('academy.questionPlace', { place: '1', count: '2' })} ${first}`);
 
     // Nothing is chosen for them, and Enter goes on from an answer. Nobody has to answer to go on.
     await expect(academy.getByRole('radio', { checked: true })).toHaveCount(0);

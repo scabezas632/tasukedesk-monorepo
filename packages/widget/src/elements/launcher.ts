@@ -12,6 +12,7 @@ import type { DragStart, PanelSize } from './panel-size.js';
 import { SCREEN_CAPTURE_EVENT, SCREEN_CAPTURE_MAX_MS } from './screen-capture.js';
 import type { ScreenCaptureDetail } from './screen-capture.js';
 import { TasukeElement } from './tasuke-element.js';
+import { renderTextSize, textSizeStyles } from './text-size-control.js';
 import type { TasukeNewTicket } from './new-ticket.js';
 import type { ReplySentDetail, TasukeTicketThread } from './ticket-thread.js';
 import './my-tickets.js';
@@ -48,6 +49,8 @@ type FocusTarget = 'title' | 'back' | 'form' | undefined;
  * whole screen. The browser keeps the size per `product-key` or `group-key` in `localStorage` (`tasuke.widget.panel-size:<key>`), fits it to the window on
  * opening and whenever the window changes without forgetting it, and opens at the initial size when it cannot keep it.
  *
+ * Text (ADR-0175): «Aa» in the header opens the steps that make the text of the panel larger or smaller (`text-size-control.ts`).
+ *
  * Screenshots (ADR-0122 §3): while a view's «Capturar pantalla» takes its frame (an internal event the launcher stops, from `start` to `end`), the pill and the panel turn
  * transparent, so the capture shows the page and not the panel; the dialog stays open and focus stays where it was.
  *
@@ -58,12 +61,13 @@ type FocusTarget = 'title' | 'back' | 'form' | undefined;
  * to the button. On the resize handle, the up and left arrows grow the panel by 1rem and the down and right arrows shrink it (4rem with Shift), and Home, like
  * a double click, goes back to the initial size, forgetting the kept one. Once opened, the views stay mounted while the panel is closed: reopening shows where the customer left off,
  * and a request still being sent when the panel closes completes, reaches the host (`tasuke:ticket-created`) and shows its confirmation on reopening. Parts: `launcher-button`, `launcher-count`,
- * `panel`, `panel-header`, `brand` (with `logo` when it is the product's, `product-name` when it is its name), `title`, `greeting`, `expectation`, `close`, `back`, `panel-body`, `resize-handle`, plus the parts of the views (their own shadow roots: style
+ * `panel`, `panel-header`, `brand` (with `logo` when it is the product's, `product-name` when it is its name), `title`, `greeting`, `expectation`, `close`, `back`, `text-size-button`, those of `renderTextSize`, `panel-body`, `resize-handle`, plus the parts of the views (their own shadow roots: style
  * them through the views' tags).
  */
 export class TasukeLauncher extends TasukeElement {
   static override styles = [
     theme,
+    textSizeStyles,
     css`
       :host {
         /* ADR-0117 §1: the initial size, the host's to set; the customer's own size is written on the dialog. */
@@ -125,7 +129,8 @@ export class TasukeLauncher extends TasukeElement {
         max-height: none;
         margin: 0;
         padding: 0;
-        overflow: hidden;
+        overflow: hidden; /* for the browsers without the next one */
+        overflow: clip; /* only its body scrolls: hidden lets the focus scroll the panel too, and its header out of sight */
         border: 1px solid var(--_line);
         border-radius: var(--_radius-card);
         background: var(--_surface);
@@ -206,6 +211,7 @@ export class TasukeLauncher extends TasukeElement {
       }
       /* ADR-0107 point 2: the header is filled (the accent and its ink unless the host says otherwise) and carries the only brand mark of the panel. */
       .bar {
+        container: bar / inline-size;
         display: grid;
         gap: var(--_space-1);
         padding: var(--_space-1) var(--_space-1) var(--_space-2) var(--_space-3);
@@ -224,9 +230,18 @@ export class TasukeLauncher extends TasukeElement {
         align-items: center;
         gap: var(--_space-2);
       }
+      .bar-row .icon-button + .icon-button {
+        margin-inline-start: calc(-1 * var(--_space-2));
+      }
+      /* The mark gives way to the title, which breaks between its words and never inside one. */
+      .named {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: var(--_space-2);
+      }
       .bar h2 {
         flex: 1;
-        min-width: 0;
         font-size: 1rem;
       }
       .bar h2:focus {
@@ -245,19 +260,18 @@ export class TasukeLauncher extends TasukeElement {
         width: 1.125rem;
         height: 1.125rem;
       }
-      /* ADR-0107 point 21: the product's logo on the header's fill, at most 32 px tall and 160 px wide, never cropped or stretched. */
+      /* ADR-0107 point 21: the product's logo on the header's fill, at most 32 px tall and 160 px wide, never cropped or stretched. Beside a long title it shrinks whole. */
       .logo {
         display: flex;
         align-items: center;
-        flex: none;
-        min-width: 0;
+        min-width: 2rem;
         max-width: 10rem;
         height: 2rem;
       }
       .logo img {
         width: auto;
         height: auto;
-        max-width: 10rem;
+        max-width: min(10rem, 100%);
         max-height: 2rem;
         object-fit: contain;
       }
@@ -269,7 +283,7 @@ export class TasukeLauncher extends TasukeElement {
       }
       /* The product's name in place of a logo: one line on the header's fill, cut with an ellipsis rather than pushing the title away. */
       .product-name {
-        flex: none;
+        min-width: 2rem;
         max-width: 10rem;
         overflow: hidden;
         font-family: var(--_font-heading);
@@ -303,6 +317,34 @@ export class TasukeLauncher extends TasukeElement {
       }
       .icon-button:hover {
         background: var(--_header-hover);
+      }
+      .text-size-button {
+        font-weight: 700;
+      }
+      .text-size-button[aria-expanded='true'] {
+        background: var(--_header-hover);
+      }
+      /*
+       * ADR-0175 §4: beside «Volver», large text or a narrow panel leave no room for the mark, which stays on the home; with both, the arrow stands for «Volver»,
+       * which is still its name. In em, which here is the text of the header: the size the customer chose counts, and so does that of the browser.
+       */
+      @container bar (width < 23.5em) {
+        .bar:not(.home) [part~='brand'] {
+          display: none;
+        }
+      }
+      @container bar (width < 16em) {
+        .back-label {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+        .back {
+          min-width: var(--_tap);
+        }
       }
       .icon-button svg {
         width: 1.25rem;
@@ -348,6 +390,7 @@ export class TasukeLauncher extends TasukeElement {
     view: { state: true },
     waiting: { state: true },
     size: { state: true },
+    textSizeOpen: { state: true },
     capturing: { state: true },
     sourcePage: { attribute: 'source-page' },
     fieldValues: { attribute: 'field-values', converter: hostValuesAttribute },
@@ -381,6 +424,8 @@ export class TasukeLauncher extends TasukeElement {
   declare private capturing: boolean;
   /** The size the customer chose (ADR-0117), as kept; drawn fitted to the window. `undefined` is the initial size. */
   declare private size: PanelSize | undefined;
+  /** The header shows the steps that make the text smaller or larger (ADR-0175 §1). */
+  declare private textSizeOpen: boolean;
   /** The storage key the size was read for; `null` until it is first read. */
   private sizeKey: string | undefined | null = null;
   /**
@@ -405,6 +450,7 @@ export class TasukeLauncher extends TasukeElement {
     this.waiting = 0;
     this.size = undefined;
     this.capturing = false;
+    this.textSizeOpen = false;
     this.addEventListener(SCREEN_CAPTURE_EVENT, (event) => {
       event.stopPropagation(); // internal: the host page never hears it
       this.onScreenCapture((event as CustomEvent<ScreenCaptureDetail>).detail);
@@ -708,11 +754,25 @@ export class TasukeLauncher extends TasukeElement {
     return html`
       <div class="bar ${home ? 'home' : ''}" part="panel-header">
         <div class="bar-row">
-          ${home ? nothing : html`<button type="button" class="back" part="back" @click=${() => this.back()}>${back('')}${this.t('launcher.back')}</button>`}
-          ${this.renderMark()}
-          <h2 id="launcher-title" part="title" tabindex="-1">${this.titleOf(this.view)}</h2>
+          ${home ? nothing : html`<button type="button" class="back" part="back" @click=${() => this.back()}>${back('')}<span class="back-label">${this.t('launcher.back')}</span></button>`}
+          <div class="named">
+            ${this.renderMark()}
+            <h2 id="launcher-title" part="title" tabindex="-1">${this.titleOf(this.view)}</h2>
+          </div>
+          <button
+            type="button"
+            class="icon-button text-size-button"
+            part="text-size-button"
+            aria-label=${this.t('textSize.name')}
+            aria-expanded=${this.textSizeOpen ? 'true' : 'false'}
+            aria-controls=${this.textSizeOpen ? 'launcher-text-size' : nothing}
+            @click=${() => (this.textSizeOpen = !this.textSizeOpen)}
+          >
+            <span aria-hidden="true">Aa</span>
+          </button>
           <button type="button" class="icon-button" part="close" aria-label=${this.t('common.close')} autofocus @click=${() => this.hide()}>${close('')}</button>
         </div>
+        ${this.textSizeOpen ? html`<div id="launcher-text-size">${renderTextSize(this)}</div>` : nothing}
         ${home
           ? html`<p class="greeting" part="greeting">${this.t('launcher.greeting')}</p>
               <p class="expectation" part="expectation">${this.t('launcher.expectation')}</p>`

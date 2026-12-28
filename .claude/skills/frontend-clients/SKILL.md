@@ -78,6 +78,8 @@ clients are thin.
   audience `tasuke-contact` (ADR-0023); the widget asks the host for a fresh one when it expires
   (SDK `getToken`). The API maps the claims to a contact; there is no user directory lookup.
 - Styling via CSS custom properties and `::part`; no global CSS leakage (Shadow DOM).
+- The customer chooses the size of the text (ADR-0175): write every font size in `rem` (`scaledText` multiplies it when the element is defined) and a
+  container query about how much text fits in `em`. Pictures of every view with large text: `WIDGET_SHOTS_TEXT=150` with `E2E_SCREENSHOTS=1`.
 - i18n: Spanish default, English available; strings via keys.
 - Emits DOM events (`tasuke:ticket-created`) so hosts can react without coupling.
 

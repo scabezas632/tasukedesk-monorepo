@@ -203,8 +203,8 @@ export class TasukeMyTickets extends TasukeElement {
         list-style: none;
       }
       .row {
-        display: grid;
-        grid-template-columns: max-content minmax(0, 1fr) auto;
+        display: flex;
+        flex-wrap: wrap;
         align-items: baseline;
         column-gap: var(--_space-3);
         width: 100%;
@@ -233,8 +233,10 @@ export class TasukeMyTickets extends TasukeElement {
         color: var(--_muted);
         white-space: nowrap;
       }
+      /* Large text in a narrow panel leaves it no room for a word: the number goes over it (ADR-0175 §4). */
       .main {
         display: grid;
+        flex: 1 1 8em;
         gap: var(--_space-1);
         min-width: 0;
       }
@@ -254,6 +256,7 @@ export class TasukeMyTickets extends TasukeElement {
         display: none;
       }
       .chevron {
+        flex: none;
         align-self: center;
         width: 1rem;
         height: 1rem;

@@ -266,8 +266,8 @@ export const companyStyles = css`
   .detail-foot .field-error {
     padding-inline: var(--_space-2);
   }
-  /* Large text on a phone leaves no room for a day beside a title. */
-  @container page (width < 14rem) {
+  /* Large text on a phone leaves no room for a day beside a title. In em: the size the customer chose counts (ADR-0175 §4). */
+  @container page (width < 15em) {
     .company-button .day,
     .done td:nth-child(2) {
       white-space: normal;

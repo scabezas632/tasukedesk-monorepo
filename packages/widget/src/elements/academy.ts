@@ -49,6 +49,7 @@ import { award, building, check, chevron, house, info, steps } from './icons.js'
 import { markdownStyles } from './message-body.js';
 import { askAgain, renderState } from './state-view.js';
 import { TasukeElement } from './tasuke-element.js';
+import { renderTextSize, textSizeStyles } from './text-size-control.js';
 
 /** The parameter of the page's address that opens an article: how a link an agent sends arrives (ADR-0170 §8). */
 const ARTICLE_PARAMETER = 'tasuke-article';
@@ -122,7 +123,7 @@ const withContent = <K extends OpenToRead['kind'], T>(list: OpenList<K, T>, cont
  * say every change. The words the customer searches for go to the search alone, and what they answer in an exam to its correction: never into an address, an attribute or an event. Nor does
  * their name, which their certificates carry, or that of anybody of their company.
  *
- * Parts: `page`, `header`, `about`, `paths`, `path-button`, `progress`, `back`, `article-button`, `note`, `updated`, `step-count`, `closing`, those of `renderArticleCard`, `article-question`,
+ * Parts: those of `renderTextSize` (ADR-0175), over every page, `page`, `header`, `about`, `paths`, `path-button`, `progress`, `back`, `article-button`, `note`, `updated`, `step-count`, `closing`, those of `renderArticleCard`, `article-question`,
  * `article-resolved`, `article-unresolved`, `thanks`, `completion`, `completed`, `complete`, `complete-note`, `complete-error`, `read-bar`, `read-actions`, `read-next`, `see-certificate`, `next`,
  * `path-done`, `to-path`, `certificates`, `certificate-item`, `certificate-state`, `certificate-button`, `share-certificate`, those of the crumbs (`academy-crumbs.ts`), of a path (`academy-walk.ts`), of an article (`academy-article.ts`), those of the menu (`academy-menu.ts`, with `my-certificates` and `company-progress` for two of its items), of the search
  * (`academy-search.ts`), of the two sheets of a certificate (`certificate-sheet.ts`), of the home (`academy-home.ts`), of a topic (`academy-topic.ts`), of an exam (`academy-exam.ts` and `academy-exam-page.ts`), of a certificate (`academy-certificates.ts`) and of the progress of the
@@ -145,7 +146,11 @@ export class TasukeAcademy extends TasukeElement {
     walkStyles,
     articlePageStyles,
     sheetStyles,
+    textSizeStyles,
     css`
+      .tools {
+        padding: var(--_space-4) var(--_space-4) 0;
+      }
       .view {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
@@ -840,7 +845,7 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   override render(): TemplateResult {
-    return html`${cache(this.renderView())}`;
+    return html`${this.api === undefined ? nothing : html`<div class="tools">${renderTextSize(this)}</div>`}${cache(this.renderView())}`;
   }
 
   private renderView(): TemplateResult {

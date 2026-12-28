@@ -9,7 +9,8 @@
   se avisa, pero no impide guardar),
   [ADR-0163](0163-marca-y-paginas-publicas.md) (puntos 17, 21 y 22: los colores, el radio y el logotipo pasan a la marca, y la
   herencia gana niveles), [ADR-0173](0173-comunicados-y-estado-del-servicio.md) (§4: el inicio y la consulta nueva muestran los
-  comunicados; pendiente)
+  comunicados; pendiente), [ADR-0175](0175-tamano-del-texto-del-widget-y-la-academia.md) (puntos 13 y 21:
+  el cliente elige el tamaño del texto, y la marca le cede el lugar en las vistas internas)
 - Relacionada con: [ADR-0035](0035-mensajes-en-tickets-resueltos-cerrados-y-descartados.md) (responder a una consulta resuelta o cerrada),
   [ADR-0043](0043-lo-que-ve-el-cliente-estado-y-asunto.md) (los textos de estado no cambian),
   [ADR-0087](0087-formato-del-cuerpo-en-la-conversacion-del-ticket.md) (el cuerpo en MARKDOWN se sigue dibujando igual),
