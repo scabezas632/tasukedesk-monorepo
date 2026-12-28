@@ -270,9 +270,59 @@ describe('the public status pages of an organization (ADR-0173 §8)', () => {
       expect([taken, left]).toEqual([leadsTo(GENERAL, OWN, null), leadsTo(GENERAL, OWN, null)]);
     });
 
-    it('refuses the ending of another page in any domain: each page has one of its own, for when it has no domain', () => {
+    it('refuses the ending that another page shows, in any domain: each page has one of its own, for when it has no domain', () => {
       const pages = pagesAt(DOMAINS, IBUILDER, ICONSTRUYE);
-      expect(pages.changeAddress(ICONSTRUYE, { domain: SHARED, slug: 'ibuilder' }, DOMAINS, ctx()).unwrapErr()).toMatchObject({ code: 'STATUS_PAGE_ADDRESS_TAKEN', field: 'slug' });
+      for (const domain of [SHARED, OWN, null]) {
+        expect(pages.changeAddress(IBUILDER, { domain, slug: 'iconstruye' }, DOMAINS, ctx()).unwrapErr(), String(domain)).toMatchObject({ code: 'STATUS_PAGE_ADDRESS_TAKEN', field: 'slug' });
+      }
+    });
+
+    it('refuses the ending of a page that has a domain alone while the installation does not list it, which is where that page is', () => {
+      const pages = pagesAt(DOMAINS, IBUILDER, ICONSTRUYE);
+      expect(pages.changeAddress(ICONSTRUYE, { domain: SHARED, slug: 'ibuilder' }, [SHARED], ctx()).unwrapErr()).toMatchObject({ code: 'STATUS_PAGE_ADDRESS_TAKEN', field: 'slug' });
+    });
+
+    // Nobody sees that ending while the page has a domain alone, so nobody can tell whose it is.
+    describe('the ending that a page keeps without showing it', () => {
+      const there = (pages: StatusPages, domain: string | null, slug: string | null) => pages.find({ domain, slug }, DOMAINS);
+
+      it('is given to the page that asks for it, and the one that kept it stays where it is, with another', () => {
+        const pages = pagesAt(DOMAINS, IBUILDER, ICONSTRUYE);
+        pages.changeAddress(ICONSTRUYE, { domain: SHARED, slug: 'ibuilder' }, DOMAINS, ctx()).unwrap();
+        expect([pages.placeOf(ICONSTRUYE, DOMAINS), pages.placeOf(IBUILDER, DOMAINS)]).toEqual([shared(SHARED, 'ibuilder'), alone(OWN, 'ibuilder-2')]);
+        const [asked, kept] = [leadsTo(ICONSTRUYE, SHARED, 'ibuilder'), leadsTo(IBUILDER, OWN, null)];
+        expect([there(pages, SHARED, 'ibuilder'), there(pages, null, 'ibuilder'), there(pages, OWN, null), there(pages, null, 'ibuilder-2')]).toEqual([asked, asked, kept, kept]);
+      });
+
+      it('is given also when it was the address of that page, before it took the domain alone', () => {
+        const pages = pagesAt([SHARED], IBUILDER, ICONSTRUYE);
+        pages.changeAddress(IBUILDER, { domain: SHARED, slug: null }, DOMAINS, ctx()).unwrap();
+        expect(there(pages, SHARED, 'ibuilder')).toEqual(leadsTo(IBUILDER, SHARED, null)); // it leads there until somebody gives it to another
+        pages.changeAddress(ICONSTRUYE, { domain: SHARED, slug: 'ibuilder' }, DOMAINS, ctx()).unwrap();
+        expect([there(pages, SHARED, 'ibuilder'), there(pages, SHARED, null)]).toEqual([leadsTo(ICONSTRUYE, SHARED, 'ibuilder'), leadsTo(IBUILDER, SHARED, null)]);
+      });
+
+      it('is given without taking its domain from a page that is off, which is there when it is turned on again', () => {
+        const pages = pagesAt(DOMAINS, IBUILDER, ICONSTRUYE);
+        pages.changeAddress(IBUILDER, { domain: SHARED, slug: null }, DOMAINS, ctx()).unwrap(); // not the one it was proposed
+        pages.turnOff(IBUILDER.groupId, ctx());
+        pages.changeAddress(ICONSTRUYE, { domain: null, slug: 'ibuilder' }, DOMAINS, ctx()).unwrap();
+        pages.turnOn(IBUILDER, DOMAINS, ctx());
+        expect(pages.placeOf(IBUILDER, DOMAINS)).toEqual(alone(SHARED, 'ibuilder-2'));
+      });
+
+      it('is replaced by the first one, with a number, that no other page has or had', () => {
+        const pages = pagesAt(DOMAINS, IBUILDER, ICONSTRUYE);
+        for (const slug of ['ibuilder-2', 'compras', 'ibuilder']) pages.changeAddress(ICONSTRUYE, { domain: SHARED, slug }, DOMAINS, ctx()).unwrap();
+        expect(pages.placeOf(IBUILDER, DOMAINS)).toEqual(alone(OWN, 'ibuilder-3'));
+      });
+
+      it('may be replaced by one that the page had before, which it then has once', () => {
+        const pages = pagesAt(DOMAINS, IBUILDER, ICONSTRUYE);
+        for (const slug of ['ibuilder-2', 'ibuilder', null]) pages.changeAddress(IBUILDER, { domain: OWN, slug }, DOMAINS, ctx()).unwrap();
+        pages.changeAddress(ICONSTRUYE, { domain: SHARED, slug: 'ibuilder' }, DOMAINS, ctx()).unwrap();
+        expect(pages.toSnapshot().pages.find(({ groupId }) => groupId === IBUILDER.groupId)).toMatchObject({ slug: 'ibuilder-2', formerAddresses: [`${OWN}/ibuilder-2`, `${OWN}/ibuilder`] });
+      });
     });
 
     it.each([

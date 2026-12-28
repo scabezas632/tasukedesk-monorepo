@@ -62,11 +62,15 @@ const ways = computed(() => {
 const tried = ref(false);
 watch([domain, alone, typed], () => (tried.value = false));
 const TAKEN = 'STATUS_PAGE_ADDRESS_TAKEN';
+/** The other page that shows the typed ending, in whichever domain: each one has its own. */
+const namesake = computed(() => props.rows.find(({ key, page }) => key !== props.row?.key && page.on && !page.alone && page.slug === cleanSlug(typed.value)));
 /** What is said beside what was chosen; any other refusal goes under the form. */
 const beside = computed(() => {
   if (!tried.value) return undefined;
   if (!alone.value && cleanSlug(typed.value) === undefined) return copy('invalid');
-  return props.error === TAKEN ? t(problemMessageKey(TAKEN, (key) => te(key))) : undefined;
+  if (props.error !== TAKEN) return undefined;
+  if (alone.value || namesake.value === undefined) return t(problemMessageKey(TAKEN, (key) => te(key)));
+  return namesake.value.name === null ? copy('endingTakenByGeneral') : copy('endingTakenBy', { name: namesake.value.name });
 });
 
 /** Without domains the box is for that, so what happens to the former address goes with the rest of the hint. */

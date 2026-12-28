@@ -9157,7 +9157,9 @@
         "ending": "With an ending",
         "endingLabel": "Ending of the address",
         "proposed": "It is proposed from the name of the group.",
-        "noDomains": "This installation has no domains for the status pages. It is best that whoever operates Tasuke Desk adds them before the link is shared. If you give this page one later, this link leads to it."
+        "noDomains": "This installation has no domains for the status pages. It is best that whoever operates Tasuke Desk adds them before the link is shared. If you give this page one later, this link leads to it.",
+        "endingTakenBy": "The {name} page already uses that ending.",
+        "endingTakenByGeneral": "The general page already uses that ending."
       },
       "zone": {
         "title": "Time of the pages",

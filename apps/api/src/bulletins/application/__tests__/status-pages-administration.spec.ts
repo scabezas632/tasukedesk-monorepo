@@ -228,6 +228,15 @@ describe('the public status pages, for the panel (ADR-0173 §8, §9)', () => {
     expect(await group('IConstruye')).toMatchObject({ url: `https://${OWN}/compras`, domain: OWN, alone: false, slug: 'compras' });
   });
 
+  it('gives a page the address that another one had before it took the domain alone, and leaves that one there', async () => {
+    domains = [SHARED];
+    for (const page of [null, 'iBuilder']) (await turn(page, true)).unwrap();
+    (await move(null, 'general', SHARED)).unwrap();
+    (await move('iBuilder', null, SHARED)).unwrap();
+    (await move(null, 'ibuilder', SHARED)).unwrap();
+    expect([(await read()).general.url, (await group('iBuilder'))?.url]).toEqual([`https://${SHARED}/ibuilder`, `https://${SHARED}/`]);
+  });
+
   it('says that a page is without its domain while the installation does not have it', async () => {
     domains = [OWN];
     (await turn('iBuilder', true)).unwrap();

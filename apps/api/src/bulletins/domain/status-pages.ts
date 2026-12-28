@@ -41,7 +41,10 @@ export interface StatusPageAddress {
 
 /** Where a page is, with the ending that it keeps even when its address does not need it. */
 export interface StatusPagePlace {
-  /** What its address ends in. No other page of the organization has it, so there is always one for this page, whatever happens to its domain. */
+  /**
+   * What its address ends in. No other page of the organization has it, so there is always one for this page, whatever happens to its domain. Nobody sees it while the page has a domain alone:
+   * another one that asks for it is given it, and this one keeps another.
+   */
   readonly slug: string;
   /** The domain it answers at; `null`: none. */
   readonly domain: string | null;
@@ -92,6 +95,8 @@ export const addressAt = ({ slug, domain, alone }: StatusPagePlace): StatusPageA
 const shownAt = (place: StatusPagePlace): string => textOf(addressAt(place));
 /** The addresses a page has: that one, and the one without a domain, where it answers while the installation does not list its own. */
 const addressesOf = (place: StatusPagePlace): readonly string[] => [...new Set([textOf({ domain: null, slug: place.slug }), shownAt(place)])];
+/** Those that no other page may ask for while this one is on: where somebody sees it. Alone in a domain, that is only the domain. */
+const seenAt = (place: StatusPagePlace): readonly string[] => (place.alone ? [shownAt(place)] : addressesOf(place));
 /** Every address that leads to a page. */
 const leadingTo = (page: StatusPageSnapshot): ReadonlySet<string> => new Set([...addressesOf(page), ...page.formerAddresses]);
 /** The addresses to keep of those a page had. A change may leave one of each kind behind, so neither pushes the other out. */
@@ -100,7 +105,18 @@ const lastOf = (addresses: readonly string[]): readonly string[] =>
 /** Where a page is while the installation has these domains: without its own, at its ending, until it is back. */
 const placeIn = (domains: readonly string[], { slug, domain, alone }: StatusPagePlace): StatusPagePlace => (domain === null || domains.includes(domain) ? { slug, domain, alone } : { slug, domain: null, alone: false });
 
+/** The first place with that ending, or with a number after it, that has none of the addresses taken. */
+function freePlace(base: string, { domain, alone }: Omit<StatusPagePlace, 'slug'>, taken: ReadonlySet<string>): StatusPagePlace {
+  for (let n = 1; ; n += 1) {
+    const ending = n === 1 ? '' : `-${String(n)}`;
+    const place = { slug: `${base.slice(0, MAX_SLUG - ending.length)}${ending}`, domain, alone };
+    if (isSlug(place.slug) && !addressesOf(place).some((address) => taken.has(address))) return place;
+  }
+}
+
 const copyPage = (page: StatusPageSnapshot): StatusPageSnapshot => ({ ...page, formerAddresses: [...page.formerAddresses] });
+/** The same page, which no longer had these addresses. */
+const withoutFormer = (page: StatusPageSnapshot, addresses: readonly string[]): StatusPageSnapshot => ({ ...page, formerAddresses: page.formerAddresses.filter((former) => !addresses.includes(former)) });
 
 /** A stored document that does not satisfy this is corruption, never a business outcome: loading it throws. The message names the rule and nothing of the data. */
 function assertSnapshotInvariants({ pages }: StatusPagesSnapshot): void {
@@ -178,16 +194,11 @@ export class StatusPages extends AggregateRoot<string> {
    * them.
    */
   private proposedPlace({ groupId, name }: StatusPageOf, domains: readonly string[]): StatusPagePlace {
-    const taken = new Set(this.state.pages.flatMap((page) => [...leadingTo(page)]));
+    const taken = this.addressesTaken();
     const base = slugFrom(name);
     const named = base === UNNAMED_SLUG ? undefined : domains.find((domain) => domain.split('.').slice(0, -1).includes(base));
     const domain = named ?? domains[0] ?? null;
-    const alone = domain !== null && (named !== undefined || groupId === null) && !taken.has(domain);
-    for (let n = 1; ; n += 1) {
-      const ending = n === 1 ? '' : `-${String(n)}`;
-      const place = { slug: `${base.slice(0, MAX_SLUG - ending.length)}${ending}`, domain, alone };
-      if (isSlug(place.slug) && !addressesOf(place).some((address) => taken.has(address))) return place;
-    }
+    return freePlace(base, { domain, alone: domain !== null && (named !== undefined || groupId === null) && !taken.has(domain) }, taken);
   }
 
   turnOn(of: StatusPageOf, domains: readonly string[], ctx: DomainContext): void {
@@ -205,7 +216,10 @@ export class StatusPages extends AggregateRoot<string> {
     this.emit(STATUS_PAGE_TURNED_OFF, { componentGroupId: groupId }, ctx);
   }
 
-  /** The addresses it had go on leading to it, until another page is given one of them. Alone in a domain, it keeps the ending it had for the address without one. */
+  /**
+   * The addresses it had go on leading to it, until another page is given one of them. Alone in a domain, it keeps the ending it had for the address without one. A page that is on is never
+   * taken from where it is seen; the ending that it only keeps is given, since nobody could tell whose it is.
+   */
   changeAddress(of: StatusPageOf, { domain, slug }: StatusPageAddress, domains: readonly string[], ctx: DomainContext): Result<void, InvalidStatusPageDataError | StatusPageAddressTakenError> {
     if (domain !== null && !domains.includes(domain)) return Err(new InvalidStatusPageDataError('domain'));
     if (slug === null ? domain === null : !isSlug(slug)) return Err(new InvalidStatusPageDataError('slug'));
@@ -214,16 +228,24 @@ export class StatusPages extends AggregateRoot<string> {
     if (own !== undefined && shownAt(own) === shownAt(place)) return Ok(undefined);
     const addresses = addressesOf(place);
     const others = this.state.pages.filter(({ groupId }) => groupId !== of.groupId);
-    const there = others.filter((other) => addressesOf(other).some((address) => addresses.includes(address)));
+    const there = others.filter((other) => seenAt(placeIn(domains, other)).some((address) => addresses.includes(address)));
     if (there.some(({ on }) => on)) return Err(new StatusPageAddressTakenError(slug === null ? 'domain' : 'slug'));
     // One that is off lets it go, and starts again at another; one that was there before, only that address.
-    const kept = others.filter((other) => !there.includes(other)).map((other) => ({ ...other, formerAddresses: other.formerAddresses.filter((former) => !addresses.includes(former)) }));
+    const kept = others.filter((other) => !there.includes(other)).map((other) => withoutFormer(other, addresses));
     // An address that was only proposed led nowhere.
     const former = own === undefined ? [] : lastOf([...own.formerAddresses, ...addressesOf(own)].filter((address) => !addresses.includes(address)));
     this.state = { ...this.state, pages: kept };
     this.put({ groupId: of.groupId, on: own?.on === true, ...place, formerAddresses: former });
+    const keeper = kept.find((other) => other.slug === place.slug);
+    if (keeper !== undefined) this.keepAnotherEnding(keeper);
     this.emit(STATUS_PAGE_ADDRESS_CHANGED, { componentGroupId: of.groupId }, ctx);
     return Ok(undefined);
+  }
+
+  /** It stays where it is, and nothing about it is said: nobody saw the ending it had. */
+  private keepAnotherEnding(page: StatusPageSnapshot): void {
+    const place = freePlace(page.slug, page, this.addressesTaken(page.groupId));
+    this.put(withoutFormer({ ...page, ...place }, addressesOf(place)));
   }
 
   /** What is left out stays as it is. */
@@ -242,6 +264,11 @@ export class StatusPages extends AggregateRoot<string> {
   /** Forgets the pages of the groups that are not among these, which frees their addresses. It is no change by itself: a page without its group is nobody's already. */
   keepOnly(groupIds: ReadonlySet<string>): void {
     this.state = { ...this.state, pages: this.state.pages.filter(({ groupId }) => groupId === null || groupIds.has(groupId)) };
+  }
+
+  /** Every address that leads to a page; with a group (`null`: the general page), to any other than its own. */
+  private addressesTaken(exceptOf?: string | null): ReadonlySet<string> {
+    return new Set(this.state.pages.filter(({ groupId }) => groupId !== exceptOf).flatMap((page) => [...leadingTo(page)]));
   }
 
   private page(groupId: string | null): StatusPageSnapshot | undefined {

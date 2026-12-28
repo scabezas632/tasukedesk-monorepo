@@ -303,6 +303,26 @@ describe('the address of a page', () => {
     expect((field(wrapper).element as HTMLInputElement).value).toBe('iconstruye');
   });
 
+  // An ending is of one page only, whatever its domain: without saying whose it is, it looks taken by nobody.
+  it.each([
+    ['a system', 'iconstruye', 'La página de IConstruye ya usa ese final.'],
+    ['the general page', 'general', 'La página general ya usa ese final.'],
+    ['a page that is off, which would have let it go', 'agilice', es.errors.STATUS_PAGE_ADDRESS_TAKEN],
+    ['a page that shows only its domain', 'obras', es.errors.STATUS_PAGE_ADDRESS_TAKEN],
+  ])('says which page has the ending that is refused: %s', async (_, typed, words) => {
+    actions.move.mockRejectedValue(refusal('STATUS_PAGE_ADDRESS_TAKEN'));
+    const given = pages();
+    const [iBuilder, iConstruye, agilice] = given.groups;
+    const onsite = { id: 'g4', name: 'Onsite', ...summary({ on: true, slug: 'obras', domain: 'status.onsite.test', alone: true }) };
+    const wrapper = make({ ...given, general: { ...given.general, on: true }, groups: [iBuilder!, { ...iConstruye!, on: true, domain: 'status.iconstruye.test' }, agilice!, onsite] });
+    await press(row(wrapper, 'iBuilder').get('[data-part="change"]'));
+    await field(wrapper).setValue(typed);
+    await send(wrapper);
+    expect(dialog(wrapper)!.findAll('[data-part="error"]').map((error) => error.text())).toEqual([words]);
+    await field(wrapper).setValue('otra');
+    expect(dialog(wrapper)!.find('[data-part="error"]').exists()).toBe(false);
+  });
+
   it('is changed on the way to turning the page on, and comes back there with the new one', async () => {
     const wrapper = make();
     await askFrom(wrapper, 'IConstruye');

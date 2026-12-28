@@ -1074,6 +1074,9 @@ rutas están en [04](04-casos-de-uso.md).
     instalación, responde en esa hasta que vuelva.
 - **Una dirección es de una sola página.** Pedir la de otra que está encendida es un 409. La de una apagada sí se puede tomar, y esa
   otra empieza de nuevo con la que se le proponga.
+  - Tampoco dos páginas encendidas muestran el mismo `slug`, aunque estén en dominios distintos. El panel dice cuál lo usa.
+  - Una que tiene un dominio para ella sola no muestra su `slug`, así que no lo reserva. Si otra lo pide, se le da, y la primera
+    sigue en su dominio y guarda el siguiente libre (`ventas-2`).
 - **Las direcciones anteriores llevan a la nueva** (`ChangeStatusPageAddress`): las últimas 10 con dominio y las últimas 10 sin él,
   mientras la página esté encendida y tenga algo que mostrar. Una página con dominio tiene las dos, así que cambiar su final deja
   dos anteriores. Una propuesta nunca toma una de ellas; un administrador sí puede dársela a otra página, y entonces lleva a esa.
