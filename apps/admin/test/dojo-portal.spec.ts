@@ -1,8 +1,6 @@
-import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
-import { customerSignerOf } from './support/customer';
 import { message } from './support/messages';
 import { picture, shot } from './support/pictures';
 import { openPortalSites, PRODUCT_PAGE, portalBrowser } from './support/portal-site';
@@ -83,8 +81,7 @@ test('the administrator sets the portal up with its preview, turns it on, and a 
     await expect(part(page, 'portal-unsaved')).toHaveCount(0);
   });
 
-  const signer = await customerSignerOf(world, 'Jane Customer');
-  const sites = await openPortalSites((nonce) => signer.sign({ aud: 'tasuke-portal', nonce, jti: randomUUID() }));
+  const sites = await openPortalSites(world, 'Jane Customer');
   undo.push(() => sites.close(), () => world.asAgent.academyPortalsChangeOfProduct(world.productId, { on: false }));
   await test.step('it asks before it is on, and then it is at its address', async () => {
     await page.reload();

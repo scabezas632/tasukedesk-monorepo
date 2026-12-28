@@ -657,6 +657,8 @@ Los elementos son:
   - **El equipo también arma esos enlaces**, con «Insertar artículo» en una respuesta, cuando el administrador del producto
     guardó la dirección de la página en Tasuke Dojo. El cliente puede llegar desde un correo sin haber iniciado sesión: la
     página tiene que conservar la dirección completa, con su `?tasuke-article`, después de pedírsela.
+  - **También puede estar en un sitio propio,** sin programar una página para ella: el [portal de la
+    academia](#portal-de-la-academia). Un producto puede tener las dos.
 - **Opciones y contexto del producto (ADR-0118 §7, §8):** el token del cliente puede traer dos claims opcionales, con
   claves planas también en el token de un grupo:
 
@@ -700,6 +702,151 @@ Los elementos son:
   cliente (`GET /v1/tickets/{id}/attachments/{attachmentId}`, ADR-0049 §4). El widget todavía no los muestra.
 - **Pendiente:** las respuestas públicas de Soporte desde la API (`ReplyToCustomer`, fase posterior) y la subida de
   archivos del cliente.
+
+### Portal de la academia
+
+La academia de un producto, o de un grupo, en un sitio propio: el cliente entra con la cuenta que ya tiene en el producto
+([ADR-0176](adr/0176-portal-de-la-academia.md)). Es la misma academia que `<tasuke-academy>`, con el mismo avance y los mismos
+certificados. No hace falta usar el widget para tenerlo.
+
+| Quién | Qué hace, una sola vez |
+|---|---|
+| Quien opera la instalación | Agrega el dominio, con su registro DNS y su certificado ([Configuración](13-instalacion/03-configuracion.md#dominios-para-los-portales-de-la-academia)) |
+| El administrador del producto | Configura «Identidad de clientes», si el producto todavía no la tiene |
+| Quien programa el producto | Crea la página de ingreso, con el ejemplo de abajo |
+| El administrador del producto | En Tasuke Dojo › Configuración › Portal de la academia elige el dominio, escribe la bienvenida, mira la vista previa y lo enciende |
+
+El de un grupo lo configura el administrador de la organización, en la pestaña «Portal de la academia» del grupo, y la identidad
+es la del grupo.
+
+**Cómo entra el cliente**
+
+1. En el portal pulsa «Entrar con …». El portal lo lleva a la **página de ingreso** y agrega `?nonce=…` a su dirección.
+2. Esa página, si no hay sesión en el producto, la pide y vuelve a la misma dirección, con su `nonce`.
+3. Con la sesión iniciada, firma un token para esa persona y lo entrega en un formulario a la **dirección de regreso**, que es
+   el dominio del portal con `/sign-in/return`. Dojo la muestra para copiar.
+4. El portal comprueba el token y abre la academia, o el artículo del enlace con el que llegó.
+
+**Qué lleva el token**
+
+| Claim | Valor |
+|---|---|
+| `aud` | `tasuke-portal`, y ninguna otra |
+| `nonce` | El que llegó en la dirección, sin cambiarlo |
+| `jti` | Un identificador nuevo en cada token: cada uno sirve una vez |
+| `iat`, `exp` | Entre uno y otro, 5 minutos como máximo |
+| `iss`, `sub`, `email`, `name` | Los mismos que en el token del widget. **El `sub` tiene que ser el mismo**, o la persona tendrá dos avances |
+| `company`, `companyScope` | Opcionales, para que alguien vea el avance de su empresa ([ADR-0170](adr/0170-academia-para-clientes.md) §10) |
+
+Lo firma la misma clave que el del widget, con un algoritmo de los permitidos (`EdDSA`, `ES256` o `RS256`) y su `kid`.
+
+**La página de ingreso, lista para copiar.** Node 20 o posterior, sin dependencias. En otro lenguaje, lo que cambia es la
+librería que firma el JWT.
+
+```js
+// enter-portal.mjs
+import { createHash, createPrivateKey, randomUUID, sign } from 'node:crypto';
+
+const PORTAL = 'https://academy.tuempresa.com'; // el dominio elegido en Tasuke Dojo
+const ISSUER = 'https://app.tuempresa.com'; // el emisor guardado en «Identidad de clientes»
+const KEY_ID = 'tasuke-1'; // el kid de la clave pública guardada ahí
+const privateKey = createPrivateKey(process.env.TASUKE_PRIVATE_KEY); // la clave privada, en PEM
+
+const SCRIPT = 'document.forms[0].submit()';
+const HEADERS = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'Cache-Control': 'no-store',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': [
+    "default-src 'none'",
+    `script-src 'sha256-${createHash('sha256').update(SCRIPT).digest('base64')}'`,
+    `form-action ${PORTAL}`,
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+  ].join('; '),
+};
+
+function signToken(user, nonce) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = { alg: 'EdDSA', kid: KEY_ID, typ: 'JWT' };
+  const claims = {
+    iss: ISSUER,
+    aud: 'tasuke-portal',
+    sub: user.id, // el mismo que en el token del widget
+    email: user.email,
+    name: user.name,
+    nonce,
+    jti: randomUUID(),
+    iat: now,
+    exp: now + 60,
+  };
+  const content = [header, claims].map((part) => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.');
+  return `${content}.${sign(null, Buffer.from(content), privateKey).toString('base64url')}`;
+}
+
+/** La respuesta de la página de ingreso. `user` es quien tiene la sesión iniciada en el producto. */
+export function enterPortal(nonce, user) {
+  if (typeof nonce !== 'string' || !/^[\w-]{20,128}$/.test(nonce)) {
+    return { status: 400, headers: HEADERS, body: '<p>Vuelve a la academia y entra otra vez.</p>' };
+  }
+  const body = `<!doctype html>
+<html lang="es">
+  <title>Entrando a la academia</title>
+  <form method="post" action="${PORTAL}/sign-in/return">
+    <input type="hidden" name="token" value="${signToken(user, nonce)}">
+    <button>Continuar a la academia</button>
+  </form>
+  <script>${SCRIPT}</script>
+</html>`;
+  return { status: 200, headers: HEADERS, body };
+}
+```
+
+Con Express, la ruta que se guarda como «Página de ingreso» queda así:
+
+```js
+app.get('/academia/entrar', (request, response) => {
+  if (!request.user) return response.redirect(`/login?next=${encodeURIComponent(request.originalUrl)}`);
+  const { status, headers, body } = enterPortal(request.query.nonce, request.user);
+  return response.status(status).set(headers).send(body);
+});
+```
+
+**Qué cuidar**
+
+- **La página exige la sesión del producto.** Los datos del token salen de esa sesión, nunca de la dirección ni del navegador.
+- **El inicio de sesión vuelve solo a direcciones del propio producto.** `next` no puede aceptar otro sitio.
+- **El token no va en una dirección** ni en un registro.
+- **La dirección del portal está escrita en el código.** Si llegara como parámetro, cualquiera podría pedir que el token se
+  entregue en su sitio.
+- **Quien pierde el acceso al producto** puede seguir leyendo la academia hasta que venza su sesión del portal: 8 horas.
+
+**Si el producto todavía no firma tokens,** hay que crear un par de claves:
+
+```bash
+openssl genpkey -algorithm ed25519 -out tasuke-private.pem
+node -e "const { createPublicKey } = require('node:crypto'); const pem = require('node:fs').readFileSync('tasuke-private.pem'); console.log(JSON.stringify({ kid: 'tasuke-1', ...createPublicKey(pem).export({ format: 'jwk' }) }))"
+```
+
+La segunda línea escribe la clave **pública**: se pega en «Identidad de clientes» › «Pegar las claves públicas», con el emisor del
+ejemplo y el algoritmo `EdDSA`. El archivo `tasuke-private.pem` es el secreto del producto (`TASUKE_PRIVATE_KEY`) y no se comparte
+con nadie, tampoco con Tasuke Desk. Con el portal no hace falta agregar ningún origen permitido: son solo para el widget y la
+academia dentro del producto.
+
+**Si un cliente no logra entrar,** el portal le dice solo que no se pudo. La causa está en el registro de la API, sin datos de la
+persona, en la línea `academy_portal_sign_in_failed reason=…`:
+
+| `reason` | Qué revisar |
+|---|---|
+| `INVALID_CLAIMS` | Un claim de la tabla falta o no sirve: `aud`, el `iss` guardado, `nonce`, `jti`, `email` o `name`; o pasan más de 5 minutos entre `iat` y `exp` |
+| `TOKEN_EXPIRED` | El token venció antes de llegar, o el reloj del servidor del producto está atrasado |
+| `BAD_SIGNATURE`, `UNKNOWN_KEY`, `ALGORITHM_NOT_ALLOWED` | La clave, su `kid` o su algoritmo no son los guardados en «Identidad de clientes» |
+| `MALFORMED_TOKEN` | Lo que llegó en el campo `token` del formulario no es un JWT |
+| `TOKEN_REPLAYED` | El mismo `jti` llegó dos veces: se recargó la página de ingreso, o no se crea uno por token |
+| `ANOTHER_VISIT` | El `nonce` no es el que mandó el portal, o el cliente terminó en otro navegador |
+| `VISIT_EXPIRED`, `UNKNOWN_CODE` | Pasaron más de 15 minutos desde «Entrar con …», o el cliente volvió atrás. Entra otra vez |
+| `IDENTITY_NOT_CONFIGURED`, `NO_PORTAL`, `PORTAL_CHANGED` | La identidad de clientes o el portal se apagó o cambió |
+| `JWKS_…` | La API no pudo leer la dirección de las claves públicas del producto |
 
 ## API externa
 

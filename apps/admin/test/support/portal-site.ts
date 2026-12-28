@@ -1,11 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createPublicKey, generateKeyPairSync, randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request as ask } from 'node:http';
 import { createServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { ports, urls } from './ports';
+import type { Workspace } from './seed';
 
 /**
  * ADR-0176 §2, §4: the domain of a portal and the product that lets its customers in, each at an `https` name of its own, as in production. The way in is made of redirects and cookies between
@@ -27,13 +30,37 @@ function certificate(): { readonly key: string; readonly cert: string } {
   }
 }
 
-/** Both sites, until `close`. `sign` is what the product does with the number of the visit: the token of its customer. */
-export async function openPortalSites(sign: (nonce: string) => string): Promise<{ close(): Promise<void> }> {
+type EnterPortal = (nonce: string | null, user: { readonly id: string; readonly email: string; readonly name: string }) => { readonly status: number; readonly headers: Record<string, string>; readonly body: string };
+
+/** The page of the product is the example of the guide (docs/06), as a company would copy it: only its constants change. The product of `world` is given the public half of its key. */
+async function enterPortalOf(world: Workspace): Promise<EnterPortal> {
+  const guide = readFileSync(new URL('../../../../docs/06-integraciones.md', import.meta.url), 'utf8');
+  const example = /```js\n(\/\/ enter-portal\.mjs[\s\S]*?)```/.exec(guide)?.[1];
+  if (example === undefined) throw new Error('the guide has no example of the page that lets a customer in');
+  const issuer = `https://${world.prefix.toLowerCase()}.example.test`;
+  const { privateKey } = generateKeyPairSync('ed25519');
+  const { kty = 'OKP', crv = '', x = '' } = createPublicKey(privateKey).export({ format: 'jwk' });
+  await world.asAgent.productsConfigureIdentity(world.productId, { issuer, publicKeys: [{ kid: 'tasuke-1', kty, crv, x }], algorithms: ['EdDSA'] });
+  const folder = mkdtempSync(join(tmpdir(), 'tasuke-example-'));
+  try {
+    const file = join(folder, 'enter-portal.mjs');
+    writeFileSync(file, example.replace('https://academy.tuempresa.com', urls.portal).replace('https://app.tuempresa.com', issuer));
+    process.env['TASUKE_PRIVATE_KEY'] = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    return ((await import(pathToFileURL(file).href)) as { readonly enterPortal: EnterPortal }).enterPortal;
+  } finally {
+    delete process.env['TASUKE_PRIVATE_KEY'];
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+/** Both sites, until `close`: the domain of the portal, and the product of `world` with a customer who has a session in it. */
+export async function openPortalSites(world: Workspace, name: string): Promise<{ close(): Promise<void> }> {
+  const enterPortal = await enterPortalOf(world);
+  const user = { id: `customer-${randomUUID()}`, email: `${randomUUID()}@example.test`, name };
   const server = createServer(certificate(), (request, response) => {
     if (request.headers.host === new URL(PRODUCT_PAGE).host) {
-      const nonce = new URL(request.url ?? '/', PRODUCT_PAGE).searchParams.get('nonce') ?? '';
-      const form = `<form method="post" action="${urls.portal}/sign-in/return"><input type="hidden" name="token" value="${sign(nonce)}"></form><script>document.forms[0].submit()</script>`;
-      response.writeHead(200, { 'content-type': 'text/html' }).end(form);
+      const { status, headers, body } = enterPortal(new URL(request.url ?? '/', PRODUCT_PAGE).searchParams.get('nonce'), user);
+      response.writeHead(status, headers).end(body);
       return;
     }
     const passed = ask(`${urls.api}${request.url ?? '/'}`, { method: request.method, headers: { ...request.headers, 'x-forwarded-proto': 'https' } }, (answer) => {
