@@ -55,7 +55,7 @@ export interface PublicWidgetAppearanceView {
   readonly ownerId: string;
   readonly name: string;
   readonly resolved: ResolvedWidgetAppearance;
-  /** ADR-0163 §2, §5: what its public pages show: what the widget replaced for itself is not in it. A group has none of its own: the organization's. */
+  /** ADR-0163 §2, §5: what its public pages show: what the widget replaced for itself is not in it. The only one of a group is the portal of its academy, with the look of its widget (ADR-0176 §3). */
   readonly publicPages: ResolvedPublicPages;
 }
 
@@ -71,8 +71,14 @@ async function looksOf(own: OwnLooks, reader: OrganizationWidgetAppearanceReader
   };
 }
 
-/** A group has neither a brand nor public pages of its own (ADR-0163 §3). */
+/** Neither a brand nor public pages of its own (ADR-0163 §3). */
 const NO_LOOKS = { brand: {}, publicPages: {} } as const;
+
+/** ADR-0176 §3: a group has no brand, so the page of its portal takes the colours, the corners and the theme of its widget; the rest is the organization's. */
+const looksOfGroup = ({ colors, radius, theme }: WidgetAppearanceOptions): Pick<OwnLooks, 'brand' | 'publicPages'> => ({
+  brand: {},
+  publicPages: { ...(colors !== undefined && { colors }), ...(radius !== undefined && { radius }), ...(theme !== undefined && { theme }) },
+});
 
 /** ADR-0173 §8: how the public pages of the organization itself look, those of no product. */
 export const organizationPublicPagesOf = async (reader: OrganizationWidgetAppearanceReader): Promise<ResolvedPublicPages> => (await looksOf({ options: {}, ...NO_LOOKS }, reader)).publicPages;
@@ -103,7 +109,7 @@ export class GetPublicWidgetAppearance {
     if ((productKey === undefined) === (groupKey === undefined)) return Err(new ProductNotFoundError(UNKNOWN_PRODUCT_KEY));
     const found = groupKey === undefined
       ? (await this.products.productOf(productKey as string)).map(({ productId, name, options, brand, publicPages }) => ({ ownerId: productId, name, options, brand, publicPages }))
-      : (await this.products.groupOf(groupKey)).map(({ groupId, name, options }) => ({ ownerId: groupId, name, options, ...NO_LOOKS }));
+      : (await this.products.groupOf(groupKey)).map(({ groupId, name, options }) => ({ ownerId: groupId, name, options, ...looksOfGroup(options) }));
     if (found.isNone()) return Err(new ProductNotFoundError(UNKNOWN_PRODUCT_KEY));
     const { ownerId, name, ...own } = found.unwrap();
     return Ok({ ownerId, name, ...(await looksOf(own, this.organization)) });

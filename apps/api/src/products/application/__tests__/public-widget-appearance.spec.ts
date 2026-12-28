@@ -118,6 +118,13 @@ describe('GetPublicWidgetAppearance (ADR-0107 §18, §22): the resolved appearan
     expect(directory.asked).toEqual([GROUP_KEY]);
   });
 
+  it('gives the public pages of a group the colours, the corners and the theme of its widget, over the organization\'s (ADR-0176 §3)', async () => {
+    directory.groups.set(GROUP_KEY, options({ radius: 4, theme: 'dark', colors: { light: { accent: '#0f766e' } }, variant: 'chat' }));
+    organization.publicPages = { header: 'name', radius: 20 };
+    const { publicPages } = expectOk(await get.execute({ productKey: undefined, groupKey: GROUP_KEY }));
+    expect(publicPages).toMatchObject({ radius: 4, theme: 'dark', header: 'name', colors: { light: { accent: '#0f766e' } } });
+  });
+
   it('answers the same not found for a group-key that names no group, and for a request with both keys without asking anybody', async () => {
     directory.products.set(KEY, {});
     directory.groups.set(GROUP_KEY, {});
