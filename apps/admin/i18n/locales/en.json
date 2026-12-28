@@ -8197,7 +8197,8 @@
       "brand": "Tasuke Shirase, go to the bulletins",
       "components": "Components",
       "bulletins": "Bulletins",
-      "monitoring": "Monitoring"
+      "monitoring": "Monitoring",
+      "statusPage": "Status page"
     },
     "components": {
       "title": "Components",

@@ -249,13 +249,13 @@ describe('the rail in Shirase', () => {
   it('shows its own menu, nothing of the tickets, and nothing in the place of the product', () => {
     const wrapper = mountRail({ ...shirase, triage: { member: true, pending: 3 }, escalations: true, myEscalations: true });
     const nav = wrapper.get('nav[aria-label="Principal"]');
-    expect(nav.findAll('a').map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')])).toEqual([['Comunicados', '/shirase/bulletins', undefined], ['Componentes', '/shirase/components', 'page']]);
+    expect(nav.findAll('a').map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')])).toEqual([['Comunicados', '/shirase/bulletins', undefined], ['Componentes', '/shirase/components', 'page'], ['Página de estado', '/shirase/status-page', undefined]]);
     expect(wrapper.find('[data-part="switcher-name"]').exists()).toBe(false);
   });
 
   it('adds «Monitoreo» for who publishes, and marks it on the page of a connection', () => {
     const links = mountRail({ ...shirase, publishes: true, currentPath: '/shirase/monitoring/c1' }).get('nav[aria-label="Principal"]').findAll('a');
-    expect(links.map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')])).toEqual([['Comunicados', '/shirase/bulletins', undefined], ['Componentes', '/shirase/components', undefined], ['Monitoreo', '/shirase/monitoring', 'page']]);
+    expect(links.map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')])).toEqual([['Comunicados', '/shirase/bulletins', undefined], ['Componentes', '/shirase/components', undefined], ['Monitoreo', '/shirase/monitoring', 'page'], ['Página de estado', '/shirase/status-page', undefined]]);
   });
 
   it('marks nothing on a page shared with the other applications, and keeps the foot', () => {
