@@ -9,13 +9,15 @@ import ServiceComponentsPanel from '../ServiceComponentsPanel.vue';
 const ibuilder = { kind: 'PRODUCT_GROUP' as const, id: 'w1', name: 'iBuilder', products: ['Mesa de Ayuda', 'Tecnología'] };
 const agilice = { kind: 'PRODUCT' as const, id: 'w2', name: 'Agilice', products: ['Soporte Agilice'] };
 const only = (...widgets: (typeof ibuilder | typeof agilice)[]) => ({ kind: 'SOME' as const, widgets: widgets.map(({ kind, id }) => ({ kind, id })) });
+const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
 const catalog: ServiceCatalog = {
   widgets: [ibuilder, agilice],
   groups: [
-    { id: 'g1', name: 'iBuilder', state: 'DOWN', visibility: only(ibuilder), components: [{ id: 'c1', name: 'Ingreso', description: 'La web y la app', state: 'DOWN' }, { id: 'c2', name: 'Asistencia', state: 'OPERATIONAL' }] },
-    { id: 'g2', name: 'IConstruye', state: 'OPERATIONAL', visibility: { kind: 'ALL' }, components: [] },
+    { id: 'g1', name: 'iBuilder', state: 'DOWN', visibility: only(ibuilder), onStatusPage: false, components: [{ id: 'c1', name: 'Ingreso', description: 'La web y la app', state: 'DOWN' }, { id: 'c2', name: 'Asistencia', state: 'OPERATIONAL' }] },
+    { id: 'g2', name: 'IConstruye', state: 'OPERATIONAL', visibility: { kind: 'ALL' }, onStatusPage: false, components: [] },
   ],
   components: [{ id: 'c3', name: 'Correo', state: 'DEGRADED', visibility: only() }],
+  ungroupedOnStatusPage: false,
 };
 const empty: ServiceCatalog = { ...catalog, groups: [], components: [] };
 const copy = es.shirase.components;
@@ -23,7 +25,7 @@ const ok: CatalogOutcome = { ok: true };
 
 function make(options: { catalog?: ServiceCatalog; administers?: boolean; outcome?: CatalogOutcome } = {}) {
   const submit = vi.fn<SubmitCatalog>(() => Promise.resolve(options.outcome ?? ok));
-  const wrapper = mount(ServiceComponentsPanel, { props: { catalog: options.catalog ?? catalog, administers: options.administers ?? true, submit }, attachTo: document.body });
+  const wrapper = mount(ServiceComponentsPanel, { props: { catalog: options.catalog ?? catalog, administers: options.administers ?? true, submit }, global: { stubs: { NuxtLink } }, attachTo: document.body });
   return { wrapper, submit };
 }
 type W = ReturnType<typeof make>['wrapper'];
@@ -86,6 +88,41 @@ describe('the components of an organization', () => {
     }
     expect(component(make({ administers: false }).wrapper, 'Correo').get('[data-part="seen-in"]').text()).toBe('No se ve en ningún widget.'); // nothing they could choose
     expect(make().wrapper.find('[data-part="read-only"]').exists()).toBe(false);
+  });
+});
+
+// ADR-0173 §8: a page that is on is one more place where what is in the group is seen, by whoever has its link.
+describe('with public pages that are on', () => {
+  const withPages = (over: Partial<ServiceCatalog> = {}): ServiceCatalog => ({ ...catalog, groups: catalog.groups.map((entry) => ({ ...entry, onStatusPage: true })), ungroupedOnStatusPage: true, ...over });
+  const line = (found: ReturnType<typeof group>) => found.get('[data-part="seen-in"]');
+
+  it('says it beside the widgets, and leads to the pages', () => {
+    const { wrapper } = make({ catalog: withPages(), administers: false });
+    expect(line(group(wrapper, 'iBuilder')).text()).toBe('Se ve en: Widget iBuilder y página de estado');
+    expect(line(group(wrapper, 'IConstruye')).text()).toBe('Se ve en: todos los widgets y página de estado');
+    expect(line(group(wrapper, 'iBuilder')).get('a').attributes('href')).toBe('/shirase/status-page');
+    expect(line(group(wrapper, 'iBuilder')).get('a').text()).toBe('página de estado');
+  });
+
+  it('does not warn about what only a page shows', () => {
+    const { wrapper } = make({ catalog: withPages({ groups: [{ ...catalog.groups[0]!, visibility: only(), onStatusPage: true }] }) });
+    expect(line(group(wrapper, 'iBuilder')).text()).toBe('Se ve en: página de estado');
+    expect(line(component(wrapper, 'Correo')).text()).toBe('Se ve en: página de estado general');
+    expect(line(component(wrapper, 'Correo')).classes()).not.toContain('seen--none');
+  });
+
+  it('says in the dialog of a component where it will be seen, and warns when that is new', async () => {
+    const { wrapper } = make({ catalog: withPages({ groups: [catalog.groups[0]!, { ...catalog.groups[1]!, visibility: only(ibuilder), onStatusPage: true }] }) });
+    const sentence = () => dialog(wrapper).get('[data-part="audience-sentence"]').text();
+    const warns = () => dialog(wrapper).find('[data-part="widens"]').exists();
+    await pick(wrapper, component(wrapper, 'Ingreso'), 'component-menu', 'edit-component');
+    expect([sentence(), warns()]).toEqual(['Se verá donde se ve su grupo.', false]);
+    await dialog(wrapper).get('select').setValue('g2');
+    expect([sentence(), warns()]).toEqual(['Se verá donde se ve su grupo, también en su página de estado.', true]);
+    await dialog(wrapper).get('select').setValue('');
+    expect([dialog(wrapper).get('[data-part="general-page"]').text(), warns()]).toEqual(['En la página de estado general lo verá cualquiera.', true]);
+    await wrapper.setProps({ catalog });
+    expect([dialog(wrapper).find('[data-part="general-page"]').exists(), warns()]).toEqual([false, false]);
   });
 });
 

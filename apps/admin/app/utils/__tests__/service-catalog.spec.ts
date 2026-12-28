@@ -80,11 +80,12 @@ describe('the question of who sees it (ADR-0173 §3)', () => {
 });
 
 describe('a change of a component that shows it to more customers', () => {
-  const group = (id: string, visibility: ComponentVisibility) => ({ id, name: id, visibility, state: 'OPERATIONAL' as const, components: [] });
+  const group = (id: string, visibility: ComponentVisibility) => ({ id, name: id, visibility, onStatusPage: false, state: 'OPERATIONAL' as const, components: [] });
   const catalog: ServiceCatalog = {
     widgets,
     groups: [group('mine', only(ibuilder)), group('other', only(agilice)), group('everyone', { kind: 'ALL' })],
     components: [],
+    ungroupedOnStatusPage: false,
   };
   const grouped = { id: 'c1', name: 'Ingreso', state: 'OPERATIONAL' as const };
   const loose = { ...grouped, visibility: only(ibuilder) };
@@ -108,6 +109,17 @@ describe('a change of a component that shows it to more customers', () => {
     const single = { ...catalog, widgets: [widgets[1]!] };
     expect(widensComponent(single, grouped, 'mine', null, none)).toBe(true);
     expect(widensComponent({ ...catalog, widgets: [] }, grouped, 'mine', null, none)).toBe(false);
+  });
+
+  it('is one that moves to where a public page shows it, unless it was in that page already', () => {
+    const [everyone, open] = [{ kind: 'ALL' as const }, ['open', 'open too']];
+    const pages = { ...catalog, groups: ['closed', ...open].map((id) => ({ ...group(id, everyone), onStatusPage: open.includes(id) })), ungroupedOnStatusPage: true };
+    const widens = (from: string | null, to: string | null, of: ServiceCatalog = pages) => widensComponent(of, from === null ? { ...grouped, visibility: everyone } : grouped, from, to, { choice: 'ALL', selected: [] });
+    expect([widens('closed', 'open'), widens('open', 'open too'), widens(null, 'open'), widens('closed', null)]).toEqual([true, true, true, true]);
+    expect([widens('open', 'open'), widens('open', 'closed'), widens(null, null)]).toEqual([false, false, false]);
+    // Those without a group show only in the general page, which showed it already with the other groups.
+    expect(widens('open', null)).toBe(false);
+    expect(widens('closed', null, { ...pages, ungroupedOnStatusPage: false })).toBe(false);
   });
 });
 

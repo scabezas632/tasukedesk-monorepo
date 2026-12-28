@@ -8240,7 +8240,9 @@
         "group": "Grupo",
         "seenWithGroup": "Se verá donde se ve su grupo.",
         "create": "Crear componente",
-        "widens": "Los comunicados publicados que nombran este componente también se verán ahí, con el mismo texto."
+        "widens": "Los comunicados publicados que nombran este componente también se verán ahí, con el mismo texto.",
+        "seenWithGroupAndPage": "Se verá donde se ve su grupo, también en su página de estado.",
+        "onGeneralPage": "En la página de estado general lo verá cualquiera."
       },
       "audience": {
         "question": "¿Quién se entera cuando algo de aquí falla?",
@@ -8250,7 +8252,7 @@
         "choose": "Elige quién se entera.",
         "pickWidget": "Elige al menos un widget.",
         "single": "Lo verán los clientes de {widget}.",
-        "none": "La organización todavía no tiene un widget con la identidad de los clientes configurada: nadie lo verá.",
+        "none": "La organización todavía no tiene un widget con la identidad de los clientes configurada: ningún widget lo mostrará.",
         "adds": "El cambio vale para todos sus componentes. Los comunicados publicados que los nombran también se verán ahí, con el mismo texto."
       },
       "removeDialog": {
@@ -8265,6 +8267,11 @@
         "componentAdded": "Componente creado",
         "componentChanged": "Componente guardado",
         "componentRemoved": "Componente eliminado"
+      },
+      "and": "y",
+      "page": {
+        "own": "página de estado",
+        "general": "página de estado general"
       }
     },
     "bulletins": {

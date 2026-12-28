@@ -8,10 +8,11 @@ import { useServiceCatalog } from '../useServiceCatalog';
 const stored: ServiceCatalog = {
   widgets: [],
   groups: [
-    { id: 'g1', name: 'iBuilder', visibility: { kind: 'ALL' }, state: 'OPERATIONAL', components: [{ id: 'c1', name: 'Ingreso', state: 'OPERATIONAL' }, { id: 'c2', name: 'Asistencia', state: 'OPERATIONAL' }] },
-    { id: 'g2', name: 'Agilice', visibility: { kind: 'ALL' }, state: 'OPERATIONAL', components: [] },
+    { id: 'g1', name: 'iBuilder', visibility: { kind: 'ALL' }, onStatusPage: false, state: 'OPERATIONAL', components: [{ id: 'c1', name: 'Ingreso', state: 'OPERATIONAL' }, { id: 'c2', name: 'Asistencia', state: 'OPERATIONAL' }] },
+    { id: 'g2', name: 'Agilice', visibility: { kind: 'ALL' }, onStatusPage: false, state: 'OPERATIONAL', components: [] },
   ],
   components: [],
+  ungroupedOnStatusPage: false,
 };
 let api: ReturnType<typeof vi.fn>;
 let reads: number;

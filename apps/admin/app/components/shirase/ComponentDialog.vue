@@ -5,7 +5,7 @@ import { useCatalogDialog } from '../../composables/useServiceCatalog';
 import type { SubmitCatalog } from '../../composables/useServiceCatalog';
 import { problemMessageKey } from '../../utils/problem';
 import { cleanName } from '../../utils/product-config';
-import { audienceError, audienceMode, audienceOf, audienceRequest, widensComponent } from '../../utils/service-catalog';
+import { audienceError, audienceMode, audienceOf, audienceRequest, onPublicPage, widensComponent } from '../../utils/service-catalog';
 import type { AudienceError, CatalogComponent } from '../../utils/service-catalog';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -13,7 +13,7 @@ import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import AudienceField from './AudienceField.vue';
 
-/** ADR-0173 §3: a component, new or edited. Inside a group it is seen where the group is; without one, it chooses. */
+/** ADR-0173 §3: a component, new or edited. Inside a group it is seen where the group is; without one, it chooses its widgets, and the general page is a setting of its own (§8). */
 const props = defineProps<{ open: boolean; component?: CatalogComponent; groupId: string | null; catalog: ServiceCatalog; submit: SubmitCatalog }>();
 const emit = defineEmits<{ close: [] }>();
 const { t, te } = useI18n();
@@ -56,7 +56,9 @@ const audienceMessage = computed(() => (invalidAudience.value === undefined ? be
 const besideFields = computed(() => (group.value === '' && mode.value === 'ASK' ? [...NAME_CODES, ...AUDIENCE_CODES] : NAME_CODES));
 const general = computed(() => (dialog.code.value === undefined || besideFields.value.includes(dialog.code.value) ? undefined : dialog.code.value));
 
-const widens = computed(() => props.component !== undefined && widensComponent(props.catalog, props.component, props.groupId, group.value === '' ? null : group.value, audience.value));
+const chosenGroup = computed(() => (group.value === '' ? null : group.value));
+const isPublic = computed(() => onPublicPage(props.catalog, chosenGroup.value));
+const widens = computed(() => props.component !== undefined && widensComponent(props.catalog, props.component, props.groupId, chosenGroup.value, audience.value));
 
 async function save(): Promise<void> {
   const cleaned = cleanName(name.value);
@@ -66,8 +68,8 @@ async function save(): Promise<void> {
   const text = description.value.trim();
   const visibility = group.value === '' ? audienceRequest(mode.value, audience.value, stored.value) : undefined;
   const body = { name: cleaned.value, ...(text === '' ? {} : { description: text }), ...(visibility === undefined ? {} : { visibility }) };
-  const groupId = group.value === '' ? null : group.value;
-  const done = await dialog.run(props.component === undefined ? { kind: 'component.add', body: { ...body, groupId } } : { kind: 'component.change', id: props.component.id, body: { ...body, groupId } });
+  const asked = { ...body, groupId: chosenGroup.value };
+  const done = await dialog.run(props.component === undefined ? { kind: 'component.add', body: asked } : { kind: 'component.change', id: props.component.id, body: asked });
   if (done) emit('close');
 }
 </script>
@@ -111,7 +113,13 @@ async function save(): Promise<void> {
       v-else
       data-part="audience-sentence"
     >
-      {{ t('shirase.components.component.seenWithGroup') }}
+      {{ t(`shirase.components.component.${isPublic ? 'seenWithGroupAndPage' : 'seenWithGroup'}`) }}
+    </p>
+    <p
+      v-if="group === '' && isPublic"
+      data-part="general-page"
+    >
+      {{ t('shirase.components.component.onGeneralPage') }}
     </p>
     <UiNotice
       v-if="widens"

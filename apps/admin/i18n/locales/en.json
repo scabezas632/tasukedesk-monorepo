@@ -8240,7 +8240,9 @@
         "group": "Group",
         "seenWithGroup": "It will be seen where its group is.",
         "create": "Create component",
-        "widens": "Published bulletins that name this component will also be seen there, with the same text."
+        "widens": "Published bulletins that name this component will also be seen there, with the same text.",
+        "seenWithGroupAndPage": "It will be seen where its group is, on its status page too.",
+        "onGeneralPage": "Anyone will see it on the general status page."
       },
       "audience": {
         "question": "Who finds out when something here fails?",
@@ -8250,7 +8252,7 @@
         "choose": "Choose who finds out.",
         "pickWidget": "Choose at least one widget.",
         "single": "The customers of {widget} will see it.",
-        "none": "The organization has no widget with customer identity configured yet: nobody will see it.",
+        "none": "The organization has no widget with customer identity configured yet: no widget will show it.",
         "adds": "The change counts for all its components. Published bulletins that name them will also be seen there, with the same text."
       },
       "removeDialog": {
@@ -8265,6 +8267,11 @@
         "componentAdded": "Component created",
         "componentChanged": "Component saved",
         "componentRemoved": "Component deleted"
+      },
+      "and": "and",
+      "page": {
+        "own": "status page",
+        "general": "general status page"
       }
     },
     "bulletins": {

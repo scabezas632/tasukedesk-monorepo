@@ -140,6 +140,7 @@ onUpdated(() => {
         <SeenIn
           :visibility="group.visibility"
           :widgets="catalog.widgets"
+          :page="group.onStatusPage ? 'own' : undefined"
           :editable="administers"
         />
         <div
@@ -274,6 +275,7 @@ onUpdated(() => {
           :key="component.id"
           :component="component"
           :widgets="catalog.widgets"
+          :on-status-page="catalog.ungroupedOnStatusPage"
           :editable="administers"
           :first="index === 0"
           :last="index === catalog.components.length - 1"

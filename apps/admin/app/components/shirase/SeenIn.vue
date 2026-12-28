@@ -5,13 +5,16 @@ import { seenIn } from '../../utils/service-catalog';
 import type { CatalogWidget } from '../../utils/service-catalog';
 import UiIcon from '../ui/UiIcon.vue';
 
-/** ADR-0173 §3: the widgets that show a group, or a component without one; that none does is a warning, in words, which asks to choose only of who can (`editable`). */
-const props = defineProps<{ visibility: ComponentVisibility; widgets: readonly CatalogWidget[]; editable: boolean }>();
+/**
+ * ADR-0173 §3, §8: the widgets that show a group, or a component without one, and the public page that is on: its own, or the general one. That nothing shows it is a warning, in
+ * words, which asks to choose only of who can (`editable`).
+ */
+const props = defineProps<{ visibility: ComponentVisibility; widgets: readonly CatalogWidget[]; page?: 'own' | 'general' | undefined; editable: boolean }>();
 const { t } = useI18n();
 const seen = computed(() => seenIn(props.visibility, props.widgets));
 const names = computed(() => {
   if (seen.value.kind === 'ALL') return t('shirase.components.allWidgets');
-  if (seen.value.kind === 'NONE') return '';
+  if (seen.value.kind === 'NONE') return undefined;
   return seen.value.names.map((name) => (name === undefined ? t('shirase.components.unavailable') : t('shirase.components.widget', { name }))).join(', ');
 });
 </script>
@@ -19,12 +22,12 @@ const names = computed(() => {
 <template>
   <p
     class="seen"
-    :class="{ 'seen--none': seen.kind === 'NONE' }"
+    :class="{ 'seen--none': !names && !page }"
     data-part="seen-in"
   >
-    <UiIcon :name="seen.kind === 'NONE' ? 'triangle-alert' : 'eye'" />
-    <span v-if="seen.kind === 'NONE'">{{ t('shirase.components.unseen') }}<template v-if="editable">{{ ` ${t('shirase.components.chooseWhere')}` }}</template></span>
-    <span v-else>{{ t('shirase.components.seenIn') }} <strong>{{ names }}</strong></span>
+    <UiIcon :name="names || page ? 'eye' : 'triangle-alert'" />
+    <span v-if="!names && !page">{{ t('shirase.components.unseen') }}<template v-if="editable">{{ ` ${t('shirase.components.chooseWhere')}` }}</template></span>
+    <span v-else>{{ t('shirase.components.seenIn') }} <strong v-if="names">{{ names }}</strong><template v-if="page"><template v-if="names">{{ ` ${t('shirase.components.and')} ` }}</template><strong><NuxtLink to="/shirase/status-page">{{ t(`shirase.components.page.${page}`) }}</NuxtLink></strong></template></span>
   </p>
 </template>
 

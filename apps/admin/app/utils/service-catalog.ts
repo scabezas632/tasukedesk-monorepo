@@ -80,11 +80,17 @@ export function addsWidgets(stored: ComponentVisibility, audience: Audience): bo
   return audience.choice === 'SOME' && audience.selected.some((key) => !had.includes(key));
 }
 
+/** ADR-0173 §8: whether what is in a group is in its public page, which whoever has the link reads. What has no group (`null`) is only in the general one. */
+export const onPublicPage = (catalog: ServiceCatalog, groupId: string | null): boolean =>
+  groupId === null ? catalog.ungroupedOnStatusPage : catalog.groups.some((group) => group.id === groupId && group.onStatusPage);
+
 /**
- * ADR-0173 §3: what was already published follows the visibility, so a component that moves, or changes its own, may show the bulletins that name it to more customers.
- * `from` and `to` are the ids of its group before and after, `null` for none. Without the question, one that leaves its group gets the only widget, or none.
+ * ADR-0173 §3, §8: what was already published follows the visibility, so a component that moves, or changes its own, may show the bulletins that name it to more customers.
+ * `from` and `to` are the ids of its group before and after, `null` for none. Without the question, one that leaves its group gets the only widget, or none. The general page has the
+ * groups whose own page is on, so one that leaves such a group was already there.
  */
 export function widensComponent(catalog: ServiceCatalog, component: CatalogComponent, from: string | null, to: string | null, audience: Audience): boolean {
+  if (to !== from && onPublicPage(catalog, to) && (to !== null || !onPublicPage(catalog, from))) return true;
   const ofGroup = (id: string): ComponentVisibility | undefined => catalog.groups.find((group) => group.id === id)?.visibility;
   const own = component.visibility;
   const before = from === null ? own : ofGroup(from);

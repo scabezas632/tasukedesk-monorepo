@@ -1,17 +1,20 @@
 import type { Bulletin, BulletinAlerts, BulletinAlertsSuggestionsItem, BulletinAlertsSummary, BulletinSummary, ServiceCatalog } from '@tasuke/sdk';
 
-/** The same organization for every spec of the bulletins: two systems, one widget each. */
+/** The same organization for every spec of the bulletins: two systems, one widget each, and no public page. */
 export const ibuilder = { kind: 'PRODUCT' as const, id: 'w1', name: 'iBuilder', products: [] };
 export const agilice = { kind: 'PRODUCT' as const, id: 'w2', name: 'Agilice', products: [] };
 
 export const catalog: ServiceCatalog = {
   widgets: [ibuilder, agilice],
   groups: [
-    { id: 'g1', name: 'iBuilder', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: 'w1' }] }, state: 'DOWN', components: [{ id: 'c1', name: 'Ingreso', state: 'DOWN' }, { id: 'c2', name: 'App Onsite', state: 'OPERATIONAL' }] },
-    { id: 'g2', name: 'Agilice', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: 'w2' }] }, state: 'OPERATIONAL', components: [{ id: 'c3', name: 'Documentos', state: 'OPERATIONAL' }] },
+    { id: 'g1', name: 'iBuilder', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: 'w1' }] }, onStatusPage: false, state: 'DOWN', components: [{ id: 'c1', name: 'Ingreso', state: 'DOWN' }, { id: 'c2', name: 'App Onsite', state: 'OPERATIONAL' }] },
+    { id: 'g2', name: 'Agilice', visibility: { kind: 'SOME', widgets: [{ kind: 'PRODUCT', id: 'w2' }] }, onStatusPage: false, state: 'OPERATIONAL', components: [{ id: 'c3', name: 'Documentos', state: 'OPERATIONAL' }] },
   ],
   components: [],
+  ungroupedOnStatusPage: false,
 };
+/** The same one with the public page of iBuilder on. */
+export const publicCatalog: ServiceCatalog = { ...catalog, groups: catalog.groups.map((group) => ({ ...group, onStatusPage: group.id === 'g1' })) };
 
 export const person = { agentId: 'a1', displayName: 'Grace Hopper' };
 
@@ -56,9 +59,14 @@ export const bulletin = (over: Partial<Bulletin> = {}): Bulletin => {
       { kind: 'PRODUCT', id: 'w1', name: 'iBuilder', products: [], componentIds: ['c1'] },
       { kind: 'PRODUCT', id: 'w2', name: 'Agilice', products: [], componentIds: [] },
     ],
+    statusPages: [],
     ...over,
   };
 };
+
+/** The public page of iBuilder, which tells the incident. */
+export const statusPage = (over: Partial<Bulletin['statusPages'][number]> = {}): Bulletin['statusPages'][number] => ({ groupId: 'g1', name: 'iBuilder', componentIds: ['c1'], shown: true, ...over });
+export const generalPage = (over: Partial<Bulletin['statusPages'][number]> = {}): Bulletin['statusPages'][number] => statusPage({ groupId: null, name: null, ...over });
 
 export const draft = (over: Partial<Bulletin> = {}): Bulletin => bulletin({ publishedAt: null, updates: [], draftText: 'Estamos mirando.', stage: 'INVESTIGATING', linkedTicketCount: null, ...over });
 

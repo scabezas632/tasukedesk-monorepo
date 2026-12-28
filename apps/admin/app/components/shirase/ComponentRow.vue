@@ -6,8 +6,8 @@ import UiMenu from '../ui/UiMenu.vue';
 import ImpactTag from './ImpactTag.vue';
 import SeenIn from './SeenIn.vue';
 
-/** One component: its name, its description, where it is seen when it has no group, and what the administrator may do with it. */
-defineProps<{ component: CatalogComponent; widgets: readonly CatalogWidget[]; editable: boolean; first: boolean; last: boolean; movable: boolean; moving: boolean }>();
+/** One component: its name, its description, where it is seen when it has no group (`onStatusPage`: in the general page too), and what the administrator may do with it. */
+defineProps<{ component: CatalogComponent; widgets: readonly CatalogWidget[]; onStatusPage?: boolean; editable: boolean; first: boolean; last: boolean; movable: boolean; moving: boolean }>();
 const emit = defineEmits<{ edit: []; move: []; remove: []; reorder: [offset: -1 | 1] }>();
 const { t } = useI18n();
 </script>
@@ -30,8 +30,10 @@ const { t } = useI18n();
       </p>
       <SeenIn
         v-if="component.visibility"
+        class="component__seen"
         :visibility="component.visibility"
         :widgets="widgets"
+        :page="onStatusPage ? 'general' : undefined"
         :editable="editable"
       />
     </div>
@@ -121,5 +123,27 @@ const { t } = useI18n();
 
 .component__description {
   color: var(--color-ink-muted);
+}
+
+/* On a phone the name shares its line with the state and the menu, and where it is seen needs one of its own. */
+@media (max-width: 47.99rem) {
+  .component {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .component__words {
+    display: contents;
+  }
+
+  .component__line {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .component__seen {
+    order: 1;
+    flex-basis: 100%;
+  }
 }
 </style>
