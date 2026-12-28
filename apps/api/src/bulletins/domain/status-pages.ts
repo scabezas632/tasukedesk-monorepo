@@ -12,7 +12,7 @@ export const STATUS_PAGE_ADDRESS_CHANGED = 'bulletins.status-page-address-change
 export const STATUS_PAGES_CONFIGURED = 'bulletins.status-pages-configured';
 
 /** How many of the addresses a page had still lead to it. */
-const MAX_FORMER_SLUGS = 10;
+const MAX_FORMER_ADDRESSES = 10;
 const MAX_SLUG = 60;
 const SLUG = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 /** Where the API answers, at a domain that a page has for itself. */
@@ -32,14 +32,29 @@ export interface StatusPageOf {
 /** The page of all the systems whose own page is on. */
 export const GENERAL_STATUS_PAGE: StatusPageOf = { groupId: null, name: 'general' };
 
-export interface StatusPageSnapshot {
+/** The address of a page: at a domain of the installation, alone there (`slug: null`) or with an ending; without a domain, by its ending. */
+export interface StatusPageAddress {
+  /** The name of the domain, such as `status.example.com`. */
+  readonly domain: string | null;
+  readonly slug: string | null;
+}
+
+/** Where a page is, with the ending that it keeps even when its address does not need it. */
+export interface StatusPagePlace {
+  /** What its address ends in. No other page of the organization has it, so there is always one for this page, whatever happens to its domain. */
+  readonly slug: string;
+  /** The domain it answers at; `null`: none. */
+  readonly domain: string | null;
+  /** Whether it has that domain alone, without the ending. */
+  readonly alone: boolean;
+}
+
+export interface StatusPageSnapshot extends StatusPagePlace {
   /** `null`: the general page. */
   readonly groupId: string | null;
   readonly on: boolean;
-  /** What its address ends in. */
-  readonly slug: string;
-  /** What it ended in before, the last one last: those links lead to the page too. */
-  readonly formerSlugs: readonly string[];
+  /** Where it was before, as text (`textOf`), the last one last: those links lead to the page too. */
+  readonly formerAddresses: readonly string[];
 }
 
 export interface StatusPagesSnapshot {
@@ -70,7 +85,19 @@ const slugFrom = (name: string): string => {
   return plain.slice(0, MAX_SLUG).replace(/-$/, '') || UNNAMED_SLUG;
 };
 
-const copyPage = (page: StatusPageSnapshot): StatusPageSnapshot => ({ ...page, formerSlugs: [...page.formerSlugs] });
+/** An address as one text, which is how they are kept and compared: `/ibuilder`, `status.example.com/ibuilder`, or `status.example.com` alone. */
+const textOf = ({ domain, slug }: StatusPageAddress): string => `${domain ?? ''}${slug === null ? '' : `/${slug}`}`;
+/** The address a page is shown at. */
+export const addressAt = ({ slug, domain, alone }: StatusPagePlace): StatusPageAddress => ({ domain, slug: alone ? null : slug });
+const shownAt = (place: StatusPagePlace): string => textOf(addressAt(place));
+/** The addresses a page has: that one, and the one without a domain. */
+const addressesOf = (place: StatusPagePlace): readonly string[] => [textOf({ domain: null, slug: place.slug }), shownAt(place)];
+/** Every address that leads to a page. */
+const leadingTo = (page: StatusPageSnapshot): ReadonlySet<string> => new Set([...addressesOf(page), ...page.formerAddresses]);
+/** Where a page is while the installation has these domains: without its own, at its ending, until it is back. */
+const placeIn = (domains: readonly string[], { slug, domain, alone }: StatusPagePlace): StatusPagePlace => (domain === null || domains.includes(domain) ? { slug, domain, alone } : { slug, domain: null, alone: false });
+
+const copyPage = (page: StatusPageSnapshot): StatusPageSnapshot => ({ ...page, formerAddresses: [...page.formerAddresses] });
 
 /** A stored document that does not satisfy this is corruption, never a business outcome: loading it throws. The message names the rule and nothing of the data. */
 function assertSnapshotInvariants({ pages }: StatusPagesSnapshot): void {
@@ -78,13 +105,15 @@ function assertSnapshotInvariants({ pages }: StatusPagesSnapshot): void {
     throw new Error(`The status pages snapshot breaks its invariants: ${rule}`);
   };
   if (new Set(pages.map((page) => page.groupId)).size !== pages.length) broken('two pages of the same group');
-  const slugs = pages.flatMap(({ slug, formerSlugs }) => [slug, ...formerSlugs]);
-  if (new Set(slugs).size !== slugs.length) broken('an address that leads to two pages');
+  if (pages.some(({ domain, alone }) => alone && domain === null)) broken('a page alone in no domain');
+  const addresses = pages.flatMap((page) => [...leadingTo(page)]);
+  if (new Set(addresses).size !== addresses.length) broken('an address that leads to two pages');
 }
 
 /**
  * ADR-0173 §8: the public status pages of an organization, one for each group of components and a general one. All of them are off until its administrator turns each one on.
- * A single aggregate, like the catalog, because an address is of one page only; its id is the tenant's. It knows no group: whoever asks says which ones there are. Events carry ids only.
+ * A single aggregate, like the catalog, because an address is of one page only; its id is the tenant's. It knows neither the groups nor the domains of the installation: whoever asks says which
+ * ones there are. Events carry ids only.
  */
 export class StatusPages extends AggregateRoot<string> {
   private changed = false;
@@ -128,33 +157,44 @@ export class StatusPages extends AggregateRoot<string> {
     return this.page(groupId)?.on === true;
   }
 
-  /** The page that is on at an address, with the one it has now when that is one it had before. */
-  find(address: string): { readonly groupId: string | null; readonly slug: string } | undefined {
-    const typed = address.toLowerCase();
-    const found = this.state.pages.find(({ on, slug, formerSlugs }) => on && (slug === typed || formerSlugs.includes(typed)));
-    return found === undefined ? undefined : { groupId: found.groupId, slug: found.slug };
+  /** The page that is on at an address, or was there before, with the address it has now. */
+  find(address: StatusPageAddress, domains: readonly string[]): { readonly groupId: string | null; readonly address: StatusPageAddress } | undefined {
+    const typed = textOf(address).toLowerCase();
+    const found = this.state.pages.find((page) => page.on && leadingTo(page).has(typed));
+    return found && { groupId: found.groupId, address: addressAt(placeIn(domains, found)) };
   }
 
-  /** What the address of a page ends in, or would: its own once it has one, so that renaming its group breaks no link. */
-  slugOf({ groupId, name }: StatusPageOf): string {
-    const own = this.page(groupId);
-    if (own !== undefined) return own.slug;
-    const taken = new Set(this.state.pages.flatMap(({ slug, formerSlugs }) => [slug, ...formerSlugs]));
+  /** Where a page is, or would be: its own place once it has one, so that renaming its group breaks no link. */
+  placeOf(of: StatusPageOf, domains: readonly string[]): StatusPagePlace {
+    const own = this.page(of.groupId);
+    return own === undefined ? this.proposedPlace(of, domains) : placeIn(domains, own);
+  }
+
+  /**
+   * One that no page has or had: the domain that has its name, alone; else its ending in the first one, which the general page takes alone, because a system that comes first is not all of
+   * them.
+   */
+  private proposedPlace({ groupId, name }: StatusPageOf, domains: readonly string[]): StatusPagePlace {
+    const taken = new Set(this.state.pages.flatMap((page) => [...leadingTo(page)]));
     const base = slugFrom(name);
+    const named = base === UNNAMED_SLUG ? undefined : domains.find((domain) => domain.split('.').slice(0, -1).includes(base));
+    const domain = named ?? domains[0] ?? null;
+    const alone = domain !== null && (named !== undefined || groupId === null) && !taken.has(domain);
     for (let n = 1; ; n += 1) {
       const ending = n === 1 ? '' : `-${String(n)}`;
-      const slug = `${base.slice(0, MAX_SLUG - ending.length)}${ending}`;
-      if (isSlug(slug) && !taken.has(slug)) return slug;
+      const place = { slug: `${base.slice(0, MAX_SLUG - ending.length)}${ending}`, domain, alone };
+      if (isSlug(place.slug) && !addressesOf(place).some((address) => taken.has(address))) return place;
     }
   }
 
-  turnOn(of: StatusPageOf, ctx: DomainContext): void {
-    if (this.isOn(of.groupId)) return;
-    this.put({ groupId: of.groupId, slug: this.slugOf(of), formerSlugs: this.page(of.groupId)?.formerSlugs ?? [], on: true });
+  turnOn(of: StatusPageOf, domains: readonly string[], ctx: DomainContext): void {
+    const own = this.page(of.groupId);
+    if (own?.on === true) return;
+    this.put({ ...(own ?? { groupId: of.groupId, ...this.proposedPlace(of, domains), formerAddresses: [] }), on: true });
     this.emit(STATUS_PAGE_TURNED_ON, { componentGroupId: of.groupId }, ctx);
   }
 
-  /** Its address stays kept for it: turned on again, the links that were sent work. */
+  /** Its address stays kept for it, while nobody gives it to another: turned on again, the links that were sent work. */
   turnOff(groupId: string | null, ctx: DomainContext): void {
     const page = this.page(groupId);
     if (page?.on !== true) return;
@@ -162,17 +202,23 @@ export class StatusPages extends AggregateRoot<string> {
     this.emit(STATUS_PAGE_TURNED_OFF, { componentGroupId: groupId }, ctx);
   }
 
-  /** The address it had goes on leading to it, until another page is given that one. */
-  changeSlug(of: StatusPageOf, slug: string, ctx: DomainContext): Result<void, InvalidStatusPageDataError | StatusPageAddressTakenError> {
-    if (!isSlug(slug)) return Err(new InvalidStatusPageDataError('slug'));
+  /** The address it had goes on leading to it, until another page is given that one. Alone in a domain, it keeps the ending it had for the address without one. */
+  changeAddress(of: StatusPageOf, { domain, slug }: StatusPageAddress, domains: readonly string[], ctx: DomainContext): Result<void, InvalidStatusPageDataError | StatusPageAddressTakenError> {
+    if (domain !== null && !domains.includes(domain)) return Err(new InvalidStatusPageDataError('domain'));
+    if (slug === null ? domain === null : !isSlug(slug)) return Err(new InvalidStatusPageDataError('slug'));
     const own = this.page(of.groupId);
-    if (own?.slug === slug) return Ok(undefined);
-    if (this.state.pages.some((other) => other.groupId !== of.groupId && other.slug === slug)) return Err(new StatusPageAddressTakenError());
-    const without = ({ formerSlugs }: StatusPageSnapshot) => formerSlugs.filter((former) => former !== slug);
-    // One that was only proposed led nowhere.
-    const former = own === undefined ? [] : [...without(own), own.slug].slice(-MAX_FORMER_SLUGS);
-    this.state = { ...this.state, pages: this.state.pages.map((other) => ({ ...other, formerSlugs: without(other) })) };
-    this.put({ groupId: of.groupId, on: own?.on === true, slug, formerSlugs: former });
+    const place: StatusPagePlace = { domain, alone: slug === null, slug: slug ?? this.placeOf(of, domains).slug };
+    if (own !== undefined && shownAt(own) === shownAt(place)) return Ok(undefined);
+    const addresses = addressesOf(place);
+    const others = this.state.pages.filter(({ groupId }) => groupId !== of.groupId);
+    const there = others.filter((other) => addressesOf(other).some((address) => addresses.includes(address)));
+    if (there.some(({ on }) => on)) return Err(new StatusPageAddressTakenError(slug === null ? 'domain' : 'slug'));
+    // One that is off lets it go, and starts again at another; one that was there before, only that address.
+    const kept = others.filter((other) => !there.includes(other)).map((other) => ({ ...other, formerAddresses: other.formerAddresses.filter((former) => !addresses.includes(former)) }));
+    // An address that was only proposed led nowhere.
+    const former = own === undefined ? [] : [...own.formerAddresses.filter((address) => address !== shownAt(place)), shownAt(own)].slice(-MAX_FORMER_ADDRESSES);
+    this.state = { ...this.state, pages: kept };
+    this.put({ groupId: of.groupId, on: own?.on === true, ...place, formerAddresses: former });
     this.emit(STATUS_PAGE_ADDRESS_CHANGED, { componentGroupId: of.groupId }, ctx);
     return Ok(undefined);
   }

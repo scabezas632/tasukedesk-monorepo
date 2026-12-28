@@ -14,7 +14,11 @@ export type StatusPageHistory = z.infer<typeof statusPageHistorySchema>;
 const statusPageFields = {
   /** Whether anybody who has the link sees it. */
   on: z.boolean(),
-  /** What its address ends in, or will when it is turned on. */
+  /** The domain it answers at, one of `domains`, or will when it is turned on; `null`: the address begins with `baseUrl`. */
+  domain: z.string().nullable(),
+  /** Whether it has that domain for itself: its address is the domain, without an ending. */
+  alone: z.boolean(),
+  /** What its address ends in, or would if it did not have a domain for itself. */
   slug: z.string(),
   /** The whole address. */
   url: z.string(),
@@ -31,8 +35,10 @@ const statusPageFields = {
 /** `GET /v1/status-pages` (ADR-0173 §8): the general page, that of each group in the order of the components, and the settings of all of them. A response schema is an allowlist. */
 export const statusPagesSchema = z
   .object({
-    /** What the address of every page begins with. */
+    /** What the address of a page without a domain begins with. */
     baseUrl: z.string(),
+    /** The names of the domains that whoever operates the installation keeps for these pages, in their order: a page may have one for itself, or share it. */
+    domains: z.array(z.string()),
     /** The IANA zone their hours are written in; `null` while nobody turned one on, and then they are in UTC. */
     timeZone: z.string().nullable(),
     /** How all of them tell the last 90 days. */
@@ -51,8 +57,8 @@ export type StatusPages = z.infer<typeof statusPagesSchema>;
 export const switchStatusPageRequestSchema = z.strictObject({ on: z.boolean(), timeZone: timeZone.optional() }).meta({ id: 'SwitchStatusPageRequest' });
 export type SwitchStatusPageRequest = z.infer<typeof switchStatusPageRequestSchema>;
 
-/** `PUT /v1/status-pages/:page/address`: what it ends in. STRICT. */
-export const changeStatusPageAddressRequestSchema = z.strictObject({ slug: z.string().min(1).max(200) }).meta({ id: 'ChangeStatusPageAddressRequest' });
+/** `PUT /v1/status-pages/:page/address`: one of the `domains`, or none (`null`), and what it ends in, which is `null` for a domain that the page has for itself. STRICT. */
+export const changeStatusPageAddressRequestSchema = z.strictObject({ domain: z.string().min(1).max(253).nullable(), slug: z.string().min(1).max(200).nullable() }).meta({ id: 'ChangeStatusPageAddressRequest' });
 export type ChangeStatusPageAddressRequest = z.infer<typeof changeStatusPageAddressRequestSchema>;
 
 /** `PATCH /v1/status-pages/settings`: what is left out stays as it is. STRICT. */

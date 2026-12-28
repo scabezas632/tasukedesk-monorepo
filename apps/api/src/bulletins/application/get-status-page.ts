@@ -4,7 +4,7 @@ import { publicPageLocaleOf } from '../../shared/kernel/public-page-locale.js';
 import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
 import type { ServiceCatalogRepository } from '../domain/service-catalog.repository.js';
 import type { StatusPagesRepository } from '../domain/status-pages.repository.js';
-import type { StatusPages } from '../domain/status-pages.js';
+import type { StatusPageAddress, StatusPages } from '../domain/status-pages.js';
 import type { BulletinReader } from './ports/bulletin.reader.js';
 import type { StatusPageAppearanceDirectory } from './ports/status-page-appearance.js';
 import type { StatusPageLinks } from './ports/status-page-links.js';
@@ -46,19 +46,18 @@ export type StatusPageView =
 export interface GetStatusPageQuery {
   /** `undefined` when the link names no organization. */
   readonly tenantId: string | undefined;
-  /** What the link ends in. */
-  readonly slug: string;
+  readonly address: StatusPageAddress;
   readonly acceptLanguage: string | undefined;
 }
 
-/** What a page of the organization shows, on or not; `undefined` without a component to show. */
-export async function readStatusPage(deps: Omit<StatusPageReadingDeps, 'pages' | 'links'>, tenantId: string, pages: StatusPages, groupId: string | null): Promise<StatusPageReading | undefined> {
+/** What a page of the organization shows, on or not; `undefined` without a component to show. `base`: that of the look (`StatusPageAppearanceDirectory`). */
+export async function readStatusPage(deps: Omit<StatusPageReadingDeps, 'pages' | 'links'>, tenantId: string, pages: StatusPages, groupId: string | null, base?: string): Promise<StatusPageReading | undefined> {
   const catalog = await deps.catalogs.findByTenant(tenantId);
   if (catalog.isNone()) return undefined;
   const now = deps.clock.now();
   const content = statusPageContent({ pages, catalog: catalog.unwrap().toSnapshot(), told: await toldToEverybody(deps.reader, now), now }, groupId);
   if (content === undefined) return undefined;
-  const look = await deps.appearances.appearanceOf(tenantId);
+  const look = await deps.appearances.appearanceOf(tenantId, base);
   return { content, appearance: { ...look, timeZone: zoneOf(pages) }, now };
 }
 
@@ -77,28 +76,31 @@ export class GetStatusPage {
 
   constructor(private readonly deps: StatusPageReadingDeps) {}
 
-  async execute({ tenantId, slug, acceptLanguage }: GetStatusPageQuery): Promise<StatusPageView> {
+  async execute({ tenantId, address, acceptLanguage }: GetStatusPageQuery): Promise<StatusPageView> {
     const locale = publicPageLocaleOf(acceptLanguage);
-    const found = tenantId === undefined ? undefined : await this.shared(tenantId, slug);
+    const found = tenantId === undefined ? undefined : await this.shared(tenantId, address);
     if (found === undefined) return { kind: 'UNAVAILABLE', locale };
     const { url, moved, reading } = found;
     return moved ? { kind: 'MOVED', url } : { kind: 'PAGE', locale, url, ...reading };
   }
 
-  private shared(tenantId: string, slug: string): Promise<Found | undefined> {
-    const address = `${tenantId}/${slug}`;
-    const underWay = this.underWay.get(address);
+  private shared(tenantId: string, address: StatusPageAddress): Promise<Found | undefined> {
+    const key = JSON.stringify([tenantId, address.domain, address.slug]);
+    const underWay = this.underWay.get(key);
     if (underWay !== undefined) return underWay;
-    const reading = this.read(tenantId, slug).finally(() => this.underWay.delete(address));
-    this.underWay.set(address, reading);
+    const reading = this.read(tenantId, address).finally(() => this.underWay.delete(key));
+    this.underWay.set(key, reading);
     return reading;
   }
 
-  private async read(tenantId: string, slug: string): Promise<Found | undefined> {
+  private async read(tenantId: string, asked: StatusPageAddress): Promise<Found | undefined> {
+    const { links } = this.deps;
     const pages = await this.deps.pages.findByTenant(tenantId);
-    const page = pages.isNone() ? undefined : pages.unwrap().find(slug);
+    const page = pages.isNone() ? undefined : pages.unwrap().find(asked, links.domains);
     if (page === undefined) return undefined;
-    const reading = await readStatusPage(this.deps, tenantId, pages.unwrap(), page.groupId);
-    return reading && { url: `${await this.deps.links.baseOf(tenantId)}${page.slug}`, moved: page.slug !== slug, reading };
+    const { domain, slug } = page.address;
+    const base = await links.baseOf(tenantId, domain);
+    const reading = await readStatusPage(this.deps, tenantId, pages.unwrap(), page.groupId, domain === null ? undefined : base);
+    return reading && { url: `${base}${slug ?? ''}`, moved: domain !== asked.domain || slug !== asked.slug, reading };
   }
 }

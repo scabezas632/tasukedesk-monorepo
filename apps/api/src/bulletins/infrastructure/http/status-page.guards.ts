@@ -14,6 +14,8 @@ export interface StatusPageRequest {
   readonly ip?: string;
   readonly params: { readonly organization?: string };
   readonly headers: { readonly 'accept-language'?: string };
+  /** The domain for these pages that it was sent to, if it was one of them (`customerAddressMiddleware`). */
+  readonly statusDomain?: string;
   /** The organization of the address, once it was entered. */
   statusPageTenant?: string;
 }

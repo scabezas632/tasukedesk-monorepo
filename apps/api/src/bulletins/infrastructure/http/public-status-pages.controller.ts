@@ -17,6 +17,14 @@ interface PageAnswer {
 export class PublicStatusPagesController {
   constructor(private readonly page: GetStatusPage) {}
 
+  /** The page that has a domain for itself. Only the domains of the installation for these pages lead here (`https://status.example.com`): anywhere else no page is available. */
+  @Get()
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @PublicPageHeaders()
+  showOfDomain(@Req() request: StatusPageRequest, @Res({ passthrough: true }) response: PageAnswer): Promise<string> {
+    return this.answer(null, request, response);
+  }
+
   /** An HTML page. 404, also a page, for one that is off, one that never was and what is no address: it never says which. The address that a page had leads to the one it has (302). */
   @Get(':slug')
   @Header('Content-Type', 'text/html; charset=utf-8')
@@ -33,8 +41,9 @@ export class PublicStatusPagesController {
     return this.answer(slug, request, response);
   }
 
-  private async answer(slug: string, request: StatusPageRequest, response: PageAnswer): Promise<string> {
-    const view = await this.page.execute({ tenantId: request.statusPageTenant, slug, acceptLanguage: request.headers['accept-language'] });
+  private async answer(slug: string | null, request: StatusPageRequest, response: PageAnswer): Promise<string> {
+    const address = { domain: request.statusDomain ?? null, slug };
+    const view = await this.page.execute({ tenantId: request.statusPageTenant, address, acceptLanguage: request.headers['accept-language'] });
     if (view.kind === 'PAGE') return renderStatusPage(view, view.url);
     response.status(view.kind === 'MOVED' ? 302 : 404);
     if (view.kind === 'UNAVAILABLE') return renderUnavailableStatusPage(view.locale);

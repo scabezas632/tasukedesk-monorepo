@@ -61,13 +61,13 @@ export class StatusPagesController {
     orProblem(await this.switchPage.execute({ actor, groupId: groupIdOf(path), on: body.on, timeZone: body.timeZone }));
   }
 
-  /** What the address of a page ends in. The one it had goes on leading to it while the page is on. 409 `STATUS_PAGE_ADDRESS_TAKEN` when another page has it. */
+  /** Where a page answers: at one of the `domains`, for itself or with an ending, or without any. The address it had goes on leading to it while the page is on. 409 `STATUS_PAGE_ADDRESS_TAKEN` when another page is there. */
   @Put(':page/address')
   @HttpCode(204)
   @ApiNoContent({ description: 'The page has that address' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async move(@Param({ schema: pagePath }) path: PagePath, @Body({ schema: changeStatusPageAddressRequestSchema }) body: ChangeStatusPageAddressRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
-    orProblem(await this.changeAddress.execute({ actor, groupId: groupIdOf(path), slug: body.slug }));
+    orProblem(await this.changeAddress.execute({ actor, groupId: groupIdOf(path), domain: body.domain, slug: body.slug }));
   }
 
   /** The HTML of a page as anybody would see it, on or not. Without a component to show it is the page of what is not available, which is what they would see. */

@@ -3,6 +3,7 @@ import type { FactoryProvider, Type } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import { customerPublicUrlConfig } from '../config/customer-public-url.config.js';
+import { statusPublicUrlsConfig } from '../config/status-public-urls.config.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { apiPublicUrlConfig } from '../identity/infrastructure/config/api-public-url.config.js';
 import { ProductsModule } from '../products/products.module.js';
@@ -46,15 +47,15 @@ const useCase = <T>(type: Type<T> & (new (deps: StatusPagesDeps) => T)): Factory
 
 /** The public status pages of Shirase (ADR-0173 §8): Nest wiring only. A module of its own beside `BulletinsModule`, whose stores it shares. */
 @Module({
-  imports: [SharedModule, MongoModule, BulletinsStoreModule, ProductsModule, IdentityModule, TenancyModule, ConfigModule.forFeature(customerPublicUrlConfig), ConfigModule.forFeature(apiPublicUrlConfig), ConfigModule.forFeature(tenancyConfig)],
+  imports: [SharedModule, MongoModule, BulletinsStoreModule, ProductsModule, IdentityModule, TenancyModule, ...[customerPublicUrlConfig, statusPublicUrlsConfig, apiPublicUrlConfig, tenancyConfig].map((config) => ConfigModule.forFeature(config))],
   controllers: [PublicStatusPagesController, StatusPagesController],
   providers: [
     { provide: STATUS_PAGE_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, STATUS_PAGE_RATE_LIMIT), inject: [CLOCK] },
     {
       provide: STATUS_PAGE_LINKS,
-      useFactory: (customers: ConfigType<typeof customerPublicUrlConfig>, api: ConfigType<typeof apiPublicUrlConfig>, tenancy: TenancyConfig, tenants: TenantRepository): StatusPageLinks =>
-        new InstallationStatusPageLinks({ customersUrl: customers.url, apiUrl: api.publicUrl, hosted: tenancy.mode === TenancyMode.HOSTED, tenants }),
-      inject: [customerPublicUrlConfig.KEY, apiPublicUrlConfig.KEY, tenancyConfig.KEY, TENANT_REPOSITORY],
+      useFactory: (customers: ConfigType<typeof customerPublicUrlConfig>, status: ConfigType<typeof statusPublicUrlsConfig>, api: ConfigType<typeof apiPublicUrlConfig>, tenancy: TenancyConfig, tenants: TenantRepository): StatusPageLinks =>
+        new InstallationStatusPageLinks({ customersUrl: customers.url, apiUrl: api.publicUrl, domains: status.domains, hosted: tenancy.mode === TenancyMode.HOSTED, tenants }),
+      inject: [customerPublicUrlConfig.KEY, statusPublicUrlsConfig.KEY, apiPublicUrlConfig.KEY, tenancyConfig.KEY, TENANT_REPOSITORY],
     },
     {
       provide: STATUS_PAGES_DEPS,

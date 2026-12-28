@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { BudgetRateLimiter } from '../../../../../test/fakes/fake-rate-limiter.js';
 import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { ORGANIZATIONS_BY_SLUG } from '../../../../shared/infrastructure/directory/directory.tokens.js';
+import { customerAddressMiddleware } from '../../../../shared/infrastructure/http/customer-address.middleware.js';
 import { ProblemDetailsFilter } from '../../../../shared/infrastructure/http/problem-details.filter.js';
 import { REQUEST_TENANT } from '../../../../shared/infrastructure/tenancy/tenancy.tokens.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../../shared/kernel/public-page-appearance.js';
@@ -45,6 +46,7 @@ describe('the public route of a status page', () => {
       ],
     }).compile();
     app = module.createNestApplication<NestExpressApplication>();
+    app.use(customerAddressMiddleware({ customers: undefined, api: undefined, status: ['status.ibuilder.com'] }));
     app.enableVersioning({ type: VersioningType.URI, prefix: 'v' });
     app.useGlobalFilters(new ProblemDetailsFilter(module.get(HttpAdapterHost), 'https://desk.example.com/problems'));
     await app.init();
@@ -59,12 +61,23 @@ describe('the public route of a status page', () => {
 
   it('answers the page of the address, in the language the browser asks for, out of caches, searches and frames, and with nothing that runs', async () => {
     const answer = await open('ibuilder').set('Accept-Language', 'es-CL').expect(200);
-    expect(show).toHaveBeenCalledWith({ tenantId: TEST_TENANT_ID, slug: 'ibuilder', acceptLanguage: 'es-CL' });
+    expect(show).toHaveBeenCalledWith({ tenantId: TEST_TENANT_ID, address: { domain: null, slug: 'ibuilder' }, acceptLanguage: 'es-CL' });
     expect(answer.text).toContain('Estado de iBuilder');
     expect(answer.text).toContain('<meta property="og:url" content="https://desk.test/v1/public/status/ibuilder">');
     expect(answer.headers).toMatchObject({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex' });
     expect(answer.headers['content-security-policy']).toMatch(/^default-src 'none'; img-src 'self'; style-src 'unsafe-inline';.*frame-ancestors 'none'/);
     expect(answer.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('asks for the page of a domain, alone there or with an ending, and for none where there is neither', async () => {
+    const there = (path: string) => request(app.getHttpServer()).get(path).set('Host', 'status.ibuilder.com').expect(200);
+    for (const answer of [await there('/'), await there('/compras')]) expect(answer.headers).toMatchObject({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
+    await open('').expect(200);
+    expect(show.mock.calls.map(([{ tenantId, address }]) => [tenantId, address])).toEqual([
+      [TEST_TENANT_ID, { domain: 'status.ibuilder.com', slug: null }],
+      [TEST_TENANT_ID, { domain: 'status.ibuilder.com', slug: 'compras' }],
+      [TEST_TENANT_ID, { domain: null, slug: null }],
+    ]);
   });
 
   it('answers a 404 page that says neither why nor whose it is', async () => {
@@ -86,7 +99,7 @@ describe('the public route of a status page', () => {
     await open('acme/ibuilder').expect(200);
     await open('otra/ibuilder').expect(404);
     await open('ibuilder').expect(404);
-    expect(show.mock.calls.map(([{ tenantId, slug }]) => [tenantId, slug])).toEqual([[OTHER_TENANT_ID, 'ibuilder'], [undefined, 'ibuilder'], [undefined, 'ibuilder']]);
+    expect(show.mock.calls.map(([{ tenantId, address }]) => [tenantId, address.slug])).toEqual([[OTHER_TENANT_ID, 'ibuilder'], [undefined, 'ibuilder'], [undefined, 'ibuilder']]);
     expect(named.mock.calls).toEqual([['acme'], ['otra']]);
   });
 

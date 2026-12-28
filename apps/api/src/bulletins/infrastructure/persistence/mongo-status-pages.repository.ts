@@ -25,7 +25,7 @@ export class MongoStatusPagesRepository implements StatusPagesRepository {
         timeZone: doc.timeZone,
         showsUngrouped: doc.showsUngrouped,
         history: doc.history,
-        pages: doc.pages.map(({ groupId, on, slug, formerSlugs }) => ({ groupId: groupId === null ? null : fromBinary(groupId), on, slug, formerSlugs })),
+        pages: doc.pages.map(({ groupId, on, slug, domain, alone, formerAddresses }) => ({ groupId: groupId === null ? null : fromBinary(groupId), on, slug, domain, alone, formerAddresses })),
       }),
     );
   }
@@ -39,7 +39,7 @@ export class MongoStatusPagesRepository implements StatusPagesRepository {
       timeZone,
       showsUngrouped,
       history,
-      pages: all.map(({ groupId, on, slug, formerSlugs }) => ({ groupId: groupId === null ? null : toBinary(groupId), on, slug, formerSlugs: [...formerSlugs] })),
+      pages: all.map(({ groupId, on, slug, domain, alone, formerAddresses }) => ({ groupId: groupId === null ? null : toBinary(groupId), on, slug, domain, alone, formerAddresses: [...formerAddresses] })),
     };
     return await this.writer.saveAggregate(this.pages, pages, { aggregateType: 'StatusPages', document });
   }

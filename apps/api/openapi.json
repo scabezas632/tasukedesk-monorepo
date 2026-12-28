@@ -7141,13 +7141,21 @@
       "ChangeStatusPageAddressRequest": {
         "additionalProperties": false,
         "properties": {
+          "domain": {
+            "maxLength": 253,
+            "minLength": 1,
+            "nullable": true,
+            "type": "string"
+          },
           "slug": {
             "maxLength": 200,
             "minLength": 1,
+            "nullable": true,
             "type": "string"
           }
         },
         "required": [
+          "domain",
           "slug"
         ],
         "type": "object"
@@ -23656,9 +23664,18 @@
           "baseUrl": {
             "type": "string"
           },
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "general": {
             "additionalProperties": false,
             "properties": {
+              "alone": {
+                "type": "boolean"
+              },
               "closedCount": {
                 "maximum": 9007199254740991,
                 "minimum": 0,
@@ -23669,6 +23686,10 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "domain": {
+                "nullable": true,
+                "type": "string"
               },
               "on": {
                 "type": "boolean"
@@ -23696,6 +23717,8 @@
             },
             "required": [
               "on",
+              "domain",
+              "alone",
               "slug",
               "url",
               "components",
@@ -23709,6 +23732,9 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "alone": {
+                  "type": "boolean"
+                },
                 "closedCount": {
                   "maximum": 9007199254740991,
                   "minimum": 0,
@@ -23719,6 +23745,10 @@
                     "type": "string"
                   },
                   "type": "array"
+                },
+                "domain": {
+                  "nullable": true,
+                  "type": "string"
                 },
                 "id": {
                   "format": "uuid",
@@ -23756,6 +23786,8 @@
                 "id",
                 "name",
                 "on",
+                "domain",
+                "alone",
                 "slug",
                 "url",
                 "components",
@@ -23803,6 +23835,7 @@
         },
         "required": [
           "baseUrl",
+          "domains",
           "timeZone",
           "history",
           "monitored",
@@ -72093,6 +72126,20 @@
         },
         "tags": [
           "PublicSatisfactionSurvey"
+        ]
+      }
+    },
+    "/v1/public/status": {
+      "get": {
+        "operationId": "publicStatusPagesShowOfDomain",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "PublicStatusPages"
         ]
       }
     },

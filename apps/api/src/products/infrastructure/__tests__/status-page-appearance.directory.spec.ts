@@ -33,6 +33,13 @@ describe('the look of the status pages of an organization', () => {
     expect(look.logo).toEqual({ light: `https://status.example.com/v1/widget/logos/${TEST_TENANT_ID}/sun`, dark: `https://status.example.com/v1/widget/logos/${TEST_TENANT_ID}/moon` });
   });
 
+  it('takes its logos from where the page is, when that is a domain of its own', async () => {
+    const organization = reading({ organizationBrand: () => Promise.resolve(pages({ logo: { light: 'sun' } })) });
+    const look = await new ProductsStatusPageAppearanceDirectory(organization, URLS).appearanceOf(TEST_TENANT_ID, 'https://status.ibuilder.com/');
+    const sun = `https://status.ibuilder.com/v1/widget/logos/${TEST_TENANT_ID}/sun`;
+    expect(look.logo).toEqual({ light: sun, dark: sun });
+  });
+
   it('is the one of Tasuke for an organization that set nothing', async () => {
     expect(await new ProductsStatusPageAppearanceDirectory(reading(), URLS).appearanceOf(TEST_TENANT_ID)).toEqual(DEFAULT_PUBLIC_PAGE_APPEARANCE);
   });

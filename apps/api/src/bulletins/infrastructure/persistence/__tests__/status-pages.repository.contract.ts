@@ -20,12 +20,14 @@ const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGene
 const ctx = (tenantId: ActorRef['tenantId'] = TEST_TENANT_ID) =>
   contexts.create({ actor: { type: 'AGENT', tenantId, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: true, memberships: [], teamIds: [] } });
 
-/** The general page on, and that of a group that changed its address and is off, not yet saved. */
+const DOMAIN = 'status.example.com';
+
+/** The general page on, alone at a domain, and that of a group that changed its address and is off, not yet saved. */
 function somePages(tenantId: ActorRef['tenantId'] = TEST_TENANT_ID): StatusPages {
   const pages = StatusPages.open(tenantId);
-  pages.turnOn(GENERAL, ctx(tenantId));
-  pages.turnOn(IBUILDER, ctx(tenantId));
-  pages.changeSlug(IBUILDER, 'obras', ctx(tenantId)).unwrap();
+  pages.turnOn(GENERAL, [DOMAIN], ctx(tenantId));
+  pages.turnOn(IBUILDER, [DOMAIN], ctx(tenantId));
+  pages.changeAddress(IBUILDER, { domain: null, slug: 'obras' }, [DOMAIN], ctx(tenantId)).unwrap();
   pages.turnOff(IBUILDER.groupId, ctx(tenantId));
   pages.configure({ timeZone: 'America/Santiago', showsUngrouped: true, history: 'BARS' }, ctx(tenantId)).unwrap();
   return pages;
@@ -53,7 +55,7 @@ export function statusPagesRepositoryContract(make: () => Promise<StatusPagesCon
     const h = await make();
     await h.reset();
     const pages = StatusPages.open(TEST_TENANT_ID);
-    pages.turnOn(GENERAL, ctx());
+    pages.turnOn(GENERAL, [], ctx());
     await h.pages.save(pages);
     expect((await h.pages.findByTenant(TEST_TENANT_ID)).unwrap().toSnapshot().timeZone).toBeNull();
   });

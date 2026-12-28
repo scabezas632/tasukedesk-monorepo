@@ -405,6 +405,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // ADR-0170 §7: B's certificate is public, under a code forged to say that it is of A: what is looked for in A is not found.
   'GET /v1/public/certificates/{code}': (a) => [probe('anonymous', 'GET', `/v1/public/certificates/${certificateCodeOf(a.tenantId)}`, NOT_FOUND)],
   // ADR-0173 §8: the status pages are public, each in its organization: the address of B's page is none of A's, and naming B asks only for what B has.
+  'GET /v1/public/status': () => [probe('anonymous', 'GET', '/v1/public/status', NOT_FOUND)], // that of a domain, which nobody asked for here
   'GET /v1/public/status/{slug}': () => [probe('anonymous', 'GET', '/v1/public/status/canary-system-b', NOT_FOUND)],
   'GET /v1/public/status/{organization}/{slug}': () => [probe('anonymous', 'GET', '/v1/public/status/tenant-b/canary-system-a', NOT_FOUND)],
   'GET /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'GET', '/v1/public/satisfaction-surveys/not-a-valid-token', 200)],
@@ -1100,7 +1101,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/status-pages': () => [probe('attacker', 'GET', '/v1/status-pages', 200)],
   'PATCH /v1/status-pages/settings': () => [probe('attacker', 'PATCH', '/v1/status-pages/settings', 204, { showsUngrouped: true })],
   'PUT /v1/status-pages/{page}/switch': (_, b) => [probe('attacker', 'PUT', `/v1/status-pages/${b.componentGroupId}/switch`, NOT_FOUND, { on: false })],
-  'PUT /v1/status-pages/{page}/address': (_, b) => [probe('attacker', 'PUT', `/v1/status-pages/${b.componentGroupId}/address`, NOT_FOUND, { slug: 'hijack' })],
+  'PUT /v1/status-pages/{page}/address': (_, b) => [probe('attacker', 'PUT', `/v1/status-pages/${b.componentGroupId}/address`, NOT_FOUND, { domain: null, slug: 'hijack' })],
   'GET /v1/status-pages/{page}/preview': (_, b) => [probe('attacker', 'GET', `/v1/status-pages/${b.componentGroupId}/preview`, NOT_FOUND)],
   // ADR-0173 §2: B's bulletins, a draft or a published one, are not there for A, and neither B's component nor its company can be named by a bulletin of A.
   'GET /v1/bulletins': () => [probe('attacker', 'GET', '/v1/bulletins', 200)],

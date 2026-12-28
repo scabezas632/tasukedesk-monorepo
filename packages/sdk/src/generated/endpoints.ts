@@ -13347,6 +13347,27 @@ return tasukeFetch<void>(getPublicSatisfactionSurveyPostUrl(token),
 
 
 
+export const getPublicStatusPagesShowOfDomainUrl = () => {
+
+
+
+
+  return `/v1/public/status`
+}
+
+export const publicStatusPagesShowOfDomain = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getPublicStatusPagesShowOfDomainUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getPublicStatusPagesShowOfOrganizationUrl = (organization: string,
     slug: string,) => {
 

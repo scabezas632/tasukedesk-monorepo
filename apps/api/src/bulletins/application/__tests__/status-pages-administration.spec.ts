@@ -37,6 +37,9 @@ const dojoOnly = agent({ knowledgeMemberships: [{ productId: PRODUCT, role: 'EDI
 const contact: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: PRODUCT, productId: PRODUCT, companyScope: false };
 const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: PRODUCT, apiKeyId: PRODUCT, scopes: ['tickets:read'] };
 const BASE = 'https://desk.test/v1/public/status/';
+const [OWN, SHARED] = ['status.ibuilder.com', 'status.example.com'];
+/** A page without a domain, at this ending. */
+const at = (slug: string) => ({ slug, domain: null, alone: false, url: `${BASE}${slug}` });
 const LOOK = { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, logo: { light: 'https://desk.test/logo', dark: null } };
 const NOTHING = { state: 'OPERATIONAL', openCount: 0, closedCount: 0 };
 
@@ -49,6 +52,8 @@ describe('the public status pages, for the panel (ADR-0173 §8, §9)', () => {
   let deps: StatusPagesReadingDeps & StatusPagesAdministrationDeps;
   /** The groups and the components, by name. */
   let ids: Record<string, string>;
+  /** Those of the installation: none, until a test says which. */
+  let domains: readonly string[];
   const ctx = () => deps.contexts.create({ actor: admin });
   const changeCatalog = async (change: (catalog: ServiceCatalog) => void): Promise<void> => {
     const catalog = (await catalogs.findByTenant(TEST_TENANT_ID)).unwrapOr(ServiceCatalog.open(TEST_TENANT_ID));
@@ -59,8 +64,10 @@ describe('the public status pages, for the panel (ADR-0173 §8, §9)', () => {
   beforeEach(async () => {
     [store, catalogs, pages, clock, ids] = [new InMemoryBulletinStore(), new InMemoryServiceCatalogRepository(), new InMemoryStatusPagesRepository(), new FakeClock(), {}];
     connections = new InMemoryMonitoringStore();
+    domains = [];
+    const links = { get domains() { return domains; }, baseOf: (_: string, domain: string | null) => Promise.resolve(domain === null ? BASE : `https://${domain}/`) };
     deps = {
-      pages, catalogs, reader: store, connections, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, links: { baseOf: () => Promise.resolve(BASE) }, clock,
+      pages, catalogs, reader: store, connections, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, links, clock,
       policy: new ServiceCatalogPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
     };
     await changeCatalog((catalog) => {
@@ -85,7 +92,7 @@ describe('the public status pages, for the panel (ADR-0173 §8, §9)', () => {
   const read = async (actor: ActorRef = viewer) => (await new GetStatusPages(deps).execute({ actor })).unwrap();
   const group = async (name: string) => (await read()).groups.find((one) => one.name === name)!;
   const turn = (name: string | null, on: boolean, timeZone?: string) => new SwitchStatusPage(deps).execute({ actor: admin, groupId: name === null ? null : (ids[name] ?? name), on, timeZone });
-  const move = (name: string | null, slug: string) => new ChangeStatusPageAddress(deps).execute({ actor: admin, groupId: name === null ? null : (ids[name] ?? name), slug });
+  const move = (name: string | null, slug: string | null, domain: string | null = null) => new ChangeStatusPageAddress(deps).execute({ actor: admin, groupId: name === null ? null : (ids[name] ?? name), domain, slug });
   const configure = (settings: StatusPagesSettings) => new ConfigureStatusPages(deps).execute({ actor: admin, ...settings });
   const preview = (name: string | null, actor: ActorRef = viewer, acceptLanguage?: string) => new PreviewStatusPage(deps).execute({ actor, groupId: name === null ? null : (ids[name] ?? name), acceptLanguage });
 
@@ -102,7 +109,7 @@ describe('the public status pages, for the panel (ADR-0173 §8, §9)', () => {
     const writes = [
       new SwitchStatusPage(deps).execute({ actor, groupId: ids['iBuilder']!, on: true }),
       new SwitchStatusPage(deps).execute({ actor, groupId: PRODUCT, on: false }), // no such group: the policy answers before any lookup
-      new ChangeStatusPageAddress(deps).execute({ actor, groupId: null, slug: 'x' }),
+      new ChangeStatusPageAddress(deps).execute({ actor, groupId: null, domain: null, slug: 'x' }),
       new ConfigureStatusPages(deps).execute({ actor, showsUngrouped: true }),
     ];
     for (const result of await Promise.all(writes)) expect(result.unwrapErr()).toBeInstanceOf(ServiceCatalogNotAllowedError);
@@ -111,12 +118,12 @@ describe('the public status pages, for the panel (ADR-0173 §8, §9)', () => {
 
   it('starts with all of them off, and says the address that each one will have and what it would show', async () => {
     expect(await read()).toEqual({
-      baseUrl: BASE, timeZone: null, history: 'LIST', monitored: false,
-      general: { on: false, slug: 'general', url: `${BASE}general`, components: [], ...NOTHING },
+      baseUrl: BASE, domains: [], timeZone: null, history: 'LIST', monitored: false,
+      general: { on: false, ...at('general'), components: [], ...NOTHING },
       groups: [
-        { id: ids['iBuilder'], name: 'iBuilder', on: false, slug: 'ibuilder', url: `${BASE}ibuilder`, components: ['Ingreso', 'Asistencia'], ...NOTHING },
-        { id: ids['IConstruye'], name: 'IConstruye', on: false, slug: 'iconstruye', url: `${BASE}iconstruye`, components: ['Compras'], ...NOTHING },
-        { id: ids['Vacío'], name: 'Vacío', on: false, slug: 'vacio', url: `${BASE}vacio`, components: [], ...NOTHING },
+        { id: ids['iBuilder'], name: 'iBuilder', on: false, ...at('ibuilder'), components: ['Ingreso', 'Asistencia'], ...NOTHING },
+        { id: ids['IConstruye'], name: 'IConstruye', on: false, ...at('iconstruye'), components: ['Compras'], ...NOTHING },
+        { id: ids['Vacío'], name: 'Vacío', on: false, ...at('vacio'), components: [], ...NOTHING },
       ],
       ungrouped: { shown: false, components: ['Sitio web'] },
     });
@@ -198,10 +205,34 @@ describe('the public status pages, for the panel (ADR-0173 §8, §9)', () => {
 
   it('changes the address of a page, on or not, unless it cannot be one or another page has it', async () => {
     (await move('iBuilder', 'obras')).unwrap();
-    expect(await group('iBuilder')).toMatchObject({ on: false, slug: 'obras', url: `${BASE}obras` });
+    expect(await group('iBuilder')).toMatchObject({ on: false, ...at('obras') });
+    (await turn('iBuilder', true)).unwrap();
     expect((await move('IConstruye', 'obras')).unwrapErr()).toBeInstanceOf(StatusPageAddressTakenError);
     expect((await move(null, 'Mal escrita')).unwrapErr()).toBeInstanceOf(InvalidStatusPageDataError);
     expect((await read()).general.slug).toBe('general');
+  });
+
+  it('puts a page at one of the domains of the installation, where it said that it would be', async () => {
+    domains = [SHARED, OWN];
+    const there = async () => {
+      const { general, groups, domains: names } = await read();
+      return [names, ...[general, ...groups].map(({ url, domain, alone, slug }) => [url, domain, alone, slug])];
+    };
+    const proposed = [[SHARED, OWN], [`https://${SHARED}/`, SHARED, true, 'general'], [`https://${OWN}/`, OWN, true, 'ibuilder'], [`https://${SHARED}/iconstruye`, SHARED, false, 'iconstruye'], [`https://${SHARED}/vacio`, SHARED, false, 'vacio']];
+    expect(await there()).toEqual(proposed);
+    for (const page of [null, 'iBuilder', 'IConstruye']) (await turn(page, true)).unwrap();
+    expect(await there()).toEqual(proposed);
+    expect((await move('IConstruye', null, SHARED)).unwrapErr()).toMatchObject({ code: 'STATUS_PAGE_ADDRESS_TAKEN', field: 'domain' });
+    expect((await move('IConstruye', 'x', 'status.example.org')).unwrapErr()).toMatchObject({ code: 'INVALID_STATUS_PAGE_DATA', field: 'domain' });
+    (await move('IConstruye', 'compras', OWN)).unwrap();
+    expect(await group('IConstruye')).toMatchObject({ url: `https://${OWN}/compras`, domain: OWN, alone: false, slug: 'compras' });
+  });
+
+  it('says that a page is without its domain while the installation does not have it', async () => {
+    domains = [OWN];
+    (await turn('iBuilder', true)).unwrap();
+    domains = [];
+    expect(await group('iBuilder')).toMatchObject({ on: true, ...at('ibuilder') });
   });
 
   it('knows no page of a group that is not there, however its id is written', async () => {

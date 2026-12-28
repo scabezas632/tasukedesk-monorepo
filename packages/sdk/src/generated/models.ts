@@ -3903,9 +3903,16 @@ export interface ChangeOrganizationCustomFieldRequest {
 export interface ChangeStatusPageAddressRequest {
   /**
      * @minLength 1
-     * @maxLength 200
+     * @maxLength 253
+     * @nullable
      */
-  slug: string;
+  domain: string | null;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     * @nullable
+     */
+  slug: string | null;
 }
 
 export interface ChangeTeamLevelRequest {
@@ -12136,12 +12143,15 @@ export const StatusPagesGeneralState = {
 } as const;
 
 export type StatusPagesGeneral = {
+  alone: boolean;
   /**
      * @minimum 0
      * @maximum 9007199254740991
      */
   closedCount: number;
   components: string[];
+  /** @nullable */
+  domain: string | null;
   on: boolean;
   /**
      * @minimum 0
@@ -12164,12 +12174,15 @@ export const StatusPagesGroupsItemState = {
 } as const;
 
 export type StatusPagesGroupsItem = {
+  alone: boolean;
   /**
      * @minimum 0
      * @maximum 9007199254740991
      */
   closedCount: number;
   components: string[];
+  /** @nullable */
+  domain: string | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   name: string;
@@ -12199,6 +12212,7 @@ export type StatusPagesUngrouped = {
 
 export interface StatusPages {
   baseUrl: string;
+  domains: string[];
   general: StatusPagesGeneral;
   groups: StatusPagesGroupsItem[];
   history: StatusPagesHistory;

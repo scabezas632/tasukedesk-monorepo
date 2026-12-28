@@ -9,13 +9,16 @@ import type { ServiceCatalogRepository } from '../domain/service-catalog.reposit
 import type { InvalidStatusPageDataError, StatusPageAddressTakenError } from '../domain/status-pages.errors.js';
 import type { StatusPagesRepository } from '../domain/status-pages.repository.js';
 import { StatusPages } from '../domain/status-pages.js';
-import type { StatusPageOf, StatusPagesSettings } from '../domain/status-pages.js';
+import type { StatusPageAddress, StatusPageOf, StatusPagesSettings } from '../domain/status-pages.js';
+import type { StatusPageLinks } from './ports/status-page-links.js';
 import type { ServiceCatalogPolicy } from './service-catalog.policy.js';
 import { groupsOf, statusPageOf } from './status-pages-reading.js';
 
 export interface StatusPagesAdministrationDeps {
   readonly pages: StatusPagesRepository;
   readonly catalogs: Pick<ServiceCatalogRepository, 'findByTenant'>;
+  /** The domains that a page may have. */
+  readonly links: Pick<StatusPageLinks, 'domains'>;
   readonly policy: ServiceCatalogPolicy;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
@@ -69,7 +72,7 @@ export class SwitchStatusPage {
     return changePage<InvalidStatusPageDataError>(this.deps, command, (pages, page, ctx) => {
       if (!command.on) return Ok(pages.turnOff(page.groupId, ctx));
       const zoned = pages.timeZone === null ? pages.configure({ timeZone: command.timeZone }, ctx) : Ok(undefined);
-      return zoned.isErr() ? zoned : Ok(pages.turnOn(page, ctx));
+      return zoned.isErr() ? zoned : Ok(pages.turnOn(page, this.deps.links.domains, ctx));
     });
   }
 }
@@ -77,8 +80,9 @@ export class SwitchStatusPage {
 export class ChangeStatusPageAddress {
   constructor(private readonly deps: StatusPagesAdministrationDeps) {}
 
-  execute(command: OfOnePage & { readonly slug: string }) {
-    return changePage<InvalidStatusPageDataError | StatusPageAddressTakenError>(this.deps, command, (pages, page, ctx) => pages.changeSlug(page, command.slug, ctx));
+  execute(command: OfOnePage & StatusPageAddress) {
+    const { domain, slug } = command;
+    return changePage<InvalidStatusPageDataError | StatusPageAddressTakenError>(this.deps, command, (pages, page, ctx) => pages.changeAddress(page, { domain, slug }, this.deps.links.domains, ctx));
   }
 }
 

@@ -15,8 +15,8 @@ export interface StatusPagesDoc extends VersionedDoc {
   timeZone: string | null;
   showsUngrouped: boolean;
   history: StatusPageHistory;
-  /** `groupId` is `null` in the general page. */
-  pages: { groupId: Binary | null; on: boolean; slug: string; formerSlugs: string[] }[];
+  /** `groupId` is `null` in the general page, and `domain` in one without a domain. */
+  pages: { groupId: Binary | null; on: boolean; slug: string; domain: string | null; alone: boolean; formerAddresses: string[] }[];
 }
 
 const PageSchema = new Schema(
@@ -24,7 +24,9 @@ const PageSchema = new Schema(
     groupId: { type: Schema.Types.UUID, required: false, default: null },
     on: { type: Boolean, required: true },
     slug: { type: String, required: true },
-    formerSlugs: { type: [String], required: true },
+    domain: { type: String, required: false, default: null },
+    alone: { type: Boolean, required: true },
+    formerAddresses: { type: [String], required: true },
   },
   { _id: false },
 );

@@ -9,8 +9,8 @@ import type { ComponentState } from '../domain/component-state.js';
 import { ComponentGroupNotFoundError } from '../domain/service-catalog.errors.js';
 import type { ServiceCatalogNotAllowedError } from '../domain/service-catalog.errors.js';
 import type { ServiceCatalogSnapshot } from '../domain/service-catalog.js';
-import { GENERAL_STATUS_PAGE, StatusPages } from '../domain/status-pages.js';
-import type { StatusPageHistory, StatusPageOf } from '../domain/status-pages.js';
+import { addressAt, GENERAL_STATUS_PAGE, StatusPages } from '../domain/status-pages.js';
+import type { StatusPageHistory, StatusPageOf, StatusPagePlace } from '../domain/status-pages.js';
 import { readStatusPage } from './get-status-page.js';
 import type { ShownStatusPage, StatusPageReadingDeps } from './get-status-page.js';
 import type { MonitoringConnectionReader } from './ports/monitoring-connection.reader.js';
@@ -19,9 +19,9 @@ import { statusPageContent, toldToEverybody } from './status-page-content.js';
 
 export type StatusPagesReadingDeps = StatusPageReadingDeps & { readonly policy: Pick<ServiceCatalogPolicy, 'mayRead'>; readonly connections: Pick<MonitoringConnectionReader, 'list'> };
 
-export interface StatusPageSummary {
+/** Where it is, or will be when it is turned on, and what it shows, or would. */
+export interface StatusPageSummary extends StatusPagePlace {
   readonly on: boolean;
-  readonly slug: string;
   readonly url: string;
   /** The names of the components it shows, or would: without any there is no page. */
   readonly components: readonly string[];
@@ -33,8 +33,10 @@ export interface StatusPageSummary {
 }
 
 export interface StatusPagesView {
-  /** What the address of every page begins with. */
+  /** What the address of a page without a domain begins with. */
   readonly baseUrl: string;
+  /** The names of the domains that a page may have, in the order of the installation. */
+  readonly domains: readonly string[];
   readonly timeZone: string | null;
   readonly history: StatusPageHistory;
   /** Whether a monitoring is connected: with one the bars are worth it, since what fails does not wait for somebody to notice it. */
@@ -74,20 +76,27 @@ export class GetStatusPages {
   async execute({ actor }: { readonly actor: ActorRef }): Promise<Result<StatusPagesView, ServiceCatalogNotAllowedError>> {
     const allowed = this.deps.policy.mayRead(actor);
     if (allowed.isErr()) return allowed;
+    const { reader, connections: monitoring, links } = this.deps;
     const now = this.deps.clock.now();
-    const [{ pages, catalog }, told, baseUrl, connections] = await Promise.all([loaded(this.deps, actor.tenantId), toldToEverybody(this.deps.reader, now), this.deps.links.baseOf(actor.tenantId), this.deps.connections.list()]);
+    const baseOf = (domain: string | null) => links.baseOf(actor.tenantId, domain);
+    const [{ pages, catalog }, told, connections, baseUrl, atDomains] = await Promise.all([loaded(this.deps, actor.tenantId), toldToEverybody(reader, now), monitoring.list(), baseOf(null), Promise.all(links.domains.map(baseOf))]);
+    const urlOf = (place: StatusPagePlace): string => {
+      const { domain, slug } = addressAt(place);
+      return `${domain === null ? baseUrl : atDomains[links.domains.indexOf(domain)]}${slug ?? ''}`;
+    };
     const summaryOf = (page: StatusPageOf): StatusPageSummary => {
       const content = statusPageContent({ pages, catalog, told, now }, page.groupId);
       const components = content?.systems.flatMap((system) => system.components) ?? [];
-      const slug = pages.slugOf(page);
+      const place = pages.placeOf(page, links.domains);
       return {
-        on: pages.isOn(page.groupId), slug, url: `${baseUrl}${slug}`,
+        on: pages.isOn(page.groupId), ...place, url: urlOf(place),
         components: components.map(({ name }) => name), state: worstState(components.map(({ state }) => state)),
         openCount: (content?.open.length ?? 0) + (content?.scheduled.length ?? 0), closedCount: content?.past.length ?? 0,
       };
     };
     return Ok({
       baseUrl,
+      domains: links.domains,
       timeZone: pages.timeZone,
       history: pages.history,
       monitored: connections.some(({ revokedAt }) => revokedAt === null),

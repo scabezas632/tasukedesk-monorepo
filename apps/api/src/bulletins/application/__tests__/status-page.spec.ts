@@ -20,7 +20,10 @@ const HOUR = 3600;
 const DAY = 24 * HOUR;
 const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: true, memberships: [], teamIds: [] };
 const NORTH: Audience = { kind: 'SOME', companyIds: ['019a0000-0000-7000-8000-0000000000e1'] };
-const LINKS = { baseOf: () => Promise.resolve('https://desk.test/v1/public/status/') };
+const [OWN, SHARED] = ['status.ibuilder.com', 'status.example.com'];
+/** The installation has these two domains, but in what `turnOn` proposes, which is without any. */
+const LINKS = { domains: [SHARED, OWN], baseOf: (_: string, domain: string | null) => Promise.resolve(domain === null ? 'https://desk.test/v1/public/status/' : `https://${domain}/`) };
+const at = (slug: string | null, domain: string | null = null) => ({ domain, slug });
 const LOOK = { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, logo: { light: 'https://desk.test/logo', dark: null } };
 
 describe('what a public status page shows (ADR-0173 §8)', () => {
@@ -43,7 +46,8 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
   const groupOf = (name: string): string => catalog.toSnapshot().groups.find((g) => g.name === name)?.id ?? catalog.createGroup({ name, visibility: { kind: 'ALL' } }, [], ctx()).unwrap();
   const component = (group: string | null, name: string): string =>
     catalog.createComponent({ name, ...(group === null ? { groupId: null, visibility: { kind: 'ALL' } } : { groupId: groupOf(group) }) }, [], ctx()).unwrap();
-  const turnOn = (...groups: Array<string | null>) => groups.forEach((name) => pages.turnOn(name === null ? { groupId: null, name: 'general' } : { groupId: groupOf(name), name }, ctx()));
+  const turnOn = (...groups: Array<string | null>) => groups.forEach((name) => pages.turnOn(name === null ? { groupId: null, name: 'general' } : { groupId: groupOf(name), name }, [], ctx()));
+  const move = (name: string, slug: string | null, domain: string | null = null) => pages.changeAddress({ groupId: groupOf(name), name }, { domain, slug }, LINKS.domains, ctx()).unwrap();
   const incident = async (title: string, components: Array<[string, ComponentImpact]>, { audience = { kind: 'ALL' }, startedAt = null }: { audience?: Audience; startedAt?: Date | null } = {}) => {
     const input = { kind: 'INCIDENT' as const, title, components: components.map(([componentId, impact]) => ({ componentId, impact })), audience, startedAt, stage: 'INVESTIGATING' as const, text: `${title}: revisando` };
     const bulletin = Bulletin.draft(input, { component: () => true, company: () => true }, ctx()).unwrap();
@@ -63,11 +67,11 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
     bulletin.post({ stage, text }, ctx()).unwrap();
     (await store.save(bulletin)).unwrap();
   };
-  const open = async (slug: string, acceptLanguage?: string) => {
+  const open = async (slug: string | null, acceptLanguage?: string, domain: string | null = null) => {
     if (catalog.hasChanges) await catalogs.save(catalog);
     if (pages.hasChanges) await stored.save(pages);
     [catalog, pages] = [(await catalogs.findByTenant(TEST_TENANT_ID)).unwrapOr(ServiceCatalog.open(TEST_TENANT_ID)), (await stored.findByTenant(TEST_TENANT_ID)).unwrapOr(StatusPages.open(TEST_TENANT_ID))];
-    return await new GetStatusPage({ pages: stored, catalogs, reader: store, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, links: LINKS, clock }).execute({ tenantId: TEST_TENANT_ID, slug, acceptLanguage });
+    return await new GetStatusPage({ pages: stored, catalogs, reader: store, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, links: LINKS, clock }).execute({ tenantId: TEST_TENANT_ID, address: at(slug, domain), acceptLanguage });
   };
   const shown = async (slug: string): Promise<StatusPageContent> => {
     const view = await open(slug);
@@ -122,9 +126,9 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
 
   it('reads no bulletin for an address where there is no page', async () => {
     const never = () => Promise.reject(new Error('read'));
-    const page = new GetStatusPage({ pages: stored, catalogs, reader: { openInFull: never, closedSince: never }, appearances: { appearanceOf: never }, links: { baseOf: never }, clock });
-    expect(await page.execute({ tenantId: TEST_TENANT_ID, slug: 'ibuilder', acceptLanguage: 'en' })).toEqual({ kind: 'UNAVAILABLE', locale: 'en' });
-    expect(await page.execute({ tenantId: undefined, slug: 'ibuilder', acceptLanguage: undefined })).toEqual({ kind: 'UNAVAILABLE', locale: 'es' });
+    const page = new GetStatusPage({ pages: stored, catalogs, reader: { openInFull: never, closedSince: never }, appearances: { appearanceOf: never }, links: { domains: [], baseOf: never }, clock });
+    expect(await page.execute({ tenantId: TEST_TENANT_ID, address: at('ibuilder'), acceptLanguage: 'en' })).toEqual({ kind: 'UNAVAILABLE', locale: 'en' });
+    expect(await page.execute({ tenantId: undefined, address: at('ibuilder'), acceptLanguage: undefined })).toEqual({ kind: 'UNAVAILABLE', locale: 'es' });
   });
 
   it('shows in the general page only the systems whose page is on, each with its components, and says whose each one is', async () => {
@@ -253,7 +257,7 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
     const bulletinId = await incident('Falla', [[login, 'DOWN']]);
     await shown('ibuilder'); // keeps the catalog and the pages
     const racing = { openInFull: async () => { const before = await store.openInFull(); await post(bulletinId, 'RESOLVED'); return before; }, closedSince: (since: Date) => store.closedSince(since) };
-    const view = await new GetStatusPage({ pages: stored, catalogs, reader: racing, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, links: LINKS, clock }).execute({ tenantId: TEST_TENANT_ID, slug: 'ibuilder', acceptLanguage: undefined });
+    const view = await new GetStatusPage({ pages: stored, catalogs, reader: racing, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, links: LINKS, clock }).execute({ tenantId: TEST_TENANT_ID, address: at('ibuilder'), acceptLanguage: undefined });
     expect(view.kind === 'PAGE' && [titles(view.content), view.content.systems[0]?.components]).toEqual([[[], [], ['Falla']], [{ name: 'Ingreso', state: 'OPERATIONAL' }]]);
   });
 
@@ -262,7 +266,7 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
     turnOn('iBuilder');
     pages.configure({ timeZone: 'America/Santiago' }, ctx()).unwrap();
     const bulletinId = await incident('No se puede ingresar', [[login, 'DOWN']]);
-    const at = clock.now();
+    const startedAt = clock.now();
     const bulletin = (await store.findById(bulletinId)).unwrap();
     bulletin.correct(bulletin.toSnapshot().updates[0]!.id, 'Lo revisamos', ctx()).unwrap();
     await store.save(bulletin);
@@ -274,8 +278,8 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
         name: 'iBuilder', systems: [{ name: 'iBuilder', components: [{ name: 'Ingreso', state: 'DOWN' }] }], scheduled: [], past: [],
         open: [
           {
-            kind: 'INCIDENT', title: 'No se puede ingresar', components: [{ name: 'Ingreso', systemName: null, impact: 'DOWN' }], startedAt: at, schedule: null, closedAt: null,
-            updates: [{ stage: 'IDENTIFIED', text: 'Ya sabemos qué es', at: clock.now(), edited: false }, { stage: 'INVESTIGATING', text: 'Lo revisamos', at, edited: true }],
+            kind: 'INCIDENT', title: 'No se puede ingresar', components: [{ name: 'Ingreso', systemName: null, impact: 'DOWN' }], startedAt, schedule: null, closedAt: null,
+            updates: [{ stage: 'IDENTIFIED', text: 'Ya sabemos qué es', at: clock.now(), edited: false }, { stage: 'INVESTIGATING', text: 'Lo revisamos', at: startedAt, edited: true }],
           },
         ],
       },
@@ -285,17 +289,44 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
   it('leads from the address it had to the one it has, while the page is on', async () => {
     component('iBuilder', 'Ingreso');
     turnOn('iBuilder');
-    pages.changeSlug({ groupId: groupOf('iBuilder'), name: 'iBuilder' }, 'obras', ctx()).unwrap();
+    move('iBuilder', 'obras');
     const moved = { kind: 'MOVED', url: 'https://desk.test/v1/public/status/obras' };
     expect([await open('ibuilder'), await open('Obras')]).toEqual([moved, moved]);
     pages.turnOff(groupOf('iBuilder'), ctx());
     expect((await open('ibuilder')).kind).toBe('UNAVAILABLE');
   });
 
+  it('answers at its domain, alone there or with its ending, and leads there from any other address it had', async () => {
+    component('iBuilder', 'Ingreso');
+    component('IConstruye', 'Compras');
+    turnOn('iBuilder', 'IConstruye');
+    move('iBuilder', null, OWN);
+    move('IConstruye', 'compras', SHARED);
+    expect(await open(null, undefined, OWN)).toMatchObject({ kind: 'PAGE', url: `https://${OWN}/`, content: { name: 'iBuilder' } });
+    expect(await open('compras', undefined, SHARED)).toMatchObject({ kind: 'PAGE', url: `https://${SHARED}/compras`, content: { name: 'IConstruye' } });
+    expect([await open('ibuilder'), await open('Compras', undefined, SHARED)]).toEqual([{ kind: 'MOVED', url: `https://${OWN}/` }, { kind: 'MOVED', url: `https://${SHARED}/compras` }]);
+    // The domain of a system says nothing of another one, not even where it is.
+    for (const nothing of [await open('compras', undefined, OWN), await open(null, undefined, SHARED), await open('ibuilder', undefined, SHARED), await open(null)]) expect(nothing).toEqual({ kind: 'UNAVAILABLE', locale: 'es' });
+  });
+
+  it('takes its logo from its own domain, because the page loads nothing from another site', async () => {
+    component('iBuilder', 'Ingreso');
+    turnOn('iBuilder');
+    move('iBuilder', null, OWN);
+    await open(null, undefined, OWN);
+    const asked: unknown[] = [];
+    const appearances = { appearanceOf: (...of: unknown[]) => { asked.push(of); return Promise.resolve(LOOK); } };
+    const page = new GetStatusPage({ pages: stored, catalogs, reader: store, appearances, links: LINKS, clock });
+    await page.execute({ tenantId: TEST_TENANT_ID, address: at(null, OWN), acceptLanguage: undefined });
+    move('iBuilder', 'ibuilder');
+    await open('ibuilder');
+    await page.execute({ tenantId: TEST_TENANT_ID, address: at('ibuilder'), acceptLanguage: undefined });
+    expect(asked).toEqual([[TEST_TENANT_ID, `https://${OWN}/`], [TEST_TENANT_ID, undefined]]);
+  });
+
   it('does not lead from the address it had to a page that nobody would see', async () => {
-    const group = { groupId: groupOf('Vacío'), name: 'Vacío' };
     turnOn('Vacío');
-    pages.changeSlug(group, 'obras', ctx()).unwrap();
+    move('Vacío', 'obras');
     for (const slug of ['vacio', 'OBRAS', 'obras']) expect(await open(slug), slug).toEqual({ kind: 'UNAVAILABLE', locale: 'es' });
   });
 
@@ -319,7 +350,7 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
         return reader();
       };
       const page = new GetStatusPage({ pages: stored, catalogs, reader: { openInFull, closedSince: (since) => store.closedSince(since) }, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, links: LINKS, clock });
-      return { reads, visit: (slug: string, acceptLanguage = 'es', tenantId = TEST_TENANT_ID as string) => page.execute({ tenantId, slug, acceptLanguage }) };
+      return { reads, visit: (slug: string | null, acceptLanguage = 'es', tenantId = TEST_TENANT_ID as string, domain: string | null = null) => page.execute({ tenantId, address: at(slug, domain), acceptLanguage }) };
     };
 
     beforeEach(async () => {
@@ -342,6 +373,14 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
       const [own, general, other] = await Promise.all([visit('ibuilder'), visit('general'), visit('ibuilder', 'es', OTHER_TENANT_ID)]);
       expect([own.kind === 'PAGE' && own.content.name, general.kind === 'PAGE' && general.content.name, other.kind]).toEqual(['iBuilder', null, 'UNAVAILABLE']);
       expect(reads.count).toBe(2);
+    });
+
+    it('is read apart from whatever is at another domain', async () => {
+      move('iBuilder', 'obras', SHARED);
+      await open('obras', undefined, SHARED); // keeps it
+      const { visit } = counted();
+      const views = await Promise.all([visit('obras', 'es', TEST_TENANT_ID, SHARED), visit('obras', 'es', TEST_TENANT_ID, OWN), visit('obras')]);
+      expect(views.map(({ kind }) => kind)).toEqual(['PAGE', 'UNAVAILABLE', 'MOVED']);
     });
 
     it('is read again after a reading that failed', async () => {
