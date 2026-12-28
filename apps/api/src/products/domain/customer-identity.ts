@@ -14,8 +14,8 @@ export { parseJwksUri };
  */
 export const CUSTOMER_TOKEN_ALGORITHMS: readonly string[] = Object.freeze(['RS256', 'ES256', 'EdDSA']);
 
-/** The issuer of Tasuke's own agent tokens: a product cannot claim it for customers, or the two kinds of token would be interchangeable. */
-export const RESERVED_CUSTOMER_ISSUER = 'tasuke';
+/** The issuers of Tasuke's own tokens, those of the agents and those of the sessions of a portal (ADR-0176 §5): a product cannot claim one for customers, or the kinds of token would be interchangeable. */
+export const RESERVED_CUSTOMER_ISSUERS: readonly string[] = Object.freeze(['tasuke', 'tasuke-portal']);
 
 /**
  * A public key the product configured instead of a key set URL (ADR-0023, built by ADR-0044), as a JWK with its PUBLIC members only. `kid` tells the keys of a rotation
@@ -127,7 +127,7 @@ const ISSUER = /^[^\s\p{Cc}]+$/u;
 export function parseCustomerIdentity(input: CustomerIdentityInput): Result<CustomerIdentity, InvalidCustomerIdentityError> {
   if (typeof input.issuer !== 'string') return Err(new InvalidCustomerIdentityError('issuer'));
   const issuer = input.issuer.trim();
-  if (issuer === '' || issuer.length > MAX_ISSUER || !ISSUER.test(issuer) || issuer === RESERVED_CUSTOMER_ISSUER) return Err(new InvalidCustomerIdentityError('issuer'));
+  if (issuer === '' || issuer.length > MAX_ISSUER || !ISSUER.test(issuer) || RESERVED_CUSTOMER_ISSUERS.includes(issuer)) return Err(new InvalidCustomerIdentityError('issuer'));
   const requested: unknown = input.algorithms ?? CUSTOMER_TOKEN_ALGORITHMS;
   if (!Array.isArray(requested) || requested.length === 0 || !requested.every((a) => typeof a === 'string' && CUSTOMER_TOKEN_ALGORITHMS.includes(a))) {
     return Err(new InvalidCustomerIdentityError('algorithms'));

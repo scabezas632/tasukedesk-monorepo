@@ -21,7 +21,11 @@ export type CustomerAuthenticationFailureReason =
   | 'INVALID_FIELD_CLAIMS'
   | 'ALGORITHM_NOT_ALLOWED'
   | 'BAD_SIGNATURE'
-  | 'UNKNOWN_KEY';
+  | 'UNKNOWN_KEY'
+  /** ADR-0176 §5: the token of the page of a portal, somewhere that is not its academy. */
+  | 'PORTAL_TOKEN_NOT_ALLOWED'
+  /** Its session ended, or it is of the academy of somebody else. */
+  | 'PORTAL_SESSION_ENDED';
 
 /**
  * Every failure to authenticate a customer (ADR-0023) answers this one error with a constant message: the caller cannot tell a

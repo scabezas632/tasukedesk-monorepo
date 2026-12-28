@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
-import { CUSTOMER_TOKEN_ALGORITHMS, parseCustomerIdentity, RESERVED_CUSTOMER_ISSUER } from '../customer-identity.js';
+import { CUSTOMER_TOKEN_ALGORITHMS, parseCustomerIdentity } from '../customer-identity.js';
 import { InvalidCustomerIdentityError } from '../product.errors.js';
 
 const valid = { issuer: 'https://auth.acme.example.com', jwksUri: 'https://auth.acme.example.com/.well-known/jwks.json' };
@@ -32,7 +32,8 @@ describe('parseCustomerIdentity (ADR-0023: how a product proves who its customer
     ['a missing issuer', { issuer: undefined }, 'issuer'],
     ['a key set URL that is not text', { jwksUri: 42 }, 'jwksUri'],
     ['no key source: neither a key set URL nor public keys', { jwksUri: null }, 'keySource'],
-    ['the issuer of Tasuke\'s own tokens (agents and customers must never be interchangeable, golden rule 10)', { issuer: RESERVED_CUSTOMER_ISSUER }, 'issuer'],
+    ['the issuer of Tasuke\'s own tokens (agents and customers must never be interchangeable, golden rule 10)', { issuer: 'tasuke' }, 'issuer'],
+    ['the issuer of what a portal of the academy gives its own page (ADR-0176 §5)', { issuer: 'tasuke-portal' }, 'issuer'],
     ['no algorithm at all', { algorithms: [] }, 'algorithms'],
     ['HMAC', { algorithms: ['HS256'] }, 'algorithms'],
     ['alg none', { algorithms: ['none'] }, 'algorithms'],

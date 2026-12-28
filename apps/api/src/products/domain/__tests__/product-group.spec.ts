@@ -5,7 +5,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { DomainContext } from '../../../shared/kernel/domain-context.js';
-import { RESERVED_CUSTOMER_ISSUER } from '../customer-identity.js';
+import { RESERVED_CUSTOMER_ISSUERS } from '../customer-identity.js';
 import { InvalidCustomerIdentityError, InvalidWidgetAppearanceError } from '../product.errors.js';
 import {
   MAX_GROUP_ALIASES,
@@ -243,7 +243,7 @@ describe('ProductGroup (ADR-0116)', () => {
 
     it("rejects the issuer of Tasuke's own tokens and keeps what it had", () => {
       const group = aGroup();
-      expect(expectErr(group.configureCustomerIdentity({ ...identity, issuer: RESERVED_CUSTOMER_ISSUER }, ctx), InvalidCustomerIdentityError).field).toBe('issuer');
+      for (const issuer of RESERVED_CUSTOMER_ISSUERS) expect(expectErr(group.configureCustomerIdentity({ ...identity, issuer }, ctx), InvalidCustomerIdentityError).field).toBe('issuer');
       expect(group.customerIdentity).toBeNull();
     });
 

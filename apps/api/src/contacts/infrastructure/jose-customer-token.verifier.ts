@@ -6,8 +6,9 @@ import type { Clock } from '../../shared/kernel/clock.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { CustomerIdentityConfig, CustomerIdentityOwner, CustomerTokenClaims, CustomerTokenVerifier } from '../application/ports/customer-token.verifier.js';
+import type { PortalSignInClaims, PortalSignInVerifier } from '../application/ports/portal-tokens.js';
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../domain/customer-authentication.errors.js';
-import type { CustomerIdentityUnavailableReason } from '../domain/customer-authentication.errors.js';
+import type { CustomerAuthenticationFailureReason, CustomerIdentityUnavailableReason } from '../domain/customer-authentication.errors.js';
 import { cleanDisplayName } from '../domain/contact.js';
 import { normalizeEmail } from '../domain/email.js';
 import { parseCustomerTokenData } from './customer-token-data.schema.js';
@@ -16,7 +17,12 @@ import { parseCustomerTokenData } from './customer-token-data.schema.js';
 export const CUSTOMER_AUDIENCE = 'tasuke-contact';
 /** ADR-0023: "vigencia corta (minutos)". A token that lives longer is refused: a stolen one serves until it expires. */
 export const MAX_CUSTOMER_TOKEN_LIFETIME_SECONDS = 15 * 60;
+/** ADR-0176 §4: what a product signs so that its customer enters its portal. The token of the widget opens no session there, and this one is of no use in the widget. */
+export const PORTAL_AUDIENCE = 'tasuke-portal';
+export const MAX_PORTAL_TOKEN_LIFETIME_SECONDS = 5 * 60;
 const MAX_SUBJECT_LENGTH = 255;
+/** The `nonce` and the `jti` of a token for a portal. */
+const MAX_TOKEN_ID_LENGTH = 255;
 const MAX_COMPANY_LENGTH = 200;
 const DEFAULT_MAX_KEY_SETS = 100;
 
@@ -44,6 +50,8 @@ function claimsOf(payload: JWTPayload): CustomerTokenClaims | undefined {
   return { externalUserId: sub, email: address, displayName, companyScope: companyScope === true, ...(companyName === undefined || companyName === '' ? {} : { companyName }) };
 }
 
+const isTokenId = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= MAX_TOKEN_ID_LENGTH;
+
 /** What `jose` or the guarded fetch says about why the key set could not be used, or `undefined` when the error is something else (a bug of ours). */
 function unavailableReason(error: unknown): CustomerIdentityUnavailableReason | undefined {
   const kind = jwksFetchFailureKind(error);
@@ -51,6 +59,8 @@ function unavailableReason(error: unknown): CustomerIdentityUnavailableReason | 
   if (kind === 'TOO_LARGE') return 'JWKS_TOO_LARGE';
   return jwksUnavailableReason(error);
 }
+
+const invalid = (reason: CustomerAuthenticationFailureReason): Err<CustomerAuthenticationFailedError> => Err(new CustomerAuthenticationFailedError(reason));
 
 /** The id of the product or of the group whose key set failed, for the log: an owner names exactly one of the two (`CustomerIdentityOwner`). */
 const ownerIdOf = (owner: CustomerIdentityOwner): string => (owner.groupId === undefined ? owner.productId : owner.groupId);
@@ -60,9 +70,10 @@ const ownerIdOf = (owner: CustomerIdentityOwner): string => (owner.groupId === u
  * presented for, with the algorithms that product allowed (asymmetric only, `none` and HMAC never), the audience
  * `tasuke-contact`, a lifetime of at most 15 minutes, `sub`, `email` and `name` required and `company`, `companyScope` optional. The optional
  * `tasuke_fields` and `tasuke_context` (ADR-0118 §7, §8) are read last and answered apart, as `tokenData`.
+ * What a product signs for its portal (ADR-0176 §4) is verified in the same way, for an audience of its own.
  * A rejection carries a reason for the log; the caller only ever sees the generic error, or a 503 when the product's key set is the problem.
  */
-export class JoseCustomerTokenVerifier implements CustomerTokenVerifier {
+export class JoseCustomerTokenVerifier implements CustomerTokenVerifier, PortalSignInVerifier {
   private readonly keySets = new Map<string, JWTVerifyGetKey>();
 
   constructor(
@@ -73,11 +84,36 @@ export class JoseCustomerTokenVerifier implements CustomerTokenVerifier {
   ) {}
 
   async verify(token: string, config: CustomerIdentityConfig): Promise<Result<CustomerTokenClaims, CustomerAuthenticationFailedError | CustomerIdentityUnavailableError>> {
-    const invalid = (reason: ConstructorParameters<typeof CustomerAuthenticationFailedError>[0]) => Err(new CustomerAuthenticationFailedError(reason));
+    const verified = await this.payloadOf(token, config, { audience: CUSTOMER_AUDIENCE, maxLifetimeSeconds: MAX_CUSTOMER_TOKEN_LIFETIME_SECONDS });
+    if (verified.isErr()) return Err(verified.unwrapErr());
+    const payload = verified.unwrap();
+    const claims = claimsOf(payload);
+    if (claims === undefined) return invalid('INVALID_CLAIMS');
+    // ADR-0118 §7, §8: read only once the token proved to be this product's, for Tasuke and alive; a broken claim refuses the token, never truncated.
+    const tokenData = parseCustomerTokenData(payload);
+    if (tokenData === 'INVALID') return invalid('INVALID_FIELD_CLAIMS');
+    return Ok(tokenData === undefined ? claims : { ...claims, tokenData });
+  }
+
+  async verifyForPortal(token: string, config: CustomerIdentityConfig): Promise<Result<PortalSignInClaims, CustomerAuthenticationFailedError | CustomerIdentityUnavailableError>> {
+    const verified = await this.payloadOf(token, config, { audience: PORTAL_AUDIENCE, maxLifetimeSeconds: MAX_PORTAL_TOKEN_LIFETIME_SECONDS });
+    if (verified.isErr()) return Err(verified.unwrapErr());
+    const payload = verified.unwrap();
+    const [customer, { aud, nonce, jti, exp = 0 }] = [claimsOf(payload), payload];
+    if (customer === undefined || aud !== PORTAL_AUDIENCE || !isTokenId(nonce) || !isTokenId(jti)) return invalid('INVALID_CLAIMS');
+    return Ok({ customer, nonce, jti, uselessFrom: new Date((exp + CLOCK_TOLERANCE_SECONDS) * 1000) });
+  }
+
+  /** What a token says, once its product signed it, for `audience`, and it is alive and short enough. */
+  private async payloadOf(
+    token: string,
+    config: CustomerIdentityConfig,
+    { audience, maxLifetimeSeconds }: { readonly audience: string; readonly maxLifetimeSeconds: number },
+  ): Promise<Result<JWTPayload, CustomerAuthenticationFailedError | CustomerIdentityUnavailableError>> {
     try {
       const { payload } = await jwtVerify(token, this.keysOf(config), {
         issuer: config.issuer,
-        audience: CUSTOMER_AUDIENCE,
+        audience,
         algorithms: [...config.algorithms],
         clockTolerance: CLOCK_TOLERANCE_SECONDS,
         requiredClaims: ['iss', 'aud', 'sub', 'exp', 'iat'],
@@ -85,13 +121,8 @@ export class JoseCustomerTokenVerifier implements CustomerTokenVerifier {
       });
       const [issuedAt, expiresAt] = [payload.iat ?? 0, payload.exp ?? 0];
       const nowSeconds = Math.floor(this.clock.now().getTime() / 1000);
-      if (expiresAt - issuedAt > MAX_CUSTOMER_TOKEN_LIFETIME_SECONDS || issuedAt > nowSeconds + CLOCK_TOLERANCE_SECONDS) return invalid('INVALID_CLAIMS');
-      const claims = claimsOf(payload);
-      if (claims === undefined) return invalid('INVALID_CLAIMS');
-      // ADR-0118 §7, §8: read only once the token proved to be this product's, for Tasuke and alive; a broken claim refuses the token, never truncated.
-      const tokenData = parseCustomerTokenData(payload);
-      if (tokenData === 'INVALID') return invalid('INVALID_FIELD_CLAIMS');
-      return Ok(tokenData === undefined ? claims : { ...claims, tokenData });
+      if (expiresAt - issuedAt > maxLifetimeSeconds || issuedAt > nowSeconds + CLOCK_TOLERANCE_SECONDS) return invalid('INVALID_CLAIMS');
+      return Ok(payload);
     } catch (error) {
       // Order matters: what is wrong with the credential (401), then what is wrong with the product's key set (503); an error
       // that is neither is a fault of ours and surfaces as a 500 instead of being blamed on the caller or on the product.
