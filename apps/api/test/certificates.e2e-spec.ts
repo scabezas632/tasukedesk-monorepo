@@ -292,7 +292,8 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
     await visit(logo).expect(200).expect('content-type', /^image\//);
 
     const [academy, desk] = [new URL(ACADEMY).host, new URL(DESK).host];
-    for (const path of ['/', '/v1/health', '/v1/knowledge/products', CERTIFICATES, '/v1/public/field-requests/x']) await w.as(w.http.get(path).set('Host', academy), customer).expect(404).expect('content-type', /^text\/html/);
+    for (const path of ['/', '/v1/health', '/v1/knowledge/products', '/v1/me/tickets', '/v1/public/field-requests/x']) await w.as(w.http.get(path).set('Host', academy), customer).expect(404).expect('content-type', /^text\/html/);
+    await w.http.get(CERTIFICATES).set('Host', academy).expect(401); // the academy of a portal asks for it there (ADR-0176 §2), and only of who says who they are
     await w.http.get('/v1/health').set('Host', desk).expect(200);
     await visit(link, desk).expect(301).expect('location', link);
   });

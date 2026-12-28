@@ -12,7 +12,7 @@ describe('the domains of the academy portals through the app', () => {
 
     expect(await status('desk.example.com', '/v1/tickets')).toBe(401); // where the panel is, the API is whole
     expect(await status(ACADEMY, '/v1/tickets')).toBe(404);
-    expect(await status(ACADEMY, '/v1/agents')).toBe(404);
+    expect(await status(ACADEMY, '/')).toBe(404);
     expect(await status(ACADEMY, '/v1/me/academy')).toBe(401); // the academy asks who it is
     expect(await status(CUSTOMERS, '/v1/tickets')).toBe(404);
   });

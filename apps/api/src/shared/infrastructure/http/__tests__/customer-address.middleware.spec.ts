@@ -23,14 +23,6 @@ class StatusRoutes {
   }
 }
 
-@Controller({ path: 'public/academy', version: '1' })
-class AcademyRoutes {
-  @Get(['', ...['sign-in', 'sign-in/return', 'sign-in/finish', 'sign-out', 'token']])
-  answer(@Req() { url, academyDomain }: AddressedRequest): string {
-    return academyDomain === undefined ? 'answered' : `${url} of ${academyDomain}`;
-  }
-}
-
 const CERTIFICATE = '/v1/public/certificates/abc';
 const STATUS = '/v1/public/status/ibuilder';
 
@@ -38,7 +30,7 @@ const STATUS = '/v1/public/status/ibuilder';
 describe('the address for the customers', () => {
   const apps: NestExpressApplication[] = [];
   const appWith = async (addresses: Parameters<typeof customerAddressMiddleware>[0]): Promise<NestExpressApplication> => {
-    const app = (await Test.createTestingModule({ controllers: [SomeRoutes, StatusRoutes, AcademyRoutes] }).compile()).createNestApplication<NestExpressApplication>();
+    const app = (await Test.createTestingModule({ controllers: [SomeRoutes, StatusRoutes] }).compile()).createNestApplication<NestExpressApplication>();
     app.enableVersioning({ type: VersioningType.URI, prefix: 'v' });
     app.set('trust proxy', ['loopback']);
     app.use(customerAddressMiddleware(addresses));
@@ -128,35 +120,18 @@ describe('the address for the customers', () => {
     });
   });
 
-  /** ADR-0176 §2: the portal of an academy answers at its short addresses, with what `<tasuke-academy>` asks for, and nothing else. The address for the customers may be one of them. */
+  /** ADR-0176 §2: what `<tasuke-academy>` asks for answers there, and nothing else. The address for the customers may be one of them. */
   describe.each(['academy.example.org', 'academia.example.com'])('a domain for a portal of the academy: %s', (host) => {
-    it.each([
-      ['/', '/v1/public/academy'],
-      ['/?tasuke-article=0199&utm_source=mail', '/v1/public/academy?tasuke-article=0199&utm_source=mail'],
-      ['/sign-in', '/v1/public/academy/sign-in'],
-      ['/sign-in/return', '/v1/public/academy/sign-in/return'],
-      ['/sign-in/finish?code=abc', '/v1/public/academy/sign-in/finish?code=abc'],
-      ['/sign-out', '/v1/public/academy/sign-out'],
-      ['/token', '/v1/public/academy/token'],
-    ])('answers %s with the portal there, and keeps what was asked', async (path, route) => {
-      expect((await ask(path, `${host.toUpperCase()}:8443`).expect(200)).text).toBe(`${route} of ${host}`);
-    });
-
     it.each(['/v1/widget/logos/p/sun', '/v1/widget/appearance', '/v1/widget/tasuke-academy.js', '/v1/widget/0.45.0/tasuke-academy.js', ...ACADEMY_ROUTES.map((route) => `/v1/${route.replaceAll(/:\w+/g, 'x')}`)])('serves %s', async (path) => {
       expect((await ask(path, host).expect(200)).text).toBe('answered');
     });
 
-    it.each(['/v1/tickets', '/v1/me/tickets', '/v1/me/article-suggestions', '/v1/public/academy', '/v1/widget/tasuke-widget.js', '/v1/public/field-requests/x', '/sign-in/otro', '/Token', '/favicon.ico', '//evil.example'])('has no %s', async (path) => {
+    it.each(['/v1/tickets', '/v1/me/tickets', '/v1/me/article-suggestions', '/v1/public/academy', '/v1/widget/tasuke-widget.js', '/v1/public/field-requests/x', '/', '/sign-in', '/favicon.ico', '//evil.example'])('has no %s', async (path) => {
       expect((await ask(path, host).expect(404)).text).toContain('Esta página no existe');
     });
   });
 
   it('serves the public pages only at the address for the customers, not at the domain of another portal', async () => {
     for (const path of [CERTIFICATE, STATUS]) await ask(path, 'academy.example.org').expect(404);
-  });
-
-  it('never says that the installation itself is the domain of a portal', async () => {
-    expect((await ask('/v1/public/academy', 'desk.example.com').expect(200)).text).toBe('answered');
-    await ask('/', 'desk.example.com').expect(404);
   });
 });
