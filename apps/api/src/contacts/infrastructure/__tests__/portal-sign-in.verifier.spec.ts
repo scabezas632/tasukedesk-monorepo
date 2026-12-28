@@ -50,6 +50,10 @@ describe('the token of a product for its portal', () => {
     expect(await reasonOf(await token({ aud: [CUSTOMER_AUDIENCE, PORTAL_AUDIENCE] }))).toBe('INVALID_CLAIMS');
   });
 
+  it('takes its one audience written as a list, as some libraries sign it', async () => {
+    expect(expectOk(await verifier.verifyForPortal(await token({ aud: [PORTAL_AUDIENCE] }), config)).jti).toBe('token-1');
+  });
+
   it.each([
     ['lives longer than 5 minutes', { exp: now + MAX_PORTAL_TOKEN_LIFETIME_SECONDS + 1 }, 'INVALID_CLAIMS'],
     ['was signed in the future', { iat: now + 60, exp: now + 120 }, 'INVALID_CLAIMS'],

@@ -100,7 +100,8 @@ export class JoseCustomerTokenVerifier implements CustomerTokenVerifier, PortalS
     if (verified.isErr()) return Err(verified.unwrapErr());
     const payload = verified.unwrap();
     const [customer, { aud, nonce, jti, exp = 0 }] = [claimsOf(payload), payload];
-    if (customer === undefined || aud !== PORTAL_AUDIENCE || !isTokenId(nonce) || !isTokenId(jti)) return invalid('INVALID_CLAIMS');
+    // `aud` is the portal's already: it may be a text or a list, but of nobody else.
+    if (customer === undefined || [aud].flat().length !== 1 || !isTokenId(nonce) || !isTokenId(jti)) return invalid('INVALID_CLAIMS');
     return Ok({ customer, nonce, jti, uselessFrom: new Date((exp + CLOCK_TOLERANCE_SECONDS) * 1000) });
   }
 
