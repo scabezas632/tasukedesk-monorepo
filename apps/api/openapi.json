@@ -71882,6 +71882,63 @@
         ]
       }
     },
+    "/v1/public/status/{organization}/{slug}": {
+      "get": {
+        "operationId": "publicStatusPagesShowOfOrganization",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "organization",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "PublicStatusPages"
+        ]
+      }
+    },
+    "/v1/public/status/{slug}": {
+      "get": {
+        "operationId": "publicStatusPagesShow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "PublicStatusPages"
+        ]
+      }
+    },
     "/v1/resolution-indicators": {
       "get": {
         "operationId": "resolutionIndicatorsRead",

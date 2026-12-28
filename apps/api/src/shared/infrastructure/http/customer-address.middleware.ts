@@ -5,9 +5,10 @@ import { escapeHtml } from './escape-html.js';
 import { PUBLIC_PAGE_HEADERS } from './public-page-headers.js';
 import { renderPublicPage } from './public-page.js';
 
-const CERTIFICATE = /^\/v1\/public\/certificates\//;
-/** What answers at the address for the customers: the page of a certificate, and the logo it shows. */
-const PUBLIC = [CERTIFICATE, /^\/v1\/widget\/logos\//];
+/** The pages of the address for the customers: that of a certificate (ADR-0170 §7) and that of the status of a system (ADR-0173 §8). */
+const PAGE = /^\/v1\/public\/(?:certificates|status)\//;
+/** What answers there: those pages, and the logo they show. */
+const PUBLIC = [PAGE, /^\/v1\/widget\/logos\//];
 
 const COPY: Readonly<Record<CustomerLanguage, { readonly title: string; readonly next: string }>> = {
   es: { title: 'Esta página no existe', next: 'Revisa que la dirección esté completa.' },
@@ -49,7 +50,7 @@ export function customerAddressMiddleware({ customers, api }: InstallationAddres
     if (customers === undefined || request.host === undefined) return next();
     const host = hostOf(request.host);
     if (host === customersHost) return PUBLIC.some((pattern) => pattern.test(request.path)) ? next() : notFound(request, response);
-    if (host !== apiHost || !CERTIFICATE.test(request.path)) return next();
+    if (host !== apiHost || !PAGE.test(request.path)) return next();
     answer(response, 301, { Location: `${customers}${request.path}` });
   };
 }

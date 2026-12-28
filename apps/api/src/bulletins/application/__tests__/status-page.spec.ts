@@ -20,6 +20,7 @@ const HOUR = 3600;
 const DAY = 24 * HOUR;
 const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: true, memberships: [], teamIds: [] };
 const NORTH: Audience = { kind: 'SOME', companyIds: ['019a0000-0000-7000-8000-0000000000e1'] };
+const LINKS = { baseOf: () => Promise.resolve('https://desk.test/v1/public/status/') };
 const LOOK = { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, logo: { light: 'https://desk.test/logo', dark: null } };
 
 describe('what a public status page shows (ADR-0173 §8)', () => {
@@ -66,7 +67,7 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
     if (catalog.hasChanges) await catalogs.save(catalog);
     if (pages.hasChanges) await stored.save(pages);
     [catalog, pages] = [(await catalogs.findByTenant(TEST_TENANT_ID)).unwrapOr(ServiceCatalog.open(TEST_TENANT_ID)), (await stored.findByTenant(TEST_TENANT_ID)).unwrapOr(StatusPages.open(TEST_TENANT_ID))];
-    return await new GetStatusPage({ pages: stored, catalogs, reader: store, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, clock }).execute({ tenantId: TEST_TENANT_ID, slug, acceptLanguage });
+    return await new GetStatusPage({ pages: stored, catalogs, reader: store, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, links: LINKS, clock }).execute({ tenantId: TEST_TENANT_ID, slug, acceptLanguage });
   };
   const shown = async (slug: string): Promise<StatusPageContent> => {
     const view = await open(slug);
@@ -121,7 +122,7 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
 
   it('reads no bulletin for an address where there is no page', async () => {
     const never = () => Promise.reject(new Error('read'));
-    const page = new GetStatusPage({ pages: stored, catalogs, reader: { openInFull: never, closedSince: never }, appearances: { appearanceOf: never }, clock });
+    const page = new GetStatusPage({ pages: stored, catalogs, reader: { openInFull: never, closedSince: never }, appearances: { appearanceOf: never }, links: { baseOf: never }, clock });
     expect(await page.execute({ tenantId: TEST_TENANT_ID, slug: 'ibuilder', acceptLanguage: 'en' })).toEqual({ kind: 'UNAVAILABLE', locale: 'en' });
     expect(await page.execute({ tenantId: undefined, slug: 'ibuilder', acceptLanguage: undefined })).toEqual({ kind: 'UNAVAILABLE', locale: 'es' });
   });
@@ -252,7 +253,7 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
     const bulletinId = await incident('Falla', [[login, 'DOWN']]);
     await shown('ibuilder'); // keeps the catalog and the pages
     const racing = { openInFull: async () => { const before = await store.openInFull(); await post(bulletinId, 'RESOLVED'); return before; }, closedSince: (since: Date) => store.closedSince(since) };
-    const view = await new GetStatusPage({ pages: stored, catalogs, reader: racing, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, clock }).execute({ tenantId: TEST_TENANT_ID, slug: 'ibuilder', acceptLanguage: undefined });
+    const view = await new GetStatusPage({ pages: stored, catalogs, reader: racing, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, links: LINKS, clock }).execute({ tenantId: TEST_TENANT_ID, slug: 'ibuilder', acceptLanguage: undefined });
     expect(view.kind === 'PAGE' && [titles(view.content), view.content.systems[0]?.components]).toEqual([[[], [], ['Falla']], [{ name: 'Ingreso', state: 'OPERATIONAL' }]]);
   });
 
@@ -268,7 +269,7 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
     clock.advance({ seconds: 60 });
     await post(bulletinId, 'IDENTIFIED', 'Ya sabemos qué es');
     expect(await open('ibuilder', 'en-US,es')).toEqual({
-      kind: 'PAGE', locale: 'en', now: clock.now(), appearance: { ...LOOK, timeZone: 'America/Santiago' },
+      kind: 'PAGE', locale: 'en', now: clock.now(), appearance: { ...LOOK, timeZone: 'America/Santiago' }, url: 'https://desk.test/v1/public/status/ibuilder',
       content: {
         name: 'iBuilder', systems: [{ name: 'iBuilder', components: [{ name: 'Ingreso', state: 'DOWN' }] }], scheduled: [], past: [],
         open: [
@@ -285,7 +286,8 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
     component('iBuilder', 'Ingreso');
     turnOn('iBuilder');
     pages.changeSlug({ groupId: groupOf('iBuilder'), name: 'iBuilder' }, 'obras', ctx()).unwrap();
-    expect([await open('ibuilder'), await open('Obras')]).toEqual([{ kind: 'MOVED', slug: 'obras' }, { kind: 'MOVED', slug: 'obras' }]);
+    const moved = { kind: 'MOVED', url: 'https://desk.test/v1/public/status/obras' };
+    expect([await open('ibuilder'), await open('Obras')]).toEqual([moved, moved]);
     pages.turnOff(groupOf('iBuilder'), ctx());
     expect((await open('ibuilder')).kind).toBe('UNAVAILABLE');
   });

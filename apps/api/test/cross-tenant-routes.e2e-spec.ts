@@ -404,6 +404,12 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/public/field-requests/{token}': () => [probe('anonymous', 'POST', '/v1/public/field-requests/not-a-valid-token', 200)],
   // ADR-0170 §7: B's certificate is public, under a code forged to say that it is of A: what is looked for in A is not found.
   'GET /v1/public/certificates/{code}': (a) => [probe('anonymous', 'GET', `/v1/public/certificates/${certificateCodeOf(a.tenantId)}`, NOT_FOUND)],
+  // ADR-0173 §8: the status pages are public, each in its organization: the address of B's page is none of A's, and naming B asks only for what B has.
+  'GET /v1/public/status/{slug}': () => [probe('anonymous', 'GET', '/v1/public/status/canary-system-b', NOT_FOUND)],
+  'GET /v1/public/status/{organization}/{slug}': () => [
+    probe('anonymous', 'GET', '/v1/public/status/default/canary-system-b', NOT_FOUND),
+    probe('anonymous', 'GET', '/v1/public/status/tenant-b/canary-system-a', NOT_FOUND),
+  ],
   'GET /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'GET', '/v1/public/satisfaction-surveys/not-a-valid-token', 200)],
   'POST /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'POST', '/v1/public/satisfaction-surveys/not-a-valid-token', 200, { rating: 1 })],
   // The caller's own views.

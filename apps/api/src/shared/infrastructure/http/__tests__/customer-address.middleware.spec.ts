@@ -7,13 +7,14 @@ import { customerAddressMiddleware } from '../customer-address.middleware.js';
 
 @Controller({ version: '1' })
 class SomeRoutes {
-  @Get(['public/certificates/:code', 'widget/logos/:owner/:ref', 'widget/tasuke-widget.js', 'public/field-requests/:token', 'tickets', 'me/certificates'])
+  @Get(['public/certificates/:code', 'public/status/:slug', 'public/status/:organization/:slug', 'widget/logos/:owner/:ref', 'widget/tasuke-widget.js', 'public/field-requests/:token', 'tickets', 'me/certificates'])
   answer(): string {
     return 'answered';
   }
 }
 
 const CERTIFICATE = '/v1/public/certificates/abc';
+const STATUS = '/v1/public/status/ibuilder';
 
 /** ADR-0170 §8: what is public answers in another origin than the session of the team, and nothing else does there. */
 describe('the address for the customers', () => {
@@ -34,7 +35,7 @@ describe('the address for the customers', () => {
   });
   afterAll(() => Promise.all(apps.map((one) => one.close())));
 
-  it.each([CERTIFICATE, '/v1/widget/logos/p/sun'])('serves %s', async (path) => {
+  it.each([CERTIFICATE, STATUS, '/v1/widget/logos/p/sun'])('serves %s', async (path) => {
     for (const host of ['academia.example.com', 'ACADEMIA.example.com:443', 'academia.example.com.']) expect((await ask(path, host).expect(200)).text).toBe('answered');
   });
 
@@ -46,7 +47,7 @@ describe('the address for the customers', () => {
     expect((await askThere(CERTIFICATE, 'desk.example.com').expect(301)).headers.location).toBe(`https://academia.example.com:8443${CERTIFICATE}`);
   });
 
-  it.each(['/', '/v1/tickets', '/v1/me/certificates', '/v1/public/field-requests/x', '/v1/widget/tasuke-widget.js', '/v1/public/certificates', '/v1/public/certificatesx/abc', '/V1/tickets', '/health/live'])('has no %s', async (path) => {
+  it.each(['/', '/v1/tickets', '/v1/me/certificates', '/v1/public/field-requests/x', '/v1/widget/tasuke-widget.js', '/v1/public/certificates', '/v1/public/certificatesx/abc', '/v1/public/status', '/v1/public/statusx/abc', '/V1/tickets', '/health/live'])('has no %s', async (path) => {
     const answer = await ask(path, 'academia.example.com').expect(404);
     expect(answer.text).toContain('Esta página no existe');
     expect(answer.headers).toMatchObject({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
@@ -62,9 +63,9 @@ describe('the address for the customers', () => {
     await ask('/v1/tickets', 'api:3000', { 'X-Forwarded-Host': 'academia.example.com' }).expect(404);
   });
 
-  it('is where the links that were shared with that of the installation lead, without being kept by a browser', async () => {
-    const answer = await ask(`${CERTIFICATE}?x=//evil.example`, 'desk.example.com').expect(301);
-    expect(answer.headers).toMatchObject({ location: `https://academia.example.com${CERTIFICATE}`, 'cache-control': 'no-store' });
+  it.each([CERTIFICATE, STATUS])('is where the links that were shared with that of the installation lead, without being kept by a browser: %s', async (path) => {
+    const answer = await ask(`${path}?x=//evil.example`, 'desk.example.com').expect(301);
+    expect(answer.headers).toMatchObject({ location: `https://academia.example.com${path}`, 'cache-control': 'no-store' });
     expect((await ask('/v1/tickets', 'desk.example.com').expect(200)).text).toBe('answered');
     expect((await ask('/v1/widget/logos/p/sun', 'desk.example.com').expect(200)).text).toBe('answered');
   });

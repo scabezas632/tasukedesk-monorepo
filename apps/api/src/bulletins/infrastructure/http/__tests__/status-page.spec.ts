@@ -209,7 +209,8 @@ describe('a public status page', () => {
     const nasty = '<img src=x onerror=alert(1)>&"\n<b>dos</b>';
     const bulletin = { ...INCIDENT, title: nasty, components: [on(nasty, 'DOWN', nasty)], updates: [told('INVESTIGATING', today('10:12'), nasty)] };
     const html = page({ name: nasty, systems: [{ name: nasty, components: [{ name: nasty, state: 'DOWN' }] }], open: [bulletin, { ...bulletin, ...RUNNING, title: nasty }], scheduled: [{ ...PLANNED, title: nasty, components: bulletin.components, updates: [told('SCHEDULED', NOW, nasty)] }], past: [{ ...SOLVED, title: nasty, components: bulletin.components }] }, {}, 'https://status.example.com/"><b>');
-    expect(html).not.toMatch(/<img|<b>/);
+    const system = { name: nasty, components: [{ name: nasty, state: 'DOWN' as const }] };
+    for (const written of [html, page({ name: null, systems: [system, { ...system, name: `${nasty}2` }] })]) expect(written).not.toMatch(/<img|<b>/);
     expect(styleOf(html)).toMatch(/\.told p[^{]*\{[^}]*white-space: pre-line/);
   });
 

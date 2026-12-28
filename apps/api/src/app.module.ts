@@ -43,6 +43,7 @@ import { LinearModule } from './linear/linear.module.js';
 import { KnowledgeModule } from './knowledge/knowledge.module.js';
 import { BulletinsModule } from './bulletins/bulletins.module.js';
 import { MonitoringModule } from './bulletins/monitoring.module.js';
+import { StatusPagesModule } from './bulletins/status-pages.module.js';
 import { SatisfactionModule } from './satisfaction/satisfaction.module.js';
 import { AnalyticsModule } from './analytics/analytics.module.js';
 
@@ -71,9 +72,10 @@ import { AnalyticsModule } from './analytics/analytics.module.js';
     EscalationsModule,
     CannedResponsesModule,
     KnowledgeModule,
-    // ADR-0173: Shirase, incidents and maintenances, and the monitoring that warns of them.
+    // ADR-0173: Shirase, incidents and maintenances, the monitoring that warns of them and the pages that show them to anybody.
     BulletinsModule,
     MonitoringModule,
+    StatusPagesModule,
     // ADR-0085: the administration of automation rules. Nothing runs a rule yet.
     AutomationsModule,
     AutomationEngineModule,

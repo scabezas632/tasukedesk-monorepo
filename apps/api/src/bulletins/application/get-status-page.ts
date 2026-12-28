@@ -7,6 +7,7 @@ import type { StatusPagesRepository } from '../domain/status-pages.repository.js
 import type { StatusPages } from '../domain/status-pages.js';
 import type { BulletinReader } from './ports/bulletin.reader.js';
 import type { StatusPageAppearanceDirectory } from './ports/status-page-appearance.js';
+import type { StatusPageLinks } from './ports/status-page-links.js';
 import { statusPageContent, toldToEverybody } from './status-page-content.js';
 import type { StatusPageContent } from './status-page-content.js';
 
@@ -15,6 +16,7 @@ export interface StatusPageReadingDeps {
   readonly catalogs: Pick<ServiceCatalogRepository, 'findByTenant'>;
   readonly reader: Pick<BulletinReader, 'openInFull' | 'closedSince'>;
   readonly appearances: StatusPageAppearanceDirectory;
+  readonly links: StatusPageLinks;
   readonly clock: Clock;
 }
 
@@ -33,9 +35,10 @@ export interface ShownStatusPage {
 }
 
 export type StatusPageView =
-  | ShownStatusPage
-  /** It answers at another address: what this one ends in now. */
-  | { readonly kind: 'MOVED'; readonly slug: string }
+  /** With its whole address. */
+  | (ShownStatusPage & { readonly url: string })
+  /** It answers at another address, this one. */
+  | { readonly kind: 'MOVED'; readonly url: string }
   /** Off, never there or badly written: it does not say which. */
   | { readonly kind: 'UNAVAILABLE'; readonly locale: CustomerLanguage };
 
@@ -48,7 +51,7 @@ export interface GetStatusPageQuery {
 }
 
 /** What a page of the organization shows, on or not; `undefined` without a component to show. */
-export async function readStatusPage(deps: Omit<StatusPageReadingDeps, 'pages'>, tenantId: string, pages: StatusPages, groupId: string | null, locale: CustomerLanguage): Promise<ShownStatusPage | undefined> {
+export async function readStatusPage(deps: Omit<StatusPageReadingDeps, 'pages' | 'links'>, tenantId: string, pages: StatusPages, groupId: string | null, locale: CustomerLanguage): Promise<ShownStatusPage | undefined> {
   const catalog = await deps.catalogs.findByTenant(tenantId);
   if (catalog.isNone()) return undefined;
   const now = deps.clock.now();
@@ -69,7 +72,9 @@ export class GetStatusPage {
     const pages = await this.deps.pages.findByTenant(tenantId);
     const page = pages.isNone() ? undefined : pages.unwrap().find(slug);
     if (page === undefined) return unavailable;
-    if (page.slug !== slug) return { kind: 'MOVED', slug: page.slug };
-    return (await readStatusPage(this.deps, tenantId, pages.unwrap(), page.groupId, locale)) ?? unavailable;
+    const url = `${await this.deps.links.baseOf(tenantId)}${page.slug}`;
+    if (page.slug !== slug) return { kind: 'MOVED', url };
+    const shown = await readStatusPage(this.deps, tenantId, pages.unwrap(), page.groupId, locale);
+    return shown === undefined ? unavailable : { ...shown, url };
   }
 }

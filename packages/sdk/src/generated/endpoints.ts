@@ -13343,6 +13343,50 @@ return tasukeFetch<void>(getPublicSatisfactionSurveyPostUrl(token),
 
 
 
+export const getPublicStatusPagesShowOfOrganizationUrl = (organization: string,
+    slug: string,) => {
+
+
+
+
+  return `/v1/public/status/${encodeURIComponent(String(organization))}/${encodeURIComponent(String(slug))}`
+}
+
+export const publicStatusPagesShowOfOrganization = async (organization: string,
+    slug: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getPublicStatusPagesShowOfOrganizationUrl(organization,slug),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getPublicStatusPagesShowUrl = (slug: string,) => {
+
+
+
+
+  return `/v1/public/status/${encodeURIComponent(String(slug))}`
+}
+
+export const publicStatusPagesShow = async (slug: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getPublicStatusPagesShowUrl(slug),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getResolutionIndicatorsReadUrl = (params: ResolutionIndicatorsReadParams,) => {
   const normalizedParams = new URLSearchParams();
 

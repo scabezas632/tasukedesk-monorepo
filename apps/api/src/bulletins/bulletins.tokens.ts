@@ -53,3 +53,7 @@ export const STATUS_PAGES_MODEL = Symbol('StatusPagesModel');
 export const STATUS_PAGES_REPOSITORY = Symbol('StatusPagesRepository');
 /** `ProductsStatusPageAppearanceDirectory`, bound by `ProductsModule`: how the public pages of an organization look (`StatusPageAppearanceDirectory`). */
 export const STATUS_PAGE_APPEARANCE = Symbol('StatusPageAppearance');
+/** `InstallationStatusPageLinks`: where those pages answer (`StatusPageLinks`). */
+export const STATUS_PAGE_LINKS = Symbol('StatusPageLinks');
+/** How often one address may open them (`RateLimiter`). */
+export const STATUS_PAGE_RATE_LIMITER = Symbol('StatusPageRateLimiter');
