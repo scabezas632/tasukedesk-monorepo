@@ -8,7 +8,7 @@ import UiNotice from '../ui/UiNotice.vue';
 /**
  * The dialog of a configuration form: the fields go in the default slot, the footer carries Cancel and the submit button (which belongs to the form by its id, because the dialog puts the
  * footer outside the body). While the request is on its way it does not submit again; when the API refuses, its code is said in words next to the fields and the dialog stays open with
- * what was typed.
+ * what was typed. The `beside` slot is for another way out of the footer, between the two.
  */
 const props = withDefaults(defineProps<{ open: boolean; title: string; submitLabel: string; busy?: boolean; disabled?: boolean; error?: string }>(), { busy: false, disabled: false, error: undefined });
 const emit = defineEmits<{ submit: []; close: [] }>();
@@ -50,6 +50,7 @@ function submit(): void {
       >
         {{ t('common.cancel') }}
       </UiButton>
+      <slot name="beside" />
       <UiButton
         type="submit"
         data-part="submit"
