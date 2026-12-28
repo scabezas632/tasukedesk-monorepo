@@ -63,6 +63,11 @@ export const academyEs = {
     pathFinished: 'Completada el {date}',
     pathStart: 'Iniciar',
     pathContinue: 'Seguir',
+    /** ADR-0176: what only the page of a portal says, beside the academy. */
+    yourPath: 'Tu ruta',
+    startStep: 'Empezar con «{title}»',
+    continueStep: 'Seguir con «{title}»',
+    otherPaths: 'Otras rutas',
     /** Over the next step of the customer: the path it is in, whether they are in the middle of it or not. */
     startWith: 'Empieza con {path}',
     goOnWith: 'Sigue con {path}',
@@ -294,6 +299,10 @@ export const academyEn: typeof academyEs = {
     pathFinished: 'Completed on {date}',
     pathStart: 'Start',
     pathContinue: 'Continue',
+    yourPath: 'Your path',
+    startStep: 'Start with “{title}”',
+    continueStep: 'Continue with “{title}”',
+    otherPaths: 'Other paths',
     startWith: 'Start with {path}',
     goOnWith: 'Continue with {path}',
     stepsLeft: '{count} more',

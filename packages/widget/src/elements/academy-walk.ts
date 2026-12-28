@@ -151,7 +151,7 @@ const openStep = (host: AcademyHost, title: string, about: string, language: str
     ${renderLanguage(host, language)} ${button}
   </div>`;
 
-function renderSteps(host: AcademyHost, path: AcademyPath, ways: WalkWays): TemplateResult {
+export function renderSteps(host: AcademyHost, path: AcademyPath, ways: WalkWays): TemplateResult {
   const { exam, finishedAt } = path;
   const next = finishedAt === null ? nextOf(path.articles, -1) : undefined;
   const examNext = finishedAt === null && next === undefined && isDue(exam);
@@ -204,7 +204,7 @@ export interface Receiver {
 }
 
 /** «Lo que recibes al terminar»: the certificate the path gives, with the look of its product, which once finished is theirs and opens. */
-function renderReceives(host: AcademyHost, path: AcademyPath, { academyName, name }: Receiver, ways: WalkWays): TemplateResult | typeof nothing {
+export function renderReceives(host: AcademyHost, path: AcademyPath, { academyName, name }: Receiver, ways: WalkWays): TemplateResult | typeof nothing {
   const { finishedAt, exam, title, certificateLook } = path;
   if (certificateLook === null) return nothing;
   const sheet = renderSmallSheet(host, {

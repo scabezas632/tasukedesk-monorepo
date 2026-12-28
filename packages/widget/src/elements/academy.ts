@@ -31,6 +31,7 @@ import { examStyles, renderExam } from './academy-exam-page.js';
 import { crumbStyles, renderCrumbs } from './academy-crumbs.js';
 import type { Crumbs } from './academy-crumbs.js';
 import type { OpenExam } from './academy-exam.js';
+import { COVER, coverStyles, renderCoverAbout, renderCoverBrand, renderCoverFoot, renderCoverHome, renderCoverMenu, renderCoverPath, renderCoverSlot } from './academy-cover.js';
 import { homeStyles, renderHome } from './academy-home.js';
 import { menuStyles, renderMenu, renderMenuBar } from './academy-menu.js';
 import type { AcademyMenu, MenuPage } from './academy-menu.js';
@@ -40,7 +41,8 @@ import type { Read } from './academy-read.js';
 import { answeredOf, foundTitle, renderFound, renderSearch, searchStyles } from './academy-search.js';
 import type { Answered, Found } from './academy-search.js';
 import { renderTopic, topicProgress, topicStyles } from './academy-topic.js';
-import { renderWalk, walkStyles } from './academy-walk.js';
+import { renderReceives, renderSteps, renderWalk, walkStyles } from './academy-walk.js';
+import type { Receiver, WalkWays } from './academy-walk.js';
 import { ArticleReader } from './article-reader.js';
 import type { ArticleReadDetail, ArticleToRead, OpenArticle } from './article-reader.js';
 import { articleStyles, renderArticleCard } from './article-view.js';
@@ -147,6 +149,7 @@ export class TasukeAcademy extends TasukeElement {
     articlePageStyles,
     sheetStyles,
     textSizeStyles,
+    coverStyles,
     css`
       .tools {
         padding: var(--_space-4) var(--_space-4) 0;
@@ -247,6 +250,7 @@ export class TasukeAcademy extends TasukeElement {
 
   static override properties = {
     articleId: { attribute: 'article-id', reflect: true },
+    layout: {},
     home: { state: true },
     list: { state: true },
     path: { state: true },
@@ -260,6 +264,8 @@ export class TasukeAcademy extends TasukeElement {
 
   /** The article open (attribute `article-id`), whoever opened it; none is the list the customer came from. */
   declare articleId: string | undefined;
+  /** `cover` (ADR-0176 §3) makes it the whole page of a portal, which fills its slots `brand`, `actions`, `links` and `cover`; without it, it is a part of a page of the product. */
+  declare layout: string | undefined;
   declare private home: Read<Academy>;
   /** The page of the menu they are in; none is the home. */
   declare private list: OpenListed | undefined;
@@ -685,6 +691,14 @@ export class TasukeAcademy extends TasukeElement {
     else this.goTo(undefined);
   }
 
+  /** To a page of the menu, which a portal also has over what is open. */
+  private leaveTo(list: OpenListed | undefined): void {
+    if (this.certificates.open !== undefined) this.closeCertificate();
+    this.articleId = undefined;
+    this.closePath();
+    this.goTo(list);
+  }
+
   /** To the page of a topic, from an article. */
   private seeTopic(section: Pick<AcademySectionSummary, 'id' | 'label'>): void {
     this.articleId = undefined;
@@ -845,7 +859,61 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   override render(): TemplateResult {
+    if (this.isCover) return this.renderCover();
     return html`${this.api === undefined ? nothing : html`<div class="tools">${renderTextSize(this)}</div>`}${cache(this.renderView())}`;
+  }
+
+  private get isCover(): boolean {
+    return this.layout === COVER;
+  }
+
+  /** The page of a portal: the brand, the menu, the path of the customer and, beside them, what they opened. */
+  private renderCover(): TemplateResult {
+    const { kind } = this.whereabouts;
+    const home = this.home.kind === 'ready' ? this.home.value : undefined;
+    const { name, first, last } = home === undefined ? { name: this.t('academy.title'), first: [], last: [] } : this.menuOf(home, (kind === 'home' || kind === 'list') && answeredOf(this.results) === undefined);
+    const over = kind === 'path' || (kind === 'home' && this.results === undefined);
+    return html`<div class=${over ? 'cover first' : 'cover'} @keydown=${(event: KeyboardEvent) => this.leaveMenu(event)}>
+      ${renderCoverBrand(this, this.menuOpen, () => this.toggleMenu())} ${renderCoverMenu(name, [...first, ...last], this.menuOpen, renderTextSize(this))} ${this.renderCoverBody(kind, home)}
+      <div class="cover-page">${cache(this.renderView())}</div>
+    </div>`;
+  }
+
+  private renderCoverBody(kind: Place['kind'], home: Academy | undefined): TemplateResult {
+    const { path: open } = this;
+    const opened = open?.content.kind === 'ready' ? open.content.value : undefined;
+    if (open !== undefined && kind === 'path') return renderCoverAbout(this, this.named(open), opened, opened === undefined ? nothing : this.renderReceives(opened));
+    const path = opened ?? home?.current ?? undefined;
+    if (path === undefined) return renderCoverSlot();
+    const step = opened === undefined || this.reader.open === undefined ? -1 : path.articles.findIndex(({ id }) => id === this.reader.open?.id);
+    return renderCoverPath(
+      this,
+      { path, at: opened === undefined ? undefined : step === -1 ? path.articles.length : step },
+      {
+        goOn: (origin) => this.goOn(path, origin),
+        see: (origin) => this.seeWhole(path, origin),
+        open: (article, origin) => {
+          if (opened === undefined) this.openPath(path, origin, { kind: 'ready', value: path });
+          this.exams.close();
+          this.certificates.close();
+          this.openArticle(article, origin);
+        },
+        take: (origin) => {
+          if (opened === undefined) this.openPath(path, origin, { kind: 'ready', value: path });
+          this.certificates.close();
+          this.openPathExam(path, origin);
+        },
+      },
+    );
+  }
+
+  /** From anywhere to the page of the path in the cover. */
+  private seeWhole(path: AcademyPath, origin: Element): void {
+    this.certificates.close();
+    this.exams.close();
+    this.articleId = undefined;
+    this.openPath(path, origin, { kind: 'ready', value: path });
+    this.chosen = true;
   }
 
   private renderView(): TemplateResult {
@@ -879,6 +947,35 @@ export class TasukeAcademy extends TasukeElement {
     // The title of the home asks what the field answers; that of another page is of what is under it.
     const asks = list === undefined && found === undefined;
     const toggleSearch = (): void => void this.toggleSearch();
+    const page = html`<div class="page" part="page">
+      ${asks ? head : nothing}
+      ${searchable
+        ? renderSearch(this, {
+            words: this.words,
+            results: this.results,
+            open: isSearching || this.isCover,
+            aside: list !== undefined && (list.kind === 'certificates' || isOfCompany(list)),
+            write: (words) => this.write(words),
+            submit: () => this.submit(),
+            clear: () => {
+              this.write('');
+              this.focusField();
+            },
+          })
+        : nothing}
+      ${asks ? nothing : head}
+      ${found === undefined
+        ? this.renderContent(home)
+        : renderFound(this, found, {
+            open: (article, row) => this.openArticle(article, row),
+            retry: () => {
+              this.focusField();
+              void this.search();
+            },
+          })}
+      ${this.isCover ? renderCoverFoot(this.renderNote()) : nothing}
+    </div>`;
+    if (this.isCover) return page;
     return html`<div class=${alone ? 'academy alone' : 'academy'} @keydown=${(event: KeyboardEvent) => this.leaveMenu(event)}>
       ${renderMenuBar(this, {
         current: found === undefined ? this.nameOf(list) : undefined,
@@ -887,33 +984,7 @@ export class TasukeAcademy extends TasukeElement {
         search: searchable ? { open: isSearching, toggle: toggleSearch } : undefined,
       })}
       ${renderMenu(this, this.menuOf(home, found === undefined), this.menuOpen)}
-      <div class="page" part="page">
-        ${asks ? head : nothing}
-        ${searchable
-          ? renderSearch(this, {
-              words: this.words,
-              results: this.results,
-              open: isSearching,
-              aside: list !== undefined && (list.kind === 'certificates' || isOfCompany(list)),
-              write: (words) => this.write(words),
-              submit: () => this.submit(),
-              clear: () => {
-                this.write('');
-                this.focusField();
-              },
-            })
-          : nothing}
-        ${asks ? nothing : head}
-        ${found === undefined
-          ? this.renderContent(home)
-          : renderFound(this, found, {
-              open: (article, row) => this.openArticle(article, row),
-              retry: () => {
-                this.focusField();
-                void this.search();
-              },
-            })}
-      </div>
+      ${page}
     </div>`;
   }
 
@@ -923,7 +994,7 @@ export class TasukeAcademy extends TasukeElement {
       ...more,
       name: this.nameOf(list),
       current: onPage && list?.id === this.list?.id,
-      go: () => this.goTo(list),
+      go: () => this.leaveTo(list),
     });
     const anything = paths.length + sections.length > 0;
     return {
@@ -948,7 +1019,7 @@ export class TasukeAcademy extends TasukeElement {
 
   private renderPageHead(searchable: boolean): TemplateResult {
     const { list } = this;
-    if (list === undefined) return this.renderHead(searchable ? this.t('academy.homeTitle') : this.nameOf(list), this.renderNote());
+    if (list === undefined) return this.renderHead(searchable ? this.t('academy.homeTitle') : this.nameOf(list), this.isCover ? nothing : this.renderNote());
     if (isOfCompany(list)) return renderCompanyHead(this, { way: list.kind, content: list.content, home: () => this.goHome(), see: (way) => this.loadList(companyBy(way)) });
     return this.renderHead(this.nameOf(list), this.aboutOf(list));
   }
@@ -984,7 +1055,8 @@ export class TasukeAcademy extends TasukeElement {
     const { list } = this;
     if (list === undefined) {
       if (isEmpty(home)) return this.renderEmpty();
-      return renderHome(this, home, {
+      const render = this.isCover ? renderCoverHome : renderHome;
+      return render(this, home, {
         goOn: (path, origin) => this.goOn(path, origin),
         seeTopic: (section) => this.goTo(topicOf(section)),
         seePath: (path, origin) => this.openPath(path, origin),
@@ -1013,6 +1085,14 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private renderPath(path: OpenPath): TemplateResult {
+    if (this.isCover) {
+      const { content } = path;
+      return html`<div class="view walk-view">
+        ${renderCrumbs(this, { home: () => this.goHome(), place: undefined, current: this.named(path) })}
+        ${content.kind === 'ready' ? renderSteps(this, content.value, this.walkWays(content.value)) : renderUnread(this, content, () => this.retryPath(path))}
+        ${renderCoverFoot(this.renderNote())}
+      </div>`;
+    }
     return html`<div class="view walk-view">
       ${renderCrumbs(this, { home: () => this.goHome(), place: undefined, current: this.named(path) })} ${this.renderHead(this.named(path), renderLanguage(this, path.language))}
       ${path.content.kind === 'ready' ? this.renderSteps(path.content.value) : html`${this.renderNote()} ${renderUnread(this, path.content, () => this.retryPath(path))}`}
@@ -1025,13 +1105,25 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private renderSteps(path: AcademyPath): TemplateResult {
-    const academy = this.home.kind === 'ready' ? this.home.value.name : null;
-    const receiver = { academyName: academy ?? this.productName ?? this.t('academy.title'), name: this.earned.find(({ id, annulledAt }) => id === path.id && annulledAt === null)?.name ?? undefined };
-    return renderWalk(this, path, receiver, this.renderNote(), {
+    return renderWalk(this, path, this.receiverOf(path), this.renderNote(), this.walkWays(path));
+  }
+
+  private walkWays(path: AcademyPath): WalkWays {
+    return {
       open: (article, row) => this.openArticle(article, row),
       take: (origin) => this.openExam(path, origin),
       certificate: (origin) => this.seeCertificate(path.id, path.title, origin),
-    });
+    };
+  }
+
+  private receiverOf(path: AcademyPath): Receiver {
+    const academy = this.home.kind === 'ready' ? this.home.value.name : null;
+    return { academyName: academy ?? this.productName ?? this.t('academy.title'), name: this.earned.find(({ id, annulledAt }) => id === path.id && annulledAt === null)?.name ?? undefined };
+  }
+
+  private renderReceives(path: AcademyPath): TemplateResult | typeof nothing {
+    const receives = renderReceives(this, path, this.receiverOf(path), this.walkWays(path));
+    return receives === nothing ? nothing : html`<div class="path-receives" part="path-receives">${receives}</div>`;
   }
 
   /** The way to where they were: the path, what they searched for, the page of the menu, or else the topic of the article. */
@@ -1049,7 +1141,7 @@ export class TasukeAcademy extends TasukeElement {
     const current = walk === undefined ? html`<span lang=${article.language ?? nothing}>${article.title ?? this.t('articles.view')}</span>` : this.t('academy.step', { step: String(walk.at + 1) });
     const steps = walk === undefined ? 0 : walk.path.articles.length + (walk.path.exam === null ? 0 : 1);
     const number = article.body.kind === 'ready' ? article.body.number : undefined;
-    const aside = walk === undefined ? this.renderOthers(article.id) : this.renderSide(walk.path, article.id);
+    const aside = walk === undefined ? this.renderOthers(article.id) : this.isCover ? nothing : this.renderSide(walk.path, article.id);
     return html`<div class="reading-page">
       <div class="view article-view reading ${aside === nothing ? '' : 'with-aside'}">
         <div class="reading-main">

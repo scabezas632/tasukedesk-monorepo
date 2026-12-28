@@ -79,6 +79,12 @@ export const isDue = (exam: OfferedExam | null): exam is OfferedExam => exam !==
 /** Whether the customer did something of a path: its articles may come after its exam. */
 export const isStarted = ({ completedCount, exam }: Pick<AcademyPathSummary, 'completedCount' | 'exam'>): boolean => completedCount > 0 || (exam !== null && exam.passedAt !== null);
 
+/** How far the customer is in a path they did not finish, in words: what it has, how many of its articles they completed, or that only its exam is left. */
+export function aboutPath(host: AcademyHost, { articleCount, completedCount, exam }: Pick<AcademyPathSummary, 'articleCount' | 'completedCount' | 'exam'>): string {
+  if (!isStarted({ completedCount, exam })) return exam === null ? countOf(host, articleCount) : host.t('academy.articlesAndExam', { articles: countOf(host, articleCount) });
+  return completedCount === articleCount && isDue(exam) ? host.t('academy.examLeft') : host.t('academy.pathProgress', { done: String(completedCount), count: String(articleCount) });
+}
+
 /**
  * How far the customer is in a path: what it has, how many of its articles they completed, that only its exam is left, or the day they finished it. The bar only repeats the words. Until then
  * it says that it gives a certificate, when it does (§7).
@@ -86,8 +92,8 @@ export const isStarted = ({ completedCount, exam }: Pick<AcademyPathSummary, 'co
 export function renderProgress(host: AcademyHost, { articleCount, completedCount, finishedAt, exam, givesCertificate }: Pick<AcademyPathSummary, 'articleCount' | 'completedCount' | 'finishedAt' | 'exam' | 'givesCertificate'>): TemplateResult {
   if (finishedAt !== null) return html`${check('')}${host.t('academy.pathFinished', { date: formatDay(finishedAt, host.language) })}`;
   const gives = givesCertificate ? html` <span class="gives">${award('')}${host.t('academy.withCertificate')}</span>` : nothing;
-  if (!isStarted({ completedCount, exam })) return html`${exam === null ? countOf(host, articleCount) : host.t('academy.articlesAndExam', { articles: countOf(host, articleCount) })}${gives}`;
-  const words = completedCount === articleCount && isDue(exam) ? host.t('academy.examLeft') : host.t('academy.pathProgress', { done: String(completedCount), count: String(articleCount) });
+  const words = aboutPath(host, { articleCount, completedCount, exam });
+  if (!isStarted({ completedCount, exam })) return html`${words}${gives}`;
   return html`<progress part="progress" aria-hidden="true" value=${completedCount} max=${articleCount}></progress>${words}${gives}`;
 }
 

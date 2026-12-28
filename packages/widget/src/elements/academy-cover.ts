@@ -1,0 +1,567 @@
+import type { Academy, AcademyArticle, AcademyPath, AcademyPathSummary } from '@tasuke/sdk';
+import { css, html, nothing } from 'lit';
+import type { TemplateResult } from 'lit';
+import { isCurrent, renderFinished, renderTopics, sayStage, stagesOf } from './academy-home.js';
+import type { HomeWays, Stage } from './academy-home.js';
+import { WIDE } from './academy-menu.js';
+import type { MenuPage } from './academy-menu.js';
+import { aboutPath, isDue, isStarted, nextOf, renderLanguage, renderProgress, withTitle } from './academy-paths.js';
+import type { AcademyHost } from './academy-paths.js';
+import { chevron, menu } from './icons.js';
+
+/** ADR-0176 §3: the academy as the whole page of a portal. Its coloured half stays beside every page; where both do not fit it goes over them. */
+export const COVER = 'cover';
+
+/** How wide the portal has to be for the cover to stay beside the page. */
+const BESIDE = css`academy (width >= 60rem)`;
+
+/** The steps that fit in the cover, its exam and its certificate included. The page of the path has them all. */
+const MAX_STEPS = 9;
+/** How many other paths the home offers; «Rutas» has them all. */
+const OTHERS_SHOWN = 3;
+
+export const coverStyles = css`
+  .cover {
+    --_cover-side: clamp(1.25rem, 5cqi, 2.5rem);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    min-block-size: 100dvh;
+    background: var(--_surface);
+  }
+  .cover-brand,
+  .cover-menu,
+  .cover-body {
+    background: var(--_header-bg);
+    color: var(--_header-ink);
+  }
+  .cover :is(.cover-brand, .cover-menu, .cover-body) :focus-visible {
+    outline-color: currentColor;
+  }
+  .cover-brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--_space-3);
+    min-width: 0;
+    padding: var(--_space-3) var(--_cover-side);
+  }
+  .cover-brand slot {
+    display: block;
+    min-width: 0;
+  }
+  .cover-button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--_space-2);
+    min-height: var(--_tap);
+    padding: 0 var(--_space-1);
+    border: 0;
+    background: none;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  /* Folded where the page is narrow: it opens in its place, under the button. */
+  .cover-menu {
+    display: none;
+    gap: var(--_space-3);
+    padding: 0 var(--_cover-side) var(--_space-4);
+  }
+  .cover-menu.open {
+    display: grid;
+  }
+  .cover-menu ul {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cover-item {
+    display: flex;
+    align-items: center;
+    gap: var(--_space-2);
+    min-width: var(--_tap);
+    min-height: var(--_tap);
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 1rem;
+    font-weight: 500;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .cover-item:hover span {
+    text-decoration: underline;
+    text-underline-offset: 0.35em;
+  }
+  .cover-item[aria-current] {
+    font-weight: 700;
+    box-shadow: inset 0 -3px 0 currentColor;
+  }
+  .cover-item svg,
+  .cover-item .menu-count {
+    display: none;
+  }
+  .cover-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--_space-1) var(--_space-4);
+  }
+  .cover-tools .text-size button {
+    border-color: transparent;
+  }
+  .cover-body {
+    display: none;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: var(--_space-3);
+    padding: var(--_space-2) var(--_cover-side) var(--_space-5);
+    overflow-wrap: anywhere;
+  }
+  /* Where the page is narrow it is only over the home and over the page of its path: what is read comes first. */
+  .cover.first .cover-body {
+    display: grid;
+  }
+  .cover-path {
+    justify-self: start;
+    min-height: var(--_tap);
+    margin-block-start: calc(-1 * var(--_space-3));
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: var(--_font-heading);
+    font-weight: 800;
+    text-align: start;
+    cursor: pointer;
+  }
+  .cover-path,
+  .cover-body h2 {
+    font-size: 1.875rem;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .cover-path:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.18em;
+  }
+  .cover-body.whole slot {
+    display: contents;
+  }
+  .cover-body :is(.progress, .path-about, .article-mark) {
+    color: inherit;
+  }
+  .cover-body .progress {
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+  .cover-body progress,
+  .cover-body progress::-webkit-progress-bar {
+    background: color-mix(in srgb, var(--_header-ink) 26%, var(--_header-bg));
+  }
+  .cover-body progress {
+    flex: 1 1 100%;
+    block-size: 0.625rem;
+  }
+  .cover-body progress::-webkit-progress-value {
+    background: var(--_header-ink);
+  }
+  .cover-body progress::-moz-progress-bar {
+    background: var(--_header-ink);
+  }
+  .cover-steps {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cover-steps li {
+    --_mark: 2.25rem;
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--_mark) minmax(0, 1fr);
+    column-gap: 0.875rem;
+    padding-block-end: var(--_space-3);
+  }
+  .cover-steps li:last-child {
+    padding-block-end: 0;
+  }
+  .cover-steps li:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    inset-block: calc(var(--_mark) + var(--_space-1) + 1px) calc(1px - var(--_space-1));
+    inset-inline-start: calc(var(--_mark) / 2 - 1.5px);
+    border-inline-start: 3px dotted color-mix(in srgb, var(--_header-ink) 70%, var(--_header-bg));
+  }
+  .cover-steps .stage-mark {
+    margin-block-start: var(--_space-1);
+    border: 2px solid currentColor;
+    background: none;
+    color: inherit;
+    font-size: 0.9375rem;
+    font-weight: 800;
+  }
+  .cover-steps .passed .stage-mark {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--_header-ink) 22%, var(--_header-bg));
+  }
+  .cover-steps :is([aria-current], .award) .stage-mark {
+    border-color: var(--_header-ink);
+    background: var(--_header-ink);
+    color: var(--_header-bg);
+  }
+  .cover-step {
+    display: flex;
+    align-items: center;
+    min-height: var(--_tap);
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 1rem;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  button.cover-step {
+    cursor: pointer;
+  }
+  button.cover-step:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  [aria-current] > .cover-step {
+    font-weight: 800;
+  }
+  .cover-body .action {
+    min-height: 3.25rem;
+    margin-block-start: var(--_space-3);
+    background: var(--_header-ink);
+    color: var(--_header-bg);
+    font-size: 1.0625rem;
+    overflow-wrap: anywhere;
+  }
+  .cover-body .action:hover {
+    background: color-mix(in srgb, var(--_header-ink) 88%, var(--_header-bg));
+  }
+  /* Where the page is narrow the steps come first, and the certificate is the last of them. */
+  .cover-body .path-receives {
+    display: none;
+    margin-block-start: var(--_space-2);
+  }
+  /* What is inside measures itself by the room the cover leaves it, not by the whole portal. */
+  .cover-page {
+    container: academy / inline-size;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .cover-page > * {
+    --_page-side: clamp(1.25rem, 10cqi - 1.4rem, 4rem);
+    flex: 1 0 auto;
+  }
+  .cover-page > :is(.page, .view),
+  .cover-page .view.article-view.reading {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: clamp(1.25rem, 5cqi, 3rem) var(--_page-side);
+  }
+  .cover-page > :is(.page, .walk-view) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--_space-5);
+  }
+  .cover-page > .page > .head h2,
+  .cover-page .view.article-view.reading h2 {
+    font-size: 1.875rem;
+    line-height: 1.08;
+    letter-spacing: -0.035em;
+  }
+  .cover-page .search input {
+    min-height: 3.75rem;
+    font-size: 1.125rem;
+  }
+  /* The article is the page: no card around it, and its lines no longer than they can be followed. */
+  .cover-page .reading-main > article.card {
+    max-width: 46rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .cover-page .read-foot :is(.question, .read-actions) {
+    margin-inline: var(--_page-side);
+  }
+  .cover-page .read-actions {
+    margin-block-end: var(--_space-3);
+  }
+  @container ${WIDE} {
+    .cover-page > .page > .head h2,
+    .cover-page .view.article-view.reading h2 {
+      font-size: 3rem;
+    }
+    .cover-page .read-foot {
+      margin: 0 var(--_page-side) var(--_space-3);
+    }
+    .cover-page .read-foot :is(.question, .read-actions) {
+      margin: 0;
+    }
+  }
+  /* An index, not cards: a name, how many it has, and a line between one and the next. */
+  .cover-page .topics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+    gap: 0 2.5rem;
+    background: none;
+    box-shadow: none;
+  }
+  .cover-page .topics li,
+  .cover-page .topics li:is(:first-child, :last-child, :only-child) {
+    display: block;
+    border: 0;
+    border-top: 1px solid var(--_line);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .cover-page .topics .row {
+    display: flex;
+    flex-wrap: nowrap;
+    min-height: 4rem;
+    padding: var(--_space-2) 0;
+    border-radius: 0;
+  }
+  .cover-page .topics .row:hover {
+    background: none;
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+  .cover-page .topics .row > svg {
+    display: none;
+  }
+  .cover-page .topics .article-title {
+    color: var(--_ink);
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+  /* It is told to who cannot see that the page starts with them. */
+  .cover-page #topics-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .cover-ends {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+    align-items: start;
+    gap: var(--_space-5) 2.5rem;
+  }
+  .cover-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--_space-2) var(--_space-5);
+    margin-block-start: auto;
+    padding-block-start: var(--_space-4);
+    border-top: 1px solid var(--_line);
+    font-size: 0.9375rem;
+  }
+  .cover-foot .note {
+    flex: 1 1 18rem;
+    max-width: 28rem;
+    font-size: inherit;
+  }
+  @container ${BESIDE} {
+    .cover {
+      grid-template-columns: clamp(20rem, 33cqi, 26.25rem) minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+    /* The colour of the cover goes down as far as the page does. A header in the colour of the page is told from it by its edge. */
+    .cover::before {
+      content: '';
+      grid-area: 1 / 1 / -1 / 2;
+      border-inline-end: 1px solid color-mix(in srgb, var(--_header-ink) 14%, var(--_header-bg));
+      background: var(--_header-bg);
+    }
+    .cover-brand,
+    .cover-body,
+    .cover.first .cover-body {
+      background: none;
+    }
+    .cover-brand {
+      grid-area: 1 / 1;
+      padding-block: 1.75rem var(--_space-2);
+    }
+    .cover-button {
+      display: none;
+    }
+    .cover-menu,
+    .cover-menu.open {
+      grid-area: 1 / 2;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0 var(--_space-5);
+      padding: 1.75rem clamp(1.25rem, 5cqi, 4rem) 0;
+      background: none;
+      color: var(--_ink);
+    }
+    .cover-menu ul {
+      flex-flow: row wrap;
+      gap: 0 1.75rem;
+    }
+    /* It stays while the page moves, and moves by itself when it is the taller. */
+    .cover-body,
+    .cover.first .cover-body {
+      grid-area: 2 / 1;
+      position: sticky;
+      inset-block-start: 0;
+      display: grid;
+      align-self: start;
+      gap: var(--_space-4);
+      max-block-size: 100dvh;
+      padding-block: 1.75rem;
+      overflow-y: auto;
+    }
+    .cover-body .path-receives {
+      display: grid;
+    }
+    /* Without a path the page fills the cover: a drawing in the middle, its words at the foot. */
+    .cover.first .cover-body.whole,
+    .cover-body.whole {
+      grid-template-rows: minmax(0, 1fr);
+      align-self: stretch;
+      block-size: calc(100dvh - 5.25rem);
+    }
+    .cover-page {
+      grid-area: 2 / 2;
+    }
+  }
+`;
+
+/** What the cover does with the path it shows. */
+export interface CoverWays {
+  readonly goOn: (origin: Element) => void;
+  readonly see: (origin: Element) => void;
+  readonly open: (article: AcademyArticle, origin: Element) => void;
+  readonly take: (origin: Element) => void;
+}
+
+/** The path the customer goes on with, or the one they are in. `at`: the step on screen, whose page has the button that goes on; without it, the cover has it. */
+export interface CoverPath {
+  readonly path: AcademyPath;
+  readonly at: number | undefined;
+}
+
+function renderStep(host: AcademyHost, { articles }: AcademyPath, stage: Stage, { open, take, see }: CoverWays): TemplateResult {
+  const { mark, name } = sayStage(host, stage);
+  const article = stage.kind === 'article' ? articles[stage.place - 1] : undefined;
+  const press = article !== undefined ? (origin: Element) => open(article, origin) : stage.kind === 'exam' ? take : stage.kind === 'several' ? see : undefined;
+  const passed = 'state' in stage && stage.state === 'done';
+  return html`<li class=${passed ? 'passed' : stage.kind === 'certificate' ? 'award' : ''} aria-current=${isCurrent(stage) ? 'step' : nothing}>
+    <span class="stage-mark" aria-hidden=${typeof mark === 'number' ? nothing : 'true'}>${mark}</span>
+    ${press === undefined
+      ? html`<span class="cover-step">${name}</span>`
+      : html`<button type="button" class="cover-step" part="cover-step" data-article=${article?.id ?? nothing} @click=${(event: Event) => press(event.currentTarget as Element)}><span>${name}</span></button>`}
+  </li>`;
+}
+
+/** «Seguir con «Crear un folio»», by the name of what comes next. Part `next-step-button`. */
+function renderOnwards(host: AcademyHost, path: AcademyPath, { goOn }: CoverWays): TemplateResult | typeof nothing {
+  const next = nextOf(path.articles, -1);
+  if (next === undefined && !isDue(path.exam)) return nothing;
+  const words = next === undefined ? host.t('academy.takeExam') : withTitle(host, isStarted(path) ? 'academy.continueStep' : 'academy.startStep', 'title', next.title, next.language);
+  return html`<button type="button" class="action" part="next-step-button" @click=${(event: Event) => goOn(event.currentTarget as Element)}><span>${words}</span>${chevron('')}</button>`;
+}
+
+/**
+ * Where the customer is in their path: how far, the steps near them and the button that goes on. A long path counts the far ones together, and leads to all of them. Parts `cover`, `cover-path`,
+ * `cover-progress`, `cover-steps`, `cover-step` and `next-step-button`.
+ */
+export function renderCoverPath(host: AcademyHost, { path, at }: CoverPath, ways: CoverWays): TemplateResult {
+  const see = (event: Event): void => ways.see(event.currentTarget as Element);
+  return html`<section class="cover-body" part="cover" aria-label=${path.title}>
+    <p part="cover-progress">${host.t('academy.yourPath')} · ${aboutPath(host, { ...path, articleCount: path.articles.length })}</p>
+    <button type="button" class="cover-path" part="cover-path" lang=${path.language} @click=${see}>${path.title}</button>
+    <ol class="cover-steps" part="cover-steps">
+      ${stagesOf(path, MAX_STEPS, at).map((stage) => renderStep(host, path, stage, ways))}
+    </ol>
+    ${at === undefined ? renderOnwards(host, path, ways) : nothing}
+  </section>`;
+}
+
+/** What a path is about, while its page is open under it or beside it: its title is that of the page. `receives` is the certificate it gives. */
+export const renderCoverAbout = (host: AcademyHost, title: TemplateResult, path: AcademyPath | undefined, receives: TemplateResult | typeof nothing): TemplateResult =>
+  html`<section class="cover-body" part="cover">
+    <h2 tabindex="-1">${title}</h2>
+    ${path === undefined ? nothing : html`<p class="path-about" part="path-description" lang=${path.language}>${path.description}</p> ${renderLanguage(host, path.language)} <p class="progress" part="cover-progress">${renderProgress(host, { ...path, articleCount: path.articles.length, givesCertificate: false })}</p> ${receives}`}
+  </section>`;
+
+/** Without a path to go on with the cover is of the page around the academy, which knows how it welcomes. */
+export const renderCoverSlot = (): TemplateResult => html`<div class="cover-body whole" part="cover"><slot name="cover"></slot></div>`;
+
+/** The brand, and the button that opens the menu where it is folded. Parts `cover-brand` and `menu-button`. */
+export const renderCoverBrand = (host: AcademyHost, open: boolean, toggle: () => void): TemplateResult =>
+  html`<div class="cover-brand" part="cover-brand">
+    <slot name="brand"></slot>
+    <button type="button" class="cover-button" part="menu-button" aria-expanded=${open ? 'true' : 'false'} aria-controls="menu" @click=${toggle}>${menu('')}${host.t('academy.menu')}</button>
+  </div>`;
+
+/** The pages of the academy, and beside them the size of the text and what the page around puts there. Parts `menu` and `menu-item`. */
+export const renderCoverMenu = (name: string, pages: readonly MenuPage[], open: boolean, textSize: TemplateResult): TemplateResult =>
+  html`<div id="menu" class=${open ? 'cover-menu open' : 'cover-menu'}>
+    <nav part="menu" aria-label=${name}>
+      <ul>
+        ${pages.map(
+          ({ name: page, count, current, part, go }) =>
+            html`<li>
+              <button type="button" class="cover-item" part=${part === undefined ? 'menu-item' : `menu-item ${part}`} aria-current=${current ? 'page' : nothing} @click=${go}>
+                <span>${page}</span>${count === undefined ? nothing : html` <span class="menu-count">${count}</span>`}
+              </button>
+            </li>`,
+        )}
+      </ul>
+    </nav>
+    <div class="cover-tools">${textSize}<slot name="actions"></slot></div>
+  </div>`;
+
+/** The other paths that are not finished. Parts `other-paths` and `path-button`. */
+function renderOthers(host: AcademyHost, others: readonly AcademyPathSummary[], seePath: HomeWays['seePath']): TemplateResult | typeof nothing {
+  if (others.length === 0) return nothing;
+  return html`<section class="home-part" part="other-paths" aria-labelledby="others-title">
+    <h3 id="others-title">${host.t('academy.otherPaths')}</h3>
+    <ul class="card rows">
+      ${others.slice(0, OTHERS_SHOWN).map(
+        (path) =>
+          html`<li>
+            <button type="button" class="row" part="path-button" data-path=${path.id} @click=${(event: Event) => seePath(path, event.currentTarget as Element)}>
+              <span class="article-title" lang=${path.language}>${path.title}</span> ${renderLanguage(host, path.language)} <span class="row-about">${aboutPath(host, path)}</span>
+            </button>
+          </li>`,
+      )}
+    </ul>
+  </section>`;
+}
+
+/** Under every page of the menu: who sees what is opened, and the links of the page around. */
+export const renderCoverFoot = (note: TemplateResult | typeof nothing): TemplateResult => html`<div class="cover-foot">${note}<slot name="links"></slot></div>`;
+
+/** The home beside the cover, which already has the path to go on with: what there is by topic, the other paths and the finished ones. */
+export const renderCoverHome = (host: AcademyHost, { paths, current, sections }: Academy, ways: HomeWays): TemplateResult =>
+  html`${renderTopics(host, sections, ways.seeTopic)}
+    <div class="cover-ends">
+      ${renderOthers(host, paths.filter(({ id, finishedAt }) => finishedAt === null && id !== current?.id), ways.seePath)} ${renderFinished(host, paths, ways)}
+    </div>`;

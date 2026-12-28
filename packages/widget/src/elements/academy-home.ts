@@ -235,7 +235,7 @@ const FINISHED_SHOWN = 5;
 /** What fits in a line, the exam and the certificate at the end included. */
 const MAX_STAGES = 6;
 
-type Stage =
+export type Stage =
   | { readonly kind: 'article'; readonly place: number; readonly title: string; readonly language: string; readonly state: 'done' | 'current' | 'left' }
   | { readonly kind: 'exam'; readonly place: number; readonly state: 'done' | 'current' | 'left' }
   | { readonly kind: 'certificate' }
@@ -243,40 +243,52 @@ type Stage =
   | { readonly kind: 'several'; readonly state: 'done' | 'left'; readonly count: number };
 
 /**
- * The path in as few steps as a line has room for: the one the customer goes on with, the ones nearest to it, and what the path ends with. Those that are completed ahead of it say so; the
- * rest are counted together at each end.
+ * The path in as few steps as there is room for: the one the customer is in, which is the one they go on with unless `at` says another, the ones nearest to it, and what the path ends with. The
+ * exam comes after the last article. Those that are completed say so; the rest are counted together at each end.
  */
-function stagesOf({ articles, exam, givesCertificate }: AcademyPath): Stage[] {
-  const next = nextOf(articles, -1);
-  const at = next === undefined ? articles.length : articles.indexOf(next);
+export function stagesOf({ articles, exam, givesCertificate }: AcademyPath, max = MAX_STAGES, at = placeOf(articles)): Stage[] {
   const named = articles.map(({ title, language, completion }, index): Stage => ({ kind: 'article', place: index + 1, title, language, state: index === at ? 'current' : completion === null ? 'left' : 'done' }));
   const end: Stage[] = [
-    ...(exam === null ? [] : [{ kind: 'exam', place: articles.length + 1, state: exam.passedAt !== null ? 'done' : next === undefined ? 'current' : 'left' } as const]),
+    ...(exam === null ? [] : [{ kind: 'exam', place: articles.length + 1, state: exam.passedAt !== null ? 'done' : at === articles.length ? 'current' : 'left' } as const]),
     ...(givesCertificate ? [{ kind: 'certificate' } as const] : []),
   ];
   const [before, current, after] = [named.slice(0, at), named.slice(at, at + 1), named.slice(at + 1)];
-  const room = MAX_STAGES - end.length - current.length;
+  const room = max - end.length - current.length;
   const roomAfter = Math.min(after.length, room - Math.min(before.length, 1));
   const roomBefore = Math.min(before.length, room - roomAfter);
+  const passed = before.slice(0, before.length - roomBefore + 1);
+  const several = (stages: readonly Stage[]): Stage => ({ kind: 'several', state: stages.every((stage) => stage.kind === 'article' && stage.state === 'done') ? 'done' : 'left', count: stages.length });
   return [
-    ...(before.length <= roomBefore ? before : [{ kind: 'several', state: 'done', count: before.length - roomBefore + 1 } as const, ...before.slice(before.length - roomBefore + 1)]),
+    ...(before.length <= roomBefore ? before : [several(passed), ...before.slice(passed.length)]),
     ...current,
     ...(after.length <= roomAfter ? after : [...after.slice(0, roomAfter - 1), { kind: 'several', state: 'left', count: after.length - roomAfter + 1 } as const]),
     ...end,
   ];
 }
 
-function renderStage(host: AcademyHost, stage: Stage): TemplateResult {
-  const drawn = (mark: TemplateResult | number, name: TemplateResult | string, current = false): TemplateResult =>
-    html`<li class="stage" part="step" aria-current=${current ? 'step' : nothing}><span class="stage-mark">${mark}</span> <span class="stage-name">${name}</span></li>`;
-  if (stage.kind === 'certificate') return drawn(award(''), host.t('academy.certificate'));
+/** Where the customer goes on in a path; past its last article when only its exam is left, or nothing is. */
+function placeOf(articles: AcademyPath['articles']): number {
+  const next = nextOf(articles, -1);
+  return next === undefined ? articles.length : articles.indexOf(next);
+}
+
+/** What a stage says: its mark, and its words. */
+export function sayStage(host: AcademyHost, stage: Stage): { readonly mark: TemplateResult | number; readonly name: TemplateResult | string } {
+  if (stage.kind === 'certificate') return { mark: award(''), name: host.t('academy.certificate') };
   if (stage.kind === 'several') {
     const count = String(stage.count);
-    return stage.state === 'done' ? drawn(check(''), host.t('academy.manyCompleted', { count })) : drawn(more(''), host.t('academy.stepsLeft', { count }));
+    return stage.state === 'done' ? { mark: check(''), name: host.t('academy.manyCompleted', { count }) } : { mark: more(''), name: host.t('academy.stepsLeft', { count }) };
   }
   const name = stage.kind === 'exam' ? html`${host.t('academy.exam')}` : html`<span lang=${stage.language}>${stage.title}</span>`;
-  if (stage.state === 'done') return drawn(check(''), html`${name} <span class="visually-hidden">${host.t('academy.completed')}</span>`);
-  return drawn(stage.place, name, stage.state === 'current');
+  if (stage.state === 'done') return { mark: check(''), name: html`${name} <span class="visually-hidden">${host.t('academy.completed')}</span>` };
+  return { mark: stage.place, name };
+}
+
+export const isCurrent = (stage: Stage): boolean => (stage.kind === 'article' || stage.kind === 'exam') && stage.state === 'current';
+
+function renderStage(host: AcademyHost, stage: Stage): TemplateResult {
+  const { mark, name } = sayStage(host, stage);
+  return html`<li class="stage" part="step" aria-current=${isCurrent(stage) ? 'step' : nothing}><span class="stage-mark">${mark}</span> <span class="stage-name">${name}</span></li>`;
 }
 
 /** Where the home leads to. */
@@ -313,41 +325,44 @@ function renderNextStep(host: AcademyHost, path: AcademyPath, goOn: HomeWays['go
   </section>`;
 }
 
-/** What the academy says first (ADR-0170 §8): where to go on from, what there is by topic, and what the customer finished. Parts `topics`, `topic-button`, `finished-paths`, `path-button` and `all-paths`. */
-export function renderHome(host: AcademyHost, { paths, current, sections }: Academy, { goOn, seeTopic, seePath, seePaths }: HomeWays): TemplateResult {
+/** What there is by topic. Parts `topics` and `topic-button`. */
+export const renderTopics = (host: AcademyHost, sections: Academy['sections'], seeTopic: HomeWays['seeTopic']): TemplateResult | typeof nothing =>
+  sections.length === 0
+    ? nothing
+    : html`<section class="home-part" aria-labelledby="topics-title">
+        <h3 id="topics-title">${host.t('academy.topics')}</h3>
+        <ul class="card rows topics" part="topics">
+          ${sections.map(
+            (section) =>
+              html`<li>
+                <button type="button" class="row" part="topic-button" data-section=${section.id} @click=${() => seeTopic(section)}>
+                  <span class="article-title">${section.label ?? host.t('academy.other')}</span> <span class="row-about">${countOf(host, section.articleCount)}</span>${chevron('')}
+                </button>
+              </li>`,
+          )}
+        </ul>
+      </section>`;
+
+/** What the customer finished, with the way to all of the paths when they are too many. Parts `finished-paths`, `path-button` and `all-paths`. */
+export function renderFinished(host: AcademyHost, paths: Academy['paths'], { seePath, seePaths }: Pick<HomeWays, 'seePath' | 'seePaths'>): TemplateResult | typeof nothing {
   const finished = paths.flatMap((path) => (path.finishedAt === null ? [] : [{ path, on: formatDay(path.finishedAt, host.language) }]));
-  return html`${current === null ? nothing : renderNextStep(host, current, goOn)}
-    ${sections.length === 0
-      ? nothing
-      : html`<section class="home-part" aria-labelledby="topics-title">
-          <h3 id="topics-title">${host.t('academy.topics')}</h3>
-          <ul class="card rows topics" part="topics">
-            ${sections.map(
-              (section) =>
-                html`<li>
-                  <button type="button" class="row" part="topic-button" data-section=${section.id} @click=${() => seeTopic(section)}>
-                    <span class="article-title">${section.label ?? host.t('academy.other')}</span> <span class="row-about">${countOf(host, section.articleCount)}</span>${chevron('')}
-                  </button>
-                </li>`,
-            )}
-          </ul>
-        </section>`}
-    ${finished.length === 0
-      ? nothing
-      : html`<section class="home-part" part="finished-paths" aria-labelledby="finished-title">
-          <h3 id="finished-title">${host.t('academy.finishedPaths')}</h3>
-          <ul class="card rows">
-            ${finished.slice(0, FINISHED_SHOWN).map(
-              ({ path, on }) =>
-                html`<li>
-                  <button type="button" class="row" part="path-button" data-path=${path.id} @click=${(event: Event) => seePath(path, event.currentTarget as Element)}>
-                    <span class="article-title" lang=${path.language}>${path.title}</span> ${renderLanguage(host, path.language)} <span class="row-about">${check('')}${host.t('academy.finishedOn', { date: on })}</span>
-                  </button>
-                </li>`,
-            )}
-          </ul>
-          ${finished.length > FINISHED_SHOWN
-            ? html`<button type="button" class="quiet" part="all-paths" @click=${seePaths}>${host.t('academy.allPaths', { count: String(paths.length) })}</button>`
-            : nothing}
-        </section>`}`;
+  if (finished.length === 0) return nothing;
+  return html`<section class="home-part" part="finished-paths" aria-labelledby="finished-title">
+    <h3 id="finished-title">${host.t('academy.finishedPaths')}</h3>
+    <ul class="card rows">
+      ${finished.slice(0, FINISHED_SHOWN).map(
+        ({ path, on }) =>
+          html`<li>
+            <button type="button" class="row" part="path-button" data-path=${path.id} @click=${(event: Event) => seePath(path, event.currentTarget as Element)}>
+              <span class="article-title" lang=${path.language}>${path.title}</span> ${renderLanguage(host, path.language)} <span class="row-about">${check('')}${host.t('academy.finishedOn', { date: on })}</span>
+            </button>
+          </li>`,
+      )}
+    </ul>
+    ${finished.length > FINISHED_SHOWN ? html`<button type="button" class="quiet" part="all-paths" @click=${seePaths}>${host.t('academy.allPaths', { count: String(paths.length) })}</button>` : nothing}
+  </section>`;
 }
+
+/** What the academy says first (ADR-0170 §8): where to go on from, what there is by topic, and what the customer finished. */
+export const renderHome = (host: AcademyHost, { paths, current, sections }: Academy, ways: HomeWays): TemplateResult =>
+  html`${current === null ? nothing : renderNextStep(host, current, ways.goOn)} ${renderTopics(host, sections, ways.seeTopic)} ${renderFinished(host, paths, ways)}`;
