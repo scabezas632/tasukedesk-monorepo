@@ -139,10 +139,10 @@ export class StatusPages extends AggregateRoot<string> {
     }
   }
 
-  turnOn(page: StatusPageOf, ctx: DomainContext): void {
-    if (this.isOn(page.groupId)) return;
-    this.put({ ...this.pageOf(page), on: true });
-    this.emit(STATUS_PAGE_TURNED_ON, { componentGroupId: page.groupId }, ctx);
+  turnOn(of: StatusPageOf, ctx: DomainContext): void {
+    if (this.isOn(of.groupId)) return;
+    this.put({ groupId: of.groupId, slug: this.slugOf(of), formerSlugs: this.page(of.groupId)?.formerSlugs ?? [], on: true });
+    this.emit(STATUS_PAGE_TURNED_ON, { componentGroupId: of.groupId }, ctx);
   }
 
   /** Its address stays kept for it: turned on again, the links that were sent work. */
@@ -156,14 +156,14 @@ export class StatusPages extends AggregateRoot<string> {
   /** The address it had goes on leading to it, until another page is given that one. */
   changeSlug(of: StatusPageOf, slug: string, ctx: DomainContext): Result<void, InvalidStatusPageDataError | StatusPageAddressTakenError> {
     if (!isSlug(slug)) return Err(new InvalidStatusPageDataError('slug'));
-    const page = this.pageOf(of);
-    if (slug === page.slug) return Ok(undefined);
+    const own = this.page(of.groupId);
+    if (own?.slug === slug) return Ok(undefined);
     if (this.state.pages.some((other) => other.groupId !== of.groupId && other.slug === slug)) return Err(new StatusPageAddressTakenError());
     const without = ({ formerSlugs }: StatusPageSnapshot) => formerSlugs.filter((former) => former !== slug);
     // One that was only proposed led nowhere.
-    const former = this.page(of.groupId) === undefined ? [] : [...without(page), page.slug].slice(-MAX_FORMER_SLUGS);
+    const former = own === undefined ? [] : [...without(own), own.slug].slice(-MAX_FORMER_SLUGS);
     this.state = { ...this.state, pages: this.state.pages.map((other) => ({ ...other, formerSlugs: without(other) })) };
-    this.put({ ...page, slug, formerSlugs: former });
+    this.put({ groupId: of.groupId, on: own?.on === true, slug, formerSlugs: former });
     this.emit(STATUS_PAGE_ADDRESS_CHANGED, { componentGroupId: of.groupId }, ctx);
     return Ok(undefined);
   }
@@ -188,10 +188,6 @@ export class StatusPages extends AggregateRoot<string> {
 
   private page(groupId: string | null): StatusPageSnapshot | undefined {
     return this.state.pages.find((page) => page.groupId === groupId);
-  }
-
-  private pageOf(of: StatusPageOf): StatusPageSnapshot {
-    return this.page(of.groupId) ?? { groupId: of.groupId, on: false, slug: this.slugOf(of), formerSlugs: [] };
   }
 
   private put(page: StatusPageSnapshot): void {

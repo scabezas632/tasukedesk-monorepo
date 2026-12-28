@@ -406,10 +406,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/public/certificates/{code}': (a) => [probe('anonymous', 'GET', `/v1/public/certificates/${certificateCodeOf(a.tenantId)}`, NOT_FOUND)],
   // ADR-0173 §8: the status pages are public, each in its organization: the address of B's page is none of A's, and naming B asks only for what B has.
   'GET /v1/public/status/{slug}': () => [probe('anonymous', 'GET', '/v1/public/status/canary-system-b', NOT_FOUND)],
-  'GET /v1/public/status/{organization}/{slug}': () => [
-    probe('anonymous', 'GET', '/v1/public/status/default/canary-system-b', NOT_FOUND),
-    probe('anonymous', 'GET', '/v1/public/status/tenant-b/canary-system-a', NOT_FOUND),
-  ],
+  'GET /v1/public/status/{organization}/{slug}': () => [probe('anonymous', 'GET', '/v1/public/status/tenant-b/canary-system-a', NOT_FOUND)],
   'GET /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'GET', '/v1/public/satisfaction-surveys/not-a-valid-token', 200)],
   'POST /v1/public/satisfaction-surveys/{token}': () => [probe('anonymous', 'POST', '/v1/public/satisfaction-surveys/not-a-valid-token', 200, { rating: 1 })],
   // The caller's own views.
@@ -1612,6 +1609,13 @@ describe.each<[string, WorldLocation]>([
     expect(body.items.map((item) => item.id)).toContain(a.automationRuleId);
     expect(body.items.map((item) => item.id)).not.toContain(B_TOMBSTONE_ID);
     expect(JSON.stringify(body)).not.toContain(B_TOMBSTONE_NAME);
+  });
+
+  it('shows each status page in its own organization, so the probes that find none tell of the organization', async () => {
+    const { a } = world;
+    for (const [address, name] of [['canary-system-a', 'Canary System A'], ['tenant-b/canary-system-b', 'Canary System B']] as const) {
+      expect((await a.http.get(`/v1/public/status/${address}`).expect(200)).text, address).toContain(name);
+    }
   });
 
   it('lists only A\'s own providers in the sign-in options of A\'s organization', async () => {

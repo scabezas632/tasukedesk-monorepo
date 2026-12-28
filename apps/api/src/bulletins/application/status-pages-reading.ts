@@ -109,6 +109,7 @@ export class PreviewStatusPage {
     const page = statusPageOf(groupId, groupsOf(catalog));
     if (page.isErr()) return page;
     const locale = publicPageLocaleOf(acceptLanguage);
-    return Ok({ locale, shown: await readStatusPage(this.deps, actor.tenantId, pages, page.unwrap().groupId, locale) });
+    const reading = await readStatusPage(this.deps, actor.tenantId, pages, page.unwrap().groupId);
+    return Ok({ locale, shown: reading && { kind: 'PAGE', locale, ...reading } });
   }
 }

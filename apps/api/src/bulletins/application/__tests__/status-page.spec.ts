@@ -4,7 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryBulletinStore } from '../../../../test/in-memory/in-memory-bulletin.store.js';
 import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-memory-service-catalog.repository.js';
 import { InMemoryStatusPagesRepository } from '../../../../test/in-memory/in-memory-status-pages.repository.js';
-import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
@@ -290,6 +290,68 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
     expect([await open('ibuilder'), await open('Obras')]).toEqual([moved, moved]);
     pages.turnOff(groupOf('iBuilder'), ctx());
     expect((await open('ibuilder')).kind).toBe('UNAVAILABLE');
+  });
+
+  it('does not lead from the address it had to a page that nobody would see', async () => {
+    const group = { groupId: groupOf('Vacío'), name: 'Vacío' };
+    turnOn('Vacío');
+    pages.changeSlug(group, 'obras', ctx()).unwrap();
+    for (const slug of ['vacio', 'OBRAS', 'obras']) expect(await open(slug), slug).toEqual({ kind: 'UNAVAILABLE', locale: 'es' });
+  });
+
+  it('shows what it was turned on for, whatever widgets show it: one is not chosen by the other', async () => {
+    const nowhere = { kind: 'SOME' as const, widgets: [] };
+    const hidden = catalog.createGroup({ name: 'Obras', visibility: nowhere }, [], ctx()).unwrap();
+    catalog.createComponent({ name: 'Planos', groupId: hidden }, [], ctx()).unwrap();
+    catalog.createComponent({ name: 'Sitio web', groupId: null, visibility: nowhere }, [], ctx()).unwrap();
+    turnOn(null, 'Obras');
+    expect((await shown('general')).systems).toEqual([{ name: 'Obras', components: [{ name: 'Planos', state: 'OPERATIONAL' }] }]);
+    pages.configure({ showsUngrouped: true }, ctx()).unwrap();
+    expect((await shown('general')).systems[1]).toEqual({ name: null, components: [{ name: 'Sitio web', state: 'OPERATIONAL' }] });
+  });
+
+  describe('when everybody opens it at once', () => {
+    /** The use case over what is stored, with how many times the bulletins were read. */
+    const counted = (reader: () => ReturnType<InMemoryBulletinStore['openInFull']> = () => store.openInFull()) => {
+      const reads = { count: 0 };
+      const openInFull = () => {
+        reads.count += 1;
+        return reader();
+      };
+      const page = new GetStatusPage({ pages: stored, catalogs, reader: { openInFull, closedSince: (since) => store.closedSince(since) }, appearances: { appearanceOf: () => Promise.resolve(LOOK) }, links: LINKS, clock });
+      return { reads, visit: (slug: string, acceptLanguage = 'es', tenantId = TEST_TENANT_ID as string) => page.execute({ tenantId, slug, acceptLanguage }) };
+    };
+
+    beforeEach(async () => {
+      component('iBuilder', 'Ingreso');
+      turnOn(null, 'iBuilder');
+      await shown('ibuilder'); // keeps the catalog and the pages
+    });
+
+    it('is read once for all of them, and each one gets it in their language', async () => {
+      const { reads, visit } = counted();
+      const views = await Promise.all([visit('ibuilder', 'es'), visit('ibuilder', 'en'), visit('ibuilder', 'es')]);
+      expect(views.map((view) => [view.kind, 'locale' in view && view.locale])).toEqual([['PAGE', 'es'], ['PAGE', 'en'], ['PAGE', 'es']]);
+      expect(reads.count).toBe(1);
+      await visit('ibuilder');
+      expect(reads.count).toBe(2); // and nothing of it is kept for whoever comes later
+    });
+
+    it('is read apart from the other pages, and from those of another organization', async () => {
+      const { reads, visit } = counted();
+      const [own, general, other] = await Promise.all([visit('ibuilder'), visit('general'), visit('ibuilder', 'es', OTHER_TENANT_ID)]);
+      expect([own.kind === 'PAGE' && own.content.name, general.kind === 'PAGE' && general.content.name, other.kind]).toEqual(['iBuilder', null, 'UNAVAILABLE']);
+      expect(reads.count).toBe(2);
+    });
+
+    it('is read again after a reading that failed', async () => {
+      let fails = true;
+      const { visit } = counted(() => (fails ? Promise.reject(new Error('the store is away')) : store.openInFull()));
+      const both = await Promise.allSettled([visit('ibuilder'), visit('ibuilder')]);
+      expect(both.map(({ status }) => status)).toEqual(['rejected', 'rejected']);
+      fails = false;
+      expect((await visit('ibuilder')).kind).toBe('PAGE');
+    });
   });
 
   it('writes its hours in UTC while no zone was chosen', async () => {

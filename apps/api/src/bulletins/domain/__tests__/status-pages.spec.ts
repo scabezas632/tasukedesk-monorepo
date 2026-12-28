@@ -111,6 +111,13 @@ describe('the public status pages of an organization (ADR-0173 §8)', () => {
     expect([pages.find('obras')?.groupId, pages.find('ibuilder'), pages.slugOf({ groupId: id('b9'), name: 'iBuilder' })]).toEqual([IBUILDER.groupId, undefined, 'ibuilder']);
   });
 
+  it('keeps for a page the address that was proposed, once somebody chooses it', () => {
+    const pages = StatusPages.open(TEST_TENANT_ID);
+    pages.changeSlug(IBUILDER, 'ibuilder', ctx()).unwrap();
+    expect([pages.hasChanges, pages.slugOf({ ...IBUILDER, name: 'Obras' }), pages.slugOf({ groupId: id('b9'), name: 'iBuilder' })]).toEqual([true, 'ibuilder', 'ibuilder-2']);
+    expect([pages.isOn(IBUILDER.groupId), pages.toSnapshot().pages]).toEqual([false, [{ groupId: IBUILDER.groupId, on: false, slug: 'ibuilder', formerSlugs: [] }]]);
+  });
+
   it('writes the hours of every page in one zone, which has to be a place', () => {
     const pages = pagesWith(GENERAL);
     pages.configure({ timeZone: 'America/Santiago' }, ctx()).unwrap();
