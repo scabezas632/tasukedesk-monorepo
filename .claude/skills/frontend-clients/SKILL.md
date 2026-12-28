@@ -94,6 +94,12 @@ clients are thin.
   organization. Only the API draws it: «Ver cómo queda» opens that same HTML (`GET /v1/status-pages/:page/preview`), so the panel has no copy to change.
   It may answer at a domain of the installation (`STATUS_PUBLIC_URLS`), where the middleware below turns `/` and `/<ending>` into its route: whatever it
   loads from its own origin needs a way through there too, as its logo has.
+- The portal of the academy (ADR-0176, `academy-portal-page*.ts` in `apps/api/src/knowledge/infrastructure/http/`) is a page too: the welcome without
+  a script, and `<tasuke-academy layout="cover">` with one, allowed by its hash, once the customer has a session. Only the API draws the welcome: the
+  preview in Dojo opens that same HTML (`POST /v1/knowledge/products/:productId/portal/preview`), so the panel has no copy to change. It answers only at the
+  domains of the portals, where `customer-address.middleware.ts` gives it its short addresses and lets through what the academy asks for: a new route of
+  the academy joins `ACADEMY` there. What the product has to sign, with a page to copy, is in `docs/06-integraciones.md`; `apps/admin/test/dojo-portal.spec.ts`
+  runs that very example, so change both when the sign-in changes.
 - The sheet of a certificate is drawn three times, and the three change together: by the API (`certificate-sheet.ts` in
   `apps/api/src/knowledge/infrastructure/http/`), by the academy (`packages/widget/src/elements/certificate-sheet.ts`) and by the preview
   of the panel (`components/dojo/CertificatePreview.vue`, with the words of `utils/certificate-sample.ts`).
@@ -181,6 +187,9 @@ clients are thin.
   `AffectedCard.vue` is a side card on a wide screen and one folded line above the updates on a narrow one: its dialogs belong to `BulletinView.vue`, because
   the card is drawn again when the width changes and would lose them. They are answered with the one `CommonReplyDialog` (its `bulletin`), a reply for each
   product: `answeredBy` says if the agent is in its help desk. An action of the bulletin never touches a ticket.
+- The portal of the academy (ADR-0176) is set up in `PortalPanel.vue` (`components/dojo/portal/`), the same for a product (`/dojo/settings/portal`) and for a
+  group (its tab in `/platform/product-groups`). `utils/academy-portal.ts` holds the form, its checks and what is missing to turn it on; the API is the one
+  that says so in the end (`ACADEMY_PORTAL_NOT_READY`, `missing`). A form with its preview beside it takes the frame from `BesidePreview.vue`.
 - Articles of Dojo (ADR-0170 §1): `utils/articles.ts` holds the form, its checks and the calls (`articleActions`); `components/dojo/ArticleEditor.vue` owns
   the article from the moment it opens. Every change sends the `version` it read; on `CONCURRENT_MODIFICATION` it reads the latest and keeps what was typed
   beside it, never over it. Who else is editing is a notice renewed every 20 s, never a lock. Topics come from `useDojoTopics`, not from the Desk directory.

@@ -113,7 +113,8 @@ academy is. The same page may load the widget too.
   the foot of whatever scrolls and as wide as the element, and while it shows, the «Ayuda» pill of `<tasuke-launcher>` on the same page rises over it (the academy sets `--_tasuke-bottom-bar` on the root element of
   the document, and removes it). Outside a path there is no bar: a card closes the article and others of its topic are beside it. Where the academy is narrow, an exam has its buttons in the same bar. An ancestor of
   the element with `overflow: hidden` keeps the bar from sticking.
-- **As a whole page** (`layout="cover"`, ADR-0176 §3). It is how the portal of Tasuke Desk shows it, and it fills the window: a cover in the
+- **As a whole page** (`layout="cover"`, ADR-0176 §3). It is how the portal of Tasuke Desk shows it (a site of its own, with no page
+  to write for the academy: `docs/06-integraciones.md`, «Portal de la academia»), and it fills the window: a cover in the
   colour of the header has the path of the customer, with the button that goes on, and stays beside every page from 60rem of width;
   with less it goes over the home. The menu goes over the page and has no topics, which the home lists. The page around it fills four
   slots, each of them optional: `brand` (whose academy it is), `actions` (beside the size of the text), `links` (at the foot of the

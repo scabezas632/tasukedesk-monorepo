@@ -125,7 +125,8 @@ Opcional. Es un nombre aparte para las páginas públicas, que abre cualquiera q
   [dominios propios](#dominios-para-las-páginas-de-estado).
 
 Sin configurar nada, esos enlaces empiezan con `PUBLIC_URL`. Con este nombre no muestran la dirección del panel. En él no
-responde nada más, salvo un [portal de la academia](#dominios-para-los-portales-de-la-academia) si lo elige.
+responde nada más, salvo un [portal de la academia](#dominios-para-los-portales-de-la-academia) si lo elige, y las rutas de la
+API que usa la academia, que piden siempre el token de un cliente, haya o no un portal.
 
 1. Crear el registro DNS de ese nombre hacia el mismo servidor y esperar a que resuelva
    (`dig +short academia.tuempresa.com`).
@@ -214,7 +215,9 @@ en `PUBLIC_URL` está la sesión del equipo.
 3. `docker compose up -d`. Caddy obtiene el certificado TLS de cada nombre.
 4. `docker compose run --rm api doctor`: «Dominios de los portales de la academia» dice si cada nombre resuelve y si su
    certificado TLS sirve.
-5. En el panel, en Tasuke Dojo › Portal de la academia, el administrador elige el dominio y enciende el portal.
+5. En el panel, en Tasuke Dojo › Configuración › Portal de la academia, el administrador elige el dominio y enciende el portal.
+   Antes hace falta la página del producto que identifica al cliente: la guía trae un
+   [ejemplo para copiar](../06-integraciones.md#portal-de-la-academia).
 
 El instalador no los pregunta, y `./scripts/install.sh --force` los conserva. Si se saca de la lista uno que un portal usa, ese
 portal deja de responder hasta que se elija otro.

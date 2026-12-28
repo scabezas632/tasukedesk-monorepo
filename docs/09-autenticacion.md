@@ -721,6 +721,26 @@ Un grupo de productos ([ADR-0116](adr/0116-grupos-de-productos-en-el-widget.md);
 - **Apariencia pública.** `GET /v1/widget/appearance` con `group-key` devuelve la apariencia resuelta del grupo (grupo,
   luego organización) con sus logos; con las dos claves, ninguna o una desconocida, 404 `PRODUCT_NOT_FOUND`.
 
+### Portal de la academia (ADR-0176)
+
+En el portal no hay una página del producto que entregue tokens todo el tiempo: el cliente entra una vez y Tasuke Desk guarda su
+sesión. Hay tres credenciales, y ninguna sirve en el lugar de otra:
+
+| Credencial | Quién la emite | Dura | Qué abre |
+|---|---|---|---|
+| Token de ingreso, audiencia `tasuke-portal`, con `nonce` y `jti` | El producto o el grupo, con las claves de su identidad de clientes | 5 minutos como máximo, y sirve una vez | Una visita que ya empezó en ese navegador; nunca el widget ni la API |
+| Sesión: un secreto al azar en la cookie `__Host-tasuke-session` (`Secure`, `HttpOnly`, `SameSite=Lax`) | Tasuke Desk | 8 horas, sin renovarse | La página del portal en ese dominio |
+| Token de la academia, emisor `tasuke-portal` y audiencia `tasuke-academy` | Tasuke Desk, para una sesión abierta | 5 minutos como máximo | Las rutas de la academia de ese producto o ese grupo; ni los tickets ni nada del equipo |
+
+- **Nadie empieza el ingreso de otra persona.** El `nonce` sale de la cookie de la visita y de ese dominio. La vuelta llega desde
+  otro sitio, así que solo da un código de un uso, que vale 2 minutos y en ese navegador. Quien haga llegar su propio token a otra
+  persona no la deja dentro de su cuenta.
+- **La sesión se comprueba en cada pedido.** Termina con «Salir», al apagar el portal, al desactivar el producto o al cambiar su
+  emisor o sus claves. De su secreto se guarda solo el hash.
+- **El contacto es el mismo que en el widget,** por su `sub`. `companyScope` vale solo para la empresa que tenía al entrar.
+- **Los fallos** no le dicen la causa al cliente. Quedan en el registro (`academy_portal_sign_in_failed reason=…`), sin el token ni
+  datos de la persona. Qué debe firmar el producto está en [06](06-integraciones.md#portal-de-la-academia).
+
 ## Casillas de correo (ADR-0048)
 
 La casilla de soporte se conecta con su **propio consentimiento OAuth**: la instalación tiene un cliente OAuth de tipo

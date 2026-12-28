@@ -1,7 +1,8 @@
 # ADR-0176: Portal de la academia para cualquier empresa
 
 - Estado: Aceptada (2026-12-28). La etapa 3 necesita su propia aceptación (§7)
-- Implementación: Pendiente (la etapa 1 está en desarrollo)
+- Implementación: Parcial (la etapa 1 está completa en Tasuke Desk: §1 a §5, con la guía y el ejemplo para copiar en
+  `docs/06-integraciones.md`. Falta la página de iBuilder que firma y entrega el token, §8. Las etapas 2 y 3 no empezaron)
 - Fecha: 2026-12-28
 - Decidido por el dueño del producto, 2026-12-28:
   - Tasuke Desk ofrece un portal de academia personalizable, que cualquier empresa pueda usar de manera sencilla. No es un

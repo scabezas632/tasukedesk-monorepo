@@ -20,6 +20,9 @@
   solo para todas las páginas, también en sus dominios. Después, 429 con `Retry-After` y una página que pide volver a intentarlo
   (`RATE_LIMITED` queda en el registro). Es fijo, y también lo cuenta cada proceso. Los pedidos de una misma página que llegan
   mientras se lee comparten esa lectura, y no se guarda nada después: el siguiente ve lo que haya en ese momento.
+- **Límite de los portales de la academia** ([ADR-0176](adr/0176-portal-de-la-academia.md) §4): 300 por minuto y por dirección
+  (IPv6, por `/64`), entre su página, el ingreso y el token corto de la academia. También es fijo y lo cuenta cada proceso
+  (`academy_portal_rate_limited` en el registro). Lo que la academia lee después no gasta de ahí.
 - Los permisos se definen por producto, equipo y rol de producto (`AGENT`, `SUPERVISOR`,
   `PRODUCT_ADMIN`), más la marca global `PLATFORM_ADMIN` que no da acceso a tickets
   (ADR-0017).
@@ -141,6 +144,9 @@
   - **De un examen no se guarda qué respondió cada persona.** Se corrige en la API, que nunca manda al navegador cuál es la
     respuesta correcta. De cada intento quedan **12 meses** el día, cuántas acertó y cuáles falló (§6). El panel dice cuánta
     gente falla cada pregunta, sin nombres, y al administrador del producto, cuántos intentos guarda de una persona.
+  - **Entrar a un portal guarda la sesión** 8 horas, con el contacto y la empresa que sigue, y durante unos minutos lo que
+    dijo el token (nombre y correo incluidos), para terminar el ingreso y no aceptarlo dos veces. Las dos cosas se borran solas
+    ([ADR-0176](adr/0176-portal-de-la-academia.md) §5). La página usa solo las dos cookies de ese ingreso, sin ninguna de terceros.
   - Quien abre o completa un artículo, o hace un examen, aparece en los Contactos del producto, aunque haya entrado por el
     widget de un grupo y nunca abra un ticket. Ahí ven su nombre y su empresa los agentes del producto, y su correo, solo la mesa de ayuda
     ([ADR-0057](adr/0057-lectura-de-contactos-en-el-panel.md)). Borrar lo que leyó no lo quita de Contactos.

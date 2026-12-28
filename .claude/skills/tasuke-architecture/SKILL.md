@@ -25,7 +25,8 @@ apps/api/src/
   audit/              Audit trail: append-only projection of outbox events (ADR-0021)
   scheduling/         Mongo-backed scheduler for time-based work
   knowledge/          Customer academy (ADR-0170), «Tasuke Dojo» in the panel. It and ticketing never import each other,
-                      in any layer (lint: `separateContexts` in eslint.config.mjs); published events are the contract
+                      in any layer (lint: `separateContexts` in eslint.config.mjs); published events are the contract.
+                      `AcademyPortal` (ADR-0176) is its settings of a portal; who enters one (visits, sessions, tokens) is of `contacts`
   bulletins/          Service bulletins (ADR-0173), «Tasuke Shirase» in the panel: the organization's, never a product's. Components, their groups,
                       the widgets each one is seen in, and the incidents and maintenances (`Bulletin`). Who says that an incident happens to them too
                       is personal data and lives in `contacts`, behind its port `BulletinCustomers`: never in an event. The link of a ticket to one is

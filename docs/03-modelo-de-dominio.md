@@ -1339,6 +1339,11 @@ rutas están en [04](04-casos-de-uso.md).
   Lo administra quien administra el producto, o el administrador de la organización si es de un grupo. Se borra con su producto
   o con su grupo. Registra `knowledge.academy-portal-changed`: de quién es, qué cambió (`keys`) y si quedó encendido, nunca un
   texto, una dirección ni un dominio.
+  - **La visita** va de «Entrar con …» a la vuelta del producto. Dura 15 minutos y termina solo en el navegador que la empezó: su
+    número viaja al producto (`nonce`) y vuelve firmado. No se guarda; está en una cookie. El token de la vuelta sirve una vez.
+  - **La sesión** (`PortalSession`) es de un contacto en un dominio, y dura 8 horas sin renovarse. Se termina con «Salir», al
+    apagar el portal o al cambiar la identidad de los clientes. Guarda el contacto y, si el token lo dijo, la empresa que sigue;
+    nunca su nombre ni su correo.
 
 ## Sesión del panel (ADR-0040)
 
@@ -1507,6 +1512,9 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Academia (la que ve el cliente) | academy; `<tasuke-academy>`, `GetAcademy` (`GET /v1/me/academy`) |
 | Nombre de la academia | `KnowledgeSettings.academyName` |
 | Dirección de la academia (la página del producto donde está) | `KnowledgeSettings.academyUrl` |
+| Portal de la academia | `AcademyPortal`; `GetAcademyPortal`, `ChangeAcademyPortal` |
+| Página de ingreso (la del producto que identifica al cliente) | `AcademyPortal.signInUrl` |
+| Visita; sesión en el portal | `BeginPortalVisit`, `ReturnToPortal`, `FinishPortalVisit`; `PortalSession`, `PortalSessions` |
 | Insertar artículo (en una respuesta) | `ListArticleLinks` (`POST /v1/knowledge/products/:id/article-links`); `ArticleLink` |
 | Sección de la academia (un tema de primer nivel, o un alias en un grupo) | academy section; `GetAcademySection` (`GET /v1/me/academy/sections/:id`). El artículo que abre el cliente dice en cuál está (`section` de `GET /v1/me/articles/:id`) |
 | Buscador de la academia | `ArticleSearch` (puerto); `SearchArticles` (`POST /v1/me/article-search`) |

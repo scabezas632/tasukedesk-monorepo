@@ -183,6 +183,7 @@ marca, las personas y el acceso.
 | Ver los temas con más tickets que no tienen un artículo | ❌ | ❌ | Si tiene un rol en Desk ¹⁴ | ✅ | ❌ |
 | Sugerir artículos en el widget (apagado por defecto) | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Poner el nombre y la dirección de la academia | ❌ | ❌ | ❌ | ✅ | ❌ |
+| Configurar y encender el portal de la academia (apagado por defecto) ²⁰ | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Elegir cómo se ven los certificados: encabezado, marco, medalla, título y firma | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Permitir que los certificados tengan un enlace público (apagado por defecto) | ❌ | ❌ | ❌ | ✅ | ❌ |
 | Permitir que las empresas vean el avance de su gente (apagado por defecto) | ❌ | ❌ | ❌ | ✅ | ❌ |
@@ -203,6 +204,9 @@ por ella. Quien puede responder a un cliente puede poner en la respuesta el enla
 artículo».
 
 ¹⁴ Cuenta los tickets que esa persona ve en la bandeja del producto.
+
+²⁰ El de un producto ([ADR-0176](adr/0176-portal-de-la-academia.md) §3). El de un grupo de productos lo configura el
+administrador de la organización, en la página del grupo. Los dominios los agrega quien opera la instalación.
 
 ## Tasuke Shirase
 

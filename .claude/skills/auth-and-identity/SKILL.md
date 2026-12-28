@@ -133,6 +133,7 @@ not in the product's teams lose access.
 | Agent | Slack | Slack signature + Slack user → agent by verified email | Slack adapter |
 | Customer | Widget / product front | Product-signed JWT | `ContactAuthGuard` |
 | Agent | Own scripts and tools (REST only) | Personal access token `tsp_...` in `Authorization: Bearer` (ADR-0131) | `AgentAuthGuard` |
+| Customer | Portal of the academy | Session of Tasuke Desk, opened once with a product-signed JWT (ADR-0176) | `ContactAuthGuard`, with the short token of that session |
 | Service | Product backend | Hashed, scoped API key | `ApiKeyGuard` |
 | Monitoring tool | `POST /v1/monitoring/signals` | Hashed key of its connection, `tsm_...` in `X-Monitoring-Key` (ADR-0173 §6) | `MonitoringKeyGuard` |
 | Webhooks | Slack, Linear, email | Provider signature | per-adapter verifier |
@@ -258,6 +259,19 @@ Decision record: ADR-0023.
 - Never log or trace the `email` or `name` claims (golden rule 7).
 - Customers see their own tickets. `companyScope` widens no ticket read yet; it opens the training progress of their company in the
   academy, where the product turned it on (ADR-0170 §10, `showingCompanyTo` in `knowledge/application/company-progress.ts`).
+
+## Customers in the portal of the academy (ADR-0176)
+
+Three credentials, never interchangeable. The code is in `contacts` (`portal-sign-in.ts`, `portal-sessions.ts`); `knowledge` owns the settings and the routes.
+- **Token of the product**: audience `tasuke-portal`, the claims of the widget's token plus `nonce` and `jti`, at most 5 minutes, used once. Verified only with
+  the keys of the product or group whose portal answers in that domain. It comes in the body of a form, never in an address, and by itself lets nobody in: it
+  gives a code of one use that only the browser that began the visit can spend (the `nonce` is a digest of its cookie and the domain).
+- **Session**: a random secret in `__Host-tasuke-session`, only its hash stored, 8 hours, not renewed. Every use asks again whether the portal is on without a
+  break and whether the product signs with the same keys, so turning it off or changing the identity ends them all. A new way to change the customer identity
+  must reach `PortalSessions.endOutdated`.
+- **Token of the academy**: issuer `tasuke-portal`, audience `tasuke-academy`, at most 5 minutes, checked against its session on every request. It opens the
+  routes marked `@AllowsPortalSession()`, those of the academy, and nothing else (`PORTAL_TOKEN_NOT_ALLOWED`): a new customer route is closed to it by default.
+- A failure never tells the customer why; the reason goes to the log (`academy_portal_sign_in_failed reason=...`), without the token or a claim.
 
 ## Agents: personal access tokens (ADR-0131)
 
