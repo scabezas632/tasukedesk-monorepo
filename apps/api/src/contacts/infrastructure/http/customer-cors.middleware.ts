@@ -88,6 +88,8 @@ interface CorsRequest {
   /** The path without the query string. */
   readonly path: string;
   readonly headers: Readonly<Record<string, string | string[] | undefined>>;
+  /** The domain of a portal of the academy that it was sent to, if it was one (`customerAddressMiddleware`). */
+  readonly academyDomain?: string;
   [RESOLVED_CUSTOMER_PRODUCT]?: ResolvedCustomerProduct;
   [RESOLVED_CUSTOMER_GROUP]?: ResolvedCustomerGroup;
 }
@@ -112,6 +114,12 @@ const headerOf = (request: CorsRequest, name: string): string | undefined => {
   return typeof value === 'string' ? value : undefined;
 };
 
+/** The name of the host of an origin, or `undefined` for what is no origin. */
+function hostNameOf(origin: string | undefined): string | undefined {
+  const normalized = normalizeOrigin(origin);
+  return normalized === undefined ? undefined : new URL(normalized).hostname;
+}
+
 /**
  * CORS of the customer routes, per product (ADR-0044). It only answers the browser; who the customer is stays the guard's (`ContactAuthGuard`).
  *
@@ -122,6 +130,7 @@ const headerOf = (request: CorsRequest, name: string): string | undefined => {
  *   A request without `Origin` (a server) or without `product-key` (not a customer: an agent or a service, whose guards decide) is left as it is.
  * - ADR-0116 §2: the widget of a product group sends `group-key` instead. The preflight passes when a product OR a group allows the origin; the request must come from an
  *   origin of THE group it names. A request with both keys is left to the guard, with no CORS header: the guard answers its generic 401.
+ * - ADR-0176 §4: the page of a portal asks its own domain, so there is nothing to allow: it is left as a request without `Origin` is, and gets no CORS header.
  * - `Access-Control-Allow-Origin` repeats the allowed origin, never `*`; `Access-Control-Allow-Credentials` is never sent (the token travels in a header, not a cookie).
  */
 @Injectable()
@@ -157,6 +166,7 @@ export class CustomerCorsMiddleware implements NestMiddleware {
       return;
     }
 
+    if (request.academyDomain !== undefined && hostNameOf(origin) === request.academyDomain) return next();
     const productKey = headerOf(request, PRODUCT_KEY_HEADER.toLowerCase());
     const groupKey = headerOf(request, GROUP_KEY_HEADER.toLowerCase());
     if (origin === undefined || (productKey === undefined && groupKey === undefined) || !route.methods.includes(request.method)) return next();

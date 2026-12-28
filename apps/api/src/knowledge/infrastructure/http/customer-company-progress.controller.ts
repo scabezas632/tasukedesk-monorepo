@@ -2,7 +2,7 @@ import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { articleLanguageQuerySchema, companyPersonListSchema, companyPersonSchema, companySubjectListSchema, companySubjectQuerySchema, companySubjectSchema, listCompanyPeopleQuerySchema } from '@tasuke/contracts';
 import type { ArticleLanguageQuery, CompanyPerson, CompanyPersonList, CompanySubject, CompanySubjectList, CompanySubjectQuery, ListCompanyPeopleQuery } from '@tasuke/contracts';
 import { z } from 'zod';
-import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import { AllowsPortalSession, ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
@@ -22,6 +22,7 @@ const lastDated = <T extends { readonly lastAt: Date }>({ lastAt, ...one }: T) =
  */
 @Controller({ path: 'me/company-progress', version: '1' })
 @UseGuards(ContactAuthGuard)
+@AllowsPortalSession()
 export class CustomerCompanyProgressController {
   constructor(
     private readonly listPeople: ListCompanyPeople,

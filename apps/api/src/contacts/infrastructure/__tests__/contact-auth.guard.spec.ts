@@ -5,12 +5,13 @@ import { DomainProblemException } from '../../../shared/infrastructure/http/prob
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Ok, Some } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
+import type { PortalSessions } from '../../application/portal-sessions.js';
 import type { ResolveContact, ResolveContactError, ResolvedContact } from '../../application/resolve-contact.js';
 import type { CustomerIdentityLookup } from '../../application/ports/customer-identity.lookup.js';
 import type { CustomerIdentityConfig, CustomerTokenClaims, CustomerTokenVerifier } from '../../application/ports/customer-token.verifier.js';
 import { ContactAlreadyExistsError, InvalidContactDataError } from '../../domain/contact.errors.js';
 import { CustomerAuthenticationFailedError } from '../../domain/customer-authentication.errors.js';
-import { CONTACT_ACTOR_KEY, ContactAuthGuard, CUSTOMER_TOKEN_DATA_KEY, customerTokenDataOf } from '../http/contact-auth.guard.js';
+import { AllowsPortalSession, CONTACT_ACTOR_KEY, ContactAuthGuard, CUSTOMER_TOKEN_DATA_KEY, customerTokenDataOf } from '../http/contact-auth.guard.js';
 import type { ContactActor } from '../http/contact-auth.guard.js';
 import { OTHER_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -44,7 +45,8 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
   const resolveCalls: unknown[] = [];
   const resolve = { execute: (command: unknown) => (resolveCalls.push(command), Promise.resolve(outcome)) } as unknown as ResolveContact;
   const context = { switchToHttp: () => ({ getRequest: () => request }) } as unknown as ExecutionContext;
-  const guard = new ContactAuthGuard(lookup, verifier, resolve);
+  const portals = { isToken: (token: string) => token.startsWith('portal.'), customerOf: vi.fn<PortalSessions['customerOf']>() };
+  const guard = new ContactAuthGuard(lookup, verifier, resolve, portals);
   const failure = async (): Promise<unknown> => guard.canActivate(context).then(() => undefined, (error: unknown) => error);
 
   beforeEach(() => {
@@ -107,7 +109,7 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
   // R4 (ADR-0044): on a browser request the CORS middleware has already read the product; the guard takes it from the request instead of reading it again.
   it('uses the product the CORS middleware read for this request, without reading it again', async () => {
     const counting = { ...lookup, findByProductKey: vi.fn((key: string) => lookup.findByProductKey(key)) };
-    const once = new ContactAuthGuard(counting, verifier, resolve);
+    const once = new ContactAuthGuard(counting, verifier, resolve, portals);
     const product = await lookup.findByProductKey(PRODUCT);
     Object.assign(request, { tasukeCustomerProduct: { productKey: PRODUCT, product } });
     expect(await once.canActivate(context)).toBe(true);
@@ -173,17 +175,68 @@ describe('ContactAuthGuard (golden rules 3, 9, 10; ADR-0023): the paths after th
     ['of a company its token names and nobody registered, whatever company the contact has', { companyId: COMPANY, claimedCompanyUnknown: true as const }, false],
   ])('gives the scope that the token asks for %s', async (_, resolved, companyScope) => {
     outcome = Ok({ contactId: CONTACT, created: false, ...resolved });
-    const asking = new ContactAuthGuard(lookup, { verify: () => Promise.resolve(Ok({ ...claims, companyScope: true })) }, resolve);
+    const asking = new ContactAuthGuard(lookup, { verify: () => Promise.resolve(Ok({ ...claims, companyScope: true })) }, resolve, portals);
     expect(await asking.canActivate(context)).toBe(true);
     expect(request.tasukeContact).toMatchObject({ contactId: CONTACT, companyScope });
+  });
+
+  // ADR-0176 §5: the short token of the page of a portal opens the academy, and nothing else.
+  describe('the token of a portal', () => {
+    class Tickets {
+      list = () => undefined;
+    }
+    @AllowsPortalSession()
+    class Academy {
+      read = () => undefined;
+    }
+    class Articles {
+      @AllowsPortalSession()
+      read(): void {}
+      suggest(): void {}
+    }
+    const at = (controller: new () => object, handler: unknown) => ({ ...context, getClass: () => controller, getHandler: () => handler }) as unknown as ExecutionContext;
+    const reads = (): readonly [ExecutionContext, ExecutionContext] => [at(Academy, () => undefined), at(Articles, Object.getOwnPropertyDescriptor(Articles.prototype, 'read')?.value)];
+    const refusal = async (where: ExecutionContext) => guard.canActivate(where).then(() => undefined, (error: unknown) => error as DomainProblemException);
+    beforeEach(() => {
+      request.headers = { 'product-key': PRODUCT, authorization: 'Bearer portal.b.c' };
+      portals.customerOf.mockReset().mockResolvedValue(Some({ contactId: CONTACT, companyScope: true }));
+    });
+
+    it('lets in who entered, for the academy of the product or of the group it was asked for', async () => {
+      for (const where of reads()) expect(await guard.canActivate(where)).toBe(true);
+      expect(request.tasukeContact).toEqual({ type: 'CONTACT', tenantId: OTHER_TENANT_ID, contactId: CONTACT, productId: PRODUCT, companyScope: true });
+      expect(customerTokenDataOf(request)).toEqual({ fieldOptions: {}, context: {} });
+      expect(portals.customerOf).toHaveBeenCalledWith('portal.b.c', { productId: PRODUCT });
+      request.headers = { 'group-key': GROUP, authorization: 'Bearer portal.b.c' };
+      expect(await guard.canActivate(reads()[0])).toBe(true);
+      expect(request.tasukeContact).toEqual({ type: 'CONTACT', tenantId: OTHER_TENANT_ID, contactId: CONTACT, groupId: GROUP, companyScope: true });
+      expect(portals.customerOf).toHaveBeenLastCalledWith('portal.b.c', { groupId: GROUP });
+      expect([verified, resolveCalls]).toEqual([[], []]); // it is no token of the product
+    });
+
+    it('is refused anywhere else as any bad credential, without asking whose it is', async () => {
+      for (const where of [at(Tickets, () => undefined), at(Articles, Object.getOwnPropertyDescriptor(Articles.prototype, 'suggest')?.value)]) {
+        const thrown = await refusal(where);
+        expect(thrown?.domainError).toBeInstanceOf(CustomerAuthenticationFailedError);
+        expect(thrown?.headers).toEqual({ 'WWW-Authenticate': 'Bearer' });
+      }
+      expect(portals.customerOf).not.toHaveBeenCalled();
+      expect([request.tasukeContact, lines]).toEqual([undefined, Array(2).fill('contact_auth_failed reason=PORTAL_TOKEN_NOT_ALLOWED')]);
+    });
+
+    it('is refused once its session ended, also where the academy is', async () => {
+      portals.customerOf.mockResolvedValue(None);
+      expect((await refusal(reads()[0]))?.domainError).toBeInstanceOf(CustomerAuthenticationFailedError);
+      expect([request.tasukeContact, lines]).toEqual([undefined, ['contact_auth_failed reason=PORTAL_SESSION_ENDED']]);
+    });
   });
 
   // ADR-0118 §7, §8: the options and context a product signs into the token are data, never authorization (golden rule 9). The guard leaves them on a key of their
   // own: the actor, its scopes and the contact it resolves stay exactly what they are without them, and nothing of them reaches the contact.
   describe('the custom field data of the token (ADR-0118 §7, §8)', () => {
     const tokenData = { fieldOptions: { projectId: [{ value: 'prj_123', label: 'Obra Las Condes' }] }, context: { plan: 'enterprise', seats: 42 } };
-    const withData = new ContactAuthGuard(lookup, { verify: () => Promise.resolve(Ok({ ...claims, companyScope: true, tokenData })) }, resolve);
-    const withoutData = new ContactAuthGuard(lookup, { verify: () => Promise.resolve(Ok({ ...claims, companyScope: true })) }, resolve);
+    const withData = new ContactAuthGuard(lookup, { verify: () => Promise.resolve(Ok({ ...claims, companyScope: true, tokenData })) }, resolve, portals);
+    const withoutData = new ContactAuthGuard(lookup, { verify: () => Promise.resolve(Ok({ ...claims, companyScope: true })) }, resolve, portals);
     const dataOf = (): unknown => (request as Record<string, unknown>)[CUSTOMER_TOKEN_DATA_KEY];
     afterEach(() => {
       delete (request as Record<string, unknown>)[CUSTOMER_TOKEN_DATA_KEY];

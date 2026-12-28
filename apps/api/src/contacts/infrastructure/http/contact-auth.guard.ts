@@ -1,13 +1,15 @@
-import { createParamDecorator, Inject, Injectable, Logger } from '@nestjs/common';
+import { createParamDecorator, Inject, Injectable, Logger, SetMetadata } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
+import { companyScopeOf, systemUserOf } from '../../application/customer-claims.js';
+import { PortalSessions } from '../../application/portal-sessions.js';
 import { ResolveContact } from '../../application/resolve-contact.js';
-import type { SystemUserClaims } from '../../application/resolve-contact.js';
 import type { CustomerIdentityLookup } from '../../application/ports/customer-identity.lookup.js';
 import { EMPTY_CUSTOMER_TOKEN_DATA } from '../../application/ports/customer-token.verifier.js';
-import type { CustomerIdentityConfig, CustomerTokenData, CustomerTokenVerifier } from '../../application/ports/customer-token.verifier.js';
+import type { CustomerIdentityConfig, CustomerIdentityOwner, CustomerTokenData, CustomerTokenVerifier } from '../../application/ports/customer-token.verifier.js';
 import { InvalidContactDataError } from '../../domain/contact.errors.js';
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../domain/customer-authentication.errors.js';
 import type { CustomerAuthenticationFailureReason } from '../../domain/customer-authentication.errors.js';
@@ -35,17 +37,15 @@ interface AuthenticatedRequest {
   readonly [RESOLVED_CUSTOMER_GROUP]?: ResolvedCustomerGroup;
 }
 
-/** Whose widget the request came through, once its key named something the directory knows: the scope of the actor and of the contact's identity. */
-type WidgetOwner = { readonly productId: string } | { readonly groupId: string };
-
 interface NamedWidget {
   readonly tenantId: TenantId;
-  readonly owner: WidgetOwner;
+  /** Whose widget the request came through, once its key named something the directory knows: the scope of the actor and of the contact's identity. */
+  readonly owner: CustomerIdentityOwner;
   readonly config: CustomerIdentityConfig | null;
 }
 
 /** RFC 9110 requires every 401 to challenge; RFC 6750: the bare scheme. */
-const BEARER_CHALLENGE = { 'WWW-Authenticate': 'Bearer' } as const;
+export const BEARER_CHALLENGE = { 'WWW-Authenticate': 'Bearer' } as const;
 
 /** RFC 6750 `b64token`: a JWT is base64url segments joined by dots. */
 const BEARER = /^Bearer ([A-Za-z0-9\-._~+/]+=*)$/i;
@@ -64,8 +64,28 @@ function widgetKeyOf(productKey: string | string[] | undefined, groupKey: string
   return typeof productKey === 'string' && WIDGET_KEY.test(productKey) ? { kind: 'PRODUCT', key: productKey } : { kind: 'INVALID', reason: 'INVALID_PRODUCT_KEY' };
 }
 
+const ALLOWS_PORTAL_SESSION = 'tasuke:allows-portal-session';
+
+/**
+ * ADR-0176 §5: a route of the academy, which whoever entered a portal opens with the short token of their session, besides the customers of the widget. Any other route refuses that token: neither a
+ * ticket nor anything of the team opens with it (golden rule 10).
+ */
+export const AllowsPortalSession = (): ClassDecorator & MethodDecorator => SetMetadata(ALLOWS_PORTAL_SESSION, true);
+
+const reflector = new Reflector();
+
 /** The actor of the authentication itself: the contact does not exist yet when the token is verified, so it cannot be the actor of its own creation. */
 const authenticationIn = (tenantId: TenantId): ActorRef => ({ type: 'SYSTEM', tenantId, reason: 'contact-authentication' });
+
+/** Leaves the customer on the request, for `@CurrentContact()`. */
+function letIn(
+  request: AuthenticatedRequest,
+  { tenantId, owner, contactId, companyScope, tokenData }: Pick<NamedWidget, 'tenantId' | 'owner'> & { readonly contactId: string; readonly companyScope: boolean; readonly tokenData?: CustomerTokenData | undefined },
+): true {
+  request[CONTACT_ACTOR_KEY] = owner.productId !== undefined ? { type: 'CONTACT', tenantId, contactId, productId: owner.productId, companyScope } : { type: 'CONTACT', tenantId, contactId, groupId: owner.groupId, companyScope };
+  request[CUSTOMER_TOKEN_DATA_KEY] = tokenData ?? EMPTY_CUSTOMER_TOKEN_DATA;
+  return true;
+}
 
 /**
  * Authenticates a customer (golden rules 3, 9, 10; ADR-0023). The widget names its product with `product-key`; the bearer token
@@ -75,6 +95,8 @@ const authenticationIn = (tenantId: TenantId): ActorRef => ({ type: 'SYSTEM', te
  * group (ADR-0116 §2) names the group with `group-key` instead: the token is verified with the GROUP's keys and issuer, the contact is resolved by `(groupId, sub)`, and the
  * actor carries the `groupId` and no product. A request with both keys is the generic 401. It only authenticates: authorization stays in
  * the use case policies, and a customer only ever sees their own tickets: `companyScope` opens the training progress of their company (ADR-0170 §10), and no ticket yet.
+ *
+ * Where the route says so (`AllowsPortalSession`), the token may be the one of a session of a portal instead (ADR-0176 §5), which names a contact that was resolved when they entered.
  *
  * Every authentication failure is the same 401 problem (with a `Bearer` challenge): the caller cannot tell a bad token from
  * an unknown product or one that never configured its customer identity. The reason goes to the log as a constant code, never
@@ -88,7 +110,8 @@ export class ContactAuthGuard implements CanActivate {
   constructor(
     @Inject(CUSTOMER_IDENTITY_LOOKUP) private readonly products: CustomerIdentityLookup,
     @Inject(CUSTOMER_TOKEN_VERIFIER) private readonly tokens: CustomerTokenVerifier,
-    @Inject(ResolveContact) private readonly resolveContact: ResolveContact,
+    @Inject(ResolveContact) private readonly resolveContact: Pick<ResolveContact, 'execute'>,
+    @Inject(PortalSessions) private readonly portals: Pick<PortalSessions, 'isToken' | 'customerOf'>,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -107,27 +130,24 @@ export class ContactAuthGuard implements CanActivate {
     // then resolved in it. A key the directory does not know is the same 401 as any other failure.
     const named = widget.kind === 'GROUP' ? await this.groupNamed(request, widget.key) : await this.productNamed(request, widget.key);
     const { tenantId, owner, config } = named;
-    if (config === null) return this.reject('productId' in owner ? 'PRODUCT_NOT_CONFIGURED' : 'GROUP_NOT_CONFIGURED');
+    if (this.portals.isToken(token)) {
+      if (reflector.getAllAndOverride<boolean | undefined>(ALLOWS_PORTAL_SESSION, [context.getHandler(), context.getClass()]) !== true) return this.reject('PORTAL_TOKEN_NOT_ALLOWED');
+      const customer = await this.portals.customerOf(token, owner);
+      return customer.isNone() ? this.reject('PORTAL_SESSION_ENDED') : letIn(request, { tenantId, owner, ...customer.unwrap() });
+    }
+    if (config === null) return this.reject(owner.productId !== undefined ? 'PRODUCT_NOT_CONFIGURED' : 'GROUP_NOT_CONFIGURED');
 
     const verified = await this.tokens.verify(token, config);
     if (verified.isErr()) {
       const error = verified.unwrapErr();
       if (error instanceof CustomerIdentityUnavailableError) {
-        this.logger.warn(`contact_auth_identity_unavailable ${'productId' in owner ? 'product' : 'group'}=${error.ownerId} reason=${error.reason}`);
+        this.logger.warn(`contact_auth_identity_unavailable ${owner.productId !== undefined ? 'product' : 'group'}=${error.ownerId} reason=${error.reason}`);
         throw new DomainProblemException(error);
       }
       return this.reject(error.reason);
     }
     const claims = verified.unwrap();
-
-    const person = {
-      externalUserId: claims.externalUserId,
-      email: claims.email,
-      displayName: claims.displayName,
-      ...(claims.companyName === undefined ? {} : { companyName: claims.companyName }),
-    };
-    const systemUser: SystemUserClaims = 'productId' in owner ? { productId: owner.productId, ...person } : { groupId: owner.groupId, ...person };
-    const resolved = await this.resolveContact.execute({ actor: authenticationIn(tenantId), systemUser });
+    const resolved = await this.resolveContact.execute({ actor: authenticationIn(tenantId), systemUser: systemUserOf(owner, claims) });
     if (resolved.isErr()) {
       const error = resolved.unwrapErr();
       if (error instanceof InvalidContactDataError) return this.reject('INVALID_CLAIMS'); // claims a contact cannot be made of
@@ -135,15 +155,8 @@ export class ContactAuthGuard implements CanActivate {
       // credential, so it is neither a 401 nor an authentication failure in the log: it goes back as the 409 it is, and a retry may succeed.
       throw new DomainProblemException(error);
     }
-    const { contactId, companyId, claimedCompanyUnknown } = resolved.unwrap();
-    // The scope is the token's word AND a company to scope to, the one the token names if it names one: a company-wide view of nothing is no view at all, and one of another company is not
-    // what the product gave.
-    const companyScope = claims.companyScope && companyId !== null && claimedCompanyUnknown !== true;
-    request[CONTACT_ACTOR_KEY] = 'productId' in owner
-      ? { type: 'CONTACT', tenantId, contactId, productId: owner.productId, companyScope }
-      : { type: 'CONTACT', tenantId, contactId, groupId: owner.groupId, companyScope };
-    request[CUSTOMER_TOKEN_DATA_KEY] = claims.tokenData ?? EMPTY_CUSTOMER_TOKEN_DATA;
-    return true;
+    const contact = resolved.unwrap();
+    return letIn(request, { tenantId, owner, contactId: contact.contactId, companyScope: companyScopeOf(claims, contact), tokenData: claims.tokenData });
   }
 
   private async productNamed(request: AuthenticatedRequest, productKey: string): Promise<NamedWidget> {

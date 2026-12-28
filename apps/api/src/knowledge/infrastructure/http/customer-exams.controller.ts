@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '
 import { answerExamRequestSchema, articleLanguageQuerySchema, customerExamSchema } from '@tasuke/contracts';
 import type { AnswerExamRequest, ArticleLanguageQuery, CustomerExam } from '@tasuke/contracts';
 import { z } from 'zod';
-import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import { AllowsPortalSession, ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
@@ -24,6 +24,7 @@ const customerExam = ({ passedAt, nextAttemptAt, questions, last, ...exam }: Cus
 /** The exam of an article or of a path, as a customer takes it (ADR-0170 §6), under `/v1/me`. Only a customer gets in; the use cases decide of which product (golden rule 9). */
 @Controller({ path: 'me/exams', version: '1' })
 @UseGuards(ContactAuthGuard)
+@AllowsPortalSession()
 export class CustomerExamsController {
   constructor(
     private readonly getExam: GetCustomerExam,

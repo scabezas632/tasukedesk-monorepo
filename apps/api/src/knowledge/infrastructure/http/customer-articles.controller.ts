@@ -4,7 +4,7 @@ import { ApiResponse } from '@nestjs/swagger';
 import { articleCompletionSchema, articleLanguageQuerySchema, articleVideoSchema, completeArticleRequestSchema, customerArticleSchema, offeredArticleListSchema, recordArticleReadingRequestSchema, shownArticlesRequestSchema, suggestArticlesRequestSchema } from '@tasuke/contracts';
 import type { ArticleCompletion, ArticleLanguageQuery, ArticleVideo, CompleteArticleRequest, CustomerArticle, OfferedArticleList, RecordArticleReadingRequest, ShownArticlesRequest, SuggestArticlesRequest } from '@tasuke/contracts';
 import { z } from 'zod';
-import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import { AllowsPortalSession, ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
@@ -70,6 +70,7 @@ export class CustomerArticlesController {
   }
 
   /** What is published of an article of the customer's product, or of a product of their group, also after its review passed. It comes in `language`, or in the original one while it is not published in it (ADR-0172 §2). Anything else is the same 404 `ARTICLE_NOT_FOUND`, a draft included. */
+  @AllowsPortalSession()
   @Get('articles/:id')
   @ApiOk(customerArticleSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
@@ -83,6 +84,7 @@ export class CustomerArticlesController {
    * it next to it; it is forgotten after twelve months. Said again of the same place it is the same reading, and without `resolved` it keeps the answer it had. 404 `ARTICLE_NOT_FOUND` as for
    * reading it.
    */
+  @AllowsPortalSession()
   @Put('articles/:id/reading')
   @HttpCode(204)
   @ApiNoContent({ description: 'The reading is kept' })
@@ -96,6 +98,7 @@ export class CustomerArticlesController {
    * is left. Said again it is the same, with the day it was; of a later publication it is completed again. It stays until who administers the product erases it, whose editors see who did
    * (§9, §10). 404 `ARTICLE_NOT_FOUND` as for reading it; 409 `EXAM_REQUIRED` when passing its exam is what completes it (§6).
    */
+  @AllowsPortalSession()
   @Put('articles/:id/completion')
   @ApiOk(articleCompletionSchema)
   @ApiProblems(400, 401, 403, 404, 409, 422, 500, 503)
@@ -104,6 +107,7 @@ export class CustomerArticlesController {
   }
 
   /** An image that the articles of the same product show now, as WebP. Anything else is the same 404 `ARTICLE_IMAGE_NOT_FOUND`, one of an article the customer does not read included. */
+  @AllowsPortalSession()
   @Get('articles/:id/images/:imageId')
   @ApiResponse({ status: 200, description: 'The image, as WebP', content: { [ARTICLE_IMAGE_CONTENT_TYPE]: { schema: { type: 'string', format: 'binary' } } } })
   @ApiProblems(401, 403, 404, 422, 500, 503)
@@ -115,6 +119,7 @@ export class CustomerArticlesController {
    * Where to watch a video that the articles of the same product show now: each version with its address, for an hour at most, which a player opens as it is and by parts; once it expires, ask
    * again. Asked only when the customer wants to watch it. Anything else is the same 404 `ARTICLE_VIDEO_NOT_FOUND`, as for an image.
    */
+  @AllowsPortalSession()
   @Get('articles/:id/videos/:videoId')
   @Header('Cache-Control', 'no-store')
   @ApiOk(articleVideoSchema)

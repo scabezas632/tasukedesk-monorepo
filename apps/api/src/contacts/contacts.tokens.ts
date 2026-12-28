@@ -15,7 +15,16 @@ export const TICKET_CONTACT_DIRECTORY = Symbol('TicketContactDirectory');
 export const TICKET_PARTICIPANT_CONTACTS = Symbol('TicketParticipantContacts');
 /** `ContactCompanyLinker`: implements the ticketing port of the same name (ADR-0041); bound here, used by ticketing. */
 export const TICKET_CONTACT_COMPANY_LINKER = Symbol('TicketContactCompanyLinker');
-/** `CustomerTokenVerifier` (implemented over jose by `JoseCustomerTokenVerifier`): verifies a customer token with the keys and issuer of the product it was presented for (ADR-0023). */
+/** `CustomerPortals`: the portals where customers enter with the account of their product (ADR-0176). Implemented by the knowledge context. */
+export const CUSTOMER_PORTALS = Symbol('CustomerPortals');
+/** `PortalSessionStore`: who entered a portal, and who is entering (ADR-0176 §4, §5). */
+export const PORTAL_SESSION_STORE = Symbol('PortalSessionStore');
+export const PORTAL_RETURN_MODEL = Symbol('PortalReturnModel');
+export const PORTAL_SESSION_MODEL = Symbol('PortalSessionModel');
+/** `PortalSecrets` and `PortalTokens` (ADR-0176 §4, §5). */
+export const PORTAL_SECRETS = Symbol('PortalSecrets');
+export const PORTAL_TOKENS = Symbol('PortalTokens');
+/** `CustomerTokenVerifier` and `PortalSignInVerifier` (implemented over jose by `JoseCustomerTokenVerifier`): verifies a customer token with the keys and issuer of the product it was presented for (ADR-0023). */
 export const CUSTOMER_TOKEN_VERIFIER = Symbol('CustomerTokenVerifier');
 /** `ContactKnownProducts`: records the products that know a contact by its tickets (ADR-0057) or by an article they opened (ADR-0170 §10), for the directory's index. */
 export const CONTACT_KNOWN_PRODUCTS = Symbol('ContactKnownProducts');

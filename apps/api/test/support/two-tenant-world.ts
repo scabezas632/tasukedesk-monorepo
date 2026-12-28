@@ -63,7 +63,7 @@ const TENANT_COLLECTIONS = [
   'agent_notifications', 'company_sla_policies', 'company_tags', 'ticket_relations', 'ticket_dependencies', 'common_replies',
   'zendesk_import_connections', 'zendesk_import_setups', 'zendesk_import_runs', 'zendesk_import_items', 'mcp_signing_key_rings', 'mcp_grants',
   'articles', 'article_versions', 'article_editors', 'article_images', 'article_videos', 'article_readings', 'article_showings', 'learning_paths', 'learning_progress', 'exams', 'exam_attempts', 'certificates',
-  'knowledge_settings', 'academy_portals',
+  'knowledge_settings', 'academy_portals', 'portal_returns', 'portal_sessions',
 ] as const;
 
 interface TestKey {

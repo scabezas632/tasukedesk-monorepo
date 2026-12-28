@@ -4,6 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
 import { knowledgeEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
+import { CUSTOMER_PORTALS } from '../contacts/contacts.tokens.js';
 import { ARTICLE_SUGGESTION_SWITCH, TOPIC_ARTICLE_REFERENCES } from '../products/products.tokens.js';
 import { attachmentStoreConfig } from '../shared/infrastructure/attachment-store/attachment-store.config.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
@@ -32,6 +33,7 @@ import type { LearningPathRepository } from './domain/learning-path.repository.j
 import { articleImageStoreOf } from './infrastructure/article-images/article-image-store.factory.js';
 import { ArticleTopicReferences } from './infrastructure/article-topic-references.js';
 import { articleVideoStoreConfig, articleVideoStoreOf } from './infrastructure/article-videos/article-video-store.config.js';
+import { AcademyCustomerPortals } from './infrastructure/academy-customer-portals.js';
 import { KnowledgeArticleSuggestionSwitch } from './infrastructure/knowledge-article-suggestion.switch.js';
 import { AcademyPortalSchema } from './infrastructure/persistence/academy-portal.schema.js';
 import type { AcademyPortalDoc } from './infrastructure/persistence/academy-portal.schema.js';
@@ -166,6 +168,8 @@ class KnowledgeEventRegistration implements OnModuleInit {
       useFactory: (model: Model<AcademyPortalDoc>, writer: AggregateWriter, tenants: TenantContext): AcademyPortalRepository => new MongoAcademyPortalRepository(new TenantScopedCollection(model, tenants), writer),
       inject: [ACADEMY_PORTAL_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
+    // What the contacts context asks of this one to let a customer enter one (ADR-0176 §4).
+    { provide: CUSTOMER_PORTALS, useFactory: (portals: AcademyPortalRepository) => new AcademyCustomerPortals(portals), inject: [ACADEMY_PORTAL_REPOSITORY] },
     { provide: ARTICLE_READING_MODEL, useFactory: (models: TenantModels) => models.model<ArticleReadingDoc>('ArticleReading', ArticleReadingSchema), inject: [TENANT_MODELS] },
     {
       provide: ARTICLE_READING_STORE,
@@ -237,6 +241,7 @@ class KnowledgeEventRegistration implements OnModuleInit {
     KNOWLEDGE_SETTINGS_REPOSITORY,
     ACADEMY_PORTAL_MODEL,
     ACADEMY_PORTAL_REPOSITORY,
+    CUSTOMER_PORTALS,
     LEARNING_PATH_MODEL,
     LEARNING_PATH_REPOSITORY,
     LEARNING_PROGRESS_MODEL,

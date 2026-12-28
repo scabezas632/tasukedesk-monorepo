@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Put, UseGuards } from '@nestjs/common';
 import { customerCertificateSchema, offeredCertificateListSchema, shareCertificateRequestSchema } from '@tasuke/contracts';
 import type { CustomerCertificate, OfferedCertificate, OfferedCertificateList, ShareCertificateRequest } from '@tasuke/contracts';
 import { z } from 'zod';
-import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import { AllowsPortalSession, ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
@@ -32,6 +32,7 @@ const customerCertificate = ({ currentName, issuedAt, ...certificate }: Customer
 /** The certificates of a customer (ADR-0170 §7, §8), under `/v1/me`. Each has the id of the article or the path it is of. Only a customer gets in, and to their own (golden rule 9). */
 @Controller({ path: 'me/certificates', version: '1' })
 @UseGuards(ContactAuthGuard)
+@AllowsPortalSession()
 export class CustomerCertificatesController {
   constructor(
     private readonly listCertificates: ListCustomerCertificates,

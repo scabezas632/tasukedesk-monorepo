@@ -65,6 +65,18 @@ describe('CustomerCorsMiddleware (ADR-0044)', () => {
     expect(headers['access-control-allow-origin']).toBeUndefined();
   });
 
+  // ADR-0176 §4: the page of a portal of the academy asks its own domain.
+  it('leaves the page of a portal alone at its own domain, and allows it nothing across origins', async () => {
+    const own = async (origin: string, academyDomain?: string) => {
+      const { headers, next } = await run(lookupOf(), { ...real(origin), path: '/v1/me/article-search', method: 'POST', ...(academyDomain === undefined ? {} : { academyDomain }) });
+      expect(headers['access-control-allow-origin']).toBeUndefined();
+      return next.mock.calls[0]?.[0] === undefined ? 'next' : 'refused';
+    };
+    expect(await own('https://academy.example.org', 'academy.example.org')).toBe('next');
+    for (const origin of ['https://evil.example', 'https://academy.example.org.evil.example', 'http://academy.example.org', 'null']) expect(await own(origin, 'academy.example.org')).toBe('refused');
+    expect(await own('https://academy.example.org')).toBe('refused'); // sent to another address
+  });
+
   it('refuses a request for a product it does not know', async () => {
     const { next } = await run(lookupOf({ findByProductKey: () => Promise.resolve(None) }), real(ALLOWED));
     expect((next.mock.calls[0]?.[0] as DomainProblemException).domainError).toBeInstanceOf(OriginNotAllowedError);

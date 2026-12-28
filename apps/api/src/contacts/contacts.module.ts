@@ -1,5 +1,7 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import type { ConfigType } from '@nestjs/config';
 import { contactsEventSchemas, contactsEventSchemasV2 } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
@@ -22,6 +24,8 @@ import { SharedModule } from '../shared/shared.module.js';
 import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import { BULLETIN_COMPANIES, BULLETIN_CUSTOMERS, BULLETIN_HELP_DESK } from '../bulletins/bulletins.tokens.js';
+import { agentAuthConfig } from '../identity/infrastructure/config/agent-auth.config.js';
+import { KnowledgeStoreModule } from '../knowledge/knowledge-store.module.js';
 import { COMPANY_PEOPLE_DIRECTORY, KNOWLEDGE_READER_DIRECTORY, KNOWLEDGE_READER_NAMES } from '../knowledge/knowledge.tokens.js';
 import { ProductsModule } from '../products/products.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
@@ -66,13 +70,19 @@ import {
   COMPANY_SUGGESTION_STORE,
   CONTACT_KNOWN_PRODUCTS,
   CONTACT_MODEL,
-  CONTACT_READER,
   CONTACT_PROFILE_DIRECTORY,
+  CONTACT_READER,
   CONTACT_REPOSITORY,
   CUSTOMER_IDENTITY_LOOKUP,
+  CUSTOMER_PORTALS,
   CUSTOMER_TOKEN_VERIFIER,
   FREE_EMAIL_PROVIDERS,
   HELP_DESK_DIRECTORY,
+  PORTAL_RETURN_MODEL,
+  PORTAL_SECRETS,
+  PORTAL_SESSION_MODEL,
+  PORTAL_SESSION_STORE,
+  PORTAL_TOKENS,
   SUBSCRIBABLE_CUSTOMERS,
   TICKET_CONTACT_COMPANY_LINKER,
   TICKET_CONTACT_DIRECTORY,
@@ -89,7 +99,18 @@ import { ContactSchema } from './infrastructure/persistence/contact.schema.js';
 import type { ContactDoc } from './infrastructure/persistence/contact.schema.js';
 import { MongoCompanyReader } from './infrastructure/persistence/mongo-company.reader.js';
 import { MongoCompanyRepository } from './infrastructure/persistence/mongo-company.repository.js';
+import { PortalSessions } from './application/portal-sessions.js';
+import { BeginPortalVisit, FinishPortalVisit, ReturnToPortal } from './application/portal-sign-in.js';
+import type { CustomerIdentityLookup } from './application/ports/customer-identity.lookup.js';
+import type { CustomerPortals } from './application/ports/customer-portals.js';
+import type { PortalSessionStore } from './application/ports/portal-session.store.js';
+import type { PortalSecrets, PortalSignInVerifier, PortalTokens } from './application/ports/portal-tokens.js';
 import { JoseCustomerTokenVerifier } from './infrastructure/jose-customer-token.verifier.js';
+import { JosePortalTokens, NoPortalTokens } from './infrastructure/jose-portal-tokens.js';
+import { MongoPortalSessionStore } from './infrastructure/persistence/mongo-portal-session.store.js';
+import { PortalReturnSchema, PortalSessionSchema } from './infrastructure/persistence/portal-session.schema.js';
+import type { PortalReturnDoc, PortalSessionDoc } from './infrastructure/persistence/portal-session.schema.js';
+import { RandomPortalSecrets } from './infrastructure/random-portal-secrets.js';
 import { MongoContactRepository } from './infrastructure/persistence/mongo-contact.repository.js';
 import { MongoBulletinCustomers } from './infrastructure/persistence/mongo-bulletin-customers.js';
 import { MongoContactKnownProducts } from './infrastructure/persistence/mongo-contact-known-products.js';
@@ -154,7 +175,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
  * this one, which exports what it injects.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, TicketStoreModule, ProductErasureModule],
+  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, TicketStoreModule, ProductErasureModule, KnowledgeStoreModule, ConfigModule.forFeature(agentAuthConfig)],
   providers: [
     // ADR-0115 §3: a deleted product takes the contacts only it knows that have no ticket (asked of ticketing), and leaves the others.
     productEraserRegistration(
@@ -231,6 +252,40 @@ class ContactsHandlerRegistration implements OnModuleInit {
     // Customer authentication (ADR-0023): how a product verifies its customers comes from the products context.
     { provide: CUSTOMER_IDENTITY_LOOKUP, useExisting: CUSTOMER_IDENTITY_DIRECTORY },
     { provide: CUSTOMER_TOKEN_VERIFIER, useFactory: (clock: Clock) => new JoseCustomerTokenVerifier(clock), inject: [CLOCK] },
+    // Entering a portal of the academy with the account of the product (ADR-0176 §4, §5). Which portal is on in a domain comes from the knowledge context.
+    { provide: PORTAL_RETURN_MODEL, useFactory: (models: TenantModels) => models.model<PortalReturnDoc>('PortalReturn', PortalReturnSchema), inject: [TENANT_MODELS] },
+    { provide: PORTAL_SESSION_MODEL, useFactory: (models: TenantModels) => models.model<PortalSessionDoc>('PortalSession', PortalSessionSchema), inject: [TENANT_MODELS] },
+    {
+      provide: PORTAL_SESSION_STORE,
+      useFactory: (returns: Model<PortalReturnDoc>, sessions: Model<PortalSessionDoc>, tenants: TenantContext): PortalSessionStore =>
+        new MongoPortalSessionStore(new TenantScopedCollection(returns, tenants), new TenantScopedCollection(sessions, tenants)),
+      inject: [PORTAL_RETURN_MODEL, PORTAL_SESSION_MODEL, TENANT_CONTEXT],
+    },
+    { provide: PORTAL_SECRETS, useFactory: () => new RandomPortalSecrets() },
+    {
+      provide: PORTAL_TOKENS,
+      useFactory: ({ tokenKey }: ConfigType<typeof agentAuthConfig>, clock: Clock): PortalTokens => (tokenKey === undefined ? new NoPortalTokens() : new JosePortalTokens(tokenKey.privateKeyPem, tokenKey.keyId, clock)),
+      inject: [agentAuthConfig.KEY, CLOCK],
+    },
+    {
+      provide: PortalSessions,
+      useFactory: (portals: CustomerPortals, identities: CustomerIdentityLookup, store: PortalSessionStore, tokens: PortalTokens, secrets: PortalSecrets, clock: Clock) =>
+        new PortalSessions({ portals, identities, store, tokens, secrets, clock }),
+      inject: [CUSTOMER_PORTALS, CUSTOMER_IDENTITY_LOOKUP, PORTAL_SESSION_STORE, PORTAL_TOKENS, PORTAL_SECRETS, CLOCK],
+    },
+    { provide: BeginPortalVisit, useFactory: (portals: CustomerPortals, secrets: PortalSecrets, clock: Clock) => new BeginPortalVisit({ portals, secrets, clock }), inject: [CUSTOMER_PORTALS, PORTAL_SECRETS, CLOCK] },
+    {
+      provide: ReturnToPortal,
+      useFactory: (portals: CustomerPortals, identities: CustomerIdentityLookup, verifier: PortalSignInVerifier, store: PortalSessionStore, secrets: PortalSecrets, clock: Clock) =>
+        new ReturnToPortal({ portals, identities, verifier, store, secrets, clock }),
+      inject: [CUSTOMER_PORTALS, CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER, PORTAL_SESSION_STORE, PORTAL_SECRETS, CLOCK],
+    },
+    {
+      provide: FinishPortalVisit,
+      useFactory: (portals: CustomerPortals, identities: CustomerIdentityLookup, resolver: ResolveContact, store: PortalSessionStore, secrets: PortalSecrets, clock: Clock, ids: IdGenerator) =>
+        new FinishPortalVisit({ portals, identities, resolver, store, secrets, clock, ids }),
+      inject: [CUSTOMER_PORTALS, CUSTOMER_IDENTITY_LOOKUP, ResolveContact, PORTAL_SESSION_STORE, PORTAL_SECRETS, CLOCK, ID_GENERATOR],
+    },
     // The directory of contacts (ADR-0057): agents read the contacts their products know, the address only as help desk (`ContactReadPolicy`).
     { provide: CONTACT_READER, useFactory: (model: Model<ContactDoc>, tenants: TenantContext) => new MongoContactReader(new TenantScopedCollection(model, tenants)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
     // What the ticketing context asks of this one to name the participants of a ticket (ADR-0127): the contacts of the addresses its product knows.
@@ -314,7 +369,8 @@ class ContactsHandlerRegistration implements OnModuleInit {
   ],
   exports: [
     ResolveContact, CreateCompany, AddCompanyDomain, RenameCompany, RemoveCompanyDomain, LinkContactToCompany, ListCompanies, GetCompany, ListContacts, GetContact, ListCompanySuggestions, DismissCompanySuggestion, RestoreCompanySuggestion, CONTACT_REPOSITORY, COMPANY_REPOSITORY, FREE_EMAIL_PROVIDERS,
-    CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER, // what `ContactAuthGuard` injects in the module that uses it
+    CUSTOMER_IDENTITY_LOOKUP, CUSTOMER_TOKEN_VERIFIER, PortalSessions, // what `ContactAuthGuard` injects in the module that uses it
+    BeginPortalVisit, ReturnToPortal, FinishPortalVisit, // what the portal of the academy runs to let a customer in (ADR-0176 §4)
     TICKET_CONTACT_DIRECTORY, TICKET_PARTICIPANT_CONTACTS, TICKET_CONTACT_COMPANY_LINKER, CONTACT_PROFILE_DIRECTORY,
     SUBSCRIBABLE_CUSTOMERS, // what notifications injects to let an agent follow a contact or a company (ADR-0140)
     KNOWLEDGE_READER_DIRECTORY, // what the academy injects so that a product knows who opened its articles (ADR-0170 §10)

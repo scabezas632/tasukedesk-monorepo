@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '
 import { academyPathSchema, academySchema, academySectionSchema, articleLanguageQuerySchema, foundArticleListSchema, searchArticlesRequestSchema } from '@tasuke/contracts';
 import type { Academy, AcademyPath, AcademySection, ArticleLanguageQuery, FoundArticleList, SearchArticlesRequest } from '@tasuke/contracts';
 import { z } from 'zod';
-import { ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
+import { AllowsPortalSession, ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
@@ -17,6 +17,7 @@ type PlacePath = z.infer<typeof placePath>;
 /** The academy as a customer goes through it (ADR-0170 §2, §8), under `/v1/me`: what is published in their product, or in any product of their group, in the `language` they read or else in the original one (ADR-0172 §2). It asks nothing of the suggestions. */
 @Controller({ path: 'me', version: '1' })
 @UseGuards(ContactAuthGuard)
+@AllowsPortalSession()
 export class CustomerAcademyController {
   constructor(
     private readonly getAcademy: GetAcademy,
