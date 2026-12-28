@@ -267,4 +267,28 @@ describe('entering a portal of the academy through the app', () => {
     for (const path of ['/v1/public/academy/token', '/v1/public/academy/sign-in', '/token']) expect((await browser(DESK).send('post', path, OWN_PAGE)).status, path).toBe(404);
     expect((await elsewhere.press()).answer.headers['location']).toBe('/?sign-in=failed'); // no portal is on there
   });
+
+  it('answers so that no browser keeps it, nor another site frames it, when it works and when it does not', async () => {
+    const { customer } = await enter();
+    const nobody = browser();
+    const answers = {
+      welcome: await nobody.send('get', '/'), academy: await customer.send('get', '/'), begin: (await nobody.press()).answer, 'another site begins': await browser().send('post', '/sign-in', OTHER_SITE),
+      'no token': await comeBack(''), 'no code': await nobody.finish('/sign-in/finish'), leave: await customer.send('post', '/sign-out', OWN_PAGE), 'no portal': await browser(SECOND).send('get', '/'), 'no page': await nobody.send('get', '/otra'),
+    };
+    for (const [name, { headers }] of Object.entries(answers)) {
+      expect(headers['cache-control'], name).toBe('no-store');
+      expect(headers['content-security-policy'], name).toContain("frame-ancestors 'none'");
+    }
+  });
+
+  it('asks who comes too often from one address to wait, with a page, and names nobody', async () => {
+    const open = () => w.http.get('/').set('Host', DOMAIN);
+    let last = await open();
+    for (let asked = 1; asked <= 300 && last.status === 200; asked += 1) last = await open();
+    expect([last.status, last.text.includes('Vuelve a intentarlo en unos minutos.'), Number(last.headers['retry-after']) > 0]).toEqual([429, true, true]);
+    expect((await browser().press()).answer.status).toBe(429); // one budget for the page and for signing in
+    const lines = logs.lines.filter((line) => line.includes('rate_limited'));
+    expect(lines[0]).toContain('academy_portal_rate_limited scope=address');
+    expect(lines.join()).not.toMatch(/127\.0\.0\.1|::1/);
+  });
 });

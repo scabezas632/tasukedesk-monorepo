@@ -106,6 +106,7 @@ describe('the page of a portal', () => {
   it('says that it could not be opened in nobody\'s look', () => {
     expect(read(renderFailedAcademyPortal('es'))).toBe('No pudimos abrir la academia Vuelve a intentarlo en unos minutos.');
     expect(read(renderFailedAcademyPortal('en'))).toBe('We could not open the academy Please try again in a few minutes.');
+    expect(renderFailedAcademyPortal('es')).not.toContain('@font-face'); // the policy of a failure lets no font in
   });
 
   it('lets in only what is of its own address, its one script, and the videos of the store', () => {

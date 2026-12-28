@@ -76,7 +76,7 @@ export function renderAcademyPortal(page: AcademyPortalPage, visitor: AcademyPor
 export function renderFailedAcademyPortal(locale: CustomerLanguage): string {
   const { failed, failedText } = COPY[locale];
   return renderPublicPage(
-    { locale, title: failed, productName: '', appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, open: true, styles: BRAND_FONT_FACE + ACADEMY_PORTAL_STYLES },
+    { locale, title: failed, productName: '', appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, open: true, styles: ACADEMY_PORTAL_STYLES },
     `<section class="card"><h1>${escapeHtml(failed)}</h1><p class="words">${escapeHtml(failedText)}</p></section>`,
   );
 }
