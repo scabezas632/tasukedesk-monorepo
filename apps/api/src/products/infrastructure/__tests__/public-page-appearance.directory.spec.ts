@@ -34,6 +34,7 @@ describe('the look of the public pages of a product', () => {
           productOf: (key) =>
             Promise.resolve(key === PRODUCT ? Some({ tenantId: TEST_TENANT_ID, productId: PRODUCT, name: 'Billing', options: product.widget ?? {}, brand: product.brand ?? {}, publicPages: product.pages ?? {} }) : None),
           groupOf: () => Promise.resolve(None),
+          organizationOf: () => Promise.resolve(None),
         },
         {
           organizationOptions: () => Promise.resolve(organization.widget ?? {}),

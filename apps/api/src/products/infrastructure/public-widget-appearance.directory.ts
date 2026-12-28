@@ -1,6 +1,7 @@
 import type { TenantResolver } from '../../shared/infrastructure/tenancy/tenant-resolver.js';
 import { None, Some } from '../../shared/kernel/result.js';
 import type { Option } from '../../shared/kernel/result.js';
+import { TenantId } from '../../shared/kernel/tenant-id.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { PublicWidgetAppearanceDirectory, PublicWidgetGroup, PublicWidgetProduct } from '../application/public-widget-appearance.js';
 import type { ProductGroupRepository } from '../domain/product-group.repository.js';
@@ -17,7 +18,7 @@ export class ProductsPublicWidgetAppearanceDirectory implements PublicWidgetAppe
   constructor(
     private readonly products: ProductRepository,
     private readonly groups: ProductGroupRepository,
-    private readonly tenants: Pick<TenantResolver, 'stampFromProduct' | 'stampFromGroup'>,
+    private readonly tenants: Pick<TenantResolver, 'stampFromProduct' | 'stampFromGroup' | 'stampFromPublicLink'>,
   ) {}
 
   async productOf(productKey: string): Promise<Option<PublicWidgetProduct>> {
@@ -40,5 +41,10 @@ export class ProductsPublicWidgetAppearanceDirectory implements PublicWidgetAppe
     if (found.isNone()) return None;
     const group = found.unwrap();
     return Some({ tenantId: tenant.unwrap(), groupId: id, name: group.name, options: group.widgetAppearance });
+  }
+
+  async organizationOf(id: string): Promise<Option<TenantId>> {
+    const tenantId = canonicalUuid(id);
+    return tenantId === undefined ? None : this.tenants.stampFromPublicLink(TenantId(tenantId));
   }
 }

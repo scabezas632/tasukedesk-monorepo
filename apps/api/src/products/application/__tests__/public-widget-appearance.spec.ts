@@ -12,6 +12,7 @@ import { ProductNotFoundError, WidgetLogoNotFoundError } from '../../domain/prod
 import type { OrganizationWidgetAppearanceReader } from '../product-widget-appearance.js';
 import { GetPublicWidgetAppearance, GetPublicWidgetLogo } from '../public-widget-appearance.js';
 import type { PublicWidgetAppearanceDirectory, PublicWidgetGroup, PublicWidgetProduct } from '../public-widget-appearance.js';
+import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 
 const KEY = '019a0000-0000-7000-8000-0000000000a1';
 const GROUP_KEY = '019a0000-0000-7000-8000-0000000000b1';
@@ -37,14 +38,21 @@ class FakeDirectory implements PublicWidgetAppearanceDirectory {
     const found = this.groups.get(groupKey);
     return Promise.resolve(found === undefined ? None : Some({ tenantId: this.tenantId, groupId: groupKey, name: 'Portal', options: found }));
   }
+  /** The organization itself, whose id the logo of its own public pages carries (ADR-0173 §8). */
+  organizations = new Set<string>();
+  organizationOf(key: string): Promise<Option<TenantId>> {
+    this.asked.push(key);
+    return Promise.resolve(this.organizations.has(key) ? Some(this.tenantId) : None);
+  }
 }
 
 class FakeOrganization implements OrganizationWidgetAppearanceReader {
   reads = 0;
   options: WidgetAppearanceOptions = {};
   brand: BrandOptions = {};
+  publicPages: PublicPageOptions = {};
   organizationPublicPages(): Promise<PublicPageOptions> {
-    return Promise.resolve({});
+    return Promise.resolve(this.publicPages);
   }
 
   organizationBrand(): Promise<BrandOptions> {
@@ -176,6 +184,17 @@ describe('GetPublicWidgetLogo (ADR-0107 §21): a logo by its public address, onl
     directory.groups.set(GROUP_KEY, {});
     organization.options = { logo: { light: ref } };
     expectOk(await get.execute({ productId: GROUP_KEY, ref }));
+  });
+
+  it('serves the logo of the public pages of the organization by its own id, and never the one of a product (ADR-0173 §8)', async () => {
+    const [ofBrand, ofPages, ofProduct] = [await store.put(TEST_TENANT_ID, logoOf(5)), await store.put(TEST_TENANT_ID, logoOf(6)), await store.put(TEST_TENANT_ID, logoOf(7))];
+    directory.organizations.add(TEST_TENANT_ID);
+    directory.products.set(KEY, { logo: { light: ofProduct } });
+    organization.brand = { logo: { dark: ofBrand } };
+    organization.publicPages = { logo: { light: ofPages } };
+    for (const ref of [ofBrand, ofPages]) expectOk(await get.execute({ productId: TEST_TENANT_ID, ref }));
+    expectErr(await get.execute({ productId: TEST_TENANT_ID, ref: ofProduct }), WidgetLogoNotFoundError);
+    expectErr(await get.execute({ productId: OTHER_TENANT_ID, ref: ofPages }), WidgetLogoNotFoundError);
   });
 
   it('answers the same not found for a logo the product no longer shows, an organization logo it overrides, another organization\'s bytes and an unknown product', async () => {

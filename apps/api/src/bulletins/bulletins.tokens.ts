@@ -51,3 +51,5 @@ export const MONITORING_SIGNALS_URL = Symbol('MonitoringSignalsUrl');
 export const STATUS_PAGES_MODEL = Symbol('StatusPagesModel');
 /** `MongoStatusPagesRepository`: the public status pages of an organization (`StatusPagesRepository`, ADR-0173 §8). */
 export const STATUS_PAGES_REPOSITORY = Symbol('StatusPagesRepository');
+/** `ProductsStatusPageAppearanceDirectory`, bound by `ProductsModule`: how the public pages of an organization look (`StatusPageAppearanceDirectory`). */
+export const STATUS_PAGE_APPEARANCE = Symbol('StatusPageAppearance');

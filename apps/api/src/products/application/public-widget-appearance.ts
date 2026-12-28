@@ -42,6 +42,8 @@ export interface PublicWidgetGroup {
 export interface PublicWidgetAppearanceDirectory {
   productOf(productKey: string): Promise<Option<PublicWidgetProduct>>;
   groupOf(groupKey: string): Promise<Option<PublicWidgetGroup>>;
+  /** ADR-0173 §8: the organization itself, which the logo of its status pages names: they are of no product. */
+  organizationOf(id: string): Promise<Option<TenantId>>;
 }
 
 /**
@@ -71,6 +73,9 @@ async function looksOf(own: OwnLooks, reader: OrganizationWidgetAppearanceReader
 
 /** A group has neither a brand nor public pages of its own (ADR-0163 §3). */
 const NO_LOOKS = { brand: {}, publicPages: {} } as const;
+
+/** ADR-0173 §8: how the public pages of the organization itself look, those of no product. */
+export const organizationPublicPagesOf = async (reader: OrganizationWidgetAppearanceReader): Promise<ResolvedPublicPages> => (await looksOf({ options: {}, ...NO_LOOKS }, reader)).publicPages;
 
 /** A widget key as the request sent it: `undefined` when absent or blank. */
 const keyOf = (value: string | undefined): string | undefined => {
@@ -117,16 +122,24 @@ export class GetPublicWidgetLogo {
     private readonly store: WidgetLogoStore,
   ) {}
 
-  /** `productId` is the id the logo URL carries: a product's, or a product group's (ADR-0116 §5: a group shows the organization's logos). */
+  /** `productId` is the id the logo URL carries: a product's, a product group's (ADR-0116 §5: a group shows the organization's logos), or the organization's (ADR-0173 §8). */
   async execute(query: { readonly productId: string; readonly ref: string }): Promise<Result<WidgetLogoImage, WidgetLogoNotFoundError>> {
-    const product = await this.products.productOf(query.productId);
-    const found = product.isSome() ? product : await this.products.groupOf(query.productId);
-    if (found.isNone()) return Err(new WidgetLogoNotFoundError());
-    const { tenantId, ...owner } = found.unwrap();
-    const { resolved, publicPages } = await looksOf({ ...NO_LOOKS, ...owner }, this.organization);
+    const found = await this.ownerOf(query.productId);
+    if (found === undefined) return Err(new WidgetLogoNotFoundError());
+    const { tenantId, ...owner } = found;
+    const { resolved, publicPages } = await looksOf({ options: {}, ...NO_LOOKS, ...owner }, this.organization);
     const current = [resolved.logo.light, resolved.logo.dark, publicPages.logo.light, publicPages.logo.dark].find((ref) => ref !== null && ref === query.ref);
     if (current === undefined || current === null) return Err(new WidgetLogoNotFoundError());
     const image = await this.store.open(tenantId, current);
     return image.isSome() ? Ok(image.unwrap()) : Err(new WidgetLogoNotFoundError());
+  }
+
+  private async ownerOf(id: string): Promise<({ readonly tenantId: TenantId } & Partial<OwnLooks>) | undefined> {
+    const product = await this.products.productOf(id);
+    if (product.isSome()) return product.unwrap();
+    const group = await this.products.groupOf(id);
+    if (group.isSome()) return group.unwrap();
+    const organization = await this.products.organizationOf(id);
+    return organization.isSome() ? { tenantId: organization.unwrap() } : undefined;
   }
 }

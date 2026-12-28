@@ -6,6 +6,7 @@ import { apiPublicUrlConfig } from '../identity/infrastructure/config/api-public
 import { WidgetLogoUrls } from './infrastructure/http/widget-logo-urls.js';
 import type { ProductSlaReader } from './application/ports/product-sla.reader.js';
 import { ProductsPublicPageAppearanceDirectory } from './infrastructure/public-page-appearance.directory.js';
+import { ProductsStatusPageAppearanceDirectory } from './infrastructure/status-page-appearance.directory.js';
 import { attachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
 import { WIDGET_LOGO_EXPORTS, WIDGET_LOGO_PROVIDERS } from './infrastructure/widget-logos/widget-logo.providers.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
@@ -108,7 +109,7 @@ import { AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_LIST, AUTOMATION_PRODU
 import { ProductsAutomationDirectory } from './infrastructure/automation-directories.js';
 import { CANNED_RESPONSE_PRODUCT_DIRECTORY, CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY } from '../canned-responses/canned-responses.tokens.js';
 import { KnowledgeStoreModule } from '../knowledge/knowledge-store.module.js';
-import { BULLETIN_PRODUCTS, BULLETINS_WIDGET_DIRECTORY } from '../bulletins/bulletins.tokens.js';
+import { BULLETIN_PRODUCTS, BULLETINS_WIDGET_DIRECTORY, STATUS_PAGE_APPEARANCE } from '../bulletins/bulletins.tokens.js';
 import { ProductsBulletinsProductNames, ProductsBulletinsWidgetDirectory } from './infrastructure/products-bulletins-widget.directory.js';
 import { KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CALENDAR, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY } from '../knowledge/knowledge.tokens.js';
 import { ProductsKnowledgeCustomerSource } from './infrastructure/products-knowledge-customer.source.js';
@@ -575,6 +576,13 @@ class ProductsTaskRegistration implements OnModuleInit {
         new ProductsPublicPageAppearanceDirectory(appearances, new WidgetLogoUrls(customers.url ?? api.publicUrl), sla),
       inject: [GetPublicWidgetAppearance, customerPublicUrlConfig.KEY, apiPublicUrlConfig.KEY, PRODUCT_SLA_READER],
     },
+    // ADR-0173 §8: the status pages answer at that same address.
+    {
+      provide: STATUS_PAGE_APPEARANCE,
+      useFactory: (organization: OrganizationWidgetAppearanceReader, customers: ConfigType<typeof customerPublicUrlConfig>, api: ConfigType<typeof apiPublicUrlConfig>) =>
+        new ProductsStatusPageAppearanceDirectory(organization, new WidgetLogoUrls(customers.url ?? api.publicUrl)),
+      inject: [ORGANIZATION_WIDGET_APPEARANCE_READER, customerPublicUrlConfig.KEY, apiPublicUrlConfig.KEY],
+    },
     { provide: KNOWLEDGE_CALENDAR, useFactory: (sla: ProductSlaReader) => new ProductsKnowledgeCalendar(sla), inject: [PRODUCT_SLA_READER] },
     { provide: TICKET_REPLY_SETTINGS_DIRECTORY, useFactory: (products: ProductRepository) => new ProductsReplySettingsDirectory(products), inject: [PRODUCT_REPOSITORY] },
     ...SLA_POLICY_PROVIDERS, // ADR-0060: the policies, the assignments of companies and the SLA readers (`PRODUCT_SLA_READER`, `PRODUCT_POLICY_SLA_READER`)
@@ -623,7 +631,7 @@ class ProductsTaskRegistration implements OnModuleInit {
     ...SLA_POLICY_EXPORTS,
     TICKET_TRIAGE_DIRECTORY,
     CANNED_RESPONSE_TEAM_DIRECTORY, CANNED_RESPONSE_TOPIC_DIRECTORY, CANNED_RESPONSE_PRODUCT_DIRECTORY,
-    BULLETIN_PRODUCTS, BULLETINS_WIDGET_DIRECTORY,
+    BULLETIN_PRODUCTS, BULLETINS_WIDGET_DIRECTORY, STATUS_PAGE_APPEARANCE,
     KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CALENDAR,
     AUTOMATION_PRODUCT_DIRECTORY, AUTOMATION_PRODUCT_NOTICES, AUTOMATION_PRODUCT_LIST,
     PRODUCT_GROUP_REPOSITORY, ...PRODUCT_GROUP_USE_CASES,
