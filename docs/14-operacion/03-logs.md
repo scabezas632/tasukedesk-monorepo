@@ -121,6 +121,11 @@ conteos y códigos; nunca el texto, nombres de archivo ni direcciones.
   recibió 401 (§6 del mismo ADR). `reason` es `MISSING_CREDENTIALS`, `MALFORMED_TOKEN`, `UNKNOWN_KEY` (no existe, o su
   organización está suspendida), `KEY_REVOKED` (la conexión se revocó o esa clave ya venció), `BAD_SIGNATURE` o
   `BROWSER_ORIGIN` (llegó con `Origin`). La línea no dice qué clave ni de qué conexión.
+- `status_page_rate_limited scope=address` (aviso): una dirección pasó de 300 páginas de estado por minuto y recibió 429 (§8). La
+  línea no dice cuál. Si se repite, puede que el proxy de adelante no esté en `TRUSTED_PROXIES` y todos cuenten como uno
+  ([07](../07-requisitos-no-funcionales.md)).
+- `status_page_appearance_unavailable` (`code`, la clase del error; aviso): no se pudo leer la marca de la organización, y la
+  página de estado se mostró con la apariencia de Tasuke Desk.
 
 ## Búsqueda de texto
 

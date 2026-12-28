@@ -35,7 +35,7 @@ Qué instala el kit de `deploy/compose` y qué necesita el servidor antes de emp
   para ellos.
 
 **Un segundo nombre, opcional, para los clientes** (`CUSTOMER_PUBLIC_URL`, por ejemplo `https://academia.tuempresa.com`). Ahí
-responden solo las páginas públicas de los certificados de la academia; sin él, responden en `PUBLIC_URL`
+responden solo las páginas públicas: las de los certificados de la academia y las de estado. Sin él, responden en `PUBLIC_URL`
 ([Dirección para clientes](03-configuracion.md#dirección-para-clientes)).
 
 Caddy conserva el encabezado `Host` y agrega `X-Forwarded-For` con la dirección del visitante. La API confía en la

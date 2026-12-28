@@ -373,8 +373,9 @@ su ticket al entregarse, como cualquier otra.
    vinculada al incidente.
 3. **Vincular.** La mesa de ayuda vincula los demás tickets: de a uno, desde el ticket, o varios juntos, desde el incidente.
    Este ofrece los que llegaron desde que empezó, siguen abiertos y no tienen comunicado, sin marcar ninguno.
-4. **Actualizar y resolver.** Cada actualización llega a los widgets, y ninguna responde, cierra ni cambia un ticket. Al
-   resolverlo, el panel dice cuántos tickets vinculados siguen abiertos.
+4. **Actualizar y resolver.** Cada actualización llega a los widgets, y a las páginas de estado encendidas si el incidente es
+   para todos los clientes. Ninguna responde, cierra ni cambia un ticket. Al resolverlo, el panel dice cuántos tickets
+   vinculados siguen abiertos.
 5. **Responder.** Sale una respuesta común por producto, desde su mesa de ayuda. Se abre desde el incidente, en la fila de
    cada producto o en el paso que sigue a resolverlo, o desde un ticket, con «Responder a los vinculados al comunicado». Si un
    producto tiene más de 200 vinculados, el diálogo los muestra por tandas, desde el más antiguo.

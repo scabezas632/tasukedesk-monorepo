@@ -74,7 +74,7 @@ export const NOTES = {
   PUBLIC_URL_READY: { text: (f) => `${show(f, 'publicUrl')} resuelve en DNS y su certificado cubre ${show(f, 'host')} (vence el ${show(f, 'expiresAt')}).` },
   PUBLIC_URL_LOCAL: { text: (f) => `${show(f, 'publicUrl')} es una dirección de esta máquina (kubectl port-forward): no hay DNS ni certificado que comprobar.` },
   PUBLIC_URL_UNSET: { text: fixed('PUBLIC_URL no está configurada (panel y API en dos nombres): la dirección pública no se comprueba.') },
-  CUSTOMER_PUBLIC_URL_UNSET: { text: fixed('Sin dirección para clientes (CUSTOMER_PUBLIC_URL): las páginas públicas de los certificados responden en la dirección de la instalación.') },
+  CUSTOMER_PUBLIC_URL_UNSET: { text: fixed('Sin dirección para clientes (CUSTOMER_PUBLIC_URL): las páginas públicas (certificados y páginas de estado) responden en la dirección de la instalación.') },
   GMAIL_CLIENT_CONFIGURED: {
     text: fixed('El cliente OAuth de Gmail está configurado (su secreto no se muestra). La dirección de retorno de abajo debe estar autorizada en ese cliente (Google Cloud).'),
   },

@@ -96,8 +96,8 @@ variable "public_host" {
 variable "customer_host" {
   description = <<-EOT
     Optional: the name of the address for the customers (the chart's customerPublicUrl, ADR-0170), e.g.
-    academia.aws.tuempresa.com: only the public pages of the certificates answer there. With dns_zone_name it must be
-    inside that zone, and the certificate covers it; without it, acm_certificate_arn must cover it too.
+    academia.aws.tuempresa.com: only the public pages (certificates and status pages) answer there. With dns_zone_name
+    it must be inside that zone, and the certificate covers it; without it, acm_certificate_arn must cover it too.
   EOT
   type        = string
   default     = null

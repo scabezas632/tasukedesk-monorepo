@@ -2,7 +2,8 @@
 
 - Estado: Aceptada (2026-12-26)
 - Implementación: Parcial (las etapas 1, «Comunicados», y 2, el monitoreo, están completas; de la 2 falta probar New Relic y
-  Datadog con una cuenta real. La 3, la página pública, no está autorizada)
+  Datadog con una cuenta real. De la 3, la página pública, están la de cada grupo y la general, y su pantalla en el panel.
+  Faltan la barra por día, los dominios, y que el diálogo para publicar y «Componentes» digan que algo se ve también ahí)
 - Fecha: 2026-12-26
 - Pedido por el dueño del producto, 2026-12-26: dejar por escrito, como propuesta, una tercera aplicación junto a Desk y
   Dojo que sirva a cualquier empresa y a cualquier herramienta de monitoreo. Ese día aprobó también el reparto: Desk
@@ -19,18 +20,23 @@
   - Mientras una mantención está «En curso», sus componentes dicen «En mantención»: un estado propio, más leve que «Con
     problemas» (§3).
 - Decidido por el dueño del producto, 2026-12-27:
-  - Se implementa la etapa 2 sin esperar su condición de §11. La etapa 3 y ADR-0174 siguen sin autorizar.
-  - Los diseños de sus pantallas, elegidos entre varias propuestas. Seis definieron algo que el texto no decía: cuánto sirve la
-    clave anterior al cambiarla, qué señales se muestran, qué trae escrito el borrador, juntar borradores a mano, qué pasa
-    con la alerta de un borrador descartado, y que los descartados se guardan (§6).
+  - Se implementa la etapa 2 sin esperar su condición de §11 y, una vez publicada, también la 3. ADR-0174 sigue sin autorizar.
+  - Los diseños de las pantallas de la etapa 2, elegidos entre varias propuestas. Seis definieron algo que el texto no decía:
+    cuánto sirve la clave anterior al cambiarla, qué señales se muestran, qué trae escrito el borrador, juntar borradores a
+    mano, qué pasa con la alerta de un borrador descartado, y que los descartados se guardan (§6).
+  - Los diseños de la etapa 3, elegidos del mismo modo. Dos cambiaron lo que decía §8:
+    - Los últimos 90 días se muestran como una lista por mes o como una barra por día. Lo elige el administrador, y el panel
+      recomienda la barra mientras haya una conexión con el monitoreo.
+    - Una página puede responder en un dominio de ese sistema o en uno que comparte con otras, y se configura.
+  - Mostrar la disponibilidad que mide una herramienta queda para después, con su propia decisión.
 - Modifica:
-  - [ADR-0170](0170-academia-para-clientes.md) (§8: el selector suma una tercera aplicación; §9: un rol más, de la
-    organización)
+  - [ADR-0170](0170-academia-para-clientes.md) (§8: el selector suma una tercera aplicación, y la dirección para clientes
+    sirve también las páginas de estado; §9: un rol más, de la organización)
   - [ADR-0017](0017-roles-y-permisos.md) (un rol de la organización que no la administra)
   - [ADR-0076](0076-respuesta-comun-a-tickets-relacionados.md) (§3: un tercer grupo para la respuesta común)
   - [ADR-0107](0107-rediseno-del-widget-marca-propia-con-ritmo-de-caso.md) (§6: el inicio del widget)
   - [ADR-0126](0126-actor-de-integracion.md) (el actor de integración sin un producto)
-  - [ADR-0163](0163-marca-y-paginas-publicas.md) (§2: una página pública más, solo en la etapa 3)
+  - [ADR-0163](0163-marca-y-paginas-publicas.md) (§2: las páginas de estado son otra página pública con esa marca)
 - Relacionada con: [ADR-0016](0016-api-first-y-consumidores.md) (API y SDK),
   [ADR-0021](0021-outbox-y-auditoria-desde-la-fase-1.md) (eventos y auditoría),
   [ADR-0030](0030-workspace-multi-tenant.md) (organizaciones),
@@ -47,7 +53,7 @@ preparar el borrador, pero lo publica una persona.
 | Principio | Tasuke comunica, no monitorea (§1) |
 | De quién es | De la organización. Los productos siguen siendo dueños de sus tickets (§3 y §5) |
 | Qué se afecta | Componentes con el nombre que reconoce el cliente, reunidos en grupos (§3) |
-| Dónde se ve | En el widget; más adelante, en una página pública opcional (§4 y §8) |
+| Dónde se ve | En el widget y, si la organización la enciende, en una página pública (§4 y §8) |
 | Tickets | Se vinculan al comunicado y se responden con la respuesta común (§5) |
 | Monitoreo | Una conexión por herramienta, no una por servicio (§6) |
 | Qué servicio es de qué componente | Una tabla en el panel (§7) |
@@ -263,13 +269,41 @@ puede reunir varios servicios. Con nombres de ejemplo:
 
 ### 8. La página pública de estado
 
-- Es una por organización, opcional y apagada por defecto. Muestra los componentes por grupo con su estado, los comunicados
-  abiertos y el historial de 90 días *(propuesto)*.
-- **Cada grupo se enciende aparte** y tiene su propia dirección, para enviarle a un cliente solo la de su sistema. Un grupo
-  apagado no aparece ni se menciona.
-- Muestra solo comunicados para todos los clientes. Uno dirigido a ciertas empresas nunca aparece.
-- **No recoge nada,** igual que las páginas públicas de la academia (ADR-0170 §2). Usa la marca de la organización
-  (ADR-0163) y la dirección para clientes (ADR-0170 §8).
+Le muestra cómo está un sistema a cualquiera que tenga el enlace, sin iniciar sesión. Es opcional y viene apagada.
+
+**Qué páginas hay**
+- **Una por grupo, y una general.** Cada una se enciende aparte y tiene su propia dirección, para enviarle a un cliente solo
+  la de su sistema.
+- **La de un grupo no nombra ni enlaza a otro.** La general reúne los grupos que tienen la suya encendida: uno apagado no
+  aparece ni se menciona.
+- **Los componentes sin grupo salen solo en la general,** y se encienden todos juntos.
+- **Sin ningún componente que mostrar, responde como una apagada,** y el panel dice por qué.
+
+**Qué muestra**
+- Los componentes por grupo con su estado, los comunicados abiertos, las mantenciones por venir y lo que se cerró en los
+  últimos 90 días.
+- **Solo comunicados para todos los clientes.** Uno dirigido a ciertas empresas nunca aparece, y el estado de un componente no
+  lo delata: ahí sale solo de los comunicados que la página muestra.
+- **De un comunicado que afecta a varios sistemas, cada página nombra solo los suyos.** El texto es uno (§3).
+- **No mira en qué widgets se ve un grupo (§3).** Encender su página es otra decisión, y antes de tomarla el panel nombra cada
+  componente que se hace público.
+- **Los últimos 90 días son una lista por mes o una barra por día,** lo mismo en todas las páginas. Lo elige el administrador.
+  Ninguna de las dos dice un porcentaje: cuentan lo que se informó, no lo que se midió.
+- **Las horas van en una sola zona, y la página la nombra.** Empieza por la del navegador de quien enciende la primera.
+
+**En qué dirección**
+- **Termina en un nombre corto,** propuesto a partir del grupo y único en la organización. Se guarda al encender la página, así
+  que renombrar el grupo, o apagarla y volver a encenderla, no rompe un enlace.
+- **Si se cambia, la anterior lleva a la nueva** mientras la página esté encendida. Vale para las últimas diez, y deja de valer
+  si un administrador le da esa dirección a otra página.
+- **Puede responder en un dominio de ese sistema, o en uno que comparte con otras.** Los agrega quien opera la instalación, con
+  su registro DNS y su certificado. Sin dominio, responde en la dirección para clientes (ADR-0170 §8) y, si no hay, en la de
+  la instalación.
+- **Una apagada, una que nunca existió y un enlace mal copiado responden lo mismo,** sin decir cuál es.
+
+**Qué cuida**
+- **No recoge nada,** igual que las páginas públicas de la academia (ADR-0170 §2). No tiene scripts ni cookies, y pide no
+  aparecer en buscadores. Usa la marca de la organización (ADR-0163).
 - **Vive en la misma instalación, así que una caída total también se la lleva.** Sirve para fallas parciales, y el panel lo
   dice al encenderla.
 - **Una copia externa queda para después,** si una organización la pide: un archivo HTML que Tasuke guarda en otra
@@ -285,6 +319,7 @@ puede reunir varios servicios. Con nombres de ejemplo:
 | Publicar, actualizar y cerrar | ❌ | ✅ | ✅ |
 | Asignar un servicio a sus componentes | ❌ | ✅ | ✅ |
 | Definir componentes y grupos, dónde se ven y la página pública | ❌ | ❌ | ✅ |
+| Ver en el panel las páginas de estado, y copiar su enlace | ✅ | ✅ | ✅ |
 | Crear, rotar o revocar una conexión de monitoreo | ❌ | ❌ | ✅ |
 
 - **El rol es de la organización,** a diferencia de los de Desk y Dojo, que se dan en cada producto. Quien publica puede
@@ -298,7 +333,8 @@ puede reunir varios servicios. Con nombres de ejemplo:
 - En Shirase no se elige un producto. El selector de aplicación conserva el que estaba abierto para cuando se vuelve a Desk
   o a Dojo.
 - **En la auditoría** quedan publicar, actualizar, corregir, cerrar, cambiar dónde se ve
-  un grupo, cambiar la tabla y crear, rotar o revocar una conexión.
+  un grupo, cambiar la tabla y crear, rotar o revocar una conexión. También encender o apagar una página pública, y cambiar su
+  dirección o lo que comparten todas.
 
 ### 10. Reglas de oro y datos personales
 
@@ -369,7 +405,8 @@ puede reunir varios servicios. Con nombres de ejemplo:
 - Novedades del producto y recorridos guiados: van en ADR-0174.
 - Suscripción por correo a los comunicados. Toca la regla de oro 1 y pide su propia decisión.
 - Webhooks salientes para otros sistemas, que ya están en el backlog de [08](../08-roadmap.md).
-- Porcentaje de disponibilidad: Tasuke no mide, así que no puede informarlo.
+- Porcentaje de disponibilidad: Tasuke no mide, así que no puede informarlo. Mostrar el que mide una herramienta pide su propia
+  decisión.
 - Crear un comunicado desde una automatización, desde Slack o desde un cliente MCP.
 - Comunicados en varios idiomas.
 - La copia externa de la página pública (§8).

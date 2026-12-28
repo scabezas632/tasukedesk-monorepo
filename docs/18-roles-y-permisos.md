@@ -227,6 +227,8 @@ Dojo no abre Shirase.
 | Ver las conexiones con herramientas de monitoreo y lo que enviaron | ❌ | ✅ | ✅ |
 | Ver los servicios del monitoreo, decir qué componentes afecta cada uno, agregarlos y quitarlos | ❌ | ✅ | ✅ |
 | Conectar una herramienta, cambiar su clave y revocarla | ❌ | ❌ | ✅ ¹⁸ |
+| Ver las páginas de estado en el panel, cómo quedan y copiar su enlace | ✅ | ✅ | ✅ |
+| Encender y apagar las páginas de estado, y cambiar su dirección y su hora | ❌ | ❌ | ✅ ¹⁹ |
 
 ¹⁵ Menos el Lector. Un token de acceso personal puede escribir y juntar borradores, pero nunca publica ni cambia un incidente
 publicado.
@@ -235,6 +237,7 @@ días de resuelto el incidente queda solo la cantidad.
 ¹⁷ Solo los tickets que esa persona ve en Desk. La cantidad los cuenta a todos, menos los descartados, y dice cuántos son de
 cada producto. Responderles juntos es de la mesa de ayuda de ese producto.
 ¹⁸ Nunca con un token de acceso personal: una conexión lleva una credencial.
+¹⁹ Tampoco con un token de acceso personal: lo que se enciende lo ve cualquiera que tenga el enlace, sin iniciar sesión.
 
 La hora de una mantención se le recuerda a quien la publicó. Si ya no puede publicar, a todos los que pueden.
 

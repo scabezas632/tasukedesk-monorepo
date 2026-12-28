@@ -23,10 +23,10 @@ hosts:
   api: ""     # e.g. api.desk.example.com
 
 # Optional: an address for the customers (ADR-0170 §8), an https origin with a name of its own, e.g.
-# https://academia.example.com. Only the public pages of the academy's certificates answer there (CUSTOMER_PUBLIC_URL);
-# the Ingress gives the whole host to the API. Its name needs a DNS record and a certificate too (ingress.certificateArn).
-# Empty: those pages answer in the installation's own address. Set it before the first certificate is made public: a link
-# already shared cannot be corrected, and a former address has to redirect here (docs/15).
+# https://academia.example.com. Only the public pages answer there (CUSTOMER_PUBLIC_URL): those of the academy's
+# certificates and the status pages (ADR-0173 §8). The Ingress gives the whole host to the API. Its name needs a DNS record
+# and a certificate too (ingress.certificateArn). Empty: those pages answer in the installation's own address. Set it before
+# the first link is shared: it cannot be corrected later, and a former address has to redirect here (docs/15).
 customerPublicUrl: ""
 
 # ADR-0052: generate the installation's keys into the Secret <fullname>-generated on the first install and keep them

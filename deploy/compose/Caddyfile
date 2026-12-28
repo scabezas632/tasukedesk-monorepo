@@ -40,7 +40,7 @@
 # The address for the customers, optional (CUSTOMER_PUBLIC_URL in .env, ADR-0170 §8, docs/13-instalacion.md), for example
 # https://academia.example.com, without a slash at the end (here it would be a path; the API does not start with one). Its
 # name must resolve to this server too; Caddy obtains its certificate. All of it goes to the API, which answers there the
-# public pages of the certificates and nothing else: never the panel, nor the rest of /v1.
+# public pages (certificates and status pages) and nothing else: never the panel, nor the rest of /v1.
 {$CUSTOMER_SITE} {
 	import every_site
 	reverse_proxy api:3000

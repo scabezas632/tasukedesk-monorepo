@@ -61,7 +61,8 @@ ve cada uno, los incidentes y las mantenciones. A quién le pasa lo mismo que di
 un puerto de `bulletins`: se borra con los datos de esa persona. El vínculo con un ticket es un campo del ticket y vive en
 `ticketing`; `bulletins` solo cuenta los vinculados, detrás de otro puerto. También recibe las señales de las herramientas de
 monitoreo, que llegan con una credencial propia (ver [06](06-integraciones.md#monitoreo-tasuke-shirase)), guarda qué componentes
-afecta cada servicio que nombran y prepara con ellas borradores que publica una persona.
+afecta cada servicio que nombran y prepara con ellas borradores que publica una persona. Y tiene las páginas de estado, que
+cualquiera abre con el enlace. Toman su apariencia de `products`, detrás de otro puerto.
 
 `identity` agrupa al agente (identidades vinculadas, membresías por producto y marca de
 administrador de plataforma), las API keys, el almacén de `jti` usados y el intercambio de
@@ -185,9 +186,12 @@ que no contienen datos personales (regla de oro 7). Detalle en
   un servicio compatible, `ARTICLE_VIDEO_STORE`). No forma parte de la preparación de la API, porque un video que no se ve no
   impide atender un ticket: lo revisa `doctor`.
 - **Dirección para clientes (ADR-0170 §8).** Es un segundo nombre, opcional, de la misma API (`CUSTOMER_PUBLIC_URL`). Un
-  middleware mira el `Host` antes que las rutas y ahí deja pasar solo las páginas públicas de los certificados y su logotipo;
-  el proxy le manda ese nombre entero. El código de un enlace empieza con el id de la organización, porque la página se pide sin
-  saber de cuál es (ADR-0030 §3). Ese id no es un secreto; lo que no se puede adivinar son los 128 bits al azar que lo siguen.
+  middleware mira el `Host` antes que las rutas y ahí deja pasar solo las páginas públicas, las de los certificados y las de
+  estado, con el logotipo que muestran; el proxy le manda ese nombre entero.
+  - **El código del enlace de un certificado empieza con el id de la organización,** porque la página se pide sin saber de cuál es
+    (ADR-0030 §3). Ese id no es un secreto; lo que no se puede adivinar son los 128 bits al azar que lo siguen.
+  - **Una página de estado es de la organización de la instalación.** Donde hay varias, la dirección la nombra
+    (`/v1/public/status/<organización>/<página>`): no es un enlace secreto, y lo que muestra es para todos los clientes.
 
 ## Organizaciones (tenant)
 

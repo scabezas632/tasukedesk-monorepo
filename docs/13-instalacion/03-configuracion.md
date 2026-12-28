@@ -117,9 +117,14 @@ completa está en [09](../09-autenticacion.md#panel-en-local-appsadmin).
 
 ## Dirección para clientes
 
-Opcional. Un cliente puede hacer público un certificado de la academia: quien tenga el enlace ve el certificado y comprueba que
-es auténtico ([ADR-0170](../adr/0170-academia-para-clientes.md) §7 y §8). Sin configurar nada, esos enlaces empiezan con
-`PUBLIC_URL`. Con un nombre aparte no muestran la dirección del panel, y en ese nombre no responde nada más.
+Opcional. Es un nombre aparte para las páginas públicas, que abre cualquiera que tenga el enlace:
+
+- la de un certificado de la academia, si su dueño lo hace público ([ADR-0170](../adr/0170-academia-para-clientes.md) §7 y §8);
+- las de estado, que enciende la administración de la organización en Tasuke Shirase
+  ([ADR-0173](../adr/0173-comunicados-y-estado-del-servicio.md) §8).
+
+Sin configurar nada, esos enlaces empiezan con `PUBLIC_URL`. Con este nombre no muestran la dirección del panel, y en él no
+responde nada más.
 
 1. Crear el registro DNS de ese nombre hacia el mismo servidor y esperar a que resuelva
    (`dig +short academia.tuempresa.com`).
@@ -137,8 +142,8 @@ es auténtico ([ADR-0170](../adr/0170-academia-para-clientes.md) §7 y §8). Sin
 
 El instalador no la pregunta, y `./scripts/install.sh --force` la conserva.
 
-**Conviene definirla antes de que un producto encienda «Certificados con enlace público»**, en la configuración de Tasuke Dojo,
-porque un enlace ya compartido no se puede corregir:
+**Conviene definirla antes de compartir el primer enlace:** antes de que un producto encienda «Certificados con enlace público» en
+Tasuke Dojo, o de que se encienda una página de estado en Tasuke Shirase. Un enlace ya compartido no se puede corregir:
 
 - **Los que empiezan con `PUBLIC_URL` siguen sirviendo:** la API los lleva a la dirección nueva.
 - **Si la dirección para clientes cambia, la anterior tiene que redirigir.** Escribir la nueva en `.env`, copiar

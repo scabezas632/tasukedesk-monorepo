@@ -31,7 +31,9 @@ apps/api/src/
                       is personal data and lives in `contacts`, behind its port `BulletinCustomers`: never in an event. The link of a ticket to one is
                       `Ticket.bulletinId`, in ticketing (which asks its port `BulletinDirectory`); here the linked ones are only counted (`BulletinTickets`).
                       The monitoring (§6) lives here too: `MonitoringConnection` is the aggregate, and a `MonitoringSignal` is a record kept 7 days, no event.
-                      `MonitoredService` says which components a service affects (§7); an alert adds the ones nobody knew (`noteAlert`), without an event
+                      `MonitoredService` says which components a service affects (§7); an alert adds the ones nobody knew (`noteAlert`), without an event.
+                      `StatusPages` (§8) holds the public pages, one per group and a general one: what a page may show is decided only in
+                      `application/status-page-content.ts`, for the public one, its preview and the panel alike
   shared/             Kernel (shared/kernel): Result/Option, DomainEvent, Clock, ids, base errors
 ```
 

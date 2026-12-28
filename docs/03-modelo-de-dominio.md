@@ -1051,6 +1051,27 @@ rutas están en [04](04-casos-de-uso.md).
   componentes, `bulletins.monitored-service-added`, `bulletins.monitored-service-assigned` y `bulletins.monitored-service-removed`.
   Un servicio que llega en una alerta no tiene evento, porque nadie decidió nada.
 
+### Las páginas de estado ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §8)
+
+- **`StatusPages`** es una por organización y tiene todas sus páginas públicas, porque una dirección es de una sola. Cada una es la
+  de un grupo de componentes o la general (`groupId: null`), y viene apagada.
+- **Se encienden por separado** (`SwitchStatusPage`). La general muestra los grupos que tienen la suya encendida. Los componentes sin
+  grupo no tienen página: salen en la general cuando se encienden todos juntos (`showsUngrouped`).
+- **Muestra solo lo que se dijo a todos los clientes** (`statusPageContent`). Un comunicado para algunas empresas no aparece, ni
+  cambia el estado de un componente. Uno que afecta a otros sistemas nombra solo los componentes de esa página.
+- **No mira en qué widgets se ve un componente** (`visibility`): son dos decisiones distintas.
+- **Sin componentes en uso, responde como una apagada.** Eliminar o archivar un grupo se lleva su página y libera su dirección.
+- **La dirección termina en `slug`,** de 1 a 60 letras minúsculas sin acento, números o guiones, sin un guion en las puntas. Se
+  propone a partir del nombre del grupo (la general, `general`), con `-2` si otra ya lo tiene, y se guarda al encender la página o
+  cuando alguien lo elige. Desde ahí, renombrar el grupo no lo cambia.
+- **Las direcciones anteriores llevan a la nueva** (`ChangeStatusPageAddress`): las últimas 10, mientras la página esté encendida y
+  tenga algo que mostrar. Una propuesta nunca toma una de ellas; un administrador sí puede dársela a otra página, y entonces lleva
+  a esa.
+- **Todas dicen la hora en la misma zona** (`timeZone`). La primera que se enciende trae la del navegador de quien lo hace.
+- **Solo las cambia la administración de la organización.** Los eventos llevan ids, nunca un nombre ni una dirección:
+  `bulletins.status-page-turned-on`, `bulletins.status-page-turned-off` y `bulletins.status-page-address-changed`, con el grupo
+  (`null`, la general); y `bulletins.status-pages-configured`, con lo que cambió.
+
 ### Artículos de Tasuke Dojo ([ADR-0170](adr/0170-academia-para-clientes.md) §1)
 
 - **`Article`** es de un producto y tiene un contenido (`title`, `summary`, `text` en Markdown, `topicIds`, `language`: `es` o
@@ -1228,8 +1249,8 @@ rutas están en [04](04-casos-de-uso.md).
     de esa empresa hizo y uno que no existe.
   - Encenderlo o apagarlo queda en la auditoría; leerlo, no.
 - **Dirección para clientes (`CUSTOMER_PUBLIC_URL`, §8).** Opcional, una por instalación, con un nombre distinto del de esta. Ahí
-  responden solo las páginas de los certificados, con el logotipo que muestran, y un enlace que empieza con la dirección de la
-  instalación lleva a ella. Sin ella, esas páginas responden en la dirección de la instalación.
+  responden solo las páginas de los certificados y las de estado (ADR-0173 §8), con el logotipo que muestran, y un enlace que
+  empieza con la dirección de la instalación lleva a ella. Sin ella, esas páginas responden en la dirección de la instalación.
 - **«Insertar artículo» en una respuesta (§4 y §8).** `ListArticleLinks` da hasta 20 artículos publicados, cada uno con la
   dirección que lo abre en la academia del producto.
   - Van primero los del tema del ticket y los de los temas que lo contienen, y al final los que tienen la revisión vencida.
@@ -1436,6 +1457,10 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Con problemas / Caído (un componente en un incidente) | `ComponentImpact` (`DEGRADED`, `DOWN`) |
 | Estado de un componente (Operativo, En mantención, Con problemas, Caído) | `ComponentState` (`OPERATIONAL`, `MAINTENANCE`, `DEGRADED`, `DOWN`) |
 | Dónde se ve un componente | `visibility` (`ALL`, `SOME`); el widget, `WidgetDirectory` |
+| Página de estado (de un grupo, o la general) | `StatusPages`; la que abre cualquiera, `GetStatusPage` (`GET /v1/public/status/:slug`) |
+| Encender o apagar una página de estado | `SwitchStatusPage` (`PUT /v1/status-pages/:page/switch`) |
+| Dirección de una página de estado; las anteriores | `slug`, `formerSlugs`; `ChangeStatusPageAddress` |
+| Lo que comparten las páginas de estado (hora, componentes sin grupo) | `ConfigureStatusPages`; `timeZone`, `showsUngrouped` |
 | Conexión con el monitoreo (de una herramienta) | `MonitoringConnection`; la herramienta, `tool` |
 | Clave de una conexión; cambiarla, cortar la anterior | `tsm_…`, en `X-Monitoring-Key`; `RotateMonitoringKey`, `EndPreviousMonitoringKey` |
 | Señal (lo que envía una herramienta de monitoreo) | `MonitoringSignal`; se disparó, `FIRED`; se recuperó, `RECOVERED` |

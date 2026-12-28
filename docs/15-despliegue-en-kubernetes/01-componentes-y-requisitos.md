@@ -37,7 +37,7 @@ bucket quedan fuera del chart (los módulos de Terraform del paso 4 los crean).
 **Un nombre público** (`publicUrl`), como en el kit de Compose ([13](../13-instalacion/01-componentes-y-requisitos.md#qué-se-instala)): el panel y, en
 `/v1`, la API (el widget de los productos y sus backends la llaman en `<publicUrl>/v1`). Los dos nombres de antes
 (`hosts.panel` y `hosts.api`) siguen disponibles como alternativa; no se combinan con `publicUrl`. Un nombre más, opcional
-(`customerPublicUrl`), sirve a los clientes las páginas públicas de los certificados
+(`customerPublicUrl`), sirve a los clientes las páginas públicas: las de los certificados y las de estado
 ([Dirección para clientes](04-valores-e-instalacion.md#dirección-para-clientes)).
 
 Contenedores endurecidos: usuario sin privilegios (uid 1000), sistema de archivos raíz de solo lectura con un `emptyDir`

@@ -118,7 +118,7 @@ spec:
                   name: http
     {{- end }}
     {{- with $customerHost }}
-    # ADR-0170 §8: the address for the customers. The API alone answers there, and nothing but the public pages of the certificates.
+    # ADR-0170 §8: the address for the customers. The API alone answers there, and nothing but the public pages (certificates and status pages).
     - host: {{ . | quote }}
       http:
         paths:

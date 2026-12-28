@@ -118,9 +118,9 @@ como listo hasta que el ALB lo considera sano, así que el despliegue no detiene
 ### Dirección para clientes
 
 Opcional ([ADR-0170](../adr/0170-academia-para-clientes.md) §8). `customerPublicUrl` es un origen `https` con un nombre propio,
-donde responden las páginas públicas de los certificados y nada más. Sin él, responden en la dirección de la instalación.
-Conviene definirlo antes de que un producto encienda «Certificados con enlace público», porque un enlace ya compartido no se
-puede corregir ([13](../13-instalacion/03-configuracion.md#dirección-para-clientes)).
+donde responden las páginas públicas (las de los certificados y las de estado) y nada más. Sin él, responden en la dirección
+de la instalación. Conviene definirlo antes de compartir el primer enlace, porque después no se puede corregir
+([13](../13-instalacion/03-configuracion.md#dirección-para-clientes)).
 
 - El chart agrega ese nombre a la Ingress, con todas sus rutas hacia la API. Con `ingress.externalDns.enabled`, external-dns
   crea también su registro, si está dentro de su `domain_name`; si no, hay que crearlo a mano hacia el mismo ALB.

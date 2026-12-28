@@ -81,13 +81,15 @@ clients are thin.
 - i18n: Spanish default, English available; strings via keys.
 - Emits DOM events (`tasuke:ticket-created`) so hosts can react without coupling.
 
-## Public pages of the API (survey, field request, certificate)
+## Public pages of the API (survey, field request, certificate, status)
 - Plain HTML the API renders (`renderPublicPage`, `apps/api/src/shared/infrastructure/http/public-page.ts`), in the look of ADR-0163. They work
   whole without JavaScript, never show a ticket value or message, and their copy lives beside each page in es and en.
 - One script exists (`field-request-page.script.ts`, ADR-0163 §9), only on the form and only when it takes files. The policy allows it by
   its hash, so its text never changes with the page: words and limits travel in `data-settings`. The survey stays without `script-src`.
 - The panel draws them in `PublicPagePreview.vue` with `utils/public-page-sample.ts`: change both when a page changes. The page of a
   certificate (ADR-0170 §7, `certificate-page.ts`) is not drawn there, though it takes the same look; it collects nothing.
+- A status page (ADR-0173 §8, `status-page.ts` in `apps/api/src/bulletins/infrastructure/http/`) collects nothing either and takes the look of the
+  organization. Only the API draws it: «Ver cómo queda» opens that same HTML (`GET /v1/status-pages/:page/preview`), so the panel has no copy to change.
 - The sheet of a certificate is drawn three times, and the three change together: by the API (`certificate-sheet.ts` in
   `apps/api/src/knowledge/infrastructure/http/`), by the academy (`packages/widget/src/elements/certificate-sheet.ts`) and by the preview
   of the panel (`components/dojo/CertificatePreview.vue`, with the words of `utils/certificate-sample.ts`).
@@ -155,6 +157,9 @@ clients are thin.
   address, storage, a log or a title; `utils/monitoring.ts` holds what each tool is told to paste, the same steps as `docs/06-integraciones.md`. The word and
   the services of a signal are somebody else's text. Which components each service affects (§7) comes from `useMonitoredServices`, which reads the table and
   the catalog again after every change, also a refused one.
+- The public status pages (ADR-0173 §8) are read and changed with `useStatusPages`; `utils/status-pages.ts` holds their words and checks. Everybody in Shirase
+  reads that screen and copies a link, and only the administrator of the organization changes it. Before one is turned on, `TurnOnDialog.vue` names every component
+  that becomes public. `zoneWords` says the zone as the page does (`status-page-times.ts` in the API): change both.
 - A page of Shirase reads with `useKept` (`composables/useBulletins.ts`) and takes its state from `useKeptPage`: a refresh that fails keeps what was on
   screen and says that it is old, where `useAsyncData` alone would empty it.
 - The draft that an alert left (ADR-0173 §6): `utils/bulletin-alerts.ts` says what the tools told, and `utils/prepared-draft.ts` writes a title and a message with
