@@ -8,6 +8,40 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.44.0',
+    date: '2026-12-28',
+    changes: [
+      {
+        title: { es: 'Tus clientes eligen el tamaño del texto', en: 'Your customers choose the size of the text' },
+        text: {
+          es: 'En el widget, el botón «Aa» de la cabecera deja agrandar o achicar el texto, hasta un 150 %. En la academia, los botones están arriba en cada página. Cambia solo el texto de la ayuda, no el del producto, y el navegador recuerda la elección.',
+          en: 'In the widget, the “Aa” button of the header lets them make the text larger or smaller, up to 150 %. In the academy, the buttons are at the top of every page. Only the text of the help changes, not that of the product, and the browser remembers the choice.',
+        },
+      },
+      {
+        title: { es: 'La configuración de la organización, también en Shirase', en: 'The settings of the organization, in Shirase too' },
+        text: {
+          es: 'Si administras la organización, el menú de Shirase tiene ahora los productos y sus grupos, la marca, las páginas públicas, las personas y el acceso. Son las mismas páginas de Desk, sin salir de Shirase.',
+          en: 'If you administer the organization, the menu of Shirase now has the products and their groups, the brand, the public pages, the people and the access. They are the same pages of Desk, without leaving Shirase.',
+        },
+      },
+      {
+        title: { es: 'Direcciones de estado que ya nadie usa', en: 'Status addresses that nobody uses any more' },
+        text: {
+          es: 'Una página de estado ya no rechaza una dirección que ninguna otra muestra. Y si otra sí la usa, el panel te dice cuál.',
+          en: 'A status page no longer refuses an address that no other one shows. And when another one does use it, the panel tells you which.',
+        },
+      },
+      {
+        title: { es: 'New Relic avisa con un nombre que reconoces', en: 'New Relic tells you with a name you recognize' },
+        text: {
+          es: 'El texto que Shirase te da para New Relic nombra ahora la política de alertas, que siempre está. Si ya lo tenías conectado, lo anterior sigue funcionando.',
+          en: 'The text that Shirase gives you for New Relic now names the alert policy, which is always there. If it was already connected, the former one keeps working.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.43.0',
     date: '2026-12-28',
     changes: [
