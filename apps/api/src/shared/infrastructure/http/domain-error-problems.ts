@@ -208,6 +208,7 @@ import {
   InvalidCompanyDataError,
 } from '../../../contacts/domain/company.errors.js';
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError, OriginNotAllowedError } from '../../../contacts/domain/customer-authentication.errors.js';
+import { PortalSignInFailedError } from '../../../contacts/domain/portal-session.errors.js';
 import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../../../contacts/domain/contact.errors.js';
 import {
   CustomerIssuerTakenError,
@@ -615,6 +616,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CustomerAuthenticationFailedError, 401, 'Customer authentication failed'],
   [CustomerIdentityUnavailableError, 503, 'Customer identity unavailable'],
   [OriginNotAllowedError, 403, 'Origin not allowed'],
+  [PortalSignInFailedError, 401, 'Portal sign in failed'],
   [CompanyAdministrationNotAllowedError, 403, 'Company administration not allowed'],
   [ContactAdministrationNotAllowedError, 403, 'Contact administration not allowed'],
   [CompanyNameTakenError, 409, 'Company name taken'],
