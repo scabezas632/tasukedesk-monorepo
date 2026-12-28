@@ -206,6 +206,19 @@ describe('turning a page on', () => {
     expect(wrapper.get('[data-part="notice"]').text()).toBe(es.errors.COMPONENT_GROUP_NOT_FOUND);
   });
 
+  it('is not asked any more once somebody else turned it on, nor again by itself once it is off', async () => {
+    const iconstruye = (on: boolean) => pages({ groups: [{ id: 'g2', name: 'IConstruye', ...summary({ on, slug: 'iconstruye' }) }] });
+    const wrapper = await ask('IConstruye', iconstruye(false));
+    actions.turn.mockImplementation(async () => {
+      await wrapper.setProps({ pages: iconstruye(true) });
+      throw refusal('CONCURRENT_MODIFICATION') as unknown as Error;
+    });
+    await send(wrapper);
+    expect([dialog(wrapper), wrapper.get('[data-part="notice"]').text()]).toEqual([undefined, es.errors.CONCURRENT_MODIFICATION]);
+    await wrapper.setProps({ pages: iconstruye(false) });
+    expect(dialog(wrapper)).toBeUndefined();
+  });
+
   it('turns one off without asking, and says above the list why it could not', async () => {
     const wrapper = make();
     await press(toggle(wrapper, 'iBuilder'));
@@ -478,14 +491,16 @@ describe('what all the pages share', () => {
       expect([dialog(wrapper), actions.configure.mock.calls]).toEqual([undefined, [[{ showsUngrouped: false }]]]);
     });
 
-    it('are not asked any more once somebody else showed them, or gave them a group', async () => {
+    it('are not asked any more once somebody else showed them, gave them a group or turned that page off, nor again by itself', async () => {
       const wrapper = without();
-      for (const ungrouped of [{ shown: true, components: ['Sitio web'] }, { shown: false, components: [] }]) {
-        await wrapper.setProps({ pages: pages({ general }) });
+      const meanwhile = [{ ungrouped: { shown: true, components: ['Sitio web'] } }, { ungrouped: { shown: false, components: [] } }, { general: summary({ slug: 'general' }) }];
+      for (const over of meanwhile) {
         await ask(wrapper);
         expect(dialog(wrapper)).toBeDefined();
-        await wrapper.setProps({ pages: pages({ general, ungrouped }) });
-        expect(dialog(wrapper)).toBeUndefined();
+        await wrapper.setProps({ pages: pages({ general, ...over }) });
+        expect(dialog(wrapper), JSON.stringify(over)).toBeUndefined();
+        await wrapper.setProps({ pages: pages({ general }) });
+        expect(dialog(wrapper), JSON.stringify(over)).toBeUndefined();
       }
     });
   });

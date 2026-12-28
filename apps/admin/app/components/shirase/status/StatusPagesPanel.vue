@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { StatusPages } from '@tasuke/sdk';
 import { useMonitoringAction } from '../../../composables/useMonitoring';
 import type { StatusPagesActions } from '../../../composables/useStatusPages';
@@ -43,15 +43,23 @@ function lineOf(row: StatusPageRow): string {
 }
 const unseenOf = (row: StatusPageRow): string | undefined => (row.page.on && empty(row) ? copy(row.name === null ? 'general.unseen' : 'group.unseen') : undefined);
 
-/** The page about to be turned on, and the one whose address changes: this one is reached from its row or from the question of the other, where it comes back. */
+/** What is about to be public, and the page whose address changes: this one is reached from its row or from the question of the other, where it comes back. */
 const asking = ref<string>();
 const moving = ref<string>();
 const rowOf = (key: string | undefined): StatusPageRow | undefined => rows.value.find((row) => row.key === key);
+/** The components without a group, which join the general page. */
+const UNGROUPED = 'ungrouped';
+/** Somebody else may settle meanwhile what is asked: then it is not asked any more, nor again by itself once they undo it. */
+const pending = computed(() => {
+  const { general, ungrouped } = props.pages;
+  return asking.value === UNGROUPED ? general.on && !ungrouped.shown && ungrouped.components.length > 0 : rowOf(asking.value)?.page.on === false;
+});
+watch(pending, (still) => {
+  if (!still) asking.value = undefined;
+});
 const moved = computed(() => rowOf(moving.value));
 const asked = computed(() => (moved.value === undefined ? rowOf(asking.value) : undefined));
-/** The components without a group about to join the general page. */
-const UNGROUPED = 'ungrouped';
-const joining = computed(() => asking.value === UNGROUPED && !props.pages.ungrouped.shown && props.pages.ungrouped.components.length > 0);
+const joining = computed(() => asking.value === UNGROUPED);
 /** A refusal is said in the dialog that asked, and above the list when there is none, or its system is gone. */
 const notice = computed(() => (code.value === undefined || asked.value !== undefined || moved.value !== undefined || joining.value ? undefined : t(problemMessageKey(code.value, (key) => te(key)))));
 
