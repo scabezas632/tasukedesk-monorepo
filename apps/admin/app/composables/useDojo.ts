@@ -2,8 +2,7 @@ import { computed, watch } from 'vue';
 import type { Ref } from 'vue';
 import type { KnowledgeProduct, KnowledgeProductList } from '@tasuke/sdk';
 import { productDetour } from '../utils/applications';
-import { dojoSections } from '../utils/navigation';
-import type { SectionNavigation } from '../utils/navigation';
+import { sharedSections } from '../utils/navigation';
 import { productInUse, requestedProduct } from '../utils/product-address';
 
 /**
@@ -31,7 +30,7 @@ export function useDojo() {
     productId,
     product: computed(() => products.value.find((product) => product.id === productId.value)),
     /** What its menu shares with the one of Desk, for the product in use here. */
-    navigation: computed<SectionNavigation>(() => (agent.value === undefined ? { work: null, product: null, platform: null, directory: null } : dojoSections(agent.value, productId.value))),
+    navigation: computed(() => sharedSections('dojo', agent.value, productId.value)),
     /** Where to take an agent whose page is about another product than the one in use here. An address that names its product is not judged until the layout has chosen it. */
     detour: computed(() =>
       requestedProduct(route.query) === undefined ? productDetour({ application: application.value, path: route.path, productId: productId.value, deskProductId: deskProductId.value }) : undefined,

@@ -4883,11 +4883,11 @@
       "logoHint": "PNG, WebP o JPEG, hasta 256 KB. Se muestra a 32 px de alto como máximo en la franja, y a 56 px cuando va centrado. No se aceptan SVG.",
       "worn": {
         "title": "La marca en las páginas",
-        "purpose": "Las páginas usan {brand}. Lo que personalices debajo cambia solo la encuesta, el formulario y los certificados, no el widget."
+        "purpose": "Las páginas usan {brand}. Lo que personalices debajo cambia solo estas páginas, no el widget."
       },
       "layout": {
         "title": "Diseño",
-        "purpose": "Lo que comparten la encuesta, el formulario y los certificados.",
+        "purpose": "Lo que comparten estas páginas.",
         "header": "Encabezado",
         "headerOption": {
           "band": {
@@ -4982,11 +4982,11 @@
     },
     "orgPublicPages": {
       "title": "Páginas públicas",
-      "description": "Cómo se ven la encuesta de satisfacción, el formulario de datos y los certificados con enlace público de todos los productos. Cada producto puede personalizar lo suyo en su propia página «Páginas públicas»."
+      "description": "Cómo se ven las páginas de estado y, en todos los productos, la encuesta de satisfacción, el formulario de datos y los certificados con enlace público. Cada producto puede personalizar lo suyo en su propia página «Páginas públicas»."
     },
     "orgBrand": {
       "title": "Marca",
-      "description": "El logotipo, los colores y las esquinas que heredan el widget y las páginas públicas de todos los productos. Cada producto puede personalizar los suyos en su propia página «Marca»."
+      "description": "El logotipo, los colores y las esquinas que heredan las páginas de estado y, en todos los productos, el widget y las páginas públicas. Cada producto puede personalizar los suyos en su propia página «Marca»."
     }
   },
   "platform": {

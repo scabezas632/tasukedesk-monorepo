@@ -5,6 +5,13 @@ import type { Page } from '@playwright/test';
 
 const directory = fileURLToPath(new URL('../../.impeccable/review/', import.meta.url));
 
+/** With `E2E_SCREENSHOTS=1`, a picture of the screen as it is, a menu open included: `picture` resizes it, which closes the menu. */
+export async function shot(page: Page, name: string): Promise<void> {
+  if (process.env.E2E_SCREENSHOTS !== '1') return;
+  mkdirSync(directory, { recursive: true });
+  await page.screenshot({ path: `${directory}${name}.png`, animations: 'disabled' });
+}
+
 /** With `E2E_SCREENSHOTS=1`, pictures of the whole page for design review (git-ignored): at a desk, on a phone and on the narrowest one, and at a desk in the dark theme. Nothing may be wider than the screen. */
 export async function picture(page: Page, name: string): Promise<void> {
   if (process.env.E2E_SCREENSHOTS !== '1') return;

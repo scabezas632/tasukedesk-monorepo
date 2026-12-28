@@ -209,7 +209,8 @@ artículo».
 Los incidentes y las mantenciones que se avisan a los clientes
 ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §9). Tiene un solo rol, **Publicador**, que es de la organización y no
 de un producto. Quien solo tiene ese rol **nunca ve un ticket**, un contacto ni la configuración de un producto. Un rol solo en
-Dojo no abre Shirase.
+Dojo no abre Shirase. Su menú tiene también la configuración de la organización que usa, para quien la administra: los productos y
+sus grupos, la marca y las páginas públicas, las personas y el acceso.
 
 | Acción | Con un rol en Desk | Publicador | Admin. organización |
 |---|---|---|---|

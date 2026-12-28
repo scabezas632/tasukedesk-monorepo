@@ -152,24 +152,37 @@ export const SECTIONS = {
 } as const;
 export type SectionId = (typeof SECTIONS)[keyof typeof SECTIONS][number]['id'];
 
+/** A section of a menu and the entries that give it its pages, in order. «Temas» is one of its own only in Dojo. */
+interface SectionDefinition {
+  readonly id: SectionId | 'topics';
+  readonly labelKey: string;
+  readonly entries: readonly string[];
+}
+
+/** The applications with a menu of their own, which has something of Desk's under it. */
+type SharingApplication = 'dojo' | 'shirase';
+const SHARED_PRODUCTS: SectionDefinition = { id: 'products', labelKey: 'shell.platform.products', entries: ['products', 'productGroups'] };
+const SHARED_PEOPLE: SectionDefinition = { id: 'agents', labelKey: 'shell.platform.agents', entries: ['agents'] };
+const SHARED_ACCESS: SectionDefinition = { id: 'access', labelKey: 'shell.platform.sections.access', entries: ['identityProviders', 'personalAccessTokens'] };
 /**
- * What the menu of Dojo shares with Desk's (ADR-0170 §8): the configuration both applications use, on the same pages and for the same people (`entitledEntries`). What serves only the
- * tickets is in Desk alone, «Claves de API» too: an API key reaches nothing else. A page here has the row of its section or is a section of its own, as «Temas» and «Marca» are.
+ * What each other menu shares with Desk's (ADR-0170 §8, ADR-0173 §9): the configuration that its application uses too, on the same pages and for the same people (`entitledEntries`). What
+ * serves only the tickets is in Desk alone, «Claves de API» too: an API key reaches nothing else. A page here has the row of its section or is a section of its own, as «Temas» is.
+ * Shirase has no product; its status pages take the look of the organization's public pages.
  */
-const DOJO_SECTIONS = {
-  product: [
-    { id: 'topics', labelKey: 'shell.product.topics', entries: ['topics'] },
-    { id: 'brand', labelKey: 'shell.product.brand', entries: ['brand'] },
-    { id: 'identity', labelKey: 'shell.product.identity', entries: ['identity'] },
-  ],
-  platform: [
-    { id: 'products', labelKey: 'shell.platform.products', entries: ['products', 'productGroups'] },
-    { id: 'organizationBrand', labelKey: 'shell.platform.organizationBrand', entries: ['organizationBrand'] },
-    { id: 'agents', labelKey: 'shell.platform.agents', entries: ['agents'] },
-    { id: 'access', labelKey: 'shell.platform.sections.access', entries: ['identityProviders', 'personalAccessTokens'] },
-  ],
-} as const;
-type DojoSectionId = (typeof DOJO_SECTIONS)[keyof typeof DOJO_SECTIONS][number]['id'];
+const SHARED_SECTIONS: Readonly<Record<SharingApplication, Readonly<Record<'product' | 'platform', readonly SectionDefinition[]>>>> = {
+  dojo: {
+    product: [
+      { id: 'topics', labelKey: 'shell.product.topics', entries: ['topics'] },
+      { id: 'brand', labelKey: 'shell.product.brand', entries: ['brand'] },
+      { id: 'identity', labelKey: 'shell.product.identity', entries: ['identity'] },
+    ],
+    platform: [SHARED_PRODUCTS, { id: 'organizationBrand', labelKey: 'shell.platform.organizationBrand', entries: ['organizationBrand'] }, SHARED_PEOPLE, SHARED_ACCESS],
+  },
+  shirase: {
+    product: [],
+    platform: [SHARED_PRODUCTS, { id: 'organizationBrand', labelKey: 'shell.platform.organizationBrand', entries: ['organizationBrand', 'organizationPublicPages'] }, SHARED_PEOPLE, SHARED_ACCESS],
+  },
+};
 
 /** The words of a section, by its id: what the context line names on a page with no row of the section (an agent who sees one page of it). */
 export const sectionLabelKey = (id: SectionId): string => [...SECTIONS.product, ...SECTIONS.platform].find((section) => section.id === id)?.labelKey ?? '';
@@ -181,7 +194,7 @@ const WORK_ENTRIES: Readonly<Record<string, string>> = { search: 'shell.work.sea
 export const SECTION_ROW_SHOWN: InjectionKey<ComputedRef<boolean>> = Symbol('section row shown');
 
 export interface NavSection {
-  readonly id: SectionId | DojoSectionId;
+  readonly id: SectionDefinition['id'];
   readonly labelKey: string;
   /** Where the rail entry leads: the first page of the section this agent sees. */
   readonly to: string;
@@ -201,7 +214,7 @@ export interface SectionNavigation {
 const pagesOf = (item: NavItem): Array<{ readonly page: NavItem; readonly late: boolean }> =>
   item.children === undefined ? [{ page: item, late: false }] : item.children.map((child) => ({ page: child, late: child.to !== item.to }));
 
-function sectionsOf(definitions: (typeof SECTIONS | typeof DOJO_SECTIONS)[keyof typeof SECTIONS], entries: readonly NavItem[]): NavSection[] | null {
+function sectionsOf(definitions: readonly SectionDefinition[], entries: readonly NavItem[]): NavSection[] | null {
   const sections = definitions.flatMap((definition): NavSection[] => {
     const placed = definition.entries.flatMap((id) => entries.filter((item) => item.id === id).flatMap(pagesOf));
     const pages = [...placed.filter((entry) => !entry.late), ...placed.filter((entry) => entry.late)].map((entry) => entry.page);
@@ -228,10 +241,14 @@ export function navigationSections(me: AgentMe, productId: string | undefined, b
   };
 }
 
-/** The sections of the menu of Dojo for the product in use there, which are Desk's to give (`DOJO_SECTIONS`); its own pages are `dojoEntries`. */
-export function dojoSections(me: AgentMe, productId: string | undefined): SectionNavigation {
-  const { product, platform } = entitledEntries(me, productId);
-  return { work: null, product: sectionsOf(DOJO_SECTIONS.product, product), platform: sectionsOf(DOJO_SECTIONS.platform, platform), directory: null };
+/**
+ * What the menu of another application has of Desk's (`SHARED_SECTIONS`), under its own pages (`dojoEntries`, `shiraseEntries`): for the product in use there, when it has one, and once it is
+ * known who the agent is.
+ */
+export function sharedSections(application: SharingApplication, me: AgentMe | undefined, productId?: string): SectionNavigation {
+  const { product, platform } = me === undefined ? { product: [], platform: [] } : entitledEntries(me, productId);
+  const shared = SHARED_SECTIONS[application];
+  return { work: null, product: sectionsOf(shared.product, product), platform: sectionsOf(shared.platform, platform), directory: null };
 }
 
 /** The page an address is on among these: the one whose address is the longest that holds it, so a page at the address of its parent (General) does not hold its siblings below it. */
@@ -249,9 +266,11 @@ export const pagePath = (path: string): string => path.replace(/[?#].*$/, '').re
 /** Whether one of these entries is the page at `path`, or holds it (a page below its address). */
 export const holdsPath = (items: readonly NavItem[], path: string): boolean => items.some((item) => path === item.to || path.startsWith(`${item.to}/`));
 
-const SHARED_ENTRIES = (['product', 'platform'] as const).flatMap((area) => items(area, DOJO_SECTIONS[area].flatMap((section) => [...section.entries])));
-/** Whether an address is of the configuration both applications use, or of a page under it (a group of products). */
-export const sharedByApplications = (path: string): boolean => holdsPath(SHARED_ENTRIES, pagePath(path));
+const sharedPages = (application: SharingApplication): readonly NavItem[] =>
+  (['product', 'platform'] as const).flatMap((area) => items(area, SHARED_SECTIONS[application][area].flatMap((section) => section.entries)));
+const SHARED_PAGES: Readonly<Record<SharingApplication, readonly NavItem[]>> = { dojo: sharedPages('dojo'), shirase: sharedPages('shirase') };
+/** Whether an address is of the configuration that an application shares with Desk, or of a page under it (a group of products). */
+export const sharedWith = (application: SharingApplication, path: string): boolean => holdsPath(SHARED_PAGES[application], pagePath(path));
 
 /** The pages of Dojo itself, first in its menu (ADR-0170 §8). Each entry is added here when its screen lands. */
 const DOJO_ENTRIES = [
@@ -270,7 +289,7 @@ export const dojoEntries = (access: ArticleAccess | undefined): readonly DojoEnt
     return needed === undefined || articleAccessAllows(access, needed);
   });
 
-/** ADR-0173 §1: the pages of Shirase, its whole menu; «Monitoreo» is only for who publishes (§6), and «Página de estado» for everybody, who may need its link (§8). */
+/** ADR-0173 §1: the pages of Shirase itself, first in its menu; «Monitoreo» is only for who publishes (§6), and «Página de estado» for everybody, who may need its link (§8). */
 export function shiraseEntries(publishes: boolean): readonly (NavItem & { readonly icon: IconName })[] {
   return [
     { id: 'bulletins', labelKey: 'shirase.nav.bulletins', to: '/shirase/bulletins', icon: 'horn' },

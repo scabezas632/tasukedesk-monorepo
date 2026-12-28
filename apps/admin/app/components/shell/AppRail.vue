@@ -23,7 +23,7 @@ import { initialsOf } from '../../utils/select-marks';
  * ADR-0170 §8: in Dojo the first list is Dojo's own pages, with nothing of the tickets: no queue, no triage or escalations. The layout gives the `navigation` of the application open: in Dojo,
  * the sections of the product and the organization that both applications use. The product and the foot are the same in both; who has the two changes between them with the brand, and
  * `keptProduct` is the product they would stay in. `dojoAccess` is what the agent may do in the product in use there: it decides which pages of Dojo they see.
- * ADR-0173 §1: Shirase has its own pages (`shiraseEntries`) and no product, so nothing takes the place of the product selector.
+ * ADR-0173 §9: Shirase has its own pages (`shiraseEntries`), under them the sections of the organization that it uses too, and no product, so nothing takes the place of the product selector.
  * The foot holds the agent's name (their profile), the sign-out and the version; the language and the theme are set only in the agent's preferences, at /profile (ADR-0102 §1.1, amended 2026-11-13).
  * The foot stays in view: with the height for it the navigation scrolls on its own above the foot; with little height or heavy zoom everything scrolls together (DESIGN.md, Navigation).
  * `agentId` gives the agent's mark in the foot the tone of their id (ADR-0102 §2.6); without it the mark keeps the neutral tone.

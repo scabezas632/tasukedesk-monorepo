@@ -28,6 +28,8 @@
       recomienda la barra mientras haya una conexión con el monitoreo.
     - Una página puede responder en un dominio de ese sistema o en uno que comparte con otras, y se configura.
   - Mostrar la disponibilidad que mide una herramienta queda para después, con su propia decisión.
+- Decidido por el dueño del producto, 2026-12-28: el menú de Shirase tiene también la configuración de la organización que usa
+  (§9).
 - Modifica:
   - [ADR-0170](0170-academia-para-clientes.md) (§8: el selector suma una tercera aplicación, y la dirección para clientes
     sirve también las páginas de estado; §9: un rol más, de la organización)
@@ -348,6 +350,24 @@ Le muestra cómo está un sistema a cualquiera que tenga el enlace, sin iniciar 
 - **No da acceso a los tickets.** Quien solo tiene este rol ve cuántos hay vinculados, nunca cuáles.
 - En Shirase no se elige un producto. El selector de aplicación conserva el que estaba abierto para cuando se vuelve a Desk
   o a Dojo.
+
+**Lo que su menú comparte con el de Desk** *(decidido por el dueño del producto, 2026-12-28)*
+
+Debajo de sus propias páginas, el menú de Shirase tiene la configuración de la organización que usa:
+
+| En el menú de Shirase | Para qué la usa |
+|---|---|
+| «Productos» y «Grupos» | Los comunicados se ven en sus widgets (§3) |
+| «Marca» y «Páginas públicas» | Dan su aspecto a las páginas de estado (§8) |
+| «Personas» y «Acceso» | Ahí se da el rol Publicador y se define cómo entra el equipo |
+
+- **Son las mismas páginas de Desk, con los mismos permisos,** y se leen en la aplicación de donde se viene, como las que comparte
+  Dojo ([ADR-0170](0170-academia-para-clientes.md) §8). Solo las ve quien administra la organización: quien solo publica no
+  encuentra nada nuevo.
+- **No tiene nada de un producto,** porque Shirase es de la organización. Lo que solo sirve a los tickets queda en Desk, también
+  «Claves de API»: una clave no alcanza a los comunicados.
+
+**Qué queda registrado**
 - **En la auditoría** quedan publicar, actualizar, corregir, cerrar, cambiar dónde se ve
   un grupo, cambiar la tabla y crear, rotar o revocar una conexión. También encender o apagar una página pública, y cambiar su
   dirección o lo que comparten todas.

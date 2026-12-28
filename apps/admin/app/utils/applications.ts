@@ -2,7 +2,7 @@ import type { AgentMe } from '@tasuke/sdk';
 import type { ComputedRef, InjectionKey } from 'vue';
 import type { IconName } from '../components/ui/icons';
 import { initialViewPath } from './initial-view';
-import { pagePath, sharedByApplications } from './navigation';
+import { pagePath, sharedWith } from './navigation';
 
 /**
  * ADR-0170 §8, ADR-0173 §1: the panel is three applications over one system: Desk, the tickets; Dojo, what the team writes for its customers; and Shirase, incidents and
@@ -51,17 +51,19 @@ function neededAt(path: string): ApplicationId | undefined {
 }
 
 /**
- * The application whose menu an address shows; none for the pages read in whichever was open: the agent's own and the configuration both applications use, which is Desk's to give. The
- * root is Desk's: it lands on one of its views. Shirase has none of that configuration (ADR-0173 §1).
+ * The applications where an address is read, with their menu beside it: any of them for the agent's own pages, and for the configuration that is Desk's to give, Desk and those that use it
+ * too (`sharedWith`). The root is Desk's: it lands on one of its views.
  */
-export function applicationAt(path: string): ApplicationId | undefined {
-  if (pagePath(path) === APPLICATION_HOME.desk) return 'desk';
-  return sharedByApplications(path) ? undefined : neededAt(path);
+export function applicationsAt(path: string): readonly ApplicationId[] {
+  const owner = pagePath(path) === APPLICATION_HOME.desk ? 'desk' : neededAt(path);
+  if (owner === undefined) return APPLICATIONS;
+  return APPLICATIONS.filter((application) => application === owner || (application !== 'desk' && sharedWith(application, path)));
 }
 
-/** The application whose menu shows: the one of the address, or the last one used on a page read in either; always one the agent has, once it is known who they are. */
+/** The application whose menu shows: the last one used where the address is read in it, or the one of the address; always one the agent has, once it is known who they are. */
 export function applicationInUse(path: string, last: ApplicationId, applications: readonly ApplicationId[]): ApplicationId {
-  const wanted = applicationAt(path) ?? (last === 'shirase' && sharedByApplications(path) ? 'desk' : last);
+  const where = applicationsAt(path);
+  const wanted = where.includes(last) ? last : (where[0] ?? last);
   return applications.length === 0 || applications.includes(wanted) ? wanted : (applications[0] ?? wanted);
 }
 

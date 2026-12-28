@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { customerOf } from './support/customer';
 import { publisherOf } from './support/dojo';
 import { message } from './support/messages';
-import { picture } from './support/pictures';
+import { picture, shot } from './support/pictures';
 import { agent as administrator } from './support/ports';
+import { platformSection, productSection, sectionNav } from './support/rail';
 import { seedWorkspace, signIn } from './support/seed';
 
 /** ADR-0173 §1, §3, §9: Tasuke Shirase beside Desk and Dojo: who opens it, its components and its bulletins. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
@@ -59,6 +60,65 @@ test('who works in Desk goes to Shirase and comes back to the same product @crit
   await page.locator('[data-part="application-desk"]').click();
   await expect(page).toHaveURL(/\/inbox$/);
   await expect(productInUse(page)).toHaveText(`Producto ${world.prefix}`);
+});
+
+test('the administrator finds in Shirase the configuration of the organization that it uses, and reads it there @critical', async ({ page, context }) => {
+  test.setTimeout(120_000);
+  const world = await seedWorkspace();
+  await (await platformAdminClient()).agentsMarkPlatformAdmin(world.agent.id);
+  const go = (area: Locator, entry: string) => area.getByRole('link', { name: message(`shell.${entry}`), exact: true }).click();
+  const opened = menu(page).locator('[aria-current="page"]');
+  await signIn(page, world.agent);
+  await change(page, 'desk', 'shirase');
+  await expect(platformSection(page).getByRole('link')).toHaveText(['products', 'organizationBrand', 'agents', 'sections.access'].map((entry) => message(`shell.platform.${entry}`)));
+  await expect(productSection(page), 'it has no product').toHaveCount(0);
+  await picture(page, 'shirase-shared-menu');
+
+  await test.step('a page of the organization stays in Shirase, also when it is loaded again or in another tab', async () => {
+    await go(platformSection(page), 'platform.agents');
+    await expect(page).toHaveURL(/\/platform\/agents$/);
+    await expect(page.locator('[data-part="context"]')).toHaveText(message('shell.platform.title'));
+    await page.reload();
+    await expect(brand(page, 'shirase')).toBeVisible();
+    await expect(opened).toHaveText([message('shell.platform.agents')]);
+    const tab = await context.newPage();
+    await tab.goto('/platform/agents');
+    await expect(brand(tab, 'shirase')).toBeVisible();
+    await tab.close();
+  });
+
+  await test.step('the brand that the status page leads to has beside it how that page looks', async () => {
+    await page.goto('/shirase/status-page');
+    await page.locator('[data-part="brand"]').click();
+    await expect(page).toHaveURL(/\/platform\/brand$/);
+    await expect(sectionNav(page).getByRole('link')).toHaveText([message('shell.platform.organizationBrand'), message('shell.platform.organizationPublicPages')]);
+    await go(sectionNav(page), 'platform.organizationPublicPages');
+    await expect(page.getByRole('heading', { level: 1, name: message('config.orgPublicPages.title') })).toBeVisible();
+    await expect(opened).toHaveText([message('shell.platform.organizationBrand')]);
+    await expect(brand(page, 'shirase')).toBeVisible();
+    await picture(page, 'shirase-shared-public-pages');
+  });
+
+  await test.step('«Acceso» has no API keys, which only serve the tickets', async () => {
+    await go(platformSection(page), 'platform.sections.access');
+    await expect(sectionNav(page).getByRole('link')).toHaveText([message('shell.platform.identityProviders'), message('shell.platform.personalAccessTokens')]);
+  });
+
+  await test.step('from Desk, the same pages are in the menu of Desk', async () => {
+    await change(page, 'shirase', 'desk');
+    await expect(page).toHaveURL(/\/inbox$/);
+    await go(platformSection(page), 'platform.agents');
+    await expect(brand(page, 'desk')).toBeVisible();
+  });
+
+  await page.goto('/shirase/bulletins');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: message('shell.menu') }).click();
+  await expect(platformSection(page)).toBeVisible();
+  await shot(page, 'shirase-shared-drawer');
+  await go(platformSection(page), 'platform.organizationBrand');
+  await expect(page.locator('[data-part="section-select"]')).toBeVisible();
+  await shot(page, 'shirase-shared-brand-phone');
 });
 
 test('the administrator of the organization makes a group with a component, says who sees it, and makes somebody Publicador @critical', async ({ page }) => {

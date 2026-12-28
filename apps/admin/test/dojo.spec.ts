@@ -1,10 +1,9 @@
-import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { dojoPersonOf } from './support/dojo';
 import { message } from './support/messages';
-import { picture } from './support/pictures';
+import { picture, shot } from './support/pictures';
 import { agent as administrator } from './support/ports';
 import { platformSection, productSection, sectionNav } from './support/rail';
 import { openRowMenu } from './support/row-actions';
@@ -13,10 +12,6 @@ import { seedWorkspace, signIn } from './support/seed';
 /** ADR-0170 §8, §9: Tasuke Dojo beside Desk, and who sees which. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
 const switcher = (page: Page) => page.getByRole('navigation', { name: message('shell.applications.label') });
 const brand = (page: Page, application: 'desk' | 'dojo') => page.getByRole('button', { name: message('shell.applications.switch', { application: message(`shell.applications.${application}`) }), exact: true });
-/** A picture of the screen as it is, menu open included: `picture` resizes, which closes it. */
-const shot = async (page: Page, name: string) => {
-  if (process.env.E2E_SCREENSHOTS === '1') await page.screenshot({ path: fileURLToPath(new URL(`../.impeccable/review/${name}.png`, import.meta.url)), animations: 'disabled' });
-};
 const change = async (page: Page, from: 'desk' | 'dojo', to: 'desk' | 'dojo') => {
   await brand(page, from).click();
   await switcher(page).locator(`[data-part="application-${to}"]`).click();

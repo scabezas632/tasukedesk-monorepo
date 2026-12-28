@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentMe } from '@tasuke/sdk';
-import { applicationAt, applicationsOf, applicationInUse, landingPath, productDetour, redirectFor, staysInProduct } from '../applications';
+import { APPLICATIONS, applicationsAt, applicationsOf, applicationInUse, landingPath, productDetour, redirectFor, staysInProduct } from '../applications';
 
 const me = (overrides: Partial<AgentMe>): AgentMe =>
   ({ kind: 'AGENT', id: 'a', displayName: 'Ada', active: true, platformAdmin: false, memberships: [], knowledgeMemberships: [], teamIds: [], ...overrides }) as AgentMe;
@@ -40,20 +40,20 @@ describe('the applications of an agent', () => {
   });
 });
 
-describe('the application of an address', () => {
-  it.each<[string, string | undefined]>([
-    ['/dojo', 'dojo'], ['/dojo/', 'dojo'], ['/dojo/articles/1', 'dojo'], ['/dojos', 'desk'], ['/inbox', 'desk'], ['/', 'desk'],
-    ['/profile', undefined], ['/changelog', undefined],
-    // The configuration both applications use.
-    ['/product/topics', undefined], ['/product/brand?product=p1', undefined], ['/product/identity', undefined],
-    ['/platform/products', undefined], ['/platform/product-groups/g1/identity', undefined], ['/platform/brand', undefined], ['/platform/agents/', undefined],
-    ['/platform/identity-providers', undefined], ['/platform/personal-access-tokens', undefined],
+describe('the applications where an address is read', () => {
+  it.each<[string, readonly string[]]>([
+    ['/dojo', ['dojo']], ['/dojo/', ['dojo']], ['/dojo/articles/1', ['dojo']], ['/dojos', ['desk']], ['/inbox', ['desk']], ['/', ['desk']],
+    ['/shirase', ['shirase']], ['/shirase/', ['shirase']], ['/shirase/components', ['shirase']], ['/shirases', ['desk']],
+    ['/profile', APPLICATIONS], ['/changelog', APPLICATIONS],
+    // The configuration of the organization that the three use.
+    ['/platform/products', APPLICATIONS], ['/platform/product-groups/g1/identity', APPLICATIONS], ['/platform/brand', APPLICATIONS], ['/platform/agents/', APPLICATIONS],
+    ['/platform/identity-providers', APPLICATIONS], ['/platform/personal-access-tokens', APPLICATIONS],
+    // The one of the product, which Shirase does not have, and the look of its status pages, which Dojo does not (ADR-0173 §8, §9).
+    ['/product/topics', ['desk', 'dojo']], ['/product/brand?product=p1', ['desk', 'dojo']], ['/product/identity', ['desk', 'dojo']], ['/platform/public-pages', ['desk', 'shirase']],
     // What serves only the tickets, though its section has a page of the others.
-    ['/product/form', 'desk'], ['/product/public-pages', 'desk'], ['/platform/api-keys', 'desk'], ['/platform/widget-appearance', 'desk'], ['/platform/mailboxes', 'desk'],
-    // ADR-0173 §1: every address of Shirase is its own.
-    ['/shirase', 'shirase'], ['/shirase/', 'shirase'], ['/shirase/components', 'shirase'], ['/shirases', 'desk'],
-  ])('%s is of %s', (path, application) => {
-    expect(applicationAt(path)).toBe(application);
+    ['/product/form', ['desk']], ['/product/public-pages', ['desk']], ['/platform/api-keys', ['desk']], ['/platform/widget-appearance', ['desk']], ['/platform/mailboxes', ['desk']],
+  ])('%s: %s', (path, applications) => {
+    expect(applicationsAt(path)).toEqual(applications);
   });
 
   it.each(['/profile', '/platform/agents', '/product/topics'])('keeps the last one used on %s, when the agent has it', (path) => {
@@ -72,14 +72,13 @@ describe('the application of an address', () => {
 });
 
 describe('the pages read in either, with Shirase', () => {
-  it.each(['/profile', '/changelog'])('%s keeps Shirase when it was the last one used', (path) => {
+  it.each(['/profile', '/changelog', '/platform/agents', '/platform/public-pages'])('%s keeps Shirase when it was the last one used', (path) => {
     expect(applicationInUse(path, 'shirase', ['desk', 'dojo', 'shirase'])).toBe('shirase');
   });
 
-  // ADR-0173 §1: Shirase has none of the configuration Desk and Dojo share, so those pages are not read in it.
-  it('reads the configuration Desk and Dojo share in Desk, or in what the agent has', () => {
-    expect(applicationInUse('/platform/agents', 'shirase', ['desk', 'shirase'])).toBe('desk');
-    expect(applicationInUse('/platform/agents', 'shirase', ['dojo', 'shirase'])).toBe('dojo');
+  it('reads in Desk what the last one used does not share, as the configuration of a product in Shirase', () => {
+    for (const path of ['/product/topics', '/platform/api-keys']) expect(applicationInUse(path, 'shirase', ['desk', 'dojo', 'shirase']), path).toBe('desk');
+    expect(applicationInUse('/platform/public-pages', 'dojo', ['desk', 'dojo', 'shirase'])).toBe('desk');
     expect(applicationInUse('/product/topics', 'shirase', [])).toBe('desk');
   });
 
@@ -104,7 +103,7 @@ describe('where an agent goes', () => {
     ['only Publicador, on Shirase', publisher, '/shirase/components', undefined],
     ['only Publicador, on a ticket', publisher, '/inbox/t1', '/shirase/bulletins'],
     ['only Publicador, on Dojo', publisher, '/dojo', '/shirase/bulletins'],
-    ['only Publicador, on the configuration Desk and Dojo share', publisher, '/platform/agents', '/shirase/bulletins'],
+    ['only Publicador, on the configuration that Shirase shares with Desk', publisher, '/platform/agents', '/shirase/bulletins'],
     ['only Publicador, on their profile', publisher, '/profile', undefined],
     ['only Publicador, at the root, which lands there by itself', publisher, '/', undefined],
     ['only Dojo, on Shirase', dojo, '/shirase/components', '/dojo'],

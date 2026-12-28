@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentPage, currentSection, dojoEntries, dojoSections, entitledEntries, holdsPath, navigationSections, pickProduct, searchProducts, SECTIONS, sharedByApplications, VIEWS, worksInProduct } from '../navigation';
+import { currentPage, currentSection, dojoEntries, entitledEntries, holdsPath, navigationSections, pickProduct, searchProducts, SECTIONS, sharedSections, sharedWith, VIEWS, worksInProduct } from '../navigation';
 import type { NavSection } from '../navigation';
 import type { AgentMe } from '@tasuke/sdk';
 
@@ -401,45 +401,71 @@ describe('the menu of Dojo', () => {
   });
 });
 
-// ADR-0170 §8: what both applications use is in both menus, for who already had it in Desk.
-describe('what the menu of Dojo shares with the one of Desk', () => {
+// ADR-0170 §8, ADR-0173 §9: the configuration that another application uses too is in its menu as well, for who already had it in Desk.
+describe('what the other menus share with the one of Desk', () => {
   const everything = me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] });
   const nothing = { work: null, product: null, platform: null, directory: null };
   const outline = (sections: readonly NavSection[] | null): Array<[string, string[]]> | null => sections?.map((section) => [section.id, section.pages.map((page) => page.id)]) ?? null;
-  const sectionsOfDojo = (agent: AgentMe): NavSection[] => {
-    const { product, platform } = dojoSections(agent, P1);
+  const sectionsIn = (application: 'dojo' | 'shirase'): NavSection[] => {
+    const { product, platform } = sharedSections(application, everything, P1);
     return [...(product ?? []), ...(platform ?? [])];
   };
 
-  it('is the topics, the brand and the identity of the product, and the products, the brand, the people and the access of the organization, and nothing of the tickets', () => {
-    const { product, platform, ...rest } = dojoSections(everything, P1);
+  it('in Dojo is the topics, the brand and the identity of the product, and the products, the brand, the people and the access of the organization, and nothing of the tickets', () => {
+    const { product, platform, ...rest } = sharedSections('dojo', everything, P1);
     expect(outline(product)).toEqual([['topics', ['topics']], ['brand', ['brand']], ['identity', ['identity']]]);
     expect(outline(platform)).toEqual([['products', ['products', 'productGroups']], ['organizationBrand', ['organizationBrand']], ['agents', ['agents']], ['access', ['identityProviders', 'personalAccessTokens']]]);
     expect(rest).toEqual({ work: null, directory: null });
   });
 
-  it('is for who administers each of the two: whoever writes or publishes articles finds nothing new', () => {
-    expect(dojoSections(me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1)).toMatchObject({ product: expect.any(Array) as unknown, platform: null });
-    expect(dojoSections(me({ platformAdmin: true }), P1)).toMatchObject({ product: null, platform: expect.any(Array) as unknown });
-    expect(dojoSections(everything, P2).product).toBeNull(); // another product in use, where they have no role
-    for (const role of ['VIEWER', 'AGENT', 'SUPERVISOR'] as const) expect(dojoSections(me({ memberships: [{ productId: P1, role }] }), P1)).toEqual(nothing);
-    expect(dojoSections(me({ memberships: [], knowledgeMemberships: [{ productId: P1, role: 'EDITOR' }] }), P1)).toEqual(nothing);
+  // Its status pages take the look of the public pages of the organization (ADR-0173 §8); it has no product (§9).
+  it('in Shirase is the same of the organization, with the look of its public pages, and nothing of a product', () => {
+    const { platform, ...rest } = sharedSections('shirase', everything, P1);
+    expect(outline(platform)).toEqual([
+      ['products', ['products', 'productGroups']],
+      ['organizationBrand', ['organizationBrand', 'organizationPublicPages']],
+      ['agents', ['agents']],
+      ['access', ['identityProviders', 'personalAccessTokens']],
+    ]);
+    expect(rest).toEqual({ work: null, product: null, directory: null });
   });
 
-  it('leads to the same pages as in Desk, by the same names', () => {
-    const desk = navigationSections(everything, P1);
-    const inDesk = [...(desk.product ?? []), ...(desk.platform ?? [])].flatMap((section) => section.pages);
-    for (const page of sectionsOfDojo(everything).flatMap((section) => section.pages)) expect(inDesk).toContainEqual(page);
+  it('is for who administers each of the two: whoever writes articles or publishes bulletins finds nothing new', () => {
+    expect(sharedSections('dojo', me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1)).toMatchObject({ product: expect.any(Array) as unknown, platform: null });
+    expect(sharedSections('dojo', me({ platformAdmin: true }), P1)).toMatchObject({ product: null, platform: expect.any(Array) as unknown });
+    expect(sharedSections('dojo', everything, P2).product).toBeNull(); // another product in use, where they have no role
+    for (const role of ['VIEWER', 'AGENT', 'SUPERVISOR'] as const) expect(sharedSections('dojo', me({ memberships: [{ productId: P1, role }] }), P1)).toEqual(nothing);
+    expect(sharedSections('dojo', me({ memberships: [], knowledgeMemberships: [{ productId: P1, role: 'EDITOR' }] }), P1)).toEqual(nothing);
+    expect(sharedSections('shirase', me({ memberships: [], platformAdmin: true })).platform).toHaveLength(4);
+    expect(sharedSections('shirase', me({ memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }], bulletinPublisher: true }))).toEqual(nothing);
   });
 
-  // The line above a title names no section in Dojo (`ConfigPage`): there is none to name.
-  it('gives each page the row of its section, or a section of its own', () => {
-    for (const { labelKey, pages } of sectionsOfDojo(everything)) expect(pages.length > 1 || labelKey === pages[0]?.labelKey, labelKey).toBe(true);
+  it('is nothing until it is known who the agent is', () => {
+    expect([sharedSections('dojo', undefined, P1), sharedSections('shirase', undefined)]).toEqual([nothing, nothing]);
   });
 
-  it('is told by the address, with the pages under it', () => {
-    for (const page of sectionsOfDojo(everything).flatMap((section) => section.pages)) expect(sharedByApplications(page.to), page.to).toBe(true);
-    expect(sharedByApplications('/platform/product-groups/g1/appearance?tab=1')).toBe(true);
-    for (const path of ['/product/form', '/product/brands', '/platform/api-keys', '/platform', '/dojo', '/']) expect(sharedByApplications(path), path).toBe(false);
+  describe.each(['dojo', 'shirase'] as const)('in %s', (application) => {
+    const pages = sectionsIn(application).flatMap((section) => section.pages);
+
+    it('leads to the same pages as in Desk, by the same names', () => {
+      const desk = navigationSections(everything, P1);
+      const inDesk = [...(desk.product ?? []), ...(desk.platform ?? [])].flatMap((section) => section.pages);
+      for (const page of pages) expect(inDesk).toContainEqual(page);
+    });
+
+    // The line above a title names no section there (`ConfigPage`): there is none to name.
+    it('gives each page the row of its section, or a section of its own', () => {
+      for (const { labelKey, pages: under } of sectionsIn(application)) expect(under.length > 1 || labelKey === under[0]?.labelKey, labelKey).toBe(true);
+    });
+
+    it('is told by the address, with the pages under it', () => {
+      for (const page of pages) expect(sharedWith(application, page.to), page.to).toBe(true);
+      expect(sharedWith(application, '/platform/product-groups/g1/appearance?tab=1')).toBe(true);
+      for (const path of ['/product/form', '/product/brands', '/platform/api-keys', '/platform', '/dojo', '/shirase', '/']) expect(sharedWith(application, path), path).toBe(false);
+    });
+  });
+
+  it('is not the same in each: Shirase has no product, and nothing of Dojo looks as the public pages of the organization', () => {
+    expect((['dojo', 'shirase'] as const).map((application) => ['/product/topics', '/platform/public-pages'].map((path) => sharedWith(application, path)))).toEqual([[true, false], [false, true]]);
   });
 });

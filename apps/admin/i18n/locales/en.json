@@ -4883,11 +4883,11 @@
       "logoHint": "PNG, WebP or JPEG, up to 256 KB. It is shown at most 32 px high in the band, and 56 px when centered. SVG files are not accepted.",
       "worn": {
         "title": "The brand on the pages",
-        "purpose": "The pages use {brand}. What you customize below changes only the survey, the form and the certificates, not the widget."
+        "purpose": "The pages use {brand}. What you customize below changes only these pages, not the widget."
       },
       "layout": {
         "title": "Design",
-        "purpose": "What the survey, the form and the certificates share.",
+        "purpose": "What these pages share.",
         "header": "Header",
         "headerOption": {
           "band": {
@@ -4982,11 +4982,11 @@
     },
     "orgPublicPages": {
       "title": "Public pages",
-      "description": "How the satisfaction survey, the details form and the certificates with a public link look for every product. Each product can customize its own on its “Public pages” page."
+      "description": "How the status pages look and, for every product, the satisfaction survey, the details form and the certificates with a public link. Each product can customize its own on its “Public pages” page."
     },
     "orgBrand": {
       "title": "Brand",
-      "description": "The logo, colours and corners that the widget and the public pages of every product inherit. Each product can customize its own on its own Brand page."
+      "description": "The logo, colours and corners that the status pages and, for every product, the widget and the public pages inherit. Each product can customize its own on its own Brand page."
     }
   },
   "platform": {

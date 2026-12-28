@@ -433,6 +433,7 @@ Debajo de sus propias páginas, el menú de Dojo tiene la configuración que usa
 - **Se leen en la aplicación de donde se viene,** como «Mi perfil»: el menú no cambia al abrirlas ni al recargar la página.
 - **Lo que solo sirve a los tickets queda en Desk,** también «Claves de API», dentro de «Acceso»: una clave no alcanza a
   los artículos. «Tokens de acceso personal» está en los dos menús, porque un token actúa como su agente en toda la API.
+- El menú de Shirase comparte lo suyo ([ADR-0173](0173-comunicados-y-estado-del-servicio.md) §9).
 
 **La academia dentro del producto**
 - El producto agrega una página con una etiqueta, `<tasuke-academy>` *(propuesto)*, que usa el mismo token y los mismos

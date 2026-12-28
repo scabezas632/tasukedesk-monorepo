@@ -10,7 +10,7 @@ import { CONFIG_PAGE_ACTIONS } from './config-page-actions';
 /**
  * The frame of every configuration screen: what it is (title, the product it is about, a line on what it is for), the way up when the screen is inside another (`breadcrumb`, above the title in every state) and the states a screen can be in before it can show
  * anything. A screen that is not for this agent says so and offers nothing: the API still refuses what it must, this only keeps the screen honest.
- * The context line above the title says where the screen is (its section of the rail and the product; the organization and its section; a section of its own names none, and neither does Dojo, whose menu has none to name: ADR-0170 §8), unless the row of a section above the frame already says it; the description stays in every state, so a screen that failed or is
+ * The context line above the title says where the screen is (its section of the rail and the product; the organization and its section; a section of its own names none, and neither do Dojo and Shirase, whose menus have none to name: ADR-0170 §8), unless the row of a section above the frame already says it; the description stays in every state, so a screen that failed or is
  * refused still says what it is for. The header holds the screen's one main action, which the panel gives through `ConfigPageAction`. The `controls` slot holds what chooses the
  * content (a filter of the page), under the header in every state, so the choice stays at hand while the content loads or fails. The `search` slot is the search of a screen that has its field in the row of the title.
  * `framed`: once ready, the screen brings its own frame and heading (an editor with its bar); the other states are told here as ever.
@@ -27,7 +27,7 @@ const emit = defineEmits<{ retry: [] }>();
 const { t } = useI18n();
 
 const application = inject(PANEL_APPLICATION, undefined);
-const sectionName = computed(() => (props.section === undefined || application?.value === 'dojo' ? '' : t(sectionLabelKey(props.section))));
+const sectionName = computed(() => (props.section === undefined || (application?.value ?? 'desk') !== 'desk' ? '' : t(sectionLabelKey(props.section))));
 const place = computed(() => (props.audience === 'platform' ? [t('shell.platform.title'), sectionName.value].filter((part) => part !== '').join(' · ') : sectionName.value));
 const underRow = inject(SECTION_ROW_SHOWN, undefined);
 const actionsId = `cfg-actions-${useId()}`;

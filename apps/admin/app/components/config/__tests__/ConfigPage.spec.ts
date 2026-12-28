@@ -121,12 +121,12 @@ describe('the frame of a configuration screen', () => {
   });
 
   // ADR-0170 §8: «Temas» is under «Tickets» in the menu of Desk and a section of its own in the one of Dojo, where nothing is called that.
-  it('names no section of Desk in Dojo: only the product, or the organization', () => {
-    const context = (application: 'desk' | 'dojo', props: Record<string, unknown>) =>
+  it('names no section of Desk in Dojo nor in Shirase: only the product, or the organization', () => {
+    const context = (application: 'desk' | 'dojo' | 'shirase', props: Record<string, unknown>) =>
       mount(ConfigPage, { props: { title: 'Temas', productName: 'iBuilder', state: 'ready', ...props }, global: { provide: { [PANEL_APPLICATION as symbol]: computed(() => application) } } })
         .get('[data-part="context"]').text().replace(/\s+/g, ' ');
     expect(context('dojo', { section: 'tickets' })).toBe('iBuilder');
-    expect(context('dojo', { section: 'organizationBrand', productName: '', audience: 'platform' })).toBe(es.shell.platform.title);
+    for (const application of ['dojo', 'shirase'] as const) expect(context(application, { section: 'organizationBrand', productName: '', audience: 'platform' })).toBe(es.shell.platform.title);
     expect(context('desk', { section: 'tickets' })).toBe(`${es.shell.product.sections.tickets} · iBuilder`);
   });
 

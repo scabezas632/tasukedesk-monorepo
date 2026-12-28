@@ -4,8 +4,8 @@ import { applicationInUse, applicationsOf, redirectFor } from '../utils/applicat
 import type { ApplicationId } from '../utils/applications';
 
 /**
- * ADR-0170 §8: which applications of the panel the agent has and which one is open: the one of the address, or the last one used on a page read in either («Mi perfil», the configuration
- * both use). The last one used belongs to the tab, and a cookie keeps it for the next tab or visit, as with the product in use (`useWorkspace`): loading «Personas» again stays in Dojo.
+ * ADR-0170 §8: which applications of the panel the agent has and which one is open: the one of the address, or the last one used on a page read in it too («Mi perfil», the configuration
+ * that it shares with Desk). The last one used belongs to the tab, and a cookie keeps it for the next tab or visit, as with the product in use (`useWorkspace`): loading «Personas» again stays in Dojo.
  * `detour` is where to take them when the address is of an application they do not have.
  */
 export function usePanelApplication() {
@@ -19,7 +19,7 @@ export function usePanelApplication() {
     applications,
     application,
     detour: computed(() => (agent.value === undefined ? undefined : redirectFor(agent.value, route.path))),
-    /** The layout's: remembers the application open, for the pages read in either. */
+    /** The layout's: remembers the application open, for the pages read in more than one. */
     remember: (): void =>
       void watch(
         application,

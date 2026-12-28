@@ -258,6 +258,20 @@ describe('the rail in Shirase', () => {
     expect(links.map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')])).toEqual([['Comunicados', '/shirase/bulletins', undefined], ['Componentes', '/shirase/components', undefined], ['Monitoreo', '/shirase/monitoring', 'page'], ['Página de estado', '/shirase/status-page', undefined]]);
   });
 
+  it('has under its own pages the sections of the organization that it shares with Desk, and marks the one that is open', () => {
+    const look = [page('organizationBrand', 'shell.platform.organizationBrand', '/platform/brand'), page('organizationPublicPages', 'shell.platform.organizationPublicPages', '/platform/public-pages')];
+    const navigation = { ...empty, platform: [section('organizationBrand', 'shell.platform.organizationBrand', look), section('agents', 'shell.platform.agents', [page('agents', 'shell.platform.agents', '/platform/agents')])] };
+    const nav = mountRail({ ...shirase, navigation, currentPath: '/platform/public-pages' }).get('nav[aria-label="Principal"]');
+    expect(nav.findAll('h2').map((heading) => heading.text())).toEqual(['Organización']);
+    expect(nav.findAll('a').map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')])).toEqual([
+      ['Comunicados', '/shirase/bulletins', undefined],
+      ['Componentes', '/shirase/components', undefined],
+      ['Página de estado', '/shirase/status-page', undefined],
+      ['Marca', '/platform/brand', 'page'],
+      ['Personas', '/platform/agents', undefined],
+    ]);
+  });
+
   it('marks nothing on a page shared with the other applications, and keeps the foot', () => {
     const wrapper = mountRail({ ...shirase, currentPath: '/profile' });
     expect(wrapper.get('nav[aria-label="Principal"] a').attributes('aria-current')).toBeUndefined();

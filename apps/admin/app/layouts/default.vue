@@ -14,7 +14,7 @@ import SectionNav from '../components/shell/SectionNav.vue';
 import { followProducts } from '../composables/useDojo';
 import { PANEL_APPLICATION, staysInProduct } from '../utils/applications';
 import { mayPublish } from '../utils/bulletins';
-import { currentSection, SECTION_ROW_SHOWN } from '../utils/navigation';
+import { currentSection, SECTION_ROW_SHOWN, sharedSections } from '../utils/navigation';
 import type { ProductRef } from '../utils/navigation';
 import ApplicationSwitcher from '../components/shell/ApplicationSwitcher.vue';
 import NotificationBellContainer from '../components/shell/NotificationBellContainer.vue';
@@ -32,7 +32,7 @@ const { data: versionInfo } = useFetch<{ version: string }>('/api/version', { ke
 const version = computed(() => versionInfo.value?.version);
 const { fetch: refreshSession } = useUserSession();
 const { me, products, agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
-// ADR-0170 §8: Desk and Dojo, each with its menu and its products over the same product in use; Shirase has a menu and no product (ADR-0173 §1). The configuration both use is read in the one that was open.
+// ADR-0170 §8: Desk and Dojo, each with its menu and its products over the same product in use; Shirase has a menu and no product (ADR-0173 §1). The configuration that others share with Desk is read in the one that was open.
 const { applications, application, detour, remember } = usePanelApplication();
 remember();
 provide(PANEL_APPLICATION, application);
@@ -41,8 +41,7 @@ followProducts(products.data, dojo.catalog);
 followDetour(computed(() => detour.value ?? dojo.detour.value), (to) => navigateTo(to, { replace: true }));
 const inDojo = computed(() => application.value === 'dojo');
 const inShirase = computed(() => application.value === 'shirase');
-const NO_SECTIONS = { work: null, product: null, platform: null, directory: null };
-const shownNavigation = computed(() => (inShirase.value ? NO_SECTIONS : inDojo.value ? dojo.navigation.value : navigation.value));
+const shownNavigation = computed(() => (inShirase.value ? sharedSections('shirase', agent.value) : inDojo.value ? dojo.navigation.value : navigation.value));
 const shownProducts = computed<readonly ProductRef[]>(() => (inShirase.value ? [] : inDojo.value ? dojo.products.value : productList.value));
 const shownProductId = computed(() => (inShirase.value ? undefined : inDojo.value ? dojo.productId.value : productId.value));
 const triage = useTriageSummary();
