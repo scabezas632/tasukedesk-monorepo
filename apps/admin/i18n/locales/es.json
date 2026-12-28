@@ -8230,7 +8230,8 @@
       "group": {
         "newTitle": "Nuevo grupo",
         "nameHint": "El sistema, como lo conoce el cliente.",
-        "create": "Crear grupo"
+        "create": "Crear grupo",
+        "onStatusPage": "En su página de estado lo ve cualquiera con el enlace."
       },
       "component": {
         "newTitle": "Nuevo componente",
@@ -9101,7 +9102,10 @@
         "label": "Componentes sin grupo en la página general",
         "line": "{components}. Solo salen en la página general.",
         "on": "Encendidos",
-        "off": "Apagados"
+        "off": "Apagados",
+        "ask": "¿Mostrar los componentes sin grupo en la página general?",
+        "becomesPublic": "La página general está encendida: cualquiera con su enlace verá {components}, con su estado y los comunicados que son para todas las empresas.",
+        "show": "Mostrarlos"
       },
       "count": {
         "components": "{count} componente | {count} componentes",
@@ -9133,7 +9137,8 @@
         "generalHiddenText": "Los comunicados para algunas empresas y los sistemas apagados, que ni se nombran.",
         "sameInstallation": "Vive en esta misma instalación: si se cae todo Tasuke Desk, también se cae esta página.",
         "preview": "Ver cómo queda",
-        "submit": "Encender la página"
+        "submit": "Encender la página",
+        "whoGeneral": "También saldrá en la página general, que está encendida."
       },
       "address": {
         "title": "Dirección de la página de {name}",
@@ -9177,7 +9182,8 @@
         "addressSaved": "Dirección guardada",
         "zoneSaved": "Hora guardada",
         "barsShown": "Las páginas ya muestran una barra por día",
-        "listShown": "Las páginas ya muestran una lista por mes"
+        "listShown": "Las páginas ya muestran una lista por mes",
+        "ungroupedShown": "Los componentes sin grupo ya son públicos"
       },
       "named": {
         "general": "Página de estado general",

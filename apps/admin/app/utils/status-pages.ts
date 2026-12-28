@@ -44,12 +44,15 @@ export function countsLine({ components, openCount }: Pick<StatusPageSummary, 'c
   return [counted('components', components.length), ...(openCount === 0 ? [] : [counted('open', openCount)])].join(' · ');
 }
 
+/** «Ingreso, Asistencia y App Onsite»: every one, for who is about to make them public. */
+export const allComponentsWords = (names: readonly string[], locale: string): string => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names);
+
 const NAMES_SHOWN = 6;
-/** «Ingreso, Asistencia y App Onsite»; of a long list, the first ones and how many more. */
+/** The same in a line of the list: of many, the first ones and how many more. */
 export function componentsWords(names: readonly string[], locale: string, t: Translate): string {
   const shown = names.length > NAMES_SHOWN + 1 ? names.slice(0, NAMES_SHOWN) : names;
   const rest = names.length - shown.length;
-  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(rest === 0 ? shown : [...shown, t('shirase.statusPage.count.more', { count: rest }, rest)]);
+  return allComponentsWords(rest === 0 ? shown : [...shown, t('shirase.statusPage.count.more', { count: rest }, rest)], locale);
 }
 
 /** «hora de Chile», as the pages say it: the words of `statusPageTimes` in the API, which writes them. */

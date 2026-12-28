@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { IconName } from '../../ui/icons';
-import { componentsWords, previewPath, shownAddress } from '../../../utils/status-pages';
+import { allComponentsWords, previewPath, shownAddress } from '../../../utils/status-pages';
 import type { StatusPageRow } from '../../../utils/status-pages';
 import ConfigDialog from '../../config/ConfigDialog.vue';
 import UiButton from '../../ui/UiButton.vue';
 import UiIcon from '../../ui/UiIcon.vue';
 import UiNotice from '../../ui/UiNotice.vue';
 
-/** ADR-0173 §8: before a page is on, what anybody with its link will see, and what not. Open while there is a `row`. */
-const props = withDefaults(defineProps<{ row?: StatusPageRow; busy?: boolean; error?: string }>(), { row: undefined, busy: false, error: undefined });
+/** ADR-0173 §8: before a page is on, what anybody with its link will see, and what not. Open while there is a `row`. `generalOn`: whoever has the link of the general page will see it there too. */
+const props = withDefaults(defineProps<{ row?: StatusPageRow; generalOn?: boolean; busy?: boolean; error?: string }>(), { row: undefined, generalOn: false, busy: false, error: undefined });
 const emit = defineEmits<{ submit: []; change: []; close: [] }>();
 const { t, locale } = useI18n();
 const copy = (key: string, named: Record<string, unknown> = {}): string => t(`shirase.statusPage.turnOn.${key}`, named);
@@ -29,8 +29,8 @@ const told = computed(() => {
 });
 
 const facts = computed((): ReadonlyArray<{ readonly id: string; readonly icon: IconName; readonly title: string; readonly text: string }> => [
-  { id: 'public', icon: 'eye', title: copy('public'), text: copy('publicText', { components: componentsWords(props.row?.page.components ?? [], locale.value, t) }) },
-  { id: 'who', icon: 'people', title: copy('who'), text: copy('whoText') },
+  { id: 'public', icon: 'eye', title: copy('public'), text: copy('publicText', { components: allComponentsWords(props.row?.page.components ?? [], locale.value) }) },
+  { id: 'who', icon: 'people', title: copy('who'), text: props.generalOn ? `${copy('whoText')} ${copy('whoGeneral')}` : copy('whoText') },
   { id: 'hidden', icon: 'minus', title: copy('hidden'), text: copy(general.value ? 'generalHiddenText' : 'hiddenText') },
 ]);
 </script>

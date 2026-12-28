@@ -159,6 +159,18 @@ describe('turning a page on', () => {
     expect(dialog(wrapper)!.get('[data-part="public"]').text().endsWith(words)).toBe(true);
   });
 
+  it('names every component that becomes public, however many they are', async () => {
+    const components = Array.from({ length: 12 }, (_, n) => `Módulo ${n + 1}`);
+    const wrapper = await ask('IConstruye', pages({ groups: [{ id: 'g2', name: 'IConstruye', ...summary({ components }) }] }));
+    expect(dialog(wrapper)!.get('[data-part="public"]').text()).toContain('Módulo 1, Módulo 2, Módulo 3, Módulo 4, Módulo 5, Módulo 6, Módulo 7, Módulo 8, Módulo 9, Módulo 10, Módulo 11 y Módulo 12, con su estado.');
+  });
+
+  it('says that the system joins the general page too, only while that one is on', async () => {
+    const who = async (given?: StatusPages) => dialog(await ask('IConstruye', given))!.get('[data-part="who"]').text();
+    expect(await who(pages({ general: summary({ slug: 'general', on: true }) }))).toContain('También saldrá en la página general, que está encendida.');
+    expect(await who()).not.toContain('página general');
+  });
+
   it('says of the general page that it is made of the systems that are on', async () => {
     const wrapper = await ask('General');
     expect(dialog(wrapper)!.get('h2').text()).toBe('¿Encender la página general?');
@@ -427,6 +439,55 @@ describe('what all the pages share', () => {
     const shown = make(pages({ ungrouped: { shown: true, components: ['Sitio web'] } }));
     await press(toggle(shown, 'Componentes sin grupo'));
     expect(actions.configure).toHaveBeenLastCalledWith({ showsUngrouped: false });
+  });
+
+  describe('the components without a group while the general page is on, which whoever has its link reads', () => {
+    const general = summary({ slug: 'general', on: true });
+    const without = (shown = false) => make(pages({ general, ungrouped: { shown, components: ['Sitio web', 'Correo'] } }));
+    const ask = (wrapper: W) => press(toggle(wrapper, 'Componentes sin grupo'));
+
+    it('are asked first, saying which ones become public and to whom', async () => {
+      const wrapper = without();
+      await ask(wrapper);
+      expect(actions.configure).not.toHaveBeenCalled();
+      expect(dialog(wrapper)!.get('h2').text()).toBe('¿Mostrar los componentes sin grupo en la página general?');
+      expect(dialog(wrapper)!.get('[data-part="joining"]').text()).toBe('La página general está encendida: cualquiera con su enlace verá Sitio web y Correo, con su estado y los comunicados que son para todas las empresas.');
+      await send(wrapper);
+      expect(actions.configure.mock.calls).toEqual([[{ showsUngrouped: true }]]);
+      expect([dialog(wrapper), toasts.value.map(({ message }) => message)]).toEqual([undefined, ['Los componentes sin grupo ya son públicos']]);
+    });
+
+    it('change nothing when it is left, and stay asked, saying why, when it is refused', async () => {
+      const wrapper = without();
+      await ask(wrapper);
+      await press(dialog(wrapper)!.get('[data-part="cancel"]'));
+      expect([dialog(wrapper), actions.configure.mock.calls]).toEqual([undefined, []]);
+      actions.configure.mockRejectedValue(refusal('CONCURRENT_MODIFICATION'));
+      await ask(wrapper);
+      await send(wrapper);
+      expect(dialog(wrapper)!.get('[data-part="error"]').text()).toBe(es.errors.CONCURRENT_MODIFICATION);
+      expect([wrapper.find('[data-part="notice"]').exists(), toasts.value]).toEqual([false, []]);
+      await press(dialog(wrapper)!.get('[data-part="cancel"]'));
+      await ask(wrapper);
+      expect(dialog(wrapper)!.find('[data-part="error"]').exists()).toBe(false);
+    });
+
+    it('leave it without asking', async () => {
+      const wrapper = without(true);
+      await ask(wrapper);
+      expect([dialog(wrapper), actions.configure.mock.calls]).toEqual([undefined, [[{ showsUngrouped: false }]]]);
+    });
+
+    it('are not asked any more once somebody else showed them, or gave them a group', async () => {
+      const wrapper = without();
+      for (const ungrouped of [{ shown: true, components: ['Sitio web'] }, { shown: false, components: [] }]) {
+        await wrapper.setProps({ pages: pages({ general }) });
+        await ask(wrapper);
+        expect(dialog(wrapper)).toBeDefined();
+        await wrapper.setProps({ pages: pages({ general, ungrouped }) });
+        expect(dialog(wrapper)).toBeUndefined();
+      }
+    });
   });
 
   it('chooses the zone of their hours, and says how the pages will say it', async () => {

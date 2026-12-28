@@ -5,9 +5,10 @@ import { useMonitoringAction } from '../../../composables/useMonitoring';
 import type { StatusPagesActions } from '../../../composables/useStatusPages';
 import { problemMessageKey } from '../../../utils/problem';
 import { browserTimeZone, timeZoneChoices } from '../../../utils/products';
-import { addressOf, componentsWords, countsLine, statusPageRows, zoneWords } from '../../../utils/status-pages';
+import { addressOf, allComponentsWords, componentsWords, countsLine, statusPageRows, zoneWords } from '../../../utils/status-pages';
 import type { StatusPageAddress, StatusPageRow } from '../../../utils/status-pages';
 import { pushToast } from '../../../utils/toasts';
+import ConfigDialog from '../../config/ConfigDialog.vue';
 import ConfigFirstUse from '../../config/ConfigFirstUse.vue';
 import ConfigPageAction from '../../config/ConfigPageAction.vue';
 import UiIcon from '../../ui/UiIcon.vue';
@@ -48,11 +49,13 @@ const moving = ref<string>();
 const rowOf = (key: string | undefined): StatusPageRow | undefined => rows.value.find((row) => row.key === key);
 const moved = computed(() => rowOf(moving.value));
 const asked = computed(() => (moved.value === undefined ? rowOf(asking.value) : undefined));
+/** The components without a group about to join the general page. */
+const UNGROUPED = 'ungrouped';
+const joining = computed(() => asking.value === UNGROUPED && !props.pages.ungrouped.shown && props.pages.ungrouped.components.length > 0);
 /** A refusal is said in the dialog that asked, and above the list when there is none, or its system is gone. */
-const notice = computed(() => (code.value === undefined || asked.value !== undefined || moved.value !== undefined ? undefined : t(problemMessageKey(code.value, (key) => te(key)))));
+const notice = computed(() => (code.value === undefined || asked.value !== undefined || moved.value !== undefined || joining.value ? undefined : t(problemMessageKey(code.value, (key) => te(key)))));
 
 /** What the switch that was pressed is waiting for. */
-const UNGROUPED = 'ungrouped';
 const switching = ref<string>();
 async function change(key: string, action: () => Promise<void>): Promise<void> {
   if (busy.value) return;
@@ -60,13 +63,21 @@ async function change(key: string, action: () => Promise<void>): Promise<void> {
   await run(action);
   switching.value = undefined;
 }
-function toggle({ key, page }: StatusPageRow): void {
-  if (page.on) return void change(key, () => props.actions.turn(key, false));
+function ask(key: string): void {
   if (busy.value) return;
   reset();
   asking.value = key;
 }
-const toggleUngrouped = (): Promise<void> => change(UNGROUPED, () => props.actions.configure({ showsUngrouped: !props.pages.ungrouped.shown }));
+function toggle({ key, page }: StatusPageRow): void {
+  if (page.on) return void change(key, () => props.actions.turn(key, false));
+  ask(key);
+}
+/** They have no page of their own: while the general one is off, nobody sees them yet, and turning it on asks. */
+function toggleUngrouped(): void {
+  const { general, ungrouped } = props.pages;
+  if (ungrouped.shown || !general.on) return void change(UNGROUPED, () => props.actions.configure({ showsUngrouped: !ungrouped.shown }));
+  ask(UNGROUPED);
+}
 
 function leaveQuestion(): void {
   asking.value = undefined;
@@ -80,6 +91,11 @@ async function turnOn({ key, name }: StatusPageRow): Promise<void> {
   if (!(await run(() => props.actions.turn(key, true)))) return;
   asking.value = undefined;
   pushToast({ kind: 'success', message: name === null ? copy('toast.generalTurnedOn') : copy('toast.turnedOn', { name }) });
+}
+async function join(): Promise<void> {
+  if (!(await run(() => props.actions.configure({ showsUngrouped: true })))) return;
+  asking.value = undefined;
+  pushToast({ kind: 'success', message: copy('toast.ungroupedShown') });
 }
 function askAddress(key: string): void {
   reset();
@@ -233,12 +249,26 @@ const settings = computed(() => [
 
     <TurnOnDialog
       :row="asked"
+      :general-on="pages.general.on"
       :busy="busy"
       :error="code"
       @submit="asked && turnOn(asked)"
       @change="asked && askAddress(asked.key)"
       @close="leaveQuestion"
     />
+    <ConfigDialog
+      :open="joining"
+      :title="copy('ungrouped.ask')"
+      :submit-label="copy('ungrouped.show')"
+      :busy="busy"
+      :error="code"
+      @submit="join"
+      @close="leaveQuestion"
+    >
+      <p data-part="joining">
+        {{ copy('ungrouped.becomesPublic', { components: allComponentsWords(pages.ungrouped.components, locale) }) }}
+      </p>
+    </ConfigDialog>
     <AddressDialog
       :row="moved"
       :rows="rows"

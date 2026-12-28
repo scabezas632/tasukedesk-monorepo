@@ -11,7 +11,7 @@ import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import AudienceField from './AudienceField.vue';
 
-/** ADR-0173 §3: a group of components, new or edited: its name and who finds out. */
+/** ADR-0173 §3: a group of components, new or edited: its name and who finds out. Its public page is a setting of its own (§8), which it says while it is on. */
 const props = defineProps<{ open: boolean; group?: CatalogGroup; widgets: readonly CatalogWidget[]; submit: SubmitCatalog }>();
 const emit = defineEmits<{ close: [] }>();
 const { t, te } = useI18n();
@@ -87,6 +87,12 @@ async function save(): Promise<void> {
       :stored="group?.visibility"
       :error="audienceMessage"
     />
+    <p
+      v-if="group?.onStatusPage"
+      data-part="status-page"
+    >
+      {{ t('shirase.components.group.onStatusPage') }}
+    </p>
     <UiNotice
       v-if="adds"
       tone="warning"

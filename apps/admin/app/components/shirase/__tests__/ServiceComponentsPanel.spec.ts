@@ -111,6 +111,20 @@ describe('with public pages that are on', () => {
     expect(line(component(wrapper, 'Correo')).classes()).not.toContain('seen--none');
   });
 
+  it('says in the dialog of a group that whoever has the link sees it in its page, with its widgets asked or not, only while that page is on', async () => {
+    const said = async (given: ServiceCatalog) => {
+      const { wrapper } = make({ catalog: given });
+      await pick(wrapper, group(wrapper, 'iBuilder'), 'group-menu', 'edit-group');
+      const sentence = dialog(wrapper).find('[data-part="status-page"]');
+      return sentence.exists() ? sentence.text() : undefined;
+    };
+    const words = 'En su página de estado lo ve cualquiera con el enlace.';
+    expect([await said(withPages()), await said(withPages({ widgets: [] })), await said(catalog)]).toEqual([words, words, undefined]);
+    const { wrapper } = make({ catalog: withPages() });
+    await wrapper.get('[data-part="new-group"]').trigger('click');
+    expect(dialog(wrapper).find('[data-part="status-page"]').exists()).toBe(false);
+  });
+
   it('says in the dialog of a component where it will be seen, and warns when that is new', async () => {
     const { wrapper } = make({ catalog: withPages({ groups: [catalog.groups[0]!, { ...catalog.groups[1]!, visibility: only(ibuilder), onStatusPage: true }] }) });
     const sentence = () => dialog(wrapper).get('[data-part="audience-sentence"]').text();

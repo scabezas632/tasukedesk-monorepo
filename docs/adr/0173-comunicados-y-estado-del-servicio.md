@@ -275,7 +275,8 @@ Le muestra cómo está un sistema a cualquiera que tenga el enlace, sin iniciar 
   la de su sistema.
 - **La de un grupo no nombra ni enlaza a otro.** La general reúne los grupos que tienen la suya encendida: uno apagado no
   aparece ni se menciona.
-- **Los componentes sin grupo salen solo en la general,** y se encienden todos juntos.
+- **Los componentes sin grupo salen solo en la general,** y se encienden todos juntos. Si la general ya está encendida, el panel
+  pregunta antes.
 - **Sin ningún componente que mostrar, responde como una apagada,** y el panel dice por qué.
 
 **Qué muestra**
@@ -285,7 +286,7 @@ Le muestra cómo está un sistema a cualquiera que tenga el enlace, sin iniciar 
   lo delata: ahí sale solo de los comunicados que la página muestra.
 - **De un comunicado que afecta a varios sistemas, cada página nombra solo los suyos.** El texto es uno (§3).
 - **No mira en qué widgets se ve un grupo (§3).** Encender su página es otra decisión, y antes de tomarla el panel nombra cada
-  componente que se hace público.
+  componente que se hace público. Después, el diálogo del grupo sigue diciendo que ahí lo ve cualquiera con el enlace.
 - **Los últimos 90 días son una lista por mes o una barra por día,** lo mismo en todas las páginas. Lo elige el administrador.
   - La barra tiene un cuadro por día y por componente, con el color de lo peor que se informó ese día. La lista queda debajo,
     plegada.
@@ -311,9 +312,9 @@ Le muestra cómo está un sistema a cualquiera que tenga el enlace, sin iniciar 
     cuando su dominio se quita, y los enlaces con ese dominio dejan de servir.
   - En el servicio alojado espera, como la dirección para clientes, a que una organización pueda usar dominios propios.
 - **Una apagada, una que nunca existió y un enlace mal copiado responden lo mismo,** sin decir cuál es.
-
 - **Si no se puede mostrar en ese momento, también responde una página,** que pide volver a intentarlo en un minuto. No dice por
   qué ni que el servicio esté mal: quien la abre suele hacerlo justo cuando algo falla.
+
 **Qué cuida**
 - **No recoge nada,** igual que las páginas públicas de la academia (ADR-0170 §2). No tiene scripts ni cookies, y pide no
   aparecer en buscadores. Usa la marca de la organización (ADR-0163).

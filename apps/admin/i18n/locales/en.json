@@ -8230,7 +8230,8 @@
       "group": {
         "newTitle": "New group",
         "nameHint": "The system, as the customer knows it.",
-        "create": "Create group"
+        "create": "Create group",
+        "onStatusPage": "Anyone with the link sees it on its status page."
       },
       "component": {
         "newTitle": "New component",
@@ -9101,7 +9102,10 @@
         "label": "Components without a group in the general page",
         "line": "{components}. They only show in the general page.",
         "on": "On",
-        "off": "Off"
+        "off": "Off",
+        "ask": "Show the components without a group in the general page?",
+        "becomesPublic": "The general page is on: anyone with its link will see {components}, with their state and the bulletins that are for every company.",
+        "show": "Show them"
       },
       "count": {
         "components": "{count} component | {count} components",
@@ -9133,7 +9137,8 @@
         "generalHiddenText": "The bulletins for some companies and the systems that are off, which are not even named.",
         "sameInstallation": "It lives in this same installation: if all of Tasuke Desk goes down, so does this page.",
         "preview": "See how it looks",
-        "submit": "Turn the page on"
+        "submit": "Turn the page on",
+        "whoGeneral": "It will also show in the general page, which is on."
       },
       "address": {
         "title": "Address of the {name} page",
@@ -9177,7 +9182,8 @@
         "addressSaved": "Address saved",
         "zoneSaved": "Time saved",
         "barsShown": "The pages now show a bar for each day",
-        "listShown": "The pages now show a list by month"
+        "listShown": "The pages now show a list by month",
+        "ungroupedShown": "The components without a group are now public"
       },
       "named": {
         "general": "General status page",
