@@ -70,6 +70,16 @@ case_ "an address for the customers beside one public address with external-dns"
 external-dns creates and keeps the records of the hosts" \
 "-" --set customerPublicUrl=https://academia.example.com
 
+case_ "domains for the status pages: named, and their records are to be created too" ci-values \
+"Status pages: https://status.example.com, https://status.example.org
+create the records yourself" \
+"Customers:" --set-json 'statusPublicUrls=["https://status.example.com","https://status.example.org"]'
+
+case_ "a domain for the status pages beside one public address with external-dns" single-address-values \
+"Status pages: https://status.example.com
+external-dns creates and keeps the records of the hosts" \
+"-" --set-json 'statusPublicUrls=["https://status.example.com"]'
+
 case_ "port-forward without an Ingress" port-forward-values \
 "Panel: http://localhost:3001
 kubectl port-forward -n tasuke svc/tasuke-desk-panel 3001:80

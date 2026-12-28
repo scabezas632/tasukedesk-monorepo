@@ -683,9 +683,9 @@ jobs:
       - name: Previous attachment store and store of the videos
         run: sh "$CHART/ci/file-stores-check.sh"
 
-      # ADR-0170 §8: customerPublicUrl gives its host to the API alone, with its certificate and its DNS record, and is
-      # refused when it is the address of the installation.
-      - name: Address for the customers
+      # ADR-0170 §8, ADR-0173 §8: customerPublicUrl and each of statusPublicUrls give their host to the API alone, with its
+      # certificate and its DNS record, and are refused when that name is already in use.
+      - name: Address for the customers and domains for the status pages
         run: sh "$CHART/ci/customer-address-check.sh"
 
       # The chart never renders a value the operator provides: those secrets are only referenced by Secret name. The one

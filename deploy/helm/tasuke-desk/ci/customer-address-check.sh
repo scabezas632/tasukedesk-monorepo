@@ -1,7 +1,8 @@
 #!/bin/sh
-# What the chart renders for customerPublicUrl (ADR-0170 §8), the optional address for the customers: the API gets
-# CUSTOMER_PUBLIC_URL, and the Ingress gives that host to the API alone, in both address modes, with its certificate and
-# its DNS record. Unset, nothing of it; and the chart refuses the host of the installation, as the API does at startup.
+# What the chart renders for the optional addresses of the customers: customerPublicUrl (ADR-0170 §8), the one of the public
+# pages, and statusPublicUrls (ADR-0173 §8), the domains for the status pages. The API gets CUSTOMER_PUBLIC_URL and
+# STATUS_PUBLIC_URLS, and the Ingress gives those hosts to the API alone, in both address modes, with their certificate and
+# their DNS records. Unset, nothing of it; and the chart refuses a host that is already in use, as the API does at startup.
 # Run from the repository root: sh deploy/helm/tasuke-desk/ci/customer-address-check.sh
 set -eu
 
@@ -22,10 +23,11 @@ render() {
     --show-only templates/ingress.yaml --set ingress.externalDns.enabled=true "$@"
 }
 
-# The variable of the API, the names of the certificate and of the DNS records, and `<host> <path> <service>` per rule.
+# The variables of the API, the names of the certificate and of the DNS records, and `<host> <path> <service>` per rule.
 address() {
   awk '
     /^ *- name: CUSTOMER_PUBLIC_URL$/ { getline; print "env " $2 }
+    /^ *- name: STATUS_PUBLIC_URLS$/ { getline; sub(/^ *value: /, ""); print "status " $0 }
     /external-dns.alpha.kubernetes.io\/hostname:/ { print "dns " $2 }
     /^ *- hosts:$/ { in_tls = 1; next }
     in_tls && /^ *- "/ { print "tls " $2; next }
@@ -90,6 +92,28 @@ desk.example.com / tasuke-desk-panel
 api.desk.example.com / tasuke-desk-api
 academia.example.com / tasuke-desk-api" ci-values --set customerPublicUrl=https://academia.example.com
 
+expect "domains for the status pages: the whole host of each goes to the API" "status https://status.example.com, https://status.example.org
+dns desk.example.com,status.example.com,status.example.org
+tls desk.example.com
+tls status.example.com
+tls status.example.org
+desk.example.com /v1 tasuke-desk-api
+desk.example.com / tasuke-desk-panel
+status.example.com / tasuke-desk-api
+status.example.org / tasuke-desk-api" single-address-values --set-json 'statusPublicUrls=["https://status.example.com/","https://status.example.org"]'
+
+expect "a domain for the status pages beside the two names and the address for the customers" "env https://academia.example.com
+status https://status.example.com
+dns desk.example.com,api.desk.example.com,academia.example.com,status.example.com
+tls desk.example.com
+tls api.desk.example.com
+tls academia.example.com
+tls status.example.com
+desk.example.com / tasuke-desk-panel
+api.desk.example.com / tasuke-desk-api
+academia.example.com / tasuke-desk-api
+status.example.com / tasuke-desk-api" ci-values --set customerPublicUrl=https://academia.example.com --set-json 'statusPublicUrls=["https://status.example.com"]'
+
 for address in http://academia.example.com https://academia.example.com/cursos https://Academia.example.com academia.example.com; do
   refused "not an https origin in lower case: $address" "customerPublicUrl must be an https origin" single-address-values --set "customerPublicUrl=$address"
 done
@@ -99,6 +123,22 @@ refused "the name of the API" "customerPublicUrl must be another name than the i
   ci-values --set customerPublicUrl=https://api.desk.example.com
 refused "the variable in api.env" "api.env must not set CUSTOMER_PUBLIC_URL" \
   single-address-values --set api.env.CUSTOMER_PUBLIC_URL=https://academia.example.com
+
+for address in http://status.example.com https://status.example.com/ibuilder https://Status.example.com status.example.com; do
+  refused "a domain that is not an https origin in lower case: $address" "each of statusPublicUrls must be an https origin" \
+    single-address-values --set-json "statusPublicUrls=[\"https://status.example.org\",\"$address\"]"
+done
+refused "domains that are not a list" "statusPublicUrls must be a list" single-address-values --set statusPublicUrls=https://status.example.com
+refused "a domain with the name of the installation" "statusPublicUrls: desk.example.com is already in use" \
+  single-address-values --set-json 'statusPublicUrls=["https://desk.example.com"]'
+refused "a domain with the name of the API" "statusPublicUrls: api.desk.example.com is already in use" \
+  ci-values --set-json 'statusPublicUrls=["https://api.desk.example.com:8443"]'
+refused "a domain with the name of the address for the customers" "statusPublicUrls: academia.example.com is already in use" \
+  single-address-values --set customerPublicUrl=https://academia.example.com --set-json 'statusPublicUrls=["https://academia.example.com"]'
+refused "the same domain twice" "statusPublicUrls: status.example.com is already in use" \
+  single-address-values --set-json 'statusPublicUrls=["https://status.example.com","https://status.example.com/"]'
+refused "the domains in api.env" "api.env must not set STATUS_PUBLIC_URLS" \
+  single-address-values --set api.env.STATUS_PUBLIC_URLS=https://status.example.com
 
 [ "$failures" -eq 0 ] || { echo "$failures case(s) failed"; exit 1; }
 echo "all cases passed"

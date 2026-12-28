@@ -29,6 +29,14 @@ hosts:
 # the first link is shared: it cannot be corrected later, and a former address has to redirect here (docs/15).
 customerPublicUrl: ""
 
+# Optional: the domains for the status pages (ADR-0173 §8), a list of https origins with a name of its own each, e.g.
+# [https://status.example.com, https://status.example.org]. In the panel the administrator of the organization gives a page
+# one of them, for itself or shared with others. Only the status pages answer there (STATUS_PUBLIC_URLS): the Ingress gives
+# each whole host to the API. Every name needs a DNS record and a certificate too (ingress.certificateArn). Empty: those
+# pages answer in the address for the customers, or in the installation's own. A page whose domain leaves this list goes
+# back there, and the links to that domain stop working (docs/15).
+statusPublicUrls: []
+
 # ADR-0052: generate the installation's keys into the Secret <fullname>-generated on the first install and keep them
 # (helm.sh/resource-policy: keep; every upgrade reads them back). Keys: AGENT_TOKEN_SIGNING_KEY (Ed25519, PKCS8),
 # AGENT_TOKEN_KEY_ID, AGENT_SESSION_TOKEN_SECRET, SECRET_SEALING_KEYS, SECRET_SEALING_ACTIVE_KEY_ID and
@@ -389,7 +397,7 @@ ingress:
   className: alb
   # internet-facing or internal.
   scheme: internet-facing
-  # ACM certificate ARN(s), comma-separated, covering every host, that of customerPublicUrl too (deploy/terraform/acm-certificate creates one). Empty: the controller discovers a matching
+  # ACM certificate ARN(s), comma-separated, covering every host, those of customerPublicUrl and statusPublicUrls too (deploy/terraform/acm-certificate creates one). Empty: the controller discovers a matching
   # certificate from the Ingress tls hosts.
   certificateArn: ""
   sslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06

@@ -46,6 +46,15 @@
 	reverse_proxy api:3000
 }
 
+# The domains for the status pages, optional (STATUS_PUBLIC_URLS in .env, ADR-0173 §8, docs/13-instalacion.md), for example
+# https://status.example.com, https://status.example.org: one line, with a space after each comma, because this same text
+# is the list of addresses of the site below. Each name must resolve to this server; Caddy obtains a certificate for each.
+# All of them go to the API, which answers there the status pages and nothing else.
+{$STATUS_SITES} {
+	import every_site
+	reverse_proxy api:3000
+}
+
 # Extra sites, e.g. the API's old name kept during a move from two names (sites/legacy-api-domain.caddy.example), or a
 # former address for the customers (sites/former-customer-address.caddy.example; docs/13-instalacion.md). No file: nothing
 # imported.

@@ -5,7 +5,10 @@ Panel: {{ include "tasuke.panelUrl" . }}
 API:   {{ include "tasuke.apiUrl" . }}/v1  (GET /v1/health/ready answers {"status":"ready"})
 {{- end }}
 {{- with include "tasuke.customerPublicUrl" . }}
-Customers: {{ . }}  (only the public pages of the certificates; anything else there answers 404)
+Customers: {{ . }}  (only the public pages: certificates and status pages; anything else there answers 404)
+{{- end }}
+{{- with include "tasuke.statusPublicUrls" . }}
+Status pages: {{ . }}  (each page takes one in the panel, Shirase › Página de estado; anything else there answers 404)
 {{- end }}
 {{- if include "tasuke.portForward" . }}
 
@@ -13,7 +16,7 @@ No Ingress: reach the panel on this machine (the panel calls the API inside the 
 in this mode):
   kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "tasuke.panelName" . }} {{ regexReplaceAll "^.*:([0-9]+)$" (include "tasuke.publicUrl" .) "${1}" }}:{{ .Values.panel.service.port }}
 {{- else if .Values.ingress.enabled }}
-{{- $s := ternary "s" "" (or (eq (include "tasuke.addressMode" .) "hosts") (ne (include "tasuke.customerPublicUrl" .) "")) }}
+{{- $s := ternary "s" "" (or (eq (include "tasuke.addressMode" .) "hosts") (ne (include "tasuke.publicPagesHosts" .) "")) }}
 
 DNS and TLS:
 {{- if .Values.ingress.externalDns.enabled }}

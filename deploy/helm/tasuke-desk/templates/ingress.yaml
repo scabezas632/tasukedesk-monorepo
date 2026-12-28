@@ -3,8 +3,8 @@
 {{- end }}
 {{- if .Values.ingress.enabled }}
 {{- $single := eq (include "tasuke.addressMode" .) "publicUrl" }}
-{{- $customerHost := include "tasuke.customerHost" . }}
-{{- $hostnames := compact (append (splitList "," (include "tasuke.installationHosts" .)) $customerHost) }}
+{{- $publicPagesHosts := compact (splitList "," (include "tasuke.publicPagesHosts" .)) }}
+{{- $hostnames := concat (splitList "," (include "tasuke.installationHosts" .)) $publicPagesHosts }}
 {{- with .Values.ingress }}
 {{- if not (has .scheme (list "internet-facing" "internal")) }}
 {{- fail "ingress.scheme must be internet-facing or internal" }}
@@ -117,8 +117,8 @@ spec:
                 port:
                   name: http
     {{- end }}
-    {{- with $customerHost }}
-    # ADR-0170 §8: the address for the customers. The API alone answers there, and nothing but the public pages (certificates and status pages).
+    {{- range $publicPagesHosts }}
+    # The address for the customers (ADR-0170 §8) or a domain for the status pages (ADR-0173 §8). The API alone answers there, and nothing but the public pages of that name.
     - host: {{ . | quote }}
       http:
         paths:

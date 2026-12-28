@@ -45,7 +45,7 @@ module "certificate" {
   count  = local.manage_dns ? 1 : 0
 
   domain_name               = var.public_host
-  subject_alternative_names = var.customer_host == null ? [] : [var.customer_host]
+  subject_alternative_names = concat(var.customer_host == null ? [] : [var.customer_host], var.status_hosts)
   zone_id                   = module.dns_zone[0].zone_id
   tags                      = var.tags
 }
@@ -139,6 +139,7 @@ resource "helm_release" "tasuke" {
   values = [yamlencode({
     publicUrl         = "https://${var.public_host}"
     customerPublicUrl = var.customer_host == null ? "" : "https://${var.customer_host}"
+    statusPublicUrls  = [for host in var.status_hosts : "https://${host}"]
     generatedSecrets  = { enabled = true }
     imagePullSecrets  = [for name in var.image_pull_secrets : { name = name }]
     api = {
