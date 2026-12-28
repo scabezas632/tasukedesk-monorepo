@@ -5894,7 +5894,8 @@
       "rangeOnward": "Sin fin: desde un día",
       "rangeToToday": "Sin fin en un informe: hasta hoy",
       "rangeInBar": "En una barra de filtros: la etiqueta en el botón",
-      "stacked": "Apiladas, con icono"
+      "stacked": "Apiladas, con icono",
+      "withPrefix": "Con el comienzo que nadie escribe"
     },
     "button": {
       "label": "Guardar cambios",
@@ -5907,7 +5908,9 @@
       "label": "Nombre de la empresa",
       "hint": "Como aparece en los contratos.",
       "error": "Escribe un nombre.",
-      "noteLabel": "Nota para el equipo"
+      "noteLabel": "Nota para el equipo",
+      "prefixed": "Dirección",
+      "prefix": "status.ejemplo.com/"
     },
     "select": {
       "label": "Tema",

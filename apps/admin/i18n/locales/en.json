@@ -5894,7 +5894,8 @@
       "rangeOnward": "No end: from a day on",
       "rangeToToday": "No end in a report: through today",
       "rangeInBar": "In a bar of filters: the label on the button",
-      "stacked": "Stacked, with an icon"
+      "stacked": "Stacked, with an icon",
+      "withPrefix": "With the beginning that nobody types"
     },
     "button": {
       "label": "Save changes",
@@ -5907,7 +5908,9 @@
       "label": "Company name",
       "hint": "As it appears in contracts.",
       "error": "Enter a name.",
-      "noteLabel": "Note for the team"
+      "noteLabel": "Note for the team",
+      "prefixed": "Address",
+      "prefix": "status.example.com/"
     },
     "select": {
       "label": "Topic",

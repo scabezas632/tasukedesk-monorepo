@@ -35,6 +35,19 @@ describe('the input', () => {
   });
 });
 
+describe('an input that goes on with a text', () => {
+  it('shows what goes before what is typed, and says it with the field, not as part of its name', () => {
+    const wrapper = mount(UiInput, { props: { label: 'Dirección', modelValue: 'obras', prefix: 'desk.example.test/status/', hint: 'Letras minúsculas' } });
+    const input = wrapper.get('input');
+    const prefix = wrapper.get('[data-part="prefix"]');
+    expect(prefix.text()).toBe('desk.example.test/status/');
+    expect(wrapper.get('label').text()).toBe('Dirección');
+    expect(input.attributes('aria-describedby')?.split(' ')).toEqual([prefix.attributes('id'), wrapper.get('.field__hint').attributes('id')]);
+    expect((input.element as HTMLInputElement).value).toBe('obras');
+    expect(mount(UiInput, { props: { label: 'Dirección', modelValue: '' } }).find('[data-part="prefix"]').exists()).toBe(false);
+  });
+});
+
 describe('an input in a row that names it', () => {
   it('keeps its label for screen readers only', () => {
     const label = (hideLabel?: boolean) => mount(UiInput, { props: { label: 'Valor', modelValue: '', hideLabel } }).get('label');
