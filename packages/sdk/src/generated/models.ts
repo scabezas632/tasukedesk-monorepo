@@ -190,6 +190,56 @@ export interface AcademyPlace {
   label: string | null;
 }
 
+export interface AcademyPortalDomain {
+  name: string;
+  taken: boolean;
+  url: string;
+}
+
+export type AcademyPortalLanguage = typeof AcademyPortalLanguage[keyof typeof AcademyPortalLanguage];
+
+
+export const AcademyPortalLanguage = {
+  es: 'es',
+  en: 'en',
+  browser: 'browser',
+} as const;
+
+export interface AcademyPortalText {
+  en: string;
+  es: string;
+}
+
+export interface AcademyPortalLink {
+  label: AcademyPortalText;
+  url: string;
+}
+
+export interface AcademyPortalWelcome {
+  text: AcademyPortalText;
+  title: AcademyPortalText;
+}
+
+export interface AcademyPortal {
+  /** @nullable */
+  accountName: string | null;
+  /** @nullable */
+  domain: string | null;
+  domains: AcademyPortalDomain[];
+  identified: boolean;
+  language: AcademyPortalLanguage;
+  links: AcademyPortalLink[];
+  /** @nullable */
+  name: string | null;
+  on: boolean;
+  /** @nullable */
+  signInUrl: string | null;
+  title: string;
+  /** @nullable */
+  url: string | null;
+  welcome: AcademyPortalWelcome;
+}
+
 export interface AcademyTopic {
   articles: AcademyArticle[];
   /**
@@ -3762,6 +3812,61 @@ export interface CertificateSettings {
   title: CertificateTitle;
 }
 
+export type ChangeAcademyPortalRequestLinksItemLabel = {
+  /** @maxLength 160 */
+  en: string;
+  /** @maxLength 160 */
+  es: string;
+};
+
+export type ChangeAcademyPortalRequestLinksItem = {
+  label: ChangeAcademyPortalRequestLinksItemLabel;
+  /** @maxLength 2000 */
+  url: string;
+};
+
+export type ChangeAcademyPortalRequestWelcomeText = {
+  /** @maxLength 2000 */
+  en: string;
+  /** @maxLength 2000 */
+  es: string;
+};
+
+export type ChangeAcademyPortalRequestWelcomeTitle = {
+  /** @maxLength 400 */
+  en: string;
+  /** @maxLength 400 */
+  es: string;
+};
+
+export type ChangeAcademyPortalRequestWelcome = {
+  text: ChangeAcademyPortalRequestWelcomeText;
+  title: ChangeAcademyPortalRequestWelcomeTitle;
+};
+
+export interface ChangeAcademyPortalRequest {
+  /**
+     * @maxLength 160
+     * @nullable
+     */
+  accountName?: string | null;
+  /**
+     * @maxLength 253
+     * @nullable
+     */
+  domain?: string | null;
+  language?: AcademyPortalLanguage;
+  /** @maxItems 3 */
+  links?: ChangeAcademyPortalRequestLinksItem[];
+  on?: boolean;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  signInUrl?: string | null;
+  welcome?: ChangeAcademyPortalRequestWelcome;
+}
+
 export interface ChangeArticleRequest {
   /**
      * @minimum 1
@@ -3826,6 +3931,66 @@ export interface ChangeCustomFieldRequest {
   options: CustomFieldOption[];
   sharedWithIntegrations: boolean;
   visibleToCustomer: boolean;
+}
+
+export type ChangeGroupAcademyPortalRequestLinksItemLabel = {
+  /** @maxLength 160 */
+  en: string;
+  /** @maxLength 160 */
+  es: string;
+};
+
+export type ChangeGroupAcademyPortalRequestLinksItem = {
+  label: ChangeGroupAcademyPortalRequestLinksItemLabel;
+  /** @maxLength 2000 */
+  url: string;
+};
+
+export type ChangeGroupAcademyPortalRequestWelcomeText = {
+  /** @maxLength 2000 */
+  en: string;
+  /** @maxLength 2000 */
+  es: string;
+};
+
+export type ChangeGroupAcademyPortalRequestWelcomeTitle = {
+  /** @maxLength 400 */
+  en: string;
+  /** @maxLength 400 */
+  es: string;
+};
+
+export type ChangeGroupAcademyPortalRequestWelcome = {
+  text: ChangeGroupAcademyPortalRequestWelcomeText;
+  title: ChangeGroupAcademyPortalRequestWelcomeTitle;
+};
+
+export interface ChangeGroupAcademyPortalRequest {
+  /**
+     * @maxLength 160
+     * @nullable
+     */
+  accountName?: string | null;
+  /**
+     * @maxLength 253
+     * @nullable
+     */
+  domain?: string | null;
+  language?: AcademyPortalLanguage;
+  /** @maxItems 3 */
+  links?: ChangeGroupAcademyPortalRequestLinksItem[];
+  /**
+     * @maxLength 320
+     * @nullable
+     */
+  name?: string | null;
+  on?: boolean;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  signInUrl?: string | null;
+  welcome?: ChangeGroupAcademyPortalRequestWelcome;
 }
 
 /**

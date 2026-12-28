@@ -238,6 +238,149 @@
         ],
         "type": "object"
       },
+      "AcademyPortal": {
+        "additionalProperties": false,
+        "properties": {
+          "accountName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "domain": {
+            "nullable": true,
+            "type": "string"
+          },
+          "domains": {
+            "items": {
+              "$ref": "#/components/schemas/AcademyPortalDomain"
+            },
+            "type": "array"
+          },
+          "identified": {
+            "type": "boolean"
+          },
+          "language": {
+            "$ref": "#/components/schemas/AcademyPortalLanguage"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/AcademyPortalLink"
+            },
+            "type": "array"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "signInUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "nullable": true,
+            "type": "string"
+          },
+          "welcome": {
+            "$ref": "#/components/schemas/AcademyPortalWelcome"
+          }
+        },
+        "required": [
+          "on",
+          "name",
+          "title",
+          "domain",
+          "url",
+          "accountName",
+          "signInUrl",
+          "language",
+          "welcome",
+          "links",
+          "identified",
+          "domains"
+        ],
+        "type": "object"
+      },
+      "AcademyPortalDomain": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "taken": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "taken"
+        ],
+        "type": "object"
+      },
+      "AcademyPortalLanguage": {
+        "enum": [
+          "es",
+          "en",
+          "browser"
+        ],
+        "type": "string"
+      },
+      "AcademyPortalLink": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/AcademyPortalText"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "url"
+        ],
+        "type": "object"
+      },
+      "AcademyPortalText": {
+        "additionalProperties": false,
+        "properties": {
+          "en": {
+            "type": "string"
+          },
+          "es": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "es",
+          "en"
+        ],
+        "type": "object"
+      },
+      "AcademyPortalWelcome": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "$ref": "#/components/schemas/AcademyPortalText"
+          },
+          "title": {
+            "$ref": "#/components/schemas/AcademyPortalText"
+          }
+        },
+        "required": [
+          "title",
+          "text"
+        ],
+        "type": "object"
+      },
       "AcademySection": {
         "additionalProperties": false,
         "properties": {
@@ -6897,6 +7040,119 @@
         ],
         "type": "object"
       },
+      "ChangeAcademyPortalRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "accountName": {
+            "maxLength": 160,
+            "nullable": true,
+            "type": "string"
+          },
+          "domain": {
+            "maxLength": 253,
+            "nullable": true,
+            "type": "string"
+          },
+          "language": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AcademyPortalLanguage"
+              }
+            ]
+          },
+          "links": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "label": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "en": {
+                      "maxLength": 160,
+                      "type": "string"
+                    },
+                    "es": {
+                      "maxLength": 160,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "es",
+                    "en"
+                  ],
+                  "type": "object"
+                },
+                "url": {
+                  "maxLength": 2000,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "url"
+              ],
+              "type": "object"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "signInUrl": {
+            "maxLength": 2000,
+            "nullable": true,
+            "type": "string"
+          },
+          "welcome": {
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "additionalProperties": false,
+                "properties": {
+                  "en": {
+                    "maxLength": 2000,
+                    "type": "string"
+                  },
+                  "es": {
+                    "maxLength": 2000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "es",
+                  "en"
+                ],
+                "type": "object"
+              },
+              "title": {
+                "additionalProperties": false,
+                "properties": {
+                  "en": {
+                    "maxLength": 400,
+                    "type": "string"
+                  },
+                  "es": {
+                    "maxLength": 400,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "es",
+                  "en"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "title",
+              "text"
+            ],
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "ChangeArticleRequest": {
         "additionalProperties": false,
         "properties": {
@@ -7016,6 +7272,124 @@
           "sharedWithIntegrations",
           "condition"
         ],
+        "type": "object"
+      },
+      "ChangeGroupAcademyPortalRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "accountName": {
+            "maxLength": 160,
+            "nullable": true,
+            "type": "string"
+          },
+          "domain": {
+            "maxLength": 253,
+            "nullable": true,
+            "type": "string"
+          },
+          "language": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AcademyPortalLanguage"
+              }
+            ]
+          },
+          "links": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "label": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "en": {
+                      "maxLength": 160,
+                      "type": "string"
+                    },
+                    "es": {
+                      "maxLength": 160,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "es",
+                    "en"
+                  ],
+                  "type": "object"
+                },
+                "url": {
+                  "maxLength": 2000,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "url"
+              ],
+              "type": "object"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 320,
+            "nullable": true,
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "signInUrl": {
+            "maxLength": 2000,
+            "nullable": true,
+            "type": "string"
+          },
+          "welcome": {
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "additionalProperties": false,
+                "properties": {
+                  "en": {
+                    "maxLength": 2000,
+                    "type": "string"
+                  },
+                  "es": {
+                    "maxLength": 2000,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "es",
+                  "en"
+                ],
+                "type": "object"
+              },
+              "title": {
+                "additionalProperties": false,
+                "properties": {
+                  "en": {
+                    "maxLength": 400,
+                    "type": "string"
+                  },
+                  "es": {
+                    "maxLength": 400,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "es",
+                  "en"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "title",
+              "text"
+            ],
+            "type": "object"
+          }
+        },
         "type": "object"
       },
       "ChangeKnowledgeSettingsRequest": {
@@ -49634,6 +50008,181 @@
         ]
       }
     },
+    "/v1/knowledge/product-groups/{groupId}/portal": {
+      "get": {
+        "operationId": "academyPortalsOfGroup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcademyPortal"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "AcademyPortals"
+        ]
+      },
+      "patch": {
+        "operationId": "academyPortalsChangeOfGroup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "groupId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeGroupAcademyPortalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "What was sent is in force"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "AcademyPortals"
+        ]
+      }
+    },
     "/v1/knowledge/products": {
       "get": {
         "operationId": "knowledgeProductsList",
@@ -50143,6 +50692,181 @@
         },
         "tags": [
           "KnowledgeProducts"
+        ]
+      }
+    },
+    "/v1/knowledge/products/{productId}/portal": {
+      "get": {
+        "operationId": "academyPortalsOfProduct",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcademyPortal"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "AcademyPortals"
+        ]
+      },
+      "patch": {
+        "operationId": "academyPortalsChangeOfProduct",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "productId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeAcademyPortalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "What was sent is in force"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "AcademyPortals"
         ]
       }
     },

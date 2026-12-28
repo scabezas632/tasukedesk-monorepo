@@ -7,6 +7,7 @@
 import type {
   Academy,
   AcademyPath,
+  AcademyPortal,
   AcademySection,
   AccessToken,
   AccountNoticeList,
@@ -99,10 +100,12 @@ import type {
   CannedResponsesDownloadAttachmentParams,
   CannedResponsesManagedParams,
   CannedResponsesOfferedParams,
+  ChangeAcademyPortalRequest,
   ChangeArticleRequest,
   ChangeArticleReviewRequest,
   ChangeBulletinRequest,
   ChangeCustomFieldRequest,
+  ChangeGroupAcademyPortalRequest,
   ChangeKnowledgeSettingsRequest,
   ChangeLearningPathRequest,
   ChangeMonitoringConnectionRequest,
@@ -6111,6 +6114,63 @@ return tasukeFetch<LearningPathSaved>(getLearningPathsRestoreUrl(id),
 
 
 
+export const getAcademyPortalsOfGroupUrl = (groupId: string,) => {
+
+
+
+
+  return `/v1/knowledge/product-groups/${encodeURIComponent(String(groupId))}/portal`
+}
+
+export const academyPortalsOfGroup = async (groupId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<AcademyPortal> => {
+
+  return tasukeFetch<AcademyPortal>(getAcademyPortalsOfGroupUrl(groupId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getAcademyPortalsChangeOfGroupUrl = (groupId: string,) => {
+
+
+
+
+  return `/v1/knowledge/product-groups/${encodeURIComponent(String(groupId))}/portal`
+}
+
+export const academyPortalsChangeOfGroup = async (groupId: string,
+    changeGroupAcademyPortalRequest: ChangeGroupAcademyPortalRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getAcademyPortalsChangeOfGroupUrl(groupId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeGroupAcademyPortalRequest)
+  }
+);}
+
+
+
 export const getKnowledgeProductsListUrl = () => {
 
 
@@ -6261,6 +6321,63 @@ export const knowledgeProductsIndicators = async (productId: string,
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getAcademyPortalsOfProductUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/knowledge/products/${encodeURIComponent(String(productId))}/portal`
+}
+
+export const academyPortalsOfProduct = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<AcademyPortal> => {
+
+  return tasukeFetch<AcademyPortal>(getAcademyPortalsOfProductUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getAcademyPortalsChangeOfProductUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/knowledge/products/${encodeURIComponent(String(productId))}/portal`
+}
+
+export const academyPortalsChangeOfProduct = async (productId: string,
+    changeAcademyPortalRequest: ChangeAcademyPortalRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getAcademyPortalsChangeOfProductUrl(productId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeAcademyPortalRequest)
   }
 );}
 
