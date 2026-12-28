@@ -26,6 +26,7 @@ const returnUrl = computed(() => props.domains.find(({ name }) => name === props
       v-if="domains.length === 0"
       tone="warning"
       silent
+      tabindex="-1"
       data-part="portal-no-domains"
     >
       {{ t(selfHosted ? 'dojo.portal.entry.noDomains' : 'dojo.portal.entry.noDomainsHosted') }}

@@ -82,8 +82,11 @@ export function portalChangesOf(draft: PortalDraft, saved: AcademyPortal): Porta
 
 const lengthOf = (text: string): number => [...clean(text)].length;
 
-/** What is wrong at each field. `on`: it is on, or is being turned on, so it also needs what it cannot be on without; that its customers are identified is not written here. */
-export function portalErrors(draft: PortalDraft, on: boolean): PortalErrors {
+/**
+ * What is wrong at each field. `on`: it is on, or is being turned on, so it also needs what it cannot be on without; that its customers are identified is not written here. `lost`: it is on and the
+ * installation no longer has its domain, which the API does not ask for again to change the rest.
+ */
+export function portalErrors(draft: PortalDraft, on: boolean, lost = false): PortalErrors {
   const errors: PortalErrors = {};
   const measure = (field: PortalField, text: string, max: number): void => void (lengthOf(text) > max && (errors[field] = 'TOO_LONG'));
   const address = (field: PortalField, text: string, required: boolean): void => {
@@ -93,7 +96,7 @@ export function portalErrors(draft: PortalDraft, on: boolean): PortalErrors {
     else measure(field, text, MAX_PORTAL_URL);
   };
 
-  if (on && draft.domain === '') errors.domain = 'REQUIRED';
+  if (on && !lost && draft.domain === '') errors.domain = 'REQUIRED';
   if (on && clean(draft.accountName) === '') errors.accountName = 'REQUIRED';
   measure('name', draft.name, MAX_ACADEMY_NAME);
   measure('accountName', draft.accountName, MAX_PORTAL_ACCOUNT_NAME);

@@ -33,7 +33,8 @@ const draw = (request: PreviewGroupAcademyPortalRequest): Promise<string> => api
 const address = computed(() => productGroupAddress(group.value.id));
 
 const dirty = ref(false);
-const unsaved = useUnsavedChanges(dirty, () => false);
+/** Once it could not be read there is nothing being written: its panel is gone, and said nothing more. */
+const unsaved = useUnsavedChanges(computed(() => error.value === undefined && dirty.value), () => false);
 </script>
 
 <template>

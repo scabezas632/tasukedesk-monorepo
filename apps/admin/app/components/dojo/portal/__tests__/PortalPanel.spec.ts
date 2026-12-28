@@ -175,6 +175,20 @@ describe('the portal of an academy', () => {
     expect(field('portal-domain').element.value).toBe('');
   });
 
+  it('can still be changed while the installation no longer has its domain', async () => {
+    wrapper = render({ ...READY, on: true, domain: 'vieja.example.com', url: null, domains: [] });
+    await field('portal-account').setValue('iBuilder');
+    await press('portal-save');
+    expect(sent.map(({ changes }) => changes)).toEqual([{ accountName: 'iBuilder' }]);
+  });
+
+  it('goes to why there is no domain to choose, when it is turned on in an installation without one', async () => {
+    wrapper = render({ ...READY, domain: null, url: null, domains: [] });
+    await press('portal-turn-on');
+    expect([sent, dialog()]).toEqual([[], undefined]);
+    expect(document.activeElement).toBe(part('portal-no-domains').element);
+  });
+
   it('offers the domains of the installation, and not one where another portal is', () => {
     wrapper = render();
     expect(wrapper.findAll('[data-part="portal-domain"] option').map((option) => [option.text(), (option.element as HTMLOptionElement).disabled])).toEqual([

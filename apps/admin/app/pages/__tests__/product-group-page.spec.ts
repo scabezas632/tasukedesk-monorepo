@@ -282,6 +282,18 @@ describe('the «Apariencia del widget» tab', () => {
     wrapper.unmount();
   });
 
+  it('holds nobody for what was saved, when the portal could not be read again after it', async () => {
+    const wrapper = mountPage(PortalTab);
+    await flushPromises();
+    await wrapper.get('[data-part="portal-name"] input').setValue('Academia');
+    answers[PORTAL] = (options) => (options?.method === 'PATCH' ? Promise.resolve() : Promise.reject(problem(500, 'UNKNOWN')));
+    await wrapper.get('[data-part="group-portal"] [data-part="portal-save"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-part="portal-retry"]').exists()).toBe(true);
+    expect(leaving?.({ path: BASE })).toBe(true);
+    wrapper.unmount();
+  });
+
   it('says in its section that the portal could not be read, and reads it again', async () => {
     answers[PORTAL] = () => Promise.reject(problem(500, 'UNKNOWN'));
     const wrapper = mountPage(PortalTab);

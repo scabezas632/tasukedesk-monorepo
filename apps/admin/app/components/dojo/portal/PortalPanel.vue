@@ -54,7 +54,7 @@ watch(dirty, (unsaved) => emit('dirty', unsaved), { immediate: true });
 
 /** What it is being asked for: to be saved as it is, or to be on. Until then only a passed limit is said, while it is typed. */
 const attempted = ref<'save' | 'on'>();
-const found = computed(() => portalErrors(draft.value, props.portal.on || attempted.value === 'on'));
+const found = computed(() => portalErrors(draft.value, props.portal.on || attempted.value === 'on', props.portal.on && props.portal.url === null));
 const maximum = (field: string): number => {
   if (field === 'name') return MAX_ACADEMY_NAME;
   if (field === 'accountName') return MAX_PORTAL_ACCOUNT_NAME;
@@ -90,7 +90,7 @@ const missing = computed((): readonly PortalNeed[] => {
 });
 
 const root = useTemplateRef<HTMLElement>('root');
-/** Whether nothing is wrong; if something is, it opens the language where it is and goes to it. */
+/** Whether nothing is wrong; if something is, it opens the language where it is and goes to it. Without a domain to choose there is no field for it: it goes to what says why. */
 async function check(to: 'save' | 'on'): Promise<boolean> {
   attempted.value = to;
   const wrong = Object.keys(found.value);
@@ -98,7 +98,8 @@ async function check(to: 'save' | 'on'): Promise<boolean> {
   const inTexts = wrong.filter((field) => isIn(field, 'es') || isIn(field, 'en'));
   if (inTexts.length > 0 && !inTexts.some((field) => isIn(field, locale.value))) opened.value = locale.value === 'es' ? 'en' : 'es';
   await nextTick();
-  root.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  const place = ['[aria-invalid="true"]', '[data-part="portal-no-domains"]'].map((where) => root.value?.querySelector<HTMLElement>(where)).find(Boolean);
+  place?.focus();
   return false;
 }
 async function save(): Promise<void> {
