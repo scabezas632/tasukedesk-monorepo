@@ -30,3 +30,17 @@ describe('the groups of a select', () => {
     expect(wrapper.findAll('option')).toHaveLength(1);
   });
 });
+
+describe('the help of a select', () => {
+  it('says the hint and then the error under it, and ties both to it', () => {
+    const wrapper = mount(UiSelect, { props: { label: 'Dominio', modelValue: '', options: [], hint: 'Los agrega quien opera.', error: 'Elige uno.' } });
+    expect(wrapper.findAll('p').map((line) => line.text())).toEqual(['Los agrega quien opera.', 'Elige uno.']);
+    const ids = wrapper.findAll('p').map((line) => line.attributes('id'));
+    expect(new Set(wrapper.get('select').attributes('aria-describedby')?.split(' '))).toEqual(new Set(ids));
+  });
+
+  it('has no description without them', () => {
+    const wrapper = mount(UiSelect, { props: { label: 'Dominio', modelValue: '', options: [] } });
+    expect(wrapper.get('select').attributes('aria-describedby')).toBeUndefined();
+  });
+});

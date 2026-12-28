@@ -265,6 +265,7 @@ const cycle = (): void => {
         :label="t('design.select.label')"
         :options="options"
         :placeholder="t('design.select.placeholder')"
+        :hint="t('design.select.help')"
         :error="t('design.select.error')"
       /></DesignSpecimen>
       <DesignSpecimen :caption="t('design.caption.describedBy')">

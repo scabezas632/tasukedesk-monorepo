@@ -8,17 +8,18 @@ import UiSelectMark from './UiSelectMark.vue';
  * A native select under a label, whose open list belongs to the panel where the browser lets it (`appearance: base-select`, with a mouse): a white floating list, and a `mark` beside the word of an option. It
  * stays a real select: without that support (Firefox) and on a touch screen, where the phone's own picker stays, the list is the system's, with the words alone. With a `placeholder` the first option is the empty one ("All"). An option can be `disabled`: shown, not chosen. Neighbouring options with the same `group` are listed under its name. `describedBy` ties the select to the
  * id of a text that explains it (why an option is disabled, for instance). A `controlled` select always shows `modelValue`: a choice is asked for, and the select goes back to what
- * the model says until the model changes (a status that moves only when the API says so). An `error` is a sentence under the control, tied to it, as in `UiInput`.
+ * the model says until the model changes (a status that moves only when the API says so). A `hint` and an `error` are sentences under the control, in that order and tied to it, as in `UiInput`.
  */
 const props = withDefaults(
-  defineProps<{ label: string; modelValue: string; options: ReadonlyArray<{ value: string; label: string; disabled?: boolean; mark?: SelectMark | undefined; group?: string | undefined }>; placeholder?: string; compact?: boolean; id?: string; hideLabel?: boolean; disabled?: boolean; describedBy?: string; controlled?: boolean; error?: string }>(),
-  { placeholder: undefined, compact: false, id: undefined, hideLabel: false, disabled: false, describedBy: undefined, controlled: false, error: undefined },
+  defineProps<{ label: string; modelValue: string; options: ReadonlyArray<{ value: string; label: string; disabled?: boolean; mark?: SelectMark | undefined; group?: string | undefined }>; placeholder?: string; compact?: boolean; id?: string; hideLabel?: boolean; disabled?: boolean; describedBy?: string; controlled?: boolean; hint?: string; error?: string }>(),
+  { placeholder: undefined, compact: false, id: undefined, hideLabel: false, disabled: false, describedBy: undefined, controlled: false, hint: undefined, error: undefined },
 );
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 const generated = useId();
 const id = computed(() => props.id ?? generated);
 const errorId = computed(() => `${id.value}-error`);
-const descriptions = computed(() => [props.error ? errorId.value : '', props.describedBy ?? ''].filter(Boolean).join(' ') || undefined);
+const hintId = computed(() => `${id.value}-hint`);
+const descriptions = computed(() => [props.error ? errorId.value : '', props.hint ? hintId.value : '', props.describedBy ?? ''].filter(Boolean).join(' ') || undefined);
 /** Only a mark needs the button that mirrors the chosen option; with words alone the browser shows them itself, and the select holds no other button. */
 const marked = computed(() => props.options.some((option) => option.mark !== undefined));
 
@@ -120,6 +121,11 @@ function keepInsideTheList(event: Event): void {
       </OptionGroup>
     </select>
     <p
+      v-if="hint"
+      :id="hintId"
+      class="field__hint"
+    >{{ hint }}</p>
+    <p
       v-if="error"
       :id="errorId"
       class="field__error"
@@ -151,6 +157,12 @@ function keepInsideTheList(event: Event): void {
   background-color: var(--color-error-bg);
   border-color: var(--color-error-line);
   border-width: 2px;
+}
+
+.field__hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
 }
 
 .field__error {
