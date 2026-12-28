@@ -12,6 +12,89 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.43.0 — 2026-12-28
+
+Publicada desde la etiqueta `v0.43.0` (commit `PENDIENTE`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
+Cada sistema puede tener una página de estado pública. Cualquiera con el enlace ve, sin iniciar sesión, cómo está y qué se
+informó en los últimos 90 días. Muestra lo que el equipo publica en Tasuke Shirase. Sin migraciones ni variables obligatorias;
+`/v1` solo suma rutas y campos. **Nada se hace público hasta que el administrador de la organización enciende una página.**
+
+### Qué trae
+
+- **Páginas de estado públicas** ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §8), en Shirase, «Página de
+  estado». Hay una por grupo de componentes y una general, y cada una se enciende aparte.
+  - **Muestra** los componentes con su estado, los incidentes abiertos, las mantenciones por venir y lo que se cerró en los
+    últimos 90 días.
+  - **Un comunicado para algunas empresas nunca sale ahí.** La página de un sistema no nombra a otro, y la general nombra solo
+    los que tienen la suya encendida.
+  - **Antes de encender una,** el panel nombra cada componente que se hace público y deja ver cómo queda.
+  - **Usa la marca de la organización,** en español o en inglés según el navegador. No tiene scripts ni cookies, y pide no
+    aparecer en buscadores.
+- **Los últimos 90 días, de dos formas.** Una lista por mes, o una barra por día y por componente, con la lista debajo. El
+  administrador elige una para todas las páginas; el panel recomienda la barra mientras haya un monitoreo conectado.
+- **Una dirección para cada página.** Termina en un nombre corto que se puede cambiar, y la anterior lleva a la nueva. También
+  puede responder en un dominio de ese sistema, como `status.ventas.com`, o en uno compartido, si quien opera la instalación lo
+  agrega ([Dominios para las páginas de estado](13-instalacion/03-configuracion.md#dominios-para-las-páginas-de-estado)).
+- **Quien publica sabe quién lo leerá.** El diálogo para publicar nombra las páginas que mostrarán el comunicado, y
+  «Componentes» dice qué se ve en una. Si uno para algunas empresas pasa a ser para todas, el panel avisa que cualquiera podrá
+  leerlo.
+
+### Cambios que rompen
+
+Ninguno. `/v1` solo suma:
+
+- **Rutas:** `GET /v1/public/status` y las direcciones que siguen a esa, donde responde cada página; `GET /v1/status-pages`,
+  `PATCH /v1/status-pages/settings`, `PUT /v1/status-pages/{page}/switch`, `PUT /v1/status-pages/{page}/address` y
+  `GET /v1/status-pages/{page}/preview`.
+- **Campos:** `statusPages` en `GET /v1/bulletins/{id}`; y, en `GET /v1/service-components`, `onStatusPage` en cada grupo y
+  `ungroupedOnStatusPage`.
+
+### Actualizar desde 0.42.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones ni variables obligatorias. Respaldar
+antes.
+
+- **Docker Compose: copiar juntos el `Caddyfile` y el `compose.yaml` de esta versión.** Con el `Caddyfile` nuevo y el
+  `compose.yaml` anterior, Caddy no arranca.
+- **Kubernetes:** sin `statusPublicUrls`, el chart genera los mismos objetos que 0.42.0.
+- **Colección nueva:** al arrancar, la API crea la de las páginas de estado. No toca las que ya existen.
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.42.0 no conoce las páginas: responde que
+  no existen y deja fallidos sus eventos, que no llegan a la auditoría. Encender una recién cuando termine la actualización.
+- **El archivo del widget** de esta versión es el de `<api-url>/v1/widget/0.43.0/tasuke-widget.js` (con SRI, cambiar la
+  dirección y el `integrity`). Lo que ve el cliente en el widget es lo mismo que en 0.42.0.
+- **Desde 0.41.0 o antes:** vale además lo de [«Actualizar desde 0.41.0»](#actualizar-desde-0410).
+- **Volver a 0.42.0:** arranca sin restaurar el respaldo. Las páginas dejan de responder, también en los enlaces ya enviados, y
+  lo que se configuró queda guardado hasta volver a esta versión.
+
+**Para empezar con una página de estado:**
+
+1. En Shirase, «Componentes», lo que se quiere mostrar de un sistema tiene que estar en un mismo grupo.
+2. Si la página va a tener un dominio propio, quien opera la instalación lo agrega antes: `STATUS_PUBLIC_URLS`, o
+   `statusPublicUrls` en el chart, con su registro DNS y su certificado.
+3. En «Página de estado», el administrador de la organización la enciende y copia el enlace para sus clientes.
+
+### Limitaciones conocidas (0.43.0)
+
+- **La página vive en la misma instalación.** Si se cae todo Tasuke Desk, también se cae: sirve para fallas parciales.
+- **Cuenta lo que se informó, no lo que se midió.** No dice un porcentaje de disponibilidad.
+- **El texto de un comunicado es uno.** Si afecta a varios sistemas, cada página nombra solo los componentes del suyo, pero el
+  título y los mensajes son los mismos en todas.
+- No avisa por correo a quien la sigue.
+- Con varias organizaciones en una instalación, las páginas no pueden tener un dominio propio.
+- Siguen las [limitaciones de 0.42.0](#limitaciones-conocidas-0420), salvo la de la página pública.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.43.0` (`sha256:PENDIENTE`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.43.0` (`sha256:PENDIENTE`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.43.0` (`sha256:PENDIENTE`) |
+| Archivos del widget y de la academia | `tasuke-widget.js` y `tasuke-academy.js`, cada uno con su `.sha384` y su `.map`, adjuntos a la GitHub Release `v0.43.0` |
+
 ## 0.42.0 — 2026-12-27
 
 Publicada desde la etiqueta `v0.42.0` (commit `070376ef`). Las referencias de las imágenes y del chart están en

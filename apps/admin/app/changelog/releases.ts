@@ -8,6 +8,40 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.43.0',
+    date: '2026-12-28',
+    changes: [
+      {
+        title: { es: 'Una página de estado para tus clientes', en: 'A status page for your customers' },
+        text: {
+          es: 'En Shirase, «Página de estado» tiene una por sistema y una general. Quien tenga el enlace ve, sin iniciar sesión, cómo está cada componente, los incidentes abiertos, las mantenciones por venir y los últimos 90 días. Vienen apagadas: las enciende el administrador de la organización, y antes el panel le muestra qué se hace público. Un comunicado para algunas empresas nunca sale ahí.',
+          en: 'In Shirase, “Status page” has one per system and a general one. Whoever has the link sees, without signing in, how each component is, the open incidents, the maintenances to come and the last 90 days. They come turned off: the administrator of the organization turns them on, and the panel shows first what becomes public. A bulletin for some companies never shows there.',
+        },
+      },
+      {
+        title: { es: 'Los últimos 90 días, como prefieras', en: 'The last 90 days, as you prefer' },
+        text: {
+          es: 'Una página puede contarlos con una lista por mes o con una barra por día para cada componente. Lo elige el administrador de la organización, y el panel recomienda la barra cuando hay una herramienta de monitoreo conectada.',
+          en: 'A page can tell them with a list by month or with a bar per day for each component. The administrator of the organization chooses, and the panel recommends the bars when a monitoring tool is connected.',
+        },
+      },
+      {
+        title: { es: 'Una dirección fácil de recordar', en: 'An address that is easy to remember' },
+        text: {
+          es: 'Cada página termina en un nombre corto que se puede cambiar, y los enlaces anteriores llevan al nuevo. También puede tener su propio dominio, como status.tuempresa.com, si quien opera la instalación lo agrega.',
+          en: 'Each page ends in a short name that can be changed, and the former links lead to the new one. It can also have a domain of its own, such as status.yourcompany.com, if whoever operates the installation adds it.',
+        },
+      },
+      {
+        title: { es: 'Sabes quién lo leerá antes de publicar', en: 'Know who will read it before you publish' },
+        text: {
+          es: 'El diálogo para publicar un comunicado nombra también las páginas de estado que lo mostrarán, y «Componentes» dice qué se ve en una. Si abres a todas las empresas uno que era para algunas, el panel te avisa que cualquiera podrá leerlo.',
+          en: 'The dialog that publishes a bulletin also names the status pages that will show it, and “Components” says what is seen in one. If you open to every company one that was for some, the panel warns you that anybody will be able to read it.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.42.0',
     date: '2026-12-27',
     changes: [
