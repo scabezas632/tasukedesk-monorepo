@@ -86,6 +86,35 @@ describe('the public status pages through the app: /v1/status-pages and /v1/publ
     for (const gone of [link, `${BASE}general`]) expect((await visit(gone).expect(404)).text, gone).toBe(unavailable);
   });
 
+  it('shows nothing that nobody announced to everybody, nor says that something is wrong because of it, however it tells the last 90 days and in the preview too', async () => {
+    const company = (await post('/v1/companies', { name: 'Constructora Norte' })).id;
+    const quiet = (await post('/v1/service-components', { name: 'Asistencia', groupId: builder })).id;
+    const loose = (await post('/v1/service-components', { name: 'Sitio web', groupId: null, visibility: { kind: 'ALL' } })).id;
+    const draft = async (title: string) => (await post('/v1/bulletins', { kind: 'INCIDENT', title, components: [{ componentId: quiet, impact: 'DOWN' }], audience: { kind: 'ALL' }, startedAt: null, stage: 'INVESTIGATING', text: `${title}: secreto.` })).id;
+    await incident('No se puede ingresar', login);
+    await incident('Solo del norte', quiet, { kind: 'SOME', companyIds: [company] });
+    await incident('El sitio no abre', loose);
+    await draft('Sin publicar');
+    await post(`/v1/bulletins/${await draft('Descartado')}/discard`, { expectedVersion: 1 }, 204);
+    const day = (ahead: number) => new Date(w.clock.now().getTime() + ahead * 86_400_000).toISOString();
+    const later = { kind: 'MAINTENANCE', title: 'Se anuncia luego', components: [{ componentId: quiet }], audience: { kind: 'ALL' }, schedule: { startsAt: day(20), endsAt: day(21), visibleFrom: day(10) }, text: 'Luego: secreto.' };
+    await post(`/v1/bulletins/${(await post('/v1/bulletins', later)).id}/publish`, { expectedVersion: 1 }, 200);
+    for (const page of [builder, 'general']) await change(`${page}/switch`, { on: true }).expect(204);
+
+    for (const history of ['LIST', 'BARS']) {
+      await change('settings', { history }).expect(204);
+      const preview = (page: string) => w.as(w.http.get(`${pages}/${page}/preview`), world.owner);
+      for (const [where, ask] of Object.entries({ page: () => visit(`${BASE}ibuilder`), general: () => visit(`${BASE}general`), preview: () => preview(builder), 'general preview': () => preview('general') })) {
+        const html = (await ask().expect(200)).text;
+        expect(html, where).toContain('No se puede ingresar');
+        for (const secret of ['norte', 'Norte', 'Sin publicar', 'Descartado', 'luego', 'Luego', 'secreto', 'Sitio web', 'El sitio', quiet, loose, company]) expect(html, `${history}, ${where}: ${secret}`).not.toContain(secret);
+        expect(/Asistencia<\/span>.{0,200}/s.exec(html)?.[0], where).toContain('is-well');
+      }
+    }
+    await change('settings', { showsUngrouped: true }).expect(204);
+    expect([await shown(`${BASE}general`), await shown(`${BASE}ibuilder`)].map((html) => html.includes('El sitio no abre'))).toEqual([true, false]);
+  });
+
   it('says in the panel, of each bulletin and of each group, which of the pages that are on show it', async () => {
     const company = (await post('/v1/companies', { name: 'Constructora Norte' })).id;
     const [all, some] = [await incident('No se puede ingresar', login), await incident('Falla del norte', login, { kind: 'SOME', companyIds: [company] })];
@@ -131,6 +160,15 @@ describe('the public status pages through the app: /v1/status-pages and /v1/publ
     expect((await visit(`${BASE}OBRAS`).expect(302)).headers['location']).toBe(`${BASE}obras`);
     expect(await shown(`${BASE}obras`)).toContain('Estado de iBuilder');
     await visit(`${CUSTOMERS}${pages}`).expect(404); // nothing of the panel answers there
+  });
+
+  it('gives an address to only one of two pages that ask for it at once', async () => {
+    for (const page of [builder, ids.buyer]) await change(`${page}/switch`, { on: true }).expect(204);
+    for (const slug of ['uno', 'dos', 'tres', 'cuatro', 'cinco']) {
+      const answers = await Promise.all([builder, ids.buyer].map((page) => change(`${page}/address`, { domain: null, slug })));
+      expect(answers.map(({ status }) => status).sort(), slug).toEqual([204, 409]);
+      expect((await read()).groups.filter((group) => group.slug === slug), slug).toHaveLength(1);
+    }
   });
 
   it('answers each refusal with its code', async () => {

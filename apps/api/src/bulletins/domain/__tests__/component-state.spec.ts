@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BulletinSnapshot, BulletinStage, ComponentImpact } from '../bulletin.js';
-import { daysOf, stateOf, worstState } from '../component-state.js';
+import { daysOf, isStillTold, stateOf, worstState } from '../component-state.js';
 
 const [LOGIN, UPLOAD] = ['019a0000-0000-7000-8000-0000000000c1', '019a0000-0000-7000-8000-0000000000c2'];
 const told = (stage: BulletinStage, impact: ComponentImpact | null, componentId = LOGIN) => ({ components: [{ componentId, impact }], updates: [{ stage }] }) as unknown as BulletinSnapshot;
@@ -55,6 +55,16 @@ describe('the last 90 days of a component', () => {
     ['nothing that ended before', [lived('2026-09-01T12:00:00Z', '2026-09-28T12:00:00Z')], {}],
   ] as const)('mark %s', (_, bulletins, days) => {
     expect(marked(bulletins)).toEqual(days);
+  });
+
+  // The list of a page asks this of what is over: it tells a bulletin while a bar can still mark it.
+  it.each([
+    [true, 'what ended on the first of them', lived('2026-09-28T12:00:00Z', '2026-09-29T03:01:00Z')],
+    [false, 'what ended when it began', lived('2026-09-28T12:00:00Z', '2026-09-29T03:00:00Z')],
+    [true, 'what was called off on it and never began', lived(null, '2026-09-29T03:01:00Z', null)],
+    [false, 'what was called off before', lived(null, '2026-09-28T12:00:00Z', null)],
+  ])('go on telling, %s, %s', (still, _, bulletin) => {
+    expect(isStillTold(bulletin, { timeZone: 'America/Santiago', now: NOW })).toBe(still);
   });
 
   it('show the worst of a day, in whatever order it was told', () => {

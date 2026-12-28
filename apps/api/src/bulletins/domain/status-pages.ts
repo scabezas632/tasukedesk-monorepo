@@ -11,7 +11,7 @@ export const STATUS_PAGE_TURNED_OFF = 'bulletins.status-page-turned-off';
 export const STATUS_PAGE_ADDRESS_CHANGED = 'bulletins.status-page-address-changed';
 export const STATUS_PAGES_CONFIGURED = 'bulletins.status-pages-configured';
 
-/** How many of the addresses a page had still lead to it. */
+/** How many of the addresses a page had still lead to it: so many at a domain, and so many without one. */
 const MAX_FORMER_ADDRESSES = 10;
 const MAX_SLUG = 60;
 const SLUG = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
@@ -53,7 +53,7 @@ export interface StatusPageSnapshot extends StatusPagePlace {
   /** `null`: the general page. */
   readonly groupId: string | null;
   readonly on: boolean;
-  /** Where it was before, as text (`textOf`), the last one last: those links lead to the page too. */
+  /** Where it was before, as text (`textOf`): those links lead to the page too. First the ones without a domain, and of each kind the last one last. */
   readonly formerAddresses: readonly string[];
 }
 
@@ -90,10 +90,13 @@ const textOf = ({ domain, slug }: StatusPageAddress): string => `${domain ?? ''}
 /** The address a page is shown at. */
 export const addressAt = ({ slug, domain, alone }: StatusPagePlace): StatusPageAddress => ({ domain, slug: alone ? null : slug });
 const shownAt = (place: StatusPagePlace): string => textOf(addressAt(place));
-/** The addresses a page has: that one, and the one without a domain. */
-const addressesOf = (place: StatusPagePlace): readonly string[] => [textOf({ domain: null, slug: place.slug }), shownAt(place)];
+/** The addresses a page has: that one, and the one without a domain, where it answers while the installation does not list its own. */
+const addressesOf = (place: StatusPagePlace): readonly string[] => [...new Set([textOf({ domain: null, slug: place.slug }), shownAt(place)])];
 /** Every address that leads to a page. */
 const leadingTo = (page: StatusPageSnapshot): ReadonlySet<string> => new Set([...addressesOf(page), ...page.formerAddresses]);
+/** The addresses to keep of those a page had. A change may leave one of each kind behind, so neither pushes the other out. */
+const lastOf = (addresses: readonly string[]): readonly string[] =>
+  [false, true].flatMap((atDomain) => addresses.filter((address) => address.startsWith('/') !== atDomain).slice(-MAX_FORMER_ADDRESSES));
 /** Where a page is while the installation has these domains: without its own, at its ending, until it is back. */
 const placeIn = (domains: readonly string[], { slug, domain, alone }: StatusPagePlace): StatusPagePlace => (domain === null || domains.includes(domain) ? { slug, domain, alone } : { slug, domain: null, alone: false });
 
@@ -202,7 +205,7 @@ export class StatusPages extends AggregateRoot<string> {
     this.emit(STATUS_PAGE_TURNED_OFF, { componentGroupId: groupId }, ctx);
   }
 
-  /** The address it had goes on leading to it, until another page is given that one. Alone in a domain, it keeps the ending it had for the address without one. */
+  /** The addresses it had go on leading to it, until another page is given one of them. Alone in a domain, it keeps the ending it had for the address without one. */
   changeAddress(of: StatusPageOf, { domain, slug }: StatusPageAddress, domains: readonly string[], ctx: DomainContext): Result<void, InvalidStatusPageDataError | StatusPageAddressTakenError> {
     if (domain !== null && !domains.includes(domain)) return Err(new InvalidStatusPageDataError('domain'));
     if (slug === null ? domain === null : !isSlug(slug)) return Err(new InvalidStatusPageDataError('slug'));
@@ -216,7 +219,7 @@ export class StatusPages extends AggregateRoot<string> {
     // One that is off lets it go, and starts again at another; one that was there before, only that address.
     const kept = others.filter((other) => !there.includes(other)).map((other) => ({ ...other, formerAddresses: other.formerAddresses.filter((former) => !addresses.includes(former)) }));
     // An address that was only proposed led nowhere.
-    const former = own === undefined ? [] : [...own.formerAddresses.filter((address) => address !== shownAt(place)), shownAt(own)].slice(-MAX_FORMER_ADDRESSES);
+    const former = own === undefined ? [] : lastOf([...own.formerAddresses, ...addressesOf(own)].filter((address) => !addresses.includes(address)));
     this.state = { ...this.state, pages: kept };
     this.put({ groupId: of.groupId, on: own?.on === true, ...place, formerAddresses: former });
     this.emit(STATUS_PAGE_ADDRESS_CHANGED, { componentGroupId: of.groupId }, ctx);

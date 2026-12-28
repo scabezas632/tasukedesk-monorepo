@@ -1074,13 +1074,14 @@ rutas están en [04](04-casos-de-uso.md).
     instalación, responde en esa hasta que vuelva.
 - **Una dirección es de una sola página.** Pedir la de otra que está encendida es un 409. La de una apagada sí se puede tomar, y esa
   otra empieza de nuevo con la que se le proponga.
-- **Las direcciones anteriores llevan a la nueva** (`ChangeStatusPageAddress`): las últimas 10, mientras la página esté encendida y
-  tenga algo que mostrar. Una propuesta nunca toma una de ellas; un administrador sí puede dársela a otra página, y entonces lleva
-  a esa.
+- **Las direcciones anteriores llevan a la nueva** (`ChangeStatusPageAddress`): las últimas 10 con dominio y las últimas 10 sin él,
+  mientras la página esté encendida y tenga algo que mostrar. Una página con dominio tiene las dos, así que cambiar su final deja
+  dos anteriores. Una propuesta nunca toma una de ellas; un administrador sí puede dársela a otra página, y entonces lleva a esa.
 - **Todas dicen la hora en la misma zona** (`timeZone`). La primera que se enciende trae la del navegador de quien lo hace.
 - **Todas cuentan igual los últimos 90 días** (`history`): `LIST`, una lista por mes, o `BARS`, que suma un cuadro por día y por
   componente (`daysOf`). El panel recomienda las barras mientras haya una conexión de monitoreo en uso (`monitored`).
-  - Un cuadro tiene lo peor que se informó ese día, y los días empiezan a la medianoche de la zona de la página.
+  - Son 90 días de calendario en la zona de la página, con hoy incluido (`isStillTold`). La lista muestra lo que terminó en uno de
+    ellos, y un cuadro, lo peor que se informó ese día.
   - Un comunicado marca todos los días que duró, con el impacto que dice ahora: no se guarda cuál tenía cada día.
   - Una mantención cuenta desde que empezó de verdad, y una que nunca se hizo no marca ninguno.
 - **Solo las cambia la administración de la organización.** Los eventos llevan ids, nunca un nombre ni una dirección:

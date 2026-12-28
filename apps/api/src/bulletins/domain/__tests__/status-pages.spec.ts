@@ -243,6 +243,24 @@ describe('the public status pages of an organization (ADR-0173 §8)', () => {
       expect(there(OWN, null)).toEqual(leadsTo(IBUILDER, OWN, 'obras'));
     });
 
+    // It answers at its ending while its domain is not listed, so that is a link that somebody may have sent too.
+    it.each([
+      ['its domain is not listed any more', [SHARED], { domain: null, slug: 'obras' }],
+      ['it had its domain alone', DOMAINS, { domain: OWN, slug: 'obras' }],
+    ])('goes on leading from both of its addresses once it has another ending, when %s', (_, domains, address) => {
+      const pages = pagesAt(DOMAINS, IBUILDER);
+      pages.changeAddress(IBUILDER, address, domains, ctx()).unwrap();
+      const now = { groupId: IBUILDER.groupId, address };
+      expect([pages.find({ domain: null, slug: 'ibuilder' }, DOMAINS), pages.find({ domain: OWN, slug: null }, DOMAINS)]).toEqual([now, now]);
+    });
+
+    it('keeps the last ten there and the last ten without a domain, since each change leaves one of each', () => {
+      const pages = pagesAt([SHARED], IBUILDER);
+      for (let n = 1; n <= 11; n += 1) pages.changeAddress(IBUILDER, { domain: SHARED, slug: `estado-${n}` }, [SHARED], ctx()).unwrap();
+      const now = leadsTo(IBUILDER, SHARED, 'estado-11');
+      for (const domain of [SHARED, null]) expect(['ibuilder', 'estado-1', 'estado-10'].map((slug) => pages.find({ domain, slug }, [SHARED]))).toEqual([undefined, now, now]);
+    });
+
     it('gives a domain alone to one page only, and to another once that one leaves it', () => {
       const pages = pagesAt(DOMAINS, IBUILDER, GENERAL);
       expect(pages.changeAddress(GENERAL, { domain: OWN, slug: null }, DOMAINS, ctx()).unwrapErr()).toMatchObject({ code: 'STATUS_PAGE_ADDRESS_TAKEN', field: 'domain' });

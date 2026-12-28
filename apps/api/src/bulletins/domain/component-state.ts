@@ -19,20 +19,30 @@ export function stateOf(componentId: string, open: readonly BulletinSnapshot[]):
 /** How many days back a public page tells, today among them. */
 export const DAYS_TOLD = 90;
 
+/** When those days are read, and the zone they are of: a day begins at its midnight, and some have an hour more or less. */
+interface DaysRead {
+  readonly timeZone: string;
+  readonly now: Date;
+}
+
+const dayAt = ({ timeZone }: DaysRead, instant: number): number => dayOfWall(wallOf(timeZone, instant));
+const firstDay = (read: DaysRead): number => dayAt(read, read.now.getTime()) - DAYS_TOLD + 1;
+/** What ended at midnight was not there on the day that began then. */
+const lastDayOf = (bulletin: BulletinSnapshot, read: DaysRead): number => dayAt(read, Math.max(beganAt(bulletin)?.getTime() ?? -Infinity, (bulletin.closedAt ?? read.now).getTime() - 1));
+
+/** Whether a bulletin was still there on one of those days, so the list of a page tells it for as long as the bars mark it. */
+export const isStillTold = (bulletin: BulletinSnapshot, read: DaysRead): boolean => lastDayOf(bulletin, read) >= firstDay(read);
+
 /**
  * ADR-0173 §8: the worst that was told of a component on each of the last `DAYS_TOLD` days of a zone, the oldest first. `OPERATIONAL` is a day of which nothing was told, not one that anybody
  * measured. What lasted several days was on all of them as its bulletin says now: how it was on each one is not kept.
  */
-export function daysOf(componentId: string, told: readonly BulletinSnapshot[], { timeZone, now }: { readonly timeZone: string; readonly now: Date }): readonly ComponentState[] {
-  const dayAt = (instant: number): number => dayOfWall(wallOf(timeZone, instant));
+export function daysOf(componentId: string, told: readonly BulletinSnapshot[], read: DaysRead): readonly ComponentState[] {
   const periods = told.flatMap((bulletin) => {
     const named = bulletin.components.find((component) => component.componentId === componentId);
-    const began = beganAt(bulletin)?.getTime();
-    if (named === undefined || began === undefined) return [];
-    // What ended at midnight was not there on the day that began then.
-    const last = Math.max(began, (bulletin.closedAt ?? now).getTime() - 1);
-    return [{ state: named.impact ?? ('MAINTENANCE' as const), from: dayAt(began), to: dayAt(last) }];
+    const began = beganAt(bulletin);
+    return named === undefined || began === null ? [] : [{ state: named.impact ?? ('MAINTENANCE' as const), from: dayAt(read, began.getTime()), to: lastDayOf(bulletin, read) }];
   });
-  const first = dayAt(now.getTime()) - DAYS_TOLD + 1;
+  const first = firstDay(read);
   return Array.from({ length: DAYS_TOLD }, (_, index) => worstState(periods.filter(({ from, to }) => from <= first + index && first + index <= to).map(({ state }) => state)));
 }

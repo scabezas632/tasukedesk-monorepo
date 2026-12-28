@@ -2,15 +2,15 @@ import { MS_PER_DAY } from '../../shared/kernel/zoned-time.js';
 import { isFor } from '../domain/audience.js';
 import { beganAt } from '../domain/bulletin.js';
 import type { BulletinKind, BulletinSnapshot, BulletinStage, ComponentImpact } from '../domain/bulletin.js';
-import { DAYS_TOLD, daysOf, stateOf } from '../domain/component-state.js';
+import { DAYS_TOLD, daysOf, isStillTold, stateOf } from '../domain/component-state.js';
 import type { ComponentState } from '../domain/component-state.js';
 import type { ServiceCatalogSnapshot, ServiceComponentSnapshot } from '../domain/service-catalog.js';
 import type { StatusPages } from '../domain/status-pages.js';
 import type { BulletinReader } from './ports/bulletin.reader.js';
 import { toldBulletins } from './told-bulletins.js';
 
-/** ADR-0173 §8: how long a public page goes on telling what is over. */
-const PAST_SHOWN_MS = DAYS_TOLD * MS_PER_DAY;
+/** ADR-0173 §8: how far back to read what a public page goes on telling once it is over. One day more than those, since they are days of its zone and one of them may last 25 hours. */
+const PAST_READ_MS = (DAYS_TOLD + 1) * MS_PER_DAY;
 
 /** The zone of the hours and the days of a page: whoever turned on the first one may have had none to say. */
 export const zoneOf = ({ timeZone }: Pick<StatusPages, 'timeZone'>): string => timeZone ?? 'UTC';
@@ -61,7 +61,7 @@ export interface StatusPageFacts {
 
 /** ADR-0173 §8: a page shows only what is for every customer. What is for some companies is not for whoever reads a page without saying who they are. */
 export const toldToEverybody = async (reader: Pick<BulletinReader, 'openInFull' | 'closedSince'>, now: Date): Promise<readonly BulletinSnapshot[]> =>
-  (await toldBulletins(reader, { now, closedForMs: PAST_SHOWN_MS })).filter(({ audience }) => isFor(audience, null));
+  (await toldBulletins(reader, { now, closedForMs: PAST_READ_MS })).filter(({ audience }) => isFor(audience, null));
 
 interface System {
   readonly groupId: string | null;
@@ -137,13 +137,13 @@ export function statusPageContent(facts: StatusPageFacts, groupId: string | null
   const open = told.filter(({ bulletin }) => bulletin.closedAt === null);
   const now = open.filter(({ bulletin }) => underWay(bulletin)).map(({ shown }) => shown);
   const states = open.map(({ bulletin }) => bulletin);
-  const { pages, now: at } = facts;
-  const daysTold = ({ id }: ServiceComponentSnapshot) => (pages.history === 'BARS' ? { days: daysOf(id, told.map(({ bulletin }) => bulletin), { timeZone: zoneOf(pages), now: at }) } : {});
+  const read = { timeZone: zoneOf(facts.pages), now: facts.now };
+  const daysTold = ({ id }: ServiceComponentSnapshot) => (facts.pages.history === 'BARS' ? { days: daysOf(id, told.map(({ bulletin }) => bulletin), read) } : {});
   return {
     name: groupId === null ? null : (systems[0]?.name ?? null),
     systems: systems.map(({ name, components }) => ({ name, components: components.map((component) => ({ name: component.name, state: stateOf(component.id, states), ...daysTold(component) })) })),
     open: [...now.filter(({ kind }) => kind === 'INCIDENT'), ...now.filter(({ kind }) => kind === 'MAINTENANCE')],
     scheduled: open.filter(({ bulletin }) => !underWay(bulletin)).map(({ shown }) => shown).sort((a, b) => time(a.schedule?.startsAt) - time(b.schedule?.startsAt)),
-    past: told.filter(({ bulletin }) => bulletin.closedAt !== null).map(({ shown }) => shown).sort((a, b) => time(b.startedAt ?? b.closedAt) - time(a.startedAt ?? a.closedAt)),
+    past: told.filter(({ bulletin }) => bulletin.closedAt !== null && isStillTold(bulletin, read)).map(({ shown }) => shown).sort((a, b) => time(b.startedAt ?? b.closedAt) - time(a.startedAt ?? a.closedAt)),
   };
 }

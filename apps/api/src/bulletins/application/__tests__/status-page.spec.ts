@@ -237,10 +237,29 @@ describe('what a public status page shows (ADR-0173 §8)', () => {
       ['Hecha', new Date(start.getTime() + HOUR * 1000), finished],
       ['Larga', new Date(start.getTime() - 2 * HOUR * 1000), solved],
     ]);
-    clock.advance({ seconds: 90 * DAY });
-    expect(titles(await shown('ibuilder'))[2]).toEqual(['Larga']);
+    clock.advance({ seconds: 90 * DAY - 4 * HOUR - 1 }); // the end of the 90th day, that one included
+    expect(titles(await shown('ibuilder'))[2]).toHaveLength(3);
     clock.advance({ seconds: 1 });
     expect(titles(await shown('ibuilder'))[2]).toEqual([]);
+  });
+
+  it('tells what is over while its last day is one of the 90 of its zone, the same in the list as in the bars', async () => {
+    const waitFor = (moment: string) => clock.advance({ milliseconds: Date.parse(moment) - clock.now().getTime() });
+    const login = component('iBuilder', 'Ingreso');
+    turnOn('iBuilder');
+    pages.configure({ timeZone: 'America/Santiago', history: 'BARS' }, ctx()).unwrap();
+    const told = async () => {
+      const { past, systems } = await shown('ibuilder');
+      return [past.length, systems[0]?.components[0]?.days?.filter((day) => day === 'DOWN').length];
+    };
+    waitFor('2026-02-15T03:05:00Z');
+    const bulletinId = await incident('Falla', [[login, 'DOWN']]);
+    waitFor('2026-02-15T03:10:00Z');
+    await post(bulletinId, 'RESOLVED'); // ten minutes into the 15th of February in Chile
+    waitFor('2026-05-16T03:59:59Z'); // the last second of the 15th of May: a day of April had 25 hours, so more than 90 times 24 went by
+    expect(await told()).toEqual([1, 1]);
+    clock.advance({ seconds: 1 });
+    expect(await told()).toEqual([0, 0]);
   });
 
   it('goes on naming in what is over a component that is not there any more', async () => {

@@ -298,8 +298,9 @@ Le muestra cómo está un sistema a cualquiera que tenga el enlace, sin iniciar 
 **En qué dirección**
 - **Termina en un nombre corto,** propuesto a partir del grupo y único en la organización. Se guarda al encender la página, así
   que renombrar el grupo no rompe un enlace. Apagada, la conserva mientras un administrador no se la dé a otra.
-- **Si se cambia, la anterior lleva a la nueva** mientras la página esté encendida. Vale para las últimas diez, y deja de valer
-  si un administrador le da esa dirección a otra página.
+- **Si se cambia, la anterior lleva a la nueva** mientras la página esté encendida, también al pasar de un dominio a otro. Vale
+  para las últimas diez con dominio y las últimas diez sin él, y deja de valer si un administrador le da esa dirección a otra
+  página.
 - **Puede responder en un dominio de ese sistema, o en uno que comparte con otras:** `status.ventas.com`, o
   `status.empresa.com/ventas`.
   - Los agrega quien opera la instalación, con su registro DNS y su certificado
