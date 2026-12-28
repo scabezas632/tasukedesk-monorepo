@@ -1,4 +1,5 @@
 import type { AcademyArticle as AcademyArticleView, AcademyPath, ArticleCompletion, CertificateLook as CertificateLookView, CompleterList, IssuedCertificate as IssuedCertificateView, OfferedExam as OfferedExamView } from '@tasuke/contracts';
+import { atPortal } from '../../../shared/infrastructure/http/portal-address.js';
 import type { IssuedCertificate } from '../../application/certificate-annulment.js';
 import type { AcademyArticle, CustomerPathView } from '../../application/customer-paths.js';
 import type { CertificateLook } from '../../application/given-certificate.js';
@@ -15,12 +16,13 @@ export const offeredExamOrNull = (exam: OfferedExam | null): OfferedExamView | n
 export const academyArticle = ({ completion, ...article }: AcademyArticle): AcademyArticleView => ({ ...article, completion: completionOrNull(completion) });
 export const academyArticles = (articles: readonly AcademyArticle[]): AcademyArticleView[] => articles.map(academyArticle);
 
-export const certificateLook = ({ design, brand }: CertificateLook): CertificateLookView => ({ design: { ...design, title: { ...design.title } }, brand: { ...brand } });
+/** `portal` is where it is asked from, when it is a portal of the academy: its page loads the logo from its own address. */
+export const certificateLook = ({ design, brand }: CertificateLook, portal?: string): CertificateLookView => ({ design: { ...design, title: { ...design.title } }, brand: { ...brand, logo: atPortal(brand.logo, portal) } });
 
 /** A path as a customer goes through it, whole. */
-export const academyPath = ({ articles, finishedAt, exam, certificateLook: look, ...path }: CustomerPathView): AcademyPath => ({
+export const academyPath = ({ articles, finishedAt, exam, certificateLook: look, ...path }: CustomerPathView, portal?: string): AcademyPath => ({
   ...path,
-  certificateLook: look === null ? null : certificateLook(look),
+  certificateLook: look === null ? null : certificateLook(look, portal),
   finishedAt: finishedAt?.toISOString() ?? null,
   exam: offeredExamOrNull(exam),
   articles: academyArticles(articles),

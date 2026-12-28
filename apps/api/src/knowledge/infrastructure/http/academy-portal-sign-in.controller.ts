@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Logger, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Logger, Post, Query, Req, Res, UseFilters, UseGuards } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { PortalSessions } from '../../../contacts/application/portal-sessions.js';
 import { BeginPortalVisit, FinishPortalVisit, ReturnToPortal } from '../../../contacts/application/portal-sign-in.js';
@@ -9,8 +9,10 @@ import { DomainProblemException } from '../../../shared/infrastructure/http/prob
 import { PublicPageHeaders } from '../../../shared/infrastructure/http/public-page-headers.js';
 import { None } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import { AcademyPortalFailureFilter } from './academy-portal-failure.filter.js';
+import { PORTAL_ARTICLE } from './academy-portal-page.js';
 import { cookieIn, cookieUntil, noCookie, SESSION_COOKIE, VISIT_COOKIE } from './academy-portal.cookies.js';
-import { AcademyPortalAddressGuard, AcademyPortalDomainGuard, AcademyPortalPageGuard } from './academy-portal.guards.js';
+import { AcademyPortalAddressGuard, AcademyPortalDomainGuard, AcademyPortalPageGuard, domainOf } from './academy-portal.guards.js';
 import type { AcademyPortalRequest } from './academy-portal.guards.js';
 
 interface Answer {
@@ -18,8 +20,6 @@ interface Answer {
   setHeader(name: string, value: string | string[]): void;
 }
 
-/** The query of a link to an article, the one that `<tasuke-academy>` reads. */
-const ARTICLE = 'tasuke-article';
 /** A token of a product is about 1 KB; the rest is no token. */
 const MAX_TOKEN = 8_192;
 const MAX_CODE = 128;
@@ -47,10 +47,11 @@ export class AcademyPortalSignInController {
 
   /** «Entrar con …»: begins a visit in this browser and leads to the page of the product. */
   @Post('sign-in')
+  @UseFilters(AcademyPortalFailureFilter)
   @UseGuards(AcademyPortalPageGuard)
   @PublicPageHeaders()
   async signIn(@Req() request: AcademyPortalRequest, @Body() body: unknown, @Res({ passthrough: true }) response: Answer): Promise<string> {
-    const begun = await this.begin.execute({ domain: domainOf(request), articleId: canonicalUuid(textIn(body, ARTICLE, 64) ?? '') });
+    const begun = await this.begin.execute({ domain: domainOf(request), articleId: canonicalUuid(textIn(body, PORTAL_ARTICLE, 64) ?? '') });
     if (begun.isErr()) return this.refused(begun.unwrapErr(), response);
     const { visit, expiresAt, location } = begun.unwrap();
     response.setHeader('Set-Cookie', cookieUntil(VISIT_COOKIE, visit, expiresAt));
@@ -59,6 +60,7 @@ export class AcademyPortalSignInController {
 
   /** The form of the product, with its token in the body: it comes from another site, so it brings no cookie and lets nobody in. */
   @Post('sign-in/return')
+  @UseFilters(AcademyPortalFailureFilter)
   @PublicPageHeaders()
   async back(@Req() request: AcademyPortalRequest, @Body() body: unknown, @Res({ passthrough: true }) response: Answer): Promise<string> {
     const returned = await this.comeBack.execute({ domain: domainOf(request), token: textIn(body, 'token', MAX_TOKEN) ?? '' });
@@ -67,6 +69,7 @@ export class AcademyPortalSignInController {
 
   /** The end of the visit, in the browser that began it. */
   @Get('sign-in/finish')
+  @UseFilters(AcademyPortalFailureFilter)
   @PublicPageHeaders()
   async end(@Req() request: AcademyPortalRequest, @Query() query: unknown, @Res({ passthrough: true }) response: Answer): Promise<string> {
     const { cookie } = request.headers;
@@ -76,11 +79,12 @@ export class AcademyPortalSignInController {
     if (before !== undefined) await this.sessions.end(before);
     const { secret, expiresAt, articleId } = finished.unwrap();
     response.setHeader('Set-Cookie', [cookieUntil(SESSION_COOKIE, secret, expiresAt), noCookie(VISIT_COOKIE)]);
-    return goTo(articleId === null ? '/' : `/?${ARTICLE}=${articleId}`, response);
+    return goTo(articleId === null ? '/' : `/?${PORTAL_ARTICLE}=${articleId}`, response);
   }
 
   /** «Salir»: of the portal, and not of the product. */
   @Post('sign-out')
+  @UseFilters(AcademyPortalFailureFilter)
   @UseGuards(AcademyPortalPageGuard)
   @PublicPageHeaders()
   async signOut(@Req() request: AcademyPortalRequest, @Res({ passthrough: true }) response: Answer): Promise<string> {
@@ -107,8 +111,6 @@ export class AcademyPortalSignInController {
     return goTo('/?sign-in=failed', response);
   }
 }
-
-const domainOf = ({ academyDomain }: AcademyPortalRequest): string => academyDomain ?? ''; // `AcademyPortalDomainGuard` let it in
 
 /** 303: whatever the browser sent, it asks for the next one with a GET, and never sends a token twice. */
 function goTo(location: string, response: Answer): string {

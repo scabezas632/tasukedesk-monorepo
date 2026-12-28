@@ -50,6 +50,16 @@ describe('the portals of the academy through the app', () => {
     await change(ofProduct(), boss, { ...COMPLETE, on: true, language: 'browser', welcome, links }).expect(204);
     expect(await read(ofProduct(), boss)).toMatchObject({ ...COMPLETE, on: true, url: `https://${ACADEMY}`, identified: true, language: 'browser', welcome, links });
 
+    const home = () => w.http.get('/').set('Host', ACADEMY);
+    const shown = await home().expect(200).expect('Content-Type', 'text/html; charset=utf-8');
+    expect(shown.text).toMatch(/<h1>Bienvenido<\/h1>[\s\S]*Aprende a usar iBuilder[\s\S]*Entrar con iBuilder/); // the browser says no language: it is in Spanish
+    expect((await home().set('Accept-Language', 'en')).text).toMatch(/Sign in with iBuilder[\s\S]*<a href="https:\/\/www\.example\.com\/ayuda">Help<\/a>/);
+    await w.http.get('/').set('Host', CUSTOMERS).expect(404).expect('Content-Type', 'text/html; charset=utf-8'); // the portal took the other domain
+    await w.http.post(`/v1/products/${w.productA}/deactivate`).set(world.owner).expect(204);
+    await home().expect(404);
+    await w.http.post(`/v1/products/${w.productA}/reactivate`).set(world.owner).expect(204);
+    await home().expect(200);
+
     await w.dispatcher.drain();
     const [entry] = await w.connection.collection('audit_entries').find({ eventType: 'knowledge.academy-portal-changed' }).toArray();
     expect(entry).toBeDefined();

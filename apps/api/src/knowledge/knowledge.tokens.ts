@@ -13,6 +13,7 @@ export const KNOWLEDGE_PUBLIC_PAGE_APPEARANCE_DIRECTORY = Symbol('KnowledgePubli
 export const KNOWLEDGE_CALENDAR = Symbol('KnowledgeCalendar');
 /** `AcademyPortalOwners` (ADR-0176 §1). */
 export const ACADEMY_PORTAL_OWNERS = Symbol('AcademyPortalOwners');
+export const ACADEMY_PORTAL_LOOKS = Symbol('AcademyPortalLooks');
 
 /** Its own store, bound by `KnowledgeStoreModule`. */
 export const ARTICLE_MODEL = Symbol('ArticleModel');
@@ -28,6 +29,7 @@ export const KNOWLEDGE_SETTINGS_REPOSITORY = Symbol('KnowledgeSettingsRepository
 /** The domains the installation has for the portals (ADR-0176 §2). */
 export const ACADEMY_PORTAL_DOMAINS = Symbol('AcademyPortalDomains');
 export const ACADEMY_PORTAL_MODEL = Symbol('AcademyPortalModel');
+export const ACADEMY_PORTAL_PAGE_HEADERS = Symbol('AcademyPortalPageHeaders');
 /** `RateLimiter`: how often one address may ask for the sign-in of a portal. */
 export const ACADEMY_PORTAL_RATE_LIMITER = Symbol('AcademyPortalRateLimiter');
 export const ACADEMY_PORTAL_REPOSITORY = Symbol('AcademyPortalRepository');

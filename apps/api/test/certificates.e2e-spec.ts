@@ -109,6 +109,9 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
     const certificate = await opened(customer, id.toUpperCase());
     expect(certificate).toEqual({ ...offer, ...drawn, currentName: 'Ana Ruiz', issuedAt: expect.any(String) as unknown, qr: null });
     await w.http.get(new URL(certificate.brand.logo ?? '').pathname).expect(200).expect('content-type', /^image\//);
+    // The page of a portal of the academy loads nothing of another address (ADR-0176 §5).
+    const atPortal = customerCertificateSchema.parse((await put(`${CERTIFICATES}/${id}`, customer).set('Host', new URL(ACADEMY).host).expect(200)).body);
+    expect([certificate, atPortal].map(({ brand: { logo: url } }) => new URL(url ?? '').origin)).toEqual([DESK, ACADEMY]);
 
     await call('Otra academia');
     await examOf(id, false, 1);

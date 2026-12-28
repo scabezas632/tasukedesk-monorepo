@@ -6,6 +6,7 @@ import { AllowsPortalSession, ContactAuthGuard, CurrentContact } from '../../../
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { PortalAddress } from '../../../shared/infrastructure/http/portal-address.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate, ShareCertificate } from '../../application/customer-certificates.js';
 import type { CustomerCertificate as CustomerCertificateState, OfferedCertificate as OfferedCertificateState } from '../../application/customer-certificates.js';
@@ -15,18 +16,18 @@ import { certificateLook } from './completion.views.js';
 const certificatePath = z.object({ id: z.string().min(1).max(100) });
 type CertificatePath = z.infer<typeof certificatePath>;
 
-const offeredCertificate = ({ annulledAt, design, brand, signature, publicLink, ...certificate }: OfferedCertificateState): OfferedCertificate => ({
+const offeredCertificate = ({ annulledAt, design, brand, signature, publicLink, ...certificate }: OfferedCertificateState, portal: string | undefined): OfferedCertificate => ({
   ...certificate,
-  ...certificateLook({ design, brand }),
+  ...certificateLook({ design, brand }, portal),
   signature: signature === null ? null : { ...signature },
   annulledAt: annulledAt?.toISOString() ?? null,
   publicLink: publicLink === null ? null : { ...publicLink },
 });
 
 /** With the code of its public address, which is only a way to draw it. An annulled one has none, as in its page. */
-const customerCertificate = ({ currentName, issuedAt, ...certificate }: CustomerCertificateState): CustomerCertificate => {
+const customerCertificate = ({ currentName, issuedAt, ...certificate }: CustomerCertificateState, portal: string | undefined): CustomerCertificate => {
   const url = certificate.annulledAt === null ? (certificate.publicLink?.url ?? null) : null;
-  return { ...offeredCertificate(certificate), name: certificate.name, currentName, issuedAt: issuedAt.toISOString(), qr: url === null ? null : qrCodeOf(url) };
+  return { ...offeredCertificate(certificate, portal), name: certificate.name, currentName, issuedAt: issuedAt.toISOString(), qr: url === null ? null : qrCodeOf(url) };
 };
 
 /** The certificates of a customer (ADR-0170 §7, §8), under `/v1/me`. Each has the id of the article or the path it is of. Only a customer gets in, and to their own (golden rule 9). */
@@ -45,8 +46,8 @@ export class CustomerCertificatesController {
   @Get()
   @ApiOk(offeredCertificateListSchema)
   @ApiProblems(401, 403, 500, 503)
-  async list(@CurrentContact() actor: ContactActor): Promise<OfferedCertificateList> {
-    return { items: (await this.listCertificates.execute({ actor })).map(offeredCertificate) };
+  async list(@CurrentContact() actor: ContactActor, @PortalAddress() portal: string | undefined): Promise<OfferedCertificateList> {
+    return { items: (await this.listCertificates.execute({ actor })).map((certificate) => offeredCertificate(certificate, portal)) };
   }
 
   /**
@@ -56,8 +57,8 @@ export class CustomerCertificatesController {
   @Put(':id')
   @ApiOk(customerCertificateSchema)
   @ApiProblems(401, 403, 404, 409, 422, 500, 503)
-  async open(@Param({ schema: certificatePath }) path: CertificatePath, @CurrentContact() actor: ContactActor): Promise<CustomerCertificate> {
-    return customerCertificate(orProblem(await this.openCertificate.execute({ actor, certificateId: path.id })));
+  async open(@Param({ schema: certificatePath }) path: CertificatePath, @CurrentContact() actor: ContactActor, @PortalAddress() portal: string | undefined): Promise<CustomerCertificate> {
+    return customerCertificate(orProblem(await this.openCertificate.execute({ actor, certificateId: path.id })), portal);
   }
 
   /**
@@ -67,8 +68,8 @@ export class CustomerCertificatesController {
   @Put(':id/name')
   @ApiOk(customerCertificateSchema)
   @ApiProblems(401, 403, 404, 409, 422, 500, 503)
-  async correct(@Param({ schema: certificatePath }) path: CertificatePath, @CurrentContact() actor: ContactActor): Promise<CustomerCertificate> {
-    return customerCertificate(orProblem(await this.correctName.execute({ actor, certificateId: path.id })));
+  async correct(@Param({ schema: certificatePath }) path: CertificatePath, @CurrentContact() actor: ContactActor, @PortalAddress() portal: string | undefined): Promise<CustomerCertificate> {
+    return customerCertificate(orProblem(await this.correctName.execute({ actor, certificateId: path.id })), portal);
   }
 
   /**
@@ -78,7 +79,7 @@ export class CustomerCertificatesController {
   @Put(':id/public-link')
   @ApiOk(customerCertificateSchema)
   @ApiProblems(400, 401, 403, 404, 409, 422, 500, 503)
-  async share(@Param({ schema: certificatePath }) path: CertificatePath, @Body({ schema: shareCertificateRequestSchema }) body: ShareCertificateRequest, @CurrentContact() actor: ContactActor): Promise<CustomerCertificate> {
-    return customerCertificate(orProblem(await this.shareCertificate.execute({ actor, certificateId: path.id, shared: body.shared })));
+  async share(@Param({ schema: certificatePath }) path: CertificatePath, @Body({ schema: shareCertificateRequestSchema }) body: ShareCertificateRequest, @CurrentContact() actor: ContactActor, @PortalAddress() portal: string | undefined): Promise<CustomerCertificate> {
+    return customerCertificate(orProblem(await this.shareCertificate.execute({ actor, certificateId: path.id, shared: body.shared })), portal);
   }
 }

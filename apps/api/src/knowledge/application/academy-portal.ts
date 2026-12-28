@@ -10,6 +10,7 @@ import type { AcademyPortalDomainTakenError, AcademyPortalNotReadyError, Invalid
 import type { AcademyPortalChanges, AcademyPortalOwner, AcademyPortalValues } from '../domain/academy-portal.js';
 import type { AcademyPortalRepository } from '../domain/academy-portal.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
+import { academyPortalTitleOf } from './academy-portal-title.js';
 import type { AcademyPortalPolicy } from './academy-portal.policy.js';
 import type { AcademyPortalOwnerFacts, AcademyPortalOwners } from './ports/academy-portal-owners.js';
 
@@ -56,20 +57,16 @@ export class GetAcademyPortal {
     const owner = canonicalOwner(named);
     const facts = await ownerFor(this.deps, actor, owner);
     if (facts.isErr()) return Err(facts.unwrapErr());
-    const [portal, taken, academyName] = await Promise.all([this.deps.portals.of(owner), this.deps.portals.takenDomains(), this.academyNameOf(owner)]);
+    const [portal, taken] = await Promise.all([this.deps.portals.of(owner), this.deps.portals.takenDomains()]);
     const { name, identified } = facts.unwrap();
     const { values } = portal;
     return Ok({
       ...values,
-      title: values.name ?? academyName ?? name,
+      title: (await academyPortalTitleOf(this.deps.settings, owner, values.name)) ?? name,
       url: this.deps.domains.find((domain) => domain.name === values.domain)?.url ?? null,
       identified,
       domains: this.deps.domains.map((domain) => ({ ...domain, taken: (taken.get(domain.name) ?? portal.id) !== portal.id })),
     });
-  }
-
-  private async academyNameOf({ productId }: AcademyPortalOwner): Promise<string | null> {
-    return productId === undefined ? null : (await this.deps.settings.of(productId)).values.academyName;
   }
 }
 

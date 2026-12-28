@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CreateCompany } from '../src/contacts/application/create-company.js';
 import { configurationWorld } from './support/configuration-world.js';
@@ -93,6 +94,32 @@ describe('entering a portal of the academy through the app', () => {
     expect(await w.connection.collection('portal_sessions').findOne({})).toMatchObject({ contactId: known?._id, domain: DOMAIN });
   });
 
+  it('shows the welcome to who has not entered, and the academy to who has, with logos of its own address', async () => {
+    const image = await sharp({ create: { width: 200, height: 50, channels: 4, background: '#0f766e' } }).png().toBuffer();
+    await w.http.put(`/v1/products/${w.productA}/brand/logos/light`).set(boss).attach('file', image, 'logo.png').expect(200);
+    const logo = new RegExp(`https://${DOMAIN}(/v1/widget/logos/[^"]+)`);
+
+    const outside = await browser().send('get', `/?tasuke-article=${ARTICLE}&sign-in=failed`);
+    expect([outside.status, outside.headers['cache-control'], outside.headers['referrer-policy']]).toEqual([200, 'no-store', 'same-origin']);
+    expect(outside.headers['content-security-policy']).toContain("default-src 'none'");
+    expect(outside.text).toMatch(new RegExp(`role="alert">No pudimos completar el ingreso[\\s\\S]*name="tasuke-article" value="${ARTICLE}"`));
+    expect(outside.text).not.toContain('<tasuke-academy');
+    await w.http.get(logo.exec(outside.text)?.[1] ?? '').set('Host', DOMAIN).expect(200).expect('Content-Type', /^image\//);
+
+    const { customer } = await enter();
+    const inside = await customer.send('get', '/');
+    expect(inside.text).toContain(`<tasuke-academy layout="cover" api-url="https://${DOMAIN}" product-key="${w.productA}" lang="es">`);
+    expect(inside.text).not.toMatch(new RegExp(`${SECRET_NAME}|${SECRET_EMAIL}`));
+    expect((await browser().send('get', '/', { Cookie: '__Host-tasuke-session=made-up' })).text).toContain('action="/sign-in"');
+
+    const look = (host: string) => w.http.get('/v1/widget/appearance').set({ Host: host, 'product-key': w.productA });
+    expect((await look(DOMAIN)).body).toMatchObject({ logo: { light: expect.stringMatching(logo) as unknown } });
+    expect(((await look(DESK)).body as { logo: { light: string } }).logo.light).not.toContain(DOMAIN);
+
+    await customer.send('post', '/sign-out', OWN_PAGE);
+    expect((await customer.send('get', '/')).text).toContain('Entrar con iBuilder');
+  });
+
   it('works for the page of the portal, which its browser says that comes from its own domain', async () => {
     const { customer } = await enter();
     const { accessToken } = (await customer.token()).body as { accessToken: string };
@@ -128,9 +155,22 @@ describe('entering a portal of the academy through the app', () => {
     const returned = await comeBack(await signed(nonce)).expect(303); // the customer pressed it, with a session in the product
     const code = String(returned.headers['location']);
     const customer = browser();
+    await customer.press(); // not even with a visit of their own
     expect((await customer.finish(code)).headers['location']).toBe('/?sign-in=failed');
     expect((await attacker.finish(code)).headers['location']).toBe('/?sign-in=failed'); // and the code was used up
-    expect([customer.jar.size, await w.connection.collection('portal_sessions').countDocuments({})]).toEqual([0, 0]);
+    expect([customer.jar.has('__Host-tasuke-session'), await w.connection.collection('portal_sessions').countDocuments({})]).toEqual([false, 0]);
+  });
+
+  it('opens one session for who comes back several times at once', async () => {
+    const customer = browser();
+    const token = await signed((await customer.press()).nonce);
+    const returned = await Promise.all([1, 2, 3, 4].map(() => comeBack(token).expect(303)));
+    const codes = returned.map(({ headers }) => String(headers['location'])).filter((location) => location !== '/?sign-in=failed');
+    expect(codes).toHaveLength(1);
+    const Cookie = [...customer.jar].map((pair) => pair.join('=')).join('; ');
+    const finished = await Promise.all([1, 2, 3, 4].map(() => w.http.get(codes[0] ?? '').set({ Host: DOMAIN, Cookie })));
+    expect(finished.filter(({ headers }) => headers['location'] === '/')).toHaveLength(1);
+    expect(await w.connection.collection('portal_sessions').countDocuments({})).toBe(1);
   });
 
   it('takes a token and a code once, and says why only in the log, which names nobody', async () => {

@@ -10,15 +10,16 @@ const identity = { issuer: 'https://issuer.example.test' };
 // ADR-0176 §1: a portal says the name of its owner and whether it signs its customers, never who signs them.
 describe('ProductsAcademyPortalOwners', () => {
   const asked: string[] = [];
-  const owners = (customerIdentity: object | null) =>
+  const owners = (customerIdentity: object | null, active = true) =>
     new ProductsAcademyPortalOwners(
-      { findById: (id) => Promise.resolve((asked.push(id), id === PRODUCT ? Some({ name: 'iBuilder Obras', customerIdentity } as unknown as Product) : None)) },
+      { findById: (id) => Promise.resolve((asked.push(id), id === PRODUCT ? Some({ name: 'iBuilder Obras', customerIdentity, active } as unknown as Product) : None)) },
       { findById: (id) => Promise.resolve((asked.push(id), id === GROUP ? Some({ name: 'iBuilder', customerIdentity } as unknown as ProductGroup) : None)) },
     );
 
-  it('answers the name and whether its customers are identified, and nothing else', async () => {
-    expect((await owners(identity).find({ productId: PRODUCT })).unwrap()).toEqual({ name: 'iBuilder Obras', identified: true });
-    expect((await owners(null).find({ groupId: GROUP.toUpperCase() })).unwrap()).toEqual({ name: 'iBuilder', identified: false });
+  it('answers the name and whether its customers are identified and whether it is turned on, which a group always is', async () => {
+    expect((await owners(identity, false).find({ productId: PRODUCT })).unwrap()).toMatchObject({ active: false });
+    expect((await owners(identity).find({ productId: PRODUCT })).unwrap()).toEqual({ name: 'iBuilder Obras', identified: true, active: true });
+    expect((await owners(null).find({ groupId: GROUP.toUpperCase() })).unwrap()).toEqual({ name: 'iBuilder', identified: false, active: true });
   });
 
   it('finds neither a group among the products, a product among the groups, nor what is not an id', async () => {

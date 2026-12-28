@@ -6,6 +6,8 @@ export interface AcademyPortalOwnerFacts {
   readonly name: string;
   /** Whether it says how it signs its customers (ADR-0023, ADR-0116 §2), without which nobody could be let in. */
   readonly identified: boolean;
+  /** `false` for a product that is turned off, which lets no customer in. */
+  readonly active: boolean;
 }
 
 /** Implemented by the products context. */

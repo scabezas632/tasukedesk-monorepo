@@ -1,0 +1,72 @@
+/**
+ * The page of a portal (ADR-0176 §3). Who has not entered sees a cover in the colour of the header and, beside it or under it, the way in. Who has entered sees the academy, whose cover lays the
+ * page out: here is only what goes in its slots, and what is seen until its file loads.
+ */
+export const ACADEMY_PORTAL_STYLES = `
+    body { padding: 0; font-family: 'Tasuke Sans', system-ui, sans-serif; }
+    main.open { padding: 0; }
+    main .card { max-width: 30rem; margin: clamp(1rem, 10vh, 6rem) auto 0; padding: clamp(1.5rem, 5vw, 2.25rem); }
+    main .card p { margin: .75rem 0 0; }
+    main .card form { margin: 1.5rem 0 0; }
+    main form button { overflow-wrap: anywhere; }
+    .words { color: var(--soft); white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty; }
+    .whose { display: flex; align-items: center; gap: .75rem; min-width: 0; min-height: 2.75rem; margin: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+    .whose img { display: block; max-width: 11rem; max-height: 2.5rem; border-radius: min(var(--radius), .5rem); object-fit: contain; }
+    .plate { flex: none; padding: .25rem; border-radius: calc(min(var(--radius), .5rem) + .25rem); background: #fff; }
+    .plate.night { background: #111827; }
+    .plate img { max-height: 2.25rem; }
+    .drawing { display: block; width: 100%; max-width: 37.5rem; }
+    main nav { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+    main nav a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--ink); text-underline-offset: .25em; }
+
+    .welcome { display: grid; grid-template-rows: auto 1fr; min-height: 100vh; min-height: 100dvh; background: var(--surface); }
+    .welcome > * { padding: 1.5rem clamp(1.25rem, 5vw, 3.5rem); }
+    .welcome > .whose { padding-block: .75rem; }
+    .welcome > .art { display: grid; grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: 2rem; background: var(--header); color: var(--header-ink); }
+    .art .drawing { width: min(100%, 22rem, 46vh); margin: auto; }
+    .art h1 { margin: 0; font-size: clamp(2.25rem, 11vw, 4rem); font-weight: 800; line-height: 1.05; letter-spacing: -.035em; text-wrap: balance; }
+    .way p { margin: 0 0 1.5rem; }
+    .way .words { max-width: 42ch; color: var(--ink); font-size: 1.125rem; }
+    .way form { margin: 0; }
+    .way button { width: 100%; min-height: 3.25rem; font-size: 1.0625rem; font-weight: 700; }
+    .welcome > nav { padding-top: 0; }
+    @media (min-width: 56rem) {
+      .welcome { grid-template: auto 1fr auto / minmax(0, 7fr) minmax(0, 5fr); }
+      .welcome > * { grid-column: 2; }
+      .welcome > .whose { padding-block: 2.5rem 0; }
+      .welcome > .art { grid-area: 1 / 1 / -1 / 2; padding: 3.5rem 4rem; }
+      .art .drawing { width: min(100%, 37.5rem, 85vh); margin: 0; }
+      .way { grid-row: 2; align-self: center; }
+      .way .words { font-size: 1.25rem; }
+      .welcome > nav { grid-row: 3; margin-inline: clamp(1.25rem, 5vw, 3.5rem); padding: .75rem 0 1.75rem; border-top: 1px solid var(--line); }
+    }
+
+    tasuke-academy { display: block; }
+    /* In a slot the sizes are of what is around it, which grows with the size of the text that the customer chose. */
+    .whose[slot] { font-size: 1.133em; }
+    [slot=actions] { margin: 0; }
+    [slot=actions] button { width: auto; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .25rem; background: none; color: inherit; font-weight: 700; }
+    [slot=actions] button:hover { text-decoration: underline; text-underline-offset: .3em; }
+    [slot] :focus-visible { outline-color: currentColor; }
+    [slot=cover] { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: 2rem; }
+    [slot=cover] .drawing { display: none; }
+    .motto { margin: 0; font-size: 2em; font-weight: 800; line-height: 1.08; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; }
+    .opening { margin: 20vh 1rem 0; color: var(--ink); text-align: center; }
+    tasuke-academy:not(:defined) { min-height: 100vh; background: var(--surface); }
+    tasuke-academy:not(:defined) > .whose { padding: .75rem clamp(1.25rem, 5vw, 2.5rem); background: var(--header); color: var(--header-ink); }
+    tasuke-academy:not(:defined) > :is([slot=cover], [slot=links]) { display: none; }
+    tasuke-academy:not(:defined) > form { padding: .5rem 1.25rem; text-align: end; }
+    @media (min-width: 60rem) {
+      [slot=cover] .drawing { display: block; align-self: center; }
+      .motto { font-size: 3.067em; }
+      tasuke-academy:not(:defined) { display: grid; grid-template: auto 1fr / clamp(20rem, 33vw, 26.25rem) minmax(0, 1fr); }
+      tasuke-academy:not(:defined) > .whose { grid-area: 1 / 1 / -1 / 2; align-items: flex-start; padding-block: 1.75rem; }
+      tasuke-academy:not(:defined) > form { padding: 1.75rem 4rem 0; }
+    }
+    .ended { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; padding: 1rem clamp(1.25rem, 5vw, 2.5rem); border-bottom: 1px solid var(--line); background: var(--surface); }
+    .ended p, .ended form { margin: 0; }
+    @media (max-width: 30rem) {
+      .open .card { margin: 1rem .75rem 0; border: 1px solid var(--line); border-radius: calc(var(--radius) * 1.5); }
+      .ended form { width: 100%; }
+    }
+  `;

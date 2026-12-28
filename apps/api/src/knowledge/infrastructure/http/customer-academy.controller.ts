@@ -6,6 +6,7 @@ import { AllowsPortalSession, ContactAuthGuard, CurrentContact } from '../../../
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { PortalAddress } from '../../../shared/infrastructure/http/portal-address.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { GetAcademy, GetAcademySection, SearchArticles } from '../../application/customer-academy.js';
 import { GetCustomerPath } from '../../application/customer-paths.js';
@@ -33,12 +34,12 @@ export class CustomerAcademyController {
   @Get('academy')
   @ApiOk(academySchema)
   @ApiProblems(401, 403, 422, 500, 503)
-  async home(@Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor): Promise<Academy> {
+  async home(@Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor, @PortalAddress() portal: string | undefined): Promise<Academy> {
     const { paths, current, sections, ...rest } = await this.getAcademy.execute({ actor, language });
     return {
       ...rest,
       paths: paths.map(({ finishedAt, exam, ...path }) => ({ ...path, finishedAt: finishedAt?.toISOString() ?? null, exam: offeredExamOrNull(exam) })),
-      current: current === null ? null : academyPath(current),
+      current: current === null ? null : academyPath(current, portal),
       sections: [...sections],
     };
   }
@@ -56,8 +57,8 @@ export class CustomerAcademyController {
   @Get('learning-paths/:id')
   @ApiOk(academyPathSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
-  async path(@Param({ schema: placePath }) path: PlacePath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor): Promise<AcademyPath> {
-    return academyPath(orProblem(await this.getPath.execute({ actor, pathId: path.id, language })));
+  async path(@Param({ schema: placePath }) path: PlacePath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor, @PortalAddress() portal: string | undefined): Promise<AcademyPath> {
+    return academyPath(orProblem(await this.getPath.execute({ actor, pathId: path.id, language })), portal);
   }
 
   /**

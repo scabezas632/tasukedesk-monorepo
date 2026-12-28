@@ -23,6 +23,15 @@ export function parseArticleVideoStoreEnv(env: NodeJS.ProcessEnv): ArticleVideoS
   return { s3: s3Of(env, 'ARTICLE_VIDEO_S3', 'videos') };
 }
 
+/** From where a browser takes the videos, for the policy of the page that shows them: that of the addresses the store signs. `undefined` when there is no store. */
+export function articleVideoOriginOf({ s3 }: ArticleVideoStoreConfig): string | undefined {
+  if (s3 === undefined) return undefined;
+  const { bucket, region, endpoint } = s3;
+  if (endpoint !== undefined) return new URL(endpoint).origin;
+  const host = `s3.${region}.amazonaws.com${region.startsWith('cn-') ? '.cn' : ''}`;
+  return `https://${bucket.includes('.') ? '' : `${bucket}.`}${host}`; // the certificate of S3 does not cover a bucket with a dot, which goes in the path
+}
+
 export const articleVideoStoreConfig = registerAs('articleVideoStore', (): ArticleVideoStoreConfig => parseArticleVideoStoreEnv(process.env));
 
 export function articleVideoStoreOf({ s3 }: ArticleVideoStoreConfig, clock: Clock): Option<ArticleVideoStore> {

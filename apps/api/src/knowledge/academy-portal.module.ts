@@ -19,14 +19,19 @@ import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { ChangeAcademyPortal, GetAcademyPortal } from './application/academy-portal.js';
 import type { AcademyPortalDomain } from './application/academy-portal.js';
 import { AcademyPortalPolicy } from './application/academy-portal.policy.js';
+import { ShowAcademyPortal } from './application/show-academy-portal.js';
+import type { AcademyPortalLooks } from './application/ports/academy-portal-looks.js';
 import type { AcademyPortalOwners } from './application/ports/academy-portal-owners.js';
 import type { AcademyPortalRepository } from './domain/academy-portal.repository.js';
 import type { KnowledgeSettingsRepository } from './domain/knowledge-settings.repository.js';
+import { articleVideoOriginOf, articleVideoStoreConfig } from './infrastructure/article-videos/article-video-store.config.js';
+import { academyPortalHeaders } from './infrastructure/http/academy-portal-page.js';
+import { AcademyPortalPageController } from './infrastructure/http/academy-portal-page.controller.js';
 import { AcademyPortalSignInController } from './infrastructure/http/academy-portal-sign-in.controller.js';
 import { AcademyPortalsController } from './infrastructure/http/academy-portals.controller.js';
 import { ProductGroupDeletedHandler } from './infrastructure/messaging/product-group-deleted.handler.js';
 import { KnowledgeStoreModule } from './knowledge-store.module.js';
-import { ACADEMY_PORTAL_DOMAINS, ACADEMY_PORTAL_OWNERS, ACADEMY_PORTAL_RATE_LIMITER, ACADEMY_PORTAL_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY } from './knowledge.tokens.js';
+import { ACADEMY_PORTAL_DOMAINS, ACADEMY_PORTAL_LOOKS, ACADEMY_PORTAL_OWNERS, ACADEMY_PORTAL_PAGE_HEADERS, ACADEMY_PORTAL_RATE_LIMITER, ACADEMY_PORTAL_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY } from './knowledge.tokens.js';
 
 /** What one address may ask of the portals in a minute. An office shares one, and each person in it asks for a token every 5 minutes. */
 const ACADEMY_PORTAL_RATE_LIMIT = { limit: 300, windowSeconds: 60, maxKeys: 10_000 };
@@ -46,8 +51,8 @@ class AcademyPortalHandlerRegistration implements OnModuleInit {
 
 /** The portal of the academy (ADR-0176): Nest wiring only. A module of its own beside `KnowledgeModule`, whose stores it shares. */
 @Module({
-  imports: [SharedModule, EventingModule, KnowledgeStoreModule, ProductsModule, ContactsModule, IdentityModule, ...[customerPublicUrlConfig, academyPublicUrlsConfig].map((config) => ConfigModule.forFeature(config))],
-  controllers: [AcademyPortalsController, AcademyPortalSignInController],
+  imports: [SharedModule, EventingModule, KnowledgeStoreModule, ProductsModule, ContactsModule, IdentityModule, ...[customerPublicUrlConfig, academyPublicUrlsConfig, articleVideoStoreConfig].map((config) => ConfigModule.forFeature(config))],
+  controllers: [AcademyPortalsController, AcademyPortalPageController, AcademyPortalSignInController],
   providers: [
     { provide: ACADEMY_PORTAL_RATE_LIMITER, useFactory: (clock: Clock): RateLimiter => new InMemoryRateLimiter(clock, ACADEMY_PORTAL_RATE_LIMIT), inject: [CLOCK] },
     { provide: AcademyPortalPolicy, useFactory: () => new AcademyPortalPolicy() },
@@ -68,6 +73,13 @@ class AcademyPortalHandlerRegistration implements OnModuleInit {
         new ChangeAcademyPortal({ portals, owners, policy, domains, contexts }),
       inject: [ACADEMY_PORTAL_REPOSITORY, ACADEMY_PORTAL_OWNERS, AcademyPortalPolicy, ACADEMY_PORTAL_DOMAINS, DOMAIN_CONTEXT_FACTORY],
     },
+    {
+      provide: ShowAcademyPortal,
+      useFactory: (portals: AcademyPortalRepository, settings: KnowledgeSettingsRepository, owners: AcademyPortalOwners, looks: AcademyPortalLooks, domains: readonly AcademyPortalDomain[]) =>
+        new ShowAcademyPortal({ portals, settings, owners, looks, domains }),
+      inject: [ACADEMY_PORTAL_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, ACADEMY_PORTAL_OWNERS, ACADEMY_PORTAL_LOOKS, ACADEMY_PORTAL_DOMAINS],
+    },
+    { provide: ACADEMY_PORTAL_PAGE_HEADERS, useFactory: (videos: ConfigType<typeof articleVideoStoreConfig>) => academyPortalHeaders(articleVideoOriginOf(videos)), inject: [articleVideoStoreConfig.KEY] },
     AcademyPortalHandlerRegistration,
   ],
 })

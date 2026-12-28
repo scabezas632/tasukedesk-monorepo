@@ -38,7 +38,7 @@ describe('the portal of an academy', () => {
     settings = new InMemoryKnowledgeSettingsRepository();
     identified = true;
     const owners = {
-      find: ({ productId, groupId }: AcademyPortalOwner) => Promise.resolve(productId === PRODUCT ? Some({ name: 'iBuilder Obras', identified }) : groupId === GROUP ? Some({ name: 'iBuilder', identified }) : None),
+      find: ({ productId, groupId }: AcademyPortalOwner) => Promise.resolve(productId === PRODUCT ? Some({ name: 'iBuilder Obras', identified, active: true }) : groupId === GROUP ? Some({ name: 'iBuilder', identified, active: true }) : None),
     };
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
     const deps = { portals, settings, owners, policy: new AcademyPortalPolicy(), domains: DOMAINS, contexts };
@@ -96,7 +96,7 @@ describe('the portal of an academy', () => {
 
   it('has no address while the installation does not have its domain', async () => {
     expectOk(await change(admin, OF_PRODUCT, { ...COMPLETE, on: true }));
-    const reading = new GetAcademyPortal({ portals, settings, owners: { find: () => Promise.resolve(Some({ name: 'iBuilder', identified })) }, policy: new AcademyPortalPolicy(), domains: [] });
+    const reading = new GetAcademyPortal({ portals, settings, owners: { find: () => Promise.resolve(Some({ name: 'iBuilder', identified, active: true })) }, policy: new AcademyPortalPolicy(), domains: [] });
     expect(expectOk(await reading.execute({ actor: admin, owner: OF_PRODUCT }))).toMatchObject({ on: true, domain: 'academia.example.com', url: null, domains: [] });
   });
 

@@ -15,6 +15,8 @@ export interface AcademyPortalRequest {
   /** The domain of a portal that it was sent to, if it was one of them (`customerAddressMiddleware`). */
   readonly academyDomain?: string;
 }
+/** The domain of the portal that was asked for: `AcademyPortalDomainGuard` lets in no request without one. */
+export const domainOf = ({ academyDomain }: AcademyPortalRequest): string => academyDomain ?? '';
 const requestOf = (context: ExecutionContext): AcademyPortalRequest => context.switchToHttp().getRequest<AcademyPortalRequest>();
 
 /** ADR-0176 §4: how often one address may ask, before anything is looked at. */
