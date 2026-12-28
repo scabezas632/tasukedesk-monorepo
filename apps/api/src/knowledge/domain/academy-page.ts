@@ -1,6 +1,6 @@
-import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { InvalidKnowledgeSettingsError } from './article.errors.js';
+import { parseSecureUrl } from './secure-url.js';
 
 /** A bound ADR-0170 does not fix. */
 export const MAX_ACADEMY_URL = 500;
@@ -12,12 +12,10 @@ export const ARTICLE_PARAMETER = 'tasuke-article';
  * it was open at when somebody copied it is taken off. Left blank, there is none.
  */
 export function parseAcademyUrl(raw: string | null): Result<string | null, InvalidKnowledgeSettingsError> {
-  const written = raw?.trim() ?? '';
-  if (written === '') return Ok(null);
-  const url = URL.parse(written);
-  if (url === null || url.protocol !== 'https:' || url.username !== '' || url.password !== '') return Err(new InvalidKnowledgeSettingsError('academyUrl', 'INVALID'));
-  if (url.searchParams.has(ARTICLE_PARAMETER)) url.searchParams.delete(ARTICLE_PARAMETER);
-  return url.href.length > MAX_ACADEMY_URL ? Err(new InvalidKnowledgeSettingsError('academyUrl', 'TOO_LONG')) : Ok(url.href);
+  const url = parseSecureUrl(raw, MAX_ACADEMY_URL, ({ searchParams }) => {
+    if (searchParams.has(ARTICLE_PARAMETER)) searchParams.delete(ARTICLE_PARAMETER);
+  });
+  return url.mapErr((reason) => new InvalidKnowledgeSettingsError('academyUrl', reason));
 }
 
 /** The address that opens an article in the academy of that page. What the page's own query says stays as it is written. */

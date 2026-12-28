@@ -55,6 +55,18 @@ export const knowledgeEventSchemas = {
     sharesCertificates: z.boolean(),
     showsCompanyProgress: z.boolean().optional(),
   }),
+  /**
+   * ADR-0176 §1: which settings of a portal of the academy changed, by name (its address, its names and its texts do not travel), and whether it is on now. Of a product or of a group, said by the
+   * one id it has.
+   */
+  'knowledge.academy-portal-changed': z
+    .strictObject({
+      productId: id.optional(),
+      groupId: id.optional(),
+      keys: z.array(z.enum(['on', 'name', 'domain', 'accountName', 'signInUrl', 'language', 'welcome', 'links'])).min(1),
+      on: z.boolean(),
+    })
+    .refine(({ productId, groupId }) => (productId === undefined) !== (groupId === undefined)),
   'knowledge.learning-path-created': pathFacts,
   /** Its title, its description, its articles or their order. The customers of a published one see it at once. */
   'knowledge.learning-path-updated': pathFacts,

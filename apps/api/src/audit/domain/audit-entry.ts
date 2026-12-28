@@ -97,6 +97,8 @@ const BOOLEAN_KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new
   ['linear.product-link-changed', LINEAR_CONTENT_FLAGS],
   // ADR-0170 §4, §7, §10: whether the widget of a product offers its articles before a ticket, whether its certificates may be public, and whether a company sees the progress of its people.
   ['knowledge.settings-changed', new Set(['suggestsArticles', 'sharesCertificates', 'showsCompanyProgress'])],
+  // ADR-0176 §1: whether a portal of the academy is on.
+  ['knowledge.academy-portal-changed', new Set(['on'])],
 ]);
 /** ADR-0153 §7: the hourly reply limit, a whole number, opened on its own event only (a text under it, a broken payload, never enters the trail). */
 const MCP_REPLY_LIMIT_CONFIGURED = 'installation.mcp-reply-limit-configured';

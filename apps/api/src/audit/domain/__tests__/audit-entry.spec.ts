@@ -30,6 +30,9 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     const settings = { productId: product, keys: ['suggestsArticles', 'academyName', 'academyUrl', 'sharesCertificates', 'showsCompanyProgress'], suggestsArticles: true, sharesCertificates: false, showsCompanyProgress: true };
     expect(factsOf({ ...settings, ...texts }, 'knowledge.settings-changed')).toEqual(settings);
     expect(factsOf({ productId: product, suggestsArticles: 'jane wrote', sharesCertificates: 'and more', showsCompanyProgress: 'and more' }, 'knowledge.settings-changed')).toEqual({ productId: product });
+    const portal = { groupId: owner, keys: ['on', 'domain', 'welcome'], on: true };
+    expect(factsOf({ ...portal, domain: 'academia.example.com' }, 'knowledge.academy-portal-changed')).toMatchObject(portal);
+    expect(factsOf({ productId: product, on: 'jane wrote' }, 'knowledge.academy-portal-changed')).toEqual({ productId: product });
     const exam = { articleId: article, productId: product, enabled: true, number: 2 };
     expect(factsOf({ ...exam, questions: ['¿Se cierra solo?'], ...texts }, 'knowledge.exam-changed')).toEqual(exam);
     const certificate = { certificateId: owner, productId: product, contactId: '00000000-0000-7000-8000-0000000000a4', articleId: article };
