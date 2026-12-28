@@ -163,6 +163,9 @@ clients are thin.
   reads that screen and copies a link, and only the administrator of the organization changes it. Before one is turned on, `TurnOnDialog.vue` names every component
   that becomes public. `zoneWords` says the zone as the page does (`status-page-times.ts` in the API): change both. The domains come from the installation, never
   from the panel: `AddressDialog.vue` only chooses among them, and the API is the one that says whether an address is free.
+  Whatever says who sees a bulletin or a component names the page too, so the widgets alone never answer «nobody sees it»: a saved bulletin brings it in
+  `statusPages` (`shown`), and what is still being written or changed asks the catalog (`onStatusPage` in `utils/bulletins.ts`, `onPublicPage` in
+  `utils/service-catalog.ts`).
 - A page of Shirase reads with `useKept` (`composables/useBulletins.ts`) and takes its state from `useKeptPage`: a refresh that fails keeps what was on
   screen and says that it is old, where `useAsyncData` alone would empty it.
 - The draft that an alert left (ADR-0173 §6): `utils/bulletin-alerts.ts` says what the tools told, and `utils/prepared-draft.ts` writes a title and a message with

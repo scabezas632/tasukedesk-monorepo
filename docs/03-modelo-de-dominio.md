@@ -1060,6 +1060,8 @@ rutas están en [04](04-casos-de-uso.md).
 - **Muestra solo lo que se dijo a todos los clientes** (`statusPageContent`). Un comunicado para algunas empresas no aparece, ni
   cambia el estado de un componente. Uno que afecta a otros sistemas nombra solo los componentes de esa página.
 - **No mira en qué widgets se ve un componente** (`visibility`): son dos decisiones distintas.
+- **Shirase lo dice donde dice quién ve algo.** De un comunicado, qué páginas lo muestran, también antes de publicarlo
+  (`statusPagesOf`, con la misma regla de la página). De un componente, si la de su grupo está encendida.
 - **Sin componentes en uso, responde como una apagada.** Eliminar o archivar un grupo se lleva su página y libera su dirección.
 - **La dirección termina en `slug`,** de 1 a 60 letras minúsculas sin acento, números o guiones, sin un guion en las puntas. Se
   propone a partir del nombre del grupo (la general, `general`), con `-2` si otra ya lo tiene, y se guarda al encender la página o

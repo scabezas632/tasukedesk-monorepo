@@ -1,10 +1,8 @@
 # ADR-0173: Comunicados y estado del servicio
 
 - Estado: Aceptada (2026-12-26)
-- Implementación: Parcial (las etapas 1, «Comunicados», y 2, el monitoreo, están completas; de la 2 falta probar New Relic y
-  Datadog con una cuenta real. De la 3, la página pública, están la de cada grupo y la general, con la lista por mes o la
-  barra por día, en un dominio propio o sin él, y su pantalla en el panel. Falta que el diálogo para publicar y «Componentes»
-  digan que algo se ve también ahí)
+- Implementación: Parcial (las tres etapas están completas: 1, «Comunicados»; 2, el monitoreo; y 3, la página pública. De la 2
+  falta probar New Relic y Datadog con una cuenta real)
 - Fecha: 2026-12-26
 - Pedido por el dueño del producto, 2026-12-26: dejar por escrito, como propuesta, una tercera aplicación junto a Desk y
   Dojo que sirva a cualquier empresa y a cualquier herramienta de monitoreo. Ese día aprobó también el reparto: Desk
@@ -294,6 +292,8 @@ Le muestra cómo está un sistema a cualquiera que tenga el enlace, sin iniciar 
   - Ninguna de las dos dice un porcentaje: cuentan lo que se informó, no lo que se midió. Por eso un día tranquilo es «Sin
     comunicados», y no «Operativo».
 - **Las horas van en una sola zona, y la página la nombra.** Empieza por la del navegador de quien enciende la primera.
+- **Quien publica lo sabe antes.** El diálogo para publicar nombra cada página que mostrará el comunicado, y «Componentes» dice
+  qué se ve en una. Abrir a todas las empresas uno que era para algunas también lo hace público, y el panel lo advierte.
 
 **En qué dirección**
 - **Termina en un nombre corto,** propuesto a partir del grupo y único en la organización. Se guarda al encender la página, así
