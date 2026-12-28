@@ -21,6 +21,8 @@
 - Al implementar cada etapa se actualizan: [03](../03-modelo-de-dominio.md) (artículos de Tasuke Dojo),
   [06](../06-integraciones.md) (qué pasa sin `lang`) y el registro de terceros de
   [07](../07-requisitos-no-funcionales.md), solo con el servicio de traducción (§8)
+- Modificada por: [ADR-0177](0177-cursos-secciones-y-rutas-de-cursos.md) (2026-12-28; §5: la ruta de este ADR se llama curso, y
+  también tienen textos por idioma sus secciones y las rutas que agrupan cursos)
 - Relacionada con: [ADR-0107](0107-rediseno-del-widget-marca-propia-con-ritmo-de-caso.md) (diseño del widget),
   [ADR-0113](0113-distribuir-el-widget-desde-la-api.md) (cómo llega el widget a los productos),
   [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (grupos de productos),

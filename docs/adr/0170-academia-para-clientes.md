@@ -51,6 +51,8 @@
     producto (§1 y §7)
   - [ADR-0163](0163-marca-y-paginas-publicas.md) (§2): dos páginas públicas más, que no recogen nada (§2 y §7)
   - [ADR-0169](0169-asistente-con-ia-en-el-widget.md) (Propuesta; §1, §2 y §10): de dónde sale el conocimiento (§12)
+- Modificada por: [ADR-0177](0177-cursos-secciones-y-rutas-de-cursos.md) (2026-12-28; §5 a §8 y §10: la ruta de este ADR se
+  llama curso y admite secciones, y «ruta» pasa a ser un grupo de cursos)
 - Modificada por: [ADR-0172](0172-articulos-en-varios-idiomas.md) (2026-12-26; §1, §4 a §7 y «Fuera de alcance»: un
   artículo tiene una versión por idioma, con un solo avance y un solo examen)
 - Al implementar cada etapa se actualizan: [03](../03-modelo-de-dominio.md) (glosario),
