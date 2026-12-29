@@ -6,6 +6,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ArticleImageNotFoundError } from '../domain/article-image.errors.js';
 import { suggestArticles } from '../domain/article-suggestions.js';
 import { termsOf } from '../domain/article-terms.js';
+import { minutesOf, readingOf } from '../domain/article-length.js';
 import { ArticleVideoNotFoundError } from '../domain/article-video.errors.js';
 import type { ArticleVideoRepository } from '../domain/article-video.repository.js';
 import { ArticleNotFoundError } from '../domain/article.errors.js';
@@ -97,6 +98,8 @@ export type CustomerArticle = Pick<ArticleContent, 'title' | 'summary' | 'text' 
   readonly exam: OfferedExam | null;
   /** Whether passing that exam gives a certificate (§7). */
   readonly givesCertificate: boolean;
+  /** How long it takes (ADR-0178 §1). */
+  readonly minutes: number;
   /** How long each video of the text lasts. */
   readonly videos: readonly ArticleVideoLength[];
   /** Where the academy offers it: the first of its sections that has it, as `Academy.sections` says it. `null` when none does. */
@@ -123,14 +126,15 @@ export class GetCustomerArticle {
     if (actor.type !== 'CONTACT' || article === undefined || published === null) return Err(new ArticleNotFoundError());
     const [{ id, productId }, { number, content: { title, summary, text, language } }] = [article, published];
     const [progress, written, lengthsOf] = await Promise.all([this.deps.progress.of(actor.contactId, [productId]), this.deps.exams.findById(id), videoLengthsIn(this.deps.videos, productId, [text])]);
-    const exam = written.isSome() ? written.unwrap() : undefined;
+    const [exam, videos] = [written.isSome() ? written.unwrap() : undefined, lengthsOf(text)];
     return Ok({
       id, title, summary, text, language, number,
       languages: article.publishedLanguages,
       completion: completionOf(article.completable, progress),
       exam: offerOfExam(exam?.offer, progress),
       givesCertificate: await givesCertificate(this.deps.settings, productId, exam?.certifies ?? false),
-      videos: lengthsOf(text),
+      minutes: minutesOf(readingOf(text), new Map(videos.map((video) => [video.id, video.duration]))),
+      videos,
       section: await this.sectionOf(actor, productId, id),
     });
   }

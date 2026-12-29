@@ -7,15 +7,15 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ARTICLE_LANGUAGES } from './article.js';
 import type { ArticleLanguage } from './article.js';
 import { parseIds, parseTitle, parseTranslations, sameIds, sameSet, sameWords } from './catalogue-content.js';
+import type { TranslatedWords } from './catalogue-content.js';
 import { CourseStatus, MAX_COURSE_DESCRIPTION, MAX_COURSE_TITLE } from './course.js';
-import type { CourseTranslation } from './course.js';
 import { InvalidLearningPathError, LearningPathArchivedError, LearningPathNotArchivedError } from './learning-path.errors.js';
 import type { LearningPathField, LearningPathFieldReason } from './learning-path.errors.js';
 import { parseLine } from './text-line.js';
 
 /** ADR-0177 §3: a path has the states of a course, and the bounds of its words. */
 export type LearningPathStatus = CourseStatus;
-export type LearningPathTranslation = CourseTranslation;
+export type LearningPathTranslation = TranslatedWords;
 
 export const MAX_PATH_COURSES = 20;
 /** The paths one product keeps, archived ones included. */

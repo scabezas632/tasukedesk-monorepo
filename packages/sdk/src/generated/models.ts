@@ -36,6 +36,8 @@ export interface AcademyCourseSummary {
      * @maximum 9007199254740991
      */
   articleCount: number;
+  /** @nullable */
+  audience: string | null;
   /**
      * @minimum 0
      * @maximum 9007199254740991
@@ -52,6 +54,11 @@ export interface AcademyCourseSummary {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   language: AcademyCourseSummaryLanguage;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  minutes: number;
   title: string;
 }
 
@@ -74,6 +81,11 @@ export interface AcademyArticle {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   language: AcademyArticleLanguage;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  minutes: number;
   summary: string;
   title: string;
 }
@@ -156,12 +168,19 @@ export interface AcademyCourseSection {
      */
   completedCount: number;
   language: AcademyCourseSectionLanguage;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  minutes: number;
   title: string;
 }
 
 export interface AcademyCourse {
   /** @minItems 1 */
   articles: AcademyArticle[];
+  /** @nullable */
+  audience: string | null;
   certificateLook: CertificateLook | null;
   /**
      * @minimum 0
@@ -179,6 +198,11 @@ export interface AcademyCourse {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   language: AcademyCourseLanguage;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  minutes: number;
   sections: AcademyCourseSection[];
   title: string;
 }
@@ -212,6 +236,11 @@ export interface AcademyLearningPathSummary {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   language: AcademyLearningPathSummaryLanguage;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  minutes: number;
   title: string;
 }
 
@@ -273,6 +302,11 @@ export interface AcademyLearningPath {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   language: AcademyLearningPathLanguage;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  minutes: number;
   title: string;
 }
 
@@ -2406,6 +2440,12 @@ export interface ArticleListItem {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   language: ArticleListItemLanguage;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  minutes: number | null;
   /**
      * @nullable
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -5366,6 +5406,7 @@ export const CourseTranslationLanguage = {
 } as const;
 
 export interface CourseTranslation {
+  audience: string;
   description: string;
   language: CourseTranslationLanguage;
   title: string;
@@ -5374,6 +5415,7 @@ export interface CourseTranslation {
 export interface Course {
   /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   articleIds: string[];
+  audience: string;
   certificate: boolean;
   description: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -5447,6 +5489,12 @@ export interface CourseListItem {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   languages: CourseListItemLanguagesItem[];
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  minutes: number | null;
   status: CourseListItemStatus;
   title: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
@@ -5683,6 +5731,8 @@ export const CreateCourseRequestTranslationsItemLanguage = {
 } as const;
 
 export type CreateCourseRequestTranslationsItem = {
+  /** @maxLength 480 */
+  audience?: string;
   /** @maxLength 1200 */
   description: string;
   language: CreateCourseRequestTranslationsItemLanguage;
@@ -5696,6 +5746,8 @@ export interface CreateCourseRequest {
      * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   articleIds: string[];
+  /** @maxLength 480 */
+  audience?: string;
   certificate: boolean;
   /** @maxLength 1200 */
   description: string;
@@ -6626,6 +6678,11 @@ export interface CustomerArticle {
   id: string;
   language: CustomerArticleLanguage;
   languages: CustomerArticleLanguagesItem[];
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  minutes: number;
   /**
      * @minimum 1
      * @maximum 9007199254740991
@@ -7874,6 +7931,11 @@ export interface FoundArticle {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   language: FoundArticleLanguage;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  minutes: number;
   summary: string;
   title: string;
 }
@@ -11762,6 +11824,8 @@ export const SaveCourseRequestTranslationsItemLanguage = {
 } as const;
 
 export type SaveCourseRequestTranslationsItem = {
+  /** @maxLength 480 */
+  audience?: string;
   /** @maxLength 1200 */
   description: string;
   language: SaveCourseRequestTranslationsItemLanguage;
@@ -11775,6 +11839,8 @@ export interface SaveCourseRequest {
      * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   articleIds: string[];
+  /** @maxLength 480 */
+  audience?: string;
   certificate: boolean;
   /** @maxLength 1200 */
   description: string;

@@ -15,6 +15,7 @@ import {
   COURSE_UPDATED,
   Course,
   MAX_COURSE_ARTICLES,
+  MAX_COURSE_AUDIENCE,
   MAX_COURSE_DESCRIPTION,
   MAX_COURSE_SECTIONS,
   MAX_COURSE_TITLE,
@@ -29,8 +30,8 @@ const clock = new FakeClock(new Date('2026-12-25T12:00:00.000Z'));
 const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
 const ctx = (agentId = ANA) => contexts.create({ actor: agent(agentId), correlationId: 'corr-1' });
 
-const content = (overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Lo que hace falta para empezar.', articleIds: [ENTER, KEYS], certificate: false, language: 'es', translations: [], sections: [], ...overrides });
-const english = { language: 'en', title: 'First steps', description: 'All it takes to begin.' } as const;
+const content = (overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Lo que hace falta para empezar.', audience: '', articleIds: [ENTER, KEYS], certificate: false, language: 'es', translations: [], sections: [], ...overrides });
+const english = { language: 'en', title: 'First steps', description: 'All it takes to begin.', audience: '' } as const;
 const created = (overrides: Partial<CourseContent> = {}): Course => {
   const course = expectOk(Course.create({ productId: PRODUCT, content: content(overrides) }, ctx()));
   course.pullEvents();
@@ -46,6 +47,44 @@ const typesOf = (course: Course): string[] => course.pullEvents().map((event) =>
 
 /** ADR-0170 §5: an ordered list of articles of one product, which its customers see only once it is published. */
 describe('Course', () => {
+  /** ADR-0178 §2: one line of the editor that tells who the course is for. It hides it from nobody. */
+  describe('who it is for', () => {
+    const FIELD = 'Para quien registra el día a día en terreno';
+
+    it('is a line that may be missing, also of one the customers see', () => {
+      expect(created({ audience: `  ${FIELD} ` }).toSnapshot().content.audience).toBe(FIELD);
+      expect(published().toSnapshot().content.audience).toBe('');
+      expect(expectOk(Course.create({ productId: PRODUCT, content: { title: 'x', description: '', articleIds: [], certificate: false } }, ctx())).toSnapshot().content.audience).toBe('');
+    });
+
+    it('is a change like any other, and none when it says the same', () => {
+      const course = published();
+      expectOk(course.change(content({ audience: FIELD }), ctx(LUIS)));
+      expectOk(course.change(content({ audience: `${FIELD} ` }), ctx(LUIS)));
+      expect(typesOf(course)).toEqual([COURSE_UPDATED]);
+      expectOk(course.change(content({ translations: [{ ...english, audience: 'For whoever works on site' }] }), ctx()));
+      expectOk(course.change(content({ translations: [{ ...english, audience: 'For site crews' }] }), ctx()));
+      expect([course.toSnapshot().content.audience, typesOf(course)]).toEqual(['', [COURSE_UPDATED, COURSE_UPDATED]]);
+    });
+
+    it('stays as it was, in each language, when it is saved by who does not know of it', () => {
+      const course = created({ audience: FIELD, translations: [{ ...english, audience: 'For site crews' }] });
+      const written = (overrides: Partial<WrittenCourseContent>): WrittenCourseContent => ({ ...content(), audience: undefined, ...overrides });
+      expectOk(course.change(written({ title: 'Otro', translations: [{ language: 'en', title: 'Another', description: english.description }] }), ctx()));
+      expect(course.toSnapshot().content).toEqual(content({ title: 'Otro', audience: FIELD, translations: [{ ...english, title: 'Another', audience: 'For site crews' }] }));
+      expectOk(course.change(written({ language: 'en', title: 'Another', translations: [{ language: 'es', title: 'Otro', description: '' }] }), ctx()));
+      expect(course.toSnapshot().content).toMatchObject({ audience: 'For site crews', translations: [{ language: 'es', audience: FIELD }] });
+    });
+
+    it.each<[string, Partial<CourseContent>, string, string]>([
+      ['two lines', { audience: 'Uno\nDos' }, 'audience', 'INVALID'],
+      ['one that is too long', { audience: 'x'.repeat(MAX_COURSE_AUDIENCE + 1) }, 'audience', 'TOO_LONG'],
+      ['one that is too long in another language', { translations: [{ ...english, audience: 'x'.repeat(MAX_COURSE_AUDIENCE + 1) }] }, 'translations', 'TOO_LONG'],
+    ])('refuses %s', (_name, overrides, field, reason) => {
+      expect(expectErr(Course.create({ productId: PRODUCT, content: content(overrides) }, ctx()), InvalidCourseError)).toMatchObject({ field, reason });
+    });
+  });
+
   describe('create', () => {
     it('starts as a draft that no customer sees, and records who made it', () => {
       const course = expectOk(Course.create({ productId: PRODUCT, content: content() }, ctx()));
@@ -178,7 +217,7 @@ describe('Course', () => {
       expect([course.toSnapshot().content.translations, typesOf(course)]).toEqual([[english], [COURSE_UPDATED]]);
       expectOk(course.change(content({ translations: [english] }), ctx()));
       expect([course.toSnapshot().updatedBy, typesOf(course)]).toEqual([LUIS, []]);
-      expectOk(course.change(content({ translations: [{ language: 'en', title: ' ', description: '' }] }), ctx()));
+      expectOk(course.change(content({ translations: [{ language: 'en', title: ' ', description: '', audience: '' }] }), ctx()));
       expect([course.toSnapshot().content.translations, typesOf(course)]).toEqual([[], [COURSE_UPDATED]]);
     });
 

@@ -35,7 +35,7 @@ export function courseRepositoryContract(make: () => Promise<CourseWorld>): void
     await world.reset();
   });
 
-  const content = (overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Para empezar.', articleIds: [KEYS, ENTER], certificate: true, language: 'es', translations: [], sections: [], ...overrides });
+  const content = (overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Para empezar.', audience: '', articleIds: [KEYS, ENTER], certificate: true, language: 'es', translations: [], sections: [], ...overrides });
   const stored = async (overrides: Partial<CourseContent> = {}, change?: (course: Course) => void, productId = PRODUCT): Promise<string> => {
     const course = expectOk(Course.create({ productId, content: content(overrides) }, ctx()));
     change?.(course);
@@ -56,8 +56,8 @@ export function courseRepositoryContract(make: () => Promise<CourseWorld>): void
     expect((await load(await stored({ description: '', articleIds: [], certificate: false }))).toSnapshot().content).toEqual(content({ description: '', articleIds: [], certificate: false }));
   });
 
-  it('stores what it says in other languages, and tells of it with the published ones (ADR-0172 §5)', async () => {
-    const languages = { language: 'en', translations: [{ language: 'es', title: 'Primeros pasos', description: '' }] } as const;
+  it('stores what it says, also in other languages, and tells of it with the published ones (ADR-0172 §5, ADR-0178 §2)', async () => {
+    const languages = { language: 'en', audience: 'For site crews', translations: [{ language: 'es', title: 'Primeros pasos', description: '', audience: 'Para quien trabaja en terreno' }] } as const;
     const courseId = await stored(languages, publish);
     expect((await load(courseId)).toSnapshot().content).toEqual(content(languages));
     expect(await world.courses.listPublished([PRODUCT])).toEqual([{ id: courseId, productId: PRODUCT, ...content(languages) }]);

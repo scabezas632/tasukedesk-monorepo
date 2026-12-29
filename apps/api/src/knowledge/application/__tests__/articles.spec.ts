@@ -8,6 +8,7 @@ import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { lengthsOf } from '../../../../test/support/article-lengths.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, KnowledgeRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
@@ -88,7 +89,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
     };
   });
 
-  const reading = () => ({ articles, versions, videos: new InMemoryArticleVideoRepository(), topics: topicDirectory, authors: authorDirectory, settings, pages: new AcademyPages({ settings, portals: new InMemoryAcademyPortalRepository(), owners: { groupsWith: () => Promise.resolve([]) }, domains: [] }), courses, names, clock, policy: new KnowledgeAccessPolicy() });
+  const reading = () => ({ articles, lengths: lengthsOf(articles), versions, videos: new InMemoryArticleVideoRepository(), topics: topicDirectory, authors: authorDirectory, settings, pages: new AcademyPages({ settings, portals: new InMemoryAcademyPortalRepository(), owners: { groupsWith: () => Promise.resolve([]) }, domains: [] }), courses, names, clock, policy: new KnowledgeAccessPolicy() });
   const presence = () => ({ articles, editing, names, clock, policy: new KnowledgeAccessPolicy() });
   const create = async (overrides: Partial<ArticleContent> = {}): Promise<string> => expectOk(await new CreateArticle(deps).execute({ actor: author, productId: PRODUCT, content: content(overrides) })).articleId;
   const versionOf = async (articleId: string): Promise<number> => (await articles.findById(articleId)).unwrap().version;
@@ -378,6 +379,16 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
       ]);
     });
 
+    it('says how long what the customers read of each takes, whatever its draft says, and nothing of one they do not read (ADR-0178 §1)', async () => {
+      const [read, archived] = [await create({ text: 'palabra '.repeat(600) }), await create()];
+      await create({ title: 'Borrador' });
+      for (const articleId of [read, archived]) await publish(articleId);
+      expectOk(await new SaveArticleDraft(deps).execute({ actor: author, articleId: read, expectedVersion: 2, content: content({ text: 'Corto.' }) }));
+      expectOk(await new ArchiveArticle(deps).execute({ actor: editor, articleId: archived, expectedVersion: 2 }));
+      const listed = expectOk(await new ListArticles(reading()).execute({ actor: author, productId: PRODUCT }));
+      expect(new Map(listed.map(({ id: articleId, minutes }) => [articleId, minutes]))).toEqual(new Map([[read, 3], [archived, null], [listed.find(({ status }) => status === 'DRAFT')?.id, null]]));
+    });
+
     it('shows whoever only reads what is published, as it is published, and nothing about a draft', async () => {
       const articleId = await create();
       await create({ title: 'Borrador' });
@@ -387,7 +398,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
       const at = new Date('2026-12-24T12:00:00.000Z');
       const by = { agentId: LUIS, displayName: 'Luis Mora' };
       expect(expectOk(await new ListArticles(reading()).execute({ actor: reader, productId: PRODUCT }))).toEqual([
-        { id: articleId, status: 'PUBLISHED', title: 'Cambiar la clave', topicIds: [TOPIC], language: 'es', hasDraft: false, publishedAt: at, updatedAt: at, updatedBy: by, review: null, translations: [] },
+        { id: articleId, status: 'PUBLISHED', title: 'Cambiar la clave', topicIds: [TOPIC], language: 'es', hasDraft: false, publishedAt: at, minutes: 1, updatedAt: at, updatedBy: by, review: null, translations: [] },
       ]);
       expect(expectOk(await new GetArticle(reading()).execute({ actor: reader, articleId }))).toMatchObject({ draft: null, published: { number: 1, content: content(), publishedBy: by }, updatedAt: at, updatedBy: by });
       expect(expectOk(await new GetArticle(reading()).execute({ actor: author, articleId }))).toMatchObject({ version: 3, draft: { title: 'Secreto' }, published: { number: 1 }, updatedBy: { displayName: 'Ana Rivas' } });

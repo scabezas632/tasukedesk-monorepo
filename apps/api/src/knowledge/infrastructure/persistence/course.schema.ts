@@ -22,7 +22,9 @@ export interface CourseDoc extends VersionedDoc {
   certificate: boolean;
   /** That of the title and the description, and what they say in others (ADR-0172 §5); absent from what was written before there were several, in Spanish. */
   language?: ArticleLanguage;
-  translations?: CourseTranslation[];
+  translations?: (Omit<CourseTranslation, 'audience'> & Partial<Pick<CourseTranslation, 'audience'>>)[];
+  /** ADR-0178 §2; absent, here and in a translation, from a course written before it could say it. */
+  audience?: string;
   /** ADR-0177 §2; absent from a course written before it could have them. */
   sections?: { title: string; translations: CourseSection['translations']; articleIds: Binary[] }[];
   createdAt: Date;
@@ -34,7 +36,7 @@ export interface CourseDoc extends VersionedDoc {
 const uuid = { type: Schema.Types.UUID, required: true } as const;
 const agent = { type: Schema.Types.UUID, default: null } as const;
 const language = { type: String, enum: ARTICLE_LANGUAGES, required: true } as const;
-const translation = new Schema({ language, title: { type: String, default: '' }, description: { type: String, default: '' } }, { _id: false });
+const translation = new Schema({ language, title: { type: String, default: '' }, description: { type: String, default: '' }, audience: { type: String, default: '' } }, { _id: false });
 const section = new Schema(
   {
     title: { type: String, required: true },
@@ -53,6 +55,7 @@ export const CourseSchema = new Schema<CourseDoc>(
     status: { type: String, enum: Object.values(CourseStatus), required: true },
     title: { type: String, required: true },
     description: { type: String, default: '' }, // a draft may be left half written
+    audience: { type: String, default: '' },
     articleIds: { type: [{ type: Schema.Types.UUID }], default: [] },
     certificate: { type: Boolean, required: true },
     language,

@@ -43,7 +43,7 @@ describe('the courses of a product (ADR-0170 §5)', () => {
     expect(w.problem(await w.as(w.http.put(`${COURSES}/${id}`), editor).send({ expectedVersion: version, ...content }).expect(409)).code).toBe('CONCURRENT_MODIFICATION');
     const shown = await saved(`${COURSES}/${id}/publish`, { expectedVersion: changed });
 
-    const summary = { id, title: 'Primeros pasos', description: 'Para empezar', language: 'es', articleCount: 2, completedCount: 0, finishedAt: null, exam: null, givesCertificate: false };
+    const summary = { id, title: 'Primeros pasos', description: 'Para empezar', audience: null, language: 'es', articleCount: 2, minutes: 2, completedCount: 0, finishedAt: null, exam: null, givesCertificate: false };
     expect(await coursesOf(customer)).toEqual([summary]);
     expect((await courseOf(customer, id)).articles.map((article) => [article.title, article.completion])).toEqual([['Cambiar la clave', null], ['Entrar', null]]);
 
@@ -68,13 +68,13 @@ describe('the courses of a product (ADR-0170 §5)', () => {
     // What is added to it later is for whoever did not finish it: this customer keeps it finished, with what they completed.
     await post(`/v1/knowledge/articles/${later}/publish`, { expectedVersion: 1 }).expect(200);
     expect(await coursesOf(customer)).toEqual([{ ...summary, completedCount: 2, finishedAt }]);
-    expect(await coursesOf(await w.customer({ sub: 'new-1', email: 'new@example.test' }))).toEqual([{ ...summary, articleCount: 3 }]);
+    expect(await coursesOf(await w.customer({ sub: 'new-1', email: 'new@example.test' }))).toEqual([{ ...summary, articleCount: 3, minutes: 3 }]);
 
     await saved(`${COURSES}/${id}/archive`, { expectedVersion: shown });
     expect(await coursesOf(customer)).toEqual([]);
     await askCourse(customer, id).expect(404);
     expect(courseListSchema.strict().parse((await get(`${COURSES}?productId=${w.productA}`, editor).expect(200)).body).items).toEqual([
-      { id, status: 'ARCHIVED', title: 'Primeros pasos', languages: ['es'], articleIds: [keys, later, enter], certificate: false, exam: null, finishers: 1, updatedAt: expect.any(String) as unknown, updatedBy: { agentId: expect.any(String) as unknown, displayName: 'Edith Editor' } },
+      { id, status: 'ARCHIVED', title: 'Primeros pasos', languages: ['es'], articleIds: [keys, later, enter], minutes: 3, certificate: false, exam: null, finishers: 1, updatedAt: expect.any(String) as unknown, updatedBy: { agentId: expect.any(String) as unknown, displayName: 'Edith Editor' } },
     ]);
   });
 
@@ -101,6 +101,23 @@ describe('the courses of a product (ADR-0170 §5)', () => {
     expect((await change(4, [{ language: 'es', title: 'Otra vez', description: 'x' }]).expect(422)).body).toMatchObject({ code: 'INVALID_COURSE', field: 'translations', reason: 'INVALID' });
   });
 
+  it('says who it is for, keeps it for whoever does not name it, and says it in the language of its title or not at all (ADR-0178 §2)', async () => {
+    const enter = await published({ title: 'Entrar' });
+    const id = await publishedCourse([enter], { audience: 'Para quien trabaja en terreno' });
+    const [customer, english] = [await w.customer(), { language: 'en', title: 'First steps', description: 'To begin' }];
+    const content = { title: 'Primeros pasos', description: 'Para empezar', articleIds: [enter], certificate: false };
+    const change = (expectedVersion: number, extra: object = {}) => w.as(w.http.put(`${COURSES}/${id}`), editor).send({ expectedVersion, ...content, ...extra });
+    const told = async (language: string) => academyCourseSchema.strict().parse((await get(`/v1/me/courses/${id}`, customer).query({ language }).expect(200)).body).audience;
+    await change(2, { translations: [english] }).expect(200);
+    expect([await told('es'), await told('en'), (await coursesOf(customer))[0]?.audience]).toEqual(['Para quien trabaja en terreno', null, 'Para quien trabaja en terreno']);
+    await change(3, { translations: [{ ...english, audience: 'For site crews' }] }).expect(200);
+    await change(4).expect(200);
+    expect([await told('es'), await told('en')]).toEqual(['Para quien trabaja en terreno', 'For site crews']);
+    expect((await change(5, { audience: 'Uno\nDos' }).expect(422)).body).toMatchObject({ code: 'INVALID_COURSE', field: 'audience', reason: 'INVALID' });
+    await change(5, { audience: '' }).expect(200);
+    expect(courseSchema.strict().parse((await get(`${COURSES}/${id}`, editor).expect(200)).body)).toMatchObject({ audience: '', translations: [{ ...english, audience: 'For site crews' }] });
+  });
+
   it('takes sections, keeps them for whoever does not name them, and tells the customer how much of each they did (ADR-0177 §2)', async () => {
     const [enter, keys] = [await published({ title: 'Entrar' }), await published()];
     const sections = [{ title: 'Para entrar', translations: [], articleIds: [enter] }, { title: 'Tu clave', translations: [], articleIds: [keys] }];
@@ -113,8 +130,8 @@ describe('the courses of a product (ADR-0170 §5)', () => {
     const customer = await w.customer();
     await completed(customer, enter);
     expect((await courseOf(customer, id)).sections).toEqual([
-      { title: 'Para entrar', language: 'es', articleIds: [enter], completedCount: 1 },
-      { title: 'Tu clave', language: 'es', articleIds: [keys], completedCount: 0 },
+      { title: 'Para entrar', language: 'es', articleIds: [enter], minutes: 1, completedCount: 1 },
+      { title: 'Tu clave', language: 'es', articleIds: [keys], minutes: 1, completedCount: 0 },
     ]);
   });
 

@@ -77,6 +77,11 @@
             ],
             "type": "string"
           },
+          "minutes": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
           "summary": {
             "type": "string"
           },
@@ -89,6 +94,7 @@
           "title",
           "summary",
           "language",
+          "minutes",
           "completion"
         ],
         "type": "object"
@@ -102,6 +108,10 @@
             },
             "minItems": 1,
             "type": "array"
+          },
+          "audience": {
+            "nullable": true,
+            "type": "string"
           },
           "certificateLook": {
             "allOf": [
@@ -148,6 +158,11 @@
             ],
             "type": "string"
           },
+          "minutes": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
           "sections": {
             "items": {
               "$ref": "#/components/schemas/AcademyCourseSection"
@@ -162,7 +177,9 @@
           "id",
           "title",
           "description",
+          "audience",
           "language",
+          "minutes",
           "completedCount",
           "finishedAt",
           "exam",
@@ -197,6 +214,11 @@
             ],
             "type": "string"
           },
+          "minutes": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
           "title": {
             "type": "string"
           }
@@ -205,6 +227,7 @@
           "title",
           "language",
           "articleIds",
+          "minutes",
           "completedCount"
         ],
         "type": "object"
@@ -216,6 +239,10 @@
             "maximum": 9007199254740991,
             "minimum": 1,
             "type": "integer"
+          },
+          "audience": {
+            "nullable": true,
+            "type": "string"
           },
           "completedCount": {
             "maximum": 9007199254740991,
@@ -254,6 +281,11 @@
             ],
             "type": "string"
           },
+          "minutes": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
           "title": {
             "type": "string"
           }
@@ -262,8 +294,10 @@
           "id",
           "title",
           "description",
+          "audience",
           "language",
           "articleCount",
+          "minutes",
           "completedCount",
           "finishedAt",
           "exam",
@@ -323,6 +357,11 @@
             ],
             "type": "string"
           },
+          "minutes": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
           "title": {
             "type": "string"
           }
@@ -333,6 +372,7 @@
           "description",
           "language",
           "courseCount",
+          "minutes",
           "completedCount",
           "finishedAt",
           "givesCertificate",
@@ -378,6 +418,11 @@
             ],
             "type": "string"
           },
+          "minutes": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
           "title": {
             "type": "string"
           }
@@ -388,6 +433,7 @@
           "description",
           "language",
           "courseCount",
+          "minutes",
           "completedCount",
           "finishedAt",
           "givesCertificate"
@@ -3146,6 +3192,12 @@
             ],
             "type": "string"
           },
+          "minutes": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
           "publishedAt": {
             "format": "date-time",
             "nullable": true,
@@ -3207,6 +3259,7 @@
           "language",
           "hasDraft",
           "publishedAt",
+          "minutes",
           "updatedAt",
           "updatedBy",
           "review",
@@ -10000,6 +10053,9 @@
             },
             "type": "array"
           },
+          "audience": {
+            "type": "string"
+          },
           "certificate": {
             "type": "boolean"
           },
@@ -10072,6 +10128,7 @@
           "status",
           "title",
           "description",
+          "audience",
           "articleIds",
           "certificate",
           "language",
@@ -10166,6 +10223,12 @@
             },
             "type": "array"
           },
+          "minutes": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "nullable": true,
+            "type": "integer"
+          },
           "status": {
             "enum": [
               "DRAFT",
@@ -10197,6 +10260,7 @@
           "title",
           "languages",
           "articleIds",
+          "minutes",
           "certificate",
           "exam",
           "finishers",
@@ -10270,6 +10334,9 @@
       "CourseTranslation": {
         "additionalProperties": false,
         "properties": {
+          "audience": {
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -10287,7 +10354,8 @@
         "required": [
           "language",
           "title",
-          "description"
+          "description",
+          "audience"
         ],
         "type": "object"
       },
@@ -10672,6 +10740,10 @@
             "maxItems": 50,
             "type": "array"
           },
+          "audience": {
+            "maxLength": 480,
+            "type": "string"
+          },
           "certificate": {
             "type": "boolean"
           },
@@ -10752,6 +10824,10 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "audience": {
+                  "maxLength": 480,
+                  "type": "string"
+                },
                 "description": {
                   "maxLength": 1200,
                   "type": "string"
@@ -12133,6 +12209,11 @@
             },
             "type": "array"
           },
+          "minutes": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
           "number": {
             "maximum": 9007199254740991,
             "minimum": 1,
@@ -12170,6 +12251,7 @@
           "language",
           "languages",
           "number",
+          "minutes",
           "completion",
           "exam",
           "givesCertificate",
@@ -14756,6 +14838,11 @@
             ],
             "type": "string"
           },
+          "minutes": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
           "summary": {
             "type": "string"
           },
@@ -14768,6 +14855,7 @@
           "title",
           "summary",
           "language",
+          "minutes",
           "completion",
           "excerpt"
         ],
@@ -23086,6 +23174,10 @@
             "maxItems": 50,
             "type": "array"
           },
+          "audience": {
+            "maxLength": 480,
+            "type": "string"
+          },
           "certificate": {
             "type": "boolean"
           },
@@ -23166,6 +23258,10 @@
             "items": {
               "additionalProperties": false,
               "properties": {
+                "audience": {
+                  "maxLength": 480,
+                  "type": "string"
+                },
                 "description": {
                   "maxLength": 1200,
                   "type": "string"

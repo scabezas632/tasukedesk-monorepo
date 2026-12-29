@@ -31,7 +31,7 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
     await drafted({ title: 'Borrador' });
     await topic('Vacío');
     const customer = await w.customer();
-    const offered = (id: string, title: string) => ({ id, title, summary: 'Los pasos', language: 'es', completion: null });
+    const offered = (id: string, title: string) => ({ id, title, summary: 'Los pasos', language: 'es', minutes: 1, completion: null });
     expect(await academy(customer)).toEqual({
       name: null,
       courses: [],

@@ -8,7 +8,9 @@ import { pathWalkOf } from '../domain/learning-progress.js';
 import type { LearningProgress } from '../domain/learning-progress.js';
 import { courseToldIn, readCourseIn, readIn } from '../domain/reading-language.js';
 import { byTitle } from '../domain/topic-shelves.js';
-import { offeredCourses, progressOf, stageOf } from './customer-courses.js';
+import { totalMinutes } from './article-lengths.js';
+import type { ArticleLengths } from './article-lengths.js';
+import { minutesIn, offeredCourses, progressOf, stageOf } from './customer-courses.js';
 import type { CustomerCoursesDeps, OfferedCourse } from './customer-courses.js';
 import { certificateLookOf } from './given-certificate.js';
 import type { CertificateLook } from './given-certificate.js';
@@ -23,6 +25,8 @@ export interface OfferedLearningPath {
   readonly description: string;
   readonly language: ArticleLanguage;
   readonly courseCount: number;
+  /** What those courses take (ADR-0178 §1). */
+  readonly minutes: number;
   readonly completedCount: number;
   readonly finishedAt: Date | null;
   /** Whether finishing it gives a certificate, apart from those of its courses. */
@@ -55,7 +59,7 @@ export function offeredLearningPaths(
       const walk = pathWalkOf(id, courseIds.flatMap((courseId) => offered.get(courseId) ?? []), progress);
       if (walk === null) return [];
       const { completedCount, finishedAt } = walk;
-      return [{ offered: { id, title, description, language, courseCount: walk.courses.length, completedCount, finishedAt, givesCertificate: certificate && names.has(productId) }, productId, courses: walk.courses }];
+      return [{ offered: { id, title, description, language, courseCount: walk.courses.length, minutes: totalMinutes(walk.courses, ({ minutes }) => minutes), completedCount, finishedAt, givesCertificate: certificate && names.has(productId) }, productId, courses: walk.courses }];
     })
     .sort((a, b) => stageOfPath({ ...a.offered, courses: a.courses }) - stageOfPath({ ...b.offered, courses: b.courses }) || byTitle(a.offered, b.offered));
 }
@@ -67,6 +71,7 @@ export interface CustomerLearningPathDeps extends Pick<CustomerCoursesDeps, 'art
   readonly progress: Pick<LearningProgressStore, 'of'>;
   readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames' | 'of'>;
   readonly appearances: KnowledgeAppearanceDirectory;
+  readonly lengths: Pick<ArticleLengths, 'minutesOf'>;
 }
 
 /** ADR-0177 §3: a path the customer opens. One they do not read, or with no course to take, is the same not found. */
@@ -86,8 +91,10 @@ export class GetCustomerLearningPath {
       this.deps.settings.academyNames([productId]),
       progressOf(this.deps.progress, actor, [productId]),
     ]);
-    const giving = { names, exams, articles: new Map([[productId, articles.map((article) => readIn(article, language))]]), courses: courses.map((course) => courseToldIn(course, language)) };
     const content = readCourseIn(path.toSnapshot().content, language);
+    const read = articles.map((article) => readIn(article, language));
+    const inPath = courses.filter((course) => content.courseIds.includes(course.id));
+    const giving = { names, exams, articles: new Map([[productId, read]]), courses: inPath.map((course) => courseToldIn(course, language)), minutesOf: await minutesIn(this.deps.lengths, [productId], inPath, read) };
     const [opened] = offeredLearningPaths([{ id, productId, ...content }], offeredCourses(giving, progress).courses, names, progress);
     if (opened === undefined) return Err(new LearningPathNotFoundError());
     const certificateLook = await certificateLookOf(this.deps, productId, opened.offered.givesCertificate);

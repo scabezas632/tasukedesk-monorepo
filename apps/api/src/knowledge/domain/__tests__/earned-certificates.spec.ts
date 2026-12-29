@@ -7,7 +7,7 @@ import type { LearningProgress } from '../learning-progress.js';
 
 const day = (date: number): Date => new Date(Date.UTC(2027, 0, date));
 const article = (id: string): SuggestableArticle => ({ id, number: 5, mattersSince: 0, title: `Sobre ${id}`, summary: 's', topicIds: [], language: 'es', publishedAt: day(1), reviewOn: '2027-07-01', translations: [] });
-const course = (overrides: Partial<PublishedCourse> = {}): PublishedCourse => ({ id: 'course', productId: 'help', title: 'Primeros pasos', description: 'd', articleIds: ['enter', 'keys'], certificate: true, language: 'es', translations: [], sections: [], ...overrides });
+const course = (overrides: Partial<PublishedCourse> = {}): PublishedCourse => ({ id: 'course', productId: 'help', title: 'Primeros pasos', description: 'd', audience: '', articleIds: ['enter', 'keys'], certificate: true, language: 'es', translations: [], sections: [], ...overrides });
 /** The articles they completed, the courses they finished and the exams they passed, each on the day given; an exam with which one it was. */
 const did = (articles: Readonly<Record<string, number>>, courses: Readonly<Record<string, number>> = {}, exams: Readonly<Record<string, readonly [number, number]>> = {}): LearningProgress => ({
   articles: new Map(Object.entries(articles).map(([id, date]) => [id, { number: 5, completedAt: day(date) }])),
@@ -60,7 +60,7 @@ describe('the certificates a person earned', () => {
   /** ADR-0172 §5. */
   describe('are titled in the language they were earned in', () => {
     const inEnglish = (id: string): SuggestableArticle => ({ ...article(id), translations: [{ language: 'en', number: 6, mattersSince: 0, title: `About ${id}`, summary: 's' }] });
-    const english = { language: 'en', title: 'First steps', description: 'd' } as const;
+    const english = { language: 'en', title: 'First steps', description: 'd', audience: '' } as const;
     const both = academy({ articles: new Map([['help', [inEnglish('enter'), inEnglish('keys')]]]), courses: [course({ translations: [english] })], exams: endsWithExam.exams });
     const titles = (of: CertifyingAcademy, progress: LearningProgress): readonly string[] => earnedCertificates(of, progress).map(({ title }) => title);
     const read = (id: string, date: number, language?: 'es' | 'en') => [id, { number: 5, completedAt: day(date), language }] as const;

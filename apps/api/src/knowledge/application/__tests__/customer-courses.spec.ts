@@ -9,6 +9,7 @@ import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-m
 import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
 import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
+import { lengthsOf } from '../../../../test/support/article-lengths.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -57,7 +58,7 @@ describe('the courses of a customer', () => {
     readers = { markKnownIn: (contactId, productId) => Promise.resolve(void known.push(`${contactId} in ${productId}`)) };
     [exams, settings] = [new InMemoryExamRepository(), new InMemoryKnowledgeSettingsRepository()];
     const appearances = { appearanceOf: () => Promise.resolve({ ...DEFAULT_PUBLIC_PAGE_APPEARANCE, header: 'logo' as const }) };
-    const deps = { articles, courses, learningPaths: new InMemoryLearningPathRepository(), progress, exams, settings, appearances, customers, clock, ids };
+    const deps = { articles, lengths: lengthsOf(articles), courses, learningPaths: new InMemoryLearningPathRepository(), progress, exams, settings, appearances, customers, clock, ids };
     const topics = { topicsOf: () => Promise.resolve([]) };
     academy = new GetAcademy({ ...deps, certificates: new InMemoryCertificateRepository(), topics });
     section = new GetAcademySection({ ...deps, topics });
@@ -66,8 +67,8 @@ describe('the courses of a customer', () => {
     settle = new SettleCourses(deps);
   });
 
-  const article = async (title: string, productId = HELP): Promise<string> => {
-    const written = expectOk(Article.create({ productId, content: { title, summary: `Sobre ${title}`, text: 't', topicIds: [], language: 'es' } }, ctx()));
+  const article = async (title: string, productId = HELP, text = 't'): Promise<string> => {
+    const written = expectOk(Article.create({ productId, content: { title, summary: `Sobre ${title}`, text, topicIds: [], language: 'es' } }, ctx()));
     expectOk(written.publish(ctx()));
     expectOk(await articles.save(written));
     return written.id;
@@ -124,10 +125,10 @@ describe('the courses of a customer', () => {
       const [finished, untouched, half, other] = [await course('Básico', [enter]), await course('Zonas', [invite]), await course('Primeros pasos', [enter, keys]), await course('ábaco', [keys])];
       await completed(enter);
       expect((await academy.execute({ actor: customer() })).courses).toEqual([
-        { id: half, title: 'Primeros pasos', description: 'Sobre Primeros pasos', language: 'es', articleCount: 2, completedCount: 1, finishedAt: null, exam: null, givesCertificate: false },
+        { id: half, title: 'Primeros pasos', description: 'Sobre Primeros pasos', audience: null, language: 'es', articleCount: 2, minutes: 2, completedCount: 1, finishedAt: null, exam: null, givesCertificate: false },
         expect.objectContaining({ id: other, completedCount: 0, finishedAt: null }),
         expect.objectContaining({ id: untouched, completedCount: 0, finishedAt: null }),
-        { id: finished, title: 'Básico', description: 'Sobre Básico', language: 'es', articleCount: 1, completedCount: 1, finishedAt: at(0), exam: null, givesCertificate: false },
+        { id: finished, title: 'Básico', description: 'Sobre Básico', audience: null, language: 'es', articleCount: 1, minutes: 1, completedCount: 1, finishedAt: at(0), exam: null, givesCertificate: false },
       ]);
     });
 
@@ -220,6 +221,49 @@ describe('the courses of a customer', () => {
     });
   });
 
+  /** ADR-0178. */
+  describe('say what a customer wants to know before starting', () => {
+    it('how long they take, all of it and each part, in the language they read', async () => {
+      const [enter, keys, gone] = [await article('Entrar', HELP, 'palabra '.repeat(600)), await article('Claves'), await article('Retirado', HELP, 'palabra '.repeat(2000))];
+      const courseId = await course('Primeros pasos', [enter, keys, gone]);
+      const found = (await courses.findById(courseId)).unwrap();
+      const sections = [{ title: 'Para entrar', translations: [], articleIds: [enter] }, { title: 'Lo demás', translations: [], articleIds: [keys, gone] }];
+      expectOk(found.change({ ...found.toSnapshot().content, sections }, ctx()));
+      expectOk(await courses.save(found));
+      await change(gone, (removed) => expectOk(removed.archive(ctx())));
+      const told = async (language?: 'es' | 'en') => {
+        const [{ courses: [offered], current }, opened] = [await academy.execute({ actor: customer(), language }), expectOk(await page.execute({ actor: customer(), courseId, language }))];
+        const { sections, articles: heads, minutes } = opened;
+        expect([current?.minutes, current?.sections, current?.articles]).toEqual([minutes, sections, heads]);
+        return [offered?.minutes, minutes, sections.map((one) => one.minutes), heads.map((one) => one.minutes)];
+      };
+      expect(await told()).toEqual([4, 4, [3, 1], [3, 1]]);
+      await change(enter, (translated) => {
+        expectOk(translated.saveTranslation('en', { title: 'Sign in', summary: 's', text: 'word '.repeat(1000) }, ctx()));
+        expectOk(translated.publishTranslation('en', { original: translated.published?.number ?? 0, changeMatters: false }, ctx()));
+      });
+      expect([await told('en'), await told('es')]).toEqual([[6, 6, [5, 1], [5, 1]], [4, 4, [3, 1], [3, 1]]]);
+    });
+
+    it('who they are for, in the language of their title or not at all', async () => {
+      const courseId = await course('Primeros pasos', [await article('Entrar')]);
+      const write = async (audience: string, english: string): Promise<void> => {
+        const found = (await courses.findById(courseId)).unwrap();
+        expectOk(found.change({ ...found.toSnapshot().content, audience, translations: [{ language: 'en', title: 'First steps', description: 'To begin', audience: english }] }, ctx()));
+        expectOk(await courses.save(found));
+      };
+      const told = async (language: 'es' | 'en') => {
+        const [view, opened] = [await academy.execute({ actor: customer(), language }), expectOk(await page.execute({ actor: customer(), courseId, language }))];
+        expect([view.courses[0]?.audience, view.current?.audience]).toEqual([opened.audience, opened.audience]);
+        return [opened.title, opened.audience];
+      };
+      await write('Para quien trabaja en terreno', '');
+      expect([await told('es'), await told('en')]).toEqual([['Primeros pasos', 'Para quien trabaja en terreno'], ['First steps', null]]);
+      await write('Para quien trabaja en terreno', 'For site crews');
+      expect(await told('en')).toEqual(['First steps', 'For site crews']);
+    });
+  });
+
   describe('that give a certificate say how it looks (ADR-0170 §7)', () => {
     const look = {
       design: { header: 'logo', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } },
@@ -253,15 +297,17 @@ describe('the courses of a customer', () => {
         id: courseId,
         title: 'Primeros pasos',
         description: 'Sobre Primeros pasos',
+        audience: null,
         language: 'es',
+        minutes: 2,
         completedCount: 1,
         finishedAt: null,
         exam: null,
         givesCertificate: false,
         certificateLook: null,
         articles: [
-          { id: keys, title: 'Claves', summary: 'Sobre Claves', language: 'es', completion: null },
-          { id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', completion: { completedAt: at(0), updated: false } },
+          { id: keys, title: 'Claves', summary: 'Sobre Claves', language: 'es', minutes: 1, completion: null },
+          { id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', minutes: 1, completion: { completedAt: at(0), updated: false } },
         ],
         sections: [],
       });
@@ -340,9 +386,9 @@ describe('the courses of a customer', () => {
         expectOk(await page.execute({ actor: customer(), courseId, language })).sections,
         (await academy.execute({ actor: customer(), language })).current?.sections,
       ];
-      const rest = { title: 'Tu equipo', language: 'es', articleIds: [invite], completedCount: 0 };
-      const spanish = [{ title: 'Para entrar', language: 'es', articleIds: [enter, keys], completedCount: 1 }, rest];
-      const english = [{ title: 'Signing in', language: 'en', articleIds: [enter, keys], completedCount: 1 }, rest];
+      const rest = { title: 'Tu equipo', language: 'es', articleIds: [invite], minutes: 1, completedCount: 0 };
+      const spanish = [{ title: 'Para entrar', language: 'es', articleIds: [enter, keys], minutes: 2, completedCount: 1 }, rest];
+      const english = [{ title: 'Signing in', language: 'en', articleIds: [enter, keys], minutes: 2, completedCount: 1 }, rest];
       expect([await told(), await told('en')]).toEqual([[spanish, spanish], [english, english]]);
       // Whoever had finished it sees what they completed.
       await completed(keys);

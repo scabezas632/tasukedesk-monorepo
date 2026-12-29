@@ -8,6 +8,13 @@ import { parseLine } from './text-line.js';
 /** What a course and a path of courses read the same way (ADR-0170 §5, ADR-0177 §3). Each says its own refusal: the field and a fixed reason, never what was written. */
 export type Refuse<F, E> = (field: F, reason: 'REQUIRED' | 'TOO_LONG' | 'INVALID') => Result<never, E>;
 
+/** What a course and a path say in a language. */
+export interface TranslatedWords {
+  readonly language: ArticleLanguage;
+  readonly title: string;
+  readonly description: string;
+}
+
 /** The ids once each, in order, and no more than `max`. */
 export function parseIds<F, E>(raw: readonly string[], max: number, field: F, refuse: Refuse<F, E>): Result<string[], E> {
   const ids: string[] = [];
@@ -51,6 +58,6 @@ export function parseTitle<F, E>(raw: string, max: number, field: F, refuse: Ref
 }
 
 export const sameIds = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id, i) => b[i] === id);
-export const sameWords = <T extends { readonly language: ArticleLanguage; readonly title: string; readonly description: string }>(a: T, b: T): boolean => a.language === b.language && a.title === b.title && a.description === b.description;
+export const sameWords = (a: TranslatedWords, b: TranslatedWords): boolean => a.language === b.language && a.title === b.title && a.description === b.description;
 /** The order of the translations says nothing. */
 export const sameSet = <T>(a: readonly T[], b: readonly T[], same: (one: T, other: T) => boolean): boolean => a.length === b.length && a.every((one) => b.some((other) => same(one, other)));

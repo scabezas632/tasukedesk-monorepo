@@ -9,6 +9,7 @@ import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.re
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
+import { lengthsOf } from '../../../../test/support/article-lengths.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -52,13 +53,13 @@ describe('the paths of a customer', () => {
     const customers = new FakeKnowledgeCustomers({ productIds: [HELP, BILLING], aliases: [] });
     const appearances = { appearanceOf: () => Promise.resolve(DEFAULT_PUBLIC_PAGE_APPEARANCE) };
     const readers = { markKnownIn: () => Promise.resolve() };
-    const deps = { articles, courses, learningPaths, progress, exams: new InMemoryExamRepository(), settings, appearances, customers, clock, ids, readers };
+    const deps = { articles, lengths: lengthsOf(articles), courses, learningPaths, progress, exams: new InMemoryExamRepository(), settings, appearances, customers, clock, ids, readers };
     academy = new GetAcademy({ ...deps, certificates: new InMemoryCertificateRepository(), topics: { topicsOf: () => Promise.resolve([]) } });
     [page, complete, settle] = [new GetCustomerLearningPath(deps), new CompleteArticle(deps), new SettleCourses(deps)];
   });
 
-  const article = async (title: string, productId = HELP): Promise<string> => {
-    const written = expectOk(Article.create({ productId, content: { title, summary: 's', text: 't', topicIds: [], language: 'es' } }, ctx()));
+  const article = async (title: string, productId = HELP, text = 't'): Promise<string> => {
+    const written = expectOk(Article.create({ productId, content: { title, summary: 's', text, topicIds: [], language: 'es' } }, ctx()));
     expectOk(written.publish(ctx()));
     expectOk(await articles.save(written));
     return written.id;
@@ -112,9 +113,9 @@ describe('the paths of a customer', () => {
     await completed(enter);
     const view = await academy.execute({ actor: customer() });
     expect(view.learningPaths).toEqual([
-      { id: half, title: 'C', description: 'Sobre C', language: 'es', courseCount: 2, completedCount: 1, finishedAt: null, givesCertificate: false },
+      { id: half, title: 'C', description: 'Sobre C', language: 'es', courseCount: 2, minutes: 2, completedCount: 1, finishedAt: null, givesCertificate: false },
       expect.objectContaining({ id: untouched, completedCount: 0 }),
-      { id: done, title: 'A', description: 'Sobre A', language: 'es', courseCount: 1, completedCount: 1, finishedAt: at(0), givesCertificate: false },
+      { id: done, title: 'A', description: 'Sobre A', language: 'es', courseCount: 1, minutes: 1, completedCount: 1, finishedAt: at(0), givesCertificate: false },
     ]);
     expect((await academy.execute({ actor: ofGroup })).learningPaths.map((one) => one.id)).toEqual([half, untouched, theirs, done]);
     expect(view.current?.id).toBe((await academy.execute({ actor: customer() })).courses.find(({ finishedAt }) => finishedAt === null)?.id);
@@ -129,11 +130,21 @@ describe('the paths of a customer', () => {
     await archiveArticle(gone);
     await changeCourse(draft, (found) => expectOk(found.archive(ctx())));
     expect(await walked(whole)).toEqual([['Dos', 'Uno'], 0, null]);
-    expect((await opened(whole)).courses[0]).toEqual({ id: second, title: 'Dos', description: 'Sobre Dos', language: 'es', articleCount: 1, completedCount: 0, finishedAt: null, exam: null, givesCertificate: false });
+    expect((await opened(whole)).courses[0]).toEqual({ id: second, title: 'Dos', description: 'Sobre Dos', audience: null, language: 'es', articleCount: 1, minutes: 1, completedCount: 0, finishedAt: null, exam: null, givesCertificate: false });
     expect((await academy.execute({ actor: customer() })).learningPaths.map((one) => one.id)).toEqual([whole]);
     for (const learningPathId of [nothing, unpublished, GROUP, 'nada']) expectErr(await page.execute({ actor: customer(), learningPathId }), LearningPathNotFoundError);
     expectErr(await page.execute({ actor: agent, learningPathId: whole }), LearningPathNotFoundError);
     expectErr(await page.execute({ actor: customer(ANA, FOREIGN), learningPathId: whole }), LearningPathNotFoundError);
+  });
+
+  it('take what the courses the customer sees in them do (ADR-0178 §1)', async () => {
+    const [enter, keys, gone] = [await article('Entrar', HELP, 'palabra '.repeat(600)), await article('Claves'), await article('Retirado', HELP, 'palabra '.repeat(2000))];
+    const [first, second, empty] = [await course('Uno', [enter, keys]), await course('Dos', [keys, gone]), await course('Vacío', [gone])];
+    const whole = await path('Todo', [first, second, empty]);
+    await archiveArticle(gone);
+    const { minutes, courses: seen } = await opened(whole);
+    expect([minutes, seen.map((one) => one.minutes)]).toEqual([5, [4, 1]]);
+    expect((await academy.execute({ actor: customer() })).learningPaths[0]?.minutes).toBe(5);
   });
 
   it('are told of in the language of the customer, or else in the original one, and say how their certificate looks', async () => {

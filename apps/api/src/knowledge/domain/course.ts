@@ -7,6 +7,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ARTICLE_LANGUAGES } from './article.js';
 import type { ArticleLanguage } from './article.js';
 import { parseIds, parseTitle, parseTranslations, sameIds, sameSet, sameWords } from './catalogue-content.js';
+import type { TranslatedWords } from './catalogue-content.js';
 import { InvalidCourseError, CourseArchivedError, CourseNotArchivedError } from './course.errors.js';
 import type { CourseField, CourseFieldReason } from './course.errors.js';
 import { parseLine } from './text-line.js';
@@ -22,6 +23,8 @@ export type CourseStatus = (typeof CourseStatus)[keyof typeof CourseStatus];
 // Bounds ADR-0170 does not fix: the title and the description are those of an article.
 export const MAX_COURSE_TITLE = 120;
 export const MAX_COURSE_DESCRIPTION = 300;
+/** ADR-0178 §2. */
+export const MAX_COURSE_AUDIENCE = 120;
 export const MAX_COURSE_ARTICLES = 50;
 export const MAX_COURSE_SECTIONS = 20;
 /** The courses one product keeps, archived ones included: so neither its list nor the academy needs pages. */
@@ -34,10 +37,9 @@ export const COURSE_ARCHIVED = 'knowledge.course-archived';
 export const COURSE_RESTORED = 'knowledge.course-restored';
 
 /** ADR-0172 §5: what a course says in another language. Half written, the customers are told of the course in the original. */
-export interface CourseTranslation {
-  readonly language: ArticleLanguage;
-  readonly title: string;
-  readonly description: string;
+export interface CourseTranslation extends TranslatedWords {
+  /** Empty while nobody said it in this language, where the customers are then not told of it. */
+  readonly audience: string;
 }
 
 /** ADR-0177 §2: a title and nothing else of its own. It has no id: the list of sections is written whole. */
@@ -52,6 +54,8 @@ export interface CourseSection {
 export interface CourseContent {
   readonly title: string;
   readonly description: string;
+  /** ADR-0178 §2: who it is for, in a line; empty when nobody said it. It only informs: whoever reads the product sees the course. */
+  readonly audience: string;
   /** Each once, in the order they are read: it guides, it does not block (ADR-0170 §5). An article may be in several courses. */
   readonly articleIds: readonly string[];
   /** Whether finishing it gives a certificate (ADR-0170 §7). */
@@ -63,10 +67,11 @@ export interface CourseContent {
   readonly sections: readonly CourseSection[];
 }
 
-/** As an editor sends it: the languages and the sections, left out by who does not know of them, stay as they are. */
-export type WrittenCourseContent = Omit<CourseContent, 'language' | 'translations' | 'sections'> & {
+type WrittenAudience<T> = Omit<T, 'audience'> & { readonly audience?: string | undefined };
+/** As an editor sends it: who it is for, the languages and the sections, left out by who does not know of them, stay as they are. */
+export type WrittenCourseContent = WrittenAudience<Omit<CourseContent, 'language' | 'translations' | 'sections'>> & {
   readonly language?: ArticleLanguage | undefined;
-  readonly translations?: readonly CourseTranslation[] | undefined;
+  readonly translations?: readonly WrittenAudience<CourseTranslation>[] | undefined;
   readonly sections?: readonly CourseSection[] | undefined;
 };
 
@@ -114,14 +119,17 @@ function parseContent({ language = ARTICLE_LANGUAGES[0], translations: others = 
   if (title.isErr()) return title;
   const description = parseLine(content.description, MAX_COURSE_DESCRIPTION);
   if (description.isErr()) return invalid('description', description.unwrapErr());
+  const audience = parseLine(content.audience ?? '', MAX_COURSE_AUDIENCE);
+  if (audience.isErr()) return invalid('audience', audience.unwrapErr());
   const articleIds = parseArticleIds(content.articleIds);
   if (articleIds.isErr()) return articleIds;
   if (!ARTICLE_LANGUAGES.includes(language)) return invalid('language', 'INVALID');
-  const translations = parseTranslations(others, language, { title: MAX_COURSE_TITLE, description: MAX_COURSE_DESCRIPTION }, 'translations', invalid);
+  const bounds = { title: MAX_COURSE_TITLE, description: MAX_COURSE_DESCRIPTION, audience: MAX_COURSE_AUDIENCE };
+  const translations = parseTranslations(others.map((translation) => ({ ...translation, audience: translation.audience ?? '' })), language, bounds, 'translations', invalid);
   if (translations.isErr()) return translations;
   const sections = parseSections(parts, language, articleIds.unwrap());
   if (sections.isErr()) return sections;
-  return Ok({ title: title.unwrap(), description: description.unwrap(), articleIds: articleIds.unwrap(), certificate: content.certificate, language, translations: translations.unwrap(), sections: sections.unwrap() });
+  return Ok({ title: title.unwrap(), description: description.unwrap(), audience: audience.unwrap(), articleIds: articleIds.unwrap(), certificate: content.certificate, language, translations: translations.unwrap(), sections: sections.unwrap() });
 }
 
 /** What the customers need of it. */
@@ -132,11 +140,12 @@ function checkComplete({ description, articleIds }: CourseContent): Result<void,
 
 const sameSection = (a: CourseSection, b: CourseSection | undefined): boolean =>
   b !== undefined && a.title === b.title && sameIds(a.articleIds, b.articleIds) && sameSet(a.translations, b.translations, (one, other) => one.language === other.language && one.title === other.title);
+const sameCourseWords = (a: CourseTranslation, b: CourseTranslation): boolean => sameWords(a, b) && a.audience === b.audience;
 const sameContent = (a: CourseContent, b: CourseContent): boolean =>
-  sameWords(a, b) &&
+  sameCourseWords(a, b) &&
   a.certificate === b.certificate &&
   sameIds(a.articleIds, b.articleIds) &&
-  sameSet(a.translations, b.translations, sameWords) &&
+  sameSet(a.translations, b.translations, sameCourseWords) &&
   a.sections.length === b.sections.length &&
   a.sections.every((section, i) => sameSection(section, b.sections[i]));
 
@@ -191,13 +200,21 @@ export class Course extends AggregateRoot<string> {
   /** Replaces the whole content. Changes nothing, and records nothing, when it is what was already there. */
   change(next: WrittenCourseContent, ctx: DomainContext): Result<void, InvalidCourseError | CourseArchivedError> {
     if (this.state.status === CourseStatus.ARCHIVED) return Err(new CourseArchivedError());
-    const { language, translations, sections, articleIds } = this.state.content;
+    const { language, audience, translations, sections, articleIds } = this.state.content;
     if (next.sections === undefined && sections.length > 0) {
       const listed = parseArticleIds(next.articleIds);
       if (listed.isErr()) return listed;
       if (!sameIds(listed.unwrap(), articleIds)) return invalid('sections', 'NEEDED'); // nothing says where each one goes now
     }
-    const parsed = parseContent({ ...next, language: next.language ?? language, translations: next.translations ?? translations, sections: next.sections ?? sections });
+    const saidIn = (of: ArticleLanguage): string => (of === language ? audience : (translations.find((translation) => translation.language === of)?.audience ?? ''));
+    const original = next.language ?? language;
+    const parsed = parseContent({
+      ...next,
+      language: original,
+      audience: next.audience ?? saidIn(original),
+      translations: next.translations?.map((translation) => ({ ...translation, audience: translation.audience ?? saidIn(translation.language) })) ?? translations,
+      sections: next.sections ?? sections,
+    });
     if (parsed.isErr()) return parsed;
     const content = parsed.unwrap();
     if (sameContent(content, this.state.content)) return Ok(undefined);

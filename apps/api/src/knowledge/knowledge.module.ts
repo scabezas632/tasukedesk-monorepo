@@ -44,6 +44,7 @@ import { ChangeArticleReview, ListKnowledgeAuthors, RenewArticle } from './appli
 import { ConfirmArticleTranslation, DiscardArticleTranslation, PublishArticleTranslation, SaveArticleTranslation, WithdrawArticleTranslation } from './application/article-translating.js';
 import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, RestoreArticle, SaveArticleDraft } from './application/article-writing.js';
 import type { ArticleWritingDeps } from './application/article-writing.js';
+import { ArticleLengths } from './application/article-lengths.js';
 import { ArticleTermIndex } from './application/article-term-index.js';
 import { AddressArticleVideoUpload, CompleteArticleVideo, StartArticleVideo, WatchArticleVideo } from './application/article-videos.js';
 import type { ArticleVideoDeps } from './application/article-videos.js';
@@ -221,10 +222,11 @@ const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): F
     settings: KnowledgeSettingsRepository,
     pages: AcademyPages,
     courses: CourseRepository,
+    lengths: ArticleLengths,
     clock: Clock,
     policy: KnowledgeAccessPolicy,
-  ) => new useCase({ articles, versions, videos, topics, names, authors, settings, pages, courses, clock, policy }),
-  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AGENT_NAMES, KNOWLEDGE_AUTHOR_DIRECTORY, KNOWLEDGE_SETTINGS_REPOSITORY, AcademyPages, COURSE_REPOSITORY, CLOCK, KnowledgeAccessPolicy],
+  ) => new useCase({ articles, versions, videos, topics, names, authors, settings, pages, courses, lengths, clock, policy }),
+  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AGENT_NAMES, KNOWLEDGE_AUTHOR_DIRECTORY, KNOWLEDGE_SETTINGS_REPOSITORY, AcademyPages, COURSE_REPOSITORY, ArticleLengths, CLOCK, KnowledgeAccessPolicy],
 });
 
 const browsing = <T>(useCase: Type<T> & (new (deps: AcademyDeps) => T)): FactoryProvider<T> => ({
@@ -240,8 +242,9 @@ const browsing = <T>(useCase: Type<T> & (new (deps: AcademyDeps) => T)): Factory
     certificates: CertificateRepository,
     appearances: KnowledgeAppearanceDirectory,
     learningPaths: LearningPathRepository,
-  ) => new useCase({ articles, settings, customers, topics, courses, exams, progress, certificates, appearances, learningPaths }),
-  inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_TOPIC_DIRECTORY, COURSE_REPOSITORY, EXAM_REPOSITORY, LEARNING_PROGRESS_STORE, CERTIFICATE_REPOSITORY, KNOWLEDGE_APPEARANCE_DIRECTORY, LEARNING_PATH_REPOSITORY],
+    lengths: ArticleLengths,
+  ) => new useCase({ articles, settings, customers, topics, courses, exams, progress, certificates, appearances, learningPaths, lengths }),
+  inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_TOPIC_DIRECTORY, COURSE_REPOSITORY, EXAM_REPOSITORY, LEARNING_PROGRESS_STORE, CERTIFICATE_REPOSITORY, KNOWLEDGE_APPEARANCE_DIRECTORY, LEARNING_PATH_REPOSITORY, ArticleLengths],
 });
 
 const examining = <T>(useCase: Type<T> & (new (deps: AnswerExamDeps) => T)): FactoryProvider<T> => ({
@@ -440,6 +443,8 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
       inject: [KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_APPEARANCE_DIRECTORY, KnowledgeAccessPolicy, DOMAIN_CONTEXT_FACTORY],
     },
     // ADR-0170 §4: what a customer gets of the academy. The words of the articles stay in this process, so what they write is never searched for in the database.
+    // ADR-0178 §1: how long the published articles take, worked out once per publication.
+    { provide: ArticleLengths, useFactory: (articles: ArticleRepository, videos: ArticleVideoRepository) => new ArticleLengths(articles, videos), inject: [ARTICLE_REPOSITORY, ARTICLE_VIDEO_REPOSITORY] },
     { provide: ArticleTermIndex, useFactory: (articles: ArticleRepository) => new ArticleTermIndex(articles), inject: [ARTICLE_REPOSITORY] },
     {
       provide: SuggestArticles,
@@ -452,8 +457,8 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     { provide: ARTICLE_SEARCH, useFactory: (articles: ArticleRepository, terms: ArticleTermIndex): ArticleSearch => new MemoryArticleSearch(articles, terms), inject: [ARTICLE_REPOSITORY, ArticleTermIndex] },
     {
       provide: SearchArticles,
-      useFactory: (customers: KnowledgeCustomerSource, progress: LearningProgressStore, search: ArticleSearch, clock: Clock) => new SearchArticles({ customers, progress, search, clock }),
-      inject: [KNOWLEDGE_CUSTOMER_SOURCE, LEARNING_PROGRESS_STORE, ARTICLE_SEARCH, CLOCK],
+      useFactory: (customers: KnowledgeCustomerSource, progress: LearningProgressStore, search: ArticleSearch, lengths: ArticleLengths, clock: Clock) => new SearchArticles({ customers, progress, search, lengths, clock }),
+      inject: [KNOWLEDGE_CUSTOMER_SOURCE, LEARNING_PROGRESS_STORE, ARTICLE_SEARCH, ArticleLengths, CLOCK],
     },
     {
       provide: ListArticleLinks,
@@ -520,8 +525,9 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     ...[CreateCourse, ChangeCourse, PublishCourse, ArchiveCourse, RestoreCourse].map((useCase) => arranging<unknown>(useCase)),
     {
       provide: ListCourses,
-      useFactory: (courses: CourseRepository, progress: LearningProgressStore, exams: ExamRepository, names: KnowledgeAgentNames, policy: KnowledgeAccessPolicy) => new ListCourses({ courses, progress, exams, names, policy }),
-      inject: [COURSE_REPOSITORY, LEARNING_PROGRESS_STORE, EXAM_REPOSITORY, KNOWLEDGE_AGENT_NAMES, KnowledgeAccessPolicy],
+      useFactory: (courses: CourseRepository, articles: ArticleRepository, lengths: ArticleLengths, progress: LearningProgressStore, exams: ExamRepository, names: KnowledgeAgentNames, policy: KnowledgeAccessPolicy) =>
+        new ListCourses({ courses, articles, lengths, progress, exams, names, policy }),
+      inject: [COURSE_REPOSITORY, ARTICLE_REPOSITORY, ArticleLengths, LEARNING_PROGRESS_STORE, EXAM_REPOSITORY, KNOWLEDGE_AGENT_NAMES, KnowledgeAccessPolicy],
     },
     {
       provide: GetCourse,
@@ -560,15 +566,15 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetCustomerLearningPath,
-      useFactory: (articles: ArticleRepository, courses: CourseRepository, learningPaths: LearningPathRepository, exams: ExamRepository, settings: KnowledgeSettingsRepository, progress: LearningProgressStore, customers: KnowledgeCustomerSource, appearances: KnowledgeAppearanceDirectory) =>
-        new GetCustomerLearningPath({ articles, courses, learningPaths, exams, settings, progress, customers, appearances }),
-      inject: [ARTICLE_REPOSITORY, COURSE_REPOSITORY, LEARNING_PATH_REPOSITORY, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_APPEARANCE_DIRECTORY],
+      useFactory: (articles: ArticleRepository, courses: CourseRepository, learningPaths: LearningPathRepository, exams: ExamRepository, settings: KnowledgeSettingsRepository, progress: LearningProgressStore, customers: KnowledgeCustomerSource, appearances: KnowledgeAppearanceDirectory, lengths: ArticleLengths) =>
+        new GetCustomerLearningPath({ articles, courses, learningPaths, exams, settings, progress, customers, appearances, lengths }),
+      inject: [ARTICLE_REPOSITORY, COURSE_REPOSITORY, LEARNING_PATH_REPOSITORY, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_APPEARANCE_DIRECTORY, ArticleLengths],
     },
     {
       provide: GetCustomerCourse,
-      useFactory: (articles: ArticleRepository, courses: CourseRepository, exams: ExamRepository, settings: KnowledgeSettingsRepository, progress: LearningProgressStore, customers: KnowledgeCustomerSource, appearances: KnowledgeAppearanceDirectory) =>
-        new GetCustomerCourse({ articles, courses, exams, settings, progress, customers, appearances }),
-      inject: [ARTICLE_REPOSITORY, COURSE_REPOSITORY, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_APPEARANCE_DIRECTORY],
+      useFactory: (articles: ArticleRepository, courses: CourseRepository, exams: ExamRepository, settings: KnowledgeSettingsRepository, progress: LearningProgressStore, customers: KnowledgeCustomerSource, appearances: KnowledgeAppearanceDirectory, lengths: ArticleLengths) =>
+        new GetCustomerCourse({ articles, courses, exams, settings, progress, customers, appearances, lengths }),
+      inject: [ARTICLE_REPOSITORY, COURSE_REPOSITORY, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_APPEARANCE_DIRECTORY, ArticleLengths],
     },
     {
       provide: CompleteArticle,

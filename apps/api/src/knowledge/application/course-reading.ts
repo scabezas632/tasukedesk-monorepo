@@ -14,11 +14,14 @@ import type { CourseNotFoundError } from '../domain/course.errors.js';
 import type { CourseRepository } from '../domain/course.repository.js';
 import type { CourseContent, CourseStatus } from '../domain/course.js';
 import { languagesOfCourse } from '../domain/reading-language.js';
+import { totalMinutes } from './article-lengths.js';
+import type { ArticleLengths } from './article-lengths.js';
 import { peopleOf } from './article-reading.js';
 import type { ArticlePerson } from './article-reading.js';
 import { issuedCertificateOf } from './certificate-annulment.js';
 import type { IssuedCertificate } from './certificate-annulment.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
+import { minutesIn } from './customer-courses.js';
 import { loadCourse } from './course-writing.js';
 import { loadArticle } from './load-article.js';
 import type { ArticleAccessError } from './load-article.js';
@@ -34,6 +37,8 @@ export interface CourseListItem {
   readonly languages: readonly ArticleLanguage[];
   /** In its order, those the customers do not read now included. */
   readonly articleIds: readonly string[];
+  /** What those the customers read now take, in the language each was written in (ADR-0178 §1); `null` when they read none. */
+  readonly minutes: number | null;
   /** Whether finishing it gives a certificate (§7). */
   readonly certificate: boolean;
   /** Its exam, only while it is on (§6). */
@@ -49,6 +54,8 @@ export class ListCourses {
   constructor(
     private readonly deps: {
       readonly courses: Pick<CourseRepository, 'listByProduct'>;
+      readonly articles: Pick<ArticleRepository, 'listPublished'>;
+      readonly lengths: Pick<ArticleLengths, 'minutesOf'>;
       readonly progress: Pick<LearningProgressStore, 'finishersByCourse'>;
       readonly exams: Pick<ExamRepository, 'askedOfCourses'>;
       readonly names: KnowledgeAgentNames;
@@ -59,13 +66,20 @@ export class ListCourses {
   async execute(query: { readonly actor: ActorRef; readonly productId: string }): Promise<Result<readonly CourseListItem[], ArticleNotAllowedError>> {
     const productId = canonicalUuid(query.productId) ?? query.productId;
     if (!this.deps.policy.allows(query.actor, productId, 'EDITOR')) return Err(new ArticleNotAllowedError());
-    const [rows, finishers, asked] = await Promise.all([this.deps.courses.listByProduct(productId), this.deps.progress.finishersByCourse(productId), this.deps.exams.askedOfCourses([productId])]);
-    const personOf = await peopleOf(this.deps.names, rows.map(({ updatedBy }) => updatedBy));
+    const [rows, published, finishers, asked] = await Promise.all([
+      this.deps.courses.listByProduct(productId),
+      this.deps.articles.listPublished(productId),
+      this.deps.progress.finishersByCourse(productId),
+      this.deps.exams.askedOfCourses([productId]),
+    ]);
+    const [personOf, minutesOf] = await Promise.all([peopleOf(this.deps.names, rows.map(({ updatedBy }) => updatedBy)), minutesIn(this.deps.lengths, [productId], rows.map(({ content }) => content), published)]);
+    const readable = new Set(published.map((article) => article.id));
     return Ok(
       rows.map(({ id, status, content, updatedAt, updatedBy }) => {
         const { title, articleIds, certificate } = content;
-        const exam = asked.get(id);
-        return { id, status, title, languages: languagesOfCourse(content), articleIds, certificate, exam: exam === undefined ? null : { questionCount: exam.questionCount }, finishers: finishers.get(id) ?? 0, updatedAt, updatedBy: personOf(updatedBy) };
+        const [exam, read] = [asked.get(id), articleIds.filter((articleId) => readable.has(articleId))];
+        const minutes = read.length === 0 ? null : totalMinutes(read, (articleId) => minutesOf({ id: articleId }));
+        return { id, status, title, languages: languagesOfCourse(content), articleIds, minutes, certificate, exam: exam === undefined ? null : { questionCount: exam.questionCount }, finishers: finishers.get(id) ?? 0, updatedAt, updatedBy: personOf(updatedBy) };
       }),
     );
   }

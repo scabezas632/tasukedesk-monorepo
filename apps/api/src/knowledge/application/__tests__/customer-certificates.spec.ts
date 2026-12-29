@@ -10,6 +10,7 @@ import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory
 import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { lengthsOf } from '../../../../test/support/article-lengths.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -268,7 +269,7 @@ describe('the certificates of a customer', () => {
   });
 
   it('are counted in the academy, which leads to them, as many as the list has', async () => {
-    const academy = new GetAcademy({ ...deps, settings, topics: { topicsOf: () => Promise.resolve([]) } });
+    const academy = new GetAcademy({ ...deps, lengths: lengthsOf(articles), settings, topics: { topicsOf: () => Promise.resolve([]) } });
     const seen = async (actor: ActorRef = customer()) => [(await academy.execute({ actor })).certificateCount, (await listed(actor)).length];
     expect(await seen()).toEqual([0, 0]);
     const [kept, left] = [await earned('Entrar'), await earned('Salir')];
@@ -341,7 +342,7 @@ describe('the certificates of a customer', () => {
       const enter = await article('Entrar');
       await path([await course([enter])]);
       await completed(enter);
-      const academy = new GetAcademy({ ...deps, settings, topics: { topicsOf: () => Promise.resolve([]) } });
+      const academy = new GetAcademy({ ...deps, lengths: lengthsOf(articles), settings, topics: { topicsOf: () => Promise.resolve([]) } });
       expect([(await academy.execute({ actor: customer() })).certificateCount, (await list.execute({ actor: customer() })).map(({ kind }) => kind).sort()]).toEqual([2, ['COURSE', 'PATH']]);
     });
   });

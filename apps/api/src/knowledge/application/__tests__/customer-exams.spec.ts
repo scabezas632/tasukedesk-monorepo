@@ -10,6 +10,7 @@ import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-cours
 import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { lengthsOf } from '../../../../test/support/article-lengths.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -60,7 +61,7 @@ describe('the exam a customer takes', () => {
     known = [];
     readers = { markKnownIn: (contactId, productId) => Promise.resolve(void known.push(`${contactId} in ${productId}`)) };
     const customers = new FakeKnowledgeCustomers({ productIds: [HELP], aliases: [] });
-    const deps = { articles, courses, learningPaths, exams, attempts, progress, settings, appearances: { appearanceOf: () => Promise.resolve(DEFAULT_PUBLIC_PAGE_APPEARANCE) }, customers, clock, ids, readers, unitOfWork: new InMemoryUnitOfWork(), random: () => 0 };
+    const deps = { articles, lengths: lengthsOf(articles), courses, learningPaths, exams, attempts, progress, settings, appearances: { appearanceOf: () => Promise.resolve(DEFAULT_PUBLIC_PAGE_APPEARANCE) }, customers, clock, ids, readers, unitOfWork: new InMemoryUnitOfWork(), random: () => 0 };
     [read, answer, complete, page, settle] = [new GetCustomerExam(deps), new AnswerExam(deps), new CompleteArticle(deps), new GetCustomerCourse(deps), new SettleCourses(deps)];
   });
 

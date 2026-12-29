@@ -17,7 +17,8 @@ import { articlesOn } from '../domain/topic-shelves.js';
 import { librariesOf, sectionsOf } from './academy-sections.js';
 import { showingCompanyTo } from './company-progress.js';
 import { heldBy } from './customer-certificates.js';
-import { inAcademy, offeredCourses, progressOf } from './customer-courses.js';
+import type { ArticleLengths } from './article-lengths.js';
+import { inAcademy, minutesIn, offeredCourses, progressOf } from './customer-courses.js';
 import type { AcademyArticle, CustomerCourseView, OfferedCourse } from './customer-courses.js';
 import { offeredLearningPaths } from './customer-learning-paths.js';
 import type { OfferedLearningPath } from './customer-learning-paths.js';
@@ -39,6 +40,7 @@ export interface AcademyDeps {
   readonly learningPaths: Pick<LearningPathRepository, 'listPublished'>;
   readonly progress: Pick<LearningProgressStore, 'of'>;
   readonly certificates: Pick<CertificateRepository, 'listOf'>;
+  readonly lengths: Pick<ArticleLengths, 'minutesOf'>;
 }
 
 export interface AcademyView {
@@ -79,7 +81,8 @@ export class GetAcademy {
       this.deps.learningPaths.listPublished(productIds).then((published) => published.map((path) => readCourseIn(path, language))),
     ]);
     const giving = { names, articles: new Map([...libraries].map(([id, { articles }]) => [id, articles])), certifying, courses, exams, learningPaths: paths };
-    const offered = offeredCourses(giving, progress);
+    const minutesOf = await minutesIn(this.deps.lengths, productIds, courses, [...giving.articles.values()].flat());
+    const offered = offeredCourses({ ...giving, minutesOf }, progress);
     let current: CustomerCourseView | null = null;
     if (offered.current !== null) {
       const { productId: of, ...course } = offered.current;
@@ -108,7 +111,7 @@ export interface AcademySectionView {
 
 /** ADR-0170 §8: a section whole. */
 export class GetAcademySection {
-  constructor(private readonly deps: Pick<AcademyDeps, 'articles' | 'customers' | 'topics' | 'progress'>) {}
+  constructor(private readonly deps: Pick<AcademyDeps, 'articles' | 'customers' | 'topics' | 'progress' | 'lengths'>) {}
 
   async execute({ actor, sectionId, language }: { readonly actor: ActorRef; readonly sectionId: string; readonly language?: ArticleLanguage | undefined }): Promise<Result<AcademySectionView, AcademySectionNotFoundError>> {
     const found = await this.deps.customers.academyOf(actor);
@@ -120,7 +123,8 @@ export class GetAcademySection {
     const [libraries, progress] = await Promise.all([librariesOf(this.deps, productIds, language), progressOf(this.deps.progress, actor, productIds)]);
     const section = sectionsOf(libraries, academy).find(({ id }) => id === asked);
     if (section === undefined) return Err(new AcademySectionNotFoundError());
-    const [[own, ...inside], told] = [section.shelves, inAcademy(progress)];
+    const [own, ...inside] = section.shelves;
+    const told = inAcademy(progress, await this.deps.lengths.minutesOf(productIds, articlesOn(section.shelves)));
     return Ok({ id: section.id, label: section.label, articles: (own?.articles ?? []).map(told), topics: inside.map(({ id, name, depth, articles }) => ({ id, name, depth: depth - 1, articles: articles.map(told) })) });
   }
 }
@@ -138,13 +142,14 @@ export type FoundAcademyArticle = AcademyArticle & Pick<QuotedArticle, 'excerpt'
 
 /** ADR-0170 §8, §11: the articles that say what a customer looks for, of every product they read. It answers nothing, never an error, to whoever reads none. */
 export class SearchArticles {
-  constructor(private readonly deps: { readonly customers: Pick<KnowledgeCustomerSource, 'academyOf'>; readonly progress: Pick<LearningProgressStore, 'of'>; readonly search: Pick<ArticleSearch, 'quote'>; readonly clock: Clock }) {}
+  constructor(private readonly deps: { readonly customers: Pick<KnowledgeCustomerSource, 'academyOf'>; readonly progress: Pick<LearningProgressStore, 'of'>; readonly search: Pick<ArticleSearch, 'quote'>; readonly lengths: Pick<ArticleLengths, 'minutesOf'>; readonly clock: Clock }) {}
 
   async execute({ actor, text, language }: SearchArticlesQuery): Promise<readonly FoundAcademyArticle[]> {
     const academy = await this.deps.customers.academyOf(actor);
     if (academy.isNone()) return [];
     const { productIds } = academy.unwrap();
     const [found, progress] = await Promise.all([this.deps.search.quote({ productIds, text, language, at: this.deps.clock.now() }), progressOf(this.deps.progress, actor, productIds)]);
-    return found.map(({ article, excerpt }) => ({ ...inAcademy(progress)(article), excerpt }));
+    const told = inAcademy(progress, await this.deps.lengths.minutesOf(productIds, found.map(({ article }) => article)));
+    return found.map(({ article, excerpt }) => ({ ...told(article), excerpt }));
   }
 }

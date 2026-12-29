@@ -7,6 +7,7 @@ import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { lengthsOf } from '../../../../test/support/article-lengths.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, KnowledgeRole } from '../../../shared/kernel/actor-ref.js';
@@ -65,7 +66,7 @@ describe('an article in another language (ADR-0172 §4)', () => {
     };
   });
 
-  const reading = () => ({ articles, versions, videos: new InMemoryArticleVideoRepository(), topics, authors, settings: new InMemoryKnowledgeSettingsRepository(), pages: { of: () => Promise.resolve(null) }, courses: new InMemoryCourseRepository(), names, clock, policy });
+  const reading = () => ({ articles, lengths: lengthsOf(articles), versions, videos: new InMemoryArticleVideoRepository(), topics, authors, settings: new InMemoryKnowledgeSettingsRepository(), pages: { of: () => Promise.resolve(null) }, courses: new InMemoryCourseRepository(), names, clock, policy });
   const versionOf = async (articleId: string): Promise<number> => (await articles.findById(articleId)).unwrap().version;
   const on = async (articleId: string) => ({ articleId, language: 'en' as const, expectedVersion: await versionOf(articleId) });
   const published = async (): Promise<string> => {

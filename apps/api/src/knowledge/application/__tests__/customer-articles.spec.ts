@@ -183,7 +183,7 @@ describe('the articles of a customer', () => {
 
     it('says what is published, and nothing of who wrote it', async () => {
       const id = await published();
-      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', languages: ['es'], number: 1, completion: null, exam: null, givesCertificate: false, videos: [], section: { id: ACCESS, label: 'Acceso' } });
+      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', languages: ['es'], number: 1, minutes: 1, completion: null, exam: null, givesCertificate: false, videos: [], section: { id: ACCESS, label: 'Acceso' } });
     });
 
     it('is in the language they read, says which others there are, and is the original without the one they ask for (ADR-0172 §2, §3)', async () => {
@@ -196,11 +196,12 @@ describe('the articles of a customer', () => {
       expect(expectOk(await read(id, customer, 'en'))).toMatchObject({ language: 'es', languages: ['es'] });
     });
 
-    it('says how long the videos of its text last (ADR-0170 §1)', async () => {
+    it('says how long the videos of its text last (ADR-0170 §1), and how long all of it takes (ADR-0178 §1)', async () => {
       const video = expectOk(newArticleVideo({ productId: PRODUCT, duration: 95, versions: [{ quality: '720p', width: 1280, height: 720, size: 10 }] }, ctx()));
       await videos.add(video);
       await videos.markReady(video.id, clock.now());
-      expect(expectOk(await read(await published({ text: `![Cómo se paga](video:${video.id})` }))).videos).toEqual([{ id: video.id, duration: 95 }]);
+      expect(expectOk(await read(await published({ text: `![Cómo se paga](video:${video.id})` })))).toMatchObject({ videos: [{ id: video.id, duration: 95 }], minutes: 2 });
+      expect(expectOk(await read(await published({ text: `${'palabra '.repeat(400)}\n\n![Cómo se paga](video:${video.id})` }))).minutes).toBe(4);
     });
 
     it('says when they completed it, and that it changed since (ADR-0170 §5)', async () => {

@@ -7,6 +7,7 @@ import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.re
 import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { lengthsOf } from '../../../../test/support/article-lengths.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, KnowledgeRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
@@ -46,7 +47,7 @@ describe('the courses of a product', () => {
   let ids: FakeIdGenerator;
   const policy = new KnowledgeAccessPolicy();
   const contexts = () => new DefaultDomainContextFactory(clock, ids);
-  const reading = () => ({ articles, courses, progress, certificates, exams, policy, names: { displayNamesOf: () => Promise.resolve(new Map([[EDITH, 'Edith Paz']])) } });
+  const reading = () => ({ articles, lengths: lengthsOf(articles), courses, progress, certificates, exams, policy, names: { displayNamesOf: () => Promise.resolve(new Map([[EDITH, 'Edith Paz']])) } });
   const people = { namesOf: () => Promise.resolve(new Map([[ANA, { name: 'Ana Rivas', company: 'Constructora Uno' }], [BETO, { name: 'Beto Sosa', company: null }]])) };
 
   beforeEach(() => {
@@ -57,15 +58,15 @@ describe('the courses of a product', () => {
     deps = { articles, courses, products, policy, unitOfWork: new InMemoryUnitOfWork(), contexts: contexts() };
   });
 
-  const article = async (status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' = 'PUBLISHED', productId = PRODUCT): Promise<string> => {
+  const article = async (status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' = 'PUBLISHED', productId = PRODUCT, text = 't'): Promise<string> => {
     const ctx = contexts().create({ actor: editor });
-    const written = expectOk(Article.create({ productId, content: { title: 'Entrar', summary: 's', text: 't', topicIds: [], language: 'es' } }, ctx));
+    const written = expectOk(Article.create({ productId, content: { title: 'Entrar', summary: 's', text, topicIds: [], language: 'es' } }, ctx));
     if (status !== 'DRAFT') expectOk(written.publish(ctx));
     if (status === 'ARCHIVED') expectOk(written.archive(ctx));
     expectOk(await articles.save(written));
     return written.id;
   };
-  const content = (articleIds: readonly string[] = [], overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Para empezar.', articleIds, certificate: false, language: 'es', translations: [], sections: [], ...overrides });
+  const content = (articleIds: readonly string[] = [], overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Para empezar.', audience: '', articleIds, certificate: false, language: 'es', translations: [], sections: [], ...overrides });
   const create = async (articleIds: readonly string[] = [], overrides: Partial<CourseContent> = {}): Promise<string> => expectOk(await new CreateCourse(deps).execute({ actor: editor, productId: PRODUCT, content: content(articleIds, overrides) })).courseId;
   const published = async (articleIds: readonly string[], overrides: Partial<CourseContent> = {}): Promise<string> => {
     const courseId = await create(articleIds, overrides);
@@ -152,7 +153,7 @@ describe('the courses of a product', () => {
   describe('as its editors see them', () => {
     it('are all of them, the last changed first, with how many people finished each', async () => {
       const keys = await article();
-      const english = { language: 'en', title: 'First steps', description: 'To begin.' } as const;
+      const english = { language: 'en', title: 'First steps', description: 'To begin.', audience: '' } as const;
       const first = await published([keys], { translations: [english] });
       clock.advance({ minutes: 1 });
       const second = await create([], { title: 'Otra' });
@@ -160,13 +161,27 @@ describe('the courses of a product', () => {
       await progress.finish({ productId: PRODUCT, courseId: first, articleIds: [keys], at: clock.now() });
       const by = { agentId: EDITH, displayName: 'Edith Paz' };
       expect(expectOk(await new ListCourses(reading()).execute({ actor: editor, productId: PRODUCT.toUpperCase() }))).toEqual([
-        { id: second, status: 'DRAFT', title: 'Otra', languages: ['es'], articleIds: [], certificate: false, exam: null, finishers: 0, updatedAt: clock.now(), updatedBy: by },
-        { id: first, status: 'PUBLISHED', title: 'Primeros pasos', languages: ['es', 'en'], articleIds: [keys], certificate: false, exam: null, finishers: 2, updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by },
+        { id: second, status: 'DRAFT', title: 'Otra', languages: ['es'], articleIds: [], minutes: null, certificate: false, exam: null, finishers: 0, updatedAt: clock.now(), updatedBy: by },
+        { id: first, status: 'PUBLISHED', title: 'Primeros pasos', languages: ['es', 'en'], articleIds: [keys], minutes: 1, certificate: false, exam: null, finishers: 2, updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by },
       ]);
       expect(expectOk(await new GetCourse(reading()).execute({ actor: editor, courseId: first.toUpperCase() }))).toEqual({
-        id: first, productId: PRODUCT, version: 2, status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar.', articleIds: [keys], certificate: false, language: 'es', translations: [english], sections: [], updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by,
+        id: first, productId: PRODUCT, version: 2, status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar.', audience: '', articleIds: [keys], certificate: false, language: 'es', translations: [english], sections: [], updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by,
       });
     });
+  });
+
+  /** ADR-0178. */
+  it('say how long what the customers read of them takes, and who they are for', async () => {
+    const [long, short, draft, archived] = [await article('PUBLISHED', PRODUCT, 'palabra '.repeat(600)), await article(), await article('DRAFT'), await article()];
+    const whole = await published([long, short], { audience: 'Para quien trabaja en terreno' });
+    const partly = await create([short, draft, archived]);
+    const none = await create([draft]);
+    const old = (await articles.findById(archived)).unwrap();
+    expectOk(old.archive(contexts().create({ actor: editor })));
+    expectOk(await articles.save(old));
+    const listed = expectOk(await new ListCourses(reading()).execute({ actor: editor, productId: PRODUCT }));
+    expect(new Map(listed.map(({ id: courseId, minutes }) => [courseId, minutes]))).toEqual(new Map([[whole, 4], [partly, 1], [none, null]]));
+    expect(expectOk(await new GetCourse(reading()).execute({ actor: editor, courseId: whole })).audience).toBe('Para quien trabaja en terreno');
   });
 
   describe('what ends each of them', () => {

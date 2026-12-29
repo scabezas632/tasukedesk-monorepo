@@ -15,6 +15,7 @@ import type { ArticleTranslation, PublishedTranslation, TranslationContent } fro
 import { ArticleStatus } from '../domain/article.js';
 import type { ArticleContent, ArticleLanguage, ArticleSnapshot, PublishedArticle } from '../domain/article.js';
 import { byTitle } from '../domain/topic-shelves.js';
+import type { ArticleLengths } from './article-lengths.js';
 import { videoLengthsIn } from './article-videos.js';
 import type { ArticleVideoLength } from './article-videos.js';
 import type { AcademyPages } from './academy-pages.js';
@@ -35,6 +36,7 @@ export interface ArticleReadingDeps {
   readonly settings: Pick<KnowledgeSettingsRepository, 'of'>;
   readonly pages: Pick<AcademyPages, 'of'>;
   readonly courses: Pick<CourseRepository, 'listPublished'>;
+  readonly lengths: Pick<ArticleLengths, 'minutesOf'>;
   readonly clock: Clock;
   readonly policy: KnowledgeAccessPolicy;
 }
@@ -73,6 +75,8 @@ export interface ArticleListItem {
   /** There is something written that the customers do not read. Always `false` for whoever only reads. */
   readonly hasDraft: boolean;
   readonly publishedAt: Date | null;
+  /** What the customers read of it now takes, in its original language (ADR-0178 §1); `null` when they read nothing. */
+  readonly minutes: number | null;
   readonly updatedAt: Date;
   /** `null` when nobody of the organization is known to have done it. */
   readonly updatedBy: ArticlePerson | null;
@@ -162,7 +166,7 @@ const translationsAsPublished = (translations: readonly ArticleTranslation[]): r
 
 /** ADR-0170 §9: the articles of a product, the last changed first. Those who write see all of them; whoever only reads, the published ones as the customers read them. */
 export class ListArticles {
-  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'names' | 'authors' | 'clock' | 'policy'>) {}
+  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'names' | 'authors' | 'lengths' | 'clock' | 'policy'>) {}
 
   async execute(query: { readonly actor: ActorRef; readonly productId: string }): Promise<Result<readonly ArticleListItem[], ArticleNotAllowedError>> {
     const productId = canonicalUuid(query.productId) ?? query.productId;
@@ -170,12 +174,14 @@ export class ListArticles {
     const all = await this.deps.articles.listByProduct(productId);
     const writes = this.deps.policy.allows(query.actor, productId, 'AUTHOR');
     const rows = writes ? all : all.filter((row) => row.published !== null).map(asPublished).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
-    const [personOf, reviewOf] = await Promise.all([peopleOf(this.deps.names, rows.map((row) => row.updatedBy)), writes ? reviewsIn(this.deps, productId) : noReview]);
-    return Ok(rows.flatMap((row) => itemOf(row, personOf, reviewOf, writes)));
+    const read = rows.flatMap(({ id, status, published }) => (published === null || status !== ArticleStatus.PUBLISHED ? [] : [{ id, number: published.number, language: published.content.language, translations: [] }]));
+    const [personOf, reviewOf, minutesOf] = await Promise.all([peopleOf(this.deps.names, rows.map((row) => row.updatedBy)), writes ? reviewsIn(this.deps, productId) : noReview, this.deps.lengths.minutesOf([productId], read)]);
+    const isRead = new Set(read.map(({ id }) => id));
+    return Ok(rows.flatMap((row) => itemOf(row, personOf, reviewOf, isRead.has(row.id) ? minutesOf(row) : null, writes)));
   }
 }
 
-function itemOf(row: ArticleListRow, personOf: PersonOf, reviewOf: ReviewOf, writes: boolean): ArticleListItem[] {
+function itemOf(row: ArticleListRow, personOf: PersonOf, reviewOf: ReviewOf, minutes: number | null, writes: boolean): ArticleListItem[] {
   const head = row.draft ?? row.published?.content;
   if (head === undefined) return []; // an article always has one of the two
   return [
@@ -187,6 +193,7 @@ function itemOf(row: ArticleListRow, personOf: PersonOf, reviewOf: ReviewOf, wri
       language: head.language,
       hasDraft: row.draft !== null,
       publishedAt: row.published?.publishedAt ?? null,
+      minutes,
       updatedAt: row.updatedAt,
       updatedBy: personOf(row.updatedBy),
       review: reviewOf(row),

@@ -127,6 +127,8 @@ export const articleListItemSchema = z
     /** There are changes the customers do not read. Always `false` for whoever only reads. */
     hasDraft: z.boolean(),
     publishedAt: instant.nullable(),
+    /** ADR-0178 §1: how long what is published takes, in whole minutes and in its original language; `null` while nothing is. */
+    minutes: z.int().min(1).nullable(),
     updatedAt: instant,
     updatedBy: articlePersonSchema.nullable(),
     /** `null` for whoever only reads. */
@@ -376,8 +378,13 @@ export type ArticleCompletion = z.infer<typeof articleCompletionSchema>;
 /** `null` while they did not complete it. */
 const completion = articleCompletionSchema.nullable();
 
+/** ADR-0178 §1: how long something takes, in whole minutes: the words of its articles at a calm pace and their videos, without the exam. It is worked out from what the customer reads now. */
+const minutes = z.int().min(1);
+/** ADR-0178 §2: who a course is for, in one line and in the language of its title. It only informs. `null` when it does not say it in that language. */
+const audience = z.string().nullable();
+
 /** What a customer sees of an article in the academy and in its search, before opening it. */
-export const academyArticleSchema = offeredArticleSchema.extend({ completion }).meta({ id: 'AcademyArticle' });
+export const academyArticleSchema = offeredArticleSchema.extend({ minutes, completion }).meta({ id: 'AcademyArticle' });
 export type AcademyArticle = z.infer<typeof academyArticleSchema>;
 /** A piece of what is quoted of an article, in plain text and in order. `found`: it is a word that was looked for. */
 export const excerptPieceSchema = z.object({ text: z.string(), found: z.boolean() }).meta({ id: 'ExcerptPiece' });
@@ -402,10 +409,10 @@ const givesCertificate = z.boolean();
 /** `language`: the one the title and the description of a course come in, the original when it does not say them in that of the customer (ADR-0172 §5). How far the customer is in a course: it counts the articles they read now, `articleCount`. `exam`: the one it ends with. `finishedAt` is for good, also when an article or an exam is added later. */
 const walked = { completedCount: z.int().min(0), finishedAt: instant.nullable(), exam, givesCertificate };
 const articleCount = wholeFromOne;
-export const academyCourseSummarySchema = z.object({ id, title: z.string(), description: z.string(), language: articleLanguageSchema, articleCount, ...walked }).meta({ id: 'AcademyCourseSummary' });
+export const academyCourseSummarySchema = z.object({ id, title: z.string(), description: z.string(), audience, language: articleLanguageSchema, articleCount, minutes, ...walked }).meta({ id: 'AcademyCourseSummary' });
 export type AcademyCourseSummary = z.infer<typeof academyCourseSummarySchema>;
 /** ADR-0177 §3: a path of courses before opening it: how many courses the customer sees in it, how many of them they finished, and the day they finished it, which is for good. */
-const walkedPath = { id, title: z.string(), description: z.string(), language: articleLanguageSchema, courseCount: wholeFromOne, completedCount: z.int().min(0), finishedAt: instant.nullable(), givesCertificate };
+const walkedPath = { id, title: z.string(), description: z.string(), language: articleLanguageSchema, courseCount: wholeFromOne, minutes, completedCount: z.int().min(0), finishedAt: instant.nullable(), givesCertificate };
 export const academyLearningPathSummarySchema = z.object(walkedPath).meta({ id: 'AcademyLearningPathSummary' });
 export type AcademyLearningPathSummary = z.infer<typeof academyLearningPathSummarySchema>;
 /** `GET /v1/me/learning-paths/:id`: a path whole, with its courses in its order. `certificateLook`: how the certificate it gives looks; `null` when it gives none. */
@@ -415,11 +422,11 @@ export const academyLearningPathSchema = z
 export type AcademyLearningPath = z.infer<typeof academyLearningPathSchema>;
 
 /** ADR-0177 §2: a section of a course as the customer goes through it: which of `articles` are in it and how many of those they completed. `language`: the one its title comes in. */
-const academyCourseSectionSchema = z.object({ title: z.string(), language: articleLanguageSchema, articleIds: z.array(id).min(1), completedCount: z.int().min(0) }).meta({ id: 'AcademyCourseSection' });
+const academyCourseSectionSchema = z.object({ title: z.string(), language: articleLanguageSchema, articleIds: z.array(id).min(1), minutes, completedCount: z.int().min(0) }).meta({ id: 'AcademyCourseSection' });
 
 /** `GET /v1/me/courses/:id` (ADR-0170 §5): a course as the customer goes through it. The order of its articles guides them and blocks nothing. `certificateLook` (§7): how the one it gives looks; `null` when it gives none. */
 export const academyCourseSchema = z
-  .object({ id, title: z.string(), description: z.string(), language: articleLanguageSchema, ...walked, certificateLook: certificateLookSchema.nullable(), articles: z.array(academyArticleSchema).min(1), sections: z.array(academyCourseSectionSchema) })
+  .object({ id, title: z.string(), description: z.string(), audience, language: articleLanguageSchema, minutes, ...walked, certificateLook: certificateLookSchema.nullable(), articles: z.array(academyArticleSchema).min(1), sections: z.array(academyCourseSectionSchema) })
   .meta({ id: 'AcademyCourse' });
 export type AcademyCourse = z.infer<typeof academyCourseSchema>;
 
@@ -495,7 +502,7 @@ const academyPlaceSchema = z.object({ id: z.string(), label: z.string().nullable
  * complete. `language`: the one it comes in, and `languages`: those it is published in, the original first (ADR-0172 §2, §3). With an `exam`, passing it is what completes it. `section`: the one of the academy where it is, with the `id` and `label` of `Academy.sections`; `null` when the academy does not offer it there.
  */
 export const customerArticleSchema = z
-  .object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, languages: z.array(articleLanguageSchema), number: z.int().min(1), completion, exam, givesCertificate, videos: z.array(articleVideoLengthSchema), section: academyPlaceSchema.nullable() })
+  .object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, languages: z.array(articleLanguageSchema), number: z.int().min(1), minutes, completion, exam, givesCertificate, videos: z.array(articleVideoLengthSchema), section: academyPlaceSchema.nullable() })
   .meta({ id: 'CustomerArticle' });
 export type CustomerArticle = z.infer<typeof customerArticleSchema>;
 
@@ -736,6 +743,7 @@ export type ArticleIndicators = z.infer<typeof articleIndicatorsSchema>;
 /** Bounds of a course that the panel shows (ADR-0170 §5). `apps/api/test/knowledge-contract-limits.spec.ts` ties them to the domain's. */
 export const MAX_COURSE_TITLE = 120;
 export const MAX_COURSE_DESCRIPTION = 300;
+export const MAX_COURSE_AUDIENCE = 120;
 export const MAX_COURSE_ARTICLES = 50;
 export const MAX_COURSE_SECTIONS = 20;
 
@@ -743,8 +751,8 @@ export const MAX_COURSE_SECTIONS = 20;
  * What an editor puts together (ADR-0170 §5): `articleIds` in the order the customers are guided through them, each once. The wire takes a coarse length: the domain counts characters and names
  * the field it refuses. A draft needs a title only; publishing needs a description and an article the customers read now. `certificate`: whoever finishes it is given one (§7), once the academy
  * has a name. `language`: that of the title and the description, Spanish in a new one, and `translations` what they say in others, all of them: a customer is told of the course in one that is whole
- * (ADR-0172 §5). `sections` (ADR-0177 §2): none, or all of `articleIds` split among them in their order, each with its title in other languages; an empty list takes them away. Languages and
- * sections left out stay as they are, but a course with sections whose `articleIds` change needs them. STRICT.
+ * (ADR-0172 §5). `audience` (ADR-0178 §2): who it is for, in a line that may be empty, and in each translation too. `sections` (ADR-0177 §2): none, or all of `articleIds` split among them in their order, each with its title in other languages; an empty list takes them away. Audience, languages
+ * and sections left out stay as they are, but a course with sections whose `articleIds` change needs them. STRICT.
  */
 const writtenCourseSectionSchema = z.strictObject({
   title: z.string().max(4 * MAX_COURSE_TITLE),
@@ -752,13 +760,15 @@ const writtenCourseSectionSchema = z.strictObject({
   articleIds: z.array(id).max(MAX_COURSE_ARTICLES),
 });
 
+const writtenAudience = z.string().max(4 * MAX_COURSE_AUDIENCE).optional();
 const courseContentSchema = z.strictObject({
   title: z.string().max(4 * MAX_COURSE_TITLE),
   description: z.string().max(4 * MAX_COURSE_DESCRIPTION),
+  audience: writtenAudience,
   articleIds: z.array(id).max(MAX_COURSE_ARTICLES),
   certificate: z.boolean(),
   language: articleLanguageSchema.optional(),
-  translations: z.array(z.strictObject({ language: articleLanguageSchema, title: z.string().max(4 * MAX_COURSE_TITLE), description: z.string().max(4 * MAX_COURSE_DESCRIPTION) })).max(articleLanguageSchema.options.length).optional(),
+  translations: z.array(z.strictObject({ language: articleLanguageSchema, title: z.string().max(4 * MAX_COURSE_TITLE), description: z.string().max(4 * MAX_COURSE_DESCRIPTION), audience: writtenAudience })).max(articleLanguageSchema.options.length).optional(),
   sections: z.array(writtenCourseSectionSchema).max(MAX_COURSE_SECTIONS).optional(),
 });
 
@@ -781,9 +791,9 @@ export type CourseCreated = z.infer<typeof courseCreatedSchema>;
 export const listCoursesQuerySchema = z.strictObject({ productId: id });
 export type ListCoursesQuery = z.infer<typeof listCoursesQuerySchema>;
 
-/** One row of `GET /v1/knowledge/courses`. Its states are those of an article. `finishers`: how many people finished it. `exam`: only while it is on. `languages`: those the customers are told of it in, the one of the title first. */
+/** One row of `GET /v1/knowledge/courses`. Its states are those of an article. `finishers`: how many people finished it. `exam`: only while it is on. `languages`: those the customers are told of it in, the one of the title first. `minutes`: what the articles the customers read of it take, in their original language; `null` when they read none. */
 export const courseListItemSchema = z
-  .object({ id, status: articleStatusSchema, title: z.string(), languages: z.array(articleLanguageSchema), articleIds: z.array(id), certificate: z.boolean(), exam: z.object({ questionCount: z.int().min(0) }).nullable(), finishers: tally, updatedAt: instant, updatedBy: articlePersonSchema.nullable() })
+  .object({ id, status: articleStatusSchema, title: z.string(), languages: z.array(articleLanguageSchema), articleIds: z.array(id), minutes: minutes.nullable(), certificate: z.boolean(), exam: z.object({ questionCount: z.int().min(0) }).nullable(), finishers: tally, updatedAt: instant, updatedBy: articlePersonSchema.nullable() })
   .meta({ id: 'CourseListItem' });
 export type CourseListItem = z.infer<typeof courseListItemSchema>;
 /** The courses of a product, the last changed first. A product keeps at most 100, so there are no pages. */
@@ -799,10 +809,11 @@ export const courseSchema = z
     status: articleStatusSchema,
     title: z.string(),
     description: z.string(),
+    audience: z.string(),
     articleIds: z.array(id),
     certificate: z.boolean(),
     language: articleLanguageSchema,
-    translations: z.array(z.object({ language: articleLanguageSchema, title: z.string(), description: z.string() }).meta({ id: 'CourseTranslation' })),
+    translations: z.array(z.object({ language: articleLanguageSchema, title: z.string(), description: z.string(), audience: z.string() }).meta({ id: 'CourseTranslation' })),
     sections: z.array(z.object({ title: z.string(), translations: z.array(z.object({ language: articleLanguageSchema, title: z.string() }).meta({ id: 'CourseSectionTranslation' })), articleIds: z.array(id) }).meta({ id: 'CourseSection' })),
     updatedAt: instant,
     updatedBy: articlePersonSchema.nullable(),

@@ -9,6 +9,7 @@ import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-m
 import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
 import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
+import { lengthsOf } from '../../../../test/support/article-lengths.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -83,10 +84,11 @@ describe('the academy of a customer', () => {
         ),
     };
     const appearances = { appearanceOf: () => Promise.resolve(DEFAULT_PUBLIC_PAGE_APPEARANCE) };
-    const deps = { articles, settings, appearances, customers, topics, progress, exams: new InMemoryExamRepository(), courses: new InMemoryCourseRepository(), learningPaths: new InMemoryLearningPathRepository(), certificates: new InMemoryCertificateRepository() };
+    const lengths = lengthsOf(articles);
+    const deps = { articles, lengths, settings, appearances, customers, topics, progress, exams: new InMemoryExamRepository(), courses: new InMemoryCourseRepository(), learningPaths: new InMemoryLearningPathRepository(), certificates: new InMemoryCertificateRepository() };
     [academy, section] = [new GetAcademy(deps), new GetAcademySection(deps)];
     [asked, found] = [[], []];
-    search = new SearchArticles({ customers, progress, search: { quote: (query) => (asked.push(query), Promise.resolve(found)) }, clock });
+    search = new SearchArticles({ customers, progress, search: { quote: (query) => (asked.push(query), Promise.resolve(found)) }, lengths, clock });
   });
 
   describe('opened', () => {
@@ -157,7 +159,7 @@ describe('the academy of a customer', () => {
       expect(expectOk(await section.execute({ actor: customer, sectionId: ACCESS.toUpperCase() }))).toEqual({
         id: ACCESS,
         label: 'Acceso',
-        articles: [{ id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', completion: null }],
+        articles: [{ id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', minutes: 1, completion: null }],
         topics: [{ id: PASSWORDS, name: 'Claves', depth: 1, articles: [expect.objectContaining({ title: 'Cambiar la clave' })] }],
       });
     });
@@ -212,7 +214,7 @@ describe('the academy of a customer', () => {
     ])('looks in %s for what they wrote, and offers what it finds with what it says of that', async (_name, actor, productIds) => {
       const invite = await published('Invitar a alguien', [ACCESS]);
       await findAll();
-      expect(await search.execute({ actor, text: 'invitacion', language: 'es' })).toEqual([{ id: invite, title: 'Invitar a alguien', summary: 'Sobre Invitar a alguien', language: 'es', completion: null, excerpt }]);
+      expect(await search.execute({ actor, text: 'invitacion', language: 'es' })).toEqual([{ id: invite, title: 'Invitar a alguien', summary: 'Sobre Invitar a alguien', language: 'es', minutes: 1, completion: null, excerpt }]);
       expect(asked).toEqual([{ productIds, text: 'invitacion', language: 'es', at: clock.now() }]);
     });
 

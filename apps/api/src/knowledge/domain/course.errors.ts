@@ -1,6 +1,6 @@
 import { DomainError } from '../../shared/kernel/domain-error.js';
 
-export type CourseField = 'productId' | 'title' | 'description' | 'articleIds' | 'language' | 'translations' | 'sections';
+export type CourseField = 'productId' | 'title' | 'description' | 'audience' | 'articleIds' | 'language' | 'translations' | 'sections';
 /**
  * `NONE_PUBLISHED`: the customers read none of its articles now, so there would be nothing in it. Of `sections` (ADR-0177 §2): `TOO_MANY` of them; an article `UNPLACED` (in none), `REPEATED`
  * (in two), `NOT_LISTED` (not one of the course) or `MISORDERED` (not in the order of the course); `NEEDED` when the articles change and they are not said.
