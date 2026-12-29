@@ -48,6 +48,8 @@ beforeEach(() => {
     startVideo: vi.fn(),
     videoAddress: vi.fn(),
     completeVideo: vi.fn(),
+    addCaptions: vi.fn(),
+    readCaptions: vi.fn(),
     announce: vi.fn(() => Promise.resolve([])),
     leave: vi.fn(() => Promise.resolve()),
   };
@@ -143,6 +145,44 @@ describe('going from one language to the other (ADR-0172 §1)', () => {
     expect(wrapper.find('[data-part="article-copy-original"]').exists()).toBe(false);
     await submit(wrapper);
     expect(calls.saveTranslation).toHaveBeenCalledExactlyOnceWith('x1', 'en', 3, { title: 'Sin guardar', summary: 'Los pasos', text: 'Entra a tu perfil.', captions: null });
+  });
+
+  it('gives each language the subtitles of the video, saved with its text (ADR-0179 §5)', async () => {
+    const video = { id: 'v1', duration: 90, coverId: null };
+    const row = (code: 'es' | 'en') => wrapper.get(`[data-part="captions-row"][data-language="${code}"]`);
+    const upload = async (code: 'es' | 'en', id: string): Promise<void> => {
+      calls.addCaptions.mockResolvedValueOnce({ ok: true, id, videoId: 'v1', lines: 1 });
+      const input = row(code).get<HTMLInputElement>('[data-part="captions-input"]');
+      Object.defineProperty(input.element, 'files', { value: [new File(['00:01.000 --> 00:02.000\nHola'], 'x.vtt')], configurable: true });
+      await input.trigger('change');
+      await settle();
+    };
+    const wrapper = await make({ article: article({ published: { number: 1, content: content({ video }), publishedAt: '2026-12-20T12:00:00.000Z', publishedBy: ANA } }) });
+    await upload('es', 'c-es');
+    expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
+    await submit(wrapper);
+    expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 3, expect.objectContaining({ captions: { id: 'c-es', videoId: 'v1', lines: 1 } }));
+
+    await language(wrapper, 'en');
+    expect([row('es').isVisible(), row('en').isVisible()]).toEqual([false, true]);
+    await field(wrapper, 'en', 'article-title').setValue('Change it');
+    await upload('en', 'c-en');
+    await submit(wrapper);
+    expect(calls.saveTranslation).toHaveBeenCalledExactlyOnceWith('x1', 'en', expect.any(Number), expect.objectContaining({ captions: { id: 'c-en', videoId: 'v1', lines: 1 } }));
+  });
+
+  it('says in its row why the API does not take the subtitles of a language', async () => {
+    const captions = { id: 'c1', videoId: 'v1', lines: 42 };
+    const captioned = content({ video: { id: 'v1', duration: 90, coverId: null }, captions });
+    calls.saveDraft.mockResolvedValueOnce({ ok: false, code: 'INVALID_ARTICLE', field: 'captions', reason: 'CAPTIONS_NOT_FOUND' });
+    const wrapper = await make({ article: article({ published: { number: 1, content: captioned, publishedAt: '2026-12-20T12:00:00.000Z', publishedBy: ANA } }) });
+    await field(wrapper, 'es', 'article-title').setValue('Otro');
+    await submit(wrapper);
+    const row = wrapper.get('[data-part="captions-row"][data-language="es"]');
+    expect(row.get('[data-part="captions-failure"]').text()).toBe(copy.captions.reasons.CAPTIONS_NOT_FOUND);
+    expect(document.activeElement).toBe(row.element);
+    await row.get('[data-part="captions-remove"]').trigger('click');
+    expect(row.find('[data-part="captions-failure"]').exists()).toBe(false);
   });
 
   it('writes each language over the version it read, moved only by its own saves', async () => {

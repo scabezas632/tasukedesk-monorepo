@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { ARTICLE_LANGUAGES } from '@tasuke/sdk';
-import type { Article, ArticleEditors, ArticleLanguage, ShownArticleVideo, Topic } from '@tasuke/sdk';
+import type { Article, ArticleCaptionsHead, ArticleEditors, ArticleLanguage, ShownArticleVideo, Topic } from '@tasuke/sdk';
 import { useDojoArticleTranslation } from '../../composables/useDojoArticleTranslation';
 import { useArticleVideo } from '../../composables/useArticleVideo';
 import { useMediaQuery } from '../../composables/useMediaQuery';
 import { useNow } from '../../composables/useNow';
 import { usePolling } from '../../composables/usePolling';
 import { articleAccessAllows } from '../../utils/article-access';
+import { videoSubtitles } from '../../utils/article-captions';
 import { ARTICLE_STATE_MARK, articleForm, articleFormErrors, emptyArticleForm, MAX_ARTICLE_TOPICS, sameArticleForm, sameTranslationForm, sameWriting, translationForm, translationOf, writtenContent } from '../../utils/articles';
 import type { ArticleAccess } from '../../utils/article-access';
 import type { ArticleActions, ArticleChange, ArticleEditorView, ArticleForm, ArticleFormErrors, ArticleFormField, ArticleOutcome, ArticleRefusal, ArticleTab } from '../../utils/articles';
@@ -37,6 +38,7 @@ import ArticleVideo from './ArticleVideo.vue';
 import ArticleVideoCard from './ArticleVideoCard.vue';
 import ArticleViewSwitch from './ArticleViewSwitch.vue';
 import ArticleWriting from './ArticleWriting.vue';
+import CaptionsRow from './CaptionsRow.vue';
 import CompleterList from './CompleterList.vue';
 import EditorFrame from './EditorFrame.vue';
 import ExamCard from './ExamCard.vue';
@@ -103,6 +105,26 @@ const noVideo = computed(() => {
   if (translating.value) return t('dojo.article.video.elsewhere', { language: t(`dojo.languages.name.${form.value.language}`) });
   if (videoState.value !== undefined) return t('dojo.article.video.one');
   return form.value.video === null ? undefined : t('dojo.article.video.taken');
+});
+/** ADR-0179 §5: each language has its subtitles, and they are written and published with its text. */
+function putCaptions(language: ArticleLanguage, captions: ArticleCaptionsHead | null): void {
+  const [written, refused] = language === form.value.language ? [form, refusal] : [translation.form, translation.refusal];
+  written.value.captions = captions;
+  if (refused.value?.field === 'captions') refused.value = undefined;
+}
+const captioned = computed(() => [
+  { language: form.value.language, title: form.value.title, captions: form.value.captions, error: fieldError('captions') },
+  { language: other.value, title: translation.form.value.title || form.value.title, captions: translation.form.value.captions, error: translationError('captions') },
+]);
+/** What the video is previewed with: what is written now, saved or not; of an archived article, what is saved. */
+const subtitles = computed(() => {
+  const [original, translated] = archived.value ? [saved.value, translation.saved.value] : [form.value, translation.form.value];
+  return videoSubtitles(original.video, original, { language: other.value, captions: translated.captions }, shownLanguage.value);
+});
+/** The languages whose subtitles are of the video there is: with another one nobody would see them. */
+const videoLoses = computed(() => {
+  const { offered } = subtitles.value;
+  return offered.length === 0 ? undefined : names(offered.map(({ language }) => t(`dojo.languages.name.${language}`)));
 });
 /** Its card: where it can be added, and wherever there is one to see. */
 const videoCard = computed(() => view.value === 'write' && !archived.value && (form.value.video !== null || videoState.value !== undefined || (props.videos === true && !translating.value)));
@@ -228,24 +250,24 @@ function showWrong(fields: readonly string[]): void {
     tab.value = 'details';
     if (narrow.value) view.value = 'details';
   }
-  void nextTick(() => root.value?.querySelector<HTMLElement>(`[data-language="${shownLanguage.value}"] [aria-invalid="true"], [data-part="article-video-card"][data-invalid="true"], [data-part="editor-side"] [data-invalid="true"]`)?.focus());
+  void nextTick(() => root.value?.querySelector<HTMLElement>(`[data-language="${shownLanguage.value}"] [aria-invalid="true"], [data-part="captions-row"][data-language="${shownLanguage.value}"][data-invalid="true"], [data-part="article-video-card"][data-invalid="true"], [data-part="editor-side"] [data-invalid="true"]`)?.focus());
 }
 const said = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
 function fieldError(field: ArticleFormField): string | undefined {
   const reason = localErrors.value[field] ?? (refusal.value?.field === field ? refusal.value.reason : undefined);
   if (field === 'text' && tooLong.value && reason === undefined && Object.keys(localErrors.value).length > 0) return t('dojo.article.reasons.TOO_LONG');
   if (reason === undefined) return refusal.value?.field === field ? said(refusal.value.code) : undefined;
-  const own = field === 'topicIds' ? 'topicsReasons' : field === 'video' ? 'videoReasons' : undefined;
+  const own = field === 'topicIds' ? 'topicsReasons' : field === 'video' ? 'videoReasons' : field === 'captions' ? 'captions.reasons' : undefined;
   const key = own !== undefined ? `dojo.article.${own}.${reason}` : bodyReasonKey(reason, 'dojo.article.reasons', (candidate) => te(candidate));
   return key !== undefined && te(key) ? t(key, { max: MAX_ARTICLE_TOPICS }) : said(refusal.value?.code ?? 'INVALID_ARTICLE');
 }
 const originalErrors = computed(() => ({ title: fieldError('title'), summary: fieldError('summary'), text: fieldError('text') }));
-function translationError(field: 'title' | 'summary' | 'text'): string | undefined {
+function translationError(field: 'title' | 'summary' | 'text' | 'captions'): string | undefined {
   const { errors, refusal: refused, tooLong: over } = translation;
   const reason = errors.value[field] ?? (refused.value?.field === field ? refused.value.reason : undefined);
   if (field === 'text' && over.value && reason === undefined && Object.keys(errors.value).length > 0) return t('dojo.article.reasons.TOO_LONG');
   if (reason === undefined) return refused.value?.field === field ? said(refused.value.code) : undefined;
-  const key = bodyReasonKey(reason, 'dojo.article.reasons', (candidate) => te(candidate));
+  const key = field === 'captions' ? `dojo.article.captions.reasons.${reason}` : bodyReasonKey(reason, 'dojo.article.reasons', (candidate) => te(candidate));
   return key !== undefined && te(key) ? t(key) : said(refused.value?.code ?? 'INVALID_ARTICLE');
 }
 const translationErrors = computed(() => ({ title: translationError('title'), summary: translationError('summary'), text: translationError('text') }));
@@ -997,13 +1019,35 @@ const publishLabel = computed(() => (named.value === undefined ? t('dojo.article
         :language="form.language"
         :locked="translating"
         :removed="removedVideo !== undefined"
+        :subtitles="subtitles"
+        :loses="videoLoses"
         :error="fieldError('video')"
         @choose="startVideo"
         @cancel="cancelVideo"
         @retry="retryVideo"
         @remove="removeVideo"
         @restore="putVideo(removedVideo ?? null)"
-      />
+      >
+        <template v-if="form.video">
+          <template
+            v-for="one in captioned"
+            :key="one.language"
+          >
+            <CaptionsRow
+              v-if="one.language === form.language || seen"
+              v-show="one.language === shownLanguage"
+              :product-id="productId"
+              :video="form.video"
+              :title="one.title"
+              :language="one.language"
+              :captions="one.captions"
+              :actions="actions"
+              :error="one.error"
+              @change="putCaptions(one.language, $event)"
+            />
+          </template>
+        </template>
+      </ArticleVideoCard>
       <ArticleSheet>
         <template v-if="!archived">
           <ArticleWriting
@@ -1064,6 +1108,7 @@ const publishLabel = computed(() => (named.value === undefined ? t('dojo.article
               :product-id="productId"
               :video="reading.video"
               :title="reading.title"
+              :subtitles="subtitles"
             />
             <h2
               class="paper__title"

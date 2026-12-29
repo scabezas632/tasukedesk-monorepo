@@ -57,6 +57,8 @@ beforeEach(() => {
     startVideo: vi.fn(() => Promise.resolve({ ok: true as const, id: VIDEO })),
     videoAddress: vi.fn(() => Promise.resolve({ ok: true as const, method: 'PUT' as const, url: 'https://store.example.test/v', headers: {}, expiresAt: '2026-12-25T13:00:00.000Z' })),
     completeVideo: vi.fn(() => Promise.resolve({ ok: true as const })),
+    addCaptions: vi.fn(),
+    readCaptions: vi.fn(),
     announce: vi.fn(() => Promise.resolve([])),
     leave: vi.fn(() => Promise.resolve()),
   };

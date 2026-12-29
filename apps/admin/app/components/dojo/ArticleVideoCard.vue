@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { ArticleLanguage, ShownArticleVideo } from '@tasuke/sdk';
+import type { VideoSubtitles } from '../../utils/article-captions';
 import { LONG_ARTICLE_VIDEO_SECONDS, canRetryVideo, formatVideoLength } from '../../utils/article-videos';
 import type { ArticleVideoState } from '../../utils/article-videos';
 import { problemMessageKey } from '../../utils/problem';
+import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -15,6 +17,9 @@ import ArticleVideo from './ArticleVideo.vue';
  *
  * `state`: one on its way, which is shown over the one the article has (`video`) until it gets here. `keeps`: this installation keeps videos. `locked`: it is seen from another language than the
  * one of the article (`language`), which is where it is changed. `removed`: one was just taken out, and may be put back.
+ *
+ * What the video has in each language goes in the slot, under it (`subtitles` is what it is previewed with). It is of this very video: the languages that lose it with another one (`loses`)
+ * are told before it is replaced.
  */
 const props = defineProps<{
   productId: string;
@@ -27,6 +32,9 @@ const props = defineProps<{
   language: ArticleLanguage;
   locked?: boolean;
   removed?: boolean;
+  subtitles?: VideoSubtitles | undefined;
+  /** The languages with something made for the video there is, in words. */
+  loses?: string | undefined;
   /** Why the API does not take the one there is. */
   error?: string | undefined;
 }>();
@@ -39,12 +47,24 @@ const long = computed(() => (failure.value === undefined && (props.state?.durati
 const languageName = computed(() => t(`dojo.languages.name.${props.language}`));
 
 const takes = computed(() => props.keeps && !props.locked && props.state === undefined);
+/** The file that takes the place of the video once the agent says so. */
+const replacing = shallowRef<File>();
+function take(file: File): void {
+  if (props.video !== null && props.loses !== undefined) replacing.value = file;
+  else emit('choose', file);
+}
+function replace(): void {
+  const file = replacing.value;
+  replacing.value = undefined;
+  if (file !== undefined) emit('choose', file);
+}
+
 const picker = useTemplateRef<HTMLInputElement>('picker');
 function choose(event: Event): void {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = ''; // the same file again is a choice too
-  if (file !== undefined) emit('choose', file);
+  if (file !== undefined) take(file);
 }
 
 const root = useTemplateRef<HTMLElement>('root');
@@ -63,7 +83,7 @@ function drop(event: DragEvent): void {
   event.preventDefault();
   dragging.value = false;
   const file = event.dataTransfer.files[0];
-  if (takes.value && file !== undefined) emit('choose', file);
+  if (takes.value && file !== undefined) take(file);
 }
 
 /** The button that was pressed goes with what it was about: the card keeps the focus it had. */
@@ -178,6 +198,7 @@ watch(
         :product-id="productId"
         :video="video"
         :title="title"
+        :subtitles="subtitles"
       />
       <div class="card__foot">
         <div class="card__words">
@@ -205,6 +226,7 @@ watch(
           </UiButton>
         </div>
       </div>
+      <slot />
     </template>
 
     <div
@@ -264,6 +286,18 @@ watch(
       data-part="article-video-input"
       @change="choose"
     >
+    <ConfigDialog
+      v-if="loses"
+      :open="replacing !== undefined"
+      :title="t('dojo.article.video.replacing.title')"
+      :submit-label="t('dojo.article.video.replacing.submit')"
+      @submit="replace"
+      @close="replacing = undefined"
+    >
+      <p data-part="article-video-loses">
+        {{ t('dojo.article.video.replacing.text', { languages: loses }) }}
+      </p>
+    </ConfigDialog>
   </section>
 </template>
 

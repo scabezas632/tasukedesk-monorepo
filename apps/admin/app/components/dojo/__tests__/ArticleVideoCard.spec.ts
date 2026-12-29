@@ -16,7 +16,7 @@ afterEach(() => {
   document.body.innerHTML = '';
   vi.unstubAllGlobals();
 });
-type Props = { video?: ShownArticleVideo | null; state?: ArticleVideoState; keeps?: boolean; locked?: boolean; removed?: boolean; error?: string };
+type Props = { video?: ShownArticleVideo | null; state?: ArticleVideoState; keeps?: boolean; locked?: boolean; removed?: boolean; error?: string; loses?: string };
 function make(props: Props = {}) {
   vi.stubGlobal('useApi', () => () => Promise.reject(new Error('not asked for')));
   const wrapper = mount(ArticleVideoCard, { props: { productId: 'p1', video: null, title: 'Cambiar la clave', fileName: 'cambiar_la-clave.mov', keeps: true, language: 'es', ...props }, attachTo: document.body });
@@ -108,6 +108,23 @@ describe('the card of the video of an article (ADR-0179 §4)', () => {
     expect(wrapper.emitted('choose')).toEqual([[other]]);
     await wrapper.get('[data-part="article-video-remove"]').trigger('click');
     expect(wrapper.emitted('remove')).toHaveLength(1);
+  });
+
+  it('asks before another one takes the place of one that has subtitles (ADR-0179 §6)', async () => {
+    const wrapper = make({ video: VIDEO, loses: 'español e inglés' });
+    const question = (): HTMLDialogElement => wrapper.get('[data-part="article-video-loses"]').element.closest('dialog')!;
+    const other = film('nuevo.mp4');
+    drag(wrapper, 'drop', [other]);
+    await flushPromises();
+    expect([question().open, wrapper.get('[data-part="article-video-loses"]').text()]).toEqual([true, 'Los subtítulos en español e inglés son de este video: con otro, el cliente deja de verlos.']);
+    question().querySelector<HTMLButtonElement>('[data-part="cancel"]')!.click();
+    await flushPromises();
+    expect([question().open, wrapper.emitted('choose')]).toEqual([false, undefined]);
+    drag(wrapper, 'drop', [other]);
+    await flushPromises();
+    question().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flushPromises();
+    expect([question().open, wrapper.emitted('choose')]).toEqual([false, [[other]]]);
   });
 
   it('offers to put back the one that was just taken out', async () => {
