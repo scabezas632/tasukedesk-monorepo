@@ -56,8 +56,8 @@ export const DEMO_ARTICLES: readonly DemoArticle[] = [
   article('e012', null, 'Cómo leer el avance financiero', 'Qué compara y por qué puede diferir del avance físico.', 'El avance financiero compara lo pagado con el total del contrato.'),
 ];
 
-/** A path of the fictional product (ADR-0170 §5): its articles by the last four digits of their ids, in order. */
-export interface DemoPath {
+/** A course of the fictional product (ADR-0170 §5): its articles by the last four digits of their ids, in order. */
+export interface DemoCourse {
   readonly id: string;
   readonly title: string;
   readonly description: string;
@@ -66,7 +66,7 @@ export interface DemoPath {
   readonly certificate: boolean;
 }
 
-export const DEMO_PATHS: readonly DemoPath[] = [
+export const DEMO_COURSES: readonly DemoCourse[] = [
   { id: id('f001'), title: 'Primeros pasos en la obra', description: 'Instala la aplicación y registra tu primer día, también sin señal.', articles: ['e006', 'e001', 'e007', 'e004'], certificate: true },
   { id: id('f002'), title: 'Presupuestos de principio a fin', description: 'Desde la plantilla hasta el archivo que recibe tu cliente.', articles: ['e010', 'e011'], certificate: true },
 ];
@@ -82,7 +82,7 @@ export interface DemoQuestion extends Pick<AskedQuestion, 'kind' | 'text'> {
 }
 
 export interface DemoExam {
-  /** The article it completes, or the path it ends. */
+  /** The article it completes, or the course it ends. */
   readonly of: string;
   readonly passMark: number;
   /** Whether passing that of an article gives a certificate (§7). */

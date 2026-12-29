@@ -82,7 +82,7 @@ test('320 px, default: the list, the request waiting for the customer, and a new
   await page.screenshot({ path: `${directory}/narrow-default-new.png` });
 });
 
-test('desktop and phone, default: a new request with the path of its topic, and its confirmation', async ({ page }) => {
+test('desktop and phone, default: a new request with the course of its topic, and its confirmation', async ({ page }) => {
   for (const [device, viewport] of Object.entries(viewports)) {
     await page.setViewportSize(viewport);
     await page.goto(`/?customer=nobody-yet-${device}`); // a customer per device: the first one sends a request
@@ -209,7 +209,7 @@ test('the articles offered before a request, one open and the request it solved,
 // ADR-0170 §8: the academy in a page of the host.
 for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {
   for (const theme of device === 'narrow' ? ['light'] : ['light', 'dark']) {
-    test(`academy, ${device}, ${theme}: its home, its menu, what a search finds, a topic, an article and a path`, async ({ page }) => {
+    test(`academy, ${device}, ${theme}: its home, its menu, what a search finds, a topic, an article and a course`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await page.goto(`/demo/academy.html?customer=academy-${device}-${theme}&theme=${theme}`); // a customer each: they complete articles
       const academy = page.locator('tasuke-academy');
@@ -250,36 +250,36 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await expect(academy.locator('[part~="article-video-error"]')).toBeVisible();
       await shoot('video-failed');
       await academy.locator('[part~="back"]').click();
-      await goTo(academy, copy('academy.paths'));
-      await shoot('paths');
-      await academy.locator('[part~="path-button"]').first().click();
-      await academy.locator('[part~="path-continue"]').click();
+      await goTo(academy, copy('academy.courses'));
+      await shoot('courses');
+      await academy.locator('[part~="course-button"]').first().click();
+      await academy.locator('[part~="course-continue"]').click();
       await expect(academy.locator('[part~="complete"]')).toBeVisible();
-      await shoot('path-article');
-      await page.screenshot({ path: `${directory}/academy-${device}-${theme}-path-article-window.png` }); // the bar where it sticks
+      await shoot('course-article');
+      await page.screenshot({ path: `${directory}/academy-${device}-${theme}-course-article-window.png` }); // the bar where it sticks
       await academy.locator('[part~="complete"]').click(); // it goes on to the next article
       await expect(academy.locator('[part~="step-count"]')).toContainText('2');
-      await shoot('path-article-second');
+      await shoot('course-article-second');
       await academy.locator('[part~="back"]').click();
-      await expect(academy.locator('[part~="path-continue"]')).toBeVisible();
-      await shoot('path');
+      await expect(academy.locator('[part~="course-continue"]')).toBeVisible();
+      await shoot('course');
       await academy.locator('[part~="back"]').click();
       await goTo(academy, copy('academy.home'), copy('academy.homeTitle'));
       await shoot('home-going-on');
-      await goTo(academy, copy('academy.paths'));
-      await academy.locator('[part~="path-button"]').last().click();
-      await academy.locator('[part~="path-continue"]').click();
+      await goTo(academy, copy('academy.courses'));
+      await academy.locator('[part~="course-button"]').last().click();
+      await academy.locator('[part~="course-continue"]').click();
       await academy.locator('[part~="complete"]').click();
       await expect(academy.locator('[part~="step-count"]')).toContainText('2');
       await academy.locator('[part~="complete"]').click();
-      await expect(academy.locator('[part~="path-progress"]')).toContainText('Completada');
-      await shoot('path-finished');
+      await expect(academy.locator('[part~="course-progress"]')).toContainText('Completado');
+      await shoot('course-finished');
       await academy.locator('[part~="back"]').click(); // «Academia»
-      await goTo(academy, copy('academy.paths'));
-      await expect(academy.locator('[part~="path-button"]').last()).toContainText('Completada');
-      await shoot('paths-with-progress');
+      await goTo(academy, copy('academy.courses'));
+      await expect(academy.locator('[part~="course-button"]').last()).toContainText('Completado');
+      await shoot('courses-with-progress');
       await goTo(academy, copy('academy.home'), copy('academy.homeTitle'));
-      await expect(academy.locator('[part~="finished-paths"]')).toBeVisible();
+      await expect(academy.locator('[part~="finished-courses"]')).toBeVisible();
       await shoot('home-with-progress');
       await goTo(academy, 'Aplicación móvil');
       await shoot('topic-with-progress');
@@ -334,21 +334,21 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await shoot('in-article');
 
       await part('back').click();
-      await goTo(academy, copy('academy.paths'));
-      await part('path-button').last().click();
-      await part('path-continue').click();
+      await goTo(academy, copy('academy.courses'));
+      await part('course-button').last().click();
+      await part('course-continue').click();
       await part('complete').click(); // it goes on to the next article
       await expect(part('step-count')).toContainText('2');
-      await part('complete').click(); // and, after the last one, to the path
+      await part('complete').click(); // and, after the last one, to the course
       await expect(part('see-certificate')).toBeVisible();
-      await shoot('in-path');
+      await shoot('in-course');
       await part('back').click();
       await goTo(academy, copy('academy.home'), copy('academy.homeTitle'));
       await shoot('home');
       await seeMine();
       await expect(part('certificate-button')).toHaveCount(2);
       await shoot('list');
-      await part('share-certificate').first().click(); // that of the path, which is private
+      await part('share-certificate').first().click(); // that of the course, which is private
       await expect(academy.getByRole('heading', { name: copy('academy.shareTitle') })).toBeFocused();
       await shoot('share');
       await part('share-switch').click();
@@ -406,9 +406,9 @@ test('academy certificates: every header with every frame, a light brand, long t
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto('/demo/academy.html?customer=designs&theme=light');
   await expect(part('topic-button')).toHaveCount(4);
-  await goTo(academy, copy('academy.paths'));
-  await part('path-button').last().click();
-  await part('path-continue').click();
+  await goTo(academy, copy('academy.courses'));
+  await part('course-button').last().click();
+  await part('course-continue').click();
   await part('complete').click();
   await expect(part('step-count')).toContainText('2');
   await part('complete').click();
@@ -443,7 +443,7 @@ test('academy certificates: every header with every frame, a light brand, long t
   await see({ brand: teal, signature }, 'english');
 });
 
-// ADR-0170 §10: the progress of the company, for whoever follows it: its place in the menu, its people, by pages too, with what some of them did, and the same by path and by article.
+// ADR-0170 §10: the progress of the company, for whoever follows it: its place in the menu, its people, by pages too, with what some of them did, and the same by course and by article.
 for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {
   for (const theme of device === 'narrow' ? ['light'] : ['light', 'dark']) {
     test(`academy company, ${device}, ${theme}: offered, listed, by pages, and what each did`, async ({ page }) => {
@@ -459,14 +459,14 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       const follow = () => goTo(academy, copy('academy.companyProgress'));
       await open();
       await shoot('home');
-      await goTo(academy, copy('academy.paths'));
-      await part('path-button').last().click();
-      await part('path-continue').click();
-      // Completing a step goes on to the next; after the last one the page of the path says it is finished.
+      await goTo(academy, copy('academy.courses'));
+      await part('course-button').last().click();
+      await part('course-continue').click();
+      // Completing a step goes on to the next; after the last one the page of the course says it is finished.
       await part('complete').click();
       await expect(part('complete')).toHaveCount(1);
       await part('complete').click();
-      await expect(part('path-receives')).toBeVisible();
+      await expect(part('course-receives')).toBeVisible();
       await part('back').click();
       await goTo(academy, copy('academy.home'), copy('academy.homeTitle'));
       if (device !== 'desktop') await part('menu-button').click();
@@ -485,7 +485,7 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await part('company-way').last().click();
       await expect(part('done-articles')).toBeVisible();
       await shoot('by-subject');
-      for (const [title, view] of [['Primeros pasos en la obra', 'subject-path'], ['por 4 personas', 'subject-article'], ['Examen aprobado por 2 personas', 'subject-exam']] as const) {
+      for (const [title, view] of [['Primeros pasos en la obra', 'subject-course'], ['por 4 personas', 'subject-article'], ['Examen aprobado por 2 personas', 'subject-exam']] as const) {
         const row = part('subject-button').filter({ hasText: title }).last();
         if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click();
         await expect(part('subject-people')).toBeVisible();
@@ -520,7 +520,7 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
   }
 }
 
-// ADR-0170 §6: the exam of an article, and the one a path ends with.
+// ADR-0170 §6: the exam of an article, and the one a course ends with.
 for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width: 320, height: 640 } })) {
   for (const theme of device === 'narrow' ? ['light'] : ['light', 'dark']) {
     test(`academy exams, ${device}, ${theme}: offered, asked, looked over, corrected and passed`, async ({ page }) => {
@@ -533,10 +533,10 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
         await expect(part('topic-button')).toHaveCount(4);
         await page.evaluate(() => document.fonts.ready);
       };
-      const ofPath = async () => {
-        await goTo(academy, copy('academy.paths'));
-        await part('path-button').first().click();
-        await expect(part('path-exam')).toBeVisible();
+      const forCourse = async () => {
+        await goTo(academy, copy('academy.courses'));
+        await part('course-button').first().click();
+        await expect(part('course-exam')).toBeVisible();
       };
       /** Goes on from the question on screen, with these answers; without any, it stays unanswered. */
       const goOn = async (...labels: readonly string[]) => {
@@ -548,7 +548,7 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
         await expect(part('exam-result').getByRole('heading', { level: 2 })).toBeFocused();
         if (view !== undefined) await shoot(view);
       };
-      const [ofArticle, path] = [DEMO_EXAMS[1] as DemoExam, DEMO_EXAMS[0] as DemoExam];
+      const [ofArticle, course] = [DEMO_EXAMS[1] as DemoExam, DEMO_EXAMS[0] as DemoExam];
 
       await open('');
       await goTo(academy, 'Facturación');
@@ -564,9 +564,9 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await shoot('article-passed');
       await part('back').click();
 
-      await ofPath();
-      await shoot('path');
-      await part('path-exam').click();
+      await forCourse();
+      await shoot('course');
+      await part('course-exam').click();
       await expect(part('question')).toBeVisible();
       await shoot('asked');
       await goOn('Solo, cuando el teléfono vuelve a tener señal');
@@ -585,22 +585,22 @@ for (const [device, viewport] of Object.entries({ ...viewports, narrow: { width:
       await sent('failed');
       for (const view of [undefined, 'exhausted']) {
         await part('try-again').click();
-        await answer(academy, path, false);
+        await answer(academy, course, false);
         await sent(view);
       }
 
       await open('-again');
-      await ofPath();
-      await part('path-exam').click();
-      await answer(academy, path, true);
+      await forCourse();
+      await part('course-exam').click();
+      await answer(academy, course, true);
       await part('answer').last().click();
       await goOn(copy('academy.isTrue'));
-      await sent('path-passed');
+      await sent('course-passed');
 
       await withLongExam(page);
       await open('-long');
-      await ofPath();
-      await part('path-exam').click();
+      await forCourse();
+      await part('course-exam').click();
       await expect(part('exam-step')).toHaveCount(41);
       for (let question = 0; question < 12; question += 1) await goOn('Al cerrar la obra');
       await expect(part('question-place')).toContainText('13');

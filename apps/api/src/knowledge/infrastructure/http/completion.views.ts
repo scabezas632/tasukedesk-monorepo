@@ -1,9 +1,9 @@
-import type { AcademyArticle as AcademyArticleView, AcademyPath, ArticleCompletion, CertificateLook as CertificateLookView, CompleterList, IssuedCertificate as IssuedCertificateView, OfferedExam as OfferedExamView } from '@tasuke/contracts';
+import type { AcademyArticle as AcademyArticleView, AcademyCourse, ArticleCompletion, CertificateLook as CertificateLookView, CompleterList, IssuedCertificate as IssuedCertificateView, OfferedExam as OfferedExamView } from '@tasuke/contracts';
 import { atPortal } from '../../../shared/infrastructure/http/portal-address.js';
 import type { IssuedCertificate } from '../../application/certificate-annulment.js';
-import type { AcademyArticle, CustomerPathView } from '../../application/customer-paths.js';
+import type { AcademyArticle, CustomerCourseView } from '../../application/customer-courses.js';
 import type { CertificateLook } from '../../application/given-certificate.js';
-import type { CompleterPage } from '../../application/learning-path-reading.js';
+import type { CompleterPage } from '../../application/course-reading.js';
 import type { OfferedExam } from '../../application/offered-exam.js';
 import type { CompletionState } from '../../domain/learning-progress.js';
 
@@ -19,9 +19,9 @@ export const academyArticles = (articles: readonly AcademyArticle[]): AcademyArt
 /** `portal` is where it is asked from, when it is a portal of the academy: its page loads the logo from its own address. */
 export const certificateLook = ({ design, brand }: CertificateLook, portal?: string): CertificateLookView => ({ design: { ...design, title: { ...design.title } }, brand: { ...brand, logo: atPortal(brand.logo, portal) } });
 
-/** A path as a customer goes through it, whole. */
-export const academyPath = ({ articles, finishedAt, exam, certificateLook: look, ...path }: CustomerPathView, portal?: string): AcademyPath => ({
-  ...path,
+/** A course as a customer goes through it, whole. */
+export const academyCourse = ({ articles, finishedAt, exam, certificateLook: look, ...course }: CustomerCourseView, portal?: string): AcademyCourse => ({
+  ...course,
   certificateLook: look === null ? null : certificateLook(look, portal),
   finishedAt: finishedAt?.toISOString() ?? null,
   exam: offeredExamOrNull(exam),

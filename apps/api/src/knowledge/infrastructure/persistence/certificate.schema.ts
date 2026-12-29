@@ -15,13 +15,13 @@ export interface CertificateDoc extends VersionedDoc {
   productId: Binary;
   contactId: Binary;
   kind: CertificateKind;
-  /** The article or the path. */
+  /** The article or the course. */
   subjectId: Binary;
   title: string;
   academyName: string;
   /** Who signed it the day it was issued; absent in one of before there were signatures. */
   signature?: { name: string; role: string } | null;
-  /** Which exam they passed; `null` for a path they finished without one. */
+  /** Which exam they passed; `null` for a course they finished without one. */
   examNumber: number | null;
   earnedAt: Date;
   /** The day it was where the product is, `2027-01-03`. */
@@ -48,7 +48,7 @@ export const CertificateSchema = new Schema<CertificateDoc>(
     tenantId: uuid,
     productId: uuid,
     contactId: uuid,
-    kind: { type: String, enum: ['ARTICLE', 'PATH'] satisfies CertificateKind[], required: true },
+    kind: { type: String, enum: ['ARTICLE', 'COURSE'] satisfies CertificateKind[], required: true },
     subjectId: uuid,
     title: text,
     academyName: text,

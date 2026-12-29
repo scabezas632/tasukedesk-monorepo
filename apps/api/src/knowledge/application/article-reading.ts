@@ -8,7 +8,7 @@ import type { ReviewDay } from '../domain/article-review.js';
 import { ArticleNotAllowedError, ArticleNotFoundError } from '../domain/article.errors.js';
 import type { ArticleListRow, ArticleRepository, ArticleVersionRepository } from '../domain/article.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
-import type { LearningPathRepository } from '../domain/learning-path.repository.js';
+import type { CourseRepository } from '../domain/course.repository.js';
 import type { ArticleVideoRepository } from '../domain/article-video.repository.js';
 import { isOutdated } from '../domain/article-translation.js';
 import type { ArticleTranslation, PublishedTranslation, TranslationContent } from '../domain/article-translation.js';
@@ -34,7 +34,7 @@ export interface ArticleReadingDeps {
   readonly authors: KnowledgeAuthorDirectory;
   readonly settings: Pick<KnowledgeSettingsRepository, 'of'>;
   readonly pages: Pick<AcademyPages, 'of'>;
-  readonly paths: Pick<LearningPathRepository, 'listPublished'>;
+  readonly courses: Pick<CourseRepository, 'listPublished'>;
   readonly clock: Clock;
   readonly policy: KnowledgeAccessPolicy;
 }
@@ -102,8 +102,8 @@ export interface ArticlePlaces {
   readonly widget: boolean;
   /** The product has an academy. */
   readonly academy: boolean;
-  /** The published paths that hold it, by title. */
-  readonly paths: ReadonlyArray<{ readonly id: string; readonly title: string }>;
+  /** The published courses that hold it, by title. */
+  readonly courses: ReadonlyArray<{ readonly id: string; readonly title: string }>;
 }
 
 export interface ArticleView {
@@ -204,23 +204,23 @@ async function withVideos(deps: Pick<ArticleReadingDeps, 'videos'>, productId: s
   return (content) => ({ ...content, videos: lengthsOf(content.text) });
 }
 
-/** Only an administrator reads the settings and only an editor the paths: whoever writes is told here what of them is about their article. */
-async function placesOf(deps: Pick<ArticleReadingDeps, 'settings' | 'pages' | 'paths' | 'clock'>, { id, productId, reviewOn }: Pick<ArticleSnapshot, 'id' | 'productId' | 'reviewOn'>): Promise<ArticlePlaces> {
-  const [settings, page, published] = await Promise.all([deps.settings.of(productId), deps.pages.of(productId), deps.paths.listPublished([productId])]);
+/** Only an administrator reads the settings and only an editor the courses: whoever writes is told here what of them is about their article. */
+async function placesOf(deps: Pick<ArticleReadingDeps, 'settings' | 'pages' | 'courses' | 'clock'>, { id, productId, reviewOn }: Pick<ArticleSnapshot, 'id' | 'productId' | 'reviewOn'>): Promise<ArticlePlaces> {
+  const [settings, page, published] = await Promise.all([deps.settings.of(productId), deps.pages.of(productId), deps.courses.listPublished([productId])]);
   const { suggestsArticles } = settings.values;
   return {
     // The same rule that leaves an article out of the suggestions (§3, §4).
     widget: suggestsArticles && (reviewOn === null || reviewStateOf(reviewOn, deps.clock.now()) !== ArticleReviewState.OVERDUE),
     academy: page !== null,
-    paths: published
-      .filter((path) => path.articleIds.includes(id))
-      .map((path) => ({ id: path.id, title: path.title }))
+    courses: published
+      .filter((course) => course.articleIds.includes(id))
+      .map((course) => ({ id: course.id, title: course.title }))
       .sort(byTitle),
   };
 }
 
 export class GetArticle {
-  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'videos' | 'names' | 'authors' | 'settings' | 'pages' | 'paths' | 'clock' | 'policy'>) {}
+  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'videos' | 'names' | 'authors' | 'settings' | 'pages' | 'courses' | 'clock' | 'policy'>) {}
 
   async execute(query: { readonly actor: ActorRef; readonly articleId: string }): Promise<Result<ArticleView, ArticleAccessError>> {
     const loaded = await loadArticle(this.deps, query.actor, query.articleId, 'READER');

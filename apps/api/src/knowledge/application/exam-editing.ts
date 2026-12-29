@@ -12,32 +12,32 @@ import { InvalidExamError } from '../domain/exam.errors.js';
 import type { ExamRepository } from '../domain/exam.repository.js';
 import { Exam } from '../domain/exam.js';
 import type { ExamContent, ExamKind, ExamQuestion, WrittenExam } from '../domain/exam.js';
-import type { LearningPathNotFoundError } from '../domain/learning-path.errors.js';
-import type { LearningPathRepository } from '../domain/learning-path.repository.js';
+import type { CourseNotFoundError } from '../domain/course.errors.js';
+import type { CourseRepository } from '../domain/course.repository.js';
 import { isOutdatedQuestion } from '../domain/question-translation.js';
 import type { QuestionTranslation } from '../domain/question-translation.js';
 import { peopleOf } from './article-reading.js';
 import type { ArticlePerson } from './article-reading.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
-import { completerPage } from './learning-path-reading.js';
-import type { CompleterPage, CompletersDeps } from './learning-path-reading.js';
-import { loadLearningPath } from './learning-path-writing.js';
+import { completerPage } from './course-reading.js';
+import type { CompleterPage, CompletersDeps } from './course-reading.js';
+import { loadCourse } from './course-writing.js';
 import { loadArticle } from './load-article.js';
 import type { ArticleAccessError } from './load-article.js';
 import type { ExamAttemptStore } from './ports/exam-attempt.store.js';
 import type { KnowledgeAgentNames } from './ports/knowledge-agent-names.js';
 
-/** Which exam: that of an article, or that of a path. */
+/** Which exam: that of an article, or that of a course. */
 export interface ExamReference {
   readonly actor: ActorRef;
   readonly kind: ExamKind;
-  /** The caller's text: that of the article or of the path. */
+  /** The caller's text: that of the article or of the course. */
   readonly id: string;
 }
 
 interface ExamSubjectDeps {
   readonly articles: ArticleRepository;
-  readonly paths: Pick<LearningPathRepository, 'findById'>;
+  readonly courses: Pick<CourseRepository, 'findById'>;
   readonly policy: KnowledgeAccessPolicy;
 }
 
@@ -48,12 +48,12 @@ interface ExamSubject {
   readonly title: string;
   /** The original one: that of the words of the exam which are no translation (ADR-0172 §6). */
   readonly language: ArticleLanguage;
-  /** Those of a path, in its order. None in an article: whoever misses a question reviews that one. */
+  /** Those of a course, in its order. None in an article: whoever misses a question reviews that one. */
   readonly articleIds: readonly string[];
 }
 
-/** For whoever puts together the exams of its product (ADR-0170 §9); anybody else gets what the article or the path answers them. */
-async function loadSubject(deps: ExamSubjectDeps, { actor, kind, id }: ExamReference): Promise<Result<ExamSubject, ArticleAccessError | LearningPathNotFoundError>> {
+/** For whoever puts together the exams of its product (ADR-0170 §9); anybody else gets what the article or the course answers them. */
+async function loadSubject(deps: ExamSubjectDeps, { actor, kind, id }: ExamReference): Promise<Result<ExamSubject, ArticleAccessError | CourseNotFoundError>> {
   if (kind === 'ARTICLE') {
     const loaded = await loadArticle(deps, actor, id, 'EDITOR');
     if (loaded.isErr()) return loaded;
@@ -61,10 +61,10 @@ async function loadSubject(deps: ExamSubjectDeps, { actor, kind, id }: ExamRefer
     const { published, draft } = article.toSnapshot();
     return Ok({ id: article.id, productId: article.productId, title: (published?.content ?? draft)?.title ?? '', language: article.language, articleIds: [] });
   }
-  const loaded = await loadLearningPath(deps, actor, id);
+  const loaded = await loadCourse(deps, actor, id);
   if (loaded.isErr()) return loaded;
-  const { id: pathId, productId, content: { title, language, articleIds } } = loaded.unwrap().toSnapshot();
-  return Ok({ id: pathId, productId, title, language, articleIds });
+  const { id: courseId, productId, content: { title, language, articleIds } } = loaded.unwrap().toSnapshot();
+  return Ok({ id: courseId, productId, title, language, articleIds });
 }
 
 /** The exam as it is, or the one nobody wrote yet. */
@@ -84,16 +84,16 @@ export interface ExamView extends Omit<ExamContent, 'questions'> {
   readonly id: string;
   readonly kind: ExamKind;
   readonly productId: string;
-  /** That of its article or its path. */
+  /** That of its article or its course. */
   readonly title: string;
-  /** The original one of its article or its path. */
+  /** The original one of its article or its course. */
   readonly language: ArticleLanguage;
   /** 0 while nobody wrote it. */
   readonly version: number;
   readonly number: number;
   /** Each with how many people were asked it as it is now, and how many of them missed it, in the attempts that are kept. */
   readonly questions: readonly ExamQuestionView[];
-  /** Where a question may be reviewed: the articles of the path, in its order. */
+  /** Where a question may be reviewed: the articles of the course, in its order. */
   readonly articles: ReadonlyArray<{ readonly id: string; readonly title: string; readonly published: boolean }>;
   /** How many people took it, and how many of them passed. */
   readonly answered: number;
@@ -106,7 +106,7 @@ export interface ExamView extends Omit<ExamContent, 'questions'> {
 export class GetExam {
   constructor(private readonly deps: ExamSubjectDeps & { readonly exams: Pick<ExamRepository, 'findById'>; readonly attempts: Pick<ExamAttemptStore, 'resultsOf'>; readonly names: KnowledgeAgentNames }) {}
 
-  async execute(reference: ExamReference): Promise<Result<ExamView, ArticleAccessError | LearningPathNotFoundError>> {
+  async execute(reference: ExamReference): Promise<Result<ExamView, ArticleAccessError | CourseNotFoundError>> {
     const loaded = await loadSubject(this.deps, reference);
     if (loaded.isErr()) return loaded;
     const [subject, { kind }] = [loaded.unwrap(), reference];
@@ -161,9 +161,9 @@ export interface SaveExamCommand extends ExamReference {
   readonly correlationId?: string | undefined;
 }
 
-export type SaveExamError = ArticleAccessError | LearningPathNotFoundError | InvalidExamError | ConcurrencyError;
+export type SaveExamError = ArticleAccessError | CourseNotFoundError | InvalidExamError | ConcurrencyError;
 
-/** ADR-0170 §6, §9: writes the whole exam. The customers of one that is on get it at once, so then each question of that of a path has to be reviewed in one of its articles. */
+/** ADR-0170 §6, §9: writes the whole exam. The customers of one that is on get it at once, so then each question of that of a course has to be reviewed in one of its articles. */
 export class SaveExam {
   constructor(private readonly deps: ExamSubjectDeps & { readonly exams: Pick<ExamRepository, 'findById' | 'save'>; readonly unitOfWork: UnitOfWork; readonly contexts: DomainContextFactory }) {}
 
@@ -192,7 +192,7 @@ export class SaveExam {
 export class ListExamPassers {
   constructor(private readonly deps: ExamSubjectDeps & CompletersDeps) {}
 
-  async execute({ actor, kind, id, ...page }: ExamReference & PageQuery): Promise<Result<CompleterPage, ArticleAccessError | LearningPathNotFoundError | InvalidListQueryError>> {
+  async execute({ actor, kind, id, ...page }: ExamReference & PageQuery): Promise<Result<CompleterPage, ArticleAccessError | CourseNotFoundError | InvalidListQueryError>> {
     const loaded = await loadSubject(this.deps, { actor, kind, id });
     if (loaded.isErr()) return loaded;
     const subject = loaded.unwrap();

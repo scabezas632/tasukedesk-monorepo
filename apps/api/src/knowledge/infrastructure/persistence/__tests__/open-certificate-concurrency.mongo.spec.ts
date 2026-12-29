@@ -9,7 +9,7 @@ import { InMemoryArticleRepository } from '../../../../../test/fakes/in-memory-a
 import { InMemoryExamAttemptStore } from '../../../../../test/fakes/in-memory-exam-attempt.store.js';
 import { InMemoryExamRepository } from '../../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../../test/fakes/in-memory-knowledge-settings.repository.js';
-import { InMemoryLearningPathRepository } from '../../../../../test/fakes/in-memory-learning-path.repository.js';
+import { InMemoryCourseRepository } from '../../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryEventRecorder } from '../../../../../test/in-memory/in-memory-event-recorder.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
@@ -91,7 +91,7 @@ describe('a certificate that is opened several times at once', () => {
     const unitOfWork = new MongoTransactionRunner(db.connection);
     const deps = {
       articles, exams, settings, certificates, progress, unitOfWork, contexts,
-      paths: new InMemoryLearningPathRepository(),
+      courses: new InMemoryCourseRepository(),
       customers: new FakeKnowledgeCustomers({ productIds: [PRODUCT], aliases: [] }),
       people: { namesOf: () => Promise.resolve(new Map([[ANA, { name, company: null }]])) },
       appearances: { appearanceOf: () => Promise.resolve(DEFAULT_PUBLIC_PAGE_APPEARANCE) },

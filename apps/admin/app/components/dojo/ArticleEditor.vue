@@ -563,14 +563,14 @@ const changeReview = (review: { ownerId: string; reviewOn: string | null }): Pro
   changeValidity('review', (articleId, at) => props.actions.changeReview(articleId, at, review));
 
 const asking = ref<'archive' | 'discard-draft' | 'discard-translation' | 'withdraw'>();
-/** ADR-0170 §5: the learning paths the customers stop seeing it in. One that cannot be read is not said: archiving does not wait for it. */
-const inPaths = shallowRef<readonly string[]>([]);
+/** ADR-0170 §5: the courses the customers stop seeing it in. One that cannot be read is not said: archiving does not wait for it. */
+const inCourses = shallowRef<readonly string[]>([]);
 async function askToArchive(): Promise<void> {
   asking.value = 'archive';
-  inPaths.value = [];
+  inCourses.value = [];
   if (current.value?.status !== 'PUBLISHED') return;
   const read = await props.actions.read(current.value.id).catch(() => undefined);
-  inPaths.value = read?.places?.paths.map((path) => path.title) ?? [];
+  inCourses.value = read?.places?.courses.map((course) => course.title) ?? [];
 }
 const names = (list: readonly string[]): string => new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(list);
 const apply = (what: ArticleChange): Promise<void> =>
@@ -1200,8 +1200,8 @@ const publishLabel = computed(() => (named.value === undefined ? t('dojo.article
       <p data-part="article-archive-text">
         <template v-if="current?.status === 'PUBLISHED'">
           {{ t('dojo.article.archiveDialog.published') }}
-          <template v-if="inPaths.length > 0">
-            {{ t('dojo.article.archiveDialog.paths', { count: inPaths.length, names: names(inPaths.map((title) => t('dojo.article.archiveDialog.path', { title }))) }, inPaths.length) }}
+          <template v-if="inCourses.length > 0">
+            {{ t('dojo.article.archiveDialog.courses', { count: inCourses.length, names: names(inCourses.map((title) => t('dojo.article.archiveDialog.course', { title }))) }, inCourses.length) }}
           </template>
         </template>
         {{ t('dojo.article.archiveDialog.text') }}

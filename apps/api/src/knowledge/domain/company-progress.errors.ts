@@ -16,10 +16,10 @@ export class CompanyPersonNotFoundError extends DomainError {
   }
 }
 
-/** An article or a path that nobody of the company of the caller has completed nor passed (the same 404 for one that is not there: they never learn what others did). */
+/** An article or a course that nobody of the company of the caller has completed nor passed (the same 404 for one that is not there: they never learn what others did). */
 export class CompanySubjectNotFoundError extends DomainError {
   readonly code = 'COMPANY_SUBJECT_NOT_FOUND';
   constructor() {
-    super('No such article or path in the progress of the company');
+    super('No such article or course in the progress of the company');
   }
 }

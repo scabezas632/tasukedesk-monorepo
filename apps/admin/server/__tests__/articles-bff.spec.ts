@@ -171,7 +171,7 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     expect(api.calls).toHaveLength(0);
   });
 
-  it.each(['articles', 'learning-paths'])('reads who completed one of the %s, page by page (ADR-0170 §9)', async (kind) => {
+  it.each(['articles', 'courses'])('reads who completed one of the %s, page by page (ADR-0170 §9)', async (kind) => {
     const [route, path] = [`/api/knowledge/${kind}/${ARTICLE}/completions`, `/v1/knowledge/${kind}/${ARTICLE}/completions`];
     const page = { total: 30, items: [{ contactId: PRODUCT, name: 'Ana Rojas', company: 'Constructora Sur', completedAt: '2026-12-24T12:00:00.000Z' }], nextCursor: 'abc' };
     api.stub('GET', `${path}?limit=20&cursor=abc`, { status: 200, body: page });
@@ -221,49 +221,49 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
   });
 });
 
-describe('the learning paths of Dojo (ADR-0170 §5)', () => {
-  const PATH = '4e3f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a05';
-  const path = { title: 'Primeros pasos', description: 'Para empezar', articleIds: [ARTICLE], certificate: true };
+describe('the courses of Dojo (ADR-0170 §5)', () => {
+  const COURSE = '4e3f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a05';
+  const course = { title: 'Primeros pasos', description: 'Para empezar', articleIds: [ARTICLE], certificate: true };
 
   it('lists those of a product and reads one', async () => {
-    for (const [route, of] of [[`/api/knowledge/learning-paths?productId=${PRODUCT}`, `/v1/knowledge/learning-paths?productId=${PRODUCT}`], [`/api/knowledge/learning-paths/${PATH}`, `/v1/knowledge/learning-paths/${PATH}`]] as const) {
+    for (const [route, of] of [[`/api/knowledge/courses?productId=${PRODUCT}`, `/v1/knowledge/courses?productId=${PRODUCT}`], [`/api/knowledge/courses/${COURSE}`, `/v1/knowledge/courses/${COURSE}`]] as const) {
       api.stub('GET', of, { status: 200, body: { from: of } });
       expect(await (await send(jar, route)).json()).toEqual({ from: of });
     }
   });
 
   it('creates one, saves it at the version the agent read, and publishes, archives and restores it', async () => {
-    api.stub('POST', '/v1/knowledge/learning-paths', { status: 201, body: { id: PATH, version: 1 } });
-    const created = await mutate(jar, 'POST', '/api/knowledge/learning-paths', { ...path, productId: PRODUCT });
-    expect([created.status, await created.json()]).toEqual([200, { id: PATH, version: 1 }]);
-    expect(callTo('POST', '/v1/knowledge/learning-paths')?.body).toEqual({ ...path, productId: PRODUCT });
-    api.stub('PUT', `/v1/knowledge/learning-paths/${PATH}`, { status: 200, body: { version: 2 } });
-    expect(await (await mutate(jar, 'PUT', `/api/knowledge/learning-paths/${PATH}`, { ...path, expectedVersion: 1 })).json()).toEqual({ version: 2 });
-    expect(callTo('PUT', `/v1/knowledge/learning-paths/${PATH}`)?.body).toEqual({ ...path, expectedVersion: 1 });
+    api.stub('POST', '/v1/knowledge/courses', { status: 201, body: { id: COURSE, version: 1 } });
+    const created = await mutate(jar, 'POST', '/api/knowledge/courses', { ...course, productId: PRODUCT });
+    expect([created.status, await created.json()]).toEqual([200, { id: COURSE, version: 1 }]);
+    expect(callTo('POST', '/v1/knowledge/courses')?.body).toEqual({ ...course, productId: PRODUCT });
+    api.stub('PUT', `/v1/knowledge/courses/${COURSE}`, { status: 200, body: { version: 2 } });
+    expect(await (await mutate(jar, 'PUT', `/api/knowledge/courses/${COURSE}`, { ...course, expectedVersion: 1 })).json()).toEqual({ version: 2 });
+    expect(callTo('PUT', `/v1/knowledge/courses/${COURSE}`)?.body).toEqual({ ...course, expectedVersion: 1 });
     for (const action of ['publish', 'archive', 'restore']) {
-      api.stub('POST', `/v1/knowledge/learning-paths/${PATH}/${action}`, { status: 200, body: { version: 3 } });
-      expect(await (await mutate(jar, 'POST', `/api/knowledge/learning-paths/${PATH}/${action}`, { expectedVersion: 2 })).json()).toEqual({ version: 3 });
-      expect(callTo('POST', `/v1/knowledge/learning-paths/${PATH}/${action}`)?.body).toEqual({ expectedVersion: 2 });
+      api.stub('POST', `/v1/knowledge/courses/${COURSE}/${action}`, { status: 200, body: { version: 3 } });
+      expect(await (await mutate(jar, 'POST', `/api/knowledge/courses/${COURSE}/${action}`, { expectedVersion: 2 })).json()).toEqual({ version: 3 });
+      expect(callTo('POST', `/v1/knowledge/courses/${COURSE}/${action}`)?.body).toEqual({ expectedVersion: 2 });
     }
   });
 
   it('refuses a shape it does not know before it reaches the API, and forwards what the API refuses with its reason', async () => {
     const tooMany = Array.from({ length: 51 }, () => ARTICLE);
     const refused = await Promise.all([
-      send(jar, '/api/knowledge/learning-paths'),
-      send(jar, '/api/knowledge/learning-paths/ana'),
-      mutate(jar, 'POST', '/api/knowledge/learning-paths', path),
-      mutate(jar, 'POST', '/api/knowledge/learning-paths', { ...path, productId: PRODUCT, articleIds: tooMany }),
-      mutate(jar, 'POST', '/api/knowledge/learning-paths', { ...path, productId: PRODUCT, certificate: 'yes' }),
-      mutate(jar, 'PUT', `/api/knowledge/learning-paths/${PATH}`, path),
-      mutate(jar, 'POST', `/api/knowledge/learning-paths/${PATH}/publish`, {}),
+      send(jar, '/api/knowledge/courses'),
+      send(jar, '/api/knowledge/courses/ana'),
+      mutate(jar, 'POST', '/api/knowledge/courses', course),
+      mutate(jar, 'POST', '/api/knowledge/courses', { ...course, productId: PRODUCT, articleIds: tooMany }),
+      mutate(jar, 'POST', '/api/knowledge/courses', { ...course, productId: PRODUCT, certificate: 'yes' }),
+      mutate(jar, 'PUT', `/api/knowledge/courses/${COURSE}`, course),
+      mutate(jar, 'POST', `/api/knowledge/courses/${COURSE}/publish`, {}),
     ]);
     expect(refused.map(({ status }) => status)).toEqual([422, 422, 422, 422, 422, 422, 422]);
     expect(api.calls).toHaveLength(0);
-    api.stub('POST', `/v1/knowledge/learning-paths/${PATH}/publish`, { status: 422, code: 'INVALID_LEARNING_PATH', field: 'articleIds', reason: 'NONE_PUBLISHED' });
-    const response = await mutate(jar, 'POST', `/api/knowledge/learning-paths/${PATH}/publish`, { expectedVersion: 1 });
+    api.stub('POST', `/v1/knowledge/courses/${COURSE}/publish`, { status: 422, code: 'INVALID_COURSE', field: 'articleIds', reason: 'NONE_PUBLISHED' });
+    const response = await mutate(jar, 'POST', `/api/knowledge/courses/${COURSE}/publish`, { expectedVersion: 1 });
     expect(response.status).toBe(422);
-    expect(await response.json()).toMatchObject({ data: { code: 'INVALID_LEARNING_PATH', field: 'articleIds', reason: 'NONE_PUBLISHED' } });
+    expect(await response.json()).toMatchObject({ data: { code: 'INVALID_COURSE', field: 'articleIds', reason: 'NONE_PUBLISHED' } });
   });
 });
 
@@ -271,7 +271,7 @@ describe('the exams of Dojo (ADR-0170 §6)', () => {
   const question = { id: '5f4f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a06', kind: 'ONE', text: '¿Quién invita?', options: [{ id: ARTICLE, text: 'El administrador', right: true }, { id: PRODUCT, text: 'Cualquiera', right: false }], answer: null, reviewArticleId: null };
   const exam = { expectedVersion: 0, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: true, questions: [question] };
 
-  it.each(['article', 'path'])('reads that of an %s, saves it at the version the agent read, and says who passed it', async (kind) => {
+  it.each(['article', 'course'])('reads that of an %s, saves it at the version the agent read, and says who passed it', async (kind) => {
     const [route, path] = [`/api/knowledge/exams/${kind}/${ARTICLE}`, `/v1/knowledge/exams/${kind}/${ARTICLE}`];
     api.stub('GET', path, { status: 200, body: { from: path } });
     expect(await (await send(jar, route)).json()).toEqual({ from: path });
@@ -291,7 +291,7 @@ describe('the exams of Dojo (ADR-0170 §6)', () => {
   });
 
   it('refuses a shape it does not know before it reaches the API', async () => {
-    const route = `/api/knowledge/exams/path/${ARTICLE}`;
+    const route = `/api/knowledge/exams/course/${ARTICLE}`;
     const refused = await Promise.all([
       send(jar, `/api/knowledge/exams/product/${ARTICLE}`),
       send(jar, '/api/knowledge/exams/article/ana'),
@@ -309,9 +309,9 @@ describe('the exams of Dojo (ADR-0170 §6)', () => {
   });
 
   it('forwards what the API refuses with the question it is about', async () => {
-    const path = `/v1/knowledge/exams/path/${ARTICLE}`;
+    const path = `/v1/knowledge/exams/course/${ARTICLE}`;
     api.stub('PUT', path, { status: 422, code: 'INVALID_EXAM', field: 'questions', reason: 'REVIEW', members: { question: 3 } });
-    const response = await mutate(jar, 'PUT', `/api/knowledge/exams/path/${ARTICLE}`, exam);
+    const response = await mutate(jar, 'PUT', `/api/knowledge/exams/course/${ARTICLE}`, exam);
     expect(response.status).toBe(422);
     expect(await response.json()).toMatchObject({ data: { code: 'INVALID_EXAM', field: 'questions', reason: 'REVIEW', question: 3 } });
   });

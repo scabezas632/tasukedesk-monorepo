@@ -1,4 +1,4 @@
-import { DEMO_PATHS } from '../dev/demo-articles.ts';
+import { DEMO_COURSES } from '../dev/demo-articles.ts';
 import { DEMO_PEOPLE } from '../dev/demo-people.ts';
 import { expectNoSidewaysScroll, goTo, newcomer, openAcademy, part, phone, smallTargets, titled } from './support/academy.ts';
 import { copy, expect, test } from './support/fixtures.ts';
@@ -6,7 +6,7 @@ import type { Locator, Page, Route } from '@playwright/test';
 
 const FOLLOWS = '&follows=1';
 const NAMES = DEMO_PEOPLE.map(({ name }) => name ?? copy('academy.nameless'));
-const START = DEMO_PATHS[0]?.title ?? '';
+const START = DEMO_COURSES[0]?.title ?? '';
 const DAY = '\\d{1,2} [a-z]{3} \\d{4}';
 
 /** «Avance de tu empresa», of the menu. */
@@ -43,7 +43,7 @@ test.describe('the progress of the company in <tasuke-academy> (ADR-0170 §10)',
     const academy = await openAcademy(page, FOLLOWS, newcomer());
     await follow(academy);
     await expect(rows(academy)).toHaveCount(NAMES.length);
-    await expect(rows(academy).first()).toHaveAccessibleName(new RegExp(`^${NAMES[0] ?? ''} ${DAY} 2 rutas, 7 artículos, 2 exámenes$`));
+    await expect(rows(academy).first()).toHaveAccessibleName(new RegExp(`^${NAMES[0] ?? ''} ${DAY} 2 cursos, 7 artículos, 2 exámenes$`));
     await expect(detail(academy)).toHaveCount(0); // nothing opens by itself on a phone
 
     await rows(academy).nth(3).press('Enter');
@@ -84,7 +84,7 @@ test.describe('the progress of the company in <tasuke-academy> (ADR-0170 §10)',
     await expect(part(academy, 'menu')).toBeVisible();
   });
 
-  test('they also see who did each path and each article @critical', async ({ page }) => {
+  test('they also see who did each course and each article @critical', async ({ page }) => {
     await page.setViewportSize(phone);
     const academy = await openAcademy(page, FOLLOWS, newcomer());
     await follow(academy);
@@ -93,10 +93,10 @@ test.describe('the progress of the company in <tasuke-academy> (ADR-0170 §10)',
     await expect(way(academy, 'bySubject')).toHaveAttribute('aria-pressed', 'true');
     await expect(way(academy, 'bySubject')).toBeFocused();
     await expect(rows(academy)).toHaveCount(0);
-    await expect(academy.getByRole('list', { name: copy('academy.paths') }).getByRole('button')).toHaveCount(DEMO_PATHS.length);
+    await expect(academy.getByRole('list', { name: copy('academy.courses') }).getByRole('button')).toHaveCount(DEMO_COURSES.length);
 
     const start = subjects(academy).filter({ hasText: START });
-    await expect(start).toHaveAccessibleName(new RegExp(`^${START} ${DAY} Completada por 1 persona · Examen aprobado por 2 personas$`));
+    await expect(start).toHaveAccessibleName(new RegExp(`^${START} ${DAY} Completado por 1 persona · Examen aprobado por 2 personas$`));
     await start.press('Enter');
     await expect(start).toBeFocused();
     await expect(did(academy)).toHaveText([new RegExp(`Andrea Muñoz`), new RegExp(`Íñigo Paredes`)]);
@@ -146,7 +146,7 @@ test.describe('the progress of the company in <tasuke-academy> (ADR-0170 §10)',
     await expect(did(academy).last()).toBeInViewport();
   });
 
-  test('«Ver más personas» lines up with the names it is under, in the list and in what a path opens', async ({ page }) => {
+  test('«Ver más personas» lines up with the names it is under, in the list and in what a course opens', async ({ page }) => {
     await inPagesOf(page, 3);
     for (const size of [phone, wide]) {
       await page.setViewportSize(size);
@@ -178,10 +178,10 @@ test.describe('the progress of the company in <tasuke-academy> (ADR-0170 §10)',
 
   test('a company of a hundred, with long names, is read wide and on a phone without scrolling sideways', async ({ page }) => {
     const name = 'a'.repeat(80);
-    const items = Array.from({ length: 100 }, (_, at) => ({ id: `0198f0c1-7b2e-7c3a-9d41-0000000a${String(at).padStart(4, '0')}`, name: at === 0 ? name : `Persona ${String(at)}`, pathCount: 2, articleCount: 7, examCount: 2, lastAt: '2026-12-22T15:00:00.000Z' }));
+    const items = Array.from({ length: 100 }, (_, at) => ({ id: `0198f0c1-7b2e-7c3a-9d41-0000000a${String(at).padStart(4, '0')}`, name: at === 0 ? name : `Persona ${String(at)}`, courseCount: 2, articleCount: 7, examCount: 2, lastAt: '2026-12-22T15:00:00.000Z' }));
     await page.route('**/company-progress/people?*', (route: Route) => route.fulfill({ json: { total: 100, items, nextCursor: null } }));
     const title = 'T'.repeat(200);
-    await page.route('**/company-progress/people/*', (route: Route) => route.fulfill({ json: { id: items[0]?.id, name, paths: [], articles: [{ id: items[1]?.id, title, completedAt: '2026-12-22T15:00:00.000Z', passedAt: '2026-12-22T15:00:00.000Z' }] } }));
+    await page.route('**/company-progress/people/*', (route: Route) => route.fulfill({ json: { id: items[0]?.id, name, courses: [], articles: [{ id: items[1]?.id, title, completedAt: '2026-12-22T15:00:00.000Z', passedAt: '2026-12-22T15:00:00.000Z' }] } }));
     for (const viewport of [wide, { width: 320, height: 640 }]) {
       await page.setViewportSize(viewport);
       const academy = await openAcademy(page, FOLLOWS, newcomer());
@@ -242,7 +242,7 @@ test.describe('the progress of the company in <tasuke-academy> (ADR-0170 §10)',
     await expect(more(academy)).toBeVisible();
     expect(await smallTargets(academy)).toEqual([]);
     await rows(academy).first().click();
-    await expect(part(academy, 'person-paths')).toBeVisible();
+    await expect(part(academy, 'person-courses')).toBeVisible();
     expect(await smallTargets(academy)).toEqual([]);
     await way(academy, 'bySubject').click();
     await expect(subjects(academy).first()).toBeVisible();

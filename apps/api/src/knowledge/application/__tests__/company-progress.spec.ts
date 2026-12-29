@@ -5,7 +5,7 @@ import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-cu
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
-import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
+import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -14,7 +14,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { Article } from '../../domain/article.js';
 import { CompanyPersonNotFoundError, CompanyProgressNotAllowedError, CompanySubjectNotFoundError } from '../../domain/company-progress.errors.js';
-import { LearningPath } from '../../domain/learning-path.js';
+import { Course } from '../../domain/course.js';
 import { GetCompanyPerson, GetCompanySubject, ListCompanyPeople, ListCompanySubjects } from '../company-progress.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
@@ -29,7 +29,7 @@ const day = (date: number): Date => new Date(Date.UTC(2027, 0, date));
 /** ADR-0170 §10: «Las empresas ven el avance de su gente». */
 describe('the progress of a company', () => {
   let articles: InMemoryArticleRepository;
-  let paths: InMemoryLearningPathRepository;
+  let courses: InMemoryCourseRepository;
   let progress: InMemoryLearningProgressStore;
   let settings: InMemoryKnowledgeSettingsRepository;
   /** Who belongs to the company of whoever asks, as the contacts name them now. */
@@ -61,11 +61,11 @@ describe('the progress of a company', () => {
   const names = async (page: { readonly limit?: number; readonly cursor?: string } = {}) => (await people(page)).people.map(({ name }) => name);
 
   beforeEach(async () => {
-    [articles, paths, progress, settings] = [new InMemoryArticleRepository(), new InMemoryLearningPathRepository(), new InMemoryLearningProgressStore(), new InMemoryKnowledgeSettingsRepository()];
+    [articles, courses, progress, settings] = [new InMemoryArticleRepository(), new InMemoryCourseRepository(), new InMemoryLearningProgressStore(), new InMemoryKnowledgeSettingsRepository()];
     company = new Map([[ANA, 'Ana Rivas'], [BETO, 'Beto Díaz'], [CARLA, 'Carla Núñez'], [DANI, 'Dani Soto']]);
     const deps = {
       articles,
-      paths,
+      courses,
       progress,
       settings,
       exams: new InMemoryExamRepository(),
@@ -74,10 +74,10 @@ describe('the progress of a company', () => {
     };
     [list, person, subjects, subject] = [new ListCompanyPeople(deps), new GetCompanyPerson(deps), new ListCompanySubjects(deps), new GetCompanySubject(deps)];
     [enter, pay] = [await published('Entrar'), await published('Pagar', BILLING)];
-    const path = expectOk(LearningPath.create({ productId: HELP, content: { title: 'Primeros pasos', description: 'd', articleIds: [enter], certificate: false } }, ctx()));
-    expectOk(path.publish(ctx()));
-    expectOk(await paths.save(path));
-    start = path.id;
+    const course = expectOk(Course.create({ productId: HELP, content: { title: 'Primeros pasos', description: 'd', articleIds: [enter], certificate: false } }, ctx()));
+    expectOk(course.publish(ctx()));
+    expectOk(await courses.save(course));
+    start = course.id;
     await turn(HELP, true);
   });
 
@@ -141,15 +141,15 @@ describe('the progress of a company', () => {
 
   describe('by person', () => {
     it('is everybody who completed or passed something, whoever asks included, with how much and the last day', async () => {
-      await complete(ANA, enter, 3); // which is all the path has
+      await complete(ANA, enter, 3); // which is all the course has
       await pass(BETO, start, 5);
       await complete(CARLA, pay, 6, BILLING); // of a product that is not the one of the token
       await complete(EVA, enter, 7); // of another company
       expect(await people()).toEqual({
         total: 2,
         people: [
-          { id: ANA, name: 'Ana Rivas', pathCount: 1, articleCount: 1, examCount: 0, lastAt: day(3) },
-          { id: BETO, name: 'Beto Díaz', pathCount: 0, articleCount: 0, examCount: 1, lastAt: day(5) },
+          { id: ANA, name: 'Ana Rivas', courseCount: 1, articleCount: 1, examCount: 0, lastAt: day(3) },
+          { id: BETO, name: 'Beto Díaz', courseCount: 0, articleCount: 0, examCount: 1, lastAt: day(5) },
         ],
         nextCursor: null,
       });
@@ -206,7 +206,7 @@ describe('the progress of a company', () => {
       expect(expectOk(await person.execute({ actor: follower(), personId: BETO.toUpperCase() }))).toEqual({
         id: BETO,
         name: 'Beto Díaz',
-        paths: [{ id: start, title: 'Primeros pasos', completedAt: day(3), passedAt: day(5) }],
+        courses: [{ id: start, title: 'Primeros pasos', completedAt: day(3), passedAt: day(5) }],
         articles: [{ id: enter, title: 'Entrar', completedAt: day(3), passedAt: null }],
       });
     });
@@ -218,17 +218,17 @@ describe('the progress of a company', () => {
     });
   });
 
-  describe('by path and by article', () => {
+  describe('by course and by article', () => {
     const did = async (actor = follower()) => expectOk(await subjects.execute({ actor }));
     const who = async (subjectId: string, page: { readonly limit?: number; readonly cursor?: string } = {}, actor = follower()) => expectOk(await subject.execute({ actor, subjectId, ...page }));
 
     it('is what somebody of the company completed or passed, with how many of them did and the last day', async () => {
-      await complete(ANA, enter, 3); // which is all the path has
+      await complete(ANA, enter, 3); // which is all the course has
       await complete(BETO, enter, 4);
       await pass(CARLA, start, 6);
       await complete(EVA, enter, 7); // of another company
       expect(await did()).toEqual([
-        { kind: 'PATH', id: start, title: 'Primeros pasos', completedCount: 2, passedCount: 1, lastAt: day(6) },
+        { kind: 'COURSE', id: start, title: 'Primeros pasos', completedCount: 2, passedCount: 1, lastAt: day(6) },
         { kind: 'ARTICLE', id: enter, title: 'Entrar', completedCount: 2, passedCount: 0, lastAt: day(4) },
       ]);
     });
@@ -250,7 +250,7 @@ describe('the progress of a company', () => {
       await pass(ANA, start, 9);
       await pass(CARLA, start, 6);
       expect(await who(start.toUpperCase())).toEqual({
-        kind: 'PATH',
+        kind: 'COURSE',
         id: start,
         title: 'Primeros pasos',
         completedCount: 2,

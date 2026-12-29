@@ -3,7 +3,7 @@ export interface DemoPerson {
   readonly id: string;
   /** `null` when their product sends none. */
   readonly name: string | null;
-  /** The day they completed each path (`f…`) and each article (`e…`), by the last four digits of its id in `demo-articles.ts`. */
+  /** The day they completed each course (`f…`) and each article (`e…`), by the last four digits of its id in `demo-articles.ts`. */
   readonly completed: Readonly<Record<string, string>>;
   /** The day they passed the exam of each. */
   readonly passed: Readonly<Record<string, string>>;
@@ -11,7 +11,7 @@ export interface DemoPerson {
 
 const id = (last: string): string => `0198f0c1-7b2e-7c3a-9d41-00000000${last}`;
 
-/** By name, as the API lists them. Íñigo passed the exam of a path that has an article more since. */
+/** By name, as the API lists them. Íñigo passed the exam of a course that has an article more since. */
 export const DEMO_PEOPLE: readonly DemoPerson[] = [
   {
     id: id('9001'),

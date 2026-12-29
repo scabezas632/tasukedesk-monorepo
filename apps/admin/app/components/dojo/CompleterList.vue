@@ -11,15 +11,15 @@ import UiNotice from '../ui/UiNotice.vue';
 import CertificateAnnulment from './CertificateAnnulment.vue';
 
 /**
- * ADR-0170 §9: who completed an article, or a learning path, or who passed its exam (`exam`), the last one first, for whoever publishes in its product. A contact is a page of Desk: only
+ * ADR-0170 §9: who completed an article, or a course, or who passed its exam (`exam`), the last one first, for whoever publishes in its product. A contact is a page of Desk: only
  * somebody with a role there in the product is taken to it (`contacts`). Whoever the contacts no longer name still counts, and is not listed. Beside each one, the certificate they opened, if
  * any, and its annulment (§7).
  */
-const props = defineProps<{ kind: 'article' | 'path'; id: string; exam?: boolean; contacts?: boolean }>();
+const props = defineProps<{ kind: 'article' | 'course'; id: string; exam?: boolean; contacts?: boolean }>();
 const { t, te, locale } = useI18n();
 const api = useApi();
 const PAGE = 20;
-const ROUTES = { article: 'articles', path: 'learning-paths' } as const;
+const ROUTES = { article: 'articles', course: 'courses' } as const;
 const words = computed(() => `dojo.completers.${props.exam ? 'exam' : props.kind}`);
 
 const total = ref(0);

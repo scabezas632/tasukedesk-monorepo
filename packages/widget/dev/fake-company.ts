@@ -1,9 +1,9 @@
 // The people of the company of a customer in the in-memory fake (ADR-0170 §10). DEVELOPMENT AND TESTS ONLY, as `fake-api.ts`. It answers with the shapes and the order of the real one
-// (`apps/api/src/knowledge/application/company-progress.ts`): by name, a page at a time, and what each completed and passed, the last one first; and the same by path and by article.
+// (`apps/api/src/knowledge/application/company-progress.ts`): by name, a page at a time, and what each completed and passed, the last one first; and the same by course and by article.
 import type { Accomplishment, CompanyPerson, CompanyPersonList, CompanyPersonSummary, CompanySubject, CompanySubjectList, CompanySubjectSummary, SubjectPerson } from '@tasuke/sdk';
 import type { DemoPerson } from './demo-people.ts';
 
-/** An article or a path of the academy. */
+/** An article or a course of the academy. */
 interface Titled {
   readonly id: string;
   readonly title: string;
@@ -37,16 +37,16 @@ export class FakeCompany {
   private readonly people: readonly CompanyPerson[];
   private readonly done: readonly Done[];
 
-  constructor(people: readonly DemoPerson[], paths: readonly Titled[], articles: readonly Titled[]) {
+  constructor(people: readonly DemoPerson[], courses: readonly Titled[], articles: readonly Titled[]) {
     this.people = people.map(({ id, name, completed, passed }) => {
       const did = (offered: readonly Titled[]): Accomplishment[] =>
         offered
           .map((one) => ({ id: one.id, title: one.title, completedAt: at(completed[one.id.slice(-4)]), passedAt: at(passed[one.id.slice(-4)]) }))
           .filter((one) => lastOf([one]) !== '')
           .sort((a, b) => lastOf([b]).localeCompare(lastOf([a])) || a.title.localeCompare(b.title, 'es'));
-      return { id, name, paths: did(paths), articles: did(articles) } satisfies CompanyPerson;
+      return { id, name, courses: did(courses), articles: did(articles) } satisfies CompanyPerson;
     });
-    this.done = [...this.doneOf('PATH', paths), ...this.doneOf('ARTICLE', articles)];
+    this.done = [...this.doneOf('COURSE', courses), ...this.doneOf('ARTICLE', articles)];
   }
 
   list(limit: number, cursor?: string): CompanyPersonList {
@@ -67,16 +67,16 @@ export class FakeCompany {
     return done === undefined ? undefined : ({ ...done.summary, ...pageOf(done.people, limit, cursor) } satisfies CompanySubject);
   }
 
-  private summaryOf({ id, name, paths, articles }: CompanyPerson): CompanyPersonSummary {
-    const everything = [...paths, ...articles];
-    return { id, name, pathCount: countsOf(paths).completed, articleCount: countsOf(articles).completed, examCount: countsOf(everything).passed, lastAt: lastOf(everything) };
+  private summaryOf({ id, name, courses, articles }: CompanyPerson): CompanyPersonSummary {
+    const everything = [...courses, ...articles];
+    return { id, name, courseCount: countsOf(courses).completed, articleCount: countsOf(articles).completed, examCount: countsOf(everything).passed, lastAt: lastOf(everything) };
   }
 
   private doneOf(kind: CompanySubjectSummary['kind'], offered: readonly Titled[]): Done[] {
     return [...offered]
       .sort((a, b) => a.title.localeCompare(b.title, 'es'))
       .map(({ id, title }): Done => {
-        const people = this.people.flatMap((person) => [...person.paths, ...person.articles].filter((one) => one.id === id).map(({ completedAt, passedAt }) => ({ id: person.id, name: person.name, completedAt, passedAt })));
+        const people = this.people.flatMap((person) => [...person.courses, ...person.articles].filter((one) => one.id === id).map(({ completedAt, passedAt }) => ({ id: person.id, name: person.name, completedAt, passedAt })));
         const { completed, passed } = countsOf(people);
         return { summary: { kind, id, title, completedCount: completed, passedCount: passed, lastAt: lastOf(people) }, people };
       })

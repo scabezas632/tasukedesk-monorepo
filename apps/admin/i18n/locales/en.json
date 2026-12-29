@@ -451,11 +451,11 @@
     "ARTICLE_WITHOUT_CHANGES": "The article has no unpublished changes.",
     "ARTICLE_NOT_PUBLISHED": "The article is not published.",
     "ARTICLE_LIMIT_REACHED": "The product reached the limit of 1000 articles, archived ones included.",
-    "INVALID_LEARNING_PATH": "The learning path could not be saved: check the fields.",
-    "LEARNING_PATH_NOT_FOUND": "That learning path does not exist or is out of your reach.",
-    "LEARNING_PATH_ARCHIVED": "The learning path is archived: restore it to change it.",
-    "LEARNING_PATH_NOT_ARCHIVED": "The learning path is no longer archived.",
-    "LEARNING_PATH_LIMIT_REACHED": "The product has reached the limit of 100 learning paths, archived ones included.",
+    "INVALID_COURSE": "The course could not be saved: check the fields.",
+    "COURSE_NOT_FOUND": "That course does not exist or is out of your reach.",
+    "COURSE_ARCHIVED": "The course is archived: restore it to change it.",
+    "COURSE_NOT_ARCHIVED": "The course is no longer archived.",
+    "COURSE_LIMIT_REACHED": "The product has reached the limit of 100 courses, archived ones included.",
     "INVALID_EXAM": "The exam could not be saved: check its questions.",
     "CERTIFICATE_NOT_FOUND": "That certificate no longer exists or is out of your reach.",
     "CERTIFICATE_ANNULLED": "That certificate was already annulled.",
@@ -1966,7 +1966,7 @@
       "switch": "Tasuke {application}. Switch application",
       "lines": {
         "desk": "Tickets and replies to customers",
-        "dojo": "Articles, paths and certificates",
+        "dojo": "Articles, courses and certificates",
         "shirase": "Incidents and maintenance"
       },
       "stays": "You stay in {product} when you switch."
@@ -1974,7 +1974,7 @@
     "dojo": {
       "brand": "Tasuke Dojo, go to the articles",
       "articles": "Articles",
-      "paths": "Learning paths",
+      "courses": "Courses",
       "indicators": "Indicators",
       "settings": "Settings"
     }
@@ -2387,7 +2387,7 @@
       "erase": "Erase this data",
       "eraseDataOf": "Erase this data of {product}",
       "eraseOf": "Erase what they read, completed and passed in {product}",
-      "question": "Everything the academy of {product} keeps of {name} is erased for good: the articles they opened, their answers, what they completed, their learning paths, their exams and their certificates. What they read is also gone from their tickets, which do not change.",
+      "question": "Everything the academy of {product} keeps of {name} is erased for good: the articles they opened, their answers, what they completed, their courses, their exams and their certificates. What they read is also gone from their tickets, which do not change.",
       "confirm": "Erase for good",
       "erased": "What the academy of {product} kept of {name} was erased.",
       "failed": "We could not read what this contact did in the academy."
@@ -5265,7 +5265,7 @@
           "widgetLogos": "{count} widget logo | {count} widget logos",
           "groupAliases": "{count} alias of a product group | {count} aliases of product groups",
           "articles": "{count} article of Tasuke Dojo | {count} articles of Tasuke Dojo",
-          "learningPaths": "{count} Tasuke Dojo learning path | {count} Tasuke Dojo learning paths",
+          "courses": "{count} Tasuke Dojo course | {count} Tasuke Dojo courses",
           "certificates": "{count} Tasuke Dojo certificate, which can no longer be checked | {count} Tasuke Dojo certificates, which can no longer be checked"
         }
       }
@@ -5406,7 +5406,7 @@
         "SUPERVISOR": "Also sees every team and reassigns.",
         "PRODUCT_ADMIN": "Also configures it. Counts in every application.",
         "AUTHOR": "Writes and edits drafts.",
-        "EDITOR": "Also publishes, and builds paths, exams and certificates.",
+        "EDITOR": "Also publishes, and builds courses, exams and certificates.",
         "PUBLISHER": "Publishes, updates and closes the bulletins of the whole organization."
       },
       "publisherNote": "It gives no access to tickets: they only see how many are linked to each bulletin.",
@@ -9589,8 +9589,8 @@
       "archiveDialog": {
         "title": "Archive “{title}”",
         "published": "Customers stop seeing it.",
-        "paths": "It is also no longer shown in the learning path {names}. | It is also no longer shown in {count} learning paths: {names}.",
-        "path": "“{title}”",
+        "courses": "It is also no longer shown in the course {names}. | It is also no longer shown in {count} courses: {names}.",
+        "course": "“{title}”",
         "text": "The article is kept and can be restored as a draft."
       },
       "discardDialog": {
@@ -9726,7 +9726,7 @@
         "widgetAny": "In the widget.",
         "academy": "In the academy, under {topics}.",
         "academyAny": "In the academy.",
-        "path": "In the path {names}. | In the paths {names}."
+        "course": "In the course {names}. | In the courses {names}."
       }
     },
     "completers": {
@@ -9735,7 +9735,7 @@
         "count": "{count} person completed it. | {count} people completed it.",
         "none": "Nobody has completed it yet."
       },
-      "path": {
+      "course": {
         "title": "Who completed it",
         "count": "{count} person completed it. | {count} people completed it.",
         "none": "Nobody has completed it yet."
@@ -9760,18 +9760,18 @@
         }
       }
     },
-    "paths": {
-      "title": "Learning paths",
-      "add": "New learning path",
+    "courses": {
+      "title": "Courses",
+      "add": "New course",
       "search": "Search by title",
-      "noMatch": "No learning path matches",
+      "noMatch": "No course matches",
       "empty": {
-        "title": "No learning paths yet",
+        "title": "No courses yet",
         "text": "Build the first one of {product}: it stays a draft until it is published."
       },
       "forbidden": {
         "title": "Only for who publishes the articles",
-        "text": "Learning paths are for the editors of Dojo and whoever administers the product. If you need them, ask whoever administers {product} for the Editor role."
+        "text": "Courses are for the editors of Dojo and whoever administers the product. If you need them, ask whoever administers {product} for the Editor role."
       },
       "status": {
         "DRAFT": "Draft",
@@ -9779,7 +9779,7 @@
         "ARCHIVED": "Archived"
       },
       "columns": {
-        "path": "Learning path"
+        "course": "Course"
       },
       "clear": "Clear the search",
       "finishers": "{count} person completed it | {count} people completed it",
@@ -9795,12 +9795,12 @@
       "unpublished": "Not published",
       "archived": "Archived"
     },
-    "path": {
+    "course": {
       "title": "Title",
       "description": "Description",
       "descriptionHint": "One or two sentences that say what is learned. Customers read them before they start.",
       "articles": "Articles",
-      "noArticles": "The learning path has no articles yet.",
+      "noArticles": "The course has no articles yet.",
       "notSeen": "Customers do not see it",
       "unknownArticle": "An article that no longer exists",
       "moveUp": "Move “{title}” up",
@@ -9808,7 +9808,7 @@
       "moved": "“{title}” is now in place {position} of {count}.",
       "remove": "Remove",
       "removeOf": "Remove “{title}”",
-      "removed": "“{title}” is no longer in the learning path.",
+      "removed": "“{title}” is no longer in the course.",
       "search": "Add an article",
       "searchHint": "Find it by its title.",
       "add": "Add",
@@ -9818,7 +9818,7 @@
       "noCandidates": "No article matches.",
       "nothingToAdd": "{product} has no more articles to add.",
       "moreCandidates": "There is {count} more: find it by its title. | There are {count} more: find them by their title.",
-      "details": "State of the learning path",
+      "details": "State of the course",
       "draftNote": "Customers do not see it until it is published.",
       "publishedNote": "Customers see it. What you save applies at once.",
       "archivedNote": "It is archived: customers do not see it and it cannot be edited. Everybody’s progress is kept.",
@@ -9831,36 +9831,36 @@
       "articlesReasons": {
         "REQUIRED": "Add at least one article.",
         "NONE_PUBLISHED": "Customers see none of these articles: add a published one, or publish one of these.",
-        "TOO_LONG": "A learning path has at most {max} articles.",
+        "TOO_LONG": "A course has at most {max} articles.",
         "INVALID": "One of the articles can no longer be used: remove it."
       },
       "archiveDialog": {
         "title": "Archive “{title}”",
         "published": "Customers no longer see it.",
-        "text": "The learning path is kept, with every customer’s progress, and can be restored as a draft."
+        "text": "The course is kept, with every customer’s progress, and can be restored as a draft."
       },
       "done": {
-        "publish": "Learning path published.",
-        "archive": "Learning path archived.",
-        "restore": "Learning path restored as a draft."
+        "publish": "Course published.",
+        "archive": "Course archived.",
+        "restore": "Course restored as a draft."
       },
       "conflict": {
-        "title": "This learning path changed while you were editing it",
+        "title": "This course changed while you were editing it",
         "text": "What you changed is still here, unsaved.",
         "archived": "It was archived, so it can no longer be saved. Copy what you need.",
         "certificate": "It gives a certificate to whoever completes it.",
         "see": "See what is saved",
         "keepMine": "Save mine over it",
         "useSaved": "Use what is saved",
-        "updated": "This learning path changed while you had it open. You now see the latest: check it and try again."
+        "updated": "This course changed while you had it open. You now see the latest: check it and try again."
       },
-      "titlePlaceholder": "Title of the path",
+      "titlePlaceholder": "Title of the course",
       "insertHere": "Add here",
       "insertHereAfter": "Add here, after “{title}”",
       "insertAnother": "Add another article",
       "insertFirst": "Add article",
       "certificateStep": "Certificate",
-      "certificateHint": "In the name of whoever completes the path. It proves that their account completed it, not who was at the screen.",
+      "certificateHint": "In the name of whoever completes the course. It proves that their account completed it, not who was at the screen.",
       "preview": {
         "title": "As the customer sees it",
         "articles": "{count} article | {count} articles",
@@ -9869,7 +9869,7 @@
         "note": "It changes as you edit. The order is a guide: the customer can open any of them."
       },
       "translation": {
-        "left": "Whoever reads in {language} sees the path in {original} until it has a title and a description here.",
+        "left": "Whoever reads in {language} sees the course in {original} until it has a title and a description here.",
         "whole": "Whoever reads in {language} sees this title and this description.",
         "shared": "The articles, the exam and the certificate are the same in every language.",
         "said": "In {original}: {text}",
@@ -9882,7 +9882,7 @@
       "of": "Exam of “{title}”",
       "enabled": {
         "article": "Ask for the exam to complete the article",
-        "path": "Ask for the exam to complete the learning path"
+        "course": "Ask for the exam to complete the course"
       },
       "enabledHint": "While it is not asked for, you can save it half written.",
       "passMark": "Pass mark (%)",
@@ -9924,11 +9924,11 @@
       "notes": {
         "on": {
           "article": "Customers complete the article when they pass it.",
-          "path": "Customers complete the learning path when they finish its articles and pass it."
+          "course": "Customers complete the course when they finish its articles and pass it."
         },
         "off": {
           "article": "Customers do not see it: they complete the article with “Mark as read”.",
-          "path": "Customers do not see it: they complete the learning path when they finish its articles."
+          "course": "Customers do not see it: they complete the course when they finish its articles."
         }
       },
       "results": {
@@ -9954,15 +9954,15 @@
           "TOO_LONG": "One of the options is too long."
         },
         "review": {
-          "REVIEW": "Choose the article of the learning path where it is reviewed.",
-          "GONE": "The article where it was reviewed is no longer in the learning path: choose another one."
+          "REVIEW": "Choose the article of the course where it is reviewed.",
+          "GONE": "The article where it was reviewed is no longer in the course: choose another one."
         }
       },
       "card": {
         "summary": "{count} question. It takes {passMark}% to pass. | {count} questions. It takes {passMark}% to pass.",
         "none": "It has no questions yet.",
         "certificate": "Whoever passes it gets a certificate.",
-        "unreviewed": "{count} question was reviewed in an article that is no longer in the learning path: choose another one. | {count} questions were reviewed in an article that is no longer in the learning path: choose another one.",
+        "unreviewed": "{count} question was reviewed in an article that is no longer in the course: choose another one. | {count} questions were reviewed in an article that is no longer in the course: choose another one.",
         "open": "Edit the exam",
         "create": "Create the exam"
       },
@@ -10015,7 +10015,7 @@
         "left": "Customers see the exam in {original} until all of it is translated. {count} question is missing. | Customers see the exam in {original} until all of it is translated. {count} questions are missing.",
         "whole": {
           "article": "All of it is translated. Whoever reads the article in {language} takes it in {language}.",
-          "path": "All of it is translated. Whoever reads in {language} takes it in {language}."
+          "course": "All of it is translated. Whoever reads in {language} takes it in {language}."
         },
         "none": "Write the questions in {original} first: they are translated here.",
         "said": "In {original}: {text}",
@@ -10032,7 +10032,7 @@
     "certificate": {
       "label": {
         "article": "Give a certificate to whoever passes it",
-        "path": "Give a certificate to whoever completes it"
+        "course": "Give a certificate to whoever completes it"
       },
       "hint": {
         "article": "Each customer gets it in the academy, in their name; also whoever had already passed it. It proves that their account passed it, not who was at the screen."
@@ -10138,7 +10138,7 @@
     "portal": {
       "title": "Academy portal",
       "description": "A site on a domain of its own where your customers open the academy with the account they already have.",
-      "descriptionOfGroup": "A site on a domain of its own where the customers of the group sign in with their account and see the articles and paths of all its products.",
+      "descriptionOfGroup": "A site on a domain of its own where the customers of the group sign in with their account and see the articles and courses of all its products.",
       "saved": "The portal was saved.",
       "turnedOn": "The portal is on.",
       "turnedOff": "The portal is off.",

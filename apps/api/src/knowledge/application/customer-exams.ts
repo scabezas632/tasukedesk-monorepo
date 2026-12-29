@@ -12,11 +12,11 @@ import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError,
 import type { ExamRepository } from '../domain/exam.repository.js';
 import type { AskedQuestion, Exam, ExamKind, QuestionAnswer } from '../domain/exam.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
-import type { LearningPathRepository } from '../domain/learning-path.repository.js';
+import type { CourseRepository } from '../domain/course.repository.js';
 import { walkOf } from '../domain/learning-progress.js';
 import type { LearningProgress } from '../domain/learning-progress.js';
 import { readableBy } from './customer-articles.js';
-import { endingsOf, readablePath, readingOf } from './customer-paths.js';
+import { endingsOf, readableCourse, readingOf } from './customer-courses.js';
 import { givesCertificate } from './given-certificate.js';
 import type { ExamAttemptStore } from './ports/exam-attempt.store.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
@@ -24,9 +24,9 @@ import type { KnowledgeReaderDirectory } from './ports/knowledge-reader.director
 import type { LearningProgressStore } from './ports/learning-progress.store.js';
 
 export interface CustomerExamsDeps {
-  readonly exams: Pick<ExamRepository, 'findById' | 'askedOfPaths'>;
+  readonly exams: Pick<ExamRepository, 'findById' | 'askedOfCourses'>;
   readonly articles: Pick<ArticleRepository, 'findById' | 'listPublished'>;
-  readonly paths: Pick<LearningPathRepository, 'findById' | 'listPublished'>;
+  readonly courses: Pick<CourseRepository, 'findById' | 'listPublished'>;
   readonly customers: Pick<KnowledgeCustomerSource, 'reads'>;
   readonly attempts: Pick<ExamAttemptStore, 'lastOf' | 'record'>;
   readonly progress: Pick<LearningProgressStore, 'of' | 'pass' | 'complete' | 'finish'>;
@@ -41,28 +41,28 @@ interface ArticleToReview {
   readonly title: string;
 }
 
-/** An exam that is on, of an article or a path the customer reads. */
+/** An exam that is on, of an article or a course the customer reads. */
 interface OpenedExam {
   readonly exam: Exam;
   readonly contactId: string;
-  /** That of its article or its path, and the language it is in: the original when it is not said in that of the customer. */
+  /** That of its article or its course, and the language it is in: the original when it is not said in that of the customer. */
   readonly title: string;
   readonly language: ArticleLanguage;
   /** The one the exam is asked in, all of it (ADR-0172 §6). */
   readonly askedIn: ArticleLanguage;
   /** Where a question is reviewed, while the customer reads it. */
   readonly reviewIn: (articleId: string | null) => ArticleToReview | null;
-  /** Whether they did all it takes to have the certificate of the article or the path; never of one whose editor asked for none (§7). */
+  /** Whether they did all it takes to have the certificate of the article or the course; never of one whose editor asked for none (§7). */
   readonly certified: (progress: LearningProgress) => boolean;
-  /** The article it completes; none at the end of a path. */
+  /** The article it completes; none at the end of a course. */
   readonly article?: Article;
 }
 
 /**
- * ADR-0170 §2, §6: whoever reads the article, or goes through the path, takes its exam. Any other case is the same not found, so nobody learns that somebody is writing one. ADR-0172 §6: that of
- * an article comes in the language it is read in, that of a path in the one of the customer, and either in the original when it is not all said so.
+ * ADR-0170 §2, §6: whoever reads the article, or goes through the course, takes its exam. Any other case is the same not found, so nobody learns that somebody is writing one. ADR-0172 §6: that of
+ * an article comes in the language it is read in, that of a course in the one of the customer, and either in the original when it is not all said so.
  */
-async function openExam(deps: Pick<CustomerExamsDeps, 'exams' | 'articles' | 'paths' | 'customers'>, actor: ActorRef, examId: string, wanted?: ArticleLanguage): Promise<Option<OpenedExam>> {
+async function openExam(deps: Pick<CustomerExamsDeps, 'exams' | 'articles' | 'courses' | 'customers'>, actor: ActorRef, examId: string, wanted?: ArticleLanguage): Promise<Option<OpenedExam>> {
   const found = await deps.exams.findById(examId);
   if (actor.type !== 'CONTACT' || found.isNone() || !found.unwrap().enabled) return None;
   const [exam, { contactId }] = [found.unwrap(), actor];
@@ -76,19 +76,19 @@ async function openExam(deps: Pick<CustomerExamsDeps, 'exams' | 'articles' | 'pa
     const askedIn = exam.asksIn(language) ? language : original.language;
     return Some({ exam, contactId, title, language, askedIn, reviewIn: () => ({ id: exam.id, title }), certified: ({ exams }) => exam.certifies && exams.has(exam.id), article });
   }
-  const opened = await readablePath(deps, actor, exam.id, wanted);
+  const opened = await readableCourse(deps, actor, exam.id, wanted);
   if (opened.isNone()) return None;
-  const { path, content: { title, language, articleIds, certificate }, readable } = opened.unwrap();
+  const { course, content: { title, language, articleIds, certificate }, readable } = opened.unwrap();
   const reviewIn = (articleId: string | null): ArticleToReview | null => {
     const article = articleId === null ? undefined : readable.get(articleId);
     return article === undefined ? null : { id: article.id, title: article.title };
   };
-  const certified = (progress: LearningProgress): boolean => certificate && (walkOf({ id: path.id, articleIds, asksForExam: true }, readable, progress)?.finishedAt ?? null) !== null;
-  return Some({ exam, contactId, title, language, askedIn: exam.asksIn(wanted) ? wanted : path.language, reviewIn, certified });
+  const certified = (progress: LearningProgress): boolean => certificate && (walkOf({ id: course.id, articleIds, asksForExam: true }, readable, progress)?.finishedAt ?? null) !== null;
+  return Some({ exam, contactId, title, language, askedIn: exam.asksIn(wanted) ? wanted : course.language, reviewIn, certified });
 }
 
 export interface CustomerExam {
-  /** That of its article or its path, whose title it has. */
+  /** That of its article or its course, whose title it has. */
   readonly id: string;
   readonly kind: ExamKind;
   readonly title: string;
@@ -101,7 +101,7 @@ export interface CustomerExam {
   readonly needed: number;
   /** Once they passed it, for good. */
   readonly passedAt: Date | null;
-  /** Whether they have a certificate by now (§7): at the end of a path, once nothing is left of it. */
+  /** Whether they have a certificate by now (§7): at the end of a course, once nothing is left of it. */
   readonly hasCertificate: boolean;
   /** Which of their attempts comes next. */
   readonly attempt: number;
@@ -182,14 +182,14 @@ export interface AnswerExamDeps extends CustomerExamsDeps {
 export type AnswerExamError = ExamNotFoundError | ExamAlreadyAnsweredError | ExamChangedError | ExamAttemptsExhaustedError;
 
 /**
- * ADR-0170 §5, §6, §10: corrects an attempt and keeps how it went. Passing completes the article, once for every path that has it, or the path, once its articles are completed too; all of it or
+ * ADR-0170 §5, §6, §10: corrects an attempt and keeps how it went. Passing completes the article, once for every course that has it, or the course, once its articles are completed too; all of it or
  * nothing. An attempt is spent once, whichever tab sent it, and none on an exam that asks something else by now. The product knows them before anything is kept of them.
  */
 export class AnswerExam {
   constructor(private readonly deps: AnswerExamDeps) {}
 
   async execute({ actor, examId, number, attempt, language, answers }: AnswerExamCommand): Promise<Result<CustomerExam, AnswerExamError>> {
-    const { attempts, progress, paths, readers, ids, clock, unitOfWork } = this.deps;
+    const { attempts, progress, courses, readers, ids, clock, unitOfWork } = this.deps;
     const found = await openExam(this.deps, actor, examId, language);
     if (found.isNone()) return Err(new ExamNotFoundError());
     const opened = found.unwrap();
@@ -204,8 +204,8 @@ export class AnswerExam {
     await readers.markKnownIn(contactId, productId);
     const grade = exam.grade(answers);
     const read = article === undefined ? undefined : readingOf(article, { number: Number.POSITIVE_INFINITY, language }, did);
-    // The paths it may finish: its own, or those that have its article.
-    const endings = grade.passed ? await endingsOf(this.deps, (await paths.listPublished([productId])).filter((path) => path.id === id || path.articleIds.includes(id)), productId) : [];
+    // The courses it may finish: its own, or those that have its article.
+    const endings = grade.passed ? await endingsOf(this.deps, (await courses.listPublished([productId])).filter((course) => course.id === id || course.articleIds.includes(id)), productId) : [];
     const kept = await unitOfWork.run(async (): Promise<Result<void, ExamAlreadyAnsweredError>> => {
       if (!(await attempts.record({ id: ids.next(), examId: id, contactId, productId, attempt, number, answeredAt: at, ...grade }))) return Err(new ExamAlreadyAnsweredError());
       if (!grade.passed) return Ok(undefined);

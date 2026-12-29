@@ -10,9 +10,9 @@ const FIRST_STEPS = id('3a01');
 const read = { completedAt: '2027-01-03T15:00:00.000Z', updated: false };
 const offered = (articleId: string, title: string, completion: object | null = null) => ({ id: articleId, title, summary: `Sobre ${title.toLowerCase()}.`, language: 'es', completion });
 const article = (articleId: string, title: string, overrides: object = {}) => ({ ...offered(articleId, title), text: 'Abre tu perfil.', number: 4, exam: null, givesCertificate: false, videos: [], section: { id: ACCESS, label: 'Acceso' }, ...overrides });
-const home = (overrides: Record<string, unknown> = {}) => ({ name: 'Academia Obralia', paths: [], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 6 }], certificateCount: 0, companyProgress: false, ...overrides });
+const home = (overrides: Record<string, unknown> = {}) => ({ name: 'Academia Obralia', courses: [], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 6 }], certificateCount: 0, companyProgress: false, ...overrides });
 const exam = { questionCount: 4, passMark: 70, passedAt: null };
-const path = (completions: ReadonlyArray<object | null> = [read, null, null], overrides: { readonly givesCertificate?: boolean; readonly [key: string]: unknown } = {}) => ({
+const course = (completions: ReadonlyArray<object | null> = [read, null, null], overrides: { readonly givesCertificate?: boolean; readonly [key: string]: unknown } = {}) => ({
   id: FIRST_STEPS,
   title: 'Primeros pasos',
   description: 'Lo que conviene saber el primer día.',
@@ -20,21 +20,21 @@ const path = (completions: ReadonlyArray<object | null> = [read, null, null], ov
   finishedAt: null,
   exam: null,
   givesCertificate: false,
-  // The look of the certificate comes with a path that gives one.
+  // The look of the certificate comes with a course that gives one.
   certificateLook: overrides.givesCertificate === true ? { design: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } }, brand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' } } : null,
   articles: [offered(EXPORT, 'Instalar', completions[0]), offered(KEY, 'Recuperar', completions[1]), offered(INVITE, 'Sin conexión', completions[2])],
   ...overrides,
 });
-const summary = (walk: ReturnType<typeof path>) => ({ id: walk.id, title: walk.title, description: walk.description, articleCount: walk.articles.length, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: walk.exam, givesCertificate: walk.givesCertificate });
+const summary = (walk: ReturnType<typeof course>) => ({ id: walk.id, title: walk.title, description: walk.description, articleCount: walk.articles.length, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: walk.exam, givesCertificate: walk.givesCertificate });
 const section = {
   id: ACCESS,
   label: 'Acceso',
   articles: [offered(INVITE, 'Invitar')],
   topics: [{ id: PASSWORDS, name: 'Claves', depth: 1, articles: [offered(KEY, 'Recuperar'), offered(EXPORT, 'Exportar'), offered(OFFLINE, 'Sin conexión'), offered(LEDGER, 'Libro'), offered(FIFTH, 'Quinto')] }],
 };
-const GET_PATH = `GET /v1/me/learning-paths/${FIRST_STEPS}`;
+const GET_COURSE = `GET /v1/me/courses/${FIRST_STEPS}`;
 
-/** ADR-0170 §5, §8: how a customer reads an article and walks a path. */
+/** ADR-0170 §5, §8: how a customer reads an article and walks a course. */
 describe('<tasuke-academy> reading', () => {
   beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true }));
   afterEach(() => {
@@ -45,16 +45,16 @@ describe('<tasuke-academy> reading', () => {
     vi.unstubAllGlobals();
   });
 
-  const routes = (walk: ReturnType<typeof path>, overrides: Parameters<typeof stubApi>[0] = {}) => ({
-    'GET /v1/me/academy': respond.json(home({ paths: [summary(walk)] })),
-    [GET_PATH]: respond.json(walk),
+  const routes = (walk: ReturnType<typeof course>, overrides: Parameters<typeof stubApi>[0] = {}) => ({
+    'GET /v1/me/academy': respond.json(home({ courses: [summary(walk)] })),
+    [GET_COURSE]: respond.json(walk),
     [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json(section),
     [`GET /v1/me/articles/${KEY}`]: respond.json(article(KEY, 'Recuperar')),
     [`GET /v1/me/articles/${INVITE}`]: respond.json(article(INVITE, 'Sin conexión')),
     [`GET /v1/me/articles/${EXPORT}`]: respond.json(article(EXPORT, 'Instalar', { completion: read })),
     ...overrides,
   });
-  const academy = async (walk = path(), overrides: Parameters<typeof stubApi>[0] = {}, attributes: Record<string, string> = {}) => {
+  const academy = async (walk = course(), overrides: Parameters<typeof stubApi>[0] = {}, attributes: Record<string, string> = {}) => {
     const api = stubApi(routes(walk, overrides));
     const element = await mount<TasukeAcademy>('tasuke-academy', attributes);
     return { api, element };
@@ -62,20 +62,20 @@ describe('<tasuke-academy> reading', () => {
   const row = (element: Element, articleId: string) => shadow(element).querySelector<HTMLElement>(`[data-article="${articleId}"]`);
   const headings = (element: Element) => [...shadow(element).querySelectorAll('h2')].map(text);
   const crumbs = (element: Element) => [...(part(element, 'crumbs')?.querySelectorAll('li') ?? [])].map(text);
-  const walking = async (walk = path(), overrides: Parameters<typeof stubApi>[0] = {}) => {
+  const walking = async (walk = course(), overrides: Parameters<typeof stubApi>[0] = {}) => {
     const mounted = await academy(walk, overrides);
     await click(mounted.element, parts(mounted.element, 'menu-item')[1]);
-    await click(mounted.element, shadow(mounted.element).querySelector(`[data-path="${walk.id}"]`));
+    await click(mounted.element, shadow(mounted.element).querySelector(`[data-course="${walk.id}"]`));
     return mounted;
   };
-  const stepping = async (walk = path(), overrides: Parameters<typeof stubApi>[0] = {}, articleId = KEY) => {
+  const stepping = async (walk = course(), overrides: Parameters<typeof stubApi>[0] = {}, articleId = KEY) => {
     const mounted = await walking(walk, overrides);
     await click(mounted.element, row(mounted.element, articleId));
     return mounted;
   };
 
   describe('crumbs', () => {
-    it('say where an article of a path is, and lead back to the path or home', async () => {
+    it('say where an article of a course is, and lead back to the course or home', async () => {
       const { element } = await stepping();
       expect(part(element, 'crumbs')?.getAttribute('aria-label')).toBe('Dónde estás');
       expect(crumbs(element)).toEqual(['Academia', 'Primeros pasos', 'Paso 2']);
@@ -89,7 +89,7 @@ describe('<tasuke-academy> reading', () => {
       expect(headings(element)).toEqual(['¿Qué necesitas resolver?']);
     });
 
-    it('name the topic the article was opened from, outside a path', async () => {
+    it('name the topic the article was opened from, outside a course', async () => {
       const { element } = await academy();
       await click(element, part(element, 'topic-button'));
       await click(element, row(element, KEY));
@@ -99,7 +99,7 @@ describe('<tasuke-academy> reading', () => {
     });
 
     it('name «Resultados» when it was found by searching', async () => {
-      const { element } = await academy(path(), { 'POST /v1/me/article-search': respond.json({ items: [{ ...offered(KEY, 'Recuperar'), excerpt: [] }] }) });
+      const { element } = await academy(course(), { 'POST /v1/me/article-search': respond.json({ items: [{ ...offered(KEY, 'Recuperar'), excerpt: [] }] }) });
       const field = part(element, 'search-field') as HTMLInputElement;
       field.value = 'clave';
       field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -112,7 +112,7 @@ describe('<tasuke-academy> reading', () => {
     });
 
     it('name the topic of an article that a link opens, and go to it; «Academia» goes home', async () => {
-      const { element } = await academy(path(), {}, { 'article-id': KEY });
+      const { element } = await academy(course(), {}, { 'article-id': KEY });
       expect(crumbs(element)).toEqual(['Academia', 'Acceso', 'Recuperar']);
       await click(element, part(element, 'back'));
       expect(headings(element)).toEqual(['Acceso']);
@@ -122,27 +122,27 @@ describe('<tasuke-academy> reading', () => {
     });
 
     it('lead back to the academy when it is offered nowhere', async () => {
-      const { element } = await academy(path(), { [`GET /v1/me/articles/${KEY}`]: respond.json(article(KEY, 'Recuperar', { section: null })) }, { 'article-id': KEY });
+      const { element } = await academy(course(), { [`GET /v1/me/articles/${KEY}`]: respond.json(article(KEY, 'Recuperar', { section: null })) }, { 'article-id': KEY });
       expect([crumbs(element), text(part(element, 'back'))]).toEqual([['Academia', 'Recuperar'], 'Academia']);
     });
   });
 
-  describe('an article in a path', () => {
-    it('shows the step, and the path beside it with each step to open', async () => {
-      const { element } = await stepping(path([read, null, null], { exam }));
+  describe('an article in a course', () => {
+    it('shows the step, and the course beside it with each step to open', async () => {
+      const { element } = await stepping(course([read, null, null], { exam }));
       expect(text(part(element, 'step-count'))).toBe('Paso 2 de 4');
-      const card = part(element, 'path-card');
-      expect(text(card?.querySelector('.path-card-progress'))).toBe('1 de 3 artículos');
+      const card = part(element, 'course-card');
+      expect(text(card?.querySelector('.course-card-progress'))).toBe('1 de 3 artículos');
       expect([...(card?.querySelectorAll('li') ?? [])].map(text)).toEqual(['Instalar Completado', '2 Recuperar', '3 Sin conexión', '4 Examen']);
       expect(card?.querySelector('[aria-current="step"]')?.textContent).toContain('Recuperar');
       await click(element, row(element, INVITE));
       expect([headings(element), text(part(element, 'step-count'))]).toEqual([['Sin conexión'], 'Paso 3 de 4']);
-      await click(element, part(element, 'path-link'));
+      await click(element, part(element, 'course-link'));
       expect(headings(element)).toEqual(['Primeros pasos']);
     });
 
     it('has a bar that completes it and opens the next step', async () => {
-      const { api, element } = await stepping(path(), { [`PUT /v1/me/articles/${KEY}/completion`]: respond.json(read) });
+      const { api, element } = await stepping(course(), { [`PUT /v1/me/articles/${KEY}/completion`]: respond.json(read) });
       const bar = part(element, 'read-bar');
       expect(bar?.querySelector('[part="article-question"]')).not.toBeNull();
       expect(text(part(element, 'complete'))).toBe('Marcar como leído y seguir');
@@ -154,24 +154,24 @@ describe('<tasuke-academy> reading', () => {
     });
 
     it('stays on the article and says why when it cannot be completed', async () => {
-      const { element } = await stepping(path(), { [`PUT /v1/me/articles/${KEY}/completion`]: respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE') });
+      const { element } = await stepping(course(), { [`PUT /v1/me/articles/${KEY}/completion`]: respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE') });
       await click(element, part(element, 'complete'));
       expect(headings(element)).toEqual(['Recuperar']);
       expect(part(element, 'read-bar')?.querySelector('[role="alert"]')?.textContent).toContain('No pudimos confirmar');
     });
 
-    it('goes to the exam after the last article, and to the path after the last step', async () => {
-      const last = await stepping(path([read, read, null], { exam }), { [`PUT /v1/me/articles/${INVITE}/completion`]: respond.json(read), [`GET /v1/me/exams/${FIRST_STEPS}`]: held().answer }, INVITE);
+    it('goes to the exam after the last article, and to the course after the last step', async () => {
+      const last = await stepping(course([read, read, null], { exam }), { [`PUT /v1/me/articles/${INVITE}/completion`]: respond.json(read), [`GET /v1/me/exams/${FIRST_STEPS}`]: held().answer }, INVITE);
       await click(last.element, part(last.element, 'complete'));
       expect(headings(last.element)).toEqual(['Examen: Primeros pasos']);
       document.body.replaceChildren();
-      const only = await stepping(path([read, read, null]), { [`PUT /v1/me/articles/${INVITE}/completion`]: respond.json(read) }, INVITE);
+      const only = await stepping(course([read, read, null]), { [`PUT /v1/me/articles/${INVITE}/completion`]: respond.json(read) }, INVITE);
       await click(only.element, part(only.element, 'complete'));
       expect(headings(only.element)).toEqual(['Primeros pasos']);
     });
 
     it('only says «Seguir», with no note, for an article that was completed', async () => {
-      const { element } = await stepping(path(), {}, EXPORT);
+      const { element } = await stepping(course(), {}, EXPORT);
       expect(text(part(element, 'read-next'))).toBe('Seguir');
       expect([part(element, 'complete'), part(element, 'complete-note')]).toEqual([null, null]);
       expect(text(part(element, 'completed'))).toBe('Completado el 3 ene 2027.');
@@ -179,22 +179,22 @@ describe('<tasuke-academy> reading', () => {
       expect(headings(element)).toEqual(['Recuperar']);
     });
 
-    it('leads back to a finished path', async () => {
-      const { element } = await stepping(path([read, read, read], { finishedAt: read.completedAt }), {}, EXPORT);
-      expect(text(part(element, 'read-next'))).toBe('Volver a la ruta');
+    it('leads back to a finished course', async () => {
+      const { element } = await stepping(course([read, read, read], { finishedAt: read.completedAt }), {}, EXPORT);
+      expect(text(part(element, 'read-next'))).toBe('Volver al curso');
       await click(element, part(element, 'read-next'));
       expect(headings(element)).toEqual(['Primeros pasos']);
     });
 
     it('takes the exam of the article first, which is what completes it', async () => {
-      const { element } = await stepping(path(), { [`GET /v1/me/articles/${KEY}`]: respond.json(article(KEY, 'Recuperar', { exam })) });
+      const { element } = await stepping(course(), { [`GET /v1/me/articles/${KEY}`]: respond.json(article(KEY, 'Recuperar', { exam })) });
       expect(part(element, 'complete')).toBeNull();
       expect(part(element, 'read-bar')?.querySelector('[part="take-exam"]')).not.toBeNull();
     });
   });
 
-  describe('an article outside a path', () => {
-    const alone = () => academy(path(), {}, { 'article-id': KEY });
+  describe('an article outside a course', () => {
+    const alone = () => academy(course(), {}, { 'article-id': KEY });
 
     it('has one closing card and no bar, and more articles of its topic, those of its subtopic first', async () => {
       const { element } = await alone();
@@ -210,40 +210,40 @@ describe('<tasuke-academy> reading', () => {
     });
 
     it('has nothing beside it when its topic has no other article', async () => {
-      const { element } = await academy(path(), { [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json({ ...section, articles: [], topics: [{ id: PASSWORDS, name: 'Claves', depth: 1, articles: [offered(KEY, 'Recuperar')] }] }) }, { 'article-id': KEY });
+      const { element } = await academy(course(), { [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json({ ...section, articles: [], topics: [{ id: PASSWORDS, name: 'Claves', depth: 1, articles: [offered(KEY, 'Recuperar')] }] }) }, { 'article-id': KEY });
       expect(part(element, 'more')).toBeNull();
     });
   });
 
-  describe('a path', () => {
+  describe('a course', () => {
     it('is walked step by step, the next one open, with its exam and certificate', async () => {
-      const { element } = await walking(path([read, null, null], { exam, givesCertificate: true }));
+      const { element } = await walking(course([read, null, null], { exam, givesCertificate: true }));
       expect(crumbs(element)).toEqual(['Academia', 'Primeros pasos']);
-      expect([...(part(element, 'path-articles')?.querySelectorAll('ol > li') ?? [])].map(text)).toEqual([
+      expect([...(part(element, 'course-articles')?.querySelectorAll('ol > li') ?? [])].map(text)).toEqual([
         'Instalar Completado',
         '2 Lo que sigue Recuperar Sobre recuperar. Seguir',
         '3 Sin conexión',
         '4 Examen 4 preguntas, se aprueba con 3',
         'Tu certificado Al terminar',
       ]);
-      expect(text(part(element, 'path-receives')?.querySelector('h3'))).toBe('Lo que recibes al terminar');
+      expect(text(part(element, 'course-receives')?.querySelector('h3'))).toBe('Lo que recibes al terminar');
       expect(part(element, 'certificate-sheet')?.textContent).toContain('Primeros pasos');
       expect(parts(element, 'note')).toHaveLength(1);
-      expect(part(element, 'path-progress')).toBeNull();
+      expect(part(element, 'course-progress')).toBeNull();
     });
 
     it('says when it was finished, leaves nothing open and leads to the certificate', async () => {
-      const { element } = await walking(path([read, read, read], { finishedAt: read.completedAt, givesCertificate: true }));
-      expect(text(part(element, 'path-progress'))).toBe('Completada el 3 ene 2027');
-      expect(part(element, 'path-continue')).toBeNull();
+      const { element } = await walking(course([read, read, read], { finishedAt: read.completedAt, givesCertificate: true }));
+      expect(text(part(element, 'course-progress'))).toBe('Completado el 3 ene 2027');
+      expect(part(element, 'course-continue')).toBeNull();
       expect(text(part(element, 'see-certificate'))).toBe('Tu certificado Ver certificado');
-      expect(part(element, 'certificate-sheet')?.closest('button')?.getAttribute('aria-label')).toBe('Ver certificado de la ruta');
+      expect(part(element, 'certificate-sheet')?.closest('button')?.getAttribute('aria-label')).toBe('Ver certificado del curso');
     });
 
     it('says «Iniciar» for one the customer has not started, and shows no certificate it does not give', async () => {
-      const { element } = await walking(path([null, null, null]));
-      expect(text(part(element, 'path-continue'))).toBe('Iniciar');
-      expect([part(element, 'path-receives'), part(element, 'certificate-sheet')]).toEqual([null, null]);
+      const { element } = await walking(course([null, null, null]));
+      expect(text(part(element, 'course-continue'))).toBe('Iniciar');
+      expect([part(element, 'course-receives'), part(element, 'certificate-sheet')]).toEqual([null, null]);
       expect(parts(element, 'note')).toHaveLength(1);
     });
   });

@@ -1,13 +1,13 @@
-import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_PATHS } from '../dev/demo-articles.ts';
-import type { DemoExam, DemoPath } from '../dev/demo-articles.ts';
+import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_COURSES } from '../dev/demo-articles.ts';
+import type { DemoExam, DemoCourse } from '../dev/demo-articles.ts';
 import { answer, expectNoSidewaysScroll, goTo, newcomer, openAcademy, part, phone, smallTargets, titled } from './support/academy.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { Locator, Route } from '@playwright/test';
 
-/** The article whose exam gives a certificate, and the path that gives one without an exam. */
+/** The article whose exam gives a certificate, and the course that gives one without an exam. */
 const EXAM = DEMO_EXAMS[1] as DemoExam;
 const ARTICLE = DEMO_ARTICLES.find(({ id }) => id === EXAM.of)?.title ?? '';
-const PATH = DEMO_PATHS[1] as DemoPath;
+const COURSE = DEMO_COURSES[1] as DemoCourse;
 /** Who the customer of the demo is, as their product calls them. */
 const NAME = 'Cliente de demostración';
 
@@ -22,15 +22,15 @@ const view = (academy: Locator, title: string) => academy.getByRole('button', { 
 /** The crumb that leads back to what the certificate was opened from, the only one a phone shows. */
 const backTo = (academy: Locator, place: string) => part(academy, 'crumbs').getByRole('button', { name: place });
 
-/** Walks the path to its end, and stays in it. */
-async function finishPath(academy: Locator): Promise<void> {
-  await goTo(academy, copy('academy.paths'));
-  await part(academy, 'path-button').filter({ hasText: PATH.title }).click();
-  await part(academy, 'path-continue').click();
+/** Walks the course to its end, and stays in it. */
+async function finishCourse(academy: Locator): Promise<void> {
+  await goTo(academy, copy('academy.courses'));
+  await part(academy, 'course-button').filter({ hasText: COURSE.title }).click();
+  await part(academy, 'course-continue').click();
   await part(academy, 'complete').click(); // it goes on to the next article
   await expect(part(academy, 'step-count')).toContainText('2');
-  await part(academy, 'complete').click(); // and, after the last one, to the path
-  await expect(titled(academy, PATH.title)).toBeVisible();
+  await part(academy, 'complete').click(); // and, after the last one, to the course
+  await expect(titled(academy, COURSE.title)).toBeVisible();
 }
 
 test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
@@ -73,16 +73,16 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
   test('a name corrected in the product is put in the certificate when they ask for it', async ({ page }) => {
     const customer = newcomer();
     const before = await openAcademy(page, '', customer);
-    await goTo(before, copy('academy.paths'));
-    await expect(part(before, 'path-button').filter({ hasText: PATH.title })).toContainText(copy('academy.withCertificate'));
-    await finishPath(before);
+    await goTo(before, copy('academy.courses'));
+    await expect(part(before, 'course-button').filter({ hasText: COURSE.title })).toContainText(copy('academy.withCertificate'));
+    await finishCourse(before);
     await see(before).click();
     await expect(part(before, 'certificate-name')).toHaveText(NAME);
     await expect(part(before, 'certificate-note')).toBeVisible();
 
     const academy = await openAcademy(page, `&name=${encodeURIComponent('Ana Pérez')}`, customer);
     await seeMine(academy);
-    await view(academy, PATH.title).click();
+    await view(academy, COURSE.title).click();
     await expect(part(academy, 'certificate-name')).toHaveText(NAME);
     await expect(part(academy, 'name-changed')).toContainText(copy('academy.nameChanged', { name: 'Ana Pérez' }));
     await academy.getByRole('button', { name: copy('academy.correctName') }).press('Enter');
@@ -95,14 +95,14 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
   test('one the team annulled says so, without the name', async ({ page, request }) => {
     const customer = newcomer();
     const academy = await openAcademy(page, '', customer);
-    await finishPath(academy);
+    await finishCourse(academy);
     await see(academy).click();
     await expect(part(academy, 'certificate')).toBeVisible();
-    expect((await request.post('/__fake/certificates/annul', { data: { customer, id: PATH.id } })).status()).toBe(204);
+    expect((await request.post('/__fake/certificates/annul', { data: { customer, id: COURSE.id } })).status()).toBe(204);
     await part(academy, 'back').click();
     await see(academy).click();
     await expect(part(academy, 'annulled')).toContainText(copy('academy.annulledText', { date: '' }).split(' el ')[0] ?? '');
-    await expect(part(academy, 'certificate')).toContainText(PATH.title);
+    await expect(part(academy, 'certificate')).toContainText(COURSE.title);
     await expect(academy).not.toContainText(NAME);
     await part(academy, 'back').click();
     await part(academy, 'back').click();
@@ -116,7 +116,7 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.setViewportSize(phone);
     const academy = await openAcademy(page, '', newcomer());
-    await finishPath(academy);
+    await finishCourse(academy);
     await see(academy).click();
     await expect(sharing(academy)).toHaveAccessibleDescription(copy('academy.shareHint'));
     await expect(sharing(academy)).not.toBeChecked();
@@ -142,7 +142,7 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await academy.getByText(copy('academy.addToProfile')).press('Enter');
     await academy.getByRole('button', { name: copy('academy.copyOf', { what: copy('academy.profileName') }) }).press('Enter');
     await expect(academy.getByRole('status').filter({ hasText: copy('academy.copied', { what: copy('academy.profileName') }) })).toBeInViewport();
-    expect(await copied()).toBe(PATH.title);
+    expect(await copied()).toBe(COURSE.title);
 
     await sharing(academy).press('Space');
     await expect(academy.getByRole('status').filter({ hasText: copy('academy.nowPrivate') })).toBeVisible();
@@ -153,7 +153,7 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
   test('one its product shows no more is only made private', async ({ page, request }) => {
     const customer = newcomer();
     const academy = await openAcademy(page, '', customer);
-    await finishPath(academy);
+    await finishCourse(academy);
     await see(academy).click();
     await sharing(academy).click();
     await expect(part(academy, 'certificate-link')).toBeVisible();
@@ -178,7 +178,7 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
       return route.fulfill({ response: answered, json: { ...certificate, brand: { ...certificate.brand, logo: `${new URL(page.url()).origin}/logos/light` } } });
     });
     const academy = await openAcademy(page, '&theme=light', newcomer());
-    await finishPath(academy);
+    await finishCourse(academy);
     await see(academy).click();
     const drawn = part(academy, 'certificate-logo').locator('img');
     await expect(drawn).toBeVisible();
@@ -190,14 +190,14 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
   test('«Mis certificados» shows them as certificates, two in a row where there is room, and «Compartir» leads to what shares one, beside it', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const academy = await openAcademy(page, '', newcomer());
-    await finishPath(academy);
+    await finishCourse(academy);
     await part(academy, 'crumb').first().click(); // «Academia», which has the menu
     await seeMine(academy);
     await expect(part(academy, 'about')).toHaveText(copy('academy.certificatesAbout'));
     await expect(part(academy, 'certificate-state')).toHaveText(copy('academy.isPrivate'));
     const picture = (await part(academy, 'certificate-sheet').boundingBox()) ?? { width: 0, height: 0 };
     expect([picture.width > 270 && picture.width <= 345, picture.height >= 275]).toEqual([true, true]);
-    await academy.getByRole('button', { name: `${copy('academy.shareIt')} ${PATH.title}` }).press('Enter');
+    await academy.getByRole('button', { name: `${copy('academy.shareIt')} ${COURSE.title}` }).press('Enter');
     await expect(academy.getByRole('heading', { level: 3, name: copy('academy.shareTitle') })).toBeFocused();
     const [sheet, card] = await Promise.all([part(academy, 'certificate'), part(academy, 'share')].map((of) => of.boundingBox()));
     expect((card?.x ?? 0) >= (sheet?.x ?? 0) + (sheet?.width ?? 0)).toBe(true);
@@ -217,8 +217,8 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
         return { around: seal.width > ring.width, apart: apart > 0.5, cut: seal.top < whole.top || seal.left < whole.left || seal.right > whole.right };
       });
     const whole = { around: true, apart: false, cut: false };
-    await finishPath(academy);
-    await expect.poll(drawn).toEqual(whole); // the path is read again once finished, and its sheet drawn again
+    await finishCourse(academy);
+    await expect.poll(drawn).toEqual(whole); // the course is read again once finished, and its sheet drawn again
     await see(academy).click();
     await expect(certificate(academy)).toBeFocused();
     await expect.poll(drawn).toEqual(whole);
@@ -231,7 +231,7 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
       const larger = () => page.evaluate((size) => (document.documentElement.style.fontSize = size), zoom);
       const before = await openAcademy(page, '', customer);
       await larger();
-      await finishPath(before);
+      await finishCourse(before);
       await expect(see(before)).toBeVisible();
       await expectNoSidewaysScroll(page);
       await see(before).click();
@@ -240,12 +240,12 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
 
       const academy = await openAcademy(page, `&name=${encodeURIComponent('Maximiliano Aristegui-Goyenechea')}`, customer);
       await larger();
-      await expect(part(academy, 'finished-paths')).toBeVisible();
+      await expect(part(academy, 'finished-courses')).toBeVisible();
       await expectNoSidewaysScroll(page);
       await seeMine(academy);
       await expect(part(academy, 'certificate-item')).toBeVisible();
       await expectNoSidewaysScroll(page);
-      await view(academy, PATH.title).click();
+      await view(academy, COURSE.title).click();
       await expect(part(academy, 'name-changed')).toBeVisible();
       await expectNoSidewaysScroll(page);
       await part(academy, 'correct-name').click();
@@ -261,18 +261,18 @@ test.describe('the certificates of <tasuke-academy> (ADR-0170 §7)', () => {
     await page.setViewportSize(phone);
     const customer = newcomer();
     const before = await openAcademy(page, '', customer);
-    await finishPath(before);
+    await finishCourse(before);
     await expect(see(before)).toBeVisible();
     expect(await smallTargets(before)).toEqual([]);
     await see(before).click();
     await expect(part(before, 'certificate')).toBeVisible();
 
     const academy = await openAcademy(page, `&name=${encodeURIComponent('Ana Pérez')}`, customer);
-    await expect(part(academy, 'finished-paths')).toBeVisible();
+    await expect(part(academy, 'finished-courses')).toBeVisible();
     expect(await smallTargets(academy)).toEqual([]);
     await seeMine(academy);
     expect(await smallTargets(academy)).toEqual([]);
-    await view(academy, PATH.title).click();
+    await view(academy, COURSE.title).click();
     await expect(part(academy, 'correct-name')).toBeVisible();
     await sharing(academy).click();
     await academy.getByText(copy('academy.addToProfile')).click();

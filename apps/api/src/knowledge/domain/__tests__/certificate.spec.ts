@@ -11,7 +11,7 @@ import { Certificate, CERTIFICATE_ANNULLED, CERTIFICATE_ISSUED, CERTIFICATE_REIS
 import type { CertificateFacts } from '../certificate.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
-const [PRODUCT, EDITH, ANA, ARTICLE, PATH] = [id('aa'), id('e0'), id('e1'), id('a1'), id('b1')];
+const [PRODUCT, EDITH, ANA, ARTICLE, COURSE] = [id('aa'), id('e0'), id('e1'), id('a1'), id('b1')];
 
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, productId: PRODUCT, companyScope: false };
 const editor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: EDITH, tenantAdmin: false, memberships: [], knowledgeMemberships: [{ productId: PRODUCT, role: 'EDITOR' }], teamIds: [] };
@@ -42,10 +42,10 @@ const annulled = (certificate = issued()): Certificate => {
   return certificate;
 };
 
-/** ADR-0170 §7: that the account of a person passed an exam or finished a path, as everything was called that day. */
+/** ADR-0170 §7: that the account of a person passed an exam or finished a course, as everything was called that day. */
 describe('Certificate', () => {
   it('keeps who, what and when as they were called that day, and tells of it with ids only', () => {
-    for (const [overrides, subject] of [[{}, { articleId: ARTICLE }], [{ kind: 'PATH', subjectId: PATH, examNumber: null }, { pathId: PATH }]] as const) {
+    for (const [overrides, subject] of [[{}, { articleId: ARTICLE }], [{ kind: 'COURSE', subjectId: COURSE, examNumber: null }, { courseId: COURSE }]] as const) {
       const certificate = expectOk(Certificate.issue(facts({ ...overrides, name: ' Ana Pérez ' }), ctx()));
       expect(certificate.toSnapshot()).toEqual({ id: certificate.id, version: 0, ...facts(overrides), issuedAt: clock.now(), annulment: null, link: null });
       const [event, ...rest] = certificate.pullEvents();
@@ -158,6 +158,6 @@ describe('Certificate', () => {
   });
 
   it('comes back from its snapshot as it was', () => {
-    for (const certificate of [issued({ kind: 'PATH', subjectId: PATH, examNumber: null }), annulled(), shared()]) expect(Certificate.fromSnapshot(certificate.toSnapshot()).toSnapshot()).toEqual(certificate.toSnapshot());
+    for (const certificate of [issued({ kind: 'COURSE', subjectId: COURSE, examNumber: null }), annulled(), shared()]) expect(Certificate.fromSnapshot(certificate.toSnapshot()).toSnapshot()).toEqual(certificate.toSnapshot());
   });
 });

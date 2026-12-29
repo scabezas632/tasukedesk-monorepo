@@ -11,7 +11,7 @@ export interface OfferedExam extends Omit<AskedExam, 'id'> {
 export const offerOfExam = (exam: AskedExam | undefined, { exams }: LearningProgress): OfferedExam | null =>
   exam === undefined ? null : { questionCount: exam.questionCount, passMark: exam.passMark, passedAt: exams.get(exam.id)?.passedAt ?? null };
 
-/** The exam of an article or of a path; nothing while it is off. */
+/** The exam of an article or of a course; nothing while it is off. */
 export async function askedExamOf(exams: Pick<ExamRepository, 'findById'>, id: string): Promise<AskedExam | undefined> {
   const found = await exams.findById(id);
   return found.isSome() ? found.unwrap().offer : undefined;

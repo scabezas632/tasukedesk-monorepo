@@ -4,6 +4,57 @@
  * Tasuke Desk API
  * OpenAPI spec version: 1
  */
+export interface OfferedExam {
+  /**
+     * @minimum 1
+     * @maximum 100
+     */
+  passMark: number;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  passedAt: string | null;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  questionCount: number;
+}
+
+export type AcademyCourseSummaryLanguage = typeof AcademyCourseSummaryLanguage[keyof typeof AcademyCourseSummaryLanguage];
+
+
+export const AcademyCourseSummaryLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface AcademyCourseSummary {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  articleCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  completedCount: number;
+  description: string;
+  exam: OfferedExam | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  finishedAt: string | null;
+  givesCertificate: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  language: AcademyCourseSummaryLanguage;
+  title: string;
+}
+
 export interface ArticleCompletion {
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   completedAt: string;
@@ -77,33 +128,15 @@ export interface CertificateLook {
   design: CertificateDesign;
 }
 
-export interface OfferedExam {
-  /**
-     * @minimum 1
-     * @maximum 100
-     */
-  passMark: number;
-  /**
-     * @nullable
-     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-     */
-  passedAt: string | null;
-  /**
-     * @minimum 1
-     * @maximum 9007199254740991
-     */
-  questionCount: number;
-}
-
-export type AcademyPathLanguage = typeof AcademyPathLanguage[keyof typeof AcademyPathLanguage];
+export type AcademyCourseLanguage = typeof AcademyCourseLanguage[keyof typeof AcademyCourseLanguage];
 
 
-export const AcademyPathLanguage = {
+export const AcademyCourseLanguage = {
   es: 'es',
   en: 'en',
 } as const;
 
-export interface AcademyPath {
+export interface AcademyCourse {
   /** @minItems 1 */
   articles: AcademyArticle[];
   certificateLook: CertificateLook | null;
@@ -122,40 +155,7 @@ export interface AcademyPath {
   givesCertificate: boolean;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
-  language: AcademyPathLanguage;
-  title: string;
-}
-
-export type AcademyPathSummaryLanguage = typeof AcademyPathSummaryLanguage[keyof typeof AcademyPathSummaryLanguage];
-
-
-export const AcademyPathSummaryLanguage = {
-  es: 'es',
-  en: 'en',
-} as const;
-
-export interface AcademyPathSummary {
-  /**
-     * @minimum 1
-     * @maximum 9007199254740991
-     */
-  articleCount: number;
-  /**
-     * @minimum 0
-     * @maximum 9007199254740991
-     */
-  completedCount: number;
-  description: string;
-  exam: OfferedExam | null;
-  /**
-     * @nullable
-     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-     */
-  finishedAt: string | null;
-  givesCertificate: boolean;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  id: string;
-  language: AcademyPathSummaryLanguage;
+  language: AcademyCourseLanguage;
   title: string;
 }
 
@@ -177,10 +177,10 @@ export interface Academy {
      */
   certificateCount: number;
   companyProgress: boolean;
-  current: AcademyPath | null;
+  courses: AcademyCourseSummary[];
+  current: AcademyCourse | null;
   /** @nullable */
   name: string | null;
-  paths: AcademyPathSummary[];
   sections: AcademySectionSummary[];
 }
 
@@ -1989,7 +1989,7 @@ export interface ArticleContent {
   videos: ArticleVideoLength[];
 }
 
-export interface ArticlePlacePath {
+export interface ArticlePlaceCourse {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   title: string;
@@ -1997,7 +1997,7 @@ export interface ArticlePlacePath {
 
 export interface ArticlePlaces {
   academy: boolean;
-  paths: ArticlePlacePath[];
+  courses: ArticlePlaceCourse[];
   widget: boolean;
 }
 
@@ -3904,6 +3904,14 @@ export interface ChangeBulletinRequest {
   expectedVersion: number;
 }
 
+export interface ChangeCourseRequest {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+}
+
 export type ChangeCustomFieldRequestDefaultRule = typeof ChangeCustomFieldRequestDefaultRule[keyof typeof ChangeCustomFieldRequestDefaultRule];
 
 
@@ -4040,14 +4048,6 @@ export interface ChangeKnowledgeSettingsRequest {
   sharesCertificates?: boolean;
   showsCompanyProgress?: boolean;
   suggestsArticles?: boolean;
-}
-
-export interface ChangeLearningPathRequest {
-  /**
-     * @minimum 1
-     * @maximum 9007199254740991
-     */
-  expectedVersion: number;
 }
 
 export interface ChangeMonitoringConnectionRequest {
@@ -4397,11 +4397,11 @@ export interface CompanyList {
 
 export interface CompanyPerson {
   articles: Accomplishment[];
+  courses: Accomplishment[];
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @nullable */
   name: string | null;
-  paths: Accomplishment[];
 }
 
 export interface CompanyPersonSummary {
@@ -4414,6 +4414,11 @@ export interface CompanyPersonSummary {
      * @minimum 0
      * @maximum 9007199254740991
      */
+  courseCount: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
   examCount: number;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -4421,11 +4426,6 @@ export interface CompanyPersonSummary {
   lastAt: string;
   /** @nullable */
   name: string | null;
-  /**
-     * @minimum 0
-     * @maximum 9007199254740991
-     */
-  pathCount: number;
 }
 
 export interface CompanyPersonList {
@@ -4469,7 +4469,7 @@ export type CompanySubjectKind = typeof CompanySubjectKind[keyof typeof CompanyS
 
 export const CompanySubjectKind = {
   ARTICLE: 'ARTICLE',
-  PATH: 'PATH',
+  COURSE: 'COURSE',
 } as const;
 
 export interface SubjectPerson {
@@ -4516,7 +4516,7 @@ export type CompanySubjectSummaryKind = typeof CompanySubjectSummaryKind[keyof t
 
 export const CompanySubjectSummaryKind = {
   ARTICLE: 'ARTICLE',
-  PATH: 'PATH',
+  COURSE: 'COURSE',
 } as const;
 
 export interface CompanySubjectSummary {
@@ -5212,6 +5212,131 @@ export interface CorrectBulletinUpdateRequest {
   text: string;
 }
 
+export type CourseLanguage = typeof CourseLanguage[keyof typeof CourseLanguage];
+
+
+export const CourseLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type CourseStatus = typeof CourseStatus[keyof typeof CourseStatus];
+
+
+export const CourseStatus = {
+  DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+  ARCHIVED: 'ARCHIVED',
+} as const;
+
+export type CourseTranslationLanguage = typeof CourseTranslationLanguage[keyof typeof CourseTranslationLanguage];
+
+
+export const CourseTranslationLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface CourseTranslation {
+  description: string;
+  language: CourseTranslationLanguage;
+  title: string;
+}
+
+export interface Course {
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  articleIds: string[];
+  certificate: boolean;
+  description: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  language: CourseLanguage;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  status: CourseStatus;
+  title: string;
+  translations: CourseTranslation[];
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+  updatedBy: ArticlePerson | null;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export interface CourseCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export type CourseListItemLanguagesItem = typeof CourseListItemLanguagesItem[keyof typeof CourseListItemLanguagesItem];
+
+
+export const CourseListItemLanguagesItem = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type CourseListItemStatus = typeof CourseListItemStatus[keyof typeof CourseListItemStatus];
+
+
+export const CourseListItemStatus = {
+  DRAFT: 'DRAFT',
+  PUBLISHED: 'PUBLISHED',
+  ARCHIVED: 'ARCHIVED',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CourseListItemExam = {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  questionCount: number;
+} | null;
+
+export interface CourseListItem {
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  articleIds: string[];
+  certificate: boolean;
+  /** @nullable */
+  exam: CourseListItemExam;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  finishers: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  languages: CourseListItemLanguagesItem[];
+  status: CourseListItemStatus;
+  title: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+  updatedBy: ArticlePerson | null;
+}
+
+export interface CourseList {
+  items: CourseListItem[];
+}
+
+export interface CourseSaved {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
 export type CreateApiKeyRequestScopesItem = typeof CreateApiKeyRequestScopesItem[keyof typeof CreateApiKeyRequestScopesItem];
 
 
@@ -5386,6 +5511,48 @@ export interface CreateComponentGroupRequest {
   visibility?: ComponentVisibility;
 }
 
+export type CreateCourseRequestLanguage = typeof CreateCourseRequestLanguage[keyof typeof CreateCourseRequestLanguage];
+
+
+export const CreateCourseRequestLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type CreateCourseRequestTranslationsItemLanguage = typeof CreateCourseRequestTranslationsItemLanguage[keyof typeof CreateCourseRequestTranslationsItemLanguage];
+
+
+export const CreateCourseRequestTranslationsItemLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type CreateCourseRequestTranslationsItem = {
+  /** @maxLength 1200 */
+  description: string;
+  language: CreateCourseRequestTranslationsItemLanguage;
+  /** @maxLength 480 */
+  title: string;
+};
+
+export interface CreateCourseRequest {
+  /**
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  articleIds: string[];
+  certificate: boolean;
+  /** @maxLength 1200 */
+  description: string;
+  language?: CreateCourseRequestLanguage;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  /** @maxLength 480 */
+  title: string;
+  /** @maxItems 2 */
+  translations?: CreateCourseRequestTranslationsItem[];
+}
+
 export type CreateIdentityProviderRequestClientAuthMethod = typeof CreateIdentityProviderRequestClientAuthMethod[keyof typeof CreateIdentityProviderRequestClientAuthMethod];
 
 
@@ -5464,48 +5631,6 @@ export interface CreateIdentityProviderRequest {
      * @maxLength 2048
      */
   ssoUrl?: string;
-}
-
-export type CreateLearningPathRequestLanguage = typeof CreateLearningPathRequestLanguage[keyof typeof CreateLearningPathRequestLanguage];
-
-
-export const CreateLearningPathRequestLanguage = {
-  es: 'es',
-  en: 'en',
-} as const;
-
-export type CreateLearningPathRequestTranslationsItemLanguage = typeof CreateLearningPathRequestTranslationsItemLanguage[keyof typeof CreateLearningPathRequestTranslationsItemLanguage];
-
-
-export const CreateLearningPathRequestTranslationsItemLanguage = {
-  es: 'es',
-  en: 'en',
-} as const;
-
-export type CreateLearningPathRequestTranslationsItem = {
-  /** @maxLength 1200 */
-  description: string;
-  language: CreateLearningPathRequestTranslationsItemLanguage;
-  /** @maxLength 480 */
-  title: string;
-};
-
-export interface CreateLearningPathRequest {
-  /**
-     * @maxItems 50
-     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-     */
-  articleIds: string[];
-  certificate: boolean;
-  /** @maxLength 1200 */
-  description: string;
-  language?: CreateLearningPathRequestLanguage;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  productId: string;
-  /** @maxLength 480 */
-  title: string;
-  /** @maxItems 2 */
-  translations?: CreateLearningPathRequestTranslationsItem[];
 }
 
 export type CreateMonitoringConnectionRequestTool = typeof CreateMonitoringConnectionRequestTool[keyof typeof CreateMonitoringConnectionRequestTool];
@@ -6440,7 +6565,7 @@ export type CustomerCertificateKind = typeof CustomerCertificateKind[keyof typeo
 
 export const CustomerCertificateKind = {
   ARTICLE: 'ARTICLE',
-  PATH: 'PATH',
+  COURSE: 'COURSE',
 } as const;
 
 export interface CustomerCertificate {
@@ -6516,7 +6641,7 @@ export type CustomerExamKind = typeof CustomerExamKind[keyof typeof CustomerExam
 
 export const CustomerExamKind = {
   ARTICLE: 'ARTICLE',
-  PATH: 'PATH',
+  COURSE: 'COURSE',
 } as const;
 
 export type CustomerExamLanguage = typeof CustomerExamLanguage[keyof typeof CustomerExamLanguage];
@@ -7320,7 +7445,7 @@ export type ExamKind = typeof ExamKind[keyof typeof ExamKind];
 
 export const ExamKind = {
   ARTICLE: 'ARTICLE',
-  PATH: 'PATH',
+  COURSE: 'COURSE',
 } as const;
 
 export type ExamLanguage = typeof ExamLanguage[keyof typeof ExamLanguage];
@@ -8007,131 +8132,6 @@ export interface Topic {
 
 export interface KnowledgeTopicList {
   items: Topic[];
-}
-
-export type LearningPathLanguage = typeof LearningPathLanguage[keyof typeof LearningPathLanguage];
-
-
-export const LearningPathLanguage = {
-  es: 'es',
-  en: 'en',
-} as const;
-
-export type LearningPathStatus = typeof LearningPathStatus[keyof typeof LearningPathStatus];
-
-
-export const LearningPathStatus = {
-  DRAFT: 'DRAFT',
-  PUBLISHED: 'PUBLISHED',
-  ARCHIVED: 'ARCHIVED',
-} as const;
-
-export type LearningPathTranslationLanguage = typeof LearningPathTranslationLanguage[keyof typeof LearningPathTranslationLanguage];
-
-
-export const LearningPathTranslationLanguage = {
-  es: 'es',
-  en: 'en',
-} as const;
-
-export interface LearningPathTranslation {
-  description: string;
-  language: LearningPathTranslationLanguage;
-  title: string;
-}
-
-export interface LearningPath {
-  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  articleIds: string[];
-  certificate: boolean;
-  description: string;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  id: string;
-  language: LearningPathLanguage;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  productId: string;
-  status: LearningPathStatus;
-  title: string;
-  translations: LearningPathTranslation[];
-  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
-  updatedAt: string;
-  updatedBy: ArticlePerson | null;
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  version: number;
-}
-
-export interface LearningPathCreated {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  id: string;
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  version: number;
-}
-
-export type LearningPathListItemLanguagesItem = typeof LearningPathListItemLanguagesItem[keyof typeof LearningPathListItemLanguagesItem];
-
-
-export const LearningPathListItemLanguagesItem = {
-  es: 'es',
-  en: 'en',
-} as const;
-
-export type LearningPathListItemStatus = typeof LearningPathListItemStatus[keyof typeof LearningPathListItemStatus];
-
-
-export const LearningPathListItemStatus = {
-  DRAFT: 'DRAFT',
-  PUBLISHED: 'PUBLISHED',
-  ARCHIVED: 'ARCHIVED',
-} as const;
-
-/**
- * @nullable
- */
-export type LearningPathListItemExam = {
-  /**
-     * @minimum 0
-     * @maximum 9007199254740991
-     */
-  questionCount: number;
-} | null;
-
-export interface LearningPathListItem {
-  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  articleIds: string[];
-  certificate: boolean;
-  /** @nullable */
-  exam: LearningPathListItemExam;
-  /**
-     * @minimum 0
-     * @maximum 9007199254740991
-     */
-  finishers: number;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  id: string;
-  languages: LearningPathListItemLanguagesItem[];
-  status: LearningPathListItemStatus;
-  title: string;
-  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
-  updatedAt: string;
-  updatedBy: ArticlePerson | null;
-}
-
-export interface LearningPathList {
-  items: LearningPathListItem[];
-}
-
-export interface LearningPathSaved {
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  version: number;
 }
 
 export interface LinearAuthorization {
@@ -8990,7 +8990,7 @@ export type OfferedCertificateKind = typeof OfferedCertificateKind[keyof typeof 
 
 export const OfferedCertificateKind = {
   ARTICLE: 'ARTICLE',
-  PATH: 'PATH',
+  COURSE: 'COURSE',
 } as const;
 
 export interface OfferedCertificate {
@@ -10409,7 +10409,7 @@ export type ProductUsagesToDelete = {
      * @minimum 0
      * @maximum 9007199254740991
      */
-  learningPaths?: number;
+  courses?: number;
   /**
      * @minimum 0
      * @maximum 9007199254740991
@@ -11401,6 +11401,51 @@ export type SaveBulletinDraftRequest = {
   title: string;
 };
 
+export type SaveCourseRequestLanguage = typeof SaveCourseRequestLanguage[keyof typeof SaveCourseRequestLanguage];
+
+
+export const SaveCourseRequestLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type SaveCourseRequestTranslationsItemLanguage = typeof SaveCourseRequestTranslationsItemLanguage[keyof typeof SaveCourseRequestTranslationsItemLanguage];
+
+
+export const SaveCourseRequestTranslationsItemLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type SaveCourseRequestTranslationsItem = {
+  /** @maxLength 1200 */
+  description: string;
+  language: SaveCourseRequestTranslationsItemLanguage;
+  /** @maxLength 480 */
+  title: string;
+};
+
+export interface SaveCourseRequest {
+  /**
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  articleIds: string[];
+  certificate: boolean;
+  /** @maxLength 1200 */
+  description: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+  language?: SaveCourseRequestLanguage;
+  /** @maxLength 480 */
+  title: string;
+  /** @maxItems 2 */
+  translations?: SaveCourseRequestTranslationsItem[];
+}
+
 export type SaveExamRequestQuestionsItemKind = typeof SaveExamRequestQuestionsItemKind[keyof typeof SaveExamRequestQuestionsItemKind];
 
 
@@ -11482,51 +11527,6 @@ export interface SaveExamRequest {
   /** @maxItems 40 */
   questions: SaveExamRequestQuestionsItem[];
   shuffled: boolean;
-}
-
-export type SaveLearningPathRequestLanguage = typeof SaveLearningPathRequestLanguage[keyof typeof SaveLearningPathRequestLanguage];
-
-
-export const SaveLearningPathRequestLanguage = {
-  es: 'es',
-  en: 'en',
-} as const;
-
-export type SaveLearningPathRequestTranslationsItemLanguage = typeof SaveLearningPathRequestTranslationsItemLanguage[keyof typeof SaveLearningPathRequestTranslationsItemLanguage];
-
-
-export const SaveLearningPathRequestTranslationsItemLanguage = {
-  es: 'es',
-  en: 'en',
-} as const;
-
-export type SaveLearningPathRequestTranslationsItem = {
-  /** @maxLength 1200 */
-  description: string;
-  language: SaveLearningPathRequestTranslationsItemLanguage;
-  /** @maxLength 480 */
-  title: string;
-};
-
-export interface SaveLearningPathRequest {
-  /**
-     * @maxItems 50
-     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-     */
-  articleIds: string[];
-  certificate: boolean;
-  /** @maxLength 1200 */
-  description: string;
-  /**
-     * @minimum 1
-     * @maximum 9007199254740991
-     */
-  expectedVersion: number;
-  language?: SaveLearningPathRequestLanguage;
-  /** @maxLength 480 */
-  title: string;
-  /** @maxItems 2 */
-  translations?: SaveLearningPathRequestTranslationsItem[];
 }
 
 export type ZendeskMappingBrands = {[key: string]: {
@@ -16421,7 +16421,14 @@ export const ArticlesAnnounceEditingLanguage = {
   en: 'en',
 } as const;
 
-export type ExamsPassesParams = {
+export type CoursesListParams = {
+/**
+ * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+ */
+productId: string;
+};
+
+export type CoursesCompletionsParams = {
 /**
  * @minimum 1
  * @maximum 100
@@ -16434,14 +16441,7 @@ limit?: number;
 cursor?: string;
 };
 
-export type LearningPathsListParams = {
-/**
- * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
- */
-productId: string;
-};
-
-export type LearningPathsCompletionsParams = {
+export type ExamsPassesParams = {
 /**
  * @minimum 1
  * @maximum 100
@@ -16584,6 +16584,18 @@ export type CustomerCompanyProgressSubjectLanguage = typeof CustomerCompanyProgr
 
 
 export const CustomerCompanyProgressSubjectLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type CustomerAcademyCourseParams = {
+language?: CustomerAcademyCourseLanguage;
+};
+
+export type CustomerAcademyCourseLanguage = typeof CustomerAcademyCourseLanguage[keyof typeof CustomerAcademyCourseLanguage];
+
+
+export const CustomerAcademyCourseLanguage = {
   es: 'es',
   en: 'en',
 } as const;
@@ -16736,18 +16748,6 @@ export type CustomFieldsCustomerFormParams = {
  */
 aliasId?: string;
 };
-
-export type CustomerAcademyPathParams = {
-language?: CustomerAcademyPathLanguage;
-};
-
-export type CustomerAcademyPathLanguage = typeof CustomerAcademyPathLanguage[keyof typeof CustomerAcademyPathLanguage];
-
-
-export const CustomerAcademyPathLanguage = {
-  es: 'es',
-  en: 'en',
-} as const;
 
 export type MyNotificationsListParams = {
 /**

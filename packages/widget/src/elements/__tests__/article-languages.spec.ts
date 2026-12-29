@@ -7,12 +7,12 @@ import { click, focused, held, ids, mount, part, parts, respond, settle, shadow,
 import type { StubbedCall } from './support.js';
 
 const id = (last: string) => `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b${last}`;
-const [KEY, OTHER, ACCESS, PATH] = [id('1e01'), id('1e02'), id('2a01'), id('3a01')];
+const [KEY, OTHER, ACCESS, COURSE] = [id('1e01'), id('1e02'), id('2a01'), id('3a01')];
 const listed = (articleId: string, title: string, language = 'es') => ({ id: articleId, title, summary: `Sobre ${title}.`, language, completion: null });
 const inSpanish = { ...listed(KEY, 'Recuperar la clave'), text: 'Abre tu perfil.', number: 4, languages: ['es', 'en'], exam: null, givesCertificate: false, videos: [], section: { id: ACCESS, label: 'Acceso' } };
 const inEnglish = { ...inSpanish, title: 'Recover your password', language: 'en', text: 'Open your profile.', number: 6 };
 const byLanguage = (es: unknown, en: unknown) => (call: StubbedCall) => respond.json(call.path.includes('language=en') ? en : es);
-const home = { name: 'Academia', paths: [], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 2 }], certificateCount: 0, companyProgress: false };
+const home = { name: 'Academia', courses: [], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 2 }], certificateCount: 0, companyProgress: false };
 const section = { id: ACCESS, label: 'Acceso', articles: [listed(KEY, 'Recuperar la clave'), listed(OTHER, 'Invite someone', 'en')], topics: [] };
 const nothingSaid = () => new Response(null, { status: 204 });
 const routes = (overrides: Parameters<typeof stubApi>[0] = {}) => ({
@@ -216,10 +216,10 @@ describe('the new ticket form with articles in several languages', () => {
   });
 });
 
-/** ADR-0172 §5, §6: paths and the exam. */
-describe('a path and an exam in another language', () => {
+/** ADR-0172 §5, §6: courses and the exam. */
+describe('a course and an exam in another language', () => {
   const walk = {
-    id: PATH,
+    id: COURSE,
     title: 'Primeros pasos',
     description: 'Lo del primer día.',
     language: 'es',
@@ -230,10 +230,10 @@ describe('a path and an exam in another language', () => {
     certificateLook: null,
     articles: [listed(KEY, 'Recover your password', 'en')],
   };
-  const summary = { id: PATH, title: walk.title, description: walk.description, language: 'es', articleCount: 1, completedCount: 0, finishedAt: null, exam: walk.exam, givesCertificate: false };
+  const summary = { id: COURSE, title: walk.title, description: walk.description, language: 'es', articleCount: 1, completedCount: 0, finishedAt: null, exam: walk.exam, givesCertificate: false };
   const exam = (language: string, text_: string) => ({
-    id: PATH,
-    kind: 'PATH',
+    id: COURSE,
+    kind: 'COURSE',
     title: walk.title,
     language,
     number: 2,
@@ -250,19 +250,19 @@ describe('a path and an exam in another language', () => {
   });
   const go = async (attributes: Record<string, string>, asked: unknown) => {
     const api = stubApi({
-      'GET /v1/me/academy': respond.json({ ...home, paths: [summary] }),
-      [`GET /v1/me/learning-paths/${PATH}`]: respond.json(walk),
-      [`GET /v1/me/exams/${PATH}`]: respond.json(asked),
-      [`POST /v1/me/exams/${PATH}/attempts`]: respond.json(asked),
+      'GET /v1/me/academy': respond.json({ ...home, courses: [summary] }),
+      [`GET /v1/me/courses/${COURSE}`]: respond.json(walk),
+      [`GET /v1/me/exams/${COURSE}`]: respond.json(asked),
+      [`POST /v1/me/exams/${COURSE}/attempts`]: respond.json(asked),
     });
     const element = await mount<TasukeAcademy>('tasuke-academy', attributes);
     await click(element, parts(element, 'menu-item')[1]);
     return { api, element };
   };
 
-  it('marks a path that comes in the original, on its row and on its page, with its language', async () => {
+  it('marks a course that comes in the original, on its row and on its page, with its language', async () => {
     const { element } = await go({ lang: 'en' }, exam('es', '¿Sí?'));
-    const row = part(element, 'path-button') as HTMLElement;
+    const row = part(element, 'course-button') as HTMLElement;
     expect(text(row.querySelector('[part~="article-language-mark"]'))).toBe('In Spanish');
     expect(row.querySelector('.article-title')?.getAttribute('lang')).toBe('es');
     await click(element, row);
@@ -274,8 +274,8 @@ describe('a path and an exam in another language', () => {
 
   it('says «Verdadero» and «Falso» in the language the exam came in, marks it and sends it with the attempt', async () => {
     const { api, element } = await go({ lang: 'en' }, exam('es', '¿Sí?'));
-    await click(element, part(element, 'path-button'));
-    await click(element, part(element, 'path-exam'));
+    await click(element, part(element, 'course-button'));
+    await click(element, part(element, 'course-exam'));
     expect(answers(element)).toEqual(['Verdadero', 'Falso']);
     expect(text(part(element, 'article-language-mark'))).toBe('In Spanish');
     shadow(element).querySelector<HTMLInputElement>('input[type="radio"]')?.click();
@@ -285,16 +285,16 @@ describe('a path and an exam in another language', () => {
     expect(api.calls.find((call) => call.method === 'POST')?.body).toMatchObject({ language: 'es' });
   });
 
-  it('reads the path and the exam again when the reading language changes, keeping what was chosen', async () => {
+  it('reads the course and the exam again when the reading language changes, keeping what was chosen', async () => {
     const api = stubApi({
-      'GET /v1/me/academy': respond.json({ ...home, paths: [summary] }),
-      [`GET /v1/me/learning-paths/${PATH}`]: byLanguage(walk, { ...walk, title: 'First steps', language: 'en' }),
-      [`GET /v1/me/exams/${PATH}`]: byLanguage(exam('es', '¿Sí?'), exam('en', 'Yes?')),
+      'GET /v1/me/academy': respond.json({ ...home, courses: [summary] }),
+      [`GET /v1/me/courses/${COURSE}`]: byLanguage(walk, { ...walk, title: 'First steps', language: 'en' }),
+      [`GET /v1/me/exams/${COURSE}`]: byLanguage(exam('es', '¿Sí?'), exam('en', 'Yes?')),
     });
     const element = await mount<TasukeAcademy>('tasuke-academy', { lang: 'es' });
     await click(element, parts(element, 'menu-item')[1]);
-    await click(element, part(element, 'path-button'));
-    await click(element, part(element, 'path-exam'));
+    await click(element, part(element, 'course-button'));
+    await click(element, part(element, 'course-exam'));
     shadow(element).querySelector<HTMLInputElement>('input[type="radio"]')?.click();
     await settle(element);
     element.setAttribute('lang', 'en');
@@ -302,22 +302,22 @@ describe('a path and an exam in another language', () => {
     expect(text(shadow(element).querySelector('#exam-step'))).toBe('Yes?');
     expect(parts(element, 'option').map(text)).toEqual(['True', 'False']);
     expect(shadow(element).querySelector<HTMLInputElement>('input[type="radio"]')?.checked).toBe(true);
-    expect(api.urls).toContain(`GET /v1/me/learning-paths/${PATH}?language=en`);
+    expect(api.urls).toContain(`GET /v1/me/courses/${COURSE}?language=en`);
     await click(element, part(element, 'back'));
     expect(text(shadow(element).querySelector('h2'))).toBe('First steps');
   });
 
   it('drops what was chosen when the exam changed and comes back in the original: nothing says that it asks the same', async () => {
     const api = stubApi({
-      'GET /v1/me/academy': respond.json({ ...home, paths: [summary] }),
-      [`GET /v1/me/learning-paths/${PATH}`]: respond.json(walk),
-      [`GET /v1/me/exams/${PATH}`]: [respond.json(exam('en', 'Does it expire?')), respond.json({ ...exam('es', '¿No vence?'), number: 3 })],
-      [`POST /v1/me/exams/${PATH}/attempts`]: respond.problem(409, 'EXAM_CHANGED'),
+      'GET /v1/me/academy': respond.json({ ...home, courses: [summary] }),
+      [`GET /v1/me/courses/${COURSE}`]: respond.json(walk),
+      [`GET /v1/me/exams/${COURSE}`]: [respond.json(exam('en', 'Does it expire?')), respond.json({ ...exam('es', '¿No vence?'), number: 3 })],
+      [`POST /v1/me/exams/${COURSE}/attempts`]: respond.problem(409, 'EXAM_CHANGED'),
     });
     const element = await mount<TasukeAcademy>('tasuke-academy', { lang: 'en' });
     await click(element, parts(element, 'menu-item')[1]);
-    await click(element, part(element, 'path-button'));
-    await click(element, part(element, 'path-exam'));
+    await click(element, part(element, 'course-button'));
+    await click(element, part(element, 'course-exam'));
     shadow(element).querySelector<HTMLInputElement>('input[type="radio"]')?.click();
     await settle(element);
     await click(element, part(element, 'next-question'));
@@ -330,8 +330,8 @@ describe('a path and an exam in another language', () => {
   it('says True and False in an exam in English under a Spanish interface, with no mark for who reads in English', async () => {
     localStorage.setItem('tasuke.widget.article-language:prod-1', 'en');
     const { element } = await go({ lang: 'es' }, exam('en', 'Yes?'));
-    await click(element, part(element, 'path-button'));
-    await click(element, part(element, 'path-exam'));
+    await click(element, part(element, 'course-button'));
+    await click(element, part(element, 'course-exam'));
     expect(answers(element)).toEqual(['True', 'False']);
     expect(part(element, 'article-language-mark')).toBeNull();
   });

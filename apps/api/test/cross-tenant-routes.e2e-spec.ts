@@ -93,7 +93,7 @@ const AUTOMATION_RULE_BODY = { name: 'Hijack', trigger: { type: 'EVENT', event: 
 
 /** A well-formed article (ADR-0170 §1), so a write reaches the use case and its tenant check. */
 const ARTICLE_BODY = { title: 'Hijack', summary: 'Hijack', text: 'Hijack', topicIds: [], language: 'es' };
-const LEARNING_PATH_BODY = { title: 'Hijack', description: 'Hijack', articleIds: [], certificate: false };
+const COURSE_BODY = { title: 'Hijack', description: 'Hijack', articleIds: [], certificate: false };
 const EXAM_BODY = { expectedVersion: 0, enabled: false, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [] };
 const EXAM_ANSWER = { number: 1, attempt: 1, answers: [{ questionId: QUESTION_ID, chosen: ['TRUE'] }] };
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -101,13 +101,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const AROUND_NOW = `from=${new Date(Date.now() - DAY_MS).toISOString()}&to=${new Date(Date.now() + DAY_MS).toISOString()}`;
 /** What a customer of a tenant is given of the only article it publishes (ADR-0170 §2). */
 const articleOf = (tenant: Tenant) => ({ id: tenant.articleId, title: `Canary Article ${tenant.label}`, summary: `Canary article summary of ${tenant.label}`, language: 'es' });
-/** The same article in its academy, which its customer did not complete, and the path it is in (ADR-0170 §5). */
+/** The same article in its academy, which its customer did not complete, and the course it is in (ADR-0170 §5). */
 const academyArticleOf = (tenant: Tenant) => ({ ...articleOf(tenant), completion: null });
-const walkOf = (tenant: Tenant) => ({ id: tenant.learningPathId, language: 'es', title: `Canary Path ${tenant.label}`, description: `Canary path description of ${tenant.label}`, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null }, givesCertificate: true });
-const pathOf = (tenant: Tenant) => ({ ...walkOf(tenant), articleCount: 1 });
+const walkOf = (tenant: Tenant) => ({ id: tenant.courseId, language: 'es', title: `Canary Course ${tenant.label}`, description: `Canary course description of ${tenant.label}`, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null }, givesCertificate: true });
+const courseOf = (tenant: Tenant) => ({ ...walkOf(tenant), articleCount: 1 });
 /** The look of a certificate where nobody chose one, nor a brand. */
 const PLAIN_LOOK = { design: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } }, brand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' } };
-/** That path whole, which is the one its customer goes on with. */
+/** That course whole, which is the one its customer goes on with. */
 const currentOf = (tenant: Tenant) => ({ ...walkOf(tenant), certificateLook: PLAIN_LOOK, articles: [academyArticleOf(tenant)] });
 /** The article as the search finds it for `canary`, which its summary says. */
 const foundOf = (tenant: Tenant) => ({ ...academyArticleOf(tenant), excerpt: [{ text: 'Canary', found: true }, { text: ` article summary of ${tenant.label}`, found: false }] });
@@ -253,32 +253,32 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/knowledge/articles/{id}/editing': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/articles/${b.articleId}/editing`, NOT_FOUND)],
   'DELETE /v1/knowledge/articles/{id}/editing': (_, b) => [probe('attacker', 'DELETE', `/v1/knowledge/articles/${b.articleId}/editing`, NOT_FOUND)],
   'GET /v1/knowledge/articles/{id}/completions': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/articles/${b.articleId}/completions`, NOT_FOUND)],
-  // ADR-0170 §5: B's path, which B's customer finished.
-  'GET /v1/knowledge/learning-paths': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/learning-paths?productId=${b.productId}`, 200), { items: [] })],
-  'POST /v1/knowledge/learning-paths': (a, b) => [
-    probe('attacker', 'POST', '/v1/knowledge/learning-paths', UNKNOWN_REFERENCE, { ...LEARNING_PATH_BODY, productId: b.productId }),
-    probe('attacker', 'POST', '/v1/knowledge/learning-paths', UNKNOWN_REFERENCE, { ...LEARNING_PATH_BODY, productId: a.productId, articleIds: [b.articleId] }),
+  // ADR-0170 §5: B's course, which B's customer finished.
+  'GET /v1/knowledge/courses': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/courses?productId=${b.productId}`, 200), { items: [] })],
+  'POST /v1/knowledge/courses': (a, b) => [
+    probe('attacker', 'POST', '/v1/knowledge/courses', UNKNOWN_REFERENCE, { ...COURSE_BODY, productId: b.productId }),
+    probe('attacker', 'POST', '/v1/knowledge/courses', UNKNOWN_REFERENCE, { ...COURSE_BODY, productId: a.productId, articleIds: [b.articleId] }),
   ],
-  'GET /v1/knowledge/learning-paths/{id}': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/learning-paths/${b.learningPathId}`, NOT_FOUND)],
-  'PUT /v1/knowledge/learning-paths/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/learning-paths/${b.learningPathId}`, NOT_FOUND, { ...LEARNING_PATH_BODY, expectedVersion: 2 })],
-  'POST /v1/knowledge/learning-paths/{id}/publish': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/learning-paths/${b.learningPathId}/publish`, NOT_FOUND, { expectedVersion: 2 })],
-  'POST /v1/knowledge/learning-paths/{id}/archive': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/learning-paths/${b.learningPathId}/archive`, NOT_FOUND, { expectedVersion: 2 })],
-  'POST /v1/knowledge/learning-paths/{id}/restore': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/learning-paths/${b.learningPathId}/restore`, NOT_FOUND, { expectedVersion: 2 })],
-  'GET /v1/knowledge/learning-paths/{id}/completions': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/learning-paths/${b.learningPathId}/completions`, NOT_FOUND)],
-  // ADR-0170 §6: the exam of B's path, which B's customer passed, and that of its article, which nobody wrote.
+  'GET /v1/knowledge/courses/{id}': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/courses/${b.courseId}`, NOT_FOUND)],
+  'PUT /v1/knowledge/courses/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/courses/${b.courseId}`, NOT_FOUND, { ...COURSE_BODY, expectedVersion: 2 })],
+  'POST /v1/knowledge/courses/{id}/publish': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/courses/${b.courseId}/publish`, NOT_FOUND, { expectedVersion: 2 })],
+  'POST /v1/knowledge/courses/{id}/archive': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/courses/${b.courseId}/archive`, NOT_FOUND, { expectedVersion: 2 })],
+  'POST /v1/knowledge/courses/{id}/restore': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/courses/${b.courseId}/restore`, NOT_FOUND, { expectedVersion: 2 })],
+  'GET /v1/knowledge/courses/{id}/completions': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/courses/${b.courseId}/completions`, NOT_FOUND)],
+  // ADR-0170 §6: the exam of B's course, which B's customer passed, and that of its article, which nobody wrote.
   'GET /v1/knowledge/exams/{kind}/{id}': (_, b) => [
-    probe('attacker', 'GET', `/v1/knowledge/exams/path/${b.learningPathId}`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/knowledge/exams/course/${b.courseId}`, NOT_FOUND),
     probe('attacker', 'GET', `/v1/knowledge/exams/article/${b.articleId}`, NOT_FOUND),
   ],
   'PUT /v1/knowledge/exams/{kind}/{id}': (a, b) => [
-    probe('attacker', 'PUT', `/v1/knowledge/exams/path/${b.learningPathId}`, NOT_FOUND, { ...EXAM_BODY, expectedVersion: 1 }),
+    probe('attacker', 'PUT', `/v1/knowledge/exams/course/${b.courseId}`, NOT_FOUND, { ...EXAM_BODY, expectedVersion: 1 }),
     probe('attacker', 'PUT', `/v1/knowledge/exams/article/${b.articleId}`, NOT_FOUND, EXAM_BODY),
-    // B's article is no place to review a question of A's path, once its customers are asked.
-    probe('attacker', 'PUT', `/v1/knowledge/exams/path/${a.learningPathId}`, UNKNOWN_REFERENCE, {
+    // B's article is no place to review a question of A's course, once its customers are asked.
+    probe('attacker', 'PUT', `/v1/knowledge/exams/course/${a.courseId}`, UNKNOWN_REFERENCE, {
       ...EXAM_BODY, enabled: true, expectedVersion: 1, questions: [{ id: QUESTION_ID, kind: 'TRUE_FALSE', text: 'Hijack', options: [], answer: true, reviewArticleId: b.articleId }],
     }),
   ],
-  'GET /v1/knowledge/exams/{kind}/{id}/passes': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/exams/path/${b.learningPathId}/passes`, NOT_FOUND)],
+  'GET /v1/knowledge/exams/{kind}/{id}/passes': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/exams/course/${b.courseId}/passes`, NOT_FOUND)],
   // ADR-0170 §7: the certificate that B's customer was issued.
   'POST /v1/knowledge/certificates/{id}/annulment': () => [probe('attacker', 'POST', `/v1/knowledge/certificates/${B_CERTIFICATE}/annulment`, NOT_FOUND, { reason: 'Hijack' })],
   'PUT /v1/agents/{id}/knowledge-roles/{productId}': (a, b) => [
@@ -439,8 +439,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/me/bulletins/{bulletinId}/affected': (_, b) => (['customer', 'groupCustomer'] as const).map((who) => probe(who, 'PUT', `/v1/me/bulletins/${b.bulletinId}/affected`, NOT_FOUND)),
   // ADR-0170 §2, §4: a customer goes through, searches, is offered and reads the articles of their own product; B's, which say the same words, are not there, whatever they name.
   'GET /v1/me/academy': (a) => [
-    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, paths: [pathOf(a)], current: currentOf(a), sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1 }], certificateCount: 0, companyProgress: true }),
-    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, paths: [pathOf(a)], current: currentOf(a), sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1 }], certificateCount: 0, companyProgress: true }),
+    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, courses: [courseOf(a)], current: currentOf(a), sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1 }], certificateCount: 0, companyProgress: true }),
+    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, courses: [courseOf(a)], current: currentOf(a), sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1 }], certificateCount: 0, companyProgress: true }),
   ],
   'GET /v1/me/academy/sections/{id}': (_, b) => [
     probe('customer', 'GET', `/v1/me/academy/sections/${b.topicId}`, NOT_FOUND),
@@ -450,17 +450,17 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     answering(probe('customer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [foundOf(a)] }),
     answering(probe('groupCustomer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [foundOf(a)] }),
   ],
-  'GET /v1/me/learning-paths/{id}': (_, b) => [
-    probe('customer', 'GET', `/v1/me/learning-paths/${b.learningPathId}`, NOT_FOUND),
-    probe('groupCustomer', 'GET', `/v1/me/learning-paths/${b.learningPathId}`, NOT_FOUND),
+  'GET /v1/me/courses/{id}': (_, b) => [
+    probe('customer', 'GET', `/v1/me/courses/${b.courseId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/me/courses/${b.courseId}`, NOT_FOUND),
   ],
   'GET /v1/me/exams/{id}': (_, b) => [
-    probe('customer', 'GET', `/v1/me/exams/${b.learningPathId}`, NOT_FOUND),
-    probe('groupCustomer', 'GET', `/v1/me/exams/${b.learningPathId}`, NOT_FOUND),
+    probe('customer', 'GET', `/v1/me/exams/${b.courseId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/me/exams/${b.courseId}`, NOT_FOUND),
   ],
   'POST /v1/me/exams/{id}/attempts': (_, b) => [
-    probe('customer', 'POST', `/v1/me/exams/${b.learningPathId}/attempts`, NOT_FOUND, EXAM_ANSWER),
-    probe('groupCustomer', 'POST', `/v1/me/exams/${b.learningPathId}/attempts`, NOT_FOUND, EXAM_ANSWER),
+    probe('customer', 'POST', `/v1/me/exams/${b.courseId}/attempts`, NOT_FOUND, EXAM_ANSWER),
+    probe('groupCustomer', 'POST', `/v1/me/exams/${b.courseId}/attempts`, NOT_FOUND, EXAM_ANSWER),
   ],
   // ADR-0170 §10: both follow the training of their company, whose progress their product shows. B's customer completed and passed B's; nobody of A's company did anything.
   'GET /v1/me/company-progress/people': () => [
@@ -476,22 +476,22 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     answering(probe('groupCustomer', 'GET', '/v1/me/company-progress/subjects', 200), { items: [] }),
   ],
   'GET /v1/me/company-progress/subjects/{id}': (_, b) => [
-    probe('customer', 'GET', `/v1/me/company-progress/subjects/${b.learningPathId}`, NOT_FOUND),
-    probe('groupCustomer', 'GET', `/v1/me/company-progress/subjects/${b.learningPathId}`, NOT_FOUND),
+    probe('customer', 'GET', `/v1/me/company-progress/subjects/${b.courseId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/me/company-progress/subjects/${b.courseId}`, NOT_FOUND),
   ],
-  // ADR-0170 §7: B's customer finished B's path and has its certificate; A's customer finished none.
+  // ADR-0170 §7: B's customer finished B's course and has its certificate; A's customer finished none.
   'GET /v1/me/certificates': () => [answering(probe('customer', 'GET', '/v1/me/certificates', 200), { items: [] }), answering(probe('groupCustomer', 'GET', '/v1/me/certificates', 200), { items: [] })],
   'PUT /v1/me/certificates/{id}': (_, b) => [
-    probe('customer', 'PUT', `/v1/me/certificates/${b.learningPathId}`, NOT_FOUND),
-    probe('groupCustomer', 'PUT', `/v1/me/certificates/${b.learningPathId}`, NOT_FOUND),
+    probe('customer', 'PUT', `/v1/me/certificates/${b.courseId}`, NOT_FOUND),
+    probe('groupCustomer', 'PUT', `/v1/me/certificates/${b.courseId}`, NOT_FOUND),
   ],
   'PUT /v1/me/certificates/{id}/name': (_, b) => [
-    probe('customer', 'PUT', `/v1/me/certificates/${b.learningPathId}/name`, NOT_FOUND),
-    probe('groupCustomer', 'PUT', `/v1/me/certificates/${b.learningPathId}/name`, NOT_FOUND),
+    probe('customer', 'PUT', `/v1/me/certificates/${b.courseId}/name`, NOT_FOUND),
+    probe('groupCustomer', 'PUT', `/v1/me/certificates/${b.courseId}/name`, NOT_FOUND),
   ],
   'PUT /v1/me/certificates/{id}/public-link': (_, b) => [
-    probe('customer', 'PUT', `/v1/me/certificates/${b.learningPathId}/public-link`, NOT_FOUND, { shared: true }),
-    probe('groupCustomer', 'PUT', `/v1/me/certificates/${b.learningPathId}/public-link`, NOT_FOUND, { shared: true }),
+    probe('customer', 'PUT', `/v1/me/certificates/${b.courseId}/public-link`, NOT_FOUND, { shared: true }),
+    probe('groupCustomer', 'PUT', `/v1/me/certificates/${b.courseId}/public-link`, NOT_FOUND, { shared: true }),
   ],
   'POST /v1/me/article-suggestions': (a, b) => [
     answering(probe('customer', 'POST', '/v1/me/article-suggestions', 200, { topicId: b.topicId, text: 'canary' }), { items: [articleOf(a)] }),
@@ -532,7 +532,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/attachments/rules': () => [probe('customer', 'GET', '/v1/me/attachments/rules', 200), probe('groupCustomer', 'GET', '/v1/me/attachments/rules', 200)],
   // ADR-0107 §18: public by the product-key: A's customer headers name A's product, whose appearance it reads; without a key nothing is found.
   'GET /v1/widget/appearance': () => [probe('customer', 'GET', '/v1/widget/appearance', 200), probe('anonymous', 'GET', '/v1/widget/appearance', NOT_FOUND)],
-  // ADR-0107 §21: public by the product in the path; a reference that is not the product's current logo is the same 404, B's product included.
+  // ADR-0107 §21: public by the product in the course; a reference that is not the product's current logo is the same 404, B's product included.
   'GET /v1/widget/logos/{productId}/{ref}': (_, b) => [probe('anonymous', 'GET', `/v1/widget/logos/${b.productId}/${'a'.repeat(32)}-${'b'.repeat(16)}`, NOT_FOUND)],
   // ADR-0113: the same file for every page, of no tenant; the test app carries no bundle, so both URLs are the one 404.
   'GET /v1/widget/tasuke-widget.js': () => [probe('anonymous', 'GET', '/v1/widget/tasuke-widget.js', NOT_FOUND), probe('attacker', 'GET', '/v1/widget/tasuke-widget.js', NOT_FOUND)],
@@ -1209,7 +1209,7 @@ const LINEAR_NOT_CONFIGURED = 409;
 const NOTHING_TO_REMOVE = 204;
 /** A has no Linear connection (B's is invisible to it): what needs one is refused as not connected (409 `LINEAR_NOT_CONNECTED`). */
 const LINEAR_NOT_CONNECTED = 409;
-/** The certificate that the customer of B was issued of its path (ADR-0170 §7). */
+/** The certificate that the customer of B was issued of its course (ADR-0170 §7). */
 const B_CERTIFICATE = '00000000-0000-7000-8000-0000000000ad';
 /** What the link of a certificate ends in, saying it is of this organization. */
 const certificateCodeOf = (tenantId: string): string => Buffer.concat([Buffer.from(tenantId.replaceAll('-', ''), 'hex'), Buffer.alloc(16, 7)]).toString('base64url');
@@ -1288,14 +1288,14 @@ async function storeLinearOfB(world: ReturnType<typeof twoTenantWorld>): Promise
     contactId: toBinary(b.contactId),
     productId: toBinary(b.productId),
     articles: [{ articleId: toBinary(b.articleId), number: 1, completedAt: now }],
-    paths: [{ pathId: toBinary(b.learningPathId), completedAt: now }],
-    exams: [{ examId: toBinary(b.learningPathId), number: 1, passedAt: now }],
+    courses: [{ courseId: toBinary(b.courseId), completedAt: now }],
+    exams: [{ examId: toBinary(b.courseId), number: 1, passedAt: now }],
   } as never);
   await data.collection('exam_attempts').insertOne({
     _id: toBinary('00000000-0000-7000-8000-0000000000ac'),
     tenantId: toBinary(b.tenantId),
     productId: toBinary(b.productId),
-    examId: toBinary(b.learningPathId),
+    examId: toBinary(b.courseId),
     contactId: toBinary(b.contactId),
     attempt: 1,
     number: 1,
@@ -1312,9 +1312,9 @@ async function storeLinearOfB(world: ReturnType<typeof twoTenantWorld>): Promise
     tenantId: toBinary(b.tenantId),
     productId: toBinary(b.productId),
     contactId: toBinary(b.contactId),
-    kind: 'PATH',
-    subjectId: toBinary(b.learningPathId),
-    title: `Canary Path ${b.label}`,
+    kind: 'COURSE',
+    subjectId: toBinary(b.courseId),
+    title: `Canary Course ${b.label}`,
     academyName: `Canary academy ${b.label}`,
     examNumber: 1,
     earnedAt: now,

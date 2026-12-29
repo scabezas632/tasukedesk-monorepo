@@ -7,7 +7,7 @@ import { picture } from './support/pictures';
 import { seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 
-/** ADR-0170 §7: the certificate of an exam or of a learning path, from the editor who gives it to the one who annuls it. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
+/** ADR-0170 §7: the certificate of an exam or of a course, from the editor who gives it to the one who annuls it. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
 const part = (page: Page, name: string) => page.locator(`[data-part="${name}"]`);
 const press = (page: Page, key: string) => page.getByRole('button', { name: message(key), exact: true }).click();
 const option = (page: Page, of: 'article') => page.getByLabel(message(`dojo.certificate.label.${of}`), { exact: true });
@@ -72,25 +72,25 @@ test('an editor gives a certificate with an exam, a customer gets it, and the ed
   expect(JSON.stringify(annulled)).not.toContain('Otra persona'); // the reason is the team's
 });
 
-test('a learning path gives its certificate to whoever had completed it, and their contact says so', async ({ page }) => {
+test('a course gives its certificate to whoever had completed it, and their contact says so', async ({ page }) => {
   test.setTimeout(90_000);
   const world = await seedWorkspace();
   await world.asAgent.knowledgeProductsChangeSettings(world.productId, { academyName: 'Academia de obras' });
   const articleId = await written(world, 'Crear tu cuenta');
-  const path = await world.asAgent.learningPathsCreate({ productId: world.productId, title: 'Primeros pasos', description: 'Lo del primer día.', articleIds: [articleId], certificate: false });
-  await world.asAgent.learningPathsPublish(path.id, { expectedVersion: path.version });
+  const course = await world.asAgent.coursesCreate({ productId: world.productId, title: 'Primeros pasos', description: 'Lo del primer día.', articleIds: [articleId], certificate: false });
+  await world.asAgent.coursesPublish(course.id, { expectedVersion: course.version });
   const customer = await customerOf(world, 'Ana Rojas');
   await customer.customerArticlesComplete(articleId, { number: 1 });
 
   await signIn(page, world.agent);
-  await page.goto(`/dojo/paths/${path.id}`);
-  await page.getByRole('switch', { name: message('dojo.certificate.label.path'), exact: true }).click();
-  await press(page, 'dojo.path.save');
-  await expect(part(page, 'path-save-state')).toHaveText(message('dojo.path.savedLive'));
-  expect(await customer.customerCertificatesOpen(path.id)).toMatchObject({ name: 'Ana Rojas', title: 'Primeros pasos', examNumber: null });
+  await page.goto(`/dojo/courses/${course.id}`);
+  await page.getByRole('switch', { name: message('dojo.certificate.label.course'), exact: true }).click();
+  await press(page, 'dojo.course.save');
+  await expect(part(page, 'course-save-state')).toHaveText(message('dojo.course.savedLive'));
+  expect(await customer.customerCertificatesOpen(course.id)).toMatchObject({ name: 'Ana Rojas', title: 'Primeros pasos', examNumber: null });
   await page.reload();
   await expect(part(page, 'completer-certificate')).toHaveCount(1);
-  await picture(page, 'dojo-path-certificate');
+  await picture(page, 'dojo-course-certificate');
 
   await part(page, 'completer').getByRole('link', { name: 'Ana Rojas' }).click();
   await expect(part(page, 'academy-kept')).toContainText(message('contacts.articleReadings.certificates', { count: 1 }, 1));

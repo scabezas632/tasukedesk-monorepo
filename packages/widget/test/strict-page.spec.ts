@@ -1,5 +1,5 @@
-import { DEMO_PATHS } from '../dev/demo-articles.ts';
-import type { DemoPath } from '../dev/demo-articles.ts';
+import { DEMO_COURSES } from '../dev/demo-articles.ts';
+import type { DemoCourse } from '../dev/demo-articles.ts';
 import { goTo, newcomer, openAcademy, part } from './support/academy.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { Locator, Page, Route } from '@playwright/test';
@@ -13,8 +13,8 @@ const forbidInlineStyles = (page: Page) =>
   });
 
 const desktop = { width: 1280, height: 860 };
-/** The path that gives a certificate without an exam. */
-const PATH = DEMO_PATHS[1] as DemoPath;
+/** The course that gives a certificate without an exam. */
+const COURSE = DEMO_COURSES[1] as DemoCourse;
 
 async function boxOf(locator: Locator): Promise<{ readonly x: number; readonly y: number; readonly width: number; readonly height: number }> {
   const box = await locator.boundingBox();
@@ -45,9 +45,9 @@ test.describe('in a page that forbids inline styles', () => {
       return route.fulfill({ response: answered, json: body.items === undefined ? branded(body) : { items: body.items.map(branded) } });
     });
     const academy = await openAcademy(page, '', newcomer());
-    await goTo(academy, copy('academy.paths'));
-    await part(academy, 'path-button').filter({ hasText: PATH.title }).click();
-    await part(academy, 'path-continue').click();
+    await goTo(academy, copy('academy.courses'));
+    await part(academy, 'course-button').filter({ hasText: COURSE.title }).click();
+    await part(academy, 'course-continue').click();
     await part(academy, 'complete').click();
     await expect(part(academy, 'step-count')).toContainText('2');
     await part(academy, 'complete').click();

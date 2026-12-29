@@ -86,7 +86,7 @@ test('the administrator finds in Dojo the configuration it shares with Desk, and
   await choose(own);
   await expect(menu(page).getByRole('link')).toHaveText(
     [
-      'dojo.articles', 'dojo.paths', 'dojo.indicators', 'dojo.settings',
+      'dojo.articles', 'dojo.courses', 'dojo.indicators', 'dojo.settings',
       'product.topics', 'product.brand', 'product.identity',
       'platform.products', 'platform.organizationBrand', 'platform.agents', 'platform.sections.access',
     ].map((entry) => message(`shell.${entry}`)),

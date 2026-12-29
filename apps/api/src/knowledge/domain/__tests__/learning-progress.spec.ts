@@ -6,13 +6,13 @@ import type { LearningProgress } from '../learning-progress.js';
 const day = (date: number): Date => new Date(Date.UTC(2027, 0, date));
 const article = (id: string, mattersSince = 0): SuggestableArticle => ({ id, number: 5, mattersSince, title: id, summary: 's', topicIds: [], language: 'es', publishedAt: day(1), reviewOn: '2027-07-01', translations: [] });
 const readable = (...ids: readonly string[]): ReadonlyMap<string, SuggestableArticle> => new Map(ids.map((id) => [id, article(id)]));
-/** What a person completed, each article on the day given, the paths they finished and the exams they passed. */
-const progress = (articles: Readonly<Record<string, number>>, paths: Readonly<Record<string, number>> = {}, exams: Readonly<Record<string, number>> = {}): LearningProgress => ({
+/** What a person completed, each article on the day given, the courses they finished and the exams they passed. */
+const progress = (articles: Readonly<Record<string, number>>, courses: Readonly<Record<string, number>> = {}, exams: Readonly<Record<string, number>> = {}): LearningProgress => ({
   articles: new Map(Object.entries(articles).map(([id, date]) => [id, { number: 5, completedAt: day(date) }])),
-  paths: new Map(Object.entries(paths).map(([id, date]) => [id, day(date)])),
+  courses: new Map(Object.entries(courses).map(([id, date]) => [id, day(date)])),
   exams: new Map(Object.entries(exams).map(([id, date]) => [id, { number: 1, passedAt: day(date) }])),
 });
-const PATH = { id: 'path', articleIds: ['enter', 'keys', 'invite'] };
+const COURSE = { id: 'course', articleIds: ['enter', 'keys', 'invite'] };
 
 /** ADR-0170 §5. */
 describe('the progress of a person', () => {
@@ -62,47 +62,47 @@ describe('the progress of a person', () => {
     });
   });
 
-  describe('along a path', () => {
+  describe('along a course', () => {
     it('is what they completed of it, wherever they did, in its order', () => {
-      const walk = walkOf(PATH, readable('invite', 'keys', 'enter'), progress({ keys: 3, other: 4 }));
+      const walk = walkOf(COURSE, readable('invite', 'keys', 'enter'), progress({ keys: 3, other: 4 }));
       expect([walk?.articles.map(({ id }) => id), walk?.completedCount, walk?.finishedAt]).toEqual([['enter', 'keys', 'invite'], 1, null]);
     });
 
     it('leaves out what no customer reads now', () => {
-      const walk = walkOf(PATH, readable('enter', 'invite'), progress({ keys: 3, enter: 2 }));
+      const walk = walkOf(COURSE, readable('enter', 'invite'), progress({ keys: 3, enter: 2 }));
       expect([walk?.articles.map(({ id }) => id), walk?.completedCount, walk?.finishedAt]).toEqual([['enter', 'invite'], 1, null]);
     });
 
-    it('is no path at all while there is nothing to read in it', () => {
-      expect(walkOf(PATH, readable('other'), NO_PROGRESS)).toBeNull();
+    it('is no course at all while there is nothing to read in it', () => {
+      expect(walkOf(COURSE, readable('other'), NO_PROGRESS)).toBeNull();
     });
 
     it('ends with the last thing left to read, whichever it was', () => {
-      expect(walkOf(PATH, readable('enter', 'keys', 'invite'), progress({ invite: 1, enter: 9, keys: 4 }))?.finishedAt).toEqual(day(9));
-      expect(walkOf(PATH, readable('enter', 'keys'), progress({ enter: 2, keys: 4 }))?.finishedAt).toEqual(day(4));
+      expect(walkOf(COURSE, readable('enter', 'keys', 'invite'), progress({ invite: 1, enter: 9, keys: 4 }))?.finishedAt).toEqual(day(9));
+      expect(walkOf(COURSE, readable('enter', 'keys'), progress({ enter: 2, keys: 4 }))?.finishedAt).toEqual(day(4));
     });
 
     it('ends with its exam, when it asks for one, whatever they did first', () => {
       const both = readable('enter', 'keys');
-      const ends = (did: LearningProgress) => walkOf({ ...PATH, asksForExam: true }, both, did)?.finishedAt;
+      const ends = (did: LearningProgress) => walkOf({ ...COURSE, asksForExam: true }, both, did)?.finishedAt;
       expect(ends(progress({ enter: 2, keys: 4 }))).toBeNull();
-      expect(ends(progress({ enter: 2 }, {}, { path: 3 }))).toBeNull();
-      expect(ends(progress({ enter: 2, keys: 4 }, {}, { path: 7 }))).toEqual(day(7));
-      expect(ends(progress({ enter: 2, keys: 9 }, {}, { path: 7 }))).toEqual(day(9));
-      expect(ends(progress({ enter: 2, keys: 4 }, { path: 4 }))).toEqual(day(4)); // they finished it before it asked for one
-      expect(walkOf(PATH, both, progress({ enter: 2, keys: 4 }, {}, { path: 7 }))?.finishedAt).toEqual(day(4)); // it does not ask for it any more
+      expect(ends(progress({ enter: 2 }, {}, { course: 3 }))).toBeNull();
+      expect(ends(progress({ enter: 2, keys: 4 }, {}, { course: 7 }))).toEqual(day(7));
+      expect(ends(progress({ enter: 2, keys: 9 }, {}, { course: 7 }))).toEqual(day(9));
+      expect(ends(progress({ enter: 2, keys: 4 }, { course: 4 }))).toEqual(day(4)); // they finished it before it asked for one
+      expect(walkOf(COURSE, both, progress({ enter: 2, keys: 4 }, {}, { course: 7 }))?.finishedAt).toEqual(day(4)); // it does not ask for it any more
     });
 
     it('stays finished when an article is added to it, which only who had not finished sees', () => {
       const added = readable('enter', 'keys', 'invite');
-      const finished = walkOf(PATH, added, progress({ enter: 1, keys: 2 }, { path: 2 }));
+      const finished = walkOf(COURSE, added, progress({ enter: 1, keys: 2 }, { course: 2 }));
       expect([finished?.articles.map(({ id }) => id), finished?.completedCount, finished?.finishedAt]).toEqual([['enter', 'keys'], 2, day(2)]);
-      const halfway = walkOf(PATH, added, progress({ enter: 1, keys: 2 }));
+      const halfway = walkOf(COURSE, added, progress({ enter: 1, keys: 2 }));
       expect([halfway?.articles.length, halfway?.completedCount, halfway?.finishedAt]).toEqual([3, 2, null]);
     });
 
     it('stays finished, and shows what is there now, when nothing is left of what they read', () => {
-      const walk = walkOf(PATH, readable('invite'), progress({ enter: 1, keys: 2 }, { path: 2 }));
+      const walk = walkOf(COURSE, readable('invite'), progress({ enter: 1, keys: 2 }, { course: 2 }));
       expect([walk?.articles.map(({ id }) => id), walk?.completedCount, walk?.finishedAt]).toEqual([['invite'], 0, day(2)]);
     });
   });

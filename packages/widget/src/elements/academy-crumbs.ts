@@ -1,6 +1,6 @@
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import type { AcademyHost } from './academy-paths.js';
+import type { AcademyHost } from './academy-courses.js';
 import { chevron } from './icons.js';
 
 export const crumbStyles = css`

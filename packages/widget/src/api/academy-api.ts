@@ -1,6 +1,6 @@
 import type {
   Academy,
-  AcademyPath,
+  AcademyCourse,
   AcademySection,
   AnswerExamRequest,
   ArticleLanguage,
@@ -21,20 +21,20 @@ import type { WidgetApi } from './widget-api.js';
 /** Without a language the API answers the original (ADR-0172 §9). */
 const inLanguage = (language: ArticleLanguage | undefined): { readonly language?: ArticleLanguage } => (language === undefined ? {} : { language });
 
-/** The academy of the customer's product or group: its name, its paths, the one they go on with, and its sections with how many articles each has. */
+/** The academy of the customer's product or group: its name, its courses, the one they go on with, and its sections with how many articles each has. */
 export const readAcademy = (api: WidgetApi, language?: ArticleLanguage): Promise<Academy> => api.request((client) => client.customerAcademyHome(inLanguage(language)));
 
 /** All the articles of a section, by topic. */
 export const readSection = (api: WidgetApi, sectionId: string, language?: ArticleLanguage): Promise<AcademySection> => api.request((client) => client.customerAcademySection(sectionId, inLanguage(language)));
 
-/** A path, with the articles the customer goes through and how far they are (ADR-0170 §5). */
-export const readPath = (api: WidgetApi, pathId: string, language?: ArticleLanguage): Promise<AcademyPath> => api.request((client) => client.customerAcademyPath(pathId, inLanguage(language)));
+/** A course, with the articles the customer goes through and how far they are (ADR-0170 §5). */
+export const readCourse = (api: WidgetApi, courseId: string, language?: ArticleLanguage): Promise<AcademyCourse> => api.request((client) => client.customerAcademyCourse(courseId, inLanguage(language)));
 
 /** «Marcar como leído»: the customer completed the publication of the article they read. */
 export const completeArticle = (api: WidgetApi, articleId: string, number: number, language?: ArticleLanguage): Promise<ArticleCompletion> =>
   api.request((client) => client.customerArticlesComplete(articleId, { number, ...inLanguage(language) }));
 
-/** The exam of an article, or of a path, by the id of either (ADR-0170 §6): what is asked, never what is right. */
+/** The exam of an article, or of a course, by the id of either (ADR-0170 §6): what is asked, never what is right. */
 export const readExam = (api: WidgetApi, id: string, language?: ArticleLanguage): Promise<CustomerExam> => api.request((client) => client.customerExamsRead(id, inLanguage(language)));
 
 /** Sends an attempt, which the API corrects: the exam as it is left. */
@@ -43,7 +43,7 @@ export const answerExam = (api: WidgetApi, id: string, attempt: AnswerExamReques
 /** «Mis certificados» (ADR-0170 §7), the last one first. */
 export const readCertificates = (api: WidgetApi): Promise<OfferedCertificateList> => api.request((client) => client.customerCertificatesList());
 
-/** The certificate of an article, or of a path, by the id of either. The first time issues it. */
+/** The certificate of an article, or of a course, by the id of either. The first time issues it. */
 export const openCertificate = (api: WidgetApi, id: string): Promise<CustomerCertificate> => api.request((client) => client.customerCertificatesOpen(id));
 
 /** Issues it again with the name their product sends now. */
@@ -61,7 +61,7 @@ export const readCompanyPeople = (api: WidgetApi, cursor?: string): Promise<Comp
 /** What one of them completed and passed, and when. */
 export const readCompanyPerson = (api: WidgetApi, id: string, language?: ArticleLanguage): Promise<CompanyPerson> => api.request((client) => client.customerCompanyProgressPerson(id, inLanguage(language)));
 
-/** The same by path and by article: each that somebody of them completed or passed. */
+/** The same by course and by article: each that somebody of them completed or passed. */
 export const readCompanySubjects = (api: WidgetApi, language?: ArticleLanguage): Promise<CompanySubjectList> => api.request((client) => client.customerCompanyProgressSubjects(inLanguage(language)));
 
 /** Who completed or passed one of those, and when, by name. */

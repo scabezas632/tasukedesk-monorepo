@@ -3,7 +3,7 @@ import { css, html, nothing, svg } from 'lit';
 import type { TemplateResult } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import { formatLongDay } from '../format/dates.js';
-import type { AcademyHost } from './academy-paths.js';
+import type { AcademyHost } from './academy-courses.js';
 import { ownStyles } from './own-styles.js';
 
 /**

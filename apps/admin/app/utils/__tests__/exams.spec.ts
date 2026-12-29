@@ -50,7 +50,7 @@ describe('what is wrong with an exam before it is sent', () => {
   it('is nothing in a whole one, nor in one half written that is off', () => {
     expect(examFaults(form(), 'article', [])).toEqual({ byQuestion: {} });
     const half = [question({ text: '', options: [option('o1', '')] }), question({ id: 'q2', kind: 'TRUE_FALSE' })];
-    expect(examFaults(form({ enabled: false, questions: half }), 'path', articles)).toEqual({ byQuestion: {} });
+    expect(examFaults(form({ enabled: false, questions: half }), 'course', articles)).toEqual({ byQuestion: {} });
     expect(examFaults(form({ enabled: false, questions: [] }), 'article', [])).toEqual({ byQuestion: {} });
   });
 
@@ -72,10 +72,10 @@ describe('what is wrong with an exam before it is sent', () => {
     expect(examFaults(form({ questions: wrong }), 'article', []).byQuestion).toEqual({ a: { text: 'REQUIRED' }, b: { options: 'OPTIONS' }, c: { options: 'OPTIONS' }, d: { options: 'ANSWER' }, e: { options: 'ANSWER' } });
   });
 
-  it('is, in a path the customers are asked for, a question with nowhere to review it, or with an article that left the path', () => {
+  it('is, in a course the customers are asked for, a question with nowhere to review it, or with an article that left the course', () => {
     const [nowhere, gone, here] = [question({ id: 'a' }), question({ id: 'b', reviewArticleId: 'x9' }), question({ id: 'c', reviewArticleId: 'x2' })];
-    expect(examFaults(form({ questions: [nowhere, gone, here] }), 'path', articles).byQuestion).toEqual({ a: { review: 'REVIEW' }, b: { review: 'REVIEW' } });
-    expect(examFaults(form({ enabled: false, questions: [nowhere, gone, here] }), 'path', articles).byQuestion).toEqual({});
+    expect(examFaults(form({ questions: [nowhere, gone, here] }), 'course', articles).byQuestion).toEqual({ a: { review: 'REVIEW' }, b: { review: 'REVIEW' } });
+    expect(examFaults(form({ enabled: false, questions: [nowhere, gone, here] }), 'course', articles).byQuestion).toEqual({});
   });
 
   it('counts characters as the API does, also while it is off', () => {
@@ -105,12 +105,12 @@ describe('writing a question', () => {
 });
 
 describe('the calls of an exam', () => {
-  it('reads and saves that of an article or of a path, at the version it names', async () => {
+  it('reads and saves that of an article or of a course, at the version it names', async () => {
     const api = vi.fn<KnowledgeApi>(() => Promise.resolve({ version: 1 }));
-    const actions = examActions(api, 'path', 'r/1');
+    const actions = examActions(api, 'course', 'r/1');
     await actions.read();
     expect(await actions.save(0, examContent(form()))).toEqual({ ok: true, version: 1 });
-    expect(api.mock.calls).toEqual([['/api/knowledge/exams/path/r%2F1'], ['/api/knowledge/exams/path/r%2F1', { method: 'PUT', body: { ...examContent(form()), expectedVersion: 0 } }]]);
+    expect(api.mock.calls).toEqual([['/api/knowledge/exams/course/r%2F1'], ['/api/knowledge/exams/course/r%2F1', { method: 'PUT', body: { ...examContent(form()), expectedVersion: 0 } }]]);
   });
 
   it('answers a refusal with its field, its reason and which question it is about', async () => {
@@ -127,7 +127,7 @@ describe('which question to correct', () => {
   });
 });
 
-/** ADR-0172 §6: what a question says in another language than that of its article or path. */
+/** ADR-0172 §6: what a question says in another language than that of its article or course. */
 describe('a question in another language', () => {
   const english = { language: 'en' as const, text: 'Who invites?', options: [{ id: 'o1', text: 'The administrator' }, { id: 'o2', text: 'Anyone' }] };
   const saved = (overrides: Partial<QuestionForm> = {}, outdated = false) => ({ ...question(overrides), asked: 0, missed: 0, translations: [{ ...english, outdated }] });

@@ -44,7 +44,7 @@ describe('the application switcher', () => {
     expect(wrapper.get('nav').attributes('aria-label')).toBe('Aplicaciones');
     expect(links(wrapper).map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')])).toEqual([
       ['DeskTickets y respuestas a los clientes', '/', undefined],
-      ['DojoArtículos, rutas y certificados', '/dojo', 'true'],
+      ['DojoArtículos, cursos y certificados', '/dojo', 'true'],
     ]);
     // Never by colour alone: the one in use has a check besides its icon.
     expect(links(wrapper).map((link) => link.findAll('svg')).map((icons) => icons.length)).toEqual([1, 2]);

@@ -24,7 +24,7 @@ function start(name: string, filter: string, env: Record<string, string>): Child
     cwd: repositoryRoot,
     detached: true, // its own process group: pnpm starts node, and both must go
     stdio: process.env['E2E_VERBOSE'] === undefined ? 'ignore' : 'inherit',
-    env: { PATH: process.env['PATH'] ?? '', HOME: process.env['HOME'] ?? '', NODE_ENV: 'production', ...env },
+    env: { COURSE: process.env['COURSE'] ?? '', HOME: process.env['HOME'] ?? '', NODE_ENV: 'production', ...env },
   });
   child.on('exit', (code, signal) => {
     if (code !== 0 && code !== null && signal === null) console.error(`${name} exited with code ${String(code)} (set E2E_VERBOSE=1 to see its output)`);

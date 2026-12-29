@@ -4,7 +4,7 @@ import type { TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { formatMonth } from '../format/dates.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
-import type { AcademyHost } from './academy-paths.js';
+import type { AcademyHost } from './academy-courses.js';
 import { check, chevron } from './icons.js';
 
 export const certificateLinkStyles = css`

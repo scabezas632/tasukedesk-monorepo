@@ -451,11 +451,11 @@
     "ARTICLE_WITHOUT_CHANGES": "El artículo no tiene cambios sin publicar.",
     "ARTICLE_NOT_PUBLISHED": "El artículo no está publicado.",
     "ARTICLE_LIMIT_REACHED": "El producto llegó al máximo de 1000 artículos, contando los archivados.",
-    "INVALID_LEARNING_PATH": "La ruta no se pudo guardar: revisa los campos.",
-    "LEARNING_PATH_NOT_FOUND": "Esa ruta no existe o no está a tu alcance.",
-    "LEARNING_PATH_ARCHIVED": "La ruta está archivada: restáurala para cambiarla.",
-    "LEARNING_PATH_NOT_ARCHIVED": "La ruta ya no está archivada.",
-    "LEARNING_PATH_LIMIT_REACHED": "El producto llegó al máximo de 100 rutas, contando las archivadas.",
+    "INVALID_COURSE": "El curso no se pudo guardar: revisa los campos.",
+    "COURSE_NOT_FOUND": "Ese curso no existe o no está a tu alcance.",
+    "COURSE_ARCHIVED": "El curso está archivado: restáuralo para cambiarlo.",
+    "COURSE_NOT_ARCHIVED": "El curso ya no está archivado.",
+    "COURSE_LIMIT_REACHED": "El producto llegó al máximo de 100 cursos, contando los archivados.",
     "INVALID_EXAM": "El examen no se pudo guardar: revisa las preguntas.",
     "CERTIFICATE_NOT_FOUND": "Ese certificado ya no existe o no está a tu alcance.",
     "CERTIFICATE_ANNULLED": "Ese certificado ya estaba anulado.",
@@ -1966,7 +1966,7 @@
       "switch": "Tasuke {application}. Cambiar de aplicación",
       "lines": {
         "desk": "Tickets y respuestas a los clientes",
-        "dojo": "Artículos, rutas y certificados",
+        "dojo": "Artículos, cursos y certificados",
         "shirase": "Incidentes y mantenciones"
       },
       "stays": "Al cambiar sigues en {product}."
@@ -1974,7 +1974,7 @@
     "dojo": {
       "brand": "Tasuke Dojo, ir a los artículos",
       "articles": "Artículos",
-      "paths": "Rutas",
+      "courses": "Cursos",
       "indicators": "Indicadores",
       "settings": "Configuración"
     }
@@ -2387,7 +2387,7 @@
       "erase": "Borrar estos datos",
       "eraseDataOf": "Borrar estos datos de {product}",
       "eraseOf": "Borrar lo que leyó, completó y aprobó en {product}",
-      "question": "Se borra para siempre todo lo que la academia de {product} guarda de {name}: los artículos que abrió, sus respuestas, lo que completó, sus rutas, sus exámenes y sus certificados. Lo que leyó también deja de verse junto a sus tickets, que no cambian.",
+      "question": "Se borra para siempre todo lo que la academia de {product} guarda de {name}: los artículos que abrió, sus respuestas, lo que completó, sus cursos, sus exámenes y sus certificados. Lo que leyó también deja de verse junto a sus tickets, que no cambian.",
       "confirm": "Borrar para siempre",
       "erased": "Se borró lo que la academia de {product} guardaba de {name}.",
       "failed": "No pudimos leer qué hizo este contacto en la academia."
@@ -5265,7 +5265,7 @@
           "widgetLogos": "{count} logo del widget | {count} logos del widget",
           "groupAliases": "{count} alias de un grupo de productos | {count} alias de grupos de productos",
           "articles": "{count} artículo de Tasuke Dojo | {count} artículos de Tasuke Dojo",
-          "learningPaths": "{count} ruta de Tasuke Dojo | {count} rutas de Tasuke Dojo",
+          "courses": "{count} curso de Tasuke Dojo | {count} cursos de Tasuke Dojo",
           "certificates": "{count} certificado de Tasuke Dojo, que ya no se podrá comprobar | {count} certificados de Tasuke Dojo, que ya no se podrán comprobar"
         }
       }
@@ -5406,7 +5406,7 @@
         "SUPERVISOR": "Además ve todos los equipos y reasigna.",
         "PRODUCT_ADMIN": "Además lo configura. Vale para todas las aplicaciones.",
         "AUTHOR": "Escribe y edita borradores.",
-        "EDITOR": "Además publica, y arma rutas, exámenes y certificados.",
+        "EDITOR": "Además publica, y arma cursos, exámenes y certificados.",
         "PUBLISHER": "Publica, actualiza y cierra comunicados de toda la organización."
       },
       "publisherNote": "No da acceso a los tickets: solo ve cuántos hay vinculados a cada comunicado.",
@@ -9589,8 +9589,8 @@
       "archiveDialog": {
         "title": "Archivar «{title}»",
         "published": "Los clientes dejan de verlo.",
-        "paths": "También deja de verse en la ruta {names}. | También deja de verse en {count} rutas: {names}.",
-        "path": "«{title}»",
+        "courses": "También deja de verse en el curso {names}. | También deja de verse en {count} cursos: {names}.",
+        "course": "«{title}»",
         "text": "El artículo se guarda y se puede restaurar como borrador."
       },
       "discardDialog": {
@@ -9726,7 +9726,7 @@
         "widgetAny": "En el widget.",
         "academy": "En la academia, en {topics}.",
         "academyAny": "En la academia.",
-        "path": "En la ruta {names}. | En las rutas {names}."
+        "course": "En el curso {names}. | En los cursos {names}."
       }
     },
     "completers": {
@@ -9735,10 +9735,10 @@
         "count": "{count} persona lo completó. | {count} personas lo completaron.",
         "none": "Nadie lo completó todavía."
       },
-      "path": {
-        "title": "Quién la completó",
-        "count": "{count} persona la completó. | {count} personas la completaron.",
-        "none": "Nadie la completó todavía."
+      "course": {
+        "title": "Quién lo completó",
+        "count": "{count} persona lo completó. | {count} personas lo completaron.",
+        "none": "Nadie lo completó todavía."
       },
       "exam": {
         "title": "Quién lo aprobó",
@@ -9760,32 +9760,32 @@
         }
       }
     },
-    "paths": {
-      "title": "Rutas",
-      "add": "Nueva ruta",
+    "courses": {
+      "title": "Cursos",
+      "add": "Nuevo curso",
       "search": "Buscar por título",
-      "noMatch": "Ninguna ruta coincide",
+      "noMatch": "Ningún curso coincide",
       "empty": {
-        "title": "Aún no hay rutas",
-        "text": "Arma la primera de {product}: queda como borrador hasta que se publique."
+        "title": "Aún no hay cursos",
+        "text": "Arma el primero de {product}: queda como borrador hasta que se publique."
       },
       "forbidden": {
         "title": "Solo para quien publica los artículos",
-        "text": "Las rutas son de los editores de Dojo y de quien administra el producto. Si las necesitas, pide el rol de Editor a quien administra {product}."
+        "text": "Los cursos son de los editores de Dojo y de quien administra el producto. Si los necesitas, pide el rol de Editor a quien administra {product}."
       },
       "status": {
         "DRAFT": "Borrador",
-        "PUBLISHED": "Publicada",
-        "ARCHIVED": "Archivada"
+        "PUBLISHED": "Publicado",
+        "ARCHIVED": "Archivado"
       },
       "columns": {
-        "path": "Ruta"
+        "course": "Curso"
       },
       "clear": "Borrar la búsqueda",
-      "finishers": "{count} persona la completó | {count} personas la completaron",
-      "nobody": "Nadie la completó todavía",
+      "finishers": "{count} persona lo completó | {count} personas lo completaron",
+      "nobody": "Nadie lo completó todavía",
       "noArticles": "Sin artículos todavía",
-      "start": "Agrega el primer artículo y podrás publicarla.",
+      "start": "Agrega el primer artículo y podrás publicarlo.",
       "addArticle": "Agregar artículo",
       "exam": "Examen",
       "questions": "{count} pregunta | {count} preguntas",
@@ -9793,14 +9793,14 @@
       "certificateName": "con nombre",
       "more": "{count} artículo más | {count} artículos más",
       "unpublished": "Sin publicar",
-      "archived": "Archivadas"
+      "archived": "Archivados"
     },
-    "path": {
+    "course": {
       "title": "Título",
       "description": "Descripción",
       "descriptionHint": "Una o dos frases que digan qué se aprende. El cliente las lee antes de empezar.",
       "articles": "Artículos",
-      "noArticles": "La ruta aún no tiene artículos.",
+      "noArticles": "El curso aún no tiene artículos.",
       "notSeen": "Los clientes no lo ven",
       "unknownArticle": "Un artículo que ya no existe",
       "moveUp": "Subir «{title}»",
@@ -9808,7 +9808,7 @@
       "moved": "«{title}» quedó en el lugar {position} de {count}.",
       "remove": "Quitar",
       "removeOf": "Quitar «{title}»",
-      "removed": "«{title}» ya no está en la ruta.",
+      "removed": "«{title}» ya no está en el curso.",
       "search": "Agregar un artículo",
       "searchHint": "Búscalo por su título.",
       "add": "Agregar",
@@ -9818,10 +9818,10 @@
       "noCandidates": "Ningún artículo coincide.",
       "nothingToAdd": "{product} no tiene más artículos para agregar.",
       "moreCandidates": "Hay {count} más: búscalo por su título. | Hay {count} más: búscalos por su título.",
-      "details": "Estado de la ruta",
-      "draftNote": "Los clientes no la ven hasta que se publique.",
-      "publishedNote": "Los clientes la ven. Lo que guardes se aplica enseguida.",
-      "archivedNote": "Está archivada: los clientes no la ven y no se puede editar. El avance de cada uno se conserva.",
+      "details": "Estado del curso",
+      "draftNote": "Los clientes no lo ven hasta que se publique.",
+      "publishedNote": "Los clientes lo ven. Lo que guardes se aplica enseguida.",
+      "archivedNote": "Está archivado: los clientes no lo ven y no se puede editar. El avance de cada uno se conserva.",
       "save": "Guardar",
       "saveDraft": "Guardar borrador",
       "publish": "Publicar",
@@ -9831,36 +9831,36 @@
       "articlesReasons": {
         "REQUIRED": "Agrega al menos un artículo.",
         "NONE_PUBLISHED": "Los clientes no ven ninguno de estos artículos: agrega uno publicado, o publica uno de estos.",
-        "TOO_LONG": "Una ruta tiene como máximo {max} artículos.",
+        "TOO_LONG": "Un curso tiene como máximo {max} artículos.",
         "INVALID": "Uno de los artículos ya no se puede usar: quítalo."
       },
       "archiveDialog": {
         "title": "Archivar «{title}»",
-        "published": "Los clientes dejan de verla.",
-        "text": "La ruta se guarda, con el avance de cada cliente, y se puede restaurar como borrador."
+        "published": "Los clientes dejan de verlo.",
+        "text": "El curso se guarda, con el avance de cada cliente, y se puede restaurar como borrador."
       },
       "done": {
-        "publish": "Ruta publicada.",
-        "archive": "Ruta archivada.",
-        "restore": "Ruta restaurada como borrador."
+        "publish": "Curso publicado.",
+        "archive": "Curso archivado.",
+        "restore": "Curso restaurado como borrador."
       },
       "conflict": {
-        "title": "Esta ruta cambió mientras la editabas",
+        "title": "Este curso cambió mientras lo editabas",
         "text": "Lo que cambiaste sigue aquí, sin guardar.",
         "archived": "Se archivó, así que ya no se puede guardar. Copia lo que necesites.",
-        "certificate": "Da un certificado a quien la completa.",
+        "certificate": "Da un certificado a quien lo completa.",
         "see": "Ver lo que está guardado",
         "keepMine": "Guardar lo mío encima",
         "useSaved": "Usar lo guardado",
-        "updated": "Esta ruta cambió mientras la tenías abierta. Ya ves lo último: revísala y vuelve a intentarlo."
+        "updated": "Este curso cambió mientras lo tenías abierto. Ya ves lo último: revísalo y vuelve a intentarlo."
       },
-      "titlePlaceholder": "Título de la ruta",
+      "titlePlaceholder": "Título del curso",
       "insertHere": "Agregar aquí",
       "insertHereAfter": "Agregar aquí, después de «{title}»",
       "insertAnother": "Agregar otro artículo",
       "insertFirst": "Agregar artículo",
       "certificateStep": "Certificado",
-      "certificateHint": "A nombre de quien complete la ruta. Prueba que la completó su cuenta, no quién estaba frente a la pantalla.",
+      "certificateHint": "A nombre de quien complete el curso. Prueba que lo completó su cuenta, no quién estaba frente a la pantalla.",
       "preview": {
         "title": "Como la ve el cliente",
         "articles": "{count} artículo | {count} artículos",
@@ -9869,7 +9869,7 @@
         "note": "Cambia mientras editas. El orden guía: el cliente puede abrir cualquiera."
       },
       "translation": {
-        "left": "Quien lee en {language} ve la ruta en {original} hasta que tenga aquí título y descripción.",
+        "left": "Quien lee en {language} ve el curso en {original} hasta que tenga aquí título y descripción.",
         "whole": "Quien lee en {language} ve este título y esta descripción.",
         "shared": "Los artículos, el examen y el certificado son los mismos en todos los idiomas.",
         "said": "En {original}: {text}",
@@ -9882,7 +9882,7 @@
       "of": "Examen de «{title}»",
       "enabled": {
         "article": "Pedir el examen para completar el artículo",
-        "path": "Pedir el examen para completar la ruta"
+        "course": "Pedir el examen para completar el curso"
       },
       "enabledHint": "Mientras no se pida, puedes guardarlo a medio escribir.",
       "passMark": "Nota mínima (%)",
@@ -9924,11 +9924,11 @@
       "notes": {
         "on": {
           "article": "Los clientes completan el artículo al aprobarlo.",
-          "path": "Los clientes completan la ruta al terminar sus artículos y aprobarlo."
+          "course": "Los clientes completan el curso al terminar sus artículos y aprobarlo."
         },
         "off": {
           "article": "Los clientes no lo ven: completan el artículo con «Marcar como leído».",
-          "path": "Los clientes no lo ven: completan la ruta al terminar sus artículos."
+          "course": "Los clientes no lo ven: completan el curso al terminar sus artículos."
         }
       },
       "results": {
@@ -9954,15 +9954,15 @@
           "TOO_LONG": "Una de las opciones es demasiado larga."
         },
         "review": {
-          "REVIEW": "Elige el artículo de la ruta donde se repasa.",
-          "GONE": "El artículo donde se repasaba ya no está en la ruta: elige otro."
+          "REVIEW": "Elige el artículo del curso donde se repasa.",
+          "GONE": "El artículo donde se repasaba ya no está en el curso: elige otro."
         }
       },
       "card": {
         "summary": "{count} pregunta. Se aprueba con {passMark} %. | {count} preguntas. Se aprueba con {passMark} %.",
         "none": "Aún no tiene preguntas.",
         "certificate": "Quien lo aprueba obtiene un certificado.",
-        "unreviewed": "{count} pregunta se repasaba en un artículo que ya no está en la ruta: elige otro. | {count} preguntas se repasaban en un artículo que ya no está en la ruta: elige otro.",
+        "unreviewed": "{count} pregunta se repasaba en un artículo que ya no está en el curso: elige otro. | {count} preguntas se repasaban en un artículo que ya no está en el curso: elige otro.",
         "open": "Editar el examen",
         "create": "Crear el examen"
       },
@@ -10015,7 +10015,7 @@
         "left": "Los clientes ven el examen en {original} hasta que esté traducido entero. Falta {count} pregunta. | Los clientes ven el examen en {original} hasta que esté traducido entero. Faltan {count} preguntas.",
         "whole": {
           "article": "Está traducido entero. Quien lee el artículo en {language} lo hace en {language}.",
-          "path": "Está traducido entero. Quien lee en {language} lo hace en {language}."
+          "course": "Está traducido entero. Quien lee en {language} lo hace en {language}."
         },
         "none": "Escribe primero las preguntas en {original}: aquí se traducen.",
         "said": "En {original}: {text}",
@@ -10032,7 +10032,7 @@
     "certificate": {
       "label": {
         "article": "Dar un certificado a quien lo apruebe",
-        "path": "Dar un certificado a quien la complete"
+        "course": "Dar un certificado a quien lo complete"
       },
       "hint": {
         "article": "Cada cliente lo obtiene en la academia, con su nombre; también quien ya lo había aprobado. Prueba que lo aprobó su cuenta, no quién estaba frente a la pantalla."
@@ -10138,7 +10138,7 @@
     "portal": {
       "title": "Portal de la academia",
       "description": "Un sitio en un dominio propio donde tus clientes entran a la academia con la cuenta que ya tienen.",
-      "descriptionOfGroup": "Un sitio en un dominio propio donde los clientes del grupo entran con su cuenta y ven los artículos y las rutas de todos sus productos.",
+      "descriptionOfGroup": "Un sitio en un dominio propio donde los clientes del grupo entran con su cuenta y ven los artículos y los cursos de todos sus productos.",
       "saved": "Se guardó el portal.",
       "turnedOn": "El portal está encendido.",
       "turnedOff": "El portal está apagado.",

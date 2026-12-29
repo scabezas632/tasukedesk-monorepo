@@ -12,7 +12,7 @@ import { topicPath } from '../../utils/topic-tree';
 const props = defineProps<{ article?: Article | undefined; access: ArticleAccess; topics: readonly Topic[]; productName: string }>();
 const { t, locale } = useI18n();
 
-const list = (names: readonly string[]): string => new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(names.map((title) => t('dojo.article.archiveDialog.path', { title })));
+const list = (names: readonly string[]): string => new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(names.map((title) => t('dojo.article.archiveDialog.course', { title })));
 const chosen = computed(() => {
   const ids = props.article?.published?.content.topicIds ?? [];
   const parents = new Map(props.topics.map((topic) => [topic.id, topic.parentTopicId]));
@@ -34,7 +34,7 @@ const lines = computed((): readonly string[] => {
   const found = [
     ...(places.widget ? [topics === undefined ? t('dojo.article.places.widgetAny') : t('dojo.article.places.widget', { topics })] : []),
     ...(places.academy ? [topics === undefined ? t('dojo.article.places.academyAny') : t('dojo.article.places.academy', { topics })] : []),
-    ...(places.paths.length > 0 ? [t('dojo.article.places.path', { names: list(places.paths.map((path) => path.title)) }, places.paths.length)] : []),
+    ...(places.courses.length > 0 ? [t('dojo.article.places.course', { names: list(places.courses.map((course) => course.title)) }, places.courses.length)] : []),
   ];
   return found.length > 0 ? found : [t('dojo.article.places.nowhere', { product: props.productName })];
 });

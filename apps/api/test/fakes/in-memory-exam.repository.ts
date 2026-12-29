@@ -26,8 +26,8 @@ export class InMemoryExamRepository implements ExamRepository {
     return Promise.resolve(Ok(undefined));
   }
 
-  askedOfPaths(productIds: readonly string[]): Promise<ReadonlyMap<string, AskedExam>> {
-    const asked = this.rows.values().filter(({ kind, enabled, productId }) => kind === 'PATH' && enabled && productIds.includes(productId));
+  askedOfCourses(productIds: readonly string[]): Promise<ReadonlyMap<string, AskedExam>> {
+    const asked = this.rows.values().filter(({ kind, enabled, productId }) => kind === 'COURSE' && enabled && productIds.includes(productId));
     return Promise.resolve(new Map(asked.map(({ id, questions, passMark }) => [id, { id, questionCount: questions.length, passMark }])));
   }
 

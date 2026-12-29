@@ -201,12 +201,12 @@ test.describe('the widget against the real API', () => {
     }
   });
 
-  // ADR-0170 §5 on the real API: a path goes from Dojo to the customer, what they complete is kept for the next visit, and who publishes sees who completed it.
-  test('leads a customer through a path to its end, remembers it, and tells the editor who completed it @critical', async ({ page, host, realStack }) => {
+  // ADR-0170 §5 on the real API: a course goes from Dojo to the customer, what they complete is kept for the next visit, and who publishes sees who completed it.
+  test('leads a customer through a course to its end, remembers it, and tells the editor who completed it @critical', async ({ page, host, realStack }) => {
     const agent = agentOf(realStack);
     const first = await publishArticle(page, realStack, { title: 'Crear una obra', summary: 'Lo primero de todo.', opening: 'Abre **Obras**.' });
     const second = await publishArticle(page, realStack, { title: 'Invitar a tu equipo', summary: 'Quién puede invitar.', opening: 'Abre **Personas**.' });
-    const created = await agent.learningPathsCreate({ productId: realStack.productId, title: 'Empezar una obra', description: 'De la obra vacía al equipo dentro.', articleIds: [first, second], certificate: false });
+    const created = await agent.coursesCreate({ productId: realStack.productId, title: 'Empezar una obra', description: 'De la obra vacía al equipo dentro.', articleIds: [first, second], certificate: false });
     const open = async () => {
       const query = new URLSearchParams({ customer: host.customer, api: realStack.apiUrl, product: realStack.productId });
       await page.goto(`/harness/academy.html?${query.toString()}`);
@@ -216,20 +216,20 @@ test.describe('the widget against the real API', () => {
     await open();
     await expect(academy).not.toContainText('Empezar una obra'); // a draft is the editors'
 
-    await agent.learningPathsPublish(created.id, { expectedVersion: created.version });
+    await agent.coursesPublish(created.id, { expectedVersion: created.version });
     await open();
-    await expect(academy.locator('[part~="next-step"]')).toContainText(copy('academy.startWith', { path: 'Empezar una obra' }));
-    await academy.getByRole('button', { name: copy('academy.pathStart'), exact: true }).click();
+    await expect(academy.locator('[part~="next-step"]')).toContainText(copy('academy.startWith', { course: 'Empezar una obra' }));
+    await academy.getByRole('button', { name: copy('academy.courseStart'), exact: true }).click();
     await academy.getByRole('button', { name: copy('academy.completeAndGo') }).click();
     await expect(academy.getByRole('heading', { level: 2, name: 'Invitar a tu equipo' })).toBeFocused();
     await academy.getByRole('button', { name: copy('academy.completeAndGo') }).click();
-    await expect(academy.locator('[part~="path-progress"]')).toHaveText(/^Completada el /);
+    await expect(academy.locator('[part~="course-progress"]')).toHaveText(/^Completado el /);
 
     await open();
-    await expect(academy.locator('[part~="finished-paths"]')).toContainText(/Empezar una obra\s+El /);
+    await expect(academy.locator('[part~="finished-courses"]')).toContainText(/Empezar una obra\s+El /);
     await expect
       .poll(async () => {
-        const { total, items } = await agent.learningPathsCompletions(created.id);
+        const { total, items } = await agent.coursesCompletions(created.id);
         return { total, people: items.map(({ contactId, name }) => ({ known: contactId.length > 0, name })) };
       })
       .toEqual({ total: 1, people: [{ known: true, name: 'Cliente de demostración' }] });

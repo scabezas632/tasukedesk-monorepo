@@ -20,7 +20,7 @@ import ExamRules from './ExamRules.vue';
 import LanguageTabs from './LanguageTabs.vue';
 
 /**
- * ADR-0170 §6, §9: the exam of an article or of a learning path, for whoever publishes in its product. While the customers are not asked for it, it may be saved half written; once they are, what
+ * ADR-0170 §6, §9: the exam of an article or of a course, for whoever publishes in its product. While the customers are not asked for it, it may be saved half written; once they are, what
  * is saved is what they get, at once, so it stays whole. It says how people do, never who answered what.
  *
  * Every change names the version the agent read, so nobody writes over somebody else's: when the exam moved on, what was changed here stays and the agent chooses between it and what is saved.
@@ -36,7 +36,7 @@ const emit = defineEmits<{ changed: [exam: Exam]; dirty: [dirty: boolean] }>();
 const { t, te, n, locale } = useI18n();
 const root = useTemplateRef<HTMLElement>('root');
 const formId = useId();
-const subject = props.exam.kind === 'PATH' ? 'path' : 'article';
+const subject = props.exam.kind === 'COURSE' ? 'course' : 'article';
 
 const current = shallowRef(props.exam);
 /** The version the next change names: the one of what is on screen. */
@@ -98,7 +98,7 @@ function showIndex(focus: string): void {
 const said = ref('');
 const write = (written: QuestionForm): void => void (form.value = { ...form.value, questions: form.value.questions.map((one) => (one.id === written.id ? reworded(one, written) : one)) });
 function add(): void {
-  const added = newQuestion(props.exam.kind === 'PATH' ? current.value.articles : []);
+  const added = newQuestion(props.exam.kind === 'COURSE' ? current.value.articles : []);
   form.value = { ...form.value, questions: [...form.value.questions, added] };
   said.value = '';
   choose(added.id, '[data-part="exam-question-text"] textarea');
@@ -181,8 +181,8 @@ const fact = computed(() => {
   if (passed === 0) return t('dojo.exam.fact.nobody', { count: n(answered) });
   return passed === answered ? t('dojo.exam.fact.all', { count: n(answered) }) : t('dojo.exam.fact.some', { count: n(answered), passed: n(passed) }, passed);
 });
-const of = computed(() => (subject === 'path' ? { section: t('shell.dojo.paths'), root: '/dojo/paths' } : { section: t('shell.dojo.articles'), root: '/dojo' }));
-const to = computed(() => `${subject === 'path' ? '/dojo/paths' : '/dojo/articles'}/${current.value.id}`);
+const of = computed(() => (subject === 'course' ? { section: t('shell.dojo.courses'), root: '/dojo/courses' } : { section: t('shell.dojo.articles'), root: '/dojo' }));
+const to = computed(() => `${subject === 'course' ? '/dojo/courses' : '/dojo/articles'}/${current.value.id}`);
 const questionsError = computed(() => {
   const reason = faults.value.questions;
   return reason === undefined ? undefined : t(`dojo.exam.reasons.questions.${reason}`);
@@ -448,7 +448,7 @@ const saveState = computed(() => (dirty.value ? t('dojo.article.unsaved') : sett
             :model-value="question"
             :number="at + 1"
             :count="form.questions.length"
-            :of-path="subject === 'path'"
+            :for-course="subject === 'course'"
             :article-id="current.id"
             :articles="current.articles"
             :faults="faults.byQuestion[question.id]"

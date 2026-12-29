@@ -10,7 +10,7 @@ import { MongoLearningProgressStore } from '../mongo-learning-progress.store.js'
 import { learningProgressStoreContract } from './learning-progress.store.contract.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
-const [PRODUCT, ANA, ENTER, KEYS, PATH] = [id('aa'), id('e1'), id('a1'), id('a2'), id('b1')];
+const [PRODUCT, ANA, ENTER, KEYS, COURSE] = [id('aa'), id('e1'), id('a1'), id('a2'), id('b1')];
 
 describe('the Mongo store of what each person completed', () => {
   let db: TestDatabase;
@@ -38,7 +38,7 @@ describe('the Mongo store of what each person completed', () => {
     await reset();
     const [ids, at] = [new FakeIdGenerator(), new Date('2027-01-03T12:00:00.000Z')];
     const everybody = Array.from({ length: 40 }, (_, person) => id(String(10 + person)));
-    for (const contactId of everybody) for (const productId of [PRODUCT, PATH]) await progress.complete({ id: ids.next(), contactId, productId, articleId: ENTER, number: 1, at });
+    for (const contactId of everybody) for (const productId of [PRODUCT, COURSE]) await progress.complete({ id: ids.next(), contactId, productId, articleId: ENTER, number: 1, at });
     expect(await documentsRead(db, 'learning_progress', () => progress.ofPeople(everybody.slice(0, 3), [PRODUCT]))).toBe(3);
   });
 
@@ -69,22 +69,22 @@ describe('the Mongo store of what each person completed', () => {
     it('passes an exam once', async () => {
       for (let round = 0; round < 10; round += 1) {
         await reset();
-        await Promise.all(Array.from({ length: 12 }, () => progress.pass({ id: ids.next(), contactId: ANA, productId: PRODUCT, examId: PATH, number: 1, at })));
+        await Promise.all(Array.from({ length: 12 }, () => progress.pass({ id: ids.next(), contactId: ANA, productId: PRODUCT, examId: COURSE, number: 1, at })));
         const kept = await docs.find().lean();
         expect([kept.length, kept[0]?.exams.length]).toEqual([1, 1]);
       }
     });
 
-    it('finishes the path once, although its last two articles are completed in two tabs', async () => {
+    it('finishes the course once, although its last two articles are completed in two tabs', async () => {
       for (let round = 0; round < 10; round += 1) {
         await reset();
         await Promise.all(
           [ENTER, KEYS].map(async (articleId) => {
             await complete(articleId);
-            await progress.finish({ productId: PRODUCT, pathId: PATH, articleIds: [ENTER, KEYS], at, contactId: ANA });
+            await progress.finish({ productId: PRODUCT, courseId: COURSE, articleIds: [ENTER, KEYS], at, contactId: ANA });
           }),
         );
-        expect((await docs.find().lean())[0]?.paths.length).toBe(1);
+        expect((await docs.find().lean())[0]?.courses.length).toBe(1);
       }
     });
   });

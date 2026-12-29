@@ -1,4 +1,4 @@
-import { academyPathSchema, academySchema, articleCompletionSchema, completerListSchema, customerArticleSchema, customerExamSchema, examSavedSchema, examSchema, learningPathCreatedSchema, readerDataListSchema } from '@tasuke/contracts';
+import { academyCourseSchema, academySchema, articleCompletionSchema, completerListSchema, customerArticleSchema, customerExamSchema, examSavedSchema, examSchema, courseCreatedSchema, readerDataListSchema } from '@tasuke/contracts';
 import type { SaveExamRequest } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
@@ -10,8 +10,8 @@ import type { Headers } from './support/ticketing-world.js';
 type Content = Omit<SaveExamRequest, 'expectedVersion'>;
 type Question = Content['questions'][number];
 
-/** ADR-0170 §5, §6, §9, §10 through the real app: an editor writes the exam of an article or of a path, and customers take it. */
-describe('the exam of an article or of a path (ADR-0170 §6)', () => {
+/** ADR-0170 §5, §6, §9, §10 through the real app: an editor writes the exam of an article or of a course, and customers take it. */
+describe('the exam of an article or of a course (ADR-0170 §6)', () => {
   const { w, people, drafted, published, leavesNoTrace } = academyWorld();
   let { editor, boss } = people();
   beforeEach(() => void ({ editor, boss } = people()));
@@ -25,7 +25,7 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
   const content = (overrides: Partial<Content> = {}): Content => ({ enabled: true, passMark: 100, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [choice(), statement()], ...overrides });
 
   const get = (path: string, who: Headers) => w.as(w.http.get(path), who);
-  const ofEditors = (kind: 'article' | 'path', examId: string): string => `/v1/knowledge/exams/${kind}/${examId}`;
+  const ofEditors = (kind: 'article' | 'course', examId: string): string => `/v1/knowledge/exams/${kind}/${examId}`;
   const put = (path: string, expectedVersion: number, body: object, who = editor) => w.as(w.http.put(path), who).send({ ...body, expectedVersion });
   const written = async (path: string, who = editor) => examSchema.strict().parse((await get(path, who).expect(200)).body);
   const saved = async (path: string, body: Content, expectedVersion = 0) => examSavedSchema.strict().parse((await put(path, expectedVersion, body).expect(200)).body).version;
@@ -34,10 +34,10 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
     await saved(ofEditors('article', articleId), content(overrides));
     return articleId;
   };
-  const publishedPath = async (articleIds: readonly string[]): Promise<string> => {
-    const { id: pathId } = learningPathCreatedSchema.parse((await w.as(w.http.post('/v1/knowledge/learning-paths'), editor).send({ productId: w.productA, title: 'Primeros pasos', description: 'Para empezar', articleIds, certificate: false }).expect(201)).body);
-    await w.as(w.http.post(`/v1/knowledge/learning-paths/${pathId}/publish`), editor).send({ expectedVersion: 1 }).expect(200);
-    return pathId;
+  const publishedCourse = async (articleIds: readonly string[]): Promise<string> => {
+    const { id: courseId } = courseCreatedSchema.parse((await w.as(w.http.post('/v1/knowledge/courses'), editor).send({ productId: w.productA, title: 'Primeros pasos', description: 'Para empezar', articleIds, certificate: false }).expect(201)).body);
+    await w.as(w.http.post(`/v1/knowledge/courses/${courseId}/publish`), editor).send({ expectedVersion: 1 }).expect(200);
+    return courseId;
   };
 
   const right = [{ questionId: Q1, chosen: [PLAN] }, { questionId: Q2, chosen: ['FALSE'] }];
@@ -48,7 +48,7 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
   const answered = async (who: Headers, examId: string, attempt: number, answers: readonly object[] = right, number = 1) => customerExamSchema.strict().parse((await send(who, examId, { number, attempt, answers }).expect(200)).body);
   const refusal = async (who: Headers, examId: string, body: object, status = 409) => w.problem(await send(who, examId, { number: 1, attempt: 1, answers: right, ...body }).expect(status)).code;
   const articleOf = async (who: Headers, articleId: string) => customerArticleSchema.strict().parse((await get(`/v1/me/articles/${articleId}`, who).expect(200)).body);
-  const pathOf = async (who: Headers, pathId: string) => academyPathSchema.strict().parse((await get(`/v1/me/learning-paths/${pathId}`, who).expect(200)).body);
+  const courseOf = async (who: Headers, courseId: string) => academyCourseSchema.strict().parse((await get(`/v1/me/courses/${courseId}`, who).expect(200)).body);
   const complete = (who: Headers, articleId: string) => w.as(w.http.put(`/v1/me/articles/${articleId}/completion`), who).send({ number: 1 });
 
   it('is written by an editor, half written while it is off, and says which question lacks what before it is on', async () => {
@@ -76,7 +76,7 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
 
   it('completes its article when a customer passes it, and tells whoever does not where to review what they missed', async () => {
     const articleId = await examined();
-    const pathId = await publishedPath([articleId]);
+    const courseId = await publishedCourse([articleId]);
     const customer = await w.customer();
     expect(await articleOf(customer, articleId)).toMatchObject({ completion: null, exam: { questionCount: 2, passMark: 100, passedAt: null } });
     expect(w.problem(await complete(customer, articleId).expect(409)).code).toBe('EXAM_REQUIRED');
@@ -98,7 +98,7 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
     expect(second).toMatchObject({ passedAt: expect.any(String) as unknown, questions: [], last: { right: 2, passed: true, missed: [] } });
     const article = await articleOf(customer, articleId);
     expect(article).toMatchObject({ completion: { completedAt: second.passedAt, updated: false }, exam: { passedAt: second.passedAt } });
-    expect(await pathOf(customer, pathId)).toMatchObject({ completedCount: 1, finishedAt: second.passedAt, exam: null });
+    expect(await courseOf(customer, courseId)).toMatchObject({ completedCount: 1, finishedAt: second.passedAt, exam: null });
     expect(articleCompletionSchema.parse((await complete(customer, articleId).expect(200)).body).completedAt).toBe(second.passedAt); // it was completed: said again, it is the same
     expect(await refusal(customer, articleId, { attempt: 3 })).toBe('EXAM_ALREADY_ANSWERED');
   });
@@ -140,21 +140,21 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
     expect(again.body).toMatchObject({ code: 'INVALID_EXAM', field: 'questions', reason: 'INVALID', question: 2 });
   });
 
-  it('ends a path, reviewed in its articles, and finishes it with them', async () => {
+  it('ends a course, reviewed in its articles, and finishes it with them', async () => {
     const [enter, keys, foreign] = [await published({ title: 'Entrar' }), await published(), await published({ title: 'Ajeno' })];
-    const pathId = await publishedPath([enter, keys]);
-    const path = ofEditors('path', pathId);
+    const courseId = await publishedCourse([enter, keys]);
+    const path = ofEditors('course', courseId);
     const { body: refused } = await put(path, 0, content({ questions: [choice({ reviewArticleId: enter }), statement({ reviewArticleId: foreign })] })).expect(422);
     expect(refused).toMatchObject({ code: 'INVALID_EXAM', field: 'questions', reason: 'REVIEW', question: 2 });
     await saved(path, content({ questions: [choice({ reviewArticleId: enter }), statement({ reviewArticleId: keys })] }));
     expect((await written(path)).articles).toEqual([{ id: enter, title: 'Entrar', published: true }, { id: keys, title: 'Cambiar la clave', published: true }]);
 
     const customer = await w.customer();
-    const summaries = async () => academySchema.strict().parse((await get('/v1/me/academy', customer).expect(200)).body).paths;
-    expect(await summaries()).toMatchObject([{ id: pathId, completedCount: 0, finishedAt: null, exam: { questionCount: 2, passMark: 100, passedAt: null } }]);
-    expect((await answered(customer, pathId, 1, half)).last?.missed).toEqual([{ text: '¿Qué se sube primero?', article: { id: enter, title: 'Entrar' } }]);
-    const { passedAt } = await answered(customer, pathId, 2);
-    expect(await pathOf(customer, pathId)).toMatchObject({ completedCount: 0, finishedAt: null, exam: { passedAt } });
+    const summaries = async () => academySchema.strict().parse((await get('/v1/me/academy', customer).expect(200)).body).courses;
+    expect(await summaries()).toMatchObject([{ id: courseId, completedCount: 0, finishedAt: null, exam: { questionCount: 2, passMark: 100, passedAt: null } }]);
+    expect((await answered(customer, courseId, 1, half)).last?.missed).toEqual([{ text: '¿Qué se sube primero?', article: { id: enter, title: 'Entrar' } }]);
+    const { passedAt } = await answered(customer, courseId, 2);
+    expect(await courseOf(customer, courseId)).toMatchObject({ completedCount: 0, finishedAt: null, exam: { passedAt } });
     for (const articleId of [enter, keys]) await complete(customer, articleId).expect(200);
     expect(await summaries()).toMatchObject([{ completedCount: 2, finishedAt: expect.any(String) as unknown, exam: { passedAt } }]);
   });
@@ -215,13 +215,13 @@ describe('the exam of an article or of a path (ADR-0170 §6)', () => {
 
   it('is written and read only by the editors of its product', async () => {
     const articleId = await examined();
-    const pathId = await publishedPath([articleId]);
+    const courseId = await publishedCourse([articleId]);
     for (const outsider of [w.agent(w.ada), w.agent(w.bob), w.agent(w.root)]) {
       const [status, code] = outsider.Authorization === w.agent(w.ada).Authorization ? [403, 'ARTICLE_NOT_ALLOWED'] : [404, 'ARTICLE_NOT_FOUND'];
       for (const asked of [ofEditors('article', articleId), `${ofEditors('article', articleId)}/passes`]) expect(w.problem(await get(asked, outsider).expect(status)).code).toBe(code);
       await put(ofEditors('article', articleId), 1, content(), outsider).expect(status);
-      expect(w.problem(await get(ofEditors('path', pathId), outsider).expect(404)).code).toBe('LEARNING_PATH_NOT_FOUND');
-      expect(w.problem(await put(ofEditors('path', pathId), 0, content(), outsider).expect(404)).code).toBe('LEARNING_PATH_NOT_FOUND');
+      expect(w.problem(await get(ofEditors('course', courseId), outsider).expect(404)).code).toBe('COURSE_NOT_FOUND');
+      expect(w.problem(await put(ofEditors('course', courseId), 0, content(), outsider).expect(404)).code).toBe('COURSE_NOT_FOUND');
     }
     for (const who of [await w.customer(), w.service(w.serviceKeyA)]) for (const asked of [ofEditors('article', articleId), `${ofEditors('article', articleId)}/passes`]) await get(asked, who).expect(401);
     for (const unknown of [UNKNOWN, 'nada']) expect(w.problem(await get(ofEditors('article', unknown), editor).expect(404)).code).toBe('ARTICLE_NOT_FOUND');

@@ -310,7 +310,7 @@ describe('what each role is offered (ADR-0170 §9)', () => {
   const pending = () => article({ status: 'PUBLISHED', published: published(), draft: content({ title: 'Nuevo título' }) });
 
   it('lets an author write and discard drafts, never publish or archive', async () => {
-    const wrapper = await make({ article: { ...pending(), places: { widget: false, academy: true, paths: [] } }, access: 'AUTHOR' });
+    const wrapper = await make({ article: { ...pending(), places: { widget: false, academy: true, courses: [] } }, access: 'AUTHOR' });
     expect(wrapper.find('[data-part="article-publish"]').exists()).toBe(false);
     expect(wrapper.get('[data-part="article-note"]').text()).toBe(`${copy.pendingNote} ${copy.editorPublishes}`);
     await wrapper.get('[data-part="article-more"]').trigger('click');
@@ -341,14 +341,14 @@ describe('what each role is offered (ADR-0170 §9)', () => {
     expect(wrapper.find('[data-part="article-save"]').exists()).toBe(true);
   });
 
-  it('says in which learning paths the customers stop seeing an article that is archived (ADR-0170 §5)', async () => {
-    const paths = [{ id: 'r1', title: 'Cobros' }, { id: 'r2', title: 'Primeros pasos' }];
-    calls.read.mockResolvedValue({ ...pending(), places: { widget: false, academy: true, paths } });
+  it('says in which courses the customers stop seeing an article that is archived (ADR-0170 §5)', async () => {
+    const courses = [{ id: 'r1', title: 'Cobros' }, { id: 'r2', title: 'Primeros pasos' }];
+    calls.read.mockResolvedValue({ ...pending(), places: { widget: false, academy: true, courses } });
     const wrapper = await make({ article: pending() });
     expect(calls.read).not.toHaveBeenCalled();
     await menu(wrapper, 'article-archive');
     expect(calls.read).toHaveBeenCalledExactlyOnceWith('x1');
-    expect(wrapper.get('[data-part="article-archive-text"]').text()).toContain('También deja de verse en 2 rutas: «Cobros» y «Primeros pasos».');
+    expect(wrapper.get('[data-part="article-archive-text"]').text()).toContain('También deja de verse en 2 cursos: «Cobros» y «Primeros pasos».');
     calls.read.mockRejectedValue(new Error('offline'));
     const other = await make({ article: pending() });
     await menu(other, 'article-archive'); // it can be archived all the same
@@ -901,14 +901,14 @@ describe('what is beside the sheet (board Editor-B)', () => {
     const live = (places: NonNullable<Article['places']>, topicIds = ['t1', 't3'], overrides: Partial<Article> = {}) => article({ status: 'PUBLISHED', draft: null, published: published({ topicIds }), places, ...overrides });
     const lines = (wrapper: W): string[] => wrapper.findAll('[data-part="article-places"] p').map((line) => line.text());
     const shown = async (value: Article, access: ArticleAccess = 'EDITOR'): Promise<string[]> => lines(await make({ article: value, access, topics: TREE }));
-    const nowhere = { widget: false, academy: false, paths: [] };
+    const nowhere = { widget: false, academy: false, courses: [] };
 
-    it('is the widget, the academy and each path, by the topics of what is published', async () => {
-      const places = { widget: true, academy: true, paths: [{ id: 'r1', title: 'Primeros pasos en la obra' }] };
-      expect(await shown(live(places))).toEqual(['En el widget, al escribir sobre «Acceso».', 'En la academia, en «Acceso».', 'En la ruta «Primeros pasos en la obra».']);
-      expect(await shown(live({ widget: true, academy: false, paths: [{ id: 'r1', title: 'Uno' }, { id: 'r2', title: 'Dos' }] }, ['t3', 't4'], { draft: content({ topicIds: ['t1'] }) }))).toEqual([
+    it('is the widget, the academy and each course, by the topics of what is published', async () => {
+      const places = { widget: true, academy: true, courses: [{ id: 'r1', title: 'Primeros pasos en la obra' }] };
+      expect(await shown(live(places))).toEqual(['En el widget, al escribir sobre «Acceso».', 'En la academia, en «Acceso».', 'En el curso «Primeros pasos en la obra».']);
+      expect(await shown(live({ widget: true, academy: false, courses: [{ id: 'r1', title: 'Uno' }, { id: 'r2', title: 'Dos' }] }, ['t3', 't4'], { draft: content({ topicIds: ['t1'] }) }))).toEqual([
         'En el widget, al escribir sobre «Acceso › Login» y «Cobros».',
-        'En las rutas «Uno» y «Dos».',
+        'En los cursos «Uno» y «Dos».',
         copy.pendingNote,
       ]);
     });

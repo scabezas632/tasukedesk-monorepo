@@ -4,7 +4,7 @@ import type { TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import { WIDE } from './academy-menu.js';
-import type { AcademyHost } from './academy-paths.js';
+import type { AcademyHost } from './academy-courses.js';
 import type { Read } from './academy-read.js';
 import { renderTitles } from './academy-topic.js';
 import type { OpenRow } from './academy-topic.js';

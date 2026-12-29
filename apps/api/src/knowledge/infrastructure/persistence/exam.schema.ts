@@ -30,7 +30,7 @@ export interface QuestionTranslationDoc {
   options: Array<{ optionId: Binary; text: string; behind: boolean }>;
 }
 
-/** The exam of an article or of a path (ADR-0170 §6), under its id: at most one each. What it asks is never in a log, an event or the audit trail. */
+/** The exam of an article or of a course (ADR-0170 §6), under its id: at most one each. What it asks is never in a log, an event or the audit trail. */
 export interface ExamDoc extends VersionedDoc {
   /** ADR-0030: stamped by the TenantScopedCollection. */
   tenantId: Binary;
@@ -80,7 +80,7 @@ export const ExamSchema = new Schema<ExamDoc>(
     version: whole,
     tenantId: uuid,
     productId: uuid,
-    kind: { type: String, enum: ['ARTICLE', 'PATH'] satisfies ExamKind[], required: true },
+    kind: { type: String, enum: ['ARTICLE', 'COURSE'] satisfies ExamKind[], required: true },
     number: whole,
     asked: flag,
     enabled: flag,
@@ -94,4 +94,4 @@ export const ExamSchema = new Schema<ExamDoc>(
   },
   { collection: EXAMS_COLLECTION, versionKey: false, timestamps: false },
 );
-ExamSchema.index({ tenantId: 1, productId: 1, kind: 1, enabled: 1 }); // the ones the paths of a product ask for, and those of its articles that give a certificate; and everything of a product, for its deletion
+ExamSchema.index({ tenantId: 1, productId: 1, kind: 1, enabled: 1 }); // the ones the courses of a product ask for, and those of its articles that give a certificate; and everything of a product, for its deletion

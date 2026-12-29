@@ -14,8 +14,8 @@ export interface LearningProgressDoc {
   productId: Binary;
   /** Each article once, with the publication they completed last and its language (ADR-0172 §5), absent for the original of before there were several. */
   articles: Array<{ articleId: Binary; number: number; completedAt: Date; language?: ArticleLanguage }>;
-  /** Each path once, from the day they finished it. */
-  paths: Array<{ pathId: Binary; completedAt: Date }>;
+  /** Each course once, from the day they finished it. */
+  courses: Array<{ courseId: Binary; completedAt: Date }>;
   /** Each exam once, with which one it was when they passed it. */
   exams: Array<{ examId: Binary; number: number; passedAt: Date; language?: ArticleLanguage }>;
   /** Moves each time something else is issued on the strength of this document. It tells nothing: writing it is what an erasure at the same moment runs into. */
@@ -34,7 +34,7 @@ export const LearningProgressSchema = new Schema<LearningProgressDoc>(
     contactId: uuid,
     productId: uuid,
     articles: { type: [new Schema({ articleId: uuid, number, completedAt: day, language }, { _id: false })], default: [] },
-    paths: { type: [new Schema({ pathId: uuid, completedAt: day }, { _id: false })], default: [] },
+    courses: { type: [new Schema({ courseId: uuid, completedAt: day }, { _id: false })], default: [] },
     exams: { type: [new Schema({ examId: uuid, number, passedAt: day, language }, { _id: false })], default: [] },
     holds: { type: Number, required: false },
   },
@@ -42,6 +42,6 @@ export const LearningProgressSchema = new Schema<LearningProgressDoc>(
 );
 // Unique: there is one document to change, however many tabs a person has open. It also serves what they completed, its count and its erasure.
 LearningProgressSchema.index({ tenantId: 1, contactId: 1, productId: 1 }, { unique: true });
-LearningProgressSchema.index({ tenantId: 1, productId: 1, 'articles.articleId': 1 }); // who completed an article, and who finishes a path with it
-LearningProgressSchema.index({ tenantId: 1, productId: 1, 'paths.pathId': 1 }); // who finished a path; and everything of a product, for its deletion
+LearningProgressSchema.index({ tenantId: 1, productId: 1, 'articles.articleId': 1 }); // who completed an article, and who finishes a course with it
+LearningProgressSchema.index({ tenantId: 1, productId: 1, 'courses.courseId': 1 }); // who finished a course; and everything of a product, for its deletion
 LearningProgressSchema.index({ tenantId: 1, productId: 1, 'exams.examId': 1 }); // who passed an exam

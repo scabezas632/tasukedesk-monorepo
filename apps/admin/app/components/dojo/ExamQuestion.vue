@@ -13,7 +13,7 @@ import UiSelect from '../ui/UiSelect.vue';
  * ADR-0170 §6: the question that is open: what it asks, how it is answered, what is right and where it is reviewed. `tally`: how many people were asked it as it is saved and how many of them
  * missed it, never who. Moving and removing it are asked of whoever holds the exam. `articleId`: the article an exam is of, when it is of one.
  */
-const props = defineProps<{ number: number; count: number; ofPath: boolean; articleId: string; articles: readonly ExamArticle[]; faults?: QuestionFaults | undefined; tally?: { readonly asked: number; readonly missed: number } | undefined }>();
+const props = defineProps<{ number: number; count: number; forCourse: boolean; articleId: string; articles: readonly ExamArticle[]; faults?: QuestionFaults | undefined; tally?: { readonly asked: number; readonly missed: number } | undefined }>();
 const emit = defineEmits<{ move: [offset: -1 | 1]; remove: [] }>();
 const question = defineModel<QuestionForm>({ required: true });
 const { t, te, n } = useI18n();
@@ -29,11 +29,11 @@ function said(part: keyof QuestionFaults, reason: string | undefined): string | 
 const kinds = computed(() => QUESTION_KINDS.map((kind) => ({ value: kind, label: t(`dojo.exam.kinds.${kind}`) })));
 const ANSWERS = [true, false] as const;
 
-/** Its article left the path: whoever misses it has nowhere to review it, so it is said before it is saved. */
+/** Its article left the course: whoever misses it has nowhere to review it, so it is said before it is saved. */
 const gone = computed(() => isUnreviewed(question.value, props.articles));
 const often = computed(() => (props.tally !== undefined && isOftenMissed(props.tally) ? props.tally : undefined));
-/** The article that explains it: the one of the exam, or the one chosen among those of its path. */
-const reviewed = computed(() => (!props.ofPath ? props.articleId : gone.value ? null : question.value.reviewArticleId));
+/** The article that explains it: the one of the exam, or the one chosen among those of its course. */
+const reviewed = computed(() => (!props.forCourse ? props.articleId : gone.value ? null : question.value.reviewArticleId));
 const reviews = computed(() => props.articles.map((article) => ({ value: article.id, label: article.published ? article.title : t('dojo.exam.reviewUnseen', { title: article.title }) })));
 
 /** The focus stays among the options: on the text of one, or on the button that takes it away. */
@@ -228,7 +228,7 @@ function nextOption(at: number): void {
       </template>
     </fieldset>
     <UiSelect
-      v-if="ofPath"
+      v-if="forCourse"
       class="question__select"
       :model-value="gone ? '' : (question.reviewArticleId ?? '')"
       :label="t('dojo.exam.review')"

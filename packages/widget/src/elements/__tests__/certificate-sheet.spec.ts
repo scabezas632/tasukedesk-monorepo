@@ -3,7 +3,7 @@ import { render } from 'lit';
 import { describe, expect, it } from 'vitest';
 import { translateAcademy } from '../../i18n/academy-messages.js';
 import type { Locale } from '../../i18n/messages.js';
-import type { AcademyHost } from '../academy-paths.js';
+import type { AcademyHost } from '../academy-courses.js';
 import { renderBigSheet, renderSmallSheet, type SmallSheet } from '../certificate-sheet.js';
 
 const hostIn = (language: Locale): AcademyHost => ({ language, t: (key, values) => translateAcademy(language, key, values) }) as AcademyHost;
@@ -12,7 +12,7 @@ const design = { header: 'band', frame: 'classic', medal: true, title: { es: 'Co
 const brand = { logo: null as string | null, header: '#fde047', headerInk: '#111827', accent: '#7a6500', ink: '#111827', soft: '#585d68' };
 const certificate = (overrides: Partial<CustomerCertificate> = {}): CustomerCertificate => ({
   id: 'a',
-  kind: 'PATH',
+  kind: 'COURSE',
   title: 'Primeros pasos',
   academyName: 'Academia Obralia',
   examNumber: null,

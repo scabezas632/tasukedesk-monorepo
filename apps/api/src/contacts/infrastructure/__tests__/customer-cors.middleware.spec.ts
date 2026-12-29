@@ -230,7 +230,7 @@ describe('CustomerCorsMiddleware (ADR-0044)', () => {
       ['GET', '/v1/me/academy'],
       ['GET', '/v1/me/academy/sections/s1'],
       ['POST', '/v1/me/article-search'],
-      ['GET', '/v1/me/learning-paths/p1'],
+      ['GET', '/v1/me/courses/p1'],
       ['PUT', '/v1/me/articles/a1/completion'],
       ['GET', '/v1/me/exams/a1'],
       ['POST', '/v1/me/exams/a1/attempts'],

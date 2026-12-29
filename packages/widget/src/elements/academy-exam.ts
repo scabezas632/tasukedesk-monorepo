@@ -5,19 +5,19 @@ import type { TemplateResult } from 'lit';
 import { answerExam, readExam } from '../api/academy-api.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import { Overlay } from './academy-overlay.js';
-import type { AcademyHost } from './academy-paths.js';
+import type { AcademyHost } from './academy-courses.js';
 import { isGone, LatestRead, LOADING, reasonOf } from './academy-read.js';
 import type { Read } from './academy-read.js';
 
 /** The exam of what is open: its title, and its language once known. */
 export interface ExamToTake {
-  /** That of its article or its path. */
+  /** That of its article or its course. */
   readonly id: string;
   readonly title: string;
   readonly language?: string | undefined;
 }
 
-/** The exam open, in place of its article or its path. */
+/** The exam open, in place of its article or its course. */
 export interface OpenExam extends ExamToTake {
   readonly content: Read<CustomerExam>;
   /** The questions are on screen; otherwise, how the last attempt went. */
@@ -101,7 +101,7 @@ export class ExamTaker extends Overlay<OpenExam> {
     if (this.open !== undefined) this.take(this.open);
   }
 
-  /** The customer went back to its article or its path. What they chose stays. */
+  /** The customer went back to its article or its course. What they chose stays. */
   close(): void {
     this.read.drop();
     this.show(undefined);

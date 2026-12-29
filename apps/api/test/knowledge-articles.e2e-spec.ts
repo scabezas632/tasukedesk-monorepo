@@ -37,7 +37,7 @@ describe('the articles of Dojo through the app (ADR-0170 §1)', () => {
     return { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` };
   };
   beforeEach(async () => {
-    await Promise.all(['articles', 'article_versions', 'knowledge_settings', 'learning_paths', 'article_editors', 'article_images', 'article_images.files', 'article_images.chunks'].map((name) => w.connection.collection(name).deleteMany({})));
+    await Promise.all(['articles', 'article_versions', 'knowledge_settings', 'courses', 'article_editors', 'article_images', 'article_images.files', 'article_images.chunks'].map((name) => w.connection.collection(name).deleteMany({})));
     author = await somebody('Wanda Writer', 'AUTHOR');
     editor = await somebody('Edith Editor', 'EDITOR');
     topicId = expectOk(await w.app.get(AddTopic).execute({ actor: adminOf(w.productA), productId: w.productA, name: 'Acceso' })).topicId;
@@ -58,10 +58,10 @@ describe('the articles of Dojo through the app (ADR-0170 §1)', () => {
     await act(editor, id, 'publish', 1).expect(200);
     const settings = { actor: adminOf(w.productA), productId: w.productA };
     expectOk(await w.app.get(ChangeKnowledgeSettings).execute({ ...settings, changes: { suggestsArticles: true, academyUrl: 'https://obrapro.example/academia' } }));
-    const path = (await w.as(w.http.post('/v1/knowledge/learning-paths'), editor).send({ productId: w.productA, title: 'Primeros pasos', description: 'En orden.', articleIds: [id], certificate: false }).expect(201)).body as { id: string; version: number };
-    await w.as(w.http.post(`/v1/knowledge/learning-paths/${path.id}/publish`), editor).send({ expectedVersion: path.version }).expect(200);
+    const course = (await w.as(w.http.post('/v1/knowledge/courses'), editor).send({ productId: w.productA, title: 'Primeros pasos', description: 'En orden.', articleIds: [id], certificate: false }).expect(201)).body as { id: string; version: number };
+    await w.as(w.http.post(`/v1/knowledge/courses/${course.id}/publish`), editor).send({ expectedVersion: course.version }).expect(200);
 
-    expect((await article(author, id)).places).toEqual({ widget: true, academy: true, paths: [{ id: path.id, title: 'Primeros pasos' }] });
+    expect((await article(author, id)).places).toEqual({ widget: true, academy: true, courses: [{ id: course.id, title: 'Primeros pasos' }] });
     expect((await article(w.agent(w.ada), id)).places).toBeNull();
     expectOk(await w.app.get(ChangeKnowledgeSettings).execute({ ...settings, changes: { suggestsArticles: false, academyUrl: null } }));
   });

@@ -10,8 +10,8 @@ import { renderSeeCertificate } from './academy-certificates.js';
 import { renderCrumbs } from './academy-crumbs.js';
 import type { ExamTaker, OpenExam } from './academy-exam.js';
 import { WIDE } from './academy-menu.js';
-import type { AcademyHost } from './academy-paths.js';
-import { renderLanguage } from './academy-paths.js';
+import type { AcademyHost } from './academy-courses.js';
+import { renderLanguage } from './academy-courses.js';
 import { renderUnread } from './academy-read.js';
 import { step } from './academy-walk.js';
 import { back, check, chevron } from './icons.js';
@@ -213,7 +213,7 @@ export const examStyles = css`
     align-items: center;
     gap: var(--_space-3);
   }
-  .exam-after .path-done:not(:empty) {
+  .exam-after .course-done:not(:empty) {
     flex: 1 0 100%;
   }
   .exam-after button {
@@ -357,9 +357,9 @@ export const examStyles = css`
 export interface ExamWays {
   /** To the home of the academy. */
   readonly home: () => void;
-  /** To its article or its path. */
+  /** To its article or its course. */
   readonly back: () => void;
-  /** To the article where a question of the exam of a path is reviewed. */
+  /** To the article where a question of the exam of a course is reviewed. */
   readonly review: (article: { readonly id: string; readonly title: string }) => void;
   readonly certificate: (origin: Element) => void;
   /** Where they go on from it once they passed it; `second` when there is something to do first. */
@@ -388,11 +388,11 @@ const nameOf = (host: AcademyHost, { title, language }: OpenExam): TemplateResul
 const optionsOf = (language: Locale, { kind, options }: AskedQuestion): AskedQuestion['options'] =>
   kind === 'TRUE_FALSE' ? [{ id: 'TRUE', text: translateAcademy(language, 'academy.isTrue') }, { id: 'FALSE', text: translateAcademy(language, 'academy.isFalse') }] : options;
 
-/** The language the exam came in, which is what its words are said in. An API before ADR-0172 does not say it: it is that of its article or its path. */
+/** The language the exam came in, which is what its words are said in. An API before ADR-0172 does not say it: it is that of its article or its course. */
 const spokenIn = (host: AcademyHost, open: OpenExam, { language }: CustomerExam): Locale => language ?? (open.language as Locale | undefined) ?? host.language;
 
 /**
- * The exam, in place of its article or its path (ADR-0170 §6): its questions, one at a time, then what was answered before it is sent; or how the last attempt went, with what to do about it. Its
+ * The exam, in place of its article or its course (ADR-0170 §6): its questions, one at a time, then what was answered before it is sent; or how the last attempt went, with what to do about it. Its
  * title is on screen beside the questions, and only for who listens as the title of the page. Parts: `exam-news`, those of the questions (`question-place`, `question`, `option`, `answers`, `answer`,
  * `exam-error`, `previous-question`, `next-question`, `send-answers`, `exam-steps`, `exam-about`, `exam-step`, `exam-note`) and those of the result (`exam-result`, `exam-score`, `missed`, `review`,
  * `exam-wait`, `see-certificate`, `try-again`).
@@ -521,7 +521,7 @@ interface ToReview {
   readonly questions: readonly string[];
 }
 
-/** By article, in the order they were asked. The exam of an article is reviewed in it; each question of that of a path, in one of its articles. */
+/** By article, in the order they were asked. The exam of an article is reviewed in it; each question of that of a course, in one of its articles. */
 function toReview({ id, title }: OpenExam, { kind, last }: CustomerExam): readonly ToReview[] {
   const groups = new Map<string, ToReview>();
   for (const missed of last?.missed ?? []) {

@@ -1,0 +1,103 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { CourseListItem } from '@tasuke/sdk';
+import { emptyCourseForm, inItsLanguage, courseActions, listedSteps, courseForm, courseFormErrors, coursesShown, courseTranslationState, courseWordsIn, sameCourseForm, withCourseWords } from '../courses';
+import type { KnowledgeApi } from '../articles';
+import type { CourseForm } from '../courses';
+
+const form = (overrides: Partial<CourseForm> = {}): CourseForm => ({ title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], ...overrides });
+const course = (id: string, overrides: Partial<CourseListItem> = {}): CourseListItem => ({ id, title: id, status: 'PUBLISHED', languages: ['es'], articleIds: ['x1'], certificate: false, exam: null, finishers: 0, updatedAt: '', updatedBy: null, ...overrides });
+
+describe('the form of a course (ADR-0170 §5)', () => {
+  it('needs a title to be saved, and a description and an article for the customers to see it', () => {
+    expect(courseFormErrors(emptyCourseForm(), false)).toEqual({ title: 'REQUIRED' });
+    expect(courseFormErrors(form({ description: '', articleIds: [] }), false)).toEqual({});
+    expect(courseFormErrors(form({ description: ' ', articleIds: [] }), true)).toEqual({ description: 'REQUIRED', articleIds: 'REQUIRED' });
+    expect(courseFormErrors(form(), true)).toEqual({});
+  });
+
+  it('counts as the API does', () => {
+    expect(courseFormErrors(form({ title: '😀'.repeat(120), description: 'x'.repeat(300) }), false)).toEqual({});
+    const long = form({ title: 'x'.repeat(121), description: 'x'.repeat(301), articleIds: Array.from({ length: 51 }, (_, at) => `a${at}`) });
+    expect(courseFormErrors(long, false)).toEqual({ title: 'TOO_LONG', description: 'TOO_LONG', articleIds: 'TOO_LONG' });
+  });
+
+  it('is another one with its articles in another order, or once it gives a certificate', () => {
+    expect(sameCourseForm(form(), form())).toBe(true);
+    for (const change of [{ title: 'x' }, { description: 'x' }, { articleIds: ['x2', 'x1'] }, { articleIds: ['x1'] }, { certificate: true }]) expect(sameCourseForm(form(), form(change))).toBe(false);
+  });
+});
+
+/** ADR-0172 §5: a course has a title and a description in each language, and one order of articles. */
+describe('a course in two languages', () => {
+  const english = { language: 'en' as const, title: 'First steps', description: 'To begin' };
+
+  it('keeps what it says in each, and is another one when either changes', () => {
+    expect(courseWordsIn(form(), 'es')).toEqual({ title: 'Primeros pasos', description: 'Para empezar' });
+    expect(courseWordsIn(form(), 'en')).toEqual({ title: '', description: '' });
+    const both = withCourseWords(withCourseWords(form(), 'en', { title: 'First steps' }), 'en', { description: 'To begin' });
+    expect(both).toEqual(form({ translations: [english] }));
+    expect(withCourseWords(both, 'es', { title: 'Otra' })).toEqual(form({ title: 'Otra', translations: [english] }));
+    expect([sameCourseForm(both, form({ translations: [english] })), sameCourseForm(both, form()), sameCourseForm(form(), withCourseWords(form(), 'en', { title: ' ' }))]).toEqual([true, false, true]);
+    expect(courseForm({ ...form(), translations: [english] })).toEqual(both);
+  });
+
+  it('is told of in the other one once both are written', () => {
+    const state = (translations: CourseForm['translations']) => courseTranslationState(form({ translations }), 'en');
+    expect([state([]), state([{ ...english, description: ' ' }]), state([english])]).toEqual(['missing', 'partial', 'whole']);
+  });
+
+  it('is of the language it was written in, when nothing was written in the one it opened with', () => {
+    const written = form({ title: ' ', description: '', translations: [english] });
+    expect(inItsLanguage(written)).toEqual(form({ language: 'en', title: 'First steps', description: 'To begin' }));
+    for (const same of [form(), form({ translations: [english] }), emptyCourseForm(), form({ title: '', translations: [english] })]) expect(inItsLanguage(same)).toBe(same);
+  });
+
+  it('is as short in each', () => {
+    expect(courseFormErrors(form({ translations: [{ ...english, title: 'x'.repeat(121) }] }), false)).toEqual({ translations: 'TOO_LONG' });
+    expect(courseFormErrors(form({ translations: [{ ...english, description: 'x'.repeat(301) }] }), true)).toEqual({ translations: 'TOO_LONG' });
+    expect(courseFormErrors(form({ translations: [{ ...english, description: '' }] }), true)).toEqual({});
+  });
+});
+
+describe('the list of courses', () => {
+  const all = [course('Cobros'), course('Facturación', { status: 'DRAFT' }), course('Vieja', { status: 'ARCHIVED' })];
+  const names = (query: string) => Object.values(coursesShown(all, query)).map((list) => list.map(({ id }) => id));
+
+  it('keeps the archived ones apart, and looks in all of them for a title, without its accents', () => {
+    expect(names(' ')).toEqual([['Cobros', 'Facturación'], ['Vieja']]);
+    expect(names(' facturacion')).toEqual([['Facturación'], []]);
+    expect(names('vieja')).toEqual([['Vieja'], []]);
+    expect(names('nada')).toEqual([[], []]);
+  });
+
+  it('gives each course six steps at most, the ones that end it counted', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    expect(listedSteps(ids.slice(0, 6), 0)).toEqual({ shown: ids.slice(0, 6), more: 0 });
+    expect(listedSteps(ids, 0)).toEqual({ shown: ids.slice(0, 5), more: 2 });
+    expect(listedSteps(ids.slice(0, 4), 2)).toEqual({ shown: ids.slice(0, 4), more: 0 });
+    expect(listedSteps(ids.slice(0, 5), 2)).toEqual({ shown: ids.slice(0, 3), more: 2 });
+  });
+});
+
+describe('the calls of a course', () => {
+  it('creates, saves and changes it at the version it names', async () => {
+    const api = vi.fn<KnowledgeApi>(() => Promise.resolve({ id: 'r/1', version: 4 }));
+    const actions = courseActions(api);
+    expect(await actions.create('p1', form())).toEqual({ ok: true, id: 'r/1', version: 4 });
+    expect(await actions.save('r/1', 3, form())).toMatchObject({ ok: true, version: 4 });
+    expect(await actions.change('r/1', 'archive', 4)).toMatchObject({ ok: true, version: 4 });
+    await actions.read('r/1');
+    expect(api.mock.calls).toEqual([
+      ['/api/knowledge/courses', { method: 'POST', body: { productId: 'p1', ...form() } }],
+      ['/api/knowledge/courses/r%2F1', { method: 'PUT', body: { ...form(), expectedVersion: 3 } }],
+      ['/api/knowledge/courses/r%2F1/archive', { method: 'POST', body: { expectedVersion: 4 } }],
+      ['/api/knowledge/courses/r%2F1'],
+    ]);
+  });
+
+  it('answers a refusal with its field and its reason instead of rejecting', async () => {
+    const actions = courseActions(() => Promise.reject(Object.assign(new Error('x'), { data: { data: { code: 'INVALID_COURSE', field: 'articleIds', reason: 'NONE_PUBLISHED' } } })));
+    expect(await actions.change('r1', 'publish', 1)).toEqual({ ok: false, code: 'INVALID_COURSE', field: 'articleIds', reason: 'NONE_PUBLISHED' });
+    await expect(actions.read('r1')).rejects.toThrow();
+  });
+});

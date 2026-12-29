@@ -1,10 +1,10 @@
-import type { Academy, AcademyPath, AcademyPathSummary, AcademySectionSummary } from '@tasuke/sdk';
+import type { Academy, AcademyCourse, AcademyCourseSummary, AcademySectionSummary } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { formatDay } from '../format/dates.js';
 import { aboutExam } from './academy-exam.js';
-import { countOf, isDue, isStarted, nextOf, renderLanguage, withTitle } from './academy-paths.js';
-import type { AcademyHost } from './academy-paths.js';
+import { countOf, isDue, isStarted, nextOf, renderLanguage, withTitle } from './academy-courses.js';
+import type { AcademyHost } from './academy-courses.js';
 import { award, check, chevron, more } from './icons.js';
 
 export const homeStyles = css`
@@ -19,7 +19,7 @@ export const homeStyles = css`
     gap: var(--_space-1);
     overflow-wrap: anywhere;
   }
-  .next-path {
+  .next-course {
     color: var(--_muted);
     font-size: 0.875rem;
     font-weight: 600;
@@ -31,7 +31,7 @@ export const homeStyles = css`
     max-width: 70ch;
     color: var(--_muted);
   }
-  /* Where the customer is in the path. It is only read: the path is where its articles are opened. */
+  /* Where the customer is in the course. It is only read: the course is where its articles are opened. */
   .stepper {
     display: grid;
     margin: 0;
@@ -230,7 +230,7 @@ export const homeStyles = css`
   }
 `;
 
-/** How many finished paths the home shows; «Rutas» has them all. */
+/** How many finished courses the home shows; «Cursos» has them all. */
 const FINISHED_SHOWN = 5;
 /** What fits in a line, the exam and the certificate at the end included. */
 const MAX_STAGES = 6;
@@ -243,10 +243,10 @@ export type Stage =
   | { readonly kind: 'several'; readonly state: 'done' | 'left'; readonly count: number };
 
 /**
- * The path in as few steps as there is room for: the one the customer is in, which is the one they go on with unless `at` says another, the ones nearest to it, and what the path ends with. The
+ * The course in as few steps as there is room for: the one the customer is in, which is the one they go on with unless `at` says another, the ones nearest to it, and what the course ends with. The
  * exam comes after the last article. Those that are completed say so; the rest are counted together at each end.
  */
-export function stagesOf({ articles, exam, givesCertificate }: AcademyPath, max = MAX_STAGES, at = placeOf(articles)): Stage[] {
+export function stagesOf({ articles, exam, givesCertificate }: AcademyCourse, max = MAX_STAGES, at = placeOf(articles)): Stage[] {
   const named = articles.map(({ title, language, completion }, index): Stage => ({ kind: 'article', place: index + 1, title, language, state: index === at ? 'current' : completion === null ? 'left' : 'done' }));
   const end: Stage[] = [
     ...(exam === null ? [] : [{ kind: 'exam', place: articles.length + 1, state: exam.passedAt !== null ? 'done' : at === articles.length ? 'current' : 'left' } as const]),
@@ -266,8 +266,8 @@ export function stagesOf({ articles, exam, givesCertificate }: AcademyPath, max 
   ];
 }
 
-/** Where the customer goes on in a path; past its last article when only its exam is left, or nothing is. */
-function placeOf(articles: AcademyPath['articles']): number {
+/** Where the customer goes on in a course; past its last article when only its exam is left, or nothing is. */
+function placeOf(articles: AcademyCourse['articles']): number {
   const next = nextOf(articles, -1);
   return next === undefined ? articles.length : articles.indexOf(next);
 }
@@ -293,34 +293,34 @@ function renderStage(host: AcademyHost, stage: Stage): TemplateResult {
 
 /** Where the home leads to. */
 export interface HomeWays {
-  /** On with the path from its next step: an article, or its exam. */
-  readonly goOn: (path: AcademyPath, origin: Element) => void;
+  /** On with the course from its next step: an article, or its exam. */
+  readonly goOn: (course: AcademyCourse, origin: Element) => void;
   readonly seeTopic: (topic: AcademySectionSummary) => void;
-  readonly seePath: (path: AcademyPathSummary, origin: Element) => void;
-  readonly seePaths: () => void;
+  readonly seeCourse: (course: AcademyCourseSummary, origin: Element) => void;
+  readonly seeCourses: () => void;
 }
 
 /**
- * The next step of the customer, by its name (ADR-0170 §5): the article they go on with in the path they are in the middle of, or in the first one there is, and its exam once only that is
+ * The next step of the customer, by its name (ADR-0170 §5): the article they go on with in the course they are in the middle of, or in the first one there is, and its exam once only that is
  * left. Parts `next-step`, `next-step-button`, `steps` and `step`.
  */
-function renderNextStep(host: AcademyHost, path: AcademyPath, goOn: HomeWays['goOn']): TemplateResult | typeof nothing {
-  const { exam } = path;
-  const next = nextOf(path.articles, -1);
+function renderNextStep(host: AcademyHost, course: AcademyCourse, goOn: HomeWays['goOn']): TemplateResult | typeof nothing {
+  const { exam } = course;
+  const next = nextOf(course.articles, -1);
   if (next === undefined && !isDue(exam)) return nothing;
-  const started = isStarted(path);
+  const started = isStarted(course);
   return html`<section class="card next-step" part="next-step" aria-labelledby="next-step-title">
     <div class="next-text">
-      <p class="next-path">${withTitle(host, started ? 'academy.goOnWith' : 'academy.startWith', 'path', path.title, path.language)}</p>
-      <h3 id="next-step-title" lang=${next?.language ?? nothing}>${next?.title ?? host.t('academy.pathExam')}</h3>
+      <p class="next-course">${withTitle(host, started ? 'academy.goOnWith' : 'academy.startWith', 'course', course.title, course.language)}</p>
+      <h3 id="next-step-title" lang=${next?.language ?? nothing}>${next?.title ?? host.t('academy.courseExam')}</h3>
       <p class="next-about" lang=${next?.language ?? nothing}>${next === undefined && isDue(exam) ? aboutExam(host, exam) : next?.summary}</p>
-      ${renderLanguage(host, next !== undefined && next.language !== host.readingLanguage ? next.language : path.language)}
+      ${renderLanguage(host, next !== undefined && next.language !== host.readingLanguage ? next.language : course.language)}
     </div>
-    <button type="button" class="action" part="next-step-button" aria-describedby="next-step-title" @click=${(event: Event) => goOn(path, event.currentTarget as Element)}>
-      ${host.t(next === undefined ? 'academy.takeExam' : started ? 'academy.pathContinue' : 'academy.pathStart')}${chevron('')}
+    <button type="button" class="action" part="next-step-button" aria-describedby="next-step-title" @click=${(event: Event) => goOn(course, event.currentTarget as Element)}>
+      ${host.t(next === undefined ? 'academy.takeExam' : started ? 'academy.courseContinue' : 'academy.courseStart')}${chevron('')}
     </button>
-    <ol class="stepper" part="steps" aria-label=${path.title}>
-      ${stagesOf(path).map((stage) => renderStage(host, stage))}
+    <ol class="stepper" part="steps" aria-label=${course.title}>
+      ${stagesOf(course).map((stage) => renderStage(host, stage))}
     </ol>
   </section>`;
 }
@@ -343,26 +343,26 @@ export const renderTopics = (host: AcademyHost, sections: Academy['sections'], s
         </ul>
       </section>`;
 
-/** What the customer finished, with the way to all of the paths when they are too many. Parts `finished-paths`, `path-button` and `all-paths`. */
-export function renderFinished(host: AcademyHost, paths: Academy['paths'], { seePath, seePaths }: Pick<HomeWays, 'seePath' | 'seePaths'>): TemplateResult | typeof nothing {
-  const finished = paths.flatMap((path) => (path.finishedAt === null ? [] : [{ path, on: formatDay(path.finishedAt, host.language) }]));
+/** What the customer finished, with the way to all of the courses when they are too many. Parts `finished-courses`, `course-button` and `all-courses`. */
+export function renderFinished(host: AcademyHost, courses: Academy['courses'], { seeCourse, seeCourses }: Pick<HomeWays, 'seeCourse' | 'seeCourses'>): TemplateResult | typeof nothing {
+  const finished = courses.flatMap((course) => (course.finishedAt === null ? [] : [{ course, on: formatDay(course.finishedAt, host.language) }]));
   if (finished.length === 0) return nothing;
-  return html`<section class="home-part" part="finished-paths" aria-labelledby="finished-title">
-    <h3 id="finished-title">${host.t('academy.finishedPaths')}</h3>
+  return html`<section class="home-part" part="finished-courses" aria-labelledby="finished-title">
+    <h3 id="finished-title">${host.t('academy.finishedCourses')}</h3>
     <ul class="card rows">
       ${finished.slice(0, FINISHED_SHOWN).map(
-        ({ path, on }) =>
+        ({ course, on }) =>
           html`<li>
-            <button type="button" class="row" part="path-button" data-path=${path.id} @click=${(event: Event) => seePath(path, event.currentTarget as Element)}>
-              <span class="article-title" lang=${path.language}>${path.title}</span> ${renderLanguage(host, path.language)} <span class="row-about">${check('')}${host.t('academy.finishedOn', { date: on })}</span>
+            <button type="button" class="row" part="course-button" data-course=${course.id} @click=${(event: Event) => seeCourse(course, event.currentTarget as Element)}>
+              <span class="article-title" lang=${course.language}>${course.title}</span> ${renderLanguage(host, course.language)} <span class="row-about">${check('')}${host.t('academy.finishedOn', { date: on })}</span>
             </button>
           </li>`,
       )}
     </ul>
-    ${finished.length > FINISHED_SHOWN ? html`<button type="button" class="quiet" part="all-paths" @click=${seePaths}>${host.t('academy.allPaths', { count: String(paths.length) })}</button>` : nothing}
+    ${finished.length > FINISHED_SHOWN ? html`<button type="button" class="quiet" part="all-courses" @click=${seeCourses}>${host.t('academy.allCourses', { count: String(courses.length) })}</button>` : nothing}
   </section>`;
 }
 
 /** What the academy says first (ADR-0170 §8): where to go on from, what there is by topic, and what the customer finished. */
-export const renderHome = (host: AcademyHost, { paths, current, sections }: Academy, ways: HomeWays): TemplateResult =>
-  html`${current === null ? nothing : renderNextStep(host, current, ways.goOn)} ${renderTopics(host, sections, ways.seeTopic)} ${renderFinished(host, paths, ways)}`;
+export const renderHome = (host: AcademyHost, { courses, current, sections }: Academy, ways: HomeWays): TemplateResult =>
+  html`${current === null ? nothing : renderNextStep(host, current, ways.goOn)} ${renderTopics(host, sections, ways.seeTopic)} ${renderFinished(host, courses, ways)}`;

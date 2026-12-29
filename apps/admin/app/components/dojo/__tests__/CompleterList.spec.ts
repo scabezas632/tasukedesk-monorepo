@@ -6,7 +6,7 @@ import es from '../../../../i18n/locales/es.json';
 import { toasts } from '../../../utils/toasts';
 import CompleterList from '../CompleterList.vue';
 
-/** ADR-0170 §9: who completed an article, or a learning path, for whoever publishes them. */
+/** ADR-0170 §9: who completed an article, or a course, for whoever publishes them. */
 const copy = es.dojo.completers;
 const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>' };
 const person = (contactId: string, name: string, company: string | null = null, certificate: IssuedCertificate | null = null): Completer => ({ contactId, name, company, completedAt: '2026-12-24T12:00:00.000Z', certificate });
@@ -29,7 +29,7 @@ afterEach(() => {
 
 const FIRST = '/api/knowledge/articles/x1/completions?limit=20';
 const NEXT = `${FIRST}&cursor=abc`;
-async function make(props: { kind?: 'article' | 'path'; id?: string; exam?: boolean; contacts?: boolean } = {}) {
+async function make(props: { kind?: 'article' | 'course'; id?: string; exam?: boolean; contacts?: boolean } = {}) {
   const wrapper = mount(CompleterList, { props: { kind: 'article', id: 'x1', ...props }, global: { stubs: { NuxtLink } }, attachTo: document.body });
   mounted.push(wrapper);
   await flushPromises();
@@ -57,14 +57,14 @@ describe('who completed it', () => {
     expect((await make({ contacts: true })).get('a').attributes('href')).toBe('/contacts/c1');
   });
 
-  it('says that nobody did yet, and speaks of a path as one', async () => {
-    pages['/api/knowledge/learning-paths/r1/completions?limit=20'] = { total: 0, items: [], nextCursor: null };
-    const wrapper = await make({ kind: 'path', id: 'r1' });
-    expect(wrapper.get('h2').text()).toBe(copy.path.title);
-    expect(wrapper.text()).toContain(copy.path.none);
+  it('says that nobody did yet, and speaks of a course as one', async () => {
+    pages['/api/knowledge/courses/r1/completions?limit=20'] = { total: 0, items: [], nextCursor: null };
+    const wrapper = await make({ kind: 'course', id: 'r1' });
+    expect(wrapper.get('h2').text()).toBe(copy.course.title);
+    expect(wrapper.text()).toContain(copy.course.none);
   });
 
-  it.each(['article', 'path'] as const)('says who passed the exam of an %s, in words of its own (ADR-0170 §6)', async (kind) => {
+  it.each(['article', 'course'] as const)('says who passed the exam of an %s, in words of its own (ADR-0170 §6)', async (kind) => {
     const url = `/api/knowledge/exams/${kind}/x1/passes?limit=20`;
     pages[url] = { total: 0, items: [], nextCursor: null };
     expect((await make({ kind, exam: true })).text()).toContain(copy.exam.none);

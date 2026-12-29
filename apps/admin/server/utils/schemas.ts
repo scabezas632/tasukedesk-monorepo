@@ -601,21 +601,21 @@ export const articleEditingQuery = z.object({ language: z.enum(['es', 'en']).opt
 export const saveArticleTranslationBody = articleContent.pick({ title: true, summary: true, text: true }).extend(changeArticleBody.shape).strict();
 export const confirmArticleTranslationBody = changeArticleBody.extend({ original: z.number().int().min(1) }).strict();
 export const publishArticleTranslationBody = confirmArticleTranslationBody.extend({ changeMatters: z.boolean().optional() }).strict();
-/** ADR-0170 §9: who completed an article or a learning path, page by page. */
+/** ADR-0170 §9: who completed an article or a course, page by page. */
 export const completerListQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(200).optional() }).strict();
 export const changeArticleReviewBody = changeArticleBody.extend({ ownerId: uuid, reviewOn: z.iso.date().nullable() }).strict();
 
-// The learning paths of Dojo (ADR-0170 §5), in the same coarse bounds as the articles.
-export const learningPathParams = z.object({ id: uuid });
-export const learningPathListQuery = z.object({ productId: uuid }).strict();
-const learningPathContent = z.object({ title: z.string().max(480), description: z.string().max(1200), articleIds: z.array(uuid).max(50), certificate: z.boolean(), language: z.enum(['es', 'en']).optional(), translations: z.array(z.object({ language: z.enum(['es', 'en']), title: z.string().max(480), description: z.string().max(1200) }).strict()).max(2).optional() });
-export const createLearningPathBody = learningPathContent.extend({ productId: uuid }).strict();
-export const saveLearningPathBody = learningPathContent.extend(changeArticleBody.shape).strict();
+// The courses of Dojo (ADR-0170 §5), in the same coarse bounds as the articles.
+export const courseParams = z.object({ id: uuid });
+export const courseListQuery = z.object({ productId: uuid }).strict();
+const courseContent = z.object({ title: z.string().max(480), description: z.string().max(1200), articleIds: z.array(uuid).max(50), certificate: z.boolean(), language: z.enum(['es', 'en']).optional(), translations: z.array(z.object({ language: z.enum(['es', 'en']), title: z.string().max(480), description: z.string().max(1200) }).strict()).max(2).optional() });
+export const createCourseBody = courseContent.extend({ productId: uuid }).strict();
+export const saveCourseBody = courseContent.extend(changeArticleBody.shape).strict();
 /** Publishes, archives or restores it, at the version the agent read. */
-export const changeLearningPathBody = changeArticleBody;
+export const changeCourseBody = changeArticleBody;
 
-/** The exam of an article or of a path (ADR-0170 §6). Its bounds are coarse and its numbers any whole one: the API says which question is wrong and why. `expectedVersion` is 0 while nobody wrote it. */
-export const examParams = z.object({ kind: z.enum(['article', 'path']), id: uuid });
+/** The exam of an article or of a course (ADR-0170 §6). Its bounds are coarse and its numbers any whole one: the API says which question is wrong and why. `expectedVersion` is 0 while nobody wrote it. */
+export const examParams = z.object({ kind: z.enum(['article', 'course']), id: uuid });
 const examQuestion = z
   .object({
     id: uuid,

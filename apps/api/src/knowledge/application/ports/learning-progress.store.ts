@@ -24,14 +24,14 @@ export interface PassedExam {
   readonly examId: string;
   /** Which exam it was. */
   readonly number: number;
-  /** The one they had its article or its path in (ADR-0172 §5). */
+  /** The one they had its article or its course in (ADR-0172 §5). */
   readonly language?: ArticleLanguage | undefined;
   readonly at: Date;
 }
 
-export interface PathToFinish {
+export interface CourseToFinish {
   readonly productId: string;
-  readonly pathId: string;
+  readonly courseId: string;
   /** All that has to be completed. With none, nobody finishes it. */
   readonly articleIds: readonly string[];
   /** The exam that has to be passed too. */
@@ -41,14 +41,14 @@ export interface PathToFinish {
   readonly contactId?: string | undefined;
 }
 
-/** An article, a path or the exam of one of them, of a product. */
+/** An article, a course or the exam of one of them, of a product. */
 export interface Completable {
-  readonly kind: 'ARTICLE' | 'PATH' | 'EXAM';
+  readonly kind: 'ARTICLE' | 'COURSE' | 'EXAM';
   readonly id: string;
   readonly productId: string;
 }
 
-/** Somebody who completed an article, finished a path or passed an exam. */
+/** Somebody who completed an article, finished a course or passed an exam. */
 export interface Completer {
   readonly contactId: string;
   readonly completedAt: Date;
@@ -67,12 +67,12 @@ export interface LearningProgressStore {
   complete(article: CompletedArticle): Promise<void>;
   /** Each exam once: whoever passed it, passed it, and doing it again changes nothing. */
   pass(exam: PassedExam): Promise<void>;
-  /** Whoever completed all of these articles, passed the exam if there is one, and had not finished the path, finished it for good. */
-  finish(path: PathToFinish): Promise<void>;
+  /** Whoever completed all of these articles, passed the exam if there is one, and had not finished the course, finished it for good. */
+  finish(course: CourseToFinish): Promise<void>;
   /** Who completed it, the last one first, from the one after `after`. `total` counts them all. */
   completersOf(what: Completable, page: { readonly limit: number; readonly after?: Completer | undefined }): Promise<{ readonly total: number; readonly completers: readonly Completer[] }>;
-  /** How many people finished each path of the product; a path nobody finished is not named. */
-  finishersByPath(productId: string): Promise<ReadonlyMap<string, number>>;
+  /** How many people finished each course of the product; a course nobody finished is not named. */
+  finishersByCourse(productId: string): Promise<ReadonlyMap<string, number>>;
   /** How many articles the person completed in each of these products, and how many exams they passed; a product where they did neither is not named. */
   countByProduct(contactId: string, productIds: readonly string[]): Promise<ReadonlyMap<string, { readonly completed: number; readonly passed: number }>>;
   /**

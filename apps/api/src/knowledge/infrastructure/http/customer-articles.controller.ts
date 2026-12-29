@@ -13,7 +13,7 @@ import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { CountShownArticles } from '../../application/article-indicators.js';
 import { RecordArticleReading } from '../../application/article-readings.js';
 import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles, WatchCustomerArticleVideo } from '../../application/customer-articles.js';
-import { CompleteArticle } from '../../application/customer-paths.js';
+import { CompleteArticle } from '../../application/customer-courses.js';
 import { ARTICLE_IMAGE_CONTENT_TYPE } from '../../application/ports/article-images.js';
 import { articleImageResponse } from './article-image.response.js';
 import type { HeaderSink } from './article-image.response.js';

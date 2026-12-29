@@ -8,8 +8,8 @@ import type { CertificateSignature } from './certificate-design.js';
 import { personNameOf } from './person-name.js';
 import { parseLine } from './text-line.js';
 
-/** What a certificate is of (ADR-0170 §7): an article whose exam they passed, or a path they finished. */
-export type CertificateKind = 'ARTICLE' | 'PATH';
+/** What a certificate is of (ADR-0170 §7): an article whose exam they passed, or a course they finished. */
+export type CertificateKind = 'ARTICLE' | 'COURSE';
 
 /** A bound ADR-0170 does not fix. */
 export const MAX_ANNULMENT_REASON = 300;
@@ -25,18 +25,18 @@ export interface CertificateFacts {
   readonly productId: string;
   readonly contactId: string;
   readonly kind: CertificateKind;
-  /** The article or the path. */
+  /** The article or the course. */
   readonly subjectId: string;
   /** That of the person, as the product sends it. PERSONAL DATA: never in an event, a log or the audit trail. */
   readonly name: string;
-  /** That of the article or the path. */
+  /** That of the article or the course. */
   readonly title: string;
   readonly academyName: string;
   /** Who signed it, as the product had it that day, whatever it decides later; `null` for one issued without. */
   readonly signature: CertificateSignature | null;
-  /** Which exam they passed: the version it names. `null` for a path without one: then they completed it, they did not pass it. */
+  /** Which exam they passed: the version it names. `null` for a course without one: then they completed it, they did not pass it. */
   readonly examNumber: number | null;
-  /** When they passed it, or finished the path. */
+  /** When they passed it, or finished the course. */
   readonly earnedAt: Date;
   /** The day that was where the product is, in ISO form: it keeps the day it was given, wherever the product moves to. */
   readonly earnedOn: string;
@@ -68,7 +68,7 @@ export interface CertificateSnapshot extends CertificateFacts {
 }
 
 /**
- * ADR-0170 §7: that the account of a person passed the exam of an article, or finished a path. It proves that of the account, not of who was at the screen. Each person has at most one of each
+ * ADR-0170 §7: that the account of a person passed the exam of an article, or finished a course. It proves that of the account, not of who was at the screen. Each person has at most one of each
  * thing, and it stays as it was issued whatever becomes of that thing. Annulling it is for good.
  */
 export class Certificate extends AggregateRoot<string> {
@@ -138,7 +138,7 @@ export class Certificate extends AggregateRoot<string> {
 
   private emit(type: string, ctx: DomainContext): void {
     const { kind, subjectId, productId, contactId } = this.state;
-    const subject = kind === 'ARTICLE' ? { articleId: subjectId } : { pathId: subjectId };
+    const subject = kind === 'ARTICLE' ? { articleId: subjectId } : { courseId: subjectId };
     this.record(eventOf(type, { type: 'Certificate', id: this.id, productId }, { certificateId: this.id, productId, contactId, ...subject }, ctx));
   }
 }

@@ -29,7 +29,7 @@ import type { ArticleRepository } from './domain/article.repository.js';
 import type { CertificateRepository } from './domain/certificate.repository.js';
 import type { ExamRepository } from './domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from './domain/knowledge-settings.repository.js';
-import type { LearningPathRepository } from './domain/learning-path.repository.js';
+import type { CourseRepository } from './domain/course.repository.js';
 import { articleImageStoreOf } from './infrastructure/article-images/article-image-store.factory.js';
 import { ArticleTopicReferences } from './infrastructure/article-topic-references.js';
 import { articleVideoStoreConfig, articleVideoStoreOf } from './infrastructure/article-videos/article-video-store.config.js';
@@ -55,8 +55,8 @@ import { ExamSchema } from './infrastructure/persistence/exam.schema.js';
 import type { ExamDoc } from './infrastructure/persistence/exam.schema.js';
 import { KnowledgeSettingsSchema } from './infrastructure/persistence/knowledge-settings.schema.js';
 import type { KnowledgeSettingsDoc } from './infrastructure/persistence/knowledge-settings.schema.js';
-import { LearningPathSchema } from './infrastructure/persistence/learning-path.schema.js';
-import type { LearningPathDoc } from './infrastructure/persistence/learning-path.schema.js';
+import { CourseSchema } from './infrastructure/persistence/course.schema.js';
+import type { CourseDoc } from './infrastructure/persistence/course.schema.js';
 import { LearningProgressSchema } from './infrastructure/persistence/learning-progress.schema.js';
 import type { LearningProgressDoc } from './infrastructure/persistence/learning-progress.schema.js';
 import { MongoAcademyPortalRepository } from './infrastructure/persistence/mongo-academy-portal.repository.js';
@@ -70,7 +70,7 @@ import { MongoCertificateRepository } from './infrastructure/persistence/mongo-c
 import { MongoExamAttemptStore } from './infrastructure/persistence/mongo-exam-attempt.store.js';
 import { MongoExamRepository } from './infrastructure/persistence/mongo-exam.repository.js';
 import { MongoKnowledgeSettingsRepository } from './infrastructure/persistence/mongo-knowledge-settings.repository.js';
-import { MongoLearningPathRepository } from './infrastructure/persistence/mongo-learning-path.repository.js';
+import { MongoCourseRepository } from './infrastructure/persistence/mongo-course.repository.js';
 import { MongoLearningProgressStore } from './infrastructure/persistence/mongo-learning-progress.store.js';
 import {
   ACADEMY_PORTAL_MODEL,
@@ -99,8 +99,8 @@ import {
   EXAM_REPOSITORY,
   KNOWLEDGE_SETTINGS_MODEL,
   KNOWLEDGE_SETTINGS_REPOSITORY,
-  LEARNING_PATH_MODEL,
-  LEARNING_PATH_REPOSITORY,
+  COURSE_MODEL,
+  COURSE_REPOSITORY,
   LEARNING_PROGRESS_MODEL,
   LEARNING_PROGRESS_STORE,
 } from './knowledge.tokens.js';
@@ -182,12 +182,12 @@ class KnowledgeEventRegistration implements OnModuleInit {
       useFactory: (model: Model<ArticleShowingDoc>, tenants: TenantContext): ArticleShowingStore => new MongoArticleShowingStore(new TenantScopedCollection(model, tenants)),
       inject: [ARTICLE_SHOWING_MODEL, TENANT_CONTEXT],
     },
-    // ADR-0170 §5: the paths of a product, and what each person completed in its academy.
-    { provide: LEARNING_PATH_MODEL, useFactory: (models: TenantModels) => models.model<LearningPathDoc>('LearningPath', LearningPathSchema), inject: [TENANT_MODELS] },
+    // ADR-0170 §5: the courses of a product, and what each person completed in its academy.
+    { provide: COURSE_MODEL, useFactory: (models: TenantModels) => models.model<CourseDoc>('Course', CourseSchema), inject: [TENANT_MODELS] },
     {
-      provide: LEARNING_PATH_REPOSITORY,
-      useFactory: (model: Model<LearningPathDoc>, writer: AggregateWriter, tenants: TenantContext): LearningPathRepository => new MongoLearningPathRepository(new TenantScopedCollection(model, tenants), writer),
-      inject: [LEARNING_PATH_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+      provide: COURSE_REPOSITORY,
+      useFactory: (model: Model<CourseDoc>, writer: AggregateWriter, tenants: TenantContext): CourseRepository => new MongoCourseRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [COURSE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
     { provide: LEARNING_PROGRESS_MODEL, useFactory: (models: TenantModels) => models.model<LearningProgressDoc>('LearningProgress', LearningProgressSchema), inject: [TENANT_MODELS] },
     {
@@ -195,7 +195,7 @@ class KnowledgeEventRegistration implements OnModuleInit {
       useFactory: (model: Model<LearningProgressDoc>, tenants: TenantContext): LearningProgressStore => new MongoLearningProgressStore(new TenantScopedCollection(model, tenants)),
       inject: [LEARNING_PROGRESS_MODEL, TENANT_CONTEXT],
     },
-    // ADR-0170 §6: the exams of its articles and paths, and how each time somebody took one went.
+    // ADR-0170 §6: the exams of its articles and courses, and how each time somebody took one went.
     { provide: EXAM_MODEL, useFactory: (models: TenantModels) => models.model<ExamDoc>('Exam', ExamSchema), inject: [TENANT_MODELS] },
     {
       provide: EXAM_REPOSITORY,
@@ -242,8 +242,8 @@ class KnowledgeEventRegistration implements OnModuleInit {
     ACADEMY_PORTAL_MODEL,
     ACADEMY_PORTAL_REPOSITORY,
     CUSTOMER_PORTALS,
-    LEARNING_PATH_MODEL,
-    LEARNING_PATH_REPOSITORY,
+    COURSE_MODEL,
+    COURSE_REPOSITORY,
     LEARNING_PROGRESS_MODEL,
     LEARNING_PROGRESS_STORE,
     EXAM_MODEL,

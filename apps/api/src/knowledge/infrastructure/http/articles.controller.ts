@@ -57,7 +57,7 @@ import type { ArticleContentView as ArticleContent, ArticleTranslationView, Publ
 import { ChangeArticleReview, RenewArticle } from '../../application/article-review.js';
 import { ConfirmArticleTranslation, DiscardArticleTranslation, PublishArticleTranslation, SaveArticleTranslation, WithdrawArticleTranslation } from '../../application/article-translating.js';
 import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, RestoreArticle, SaveArticleDraft } from '../../application/article-writing.js';
-import { ListArticleCompleters } from '../../application/learning-path-reading.js';
+import { ListArticleCompleters } from '../../application/course-reading.js';
 import { completerList } from './completion.views.js';
 
 /** The id of an article in a path: any text up to a bound; what is not an id is a 404, the same as an id that does not exist. */
@@ -132,7 +132,7 @@ export class ArticlesController {
   @ApiProblems(401, 403, 404, 500)
   async read(@Param({ schema: articlePath }) path: ArticlePath, @CurrentActor() actor: AgentActorRef): Promise<Article> {
     const { draft, published, updatedAt, places, translations, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id }));
-    return { ...article, places: places === null ? null : { ...places, paths: [...places.paths] }, draft: draft === null ? null : contentOf(draft), published: published === null ? null : publishedOf(published), updatedAt: updatedAt.toISOString(), translations: translations.map(translationOf) };
+    return { ...article, places: places === null ? null : { ...places, courses: [...places.courses] }, draft: draft === null ? null : contentOf(draft), published: published === null ? null : publishedOf(published), updatedAt: updatedAt.toISOString(), translations: translations.map(translationOf) };
   }
 
   /** Replaces the draft; the customers go on reading what is published. 409 `CONCURRENT_MODIFICATION` when somebody changed the article since `expectedVersion`. */

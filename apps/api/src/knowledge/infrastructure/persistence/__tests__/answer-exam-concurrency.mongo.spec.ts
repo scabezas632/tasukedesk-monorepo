@@ -6,7 +6,7 @@ import { FakeKnowledgeCustomers } from '../../../../../test/fakes/fake-knowledge
 import { InMemoryArticleRepository } from '../../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryExamRepository } from '../../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../../test/fakes/in-memory-knowledge-settings.repository.js';
-import { InMemoryLearningPathRepository } from '../../../../../test/fakes/in-memory-learning-path.repository.js';
+import { InMemoryCourseRepository } from '../../../../../test/fakes/in-memory-course.repository.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectOk } from '../../../../../test/support/result.js';
@@ -18,7 +18,7 @@ import { AnswerExam } from '../../../application/customer-exams.js';
 import { Article } from '../../../domain/article.js';
 import { Exam } from '../../../domain/exam.js';
 import type { ExamKind } from '../../../domain/exam.js';
-import { LearningPath } from '../../../domain/learning-path.js';
+import { Course } from '../../../domain/course.js';
 import { ExamAttemptSchema } from '../exam-attempt.schema.js';
 import type { ExamAttemptDoc } from '../exam-attempt.schema.js';
 import { LearningProgressSchema } from '../learning-progress.schema.js';
@@ -36,7 +36,7 @@ describe('an exam that is sent several times at once', () => {
   let attemptDocs: Model<ExamAttemptDoc>;
   let progressDocs: Model<LearningProgressDoc>;
   let articles: InMemoryArticleRepository;
-  let paths: InMemoryLearningPathRepository;
+  let courses: InMemoryCourseRepository;
   let exams: InMemoryExamRepository;
   let attempts: MongoExamAttemptStore;
   let progress: MongoLearningProgressStore;
@@ -55,10 +55,10 @@ describe('an exam that is sent several times at once', () => {
     await db.close();
   });
   beforeEach(() => {
-    [articles, paths, exams] = [new InMemoryArticleRepository(), new InMemoryLearningPathRepository(), new InMemoryExamRepository()];
+    [articles, courses, exams] = [new InMemoryArticleRepository(), new InMemoryCourseRepository(), new InMemoryExamRepository()];
     const customers = new FakeKnowledgeCustomers({ productIds: [PRODUCT], aliases: [] });
     const readers = { markKnownIn: () => Promise.resolve() };
-    answer = new AnswerExam({ articles, paths, exams, attempts, progress, settings: new InMemoryKnowledgeSettingsRepository(), customers, readers, clock, ids, unitOfWork: new MongoTransactionRunner(db.connection), random: () => 0 });
+    answer = new AnswerExam({ articles, courses, exams, attempts, progress, settings: new InMemoryKnowledgeSettingsRepository(), customers, readers, clock, ids, unitOfWork: new MongoTransactionRunner(db.connection), random: () => 0 });
   });
 
   const exam = async (kind: ExamKind, examId: string, reviewArticleId: string | null): Promise<void> => {
@@ -75,10 +75,10 @@ describe('an exam that is sent several times at once', () => {
     await exam('ARTICLE', written.id, null);
     return written.id;
   };
-  const path = async (articleIds: readonly string[]): Promise<string> => {
-    const written = expectOk(LearningPath.create({ productId: PRODUCT, content: { title: 'Primeros pasos', description: 'd', articleIds, certificate: false } }, ctx()));
+  const course = async (articleIds: readonly string[]): Promise<string> => {
+    const written = expectOk(Course.create({ productId: PRODUCT, content: { title: 'Primeros pasos', description: 'd', articleIds, certificate: false } }, ctx()));
     expectOk(written.publish(ctx()));
-    expectOk(await paths.save(written));
+    expectOk(await courses.save(written));
     return written.id;
   };
   const send = async (examId: string, chosen: 'TRUE' | 'FALSE' = 'FALSE'): Promise<string> => {
@@ -86,7 +86,7 @@ describe('an exam that is sent several times at once', () => {
     return sent.isErr() ? sent.unwrapErr().code : sent.unwrap().passedAt === null ? 'FAILED' : 'PASSED';
   };
   /** What is kept of the person: the documents, and how many of each thing they have. */
-  const kept = async (): Promise<unknown> => (await progressDocs.find().lean()).map((doc) => [doc.articles.length, doc.exams.length, doc.paths.length]);
+  const kept = async (): Promise<unknown> => (await progressDocs.find().lean()).map((doc) => [doc.articles.length, doc.exams.length, doc.courses.length]);
   const times = async (rounds: number, run: () => Promise<void>): Promise<void> => {
     for (let round = 0; round < rounds; round += 1) {
       await Promise.all([attemptDocs.deleteMany({}), progressDocs.deleteMany({})]);
@@ -94,9 +94,9 @@ describe('an exam that is sent several times at once', () => {
     }
   };
 
-  it('spends one attempt and completes its article and its path once', async () => {
+  it('spends one attempt and completes its article and its course once', async () => {
     const articleId = await examined('Entrar');
-    await path([articleId]);
+    await course([articleId]);
     await times(10, async () => {
       const answers = await Promise.all(Array.from({ length: 8 }, () => send(articleId)));
       expect(answers.toSorted()).toEqual([...Array<string>(7).fill('EXAM_ALREADY_ANSWERED'), 'PASSED']);
@@ -115,12 +115,12 @@ describe('an exam that is sent several times at once', () => {
     });
   });
 
-  it('loses none of two exams passed at the same moment, and finishes the path that has both articles', async () => {
+  it('loses none of two exams passed at the same moment, and finishes the course that has both articles', async () => {
     const articleIds = [await examined('Entrar'), await examined('Tu perfil')];
-    const pathId = await path(articleIds);
+    const courseId = await course(articleIds);
     await times(20, async () => {
       expect(await Promise.all(articleIds.map((articleId) => send(articleId)))).toEqual(['PASSED', 'PASSED']);
-      expect([await kept(), (await progress.of(ANA, [PRODUCT])).paths.has(pathId)]).toEqual([[[2, 2, 1]], true]);
+      expect([await kept(), (await progress.of(ANA, [PRODUCT])).courses.has(courseId)]).toEqual([[[2, 2, 1]], true]);
     });
   });
 });

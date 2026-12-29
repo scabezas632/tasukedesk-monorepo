@@ -8,18 +8,18 @@ const articleFacts = z.strictObject({ articleId: id, productId: id });
 /** And every event of one language of an article (ADR-0172 §4): which one, never what it says. */
 const translationFacts = z.strictObject({ articleId: id, productId: id, language: articleLanguageSchema });
 
-/** And every event of a learning path (ADR-0170 §5). Which articles are in it is not said: whoever needs them reads the path as it is now. */
-const pathFacts = z.strictObject({ pathId: id, productId: id });
+/** And every event of a course (ADR-0170 §5). Which articles are in it is not said: whoever needs them reads the course as it is now. */
+const courseFacts = z.strictObject({ courseId: id, productId: id });
 
-/** What an exam or a certificate is of: an article or a path, said by the one id it has. */
-const subject = { articleId: id.optional(), pathId: id.optional() };
-const namesOne = ({ articleId, pathId }: { articleId?: string | undefined; pathId?: string | undefined }): boolean => (articleId === undefined) !== (pathId === undefined);
+/** What an exam or a certificate is of: an article or a course, said by the one id it has. */
+const subject = { articleId: id.optional(), courseId: id.optional() };
+const namesOne = ({ articleId, courseId }: { articleId?: string | undefined; courseId?: string | undefined }): boolean => (articleId === undefined) !== (courseId === undefined);
 
 /** And every event of a certificate (ADR-0170 §7): whose it is, by id. Neither the name it shows, nor why it was annulled, nor the address of its page is said. */
 const certificateFacts = z.strictObject({ certificateId: id, productId: id, contactId: id, ...subject }).refine(namesOne);
 
 /**
- * Payload contract of the knowledge events (outbox, ADR-0021, ADR-0170 §10). Ids and facts only: never the title, the summary nor the text of an article, nor the title of a path, which a
+ * Payload contract of the knowledge events (outbox, ADR-0021, ADR-0170 §10). Ids and facts only: never the title, the summary nor the text of an article, nor the title of a course, which a
  * strict object refuses. Who changed it is the envelope's actor.
  */
 export const knowledgeEventSchemas = {
@@ -67,14 +67,14 @@ export const knowledgeEventSchemas = {
       on: z.boolean(),
     })
     .refine(({ productId, groupId }) => (productId === undefined) !== (groupId === undefined)),
-  'knowledge.learning-path-created': pathFacts,
+  'knowledge.course-created': courseFacts,
   /** Its title, its description, its articles or their order. The customers of a published one see it at once. */
-  'knowledge.learning-path-updated': pathFacts,
-  'knowledge.learning-path-published': pathFacts,
-  'knowledge.learning-path-archived': pathFacts,
-  'knowledge.learning-path-restored': pathFacts,
+  'knowledge.course-updated': courseFacts,
+  'knowledge.course-published': courseFacts,
+  'knowledge.course-archived': courseFacts,
+  'knowledge.course-restored': courseFacts,
   /**
-   * ADR-0170 §6: the exam of an article or of a path changed. Whether the customers are asked for it now, and which exam it is (`number`); never what it asks nor what is right.
+   * ADR-0170 §6: the exam of an article or of a course changed. Whether the customers are asked for it now, and which exam it is (`number`); never what it asks nor what is right.
    */
   'knowledge.exam-changed': z.strictObject({ ...subject, productId: id, enabled: z.boolean(), number: z.int().min(1) }).refine(namesOne),
   /** ADR-0170 §7: a person opened a certificate they had earned, and it was issued. */

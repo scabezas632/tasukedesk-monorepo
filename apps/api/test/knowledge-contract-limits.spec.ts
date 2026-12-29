@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { annulCertificateRequestSchema, answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeGroupAcademyPortalRequestSchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createLearningPathRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ANNULMENT_REASON, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEOS, MAX_ATTEMPTS_PER_DAY, MAX_CERTIFICATE_TITLE, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_PATH_ARTICLES, MAX_PATH_DESCRIPTION, MAX_PATH_TITLE, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SIGNATURE_NAME, MAX_SIGNATURE_ROLE, MAX_SUGGESTED_ARTICLES, MAX_PORTAL_ACCOUNT_NAME, MAX_PORTAL_LINK_LABEL, MAX_PORTAL_LINKS, MAX_PORTAL_URL, MAX_PORTAL_WELCOME_TEXT, MAX_PORTAL_WELCOME_TITLE, MIN_QUESTION_OPTIONS, certificateFrameSchema, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
+import { annulCertificateRequestSchema, answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeGroupAcademyPortalRequestSchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createCourseRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ANNULMENT_REASON, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEOS, MAX_ATTEMPTS_PER_DAY, MAX_CERTIFICATE_TITLE, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_COURSE_ARTICLES, MAX_COURSE_DESCRIPTION, MAX_COURSE_TITLE, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SIGNATURE_NAME, MAX_SIGNATURE_ROLE, MAX_SUGGESTED_ARTICLES, MAX_PORTAL_ACCOUNT_NAME, MAX_PORTAL_LINK_LABEL, MAX_PORTAL_LINKS, MAX_PORTAL_URL, MAX_PORTAL_WELCOME_TEXT, MAX_PORTAL_WELCOME_TITLE, MIN_QUESTION_OPTIONS, certificateFrameSchema, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
 import type { SaveExamRequest } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import * as portal from '../src/knowledge/domain/academy-portal.js';
@@ -15,7 +15,7 @@ import * as certificates from '../src/knowledge/domain/certificate.js';
 import * as exams from '../src/knowledge/domain/exam.js';
 import type { ExamKind, QuestionKind } from '../src/knowledge/domain/exam.js';
 import * as settings from '../src/knowledge/domain/knowledge-settings.js';
-import * as paths from '../src/knowledge/domain/learning-path.js';
+import * as courses from '../src/knowledge/domain/course.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
 import { FakeClock } from './fakes/fake-clock.js';
 import { FakeIdGenerator } from './fakes/fake-id-generator.js';
@@ -37,12 +37,12 @@ describe('the limits of the article contracts are the limits of the domain', () 
     expect(articlePlaceSchema.options).toEqual(Object.values(ReadingPlace));
     expect(articleLanguageSchema.options).toEqual([...domain.ARTICLE_LANGUAGES]);
     expect(articleStatusSchema.options).toEqual(['DRAFT', 'PUBLISHED', 'ARCHIVED'] satisfies domain.ArticleStatus[]);
-    expect(articleStatusSchema.options).toEqual(Object.values(paths.LearningPathStatus));
-    expect([MAX_PATH_TITLE, MAX_PATH_DESCRIPTION, MAX_PATH_ARTICLES]).toEqual([paths.MAX_PATH_TITLE, paths.MAX_PATH_DESCRIPTION, paths.MAX_PATH_ARTICLES]);
+    expect(articleStatusSchema.options).toEqual(Object.values(courses.CourseStatus));
+    expect([MAX_COURSE_TITLE, MAX_COURSE_DESCRIPTION, MAX_COURSE_ARTICLES]).toEqual([courses.MAX_COURSE_TITLE, courses.MAX_COURSE_DESCRIPTION, courses.MAX_COURSE_ARTICLES]);
     expect([MAX_EXAM_QUESTIONS, MAX_QUESTION_TEXT, MIN_QUESTION_OPTIONS, MAX_QUESTION_OPTIONS, MAX_OPTION_TEXT, MAX_ATTEMPTS_PER_DAY]).toEqual([
       exams.MAX_EXAM_QUESTIONS, exams.MAX_QUESTION_TEXT, exams.MIN_QUESTION_OPTIONS, exams.MAX_QUESTION_OPTIONS, exams.MAX_OPTION_TEXT, exams.MAX_ATTEMPTS_PER_DAY,
     ]);
-    expect(examKindSchema.options).toEqual(['ARTICLE', 'PATH'] satisfies ExamKind[]);
+    expect(examKindSchema.options).toEqual(['ARTICLE', 'COURSE'] satisfies ExamKind[]);
     expect(MAX_ANNULMENT_REASON).toBe(certificates.MAX_ANNULMENT_REASON);
     expect([MAX_CERTIFICATE_TITLE, MAX_SIGNATURE_NAME, MAX_SIGNATURE_ROLE]).toEqual([designs.MAX_CERTIFICATE_TITLE, designs.MAX_SIGNATURE_NAME, designs.MAX_SIGNATURE_ROLE]);
     expect(certificateFrameSchema.options).toEqual(Object.values(designs.CertificateFrame));
@@ -78,7 +78,7 @@ describe('the limits of the article contracts are the limits of the domain', () 
     [{ questions: MAX_EXAM_QUESTIONS + 1 }, false, false],
   ] as const)('lets the domain judge what an exam asks, up to as many questions and options as it takes (%#)', (change, sent, accepted) => {
     expect(saveExamRequestSchema.safeParse({ ...exam(change), expectedVersion: 0 }).success).toBe(sent);
-    expect(exams.Exam.initial({ kind: 'PATH', id: topic(1), productId }).change(exam(change), ctx).isOk()).toBe(accepted);
+    expect(exams.Exam.initial({ kind: 'COURSE', id: topic(1), productId }).change(exam(change), ctx).isOk()).toBe(accepted);
   });
 
   it('takes the longest exam in Spanish, and all its answers, in the body the API reads (Express: 100 KB)', () => {
@@ -90,16 +90,16 @@ describe('the limits of the article contracts are the limits of the domain', () 
   });
 
   it.each([
-    [{ title: '😀'.repeat(MAX_PATH_TITLE) }, true, true],
-    [{ title: 'x'.repeat(MAX_PATH_TITLE + 1) }, true, false],
-    [{ description: '😀'.repeat(MAX_PATH_DESCRIPTION) }, true, true],
-    [{ description: 'x'.repeat(MAX_PATH_DESCRIPTION + 1) }, true, false],
-    [{ articleIds: Array.from({ length: MAX_PATH_ARTICLES }, (_, index) => topic(index)) }, true, true],
-    [{ articleIds: Array.from({ length: MAX_PATH_ARTICLES + 1 }, (_, index) => topic(index)) }, false, false],
-  ] as const)('lets the domain judge what a path has, up to as many articles as it takes (%#)', (change, sent, accepted) => {
+    [{ title: '😀'.repeat(MAX_COURSE_TITLE) }, true, true],
+    [{ title: 'x'.repeat(MAX_COURSE_TITLE + 1) }, true, false],
+    [{ description: '😀'.repeat(MAX_COURSE_DESCRIPTION) }, true, true],
+    [{ description: 'x'.repeat(MAX_COURSE_DESCRIPTION + 1) }, true, false],
+    [{ articleIds: Array.from({ length: MAX_COURSE_ARTICLES }, (_, index) => topic(index)) }, true, true],
+    [{ articleIds: Array.from({ length: MAX_COURSE_ARTICLES + 1 }, (_, index) => topic(index)) }, false, false],
+  ] as const)('lets the domain judge what a course has, up to as many articles as it takes (%#)', (change, sent, accepted) => {
     const draft = { title: 'Uno', description: '', articleIds: [], certificate: false, ...change };
-    expect(createLearningPathRequestSchema.safeParse({ ...draft, productId }).success).toBe(sent);
-    expect(paths.LearningPath.create({ productId, content: draft }, ctx).isOk()).toBe(accepted);
+    expect(createCourseRequestSchema.safeParse({ ...draft, productId }).success).toBe(sent);
+    expect(courses.Course.create({ productId, content: draft }, ctx).isOk()).toBe(accepted);
   });
 
   it.each([
@@ -107,7 +107,7 @@ describe('the limits of the article contracts are the limits of the domain', () 
     ['x'.repeat(MAX_ANNULMENT_REASON + 1), false],
   ] as const)('lets the domain judge why a certificate is annulled (%#)', (reason, accepted) => {
     expect(annulCertificateRequestSchema.safeParse({ reason }).success).toBe(true);
-    const facts = { productId, contactId: topic(1), kind: 'PATH' as const, subjectId: topic(2), name: 'Ana Pérez', title: 'Uno', academyName: 'Academia', signature: null, examNumber: null, earnedAt: new Date(), earnedOn: '2027-01-03' };
+    const facts = { productId, contactId: topic(1), kind: 'COURSE' as const, subjectId: topic(2), name: 'Ana Pérez', title: 'Uno', academyName: 'Academia', signature: null, examNumber: null, earnedAt: new Date(), earnedOn: '2027-01-03' };
     expect(certificates.Certificate.issue(facts, ctx).unwrap().annul(reason, ctx).isOk()).toBe(accepted);
   });
 

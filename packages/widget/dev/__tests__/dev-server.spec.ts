@@ -13,16 +13,16 @@ import {
   readCompanySubject,
   readCompanySubjects,
   readExam,
-  readPath,
+  readCourse,
   readSection,
   searchArticles,
   shareCertificate,
 } from '../../src/api/academy-api.ts';
 import { WidgetApi } from '../../src/api/widget-api.ts';
 import { startDevServer } from '../dev-server.ts';
-import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_IMAGE, DEMO_PATHS, DEMO_VIDEO } from '../demo-articles.ts';
+import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_IMAGE, DEMO_COURSES, DEMO_VIDEO } from '../demo-articles.ts';
 import { DEMO_PEOPLE } from '../demo-people.ts';
-import type { DemoExam, DemoPath } from '../demo-articles.ts';
+import type { DemoExam, DemoCourse } from '../demo-articles.ts';
 import { DEMO_ALIASES, DEMO_PROJECTS } from '../demo-seed.ts';
 import { DEFAULT_APPEARANCE, GROUP_NAME } from '../fake-api.ts';
 import { rightAnswers } from '../fake-exams.ts';
@@ -236,72 +236,72 @@ describe('the fake customer API', () => {
     await expect(readExam(ana, '0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f01')).rejects.toMatchObject({ status: 404, code: 'EXAM_NOT_FOUND' });
   });
 
-  it('leaves no attempt after the ones of a day, and finishes a path with its exam once its articles are completed', async () => {
+  it('leaves no attempt after the ones of a day, and finishes a course with its exam once its articles are completed', async () => {
     const [ana, bruno] = [apiAs('ana'), apiAs('bruno')];
-    const exam = DEMO_EXAMS.find(({ of }) => DEMO_PATHS.some((path) => path.id === of)) as DemoExam;
+    const exam = DEMO_EXAMS.find(({ of }) => DEMO_COURSES.some((course) => course.id === of)) as DemoExam;
     const { of: id, questions } = exam;
     for (const attempt of [1, 2, 3]) await answerExam(bruno, id, { number: 1, attempt, answers: [] });
     const spent = await readExam(bruno, id);
-    expect(spent).toMatchObject({ kind: 'PATH', attemptsLeft: 0, questions: [], nextAttemptAt: expect.any(String), last: { missed: [{ text: questions[0]?.text, article: { title: 'Trabajar sin conexión en la obra' } }, {}, {}, {}] } });
+    expect(spent).toMatchObject({ kind: 'COURSE', attemptsLeft: 0, questions: [], nextAttemptAt: expect.any(String), last: { missed: [{ text: questions[0]?.text, article: { title: 'Trabajar sin conexión en la obra' } }, {}, {}, {}] } });
     await expect(answerExam(bruno, id, { number: 1, attempt: 4, answers: [] })).rejects.toMatchObject({ status: 409, code: 'EXAM_ATTEMPTS_EXHAUSTED' });
 
     await answerExam(ana, id, { number: 1, attempt: 1, answers: rightAnswers(exam) });
-    const { articles, finishedAt } = await readPath(ana, id);
+    const { articles, finishedAt } = await readCourse(ana, id);
     expect(finishedAt).toBeNull();
     for (const article of articles) await completeArticle(ana, article.id, 1);
-    expect(await readPath(ana, id)).toMatchObject({ finishedAt: expect.any(String), exam: { passedAt: expect.any(String) } });
-    expect((await readAcademy(ana)).paths.map(({ exam }) => exam !== null)).toEqual([true, false]);
+    expect(await readCourse(ana, id)).toMatchObject({ finishedAt: expect.any(String), exam: { passedAt: expect.any(String) } });
+    expect((await readAcademy(ana)).courses.map(({ exam }) => exam !== null)).toEqual([true, false]);
   });
 
   // ADR-0170 §7: as `customer-certificates.ts` of the real API gives them.
   it('gives a certificate of what was earned, with the name of the account, and issues it again with another', async () => {
     const [ana, renamed] = [apiAs('ana-certified'), new WidgetApi({ apiUrl: server.url, productKey: server.productKey, getToken: () => tokenFor('ana-certified', 'Ana Pérez') })];
-    const [exam, path] = [DEMO_EXAMS.find(({ of }) => DEMO_ARTICLES.some((article) => article.id === of)) as DemoExam, DEMO_PATHS[1] as DemoPath];
+    const [exam, course] = [DEMO_EXAMS.find(({ of }) => DEMO_ARTICLES.some((article) => article.id === of)) as DemoExam, DEMO_COURSES[1] as DemoCourse];
     expect((await readAcademy(ana)).certificateCount).toBe(0);
-    expect([(await readPath(ana, path.id)).givesCertificate, (await ana.article(exam.of)).givesCertificate, (await readExam(ana, exam.of)).hasCertificate]).toEqual([true, true, false]);
-    await expect(openCertificate(ana, path.id)).rejects.toMatchObject({ status: 404, code: 'CERTIFICATE_NOT_FOUND' });
+    expect([(await readCourse(ana, course.id)).givesCertificate, (await ana.article(exam.of)).givesCertificate, (await readExam(ana, exam.of)).hasCertificate]).toEqual([true, true, false]);
+    await expect(openCertificate(ana, course.id)).rejects.toMatchObject({ status: 404, code: 'CERTIFICATE_NOT_FOUND' });
 
-    for (const { id } of (await readPath(ana, path.id)).articles) await completeArticle(ana, id, 1);
+    for (const { id } of (await readCourse(ana, course.id)).articles) await completeArticle(ana, id, 1);
     expect((await answerExam(ana, exam.of, { number: 1, attempt: 1, answers: rightAnswers(exam) })).hasCertificate).toBe(true);
     expect((await readAcademy(ana)).certificateCount).toBe(2);
-    expect((await readCertificates(ana)).items).toMatchObject([{ id: exam.of, kind: 'ARTICLE', academyName: DEMO_ACADEMY, examNumber: 1, annulledAt: null }, { id: path.id, kind: 'PATH', title: path.title, examNumber: null, earnedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
+    expect((await readCertificates(ana)).items).toMatchObject([{ id: exam.of, kind: 'ARTICLE', academyName: DEMO_ACADEMY, examNumber: 1, annulledAt: null }, { id: course.id, kind: 'COURSE', title: course.title, examNumber: null, earnedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
     const listedNames = async (api: WidgetApi) => (await readCertificates(api)).items.map(({ name }) => name);
     expect(await listedNames(ana)).toEqual(['Cliente de demostración', 'Cliente de demostración']);
 
-    expect(await openCertificate(ana, path.id)).toMatchObject({ id: path.id, name: 'Cliente de demostración', currentName: 'Cliente de demostración' });
-    expect(await openCertificate(renamed, path.id)).toMatchObject({ name: 'Cliente de demostración', currentName: 'Ana Pérez' });
+    expect(await openCertificate(ana, course.id)).toMatchObject({ id: course.id, name: 'Cliente de demostración', currentName: 'Cliente de demostración' });
+    expect(await openCertificate(renamed, course.id)).toMatchObject({ name: 'Cliente de demostración', currentName: 'Ana Pérez' });
     expect(await listedNames(renamed)).toEqual(['Ana Pérez', 'Cliente de demostración']); // the one that was issued keeps its name
-    expect(await correctCertificate(renamed, path.id)).toMatchObject({ name: 'Ana Pérez', currentName: 'Ana Pérez' });
+    expect(await correctCertificate(renamed, course.id)).toMatchObject({ name: 'Ana Pérez', currentName: 'Ana Pérez' });
 
-    expect((await control('/certificates/annul', { customer: 'ana-certified', id: path.id })).status).toBe(204);
-    expect(await openCertificate(ana, path.id)).toMatchObject({ annulledAt: expect.any(String) });
-    await expect(correctCertificate(ana, path.id)).rejects.toMatchObject({ status: 409, code: 'CERTIFICATE_ANNULLED' });
+    expect((await control('/certificates/annul', { customer: 'ana-certified', id: course.id })).status).toBe(204);
+    expect(await openCertificate(ana, course.id)).toMatchObject({ annulledAt: expect.any(String) });
+    await expect(correctCertificate(ana, course.id)).rejects.toMatchObject({ status: 409, code: 'CERTIFICATE_ANNULLED' });
     expect((await readCertificates(apiAs('bruno'))).items).toEqual([]);
   });
 
   it('gives a public link of a certificate while its person and the product offer it, always the same one', async () => {
-    const [customer, path] = ['ana-shares', DEMO_PATHS[1] as DemoPath];
+    const [customer, course] = ['ana-shares', DEMO_COURSES[1] as DemoCourse];
     const ana = apiAs(customer);
     const offers = async (offered: boolean) => expect((await control('/certificates/links', { customer, offered })).status).toBe(204);
-    for (const { id } of (await readPath(ana, path.id)).articles) await completeArticle(ana, id, 1);
-    await expect(shareCertificate(ana, path.id, true)).rejects.toMatchObject({ status: 404, code: 'CERTIFICATE_NOT_FOUND' }); // it is issued by opening it
-    expect((await openCertificate(ana, path.id)).publicLink).toEqual({ shared: false, url: null });
-    const { publicLink } = await shareCertificate(ana, path.id, true);
+    for (const { id } of (await readCourse(ana, course.id)).articles) await completeArticle(ana, id, 1);
+    await expect(shareCertificate(ana, course.id, true)).rejects.toMatchObject({ status: 404, code: 'CERTIFICATE_NOT_FOUND' }); // it is issued by opening it
+    expect((await openCertificate(ana, course.id)).publicLink).toEqual({ shared: false, url: null });
+    const { publicLink } = await shareCertificate(ana, course.id, true);
     expect(publicLink).toEqual({ shared: true, url: expect.stringMatching(/^https:\/\/academia\.example\.com\/v1\/public\/certificates\/[\w-]{43}$/) });
-    expect((await shareCertificate(ana, path.id, false)).publicLink).toEqual({ shared: false, url: null });
-    expect((await shareCertificate(ana, path.id, true)).publicLink).toEqual(publicLink);
+    expect((await shareCertificate(ana, course.id, false)).publicLink).toEqual({ shared: false, url: null });
+    expect((await shareCertificate(ana, course.id, true)).publicLink).toEqual(publicLink);
 
     await offers(false);
-    expect((await openCertificate(ana, path.id)).publicLink).toEqual({ shared: true, url: null });
-    expect((await shareCertificate(ana, path.id, false)).publicLink).toBeNull();
-    await expect(shareCertificate(ana, path.id, true)).rejects.toMatchObject({ status: 409, code: 'CERTIFICATE_LINK_NOT_OFFERED' });
+    expect((await openCertificate(ana, course.id)).publicLink).toEqual({ shared: true, url: null });
+    expect((await shareCertificate(ana, course.id, false)).publicLink).toBeNull();
+    await expect(shareCertificate(ana, course.id, true)).rejects.toMatchObject({ status: 409, code: 'CERTIFICATE_LINK_NOT_OFFERED' });
     await offers(true);
 
-    await shareCertificate(ana, path.id, true);
-    await control('/certificates/annul', { customer, id: path.id });
-    expect((await openCertificate(ana, path.id)).publicLink).toEqual(publicLink);
-    expect((await shareCertificate(ana, path.id, false)).publicLink).toBeNull();
-    await expect(shareCertificate(ana, path.id, true)).rejects.toMatchObject({ status: 409, code: 'CERTIFICATE_ANNULLED' });
+    await shareCertificate(ana, course.id, true);
+    await control('/certificates/annul', { customer, id: course.id });
+    expect((await openCertificate(ana, course.id)).publicLink).toEqual(publicLink);
+    expect((await shareCertificate(ana, course.id, false)).publicLink).toBeNull();
+    await expect(shareCertificate(ana, course.id, true)).rejects.toMatchObject({ status: 409, code: 'CERTIFICATE_ANNULLED' });
   });
 
   const follower = (): WidgetApi => new WidgetApi({ apiUrl: server.url, productKey: server.productKey, getToken: () => tokenFor('boss', undefined, true) });
@@ -311,23 +311,23 @@ describe('the fake customer API', () => {
     expect([(await readAcademy(ana)).companyProgress, (await readAcademy(boss)).companyProgress]).toEqual([false, true]);
     const { total, items, nextCursor } = await readCompanyPeople(boss);
     expect([total, nextCursor, items.map(({ name }) => name)]).toEqual([DEMO_PEOPLE.length, null, DEMO_PEOPLE.map(({ name }) => name)]);
-    expect(items[0]).toEqual({ id: DEMO_PEOPLE[0]?.id, name: 'Andrea Muñoz', pathCount: 2, articleCount: 7, examCount: 2, lastAt: '2026-12-22T15:00:00.000Z' });
+    expect(items[0]).toEqual({ id: DEMO_PEOPLE[0]?.id, name: 'Andrea Muñoz', courseCount: 2, articleCount: 7, examCount: 2, lastAt: '2026-12-22T15:00:00.000Z' });
     const first = await boss.request((client) => client.customerCompanyProgressPeople({ limit: 4 }));
     const rest = await readCompanyPeople(boss, first.nextCursor ?? '');
     expect([first.items.length, [...first.items, ...rest.items], rest.nextCursor]).toEqual([4, items, null]);
 
     const walker = items.find(({ name }) => name === 'Íñigo Paredes')?.id ?? '';
-    expect(await readCompanyPerson(boss, walker)).toMatchObject({ name: 'Íñigo Paredes', paths: [{ title: DEMO_PATHS[0]?.title, completedAt: null, passedAt: '2026-11-30T15:00:00.000Z' }], articles: [{ completedAt: '2026-11-30T15:00:00.000Z' }, {}, {}] });
+    expect(await readCompanyPerson(boss, walker)).toMatchObject({ name: 'Íñigo Paredes', courses: [{ title: DEMO_COURSES[0]?.title, completedAt: null, passedAt: '2026-11-30T15:00:00.000Z' }], articles: [{ completedAt: '2026-11-30T15:00:00.000Z' }, {}, {}] });
     await expect(readCompanyPerson(boss, 'nobody')).rejects.toMatchObject({ status: 404, code: 'COMPANY_PERSON_NOT_FOUND' });
     for (const read of [() => readCompanyPeople(ana), () => readCompanyPerson(ana, walker)]) await expect(read()).rejects.toMatchObject({ status: 403, code: 'COMPANY_PROGRESS_NOT_ALLOWED' });
   });
 
-  it('says who of them did each path and each article, the paths first and each kind by title', async () => {
+  it('says who of them did each course and each article, the courses first and each kind by title', async () => {
     const [ana, boss] = [apiAs('ana'), follower()];
     const { items } = await readCompanySubjects(boss);
     expect(items.map(({ kind, title, completedCount, passedCount }) => [kind, title, completedCount, passedCount])).toEqual([
-      ['PATH', 'Presupuestos de principio a fin', 2, 0],
-      ['PATH', 'Primeros pasos en la obra', 1, 2],
+      ['COURSE', 'Presupuestos de principio a fin', 2, 0],
+      ['COURSE', 'Primeros pasos en la obra', 1, 2],
       ['ARTICLE', 'Cambiar los datos de facturación', 2, 2],
       ['ARTICLE', 'Cómo leer el avance financiero', 1, 0],
       ['ARTICLE', 'Crear un presupuesto desde una plantilla', 2, 0],
@@ -338,7 +338,7 @@ describe('the fake customer API', () => {
       ['ARTICLE', 'Trabajar sin conexión en la obra', 2, 0],
     ]);
     const [, start] = items;
-    expect(start).toEqual({ kind: 'PATH', id: DEMO_PATHS[0]?.id, title: DEMO_PATHS[0]?.title, completedCount: 1, passedCount: 2, lastAt: '2026-12-18T15:00:00.000Z' });
+    expect(start).toEqual({ kind: 'COURSE', id: DEMO_COURSES[0]?.id, title: DEMO_COURSES[0]?.title, completedCount: 1, passedCount: 2, lastAt: '2026-12-18T15:00:00.000Z' });
     expect(await readCompanySubject(boss, start?.id ?? '')).toEqual({
       ...start,
       items: [

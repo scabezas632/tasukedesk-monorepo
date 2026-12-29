@@ -2,7 +2,7 @@ import { TasukeApiError } from '@tasuke/sdk';
 import type { TemplateResult } from 'lit';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
-import type { AcademyHost } from './academy-paths.js';
+import type { AcademyHost } from './academy-courses.js';
 import { renderState } from './state-view.js';
 
 /** Something the API answers, as it is now. */
@@ -12,7 +12,7 @@ export const LOADING = { kind: 'loading' } as const;
 
 const GONE: Readonly<Partial<Record<string, AcademyKey>>> = {
   ACADEMY_SECTION_NOT_FOUND: 'academy.sectionGone',
-  LEARNING_PATH_NOT_FOUND: 'academy.pathGone',
+  COURSE_NOT_FOUND: 'academy.courseGone',
   EXAM_NOT_FOUND: 'academy.examGone',
   CERTIFICATE_NOT_FOUND: 'academy.certificateGone',
   COMPANY_PROGRESS_NOT_ALLOWED: 'academy.companyGone',

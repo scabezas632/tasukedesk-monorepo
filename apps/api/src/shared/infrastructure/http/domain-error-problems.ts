@@ -42,7 +42,7 @@ import {
 import { CertificateAnnulledError, CertificateLinkNotOfferedError, CertificateNameMissingError, CertificateNotFoundError, InvalidAnnulmentError } from '../../../knowledge/domain/certificate.errors.js';
 import { CompanyPersonNotFoundError, CompanyProgressNotAllowedError, CompanySubjectNotFoundError } from '../../../knowledge/domain/company-progress.errors.js';
 import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError, ExamNotFoundError, ExamRequiredError, InvalidExamError } from '../../../knowledge/domain/exam.errors.js';
-import { InvalidLearningPathError, LearningPathArchivedError, LearningPathLimitReachedError, LearningPathNotArchivedError, LearningPathNotFoundError } from '../../../knowledge/domain/learning-path.errors.js';
+import { InvalidCourseError, CourseArchivedError, CourseLimitReachedError, CourseNotArchivedError, CourseNotFoundError } from '../../../knowledge/domain/course.errors.js';
 import {
   LinearClientRejectedError,
   LinearCommentLinkInvalidError,
@@ -857,7 +857,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CannedResponseTargetNotFoundError, 404, 'Canned response target not found'],
   [CannedResponseInternalOnlyError, 409, 'Canned response internal only'],
   [InvalidCannedResponseQueryError, 422, 'Invalid canned response query'],
-  // ADR-0170: the articles of the academy and its paths. One the caller may not see is a 404; a state that does not allow the change, or no room for another, a 409.
+  // ADR-0170: the articles of the academy and its courses. One the caller may not see is a 404; a state that does not allow the change, or no room for another, a 409.
   [InvalidArticleError, 422, 'Invalid article'],
   [ArticleNotFoundError, 404, 'Article not found'],
   [ArticleNotAllowedError, 403, 'Article not allowed'],
@@ -867,14 +867,14 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [ArticleNotPublishedError, 409, 'Article not published'],
   [ArticleLimitReachedError, 409, 'Article limit reached'],
   [AcademySectionNotFoundError, 404, 'Academy section not found'],
-  [InvalidLearningPathError, 422, 'Invalid learning path'],
+  [InvalidCourseError, 422, 'Invalid course'],
   [CompanyProgressNotAllowedError, 403, 'Company progress not allowed'],
   [CompanyPersonNotFoundError, 404, 'Company person not found'],
   [CompanySubjectNotFoundError, 404, 'Company subject not found'],
-  [LearningPathNotFoundError, 404, 'Learning path not found'],
-  [LearningPathArchivedError, 409, 'Learning path archived'],
-  [LearningPathNotArchivedError, 409, 'Learning path not archived'],
-  [LearningPathLimitReachedError, 409, 'Learning path limit reached'],
+  [CourseNotFoundError, 404, 'Course not found'],
+  [CourseArchivedError, 409, 'Course archived'],
+  [CourseNotArchivedError, 409, 'Course not archived'],
+  [CourseLimitReachedError, 409, 'Course limit reached'],
   [InvalidExamError, 422, 'Invalid exam'],
   [ExamNotFoundError, 404, 'Exam not found'],
   [ExamChangedError, 409, 'Exam changed'],

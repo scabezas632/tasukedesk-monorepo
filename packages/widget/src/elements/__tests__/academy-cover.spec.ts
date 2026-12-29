@@ -23,11 +23,11 @@ const walk = (count = 3, done = 1, overrides: object = {}) => ({
   articles: articles(count, done),
   ...overrides,
 });
-const summaryOf = ({ articles: steps, ...path }: ReturnType<typeof walk>, overrides: object = {}) => ({ ...path, articleCount: steps.length, ...overrides });
+const summaryOf = ({ articles: steps, ...course }: ReturnType<typeof walk>, overrides: object = {}) => ({ ...course, articleCount: steps.length, ...overrides });
 const other = summaryOf(walk(4, 0), { id: SAFETY, title: 'Seguridad en la obra' });
 const home = (current: ReturnType<typeof walk> | null, overrides: object = {}) => ({
   name: 'Academia Obralia',
-  paths: current === null ? [] : [summaryOf(current), other],
+  courses: current === null ? [] : [summaryOf(current), other],
   current,
   sections: [{ id: ACCESS, label: 'Acceso', articleCount: 7 }],
   certificateCount: 1,
@@ -35,7 +35,7 @@ const home = (current: ReturnType<typeof walk> | null, overrides: object = {}) =
   ...overrides,
 });
 
-/** ADR-0176 §3: the academy as the page of a portal, whose coloured half shows where the customer is in their path. */
+/** ADR-0176 §3: the academy as the page of a portal, whose coloured half shows where the customer is in their course. */
 describe('<tasuke-academy layout="cover">', () => {
   afterEach(() => {
     document.body.replaceChildren();
@@ -50,7 +50,7 @@ describe('<tasuke-academy layout="cover">', () => {
       'GET /v1/me/academy': respond.json(answer),
       [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json({ id: ACCESS, label: 'Acceso', articles: articles(1, 0), topics: [] }),
       'GET /v1/me/certificates': respond.json({ items: [] }),
-      ...(current !== null && { [`GET /v1/me/learning-paths/${FIRST_STEPS}`]: respond.json(current) }),
+      ...(current !== null && { [`GET /v1/me/courses/${FIRST_STEPS}`]: respond.json(current) }),
       ...Object.fromEntries(
         steps.flatMap((article) => [
           [`GET /v1/me/articles/${article.id}`, respond.json({ ...article, text: 'Abre tu perfil.', number: 1, exam: null, givesCertificate: false, videos: [] })],
@@ -71,14 +71,14 @@ describe('<tasuke-academy layout="cover">', () => {
     const element = await academy(home(walk()), {});
     expect([part(element, 'cover'), slots(element)]).toEqual([null, []]);
     expect(part(element, 'next-step')).not.toBeNull();
-    expect(items(element)).toEqual(['Inicio*', 'Rutas 2', 'Acceso 7', 'Mis certificados 1']);
+    expect(items(element)).toEqual(['Inicio*', 'Cursos 2', 'Acceso 7', 'Mis certificados 1']);
   });
 
-  it('shows the path of the customer up to its certificate, and the one button that goes on with it', async () => {
+  it('shows the course of the customer up to its certificate, and the one button that goes on with it', async () => {
     const element = await academy();
     const cover = part(element, 'cover');
     expect(cover?.getAttribute('aria-label')).toBe('Primeros pasos');
-    expect(text(part(element, 'cover-progress'))).toBe('Tu ruta · 1 de 3 artículos');
+    expect(text(part(element, 'cover-progress'))).toBe('Tu curso · 1 de 3 artículos');
     expect(steps(element)).toEqual(['Artículo 1 Completado', '2 Artículo 2', '3 Artículo 3', '4 Examen', 'Certificado']);
     expect(current(element)).toBe('2 Artículo 2');
     expect(part(element, 'next-step')).toBeNull(); // it would say the same twice
@@ -88,9 +88,9 @@ describe('<tasuke-academy layout="cover">', () => {
     expect(element.articleId).toBe(articleId(2));
   });
 
-  it('leaves the brand, what is of the page and, without a path to go on with, the whole cover to the page', async () => {
+  it('leaves the brand, what is of the page and, without a course to go on with, the whole cover to the page', async () => {
     expect(slots(await academy())).toEqual(['brand', 'actions', 'links']);
-    for (const nothingLeft of [home(null), home(null, { paths: [summaryOf(walk(3, 3), { finishedAt: DAY })] })]) {
+    for (const nothingLeft of [home(null), home(null, { courses: [summaryOf(walk(3, 3), { finishedAt: DAY })] })]) {
       const element = await academy(nothingLeft);
       expect(slots(element)).toEqual(['brand', 'actions', 'cover', 'links']);
       expect(part(element, 'cover-steps')).toBeNull();
@@ -99,21 +99,21 @@ describe('<tasuke-academy layout="cover">', () => {
 
   it('leads to its pages from any of them, also over an open article, without the topics that the home lists', async () => {
     const element = await academy();
-    expect(items(element)).toEqual(['Inicio*', 'Rutas 2', 'Mis certificados 1']);
+    expect(items(element)).toEqual(['Inicio*', 'Cursos 2', 'Mis certificados 1']);
     await click(element, part(element, 'next-step-button'));
-    expect(items(element)).toEqual(['Inicio', 'Rutas 2', 'Mis certificados 1']);
-    await click(element, item(element, 'Rutas'));
+    expect(items(element)).toEqual(['Inicio', 'Cursos 2', 'Mis certificados 1']);
+    await click(element, item(element, 'Cursos'));
     expect(element.articleId).toBeUndefined();
-    expect(items(element)).toEqual(['Inicio', 'Rutas 2*', 'Mis certificados 1']);
-    expect(text(focused(element))).toBe('Rutas');
+    expect(items(element)).toEqual(['Inicio', 'Cursos 2*', 'Mis certificados 1']);
+    expect(text(focused(element))).toBe('Cursos');
     await click(element, item(element, 'Inicio'));
     expect(items(element)[0]).toBe('Inicio*');
   });
 
-  it('keeps the path in sight while an article of it is read, and opens any other step', async () => {
+  it('keeps the course in sight while an article of it is read, and opens any other step', async () => {
     const element = await academy();
     await click(element, part(element, 'next-step-button'));
-    expect(part(element, 'path-card')).toBeNull(); // the cover has it
+    expect(part(element, 'course-card')).toBeNull(); // the cover has it
     expect(part(element, 'next-step-button')).toBeNull(); // the foot of the article goes on
     expect(current(element)).toBe('2 Artículo 2');
     await click(element, step(element, 'Artículo 3'));
@@ -122,7 +122,7 @@ describe('<tasuke-academy layout="cover">', () => {
     expect(steps(element)[1]).toBe('2 Artículo 2');
   });
 
-  it('counts together the steps of a long path that are far from the customer, and leads to all of them', async () => {
+  it('counts together the steps of a long course that are far from the customer, and leads to all of them', async () => {
     const element = await academy(home(walk(20, 9)));
     expect(steps(element)).toEqual(['9 completados', '10 Artículo 10', '11 Artículo 11', '12 Artículo 12', '13 Artículo 13', '14 Artículo 14', '6 más', '21 Examen', 'Certificado']);
     await click(element, step(element, '6 más'));
@@ -138,22 +138,22 @@ describe('<tasuke-academy layout="cover">', () => {
     expect(steps(element)[0]).toBe('14 más');
   });
 
-  it('puts what the path is about in the cover while its page is open, once', async () => {
+  it('puts what the course is about in the cover while its page is open, once', async () => {
     const element = await academy();
-    await click(element, part(element, 'cover-path'));
+    await click(element, part(element, 'cover-course'));
     const cover = part(element, 'cover');
     expect(text(focused(element))).toBe('Primeros pasos');
     expect(cover?.contains(focused(element))).toBe(true);
     expect(text(cover)).toContain('Lo que conviene saber el primer día.');
     expect(part(element, 'cover-steps')).toBeNull();
-    expect(parts(element, 'path-description')).toHaveLength(1);
-    expect(text(part(element, 'path-continue'))).toBe('Seguir');
+    expect(parts(element, 'course-description')).toHaveLength(1);
+    expect(text(part(element, 'course-continue'))).toBe('Seguir');
   });
 
-  it('offers in the home the other paths that are not finished, and says who sees what is opened', async () => {
+  it('offers in the home the other courses that are not finished, and says who sees what is opened', async () => {
     const element = await academy();
-    const others = part(element, 'other-paths');
-    expect(text(others?.querySelector('h3'))).toBe('Otras rutas');
+    const others = part(element, 'other-courses');
+    expect(text(others?.querySelector('h3'))).toBe('Otros cursos');
     expect([...(others?.querySelectorAll('button') ?? [])].map(text)).toEqual(['Seguridad en la obra 4 artículos y un examen']);
     expect(parts(element, 'note').map(text)).toEqual(['El equipo de soporte puede ver qué artículos abres y si te sirvieron.']);
     await click(element, others?.querySelector('button'));

@@ -9,7 +9,7 @@ import type { AcademyKey } from '../i18n/academy-messages.js';
 import { certificateLinkStyles, renderCertificateLink } from './academy-certificate-link.js';
 import type { LinkNews } from './academy-certificate-link.js';
 import { Overlay } from './academy-overlay.js';
-import type { AcademyHost } from './academy-paths.js';
+import type { AcademyHost } from './academy-courses.js';
 import { LatestRead, LOADING, reasonOf, renderUnread } from './academy-read.js';
 import type { Read } from './academy-read.js';
 import { eye, info, lock } from './icons.js';
@@ -103,7 +103,7 @@ export const certificateStyles = css`
 
 /** The certificate open, in place of what it was opened from. */
 export interface OpenCertificate {
-  /** That of its article or its path. */
+  /** That of its article or its course. */
   readonly id: string;
   /** What it is given for, as what it was opened from says it, until it is read. */
   readonly title: string;

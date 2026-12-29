@@ -1,4 +1,4 @@
-import type { Completable, CompletedArticle, Completer, LearningProgressStore, PassedExam, PathToFinish } from '../../src/knowledge/application/ports/learning-progress.store.js';
+import type { Completable, CompletedArticle, Completer, LearningProgressStore, PassedExam, CourseToFinish } from '../../src/knowledge/application/ports/learning-progress.store.js';
 import { NO_PROGRESS } from '../../src/knowledge/domain/learning-progress.js';
 import type { LearningProgress } from '../../src/knowledge/domain/learning-progress.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
@@ -17,7 +17,7 @@ export class InMemoryLearningProgressStore implements LearningProgressStore {
 
   of(contactId: string, productIds: readonly string[]): Promise<LearningProgress> {
     const rows = productIds.flatMap((productId) => this.rows.get(keyOf(contactId, productId)) ?? []);
-    return Promise.resolve({ articles: new Map(rows.flatMap(({ articles }) => [...articles])), paths: new Map(rows.flatMap(({ paths }) => [...paths])), exams: new Map(rows.flatMap(({ exams }) => [...exams])) });
+    return Promise.resolve({ articles: new Map(rows.flatMap(({ articles }) => [...articles])), courses: new Map(rows.flatMap(({ courses }) => [...courses])), exams: new Map(rows.flatMap(({ exams }) => [...exams])) });
   }
 
   async ofPeople(contactIds: readonly string[], productIds: readonly string[]): Promise<ReadonlyMap<string, LearningProgress>> {
@@ -39,17 +39,17 @@ export class InMemoryLearningProgressStore implements LearningProgressStore {
     return Promise.resolve();
   }
 
-  finish({ productId, pathId, articleIds, examId, at, contactId }: PathToFinish): Promise<void> {
+  finish({ productId, courseId, articleIds, examId, at, contactId }: CourseToFinish): Promise<void> {
     const did = (row: Row): boolean => articleIds.length > 0 && articleIds.every((id) => row.articles.has(id)) && (examId === undefined || row.exams.has(examId));
-    const waiting = this.in(productId).filter((row) => (contactId === undefined || row.contactId === contactId) && !row.paths.has(pathId) && did(row));
-    for (const row of waiting) this.rows.set(keyOf(row.contactId, productId), { ...row, paths: new Map([...row.paths, [pathId, at]]) });
+    const waiting = this.in(productId).filter((row) => (contactId === undefined || row.contactId === contactId) && !row.courses.has(courseId) && did(row));
+    for (const row of waiting) this.rows.set(keyOf(row.contactId, productId), { ...row, courses: new Map([...row.courses, [courseId, at]]) });
     return Promise.resolve();
   }
 
   completersOf({ kind, id, productId }: Completable, { limit, after }: { readonly limit: number; readonly after?: Completer | undefined }): ReturnType<LearningProgressStore['completersOf']> {
     const asked = canonicalUuid(id) ?? '';
-    const completers = this.in(productId).flatMap(({ contactId, articles, paths, exams }): Completer[] => {
-      const completedAt = kind === 'ARTICLE' ? articles.get(asked)?.completedAt : kind === 'PATH' ? paths.get(asked) : exams.get(asked)?.passedAt;
+    const completers = this.in(productId).flatMap(({ contactId, articles, courses, exams }): Completer[] => {
+      const completedAt = kind === 'ARTICLE' ? articles.get(asked)?.completedAt : kind === 'COURSE' ? courses.get(asked) : exams.get(asked)?.passedAt;
       return completedAt === undefined ? [] : [{ contactId, completedAt }];
     });
     const inOrder = completers.sort((a, b) => b.completedAt.getTime() - a.completedAt.getTime() || (a.contactId < b.contactId ? 1 : -1));
@@ -57,9 +57,9 @@ export class InMemoryLearningProgressStore implements LearningProgressStore {
     return Promise.resolve({ total: inOrder.length, completers: inOrder.slice(from, from + limit) });
   }
 
-  finishersByPath(productId: string): Promise<ReadonlyMap<string, number>> {
+  finishersByCourse(productId: string): Promise<ReadonlyMap<string, number>> {
     const people = new Map<string, number>();
-    for (const pathId of this.in(productId).flatMap(({ paths }) => [...paths.keys()])) people.set(pathId, (people.get(pathId) ?? 0) + 1);
+    for (const courseId of this.in(productId).flatMap(({ courses }) => [...courses.keys()])) people.set(courseId, (people.get(courseId) ?? 0) + 1);
     return Promise.resolve(people);
   }
 

@@ -12,7 +12,7 @@ import type { ExamKind, ExamQuestion, WrittenExam, WrittenQuestion } from '../ex
 import { isOutdatedQuestion } from '../question-translation.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
-const [PRODUCT, ANA, ARTICLE, PATH, Q1, Q2, Q3, YES, NO, MAYBE] = [id('aa'), id('e1'), id('a1'), id('b1'), id('c1'), id('c2'), id('c3'), id('d1'), id('d2'), id('d3')];
+const [PRODUCT, ANA, ARTICLE, COURSE, Q1, Q2, Q3, YES, NO, MAYBE] = [id('aa'), id('e1'), id('a1'), id('b1'), id('c1'), id('c2'), id('c3'), id('d1'), id('d2'), id('d3')];
 
 const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [], knowledgeMemberships: [{ productId: PRODUCT, role: 'EDITOR' }], teamIds: [] };
 const clock = new FakeClock(new Date('2026-12-25T12:00:00.000Z'));
@@ -35,7 +35,7 @@ const several = (overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({
 const trueOrFalse = (overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({ id: Q3, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId: null, translations: [], ...overrides });
 
 const content = (overrides: Partial<WrittenExam> = {}): WrittenExam => ({ enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [one(), several(), trueOrFalse()], ...overrides });
-const initial = (kind: ExamKind = 'ARTICLE'): Exam => Exam.initial({ kind, id: kind === 'ARTICLE' ? ARTICLE : PATH, productId: PRODUCT });
+const initial = (kind: ExamKind = 'ARTICLE'): Exam => Exam.initial({ kind, id: kind === 'ARTICLE' ? ARTICLE : COURSE, productId: PRODUCT });
 const written = (overrides: Partial<WrittenExam> = {}): Exam => {
   const exam = initial();
   expectOk(exam.change(content(overrides), ctx()));
@@ -47,17 +47,17 @@ const refusal = (overrides: Partial<WrittenExam>, kind: ExamKind = 'ARTICLE') =>
   return question === undefined ? [field, reason] : [field, reason, question];
 };
 
-/** ADR-0170 §6: what an article or a path asks before it is completed. A customer is corrected here, never in their browser. */
+/** ADR-0170 §6: what an article or a course asks before it is completed. A customer is corrected here, never in their browser. */
 describe('Exam', () => {
   it('asks nothing until somebody writes it, and starts with the values of the decision', () => {
     expect(initial().toSnapshot()).toEqual({
       kind: 'ARTICLE', id: ARTICLE, productId: PRODUCT, version: 0, number: 1, asked: false, enabled: false, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [], updatedAt: null, updatedBy: null,
     });
-    expect(initial('PATH').id).toBe(PATH); // one each: it has the id of what it is of
+    expect(initial('COURSE').id).toBe(COURSE); // one each: it has the id of what it is of
   });
 
   it('records that it changed with ids and facts, never what it asks', () => {
-    for (const [kind, subject] of [['ARTICLE', { articleId: ARTICLE }], ['PATH', { pathId: PATH }]] as const) {
+    for (const [kind, subject] of [['ARTICLE', { articleId: ARTICLE }], ['COURSE', { courseId: COURSE }]] as const) {
       const exam = initial(kind);
       expectOk(exam.change(content({ questions: [one({ reviewArticleId: ARTICLE })] }), ctx()));
       const [event, ...rest] = exam.pullEvents();
@@ -75,20 +75,20 @@ describe('Exam', () => {
   });
 
   it('keeps of each question only what its kind has, and in an article no place to review it: it is that article', () => {
-    const { questions } = written({ questions: [one({ answer: true, reviewArticleId: PATH }), trueOrFalse({ options: [right(YES)] })] }).toSnapshot();
+    const { questions } = written({ questions: [one({ answer: true, reviewArticleId: COURSE }), trueOrFalse({ options: [right(YES)] })] }).toSnapshot();
     expect(questions).toEqual([{ ...one(), since: 1 }, { ...trueOrFalse(), since: 1 }]);
   });
 
-  it('gives a certificate only in an article: at the end of a path it is the path that gives it', () => {
-    const [ofArticle, ofPath] = [initial(), initial('PATH')];
-    for (const exam of [ofArticle, ofPath]) expectOk(exam.change(content({ certificate: true, questions: [one({ reviewArticleId: ARTICLE })] }), ctx()));
-    expect([ofArticle.toSnapshot().certificate, ofPath.toSnapshot().certificate]).toEqual([true, false]);
+  it('gives a certificate only in an article: at the end of a course it is the course that gives it', () => {
+    const [ofArticle, forCourse] = [initial(), initial('COURSE')];
+    for (const exam of [ofArticle, forCourse]) expectOk(exam.change(content({ certificate: true, questions: [one({ reviewArticleId: ARTICLE })] }), ctx()));
+    expect([ofArticle.toSnapshot().certificate, forCourse.toSnapshot().certificate]).toEqual([true, false]);
   });
 
   it('keeps a question half written while it is off', () => {
     const { questions } = written({ enabled: false, questions: [one({ text: ' ', options: [wrong(YES, '')] }), trueOrFalse({ answer: null })] }).toSnapshot();
     expect(questions).toMatchObject([{ text: '', options: [{ text: '', right: false }] }, { answer: null }]);
-    expect(initial('PATH').change(content({ enabled: false, questions: [one()] }), ctx()).isOk()).toBe(true);
+    expect(initial('COURSE').change(content({ enabled: false, questions: [one()] }), ctx()).isOk()).toBe(true);
   });
 
   it.each<[string, Partial<WrittenExam>, unknown[]]>([
@@ -104,8 +104,8 @@ describe('Exam', () => {
     expect(initial().change(content({ ...overrides, enabled: false }), ctx()).isOk()).toBe(true);
   });
 
-  it('is not turned on in a path while a question does not say where it is reviewed', () => {
-    expect(refusal({ questions: [one({ reviewArticleId: ARTICLE }), trueOrFalse()] }, 'PATH')).toEqual(['questions', 'REVIEW', 2]);
+  it('is not turned on in a course while a question does not say where it is reviewed', () => {
+    expect(refusal({ questions: [one({ reviewArticleId: ARTICLE }), trueOrFalse()] }, 'COURSE')).toEqual(['questions', 'REVIEW', 2]);
   });
 
   const many = <T>(count: number, make: (index: number) => T): T[] => Array.from({ length: count }, (_, index) => make(index));
@@ -132,7 +132,7 @@ describe('Exam', () => {
   });
 
   it('refuses a place to review that is not an id', () => {
-    expect(refusal({ enabled: false, questions: [one({ reviewArticleId: 'nada' })] }, 'PATH')).toEqual(['questions', 'REVIEW', 1]);
+    expect(refusal({ enabled: false, questions: [one({ reviewArticleId: 'nada' })] }, 'COURSE')).toEqual(['questions', 'REVIEW', 1]);
   });
 
   describe('which exam it is', () => {
@@ -273,7 +273,7 @@ describe('Exam', () => {
       const reworded = '¿Qué se sube antes?';
       const exam = change(whole(), translated({ text: reworded }), closing);
       expect([outdated(exam), exam.asksIn('en'), exam.number]).toEqual([[[true], [false]], false, 2]);
-      expect(outdated(change(exam, translated({ text: reworded, reviewArticleId: PATH }), closing))).toEqual([[true], [false]]); // saved again as it was
+      expect(outdated(change(exam, translated({ text: reworded, reviewArticleId: COURSE }), closing))).toEqual([[true], [false]]); // saved again as it was
       expect(outdated(change(exam, translated({ text: reworded, translations: [{ ...english, text: 'What goes up before?' }] }), closing))).toEqual([[false], [false]]);
       expect(exam.asksIn('en')).toBe(true);
       change(exam, translated({ options: [right(YES, 'El plano nuevo'), wrong(NO, 'La foto')] }), closing);

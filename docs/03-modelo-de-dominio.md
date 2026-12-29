@@ -1137,7 +1137,7 @@ rutas están en [04](04-casos-de-uso.md).
   dura 60 segundos sin renovarse, nunca un bloqueo. Si solo cambió la vigencia, el panel guarda igual, porque nadie escribió nada.
 - **Idiomas ([ADR-0172](adr/0172-articulos-en-varios-idiomas.md)).** Un artículo tiene un idioma original (`language`) y puede
   sumar una versión en el otro (`translations`), con su título, resumen, texto, borrador y publicaciones. Lo demás es uno solo:
-  temas, persona a cargo, revisión, estado, rutas, avance, examen e indicadores.
+  temas, persona a cargo, revisión, estado, cursos, avance, examen e indicadores.
   - **El original va primero.** Una traducción se escribe cuando se quiera, pero se publica solo mientras el original lo está
     (409 `ARTICLE_NOT_PUBLISHED`). El idioma original no cambia mientras haya otra versión. Archivar quita todas, y
     `WithdrawArticleTranslation` retira solo la traducción, que queda como borrador.
@@ -1156,7 +1156,7 @@ rutas están en [04](04-casos-de-uso.md).
   - **Secciones** (`GetAcademy`, `GetAcademySection`): los temas de primer nivel, por nombre, o los alias que el grupo ofrece,
     en su orden, con cuántos artículos tiene cada una; los artículos llegan al abrirla. Una sin artículos no aparece. Un
     artículo está en cada tema que nombra, salvo en el que contiene a otro que también nombra.
-  - **Por dónde sigue** (`current` de `GetAcademy`): la primera ruta sin terminar, entera, con las empezadas antes que las
+  - **Por dónde sigue** (`current` de `GetAcademy`): el primer curso sin terminar, entero, con los empezados antes que los
     demás. El inicio lleva a su primer artículo sin completar o, si solo falta eso, a su examen.
   - **Lo que encuentra el buscador** (`SearchArticles`) trae un fragmento de cada artículo, de hasta 160 caracteres, que separa
     las palabras buscadas del resto (`excerptOf`). Es el resumen o, si alguna solo está en el texto, la línea que la dice.
@@ -1166,22 +1166,22 @@ rutas están en [04](04-casos-de-uso.md).
     administrador del producto. Sin él, y para un grupo, la academia dice «Academia», y sin él no se emite un certificado.
   - **Dirección de la academia** (`KnowledgeSettings.academyUrl`): la página del producto que tiene la etiqueta. Es opcional,
     `https`, sin usuario ni clave y de hasta 500 caracteres. También la guarda el administrador del producto.
-- **Rutas (`LearningPath`, §5).** Una ruta es de un producto y tiene título, descripción y una lista ordenada de artículos.
+- **Cursos (`Course`, §5; ADR-0177 §1).** Un curso es de un producto y tiene título, descripción y una lista ordenada de artículos.
   - **Estados:** `DRAFT` → `PUBLISHED` → `ARCHIVED`, y restaurar vuelve a `DRAFT`. No se elimina: solo se va con su producto.
-    La arma un editor.
-  - **Cambiar una publicada se ve enseguida:** no hay borrador al lado ni versiones. Debe conservar una descripción y al menos
-    un artículo publicado (422 `INVALID_LEARNING_PATH`, con `NONE_PUBLISHED` si no queda ninguno).
+    Lo arma un editor.
+  - **Cambiar uno publicado se ve enseguida:** no hay borrador al lado ni versiones. Debe conservar una descripción y al menos
+    un artículo publicado (422 `INVALID_COURSE`, con `NONE_PUBLISHED` si no queda ninguno).
   - **Qué artículos.** Se agregan los del mismo producto que no están archivados, y uno que se archiva después sigue en la
-    lista. Los clientes ven solo los publicados, así que un borrador aparece en la ruta al publicarse. Un artículo puede estar
-    en varias, y el orden guía, no bloquea.
+    lista. Los clientes ven solo los publicados, así que un borrador aparece en el curso al publicarse. Un artículo puede estar
+    en varios, y el orden guía, no bloquea.
   - **Idiomas (ADR-0172 §5).** El título y la descripción pueden estar también en el otro idioma, sobre la misma lista. Al
     cliente le llegan traducidos solo si están los dos; si no, en el original.
-  - Máximos: título 120 caracteres, descripción 300 en una línea, 50 artículos por ruta y 100 rutas por producto, con las
-    archivadas.
-- **Examen (`Exam`, §6).** Opcional, de un artículo o del final de una ruta. Lo escribe un editor y viene apagado; mientras lo
+  - Máximos: título 120 caracteres, descripción 300 en una línea, 50 artículos por curso y 100 cursos por producto, con los
+    archivados.
+- **Examen (`Exam`, §6).** Opcional, de un artículo o del final de un curso. Lo escribe un editor y viene apagado; mientras lo
   está, puede quedar a medio escribir.
   - **Preguntas:** de una opción correcta (`ONE`), de una o varias (`SEVERAL`) o de verdadero y falso (`TRUE_FALSE`). Está bien
-    la que marca exactamente las correctas. En el de una ruta, cada una dice en cuál de sus artículos se repasa; en el de un
+    la que marca exactamente las correctas. En el de un curso, cada una dice en cuál de sus artículos se repasa; en el de un
     artículo, es ese mismo.
   - **Cómo se pide:** nota mínima (80 %), intentos por día (3) y orden al azar, encendido. «Por día» son las 24 horas que
     siguen a cada intento, así que ninguna zona horaria decide cuándo empieza.
@@ -1197,25 +1197,25 @@ rutas están en [04](04-casos-de-uso.md).
     `number`: nadie lo rinde de nuevo.
   - Máximos: 40 preguntas de 300 caracteres, de 2 a 6 opciones de 200, y 10 intentos por día.
 - **Avance (`LearningProgress`, §5 y §10).** Qué completó cada persona en cada producto: los artículos, con el número de la
-  publicación que leyó; las rutas, con el día en que las terminó, y los exámenes que aprobó, con su número y el día.
-  - **Completar** (`CompleteArticle`, «Marcar como leído») cuenta en todas las rutas que tienen el artículo. Repetirlo no
+  publicación que leyó; los cursos, con el día en que los terminó, y los exámenes que aprobó, con su número y el día.
+  - **Completar** (`CompleteArticle`, «Marcar como leído») cuenta en todos los cursos que tienen el artículo. Repetirlo no
     cambia nada, salvo que haya una publicación más nueva: entonces guarda esa y su día.
   - **Vale para todos los idiomas.** Se guarda en cuál lo completó, y «Actualizado desde que lo leíste» mira ese. Lo que no lo
     dice, porque es anterior a ADR-0172, es del original.
   - **Con examen, completa quien lo aprueba:** «Marcar como leído» responde `EXAM_REQUIRED`, salvo a quien ya lo había
-    completado. El de una ruta se puede hacer en cualquier momento, y la ruta se termina con sus artículos completados y el
-    examen aprobado. Apagarlo la termina para quien ya hizo el resto.
+    completado. El de un curso se puede hacer en cualquier momento, y el curso se termina con sus artículos completados y el
+    examen aprobado. Apagarlo lo termina para quien ya hizo el resto.
   - **Lo aprobado queda:** cambiar o apagar el examen no se lo quita a nadie.
-  - **Una ruta se termina** al completar todos sus artículos publicados, y queda terminada. Desde entonces la persona ve en
-    ella lo que completó, no lo que se suma. Si la ruta pierde un artículo porque un editor lo quitó o porque se archivó,
-    quien ya completó los demás la termina (`SettleLearningPaths`, por evento).
+  - **Un curso se termina** al completar todos sus artículos publicados, y queda terminado. Desde entonces la persona ve en
+    él lo que completó, no lo que se suma. Si el curso pierde un artículo porque un editor lo quitó o porque se archivó,
+    quien ya completó los demás lo termina (`SettleCourses`, por evento).
   - **«Actualizado desde que lo leíste».** Quien publica dice si el cambio importa (`changeMatters`), y el artículo guarda
     desde qué publicación (`mattersSince`). Lo ve quien completó una anterior, que lo conserva completado.
-  - **Quién lo ve:** la persona, lo suyo; y los editores del producto, quién completó cada artículo, quién terminó cada ruta y
+  - **Quién lo ve:** la persona, lo suyo; y los editores del producto, quién completó cada artículo, quién terminó cada curso y
     quién aprobó cada examen, con su nombre, su empresa, el día y el certificado que abrió (`ListArticleCompleters`,
-    `ListPathCompleters`, `ListExamPassers`). Su empresa, si el producto lo enciende («Avance por empresa», abajo).
+    `ListCourseCompleters`, `ListExamPassers`). Su empresa, si el producto lo enciende («Avance por empresa», abajo).
   - **Queda hasta que se pida borrarlo**, sin vencer. Completar no es un evento, por la misma razón que una lectura.
-- **Certificado (`Certificate`, §7).** Opcional: un editor lo pide en el examen de un artículo o en una ruta, y viene apagado.
+- **Certificado (`Certificate`, §7).** Opcional: un editor lo pide en el examen de un artículo o en un curso, y viene apagado.
   Cada persona tiene como máximo uno de cada cosa. Prueba que su cuenta lo aprobó, no quién estaba frente a la pantalla.
   - **Qué dice:** el nombre de la persona, el título (en el idioma en que lo obtuvo), el nombre de la academia, el
     día en que lo aprobó o lo terminó, en la zona horaria del producto, y el número del examen (`examNumber`). Sin examen no hay
@@ -1251,19 +1251,19 @@ rutas están en [04](04-casos-de-uso.md).
       propia dirección mientras está vigente. Al imprimirla sale solo la hoja, apaisada.
     - Un enlace que no responde es siempre la misma página 404, sin el motivo.
 - **Avance por empresa (§10).** Quien sigue la capacitación de su empresa ve en la academia, por nombre, qué completó o aprobó
-  cada persona de ella, y cuándo (`ListCompanyPeople`, `GetCompanyPerson`). Los mismos hechos se ven por ruta y por artículo:
+  cada persona de ella, y cuándo (`ListCompanyPeople`, `GetCompanyPerson`). Los mismos hechos se ven por curso y por artículo:
   quiénes hicieron cada uno (`ListCompanySubjects`, `GetCompanySubject`).
   - **Hacen falta dos cosas:** que su producto lo diga en el token (`companyScope`, ADR-0023, que solo vale con una empresa) y que
     el administrador del producto encienda «Las empresas ven el avance de su gente» (`KnowledgeSettings.showsCompanyProgress`,
     apagado por defecto). Con el token de un grupo, ve lo de cada producto activo que lo encendió. Si el token nombra una empresa
     que no está registrada en Tasuke Desk, la marca no abre nada, aunque la persona ya tenga otra.
-  - **De cada persona, solo los hechos:** la ruta o el artículo, el día en que lo completó y el día en que aprobó su examen. Nunca
+  - **De cada persona, solo los hechos:** el curso o el artículo, el día en que lo completó y el día en que aprobó su examen. Nunca
     el correo, la nota, los intentos que no aprobó, qué respondió ni en qué va.
   - **Aparece quien hoy pertenece a esa empresa y completó o aprobó algo** de lo que hoy está publicado, también quien sigue la
     capacitación. A quien no hizo nada no se lo nombra: la lista no dice quién falta.
   - **Cuenta todo lo que hizo esa persona,** también antes de encenderlo o de llegar a esa empresa. Si cambia de empresa, deja de
     verlo la anterior desde que Tasuke Desk tiene la nueva: un token que nombra una que no está registrada no la cambia (ADR-0032).
-  - **Por ruta y por artículo,** aparecen los que alguien de esa empresa completó o aprobó, con cuántas personas lo completaron,
+  - **Por curso y por artículo,** aparecen los que alguien de esa empresa completó o aprobó, con cuántas personas lo completaron,
     cuántas aprobaron su examen y el último día. El que nadie hizo no aparece.
   - Una persona de otra empresa, una que no hizo nada y una que no existe son el mismo 404. También lo son un artículo que nadie
     de esa empresa hizo y uno que no existe.
@@ -1323,12 +1323,12 @@ rutas están en [04](04-casos-de-uso.md).
   conocerlo (`knownInProductIds`, ADR-0057) antes de que se guarde nada. Una lectura no es un evento, porque el outbox y la
   auditoría no se purgan. El borrado sí deja uno, `knowledge.reader-erased`, con los ids del producto y del contacto.
 - **Eventos** (`knowledge.article-created`, `-updated`, `-draft-discarded`, `-published`, `-archived`, `-restored`, `-renewed`,
-  `-review-changed`): ids, número de versión, día de revisión y quién actuó. Nunca el título ni el texto. Los de una ruta
-  (`knowledge.learning-path-created`, `-updated`, `-published`, `-archived`, `-restored`) llevan solo los ids de la ruta y del
-  producto. El de un examen (`knowledge.exam-changed`) lleva los ids del producto y de su artículo o su ruta, su número y si
+  `-review-changed`): ids, número de versión, día de revisión y quién actuó. Nunca el título ni el texto. Los de un curso
+  (`knowledge.course-created`, `-updated`, `-published`, `-archived`, `-restored`) llevan solo los ids del curso y del
+  producto. El de un examen (`knowledge.exam-changed`) lleva los ids del producto y de su artículo o su curso, su número y si
   está encendido, nunca una pregunta; responderlo no es un evento. Los de un certificado (`knowledge.certificate-issued`,
   `-reissued`, `-annulled`, `-shared`, `-unshared`) llevan los ids del certificado, del producto, del contacto y de su artículo o su
-  ruta, nunca el nombre, el motivo ni el código de su enlace. Los ajustes del producto registran `knowledge.settings-changed`:
+  curso, nunca el nombre, el motivo ni el código de su enlace. Los ajustes del producto registran `knowledge.settings-changed`:
   cuáles cambiaron (`keys`, con `certificate` para el diseño de los certificados), si el widget sugiere artículos y si los
   certificados pueden ser públicos, nunca el nombre de la academia ni un texto de sus certificados.
 - **Portal de la academia** (`AcademyPortal`, [ADR-0176](adr/0176-portal-de-la-academia.md)): el sitio propio donde los clientes
@@ -1518,12 +1518,12 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Insertar artículo (en una respuesta) | `ListArticleLinks` (`POST /v1/knowledge/products/:id/article-links`); `ArticleLink` |
 | Sección de la academia (un tema de primer nivel, o un alias en un grupo) | academy section; `GetAcademySection` (`GET /v1/me/academy/sections/:id`). El artículo que abre el cliente dice en cuál está (`section` de `GET /v1/me/articles/:id`) |
 | Buscador de la academia | `ArticleSearch` (puerto); `SearchArticles` (`POST /v1/me/article-search`) |
-| Ruta (de aprendizaje) | `LearningPath`; la que abre el cliente, `GetCustomerPath` (`GET /v1/me/learning-paths/:id`) |
+| Curso | `Course` (ADR-0177 §1); el que abre el cliente, `GetCustomerCourse` (`GET /v1/me/courses/:id`) |
 | Avance (lo que completó una persona) | `LearningProgress` (`learning_progress`) |
 | Marcar como leído, completar un artículo | `CompleteArticle` (`PUT /v1/me/articles/:id/completion`) |
 | El cambio importa (al publicar) | `changeMatters`; en el artículo, `mattersSince` |
-| Quién lo completó | completers (`ListArticleCompleters`, `ListPathCompleters`) |
-| Examen (de un artículo o de una ruta) | `Exam`; el que hace el cliente, `GetCustomerExam` (`GET /v1/me/exams/:id`) |
+| Quién lo completó | completers (`ListArticleCompleters`, `ListCourseCompleters`) |
+| Examen (de un artículo o de un curso) | `Exam`; el que hace el cliente, `GetCustomerExam` (`GET /v1/me/exams/:id`) |
 | Hacer un examen; un intento | `AnswerExam` (`POST /v1/me/exams/:id/attempts`); `ExamAttempt` |
 | Nota mínima; intentos por día | `passMark`; `attemptsPerDay` |
 | Quién lo aprobó | `ListExamPassers` (`GET /v1/knowledge/exams/:kind/:id/passes`) |

@@ -97,8 +97,8 @@ export const productUsagesSchema = z
       cannedResponses: erasedCount,
       /** ADR-0170 §1: the articles of the academy, with their versions. Optional for a reader of an older API. */
       articles: erasedCount.optional(),
-      /** ADR-0170 §5: its learning paths. Optional for the same reason. */
-      learningPaths: erasedCount.optional(),
+      /** ADR-0170 §5: its courses. Optional for the same reason. */
+      courses: erasedCount.optional(),
       /** ADR-0170 §7: the certificates it gave, annulled ones included. Optional for the same reason. */
       certificates: erasedCount.optional(),
       contacts: erasedCount,

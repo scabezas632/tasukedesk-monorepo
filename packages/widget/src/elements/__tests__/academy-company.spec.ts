@@ -6,21 +6,21 @@ import { click, focused, held, mount, never, part, parts, recordEvents, respond,
 import type { StubbedCall } from './support.js';
 
 const id = (last: string) => `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b${last}`;
-const [ANA, BRUNO, CARLA, DANTE, KEY, INVITE, PATH] = [id('9a01'), id('9a02'), id('9a03'), id('9a04'), id('1e01'), id('1e02'), id('3a01')];
+const [ANA, BRUNO, CARLA, DANTE, KEY, INVITE, COURSE] = [id('9a01'), id('9a02'), id('9a03'), id('9a04'), id('1e01'), id('1e02'), id('3a01')];
 /** Noon in Santiago, so it is the same day wherever the tests run. */
 const [DAY, BEFORE] = ['2027-01-03T15:00:00.000Z', '2026-12-30T15:00:00.000Z'];
 const article = { id: KEY, title: 'Cambiar la clave', summary: 'Los pasos para cambiarla.', language: 'es', completion: null };
 const section = { id: id('2a01'), label: 'Acceso', articleCount: 1 };
-const home = (overrides: object = {}) => ({ name: 'Academia Obralia', paths: [], current: null, sections: [section], certificateCount: 0, companyProgress: true, ...overrides });
+const home = (overrides: object = {}) => ({ name: 'Academia Obralia', courses: [], current: null, sections: [section], certificateCount: 0, companyProgress: true, ...overrides });
 
-const ana = { id: ANA, name: 'Ana Pérez' as string | null, pathCount: 1, articleCount: 4, examCount: 2, lastAt: DAY };
-const bruno = { ...ana, id: BRUNO, name: 'Bruno Soto', pathCount: 0, articleCount: 1, examCount: 0, lastAt: BEFORE };
+const ana = { id: ANA, name: 'Ana Pérez' as string | null, courseCount: 1, articleCount: 4, examCount: 2, lastAt: DAY };
+const bruno = { ...ana, id: BRUNO, name: 'Bruno Soto', courseCount: 0, articleCount: 1, examCount: 0, lastAt: BEFORE };
 const people = (items: readonly object[], overrides: object = {}) => ({ total: items.length, items, nextCursor: null, ...overrides });
-const walked = { id: PATH, title: 'Primeros pasos', completedAt: DAY as string | null, passedAt: null as string | null };
+const walked = { id: COURSE, title: 'Primeros pasos', completedAt: DAY as string | null, passedAt: null as string | null };
 const read = { ...walked, id: KEY, title: 'Cambiar la clave' };
-const everything = (overrides: object = {}) => ({ id: ANA, name: 'Ana Pérez', paths: [walked], articles: [{ ...read, passedAt: DAY }, { ...read, id: INVITE, title: 'Invitar a alguien', completedAt: BEFORE }], ...overrides });
+const everything = (overrides: object = {}) => ({ id: ANA, name: 'Ana Pérez', courses: [walked], articles: [{ ...read, passedAt: DAY }, { ...read, id: INVITE, title: 'Invitar a alguien', completedAt: BEFORE }], ...overrides });
 
-const start = { kind: 'PATH', id: PATH, title: 'Primeros pasos', completedCount: 3, passedCount: 2, lastAt: DAY };
+const start = { kind: 'COURSE', id: COURSE, title: 'Primeros pasos', completedCount: 3, passedCount: 2, lastAt: DAY };
 const change = { kind: 'ARTICLE', id: KEY, title: 'Cambiar la clave', completedCount: 1, passedCount: 0, lastAt: BEFORE };
 const subjects = (...items: readonly object[]) => ({ items });
 const anaDid = { id: ANA, name: 'Ana Pérez' as string | null, completedAt: DAY as string | null, passedAt: DAY as string | null };
@@ -31,7 +31,7 @@ const LIST = `GET ${PEOPLE}`;
 const PERSON = `GET ${PEOPLE}/${ANA}`;
 const SUBJECTS = '/v1/me/company-progress/subjects';
 const DONE = `GET ${SUBJECTS}`;
-const SUBJECT = `GET ${SUBJECTS}/${PATH}`;
+const SUBJECT = `GET ${SUBJECTS}/${COURSE}`;
 
 /** ADR-0170 §10: what whoever follows the training of their company sees of its people, inside the academy. */
 describe('<tasuke-academy>: the progress of the company', () => {
@@ -70,7 +70,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
     await click(mounted.element, part(mounted.element, 'person-button'));
     return mounted;
   };
-  /** With the same by path and by article. */
+  /** With the same by course and by article. */
   const bySubject = async (overrides: Parameters<typeof stubApi>[0] = {}, attributes: Record<string, string> = {}) => {
     const mounted = await following(overrides, attributes);
     await press(mounted.element, parts(mounted.element, 'company-way')[1]);
@@ -122,7 +122,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
       const { api, element } = await following();
       expect([focused(element)?.tagName, text(focused(element))]).toEqual(['H2', 'Avance de tu empresa']);
       expect(asked(api.calls, PEOPLE)).toEqual([`${PEOPLE}?limit=100`]);
-      expect(parts(element, 'person-button').map(text)).toEqual(['Ana Pérez 3 ene 2027 Último avance: 3 ene 2027 1 ruta, 4 artículos, 2 exámenes', 'Bruno Soto 30 dic 2026 Último avance: 30 dic 2026 1 artículo']);
+      expect(parts(element, 'person-button').map(text)).toEqual(['Ana Pérez 3 ene 2027 Último avance: 3 ene 2027 1 curso, 4 artículos, 2 exámenes', 'Bruno Soto 30 dic 2026 Último avance: 30 dic 2026 1 artículo']);
       expect(part(element, 'company-progress')?.getAttribute('aria-current')).toBe('page');
       expect(part(element, 'search')?.classList.contains('aside')).toBe(true);
     });
@@ -142,9 +142,9 @@ describe('<tasuke-academy>: the progress of the company', () => {
     });
 
     it('says of each only what there is, and that a name is not known', async () => {
-      const rows = [{ ...ana, name: null, pathCount: 2, articleCount: 0, examCount: 1 }, { ...ana, pathCount: 0, articleCount: 0, examCount: 3 }];
+      const rows = [{ ...ana, name: null, courseCount: 2, articleCount: 0, examCount: 1 }, { ...ana, courseCount: 0, articleCount: 0, examCount: 3 }];
       const { element } = await following({ [LIST]: respond.json(people(rows)) });
-      expect(parts(element, 'person-button').map((row) => [text(row.querySelector('.article-title')), text(row.querySelector('.row-what'))])).toEqual([['Persona sin nombre', '2 rutas, 1 examen'], ['Ana Pérez', '3 exámenes']]);
+      expect(parts(element, 'person-button').map((row) => [text(row.querySelector('.article-title')), text(row.querySelector('.row-what'))])).toEqual([['Persona sin nombre', '2 cursos, 1 examen'], ['Ana Pérez', '3 exámenes']]);
     });
 
     it('is named while it loads, and says that nobody did anything, that it could not be read, or that it is no longer shown', async () => {
@@ -202,7 +202,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
       expect(names(element)).toEqual(['Ana Pérez', 'Bruno Soto']);
     });
 
-    it('are for nobody once the customer sees the rest by path and by article', async () => {
+    it('are for nobody once the customer sees the rest by course and by article', async () => {
       const { answer, waiting } = held();
       const { element } = await paged(answer);
       await more(element);
@@ -251,7 +251,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
       // Read right after its row: it is in the same item of the list.
       expect(row?.nextElementSibling).toBe(detail(element));
       expect([detail(element)?.tagName, detail(element)?.getAttribute('aria-labelledby'), opened(element)]).toEqual(['SECTION', detail(element)?.querySelector('h3')?.id, 'Ana Pérez']);
-      expect(table(element, 'person-paths')).toEqual([['Rutas', 'Completado', 'Examen aprobado'], ['Primeros pasos', '3 ene 2027', 'Sin fecha']]);
+      expect(table(element, 'person-courses')).toEqual([['Cursos', 'Completado', 'Examen aprobado'], ['Primeros pasos', '3 ene 2027', 'Sin fecha']]);
       expect(table(element, 'person-articles')).toEqual([['Artículos', 'Completado', 'Examen aprobado'], ['Cambiar la clave', '3 ene 2027', '3 ene 2027'], ['Invitar a alguien', '30 dic 2026', 'Sin fecha']]);
       expect(detail(element)?.querySelectorAll('button, a, input')).toHaveLength(0);
     });
@@ -263,8 +263,8 @@ describe('<tasuke-academy>: the progress of the company', () => {
     });
 
     it('says only what there is: an exam that was passed of something not completed, and no table without anything', async () => {
-      const { element } = await seeing({ [PERSON]: respond.json(everything({ paths: [{ ...walked, completedAt: null, passedAt: BEFORE }], articles: [] })) });
-      expect(table(element, 'person-paths')[1]).toEqual(['Primeros pasos', 'Sin fecha', '30 dic 2026']);
+      const { element } = await seeing({ [PERSON]: respond.json(everything({ courses: [{ ...walked, completedAt: null, passedAt: BEFORE }], articles: [] })) });
+      expect(table(element, 'person-courses')[1]).toEqual(['Primeros pasos', 'Sin fecha', '30 dic 2026']);
       expect(part(element, 'person-articles')).toBeNull();
     });
 
@@ -313,7 +313,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
       expect([stateOf(gone.element)[1], detail(gone.element)?.querySelector('.state-error') === null, names(gone.element).length]).toEqual(['Esta persona ya no aparece en el avance de tu empresa.', false, 2]);
       const { element } = await seeing({ [PERSON]: [respond.problem(500, 'INTERNAL'), respond.json(everything())] });
       await press(element, shadow(element).querySelector<HTMLElement>('.state-error button'));
-      expect([table(element, 'person-paths').length, focused(element) === part(element, 'person-button')]).toEqual([2, true]);
+      expect([table(element, 'person-courses').length, focused(element) === part(element, 'person-button')]).toEqual([2, true]);
     });
 
     it.each([
@@ -390,12 +390,12 @@ describe('<tasuke-academy>: the progress of the company', () => {
       const { api, element } = await following();
       const group = part(element, 'company-ways');
       expect([group?.getAttribute('role'), group?.getAttribute('aria-label')]).toEqual(['group', 'Ver el avance']);
-      expect(ways(element)).toEqual([['Por persona', 'true'], ['Por ruta y artículo', 'false']]);
+      expect(ways(element)).toEqual([['Por persona', 'true'], ['Por curso y artículo', 'false']]);
       const [person, subject] = parts(element, 'company-way');
       await press(element, person); // it is that way already
       expect([asked(api.calls, PEOPLE).length, asked(api.calls, SUBJECTS)]).toEqual([1, []]);
       await press(element, subject);
-      expect([ways(element), names(element), titles(element)]).toEqual([[['Por persona', 'false'], ['Por ruta y artículo', 'true']], [], ['Primeros pasos', 'Cambiar la clave']]);
+      expect([ways(element), names(element), titles(element)]).toEqual([[['Por persona', 'false'], ['Por curso y artículo', 'true']], [], ['Primeros pasos', 'Cambiar la clave']]);
       expect([title(element), focused(element) === subject, asked(api.calls, SUBJECTS)]).toEqual(['Avance de tu empresa', true, [SUBJECTS]]);
       await press(element, person);
       expect([ways(element).map(([, pressed]) => pressed), names(element), titles(element), focused(element) === person]).toEqual([['true', 'false'], ['Ana Pérez', 'Bruno Soto'], [], true]);
@@ -418,13 +418,13 @@ describe('<tasuke-academy>: the progress of the company', () => {
     });
   });
 
-  describe('by path and by article', () => {
-    it('says how many did each and the day of the last one, the paths first', async () => {
+  describe('by course and by article', () => {
+    it('says how many did each and the day of the last one, the courses first', async () => {
       const { element } = await bySubject();
       expect(text(part(element, 'company-note'))).toBe('Solo aparece lo que alguien de tu empresa completó o aprobó.');
-      expect([...shadow(element).querySelectorAll('h3')].map(text)).toEqual(['Rutas', 'Artículos']);
-      expect(parts(element, 'subject-button').map(text)).toEqual(['Primeros pasos 3 ene 2027 Completada por 3 personas · Examen aprobado por 2 personas', 'Cambiar la clave 30 dic 2026 Completado por 1 persona']);
-      expect([part(element, 'done-paths')?.querySelectorAll('button').length, part(element, 'done-articles')?.querySelectorAll('button').length]).toEqual([1, 1]);
+      expect([...shadow(element).querySelectorAll('h3')].map(text)).toEqual(['Cursos', 'Artículos']);
+      expect(parts(element, 'subject-button').map(text)).toEqual(['Primeros pasos 3 ene 2027 Completado por 3 personas · Examen aprobado por 2 personas', 'Cambiar la clave 30 dic 2026 Completado por 1 persona']);
+      expect([part(element, 'done-courses')?.querySelectorAll('button').length, part(element, 'done-articles')?.querySelectorAll('button').length]).toEqual([1, 1]);
     });
 
     it('says of each only what there is, and no card without anything', async () => {
@@ -451,7 +451,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
 
     it('unfolds in its row, with its people by name in a table', async () => {
       const { api, element } = await seeingWho();
-      expect(asked(api.calls, `${SUBJECTS}/`)).toEqual([`${SUBJECTS}/${PATH}?limit=100`]);
+      expect(asked(api.calls, `${SUBJECTS}/`)).toEqual([`${SUBJECTS}/${COURSE}?limit=100`]);
       expect([expanded(element, 'subject-button'), opened(element)]).toEqual([['true', 'false'], 'Primeros pasos']);
       expect(table(element, 'subject-people')).toEqual([['Personas', 'Completado', 'Examen aprobado'], ['Ana Pérez', '3 ene 2027', '3 ene 2027'], ['Bruno Soto', '30 dic 2026', 'Sin fecha']]);
       expect(detail(element)?.querySelectorAll('button, a, input')).toHaveLength(0);
@@ -490,7 +490,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
         await more(element);
         expect([named(element), part(element, 'more-people')]).toEqual([['Ana Pérez', 'Bruno Soto', 'Carla Díaz', 'Dante Ríos'], null]);
         expect(focused(element)).toBe(parts(element, 'accomplishment')[2]);
-        expect(asked(api.calls, `${SUBJECTS}/`)).toEqual([`${SUBJECTS}/${PATH}?limit=100`, `${SUBJECTS}/${PATH}?limit=100&cursor=c1`]);
+        expect(asked(api.calls, `${SUBJECTS}/`)).toEqual([`${SUBJECTS}/${COURSE}?limit=100`, `${SUBJECTS}/${COURSE}?limit=100&cursor=c1`]);
       });
 
       it('are asked for once while they are on their way, and again when they could not be read', async () => {
@@ -562,7 +562,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
 
   it.each([
     ['the people', LIST, following, people([ana, bruno]), 'Avance de tu empresa'],
-    ['the paths and the articles', DONE, bySubject, subjects(start, change), 'Avance de tu empresa'],
+    ['the courses and the articles', DONE, bySubject, subjects(start, change), 'Avance de tu empresa'],
   ])('«Reintentar» goes once %s are asked for again, and the focus goes to the title', async (_, route, opened, answer, name) => {
     const { element } = await opened({ [route]: [respond.problem(500, 'INTERNAL'), respond.json(answer)] });
     await press(element, shadow(element).querySelector<HTMLElement>('.state-error button'));
@@ -591,11 +591,11 @@ describe('<tasuke-academy>: the progress of the company', () => {
   it('is in the language of the page', async () => {
     const { element } = await following({}, { lang: 'en' });
     expect([title(element), text(part(element, 'company-note'))]).toEqual(['Your company’s progress', '2 people have completed or passed something. Whoever has not done so yet does not appear here.']);
-    expect(parts(element, 'person-button').map(text)).toEqual(['Ana Pérez Jan 3, 2027 Last progress: Jan 3, 2027 1 path, 4 articles, 2 exams', 'Bruno Soto Dec 30, 2026 Last progress: Dec 30, 2026 1 article']);
+    expect(parts(element, 'person-button').map(text)).toEqual(['Ana Pérez Jan 3, 2027 Last progress: Jan 3, 2027 1 course, 4 articles, 2 exams', 'Bruno Soto Dec 30, 2026 Last progress: Dec 30, 2026 1 article']);
     expect(text(part(element, 'company-hint'))).toBe('Choose from the list to see the detail.');
     await click(element, part(element, 'person-button'));
-    expect(table(element, 'person-paths')).toEqual([['Learning paths', 'Completed', 'Exam passed'], ['Primeros pasos', 'Jan 3, 2027', 'No date']]);
-    expect([part(element, 'company-ways')?.getAttribute('aria-label'), ways(element).map(([way]) => way)]).toEqual(['See the progress', ['By person', 'By path and article']]);
+    expect(table(element, 'person-courses')).toEqual([['Courses', 'Completed', 'Exam passed'], ['Primeros pasos', 'Jan 3, 2027', 'No date']]);
+    expect([part(element, 'company-ways')?.getAttribute('aria-label'), ways(element).map(([way]) => way)]).toEqual(['See the progress', ['By person', 'By course and article']]);
     await click(element, parts(element, 'company-way')[1]);
     expect(text(part(element, 'company-note'))).toBe('Only what someone in your company has completed or passed appears here.');
     expect(parts(element, 'subject-button').map(text)).toEqual(['Primeros pasos Jan 3, 2027 Completed by 3 people · Exam passed by 2 people', 'Cambiar la clave Dec 30, 2026 Completed by 1 person']);

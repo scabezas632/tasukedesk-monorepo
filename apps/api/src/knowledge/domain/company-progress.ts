@@ -4,9 +4,9 @@ import type { LearningProgress } from './learning-progress.js';
 import { byTitle } from './topic-shelves.js';
 
 /** The academies of some products as their customers see them now. */
-export type OfferedAcademy = Pick<CertifyingAcademy, 'articles' | 'paths' | 'exams'>;
+export type OfferedAcademy = Pick<CertifyingAcademy, 'articles' | 'courses' | 'exams'>;
 
-/** What somebody did of an article or of a path: that they completed it, that they passed its exam, or both, and when. One of the two days is always there. */
+/** What somebody did of an article or of a course: that they completed it, that they passed its exam, or both, and when. One of the two days is always there. */
 export interface Accomplishment {
   readonly id: string;
   readonly title: string;
@@ -15,7 +15,7 @@ export interface Accomplishment {
 }
 
 export interface Accomplishments {
-  readonly paths: readonly Accomplishment[];
+  readonly courses: readonly Accomplishment[];
   readonly articles: readonly Accomplishment[];
 }
 
@@ -26,23 +26,23 @@ const lastFirst = (a: Accomplishment, b: Accomplishment): number => lastOf(b) - 
  * ADR-0170 §10: «Su empresa ve qué completó o aprobó, y cuándo», the last one first, of what the customers read now. Nothing else of what a person did leaves here: neither which publication or
  * exam it was, nor what they are in the middle of. An exam they passed stays passed, also while nobody is asked for it (§6).
  */
-export function accomplishmentsOf({ articles, paths, exams }: OfferedAcademy, progress: LearningProgress): Accomplishments {
+export function accomplishmentsOf({ articles, courses, exams }: OfferedAcademy, progress: LearningProgress): Accomplishments {
   const readable = new Map([...articles.values()].flat().map((article) => [article.id, article]));
   const did = ({ id, title }: { readonly id: string; readonly title: string }, completedAt: Date | null): readonly Accomplishment[] => {
     const passedAt = progress.exams.get(id)?.passedAt ?? null;
     return completedAt === null && passedAt === null ? [] : [{ id, title, completedAt, passedAt }];
   };
-  const alongPaths = paths.flatMap((path) => {
-    const walk = walkOf({ ...path, asksForExam: exams.has(path.id) }, readable, progress);
-    return walk === null ? [] : did(path, walk.finishedAt);
+  const alongCourses = courses.flatMap((course) => {
+    const walk = walkOf({ ...course, asksForExam: exams.has(course.id) }, readable, progress);
+    return walk === null ? [] : did(course, walk.finishedAt);
   });
   const ofArticles = [...readable.values()].flatMap((article) => did(article, progress.articles.get(article.id)?.completedAt ?? null));
-  return { paths: alongPaths.sort(lastFirst), articles: ofArticles.sort(lastFirst) };
+  return { courses: alongCourses.sort(lastFirst), articles: ofArticles.sort(lastFirst) };
 }
 
-/** An article or a path that somebody of a company completed or passed the exam of. */
+/** An article or a course that somebody of a company completed or passed the exam of. */
 export interface CompletedSubject {
-  readonly kind: 'ARTICLE' | 'PATH';
+  readonly kind: 'ARTICLE' | 'COURSE';
   readonly id: string;
   readonly title: string;
   /** How many people completed it, and how many passed its exam. */
@@ -62,14 +62,14 @@ function summedUp(kind: CompletedSubject['kind'], did: readonly Accomplishment[]
   return [...subjects.values()].sort(byTitle);
 }
 
-/** ADR-0170 §10: the same facts by what was done, the paths first and each kind by title. What nobody did is not among them. */
+/** ADR-0170 §10: the same facts by what was done, the courses first and each kind by title. What nobody did is not among them. */
 export const subjectsOf = (everybody: readonly Accomplishments[]): readonly CompletedSubject[] => [
-  ...summedUp('PATH', everybody.flatMap(({ paths }) => paths)),
+  ...summedUp('COURSE', everybody.flatMap(({ courses }) => courses)),
   ...summedUp('ARTICLE', everybody.flatMap(({ articles }) => articles)),
 ];
 
 /** The last day they completed or passed anything; `null` when they did not. */
-export function lastDayOf({ paths, articles }: Accomplishments): Date | null {
-  const days = [...paths, ...articles].map(lastOf);
+export function lastDayOf({ courses, articles }: Accomplishments): Date | null {
+  const days = [...courses, ...articles].map(lastOf);
   return days.length === 0 ? null : new Date(Math.max(...days));
 }

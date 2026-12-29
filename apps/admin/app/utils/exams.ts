@@ -14,11 +14,11 @@ export const MAX_OPTION_TEXT = 200;
 export const MAX_ATTEMPTS_PER_DAY = 10;
 
 /** What an exam is of, as its address names it. */
-export type ExamSubject = 'article' | 'path';
+export type ExamSubject = 'article' | 'course';
 export type QuestionKind = ExamQuestion['kind'];
 export const QUESTION_KINDS: readonly QuestionKind[] = ['ONE', 'SEVERAL', 'TRUE_FALSE'];
 
-/** What a question says in another language than that of its article or path (ADR-0172 §6). `confirmed`: «Sigue al día», which is told once. */
+/** What a question says in another language than that of its article or course (ADR-0172 §6). `confirmed`: «Sigue al día», which is told once. */
 export interface QuestionTranslation {
   readonly language: ArticleLanguage;
   readonly text: string;
@@ -34,7 +34,7 @@ export interface ExamForm {
   passMark: string;
   attemptsPerDay: string;
   shuffled: boolean;
-  /** Whether passing it gives a certificate. Never at the end of a path, where finishing the path is what gives it. */
+  /** Whether passing it gives a certificate. Never at the end of a course, where finishing the course is what gives it. */
   certificate: boolean;
   questions: QuestionForm[];
 }
@@ -114,12 +114,12 @@ function faultsOf(question: QuestionForm, asked: boolean, articles: readonly Exa
   return faults;
 }
 
-/** Whether the article where a question of a path is reviewed is no longer among those of the path: whoever misses it is sent nowhere. */
+/** Whether the article where a question of a course is reviewed is no longer among those of the course: whoever misses it is sent nowhere. */
 export const isUnreviewed = ({ reviewArticleId }: Pick<QuestionForm, 'reviewArticleId'>, articles: readonly ExamArticle[]): boolean => reviewArticleId !== null && articles.every(({ id }) => id !== reviewArticleId);
 
-/** While it is off it may be half written. Once the customers are asked for it, every question has to be one they can answer and, in a path (`articles`: those it has), review. */
+/** While it is off it may be half written. Once the customers are asked for it, every question has to be one they can answer and, in a course (`articles`: those it has), review. */
 export function examFaults({ enabled, passMark, attemptsPerDay, questions }: ExamForm, subject: ExamSubject, articles: readonly ExamArticle[]): ExamFaults {
-  const byQuestion = questions.map((question) => [question.id, faultsOf(question, enabled, subject === 'path' ? articles : undefined)] as const).filter(([, faults]) => Object.keys(faults).length > 0);
+  const byQuestion = questions.map((question) => [question.id, faultsOf(question, enabled, subject === 'course' ? articles : undefined)] as const).filter(([, faults]) => Object.keys(faults).length > 0);
   return {
     ...(isWholeUpTo(100, passMark) ? {} : { passMark: 'INVALID' }),
     ...(isWholeUpTo(MAX_ATTEMPTS_PER_DAY, attemptsPerDay) ? {} : { attemptsPerDay: 'INVALID' }),
@@ -133,7 +133,7 @@ export const isFaultless = ({ byQuestion, ...rest }: ExamFaults): boolean => Obj
 export const isOftenMissed = ({ asked, missed }: { readonly asked: number; readonly missed: number }): boolean => missed >= 2 && missed * 2 >= asked;
 
 export const newOption = (): QuestionForm['options'][number] => ({ id: crypto.randomUUID(), text: '', right: false });
-/** `articles`: those of its path, if it is of one. With a single one there is nothing to choose. */
+/** `articles`: those of its course, if it is of one. With a single one there is nothing to choose. */
 export const newQuestion = (articles: readonly ExamArticle[]): QuestionForm => ({
   id: crypto.randomUUID(),
   kind: 'ONE',
@@ -221,7 +221,7 @@ const EXAM_FORM_FIELDS: readonly ExamFormField[] = ['passMark', 'attemptsPerDay'
 export type ExamRefusal = FormRefusal<ExamFormField>;
 export type ExamOutcome = FormOutcome<{ readonly version: number }, ExamFormField>;
 
-/** The exam of an article or of a path through the BFF; a refusal of a change is an answer, never a rejection. A read rejects, as every read of the panel does. */
+/** The exam of an article or of a course through the BFF; a refusal of a change is an answer, never a rejection. A read rejects, as every read of the panel does. */
 export function examActions(api: KnowledgeApi, subject: ExamSubject, id: string) {
   const url = `/api/knowledge/exams/${subject}/${encodeURIComponent(id)}`;
   return {

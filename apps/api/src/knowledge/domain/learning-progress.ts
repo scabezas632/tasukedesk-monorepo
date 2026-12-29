@@ -13,21 +13,21 @@ export interface ArticleCompletion {
 export interface ExamPass {
   readonly number: number;
   readonly passedAt: Date;
-  /** The one they had its article or its path in (ADR-0172 §5); absent for the original, of whoever passed it before there were several. */
+  /** The one they had its article or its course in (ADR-0172 §5); absent for the original, of whoever passed it before there were several. */
   readonly language?: ArticleLanguage | undefined;
 }
 
 /**
- * What a person did in the academy: each article they completed, the day they finished each path and each exam they passed, by their ids; an exam has that of its article or its path. Kept
+ * What a person did in the academy: each article they completed, the day they finished each course and each exam they passed, by their ids; an exam has that of its article or its course. Kept
  * until somebody asks to erase it (ADR-0170 §10).
  */
 export interface LearningProgress {
   readonly articles: ReadonlyMap<string, ArticleCompletion>;
-  readonly paths: ReadonlyMap<string, Date>;
+  readonly courses: ReadonlyMap<string, Date>;
   readonly exams: ReadonlyMap<string, ExamPass>;
 }
 
-export const NO_PROGRESS: LearningProgress = { articles: new Map(), paths: new Map(), exams: new Map() };
+export const NO_PROGRESS: LearningProgress = { articles: new Map(), courses: new Map(), exams: new Map() };
 
 export interface CompletionState {
   readonly completedAt: Date;
@@ -57,9 +57,9 @@ export function completionOf(article: CompletableArticle, { articles }: Learning
 export const takesThePlace = (article: CompletableArticle, next: Pick<ArticleCompletion, 'number' | 'language'>, had: ArticleCompletion): boolean =>
   next.number > had.number || (next.language !== had.language && changedFor(article, had) && !changedFor(article, next));
 
-/** A path as one person goes through it. */
-export interface PathWalk {
-  /** In the order of the path. Never empty. */
+/** A course as one person goes through it. */
+export interface CourseWalk {
+  /** In the order of the course. Never empty. */
   readonly articles: readonly SuggestableArticle[];
   /** How many of those they completed. */
   readonly completedCount: number;
@@ -69,20 +69,20 @@ export interface PathWalk {
 const latest = (days: readonly Date[]): Date => new Date(Math.max(...days.map((day) => day.getTime())));
 
 /**
- * ADR-0170 §5: the articles of a path that the customers read now, and how far this person is. It is finished once all of them are completed, and its exam passed if it asks for one, in any
+ * ADR-0170 §5: the articles of a course that the customers read now, and how far this person is. It is finished once all of them are completed, and its exam passed if it asks for one, in any
  * order; and stays so: whoever finished it does not see the articles that are added later, unless nothing of what they completed is left. `null` while there is nothing to read in it.
  */
 export function walkOf(
-  path: { readonly id: string; readonly articleIds: readonly string[]; readonly asksForExam?: boolean },
+  course: { readonly id: string; readonly articleIds: readonly string[]; readonly asksForExam?: boolean },
   readable: ReadonlyMap<string, SuggestableArticle>,
   progress: LearningProgress,
-): PathWalk | null {
-  const articles = path.articleIds.flatMap((id) => readable.get(id) ?? []);
+): CourseWalk | null {
+  const articles = course.articleIds.flatMap((id) => readable.get(id) ?? []);
   if (articles.length === 0) return null;
   const completed = articles.filter(({ id }) => progress.articles.has(id));
-  const passedAt = path.asksForExam === true ? progress.exams.get(path.id)?.passedAt : undefined;
-  const nothingLeft = completed.length === articles.length && (path.asksForExam !== true || passedAt !== undefined);
+  const passedAt = course.asksForExam === true ? progress.exams.get(course.id)?.passedAt : undefined;
+  const nothingLeft = completed.length === articles.length && (course.asksForExam !== true || passedAt !== undefined);
   const days = [...completed.flatMap(({ id }) => progress.articles.get(id)?.completedAt ?? []), ...(passedAt === undefined ? [] : [passedAt])];
-  const finishedAt = progress.paths.get(path.id) ?? (nothingLeft ? latest(days) : null);
+  const finishedAt = progress.courses.get(course.id) ?? (nothingLeft ? latest(days) : null);
   return { articles: finishedAt !== null && completed.length > 0 ? completed : articles, completedCount: completed.length, finishedAt };
 }

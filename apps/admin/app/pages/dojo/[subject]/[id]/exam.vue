@@ -11,30 +11,30 @@ import { memberOfProduct } from '../../../../utils/navigation';
 import { problemCode } from '../../../../utils/problem';
 
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
-definePageMeta({ validate: ({ params: { subject, id } }) => (subject === 'articles' || subject === 'paths') && typeof id === 'string' && UUID.test(id) });
+definePageMeta({ validate: ({ params: { subject, id } }) => (subject === 'articles' || subject === 'courses') && typeof id === 'string' && UUID.test(id) });
 
-/** ADR-0170 §6, §9: the exam of an article or of a learning path, at the address of what it is of. The API answers it only to whoever publishes in its product, which need not be the one in use. */
+/** ADR-0170 §6, §9: the exam of an article or of a course, at the address of what it is of. The API answers it only to whoever publishes in its product, which need not be the one in use. */
 const { t } = useI18n();
 const route = useRoute<'dojo-subject-id-exam'>();
 const api = useApi();
 const { me, agent } = useWorkspace();
 const { catalog, products, productId: inUse } = useDojo();
 
-const subject = computed<ExamSubject>(() => (route.params.subject === 'paths' ? 'path' : 'article'));
+const subject = computed<ExamSubject>(() => (route.params.subject === 'courses' ? 'course' : 'article'));
 const id = computed(() => String(route.params.id));
 const actions = computed(() => examActions((url, options) => api(url, options as Parameters<typeof api>[1]), subject.value, id.value));
 const exam = useAsyncData(() => `dojo-exam-${subject.value}-${id.value}`, () => actions.value.read(), { watch: [subject, id] });
 /** The exam on screen is the one the address names: a page reused from one to the next shows nothing of the first while the second loads. */
 const shown = computed(() => {
   const read = exam.data.value;
-  return read?.id.toLowerCase() === id.value.toLowerCase() && (read.kind === 'PATH') === (subject.value === 'path') ? read : undefined;
+  return read?.id.toLowerCase() === id.value.toLowerCase() && (read.kind === 'COURSE') === (subject.value === 'course') ? read : undefined;
 });
 const product = computed(() => products.value.find((candidate) => candidate.id === shown.value?.productId));
 const title = computed(() => shown.value?.title ?? '');
 useHead({ title: () => (title.value === '' ? t('dojo.exam.title') : t('dojo.exam.of', { title: title.value })) });
 const back = computed(() => ({
-  label: title.value !== '' ? title.value : t(subject.value === 'path' ? 'dojo.paths.columns.path' : 'dojo.articles.columns.article'),
-  to: `/dojo/${subject.value === 'path' ? 'paths' : 'articles'}/${id.value}`,
+  label: title.value !== '' ? title.value : t(subject.value === 'course' ? 'dojo.courses.columns.course' : 'dojo.articles.columns.article'),
+  to: `/dojo/${subject.value === 'course' ? 'courses' : 'articles'}/${id.value}`,
 }));
 
 const failure = computed<unknown>(() => me.error.value ?? catalog.error.value ?? exam.error.value ?? undefined);

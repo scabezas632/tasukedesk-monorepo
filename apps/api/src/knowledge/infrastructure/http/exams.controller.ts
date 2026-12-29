@@ -11,13 +11,13 @@ import { GetExam, ListExamPassers, SaveExam } from '../../application/exam-editi
 import type { ExamReference } from '../../application/exam-editing.js';
 import { completerList } from './completion.views.js';
 
-/** Which exam: that of an article or that of a path, by the id of either. */
-const examPath = z.object({ kind: z.enum(['article', 'path']), id: z.string().min(1).max(100) });
+/** Which exam: that of an article or that of a course, by the id of either. */
+const examPath = z.object({ kind: z.enum(['article', 'course']), id: z.string().min(1).max(100) });
 type ExamPath = z.infer<typeof examPath>;
 
-const referenceOf = (actor: AgentActorRef, { kind, id }: ExamPath): ExamReference => ({ actor, kind: kind === 'article' ? 'ARTICLE' : 'PATH', id });
+const referenceOf = (actor: AgentActorRef, { kind, id }: ExamPath): ExamReference => ({ actor, kind: kind === 'article' ? 'ARTICLE' : 'COURSE', id });
 
-/** The exams of a product, for its editors (ADR-0170 §6, §9). Agents only: never a customer token nor a product API key. To anybody else an exam answers what its article or its path does. */
+/** The exams of a product, for its editors (ADR-0170 §6, §9). Agents only: never a customer token nor a product API key. To anybody else an exam answers what its article or its course does. */
 @Controller({ path: 'knowledge/exams', version: '1' })
 @UseGuards(AgentAuthGuard)
 export class ExamsController {

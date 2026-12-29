@@ -18,7 +18,7 @@ export interface ExamWorld {
 }
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
-const [PRODUCT, OTHER_PRODUCT, ANA, ARTICLE, PATH, OTHER_PATH, Q1, Q2, YES, NO] = [id('aa'), id('ab'), id('e1'), id('a1'), id('b1'), id('b2'), id('c1'), id('c2'), id('d1'), id('d2')];
+const [PRODUCT, OTHER_PRODUCT, ANA, ARTICLE, COURSE, OTHER_COURSE, Q1, Q2, YES, NO] = [id('aa'), id('ab'), id('e1'), id('a1'), id('b1'), id('b2'), id('c1'), id('c2'), id('d1'), id('d2')];
 
 /** The suite the in-memory and the Mongo store of the exams must pass (ADR-0170 §6). */
 export function examRepositoryContract(make: () => Promise<ExamWorld>): void {
@@ -44,9 +44,9 @@ export function examRepositoryContract(make: () => Promise<ExamWorld>): void {
   const load = async (examId: string): Promise<Exam> => (await world.exams.findById(examId)).unwrap();
 
   it('stores an exam with its event and reads it back, under the id of what it is of', async () => {
-    const exam = await stored('PATH', PATH);
-    expect((await load(PATH.toUpperCase())).toSnapshot()).toEqual({ ...exam.toSnapshot(), version: 1 });
-    expect(await world.events()).toEqual([{ type: EXAM_CHANGED, payload: { pathId: PATH, productId: PRODUCT, enabled: true, number: 1 } }]);
+    const exam = await stored('COURSE', COURSE);
+    expect((await load(COURSE.toUpperCase())).toSnapshot()).toEqual({ ...exam.toSnapshot(), version: 1 });
+    expect(await world.events()).toEqual([{ type: EXAM_CHANGED, payload: { courseId: COURSE, productId: PRODUCT, enabled: true, number: 1 } }]);
   });
 
   it('stores what its questions say in other languages (ADR-0172 §6)', async () => {
@@ -72,42 +72,42 @@ export function examRepositoryContract(make: () => Promise<ExamWorld>): void {
     await stored('ARTICLE', other, { certificate: true }, OTHER_PRODUCT);
     await stored('ARTICLE', off, { certificate: true, enabled: false });
     await stored('ARTICLE', without);
-    await stored('PATH', PATH, { certificate: true });
+    await stored('COURSE', COURSE, { certificate: true });
     expect((await load(ARTICLE)).toSnapshot().certificate).toBe(true);
     expect([await world.exams.certifyingArticles([PRODUCT]), await world.exams.certifyingArticles([PRODUCT, OTHER_PRODUCT]), await world.exams.certifyingArticles([])]).toEqual([new Set([ARTICLE]), new Set([ARTICLE, other]), new Set()]);
     expect(await inTenant(OTHER_TENANT_ID, () => world.exams.certifyingArticles([PRODUCT]))).toEqual(new Set());
   });
 
   it('refuses a stale write and writes nothing of it, the first one included', async () => {
-    const late = Exam.initial({ kind: 'PATH', id: PATH, productId: PRODUCT });
+    const late = Exam.initial({ kind: 'COURSE', id: COURSE, productId: PRODUCT });
     expectOk(late.change(content({ passMark: 10 }), ctx()));
-    await stored('PATH', PATH);
+    await stored('COURSE', COURSE);
     expectErr(await world.exams.save(late), ConcurrencyError);
-    const [first, second] = [await load(PATH), await load(PATH)];
+    const [first, second] = [await load(COURSE), await load(COURSE)];
     expectOk(first.change(content({ passMark: 50 }), ctx()));
     expectOk(await world.exams.save(first));
     expectOk(second.change(content({ passMark: 60 }), ctx()));
     expectErr(await world.exams.save(second), ConcurrencyError);
-    const { passMark, number, version } = (await load(PATH)).toSnapshot();
+    const { passMark, number, version } = (await load(COURSE)).toSnapshot();
     expect([passMark, number, version, (await world.events()).length]).toEqual([50, 2, 2, 2]);
   });
 
-  it('tells which paths of these products ask for one now', async () => {
-    await stored('PATH', PATH);
-    await stored('PATH', OTHER_PATH, { enabled: false });
-    await stored('PATH', id('b3'), { passMark: 100, questions: [statement] }, OTHER_PRODUCT);
+  it('tells which courses of these products ask for one now', async () => {
+    await stored('COURSE', COURSE);
+    await stored('COURSE', OTHER_COURSE, { enabled: false });
+    await stored('COURSE', id('b3'), { passMark: 100, questions: [statement] }, OTHER_PRODUCT);
     await stored('ARTICLE', ARTICLE);
-    expect(await world.exams.askedOfPaths([PRODUCT])).toEqual(new Map([[PATH, { id: PATH, questionCount: 2, passMark: 70 }]]));
-    expect(await world.exams.askedOfPaths([PRODUCT, OTHER_PRODUCT])).toEqual(new Map([[PATH, { id: PATH, questionCount: 2, passMark: 70 }], [id('b3'), { id: id('b3'), questionCount: 1, passMark: 100 }]]));
-    expect(await world.exams.askedOfPaths([])).toEqual(new Map());
+    expect(await world.exams.askedOfCourses([PRODUCT])).toEqual(new Map([[COURSE, { id: COURSE, questionCount: 2, passMark: 70 }]]));
+    expect(await world.exams.askedOfCourses([PRODUCT, OTHER_PRODUCT])).toEqual(new Map([[COURSE, { id: COURSE, questionCount: 2, passMark: 70 }], [id('b3'), { id: id('b3'), questionCount: 1, passMark: 100 }]]));
+    expect(await world.exams.askedOfCourses([])).toEqual(new Map());
   });
 
   it('finds nothing for one nobody wrote, a value that is not an id, or that of another organization', async () => {
-    await stored('PATH', PATH);
+    await stored('COURSE', COURSE);
     for (const unknown of [ARTICLE, 'nada', '']) expect((await world.exams.findById(unknown)).isNone()).toBe(true);
     await inTenant(OTHER_TENANT_ID, async () => {
-      expect((await world.exams.findById(PATH)).isNone()).toBe(true);
-      expect(await world.exams.askedOfPaths([PRODUCT])).toEqual(new Map());
+      expect((await world.exams.findById(COURSE)).isNone()).toBe(true);
+      expect(await world.exams.askedOfCourses([PRODUCT])).toEqual(new Map());
     });
   });
 }

@@ -1,4 +1,4 @@
-import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_PATHS } from '../dev/demo-articles.ts';
+import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_COURSES } from '../dev/demo-articles.ts';
 import { expectNoSidewaysScroll, goTo, newcomer, openAcademy, part, phone, searchField, smallTargets, titled } from './support/academy.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { Locator, Page, Route } from '@playwright/test';
@@ -6,10 +6,10 @@ import type { Locator, Page, Route } from '@playwright/test';
 const idOf = (title: string) => DEMO_ARTICLES.find((article) => article.title === title)?.id;
 const RECOVER = idOf('Recuperar el acceso a la aplicación');
 const INVOICE = idOf('Descargar una factura');
-const [FIRST_STEPS, BUDGETS] = DEMO_PATHS.map(({ title }) => title) as [string, string];
+const [FIRST_STEPS, BUDGETS] = DEMO_COURSES.map(({ title }) => title) as [string, string];
 
 const row = (academy: Locator, title: string | RegExp) => part(academy, 'article-button').filter({ hasText: title });
-const path = (academy: Locator, title: string) => part(academy, 'path-button').filter({ hasText: title });
+const course = (academy: Locator, title: string) => part(academy, 'course-button').filter({ hasText: title });
 const HOME = copy('academy.homeTitle');
 const events = (page: Page) => page.evaluate(() => (window as unknown as { __events: Array<{ type: string; detail: unknown }> }).__events);
 
@@ -105,17 +105,17 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
   });
 
   // ADR-0170 §5 and §10.
-  test('goes through a path to its end with the keyboard alone, and keeps what was completed for the next visit @critical', async ({ page }) => {
+  test('goes through a course to its end with the keyboard alone, and keeps what was completed for the next visit @critical', async ({ page }) => {
     await page.setViewportSize(phone);
     const customer = newcomer();
     const academy = await openAcademy(page, '', customer);
-    await goTo(academy, copy('academy.paths'));
-    await expect(path(academy, BUDGETS)).toContainText(copy('academy.manyArticles', { count: '2' }));
-    await path(academy, BUDGETS).press('Enter');
+    await goTo(academy, copy('academy.courses'));
+    await expect(course(academy, BUDGETS)).toContainText(copy('academy.manyArticles', { count: '2' }));
+    await course(academy, BUDGETS).press('Enter');
     await expect(academy.getByRole('heading', { level: 2, name: BUDGETS })).toBeFocused();
-    await expect(part(academy, 'path-articles').getByRole('listitem')).toHaveCount(3); // its two articles and its certificate
+    await expect(part(academy, 'course-articles').getByRole('listitem')).toHaveCount(3); // its two articles and its certificate
 
-    await academy.getByRole('button', { name: copy('academy.pathStart'), exact: true }).press('Enter');
+    await academy.getByRole('button', { name: copy('academy.courseStart'), exact: true }).press('Enter');
     await expect(academy.getByRole('heading', { level: 2, name: 'Crear un presupuesto desde una plantilla' })).toBeFocused();
     const complete = academy.getByRole('button', { name: copy('academy.completeAndGo') });
     await expect(complete).toHaveAccessibleDescription(copy('academy.completeNote')); // said before anything is kept
@@ -127,19 +127,19 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await complete.press('Enter');
     await expect(titled(academy, BUDGETS)).toBeVisible();
     await expect(row(academy, 'Exportar un presupuesto')).toBeFocused(); // the way back from the last one read
-    await expect(part(academy, 'path-progress')).toHaveText(/^Completada el /);
-    await expect(part(academy, 'path-continue')).toHaveCount(0);
+    await expect(part(academy, 'course-progress')).toHaveText(/^Completado el /);
+    await expect(part(academy, 'course-continue')).toHaveCount(0);
 
     await openAcademy(page, '', customer);
-    await expect(part(academy, 'finished-paths')).toContainText(BUDGETS);
-    await expect(part(academy, 'next-step')).toContainText(copy('academy.startWith', { path: FIRST_STEPS }));
+    await expect(part(academy, 'finished-courses')).toContainText(BUDGETS);
+    await expect(part(academy, 'next-step')).toContainText(copy('academy.startWith', { course: FIRST_STEPS }));
     await goTo(academy, 'Presupuestos');
     await expect(row(academy, 'Crear un presupuesto')).toContainText(copy('academy.completed'));
   });
 
-  test('completing an article counts in its path, wherever it was opened from', async ({ page }) => {
+  test('completing an article counts in its course, wherever it was opened from', async ({ page }) => {
     const academy = await openAcademy(page, '', newcomer());
-    await expect(part(academy, 'next-step')).toContainText(copy('academy.startWith', { path: FIRST_STEPS }));
+    await expect(part(academy, 'next-step')).toContainText(copy('academy.startWith', { course: FIRST_STEPS }));
     await academy.getByRole('searchbox').fill('sin señal');
     await row(academy, 'Trabajar sin conexión').click();
     await expect(part(academy, 'read-bar')).toHaveCount(0);
@@ -149,15 +149,15 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await expect(row(academy, 'Trabajar sin conexión')).toContainText(copy('academy.completed'));
     await part(academy, 'clear-search').click();
     await expect(academy.getByRole('searchbox')).toBeFocused();
-    await expect(part(academy, 'next-step')).toContainText(copy('academy.goOnWith', { path: FIRST_STEPS }));
+    await expect(part(academy, 'next-step')).toContainText(copy('academy.goOnWith', { course: FIRST_STEPS }));
     await expect(part(academy, 'step').filter({ hasText: copy('academy.completed') })).toHaveText(/Trabajar sin conexión/);
-    await academy.getByRole('button', { name: copy('academy.pathContinue'), exact: true }).click();
+    await academy.getByRole('button', { name: copy('academy.courseContinue'), exact: true }).click();
     await expect(titled(academy, 'Instalar la aplicación en tu teléfono')).toBeFocused();
     await part(academy, 'back').click();
-    await expect(part(academy, 'path-articles')).toContainText(copy('academy.completed'));
+    await expect(part(academy, 'course-articles')).toContainText(copy('academy.completed'));
   });
 
-  test('the bar at the foot of an article of a path covers neither what takes the focus nor the «Ayuda» button, which never covers it @critical', async ({ page }) => {
+  test('the bar at the foot of an article of a course covers neither what takes the focus nor the «Ayuda» button, which never covers it @critical', async ({ page }) => {
     for (const size of [phone, { width: 1280, height: 520 }]) {
       await page.setViewportSize(size);
       await page.goto(`/demo/academy.html?customer=${newcomer()}`);
@@ -190,7 +190,7 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     }
   });
 
-  test('the «Ayuda» button leaves both answers in sight at the end of an article of a path, on the narrowest phone', async ({ page }) => {
+  test('the «Ayuda» button leaves both answers in sight at the end of an article of a course, on the narrowest phone', async ({ page }) => {
     const pill = page.locator('tasuke-launcher [part~="launcher-button"]');
     const covered = async (answer: Locator): Promise<boolean> => {
       const [over, under] = [await pill.boundingBox(), await answer.boundingBox()];
@@ -208,7 +208,7 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     }
   });
 
-  test('the question of an article of a path comes after it as any card after another, on a phone', async ({ page }) => {
+  test('the question of an article of a course comes after it as any card after another, on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const academy = await openAcademy(page, '', newcomer());
     await part(academy, 'next-step-button').click();
@@ -217,12 +217,12 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     expect(Math.round((question?.y ?? 0) - (article?.y ?? 0) - (article?.height ?? 0))).toBe(16);
   });
 
-  test('every step of a path is a card, the next one and the others alike', async ({ page }) => {
+  test('every step of a course is a card, the next one and the others alike', async ({ page }) => {
     const academy = await openAcademy(page, '', newcomer());
-    await goTo(academy, copy('academy.paths'));
-    await path(academy, FIRST_STEPS).click();
-    await expect(part(academy, 'path-continue')).toBeVisible();
-    const fills = await part(academy, 'path-articles')
+    await goTo(academy, copy('academy.courses'));
+    await course(academy, FIRST_STEPS).click();
+    await expect(part(academy, 'course-continue')).toBeVisible();
+    const fills = await part(academy, 'course-articles')
       .locator('.card')
       .evaluateAll((cards) => cards.map((card) => getComputedStyle(card).backgroundColor));
     expect(fills.length).toBeGreaterThan(4);
@@ -344,8 +344,8 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
       await goTo(academy, 'Aplicación móvil');
       await expect(academy.locator('[part~="topic"]')).toHaveCount(3);
       await expectNoSidewaysScroll(page);
-      await goTo(academy, copy('academy.paths'));
-      await path(academy, FIRST_STEPS).click();
+      await goTo(academy, copy('academy.courses'));
+      await course(academy, FIRST_STEPS).click();
       await row(academy, 'Recuperar el acceso').click();
       await expect(academy.locator('[part~="inline-image"]')).toBeVisible();
       await expectNoSidewaysScroll(page);
@@ -353,11 +353,11 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
       await expect(part(academy, 'step-count')).toContainText('3');
       await expectNoSidewaysScroll(page);
       await academy.locator('[part~="back"]').click();
-      await expect(part(academy, 'path-articles')).toBeVisible();
+      await expect(part(academy, 'course-articles')).toBeVisible();
       await expectNoSidewaysScroll(page);
       await academy.locator('[part~="back"]').click();
-      await goTo(academy, copy('academy.paths'));
-      await expect(path(academy, FIRST_STEPS).locator('progress')).toBeVisible();
+      await goTo(academy, copy('academy.courses'));
+      await expect(course(academy, FIRST_STEPS).locator('progress')).toBeVisible();
       await expectNoSidewaysScroll(page);
     });
   }
@@ -374,9 +374,9 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await goTo(academy, 'Aplicación móvil');
     await expect(part(academy, 'topic')).toHaveCount(3);
     expect(await smallTargets(academy)).toEqual([]);
-    await goTo(academy, copy('academy.paths'));
-    await path(academy, FIRST_STEPS).click();
-    await expect(academy.locator('[part~="path-continue"]')).toBeVisible();
+    await goTo(academy, copy('academy.courses'));
+    await course(academy, FIRST_STEPS).click();
+    await expect(academy.locator('[part~="course-continue"]')).toBeVisible();
     expect(await smallTargets(academy)).toEqual([]);
     await row(academy, 'Recuperar el acceso').click();
     await expect(academy.locator('[part~="complete"]')).toBeVisible();

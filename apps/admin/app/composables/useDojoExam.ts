@@ -4,8 +4,8 @@ import { examActions, isUnreviewed } from '../utils/exams';
 import type { ExamSubject } from '../utils/exams';
 
 /**
- * ADR-0170 §6: the exam of an article or of a learning path as what is beside it tells it. It is read again when `version` moves: a saved path may no longer have the article where a question is
- * reviewed. Nothing is read while there is no id (a path not saved yet).
+ * ADR-0170 §6: the exam of an article or of a course as what is beside it tells it. It is read again when `version` moves: a saved course may no longer have the article where a question is
+ * reviewed. Nothing is read while there is no id (a course not saved yet).
  */
 export function useDojoExam(subject: () => ExamSubject, id: () => string | undefined, version: () => number | undefined) {
   const api = useApi();

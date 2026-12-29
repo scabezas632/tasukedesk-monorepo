@@ -6,7 +6,7 @@ import { InMemoryArticleEditingStore } from '../../../../test/fakes/in-memory-ar
 import { InMemoryArticleImageRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
-import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
+import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -17,7 +17,7 @@ import { ArticleLimitReachedError, ArticleNotAllowedError, ArticleNotFoundError,
 import { ARTICLE_CREATED, ARTICLE_PUBLISHED, MAX_ARTICLES } from '../../domain/article.js';
 import type { ArticleContent } from '../../domain/article.js';
 import type { KnowledgeSettingsChanges } from '../../domain/knowledge-settings.js';
-import { LearningPath } from '../../domain/learning-path.js';
+import { Course } from '../../domain/course.js';
 import { AcademyPages } from '../academy-pages.js';
 import { AnnounceArticleEditing, LeaveArticleEditing } from '../article-editing.js';
 import { GetArticle, GetArticleVersion, ListArticles, ListArticleVersions, ListKnowledgeTopics } from '../article-reading.js';
@@ -57,7 +57,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
   let topics: KnowledgeTopic[];
   let authors: KnowledgeAuthor[];
   let settings: InMemoryKnowledgeSettingsRepository;
-  let paths: InMemoryLearningPathRepository;
+  let courses: InMemoryCourseRepository;
   let deps: ArticleWritingDeps;
   const names = { displayNamesOf: (ids: readonly string[]) => Promise.resolve(new Map([[ANA, 'Ana Rivas'], [LUIS, 'Luis Mora']].filter(([id]) => ids.includes(id as string)) as Array<[string, string]>)) };
   const authorDirectory = { authorsOf: (productId: string) => Promise.resolve(productId === PRODUCT ? authors : []) };
@@ -68,7 +68,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
     versions = new InMemoryArticleVersionRepository();
     editing = new InMemoryArticleEditingStore();
     settings = new InMemoryKnowledgeSettingsRepository();
-    paths = new InMemoryLearningPathRepository();
+    courses = new InMemoryCourseRepository();
     clock = new FakeClock(new Date('2026-12-24T12:00:00.000Z'));
     topics = [
       { id: TOPIC, productId: PRODUCT, name: 'Cuenta', parentTopicId: null, depth: 1, archived: false },
@@ -88,7 +88,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
     };
   });
 
-  const reading = () => ({ articles, versions, videos: new InMemoryArticleVideoRepository(), topics: topicDirectory, authors: authorDirectory, settings, pages: new AcademyPages({ settings, portals: new InMemoryAcademyPortalRepository(), owners: { groupsWith: () => Promise.resolve([]) }, domains: [] }), paths, names, clock, policy: new KnowledgeAccessPolicy() });
+  const reading = () => ({ articles, versions, videos: new InMemoryArticleVideoRepository(), topics: topicDirectory, authors: authorDirectory, settings, pages: new AcademyPages({ settings, portals: new InMemoryAcademyPortalRepository(), owners: { groupsWith: () => Promise.resolve([]) }, domains: [] }), courses, names, clock, policy: new KnowledgeAccessPolicy() });
   const presence = () => ({ articles, editing, names, clock, policy: new KnowledgeAccessPolicy() });
   const create = async (overrides: Partial<ArticleContent> = {}): Promise<string> => expectOk(await new CreateArticle(deps).execute({ actor: author, productId: PRODUCT, content: content(overrides) })).articleId;
   const versionOf = async (articleId: string): Promise<number> => (await articles.findById(articleId)).unwrap().version;
@@ -310,12 +310,12 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
       expectOk(own.change(changes, deps.contexts.create({ actor: admin })));
       expectOk(await settings.save(own));
     };
-    const path = async (title: string, articleIds: readonly string[], state: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' = 'PUBLISHED'): Promise<string> => {
+    const course = async (title: string, articleIds: readonly string[], state: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' = 'PUBLISHED'): Promise<string> => {
       const ctx = deps.contexts.create({ actor: editor });
-      const made = expectOk(LearningPath.create({ productId: PRODUCT, content: { title, description: 'En orden.', articleIds, certificate: false } }, ctx));
+      const made = expectOk(Course.create({ productId: PRODUCT, content: { title, description: 'En orden.', articleIds, certificate: false } }, ctx));
       if (state !== 'DRAFT') expectOk(made.publish(ctx));
       if (state === 'ARCHIVED') expectOk(made.archive(ctx));
-      expectOk(await paths.save(made));
+      expectOk(await courses.save(made));
       return made.id;
     };
     const published = async (): Promise<string> => {
@@ -324,23 +324,23 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
       return articleId;
     };
 
-    it('tells whoever writes: in the widget, in the academy and in each published path that holds it, by title', async () => {
+    it('tells whoever writes: in the widget, in the academy and in each published course that holds it, by title', async () => {
       const articleId = await published();
       const other = await published();
       await turnOn({ suggestsArticles: true, academyUrl: 'https://obrapro.example/academia' });
-      const last = await path('Primeros pasos: etapa 10', [articleId]);
-      const second = await path('Primeros pasos: etapa 2', [articleId]);
-      const first = await path('Accesos', [other, articleId]);
-      await path('Sin este', [other]);
-      await path('En borrador', [articleId], 'DRAFT');
-      await path('Archivada', [articleId], 'ARCHIVED');
-      const expected = { widget: true, academy: true, paths: [{ id: first, title: 'Accesos' }, { id: second, title: 'Primeros pasos: etapa 2' }, { id: last, title: 'Primeros pasos: etapa 10' }] };
+      const last = await course('Primeros pasos: etapa 10', [articleId]);
+      const second = await course('Primeros pasos: etapa 2', [articleId]);
+      const first = await course('Accesos', [other, articleId]);
+      await course('Sin este', [other]);
+      await course('En borrador', [articleId], 'DRAFT');
+      await course('Archivada', [articleId], 'ARCHIVED');
+      const expected = { widget: true, academy: true, courses: [{ id: first, title: 'Accesos' }, { id: second, title: 'Primeros pasos: etapa 2' }, { id: last, title: 'Primeros pasos: etapa 10' }] };
       expect(await places(author, articleId)).toEqual(expected);
       expect(await places(editor, articleId)).toEqual(expected);
     });
 
     it('says nowhere while the product offers no article and has no academy', async () => {
-      expect(await places(author, await published())).toEqual({ widget: false, academy: false, paths: [] });
+      expect(await places(author, await published())).toEqual({ widget: false, academy: false, courses: [] });
     });
 
     it('is not offered in the widget once its review passed, and is still in the academy', async () => {
@@ -350,13 +350,13 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
       expect(await places(author, articleId)).toMatchObject({ widget: false, academy: true });
     });
 
-    it('says nothing to whoever only reads, nor of what is not published, and then reads neither the settings nor the paths', async () => {
+    it('says nothing to whoever only reads, nor of what is not published, and then reads neither the settings nor the courses', async () => {
       const draft = await create();
       const gone = await published();
       expectOk(await new ArchiveArticle(deps).execute({ actor: editor, articleId: gone, expectedVersion: await versionOf(gone) }));
       const live = await published();
       const untouched = () => Promise.reject(new Error('read'));
-      const blind = new GetArticle({ ...reading(), settings: { of: untouched }, pages: { of: untouched }, paths: { listPublished: untouched } });
+      const blind = new GetArticle({ ...reading(), settings: { of: untouched }, pages: { of: untouched }, courses: { listPublished: untouched } });
       for (const [actor, articleId] of [[reader, live], [author, draft], [author, gone]] as const) {
         expect(expectOk(await blind.execute({ actor, articleId })).places).toBeNull();
       }

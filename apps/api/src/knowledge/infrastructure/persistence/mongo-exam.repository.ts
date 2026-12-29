@@ -83,8 +83,8 @@ export class MongoExamRepository implements ExamRepository {
     });
   }
 
-  async askedOfPaths(productIds: readonly string[]): Promise<ReadonlyMap<string, AskedExam>> {
-    const docs = await this.exams.find({ productId: { $in: productIds.map(toBinary) }, kind: 'PATH', enabled: true }, { projection: { passMark: 1, 'questions.questionId': 1 } });
+  async askedOfCourses(productIds: readonly string[]): Promise<ReadonlyMap<string, AskedExam>> {
+    const docs = await this.exams.find({ productId: { $in: productIds.map(toBinary) }, kind: 'COURSE', enabled: true }, { projection: { passMark: 1, 'questions.questionId': 1 } });
     return new Map(docs.map(({ _id, passMark, questions }) => [fromBinary(_id), { id: fromBinary(_id), questionCount: questions.length, passMark }]));
   }
 

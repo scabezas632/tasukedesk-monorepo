@@ -16,7 +16,7 @@ import {
 import { CertificateAnnulledError, CertificateLinkNotOfferedError, CertificateNameMissingError, CertificateNotFoundError, InvalidAnnulmentError } from '../../../../knowledge/domain/certificate.errors.js';
 import { CompanyPersonNotFoundError, CompanyProgressNotAllowedError, CompanySubjectNotFoundError } from '../../../../knowledge/domain/company-progress.errors.js';
 import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError, ExamNotFoundError, ExamRequiredError, InvalidExamError } from '../../../../knowledge/domain/exam.errors.js';
-import { InvalidLearningPathError, LearningPathArchivedError, LearningPathLimitReachedError, LearningPathNotArchivedError, LearningPathNotFoundError } from '../../../../knowledge/domain/learning-path.errors.js';
+import { InvalidCourseError, CourseArchivedError, CourseLimitReachedError, CourseNotArchivedError, CourseNotFoundError } from '../../../../knowledge/domain/course.errors.js';
 import { globSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -221,11 +221,11 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new CompanyProgressNotAllowedError(), 403, 'Company progress not allowed', 'COMPANY_PROGRESS_NOT_ALLOWED'],
     [new CompanyPersonNotFoundError(), 404, 'Company person not found', 'COMPANY_PERSON_NOT_FOUND'],
     [new CompanySubjectNotFoundError(), 404, 'Company subject not found', 'COMPANY_SUBJECT_NOT_FOUND'],
-    [new InvalidLearningPathError('articleIds', 'NONE_PUBLISHED'), 422, 'Invalid learning path', 'INVALID_LEARNING_PATH'],
-    [new LearningPathNotFoundError(), 404, 'Learning path not found', 'LEARNING_PATH_NOT_FOUND'],
-    [new LearningPathArchivedError(), 409, 'Learning path archived', 'LEARNING_PATH_ARCHIVED'],
-    [new LearningPathNotArchivedError(), 409, 'Learning path not archived', 'LEARNING_PATH_NOT_ARCHIVED'],
-    [new LearningPathLimitReachedError(100), 409, 'Learning path limit reached', 'LEARNING_PATH_LIMIT_REACHED'],
+    [new InvalidCourseError('articleIds', 'NONE_PUBLISHED'), 422, 'Invalid course', 'INVALID_COURSE'],
+    [new CourseNotFoundError(), 404, 'Course not found', 'COURSE_NOT_FOUND'],
+    [new CourseArchivedError(), 409, 'Course archived', 'COURSE_ARCHIVED'],
+    [new CourseNotArchivedError(), 409, 'Course not archived', 'COURSE_NOT_ARCHIVED'],
+    [new CourseLimitReachedError(100), 409, 'Course limit reached', 'COURSE_LIMIT_REACHED'],
     [new InvalidExamError('questions', 'ANSWER', 2), 422, 'Invalid exam', 'INVALID_EXAM'],
     [new ExamNotFoundError(), 404, 'Exam not found', 'EXAM_NOT_FOUND'],
     [new ExamChangedError(), 409, 'Exam changed', 'EXAM_CHANGED'],

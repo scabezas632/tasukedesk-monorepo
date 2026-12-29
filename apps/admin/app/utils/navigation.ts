@@ -275,14 +275,14 @@ export const sharedWith = (application: SharingApplication, path: string): boole
 /** The pages of Dojo itself, first in its menu (ADR-0170 §8). Each entry is added here when its screen lands. */
 const DOJO_ENTRIES = [
   { id: 'articles', labelKey: 'shell.dojo.articles', to: '/dojo' },
-  { id: 'paths', labelKey: 'shell.dojo.paths', to: '/dojo/paths' },
+  { id: 'courses', labelKey: 'shell.dojo.courses', to: '/dojo/courses' },
   { id: 'indicators', labelKey: 'shell.dojo.indicators', to: '/dojo/indicators' },
   { id: 'settings', labelKey: 'shell.dojo.settings', to: '/dojo/settings' },
 ] as const satisfies readonly NavItem[];
 export type DojoEntry = (typeof DOJO_ENTRIES)[number];
 
-const DOJO_NEEDS: Readonly<Partial<Record<DojoEntry['id'], ArticleAccess>>> = { paths: 'EDITOR', indicators: 'EDITOR', settings: 'ADMIN' };
-/** What a person finds first in the menu of Dojo for the product in use: the learning paths and how the articles do are for who publishes them, and its settings, its administrator's (ADR-0170 §4, §5, §9). */
+const DOJO_NEEDS: Readonly<Partial<Record<DojoEntry['id'], ArticleAccess>>> = { courses: 'EDITOR', indicators: 'EDITOR', settings: 'ADMIN' };
+/** What a person finds first in the menu of Dojo for the product in use: the courses and how the articles do are for who publishes them, and its settings, its administrator's (ADR-0170 §4, §5, §9). */
 export const dojoEntries = (access: ArticleAccess | undefined): readonly DojoEntry[] =>
   DOJO_ENTRIES.filter(({ id }) => {
     const needed = DOJO_NEEDS[id];

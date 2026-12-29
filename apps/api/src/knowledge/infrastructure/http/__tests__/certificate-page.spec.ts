@@ -34,8 +34,8 @@ describe('the page of a certificate', () => {
     expect(read(page({}, { locale: 'en' }))).toBe('It is authentic and still valid Issued by Academia Libro de Obra. Academia Libro de Obra Certificate This certifies that Ana Pérez passed Entrar a la obra Version 2 of the exam Date January 3, 2027 Issued by Academia Libro de Obra Check that it is authentic at academia.example');
   });
 
-  it('says of a path without an exam that they completed it, and of no version', () => {
-    expect(read(page({ kind: 'PATH', title: 'Primeros pasos', examNumber: null }))).toContain('Ana Pérez completó Primeros pasos Fecha');
+  it('says of a course without an exam that they completed it, and of no version', () => {
+    expect(read(page({ kind: 'COURSE', title: 'Primeros pasos', examNumber: null }))).toContain('Ana Pérez completó Primeros pasos Fecha');
     expect(read(page({ examNumber: null }, { locale: 'en' }))).toContain('Ana Pérez completed Entrar a la obra Date');
   });
 

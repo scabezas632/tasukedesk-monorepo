@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import type { CertificateLook, CertificatePublicLink, CustomerCertificate, OfferedCertificate, OfferedCertificateList } from '@tasuke/sdk';
 import { DEMO_CODE } from './demo-code.ts';
 
-/** What a customer did that gives a certificate, under the id of its article or its path. */
+/** What a customer did that gives a certificate, under the id of its article or its course. */
 export interface Earned extends Pick<OfferedCertificate, 'id' | 'kind' | 'title' | 'examNumber'> {
   readonly at: string;
 }

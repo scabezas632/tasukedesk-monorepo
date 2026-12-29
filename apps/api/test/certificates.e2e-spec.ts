@@ -1,5 +1,5 @@
 import {
-  academyPathSchema, academySchema, completerListSchema, customerArticleSchema, customerCertificateSchema, customerExamSchema, issuedCertificateSchema, knowledgeProductListSchema, knowledgeSettingsSchema, learningPathCreatedSchema,
+  academyCourseSchema, academySchema, completerListSchema, customerArticleSchema, customerCertificateSchema, customerExamSchema, issuedCertificateSchema, knowledgeProductListSchema, knowledgeSettingsSchema, courseCreatedSchema,
   offeredCertificateListSchema, productUsagesSchema, readerDataListSchema,
 } from '@tasuke/contracts';
 import sharp from 'sharp';
@@ -37,10 +37,10 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
     await examOf(id, certificate);
     return id;
   };
-  const publishedPath = async (articleIds: readonly string[], certificate = true): Promise<string> => {
+  const publishedCourse = async (articleIds: readonly string[], certificate = true): Promise<string> => {
     const body = { productId: w.productA, title: 'Primeros pasos', description: 'Para empezar', articleIds, certificate };
-    const { id } = learningPathCreatedSchema.parse((await w.as(w.http.post('/v1/knowledge/learning-paths'), editor).send(body).expect(201)).body);
-    await w.as(w.http.post(`/v1/knowledge/learning-paths/${id}/publish`), editor).send({ expectedVersion: 1 }).expect(200);
+    const { id } = courseCreatedSchema.parse((await w.as(w.http.post('/v1/knowledge/courses'), editor).send(body).expect(201)).body);
+    await w.as(w.http.post(`/v1/knowledge/courses/${id}/publish`), editor).send({ expectedVersion: 1 }).expect(200);
     return id;
   };
 
@@ -77,17 +77,17 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
 
   it('is titled in the language it was earned in, for good (ADR-0172 §5)', async () => {
     const [enter, customer] = [await published({ title: 'Entrar' }), await ana()];
-    const pathId = await publishedPath([enter]);
+    const courseId = await publishedCourse([enter]);
     const translations = [{ language: 'en', title: 'First steps', description: 'To begin' }];
-    await put(`/v1/knowledge/learning-paths/${pathId}`, editor).send({ title: 'Primeros pasos', description: 'Para empezar', articleIds: [enter], certificate: true, translations, expectedVersion: 2 }).expect(200);
+    await put(`/v1/knowledge/courses/${courseId}`, editor).send({ title: 'Primeros pasos', description: 'Para empezar', articleIds: [enter], certificate: true, translations, expectedVersion: 2 }).expect(200);
     const translation = `/v1/knowledge/articles/${enter}/translations/en`;
     const { version } = (await put(`${translation}/draft`, editor).send({ title: 'Sign in', summary: 'The steps', text: 'Open it.', expectedVersion: 2 }).expect(200)).body as { version: number };
     await w.as(w.http.post(`${translation}/publish`), editor).send({ original: 1, expectedVersion: version }).expect(200);
     await put(`/v1/me/articles/${enter}/completion`, customer).send({ number: 2, language: 'en' }).expect(200);
     expect((await listed(customer)).map(({ title }) => title)).toEqual(['First steps']);
-    expect((await opened(customer, pathId)).title).toBe('First steps');
-    await put(`/v1/knowledge/learning-paths/${pathId}`, editor).send({ title: 'Primeros pasos', description: 'Para empezar', articleIds: [enter], certificate: true, translations: [], expectedVersion: 3 }).expect(200);
-    expect((await opened(customer, pathId)).title).toBe('First steps');
+    expect((await opened(customer, courseId)).title).toBe('First steps');
+    await put(`/v1/knowledge/courses/${courseId}`, editor).send({ title: 'Primeros pasos', description: 'Para empezar', articleIds: [enter], certificate: true, translations: [], expectedVersion: 3 }).expect(200);
+    expect((await opened(customer, courseId)).title).toBe('First steps');
   });
 
   it('is issued when who passed the exam opens it, with the logo of the product, and says the same from then on', async () => {
@@ -120,15 +120,15 @@ describe('the certificates of the academy (ADR-0170 §7)', () => {
     expect([await listed(customer), await counted(customer), await recorded()]).toEqual([[{ ...offer, ...drawn }], 1, ['issued']]);
   });
 
-  it('is given by a path without an exam to who completes it, and says of none that they passed it', async () => {
+  it('is given by a course without an exam to who completes it, and says of none that they passed it', async () => {
     const articleId = await published();
-    const pathId = await publishedPath([articleId]);
+    const courseId = await publishedCourse([articleId]);
     const customer = await ana();
-    const path = async () => academyPathSchema.strict().parse((await get(`/v1/me/learning-paths/${pathId}`, customer).expect(200)).body);
-    expect([await path(), await refused(customer, pathId)]).toMatchObject([{ givesCertificate: true, finishedAt: null }, 'CERTIFICATE_NOT_FOUND']);
+    const course = async () => academyCourseSchema.strict().parse((await get(`/v1/me/courses/${courseId}`, customer).expect(200)).body);
+    expect([await course(), await refused(customer, courseId)]).toMatchObject([{ givesCertificate: true, finishedAt: null }, 'CERTIFICATE_NOT_FOUND']);
     await complete(customer, articleId);
-    expect(await path()).toMatchObject({ givesCertificate: true, finishedAt: expect.any(String) as unknown, certificateLook: { design: { frame: 'classic' }, brand: { accent: '#1e3a8a' } } });
-    expect(await opened(customer, pathId)).toMatchObject({ id: pathId, kind: 'PATH', title: 'Primeros pasos', examNumber: null });
+    expect(await course()).toMatchObject({ givesCertificate: true, finishedAt: expect.any(String) as unknown, certificateLook: { design: { frame: 'classic' }, brand: { accent: '#1e3a8a' } } });
+    expect(await opened(customer, courseId)).toMatchObject({ id: courseId, kind: 'COURSE', title: 'Primeros pasos', examNumber: null });
     expect(await refused(customer, articleId)).toBe('CERTIFICATE_NOT_FOUND'); // an article without an exam gives none
   });
 

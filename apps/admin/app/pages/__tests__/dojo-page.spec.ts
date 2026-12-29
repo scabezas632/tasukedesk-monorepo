@@ -3,12 +3,12 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactive, ref, watch } from 'vue';
 import type { Component, Ref } from 'vue';
-import type { Article, ArticleListItem, Exam, KnowledgeProduct, LearningPath } from '@tasuke/sdk';
+import type { Article, ArticleListItem, Exam, KnowledgeProduct, Course } from '@tasuke/sdk';
 import es from '../../../i18n/locales/es.json';
 import { pickDays, rangeText } from '../../test-support/date-range';
 import { noExam } from '../../test-support/exam';
 import ArticleEditor from '../../components/dojo/ArticleEditor.vue';
-import LearningPathEditor from '../../components/dojo/LearningPathEditor.vue';
+import CourseEditor from '../../components/dojo/CourseEditor.vue';
 import { useDojoTopicTickets } from '../../composables/useDojoTopicTickets';
 import { useDojoTopics } from '../../composables/useDojoTopics';
 import ExamPage from '../dojo/[subject]/[id]/exam.vue';
@@ -16,9 +16,9 @@ import ArticlePage from '../dojo/articles/[id].vue';
 import NewArticlePage from '../dojo/articles/new.vue';
 import DojoPage from '../dojo/index.vue';
 import IndicatorsPage from '../dojo/indicators.vue';
-import LearningPathPage from '../dojo/paths/[id].vue';
-import LearningPathsPage from '../dojo/paths/index.vue';
-import NewLearningPathPage from '../dojo/paths/new.vue';
+import CoursePage from '../dojo/courses/[id].vue';
+import CoursesPage from '../dojo/courses/index.vue';
+import NewCoursePage from '../dojo/courses/new.vue';
 import SettingsPage from '../dojo/settings/index.vue';
 
 /** The pages of Dojo (ADR-0170 §1, §8, §9), outside Nuxt. */
@@ -97,7 +97,7 @@ beforeEach(() => {
     [`/api/knowledge/articles/${ID}/versions`]: { items: [] },
     [`/api/knowledge/articles/${ID}/editing`]: { others: [] },
     [`/api/knowledge/exams/article/${ID}`]: noExam('ARTICLE', ID),
-    [`/api/knowledge/exams/path/${ID}`]: noExam('PATH', ID),
+    [`/api/knowledge/exams/course/${ID}`]: noExam('COURSE', ID),
   };
   api = vi.fn<(url: string, options?: unknown) => Promise<unknown>>((url) => (answers[url] instanceof Error ? Promise.reject(answers[url]) : url in answers ? Promise.resolve(answers[url]) : Promise.reject(new Error(`unexpected ${url}`))));
   router.push.mockClear();
@@ -287,44 +287,44 @@ describe('the page of a new article', () => {
   });
 });
 
-// ADR-0170 §5, §9: the learning paths of a product, for whoever publishes its articles.
-describe('the learning paths of Dojo', () => {
-  const PATHS = '/api/knowledge/learning-paths';
-  const path: LearningPath = { id: ID, productId: 'p1', status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar', articleIds: [ID], certificate: true, language: 'es', translations: [], version: 2, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
+// ADR-0170 §5, §9: the courses of a product, for whoever publishes its articles.
+describe('the courses of Dojo', () => {
+  const COURSES = '/api/knowledge/courses';
+  const course: Course = { id: ID, productId: 'p1', status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar', articleIds: [ID], certificate: true, language: 'es', translations: [], version: 2, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
   const asked = (): string[] => api.mock.calls.map(([url]) => url as string);
   beforeEach(() => {
-    answers[PATHS] = { items: [{ ...path, exam: null, languages: ['es'], finishers: 4 }] };
-    answers[`${PATHS}/${ID}`] = path;
-    for (const kind of ['learning-paths', 'articles']) answers[`/api/knowledge/${kind}/${ID}/completions?limit=20`] = { total: 1, items: [{ contactId: 'c1', name: 'Ana Rojas', company: null, completedAt: '2026-12-24T12:00:00.000Z', certificate: null }], nextCursor: null };
+    answers[COURSES] = { items: [{ ...course, exam: null, languages: ['es'], finishers: 4 }] };
+    answers[`${COURSES}/${ID}`] = course;
+    for (const kind of ['courses', 'articles']) answers[`/api/knowledge/${kind}/${ID}/completions?limit=20`] = { total: 1, items: [{ contactId: 'c1', name: 'Ana Rojas', company: null, completedAt: '2026-12-24T12:00:00.000Z', certificate: null }], nextCursor: null };
   });
 
   it('are listed for the product in use, and a new one is offered', async () => {
-    const wrapper = await open(LearningPathsPage);
-    expect(wrapper.get('h1').text()).toBe(es.dojo.paths.title);
-    expect(api).toHaveBeenCalledWith(PATHS, { query: { productId: 'p1' } });
-    expect(wrapper.get('[data-part="path-title"]').text()).toBe(path.title);
-    await wrapper.get('[data-part="path-add"]').trigger('click');
-    expect(router.push).toHaveBeenCalledExactlyOnceWith('/dojo/paths/new');
+    const wrapper = await open(CoursesPage);
+    expect(wrapper.get('h1').text()).toBe(es.dojo.courses.title);
+    expect(api).toHaveBeenCalledWith(COURSES, { query: { productId: 'p1' } });
+    expect(wrapper.get('[data-part="course-title"]').text()).toBe(course.title);
+    await wrapper.get('[data-part="course-add"]').trigger('click');
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/dojo/courses/new');
   });
 
   it('are not for who only writes: nothing is read, and the page says whose they are', async () => {
     products.value = [{ ...HELP, access: 'AUTHOR' }];
-    for (const page of [LearningPathsPage, NewLearningPathPage]) expect((await open(page)).text()).toContain(es.dojo.paths.forbidden.title);
-    expect(asked().filter((url) => url.startsWith(PATHS))).toEqual([]);
+    for (const page of [CoursesPage, NewCoursePage]) expect((await open(page)).text()).toContain(es.dojo.courses.forbidden.title);
+    expect(asked().filter((url) => url.startsWith(COURSES))).toEqual([]);
   });
 
   it('open with the articles of their own product, whichever the one in use, and link who completed them for whoever has Desk', async () => {
     products.value = [{ ...HELP, id: 'p2', name: 'Pagos', access: 'READER' }, HELP];
     productId.value = 'p2';
-    const wrapper = await open(LearningPathPage);
-    expect(wrapper.get('h1').text()).toBe(path.title);
+    const wrapper = await open(CoursePage);
+    expect(wrapper.get('h1').text()).toBe(course.title);
     expect(wrapper.get('[data-part="context"]').text()).toBe('Mesa de ayuda');
-    expect(wrapper.get('[data-part="back"]').attributes('href')).toBe('/dojo/paths');
+    expect(wrapper.get('[data-part="back"]').attributes('href')).toBe('/dojo/courses');
     expect(api).toHaveBeenCalledWith('/api/knowledge/articles', { query: { productId: 'p1' } });
-    expect(wrapper.get('[data-part="path-article-title"]').text()).toBe(content.title);
+    expect(wrapper.get('[data-part="course-article-title"]').text()).toBe(content.title);
     expect(wrapper.get('[data-part="completer-name"]').element.tagName).not.toBe('A');
     desk = ['p1'];
-    expect((await open(LearningPathPage)).get('[data-part="completer-name"]').attributes('href')).toBe('/contacts/c1');
+    expect((await open(CoursePage)).get('[data-part="completer-name"]').attributes('href')).toBe('/contacts/c1');
     const article_ = await open(ArticlePage);
     await article_.get('[role="tab"][id$="-tab-activity"]').trigger('click');
     await flushPromises();
@@ -332,23 +332,23 @@ describe('the learning paths of Dojo', () => {
   });
 
   it('say that one does not exist or is out of reach', async () => {
-    answers[`${PATHS}/${ID}`] = refusal('LEARNING_PATH_NOT_FOUND');
-    expect((await open(LearningPathPage)).get('[role="alert"]').text()).toContain(es.errors.LEARNING_PATH_NOT_FOUND);
+    answers[`${COURSES}/${ID}`] = refusal('COURSE_NOT_FOUND');
+    expect((await open(CoursePage)).get('[role="alert"]').text()).toContain(es.errors.COURSE_NOT_FOUND);
   });
 
   it('keep what the agent is writing when the articles cannot be read again', async () => {
-    const wrapper = await open(LearningPathPage);
-    await wrapper.get('[data-part="path-title"] textarea').setValue('Otro título');
-    const outdated = (): void => (wrapper.getComponent(LearningPathEditor).vm as unknown as { $emit(event: 'outdated'): void }).$emit('outdated');
+    const wrapper = await open(CoursePage);
+    await wrapper.get('[data-part="course-title"] textarea').setValue('Otro título');
+    const outdated = (): void => (wrapper.getComponent(CourseEditor).vm as unknown as { $emit(event: 'outdated'): void }).$emit('outdated');
     answers['/api/knowledge/articles'] = refusal('API_UNREACHABLE');
     outdated();
     await flushPromises();
-    expect(wrapper.get<HTMLInputElement>('[data-part="path-title"] textarea').element.value).toBe('Otro título');
-    expect(wrapper.get('[data-part="path-article-title"]').text()).toBe(content.title);
+    expect(wrapper.get<HTMLInputElement>('[data-part="course-title"] textarea').element.value).toBe('Otro título');
+    expect(wrapper.get('[data-part="course-article-title"]').text()).toBe(content.title);
     answers['/api/knowledge/articles'] = { items: [{ ...listed, title: 'Con otro nombre' }] };
     outdated();
     await flushPromises();
-    expect(wrapper.get('[data-part="path-article-title"]').text()).toBe('Con otro nombre');
+    expect(wrapper.get('[data-part="course-article-title"]').text()).toBe('Con otro nombre');
   });
 
   it('say that nobody gets their certificate while the academy of their product has no name (ADR-0170 §7)', async () => {
@@ -358,20 +358,20 @@ describe('the learning paths of Dojo', () => {
       if (certificate.attributes('aria-checked') === 'false') await certificate.trigger('click');
       return wrapper.find('[data-part="certificate-no-name"]').exists();
     };
-    expect([await warns(LearningPathPage), await warns(NewLearningPathPage)]).toEqual([false, false]);
+    expect([await warns(CoursePage), await warns(NewCoursePage)]).toEqual([false, false]);
     products.value = [{ ...HELP, academyName: null }];
-    expect([await warns(LearningPathPage), await warns(NewLearningPathPage)]).toEqual([true, true]);
+    expect([await warns(CoursePage), await warns(NewCoursePage)]).toEqual([true, true]);
   });
 
   it('start empty, with the articles of the product to choose from', async () => {
-    const wrapper = await open(NewLearningPathPage);
-    expect(wrapper.get('h1').text()).toBe(es.dojo.paths.add);
-    await wrapper.get('[data-part="path-insert"]').trigger('click');
-    expect(wrapper.get('[data-part="path-candidate-title"]').text()).toBe(content.title);
+    const wrapper = await open(NewCoursePage);
+    expect(wrapper.get('h1').text()).toBe(es.dojo.courses.add);
+    await wrapper.get('[data-part="course-insert"]').trigger('click');
+    expect(wrapper.get('[data-part="course-candidate-title"]').text()).toBe(content.title);
   });
 });
 
-// ADR-0170 §6, §9: the exam of an article or of a path, on a page of its own.
+// ADR-0170 §6, §9: the exam of an article or of a course, on a page of its own.
 describe('the page of an exam', () => {
   const EXAM = `/api/knowledge/exams/article/${ID}`;
   const exam: Exam = {
@@ -416,28 +416,28 @@ describe('the page of an exam', () => {
     expect((await onRules()).find('[data-part="certificate-no-name"]').exists()).toBe(true);
   });
 
-  it('is the one of a path at the address of paths', async () => {
-    params.subject = 'paths';
-    answers[`/api/knowledge/exams/path/${ID}`] = { ...noExam('PATH', ID), title: 'Primeros pasos' };
+  it('is the one of a course at the address of courses', async () => {
+    params.subject = 'courses';
+    answers[`/api/knowledge/exams/course/${ID}`] = { ...noExam('COURSE', ID), title: 'Primeros pasos' };
     const wrapper = await open(ExamPage);
-    expect(wrapper.get('[data-part="back"]').attributes('href')).toBe(`/dojo/paths/${ID}`);
-    expect(wrapper.text()).toContain(es.dojo.exam.enabled.path);
+    expect(wrapper.get('[data-part="back"]').attributes('href')).toBe(`/dojo/courses/${ID}`);
+    expect(wrapper.text()).toContain(es.dojo.exam.enabled.course);
   });
 
   it('takes no other address', async () => {
     await open(ExamPage);
     const takes = (address: object): boolean | undefined => meta.validate?.({ params: address });
-    expect([{ subject: 'articles', id: ID }, { subject: 'paths', id: ID }, { subject: 'settings', id: ID }, { subject: 'articles', id: 'new' }, { subject: ['articles'], id: ID }].map(takes)).toEqual([true, true, false, false, false]);
+    expect([{ subject: 'articles', id: ID }, { subject: 'courses', id: ID }, { subject: 'settings', id: ID }, { subject: 'articles', id: 'new' }, { subject: ['articles'], id: ID }].map(takes)).toEqual([true, true, false, false, false]);
   });
 
   it('shows nothing of the exam before it while the next one loads', async () => {
     const wrapper = await open(ExamPage);
     const answer = Promise.withResolvers<Exam>();
-    answers[`/api/knowledge/exams/path/${ID}`] = answer.promise;
-    params.subject = 'paths'; // the same id, another subject
+    answers[`/api/knowledge/exams/course/${ID}`] = answer.promise;
+    params.subject = 'courses'; // the same id, another subject
     await flushPromises();
     expect(wrapper.find('[data-part="exam-editor"]').exists()).toBe(false);
-    answer.resolve({ ...noExam('PATH', ID), title: 'Primeros pasos' });
+    answer.resolve({ ...noExam('COURSE', ID), title: 'Primeros pasos' });
     await flushPromises();
     expect(wrapper.get('[data-part="back"]').text()).toBe('Primeros pasos');
     expect(wrapper.text()).toContain(es.dojo.exam.noQuestions);

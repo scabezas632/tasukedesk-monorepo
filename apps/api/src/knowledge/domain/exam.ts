@@ -11,8 +11,8 @@ import { copyQuestionTranslation, isWhole, sameTranslations, translationsAfter }
 import type { QuestionTranslation, WrittenTranslation } from './question-translation.js';
 import { parseLine } from './text-line.js';
 
-/** What an exam is of (ADR-0170 §6): an article, or a path, at the end of it. */
-export type ExamKind = 'ARTICLE' | 'PATH';
+/** What an exam is of (ADR-0170 §6): an article, or a course, at the end of it. */
+export type ExamKind = 'ARTICLE' | 'COURSE';
 /** One right option, one or more, or true or false. Nothing a person would have to correct. */
 export type QuestionKind = 'ONE' | 'SEVERAL' | 'TRUE_FALSE';
 
@@ -46,7 +46,7 @@ export interface ExamQuestion {
   readonly answer: boolean | null;
   /** The article where whoever misses it reviews it. In the exam of an article it is that one, so `null`. */
   readonly reviewArticleId: string | null;
-  /** What it says in other languages than that of its article or its path (ADR-0172 §6). */
+  /** What it says in other languages than that of its article or its course (ADR-0172 §6). */
   readonly translations: readonly QuestionTranslation[];
 }
 
@@ -64,7 +64,7 @@ export interface ExamContent {
   readonly attemptsPerDay: number;
   /** Whether each customer gets the questions, and the options of each, in random order. */
   readonly shuffled: boolean;
-  /** Whether passing it gives a certificate (ADR-0170 §7). Never at the end of a path: finishing the path is what gives it. */
+  /** Whether passing it gives a certificate (ADR-0170 §7). Never at the end of a course: finishing the course is what gives it. */
   readonly certificate: boolean;
   readonly questions: readonly ExamQuestion[];
 }
@@ -75,7 +75,7 @@ export type WrittenExam = Omit<ExamContent, 'questions'> & { readonly questions:
 export type NumberedQuestion = ExamQuestion & { readonly since: number };
 
 export interface ExamSnapshot extends ExamContent {
-  /** That of its article or its path: each has one. */
+  /** That of its article or its course: each has one. */
   id: string;
   kind: ExamKind;
   productId: string;
@@ -92,7 +92,7 @@ export interface ExamSnapshot extends ExamContent {
 
 /** What the customers are told of an exam that is on, before they open it. */
 export interface AskedExam {
-  /** That of its article or its path. */
+  /** That of its article or its course. */
   readonly id: string;
   readonly questionCount: number;
   /** In percent. */
@@ -174,7 +174,7 @@ function lackOf({ kind, text, options, answer, reviewArticleId }: ExamQuestion, 
   if (text === '') return 'REQUIRED';
   if (kind !== 'TRUE_FALSE' && (options.length < MIN_QUESTION_OPTIONS || options.some((option) => option.text === ''))) return 'OPTIONS';
   if (kind === 'TRUE_FALSE' ? answer === null : !options.some(({ right }) => right)) return 'ANSWER';
-  return of === 'PATH' && reviewArticleId === null ? 'REVIEW' : undefined;
+  return of === 'COURSE' && reviewArticleId === null ? 'REVIEW' : undefined;
 }
 
 function checkComplete({ questions }: ExamContent, of: ExamKind): Result<void, InvalidExamError> {
@@ -228,7 +228,7 @@ function inRandomOrder<T>(items: readonly T[], random: () => number): T[] {
 const copyOf = (state: ExamSnapshot): ExamSnapshot => ({ ...state, questions: state.questions.map((question) => ({ ...question, options: question.options.map((option) => ({ ...option })), translations: question.translations.map(copyQuestionTranslation) })) });
 
 /**
- * ADR-0170 §6: what an article, or a path at its end, asks before it is completed. Its editors save it whole, and the customers get what was saved at once. It is corrected here: what is right
+ * ADR-0170 §6: what an article, or a course at its end, asks before it is completed. Its editors save it whole, and the customers get what was saved at once. It is corrected here: what is right
  * never leaves for a browser. What each person passed is not here (`LearningProgressStore`), nor how each attempt went (`ExamAttemptStore`).
  */
 export class Exam extends AggregateRoot<string> {
@@ -236,7 +236,7 @@ export class Exam extends AggregateRoot<string> {
     super(state.id, state.version);
   }
 
-  /** The one of an article or a path that nobody wrote: it is off and asks nothing. */
+  /** The one of an article or a course that nobody wrote: it is off and asks nothing. */
   static initial({ kind, id, productId }: { readonly kind: ExamKind; readonly id: string; readonly productId: string }): Exam {
     return new Exam({
       kind,
@@ -313,7 +313,7 @@ export class Exam extends AggregateRoot<string> {
       updatedAt: ctx.now,
       updatedBy: ctx.actor.type === 'AGENT' ? ctx.actor.agentId : null,
     };
-    const subject = kind === 'ARTICLE' ? { articleId: this.id } : { pathId: this.id };
+    const subject = kind === 'ARTICLE' ? { articleId: this.id } : { courseId: this.id };
     this.record(eventOf(EXAM_CHANGED, { type: 'Exam', id: this.id, productId }, { ...subject, productId, enabled: content.enabled, number }, ctx));
     return Ok(undefined);
   }

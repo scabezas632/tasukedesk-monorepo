@@ -6,7 +6,7 @@ import es from '../../../../i18n/locales/es.json';
 import type { ExamActions } from '../../../utils/exams';
 import ExamEditor from '../ExamEditor.vue';
 
-/** ADR-0170 §6, §9: writing the exam of an article or of a learning path, for whoever publishes in its product. */
+/** ADR-0170 §6, §9: writing the exam of an article or of a course, for whoever publishes in its product. */
 const copy = es.dojo.exam;
 const option = (id: string, text: string, right = false) => ({ id, text, right });
 const question = (id: string, overrides: Partial<ExamQuestion> = {}): ExamQuestion => ({ id, kind: 'ONE', text: `¿${id}?`, options: [option(`${id}-a`, 'Sí', true), option(`${id}-b`, 'No')], answer: null, reviewArticleId: null, translations: [], asked: 0, missed: 0, ...overrides });
@@ -15,8 +15,8 @@ const exam = (overrides: Partial<Exam> = {}): Exam => ({
   questions: [question('q1'), question('q2'), question('q3')], articles: [], answered: 0, passed: 0, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: { agentId: 'a1', displayName: 'Ana' }, ...overrides,
 });
 const blank = (overrides: Partial<Exam> = {}): Exam => exam({ version: 0, enabled: false, questions: [], updatedAt: null, updatedBy: null, ...overrides });
-const ofPath = (overrides: Partial<Exam> = {}): Exam =>
-  exam({ kind: 'PATH', articles: [{ id: 'x1', title: 'Entrar', published: true }, { id: 'x2', title: 'Cobros', published: false }], questions: [question('q1', { reviewArticleId: 'x1' })], ...overrides });
+const forCourse = (overrides: Partial<Exam> = {}): Exam =>
+  exam({ kind: 'COURSE', articles: [{ id: 'x1', title: 'Entrar', published: true }, { id: 'x2', title: 'Cobros', published: false }], questions: [question('q1', { reviewArticleId: 'x1' })], ...overrides });
 
 let calls: { [K in keyof ExamActions]: ReturnType<typeof vi.fn<ExamActions[K]>> };
 let mounted: Array<{ unmount: () => void }> = [];
@@ -75,9 +75,9 @@ describe('the head of the page', () => {
     expect(crumbs.findAll('a').map((link) => [link.text(), link.attributes('href')])).toEqual([['Artículos', '/dojo'], ['Entrar', '/dojo/articles/x1']]);
     expect(crumbs.get('[aria-current="page"]').text()).toBe(copy.title);
     expect(article.get(part('exam-status')).text()).toBe(es.common.stateTag.on);
-    const path = await make(ofPath({ enabled: false }));
-    expect(path.findAll('nav[aria-label="Dónde estás"] a').map((link) => link.attributes('href'))).toEqual(['/dojo/paths', '/dojo/paths/x1']);
-    expect(path.get(part('exam-status')).text()).toBe(es.common.stateTag.off);
+    const course = await make(forCourse({ enabled: false }));
+    expect(course.findAll('nav[aria-label="Dónde estás"] a').map((link) => link.attributes('href'))).toEqual(['/dojo/courses', '/dojo/courses/x1']);
+    expect(course.get(part('exam-status')).text()).toBe(es.common.stateTag.off);
   });
 
   it.each([
@@ -142,9 +142,9 @@ describe('the index of the exam', () => {
 describe('the question in the centre', () => {
   it('says where the article to review is, with a link to its editor', async () => {
     expect((await make()).get(part('exam-open-article')).attributes('href')).toBe('/dojo/articles/x1');
-    const path = await make(ofPath({ questions: [question('q1', { reviewArticleId: 'x2' })] }));
-    expect(path.get(part('exam-open-article')).attributes('href')).toBe('/dojo/articles/x2');
-    expect(has(await make(ofPath({ questions: [question('q1')] })), 'exam-open-article')).toBe(false);
+    const course = await make(forCourse({ questions: [question('q1', { reviewArticleId: 'x2' })] }));
+    expect(course.get(part('exam-open-article')).attributes('href')).toBe('/dojo/articles/x2');
+    expect(has(await make(forCourse({ questions: [question('q1')] })), 'exam-open-article')).toBe(false);
   });
 
   it('is drawn beside as the customer gets it, without the right answer and with nothing to press, and follows what is written', async () => {
@@ -182,9 +182,9 @@ describe('the rules', () => {
     expect(wrapper.get(part('exam-rules')).text()).toContain(copy.notes.off.article);
     expect(wrapper.get(part('exam-rules')).text()).toContain(copy.enabledHint);
     expect([has(wrapper, 'exam-results'), has(wrapper, 'completers'), has(wrapper, 'exam-edited')]).toEqual([false, false, false]);
-    const path = await make(blank({ kind: 'PATH' }));
-    expect(path.get(part('exam-rules')).text()).toContain(copy.notes.off.path);
-    expect(path.get(part('exam-rules')).text()).toContain(copy.enabled.path);
+    const course = await make(blank({ kind: 'COURSE' }));
+    expect(course.get(part('exam-rules')).text()).toContain(copy.notes.off.course);
+    expect(course.get(part('exam-rules')).text()).toContain(copy.enabled.course);
   });
 });
 
@@ -201,8 +201,8 @@ describe('the certificate of whoever passes it (ADR-0170 §7)', () => {
     expect(sent()).toMatchObject({ certificate: true });
   });
 
-  it('is not of the exam of a path: finishing the path is what gives it', async () => {
-    const wrapper = await make(ofPath());
+  it('is not of the exam of a course: finishing the course is what gives it', async () => {
+    const wrapper = await make(forCourse());
     await choose(wrapper, 'rules');
     expect(has(wrapper, 'certificate-option')).toBe(false);
     await submit(wrapper);
@@ -382,9 +382,9 @@ describe('writing an exam', () => {
   });
 });
 
-describe('the exam of a learning path', () => {
-  it('says of each question where it is reviewed, among the articles of the path, and which of them the customers do not see', async () => {
-    const wrapper = await make(ofPath());
+describe('the exam of a course', () => {
+  it('says of each question where it is reviewed, among the articles of the course, and which of them the customers do not see', async () => {
+    const wrapper = await make(forCourse());
     const review = wrapper.get<HTMLSelectElement>(`${part('exam-question-review')} select`);
     expect(review.element.value).toBe('x1');
     expect(review.findAll('option').map((choice) => choice.text())).toEqual([copy.chooseReview, 'Entrar', 'Cobros (los clientes no lo ven)']);
@@ -397,8 +397,8 @@ describe('the exam of a learning path', () => {
     expect(has(await make(), 'exam-question-review')).toBe(false); // the exam of an article is reviewed in it
   });
 
-  it('says at once that the article of a question left the path, and is not saved so while the customers are asked for it', async () => {
-    const wrapper = await make(ofPath({ questions: [question('q1', { reviewArticleId: 'x9' })] }));
+  it('says at once that the article of a question left the course, and is not saved so while the customers are asked for it', async () => {
+    const wrapper = await make(forCourse({ questions: [question('q1', { reviewArticleId: 'x9' })] }));
     expect(wrapper.get(part('exam-question-review')).text()).toContain(copy.reasons.review.GONE);
     expect(rows(wrapper)[0]!.text()).toContain(copy.faulty);
     expect(field(wrapper, 'exam-question-review').element.value).toBe('');
@@ -411,8 +411,8 @@ describe('the exam of a learning path', () => {
     expect(calls.save).toHaveBeenCalledOnce();
   });
 
-  it('is turned off with a question whose article left the path, which it still says', async () => {
-    const wrapper = await make(ofPath({ questions: [question('q1', { reviewArticleId: 'x9' })] }));
+  it('is turned off with a question whose article left the course, which it still says', async () => {
+    const wrapper = await make(forCourse({ questions: [question('q1', { reviewArticleId: 'x9' })] }));
     await choose(wrapper, 'rules');
     await field(wrapper, 'exam-enabled').setValue(false);
     await choose(wrapper, 1);

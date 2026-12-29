@@ -8,7 +8,7 @@ import { picture } from './support/pictures';
 import { seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 
-/** ADR-0170 §6: an exam from its first question to whoever passes it, in an article and at the end of a path. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
+/** ADR-0170 §6: an exam from its first question to whoever passes it, in an article and at the end of a course. With `E2E_SCREENSHOTS=1` it also writes pictures for design review (git-ignored). */
 const part = (page: Page, name: string) => page.locator(`[data-part="${name}"]`);
 const press = (page: Page, key: string) => page.getByRole('button', { name: message(key), exact: true }).click();
 /** The question that is open. */
@@ -132,16 +132,16 @@ test('an editor asks for an exam in an article, a customer misses it and then pa
   await picture(page, 'dojo-article-exam');
 });
 
-test('the exam of a path names where each question is reviewed, and says so when that article leaves the path @critical', async ({ page }) => {
+test('the exam of a course names where each question is reviewed, and says so when that article leaves the course @critical', async ({ page }) => {
   test.setTimeout(90_000);
   const world = await seedWorkspace();
   const [account, team] = [await written(world, 'Crear tu cuenta'), await written(world, 'Invitar a tu equipo')];
-  const path = await world.asAgent.learningPathsCreate({ productId: world.productId, title: 'Primeros pasos', description: 'Lo del primer día.', articleIds: [account, team], certificate: false });
-  await world.asAgent.learningPathsPublish(path.id, { expectedVersion: path.version });
+  const course = await world.asAgent.coursesCreate({ productId: world.productId, title: 'Primeros pasos', description: 'Lo del primer día.', articleIds: [account, team], certificate: false });
+  await world.asAgent.coursesPublish(course.id, { expectedVersion: course.version });
   await signIn(page, world.agent);
-  await page.goto(`/dojo/paths/${path.id}/exam`);
-  await expect(page.getByRole('link', { name: message('shell.dojo.paths'), exact: true }).first()).toHaveAttribute('aria-current', 'page');
-  await page.getByLabel(message('dojo.exam.enabled.path'), { exact: true }).check();
+  await page.goto(`/dojo/courses/${course.id}/exam`);
+  await expect(page.getByRole('link', { name: message('shell.dojo.courses'), exact: true }).first()).toHaveAttribute('aria-current', 'page');
+  await page.getByLabel(message('dojo.exam.enabled.course'), { exact: true }).check();
   await press(page, 'dojo.exam.add');
   await writes(page, 'La invitación vence a los siete días.');
   await question(page).getByLabel(message('dojo.exam.kind'), { exact: true }).selectOption('TRUE_FALSE');
@@ -151,22 +151,22 @@ test('the exam of a path names where each question is reviewed, and says so when
   await question(page).getByLabel(message('dojo.exam.review'), { exact: true }).selectOption({ label: 'Invitar a tu equipo' });
   await expect(part(page, 'exam-open-article')).toHaveAttribute('href', `/dojo/articles/${team}`);
   await save(page);
-  await picture(page, 'dojo-path-exam');
+  await picture(page, 'dojo-course-exam');
 
   const customer = await customerOf(world, 'Ana Rojas');
   for (const id of [account, team]) await customer.customerArticlesComplete(id, { number: 1 });
-  expect((await customer.customerAcademyPath(path.id)).finishedAt).toBeNull(); // its exam is left
-  const { last } = await customer.customerExamsAnswer(path.id, answering(await customer.customerExamsRead(path.id), { 'La invitación vence a los siete días.': 'FALSE' }));
+  expect((await customer.customerAcademyCourse(course.id)).finishedAt).toBeNull(); // its exam is left
+  const { last } = await customer.customerExamsAnswer(course.id, answering(await customer.customerExamsRead(course.id), { 'La invitación vence a los siete días.': 'FALSE' }));
   expect(last?.missed).toMatchObject([{ article: { id: team, title: 'Invitar a tu equipo' } }]);
-  await customer.customerExamsAnswer(path.id, answering(await customer.customerExamsRead(path.id), { 'La invitación vence a los siete días.': 'TRUE' }));
-  expect((await customer.customerAcademyPath(path.id)).finishedAt).not.toBeNull();
+  await customer.customerExamsAnswer(course.id, answering(await customer.customerExamsRead(course.id), { 'La invitación vence a los siete días.': 'TRUE' }));
+  expect((await customer.customerAcademyCourse(course.id)).finishedAt).not.toBeNull();
 
   await part(page, 'back').click();
   await expect(part(page, 'exam-card')).toContainText('1 pregunta, se aprueba con 1 correcta');
-  await page.getByRole('button', { name: message('dojo.path.removeOf', { title: 'Invitar a tu equipo' }), exact: true }).click();
-  await press(page, 'dojo.path.save');
+  await page.getByRole('button', { name: message('dojo.course.removeOf', { title: 'Invitar a tu equipo' }), exact: true }).click();
+  await press(page, 'dojo.course.save');
   await expect(part(page, 'exam-unreviewed')).toHaveText(message('dojo.exam.card.unreviewed', { count: 1 }, 1));
-  await picture(page, 'dojo-path-exam-unreviewed');
+  await picture(page, 'dojo-course-exam-unreviewed');
   await page.getByRole('link', { name: message('dojo.exam.card.open'), exact: true }).click();
   await expect(part(page, 'exam-question-review')).toContainText(message('dojo.exam.reasons.review.GONE'));
   await picture(page, 'dojo-exam-review-gone');
@@ -247,37 +247,37 @@ test('the three columns become steps on a small screen, and the question that is
   await expect(part(page, 'exam-row').nth(3)).toBeFocused();
 });
 
-test('an editor translates a path and its exam, and a customer who reads in English gets them once all of it is there @critical', async ({ page }) => {
+test('an editor translates a course and its exam, and a customer who reads in English gets them once all of it is there @critical', async ({ page }) => {
   test.setTimeout(120_000);
   const world = await seedWorkspace();
   const account = await written(world, 'Crear tu cuenta');
-  const path = await world.asAgent.learningPathsCreate({ productId: world.productId, title: 'Primeros pasos', description: 'Lo del primer día.', articleIds: [account], certificate: false });
-  await world.asAgent.learningPathsPublish(path.id, { expectedVersion: path.version });
+  const course = await world.asAgent.coursesCreate({ productId: world.productId, title: 'Primeros pasos', description: 'Lo del primer día.', articleIds: [account], certificate: false });
+  await world.asAgent.coursesPublish(course.id, { expectedVersion: course.version });
   const questions: SaveExamRequest['questions'] = [
     trueOrFalse('La invitación vence a los siete días.', true, account),
     { id: crypto.randomUUID(), kind: 'ONE', text: '¿Quién invita?', options: [{ id: crypto.randomUUID(), text: 'Quien administra la cuenta', right: true }, { id: crypto.randomUUID(), text: 'Cualquiera', right: false }], answer: null, reviewArticleId: account },
   ];
-  await world.asAgent.examsSave('path', path.id, { expectedVersion: 0, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate: false, questions });
+  await world.asAgent.examsSave('course', course.id, { expectedVersion: 0, enabled: true, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate: false, questions });
   const customer = await customerOf(world, 'Ana Rojas');
-  const inEnglish = async () => ({ path: await customer.customerAcademyPath(path.id, { language: 'en' }), exam: await customer.customerExamsRead(path.id, { language: 'en' }) });
+  const inEnglish = async () => ({ course: await customer.customerAcademyCourse(course.id, { language: 'en' }), exam: await customer.customerExamsRead(course.id, { language: 'en' }) });
   const language = (name: string): Locator => part(page, 'language-tabs').getByRole('tab', { name });
 
   await signIn(page, await dojoPersonOf(world, 'Bruno', 'EDITOR'), /\/dojo$/);
-  await page.goto(`/dojo/paths/${path.id}`);
+  await page.goto(`/dojo/courses/${course.id}`);
   await language('English').click();
-  await page.getByLabel(message('dojo.path.title'), { exact: true }).fill('First steps');
-  await page.getByLabel(message('dojo.path.description'), { exact: true }).fill('What to do on the first day.');
-  await picture(page, 'dojo-path-english');
-  await press(page, 'dojo.path.save');
-  await expect(part(page, 'path-save-state')).toHaveText(message('dojo.path.savedLive'));
+  await page.getByLabel(message('dojo.course.title'), { exact: true }).fill('First steps');
+  await page.getByLabel(message('dojo.course.description'), { exact: true }).fill('What to do on the first day.');
+  await picture(page, 'dojo-course-english');
+  await press(page, 'dojo.course.save');
+  await expect(part(page, 'course-save-state')).toHaveText(message('dojo.course.savedLive'));
 
-  await page.goto(`/dojo/paths/${path.id}/exam`);
+  await page.goto(`/dojo/courses/${course.id}/exam`);
   await openQuestion(page, 1);
   await language('English').click();
   const words = page.locator('[data-part="exam-question-translation"]');
   await words.getByLabel(message('dojo.exam.text')).fill('The invitation expires after seven days.');
   await save(page);
-  expect(await inEnglish()).toMatchObject({ path: { title: 'First steps', language: 'en' }, exam: { language: 'es' } }); // one question is left
+  expect(await inEnglish()).toMatchObject({ course: { title: 'First steps', language: 'en' }, exam: { language: 'es' } }); // one question is left
   await openQuestion(page, 2);
   await words.getByLabel(message('dojo.exam.text')).fill('Who invites?');
   await picture(page, 'dojo-exam-english');
@@ -296,7 +296,7 @@ test('an editor translates a path and its exam, and a customer who reads in Engl
   await press(page, 'dojo.languages.confirm');
   await save(page);
   expect((await inEnglish()).exam.language).toBe('en');
-  await page.goto('/dojo/paths');
-  await expect(part(page, 'path-languages')).toHaveText('En español e inglés');
-  await picture(page, 'dojo-paths-languages');
+  await page.goto('/dojo/courses');
+  await expect(part(page, 'course-languages')).toHaveText('En español e inglés');
+  await picture(page, 'dojo-courses-languages');
 });

@@ -29,7 +29,7 @@ const { t, n } = useI18n();
     <CompleterList
       v-if="exam.version > 0"
       :id="exam.id"
-      :kind="exam.kind === 'PATH' ? 'path' : 'article'"
+      :kind="exam.kind === 'COURSE' ? 'course' : 'article'"
       exam
       :contacts="contacts"
     />

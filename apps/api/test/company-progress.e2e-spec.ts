@@ -1,4 +1,4 @@
-import { academySchema, companyPersonListSchema, companyPersonSchema, companySubjectListSchema, companySubjectSchema, knowledgeSettingsSchema, learningPathCreatedSchema } from '@tasuke/contracts';
+import { academySchema, companyPersonListSchema, companyPersonSchema, companySubjectListSchema, companySubjectSchema, knowledgeSettingsSchema, courseCreatedSchema } from '@tasuke/contracts';
 import type { CompanyPerson, CompanyPersonList, CompanySubject, CompanySubjectList } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AddCompanyDomain } from '../src/contacts/application/add-company-domain.js';
@@ -38,15 +38,15 @@ describe('the progress of a company (ADR-0170 §10)', () => {
   const carla = () => w.customer({ sub: 'carla', name: 'Carla Núñez', email: 'carla@example.test', company: BETA, companyScope: true });
 
   const complete = (who: Headers, articleId: string) => put(`/v1/me/articles/${articleId}/completion`, who).send({ number: 1 }).expect(200);
-  /** The exam of an article or of a path, which asks for one thing. */
-  const examOf = (kind: 'article' | 'path', id: string, reviewArticleId: string | null) =>
+  /** The exam of an article or of a course, which asks for one thing. */
+  const examOf = (kind: 'article' | 'course', id: string, reviewArticleId: string | null) =>
     put(`/v1/knowledge/exams/${kind}/${id}`, editor)
       .send({ enabled: true, passMark: 100, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [{ id: QUESTION, kind: 'TRUE_FALSE', text: 'El libro se cierra solo.', options: [], answer: false, reviewArticleId }], expectedVersion: 0 })
       .expect(200);
   const answer = (who: Headers, examId: string, chosen: 'TRUE' | 'FALSE', attempt = 1) => w.as(w.http.post(`/v1/me/exams/${examId}/attempts`), who).send({ number: 1, attempt, answers: [{ questionId: QUESTION, chosen: [chosen] }] }).expect(200);
-  const pathOf = async (articleIds: readonly string[], title = 'Primeros pasos'): Promise<string> => {
-    const { id } = learningPathCreatedSchema.parse((await w.as(w.http.post('/v1/knowledge/learning-paths'), editor).send({ productId: w.productA, title, description: 'Para empezar', articleIds, certificate: false }).expect(201)).body);
-    await w.as(w.http.post(`/v1/knowledge/learning-paths/${id}/publish`), editor).send({ expectedVersion: 1 }).expect(200);
+  const courseOf = async (articleIds: readonly string[], title = 'Primeros pasos'): Promise<string> => {
+    const { id } = courseCreatedSchema.parse((await w.as(w.http.post('/v1/knowledge/courses'), editor).send({ productId: w.productA, title, description: 'Para empezar', articleIds, certificate: false }).expect(201)).body);
+    await w.as(w.http.post(`/v1/knowledge/courses/${id}/publish`), editor).send({ expectedVersion: 1 }).expect(200);
     return id;
   };
 
@@ -85,7 +85,7 @@ describe('the progress of a company (ADR-0170 §10)', () => {
 
   it('is what each of its people completed and passed, and when, and nothing else of what they did', async () => {
     const [enter, invite, pay] = [await published({ title: 'Entrar' }), await published({ title: 'Invitar' }), await published({ title: 'Pagar' })];
-    const start = await pathOf([enter, invite]);
+    const start = await courseOf([enter, invite]);
     await examOf('article', invite, null);
     await examOf('article', pay, null);
     await show(true).expect(204);
@@ -99,13 +99,13 @@ describe('the progress of a company (ADR-0170 §10)', () => {
     await answer(await beto(), invite, 'FALSE', 2);
     await answer(await beto(), pay, 'TRUE'); // one they never passed
     w.clock.advance({ minutes: 24 * 60 });
-    await complete(await ana(), enter); // who is in the middle of the path
+    await complete(await ana(), enter); // who is in the middle of the course
 
     expect(await seen(await ana())).toEqual({
       total: 2,
       items: [
-        { id: await idOf(await ana()), name: 'Ana Rivas', pathCount: 0, articleCount: 1, examCount: 0, lastAt: day() },
-        { id: await idOf(await beto()), name: 'Beto Díaz', pathCount: 1, articleCount: 2, examCount: 1, lastAt: second },
+        { id: await idOf(await ana()), name: 'Ana Rivas', courseCount: 0, articleCount: 1, examCount: 0, lastAt: day() },
+        { id: await idOf(await beto()), name: 'Beto Díaz', courseCount: 1, articleCount: 2, examCount: 1, lastAt: second },
       ],
       nextCursor: null,
     });
@@ -113,15 +113,15 @@ describe('the progress of a company (ADR-0170 §10)', () => {
     expect(companyPersonSchema.strict().parse(answered.body)).toEqual({
       id: await idOf(await beto()),
       name: 'Beto Díaz',
-      paths: [{ id: start, title: 'Primeros pasos', completedAt: second, passedAt: null }],
+      courses: [{ id: start, title: 'Primeros pasos', completedAt: second, passedAt: null }],
       articles: [{ id: invite, title: 'Invitar', completedAt: second, passedAt: second }, { id: enter, title: 'Entrar', completedAt: first, passedAt: null }],
     });
     for (const told of [answered.text, (await get(PEOPLE, await ana()).expect(200)).text]) expect(told).not.toMatch(/@|mark|attempt|answer|question|chosen/i);
   });
 
-  it('is the same by path and by article: how many did each, who and when, and nothing else of what they did', async () => {
+  it('is the same by course and by article: how many did each, who and when, and nothing else of what they did', async () => {
     const [enter, invite, pay] = [await published({ title: 'Entrar' }), await published({ title: 'Invitar' }), await published({ title: 'Pagar' })];
-    const start = await pathOf([enter, invite]);
+    const start = await courseOf([enter, invite]);
     await examOf('article', invite, null);
     await examOf('article', pay, null);
     await show(true).expect(204);
@@ -132,13 +132,13 @@ describe('the progress of a company (ADR-0170 §10)', () => {
     await answer(await beto(), invite, 'FALSE');
     w.clock.advance({ minutes: 24 * 60 });
     const second = day();
-    await complete(await ana(), enter); // who is in the middle of the path
+    await complete(await ana(), enter); // who is in the middle of the course
     await answer(await ana(), pay, 'TRUE'); // an exam she did not pass
     await complete(await carla(), enter); // of another company
 
     const [anaId, betoId] = [await idOf(await ana()), await idOf(await beto())];
     expect(await done(await ana())).toEqual([
-      { kind: 'PATH', id: start, title: 'Primeros pasos', completedCount: 1, passedCount: 0, lastAt: first },
+      { kind: 'COURSE', id: start, title: 'Primeros pasos', completedCount: 1, passedCount: 0, lastAt: first },
       { kind: 'ARTICLE', id: enter, title: 'Entrar', completedCount: 2, passedCount: 0, lastAt: second },
       { kind: 'ARTICLE', id: invite, title: 'Invitar', completedCount: 1, passedCount: 1, lastAt: first },
     ]);
@@ -161,15 +161,15 @@ describe('the progress of a company (ADR-0170 §10)', () => {
 
   it('says the same both ways, also of what changed since and of an exam of something not completed, and nothing of what is no longer read', async () => {
     const [enter, invite, pay, gone] = [await published({ title: 'Entrar' }), await published({ title: 'Invitar' }), await published({ title: 'Pagar' }), await published({ title: 'Vender' })];
-    const [start, charge] = [await pathOf([enter, invite]), await pathOf([pay], 'Cobrar')];
+    const [start, charge] = [await courseOf([enter, invite]), await courseOf([pay], 'Cobrar')];
     await examOf('article', invite, null);
-    await examOf('path', charge, pay);
+    await examOf('course', charge, pay);
     await show(true).expect(204);
     await complete(await beto(), enter);
-    await answer(await beto(), invite, 'FALSE'); // with which they finish the path
+    await answer(await beto(), invite, 'FALSE'); // with which they finish the course
     await complete(await beto(), gone);
     w.clock.advance({ minutes: 5 });
-    await answer(await ana(), charge, 'FALSE'); // the exam of a path she did not walk
+    await answer(await ana(), charge, 'FALSE'); // the exam of a course she did not walk
     await complete(await ana(), enter);
     const changed = await put(`/v1/knowledge/articles/${enter}/draft`, editor).send({ title: 'Entrar', summary: 'Los pasos', text: 'Ahora con código', topicIds: [people().topicId], language: 'es', expectedVersion: 2 }).expect(200);
     await w.as(w.http.post(`/v1/knowledge/articles/${enter}/publish`), editor).send({ expectedVersion: (changed.body as { version: number }).version, changeMatters: true }).expect(200);
@@ -181,14 +181,14 @@ describe('the progress of a company (ADR-0170 §10)', () => {
       const fact = (personId: string, subjectId: string, { completedAt, passedAt }: { readonly completedAt: string | null; readonly passedAt: string | null }) => [personId, subjectId, completedAt, passedAt].join(' ');
       const byPerson: string[] = [];
       for (const { id } of everybody) {
-        const { paths, articles } = await person(follower, id);
-        byPerson.push(...[...paths, ...articles].map((one) => fact(id, one.id, one)));
+        const { courses, articles } = await person(follower, id);
+        byPerson.push(...[...courses, ...articles].map((one) => fact(id, one.id, one)));
       }
       const bySubject: string[] = [];
       for (const { id } of everything) bySubject.push(...(await subject(follower, id)).items.map((one) => fact(one.id, id, one)));
       expect(bySubject.sort()).toEqual(byPerson.sort());
-      expect([sum(everybody.map(({ pathCount }) => pathCount)), sum(everybody.map(({ articleCount }) => articleCount)), sum(everybody.map(({ examCount }) => examCount))]).toEqual([
-        sum(everything.filter(({ kind }) => kind === 'PATH').map(({ completedCount }) => completedCount)),
+      expect([sum(everybody.map(({ courseCount }) => courseCount)), sum(everybody.map(({ articleCount }) => articleCount)), sum(everybody.map(({ examCount }) => examCount))]).toEqual([
+        sum(everything.filter(({ kind }) => kind === 'COURSE').map(({ completedCount }) => completedCount)),
         sum(everything.filter(({ kind }) => kind === 'ARTICLE').map(({ completedCount }) => completedCount)),
         sum(everything.map(({ passedCount }) => passedCount)),
       ]);
@@ -196,7 +196,7 @@ describe('the progress of a company (ADR-0170 §10)', () => {
     };
     expect(await bothWays()).toEqual(['Cobrar 0 1', 'Primeros pasos 1 0', 'Entrar 2 0', 'Invitar 1 1', 'Vender 1 0']);
     await w.as(w.http.post(`/v1/knowledge/articles/${gone}/archive`), editor).send({ expectedVersion: 2 }).expect(200);
-    await w.as(w.http.post(`/v1/knowledge/learning-paths/${start}/archive`), editor).send({ expectedVersion: 2 }).expect(200);
+    await w.as(w.http.post(`/v1/knowledge/courses/${start}/archive`), editor).send({ expectedVersion: 2 }).expect(200);
     expect(await bothWays()).toEqual(['Cobrar 0 1', 'Entrar 2 0', 'Invitar 1 1']);
     for (const id of [gone, start]) expect(await refused(await ana(), `${SUBJECTS}/${id}`, 404)).toBe('COMPANY_SUBJECT_NOT_FOUND');
   });

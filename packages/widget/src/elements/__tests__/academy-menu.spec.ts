@@ -5,12 +5,12 @@ import { click, focused, mount, part, parts, respond, settle, shadow, stubApi, t
 import type { StubbedCall } from './support.js';
 
 const id = (last: string) => `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b${last}`;
-const [KEY, ACCESS, PATH] = [id('1e01'), id('2a01'), id('3a01')];
+const [KEY, ACCESS, COURSE] = [id('1e01'), id('2a01'), id('3a01')];
 const offered = { id: KEY, title: 'Cambiar la clave', summary: 'Los pasos para cambiarla.', language: 'es', completion: null };
-const path = { id: PATH, title: 'Primeros pasos', description: 'Lo del primer día.', articleCount: 3, completedCount: 0, finishedAt: null, exam: null, givesCertificate: false };
+const course = { id: COURSE, title: 'Primeros pasos', description: 'Lo del primer día.', articleCount: 3, completedCount: 0, finishedAt: null, exam: null, givesCertificate: false };
 const home = (overrides: object = {}) => ({
   name: 'Academia Obralia',
-  paths: [path, { ...path, id: id('3a02') }],
+  courses: [course, { ...course, id: id('3a02') }],
   current: null,
   sections: [
     { id: ACCESS, label: 'Acceso', articleCount: 7 },
@@ -68,7 +68,7 @@ describe('<tasuke-academy>: its menu', () => {
 
   it('leads to every page of the academy, under its name, with how many each has', async () => {
     const { element } = await academy();
-    expect(items(element)).toEqual(['Inicio', 'Rutas 2', 'Acceso 7', 'Otros artículos 1', 'Mis certificados 2', 'Avance de tu empresa']);
+    expect(items(element)).toEqual(['Inicio', 'Cursos 2', 'Acceso 7', 'Otros artículos 1', 'Mis certificados 2', 'Avance de tu empresa']);
     const menu = part(element, 'menu');
     expect(menu?.tagName).toBe('NAV');
     expect(text(shadow(element).getElementById(menu?.getAttribute('aria-labelledby') ?? ''))).toBe('Academia Obralia');
@@ -82,15 +82,15 @@ describe('<tasuke-academy>: its menu', () => {
     expect(text(part(element, 'menu-name'))).toBe('Academia');
     const english = await academy({ 'GET /v1/me/academy': respond.json(home({ name: null })) }, { lang: 'en' });
     expect(text(part(english.element, 'menu-name'))).toBe('Academy');
-    expect(items(english.element)).toEqual(['Home', 'Learning paths 2', 'Acceso 7', 'Other articles 1', 'My certificates 2', 'Your company’s progress']);
+    expect(items(english.element)).toEqual(['Home', 'Courses 2', 'Acceso 7', 'Other articles 1', 'My certificates 2', 'Your company’s progress']);
   });
 
   it('offers only what there is', async () => {
-    const { element } = await academy({ 'GET /v1/me/academy': respond.json(home({ paths: [], certificateCount: 0, companyProgress: false })) });
+    const { element } = await academy({ 'GET /v1/me/academy': respond.json(home({ courses: [], certificateCount: 0, companyProgress: false })) });
     expect(items(element)).toEqual(['Inicio', 'Acceso 7', 'Otros artículos 1']);
-    const paths = await academy({ 'GET /v1/me/academy': respond.json(home({ sections: [], certificateCount: 0, companyProgress: false })) });
-    expect(items(paths.element)).toEqual(['Inicio', 'Rutas 2']);
-    expect(shadow(paths.element).getElementById('menu-topics')).toBeNull();
+    const courses = await academy({ 'GET /v1/me/academy': respond.json(home({ sections: [], certificateCount: 0, companyProgress: false })) });
+    expect(items(courses.element)).toEqual(['Inicio', 'Cursos 2']);
+    expect(shadow(courses.element).getElementById('menu-topics')).toBeNull();
   });
 
   it('says at its foot who sees what is opened (§10)', async () => {
@@ -99,10 +99,10 @@ describe('<tasuke-academy>: its menu', () => {
   });
 
   it('is not there when there is nothing to go through, but for the certificates somebody has', async () => {
-    const { element } = await academy({ 'GET /v1/me/academy': respond.json(home({ paths: [], sections: [], certificateCount: 0 })) });
+    const { element } = await academy({ 'GET /v1/me/academy': respond.json(home({ courses: [], sections: [], certificateCount: 0 })) });
     expect([title(element), part(element, 'menu'), part(element, 'menu-bar'), field(element)]).toEqual(['Academia Obralia', null, null, null]);
     expect(text(part(element, 'state'))).toBe('Todavía no hay artículos Cuando publiquemos alguno, lo encontrarás aquí.');
-    const earned = await academy({ 'GET /v1/me/academy': respond.json(home({ paths: [], sections: [] })) });
+    const earned = await academy({ 'GET /v1/me/academy': respond.json(home({ courses: [], sections: [] })) });
     expect(items(earned.element)).toEqual(['Inicio', 'Mis certificados 2']); // nobody follows what is no longer there
     expect([title(earned.element), field(earned.element)]).toEqual(['Inicio', null]);
     expect(text(part(earned.element, 'state'))).toContain('Todavía no hay artículos');
@@ -114,7 +114,7 @@ describe('<tasuke-academy>: its menu', () => {
     for (const [label, name] of [
       ['Acceso', 'Acceso'],
       ['Otros artículos', 'Otros artículos'],
-      ['Rutas', 'Rutas'],
+      ['Cursos', 'Cursos'],
       ['Mis certificados', 'Mis certificados'],
       ['Avance de tu empresa', 'Avance de tu empresa'],
       ['Inicio', '¿Qué necesitas resolver?'],

@@ -6,7 +6,7 @@ import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-arti
 import { InMemoryCertificateRepository } from '../../../../test/fakes/in-memory-certificate.repository.js';
 import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
-import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
+import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -21,7 +21,7 @@ import { CertificateAnnulledError, CertificateLinkNotOfferedError, CertificateNa
 import { Certificate, CERTIFICATE_ANNULLED, CERTIFICATE_ISSUED, CERTIFICATE_REISSUED, CERTIFICATE_SHARED, CERTIFICATE_UNSHARED } from '../../domain/certificate.js';
 import { Exam } from '../../domain/exam.js';
 import type { KnowledgeSettingsChanges } from '../../domain/knowledge-settings.js';
-import { LearningPath } from '../../domain/learning-path.js';
+import { Course } from '../../domain/course.js';
 import { AnnulCertificate } from '../certificate-annulment.js';
 import { GetAcademy } from '../customer-academy.js';
 import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate, ShareCertificate } from '../customer-certificates.js';
@@ -43,7 +43,7 @@ const brandOf = (productId: string) => certificateBrandOf(lookOf(productId));
 /** ADR-0170 §7: the certificates as the person they are of has them, and as an editor annuls one. */
 describe('the certificates of a customer', () => {
   let articles: InMemoryArticleRepository;
-  let paths: InMemoryLearningPathRepository;
+  let courses: InMemoryCourseRepository;
   let exams: InMemoryExamRepository;
   let progress: InMemoryLearningProgressStore;
   let settings: InMemoryKnowledgeSettingsRepository;
@@ -65,13 +65,13 @@ describe('the certificates of a customer', () => {
 
   beforeEach(async () => {
     ids = new FakeIdGenerator();
-    [articles, paths, exams, progress] = [new InMemoryArticleRepository(), new InMemoryLearningPathRepository(), new InMemoryExamRepository(), new InMemoryLearningProgressStore()];
+    [articles, courses, exams, progress] = [new InMemoryArticleRepository(), new InMemoryCourseRepository(), new InMemoryExamRepository(), new InMemoryLearningProgressStore()];
     [settings, certificates, clock] = [new InMemoryKnowledgeSettingsRepository(), new InMemoryCertificateRepository(), new FakeClock(new Date('2027-01-03T02:00:00.000Z'))];
     names = new Map([[ANA, 'Ana Pérez'], [BETO, 'Beto Sosa']]);
     zones = new Map([[HELP, 'America/Santiago']]);
     let drawn = 0;
     deps = {
-      articles, paths, exams, progress, settings, certificates,
+      articles, courses, exams, progress, settings, certificates,
       customers: new FakeKnowledgeCustomers({ productIds: [HELP, BILLING], aliases: [] }),
       people: { namesOf: (contactIds) => Promise.resolve(new Map(contactIds.flatMap((contactId) => (names.has(contactId) ? [[contactId, { name: names.get(contactId) ?? '', company: null }] as const] : [])))) },
       appearances: { appearanceOf: (productId) => Promise.resolve(lookOf(productId)) },
@@ -111,10 +111,10 @@ describe('the certificates of a customer', () => {
     expectOk(exam.change({ enabled, passMark: 80, attemptsPerDay: 3, shuffled: false, certificate, questions: [question] }, ctx()));
     expectOk(await exams.save(exam));
   };
-  const path = async (articleIds: readonly string[], { certificate = true, title = 'Primeros pasos' } = {}): Promise<string> => {
-    const written = expectOk(LearningPath.create({ productId: HELP, content: { title, description: 'd', articleIds, certificate } }, ctx()));
+  const course = async (articleIds: readonly string[], { certificate = true, title = 'Primeros pasos' } = {}): Promise<string> => {
+    const written = expectOk(Course.create({ productId: HELP, content: { title, description: 'd', articleIds, certificate } }, ctx()));
     expectOk(written.publish(ctx()));
-    expectOk(await paths.save(written));
+    expectOk(await courses.save(written));
     return written.id;
   };
   const who = (contactId = ANA, productId = HELP) => ({ id: ids.next(), contactId, productId, at: clock.now() });
@@ -138,10 +138,10 @@ describe('the certificates of a customer', () => {
       clock.advance({ minutes: 180 });
       const keys = await article('Claves');
       await completed(keys);
-      const walked = await path([keys]);
+      const walked = await course([keys]);
       const drawn = { name: 'Ana Pérez', brand: brandOf(HELP), design: DESIGN, signature: null, publicLink: null };
       expect(await list.execute({ actor: customer() })).toEqual([
-        { id: walked, kind: 'PATH', title: 'Primeros pasos', academyName: 'Academia Libro de Obra', examNumber: null, earnedOn: '2027-01-03', annulledAt: null, ...drawn },
+        { id: walked, kind: 'COURSE', title: 'Primeros pasos', academyName: 'Academia Libro de Obra', examNumber: null, earnedOn: '2027-01-03', annulledAt: null, ...drawn },
         { id: entered, kind: 'ARTICLE', title: 'Entrar a la obra', academyName: 'Academia Libro de Obra', examNumber: 2, earnedOn: '2027-01-02', annulledAt: null, ...drawn },
       ]);
       expect(events()).toEqual([]); // reading the list issues none
@@ -318,7 +318,7 @@ describe('the certificates of a customer', () => {
     it('by nobody who did not earn them', async () => {
       const [articleId, unread] = [await earned(), await article('Sin leer')];
       await examOf(unread);
-      const walked = await path([unread]);
+      const walked = await course([unread]);
       for (const [actor, certificateId] of [[customer(BETO), articleId], [customer(ANA, FOREIGN), articleId], [admin, articleId], [customer(), unread], [customer(), walked], [customer(), id('ff')], [customer(), 'nada'], [customer(), '']] as const) {
         expectErr(await open.execute({ actor, certificateId }), CertificateNotFoundError);
       }

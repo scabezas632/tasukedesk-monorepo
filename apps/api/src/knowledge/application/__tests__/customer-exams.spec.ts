@@ -6,7 +6,7 @@ import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-arti
 import { InMemoryExamAttemptStore } from '../../../../test/fakes/in-memory-exam-attempt.store.js';
 import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
-import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
+import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -18,9 +18,9 @@ import { Article } from '../../domain/article.js';
 import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError, ExamNotFoundError, ExamRequiredError } from '../../domain/exam.errors.js';
 import { Exam } from '../../domain/exam.js';
 import type { ExamKind, WrittenExam, WrittenQuestion } from '../../domain/exam.js';
-import { LearningPath } from '../../domain/learning-path.js';
+import { Course } from '../../domain/course.js';
 import { AnswerExam, GetCustomerExam } from '../customer-exams.js';
-import { CompleteArticle, GetCustomerPath, SettleLearningPaths } from '../customer-paths.js';
+import { CompleteArticle, GetCustomerCourse, SettleCourses } from '../customer-courses.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
 const [HELP, FOREIGN, GROUP, EDITH, ANA, BETO, Q1, Q2, YES, NO] = [id('aa'), id('ac'), id('b1'), id('e0'), id('e1'), id('e2'), id('c1'), id('c2'), id('d1'), id('d2')];
@@ -29,10 +29,10 @@ const customer = (contactId = ANA, productId = HELP): ActorRef => ({ type: 'CONT
 const ofGroup: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, groupId: GROUP, companyScope: false };
 const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: EDITH, tenantAdmin: false, memberships: [{ productId: HELP, role: 'PRODUCT_ADMIN' }], teamIds: [] };
 
-/** ADR-0170 §5, §6: the exam of an article or of a path, as a customer takes it. */
+/** ADR-0170 §5, §6: the exam of an article or of a course, as a customer takes it. */
 describe('the exam a customer takes', () => {
   let articles: InMemoryArticleRepository;
-  let paths: InMemoryLearningPathRepository;
+  let courses: InMemoryCourseRepository;
   let exams: InMemoryExamRepository;
   let attempts: InMemoryExamAttemptStore;
   let progress: InMemoryLearningProgressStore;
@@ -41,8 +41,8 @@ describe('the exam a customer takes', () => {
   let read: GetCustomerExam;
   let answer: AnswerExam;
   let complete: CompleteArticle;
-  let page: GetCustomerPath;
-  let settle: SettleLearningPaths;
+  let page: GetCustomerCourse;
+  let settle: SettleCourses;
   /** Who each product got to know by what they answered. */
   let known: string[];
   let readers: { markKnownIn: (contactId: string, productId: string) => Promise<void> };
@@ -50,14 +50,14 @@ describe('the exam a customer takes', () => {
   const ctx = () => new DefaultDomainContextFactory(clock, ids).create({ actor: agent });
 
   beforeEach(() => {
-    [articles, paths, exams] = [new InMemoryArticleRepository(), new InMemoryLearningPathRepository(), new InMemoryExamRepository()];
+    [articles, courses, exams] = [new InMemoryArticleRepository(), new InMemoryCourseRepository(), new InMemoryExamRepository()];
     [attempts, progress, settings] = [new InMemoryExamAttemptStore(), new InMemoryLearningProgressStore(), new InMemoryKnowledgeSettingsRepository()];
     clock = new FakeClock(new Date('2027-01-03T12:00:00.000Z'));
     known = [];
     readers = { markKnownIn: (contactId, productId) => Promise.resolve(void known.push(`${contactId} in ${productId}`)) };
     const customers = new FakeKnowledgeCustomers({ productIds: [HELP], aliases: [] });
-    const deps = { articles, paths, exams, attempts, progress, settings, appearances: { appearanceOf: () => Promise.resolve(DEFAULT_PUBLIC_PAGE_APPEARANCE) }, customers, clock, ids, readers, unitOfWork: new InMemoryUnitOfWork(), random: () => 0 };
-    [read, answer, complete, page, settle] = [new GetCustomerExam(deps), new AnswerExam(deps), new CompleteArticle(deps), new GetCustomerPath(deps), new SettleLearningPaths(deps)];
+    const deps = { articles, courses, exams, attempts, progress, settings, appearances: { appearanceOf: () => Promise.resolve(DEFAULT_PUBLIC_PAGE_APPEARANCE) }, customers, clock, ids, readers, unitOfWork: new InMemoryUnitOfWork(), random: () => 0 };
+    [read, answer, complete, page, settle] = [new GetCustomerExam(deps), new AnswerExam(deps), new CompleteArticle(deps), new GetCustomerCourse(deps), new SettleCourses(deps)];
   });
 
   const article = async (title: string, productId = HELP): Promise<string> => {
@@ -71,10 +71,10 @@ describe('the exam a customer takes', () => {
     expectOk(found.archive(ctx()));
     expectOk(await articles.save(found));
   };
-  const path = async (articleIds: readonly string[], productId = HELP, certificate = false): Promise<string> => {
-    const written = expectOk(LearningPath.create({ productId, content: { title: 'Primeros pasos', description: 'd', articleIds, certificate } }, ctx()));
+  const course = async (articleIds: readonly string[], productId = HELP, certificate = false): Promise<string> => {
+    const written = expectOk(Course.create({ productId, content: { title: 'Primeros pasos', description: 'd', articleIds, certificate } }, ctx()));
     expectOk(written.publish(ctx()));
-    expectOk(await paths.save(written));
+    expectOk(await courses.save(written));
     return written.id;
   };
   const choice = (reviewArticleId: string | null = null, text = '¿Qué se sube primero?'): WrittenQuestion => ({
@@ -85,7 +85,7 @@ describe('the exam a customer takes', () => {
   const exam = async (kind: ExamKind, examId: string, overrides: Partial<WrittenExam> = {}, productId = HELP): Promise<void> => {
     const found = await exams.findById(examId);
     const written = found.isSome() ? found.unwrap() : Exam.initial({ kind, id: examId, productId });
-    const review = kind === 'PATH' ? ((await paths.findById(examId)).unwrap().articleIds[0] ?? null) : null;
+    const review = kind === 'COURSE' ? ((await courses.findById(examId)).unwrap().articleIds[0] ?? null) : null;
     expectOk(written.change({ enabled: true, passMark: 100, attemptsPerDay: 3, shuffled: false, certificate: false, questions: [choice(review), statement(review)], ...overrides }, ctx()));
     expectOk(await exams.save(written));
   };
@@ -93,8 +93,8 @@ describe('the exam a customer takes', () => {
   const half = [{ questionId: Q1, chosen: [YES] }, { questionId: Q2, chosen: ['TRUE'] }];
   const open = async (examId: string, actor: ActorRef = customer()) => expectOk(await read.execute({ actor, examId }));
   const send = (examId: string, attempt: number, answers = right, { actor = customer(), number = 1 } = {}) => answer.execute({ actor, examId, number, attempt, answers });
-  const walked = async (pathId: string, actor: ActorRef = customer()) => {
-    const { completedCount, finishedAt, exam: asked } = expectOk(await page.execute({ actor, pathId }));
+  const walked = async (courseId: string, actor: ActorRef = customer()) => {
+    const { completedCount, finishedAt, exam: asked } = expectOk(await page.execute({ actor, courseId }));
     return [completedCount, finishedAt, asked?.passedAt ?? null];
   };
   const at = (minute: number): Date => new Date(Date.UTC(2027, 0, 3, 12, minute));
@@ -130,12 +130,12 @@ describe('the exam a customer takes', () => {
 
   it('is not found while it is off, or when what it is of is not theirs to read', async () => {
     const [enter, silent, off, empty, foreign] = [await article('Entrar'), await article('Callado'), await article('Apagado'), await article('Vacío'), await article('Ajeno', FOREIGN)];
-    const [mine, nothing, theirs] = [await path([enter]), await path([empty]), await path([foreign], FOREIGN)];
+    const [mine, nothing, theirs] = [await course([enter]), await course([empty]), await course([foreign], FOREIGN)];
     await exam('ARTICLE', off, { enabled: false });
     await exam('ARTICLE', foreign, {}, FOREIGN);
     await exam('ARTICLE', empty);
-    for (const pathId of [mine, nothing]) await exam('PATH', pathId);
-    await exam('PATH', theirs, {}, FOREIGN);
+    for (const courseId of [mine, nothing]) await exam('COURSE', courseId);
+    await exam('COURSE', theirs, {}, FOREIGN);
     await archive(empty);
     for (const examId of [silent, off, foreign, empty, nothing, theirs, GROUP, 'nada']) {
       expectErr(await read.execute({ actor: customer(), examId }), ExamNotFoundError);
@@ -143,53 +143,53 @@ describe('the exam a customer takes', () => {
     }
     expectErr(await read.execute({ actor: agent, examId: mine }), ExamNotFoundError);
     expectErr(await send(mine, 1, right, { actor: agent }), ExamNotFoundError);
-    expect([(await open(mine)).title, (await open(mine, ofGroup)).kind, known]).toEqual(['Primeros pasos', 'PATH', []]);
+    expect([(await open(mine)).title, (await open(mine, ofGroup)).kind, known]).toEqual(['Primeros pasos', 'COURSE', []]);
   });
 
   describe('passed', () => {
-    it('completes the article in every path that has it, and finishes the ones where nothing is left', async () => {
+    it('completes the article in every course that has it, and finishes the ones where nothing is left', async () => {
       const [enter, keys] = [await article('Entrar'), await article('Claves')];
-      const [one, both] = [await path([enter]), await path([enter, keys])];
+      const [one, both] = [await course([enter]), await course([enter, keys])];
       await exam('ARTICLE', enter);
       clock.advance({ minutes: 1 });
       expect(expectOk(await send(enter, 1))).toMatchObject({ passedAt: at(1), questions: [], attempt: 2, last: { answeredAt: at(1), right: 2, total: 2, needed: 2, passed: true, missed: [] } });
       const { articles: completed, exams: passed } = await progress.of(ANA, [HELP]);
       expect([completed, passed]).toEqual([new Map([[enter, { number: 1, language: 'es', completedAt: at(1) }]]), new Map([[enter, { number: 1, language: 'es', passedAt: at(1) }]])]);
       expect([await walked(one), await walked(both)]).toEqual([[1, at(1), null], [1, null, null]]);
-      expect([known, await progress.finishersByPath(HELP)]).toEqual([[`${ANA} in ${HELP}`], new Map([[one, 1]])]);
+      expect([known, await progress.finishersByCourse(HELP)]).toEqual([[`${ANA} in ${HELP}`], new Map([[one, 1]])]);
     });
 
-    it('finishes its path once its articles are completed too, in any order', async () => {
+    it('finishes its course once its articles are completed too, in any order', async () => {
       const enter = await article('Entrar');
-      const pathId = await path([enter]);
-      await exam('PATH', pathId);
+      const courseId = await course([enter]);
+      await exam('COURSE', courseId);
       expectOk(await complete.execute({ actor: customer(BETO), articleId: enter, number: 1 }));
-      expect(await walked(pathId, customer(BETO))).toEqual([1, null, null]);
+      expect(await walked(courseId, customer(BETO))).toEqual([1, null, null]);
       clock.advance({ minutes: 1 });
-      expectOk(await send(pathId, 1, right, { actor: customer(BETO) }));
-      expect(await walked(pathId, customer(BETO))).toEqual([1, at(1), at(1)]);
-      expectOk(await send(pathId, 1));
-      expect(await walked(pathId)).toEqual([0, null, at(1)]);
+      expectOk(await send(courseId, 1, right, { actor: customer(BETO) }));
+      expect(await walked(courseId, customer(BETO))).toEqual([1, at(1), at(1)]);
+      expectOk(await send(courseId, 1));
+      expect(await walked(courseId)).toEqual([0, null, at(1)]);
       clock.advance({ minutes: 1 });
       expectOk(await complete.execute({ actor: customer(), articleId: enter, number: 1 }));
-      expect([await walked(pathId), await progress.finishersByPath(HELP)]).toEqual([[1, at(2), at(1)], new Map([[pathId, 2]])]);
+      expect([await walked(courseId), await progress.finishersByCourse(HELP)]).toEqual([[1, at(2), at(1)], new Map([[courseId, 2]])]);
     });
 
-    it('says whether there is a certificate of it by now: at the end of a path, once the path is finished (ADR-0170 §7)', async () => {
+    it('says whether there is a certificate of it by now: at the end of a course, once the course is finished (ADR-0170 §7)', async () => {
       const current = await settings.of(HELP);
       expectOk(current.change({ academyName: 'Academia' }, ctx()));
       expectOk(await settings.save(current));
       const [enter, keys, plain] = [await article('Entrar'), await article('Claves'), await article('Sin certificado')];
-      const pathId = await path([keys], HELP, true);
+      const courseId = await course([keys], HELP, true);
       await exam('ARTICLE', enter, { certificate: true });
       await exam('ARTICLE', plain);
-      await exam('PATH', pathId);
+      await exam('COURSE', courseId);
       expect((await open(enter)).hasCertificate).toBe(false); // they did not pass it yet
       const sent = [];
-      for (const examId of [enter, plain, pathId]) sent.push(expectOk(await send(examId, 1)).hasCertificate);
-      expect(sent).toEqual([true, false, false]); // the path has an article left
+      for (const examId of [enter, plain, courseId]) sent.push(expectOk(await send(examId, 1)).hasCertificate);
+      expect(sent).toEqual([true, false, false]); // the course has an article left
       expectOk(await complete.execute({ actor: customer(), articleId: keys, number: 1 }));
-      expect((await open(pathId)).hasCertificate).toBe(true);
+      expect((await open(courseId)).hasCertificate).toBe(true);
     });
 
     it('stays passed when the exam changes, and is not taken again', async () => {
@@ -201,31 +201,31 @@ describe('the exam a customer takes', () => {
       for (const number of [1, 2]) expectErr(await send(enter, 2, right, { number }), ExamAlreadyAnsweredError);
     });
 
-    it('is asked for by nobody once it is off: a path ends for whoever had completed the rest', async () => {
+    it('is asked for by nobody once it is off: a course ends for whoever had completed the rest', async () => {
       const enter = await article('Entrar');
-      const pathId = await path([enter]);
-      await exam('PATH', pathId);
+      const courseId = await course([enter]);
+      await exam('COURSE', courseId);
       expectOk(await complete.execute({ actor: customer(), articleId: enter, number: 1 }));
-      await settle.execute({ productId: HELP, pathId, at: at(5) });
-      expect(await progress.finishersByPath(HELP)).toEqual(new Map());
-      await exam('PATH', pathId, { enabled: false });
-      await settle.execute({ productId: HELP, pathId, at: at(9) });
-      expect([await walked(pathId), (await progress.of(ANA, [HELP])).paths]).toEqual([[1, at(9), null], new Map([[pathId, at(9)]])]);
+      await settle.execute({ productId: HELP, courseId, at: at(5) });
+      expect(await progress.finishersByCourse(HELP)).toEqual(new Map());
+      await exam('COURSE', courseId, { enabled: false });
+      await settle.execute({ productId: HELP, courseId, at: at(9) });
+      expect([await walked(courseId), (await progress.of(ANA, [HELP])).courses]).toEqual([[1, at(9), null], new Map([[courseId, at(9)]])]);
     });
   });
 
   describe('missed', () => {
     it('says how many were right and which were not, each with where to review it while they read it', async () => {
       const [enter, keys] = [await article('Entrar'), await article('Claves')];
-      const pathId = await path([enter, keys]);
-      await exam('PATH', pathId, { questions: [choice(enter), statement(keys)] });
-      expect(expectOk(await send(pathId, 1, half))).toMatchObject({
+      const courseId = await course([enter, keys]);
+      await exam('COURSE', courseId, { questions: [choice(enter), statement(keys)] });
+      expect(expectOk(await send(courseId, 1, half))).toMatchObject({
         passedAt: null, attempt: 2, attemptsLeft: 2, nextAttemptAt: null,
         last: { answeredAt: at(0), right: 1, total: 2, needed: 2, passed: false, missed: [{ text: 'El libro se cierra solo.', article: { id: keys, title: 'Claves' } }] },
       });
       await archive(keys);
-      expect((await open(pathId)).last?.missed).toEqual([{ text: 'El libro se cierra solo.', article: null }]);
-      expect([(await progress.of(ANA, [HELP])).exams, (await open(pathId, customer(BETO))).last]).toEqual([new Map(), null]);
+      expect((await open(courseId)).last?.missed).toEqual([{ text: 'El libro se cierra solo.', article: null }]);
+      expect([(await progress.of(ANA, [HELP])).exams, (await open(courseId, customer(BETO))).last]).toEqual([new Map(), null]);
     });
 
     it('is reviewed, in an article, in that article', async () => {
@@ -333,11 +333,11 @@ describe('the exam a customer takes', () => {
       expect(words(await inEnglish(untranslated))).toEqual(['Claves', 'es', spanish]); // they read the article in Spanish too
     });
 
-    it('at the end of a path goes by that of the customer', async () => {
+    it('at the end of a course goes by that of the customer', async () => {
       const enter = await article('Entrar');
-      const pathId = await path([enter]);
-      await exam('PATH', pathId, { questions: inBoth(enter) });
-      expect(words(await inEnglish(pathId))).toEqual(['Primeros pasos', 'en', [plan.text, book.text]]);
+      const courseId = await course([enter]);
+      await exam('COURSE', courseId, { questions: inBoth(enter) });
+      expect(words(await inEnglish(courseId))).toEqual(['Primeros pasos', 'en', [plan.text, book.text]]);
     });
 
     it('has the same attempts and the same right answers in each, and says what was missed in the one they read', async () => {

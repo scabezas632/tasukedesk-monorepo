@@ -1,8 +1,8 @@
 import type { AcademyArticle, AcademySection, AcademyTopic } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import { countOf, renderLanguage, renderMark } from './academy-paths.js';
-import type { AcademyHost } from './academy-paths.js';
+import { countOf, renderLanguage, renderMark } from './academy-courses.js';
+import type { AcademyHost } from './academy-courses.js';
 
 export const topicStyles = css`
   /* Each card under the one before it, in as many columns as the page has room for: they are of very different lengths. */

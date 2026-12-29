@@ -1,6 +1,6 @@
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import type { AcademyHost } from './academy-paths.js';
+import type { AcademyHost } from './academy-courses.js';
 import { book, down, magnifier, menu } from './icons.js';
 
 /**
@@ -189,7 +189,7 @@ export interface MenuPage {
   readonly go: () => void;
 }
 
-/** What the academy has, by page (ADR-0170 §8): the home and the paths, then the topics, and then what is of the customer or of their company. */
+/** What the academy has, by page (ADR-0170 §8): the home and the courses, then the topics, and then what is of the customer or of their company. */
 export interface AcademyMenu {
   /** How the product calls its academy. */
   readonly name: string;

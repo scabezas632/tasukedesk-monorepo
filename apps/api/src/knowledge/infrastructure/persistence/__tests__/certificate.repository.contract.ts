@@ -18,7 +18,7 @@ export interface CertificateWorld {
 }
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
-const [PRODUCT, OTHER_PRODUCT, EDITH, ANA, BETO, ARTICLE, PATH] = [id('aa'), id('ab'), id('e0'), id('e1'), id('e2'), id('a1'), id('b1')];
+const [PRODUCT, OTHER_PRODUCT, EDITH, ANA, BETO, ARTICLE, COURSE] = [id('aa'), id('ab'), id('e0'), id('e1'), id('e2'), id('a1'), id('b1')];
 
 /** The suite the in-memory and the Mongo store of the certificates must pass (ADR-0170 §7). */
 export function certificateRepositoryContract(make: () => Promise<CertificateWorld>): void {
@@ -44,7 +44,7 @@ export function certificateRepositoryContract(make: () => Promise<CertificateWor
   const load = async (certificateId: string): Promise<Certificate> => (await world.certificates.findById(certificateId)).unwrap();
 
   it('stores one with its event and reads it back, by its id and by whose and of what it is', async () => {
-    for (const overrides of [{ signature: { name: 'Elena Prado', role: '' } }, { kind: 'PATH', subjectId: PATH, examNumber: null }] as const) {
+    for (const overrides of [{ signature: { name: 'Elena Prado', role: '' } }, { kind: 'COURSE', subjectId: COURSE, examNumber: null }] as const) {
       const certificate = issued(overrides);
       expectOk(await world.certificates.save(certificate));
       const kept = { ...certificate.toSnapshot(), version: 1 };
@@ -102,12 +102,12 @@ export function certificateRepositoryContract(make: () => Promise<CertificateWor
     const certificateId = await stored();
     expectErr(await world.certificates.save(issued({ title: 'Otro título' })), ConcurrencyError);
     expect([(await world.certificates.findOf(ANA, ARTICLE)).unwrap().id, (await world.events()).length]).toEqual([certificateId, 1]);
-    await stored({ subjectId: PATH });
+    await stored({ subjectId: COURSE });
     await stored({ contactId: BETO });
   });
 
   it('tells those of a person in these products, and those of an article that these people have', async () => {
-    const [entered, walked, elsewhere, another] = [await stored(), await stored({ kind: 'PATH', subjectId: PATH }), await stored({ productId: OTHER_PRODUCT, subjectId: id('a2') }), await stored({ contactId: BETO })];
+    const [entered, walked, elsewhere, another] = [await stored(), await stored({ kind: 'COURSE', subjectId: COURSE }), await stored({ productId: OTHER_PRODUCT, subjectId: id('a2') }), await stored({ contactId: BETO })];
     const idsOf = async (productIds: readonly string[]): Promise<ReadonlySet<string>> => new Set((await world.certificates.listOf(ANA, productIds)).map((row) => row.id));
     expect([await idsOf([PRODUCT]), await idsOf([PRODUCT, OTHER_PRODUCT]), await idsOf([])]).toEqual([new Set([entered, walked]), new Set([entered, walked, elsewhere]), new Set()]);
     const people = await world.certificates.ofPeople(ARTICLE, [ANA, BETO, id('e3')]);
@@ -117,7 +117,7 @@ export function certificateRepositoryContract(make: () => Promise<CertificateWor
 
   it('counts those of a person in each product, and erases them', async () => {
     const [mine, others] = [await stored(), await stored({ contactId: BETO })];
-    await stored({ subjectId: PATH });
+    await stored({ subjectId: COURSE });
     await stored({ productId: OTHER_PRODUCT, subjectId: id('a2') });
     expect(await world.certificates.countByProduct(ANA.toUpperCase(), [PRODUCT, OTHER_PRODUCT, id('ac')])).toEqual(new Map([[PRODUCT, 2], [OTHER_PRODUCT, 1]]));
     expect(await world.certificates.countByProduct('nada', [PRODUCT])).toEqual(new Map());

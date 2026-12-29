@@ -17,11 +17,11 @@ import { earnedCertificates } from '../domain/earned-certificates.js';
 import type { CertifyingAcademy, EarnedCertificate } from '../domain/earned-certificates.js';
 import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
-import type { LearningPathRepository } from '../domain/learning-path.repository.js';
+import type { CourseRepository } from '../domain/course.repository.js';
 import { personNameOf } from '../domain/person-name.js';
 import { byTitle } from '../domain/topic-shelves.js';
 import { changeCertificate } from './change-certificate.js';
-import { progressOf } from './customer-paths.js';
+import { progressOf } from './customer-courses.js';
 import { lookOf } from './given-certificate.js';
 import type { CertificateLook } from './given-certificate.js';
 import type { CertificateLinks } from './ports/certificate-links.js';
@@ -34,8 +34,8 @@ import type { LearningProgressStore } from './ports/learning-progress.store.js';
 export interface CustomerCertificatesDeps {
   readonly certificates: Pick<CertificateRepository, 'findOf' | 'listOf' | 'save'>;
   readonly articles: Pick<ArticleRepository, 'listPublished'>;
-  readonly paths: Pick<LearningPathRepository, 'listPublished'>;
-  readonly exams: Pick<ExamRepository, 'askedOfPaths' | 'certifyingArticles'>;
+  readonly courses: Pick<CourseRepository, 'listPublished'>;
+  readonly exams: Pick<ExamRepository, 'askedOfCourses' | 'certifyingArticles'>;
   readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames' | 'of'>;
   readonly progress: Pick<LearningProgressStore, 'of' | 'hold'>;
   readonly customers: Pick<KnowledgeCustomerSource, 'academyOf' | 'reads'>;
@@ -50,7 +50,7 @@ export interface CustomerCertificatesDeps {
 
 /** What a certificate says of what the customer did, issued or not. */
 interface CertificateOffer extends Pick<CertificateFacts, 'kind' | 'title' | 'academyName' | 'examNumber' | 'earnedOn'> {
-  /** That of the article or the path it is of: a customer has one of each. */
+  /** That of the article or the course it is of: a customer has one of each. */
   readonly id: string;
   /** `null` while it is valid. */
   readonly annulledAt: Date | null;
@@ -95,20 +95,20 @@ export function heldBy(issued: readonly CertificateSnapshot[], earned: readonly 
 }
 
 /** The academies of these products that have a name, by what gives a certificate in them now. */
-async function certifyingAcademyOf({ articles, paths, exams, settings }: Pick<CustomerCertificatesDeps, 'articles' | 'paths' | 'exams' | 'settings'>, productIds: readonly string[]): Promise<CertifyingAcademy> {
+async function certifyingAcademyOf({ articles, courses, exams, settings }: Pick<CustomerCertificatesDeps, 'articles' | 'courses' | 'exams' | 'settings'>, productIds: readonly string[]): Promise<CertifyingAcademy> {
   const names = await settings.academyNames(productIds);
   const named = [...names.keys()];
   const [read, certifying, published, asked] = await Promise.all([
     Promise.all(named.map(async (productId) => [productId, await articles.listPublished(productId)] as const)),
     exams.certifyingArticles(named),
-    paths.listPublished(named),
-    exams.askedOfPaths(named),
+    courses.listPublished(named),
+    exams.askedOfCourses(named),
   ]);
-  return { names, articles: new Map(read), certifying, paths: published, exams: asked };
+  return { names, articles: new Map(read), certifying, courses: published, exams: asked };
 }
 
 /** What the customer earned in every product they read. */
-async function earnedBy(deps: Pick<CustomerCertificatesDeps, 'articles' | 'paths' | 'exams' | 'settings' | 'progress'>, actor: ActorRef, productIds: readonly string[]): Promise<readonly EarnedCertificate[]> {
+async function earnedBy(deps: Pick<CustomerCertificatesDeps, 'articles' | 'courses' | 'exams' | 'settings' | 'progress'>, actor: ActorRef, productIds: readonly string[]): Promise<readonly EarnedCertificate[]> {
   const [academy, progress] = await Promise.all([certifyingAcademyOf(deps, productIds), progressOf(deps.progress, actor, productIds)]);
   return earnedCertificates(academy, progress);
 }
@@ -190,7 +190,7 @@ export class ListCustomerCertificates {
 
 export interface CustomerCertificateCommand {
   readonly actor: ActorRef;
-  /** The article or the path it is of. */
+  /** The article or the course it is of. */
   readonly certificateId: string;
   readonly correlationId?: string | undefined;
 }

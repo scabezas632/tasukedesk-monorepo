@@ -1,9 +1,9 @@
-import type { AcademyArticle, AcademyPath, AcademySection } from '@tasuke/sdk';
+import type { AcademyArticle, AcademyCourse, AcademySection } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { WIDE } from './academy-menu.js';
-import { countOf, renderLanguage } from './academy-paths.js';
-import type { AcademyHost } from './academy-paths.js';
+import { countOf, renderLanguage } from './academy-courses.js';
+import type { AcademyHost } from './academy-courses.js';
 import { check } from './icons.js';
 
 export const articlePageStyles = css`
@@ -85,19 +85,19 @@ export const articlePageStyles = css`
   .question-actions .secondary {
     min-width: 3.5rem;
   }
-  /* The path beside the article; where there is no room the crumbs and the step say it. Two classes and the view's, as the article's own cards are laid out by it. */
-  .view.reading > .path-card {
+  /* The course beside the article; where there is no room the crumbs and the step say it. Two classes and the view's, as the article's own cards are laid out by it. */
+  .view.reading > .course-card {
     display: none;
     gap: 0;
     padding: var(--_space-3) var(--_space-2);
   }
-  .path-card > .quiet {
+  .course-card > .quiet {
     justify-self: start;
     text-align: start;
     text-decoration: none;
     font-weight: 700;
   }
-  .path-card-progress {
+  .course-card-progress {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -108,7 +108,7 @@ export const articlePageStyles = css`
     font-size: 0.875rem;
     font-weight: 600;
   }
-  .path-card ol {
+  .course-card ol {
     margin: 0;
     padding: 0;
     list-style: none;
@@ -211,7 +211,7 @@ export const articlePageStyles = css`
     .reading-main > article.card {
       padding: 2rem;
     }
-    .view.reading > .path-card {
+    .view.reading > .course-card {
       display: grid;
     }
     .reading-main > .closing {
@@ -268,30 +268,30 @@ export const articlePageStyles = css`
   }
 `;
 
-/** The step of a path that is on screen, by its place in it, from 1. */
-export interface PathCard {
-  readonly path: AcademyPath;
+/** The step of a course that is on screen, by its place in it, from 1. */
+export interface CourseCard {
+  readonly course: AcademyCourse;
   readonly articleId: string;
-  /** To the page of the path, to another of its articles, or to its exam. */
+  /** To the page of the course, to another of its articles, or to its exam. */
   readonly see: () => void;
   readonly open: (article: AcademyArticle) => void;
   readonly take: (origin: Element) => void;
 }
 
-/** The path of the article, beside it: how far the customer is and every step, which the order guides and never blocks. Parts `path-card`, `path-link` and `path-step`. */
-export function renderPathCard(host: AcademyHost, { path, articleId, see, open, take }: PathCard): TemplateResult {
-  const { title, articles, completedCount, exam } = path;
+/** The course of the article, beside it: how far the customer is and every step, which the order guides and never blocks. Parts `course-card`, `course-link` and `course-step`. */
+export function renderCourseCard(host: AcademyHost, { course, articleId, see, open, take }: CourseCard): TemplateResult {
+  const { title, articles, completedCount, exam } = course;
   const step = (mark: TemplateResult | number, name: TemplateResult, current: boolean, go: (origin: Element) => void, article?: string): TemplateResult =>
     html`<li>
-      <button type="button" class="side-step" part="path-step" data-article=${article ?? nothing} aria-current=${current ? 'step' : nothing} @click=${(event: Event) => go(event.currentTarget as Element)}>
+      <button type="button" class="side-step" part="course-step" data-article=${article ?? nothing} aria-current=${current ? 'step' : nothing} @click=${(event: Event) => go(event.currentTarget as Element)}>
         <span class="stage-mark" aria-hidden="true">${mark}</span> <span>${name}</span>
       </button>
     </li>`;
   const done = html`<span class="visually-hidden">${host.t('academy.completed')}</span>`;
-  return html`<aside class="card path-card reading-aside" part="path-card" aria-label=${title}>
-    <button type="button" class="quiet" part="path-link" lang=${path.language} @click=${see}>${title}</button>
-    <p class="path-card-progress">
-      <progress part="progress" aria-hidden="true" value=${completedCount} max=${articles.length}></progress> ${host.t('academy.pathProgress', { done: String(completedCount), count: String(articles.length) })}
+  return html`<aside class="card course-card reading-aside" part="course-card" aria-label=${title}>
+    <button type="button" class="quiet" part="course-link" lang=${course.language} @click=${see}>${title}</button>
+    <p class="course-card-progress">
+      <progress part="progress" aria-hidden="true" value=${completedCount} max=${articles.length}></progress> ${host.t('academy.courseProgress', { done: String(completedCount), count: String(articles.length) })}
     </p>
     <ol>
       ${articles.map((article, index) => {
@@ -310,7 +310,7 @@ export function renderPathCard(host: AcademyHost, { path, articleId, see, open, 
   </aside>`;
 }
 
-/** How many other articles of its topic are offered beside one that is read outside a path. */
+/** How many other articles of its topic are offered beside one that is read outside a course. */
 const OTHERS_SHOWN = 4;
 
 /** Whether a section has an article. */

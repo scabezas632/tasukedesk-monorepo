@@ -9,7 +9,7 @@ import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * ADR-0170 §6: what an exam holds, and which of it is open (`open`: `rules` or the id of a question). `saved`: how the questions are now for the customers, which is what the counts are of.
- * A row says when it has something to correct before saving: what was found wrong with it, or an article to review that left the path. `translating`: the language its questions are being
+ * A row says when it has something to correct before saving: what was found wrong with it, or an article to review that left the course. `translating`: the language its questions are being
  * translated to; a row then says how far its translation is, and nothing is added (ADR-0172 §6).
  */
 const props = defineProps<{ translating?: ArticleLanguage | undefined; open: string; questions: readonly QuestionForm[]; saved: readonly SavedQuestion[]; articles: readonly ExamArticle[]; rulesSummary: string; faults: ExamFaults; error?: string | undefined }>();

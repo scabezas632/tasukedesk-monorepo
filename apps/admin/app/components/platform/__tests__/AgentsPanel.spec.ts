@@ -509,7 +509,7 @@ describe('giving a role', () => {
     const dialog = await open(wrapper, 'Barbara');
     expect(choices(dialog, 'application-choice')).toEqual(['Desk', 'Dojo', 'Shirase']);
     expect(dialog.get('[data-part="application-choice"]').text()).toContain('Tickets y respuestas a los clientes');
-    expect(dialog.get('[data-part="application-choice"]').text()).toContain('Artículos, rutas y certificados');
+    expect(dialog.get('[data-part="application-choice"]').text()).toContain('Artículos, cursos y certificados');
     expect(chosen(dialog, 'application-choice')).toBe('desk');
     expect(productOptions(dialog)).toEqual([es.platform.agents.productChoose, 'Alfa', 'Beta']);
     expect(choices(dialog, 'role-choice')).toEqual(['Lector', 'Agente', 'Supervisor', 'Administrador del producto']);
