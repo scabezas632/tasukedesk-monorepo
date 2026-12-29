@@ -3,6 +3,9 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, None, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { ArticleCaptionsNotFoundError } from '../domain/article-captions.errors.js';
+import type { ArticleCaptionsRepository } from '../domain/article-captions.repository.js';
+import type { ArticleCaptions } from '../domain/article-captions.js';
 import { ArticleImageNotFoundError } from '../domain/article-image.errors.js';
 import { suggestArticles } from '../domain/article-suggestions.js';
 import { termsOf } from '../domain/article-terms.js';
@@ -18,6 +21,8 @@ import { completionOf } from '../domain/learning-progress.js';
 import type { CompletionState } from '../domain/learning-progress.js';
 import { readIn } from '../domain/reading-language.js';
 import { librariesOf, sectionsOf } from './academy-sections.js';
+import { publishedCaptionsOf } from './article-captions.js';
+import type { PublishedCaptions } from './article-captions.js';
 import type { ReadArticleImage } from './article-images.js';
 import type { ArticleTermIndex } from './article-term-index.js';
 import { shownVideosIn } from './article-videos.js';
@@ -100,8 +105,8 @@ export type CustomerArticle = Pick<ArticleContent, 'title' | 'summary' | 'text' 
   readonly givesCertificate: boolean;
   /** How long it takes (ADR-0178 §1). */
   readonly minutes: number;
-  /** Shown above the text, the same in every language (ADR-0179 §1). */
-  readonly video: ShownVideoView | null;
+  /** Shown above the text, the same in every language (ADR-0179 §1), with the subtitles there are of it in any (§6). */
+  readonly video: (ShownVideoView & { readonly captions: readonly PublishedCaptions[] }) | null;
   /** Where the academy offers it: the first of its sections that has it, as `Academy.sections` says it. `null` when none does. */
   readonly section: { readonly id: string; readonly label: string | null } | null;
 };
@@ -115,6 +120,7 @@ export class GetCustomerArticle {
       readonly exams: Pick<ExamRepository, 'findById'>;
       readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames'>;
       readonly videos: Pick<ArticleVideoRepository, 'ready'>;
+      readonly captions: Pick<ArticleCaptionsRepository, 'heads'>;
     },
   ) {}
 
@@ -125,7 +131,12 @@ export class GetCustomerArticle {
     const published = article?.publishedIn(asked) ?? null;
     if (actor.type !== 'CONTACT' || article === undefined || published === null) return Err(new ArticleNotFoundError());
     const [{ id, productId }, { number, content: { title, summary, text, language, video: shown } }] = [article, published];
-    const [progress, written, viewOf] = await Promise.all([this.deps.progress.of(actor.contactId, [productId]), this.deps.exams.findById(id), shownVideosIn(this.deps.videos, productId, [shown])]);
+    const [progress, written, viewOf, captions] = await Promise.all([
+      this.deps.progress.of(actor.contactId, [productId]),
+      this.deps.exams.findById(id),
+      shownVideosIn(this.deps.videos, productId, [shown]),
+      publishedCaptionsOf(this.deps.captions, article),
+    ]);
     const [exam, video] = [written.isSome() ? written.unwrap() : undefined, viewOf(shown)];
     return Ok({
       id, title, summary, text, language, number,
@@ -134,7 +145,7 @@ export class GetCustomerArticle {
       exam: offerOfExam(exam?.offer, progress),
       givesCertificate: await givesCertificate(this.deps.settings, productId, exam?.certifies ?? false),
       minutes: minutesOf(wordsIn(text), video?.duration),
-      video,
+      video: video === null ? null : { ...video, captions },
       section: await this.sectionOf(actor, productId, id),
     });
   }
@@ -164,5 +175,19 @@ export class WatchCustomerArticleVideo {
   async execute({ actor, articleId, videoId }: { readonly actor: ActorRef; readonly articleId: string; readonly videoId: string }): Promise<Result<WatchableVideo, ArticleVideoNotFoundError>> {
     const article = await readableBy(this.deps, actor, articleId);
     return article.isSome() ? this.deps.videos.published(actor.tenantId, article.unwrap().productId, videoId) : Err(new ArticleVideoNotFoundError());
+  }
+}
+
+/** ADR-0179 §5: what the subtitles say, when whoever watches turns them on. Only those the article offers: of the video it shows, in a language it is published in. */
+export class ReadCustomerArticleCaptions {
+  constructor(private readonly deps: Pick<CustomerArticlesDeps, 'articles' | 'customers'> & { readonly captions: Pick<ArticleCaptionsRepository, 'find' | 'heads'> }) {}
+
+  async execute({ actor, articleId, captionsId }: { readonly actor: ActorRef; readonly articleId: string; readonly captionsId: string }): Promise<Result<ArticleCaptions, ArticleCaptionsNotFoundError>> {
+    const read = await readableBy(this.deps, actor, articleId);
+    if (read.isNone()) return Err(new ArticleCaptionsNotFoundError());
+    const article = read.unwrap();
+    const offered = (await publishedCaptionsOf(this.deps.captions, article)).some(({ id }) => id === canonicalUuid(captionsId));
+    const found = offered ? await this.deps.captions.find(article.productId, captionsId) : undefined;
+    return found?.isSome() ? Ok(found.unwrap()) : Err(new ArticleCaptionsNotFoundError());
   }
 }

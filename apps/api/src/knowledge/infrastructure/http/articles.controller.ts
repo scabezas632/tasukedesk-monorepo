@@ -68,7 +68,9 @@ type VersionPath = z.infer<typeof versionPath>;
 const translationPath = articlePath.extend({ language: articleLanguageSchema });
 type TranslationPath = z.infer<typeof translationPath>;
 
-const contentOf = ({ title, summary, text, topicIds, language, video, videos }: ArticleContent): ArticleContentView => ({ title, summary, text, topicIds: [...topicIds], language, video, videos: [...videos] });
+/** What the request calls `captions` is the id of some. */
+const writtenIn = <T extends { readonly captions?: string | null | undefined }>({ captions, ...content }: T): Omit<T, 'captions'> & { readonly captionsId: string | null | undefined } => ({ ...content, captionsId: captions });
+const contentOf = ({ title, summary, text, topicIds, language, video, videos, captions }: ArticleContent): ArticleContentView => ({ title, summary, text, topicIds: [...topicIds], language, video, videos: [...videos], captions });
 const publishedOf = ({ number, content, publishedAt, publishedBy }: PublishedArticleView): PublishedArticle => ({ number, content: contentOf(content), publishedAt: publishedAt.toISOString(), publishedBy });
 const translationOf = ({ language, draft, published, outdated }: ArticleTranslationView): ArticleTranslation => ({
   language,
@@ -122,7 +124,7 @@ export class ArticlesController {
   @ApiProblems(401, 403, 409, 422, 500)
   async create(@Body({ schema: createArticleRequestSchema }) body: CreateArticleRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleCreated> {
     const { productId, ...content } = body;
-    const { articleId, version } = orProblem(await this.createArticle.execute({ actor, productId, content }));
+    const { articleId, version } = orProblem(await this.createArticle.execute({ actor, productId, content: writtenIn(content) }));
     return { id: articleId, version };
   }
 
@@ -141,7 +143,7 @@ export class ArticlesController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async saveDraft(@Param({ schema: articlePath }) path: ArticlePath, @Body({ schema: saveArticleDraftRequestSchema }) body: SaveArticleDraftRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleSaved> {
     const { expectedVersion, ...content } = body;
-    return orProblem(await this.saveArticleDraft.execute({ actor, articleId: path.id, expectedVersion, content }));
+    return orProblem(await this.saveArticleDraft.execute({ actor, articleId: path.id, expectedVersion, content: writtenIn(content) }));
   }
 
   /** Throws away the changes of a published article. 409 `ARTICLE_WITHOUT_CHANGES` without any, or when it is not published. */
@@ -209,7 +211,7 @@ export class ArticlesController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async saveTranslation(@Param({ schema: translationPath }) path: TranslationPath, @Body({ schema: saveArticleTranslationRequestSchema }) body: SaveArticleTranslationRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleSaved> {
     const { expectedVersion, ...content } = body;
-    return orProblem(await this.saveArticleTranslation.execute({ actor, articleId: path.id, language: path.language, expectedVersion, content }));
+    return orProblem(await this.saveArticleTranslation.execute({ actor, articleId: path.id, language: path.language, expectedVersion, content: writtenIn(content) }));
   }
 
   /** Throws away the changes of a translation, and the whole of one that was never published. 409 `ARTICLE_WITHOUT_CHANGES` without any. */

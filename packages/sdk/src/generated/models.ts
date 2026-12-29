@@ -552,6 +552,26 @@ export interface AcknowledgementSettings {
   template: string | null;
 }
 
+export interface CaptionCueRequest {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  end: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  start: number;
+  /** @maxLength 2000 */
+  text: string;
+}
+
+export interface AddArticleCaptionsRequest {
+  /** @maxItems 4800 */
+  cues: CaptionCueRequest[];
+}
+
 export interface AddCompanyDomainRequest {
   /**
      * @minLength 1
@@ -2087,6 +2107,18 @@ export const ArticleStatus = {
   ARCHIVED: 'ARCHIVED',
 } as const;
 
+export interface ArticleCaptionsHead {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  lines: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  videoId: string;
+}
+
 export type ArticleContentLanguage = typeof ArticleContentLanguage[keyof typeof ArticleContentLanguage];
 
 
@@ -2121,6 +2153,7 @@ export interface ArticleVideoLength {
 }
 
 export interface ArticleContent {
+  captions: ArticleCaptionsHead | null;
   language: ArticleContentLanguage;
   summary: string;
   text: string;
@@ -2185,6 +2218,7 @@ export interface ArticleReview {
 }
 
 export interface ArticleTranslationContent {
+  captions: ArticleCaptionsHead | null;
   summary: string;
   text: string;
   title: string;
@@ -2255,6 +2289,25 @@ export interface ArticleAnswerTally {
      * @maximum 9007199254740991
      */
   unresolved: number;
+}
+
+export interface CaptionCue {
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  end: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  start: number;
+  text: string;
+}
+
+export interface ArticleCaptions {
+  /** @minItems 1 */
+  cues: CaptionCue[];
 }
 
 export interface ArticleCreated {
@@ -5573,6 +5626,11 @@ export const CreateArticleRequestLanguage = {
 } as const;
 
 export interface CreateArticleRequest {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  captions?: string | null;
   language: CreateArticleRequestLanguage;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
@@ -6697,6 +6755,36 @@ export const CustomerArticleLanguagesItem = {
   en: 'en',
 } as const;
 
+export type OfferedCaptionsLanguage = typeof OfferedCaptionsLanguage[keyof typeof OfferedCaptionsLanguage];
+
+
+export const OfferedCaptionsLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface OfferedCaptions {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  language: OfferedCaptionsLanguage;
+}
+
+export interface CustomerArticleVideo {
+  captions: OfferedCaptions[];
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  coverId: string | null;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  duration: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
 export interface CustomerArticle {
   completion: ArticleCompletion | null;
   exam: OfferedExam | null;
@@ -6719,7 +6807,7 @@ export interface CustomerArticle {
   summary: string;
   text: string;
   title: string;
-  video: ShownArticleVideo | null;
+  video: CustomerArticleVideo | null;
   videos: ArticleVideoLength[];
 }
 
@@ -11713,6 +11801,11 @@ export const SaveArticleDraftRequestLanguage = {
 
 export interface SaveArticleDraftRequest {
   /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  captions?: string | null;
+  /**
      * @minimum 1
      * @maximum 9007199254740991
      */
@@ -11733,6 +11826,11 @@ export interface SaveArticleDraftRequest {
 }
 
 export interface SaveArticleTranslationRequest {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  captions?: string | null;
   /**
      * @minimum 1
      * @maximum 9007199254740991

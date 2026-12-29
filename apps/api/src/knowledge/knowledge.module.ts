@@ -46,6 +46,7 @@ import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, Res
 import type { ArticleWritingDeps } from './application/article-writing.js';
 import { ArticleLengths } from './application/article-lengths.js';
 import { ArticleTermIndex } from './application/article-term-index.js';
+import { AddArticleCaptions, ReadArticleCaptions } from './application/article-captions.js';
 import { AddressArticleVideoUpload, CompleteArticleVideo, StartArticleVideo, WatchArticleVideo } from './application/article-videos.js';
 import type { ArticleVideoDeps } from './application/article-videos.js';
 import { AnnulCertificate } from './application/certificate-annulment.js';
@@ -53,7 +54,7 @@ import { GetCompanyPerson, GetCompanySubject, ListCompanyPeople, ListCompanySubj
 import type { CompanyProgressDeps } from './application/company-progress.js';
 import { GetAcademy, GetAcademySection, SearchArticles } from './application/customer-academy.js';
 import type { AcademyDeps } from './application/customer-academy.js';
-import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles, WatchCustomerArticleVideo } from './application/customer-articles.js';
+import { GetCustomerArticle, ReadCustomerArticleCaptions, ReadCustomerArticleImage, SuggestArticles, WatchCustomerArticleVideo } from './application/customer-articles.js';
 import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate, ShareCertificate } from './application/customer-certificates.js';
 import type { CustomerCertificatesDeps } from './application/customer-certificates.js';
 import { AnswerExam, GetCustomerExam } from './application/customer-exams.js';
@@ -418,6 +419,17 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
       inject: [ARTICLE_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, ARTICLE_VIDEO_STORE, KnowledgeAccessPolicy],
     },
     {
+      provide: AddArticleCaptions,
+      useFactory: (captions: ArticleCaptionsRepository, videos: ArticleVideoRepository, scheduler: Scheduler, policy: KnowledgeAccessPolicy, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new AddArticleCaptions({ captions, videos, scheduler, policy, unitOfWork, contexts }),
+      inject: [ARTICLE_CAPTIONS_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, SCHEDULER, KnowledgeAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    },
+    {
+      provide: ReadArticleCaptions,
+      useFactory: (captions: ArticleCaptionsRepository, articles: ArticleRepository, policy: KnowledgeAccessPolicy) => new ReadArticleCaptions({ captions, articles, policy }),
+      inject: [ARTICLE_CAPTIONS_REPOSITORY, ARTICLE_REPOSITORY, KnowledgeAccessPolicy],
+    },
+    {
       provide: ARTICLE_FILE_SWEEPS,
       useFactory: (
         images: ArticleImageRepository,
@@ -476,9 +488,9 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetCustomerArticle,
-      useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource, progress: LearningProgressStore, exams: ExamRepository, settings: KnowledgeSettingsRepository, videos: ArticleVideoRepository, topics: KnowledgeTopicDirectory) =>
-        new GetCustomerArticle({ articles, customers, progress, exams, settings, videos, topics }),
-      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, LEARNING_PROGRESS_STORE, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY],
+      useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource, progress: LearningProgressStore, exams: ExamRepository, settings: KnowledgeSettingsRepository, videos: ArticleVideoRepository, captions: ArticleCaptionsRepository, topics: KnowledgeTopicDirectory) =>
+        new GetCustomerArticle({ articles, customers, progress, exams, settings, videos, captions, topics }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, LEARNING_PROGRESS_STORE, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, ARTICLE_CAPTIONS_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY],
     },
     {
       provide: ReadCustomerArticleImage,
@@ -489,6 +501,11 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
       provide: WatchCustomerArticleVideo,
       useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource, videos: WatchArticleVideo) => new WatchCustomerArticleVideo({ articles, customers, videos }),
       inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, WatchArticleVideo],
+    },
+    {
+      provide: ReadCustomerArticleCaptions,
+      useFactory: (articles: ArticleRepository, customers: KnowledgeCustomerSource, captions: ArticleCaptionsRepository) => new ReadCustomerArticleCaptions({ articles, customers, captions }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, ARTICLE_CAPTIONS_REPOSITORY],
     },
     // ADR-0170 §4, §10: what a customer read, for the agent who answers them, and its erasure.
     {

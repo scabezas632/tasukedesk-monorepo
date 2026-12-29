@@ -229,7 +229,7 @@ export class FakeAcademy {
     const found = this.sections(topics, aliases).find((candidate) => this.under(candidate).includes(article));
     const section = found === undefined ? null : { id: found.id, label: found.label };
     const { video } = article;
-    return { ...offers(this.progressOf(customer))(article), languages: [article.language], text: article.text, number: NUMBER, exam: this.exams.offered(customer, id), givesCertificate: this.exams.certifies(id), video, videos: video === null ? [] : [{ id: video.id, duration: video.duration }], section } satisfies CustomerArticle;
+    return { ...offers(this.progressOf(customer))(article), languages: [article.language], text: article.text, number: NUMBER, exam: this.exams.offered(customer, id), givesCertificate: this.exams.certifies(id), video: video === null ? null : { ...video, captions: [] }, videos: video === null ? [] : [{ id: video.id, duration: video.duration }], section } satisfies CustomerArticle;
   }
 
   /** The versions of the one video, as heavy as real ones would be, at the addresses the development server serves them from. */

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Header, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
-import { articleVideoSchema, articleVideoStartedSchema, startArticleVideoRequestSchema, temporaryAddressSchema, uploadArticleVideoRequestSchema } from '@tasuke/contracts';
-import type { ArticleVideo, ArticleVideoStarted, StartArticleVideoRequest, TemporaryAddress, UploadArticleVideoRequest } from '@tasuke/contracts';
+import { addArticleCaptionsRequestSchema, articleCaptionsHeadSchema, articleCaptionsSchema, articleVideoSchema, articleVideoStartedSchema, startArticleVideoRequestSchema, temporaryAddressSchema, uploadArticleVideoRequestSchema } from '@tasuke/contracts';
+import type { AddArticleCaptionsRequest, ArticleCaptions, ArticleCaptionsHead, ArticleVideo, ArticleVideoStarted, StartArticleVideoRequest, TemporaryAddress, UploadArticleVideoRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -8,13 +8,16 @@ import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { AddArticleCaptions, ReadArticleCaptions } from '../../application/article-captions.js';
 import { AddressArticleVideoUpload, CompleteArticleVideo, StartArticleVideo, WatchArticleVideo } from '../../application/article-videos.js';
-import { addressView, videoView } from './article-video.views.js';
+import { addressView, captionsView, videoView } from './article-video.views.js';
 
 const productPath = z.object({ productId: z.string().min(1).max(100) });
 type ProductPath = z.infer<typeof productPath>;
 const videoPath = productPath.extend({ videoId: z.string().min(1).max(100) });
 type VideoPath = z.infer<typeof videoPath>;
+const captionsPath = videoPath.extend({ captionsId: z.string().min(1).max(100) });
+type CaptionsPath = z.infer<typeof captionsPath>;
 
 /**
  * The videos of the articles over HTTP (ADR-0170 §1): what the API says of them, never their bytes, which go between the browser and the store with the temporary addresses answered here.
@@ -28,6 +31,8 @@ export class ArticleVideosController {
     private readonly addressUpload: AddressArticleVideoUpload,
     private readonly completeVideo: CompleteArticleVideo,
     private readonly watchVideo: WatchArticleVideo,
+    private readonly addArticleCaptions: AddArticleCaptions,
+    private readonly readArticleCaptions: ReadArticleCaptions,
   ) {}
 
   /**
@@ -57,8 +62,8 @@ export class ArticleVideosController {
   }
 
   /**
-   * Every version was sent: the video is ready to be named by an article of the product, `![title](video:<id>)`, once each of them is where it was sent, an MP4 of the size announced. 409
-   * `ARTICLE_VIDEO_INCOMPLETE` otherwise. Said again it is the same.
+   * Every version was sent: the video is ready to be the one of an article of the product once each of them is where it was sent, an MP4 of the size announced. 409 `ARTICLE_VIDEO_INCOMPLETE`
+   * otherwise. Said again it is the same.
    */
   @Post(':productId/videos/:videoId/completion')
   @HttpCode(204)
@@ -78,5 +83,24 @@ export class ArticleVideosController {
   @ApiProblems(401, 403, 404, 422, 500)
   async watch(@Param({ schema: videoPath }) path: VideoPath, @CurrentActor() actor: AgentActorRef): Promise<ArticleVideo> {
     return videoView(orProblem(await this.watchVideo.execute({ actor, ...path })));
+  }
+
+  /**
+   * ADR-0179 §5: subtitles for a video that is ready, by whoever writes in the product. A draft names them after, in the language they are in. They never change: to correct a line, send all of them
+   * again and name the new ones. 422 `INVALID_ARTICLE_CAPTIONS` says why they are refused. Those that no article names for a week are deleted.
+   */
+  @Post(':productId/videos/:videoId/captions')
+  @ApiOk(articleCaptionsHeadSchema, { status: 201, description: 'A draft may name them' })
+  @ApiProblems(400, 401, 403, 404, 422, 500)
+  async addCaptions(@Param({ schema: videoPath }) path: VideoPath, @Body({ schema: addArticleCaptionsRequestSchema }) body: AddArticleCaptionsRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleCaptionsHead> {
+    return orProblem(await this.addArticleCaptions.execute({ actor, ...path, cues: body.cues }));
+  }
+
+  /** What the subtitles of a video say: any of them for whoever writes in the product and, for whoever only reads, those that an article published now names. Anything else is the same 404 `ARTICLE_CAPTIONS_NOT_FOUND`. */
+  @Get(':productId/videos/:videoId/captions/:captionsId')
+  @ApiOk(articleCaptionsSchema)
+  @ApiProblems(401, 403, 404, 422, 500)
+  async readCaptions(@Param({ schema: captionsPath }) path: CaptionsPath, @CurrentActor() actor: AgentActorRef): Promise<ArticleCaptions> {
+    return captionsView(orProblem(await this.readArticleCaptions.execute({ actor, ...path })));
   }
 }

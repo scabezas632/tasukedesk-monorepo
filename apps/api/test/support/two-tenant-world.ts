@@ -62,7 +62,7 @@ const TENANT_COLLECTIONS = [
   'support_mailboxes', 'mailbox_connection_attempts', 'mailbox_sync', 'email_conversations', 'email_sent_replies', 'email_intake_failures',
   'agent_notifications', 'company_sla_policies', 'company_tags', 'ticket_relations', 'ticket_dependencies', 'common_replies',
   'zendesk_import_connections', 'zendesk_import_setups', 'zendesk_import_runs', 'zendesk_import_items', 'mcp_signing_key_rings', 'mcp_grants',
-  'articles', 'article_versions', 'article_editors', 'article_images', 'article_videos', 'article_readings', 'article_showings', 'courses', 'learning_paths', 'learning_progress', 'exams', 'exam_attempts', 'certificates',
+  'articles', 'article_versions', 'article_editors', 'article_captions', 'article_images', 'article_videos', 'article_readings', 'article_showings', 'courses', 'learning_paths', 'learning_progress', 'exams', 'exam_attempts', 'certificates',
   'knowledge_settings', 'academy_portals', 'portal_returns', 'portal_sessions',
 ] as const;
 
@@ -110,6 +110,7 @@ export interface Tenant {
   /** An image that draft shows. */
   readonly articleImageId: string;
   readonly articleVideoId: string;
+  readonly articleCaptionsId: string;
   /** Announced, and not sent yet. */
   readonly sendingVideoId: string;
   /** ADR-0170 §5 to §7: a published course of the academy, with that article, an exam at its end that its customers are asked for and a certificate for who passes it. */
@@ -300,9 +301,11 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const articleImageId = await created(http.post(`/v1/knowledge/products/${ids.productId}/images`).set(boss).attach('file', image, 'image.png'));
       const articleVideoId = await addVideo((path) => http.post(path).set(boss), ids.productId);
       const sendingVideoId = await created(http.post(`/v1/knowledge/products/${ids.productId}/videos`).set(boss).send(VIDEO));
-      const articleText = `Canary article text of ${label}\n\n![Image](attachment:${articleImageId})\n\n![Video](video:${articleVideoId})`;
+      const articleText = `Canary article text of ${label}\n\n![Image](attachment:${articleImageId})`;
+      const articleCaptionsId = await created(http.post(`/v1/knowledge/products/${ids.productId}/videos/${articleVideoId}/captions`).set(boss).send({ cues: [{ start: 0, end: 1000, text: `Canary caption of ${label}` }] }));
+      const video = { id: articleVideoId, coverId: null };
       const articleId = await created(
-        http.post('/v1/knowledge/articles').set(boss).send({ productId: ids.productId, title: `Canary Article ${label}`, summary: `Canary article summary of ${label}`, text: articleText, topicIds: [topicId], language: 'es' }),
+        http.post('/v1/knowledge/articles').set(boss).send({ productId: ids.productId, title: `Canary Article ${label}`, summary: `Canary article summary of ${label}`, text: articleText, topicIds: [topicId], language: 'es', video, captions: articleCaptionsId }),
       );
       // ADR-0170 §2, §4: its customers read the article, and its widget offers it, so a refusal is of the tenant and neither of a draft nor of the setting.
       await http.post(`/v1/knowledge/articles/${articleId}/publish`).set(boss).send({ expectedVersion: 1 }).expect(200);
@@ -362,6 +365,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         articleId,
         articleImageId,
         articleVideoId,
+        articleCaptionsId,
         sendingVideoId,
         courseId,
         learningPathId,
@@ -390,7 +394,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         subjectToken,
         secrets: [
           ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId, tagId,
-          relatedTicketId, commonReplyId, articleId, articleImageId, articleVideoId, sendingVideoId, `Canary Article ${label}`, `Canary article summary of ${label}`, `Canary article text of ${label}`, courseId, `Canary Course ${label}`, learningPathId, `Canary Path ${label}`, `Canary path description of ${label}`, `Canary course description of ${label}`, `Canary question of ${label}`, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
+          relatedTicketId, commonReplyId, articleId, articleImageId, articleVideoId, articleCaptionsId, sendingVideoId, `Canary caption of ${label}`, `Canary Article ${label}`, `Canary article summary of ${label}`, `Canary article text of ${label}`, courseId, `Canary Course ${label}`, learningPathId, `Canary Path ${label}`, `Canary path description of ${label}`, `Canary course description of ${label}`, `Canary question of ${label}`, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
           `Canary reason ${label}`, `Canary summary ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Tag ${label}`, productGroupId, aliasId, `Canary Group ${label}`, `Canary Alias ${label}`, componentGroupId, serviceComponentId, `Canary System ${label}`, `Canary Component ${label}`, bulletinId, bulletinUpdateId, bulletinDraftId, `Canary Sketch ${label}`, `Canary Bulletin ${label}`, `Canary Text ${label}`, monitoring.id, monitoring.key, `Canary Monitoring ${label}`, `Canary Label ${label}`, monitoredServiceId, `canary-service-${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,

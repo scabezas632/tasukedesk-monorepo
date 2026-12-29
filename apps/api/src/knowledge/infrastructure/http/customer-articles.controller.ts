@@ -1,8 +1,8 @@
 import { Body, Controller, Get, Header, HttpCode, Param, Post, Put, Query, Res, UseGuards } from '@nestjs/common';
 import type { StreamableFile } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
-import { articleCompletionSchema, articleLanguageQuerySchema, articleVideoSchema, completeArticleRequestSchema, customerArticleSchema, offeredArticleListSchema, recordArticleReadingRequestSchema, shownArticlesRequestSchema, suggestArticlesRequestSchema } from '@tasuke/contracts';
-import type { ArticleCompletion, ArticleLanguageQuery, ArticleVideo, CompleteArticleRequest, CustomerArticle, OfferedArticleList, RecordArticleReadingRequest, ShownArticlesRequest, SuggestArticlesRequest } from '@tasuke/contracts';
+import { articleCaptionsSchema, articleCompletionSchema, articleLanguageQuerySchema, articleVideoSchema, completeArticleRequestSchema, customerArticleSchema, offeredArticleListSchema, recordArticleReadingRequestSchema, shownArticlesRequestSchema, suggestArticlesRequestSchema } from '@tasuke/contracts';
+import type { ArticleCaptions, ArticleCompletion, ArticleLanguageQuery, ArticleVideo, CompleteArticleRequest, CustomerArticle, OfferedArticleList, RecordArticleReadingRequest, ShownArticlesRequest, SuggestArticlesRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { AllowsPortalSession, ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -12,12 +12,12 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { CountShownArticles } from '../../application/article-indicators.js';
 import { RecordArticleReading } from '../../application/article-readings.js';
-import { GetCustomerArticle, ReadCustomerArticleImage, SuggestArticles, WatchCustomerArticleVideo } from '../../application/customer-articles.js';
+import { GetCustomerArticle, ReadCustomerArticleCaptions, ReadCustomerArticleImage, SuggestArticles, WatchCustomerArticleVideo } from '../../application/customer-articles.js';
 import { CompleteArticle } from '../../application/customer-courses.js';
 import { ARTICLE_IMAGE_CONTENT_TYPE } from '../../application/ports/article-images.js';
 import { articleImageResponse } from './article-image.response.js';
 import type { HeaderSink } from './article-image.response.js';
-import { videoView } from './article-video.views.js';
+import { captionsView, videoView } from './article-video.views.js';
 import { completionOrNull, completionView, offeredExamOrNull } from './completion.views.js';
 
 const articlePath = z.object({ id: z.string().min(1).max(100) });
@@ -26,6 +26,8 @@ const articleImagePath = articlePath.extend({ imageId: z.string().min(1).max(100
 type ArticleImagePath = z.infer<typeof articleImagePath>;
 const articleVideoPath = articlePath.extend({ videoId: z.string().min(1).max(100) });
 type ArticleVideoPath = z.infer<typeof articleVideoPath>;
+const articleCaptionsPath = articlePath.extend({ captionsId: z.string().min(1).max(100) });
+type ArticleCaptionsPath = z.infer<typeof articleCaptionsPath>;
 
 /**
  * What a customer reads of the academy (ADR-0170 §2, §4), under `/v1/me`: the articles offered in the form of a request, and one of them, wherever they found it. Only a customer gets in; the
@@ -39,6 +41,7 @@ export class CustomerArticlesController {
     private readonly getArticle: GetCustomerArticle,
     private readonly readImage: ReadCustomerArticleImage,
     private readonly watchVideo: WatchCustomerArticleVideo,
+    private readonly readCaptions: ReadCustomerArticleCaptions,
     private readonly recordReadingOf: RecordArticleReading,
     private readonly countShown: CountShownArticles,
     private readonly completeArticle: CompleteArticle,
@@ -75,8 +78,9 @@ export class CustomerArticlesController {
   @ApiOk(customerArticleSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
   async read(@Param({ schema: articlePath }) path: ArticlePath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor): Promise<CustomerArticle> {
-    const { completion, exam, languages, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id, language }));
-    return { ...article, languages: [...languages], completion: completionOrNull(completion), exam: offeredExamOrNull(exam), videos: article.video === null ? [] : [{ id: article.video.id, duration: article.video.duration }] };
+    const { completion, exam, languages, video, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id, language }));
+    const shown = video === null ? { video, videos: [] } : { video: { ...video, captions: [...video.captions] }, videos: [{ id: video.id, duration: video.duration }] };
+    return { ...article, ...shown, languages: [...languages], completion: completionOrNull(completion), exam: offeredExamOrNull(exam) };
   }
 
   /**
@@ -126,5 +130,14 @@ export class CustomerArticlesController {
   @ApiProblems(401, 403, 404, 422, 500, 503)
   async video(@Param({ schema: articleVideoPath }) path: ArticleVideoPath, @CurrentContact() actor: ContactActor): Promise<ArticleVideo> {
     return videoView(orProblem(await this.watchVideo.execute({ actor, articleId: path.id, videoId: path.videoId })));
+  }
+
+  /** ADR-0179 §5: what the subtitles of the video of an article say, in one of the languages it offers them in, asked for once the customer turns them on. Anything else is a 404 `ARTICLE_CAPTIONS_NOT_FOUND`. */
+  @AllowsPortalSession()
+  @Get('articles/:id/captions/:captionsId')
+  @ApiOk(articleCaptionsSchema)
+  @ApiProblems(401, 403, 404, 422, 500, 503)
+  async captions(@Param({ schema: articleCaptionsPath }) path: ArticleCaptionsPath, @CurrentContact() actor: ContactActor): Promise<ArticleCaptions> {
+    return captionsView(orProblem(await this.readCaptions.execute({ actor, articleId: path.id, captionsId: path.captionsId })));
   }
 }

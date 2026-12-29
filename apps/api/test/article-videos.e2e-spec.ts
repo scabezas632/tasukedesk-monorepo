@@ -1,4 +1,4 @@
-import { articleSavedSchema, articleSchema, articleVideoSchema, articleVideoStartedSchema, customerArticleSchema, knowledgeProductListSchema, publishedArticleSchema, temporaryAddressSchema } from '@tasuke/contracts';
+import { articleCaptionsHeadSchema, articleCaptionsSchema, articleSavedSchema, articleSchema, articleVideoSchema, articleVideoStartedSchema, customerArticleSchema, knowledgeProductListSchema, publishedArticleSchema, temporaryAddressSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SweepUnusedArticleFiles } from '../src/knowledge/application/sweep-unused-article-files.js';
 import { ARTICLE_FILE_SWEEPS } from '../src/knowledge/knowledge.tokens.js';
@@ -127,6 +127,51 @@ describe('the videos of the articles through the app (ADR-0170 §1)', () => {
     }
     for (const agent of [editor, w.agent(w.ada)]) await w.as(w.http.get(`/v1/me/articles/${UNKNOWN}/videos/${video}`), agent).expect(401);
     expect(await w.count('article_videos')).toBe(1);
+  });
+
+  it('is watched with the subtitles of each language it is published in (ADR-0179 §5, §6)', async () => {
+    const video = await added();
+    const cues = [{ start: 0, end: 1500, text: 'Hola.' }, { start: 1500, end: 4000, text: 'Abre <b>tu perfil</b>\ny sigue.' }];
+    const captioned = (who: Headers, body: object = { cues }, id = video) => w.as(w.http.post(`${videos()}/${id}/captions`), who).send(body);
+    const reading = (who: Headers, id: string) => w.as(w.http.get(`${videos()}/${video}/captions/${id}`), who);
+    const [spanish, english] = [articleCaptionsHeadSchema.parse((await captioned(editor).expect(201)).body), articleCaptionsHeadSchema.parse((await captioned(editor).expect(201)).body)];
+    expect(spanish).toEqual({ id: spanish.id, videoId: video, lines: 2 });
+    for (const [answer, code] of [
+      [await captioned(w.agent(w.ada)).expect(403), 'ARTICLE_NOT_ALLOWED'],
+      [await captioned(editor, { cues }, UNKNOWN).expect(404), 'ARTICLE_VIDEO_NOT_FOUND'],
+      [await captioned(editor, { cues }, await announced()).expect(404), 'ARTICLE_VIDEO_NOT_FOUND'],
+      [await captioned(editor, { cues: [{ start: 95_000, end: 96_000, text: 'Tarde' }] }).expect(422), 'INVALID_ARTICLE_CAPTIONS'],
+    ] as const) expect(w.problem(answer).code).toBe(code);
+    await captioned(editor, { cues, language: 'es' }).expect(422);
+
+    const id = await published({ ...showing(video), captions: spanish.id });
+    const translation = `/v1/knowledge/articles/${id}/translations/en`;
+    const words = { title: 'One', summary: 'Two', text: 'Three' };
+    const { version } = articleSchema.parse((await w.as(w.http.get(`/v1/knowledge/articles/${id}`), editor).expect(200)).body);
+    const refused = await w.as(w.http.put(`${translation}/draft`), editor).send({ ...words, captions: UNKNOWN, expectedVersion: version }).expect(422);
+    expect(w.problem(refused)).toMatchObject({ code: 'INVALID_ARTICLE', field: 'captions', reason: 'CAPTIONS_NOT_FOUND' });
+    const saved = articleSavedSchema.parse((await w.as(w.http.put(`${translation}/draft`), editor).send({ ...words, captions: english.id, expectedVersion: version }).expect(200)).body);
+    expect(articleSchema.parse((await w.as(w.http.get(`/v1/knowledge/articles/${id}`), editor).expect(200)).body)).toMatchObject({ published: { content: { captions: spanish } }, translations: [{ language: 'en', draft: { captions: english } }] });
+
+    const [customer, foreigner] = [await w.customer(), await w.customer({}, w.productB, 'B')];
+    const offered = async () => customerArticleSchema.parse((await w.as(w.http.get(`/v1/me/articles/${id}`), customer).expect(200)).body).video?.captions;
+    const ofCustomer = (captionsId: string, who = customer) => w.as(w.http.get(`/v1/me/articles/${id}/captions/${captionsId}`), who);
+    expect(await offered()).toEqual([{ language: 'es', id: spanish.id }]);
+    expect(w.problem(await ofCustomer(english.id).expect(404)).code).toBe('ARTICLE_CAPTIONS_NOT_FOUND');
+    expect(w.problem(await reading(w.agent(w.ada), english.id).expect(404)).code).toBe('ARTICLE_CAPTIONS_NOT_FOUND');
+    await w.as(w.http.post(`${translation}/publish`), editor).send({ expectedVersion: saved.version, original: 1 }).expect(200);
+    expect(await offered()).toEqual([{ language: 'es', id: spanish.id }, { language: 'en', id: english.id }]);
+    for (const captionsId of [spanish.id, english.id]) {
+      expect(articleCaptionsSchema.parse((await ofCustomer(captionsId).expect(200)).body)).toEqual({ cues });
+      expect(articleCaptionsSchema.parse((await reading(w.agent(w.ada), captionsId).expect(200)).body)).toEqual({ cues });
+      await ofCustomer(captionsId, foreigner).expect(404);
+    }
+
+    const unnamed = articleCaptionsHeadSchema.parse((await captioned(editor).expect(201)).body);
+    await w.connection.collection('article_captions').updateMany({}, { $set: { usedAt: new Date(0) } });
+    await w.app.get<TenantContext>(TENANT_CONTEXT).run(TEST_TENANT_ID, () => w.app.get<{ captions: SweepUnusedArticleFiles }>(ARTICLE_FILE_SWEEPS).captions.execute(TEST_TENANT_ID));
+    await reading(editor, unnamed.id).expect(404);
+    expect(await w.count('article_captions')).toBe(2);
   });
 
   it('is deleted when no article names it, with everything that was sent', async () => {

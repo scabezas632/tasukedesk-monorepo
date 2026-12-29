@@ -1,9 +1,10 @@
 import { readFile } from 'node:fs/promises';
-import { annulCertificateRequestSchema, answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeGroupAcademyPortalRequestSchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createCourseRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ANNULMENT_REASON, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_ATTEMPTS_PER_DAY, MAX_CERTIFICATE_TITLE, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_COURSE_ARTICLES, MAX_COURSE_AUDIENCE, MAX_COURSE_DESCRIPTION, MAX_COURSE_SECTIONS, MAX_COURSE_TITLE, MAX_PATH_COURSES, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SIGNATURE_NAME, MAX_SIGNATURE_ROLE, MAX_SUGGESTED_ARTICLES, MAX_PORTAL_ACCOUNT_NAME, MAX_PORTAL_LINK_LABEL, MAX_PORTAL_LINKS, MAX_PORTAL_URL, MAX_PORTAL_WELCOME_TEXT, MAX_PORTAL_WELCOME_TITLE, MIN_QUESTION_OPTIONS, certificateFrameSchema, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
+import { addArticleCaptionsRequestSchema, annulCertificateRequestSchema, answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeGroupAcademyPortalRequestSchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createCourseRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ANNULMENT_REASON, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_CAPTION_CUE_TEXT, MAX_CAPTION_CUES, MAX_CAPTIONS_TEXT, MAX_ATTEMPTS_PER_DAY, MAX_CERTIFICATE_TITLE, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_COURSE_ARTICLES, MAX_COURSE_AUDIENCE, MAX_COURSE_DESCRIPTION, MAX_COURSE_SECTIONS, MAX_COURSE_TITLE, MAX_PATH_COURSES, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SIGNATURE_NAME, MAX_SIGNATURE_ROLE, MAX_SUGGESTED_ARTICLES, MAX_PORTAL_ACCOUNT_NAME, MAX_PORTAL_LINK_LABEL, MAX_PORTAL_LINKS, MAX_PORTAL_URL, MAX_PORTAL_WELCOME_TEXT, MAX_PORTAL_WELCOME_TITLE, MIN_QUESTION_OPTIONS, certificateFrameSchema, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
 import type { SaveExamRequest } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import * as portal from '../src/knowledge/domain/academy-portal.js';
 import { ARTICLE_PARAMETER, MAX_ACADEMY_URL as MAX_KEPT_ACADEMY_URL } from '../src/knowledge/domain/academy-page.js';
+import * as captions from '../src/knowledge/domain/article-captions.js';
 import * as images from '../src/knowledge/domain/article-image.js';
 import { ReadingPlace } from '../src/knowledge/domain/article-reading.js';
 import { MAX_SUGGESTIONS } from '../src/knowledge/domain/article-suggestions.js';
@@ -33,6 +34,7 @@ describe('the limits of the article contracts are the limits of the domain', () 
     expect([MAX_ARTICLE_TITLE, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TOPICS]).toEqual([domain.MAX_ARTICLE_TITLE, domain.MAX_ARTICLE_SUMMARY, domain.MAX_ARTICLE_TEXT, domain.MAX_ARTICLE_TOPICS]);
     expect([MAX_ARTICLE_IMAGES, MAX_ARTICLE_IMAGE_BYTES]).toEqual([domain.MAX_ARTICLE_IMAGES, images.MAX_ARTICLE_IMAGE_BYTES]);
     expect([MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEO_BYTES]).toEqual([videos.MAX_ARTICLE_VIDEO_SECONDS, videos.MAX_ARTICLE_VIDEO_BYTES]);
+    expect([MAX_CAPTION_CUES, MAX_CAPTION_CUE_TEXT, MAX_CAPTIONS_TEXT]).toEqual([captions.MAX_CAPTION_CUES, captions.MAX_CAPTION_CUE_TEXT, captions.MAX_CAPTIONS_TEXT]);
     expect(articleVideoQualitySchema.options).toEqual([...videos.ARTICLE_VIDEO_QUALITIES]);
     expect([MAX_SUGGESTED_ARTICLES, MAX_ACADEMY_NAME, MAX_ACADEMY_URL]).toEqual([MAX_SUGGESTIONS, settings.MAX_ACADEMY_NAME, MAX_KEPT_ACADEMY_URL]);
     expect(articlePlaceSchema.options).toEqual(Object.values(ReadingPlace));
@@ -140,6 +142,17 @@ describe('the limits of the article contracts are the limits of the domain', () 
   ] as const)('lets the domain judge the length of the name and of the address of the academy (%#)', (changes, accepted) => {
     expect(changeKnowledgeSettingsRequestSchema.safeParse(changes).success).toBe(true);
     expect(settings.KnowledgeSettings.initial(productId).change(changes, ctx).isOk()).toBe(accepted);
+  });
+
+  it('takes the longest subtitles in Spanish in the body the API reads (Express: 100 KB), and lets the domain judge them (ADR-0179 §5)', () => {
+    const each = Math.floor(MAX_CAPTIONS_TEXT / MAX_CAPTION_CUES);
+    const line = (index: number) => ({ start: index * 1500, end: index * 1500 + 1500, text: '¿Y qué más dirá después? '.repeat(2).slice(0, each).padEnd(each, 'x') });
+    const longest = { cues: Array.from({ length: MAX_CAPTION_CUES }, (_, index) => line(index)) };
+    const video = { id: topic(1), productId, duration: MAX_ARTICLE_VIDEO_SECONDS };
+    expect(Buffer.byteLength(JSON.stringify(longest))).toBeLessThan(100 * 1024);
+    expect([addArticleCaptionsRequestSchema.safeParse(longest).success, captions.newArticleCaptions(video, longest.cues, ctx).isOk()]).toEqual([true, true]);
+    const more = [...longest.cues, line(0)];
+    expect([addArticleCaptionsRequestSchema.safeParse({ cues: more }).success, captions.newArticleCaptions(video, more, ctx).isOk()]).toEqual([true, false]);
   });
 
   it('bounds what a portal says as its aggregate does (ADR-0176 §3)', () => {

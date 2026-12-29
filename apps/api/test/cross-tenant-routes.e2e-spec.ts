@@ -92,6 +92,7 @@ const SLA_POLICY_BODY = { name: 'Hijack', customerTargets: SLA_TARGETS, defaultL
 const AUTOMATION_RULE_BODY = { name: 'Hijack', trigger: { type: 'EVENT', event: 'TICKET_CREATED' }, conditions: { all: [], any: [] }, actions: [{ type: 'SET_PRIORITY', priority: 'URGENT' }], stopProcessing: false };
 
 /** A well-formed article (ADR-0170 §1), so a write reaches the use case and its tenant check. */
+const CAPTIONS_BODY = { cues: [{ start: 0, end: 1000, text: 'Hijack' }] };
 const ARTICLE_BODY = { title: 'Hijack', summary: 'Hijack', text: 'Hijack', topicIds: [], language: 'es' };
 const COURSE_BODY = { title: 'Hijack', description: 'Hijack', articleIds: [], certificate: false };
 const PATH_BODY = { title: 'Hijack', description: 'Hijack', courseIds: [], certificate: false };
@@ -236,6 +237,14 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/knowledge/products/{productId}/videos/{videoId}/completion': (a, b) => [
     probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/videos/${b.sendingVideoId}/completion`, NOT_FOUND),
     probe('attacker', 'POST', `/v1/knowledge/products/${a.productId}/videos/${b.sendingVideoId}/completion`, NOT_FOUND),
+  ],
+  'POST /v1/knowledge/products/{productId}/videos/{videoId}/captions': (a, b) => [
+    probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/videos/${b.articleVideoId}/captions`, NOT_FOUND, CAPTIONS_BODY),
+    probe('attacker', 'POST', `/v1/knowledge/products/${a.productId}/videos/${b.articleVideoId}/captions`, NOT_FOUND, CAPTIONS_BODY),
+  ],
+  'GET /v1/knowledge/products/{productId}/videos/{videoId}/captions/{captionsId}': (a, b) => [
+    probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/videos/${b.articleVideoId}/captions/${b.articleCaptionsId}`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/knowledge/products/${a.productId}/videos/${b.articleVideoId}/captions/${b.articleCaptionsId}`, NOT_FOUND),
   ],
   'GET /v1/knowledge/articles': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/articles?productId=${b.productId}`, 200), { items: [] })],
   'POST /v1/knowledge/articles': (_, b) => [probe('attacker', 'POST', '/v1/knowledge/articles', UNKNOWN_REFERENCE, { ...ARTICLE_BODY, productId: b.productId })],
@@ -538,6 +547,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/articles/{id}/videos/{videoId}': (_, b) => [
     probe('customer', 'GET', `/v1/me/articles/${b.articleId}/videos/${b.articleVideoId}`, NOT_FOUND),
     probe('groupCustomer', 'GET', `/v1/me/articles/${b.articleId}/videos/${b.articleVideoId}`, NOT_FOUND),
+  ],
+  'GET /v1/me/articles/{id}/captions/{captionsId}': (_, b) => [
+    probe('customer', 'GET', `/v1/me/articles/${b.articleId}/captions/${b.articleCaptionsId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/me/articles/${b.articleId}/captions/${b.articleCaptionsId}`, NOT_FOUND),
   ],
   // ADR-0118 §10: B's ticket is not A's customer's: "not found" for a customer of A's product and of A's group.
   'PUT /v1/me/tickets/{id}/custom-fields': (_, b) => [

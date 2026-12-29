@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
-import { InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
+import { InMemoryArticleCaptionsRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
@@ -44,6 +44,7 @@ describe('the articles of a customer', () => {
   let clock: FakeClock;
   let progress: InMemoryLearningProgressStore;
   let videos: InMemoryArticleVideoRepository;
+  const captions = new InMemoryArticleCaptionsRepository();
   let exams: InMemoryExamRepository;
   let deps: CustomerArticlesDeps;
   const ids = new FakeIdGenerator();
@@ -126,7 +127,7 @@ describe('the articles of a customer', () => {
       expect(await suggest({ topicId: ACCESS })).toEqual([id]);
       clock.advance({ minutes: 1 });
       expect(await suggest({ topicId: ACCESS })).toEqual([]);
-      expect(expectOk(await new GetCustomerArticle({ ...deps, settings, progress, videos, exams }).execute({ actor: customer, articleId: id })).id).toBe(id); // still readable
+      expect(expectOk(await new GetCustomerArticle({ ...deps, settings, progress, videos, captions, exams }).execute({ actor: customer, articleId: id })).id).toBe(id); // still readable
     });
 
     it('come from the product of the alias a customer of a group chose, and start with its topic', async () => {
@@ -168,7 +169,7 @@ describe('the articles of a customer', () => {
   });
 
   describe('opened', () => {
-    const read = (articleId: string, actor: ActorRef = customer, language?: 'es' | 'en') => new GetCustomerArticle({ ...deps, settings, progress, videos, exams }).execute({ actor, articleId, language });
+    const read = (articleId: string, actor: ActorRef = customer, language?: 'es' | 'en') => new GetCustomerArticle({ ...deps, settings, progress, videos, captions, exams }).execute({ actor, articleId, language });
 
     it('says in which section of the academy it is: the topic nothing contains, or what no topic leads to, which has no name', async () => {
       expect(expectOk(await read(await published({ topicIds: [PASSWORDS] }))).section).toEqual({ id: ACCESS, label: 'Acceso' });
@@ -201,7 +202,7 @@ describe('the articles of a customer', () => {
       await videos.add(video);
       await videos.markReady(video.id, clock.now());
       const id = await published({ video: { id: video.id, coverId: PRODUCT } });
-      const shown = { video: { id: video.id, coverId: PRODUCT, duration: 95 }, minutes: 2 };
+      const shown = { video: { id: video.id, coverId: PRODUCT, duration: 95, captions: [] }, minutes: 2 };
       expect(expectOk(await read(id))).toMatchObject(shown);
       await change(id, (article) => {
         expectOk(article.saveTranslation('en', { title: 'Change it', summary: 'The steps.', text: 'Open it.' }, ctx()));
