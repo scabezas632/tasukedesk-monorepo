@@ -8,6 +8,33 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.45.0',
+    date: '2026-12-28',
+    changes: [
+      {
+        title: { es: 'Tu academia, en su propio sitio', en: 'Your academy, in a site of its own' },
+        text: {
+          es: 'En Dojo, «Portal de la academia» le da a la academia de un producto, o de un grupo, una dirección propia con tu marca. Tus clientes entran con la cuenta que ya tienen y encuentran el mismo avance y los mismos certificados. Viene apagado: lo configura el administrador, que lo ve en una vista previa antes de encenderlo. Necesita un dominio y una página en tu producto.',
+          en: 'In Dojo, “Academy portal” gives the academy of a product, or of a group, an address of its own with your brand. Your customers sign in with the account they already have and find the same progress and the same certificates. It comes turned off: the administrator sets it up and sees it in a preview before turning it on. It needs a domain and a page in your product.',
+        },
+      },
+      {
+        title: { es: 'Qué enlace cambia al dar una dirección de estado', en: 'Which link changes when you give a status address' },
+        text: {
+          es: 'Si le das a una página de estado la dirección que otra dejó de mostrar, el panel te dice antes de guardar qué página abre hoy ese enlace.',
+          en: 'If you give a status page the address that another one no longer shows, the panel tells you before saving which page that link opens today.',
+        },
+      },
+      {
+        title: { es: 'New Relic, con la indicación completa', en: 'New Relic, with the whole instruction' },
+        text: {
+          es: 'Para recibir los servicios con el nombre de cada entidad, todas las alertas tienen que tener una. Shirase ahora lo dice al conectar.',
+          en: 'To receive the services with the name of each entity, every alert has to have one. Shirase now says so when you connect it.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.44.0',
     date: '2026-12-28',
     changes: [

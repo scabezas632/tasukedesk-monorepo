@@ -12,6 +12,78 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.45.0 — 2026-12-28
+
+Publicada desde la etiqueta `v0.45.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de esta
+sección.
+
+Una empresa puede tener su academia en un dominio propio, sin programar el sitio: Tasuke Desk la sirve con su marca, y el cliente
+entra con la cuenta que ya tiene en el producto. Viene apagada. Sin migraciones ni variables obligatorias, y compatible en `/v1`.
+
+### Qué trae
+
+- **Portal de la academia** ([ADR-0176](adr/0176-portal-de-la-academia.md), etapa 1). Es la misma academia que se incrusta en un
+  producto, con el mismo avance, los mismos exámenes y los mismos certificados.
+  - **De un producto o de un grupo.** Se configura en Tasuke Dojo › Configuración › Portal de la academia. El de un grupo, en la
+    pestaña del mismo nombre del grupo.
+  - **Con la marca de la empresa.** Se eligen el nombre, la bienvenida, el idioma y hasta tres enlaces; el logotipo y los colores
+    salen de «Marca». Una vista previa lo muestra en computador y en teléfono antes de encenderlo.
+  - **El cliente ve su ruta al lado,** con el paso que sigue y el certificado al final.
+  - **Entra con la cuenta del producto.** Quien programa el producto crea una sola página, y la guía trae un
+    [ejemplo para copiar](06-integraciones.md#portal-de-la-academia). La sesión dura 8 horas y abre solo la academia: nunca los
+    tickets ni nada del equipo.
+  - **Los enlaces a artículos de las respuestas llevan al portal** mientras está encendido, si el producto no guardó otra
+    dirección para su academia.
+
+**Correcciones**
+
+- **Páginas de estado:** al darle a una página la dirección que otra dejó de mostrar, el panel dice antes de guardar qué página
+  abre hoy ese enlace y que pasa a la nueva.
+- **New Relic:** la indicación para enviar las entidades aclara que cada alerta tiene que tener una. Si falta, New Relic no guarda
+  el cuerpo.
+- **Instalación:** en un teléfono, un hallazgo del diagnóstico con una carpeta o una variable de nombre largo hacía la pantalla
+  más ancha que la ventana.
+
+### Cambios que rompen
+
+Ninguno.
+
+### Actualizar desde 0.44.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones ni variables obligatorias. Respaldar
+antes.
+
+- **Docker Compose: copiar juntos el `Caddyfile` y el `compose.yaml` de esta versión.** El `Caddyfile` nuevo lee una variable que
+  le pasa ese `compose.yaml`.
+- **Kubernetes:** sin `academyPublicUrls`, el chart genera los mismos objetos que 0.44.0.
+- **Colecciones nuevas:** al arrancar, la API crea las de los portales y sus sesiones. No toca las que ya existen.
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.44.0 no conoce los portales y deja
+  fallidos sus eventos, que no llegan a la auditoría. Configurar uno recién cuando termine la actualización.
+- **Los archivos del widget y de la academia** de esta versión son `<api-url>/v1/widget/0.45.0/tasuke-widget.js` y
+  `<api-url>/v1/widget/0.45.0/tasuke-academy.js` (con SRI, cambiar la dirección y el `integrity`). La academia incrustada en un
+  producto se ve igual que en 0.44.0.
+- **Desde 0.43.0 o antes:** vale además lo de [«Actualizar desde 0.43.0»](#actualizar-desde-0430).
+- **Volver a 0.44.0:** arranca sin restaurar el respaldo. Los portales dejan de responder, y lo que se configuró queda guardado
+  hasta volver a esta versión.
+
+**Para empezar con un portal:**
+
+1. Quien opera la instalación agrega el dominio, con su registro DNS y su certificado: `ACADEMY_PUBLIC_URLS`, o
+   `academyPublicUrls` en el chart. Con un solo portal puede ser la dirección para clientes
+   ([Configuración](13-instalacion/03-configuracion.md#dominios-para-los-portales-de-la-academia)).
+2. Quien programa el producto crea la página que identifica al cliente, con el ejemplo de la guía.
+3. En Tasuke Dojo, el administrador configura el portal, mira la vista previa y lo enciende.
+
+### Limitaciones conocidas (0.45.0)
+
+- **Pide un desarrollo chico en el producto.** Entrar con un código por correo no está, ni tiene fecha.
+- **Una sesión sigue a una sola empresa,** la que nombró el producto al entrar.
+- **Quien pierde el acceso al producto** puede seguir leyendo la academia hasta que venza su sesión: 8 horas como máximo.
+- El portal tiene solo la academia: no muestra las consultas del cliente ni el botón de ayuda.
+- Con varias organizaciones en una instalación, un portal no puede tener un dominio propio, así que no se puede encender.
+- Siguen las [limitaciones de 0.44.0](#limitaciones-conocidas-0440).
+
 ## 0.44.0 — 2026-12-28
 
 Publicada desde la etiqueta `v0.44.0` (commit `94f3ed29`). Las referencias de las imágenes y del chart están en
