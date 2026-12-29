@@ -14,6 +14,7 @@ class FakeVideo implements VideoElement {
   paused = true;
   currentTime = 0;
   playbackRate = 1;
+  error: unknown = null;
   refuses = false;
   /** The language of each of its tracks. */
   readonly tracks: string[] = [];
@@ -25,11 +26,12 @@ class FakeVideo implements VideoElement {
     return this.address;
   }
   set src(url: string) {
-    [this.address, this.paused, this.currentTime, this.playbackRate] = [url, true, 0, 1];
+    [this.address, this.paused, this.currentTime, this.playbackRate, this.error] = [url, true, 0, 1, null];
   }
   play(): Promise<void> {
     if (this.refuses) return Promise.reject(new Error('NotAllowedError'));
     this.paused = false;
+    this.fire('play');
     return Promise.resolve();
   }
   pause(): void {
@@ -54,6 +56,14 @@ class FakeVideo implements VideoElement {
   }
   fire(type: string): void {
     for (const listener of [...(this.heard.get(type) ?? [])]) listener();
+  }
+  /** Its address stopped working. Chrome stops a video that played, and says so after the error; at times it is already stopped when it says the error. */
+  fails(stopped: 'before' | 'after' = 'after'): void {
+    const played = !this.paused;
+    this.error = { code: 4 };
+    if (stopped === 'before') this.paused = true;
+    this.fire('error');
+    if (played) this.pause();
   }
   get listeners(): number {
     return [...this.heard.values()].reduce((all, some) => all + some.size, 0);
@@ -243,6 +253,25 @@ describe('the player of the videos of an article (ADR-0170 §1)', () => {
       element.fire('error');
       await vi.advanceTimersByTimeAsync(0);
       expect([player.state, load.mock.calls.length]).toEqual(['READY', 3]);
+    });
+
+    it.each(['before', 'after'] as const)('goes on playing though the browser stopped it %s it said the error', async (stopped) => {
+      await started(50);
+      load.mockResolvedValue(videoOf('second'));
+      element.fails(stopped);
+      await vi.advanceTimersByTimeAsync(0);
+      element.fire('loadedmetadata');
+      expect(shown()).toMatchObject({ at: 50, paused: false });
+    });
+
+    it('stays stopped when the person had stopped it', async () => {
+      await started(50);
+      element.pause();
+      load.mockResolvedValue(videoOf('second'));
+      element.fails();
+      await vi.advanceTimersByTimeAsync(0);
+      element.fire('loadedmetadata');
+      expect([element.src.endsWith('second'), shown()]).toEqual([true, expect.objectContaining({ at: 50, paused: true })]);
     });
 
     it('says so when the new one does not work either, and starts again there when the person asks', async () => {

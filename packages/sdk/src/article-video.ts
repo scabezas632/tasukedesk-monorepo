@@ -10,6 +10,8 @@ export interface VideoElement extends CaptionedElement {
   currentTime: number;
   playbackRate: number;
   readonly paused: boolean;
+  /** Why it can not go on, when it can not. */
+  readonly error: unknown;
   play(): Promise<void>;
   pause(): void;
   load(): void;
@@ -130,7 +132,11 @@ export class ArticleVideoPlayer {
     },
     waiting: () => this.watch(this.freeze === undefined),
     playing: () => this.thaw(),
-    pause: () => this.thaw(),
+    play: () => void (this.wanted = true),
+    pause: () => {
+      this.thaw();
+      if (!this.failing) this.wanted = false;
+    },
     error: () => void this.renew(),
   };
 
@@ -297,7 +303,7 @@ export class ArticleVideoPlayer {
     this.placed = false;
     element.src = playing.address.url;
     element.playbackRate = speed;
-    if (this.wanted) element.play().catch(() => undefined); // a browser may leave that to the person, whose controls are there
+    if (this.wanted) element.play().catch(() => this.refused(element));
   }
 
   private change(version: ArticleVideoVersion | undefined): void {
@@ -307,10 +313,21 @@ export class ArticleVideoPlayer {
     this.options.changed();
   }
 
-  /** Where it is, and whether it plays: what opens next goes on like that. An element that failed may no longer say where it was. */
+  /** A browser may leave to the person to begin, whose controls are there. */
+  private refused(element: VideoElement): void {
+    if (element === this.element && element.paused && !this.failing) this.wanted = false;
+  }
+
+  /** The element says that it can not go on. The browser stops it then, sooner or later than it says so, which is not the person stopping it. */
+  private get failing(): boolean {
+    return (this.element?.error ?? null) !== null;
+  }
+
+  /** Where it is, and whether it plays: what opens next goes on like that. An element that failed may no longer say either: it stays with what was known. */
   private mark(): void {
+    if (this.renewing) return;
     if (this.element !== undefined) this.wanted = !this.element.paused;
-    if (!this.renewing) this.follow();
+    this.follow();
   }
 
   private follow(): void {
@@ -337,7 +354,6 @@ export class ArticleVideoPlayer {
   private async renew(): Promise<void> {
     this.thaw();
     this.renewing = true;
-    this.mark();
     if (this.renewedAt !== undefined && Math.abs(this.position - this.renewedAt) < PROGRESS_SECONDS) return this.fail();
     this.renewedAt = this.position;
     await this.read();
