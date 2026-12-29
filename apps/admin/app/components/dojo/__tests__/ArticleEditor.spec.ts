@@ -60,6 +60,9 @@ beforeEach(() => {
     completeVideo: vi.fn(() => Promise.resolve({ ok: true as const })),
     addCaptions: vi.fn(),
     readCaptions: vi.fn(),
+    captionGeneration: vi.fn(() => Promise.resolve(null)),
+    generateCaptions: vi.fn(),
+    discardCaptionGeneration: vi.fn(),
     announce: vi.fn(() => Promise.resolve([])),
     leave: vi.fn(() => Promise.resolve()),
   };

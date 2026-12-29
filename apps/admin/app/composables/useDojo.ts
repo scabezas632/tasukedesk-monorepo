@@ -37,6 +37,8 @@ export function useDojo() {
     ),
     /** Whether this installation keeps videos for its articles (ADR-0170 §1). */
     videos: computed(() => catalog.data.value?.videos === true),
+    /** Whether it has a service that writes their subtitles (ADR-0179 §7). */
+    captionGenerator: computed(() => catalog.data.value?.captionGenerator === true),
   };
 }
 

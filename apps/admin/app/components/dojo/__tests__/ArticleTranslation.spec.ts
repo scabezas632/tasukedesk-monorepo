@@ -51,6 +51,9 @@ beforeEach(() => {
     completeVideo: vi.fn(),
     addCaptions: vi.fn(),
     readCaptions: vi.fn(),
+    captionGeneration: vi.fn(() => Promise.resolve(null)),
+    generateCaptions: vi.fn(),
+    discardCaptionGeneration: vi.fn(),
     announce: vi.fn(() => Promise.resolve([])),
     leave: vi.fn(() => Promise.resolve()),
   };
@@ -68,9 +71,9 @@ const settle = async (): Promise<void> => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   await flushPromises();
 };
-async function make(options: { article?: Article; access?: ArticleAccess } = {}) {
+async function make(options: { article?: Article; access?: ArticleAccess; captionGenerator?: boolean } = {}) {
   const wrapper = mount(ArticleEditor, {
-    props: { article: options.article ?? article(), productId: 'p1', productName: 'Mesa de ayuda', access: options.access ?? 'EDITOR', topics: TOPICS, videos: false, actions: calls },
+    props: { article: options.article ?? article(), productId: 'p1', productName: 'Mesa de ayuda', access: options.access ?? 'EDITOR', topics: TOPICS, videos: false, captionGenerator: options.captionGenerator ?? false, actions: calls },
     global: { stubs: { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slot /></a>' } } },
     attachTo: document.body,
   });
@@ -170,6 +173,22 @@ describe('going from one language to the other (ADR-0172 §1)', () => {
     await upload('en', 'c-en');
     await submit(wrapper);
     expect(calls.saveTranslation).toHaveBeenCalledExactlyOnceWith('x1', 'en', expect.any(Number), expect.objectContaining({ captions: { id: 'c-en', videoId: 'v1', lines: 1 } }));
+  });
+
+  it('has a service write those of a language only from a sound where it is spoken (ADR-0179 §7)', async () => {
+    const video = { id: 'v1', duration: 90, coverId: null };
+    const asked = async (audio: ArticleTranslationContent['audio'], captionGenerator = true) => {
+      calls.captionGeneration.mockClear();
+      const original = article({ published: { number: 1, content: content({ video }), publishedAt: '2026-12-20T12:00:00.000Z', publishedBy: ANA }, translations: [en({ draft: translated({ audio }) })] });
+      const wrapper = await make({ article: original, captionGenerator });
+      await language(wrapper, 'en');
+      const offers = (code: 'es' | 'en'): boolean => wrapper.find(`[data-part="captions-row"][data-language="${code}"] [data-part="captions-generate"]`).exists();
+      return [offers('es'), offers('en'), calls.captionGeneration.mock.calls];
+    };
+    expect(await asked(null)).toEqual([true, false, [['p1', 'v1']]]);
+    expect(await asked({ id: 'a1', videoId: 'v1' })).toEqual([true, true, [['p1', 'v1'], ['p1', 'a1']]]);
+    expect(await asked({ id: 'a0', videoId: 'v0' })).toEqual([true, false, [['p1', 'v1']]]);
+    expect(await asked({ id: 'a1', videoId: 'v1' }, false)).toEqual([false, false, []]);
   });
 
   it('says in its row why the API does not take the subtitles of a language', async () => {

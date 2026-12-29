@@ -61,6 +61,13 @@ describe('the products of Dojo', () => {
     catalog.data.value = { items, videos: false };
     expect(videos.value).toBe(false);
   });
+
+  it('say whether it has a service that writes their subtitles (ADR-0179 §7)', () => {
+    const { captionGenerator } = useDojo();
+    expect(captionGenerator.value).toBe(false);
+    catalog.data.value = { items, videos: true, captionGenerator: true };
+    expect(captionGenerator.value).toBe(true);
+  });
 });
 
 // ADR-0170 §8: what the menu of Dojo shares with the one of Desk is about the product in use here.

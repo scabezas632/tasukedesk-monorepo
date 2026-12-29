@@ -14,7 +14,8 @@ import ArticleVideo from './ArticleVideo.vue';
 
 /**
  * ADR-0179 §5: the subtitles of a video in one language, line by line beside it: pressing a second takes the video there, and what is corrected is read over the video at once. The text is
- * changed, never the times; a line left without text is not shown. It keeps nothing by itself: `use` says the lines, and closing it with some corrected asks first.
+ * changed, never the times; a line left without text is not shown. It keeps nothing by itself: `use` says the lines, or `null` when none was corrected, and closing it with some
+ * corrected asks first. `video`: the one where they are heard. `automatic`: a service wrote them and nobody has read them yet (§7).
  */
 const props = defineProps<{
   productId: string;
@@ -22,11 +23,12 @@ const props = defineProps<{
   title: string;
   language: ArticleLanguage;
   lines: readonly CaptionCue[];
+  automatic?: boolean;
   busy: boolean;
   /** Why these lines were not taken. */
   failure?: string | undefined;
 }>();
-const emit = defineEmits<{ use: [lines: CaptionCue[]]; close: [] }>();
+const emit = defineEmits<{ use: [lines: CaptionCue[] | null]; close: [] }>();
 const { t } = useI18n();
 
 const written = ref(props.lines.map((line) => ({ ...line })));
@@ -59,10 +61,7 @@ function close(): void {
   if (changed.value) leaving.value = !leaving.value;
   else emit('close');
 }
-function use(): void {
-  if (changed.value) emit('use', written.value.map((line) => ({ ...line })));
-  else emit('close');
-}
+const use = (): void => emit('use', changed.value ? written.value.map((line) => ({ ...line })) : null);
 const download = (): void => saveBlob(new Blob([toWebVtt(written.value.filter(({ text }) => text.trim() !== ''))], { type: 'text/vtt' }), `${t('dojo.article.captions.dialog.fileName')}-${props.language}.vtt`);
 const clock = (ms: number): string => formatVideoLength(Math.floor(ms / 1000));
 </script>
@@ -80,6 +79,7 @@ const clock = (ms: number): string => formatVideoLength(Math.floor(ms / 1000));
       <div class="captions__video">
         <ArticleVideo
           ref="player"
+          class="captions__film"
           :product-id="productId"
           :video="video"
           :title="title"
@@ -87,6 +87,16 @@ const clock = (ms: number): string => formatVideoLength(Math.floor(ms / 1000));
           :lines="written"
           @time="now = $event"
         />
+        <UiNotice
+          v-if="automatic"
+          class="captions__automatic"
+          tone="info"
+          compact
+          silent
+          data-part="captions-automatic"
+        >
+          {{ t('dojo.article.captions.dialog.automatic') }}
+        </UiNotice>
       </div>
       <ol
         ref="list"
@@ -191,14 +201,22 @@ const clock = (ms: number): string => formatVideoLength(Math.floor(ms / 1000));
   gap: var(--space-4);
 }
 
-/* The video stays in sight while the lines go by. */
+/* The video stays in sight while the lines go by; what is said of them goes with the lines where there is little room. */
 .captions__video {
+  display: contents;
+}
+
+.captions__film {
   position: sticky;
   inset-block-start: 0;
   z-index: 1;
-  align-self: start;
   padding-block: var(--space-3);
   background: var(--color-surface);
+}
+
+.captions__automatic {
+  order: -1;
+  margin-block-start: var(--space-3);
 }
 
 .captions__lines {
@@ -273,6 +291,19 @@ const clock = (ms: number): string => formatVideoLength(Math.floor(ms / 1000));
   .captions__work {
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
     gap: var(--space-5);
+  }
+
+  .captions__video {
+    position: sticky;
+    inset-block-start: 0;
+    display: block;
+    align-self: start;
+    padding-block: var(--space-3);
+  }
+
+  .captions__film {
+    position: static;
+    padding-block: 0;
   }
 
   .captions__lines {

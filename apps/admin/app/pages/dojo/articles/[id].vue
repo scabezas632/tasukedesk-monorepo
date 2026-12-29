@@ -25,7 +25,7 @@ const { t } = useI18n();
 const route = useRoute();
 const api = useApi();
 const { me, agent } = useWorkspace();
-const { catalog, productId: inUse, products, videos } = useDojo();
+const { catalog, productId: inUse, products, videos, captionGenerator } = useDojo();
 const actions = articleActions((url, options) => api(url, options as Parameters<typeof api>[1]));
 
 const articleId = computed(() => String(route.params.id));
@@ -93,6 +93,7 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
         :agent-id="agent?.id"
         :contacts="agent !== undefined && memberOfProduct(agent, product.id)"
         :videos="videos"
+        :caption-generator="captionGenerator"
         :actions="actions"
         :context="context"
         @dirty="dirty = $event"

@@ -163,6 +163,17 @@ describe('the calls of an article', () => {
     expect(articleVideoUrl('p/1', 'v1')).toBe('/api/knowledge/products/p%2F1/videos/v1');
   });
 
+  it('asks a service for the subtitles of a video, how they are going, and to forget them (ADR-0179 §7)', async () => {
+    const generation = { status: 'WRITING', language: 'en', captions: null, reason: null };
+    const api = vi.fn<KnowledgeApi>((_url, options) => Promise.resolve(options === undefined ? { generation } : options.method === 'POST' ? generation : undefined));
+    const actions = articleActions(api);
+    expect(await actions.captionGeneration('p/1', 'v1')).toEqual(generation);
+    expect(await actions.generateCaptions('p/1', 'v1', 'en')).toEqual({ ok: true, ...generation });
+    expect(await actions.discardCaptionGeneration('p/1', 'v1')).toEqual({ ok: true });
+    const url = '/api/knowledge/products/p%2F1/videos/v1/caption-generation';
+    expect(api.mock.calls).toEqual([[url], [url, { method: 'POST', body: { language: 'en' } }], [url, { method: 'DELETE' }]]);
+  });
+
   it('never fails for the notice of who else is editing', async () => {
     const actions = articleActions(() => Promise.reject(new Error('offline')));
     expect(await actions.announce('a1')).toEqual([]);

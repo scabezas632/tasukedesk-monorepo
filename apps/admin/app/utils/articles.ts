@@ -12,12 +12,14 @@ import type {
   ArticleVersionList,
   ArticleVideoVersionQuality,
   CaptionCue,
+  CaptionGeneration,
   ChosenArticleVideo,
   CompleterList,
   KnowledgeAuthorList,
   PublishedArticle,
   StartArticleVideoRequest,
   TemporaryAddress,
+  VideoCaptionGeneration,
 } from '@tasuke/sdk';
 import type { ConfigState } from '../components/ui/UiStateTag.vue';
 import { problemCode, problemField, problemQuestion, problemReason } from './problem';
@@ -143,6 +145,7 @@ export async function attemptChange<T extends object, F extends string>(call: Pr
 export const articleImageUrl = (productId: string, imageId: string): string => `/api/knowledge/products/${encodeURIComponent(productId)}/images/${encodeURIComponent(imageId)}`;
 /** Where the versions of a video of a product's articles are asked for, each with the address it is watched at. */
 export const articleVideoUrl = (productId: string, videoId: string): string => `/api/knowledge/products/${encodeURIComponent(productId)}/videos/${encodeURIComponent(videoId)}`;
+const captionGenerationUrl = (productId: string, videoId: string): string => `${articleVideoUrl(productId, videoId)}/caption-generation`;
 /** Where what some subtitles of a video say is read. */
 export const articleCaptionsUrl = (productId: string, videoId: string, captionsId: string): string => `${articleVideoUrl(productId, videoId)}/captions/${encodeURIComponent(captionsId)}`;
 
@@ -212,6 +215,10 @@ export function articleActions(api: KnowledgeApi) {
     addCaptions: (productId: string, videoId: string, cues: readonly CaptionCue[]) => attempt<ArticleCaptionsHead>(api(`${articleVideoUrl(productId, videoId)}/captions`, { method: 'POST', body: { cues } })),
     readCaptions: async (productId: string, videoId: string, captionsId: string): Promise<CaptionCue[]> =>
       ((await api(articleCaptionsUrl(productId, videoId, captionsId))) as ArticleCaptions).cues,
+    /** ADR-0179 §7: the subtitles a service writes for a video, or `null` when none are on their way nor waiting. */
+    captionGeneration: async (productId: string, videoId: string): Promise<CaptionGeneration | null> => ((await api(captionGenerationUrl(productId, videoId))) as VideoCaptionGeneration).generation,
+    generateCaptions: (productId: string, videoId: string, language: ArticleLanguage) => attempt<CaptionGeneration>(api(captionGenerationUrl(productId, videoId), { method: 'POST', body: { language } })),
+    discardCaptionGeneration: (productId: string, videoId: string) => attempt(api(captionGenerationUrl(productId, videoId), { method: 'DELETE' })),
     /** Who else is editing. A failure says nobody: the notice is a courtesy, never a reason to stop writing. */
     announce: async (id: string, language?: ArticleLanguage): Promise<ArticleEditors['others']> => {
       try {

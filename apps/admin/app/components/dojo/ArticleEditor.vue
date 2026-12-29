@@ -50,7 +50,8 @@ import LanguageTabs from './LanguageTabs.vue';
  *
  * Every change names the version the agent read, so nobody writes over somebody else's text unseen: when the article moved on, what was typed stays and the agent chooses between it and what
  * is saved. Who else has it open is only told, never locked. The editor holds the article from the moment it opens (`article` is read once) and tells its page what it became (`changed`).
- * `contacts`: whoever completed it is a contact this agent may open in Desk. `videos`: this installation keeps videos.
+ * `contacts`: whoever completed it is a contact this agent may open in Desk. `videos`: this installation keeps videos; `captionGenerator`: and has a service that
+ * writes their subtitles (ADR-0179 §7).
  *
  * ADR-0179 §4: its one video is over the text, in a card of its own, and takes minutes to get here. The agent goes on writing and may save; what would leave it out waits: publishing, and
  * saving a new article, whose page gives way to another. Changing it changes the draft, as a word does.
@@ -59,7 +60,7 @@ import LanguageTabs from './LanguageTabs.vue';
  *
  * ADR-0172 §1, §4: it may be written in another language too, chosen at the head of the text. Each language has its text, draft, publication and conflicts; all the rest is of the article.
  */
-const props = defineProps<{ article?: Article | undefined; productId: string; productName: string; access: ArticleAccess; topics: readonly Topic[]; agentId?: string | undefined; contacts?: boolean; videos?: boolean; actions: ArticleActions; /** The topic a new article starts with; no change of the agent. */ topicId?: string | undefined; context?: string | undefined }>();
+const props = defineProps<{ article?: Article | undefined; productId: string; productName: string; access: ArticleAccess; topics: readonly Topic[]; agentId?: string | undefined; contacts?: boolean; videos?: boolean; captionGenerator?: boolean; actions: ArticleActions; /** The topic a new article starts with; no change of the agent. */ topicId?: string | undefined; context?: string | undefined }>();
 const emit = defineEmits<{ created: [id: string]; changed: [article: Article]; dirty: [dirty: boolean] }>();
 const { t, te, locale } = useI18n();
 const id = useId();
@@ -124,9 +125,14 @@ function putCaptions(language: ArticleLanguage, captions: ArticleCaptionsHead | 
   written.value.captions = captions;
   if (refused.value?.field === 'captions') refused.value = undefined;
 }
+/** The sound the translation has for the video there is: without one, nobody speaks its language there. */
+const otherSound = computed(() => {
+  const { audio } = translation.form.value;
+  return audio && audio.videoId === form.value.video?.id ? audio.id : undefined;
+});
 const captioned = computed(() => [
-  { language: form.value.language, title: form.value.title, captions: form.value.captions, error: fieldError('captions') },
-  { language: other.value, title: translation.form.value.title || form.value.title, captions: translation.form.value.captions, error: translationError('captions') },
+  { language: form.value.language, title: form.value.title, captions: form.value.captions, heard: form.value.video?.id, error: fieldError('captions') },
+  { language: other.value, title: translation.form.value.title || form.value.title, captions: translation.form.value.captions, heard: otherSound.value, error: translationError('captions') },
 ]);
 /** What the video is previewed with: what is written now, saved or not; of an archived article, what is saved. */
 const videoIn = computed(() => {
@@ -1080,6 +1086,8 @@ const publishLabel = computed(() => (named.value === undefined ? t('dojo.article
               :title="one.title"
               :language="one.language"
               :captions="one.captions"
+              :heard="one.heard"
+              :generator="captionGenerator"
               :actions="actions"
               :error="one.error"
               @change="putCaptions(one.language, $event)"

@@ -535,6 +535,24 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
     const refused = await mutate(jar, 'POST', `${ROUTE}/${ARTICLE}/captions`, { cues: [cue] });
     expect([refused.status, await refused.json()]).toMatchObject([422, { data: { code: 'INVALID_ARTICLE_CAPTIONS', reason: 'AFTER_THE_VIDEO' } }]);
   });
+
+  it('has a service write the subtitles, says how they are going and cancels them (ADR-0179 §7)', async () => {
+    const [bff, upstream] = [`${ROUTE}/${ARTICLE}/caption-generation`, `${UPSTREAM}/${ARTICLE}/caption-generation`];
+    const generation = { status: 'WRITING', language: 'es', captions: null, reason: null };
+    api.stub('POST', upstream, { status: 202, body: generation });
+    const asked = await mutate(jar, 'POST', bff, { language: 'es' });
+    expect([asked.status, await asked.json(), callTo('POST', upstream)?.body]).toEqual([202, generation, { language: 'es' }]);
+    api.stub('GET', upstream, { status: 200, body: { generation } });
+    expect(await (await send(jar, bff)).json()).toEqual({ generation });
+    api.stub('DELETE', upstream, { status: 204 });
+    expect((await mutate(jar, 'DELETE', bff)).status).toBe(204);
+    api.clearCalls();
+    for (const body of [{}, { language: 'fr' }, { language: 'es', name: 'x' }]) expect((await mutate(jar, 'POST', bff, body)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+    api.stub('POST', upstream, { status: 409, code: 'CAPTION_GENERATOR_NOT_CONFIGURED' });
+    const refused = await mutate(jar, 'POST', bff, { language: 'es' });
+    expect([refused.status, await refused.json()]).toMatchObject([409, { data: { code: 'CAPTION_GENERATOR_NOT_CONFIGURED' } }]);
+  });
 });
 
 describe('the paths of courses of Dojo (ADR-0177 §3)', () => {

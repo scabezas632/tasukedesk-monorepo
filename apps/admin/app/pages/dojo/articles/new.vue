@@ -16,7 +16,7 @@ const router = useRouter();
 const route = useRoute();
 const api = useApi();
 const { me } = useWorkspace();
-const { catalog, product, productId, videos } = useDojo();
+const { catalog, product, productId, videos, captionGenerator } = useDojo();
 const topics = useDojoTopics(productId);
 const actions = articleActions((url, options) => api(url, options as Parameters<typeof api>[1]));
 
@@ -56,6 +56,7 @@ const unsaved = useUnsavedChanges(dirty, () => false);
       :topics="topics.data.value ?? []"
       :topic-id="askedTopic"
       :videos="videos"
+      :caption-generator="captionGenerator"
       :actions="actions"
       @dirty="dirty = $event"
       @created="router.replace(`/dojo/articles/${$event}`)"
