@@ -1,6 +1,9 @@
 import type { ProviderDiscovery } from '../identity/application/ports/provider-discovery.js';
 import type { ArticleVideoStore } from '../knowledge/application/ports/article-videos.js';
 import type { ArticleVideoStoreConfig } from '../knowledge/infrastructure/article-videos/article-video-store.config.js';
+import type { CaptionGenerator } from '../knowledge/application/ports/caption-generator.js';
+import { captionGeneratorLabel } from '../knowledge/infrastructure/caption-generator/caption-generator.config.js';
+import type { CaptionGeneratorConfig } from '../knowledge/infrastructure/caption-generator/caption-generator.config.js';
 import { WIDGET_BUNDLE_FILES } from '../installation/application/ports/widget-bundle.js';
 import type { WidgetBundle, WidgetBundleFile } from '../installation/application/ports/widget-bundle.js';
 import { parseWidgetBundleEnv } from '../installation/infrastructure/widget-bundle/widget-bundle.config.js';
@@ -14,6 +17,7 @@ import { attachmentStoreLabel } from '../ticketing/infrastructure/attachments/at
 import type { AttachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
 import { checkArticleVideos } from './checks/article-videos.check.js';
 import { checkAttachmentStore } from './checks/attachment-store.check.js';
+import { checkCaptionGenerator } from './checks/caption-generator.check.js';
 import { checkClock } from './checks/clock.check.js';
 import { checkConfiguration } from './checks/configuration.check.js';
 import { checkDatabases } from './checks/databases.check.js';
@@ -35,6 +39,8 @@ export interface DoctorAdapters {
   attachmentStore(config: AttachmentsConfig): AttachmentStoreProbe;
   /** ADR-0170 §1: `None` in an installation that keeps no videos. */
   articleVideoStore(config: ArticleVideoStoreConfig): Option<ArticleVideoStore>;
+  /** ADR-0179 §7: `None` where nobody writes the subtitles. */
+  captionGenerator(config: CaptionGeneratorConfig): Option<CaptionGenerator>;
   readonly discovery: ProviderDiscovery;
   readonly publicUrl: PublicUrlProbe;
   readonly clock: Clock;
@@ -162,6 +168,12 @@ export async function runDoctor(env: NodeJS.ProcessEnv, adapters: DoctorAdapters
     const panel = config.publicUrl ?? undefined;
     findings.push(...(await guarded('videos', () => checkArticleVideos(videos.unwrap(), { store: attachmentStoreLabel({ store: 's3', s3 }), ...(panel === undefined ? {} : { panel }) }))));
   }
+
+  const { transcribe } = config.captionGenerator ?? {};
+  const generator = config.captionGenerator === undefined ? undefined : adapters.captionGenerator(config.captionGenerator);
+  if (generator === undefined) findings.push(...skipped('captions', 'SKIPPED_INVALID_CONFIGURATION'));
+  else if (generator.isNone() || transcribe === undefined) findings.push(finding('captions', DoctorStatus.SKIP, 'CAPTION_GENERATOR_OFF'));
+  else findings.push(...(await guarded('captions', () => checkCaptionGenerator(generator.unwrap(), captionGeneratorLabel(transcribe)))));
 
   const providers = config.providers;
   findings.push(...(providers === undefined ? skipped('sign-in', 'SKIPPED_INVALID_CONFIGURATION') : await guarded('sign-in', () => checkSignInProviders(providers, adapters.discovery))));

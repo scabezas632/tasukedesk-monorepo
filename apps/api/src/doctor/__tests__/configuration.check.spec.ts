@@ -124,6 +124,14 @@ describe('the configuration check', () => {
     expect(checkConfiguration(installationEnv({ ...videos, ARTICLE_VIDEO_S3_BUCKET: '' })).findings[0]?.facts).toMatchObject({ variables: ['ARTICLE_VIDEO_S3_BUCKET'] });
   });
 
+  it('names the service that writes the subtitles, which needs the videos in S3 of AWS (ADR-0179 §7)', () => {
+    const videos = { ARTICLE_VIDEO_STORE: 's3', ARTICLE_VIDEO_S3_BUCKET: 'example-videos', ARTICLE_VIDEO_S3_REGION: 'us-east-1' };
+    const factsWith = (env: Record<string, string>) => checkConfiguration(installationEnv(env)).findings[0]?.facts;
+    expect(factsWith({ ...videos, ARTICLE_CAPTIONS_GENERATOR: 'transcribe' })).toMatchObject({ captionGenerator: 'Amazon Transcribe (us-east-1)' });
+    expect(factsWith(videos)).not.toHaveProperty('captionGenerator');
+    expect(factsWith({ ARTICLE_CAPTIONS_GENERATOR: 'transcribe' })).toMatchObject({ variables: ['ARTICLE_CAPTIONS_GENERATOR'] });
+  });
+
   it('reports the previous attachment store during a change of store, and none otherwise (ADR-0072 §4)', () => {
     const s3 = { ATTACHMENT_STORE: 's3', ATTACHMENT_S3_BUCKET: 'example-bucket', ATTACHMENT_S3_REGION: 'us-east-1' };
     expect(checkConfiguration(installationEnv({ ...s3, ATTACHMENT_STORE_PREVIOUS: 'gridfs' })).findings[0]?.facts).toMatchObject({ attachmentStore: 's3 (example-bucket, us-east-1)', previousAttachmentStore: 'gridfs' });

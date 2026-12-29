@@ -68,7 +68,7 @@ son iguales que en Compose. El chart arma lo que depende de la topología y se n
 `CUSTOMER_PUBLIC_URL`, `STATUS_PUBLIC_URLS`, `ACADEMY_PUBLIC_URLS` y `TRUSTED_PROXIES` de la API; `NUXT_TASUKE_API_URL`, `PUBLIC_URL` (o `NUXT_PANEL_ORIGIN`),
 `NUXT_SESSION_PASSWORD` y `NUXT_TRUSTED_PROXY_HOPS` del panel; también falla si se definen `publicUrl` y `hosts.*` a la vez, o
 ninguno; `MIGRATIONS_AUTO_RUN` (ver «Actualizar»); `ATTACHMENT_STORE` y `ATTACHMENT_S3_*`, que salen de `api.attachments`; y
-`ARTICLE_VIDEO_*`, que salen de `api.articleVideos`.
+`ARTICLE_VIDEO_*` y `ARTICLE_CAPTIONS_GENERATOR`, que salen de `api.articleVideos`.
 
 **Adjuntos** ([ADR-0049](../adr/0049-adjuntos.md)). `api.attachments.store: s3` guarda los archivos en el bucket con el rol
 de la ServiceAccount (IRSA): no hay claves de acceso en ningún valor ni Secret. Con `s3`, el chart exige `bucket` y
@@ -83,6 +83,12 @@ otra carpeta (`prefix`, por defecto `videos`), con el mismo rol. El navegador lo
 que hace falta la regla CORS que agrega `panel_origins` del módulo `attachments-bucket`
 ([13](../13-instalacion/03-configuracion.md#videos-de-los-artículos) explica las tres condiciones). El pod no depende de este
 almacén para quedar listo: `helm test` dice si algo falta.
+
+**Subtítulos de esos videos** ([ADR-0179](../adr/0179-un-video-por-articulo.md) §7, opcional).
+`api.articleVideos.captionsGenerator: transcribe` hace que Amazon Transcribe los escriba cuando alguien lo pide en Dojo. Antes hay
+que prohibirle a AWS que use los audios, con una política de su organización, y después darle al rol los permisos de
+`writes_captions` ([13](../13-instalacion/03-configuracion.md#subtítulos-de-los-videos) explica los tres pasos). El chart se niega a
+renderizar si los videos no están en S3 de AWS.
 
 **Proxies de confianza detrás del ALB** ([07](../07-requisitos-no-funcionales.md)). A la API llegan dos saltos que
 informan la dirección del visitante en `X-Forwarded-For`: el ALB, desde direcciones de las subredes donde vive

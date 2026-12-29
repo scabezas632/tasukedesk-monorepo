@@ -306,6 +306,51 @@ leer ([Diagnóstico](../14-operacion/05-diagnostico-y-limites.md#diagnóstico)).
   o Edge en su última versión; en Linux no convierten el sonido, que ya tiene que ser AAC. Un navegador que no puede lo dice y
   no sube nada.
 
+## Subtítulos de los videos
+
+Opcional. Los subtítulos se suben en un archivo `.vtt` o `.srt` sin configurar nada. Con un servicio que los escriba, Dojo ofrece
+además «Generar» ([ADR-0179](../adr/0179-un-video-por-articulo.md) §7). Lo pide una persona, video por video, y alguien los
+revisa antes de publicarlos. El único servicio por ahora es Amazon Transcribe, y necesita los videos en S3 de AWS: con un almacén
+compatible (`ARTICLE_VIDEO_S3_ENDPOINT`) la API no arranca.
+
+1. **Antes de conectarlo, prohíba que AWS use los audios.** Si nadie le dice que no,
+   [los usa para mejorar el servicio](https://docs.aws.amazon.com/transcribe/latest/dg/opt-out.html). Se prohíbe con una política de
+   AWS Organizations, desde la cuenta que administra la organización. Active ahí las políticas de exclusión de servicios de IA
+   («AI services opt-out policies»), cree una con este contenido y asóciela a la raíz, o a la cuenta donde está Tasuke Desk:
+
+   ```json
+   { "services": { "transcribe": { "opt_out_policy": { "@@assign": "optOut" } } } }
+   ```
+
+   Con `default` en lugar de `transcribe` vale para todos los servicios de IA de AWS. AWS borra además lo que ya había guardado
+   para eso. Tasuke Desk no puede poner esta política ni comprobarla. Desde la cuenta donde está instalado, la que rige se ve con:
+
+   ```bash
+   aws organizations describe-effective-policy --policy-type AISERVICES_OPT_OUT_POLICY
+   ```
+
+2. **Dele al rol de la API tres permisos más.** En Terraform, `writes_captions = true` en el módulo `attachments-bucket`. A mano:
+
+   | Permiso | Recurso |
+   |---|---|
+   | `transcribe:StartTranscriptionJob` | `*` (AWS no deja limitarlo) |
+   | `transcribe:GetTranscriptionJob`, `transcribe:DeleteTranscriptionJob` | `arn:aws:transcribe:<región>:<cuenta>:transcription-job/tasuke-*` |
+
+3. **Actívelo** en `api.env` con `ARTICLE_CAPTIONS_GENERATOR=transcribe` y reinicie la API.
+
+`doctor` prueba los tres permisos con un video que no existe
+([Diagnóstico](../14-operacion/05-diagnostico-y-limites.md#diagnóstico)).
+
+- **Qué sale de su cuenta:** nada va a otro proveedor. Transcribe lee del bucket la versión más liviana del video, en la región de
+  `ARTICLE_VIDEO_S3_REGION`, que tiene que ofrecer el servicio. Lo que escribe queda en un almacenamiento de AWS hasta que la API lo
+  recoge y borra el trabajo.
+- **Cuánto tarda y cuánto cuesta:** minutos, y [USD 0,006 por minuto de video](https://aws.amazon.com/transcribe/pricing/)
+  (consultado el 2026-12-29). Lo que no terminó en dos horas se da por perdido.
+- **En qué idiomas:** español de América e inglés de Estados Unidos, según el idioma en que se escribe el artículo. En una traducción
+  aparece solo si tiene su propio audio.
+- **Con el bucket cifrado con una clave propia (SSE-KMS):** la documentación de AWS no dice con qué permisos lee Transcribe un
+  archivo así, y no lo probamos. Genere los subtítulos de un video antes de contárselo al equipo.
+
 ## MongoDB externo
 
 En lugar del servicio `mongo` del kit, la API puede usar un MongoDB externo: un cluster de MongoDB Atlas (los requisitos

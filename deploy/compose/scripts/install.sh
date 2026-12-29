@@ -607,10 +607,10 @@ for name in ATTACHMENT_STORE_PREVIOUS ATTACHMENT_PREVIOUS_S3_BUCKET ATTACHMENT_P
 done
 
 # --force: the store of the academy's videos (ARTICLE_VIDEO_*, ADR-0170 §1, docs/13) is written by hand too, and stays:
-# without it the videos already uploaded stop playing. Its access keys (a server outside AWS) stay only while the
+# without it the videos already uploaded stop playing. So does who writes their subtitles (ADR-0179 §7). Its access keys (a server outside AWS) stay only while the
 # attachments are in MongoDB; with S3, the answers above say which ones there are.
 kept_names="ARTICLE_VIDEO_STORE ARTICLE_VIDEO_S3_BUCKET ARTICLE_VIDEO_S3_REGION ARTICLE_VIDEO_S3_PREFIX
-  ARTICLE_VIDEO_S3_KMS_KEY_ID ARTICLE_VIDEO_S3_ENDPOINT"
+  ARTICLE_VIDEO_S3_KMS_KEY_ID ARTICLE_VIDEO_S3_ENDPOINT ARTICLE_CAPTIONS_GENERATOR"
 if [ "$attachments" = gridfs ] && grep -q '^ARTICLE_VIDEO_STORE=' api.env 2>/dev/null; then
   kept_names="$kept_names AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY"
 fi

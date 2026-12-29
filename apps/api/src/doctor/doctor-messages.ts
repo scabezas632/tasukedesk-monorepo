@@ -15,6 +15,7 @@ export const CHECK_TITLES: Readonly<Record<DoctorCheck, string>> = {
   clock: 'Reloj',
   attachments: 'Adjuntos',
   videos: 'Videos de artículos',
+  captions: 'Subtítulos de los videos',
   'sign-in': 'Ingreso de agentes',
   mailboxes: 'Casillas de correo',
   'public-url': 'Dirección pública',
@@ -69,6 +70,11 @@ export const NOTES = {
       }`,
   },
   ARTICLE_VIDEOS_OFF: { text: fixed('Sin almacén de videos (ARTICLE_VIDEO_STORE): los artículos no los llevan.') },
+  CAPTION_GENERATOR_READY: {
+    text: (f) =>
+      `${show(f, 'service')} acepta lo que la API le pide para escribir los subtítulos. Que Amazon no use los audios para mejorar su servicio se pide en AWS Organizations, y desde aquí no se puede comprobar (docs/13, «Subtítulos de los videos»).`,
+  },
+  CAPTION_GENERATOR_OFF: { text: fixed('Sin servicio que escriba los subtítulos de los videos (ARTICLE_CAPTIONS_GENERATOR): se suben en un archivo.') },
   PROVIDER_DISCOVERED: {
     text: (f) => `El proveedor ${show(f, 'provider')} publica su documento de descubrimiento. Las direcciones de retorno de abajo deben estar autorizadas en su cliente OAuth (Google Cloud).`,
   },
@@ -195,6 +201,11 @@ export const PROBLEMS = {
     text: (f) => `El panel puede subir videos al almacén (${show(f, 'store')}), pero no sumarles el audio de otro idioma.`,
     cause: (f) => `La regla CORS del bucket no permite que un navegador lea archivos desde ${show(f, 'panel')}.`,
     fix: fixed('Agregue el método GET a la regla CORS del bucket (docs/13, «Videos de los artículos»; en AWS, vuelva a aplicar deploy/terraform/attachments-bucket).'),
+  },
+  CAPTION_GENERATOR_FAILED: {
+    text: (f) => `${show(f, 'service')} no puede escribir los subtítulos de los videos.`,
+    cause: (f) => `La prueba de ${show(f, 'permission')} falló (${show(f, 'error')}).`,
+    fix: (f) => `Revise la red hacia el servicio, que la región lo ofrezca y que el rol de la API tenga ${show(f, 'permission')} (docs/13, «Subtítulos de los videos»; en AWS, writes_captions de deploy/terraform/attachments-bucket).`,
   },
   NO_SIGN_IN_PROVIDER: {
     text: fixed('No hay proveedores de ingreso configurados.'),

@@ -230,7 +230,7 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
 (api.existingSecret); a name defined here wins over the same key in the Secret.
 */}}
 {{- define "tasuke.apiEnv" -}}
-{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "PUBLIC_URL" "API_PUBLIC_URL" "CUSTOMER_PUBLIC_URL" "STATUS_PUBLIC_URLS" "ACADEMY_PUBLIC_URLS" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT" "ATTACHMENT_STORE_PREVIOUS" "ATTACHMENT_PREVIOUS_S3_BUCKET" "ATTACHMENT_PREVIOUS_S3_REGION" "ATTACHMENT_PREVIOUS_S3_PREFIX" "ATTACHMENT_PREVIOUS_S3_KMS_KEY_ID" "ATTACHMENT_PREVIOUS_S3_ENDPOINT" "ARTICLE_VIDEO_STORE" "ARTICLE_VIDEO_S3_BUCKET" "ARTICLE_VIDEO_S3_REGION" "ARTICLE_VIDEO_S3_PREFIX" "ARTICLE_VIDEO_S3_KMS_KEY_ID" "ARTICLE_VIDEO_S3_ENDPOINT" "GMAIL_OAUTH_CLIENT_ID" "GMAIL_OAUTH_REDIRECT_URI" "GMAIL_POLL_INTERVAL_SECONDS" "METRICS_ENABLED" "METRICS_PORT" "METRICS_HOST")) }}
+{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "PORT" "NO_COLOR" "PUBLIC_URL" "API_PUBLIC_URL" "CUSTOMER_PUBLIC_URL" "STATUS_PUBLIC_URLS" "ACADEMY_PUBLIC_URLS" "PROBLEM_TYPE_BASE_URI" "TRUSTED_PROXIES" "MIGRATIONS_AUTO_RUN" "ATTACHMENT_STORE" "ATTACHMENT_S3_BUCKET" "ATTACHMENT_S3_REGION" "ATTACHMENT_S3_PREFIX" "ATTACHMENT_S3_KMS_KEY_ID" "ATTACHMENT_S3_ENDPOINT" "ATTACHMENT_STORE_PREVIOUS" "ATTACHMENT_PREVIOUS_S3_BUCKET" "ATTACHMENT_PREVIOUS_S3_REGION" "ATTACHMENT_PREVIOUS_S3_PREFIX" "ATTACHMENT_PREVIOUS_S3_KMS_KEY_ID" "ATTACHMENT_PREVIOUS_S3_ENDPOINT" "ARTICLE_VIDEO_STORE" "ARTICLE_VIDEO_S3_BUCKET" "ARTICLE_VIDEO_S3_REGION" "ARTICLE_VIDEO_S3_PREFIX" "ARTICLE_VIDEO_S3_KMS_KEY_ID" "ARTICLE_VIDEO_S3_ENDPOINT" "ARTICLE_CAPTIONS_GENERATOR" "GMAIL_OAUTH_CLIENT_ID" "GMAIL_OAUTH_REDIRECT_URI" "GMAIL_POLL_INTERVAL_SECONDS" "METRICS_ENABLED" "METRICS_PORT" "METRICS_HOST")) }}
 {{- range $name, $value := .Values.api.env }}
 - name: {{ $name }}
   value: {{ $value | toString | quote }}
@@ -400,6 +400,13 @@ float64, whose toString is "9464"; a string with anything but digits is refused.
 - name: ARTICLE_VIDEO_S3_ENDPOINT
   value: {{ . | quote }}
 {{- end }}
+{{- end }}
+{{- /* ADR-0179 §7: who writes their subtitles. */ -}}
+{{- with $v.captionsGenerator }}
+{{- if ne . "transcribe" }}{{ fail "api.articleVideos.captionsGenerator must be empty or transcribe" }}{{ end }}
+{{- if or (ne $v.store "s3") $v.s3.endpoint }}{{ fail "api.articleVideos.captionsGenerator needs the videos in S3 of AWS: api.articleVideos.store s3, without s3.endpoint" }}{{ end }}
+- name: ARTICLE_CAPTIONS_GENERATOR
+  value: {{ . | quote }}
 {{- end }}
 {{- end }}
 

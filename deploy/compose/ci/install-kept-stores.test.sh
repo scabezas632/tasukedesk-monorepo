@@ -3,7 +3,8 @@
 # - the previous attachment store (ADR-0072 §4). The API refuses to start when ATTACHMENT_STORE_PREVIOUS describes the
 #   current store itself; the installer applies the same rule (attachments.config.ts, sameStore) and refuses before
 #   writing anything.
-# - the store of the academy's videos (ADR-0170 §1), without which the videos already uploaded would stop playing.
+# - the store of the academy's videos (ADR-0170 §1), without which the videos already uploaded would stop playing, and
+#   who writes their subtitles (ADR-0179 §7).
 # - the address for the customers (ADR-0170 §8), where the links already shared lead; and what Caddy gets of it.
 # Same needs as install-smoke.sh: openssl and Docker with the Compose plugin (only `docker compose config`). Nothing is
 # started.
@@ -120,13 +121,13 @@ end_case
 
 # The lines of the videos' store and the access keys in api.env become exactly the given ones, as an operator adds them.
 set_videos() {
-  grep -v '^ATTACHMENT_STORE_PREVIOUS=\|^ATTACHMENT_PREVIOUS_S3_\|^ARTICLE_VIDEO_\|^AWS_' "$dir/api.env" > "$work/api.env.new" || true
+  grep -v '^ATTACHMENT_STORE_PREVIOUS=\|^ATTACHMENT_PREVIOUS_S3_\|^ARTICLE_VIDEO_\|^ARTICLE_CAPTIONS_\|^AWS_' "$dir/api.env" > "$work/api.env.new" || true
   for line in "$@"; do printf '%s\n' "$line" >> "$work/api.env.new"; done
   cat "$work/api.env.new" > "$dir/api.env"
 }
 has_once() { [ "$(grep -cxF -- "$1" "$dir/api.env")" -eq 1 ] || fail "$1 is not there exactly once"; }
 videos="ARTICLE_VIDEO_STORE=s3 ARTICLE_VIDEO_S3_BUCKET=acme-videos ARTICLE_VIDEO_S3_REGION=sa-east-1 ARTICLE_VIDEO_S3_PREFIX=desk/videos
-  ARTICLE_VIDEO_S3_KMS_KEY_ID=alias/videos ARTICLE_VIDEO_S3_ENDPOINT=https://files.example.com"
+  ARTICLE_VIDEO_S3_KMS_KEY_ID=alias/videos ARTICLE_VIDEO_S3_ENDPOINT=https://files.example.com ARTICLE_CAPTIONS_GENERATOR=transcribe"
 
 begin_case "the store of the videos is kept, with its access keys while the attachments are in MongoDB"
 # shellcheck disable=SC2086
@@ -152,7 +153,7 @@ set_videos AWS_ACCESS_KEY_ID=AKIAOLD AWS_SECRET_ACCESS_KEY=old
 install_args="$base --attachments gridfs"
 run_install
 [ "$status" -eq 0 ] || fail "exit status $status, expected 0"
-grep -q '^ARTICLE_VIDEO_\|^AWS_' "$dir/api.env" && fail "a line of the videos or an access key was written"
+grep -q '^ARTICLE_VIDEO_\|^ARTICLE_CAPTIONS_\|^AWS_' "$dir/api.env" && fail "a line of the videos or an access key was written"
 end_case
 
 # What `docker compose config` gives a service of the kit: its value of a variable, unquoted.

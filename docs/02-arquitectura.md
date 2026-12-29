@@ -185,6 +185,9 @@ que no contienen datos personales (regla de oro 7). Detalle en
   `knowledge`, entrega direcciones temporales con las que el navegador sube y mira cada versión directo en el almacén (S3 o
   un servicio compatible, `ARTICLE_VIDEO_STORE`). No forma parte de la preparación de la API, porque un video que no se ve no
   impide atender un ticket: lo revisa `doctor`.
+- **Subtítulos de los videos (ADR-0179 §7).** El puerto `CaptionGenerator`, de `knowledge`, le pide a un servicio que los escriba
+  (Amazon Transcribe, `ARTICLE_CAPTIONS_GENERATOR`). La tarea `knowledge.write-captions` lo mira cada diez segundos, guarda lo que
+  escribió como un borrador junto al video y borra el trabajo del servicio.
 - **Dirección para clientes (ADR-0170 §8).** Es un segundo nombre, opcional, de la misma API (`CUSTOMER_PUBLIC_URL`). Un
   middleware mira el `Host` antes que las rutas y ahí deja pasar solo las páginas públicas, las de los certificados y las de
   estado, con el logotipo que muestran; el proxy le manda ese nombre entero.

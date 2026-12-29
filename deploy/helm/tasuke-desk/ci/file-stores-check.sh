@@ -3,7 +3,8 @@
 # - api.attachments.previous (ADR-0072 §4), the store the attachments move away from during a change of store. Set, the
 #   API container gets ATTACHMENT_STORE_PREVIOUS and, for s3, ATTACHMENT_PREVIOUS_S3_*; unset, none of them; and the
 #   chart refuses a previous store that is the current one, as the API does at startup.
-# - api.articleVideos (ADR-0170 §1), the videos of the academy's articles: ARTICLE_VIDEO_STORE and ARTICLE_VIDEO_S3_*.
+# - api.articleVideos (ADR-0170 §1), the videos of the academy's articles: ARTICLE_VIDEO_STORE and ARTICLE_VIDEO_S3_*,
+#   and who writes their subtitles (ADR-0179 §7): ARTICLE_CAPTIONS_GENERATOR.
 # Run from the repository root: sh deploy/helm/tasuke-desk/ci/file-stores-check.sh
 set -eu
 
@@ -25,7 +26,7 @@ render() {
 stores_env() {
   awk '
     /^ *- name: api$/ { in_api = 1; next }
-    in_api && /^ *- name: (ATTACHMENT_[A-Z0-9_]*PREVIOUS[A-Z0-9_]*|ARTICLE_VIDEO_[A-Z0-9_]*)$/ { name = $3; getline; sub(/^ *value: /, ""); gsub(/"/, ""); print name "=" $0 }
+    in_api && /^ *- name: (ATTACHMENT_[A-Z0-9_]*PREVIOUS[A-Z0-9_]*|ARTICLE_VIDEO_[A-Z0-9_]*|ARTICLE_CAPTIONS_GENERATOR)$/ { name = $3; getline; sub(/^ *value: /, ""); gsub(/"/, ""); print name "=" $0 }
   ' "$OUT" | sort
 }
 
@@ -120,6 +121,23 @@ expect_env "videos with every optional setting" "$(printf '%s\n' \
   --set api.articleVideos.s3.prefix=tasuke/videos --set api.articleVideos.s3.kmsKeyId=alias/tasuke-videos \
   --set api.articleVideos.s3.endpoint=https://files.example.com
 
+expect_env "a service that writes the subtitles of the videos" "$(printf '%s\n' \
+  ARTICLE_CAPTIONS_GENERATOR=transcribe \
+  ARTICLE_VIDEO_S3_BUCKET=example-tasuke-videos \
+  ARTICLE_VIDEO_S3_PREFIX=videos \
+  ARTICLE_VIDEO_S3_REGION=sa-east-1 \
+  ARTICLE_VIDEO_STORE=s3)" \
+  --set api.articleVideos.store=s3 --set api.articleVideos.s3.bucket=example-tasuke-videos --set api.articleVideos.s3.region=sa-east-1 \
+  --set api.articleVideos.captionsGenerator=transcribe
+
+refused "an unknown service for the subtitles" "api.articleVideos.captionsGenerator must be empty or transcribe" \
+  --set api.articleVideos.store=s3 --set api.articleVideos.s3.bucket=example-tasuke-videos --set api.articleVideos.s3.region=sa-east-1 \
+  --set api.articleVideos.captionsGenerator=whisper
+refused "subtitles of videos that are nowhere" "api.articleVideos.captionsGenerator needs the videos in S3 of AWS" \
+  --set api.articleVideos.captionsGenerator=transcribe
+refused "subtitles of videos outside AWS" "api.articleVideos.captionsGenerator needs the videos in S3 of AWS" \
+  --set api.articleVideos.store=s3 --set api.articleVideos.s3.bucket=example-tasuke-videos --set api.articleVideos.s3.region=sa-east-1 \
+  --set api.articleVideos.s3.endpoint=https://files.example.com --set api.articleVideos.captionsGenerator=transcribe
 refused "videos without a bucket" "api.articleVideos.s3.bucket is required" \
   --set api.articleVideos.store=s3 --set api.articleVideos.s3.region=sa-east-1
 refused "videos without a region" "api.articleVideos.s3.region is required" \

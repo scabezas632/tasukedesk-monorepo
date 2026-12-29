@@ -24,6 +24,9 @@ export function parseCaptionGeneratorEnv(env: NodeJS.ProcessEnv): CaptionGenerat
   return { transcribe: { region: s3.region, bucket: s3.bucket, prefix: s3.prefix } };
 }
 
+/** The service as whoever runs the installation reads it. */
+export const captionGeneratorLabel = ({ region }: NonNullable<CaptionGeneratorConfig['transcribe']>): string => `Amazon Transcribe (${region})`;
+
 export const captionGeneratorConfig = registerAs('captionGenerator', (): CaptionGeneratorConfig => parseCaptionGeneratorEnv(process.env));
 
 export const captionGeneratorOf = ({ transcribe }: CaptionGeneratorConfig): Option<CaptionGenerator> =>

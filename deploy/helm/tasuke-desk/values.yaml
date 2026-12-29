@@ -186,6 +186,11 @@ api:
       prefix: videos
       kmsKeyId: ""       # optional: SSE-KMS with this key; empty, SSE-S3
       endpoint: ""       # optional: an S3-compatible store, at an address the browsers of agents and customers reach
+    # Who writes their subtitles when somebody asks in Dojo (ADR-0179 §7, docs/13 "Subtítulos de los videos"). Empty: nobody,
+    # and they are uploaded in a file. transcribe: Amazon Transcribe, which needs the videos in S3 of AWS (no endpoint) and the
+    # permissions of writes_captions in deploy/terraform/attachments-bucket. FIRST have your organization in AWS opt out of its
+    # AI services: until then Amazon may use the audios to improve them, and Tasuke Desk can neither change nor check it.
+    captionsGenerator: ""  # "" | transcribe
 
   # The support mailboxes (ADR-0048, docs/09 "Casillas de correo"): the installation's OAuth client of type Internal in the
   # company's Google Cloud project, with the Gmail API enabled and <publicUrl>/mailboxes/callback (or

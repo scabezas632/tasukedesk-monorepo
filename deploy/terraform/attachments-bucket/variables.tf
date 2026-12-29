@@ -40,6 +40,16 @@ variable "videos_prefix" {
   }
 }
 
+variable "writes_captions" {
+  description = <<-EOT
+    With panel_origins: Amazon Transcribe writes the subtitles of the videos (the chart's
+    api.articleVideos.captionsGenerator), so the role may start, read and delete its own transcription jobs. Opt out of
+    the AI services of AWS first, with a policy of AWS Organizations: this module cannot do it (docs/13).
+  EOT
+  type        = bool
+  default     = false
+}
+
 variable "kms_key_arn" {
   description = "Customer managed KMS key for SSE-KMS. Null: SSE-S3 (AES256) and no KMS permissions on the role."
   type        = string

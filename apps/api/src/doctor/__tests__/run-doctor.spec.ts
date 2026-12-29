@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../test/fakes/fake-clock.js';
+import { FakeCaptionGenerator } from '../../../test/fakes/fake-caption-generator.js';
 import { InMemoryArticleVideoStore } from '../../../test/fakes/in-memory-article-video.store.js';
 import type { ProviderDiscovery } from '../../identity/application/ports/provider-discovery.js';
 import type { ArticleVideoStore } from '../../knowledge/application/ports/article-videos.js';
@@ -28,6 +29,7 @@ const adapters = (overrides: Partial<DoctorAdapters> = {}): DoctorAdapters => ({
   database: () => reachable,
   attachmentStore: () => ({ probe: () => Promise.resolve() }),
   articleVideoStore: () => None,
+  captionGenerator: () => None,
   discovery,
   publicUrl,
   clock: new FakeClock(NOW),
@@ -67,6 +69,7 @@ describe('runDoctor', () => {
     expect(findings.filter((item) => item.check === 'mailboxes').map((item) => item.code)).toEqual(['GMAIL_CLIENT_CONFIGURED', 'MAILBOXES_STATUS']);
     expect(findings.filter((item) => item.status !== 'ok')).toEqual([
       { check: 'videos', status: 'skip', code: 'ARTICLE_VIDEOS_OFF' },
+      { check: 'captions', status: 'skip', code: 'CAPTION_GENERATOR_OFF' },
       { check: 'customer-public-url', status: 'skip', code: 'CUSTOMER_PUBLIC_URL_UNSET' },
       { check: 'status-public-urls', status: 'skip', code: 'STATUS_PUBLIC_URLS_UNSET' },
       { check: 'academy-public-urls', status: 'skip', code: 'ACADEMY_PUBLIC_URLS_UNSET' },
@@ -125,6 +128,14 @@ describe('runDoctor', () => {
 
     const invalid = await runDoctor(installationEnv({ ...videos, ARTICLE_VIDEO_S3_REGION: '' }), adapters());
     expect(invalid.find((item) => item.check === 'videos')).toEqual({ check: 'videos', status: 'skip', code: 'SKIPPED_INVALID_CONFIGURATION' });
+  });
+
+  it('checks the service that writes the subtitles where there is one, and skips it when it is not valid (ADR-0179 §7)', async () => {
+    const env = { ARTICLE_VIDEO_STORE: 's3', ARTICLE_VIDEO_S3_BUCKET: 'example-videos', ARTICLE_VIDEO_S3_REGION: 'us-east-1', ARTICLE_CAPTIONS_GENERATOR: 'transcribe' };
+    const service = adapters({ captionGenerator: (config) => (config.transcribe?.bucket === 'example-videos' ? Some(new FakeCaptionGenerator()) : None) });
+    const captionsOf = async (more: Record<string, string>) => (await runDoctor(installationEnv({ ...env, ...more }), service)).filter(({ check }) => check === 'captions');
+    expect(await captionsOf({})).toEqual([{ check: 'captions', status: 'ok', code: 'CAPTION_GENERATOR_READY', facts: { service: 'Amazon Transcribe (us-east-1)' } }]);
+    expect(await captionsOf({ ARTICLE_CAPTIONS_GENERATOR: 'whisper' })).toEqual([{ check: 'captions', status: 'skip', code: 'SKIPPED_INVALID_CONFIGURATION' }]);
   });
 
   it('skips the checks whose configuration is invalid, and never opens a database without a valid URI', async () => {

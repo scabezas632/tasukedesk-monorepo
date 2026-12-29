@@ -10,10 +10,11 @@
 #   Unlinked attachments are deleted by the API's own scheduler (ADR-0049 §1); S3 cannot tell an orphan apart.
 # - The role reaches only s3:PutObject, s3:GetObject and s3:DeleteObject on <bucket>/<prefix>/* (and on
 #   <bucket>/<videos_prefix>/* with panel_origins), plus the KMS actions S3 needs when kms_key_arn is set, and only for
-#   the API's ServiceAccount.
+#   the API's ServiceAccount. With writes_captions, also its own jobs of Amazon Transcribe, and no others.
 
 data "aws_partition" "current" {}
 data "aws_region" "current" {}
+data "aws_caller_identity" "current" {}
 
 locals {
   role_name      = coalesce(var.role_name, "${var.bucket_name}-api")
@@ -21,6 +22,7 @@ locals {
   holds_videos   = length(var.panel_origins) > 0
   prefixes       = distinct(concat([var.prefix], local.holds_videos ? [var.videos_prefix] : []))
   uses_kms       = var.kms_key_arn != null
+  captions_jobs  = "arn:${data.aws_partition.current.partition}:transcribe:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:transcription-job/tasuke-*"
   s3_service_url = "s3.${data.aws_region.current.region}.amazonaws.com"
 }
 
@@ -227,6 +229,41 @@ data "aws_iam_policy_document" "api" {
         variable = "kms:ViaService"
         values   = [local.s3_service_url]
       }
+    }
+  }
+}
+
+# ADR-0179 §7: the subtitles of the videos. What the service writes never enters the bucket, so nothing of S3 is added: the
+# role already reads the videos.
+data "aws_iam_policy_document" "captions" {
+  count = var.writes_captions ? 1 : 0
+
+  # AWS has no resource to limit this one to.
+  statement {
+    sid       = "StartCaptions"
+    effect    = "Allow"
+    actions   = ["transcribe:StartTranscriptionJob"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "OwnCaptions"
+    effect    = "Allow"
+    actions   = ["transcribe:GetTranscriptionJob", "transcribe:DeleteTranscriptionJob"]
+    resources = [local.captions_jobs]
+  }
+}
+
+resource "aws_iam_role_policy" "captions" {
+  count  = var.writes_captions ? 1 : 0
+  name   = "captions"
+  role   = aws_iam_role.api.id
+  policy = data.aws_iam_policy_document.captions[0].json
+
+  lifecycle {
+    precondition {
+      condition     = local.holds_videos
+      error_message = "writes_captions needs the videos in this bucket: set panel_origins too."
     }
   }
 }

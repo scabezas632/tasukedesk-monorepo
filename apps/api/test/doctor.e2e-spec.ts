@@ -64,6 +64,7 @@ describe('doctor', () => {
     expect(output).toContain('(MIGRATIONS_UP_TO_DATE)');
     expect(output).toContain('(ATTACHMENT_STORE_READY)');
     expect(output).toContain('(ARTICLE_VIDEOS_OFF)');
+    expect(output).toContain('(CAPTION_GENERATOR_OFF)');
     expect(output).toContain('(PUBLIC_URL_LOCAL)');
     expect(output).toContain('(WIDGET_BUNDLE_READY)');
     expect(JSON.parse(output.trimEnd().split('\n').at(-1)?.replace('DOCTOR_SUMMARY ', '') ?? '')).toMatchObject({ status: 'ok', exitCode: 0 });

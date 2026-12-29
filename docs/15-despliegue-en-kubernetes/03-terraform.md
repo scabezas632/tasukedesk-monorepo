@@ -45,6 +45,9 @@ external-dns, con `atlas_enabled` el cluster de Atlas, y después instala el cha
   `panel_origins = ["https://desk.tuempresa.com"]` el mismo bucket los guarda en otra carpeta (`videos_prefix`, por defecto
   `videos`): agrega la regla CORS que deja al panel subirlos y leerlos, y le da al rol los mismos tres permisos ahí. Sin esa
   entrada nada cambia.
+- **Subtítulos de esos videos** (opcional, [13](../13-instalacion/03-configuracion.md#subtítulos-de-los-videos)). Con
+  `writes_captions = true` el rol puede además crear trabajos de Amazon Transcribe, y leer y borrar los suyos. La política que le
+  impide a AWS usar los audios va antes y es de la organización: este módulo no la crea.
 - Política que rechaza todo acceso sin TLS (o con TLS anterior a 1.2) y cifrado en reposo SSE-S3 o, con
   `kms_key_arn`, SSE-KMS con bucket key.
 - Ciclo de vida: borra las partes de subidas que nunca terminaron (1 día) y, con versionado, las versiones anteriores

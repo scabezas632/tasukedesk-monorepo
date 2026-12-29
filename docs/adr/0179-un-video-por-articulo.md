@@ -1,7 +1,7 @@
 # ADR-0179: Un solo video por artículo, con subtítulos y audio en cada idioma
 
 - Estado: Aceptada (2026-12-29)
-- Implementación: Parcial (faltan la etapa 4, generar los subtítulos, y la 5, las imágenes animadas)
+- Implementación: Parcial (falta la etapa 5, las imágenes animadas)
 - Fecha: 2026-12-29
 - Decidido por el dueño del producto, 2026-12-29:
   - Un artículo lleva un solo video, y se sube fuera del cuadro de texto.
@@ -115,7 +115,7 @@ avisa antes de reemplazarlo y en cada idioma.
 
 ### 7. Generar los subtítulos
 
-- **Un puerto, `CaptionGenerator`** *(propuesto)*, y un adaptador por servicio. El primero es
+- **Un puerto, `CaptionGenerator`**, y un adaptador por servicio. El primero es
   [Amazon Transcribe](https://docs.aws.amazon.com/transcribe/latest/dg/subtitles.html).
 - **Lo conecta quien instala Tasuke Desk,** como el almacén de videos. Sin configurarlo no aparece «Generar», y lo demás funciona
   igual.
