@@ -150,22 +150,31 @@ function shortExam(host: AcademyHost, exam: OfferedExam): string {
 }
 
 /** One of the steps of an `ol.walk`, with the circle that joins it to the next. */
-export const step = (mark: TemplateResult | number, content: TemplateResult, current = false): TemplateResult =>
-  html`<li class="stage" aria-current=${current ? 'step' : nothing}><span class="stage-mark" aria-hidden="true">${mark}</span> ${content}</li>`;
+export const step = (mark: TemplateResult | number, content: TemplateResult, state?: 'current' | 'done'): TemplateResult =>
+  html`<li class=${state === 'done' ? 'stage done' : 'stage'} aria-current=${state === 'current' ? 'step' : nothing}><span class="stage-mark" aria-hidden="true">${mark}</span> ${content}</li>`;
 
 /** The button of an open step. */
 const onwards = (part: string, text: string, article: string | undefined, go: (origin: Element) => void): TemplateResult =>
   html`<button type="button" class="action" part=${part} data-article=${article ?? nothing} @click=${(event: Event) => go(event.currentTarget as Element)}>${text}${chevron('')}</button>`;
 
+/** What the certificate at the end of the steps is called, and when it comes. */
+interface StepsEnd {
+  readonly name: string;
+  readonly when: string;
+  /** All its classes: a low card, unless it says otherwise. */
+  readonly className?: string;
+}
+
 /** The certificate at the end of the steps: what they get once finished, and then the way to it. */
-const certificateStep = (host: AcademyHost, finishedAt: string | null, see: (origin: Element) => void): TemplateResult =>
+const certificateStep = (host: AcademyHost, finishedAt: string | null, see: (origin: Element) => void, { name, when, className = 'card row' }: StepsEnd = { name: host.t('academy.yourCertificate'), when: host.t('academy.atTheEnd') }): TemplateResult =>
   step(
     award(''),
     finishedAt === null
-      ? html`<div class="card row"><span class="step-title">${host.t('academy.yourCertificate')}</span> <span class="row-about">${host.t('academy.atTheEnd')}</span></div>`
-      : html`<button type="button" class="card row" part="see-certificate" @click=${(event: Event) => see(event.currentTarget as Element)}>
-          <span class="article-title">${host.t('academy.yourCertificate')}</span> <span class="row-about">${host.t('academy.seeCertificate')}</span>
+      ? html`<div class=${className}><span class="step-title">${name}</span> <span class="row-about">${when}</span></div>`
+      : html`<button type="button" class=${className} part="see-certificate" @click=${(event: Event) => see(event.currentTarget as Element)}>
+          <span class="article-title">${name}</span> <span class="row-about">${host.t('academy.seeCertificate')}</span>
         </button>`,
+    finishedAt === null ? undefined : 'done',
   );
 
 /** The next step, open: what it is, and the one button that goes on with it. */
@@ -186,26 +195,28 @@ export function renderSteps(host: AcademyHost, course: AcademyCourse, ways: Walk
   const articles = course.articles.map((article, index) => {
     const mark = article.completion === null ? index + 1 : check('');
     if (article.id === next?.id) {
-      return step(mark, openStep(host, article.title, article.summary, article.language, onwards('course-continue', host.t(label), article.id, (row) => ways.open(article, row)), sectioned, renderLength(host, article)), true);
+      return step(mark, openStep(host, article.title, article.summary, article.language, onwards('course-continue', host.t(label), article.id, (row) => ways.open(article, row)), sectioned, renderLength(host, article)), 'current');
     }
     return step(
       mark,
       html`<button type="button" class="card row" part="article-button" data-article=${article.id} lang=${article.language} @click=${(event: Event) => ways.open(article, event.currentTarget as Element)}>
         <span class="article-title">${article.title}</span> ${renderLanguage(host, article.language)} ${renderLength(host, article)} ${article.completion === null ? nothing : html`<span lang=${host.language}>${renderMark(host, article)}</span>`}
       </button>`,
+      article.completion === null ? undefined : 'done',
     );
   });
   const examMark = exam?.passedAt === null ? course.articles.length + 1 : check('');
   const end = html`${exam === null
       ? nothing
       : examNext
-        ? step(examMark, openStep(host, host.t('academy.exam'), shortExam(host, exam), undefined, onwards('course-continue', host.t('academy.takeExam'), undefined, ways.take)), true)
+        ? step(examMark, openStep(host, host.t('academy.exam'), shortExam(host, exam), undefined, onwards('course-continue', host.t('academy.takeExam'), undefined, ways.take)), 'current')
         : step(
             examMark,
             html`<button type="button" class="card row" part="course-exam" @click=${(event: Event) => ways.take(event.currentTarget as Element)}>
               <span class="article-title">${host.t('academy.exam')}</span> <span class="row-about">${shortExam(host, exam)}</span>
               ${exam.passedAt === null ? nothing : html`<span class="article-mark">${check('')}${host.t('academy.passed')}</span>`}
             </button>`,
+            exam.passedAt === null ? undefined : 'done',
           )}
     ${course.givesCertificate ? certificateStep(host, finishedAt, ways.certificate) : nothing}`;
   if (!sectioned) return html`<ol class="walk">${articles} ${end}</ol>`;
@@ -308,11 +319,17 @@ export interface PathWays {
   readonly certificate: (origin: Element) => void;
 }
 
+const endOf = (host: AcademyHost, { courses }: AcademyLearningPath): StepsEnd => ({
+  name: host.t('academy.pathCertificate'),
+  when: courses.length === 1 ? host.t('academy.atTheEnd') : host.t('academy.atTheEndOfCourses', { count: String(courses.length) }),
+  className: 'card row path-end',
+});
+
 /**
  * The courses of a path, in order (ADR-0177 §4): a finished one with its check, the next one open, the others as links, any of which opens, and its certificate at the end. Parts
- * `learning-path-course` and `learning-path-continue`.
+ * `learning-path-course` and `learning-path-continue`. In a portal (`isWhole`), where they are the whole page, each one says what it is about and the certificate is told apart.
  */
-export function renderPathSteps(host: AcademyHost, path: AcademyLearningPath, ways: PathWays): TemplateResult {
+export function renderPathSteps(host: AcademyHost, path: AcademyLearningPath, ways: PathWays, isWhole = false): TemplateResult {
   const next = path.finishedAt === null ? path.courses.find(({ finishedAt }) => finishedAt === null) : undefined;
   return html`<ol class="walk">
     ${path.courses.map((course, index) => {
@@ -321,16 +338,18 @@ export function renderPathSteps(host: AcademyHost, path: AcademyLearningPath, wa
       if (course.id === next?.id) {
         const about = html`${renderAudience(course)} ${progress}`;
         const label = isStarted(course) ? 'academy.courseContinue' : 'academy.courseStart';
-        return step(mark, openStep(host, course.title, course.description, course.language, onwards('learning-path-continue', host.t(label), undefined, (origin) => ways.open(course, origin)), false, about), true);
+        return step(mark, openStep(host, course.title, course.description, course.language, onwards('learning-path-continue', host.t(label), undefined, (origin) => ways.open(course, origin)), false, about), 'current');
       }
       return step(
         mark,
         html`<button type="button" class="card row" part="learning-path-course" data-course=${course.id} @click=${(event: Event) => ways.open(course, event.currentTarget as Element)}>
-          <span class="article-title" lang=${course.language}>${course.title}</span> ${renderLanguage(host, course.language)} ${progress}
+          <span class="article-title" lang=${course.language}>${course.title}</span> ${isWhole ? html`<span class="article-summary" lang=${course.language}>${course.description}</span>` : nothing}
+          ${renderLanguage(host, course.language)} ${progress}
         </button>`,
+        course.finishedAt === null ? undefined : 'done',
       );
     })}
-    ${path.givesCertificate ? certificateStep(host, path.finishedAt, ways.certificate) : nothing}
+    ${path.givesCertificate ? certificateStep(host, path.finishedAt, ways.certificate, isWhole ? endOf(host, path) : undefined) : nothing}
   </ol>`;
 }
 

@@ -590,7 +590,7 @@ function renderResult(host: AcademyHost, taker: ExamTaker, open: OpenExam, exam:
     )}
     <ol class="walk">
       ${reviews.map((one, index) =>
-        step(index + 1, renderReview(host, one, spokenIn(host, open, exam), (title) => html`<h3 id="review-${index}">${title}</h3>`, `review-${index}`, index === 0 ? 'action' : 'secondary', review), index === 0),
+        step(index + 1, renderReview(host, one, spokenIn(host, open, exam), (title) => html`<h3 id="review-${index}">${title}</h3>`, `review-${index}`, index === 0 ? 'action' : 'secondary', review), index === 0 ? 'current' : undefined),
       )}
       ${step(
         reviews.length + 1,
@@ -605,7 +605,7 @@ function renderResult(host: AcademyHost, taker: ExamTaker, open: OpenExam, exam:
           </div>
           ${attemptsLeft > 0 ? html`<button type="button" class=${opens ? 'secondary' : 'action'} part="try-again" @click=${() => taker.tryAgain()}>${host.t('academy.tryAgain')}</button>` : nothing}
         </div>`,
-        reviews.length === 0,
+        reviews.length === 0 ? 'current' : undefined,
       )}
     </ol>
   </section>`;

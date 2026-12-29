@@ -6,7 +6,7 @@ import type { HomeWays, Stage } from './academy-home.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import { WIDE } from './academy-menu.js';
 import type { MenuPage } from './academy-menu.js';
-import { aboutCourse, isDue, isStarted, nextOf, renderLanguage, renderProgress, withTitle } from './academy-courses.js';
+import { aboutCourse, isDue, isStarted, nextOf, renderAudience, renderLanguage, renderProgress, withTitle } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
 import { FEW_ROWS, sayTerms } from './academy-exam-page.js';
 import type { ExamTaker, OpenExam } from './academy-exam.js';
@@ -517,6 +517,56 @@ export const coverStyles = css`
   .cover-page .stage:not(:last-child)::after {
     background: var(--_card-edge);
   }
+  /* What is done has the ink, and what comes next its edge. */
+  .cover-page .done > .stage-mark {
+    border-color: var(--_ink);
+    background: var(--_ink);
+    color: var(--_surface);
+  }
+  .cover-page .step-open {
+    gap: var(--_space-2);
+    padding: var(--_space-5);
+    box-shadow: 0 0 0 2px var(--_ink);
+  }
+  .cover-page .step-open :is(h3, h4) {
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+  }
+  .cover-page .step-open progress {
+    flex: 1 1 100%;
+    block-size: 0.625rem;
+    margin-block-end: var(--_space-1);
+  }
+  .cover-page .step-open .progress {
+    color: var(--_ink);
+  }
+  /* A stop of a path that is not the next one: what the course is about, under its title. */
+  .walk .row:has(.article-summary) {
+    padding: var(--_space-4);
+  }
+  .walk .row .article-summary {
+    flex: 1 1 100%;
+    font-size: 0.875rem;
+  }
+  .walk .row:has(.article-summary) :is(.article-title, .progress) {
+    color: var(--_ink);
+  }
+  .walk .row:has(.article-summary) .article-title {
+    flex-basis: 100%;
+    font-size: 1.0625rem;
+  }
+  .walk .path-end {
+    min-height: 4.5rem;
+    background: var(--_lead);
+    box-shadow: none;
+    color: var(--_on-lead);
+  }
+  .walk .path-end :is(.article-title, .row-about) {
+    color: inherit;
+  }
+  .walk button.path-end:hover {
+    background: color-mix(in srgb, var(--_lead) 86%, var(--_on-lead));
+  }
   /* On the ground a link is of the ink: the accent of a product may be too light for it. */
   .cover-page :is(.crumb, .home-title .quiet, .home-part > .quiet):not(.reading-page *) {
     color: var(--_ink);
@@ -607,8 +657,16 @@ export const coverStyles = css`
     padding: 0;
     list-style: none;
   }
+  .course-cards.wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .course-cards li {
     display: grid;
+  }
+  .course-groups {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.25rem;
   }
   .course-card-button {
     display: grid;
@@ -636,6 +694,41 @@ export const coverStyles = css`
     margin-block-start: var(--_space-2);
     color: var(--_ink);
     font-weight: 600;
+  }
+  .course-card-button .audience {
+    font-size: 0.875rem;
+  }
+  .course-card-button:has(.audience) {
+    grid-template-rows: auto auto 1fr auto;
+  }
+  .course-card-button .progress {
+    align-self: end;
+    margin-block-start: var(--_space-2);
+    color: var(--_ink);
+  }
+  .course-cards.wide .course-card-button {
+    grid-template-rows: none;
+    padding: var(--_space-5);
+  }
+  .course-cards.wide .article-title {
+    font-size: 1.3125rem;
+    letter-spacing: -0.015em;
+  }
+  /* The bar has the whole line, and its words go under it. */
+  .course-cards.wide progress {
+    flex: 1 1 100%;
+    block-size: 0.625rem;
+    margin-block-end: var(--_space-1);
+  }
+  .cover-page :is(.course-cards, .step-open) progress,
+  .cover-page :is(.course-cards, .step-open) progress::-webkit-progress-bar {
+    background: var(--_bone);
+  }
+  .cover-page :is(.course-cards, .step-open) progress::-webkit-progress-value {
+    background: var(--_ink);
+  }
+  .cover-page :is(.course-cards, .step-open) progress::-moz-progress-bar {
+    background: var(--_ink);
   }
   @container page (width >= 34rem) {
     .cover-page .topics {
@@ -1170,6 +1263,38 @@ const renderCourseCard = (host: AcademyHost, course: AcademyCourseSummary, named
       <span class="row-about">${aboutCourse(host, course)} ${course.givesCertificate ? html`<span class="gives">${award('')}${host.t('academy.withCertificate')}</span>` : nothing} ${renderLanguage(host, course.language)}</span>
     </button>
   </li>`;
+
+/** One of «Cursos», with who it is for: a wide one has the bar of how far they are, and a finished one its day. */
+const renderListedCourse = (host: AcademyHost, course: AcademyCourseSummary, isWide: boolean, see: (course: AcademyCourseSummary, origin: Element) => void): TemplateResult =>
+  html`<li>
+    <button type="button" class="card course-card-button" part="course-button" data-course=${course.id} @click=${(event: Event) => see(course, event.currentTarget as Element)}>
+      <span class="article-title" lang=${course.language}>${course.title}</span> <span class="article-summary" lang=${course.language}>${course.description}</span> ${renderAudience(course)}
+      <span class=${isWide ? 'progress' : 'progress row-about'}>${renderProgress(host, course)} ${renderLanguage(host, course.language)}</span>
+    </button>
+  </li>`;
+
+/** «Cursos» in a portal: the ones they are in the middle of, the ones to begin and the finished ones, a card for each. Parts `courses`, `course-button`, `course-audience` and `progress`. */
+export function renderCoverCourses(host: AcademyHost, courses: Academy['courses'], see: (course: AcademyCourseSummary, origin: Element) => void): TemplateResult {
+  const [finished, pending] = [courses.filter(({ finishedAt }) => finishedAt !== null), courses.filter(({ finishedAt }) => finishedAt === null)];
+  const groups: ReadonlyArray<{ readonly id: string; readonly title: AcademyKey; readonly items: Academy['courses']; readonly isWide?: boolean }> = [
+    { id: 'started', title: 'academy.coursesStarted', items: pending.filter(isStarted), isWide: true },
+    { id: 'to-start', title: 'academy.coursesToStart', items: pending.filter((course) => !isStarted(course)) },
+    { id: 'finished', title: 'academy.finishedCourses', items: finished },
+  ];
+  return html`<div class="course-groups" part="courses">
+    ${groups
+      .filter(({ items }) => items.length > 0)
+      .map(
+        ({ id, title, items, isWide = false }) =>
+          html`<section class="home-part" aria-labelledby="courses-${id}">
+            <h3 id="courses-${id}">${host.t(title)}</h3>
+            <ul class=${isWide ? 'course-cards wide' : 'course-cards'}>
+              ${items.map((course) => renderListedCourse(host, course, isWide, see))}
+            </ul>
+          </section>`,
+      )}
+  </div>`;
+}
 
 /** The courses that are not finished but `except`, a card for each, with the way to all of them when they are too many. Parts `other-courses`, `course-button` and `all-courses`. */
 function renderOthers(host: AcademyHost, courses: Academy['courses'], except: string | undefined, { seeCourse, seeCourses }: Pick<HomeWays, 'seeCourse' | 'seeCourses'>, title: AcademyKey = 'academy.otherCourses'): TemplateResult | typeof nothing {

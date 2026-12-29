@@ -59,6 +59,9 @@ export const academyEs = {
     upNext: 'Lo que sigue',
     examShort: '{questions}, se aprueba con {needed}',
     atTheEnd: 'Al terminar',
+    /** The last stop of a path, in a portal. */
+    pathCertificate: 'Certificado de la ruta',
+    atTheEndOfCourses: 'Al terminar los {count} cursos',
     youGet: 'Lo que recibes al terminar',
     yourName: 'Tu nombre',
     passDate: 'La fecha en que apruebes',
@@ -89,6 +92,9 @@ export const academyEs = {
     startStep: 'Empezar con «{title}»',
     continueStep: 'Seguir con «{title}»',
     otherCourses: 'Otros cursos',
+    /** The courses of «Cursos», by how far the customer is; over the finished ones, `finishedCourses`. */
+    coursesStarted: 'En curso',
+    coursesToStart: 'Por empezar',
     /** The page of a finished course, there. */
     finishedTitle: 'Terminaste «{course}»',
     certificateReady: 'Tu certificado está listo: lo encuentras cuando quieras en «Mis certificados».',
@@ -330,6 +336,8 @@ export const academyEn: typeof academyEs = {
     upNext: 'Up next',
     examShort: '{questions}, {needed} to pass',
     atTheEnd: 'When you finish',
+    pathCertificate: 'Certificate of the path',
+    atTheEndOfCourses: 'When you finish the {count} courses',
     youGet: 'What you get when you finish',
     yourName: 'Your name',
     passDate: 'The date you pass',
@@ -357,6 +365,8 @@ export const academyEn: typeof academyEs = {
     startStep: 'Start with “{title}”',
     continueStep: 'Continue with “{title}”',
     otherCourses: 'Other courses',
+    coursesStarted: 'In progress',
+    coursesToStart: 'Not started',
     finishedTitle: 'You finished “{course}”',
     certificateReady: 'Your certificate is ready: find it any time in “My certificates”.',
     anotherCourse: 'Go on with another course',

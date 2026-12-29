@@ -355,4 +355,96 @@ describe('<tasuke-academy layout="cover">', () => {
     await settle(element);
     expect(text(focused(element))).toBe('Seguridad en la obra');
   });
+
+  describe('«Cursos»', () => {
+    const summary = (last: string, title: string, overrides: object = {}) => summaryOf(walk(4, 0, { givesCertificate: false, exam: null }), { id: id(last), title, ...overrides });
+    const courses = [
+      summary('3b01', 'En marcha', { completedCount: 2, audience: 'Para jefes de obra.' }),
+      summary('3b02', 'Nuevo', { givesCertificate: true, audience: 'Para todos.' }),
+      summary('3b03', 'Budgets', { language: 'en' }),
+      summary('3b04', 'Terminado', { completedCount: 4, finishedAt: DAY }),
+    ];
+    const seeCourses = async (answer: object = home(null, { courses })) => {
+      const element = await academy(answer);
+      await click(element, item(element, 'Cursos'));
+      return element;
+    };
+    const groups = (element: Element) =>
+      [...(part(element, 'courses')?.querySelectorAll('section') ?? [])].map((group) => [text(group.querySelector('h3')), ...[...group.querySelectorAll('button')].map(text)]);
+
+    it('says first the ones they are in the middle of, then those to begin and those they finished, each in a card', async () => {
+      expect(groups(await seeCourses())).toEqual([
+        ['En curso', 'En marcha Lo que conviene saber el primer día. Para jefes de obra. 2 de 4 artículos'],
+        ['Por empezar', 'Nuevo Lo que conviene saber el primer día. Para todos. 4 artículos · unos 6 minutos Con certificado', 'Budgets Lo que conviene saber el primer día. 4 artículos · unos 6 minutos En inglés'],
+        ['Cursos que completaste', 'Terminado Lo que conviene saber el primer día. Completado el 3 ene 2027'],
+      ]);
+    });
+
+    it('draws how far they are in each of the first, which the words already say', async () => {
+      const element = await seeCourses();
+      const bars = [...(part(element, 'courses')?.querySelectorAll('progress') ?? [])];
+      expect(bars.map((bar) => [bar.value, bar.max, bar.getAttribute('aria-hidden')])).toEqual([[2, 4, 'true']]);
+    });
+
+    it('has no title over a group that has none', async () => {
+      expect(groups(await seeCourses(home(null, { courses: courses.slice(1, 2) }))).map(([title]) => title)).toEqual(['Por empezar']);
+    });
+
+    it('opens the course that is pressed', async () => {
+      const element = await academy(home(walk()));
+      await click(element, item(element, 'Cursos'));
+      await click(element, parts(element, 'course-button').find((button) => button.dataset['course'] === FIRST_STEPS));
+      expect(text(focused(element))).toBe('Primeros pasos');
+    });
+
+    it('has its title over the search, whose field stays the same while they write', async () => {
+      const element = await seeCourses();
+      const order = () => [...(part(element, 'cover-head')?.children ?? [])].map((child) => child.getAttribute('part'));
+      expect(order()).toEqual(['header', 'search']);
+      const field = part(element, 'search-field');
+      await click(element, item(element, 'Inicio'));
+      expect([order(), part(element, 'search-field')]).toEqual([['header', 'search'], field]);
+    });
+  });
+
+  describe('the stops of a path', () => {
+    const PATH = id('4a09');
+    const stop = (last: string, title: string, overrides: object = {}) => summaryOf(walk(4, 0, { givesCertificate: false, exam: null }), { id: id(last), title, ...overrides });
+    const stops = [stop('3c01', 'Configura tu empresa', { completedCount: 4, finishedAt: DAY }), stop('3c02', 'Primeros pasos', { completedCount: 2 }), stop('3c03', 'Presupuestos')];
+    const path = (overrides: object = {}) => ({ id: PATH, title: 'De la obra a la factura', description: 'En orden.', minutes: 18, language: 'es', courseCount: 3, completedCount: 1, finishedAt: null as string | null, givesCertificate: true, certificateLook: null, courses: stops, ...overrides });
+    const seePath = async (answer: object = path(), attributes?: Record<string, string>) => {
+      const element = await academy(home(null, { courses: stops, learningPaths: [answer] }), attributes, { [`GET /v1/me/learning-paths/${PATH}`]: respond.json(answer) });
+      await click(element, item(element, 'Rutas'));
+      await click(element, part(element, 'learning-path-button'));
+      return element;
+    };
+    const stages = (element: Element) => [...shadow(element).querySelectorAll('ol.walk > li')];
+
+    it('says of each course what it is about, which ones are done and which one is next, up to the certificate', async () => {
+      const element = await seePath();
+      expect(stages(element).map((stage) => [stage.classList.contains('done'), stage.getAttribute('aria-current')])).toEqual([[true, null], [false, 'step'], [false, null], [false, null]]);
+      expect(stages(element).map(text)).toEqual([
+        'Configura tu empresa Lo que conviene saber el primer día. Completado el 3 ene 2027',
+        '2 Lo que sigue Primeros pasos Lo que conviene saber el primer día. 2 de 4 artículos Seguir',
+        '3 Presupuestos Lo que conviene saber el primer día. 4 artículos · unos 6 minutos',
+        'Certificado de la ruta Al terminar los 3 cursos',
+      ]);
+      expect(stages(element).at(-1)?.querySelector('.card')?.classList.contains('path-end')).toBe(true);
+    });
+
+    it('ends in the way to its certificate once it is finished', async () => {
+      const element = await seePath(path({ completedCount: 3, finishedAt: DAY, courses: stops.map((one) => ({ ...one, finishedAt: DAY })) }));
+      expect([text(part(element, 'see-certificate')), stages(element).map((stage) => stage.classList.contains('done'))]).toEqual(['Certificado de la ruta Ver certificado', [true, true, true, true]]);
+    });
+
+    it('counts no courses when there is one', async () => {
+      const element = await seePath(path({ courseCount: 1, completedCount: 0, courses: stops.slice(2) }));
+      expect(text(stages(element).at(-1))).toBe('Certificado de la ruta Al terminar');
+    });
+
+    it('stays as it was inside a product', async () => {
+      const element = await seePath(path(), {});
+      expect(stages(element).map(text).slice(2)).toEqual(['3 Presupuestos 4 artículos · unos 6 minutos', 'Tu certificado Al terminar']);
+    });
+  });
 });

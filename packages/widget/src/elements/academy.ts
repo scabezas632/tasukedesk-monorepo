@@ -35,7 +35,7 @@ import { examStyles, renderExam } from './academy-exam-page.js';
 import { crumbStyles, renderCrumbs } from './academy-crumbs.js';
 import type { Crumbs } from './academy-crumbs.js';
 import type { OpenExam } from './academy-exam.js';
-import { COVER, coverStyles, renderCoverAbout, renderCoverBrand, renderCoverExam, renderCoverFinished, renderCoverFoot, renderCoverHome, renderCoverMenu, renderCoverPage, renderCoverCourse, renderCoverSlot, renderFinish } from './academy-cover.js';
+import { COVER, coverStyles, renderCoverAbout, renderCoverBrand, renderCoverCourses, renderCoverExam, renderCoverFinished, renderCoverFoot, renderCoverHome, renderCoverMenu, renderCoverPage, renderCoverCourse, renderCoverSlot, renderFinish } from './academy-cover.js';
 import type { CoverWays, Finish } from './academy-cover.js';
 import { homeStyles, renderHome } from './academy-home.js';
 import { menuStyles, renderMenu, renderMenuBar } from './academy-menu.js';
@@ -1098,8 +1098,8 @@ export class TasukeAcademy extends TasukeElement {
     const head = found === undefined ? this.renderPageHead(searchable) : this.renderFoundHead(found);
     // §10: the company has its list and what is open in it where the menu and the search were. Whoever has words in the field keeps both.
     const alone = list !== undefined && isOfCompany(list) && found === undefined && this.words === '';
-    // The title of the home asks what the field answers; that of another page is of what is under it.
-    const asks = list === undefined && found === undefined;
+    // The title of the home asks what the field answers; that of another page is of what is under it, but in a portal, where both are in the band over it.
+    const asks = found === undefined && (list === undefined || this.isCover);
     const toggleSearch = (): void => void this.toggleSearch();
     const search = searchable
       ? renderSearch(this, {
@@ -1221,7 +1221,7 @@ export class TasukeAcademy extends TasukeElement {
         seeCourses: () => this.goTo(COURSES),
       });
     }
-    if (list.kind === 'courses') return renderCourses(this, home.courses, (course, row) => this.openCourse(course, row));
+    if (list.kind === 'courses') return (this.isCover ? renderCoverCourses : renderCourses)(this, home.courses, (course, row) => this.openCourse(course, row));
     if (list.kind === 'paths') return renderLearningPaths(this, home.learningPaths, (path, row) => this.openPath(path, row));
     return this.renderListContent(list);
   }
@@ -1249,7 +1249,7 @@ export class TasukeAcademy extends TasukeElement {
     const unread = content.kind === 'ready' ? undefined : renderUnread(this, content, () => this.retryPath(path));
     if (this.isCover) {
       return html`<div class="view walk-view">
-        ${crumbs} ${content.kind === 'ready' ? renderPathSteps(this, content.value, this.pathWays(content.value)) : unread}
+        ${crumbs} ${content.kind === 'ready' ? renderPathSteps(this, content.value, this.pathWays(content.value), true) : unread}
         </div>
         ${renderCoverFoot(this.renderNote())}`;
     }
