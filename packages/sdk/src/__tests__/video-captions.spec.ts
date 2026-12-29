@@ -8,7 +8,7 @@ class FakeCue {
   constructor(
     readonly startTime: number,
     readonly endTime: number,
-    readonly text: string,
+    public text: string,
   ) {}
 }
 
@@ -22,7 +22,7 @@ class FakeElement implements CaptionedElement {
   };
   addTextTrack(_kind: 'subtitles', label: string, language: string): CaptionTrack {
     const cues: object[] = [];
-    const track = { mode: 'disabled' as CaptionTrack['mode'], label, language, cues, addCue: (cue: object) => void cues.push(cue) };
+    const track = { mode: 'disabled' as CaptionTrack['mode'], label, language, cues, addCue: (cue: object) => void cues.push(cue), removeCue: (cue: object) => void cues.splice(cues.indexOf(cue), 1) };
     this.tracks.push(track);
     return track;
   }
@@ -153,6 +153,17 @@ describe('the subtitles of the video of an article (ADR-0179 §5, §6)', () => {
     captions.attach(again);
     await settle();
     expect([again.on, again.tracks[1]?.cues.length, load.mock.calls.length]).toEqual([['en'], 1, 1]);
+  });
+
+  it('says a line that is corrected as it is from then on, as only text', async () => {
+    captions.attach(element);
+    captions.correct('es', 0, 'before it arrived');
+    captions.choose('es');
+    await settle();
+    captions.correct('es', 0, 'x < y');
+    captions.correct('es', 7, 'there is no such line');
+    captions.correct('en', 0, 'nor these arrived');
+    expect(element.tracks.map(({ cues }) => cues)).toEqual([[new FakeCue(1.5, 3, 'x &lt; y')], []]);
   });
 
   it('does nothing where there are none', async () => {

@@ -44,7 +44,7 @@ class FakeVideo implements VideoElement {
   }
   addTextTrack(_kind: 'subtitles', _label: string, language: string) {
     this.tracks.push(language);
-    return { mode: 'disabled' as const, addCue: () => undefined };
+    return { mode: 'disabled' as const, addCue: () => undefined, removeCue: () => undefined };
   }
   addEventListener(type: string, listener: () => void): void {
     this.heard.set(type, (this.heard.get(type) ?? new Set()).add(listener));

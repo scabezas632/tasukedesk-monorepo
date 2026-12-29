@@ -7,6 +7,7 @@ import type { ArticleCaptions, OfferedCaptions } from './generated/models.js';
 export interface CaptionTrack {
   mode: 'disabled' | 'hidden' | 'showing';
   addCue(cue: object): void;
+  removeCue(cue: object): void;
 }
 
 /** What the subtitles use of a `<video>`. */
@@ -28,10 +29,11 @@ export interface VideoCaptionsOptions {
 
 interface OfferedTrack extends OfferedCaptions {
   readonly track: CaptionTrack;
+  readonly cues: Array<{ text: string }>;
   filled: boolean;
 }
 
-type CueConstructor = new (start: number, end: number, text: string) => object;
+type CueConstructor = new (start: number, end: number, text: string) => { text: string };
 
 /**
  * The subtitles of the video of an article (ADR-0179 §5, §6), for whoever draws it. Each language is a track of the `<video>`, so the menu of the browser has them too, also in full screen, and
@@ -67,7 +69,7 @@ export class VideoCaptions {
     const offered = this.options.offered();
     if (element === undefined || offered.length === 0) return;
     this.tracks = ARTICLE_LANGUAGES.flatMap(({ language, name }) =>
-      offered.filter((one) => one.language === language).map((one) => ({ ...one, track: element.addTextTrack('subtitles', name, language), filled: false })),
+      offered.filter((one) => one.language === language).map((one) => ({ ...one, track: element.addTextTrack('subtitles', name, language), cues: [], filled: false })),
     );
     element.textTracks.addEventListener('change', this.heard);
     this.show();
@@ -85,6 +87,17 @@ export class VideoCaptions {
     const reads = this.options.reads();
     const language = reads !== this.options.sounds() && this.options.offered().some((one) => one.language === reads) ? reads : undefined;
     if (language !== this.language) this.turn(language);
+  }
+
+  /** What a line of a language says from now on, by its place among the ones that arrived: whoever corrects them reads it over the video. */
+  correct(language: ArticleLanguage, line: number, text: string): void {
+    const on = this.tracks.find((one) => one.language === language);
+    const cue = on?.cues[line];
+    if (on === undefined || cue === undefined) return;
+    // Taken out and put back: a browser does not draw again what changes in a line while the video is stopped.
+    on.track.removeCue(cue);
+    cue.text = captionMarkup(text);
+    on.track.addCue(cue);
   }
 
   private turn(language: ArticleLanguage | undefined, failure?: unknown): void {
@@ -111,7 +124,11 @@ export class VideoCaptions {
       if (on.filled) return;
       on.filled = true;
       const Cue = (globalThis as unknown as { readonly VTTCue: CueConstructor }).VTTCue;
-      for (const { start, end, text } of cues) on.track.addCue(new Cue(start / 1000, end / 1000, captionMarkup(text)));
+      for (const { start, end, text } of cues) {
+        const cue = new Cue(start / 1000, end / 1000, captionMarkup(text));
+        on.cues.push(cue);
+        on.track.addCue(cue);
+      }
     } catch (error) {
       if (this.arrived.get(on.id) === asked) this.arrived.delete(on.id);
       if (this.language === on.language && this.tracks.includes(on)) this.turn(undefined, error);
