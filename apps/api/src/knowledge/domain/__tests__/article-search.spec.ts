@@ -15,7 +15,7 @@ interface Written extends Partial<Pick<SuggestableArticle, 'title' | 'summary' |
 describe('the search of the academy', () => {
   const shelf = (written: Readonly<Record<string, Written>>) => {
     const articles = Object.entries(written).map(([id, { title = id, summary = '', language = 'es', reviewOn = '2027-06-24', english }]): SuggestableArticle => ({
-      id, number: 1, mattersSince: 0, title, summary, topicIds: [], language, reviewOn, publishedAt: NOW,
+      id, number: 1, mattersSince: 0, title, summary, topicIds: [], language, video: null, reviewOn, publishedAt: NOW,
       translations: english === undefined ? [] : [{ language: 'en', number: 2, mattersSince: 0, title: english.title, summary: english.summary ?? '' }],
     }));
     const terms = new Map(

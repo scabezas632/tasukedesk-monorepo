@@ -1,4 +1,4 @@
-import { articleImagesOf, articleVideosOf, articleWriteRejectionOf, parseArticleMarkdown } from '@tasuke/contracts/article-markdown';
+import { articleImagesOf, articleWriteRejectionOf, parseArticleMarkdown } from '@tasuke/contracts/article-markdown';
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
@@ -33,9 +33,8 @@ export const MAX_ARTICLE_TITLE = 120;
 export const MAX_ARTICLE_SUMMARY = 300;
 export const MAX_ARTICLE_TEXT = 50_000;
 export const MAX_ARTICLE_TOPICS = 20;
-/** The images one text shows, each counted once; and the videos. */
+/** The images one text shows, each counted once. */
 export const MAX_ARTICLE_IMAGES = 50;
-export const MAX_ARTICLE_VIDEOS = 10;
 /** The articles one product keeps, archived ones included: so a list needs no pages, and suggesting can read the published ones of the product at once. */
 export const MAX_ARTICLES = 1000;
 
@@ -54,15 +53,26 @@ export const ARTICLE_TRANSLATION_PUBLISHED = 'knowledge.article-translation-publ
 export const ARTICLE_TRANSLATION_CONFIRMED = 'knowledge.article-translation-confirmed';
 export const ARTICLE_TRANSLATION_WITHDRAWN = 'knowledge.article-translation-withdrawn';
 
+/** ADR-0179 §1, §3: the one video of an article, which is shown above its text, and the image of the product that is its cover, if it has one. */
+export interface ShownVideo {
+  readonly id: string;
+  readonly coverId: string | null;
+}
+
 /** What an author writes. Never in an event, a log or the audit trail. */
 export interface ArticleContent {
   readonly title: string;
   readonly summary: string;
-  /** Markdown of the subset of the articles (ADR-0170 §1): that of the messages (ADR-0087 §2) with tables, callouts, and images and videos of the product. */
+  /** Markdown of the subset of the articles (ADR-0170 §1): that of the messages (ADR-0087 §2) with tables, callouts, and images of the product. */
   readonly text: string;
   readonly topicIds: readonly string[];
   readonly language: ArticleLanguage;
+  /** The same in every language of the article. */
+  readonly video: ShownVideo | null;
 }
+
+/** What is asked to be saved. Without saying anything of the video, it stays as it was. */
+export type ArticleDraft = Omit<ArticleContent, 'video'> & { readonly video?: ShownVideo | null | undefined };
 
 /** A content as the customers read it, or read it once. `number` counts the publications of the article from 1. */
 export interface PublishedArticle {
@@ -128,18 +138,24 @@ function parseText(raw: string): Result<string, InvalidArticleError> {
   if (!parsed.ok) return invalid('text', parsed.reason);
   const rejection = articleWriteRejectionOf(parsed.document);
   if (rejection !== undefined) return invalid('text', rejection);
-  if (articleImagesOf(parsed.document).length > MAX_ARTICLE_IMAGES) return invalid('text', 'TOO_MANY_IMAGES');
-  return articleVideosOf(parsed.document).length > MAX_ARTICLE_VIDEOS ? invalid('text', 'TOO_MANY_VIDEOS') : Ok(raw);
+  return articleImagesOf(parsed.document).length > MAX_ARTICLE_IMAGES ? invalid('text', 'TOO_MANY_IMAGES') : Ok(raw);
 }
 
-/** The files a text shows, by kind. */
+function parseVideo(raw: ShownVideo | null): Result<ShownVideo | null, InvalidArticleError> {
+  if (raw === null) return Ok(null);
+  const [id, coverId] = [canonicalUuid(raw.id), raw.coverId === null ? null : canonicalUuid(raw.coverId)];
+  return id === undefined || coverId === undefined ? invalid('video', 'INVALID') : Ok({ id, coverId });
+}
+
+/** The files a content shows, by kind. */
 export type ArticleFileIds = Readonly<Record<ArticleFileKind, readonly string[]>>;
 
-/** The files a text shows, each once, in reading order. A stored text was checked when it was written, so one that does not parse is a broken store: a fault. */
-export function articleFileIdsOf(text: string): ArticleFileIds {
+/** The files a content shows, each once: the images of its text in reading order and the cover of its video, and that video. A stored text was checked when it was written, so one that does not parse is a broken store: a fault. */
+export function articleFileIdsOf({ text, video = null }: Pick<ArticleContent, 'text'> & Partial<Pick<ArticleContent, 'video'>>): ArticleFileIds {
   const parsed = parseArticleMarkdown(text);
   if (!parsed.ok) throw new Error(`A stored article does not parse: ${parsed.reason}`);
-  return { image: articleImagesOf(parsed.document), video: articleVideosOf(parsed.document) };
+  const images = articleImagesOf(parsed.document);
+  return { image: [...new Set([...images, ...(video === null || video.coverId === null ? [] : [video.coverId])])], video: video === null ? [] : [video.id] };
 }
 
 /** What is written in one language as a draft is stored, or the first rule it breaks. Only the title is needed: a draft may be left half written. */
@@ -154,14 +170,16 @@ function parseWords(content: TranslationContent): Result<TranslationContent, Inv
   return Ok({ title: title.unwrap(), summary: summary.unwrap(), text: text.unwrap() });
 }
 
-/** The whole of a draft of the original. */
-function parseDraft(content: ArticleContent): Result<ArticleContent, InvalidArticleError> {
+/** The whole of a draft of the original. `before`: the video it had. */
+function parseDraft(content: ArticleDraft, before: ShownVideo | null): Result<ArticleContent, InvalidArticleError> {
   const words = parseWords(content);
   if (words.isErr()) return words;
   const topicIds = parseTopicIds(content.topicIds);
   if (topicIds.isErr()) return topicIds;
   if (!ARTICLE_LANGUAGES.includes(content.language)) return invalid('language', 'INVALID');
-  return Ok({ ...words.unwrap(), topicIds: topicIds.unwrap(), language: content.language });
+  const video = content.video === undefined ? Ok(before) : parseVideo(content.video);
+  if (video.isErr()) return video;
+  return Ok({ ...words.unwrap(), topicIds: topicIds.unwrap(), language: content.language, video: video.unwrap() });
 }
 
 /** What the customers read is never half written: the first thing a draft lacks for it (ADR-0170 §1). */
@@ -171,9 +189,9 @@ function parseWhole({ summary, text }: TranslationContent): Result<void, Invalid
 }
 
 const sameContent = (a: ArticleContent, b: ArticleContent): boolean =>
-  sameTranslation(a, b) && a.language === b.language && a.topicIds.length === b.topicIds.length && a.topicIds.every((id, i) => b.topicIds[i] === id);
+  sameTranslation(a, b) && a.video?.id === b.video?.id && a.video?.coverId === b.video?.coverId && a.language === b.language && a.topicIds.length === b.topicIds.length && a.topicIds.every((id, i) => b.topicIds[i] === id);
 
-const copyContent = (content: ArticleContent): ArticleContent => ({ ...content, topicIds: [...content.topicIds] });
+const copyContent = (content: ArticleContent): ArticleContent => ({ ...content, topicIds: [...content.topicIds], video: content.video === null ? null : { ...content.video } });
 const copyPublished = (published: PublishedArticle): PublishedArticle => ({ ...published, content: copyContent(published.content) });
 const copyOf = (state: ArticleSnapshot): ArticleSnapshot => ({
   ...state,
@@ -195,10 +213,10 @@ export class Article extends AggregateRoot<string> {
     super(state.id, state.version);
   }
 
-  static create(input: { readonly productId: string; readonly content: ArticleContent }, ctx: DomainContext): Result<Article, InvalidArticleError> {
+  static create(input: { readonly productId: string; readonly content: ArticleDraft }, ctx: DomainContext): Result<Article, InvalidArticleError> {
     const productId = canonicalUuid(input.productId);
     if (productId === undefined) return invalid('productId', 'INVALID');
-    const draft = parseDraft(input.content);
+    const draft = parseDraft(input.content, null);
     if (draft.isErr()) return draft;
     const agentId = agentOf(ctx);
     const article = new Article({
@@ -251,6 +269,12 @@ export class Article extends AggregateRoot<string> {
     return [...(this.state.draft ?? this.state.published?.content)?.topicIds ?? []];
   }
 
+  /** The video it is, or would be, published with, as with the topics. */
+  get video(): ShownVideo | null {
+    const video = (this.state.draft ?? this.state.published?.content)?.video ?? null;
+    return video === null ? null : { ...video };
+  }
+
   /** The language it is written in first: that of the draft when there is one. The others are translations of it (ADR-0172 §1). */
   get language(): ArticleLanguage {
     return (this.state.draft ?? this.state.published?.content)?.language ?? ARTICLE_LANGUAGES[0];
@@ -268,11 +292,11 @@ export class Article extends AggregateRoot<string> {
     return { id, mattersSince, translations: translations.filter(({ published }) => published !== null).map((translation) => ({ language: translation.language, mattersSince: translation.mattersSince })) };
   }
 
-  /** ADR-0172 §2: what a customer who reads in this language is shown, if anything: the article in it while it is published, else the original. */
+  /** ADR-0172 §2: what a customer who reads in this language is shown, if anything: the article in it while it is published, else the original. The video is the original's (ADR-0179 §1). */
   publishedIn(language?: ArticleLanguage): PublishedArticle | null {
     const original = this.published;
     const translated = original === null || language === undefined ? undefined : this.translationIn(language)?.published;
-    return original === null || translated === undefined || translated === null ? original : { ...translated, content: { ...translated.content, topicIds: original.content.topicIds, language: language as ArticleLanguage } };
+    return original === null || translated === undefined || translated === null ? original : { ...translated, content: { ...translated.content, topicIds: original.content.topicIds, video: original.content.video, language: language as ArticleLanguage } };
   }
 
   /** What it says in another language, if somebody began it. */
@@ -284,7 +308,7 @@ export class Article extends AggregateRoot<string> {
   /** The files it is, or would be, published with in a language, the original one unless it is said: those of the draft when there is one. */
   fileIdsIn(language?: ArticleLanguage): ArticleFileIds {
     const { draft, published } = language === undefined ? this.state : (this.translationIn(language) ?? { draft: null, published: null });
-    return articleFileIdsOf((draft ?? published?.content)?.text ?? '');
+    return articleFileIdsOf(draft ?? published?.content ?? { text: '' });
   }
 
   /**
@@ -297,9 +321,9 @@ export class Article extends AggregateRoot<string> {
   }
 
   /** Replaces the whole draft. Written back as it is published, there is no draft left. Changes nothing, and records nothing, when it is what was already there. */
-  saveDraft(content: ArticleContent, ctx: DomainContext): Result<void, InvalidArticleError | ArticleArchivedError> {
+  saveDraft(content: ArticleDraft, ctx: DomainContext): Result<void, InvalidArticleError | ArticleArchivedError> {
     if (this.state.status === ArticleStatus.ARCHIVED) return Err(new ArticleArchivedError());
-    const parsed = parseDraft(content);
+    const parsed = parseDraft(content, this.video);
     if (parsed.isErr()) return parsed;
     const next = parsed.unwrap();
     const { draft, published, translations } = this.state;

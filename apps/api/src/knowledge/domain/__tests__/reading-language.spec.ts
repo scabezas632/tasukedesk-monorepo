@@ -4,7 +4,7 @@ import { publishedTextsOf, readIn, readCourseIn } from '../reading-language.js';
 
 const NOW = new Date('2026-12-24T12:00:00.000Z');
 const article = (overrides: Partial<SuggestableArticle> = {}): SuggestableArticle => ({
-  id: 'a', number: 1, mattersSince: 0, title: 'Entrar', summary: 'Los pasos', topicIds: ['t'], language: 'es', reviewOn: '2027-06-24', publishedAt: NOW,
+  id: 'a', number: 1, mattersSince: 0, title: 'Entrar', summary: 'Los pasos', topicIds: ['t'], language: 'es', video: { id: 'v', coverId: null }, reviewOn: '2027-06-24', publishedAt: NOW,
   translations: [{ language: 'en', number: 2, mattersSince: 2, title: 'Sign in', summary: 'The steps' }],
   ...overrides,
 });

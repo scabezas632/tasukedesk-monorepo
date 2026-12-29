@@ -10,11 +10,11 @@ import type { Option, Result } from '../../src/shared/kernel/result.js';
 import { canonicalUuid } from '../../src/shared/kernel/uuid.js';
 import { TenantRows } from '../in-memory/tenant-rows.js';
 
-const headOf = ({ title, summary, topicIds, language }: ArticleContent): ArticleHead => ({ title, summary, topicIds: [...topicIds], language });
+const headOf = ({ title, summary, topicIds, language, video }: ArticleContent): ArticleHead => ({ title, summary, topicIds: [...topicIds], language, video });
 
 /** Of the files asked for, those these contents name. */
 const namedIn = (contents: ReadonlyArray<TranslationContent | null | undefined>, kind: ArticleFileKind, asked: readonly string[]): readonly string[] => {
-  const named = new Set(contents.flatMap((content) => articleFileIdsOf(content?.text ?? '')[kind]));
+  const named = new Set(contents.flatMap((content) => articleFileIdsOf(content ?? { text: '' })[kind]));
   return asked.filter((id) => named.has(id));
 };
 

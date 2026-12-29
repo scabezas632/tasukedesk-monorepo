@@ -6,6 +6,7 @@ import { contextOfCurrentTenant, inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } fro
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
 import type { DomainEvent } from '../../../../shared/kernel/domain-event.js';
+import type { ArticleFileKind } from '../../../domain/article-file.js';
 import type { ArticleEditingStore } from '../../../application/ports/article-editing.store.js';
 import type { ArticleRepository, ArticleVersionRepository } from '../../../domain/article.repository.js';
 import { ARTICLE_CREATED, ARTICLE_PUBLISHED, ARTICLE_REVIEW_CHANGED, Article } from '../../../domain/article.js';
@@ -24,8 +25,8 @@ const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
 const TOPIC = '00000000-0000-7000-8000-0000000000c1';
 const OTHER_TOPIC = '00000000-0000-7000-8000-0000000000c2';
-const [SHOWN, PENDING, KEPT, NOWHERE] = ['f1', 'f2', 'f3', 'f4'].map((end) => `00000000-0000-7000-8000-0000000000${end}`) as [string, string, string, string];
-const naming = (scheme: string, ...ids: string[]): Partial<ArticleContent> => ({ text: ids.map((id) => `![Foto](${scheme}:${id})`).join('\n\n') });
+const [SHOWN, PENDING, KEPT, NOWHERE, ELSEWHERE] = ['f1', 'f2', 'f3', 'f4', 'f5'].map((end) => `00000000-0000-7000-8000-0000000000${end}`) as [string, string, string, string, string];
+const naming = (id: string): Partial<ArticleContent> => ({ text: `![Foto](attachment:${id})` });
 const ANA = '00000000-0000-7000-8000-0000000000e1';
 const LUIS = '00000000-0000-7000-8000-0000000000e2';
 
@@ -44,7 +45,7 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     await world.reset();
   });
 
-  const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', ...overrides });
+  const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, ...overrides });
   const stored = async (overrides: Partial<ArticleContent> = {}, change?: (article: Article) => void, productId = PRODUCT): Promise<string> => {
     const article = expectOk(Article.create({ productId, content: content(overrides) }, ctx()));
     change?.(article);
@@ -118,12 +119,23 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     });
   });
 
+  it.each([[{ id: SHOWN, coverId: KEPT }], [{ id: SHOWN, coverId: null }]])('reads back its video, in the draft, in what is published and in a version (ADR-0179 §1)', async (video) => {
+    const id = await stored({ video }, (article) => {
+      expectOk(article.publish(ctx()));
+      expectOk(article.saveDraft(content({ title: 'Otro', video }), ctx()));
+    });
+    const article = await load(id);
+    expect([article.toSnapshot().draft?.video, article.published?.content.video]).toEqual([video, video]);
+    await world.versions.add({ articleId: id, productId: PRODUCT, number: 1, content: content({ video }), publishedAt: clock.now(), publishedBy: ANA });
+    expect((await world.versions.find(id, 1)).unwrap().content.video).toEqual(video);
+  });
+
   it('lists the articles of the product without their texts, the last changed first, archived ones included', async () => {
     const first = await stored({ title: 'Uno' }, (article) => expectOk(article.publish(ctx())));
     clock.advance({ seconds: 1 });
     const second = await stored({ title: 'Dos' }, (article) => expectOk(article.archive(ctx())));
     await stored({ title: 'De otro' }, undefined, OTHER_PRODUCT);
-    const head = { summary: 'Los pasos.', topicIds: [TOPIC], language: 'es' };
+    const head = { summary: 'Los pasos.', topicIds: [TOPIC], language: 'es', video: null };
     expect(await world.articles.listByProduct(PRODUCT.toUpperCase())).toEqual([
       { id: second, productId: PRODUCT, status: 'ARCHIVED', ownerId: ANA, reviewOn: null, translations: [], draft: { title: 'Dos', ...head }, published: null, updatedAt: clock.now(), updatedBy: ANA },
       {
@@ -137,7 +149,8 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
   });
 
   it('lists what the customers of the product read now, and gives its texts apart (ADR-0170 §4)', async () => {
-    const id = await stored({ title: 'Uno' }, (article) => {
+    const video = { id: SHOWN, coverId: KEPT };
+    const id = await stored({ title: 'Uno', video }, (article) => {
       expectOk(article.publish(ctx()));
       expectOk(article.saveDraft(content({ title: 'Un cambio', text: 'Otro texto' }), ctx()));
     });
@@ -147,7 +160,7 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
       expectOk(article.archive(ctx()));
     });
     const other = await stored({ title: 'De otro' }, (article) => expectOk(article.publish(ctx())), OTHER_PRODUCT);
-    expect(await world.articles.listPublished(PRODUCT.toUpperCase())).toEqual([{ id, number: 1, mattersSince: 0, title: 'Uno', summary: 'Los pasos.', topicIds: [TOPIC], language: 'es', publishedAt: clock.now(), reviewOn: '2027-06-24', translations: [] }]);
+    expect(await world.articles.listPublished(PRODUCT.toUpperCase())).toEqual([{ id, number: 1, mattersSince: 0, title: 'Uno', summary: 'Los pasos.', topicIds: [TOPIC], language: 'es', video, publishedAt: clock.now(), reviewOn: '2027-06-24', translations: [] }]);
     expect(await world.articles.publishedContents(PRODUCT, [id.toUpperCase(), draft, archived, other, 'nada'])).toEqual([{ id, number: 1, language: 'es', content: { title: 'Uno', summary: 'Los pasos.', text: '# Pasos' } }]);
     expect(await world.articles.publishedContents(PRODUCT, [])).toEqual([]);
     expect(await world.articles.listPublished('nada')).toEqual([]);
@@ -170,9 +183,13 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     expect(await world.articles.idsNamingTopic(PRODUCT, 'nada')).toEqual([]);
   });
 
-  describe.each([['image', 'attachment', 'video'], ['video', 'video', 'attachment']] as const)('the %ss its text names', (kind, scheme, another) => {
-    const showing = (...ids: string[]): Partial<ArticleContent> => naming(scheme, ...ids);
-
+  const asVideo = (id: string): Partial<ArticleContent> => ({ video: { id, coverId: null } });
+  const asCover = (coverId: string): Partial<ArticleContent> => ({ video: { id: ELSEWHERE, coverId } });
+  describe.each<[string, ArticleFileKind, (id: string) => Partial<ArticleContent>, (id: string) => Partial<ArticleContent>]>([
+    ['images of its text', 'image', naming, asVideo],
+    ['cover of its video', 'image', asCover, asVideo],
+    ['video', 'video', asVideo, asCover],
+  ])('the %s', (_name, kind, showing, another) => {
     it('answers whether an article shows one to its readers now: never one only a draft, an archived article or another product names', async () => {
       const id = await stored(showing(SHOWN), (article) => {
         expectOk(article.publish(ctx()));
@@ -182,7 +199,7 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
         expectOk(article.publish(ctx()));
         expectOk(article.archive(ctx()));
       });
-      await stored(naming(another, NOWHERE), (article) => expectOk(article.publish(ctx()))); // of the other kind
+      await stored(another(NOWHERE), (article) => expectOk(article.publish(ctx()))); // of the other kind
       const shown = (fileId: string, productId = PRODUCT) => world.articles.publishesFile(productId, kind, fileId);
       expect(await shown(SHOWN.toUpperCase(), PRODUCT.toUpperCase())).toBe(true);
       for (const hidden of [PENDING, KEPT, NOWHERE, 'nada']) expect(await shown(hidden)).toBe(false);
@@ -198,10 +215,10 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
       const all = [SHOWN, PENDING, KEPT, NOWHERE];
       const articleId = await stored(showing(SHOWN), (article) => {
         expectOk(article.publish(ctx()));
-        expectOk(article.saveDraft(content(showing(PENDING, SHOWN)), ctx()));
+        expectOk(article.saveDraft(content(showing(PENDING)), ctx()));
       });
       await world.versions.add({ articleId, productId: PRODUCT, number: 1, content: content(showing(KEPT)), publishedAt: clock.now(), publishedBy: ANA });
-      await stored(naming(another, NOWHERE));
+      await stored(another(NOWHERE));
       expect([...(await world.articles.filesNamed(PRODUCT, kind, all))].sort()).toEqual([SHOWN, PENDING]);
       expect(await world.articles.filesNamed(PRODUCT, kind, [NOWHERE, SHOWN])).toEqual([SHOWN]);
       expect(await world.versions.filesNamed(PRODUCT, kind, all)).toEqual([KEPT]);
@@ -278,7 +295,7 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     await world.versions.add(version(1, 'Una'));
     await world.versions.add(version(2, 'Dos'));
     await expect((async () => world.versions.add(version(2, 'Otra vez')))()).rejects.toThrow();
-    const head = { summary: 'Los pasos.', topicIds: [TOPIC], language: 'es' };
+    const head = { summary: 'Los pasos.', topicIds: [TOPIC], language: 'es', video: null };
     expect(await world.versions.listOf(articleId.toUpperCase())).toEqual([
       { ...version(2, 'Dos'), content: { title: 'Dos', ...head } },
       { ...version(1, 'Una'), content: { title: 'Una', ...head } },

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { annulCertificateRequestSchema, answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeGroupAcademyPortalRequestSchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createCourseRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ANNULMENT_REASON, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEOS, MAX_ATTEMPTS_PER_DAY, MAX_CERTIFICATE_TITLE, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_COURSE_ARTICLES, MAX_COURSE_AUDIENCE, MAX_COURSE_DESCRIPTION, MAX_COURSE_SECTIONS, MAX_COURSE_TITLE, MAX_PATH_COURSES, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SIGNATURE_NAME, MAX_SIGNATURE_ROLE, MAX_SUGGESTED_ARTICLES, MAX_PORTAL_ACCOUNT_NAME, MAX_PORTAL_LINK_LABEL, MAX_PORTAL_LINKS, MAX_PORTAL_URL, MAX_PORTAL_WELCOME_TEXT, MAX_PORTAL_WELCOME_TITLE, MIN_QUESTION_OPTIONS, certificateFrameSchema, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
+import { annulCertificateRequestSchema, answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeGroupAcademyPortalRequestSchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createCourseRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ANNULMENT_REASON, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_ATTEMPTS_PER_DAY, MAX_CERTIFICATE_TITLE, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_COURSE_ARTICLES, MAX_COURSE_AUDIENCE, MAX_COURSE_DESCRIPTION, MAX_COURSE_SECTIONS, MAX_COURSE_TITLE, MAX_PATH_COURSES, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SIGNATURE_NAME, MAX_SIGNATURE_ROLE, MAX_SUGGESTED_ARTICLES, MAX_PORTAL_ACCOUNT_NAME, MAX_PORTAL_LINK_LABEL, MAX_PORTAL_LINKS, MAX_PORTAL_URL, MAX_PORTAL_WELCOME_TEXT, MAX_PORTAL_WELCOME_TITLE, MIN_QUESTION_OPTIONS, certificateFrameSchema, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
 import type { SaveExamRequest } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import * as portal from '../src/knowledge/domain/academy-portal.js';
@@ -27,12 +27,12 @@ describe('the limits of the article contracts are the limits of the domain', () 
   const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const productId = '00000000-0000-7000-8000-0000000000aa';
   const topic = (index: number): string => `00000000-0000-7000-8000-${String(index).padStart(12, '0')}`;
-  const content = (change: Partial<ArticleContent>): ArticleContent => ({ title: 'Uno', summary: '', text: '', topicIds: [], language: 'es', ...change });
+  const content = (change: Partial<ArticleContent>): ArticleContent => ({ title: 'Uno', summary: '', text: '', topicIds: [], language: 'es', video: null, ...change });
 
   it('writes the same numbers, states and languages', () => {
     expect([MAX_ARTICLE_TITLE, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TOPICS]).toEqual([domain.MAX_ARTICLE_TITLE, domain.MAX_ARTICLE_SUMMARY, domain.MAX_ARTICLE_TEXT, domain.MAX_ARTICLE_TOPICS]);
     expect([MAX_ARTICLE_IMAGES, MAX_ARTICLE_IMAGE_BYTES]).toEqual([domain.MAX_ARTICLE_IMAGES, images.MAX_ARTICLE_IMAGE_BYTES]);
-    expect([MAX_ARTICLE_VIDEOS, MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEO_BYTES]).toEqual([domain.MAX_ARTICLE_VIDEOS, videos.MAX_ARTICLE_VIDEO_SECONDS, videos.MAX_ARTICLE_VIDEO_BYTES]);
+    expect([MAX_ARTICLE_VIDEO_SECONDS, MAX_ARTICLE_VIDEO_BYTES]).toEqual([videos.MAX_ARTICLE_VIDEO_SECONDS, videos.MAX_ARTICLE_VIDEO_BYTES]);
     expect(articleVideoQualitySchema.options).toEqual([...videos.ARTICLE_VIDEO_QUALITIES]);
     expect([MAX_SUGGESTED_ARTICLES, MAX_ACADEMY_NAME, MAX_ACADEMY_URL]).toEqual([MAX_SUGGESTIONS, settings.MAX_ACADEMY_NAME, MAX_KEPT_ACADEMY_URL]);
     expect(articlePlaceSchema.options).toEqual(Object.values(ReadingPlace));

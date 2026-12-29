@@ -15,7 +15,7 @@ describe('how long the articles take', () => {
     const texts = [
       { productId: HELP, id: 'a', number: 1, language: 'es' as const, text: words(600) },
       { productId: HELP, id: 'a', number: 2, language: 'en' as const, text: words(1000) },
-      { productId: HELP, id: 'b', number: 1, language: 'es' as const, text: `${words(200)}\n\n![Un video](video:${VIDEO})` },
+      { productId: HELP, id: 'b', number: 1, language: 'es' as const, text: words(200) },
       { productId: BILLING, id: 'c', number: 1, language: 'es' as const, text: words(400) },
     ];
     const publishedContents = (productId: string, ids: readonly string[]) => {
@@ -23,8 +23,8 @@ describe('how long the articles take', () => {
       return Promise.resolve(texts.filter((one) => one.productId === productId && ids.includes(one.id)).map(({ id, number, language, text }) => ({ id, number, language, content: { title: '', summary: '', text } })));
     };
     const ready = (productId: string, ids: readonly string[]) => Promise.resolve(productId === HELP ? ids.map((id) => ({ id, duration: 180 }) as never) : []);
-    const article = (id: string, others: readonly { language: ArticleLanguage; number: number }[] = []) =>
-      ({ id, number: 1, language: 'es', title: '', summary: '', topicIds: [], translations: others.map((other) => ({ ...other, title: '', summary: '', mattersSince: 0 })) }) as unknown as SuggestableArticle;
+    const article = (id: string, others: readonly { language: ArticleLanguage; number: number }[] = [], video: SuggestableArticle['video'] = null) =>
+      ({ id, number: 1, language: 'es', title: '', summary: '', topicIds: [], video, translations: others.map((other) => ({ ...other, title: '', summary: '', mattersSince: 0 })) }) as unknown as SuggestableArticle;
     return { reads, article, lengths: new ArticleLengths({ publishedContents }, { ready }) };
   };
 
@@ -34,10 +34,17 @@ describe('how long the articles take', () => {
     expect([(await lengths.minutesOf([HELP], [original]))({ id: 'a' }), (await lengths.minutesOf([HELP], [readIn(original, 'en')]))({ id: 'a' })]).toEqual([3, 5]);
   });
 
-  it('adds the videos of a text, and finds the articles of several products', async () => {
+  it('adds the video of the article, and finds the articles of several products', async () => {
     const { article, lengths } = world();
-    const minutes = await lengths.minutesOf([HELP, BILLING], [article('b'), article('c')]);
+    const minutes = await lengths.minutesOf([HELP, BILLING], [article('b', [], { id: VIDEO, coverId: null }), article('c')]);
     expect([minutes({ id: 'b' }), minutes({ id: 'c' })]).toEqual([4, 2]);
+  });
+
+  it('counts the video the article has now, in every language, though its text was read before', async () => {
+    const { article, lengths } = world();
+    const [without, withOne] = [article('a', [{ language: 'en', number: 2 }]), article('a', [{ language: 'en', number: 2 }], { id: VIDEO, coverId: null })];
+    const told = async (one: SuggestableArticle) => (await lengths.minutesOf([HELP], [readIn(one, 'en')]))({ id: 'a' });
+    expect([await told(without), await told(withOne), await told(without)]).toEqual([5, 8, 5]);
   });
 
   it('reads a text only once, and only of what it is asked for', async () => {

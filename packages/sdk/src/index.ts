@@ -41,11 +41,10 @@ export {
   ARTICLE_MARKDOWN_REJECTIONS,
   MAX_ARTICLE_TABLE_COLUMNS,
   articleImagesOf,
-  articleVideosOf,
   parseArticleMarkdown,
   toArticleMarkdown,
 } from './article-markdown.js';
-export type { ArticleBlock, ArticleCallout, ArticleCalloutKind, ArticleDocument, ArticleMarkdownRejection, ArticleParseResult, ArticleTable, ArticleTableCell, ArticleVideoBlock } from './article-markdown.js';
+export type { ArticleBlock, ArticleCallout, ArticleCalloutKind, ArticleDocument, ArticleMarkdownRejection, ArticleParseResult, ArticleTable, ArticleTableCell } from './article-markdown.js';
 export { ARTICLE_LANGUAGES, articleLanguageOf } from './article-languages.js';
 export type { ArticleLanguage, ArticleLanguageLook, FlagShape } from './article-languages.js';
 export { ArticleVideoPlayer, articleVideoLabel } from './article-video.js';

@@ -12,7 +12,7 @@ import type { ArticleFile, ArticleFileKind } from '../domain/article-file.js';
 import type { ArticleFileRepository } from '../domain/article-file.repository.js';
 import type { ArticleRepository, ArticleVersionRepository } from '../domain/article.repository.js';
 import { Article, MAX_ARTICLES } from '../domain/article.js';
-import type { ArticleContent, ArticleFileIds, ArticleLanguage } from '../domain/article.js';
+import type { ArticleDraft, ArticleFileIds, ArticleLanguage } from '../domain/article.js';
 import type { KnowledgeAccess, KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import { loadArticle } from './load-article.js';
 import type { ArticleAccessError } from './load-article.js';
@@ -39,7 +39,7 @@ export interface CreateArticleCommand {
   readonly actor: ActorRef;
   /** The caller's text. */
   readonly productId: string;
-  readonly content: ArticleContent;
+  readonly content: ArticleDraft;
   readonly correlationId?: string | undefined;
 }
 
@@ -55,7 +55,7 @@ export interface ArticleCommand {
 }
 
 export interface SaveArticleDraftCommand extends ArticleCommand {
-  readonly content: ArticleContent;
+  readonly content: ArticleDraft;
 }
 
 export interface PublishArticleCommand extends ArticleCommand {
@@ -91,7 +91,8 @@ async function takeFiles(deps: ArticleWritingDeps, article: Article, before: Art
   for (const kind of ARTICLE_FILE_KINDS) {
     const touched = [...new Set([...named[kind], ...before[kind]])];
     const missing = touched.length === 0 ? [] : await deps.files[kind].use(article.productId, touched, at);
-    if (named[kind].some((id) => missing.includes(id))) return Err(new InvalidArticleError('text', NOT_FOUND[kind]));
+    const gone = named[kind].find((id) => missing.includes(id));
+    if (gone !== undefined) return Err(new InvalidArticleError(kind === 'video' || (language === undefined && gone === article.video?.coverId) ? 'video' : 'text', NOT_FOUND[kind]));
   }
   return Ok(undefined);
 }

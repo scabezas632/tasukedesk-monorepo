@@ -20,7 +20,7 @@ export const knowledgeProductSchema = z
   .meta({ id: 'KnowledgeProduct' });
 export type KnowledgeProduct = z.infer<typeof knowledgeProductSchema>;
 
-/** `GET /v1/knowledge/products`: the products the caller opens in Dojo, by name. As many as their roles, so there is no page. `videos`: this installation keeps videos, so an article may take one. */
+/** `GET /v1/knowledge/products`: the products the caller opens in Dojo, by name. As many as their roles, so there is no page. `videos`: this installation keeps videos, so an article may have one. */
 export const knowledgeProductListSchema = z.object({ items: z.array(knowledgeProductSchema), videos: z.boolean() }).meta({ id: 'KnowledgeProductList' });
 export type KnowledgeProductList = z.infer<typeof knowledgeProductListSchema>;
 
@@ -38,7 +38,6 @@ export const MAX_ARTICLE_TOPICS = 20;
 /** One image as it is uploaded; the API stores a lighter copy of it. */
 export const MAX_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_ARTICLE_IMAGES = 50;
-export const MAX_ARTICLE_VIDEOS = 10;
 /** Half an hour (ADR-0170 §1). */
 export const MAX_ARTICLE_VIDEO_SECONDS = 1800;
 /** One version of a video. */
@@ -46,7 +45,8 @@ export const MAX_ARTICLE_VIDEO_BYTES = 2 * 1024 ** 3;
 
 /**
  * What an author writes (ADR-0170 §1). The wire takes a coarse length: the domain counts characters and names the field it refuses. `text` is markdown of the articles' subset
- * (`article-markdown`), whose images and videos are ids of `POST /v1/knowledge/products/:productId/images` and `videos`. A draft needs a title only; publishing needs the rest. STRICT.
+ * (`article-markdown`), whose images are ids of `POST /v1/knowledge/products/:productId/images`. A draft needs a title only; publishing needs the rest. `video` (ADR-0179 §1): the one that is shown
+ * above the text, an id of `.../videos`, with an image of the product as its cover if it has one; `null` takes it away, and left out it stays as it was. STRICT.
  */
 export const articleContentRequestSchema = z.strictObject({
   title: z.string().max(4 * MAX_ARTICLE_TITLE),
@@ -54,6 +54,7 @@ export const articleContentRequestSchema = z.strictObject({
   text: z.string().max(2 * MAX_ARTICLE_TEXT),
   topicIds: z.array(id).max(MAX_ARTICLE_TOPICS),
   language: articleLanguageSchema,
+  video: z.strictObject({ id, coverId: id.nullable() }).meta({ id: 'ChosenArticleVideo' }).nullable().optional(),
 });
 
 /** `POST /v1/knowledge/articles`: a new draft of a product. */
@@ -142,11 +143,14 @@ export type ArticleListItem = z.infer<typeof articleListItemSchema>;
 export const articleListSchema = z.object({ items: z.array(articleListItemSchema) }).meta({ id: 'ArticleList' });
 export type ArticleList = z.infer<typeof articleListSchema>;
 
-/** A video a text shows, before anybody asks to watch it: `duration` in seconds. */
+/** A video an article shows, before anybody asks to watch it: `duration` in seconds. */
 const articleVideoLengthSchema = z.object({ id, duration: z.int().positive() }).meta({ id: 'ArticleVideoLength' });
+/** The video of an article (ADR-0179 §1), the same in every language. `coverId`: the image to show until somebody plays it, read as those of the text are. */
+const shownArticleVideoSchema = articleVideoLengthSchema.extend({ coverId: id.nullable() }).meta({ id: 'ShownArticleVideo' });
+export type ShownArticleVideo = z.infer<typeof shownArticleVideoSchema>;
 
 export const articleContentSchema = z
-  .object({ title: z.string(), summary: z.string(), text: z.string(), topicIds: z.array(id), language: articleLanguageSchema, videos: z.array(articleVideoLengthSchema) })
+  .object({ title: z.string(), summary: z.string(), text: z.string(), topicIds: z.array(id), language: articleLanguageSchema, video: shownArticleVideoSchema.nullable(), videos: z.array(articleVideoLengthSchema) })
   .meta({ id: 'ArticleContent' });
 export type ArticleContent = z.infer<typeof articleContentSchema>;
 
@@ -154,7 +158,7 @@ export type ArticleContent = z.infer<typeof articleContentSchema>;
 export const publishedArticleSchema = z.object({ number: z.int().min(1), content: articleContentSchema, publishedAt: instant, publishedBy: articlePersonSchema.nullable() }).meta({ id: 'PublishedArticle' });
 export type PublishedArticle = z.infer<typeof publishedArticleSchema>;
 
-/** What an article says in another language than its original one. */
+/** What an article says in another language than its original one. Its video is the original's. */
 export const articleTranslationContentSchema = z.object({ title: z.string(), summary: z.string(), text: z.string(), videos: z.array(articleVideoLengthSchema) }).meta({ id: 'ArticleTranslationContent' });
 export type ArticleTranslationContent = z.infer<typeof articleTranslationContentSchema>;
 
@@ -498,11 +502,11 @@ const academyPlaceSchema = z.object({ id: z.string(), label: z.string().nullable
 
 /**
  * `GET /v1/me/articles/:id`: what is published of an article, as a customer reads it. `text` is markdown of the articles' subset; its images are at `GET /v1/me/articles/:id/images/:imageId`, and
- * its videos at `.../videos/:videoId`, asked for when the customer wants to watch one: `videos` says how long each lasts, in seconds. `number`: which publication of it this is, the one they
+ * its `video`, shown above the text, at `.../videos/:videoId`, asked for when the customer wants to watch it (`videos` has the same one). `number`: which publication of it this is, the one they
  * complete. `language`: the one it comes in, and `languages`: those it is published in, the original first (ADR-0172 §2, §3). With an `exam`, passing it is what completes it. `section`: the one of the academy where it is, with the `id` and `label` of `Academy.sections`; `null` when the academy does not offer it there.
  */
 export const customerArticleSchema = z
-  .object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, languages: z.array(articleLanguageSchema), number: z.int().min(1), minutes, completion, exam, givesCertificate, videos: z.array(articleVideoLengthSchema), section: academyPlaceSchema.nullable() })
+  .object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, languages: z.array(articleLanguageSchema), number: z.int().min(1), minutes, completion, exam, givesCertificate, video: shownArticleVideoSchema.nullable(), videos: z.array(articleVideoLengthSchema), section: academyPlaceSchema.nullable() })
   .meta({ id: 'CustomerArticle' });
 export type CustomerArticle = z.infer<typeof customerArticleSchema>;
 

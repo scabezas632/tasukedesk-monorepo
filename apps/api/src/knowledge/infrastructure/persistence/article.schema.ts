@@ -11,7 +11,7 @@ export interface ArticleWordsDoc {
   title: string;
   summary: string;
   text: string;
-  /** The images and the videos `text` shows, derived from it on every write: what answers who may see one and which ones nobody names, without reading a text. */
+  /** The images and the videos it shows (`articleFileIdsOf`), derived on every write: what answers who may see one and which ones nobody names, without reading a text. */
   imageIds: Binary[];
   videoIds: Binary[];
 }
@@ -19,6 +19,8 @@ export interface ArticleWordsDoc {
 export interface ArticleContentDoc extends ArticleWordsDoc {
   topicIds: Binary[];
   language: 'es' | 'en';
+  /** ADR-0179 §1. Absent, in one of before there was any: `null`. */
+  video?: { id: Binary; coverId: Binary | null } | null;
 }
 
 export interface PublishedArticleDoc<C extends ArticleWordsDoc = ArticleContentDoc> {
@@ -94,7 +96,11 @@ const words = {
   imageIds: { type: [{ type: Schema.Types.UUID }], default: [] },
   videoIds: { type: [{ type: Schema.Types.UUID }], default: [] },
 };
-const ContentSchema = new Schema<ArticleContentDoc>({ ...words, topicIds: { type: [{ type: Schema.Types.UUID }], default: [] }, language: { type: String, required: true } }, { _id: false });
+const VideoSchema = new Schema({ id: { type: Schema.Types.UUID, required: true }, coverId: { type: Schema.Types.UUID, default: null } }, { _id: false, id: false });
+const ContentSchema = new Schema<ArticleContentDoc>(
+  { ...words, topicIds: { type: [{ type: Schema.Types.UUID }], default: [] }, language: { type: String, required: true }, video: { type: VideoSchema, default: null } },
+  { _id: false },
+);
 const WordsSchema = new Schema<ArticleWordsDoc>(words, { _id: false });
 const publication = { number, publishedAt: { type: Date, required: true }, publishedBy: agent } as const;
 const published = { ...publication, content: { type: ContentSchema, required: true } } as const;

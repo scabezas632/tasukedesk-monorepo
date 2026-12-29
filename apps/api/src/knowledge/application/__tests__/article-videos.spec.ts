@@ -16,8 +16,8 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import { ArticleVideoIncompleteError, ArticleVideoNotFoundError, ArticleVideosNotConfiguredError, InvalidArticleVideoError } from '../../domain/article-video.errors.js';
 import type { ArticleVideoQuality, ArticleVideoVersion } from '../../domain/article-video.js';
 import { ArticleNotAllowedError, InvalidArticleError } from '../../domain/article.errors.js';
-import type { ArticleContent } from '../../domain/article.js';
-import { AddressArticleVideoUpload, CompleteArticleVideo, StartArticleVideo, videoLengthsIn, WatchArticleVideo } from '../article-videos.js';
+import type { ArticleDraft, ShownVideo } from '../../domain/article.js';
+import { AddressArticleVideoUpload, CompleteArticleVideo, shownVideosIn, StartArticleVideo, WatchArticleVideo } from '../article-videos.js';
 import { CreateArticle, DiscardArticleDraft, PublishArticle, SaveArticleDraft } from '../article-writing.js';
 import type { ArticleWritingDeps } from '../article-writing.js';
 import { KnowledgeAccessPolicy } from '../knowledge-access.policy.js';
@@ -38,12 +38,13 @@ const reader: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA
 const outsider = dojo('EDITOR', OTHER_PRODUCT);
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, productId: PRODUCT, companyScope: false };
 
-const showing = (...ids: string[]): string => ids.map((id) => `![Cómo se paga](video:${id})`).join('\n\n');
+const showing = (id: string, coverId: string | null = null): ShownVideo => ({ id, coverId });
 
 describe('the videos of the articles (ADR-0170 §1)', () => {
   let articles: InMemoryArticleRepository;
   let versions: InMemoryArticleVersionRepository;
   let videos: InMemoryArticleVideoRepository;
+  let images: InMemoryArticleImageRepository;
   let store: InMemoryArticleVideoStore;
   let scheduler: InMemoryScheduler;
   let clock: FakeClock;
@@ -54,12 +55,13 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
   beforeEach(() => {
     clock = new FakeClock(NOW);
     [articles, versions, videos, store, logger] = [new InMemoryArticleRepository(), new InMemoryArticleVersionRepository(), new InMemoryArticleVideoRepository(), new InMemoryArticleVideoStore(clock), new FakeAppLogger()];
+    images = new InMemoryArticleImageRepository();
     const ids = new FakeIdGenerator();
     scheduler = new InMemoryScheduler(ids);
     writing = {
       articles,
       versions,
-      files: { image: new InMemoryArticleImageRepository(), video: videos },
+      files: { image: images, video: videos },
       topics: { topicsOf: () => Promise.resolve([]) },
       authors: { authorsOf: () => Promise.resolve([]) },
       products: { findMany: (asked) => Promise.resolve([PRODUCT, OTHER_PRODUCT].filter((id) => asked.includes(id)).map((id) => ({ id, name: 'Mesa', active: true }))) },
@@ -88,11 +90,11 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
   const watching = () => new WatchArticleVideo(deps());
   const watch = (actor: ActorRef, videoId: string, productId = PRODUCT) => watching().execute({ actor, productId, videoId });
 
-  const content = (text: string): ArticleContent => ({ title: 'Pagar una factura', summary: 'Los pasos.', text, topicIds: [], language: 'es' });
-  const create = (text: string) => new CreateArticle(writing).execute({ actor: author, productId: PRODUCT, content: content(text) });
-  const created = async (text: string): Promise<string> => expectOk(await create(text)).articleId;
+  const content = (video: ShownVideo | null): ArticleDraft => ({ title: 'Pagar una factura', summary: 'Los pasos.', text: 'Hola', topicIds: [], language: 'es', video });
+  const create = (video: ShownVideo | null) => new CreateArticle(writing).execute({ actor: author, productId: PRODUCT, content: content(video) });
+  const created = async (video: ShownVideo | null): Promise<string> => expectOk(await create(video)).articleId;
   const naming = async (articleId: string) => ({ articleId, expectedVersion: (await articles.findById(articleId)).unwrap().version });
-  const save = async (articleId: string, text: string) => new SaveArticleDraft(writing).execute({ actor: author, content: content(text), ...(await naming(articleId)) });
+  const save = async (articleId: string, video: ShownVideo | null) => new SaveArticleDraft(writing).execute({ actor: author, content: content(video), ...(await naming(articleId)) });
   const publish = async (articleId: string) => new PublishArticle(writing).execute({ actor: editor, ...(await naming(articleId)) });
 
   describe('announcing one', () => {
@@ -172,13 +174,13 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
     });
 
     it('refuses one that did not arrive yet, of another product, being deleted or of nobody, and saves nothing', async () => {
-      const [mine, pending, theirs, going] = [await ready(), await started(), await ready(OTHER_PRODUCT), await ready()];
+      const [pending, theirs, going] = [await started(), await ready(OTHER_PRODUCT), await ready()];
       await videos.markRemoved({ id: going, usedAt: NOW }, NOW);
-      const articleId = await created('Hola');
+      const articleId = await created(null);
       for (const other of [pending, theirs, going, randomUUID()]) {
-        const refusal = { field: 'text', reason: 'VIDEO_NOT_FOUND' };
-        expect(expectErr(await create(showing(mine, other)), InvalidArticleError)).toMatchObject(refusal);
-        expect(expectErr(await save(articleId, showing(mine, other)), InvalidArticleError)).toMatchObject(refusal);
+        const refusal = { field: 'video', reason: 'VIDEO_NOT_FOUND' };
+        expect(expectErr(await create(showing(other)), InvalidArticleError)).toMatchObject(refusal);
+        expect(expectErr(await save(articleId, showing(other)), InvalidArticleError)).toMatchObject(refusal);
       }
       expect((await naming(articleId)).expectedVersion).toBe(1);
     });
@@ -186,25 +188,36 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
     it('keeps for a while the video of a draft that drops it, or that is discarded', async () => {
       const [shown, dropped] = [await ready(), await ready()];
       const usedAt = () => videos.all().find((video) => video.id === dropped)?.usedAt;
-      const articleId = await created(showing(shown, dropped));
+      const articleId = await created(showing(dropped));
       passDays(3);
       expectOk(await save(articleId, showing(shown)));
       expect(usedAt()).toEqual(clock.now());
       expectOk(await publish(articleId));
-      expectOk(await save(articleId, showing(shown, dropped)));
+      expectOk(await save(articleId, showing(dropped)));
       passDays(3);
       expectOk(await new DiscardArticleDraft(writing).execute({ actor: author, ...(await naming(articleId)) }));
       expect(usedAt()).toEqual(clock.now());
     });
 
-    it('says how long the videos of a text last, in its order, leaving out one that is gone', async () => {
+    it('takes an image of the product as its cover, marks it as used, and refuses one that is not', async () => {
+      const [video, cover] = [await ready(), randomUUID()];
+      await images.add({ id: cover, productId: PRODUCT, width: 1280, height: 720, size: 10, createdAt: NOW, createdBy: ANA, usedAt: NOW, removedAt: null });
+      passDays(3);
+      const articleId = await created(showing(video, cover));
+      expect(images.all()[0]?.usedAt).toEqual(clock.now());
+      const refusal = { field: 'video', reason: 'IMAGE_NOT_FOUND' };
+      expect(expectErr(await create(showing(video, randomUUID())), InvalidArticleError)).toMatchObject(refusal);
+      expect(expectErr(await save(articleId, showing(video, randomUUID())), InvalidArticleError)).toMatchObject(refusal);
+    });
+
+    it('says how long the ones some articles show last, and that one that is gone is none', async () => {
       const [one, other] = [await ready(), expectOk(await start(author, PRODUCT, { duration: 61 })).id];
       arrive(other, FULL, LIGHT);
       expectOk(await complete(other));
-      const [text, another] = [`Hola\n\n${showing(other, one, randomUUID())}`, showing(one)];
-      const lengthsOf = await videoLengthsIn(videos, PRODUCT, [text, another, '']);
-      expect(lengthsOf(text)).toEqual([{ id: other, duration: 61 }, { id: one, duration: 360 }]);
-      expect([lengthsOf(another), lengthsOf('')]).toEqual([[{ id: one, duration: 360 }], []]);
+      const [shown, another, gone] = [showing(other, ANA), showing(one), showing(randomUUID())];
+      const viewOf = await shownVideosIn(videos, PRODUCT, [shown, another, gone, null, undefined]);
+      expect([viewOf(shown), viewOf(another)]).toEqual([{ id: other, coverId: ANA, duration: 61 }, { id: one, coverId: null, duration: 360 }]);
+      expect([viewOf(gone), viewOf(null), viewOf(undefined)]).toEqual([null, null, null]);
     });
   });
 
@@ -221,7 +234,7 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
       const articleId = await created(showing(shown));
       expectErr(await watch(reader, shown), ArticleVideoNotFoundError); // still a draft
       expectOk(await publish(articleId));
-      expectOk(await save(articleId, showing(shown, drafted)));
+      expectOk(await save(articleId, showing(drafted)));
       expectOk(await watch(reader, shown));
       const refusals = [];
       for (const id of [drafted, nowhere, theirs, randomUUID(), 'nada']) refusals.push(expectErr(await watch(reader, id), ArticleVideoNotFoundError));

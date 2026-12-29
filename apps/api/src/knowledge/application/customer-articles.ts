@@ -6,7 +6,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { ArticleImageNotFoundError } from '../domain/article-image.errors.js';
 import { suggestArticles } from '../domain/article-suggestions.js';
 import { termsOf } from '../domain/article-terms.js';
-import { minutesOf, readingOf } from '../domain/article-length.js';
+import { minutesOf, wordsIn } from '../domain/article-length.js';
 import { ArticleVideoNotFoundError } from '../domain/article-video.errors.js';
 import type { ArticleVideoRepository } from '../domain/article-video.repository.js';
 import { ArticleNotFoundError } from '../domain/article.errors.js';
@@ -20,8 +20,8 @@ import { readIn } from '../domain/reading-language.js';
 import { librariesOf, sectionsOf } from './academy-sections.js';
 import type { ReadArticleImage } from './article-images.js';
 import type { ArticleTermIndex } from './article-term-index.js';
-import { videoLengthsIn } from './article-videos.js';
-import type { ArticleVideoLength, WatchableVideo, WatchArticleVideo } from './article-videos.js';
+import { shownVideosIn } from './article-videos.js';
+import type { ShownVideoView, WatchableVideo, WatchArticleVideo } from './article-videos.js';
 import { givesCertificate } from './given-certificate.js';
 import { offerOfExam } from './offered-exam.js';
 import type { OfferedExam } from './offered-exam.js';
@@ -61,7 +61,7 @@ export interface SuggestArticlesQuery extends CustomerQuery {
 }
 
 /** What a customer sees of an article before opening it. */
-export type OfferedArticle = Omit<ArticleHead, 'topicIds'> & { readonly id: string };
+export type OfferedArticle = Omit<ArticleHead, 'topicIds' | 'video'> & { readonly id: string };
 export const offerOf = ({ id, title, summary, language }: SuggestableArticle): OfferedArticle => ({ id, title, summary, language });
 
 /** ADR-0170 §4: at most three articles for the request a customer is writing. It answers nothing, never an error, to whoever gets none. */
@@ -100,8 +100,8 @@ export type CustomerArticle = Pick<ArticleContent, 'title' | 'summary' | 'text' 
   readonly givesCertificate: boolean;
   /** How long it takes (ADR-0178 §1). */
   readonly minutes: number;
-  /** How long each video of the text lasts. */
-  readonly videos: readonly ArticleVideoLength[];
+  /** Shown above the text, the same in every language (ADR-0179 §1). */
+  readonly video: ShownVideoView | null;
   /** Where the academy offers it: the first of its sections that has it, as `Academy.sections` says it. `null` when none does. */
   readonly section: { readonly id: string; readonly label: string | null } | null;
 };
@@ -124,17 +124,17 @@ export class GetCustomerArticle {
     const article = found.isSome() ? found.unwrap() : undefined;
     const published = article?.publishedIn(asked) ?? null;
     if (actor.type !== 'CONTACT' || article === undefined || published === null) return Err(new ArticleNotFoundError());
-    const [{ id, productId }, { number, content: { title, summary, text, language } }] = [article, published];
-    const [progress, written, lengthsOf] = await Promise.all([this.deps.progress.of(actor.contactId, [productId]), this.deps.exams.findById(id), videoLengthsIn(this.deps.videos, productId, [text])]);
-    const [exam, videos] = [written.isSome() ? written.unwrap() : undefined, lengthsOf(text)];
+    const [{ id, productId }, { number, content: { title, summary, text, language, video: shown } }] = [article, published];
+    const [progress, written, viewOf] = await Promise.all([this.deps.progress.of(actor.contactId, [productId]), this.deps.exams.findById(id), shownVideosIn(this.deps.videos, productId, [shown])]);
+    const [exam, video] = [written.isSome() ? written.unwrap() : undefined, viewOf(shown)];
     return Ok({
       id, title, summary, text, language, number,
       languages: article.publishedLanguages,
       completion: completionOf(article.completable, progress),
       exam: offerOfExam(exam?.offer, progress),
       givesCertificate: await givesCertificate(this.deps.settings, productId, exam?.certifies ?? false),
-      minutes: minutesOf(readingOf(text), new Map(videos.map((video) => [video.id, video.duration]))),
-      videos,
+      minutes: minutesOf(wordsIn(text), video?.duration),
+      video,
       section: await this.sectionOf(actor, productId, id),
     });
   }

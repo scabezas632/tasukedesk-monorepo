@@ -2867,6 +2867,14 @@
             },
             "type": "array"
           },
+          "video": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShownArticleVideo"
+              }
+            ],
+            "nullable": true
+          },
           "videos": {
             "items": {
               "$ref": "#/components/schemas/ArticleVideoLength"
@@ -2880,6 +2888,7 @@
           "text",
           "topicIds",
           "language",
+          "video",
           "videos"
         ],
         "type": "object"
@@ -8138,6 +8147,27 @@
         ],
         "type": "object"
       },
+      "ChosenArticleVideo": {
+        "additionalProperties": false,
+        "properties": {
+          "coverId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "coverId"
+        ],
+        "type": "object"
+      },
       "ChosenSlackChannel": {
         "additionalProperties": false,
         "properties": {
@@ -10428,6 +10458,14 @@
             },
             "maxItems": 20,
             "type": "array"
+          },
+          "video": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChosenArticleVideo"
+              }
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -12236,6 +12274,14 @@
           "title": {
             "type": "string"
           },
+          "video": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShownArticleVideo"
+              }
+            ],
+            "nullable": true
+          },
           "videos": {
             "items": {
               "$ref": "#/components/schemas/ArticleVideoLength"
@@ -12255,6 +12301,7 @@
           "completion",
           "exam",
           "givesCertificate",
+          "video",
           "videos",
           "section"
         ],
@@ -22953,6 +23000,14 @@
             },
             "maxItems": 20,
             "type": "array"
+          },
+          "video": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ChosenArticleVideo"
+              }
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -24218,6 +24273,34 @@
         },
         "required": [
           "shared"
+        ],
+        "type": "object"
+      },
+      "ShownArticleVideo": {
+        "additionalProperties": false,
+        "properties": {
+          "coverId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "duration": {
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "duration",
+          "coverId"
         ],
         "type": "object"
       },

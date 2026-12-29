@@ -23,10 +23,9 @@ import {
   MAX_ARTICLE_TEXT,
   MAX_ARTICLE_TITLE,
   MAX_ARTICLE_TOPICS,
-  MAX_ARTICLE_VIDEOS,
 } from '../article.js';
 import { reviewStateOf } from '../article-review.js';
-import type { ArticleContent } from '../article.js';
+import type { ArticleDraft } from '../article.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const ANA = '00000000-0000-7000-8000-0000000000e1';
@@ -37,27 +36,28 @@ const IMAGE_A = '00000000-0000-7000-8000-0000000000f1';
 const IMAGE_B = '00000000-0000-7000-8000-0000000000f2';
 const VIDEO_A = '00000000-0000-7000-8000-0000000000d1';
 const VIDEO_B = '00000000-0000-7000-8000-0000000000d2';
-const filesText = (scheme: 'attachment' | 'video', count: number): string => Array.from({ length: count }, (_, i) => `![Foto](${scheme}:00000000-0000-7000-8000-${String(i).padStart(12, '0')})`).join('\n\n');
+const imagesText = (count: number): string => Array.from({ length: count }, (_, i) => `![Foto](attachment:00000000-0000-7000-8000-${String(i).padStart(12, '0')})`).join('\n\n');
 
 const agent = (agentId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [], knowledgeMemberships: [{ productId: PRODUCT, role: 'EDITOR' }], teamIds: [] });
 const clock = new FakeClock(new Date('2026-12-24T12:00:00.000Z'));
 const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
 const ctx = (agentId = ANA) => contexts.create({ actor: agent(agentId), correlationId: 'corr-1' });
 
-const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({
+const content = (overrides: Partial<ArticleDraft> = {}) => ({
   title: 'Cómo cambiar la clave',
   summary: 'Los pasos para cambiar la clave de la cuenta.',
   text: '# Pasos\n\n1. Abre **Mi cuenta**.',
   topicIds: [TOPIC_A],
-  language: 'es',
+  language: 'es' as const,
+  video: null,
   ...overrides,
 });
-const created = (overrides: Partial<ArticleContent> = {}): Article => {
+const created = (overrides: Partial<ArticleDraft> = {}): Article => {
   const article = expectOk(Article.create({ productId: PRODUCT, content: content(overrides) }, ctx()));
   article.pullEvents();
   return article;
 };
-const published = (overrides: Partial<ArticleContent> = {}): Article => {
+const published = (overrides: Partial<ArticleDraft> = {}): Article => {
   const article = created(overrides);
   expectOk(article.publish(ctx()));
   article.pullEvents();
@@ -67,6 +67,42 @@ const typesOf = (article: Article): string[] => article.pullEvents().map((event)
 
 /** ADR-0170 §1: an article of one product, written as a draft and read by the customers only once published. */
 describe('Article', () => {
+  describe('its video (ADR-0179 §1)', () => {
+    const video = { id: VIDEO_A, coverId: IMAGE_A };
+
+    it('is one, with a cover if it has any, and none unless it is said', () => {
+      expect(created({ video: { id: VIDEO_A.toUpperCase(), coverId: IMAGE_A.toUpperCase() } }).video).toEqual(video);
+      expect(created({ video: { id: VIDEO_A, coverId: null } }).video).toEqual({ id: VIDEO_A, coverId: null });
+      expect([created({ video: undefined }).video, created({ video: null }).video]).toEqual([null, null]);
+    });
+
+    it('stays as it was for whoever saves without saying anything of it, and null takes it away', () => {
+      const article = created({ video });
+      expectOk(article.saveDraft(content({ title: 'Otro', video: undefined }), ctx()));
+      expect([article.video, typesOf(article)]).toEqual([video, [ARTICLE_UPDATED]]);
+      expectOk(article.saveDraft(content({ title: 'Otro', video: { ...video } }), ctx()));
+      expect(typesOf(article)).toEqual([]);
+      expectOk(article.saveDraft(content({ title: 'Otro', video: null }), ctx()));
+      expect([article.video, typesOf(article)]).toEqual([null, [ARTICLE_UPDATED]]);
+    });
+
+    it('is of the draft until it is published, as the text is', () => {
+      const article = published({ video });
+      expectOk(article.saveDraft(content({ video: { id: VIDEO_B, coverId: null } }), ctx()));
+      expect([article.published?.content.video, article.video]).toEqual([video, { id: VIDEO_B, coverId: null }]);
+      expectOk(article.saveDraft(content({ video }), ctx()));
+      expect(article.toSnapshot().draft).toBeNull();
+      expectOk(article.saveDraft(content({ video: { ...video, coverId: null } }), ctx()));
+      expectOk(article.publish(ctx()));
+      expect(article.published?.content.video).toEqual({ id: VIDEO_A, coverId: null });
+    });
+
+    it('does not count its cover among the images of the text', () => {
+      expect(created({ text: imagesText(MAX_ARTICLE_IMAGES), video }).fileIdsIn().image).toHaveLength(MAX_ARTICLE_IMAGES + 1);
+      expect(articleFileIdsOf({ text: `![Foto](attachment:${IMAGE_A})`, video })).toEqual({ image: [IMAGE_A], video: [VIDEO_A] });
+    });
+  });
+
   describe('create', () => {
     it('starts as a draft nobody but its authors sees, and records who wrote it', () => {
       const article = expectOk(Article.create({ productId: PRODUCT, content: content() }, ctx()));
@@ -77,14 +113,14 @@ describe('Article', () => {
     });
 
     it('keeps an unfinished draft: only the title is needed to save it', () => {
-      expect(created({ summary: ' ', text: '', topicIds: [] }).toSnapshot().draft).toEqual({ title: 'Cómo cambiar la clave', summary: '', text: '', topicIds: [], language: 'es' });
+      expect(created({ summary: ' ', text: '', topicIds: [] }).toSnapshot().draft).toEqual({ title: 'Cómo cambiar la clave', summary: '', text: '', topicIds: [], language: 'es', video: null });
     });
 
     it('trims the title and the summary, and names each topic once', () => {
       expect(created({ title: '  Clave ', summary: ' Uno ', topicIds: [TOPIC_A, TOPIC_A.toUpperCase(), TOPIC_B] }).toSnapshot().draft).toMatchObject({ title: 'Clave', summary: 'Uno', topicIds: [TOPIC_A, TOPIC_B] });
     });
 
-    it.each<[string, Partial<ArticleContent>, string, string]>([
+    it.each<[string, Partial<ArticleDraft>, string, string]>([
       ['no title', { title: '  ' }, 'title', 'REQUIRED'],
       ['a title that is too long', { title: 'a'.repeat(MAX_ARTICLE_TITLE + 1) }, 'title', 'TOO_LONG'],
       ['a title of two lines', { title: 'Uno\nDos' }, 'title', 'INVALID'],
@@ -95,9 +131,10 @@ describe('Article', () => {
       ['an image from elsewhere', { text: '![Foto](https://example.test/foto.png)' }, 'text', 'IMAGE_SOURCE_NOT_ALLOWED'],
       ['a file, which an article does not carry', { text: `[Hola.pdf](attachment:${IMAGE_A})` }, 'text', 'FILE_NOT_ALLOWED'],
       ['a table whose rows do not match', { text: '| Uno | Dos |\n| --- | --- |\n| Hola |' }, 'text', 'TABLE_ROW_LENGTH'],
-      ['too many images', { text: filesText('attachment', MAX_ARTICLE_IMAGES + 1) }, 'text', 'TOO_MANY_IMAGES'],
-      ['a video without a title', { text: `![ ](video:${VIDEO_A})` }, 'text', 'VIDEO_TITLE_REQUIRED'],
-      ['too many videos', { text: filesText('video', MAX_ARTICLE_VIDEOS + 1) }, 'text', 'TOO_MANY_VIDEOS'],
+      ['too many images', { text: imagesText(MAX_ARTICLE_IMAGES + 1) }, 'text', 'TOO_MANY_IMAGES'],
+      ['a video in its text', { text: `![Hola](video:${VIDEO_A})` }, 'text', 'VIDEO_NOT_ALLOWED'],
+      ['a video that is not an id', { video: { id: 'Hola', coverId: null } }, 'video', 'INVALID'],
+      ['a cover that is not an id', { video: { id: VIDEO_A, coverId: 'Hola' } }, 'video', 'INVALID'],
       ['a topic that is not an id', { topicIds: ['clave'] }, 'topicIds', 'INVALID'],
       ['too many topics', { topicIds: Array.from({ length: MAX_ARTICLE_TOPICS + 1 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`) }, 'topicIds', 'TOO_LONG'],
       ['a language it does not know', { language: 'xx' as 'es' }, 'language', 'INVALID'],
@@ -107,13 +144,12 @@ describe('Article', () => {
       expect(error.message).not.toContain('Hola');
     });
 
-    it('takes a table, a callout, a video and as many images as it may show, and names each file once', () => {
-      const text = `![Cómo se paga](video:${VIDEO_B.toUpperCase()})\n\n| Plan | Precio |\n| --- | --- |\n| Uno | ![Foto](attachment:${IMAGE_B.toUpperCase()}) |\n\n> [!TIP]\n> Mira ![esto](attachment:${IMAGE_A}) y ![otra vez](attachment:${IMAGE_B})\n\n![Otro](video:${VIDEO_A})\n![De nuevo](video:${VIDEO_B})`;
+    it('takes a table, a callout and as many images as it may show, and names each once', () => {
+      const text = `| Plan | Precio |\n| --- | --- |\n| Uno | ![Foto](attachment:${IMAGE_B.toUpperCase()}) |\n\n> [!TIP]\n> Mira ![esto](attachment:${IMAGE_A}) y ![otra vez](attachment:${IMAGE_B})`;
       expect(created({ text }).toSnapshot().draft?.text).toBe(text);
-      expect(articleFileIdsOf(text)).toEqual({ image: [IMAGE_B, IMAGE_A], video: [VIDEO_B, VIDEO_A] });
-      expect(articleFileIdsOf('')).toEqual({ image: [], video: [] });
-      expect(created({ text: filesText('attachment', MAX_ARTICLE_IMAGES) }).fileIdsIn().image).toHaveLength(MAX_ARTICLE_IMAGES);
-      expect(created({ text: filesText('video', MAX_ARTICLE_VIDEOS) }).fileIdsIn().video).toHaveLength(MAX_ARTICLE_VIDEOS);
+      expect(articleFileIdsOf({ text })).toEqual({ image: [IMAGE_B, IMAGE_A], video: [] });
+      expect(articleFileIdsOf({ text: '' })).toEqual({ image: [], video: [] });
+      expect(created({ text: imagesText(MAX_ARTICLE_IMAGES) }).fileIdsIn().image).toHaveLength(MAX_ARTICLE_IMAGES);
     });
 
     it('names the files it is, or would be, published with', () => {
@@ -121,8 +157,8 @@ describe('Article', () => {
       expect(article.fileIdsIn()).toEqual({ image: [IMAGE_A], video: [] });
       expectOk(article.publish(ctx()));
       expect(article.fileIdsIn()).toEqual({ image: [IMAGE_A], video: [] });
-      expectOk(article.saveDraft(content({ text: `![Foto](video:${VIDEO_A})` }), ctx()));
-      expect(article.fileIdsIn()).toEqual({ image: [], video: [VIDEO_A] });
+      expectOk(article.saveDraft(content({ video: { id: VIDEO_A, coverId: IMAGE_B } }), ctx()));
+      expect(article.fileIdsIn()).toEqual({ image: [IMAGE_B], video: [VIDEO_A] });
     });
 
     it('refuses a product that is not an id', () => {
@@ -141,7 +177,7 @@ describe('Article', () => {
       expect(knowledgeEventSchemas[ARTICLE_PUBLISHED].safeParse(event?.payload).success).toBe(true);
     });
 
-    it.each<[string, Partial<ArticleContent>, string]>([
+    it.each<[string, Partial<ArticleDraft>, string]>([
       ['a summary', { summary: '' }, 'summary'],
       ['a text', { text: '  \n ' }, 'text'],
     ])('needs %s', (_name, overrides, field) => {

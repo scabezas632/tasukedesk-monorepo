@@ -33,7 +33,7 @@ const author = dojo('AUTHOR', ANA);
 const editor = dojo('EDITOR', LUIS);
 const reader: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'VIEWER' }], teamIds: [] };
 
-const spanish = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [], language: 'es', ...overrides });
+const spanish = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [], language: 'es', video: null, ...overrides });
 const english = (overrides: Partial<TranslationContent> = {}): TranslationContent => ({ title: 'Change the password', summary: 'The steps.', text: '# Steps', ...overrides });
 
 describe('an article in another language (ADR-0172 §4)', () => {
@@ -116,7 +116,7 @@ describe('an article in another language (ADR-0172 §4)', () => {
     const articleId = await inBoth();
     const listed = expectOk(await new ListArticleVersions(reading()).execute({ actor: author, articleId }));
     expect(listed).toMatchObject([{ number: 2, language: 'en', title: 'Change the password' }, { number: 1, language: 'es', title: 'Cambiar la clave' }]);
-    expect(expectOk(await new GetArticleVersion(reading()).execute({ actor: author, articleId, number: 2 })).content).toEqual({ ...english(), topicIds: [], language: 'en', videos: [] });
+    expect(expectOk(await new GetArticleVersion(reading()).execute({ actor: author, articleId, number: 2 })).content).toEqual({ ...english(), topicIds: [], language: 'en', video: null, videos: [] });
   });
 
   describe('two people at once, one in each language', () => {

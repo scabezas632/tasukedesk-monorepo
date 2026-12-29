@@ -75,8 +75,8 @@ export class CustomerArticlesController {
   @ApiOk(customerArticleSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
   async read(@Param({ schema: articlePath }) path: ArticlePath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor): Promise<CustomerArticle> {
-    const { completion, exam, videos, languages, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id, language }));
-    return { ...article, languages: [...languages], completion: completionOrNull(completion), exam: offeredExamOrNull(exam), videos: [...videos] };
+    const { completion, exam, languages, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id, language }));
+    return { ...article, languages: [...languages], completion: completionOrNull(completion), exam: offeredExamOrNull(exam), videos: article.video === null ? [] : [{ id: article.video.id, duration: article.video.duration }] };
   }
 
   /**

@@ -2095,6 +2095,21 @@ export const ArticleContentLanguage = {
   en: 'en',
 } as const;
 
+export interface ShownArticleVideo {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  coverId: string | null;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  duration: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
 export interface ArticleVideoLength {
   /**
      * @maximum 9007199254740991
@@ -2112,6 +2127,7 @@ export interface ArticleContent {
   title: string;
   /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   topicIds: string[];
+  video: ShownArticleVideo | null;
   videos: ArticleVideoLength[];
 }
 
@@ -4401,6 +4417,16 @@ export interface ChooseTicketSearchEngineRequest {
   engine: ChooseTicketSearchEngineRequestEngine;
 }
 
+export interface ChosenArticleVideo {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  coverId: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+}
+
 /**
  * @nullable
  */
@@ -5561,6 +5587,7 @@ export interface CreateArticleRequest {
      * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   topicIds: string[];
+  video?: ChosenArticleVideo | null;
 }
 
 export interface CreateAutomationRuleRequest {
@@ -6692,6 +6719,7 @@ export interface CustomerArticle {
   summary: string;
   text: string;
   title: string;
+  video: ShownArticleVideo | null;
   videos: ArticleVideoLength[];
 }
 
@@ -11701,6 +11729,7 @@ export interface SaveArticleDraftRequest {
      * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   topicIds: string[];
+  video?: ChosenArticleVideo | null;
 }
 
 export interface SaveArticleTranslationRequest {

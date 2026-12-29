@@ -140,8 +140,8 @@ Cuesta [USD 0,006 por minuto](https://aws.amazon.com/transcribe/pricing/) (consu
 
 - **No hay migración.** El dueño del producto confirmó que ninguno lleva videos.
 - **Un texto deja de poder nombrar un video**, y guardarlo así se rechaza.
-- **Si una instalación tuviera uno de la versión 0.40 a la 0.46**, el artículo se sigue leyendo, sin ese video, y Dojo pide sacar la
-  línea al editarlo.
+- **Si una instalación tuviera uno de la versión 0.40 a la 0.46**, el artículo se sigue leyendo, sin ese video, y la línea se
+  va sola la próxima vez que alguien lo guarda en Dojo.
 
 ### 9. Imágenes animadas *(propuesto)*
 

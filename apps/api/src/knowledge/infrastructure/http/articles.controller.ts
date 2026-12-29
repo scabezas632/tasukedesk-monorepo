@@ -68,7 +68,7 @@ type VersionPath = z.infer<typeof versionPath>;
 const translationPath = articlePath.extend({ language: articleLanguageSchema });
 type TranslationPath = z.infer<typeof translationPath>;
 
-const contentOf = ({ title, summary, text, topicIds, language, videos }: ArticleContent): ArticleContentView => ({ title, summary, text, topicIds: [...topicIds], language, videos: [...videos] });
+const contentOf = ({ title, summary, text, topicIds, language, video, videos }: ArticleContent): ArticleContentView => ({ title, summary, text, topicIds: [...topicIds], language, video, videos: [...videos] });
 const publishedOf = ({ number, content, publishedAt, publishedBy }: PublishedArticleView): PublishedArticle => ({ number, content: contentOf(content), publishedAt: publishedAt.toISOString(), publishedBy });
 const translationOf = ({ language, draft, published, outdated }: ArticleTranslationView): ArticleTranslation => ({
   language,

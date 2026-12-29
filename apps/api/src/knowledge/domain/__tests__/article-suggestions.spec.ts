@@ -33,7 +33,7 @@ describe('the articles suggested before a ticket', () => {
       const translation = english === undefined ? undefined : { title: id, summary: '', text: '', ...english };
       if (translation !== undefined) terms.set(`${id}/en`, articleTermsOf(translation));
       const translations = translation === undefined ? [] : [{ language: 'en' as const, number: 2, mattersSince: 0, title: translation.title, summary: translation.summary }];
-      return { id, number: 1, mattersSince: 0, title, summary, topicIds, language, reviewOn, publishedAt, translations };
+      return { id, number: 1, mattersSince: 0, title, summary, topicIds, language, video: null, reviewOn, publishedAt, translations };
     });
     return (query: { topicId?: string; text?: string; language?: 'es' | 'en' }) =>
       suggestArticles({ articles, topics, topicId: query.topicId, terms: termsOf(query.text ?? ''), articleTerms: (id, language) => terms.get(`${id}/${language}`), language: query.language, at: NOW }).map((article) => article.id);

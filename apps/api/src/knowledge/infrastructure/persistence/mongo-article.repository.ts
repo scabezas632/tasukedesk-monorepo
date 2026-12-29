@@ -16,14 +16,25 @@ import type { ArticleContentDoc, ArticleDoc, ArticleTranslationDoc, ArticleVersi
 const agentToDoc = (agentId: string | null): Binary | null => (agentId === null ? null : toBinary(agentId));
 const agentOf = (value: Binary | null): string | null => (value === null ? null : fromBinary(value));
 
-const headOf = (doc: Pick<ArticleContentDoc, 'title' | 'summary' | 'topicIds' | 'language'>): ArticleHead => ({ title: doc.title, summary: doc.summary, topicIds: doc.topicIds.map(fromBinary), language: doc.language });
+const headOf = ({ title, summary, topicIds, language, video = null }: Pick<ArticleContentDoc, 'title' | 'summary' | 'topicIds' | 'language' | 'video'>): ArticleHead => ({
+  title,
+  summary,
+  topicIds: topicIds.map(fromBinary),
+  language,
+  video: video === null ? null : { id: fromBinary(video.id), coverId: video.coverId === null ? null : fromBinary(video.coverId) },
+});
 const contentOf = (doc: ArticleContentDoc): ArticleContent => ({ ...headOf(doc), text: doc.text });
 const wordsOf = ({ title, summary, text }: ArticleWordsDoc): TranslationContent => ({ title, summary, text });
-const wordsToDoc = ({ title, summary, text }: TranslationContent): ArticleWordsDoc => {
-  const { image, video } = articleFileIdsOf(text);
-  return { title, summary, text, imageIds: image.map(toBinary), videoIds: video.map(toBinary) };
+const wordsToDoc = (content: TranslationContent & Partial<Pick<ArticleContent, 'video'>>): ArticleWordsDoc => {
+  const { image, video } = articleFileIdsOf(content);
+  return { title: content.title, summary: content.summary, text: content.text, imageIds: image.map(toBinary), videoIds: video.map(toBinary) };
 };
-const contentToDoc = (content: ArticleContent): ArticleContentDoc => ({ ...wordsToDoc(content), topicIds: content.topicIds.map(toBinary), language: content.language });
+const contentToDoc = (content: ArticleContent): ArticleContentDoc => ({
+  ...wordsToDoc(content),
+  topicIds: content.topicIds.map(toBinary),
+  language: content.language,
+  video: content.video === null ? null : { id: toBinary(content.video.id), coverId: content.video.coverId === null ? null : toBinary(content.video.coverId) },
+});
 
 /** Where a content says which files of a kind it shows. */
 const NAMED_AT = { image: 'imageIds', video: 'videoIds' } as const satisfies Record<ArticleFileKind, keyof ArticleWordsDoc>;
@@ -101,7 +112,7 @@ const toDocument = (s: ArticleSnapshot): Omit<ArticleDoc, 'version' | 'tenantId'
 const PUBLISHED_HEADS = {
   reviewOn: 1,
   mattersSince: 1,
-  ...Object.fromEntries(['number', 'publishedAt', 'content.title', 'content.summary', 'content.topicIds', 'content.language'].map((field) => [`published.${field}`, 1])),
+  ...Object.fromEntries(['number', 'publishedAt', 'content.title', 'content.summary', 'content.topicIds', 'content.language', 'content.video'].map((field) => [`published.${field}`, 1])),
   ...Object.fromEntries(['language', 'mattersSince', 'published.number', 'published.content.title', 'published.content.summary'].map((field) => [`translations.${field}`, 1])),
 };
 

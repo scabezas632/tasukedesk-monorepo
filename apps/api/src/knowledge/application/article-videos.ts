@@ -14,7 +14,7 @@ import { newArticleVideo } from '../domain/article-video.js';
 import type { ArticleVideo, ArticleVideoQuality, ArticleVideoVersion } from '../domain/article-video.js';
 import { ArticleNotAllowedError, InvalidArticleError } from '../domain/article.errors.js';
 import type { ArticleRepository } from '../domain/article.repository.js';
-import { articleFileIdsOf } from '../domain/article.js';
+import type { ShownVideo } from '../domain/article.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import type { ArticleVideoStore, TemporaryAddress } from './ports/article-videos.js';
 import type { KnowledgeProductDirectory } from './ports/knowledge-product.directory.js';
@@ -149,10 +149,15 @@ export class WatchArticleVideo {
 /** What is said of a video before anybody asks to watch it. */
 export type ArticleVideoLength = Pick<ArticleVideo, 'id' | 'duration'>;
 
-/** How long the videos of each of these texts of a product last, in the order it shows them. One that is gone is left out. */
-export async function videoLengthsIn(videos: Pick<ArticleVideoRepository, 'ready'>, productId: string, texts: readonly string[]): Promise<(text: string) => readonly ArticleVideoLength[]> {
-  const named = new Map(texts.map((text) => [text, articleFileIdsOf(text).video]));
-  const ids = [...new Set([...named.values()].flat())];
-  const known = new Map((ids.length === 0 ? [] : await videos.ready(productId, ids)).map(({ id, duration }) => [id, { id, duration }]));
-  return (text) => (named.get(text) ?? []).flatMap((id) => known.get(id) ?? []);
+/** The video of an article, with how long it lasts. */
+export type ShownVideoView = ShownVideo & ArticleVideoLength;
+
+/** The videos some articles of a product show, with how long each lasts. One that is gone is none. */
+export async function shownVideosIn(videos: Pick<ArticleVideoRepository, 'ready'>, productId: string, shown: ReadonlyArray<ShownVideo | null | undefined>): Promise<(video: ShownVideo | null | undefined) => ShownVideoView | null> {
+  const ids = [...new Set(shown.flatMap((video) => video?.id ?? []))];
+  const durations = new Map((ids.length === 0 ? [] : await videos.ready(productId, ids)).map(({ id, duration }) => [id, duration]));
+  return (video) => {
+    const duration = video === null || video === undefined ? undefined : durations.get(video.id);
+    return video === null || video === undefined || duration === undefined ? null : { id: video.id, coverId: video.coverId, duration };
+  };
 }
