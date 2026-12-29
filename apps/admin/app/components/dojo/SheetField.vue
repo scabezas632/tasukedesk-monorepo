@@ -59,7 +59,9 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
   line-height: var(--leading-tight);
 }
 
+/* Its one line is in the middle of what a finger touches, level with what is beside it. */
 .sheet-field--section :deep(.field__control) {
+  padding-block: calc((var(--tap) - 1lh) / 2 - 1px);
   font-family: var(--font-title);
   font-size: var(--text-md);
   font-weight: 800;

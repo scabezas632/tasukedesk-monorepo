@@ -491,6 +491,7 @@ describe('how the customer sees it', () => {
     const wrapper = await make(course({ articleIds: ['x1', 'x3', 'x2'], certificate: true, language: 'es', translations: [], sections: [] }));
     expect(listed(wrapper)).toEqual(['Entrar', 'Tu perfil']);
     expect(preview(wrapper).text()).toContain('2 artículos y certificado');
+    expect(preview(wrapper).get('h2').text()).toBe('Como lo ve el cliente');
     await field(wrapper, 'course-title').setValue('Primer día');
     await on(wrapper, 'removeOf', 'Entrar');
     expect(preview(wrapper).text()).toContain('Primer día');

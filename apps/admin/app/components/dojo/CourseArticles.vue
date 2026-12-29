@@ -449,6 +449,11 @@ function titleError(section: CourseSectionForm): string | undefined {
   margin-block-end: var(--space-3);
 }
 
+/* What the way says of itself starts where the titles do. */
+.steps .cfg-muted {
+  padding-inline-start: var(--space-4);
+}
+
 .steps__list {
   margin: 0;
   padding: 0;
@@ -513,9 +518,11 @@ function titleError(section: CourseSectionForm): string | undefined {
   padding-inline-start: var(--space-4);
 }
 
+/* The line of its field is outside the column: the margin keeps the focus ring off the count. */
 .steps__heading {
   flex: 1 1 14rem;
   min-width: 0;
+  margin-inline-end: var(--space-3);
   overflow-wrap: anywhere;
 }
 

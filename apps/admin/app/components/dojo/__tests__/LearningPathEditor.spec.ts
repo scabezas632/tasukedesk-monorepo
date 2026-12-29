@@ -133,6 +133,7 @@ describe('the path as the customer reads it (ADR-0177 §3)', () => {
     const preview = wrapper.get('[data-part="course-preview"]');
     expect(preview.findAll('li').map((item) => item.text())).toEqual(['1Tu perfil', '2Entrar', copy.preview.certificateItem]);
     expect(preview.text()).toContain('2 cursos y certificado');
+    expect(preview.get('h2').text()).toBe('Como la ve el cliente');
   });
 });
 

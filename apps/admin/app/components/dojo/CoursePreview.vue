@@ -39,7 +39,7 @@ const summary = computed(() => {
       <UiIcon
         name="eye"
         :size="18"
-      />{{ t('dojo.course.preview.title') }}
+      />{{ t(`dojo.${of}.preview.title`) }}
     </h2>
     <div class="preview__card">
       <div class="preview__head">

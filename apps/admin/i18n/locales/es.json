@@ -9874,7 +9874,7 @@
       "certificateStep": "Certificado",
       "certificateHint": "A nombre de quien complete el curso. Prueba que lo completó su cuenta, no quién estaba frente a la pantalla.",
       "preview": {
-        "title": "Como la ve el cliente",
+        "title": "Como lo ve el cliente",
         "articles": "{count} artículo | {count} artículos",
         "exam": "un examen",
         "certificate": "certificado",
