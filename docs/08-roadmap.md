@@ -235,6 +235,9 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
 - Cursos con secciones, y rutas que agrupan cursos ([ADR-0177](adr/0177-cursos-secciones-y-rutas-de-cursos.md), completo): el
   certificado de una ruta es opcional. Un curso dice cuánto dura y para quién es
   ([ADR-0178](adr/0178-duracion-de-los-cursos-y-para-quien-son.md), completo).
+- Un video por artículo ([ADR-0179](adr/0179-un-video-por-articulo.md), completo): encabeza el artículo, con su portada, y cada
+  idioma puede tener sus subtítulos y su audio. Generar los subtítulos con Amazon Transcribe es opcional y falta probarlo con una
+  cuenta real. Las imágenes pueden ser un GIF.
 - Comunicados y estado del servicio ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md), aceptada, en tres etapas; se
   publican en Tasuke Shirase, la tercera aplicación del panel):
   1. Comunicados (completa): la aplicación, el rol Publicador, los componentes con sus grupos y los widgets donde se ven, los

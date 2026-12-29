@@ -148,7 +148,7 @@ Sin videos dentro del texto, un GIF corto sirve para mostrar un paso. Antes de e
 - **Se sube como cualquier imagen,** en GIF o WebP animado, y con el mismo límite de 5 MB. Se guarda como WebP animado, de hasta
   1400 px, que se repite sin parar.
 - **Todos sus cuadros juntos suman hasta 100 millones de píxeles,** unos 100 cuadros de 1280 por 720. Así, un archivo chico no ocupa
-  el servidor por mucho tiempo.
+  el servidor por mucho tiempo. Se convierten de a una, y se rechaza la que convertida pese más de 5 MB.
 - **Tiene un botón para pausarla,** para el cliente y para quien escribe. Al pausarla queda en su primer cuadro.
 - **A quien pidió menos movimiento en su equipo se le muestra quieta,** hasta que la reproduce. Si su navegador no sabe dejarla quieta,
   ve el texto que dice qué muestra.

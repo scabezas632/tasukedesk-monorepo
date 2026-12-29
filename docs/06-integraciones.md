@@ -653,9 +653,10 @@ Los elementos son:
     lista de la anterior. Quién lleva la marca lo decide el producto en cada
     token: debe firmarla solo para quien pueda ver el nombre y el avance de todas las personas de esa empresa. Ni el correo, ni la
     nota, ni los intentos llegan a la página, y ningún evento de la academia nombra a nadie.
-  - **Los videos** se piden recién cuando el cliente los pulsa, y el navegador los toma directo del almacén de la instalación,
-    con una dirección temporal. «Automática» elige la calidad según la conexión y pasa a una más liviana si el video se
-    corta; el cliente también puede elegirla.
+  - **El video de un artículo** va arriba del título. Se pide recién cuando el cliente lo pulsa, y el navegador lo toma directo
+    del almacén de la instalación, con una dirección temporal. Empieza en el idioma de quien lee: con su audio o, si no lo
+    tiene, con sus subtítulos. Debajo se eligen el audio, los subtítulos y la calidad, si hay de dónde elegir. «Automática»
+    elige la calidad según la conexión y pasa a una más liviana si el video se corta.
   - **El enlace a un artículo** es la dirección de esa página con `?tasuke-article=<id>`. La academia lo lee al empezar y
     nunca escribe la dirección: avisa con `tasuke:article-opened` y `tasuke:article-closed`, y la página decide. El README
     del paquete trae el ejemplo completo.

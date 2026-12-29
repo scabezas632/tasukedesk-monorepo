@@ -112,6 +112,9 @@
   un ticket. Las direcciones no se guardan ni aparecen en registros, eventos o la auditoría
   ([ADR-0170](adr/0170-academia-para-clientes.md) §1). El original no sale del equipo de quien lo sube, y uno que ningún
   artículo usa se borra a los siete días.
+- **El audio de un video sale de la instalación solo si alguien conecta un servicio que escribe los subtítulos,** y solo el del
+  video para el que una persona los pide. Con Amazon Transcribe, la política que impide que AWS use los audios va primero
+  ([ADR-0179](adr/0179-un-video-por-articulo.md) §7).
 - Lo que un cliente escribe en el widget y todavía no envió se usa solo para comparar con los artículos del producto, si este
   los ofrece: viaja en el cuerpo de la petición y no se guarda ni aparece en registros, trazas o eventos
   ([ADR-0170](adr/0170-academia-para-clientes.md) §4). Vale lo mismo para lo que busca en la academia, que además se resuelve

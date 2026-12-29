@@ -1113,13 +1113,22 @@ rutas están en [04](04-casos-de-uso.md).
   muestra. PNG, JPEG, WebP o GIF, hasta 5 MB, y hasta 50 por artículo. Se guarda una copia en WebP, sin los metadatos del
   archivo. Una que se mueve queda como WebP animado, con un botón para pausarla (ADR-0179 §9). Con lectura solo se ve la que muestra un artículo publicado. La que ningún borrador, publicación ni versión
   nombra se borra a los 7 días.
-- **Videos (`ArticleVideo`).** También son del producto. El texto los nombra en una línea propia, `![título](video:<id>)`,
-  hasta 10 por artículo. El título es obligatorio, y el buscador lo lee.
+- **Video (`ArticleVideo`, [ADR-0179](adr/0179-un-video-por-articulo.md)).** Un artículo lleva uno, opcional, que el cliente ve
+  arriba del título. También es del producto. El artículo lo guarda en `video`, con su portada, que es una imagen como las
+  demás. Es del idioma original y vale para todos. Un texto no puede nombrar un video.
   - **Versiones:** de una a tres (`1080p`, `720p` y `480p`), en MP4, que arma el navegador de quien lo sube sin agrandar el
     original. Duran hasta 30 minutos y pesan hasta 2 GB cada una.
   - **Pasos:** se anuncia (`StartArticleVideo`), cada versión se sube con una dirección temporal (`AddressArticleVideoUpload`)
-    y queda listo cuando la API comprobó el tamaño y el tipo de todas (`CompleteArticleVideo`). Un artículo solo puede nombrar
-    uno listo.
+    y queda listo cuando la API comprobó el tamaño y el tipo de todas (`CompleteArticleVideo`). Un artículo solo puede
+    llevar uno listo.
+  - **Subtítulos (`ArticleCaptions`):** cada idioma puede tener los suyos (`captionsId`): hasta 1200 líneas y 40.000 caracteres,
+    solo texto. No cambian: corregirlos guarda otros, así lo publicado queda como estaba.
+  - **Audio en otro idioma (`audioId`):** es otro video con la misma imagen (`pictureOf`) y otro sonido. El original usa el de su
+    video.
+  - **Si cambia el video,** los subtítulos y los audios que tenía dejan de mostrarse.
+  - **Subtítulos generados (`CaptionGeneration`):** una persona los pide para un video, y el puerto `CaptionGenerator` se los
+    encarga a un servicio. Quedan como un borrador junto al video, que alguien revisa. Si pasan 2 horas sin respuesta, se dan
+    por fallidos. Sin un servicio conectado no se ofrecen.
   - **Dónde están:** el puerto `ArticleVideoStore` entrega direcciones, no archivos, y el artículo guarda solo el id. Sin un
     almacén configurado no se suben videos ni se ven los que ya había.
   - Quién lo ve y cuándo se borra es igual que en las imágenes, haya terminado de subirse o no.
