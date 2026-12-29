@@ -36,6 +36,8 @@ const IMAGE_A = '00000000-0000-7000-8000-0000000000f1';
 const IMAGE_B = '00000000-0000-7000-8000-0000000000f2';
 const VIDEO_A = '00000000-0000-7000-8000-0000000000d1';
 const VIDEO_B = '00000000-0000-7000-8000-0000000000d2';
+const CAPTIONS_A = '00000000-0000-7000-8000-0000000000b1';
+const CAPTIONS_B = '00000000-0000-7000-8000-0000000000b2';
 const imagesText = (count: number): string => Array.from({ length: count }, (_, i) => `![Foto](attachment:00000000-0000-7000-8000-${String(i).padStart(12, '0')})`).join('\n\n');
 
 const agent = (agentId: string): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [], knowledgeMemberships: [{ productId: PRODUCT, role: 'EDITOR' }], teamIds: [] });
@@ -50,6 +52,7 @@ const content = (overrides: Partial<ArticleDraft> = {}) => ({
   topicIds: [TOPIC_A],
   language: 'es' as const,
   video: null,
+  captionsId: null,
   ...overrides,
 });
 const created = (overrides: Partial<ArticleDraft> = {}): Article => {
@@ -99,7 +102,36 @@ describe('Article', () => {
 
     it('does not count its cover among the images of the text', () => {
       expect(created({ text: imagesText(MAX_ARTICLE_IMAGES), video }).fileIdsIn().image).toHaveLength(MAX_ARTICLE_IMAGES + 1);
-      expect(articleFileIdsOf({ text: `![Foto](attachment:${IMAGE_A})`, video })).toEqual({ image: [IMAGE_A], video: [VIDEO_A] });
+      expect(articleFileIdsOf({ text: `![Foto](attachment:${IMAGE_A})`, video })).toEqual({ image: [IMAGE_A], video: [VIDEO_A], captions: [] });
+    });
+  });
+
+  describe('its subtitles (ADR-0179 §5)', () => {
+    const captionsOf = (article: Article): string | null | undefined => article.toSnapshot().draft?.captionsId;
+
+    it('are those that are said, and none unless they are', () => {
+      expect(captionsOf(created({ captionsId: CAPTIONS_A.toUpperCase() }))).toBe(CAPTIONS_A);
+      expect([captionsOf(created({ captionsId: undefined })), captionsOf(created({ captionsId: null }))]).toEqual([null, null]);
+    });
+
+    it('stay as they were for whoever saves without saying anything of them, also with another video, and null takes them away', () => {
+      const article = created({ video: { id: VIDEO_A, coverId: null }, captionsId: CAPTIONS_A });
+      expectOk(article.saveDraft(content({ video: { id: VIDEO_B, coverId: null }, captionsId: undefined }), ctx()));
+      expect([captionsOf(article), typesOf(article)]).toEqual([CAPTIONS_A, [ARTICLE_UPDATED]]);
+      expectOk(article.saveDraft(content({ video: undefined, captionsId: CAPTIONS_A }), ctx()));
+      expect(typesOf(article)).toEqual([]);
+      expectOk(article.saveDraft(content({ video: undefined, captionsId: null }), ctx()));
+      expect([captionsOf(article), typesOf(article)]).toEqual([null, [ARTICLE_UPDATED]]);
+    });
+
+    it('are of the draft until it is published, as the text is', () => {
+      const article = published({ captionsId: CAPTIONS_A });
+      expectOk(article.saveDraft(content({ captionsId: undefined }), ctx()));
+      expect(article.toSnapshot().draft).toBeNull();
+      expectOk(article.saveDraft(content({ captionsId: CAPTIONS_B }), ctx()));
+      expect([article.published?.content.captionsId, captionsOf(article), article.fileIdsIn().captions]).toEqual([CAPTIONS_A, CAPTIONS_B, [CAPTIONS_B]]);
+      expectOk(article.publish(ctx()));
+      expect(article.published?.content.captionsId).toBe(CAPTIONS_B);
     });
   });
 
@@ -113,7 +145,7 @@ describe('Article', () => {
     });
 
     it('keeps an unfinished draft: only the title is needed to save it', () => {
-      expect(created({ summary: ' ', text: '', topicIds: [] }).toSnapshot().draft).toEqual({ title: 'Cómo cambiar la clave', summary: '', text: '', topicIds: [], language: 'es', video: null });
+      expect(created({ summary: ' ', text: '', topicIds: [] }).toSnapshot().draft).toEqual({ title: 'Cómo cambiar la clave', summary: '', text: '', topicIds: [], language: 'es', video: null, captionsId: null });
     });
 
     it('trims the title and the summary, and names each topic once', () => {
@@ -135,6 +167,7 @@ describe('Article', () => {
       ['a video in its text', { text: `![Hola](video:${VIDEO_A})` }, 'text', 'VIDEO_NOT_ALLOWED'],
       ['a video that is not an id', { video: { id: 'Hola', coverId: null } }, 'video', 'INVALID'],
       ['a cover that is not an id', { video: { id: VIDEO_A, coverId: 'Hola' } }, 'video', 'INVALID'],
+      ['subtitles that are not an id', { captionsId: 'Hola' }, 'captions', 'INVALID'],
       ['a topic that is not an id', { topicIds: ['clave'] }, 'topicIds', 'INVALID'],
       ['too many topics', { topicIds: Array.from({ length: MAX_ARTICLE_TOPICS + 1 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`) }, 'topicIds', 'TOO_LONG'],
       ['a language it does not know', { language: 'xx' as 'es' }, 'language', 'INVALID'],
@@ -147,18 +180,18 @@ describe('Article', () => {
     it('takes a table, a callout and as many images as it may show, and names each once', () => {
       const text = `| Plan | Precio |\n| --- | --- |\n| Uno | ![Foto](attachment:${IMAGE_B.toUpperCase()}) |\n\n> [!TIP]\n> Mira ![esto](attachment:${IMAGE_A}) y ![otra vez](attachment:${IMAGE_B})`;
       expect(created({ text }).toSnapshot().draft?.text).toBe(text);
-      expect(articleFileIdsOf({ text })).toEqual({ image: [IMAGE_B, IMAGE_A], video: [] });
-      expect(articleFileIdsOf({ text: '' })).toEqual({ image: [], video: [] });
+      expect(articleFileIdsOf({ text })).toEqual({ image: [IMAGE_B, IMAGE_A], video: [], captions: [] });
+      expect(articleFileIdsOf({ text: '' })).toEqual({ image: [], video: [], captions: [] });
       expect(created({ text: imagesText(MAX_ARTICLE_IMAGES) }).fileIdsIn().image).toHaveLength(MAX_ARTICLE_IMAGES);
     });
 
     it('names the files it is, or would be, published with', () => {
       const article = created({ text: `![Foto](attachment:${IMAGE_A})` });
-      expect(article.fileIdsIn()).toEqual({ image: [IMAGE_A], video: [] });
+      expect(article.fileIdsIn()).toEqual({ image: [IMAGE_A], video: [], captions: [] });
       expectOk(article.publish(ctx()));
-      expect(article.fileIdsIn()).toEqual({ image: [IMAGE_A], video: [] });
+      expect(article.fileIdsIn()).toEqual({ image: [IMAGE_A], video: [], captions: [] });
       expectOk(article.saveDraft(content({ video: { id: VIDEO_A, coverId: IMAGE_B } }), ctx()));
-      expect(article.fileIdsIn()).toEqual({ image: [IMAGE_B], video: [VIDEO_A] });
+      expect(article.fileIdsIn()).toEqual({ image: [IMAGE_B], video: [VIDEO_A], captions: [] });
     });
 
     it('refuses a product that is not an id', () => {

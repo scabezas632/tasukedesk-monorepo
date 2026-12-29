@@ -1,3 +1,5 @@
+import type { ArticleCaptions, CaptionsHead } from '../../src/knowledge/domain/article-captions.js';
+import type { ArticleCaptionsRepository } from '../../src/knowledge/domain/article-captions.repository.js';
 import type { ArticleFile } from '../../src/knowledge/domain/article-file.js';
 import type { ArticleFileRepository } from '../../src/knowledge/domain/article-file.repository.js';
 import type { ArticleImage } from '../../src/knowledge/domain/article-image.js';
@@ -66,6 +68,17 @@ abstract class InMemoryArticleFileRepository<F extends ArticleFile> implements A
 export class InMemoryArticleImageRepository extends InMemoryArticleFileRepository<ArticleImage> implements ArticleImageRepository {
   protected override usable(): boolean {
     return true;
+  }
+}
+
+export class InMemoryArticleCaptionsRepository extends InMemoryArticleFileRepository<ArticleCaptions> implements ArticleCaptionsRepository {
+  protected override usable(): boolean {
+    return true;
+  }
+
+  async heads(productId: string, ids: readonly string[]): Promise<readonly CaptionsHead[]> {
+    const found = await Promise.all([...new Set(ids)].map((id) => this.find(productId, id)));
+    return found.flatMap((captions) => (captions.isSome() ? [captions.unwrap()] : [])).map(({ id, videoId, cues }) => ({ id, videoId, lines: cues.length }));
   }
 }
 

@@ -79,8 +79,8 @@ async function checkTopics(deps: ArticleWritingDeps, article: Article, before: r
   return added.every((id) => active.has(id)) ? Ok(undefined) : Err(new InvalidArticleError('topicIds', 'INVALID'));
 }
 
-const NOT_FOUND = { image: 'IMAGE_NOT_FOUND', video: 'VIDEO_NOT_FOUND' } as const satisfies Record<ArticleFileKind, ArticleFieldReason>;
-const NO_FILES: ArticleFileIds = { image: [], video: [] };
+const NOT_FOUND = { image: 'IMAGE_NOT_FOUND', video: 'VIDEO_NOT_FOUND', captions: 'CAPTIONS_NOT_FOUND' } as const satisfies Record<ArticleFileKind, ArticleFieldReason>;
+const NO_FILES: ArticleFileIds = { image: [], video: [], captions: [] };
 
 /**
  * The files an article names are files of its product, and are marked as used in the unit of work that saves it, so the sweep of the unused ones and the save never both win. The ones it
@@ -92,7 +92,10 @@ async function takeFiles(deps: ArticleWritingDeps, article: Article, before: Art
     const touched = [...new Set([...named[kind], ...before[kind]])];
     const missing = touched.length === 0 ? [] : await deps.files[kind].use(article.productId, touched, at);
     const gone = named[kind].find((id) => missing.includes(id));
-    if (gone !== undefined) return Err(new InvalidArticleError(kind === 'video' || (language === undefined && gone === article.video?.coverId) ? 'video' : 'text', NOT_FOUND[kind]));
+    if (gone !== undefined) {
+      if (kind !== 'image') return Err(new InvalidArticleError(kind, NOT_FOUND[kind]));
+      return Err(new InvalidArticleError(language === undefined && gone === article.video?.coverId ? 'video' : 'text', NOT_FOUND[kind]));
+    }
   }
   return Ok(undefined);
 }

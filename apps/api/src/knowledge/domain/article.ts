@@ -10,7 +10,7 @@ import type { ArticleFileKind } from './article-file.js';
 import { isReviewDay, REVIEW_MONTHS, reviewDayAfter } from './article-review.js';
 import type { ReviewDay } from './article-review.js';
 import { copyTranslation, sameTranslation } from './article-translation.js';
-import type { ArticleTranslation, TranslationContent } from './article-translation.js';
+import type { ArticleTranslation, TranslationContent, TranslationDraft } from './article-translation.js';
 import { ArticleArchivedError, ArticleNotArchivedError, ArticleNotPublishedError, ArticleWithoutChangesError, InvalidArticleError } from './article.errors.js';
 import type { ArticleField, ArticleFieldReason } from './article.errors.js';
 import type { CompletableArticle } from './learning-progress.js';
@@ -69,10 +69,12 @@ export interface ArticleContent {
   readonly language: ArticleLanguage;
   /** The same in every language of the article. */
   readonly video: ShownVideo | null;
+  /** ADR-0179 §5: the subtitles of its video in the language of this content. They may be of a video it had before, and then nobody is shown them. */
+  readonly captionsId: string | null;
 }
 
-/** What is asked to be saved. Without saying anything of the video, it stays as it was. */
-export type ArticleDraft = Omit<ArticleContent, 'video'> & { readonly video?: ShownVideo | null | undefined };
+/** What is asked to be saved. Without saying anything of the video, or of its subtitles, they stay as they were. */
+export type ArticleDraft = Omit<ArticleContent, 'video' | 'captionsId'> & { readonly video?: ShownVideo | null | undefined; readonly captionsId?: string | null | undefined };
 
 /** A content as the customers read it, or read it once. `number` counts the publications of the article from 1. */
 export interface PublishedArticle {
@@ -150,16 +152,20 @@ function parseVideo(raw: ShownVideo | null): Result<ShownVideo | null, InvalidAr
 /** The files a content shows, by kind. */
 export type ArticleFileIds = Readonly<Record<ArticleFileKind, readonly string[]>>;
 
-/** The files a content shows, each once: the images of its text in reading order and the cover of its video, and that video. A stored text was checked when it was written, so one that does not parse is a broken store: a fault. */
-export function articleFileIdsOf({ text, video = null }: Pick<ArticleContent, 'text'> & Partial<Pick<ArticleContent, 'video'>>): ArticleFileIds {
+/** The files a content shows, each once: the images of its text in reading order and the cover of its video, that video and its subtitles. A stored text was checked when it was written, so one that does not parse is a broken store: a fault. */
+export function articleFileIdsOf({ text, video = null, captionsId = null }: Pick<ArticleContent, 'text'> & Partial<Pick<ArticleContent, 'video' | 'captionsId'>>): ArticleFileIds {
   const parsed = parseArticleMarkdown(text);
   if (!parsed.ok) throw new Error(`A stored article does not parse: ${parsed.reason}`);
   const images = articleImagesOf(parsed.document);
-  return { image: [...new Set([...images, ...(video === null || video.coverId === null ? [] : [video.coverId])])], video: video === null ? [] : [video.id] };
+  return {
+    image: [...new Set([...images, ...(video === null || video.coverId === null ? [] : [video.coverId])])],
+    video: video === null ? [] : [video.id],
+    captions: captionsId === null ? [] : [captionsId],
+  };
 }
 
-/** What is written in one language as a draft is stored, or the first rule it breaks. Only the title is needed: a draft may be left half written. */
-function parseWords(content: TranslationContent): Result<TranslationContent, InvalidArticleError> {
+/** What is written in one language as a draft is stored, or the first rule it breaks. Only the title is needed: a draft may be left half written. `before`: what that language said. */
+function parseWords(content: TranslationDraft, before: Pick<TranslationContent, 'captionsId'> | null | undefined): Result<TranslationContent, InvalidArticleError> {
   const title = parseLine(content.title, MAX_ARTICLE_TITLE);
   if (title.isErr()) return invalid('title', title.unwrapErr());
   if (title.unwrap() === '') return invalid('title', 'REQUIRED');
@@ -167,17 +173,19 @@ function parseWords(content: TranslationContent): Result<TranslationContent, Inv
   if (summary.isErr()) return invalid('summary', summary.unwrapErr());
   const text = parseText(content.text);
   if (text.isErr()) return text;
-  return Ok({ title: title.unwrap(), summary: summary.unwrap(), text: text.unwrap() });
+  const captionsId = content.captionsId === undefined ? (before?.captionsId ?? null) : content.captionsId === null ? null : canonicalUuid(content.captionsId);
+  if (captionsId === undefined) return invalid('captions', 'INVALID');
+  return Ok({ title: title.unwrap(), summary: summary.unwrap(), text: text.unwrap(), captionsId });
 }
 
-/** The whole of a draft of the original. `before`: the video it had. */
-function parseDraft(content: ArticleDraft, before: ShownVideo | null): Result<ArticleContent, InvalidArticleError> {
-  const words = parseWords(content);
+/** The whole of a draft of the original. `before`: what it said. */
+function parseDraft(content: ArticleDraft, before: ArticleContent | null): Result<ArticleContent, InvalidArticleError> {
+  const words = parseWords(content, before);
   if (words.isErr()) return words;
   const topicIds = parseTopicIds(content.topicIds);
   if (topicIds.isErr()) return topicIds;
   if (!ARTICLE_LANGUAGES.includes(content.language)) return invalid('language', 'INVALID');
-  const video = content.video === undefined ? Ok(before) : parseVideo(content.video);
+  const video = content.video === undefined ? Ok(before?.video ?? null) : parseVideo(content.video);
   if (video.isErr()) return video;
   return Ok({ ...words.unwrap(), topicIds: topicIds.unwrap(), language: content.language, video: video.unwrap() });
 }
@@ -323,11 +331,11 @@ export class Article extends AggregateRoot<string> {
   /** Replaces the whole draft. Written back as it is published, there is no draft left. Changes nothing, and records nothing, when it is what was already there. */
   saveDraft(content: ArticleDraft, ctx: DomainContext): Result<void, InvalidArticleError | ArticleArchivedError> {
     if (this.state.status === ArticleStatus.ARCHIVED) return Err(new ArticleArchivedError());
-    const parsed = parseDraft(content, this.video);
-    if (parsed.isErr()) return parsed;
-    const next = parsed.unwrap();
     const { draft, published, translations } = this.state;
     const current = draft ?? published?.content;
+    const parsed = parseDraft(content, current ?? null);
+    if (parsed.isErr()) return parsed;
+    const next = parsed.unwrap();
     if (translations.length > 0 && next.language !== current?.language) return invalid('language', 'INVALID'); // ADR-0172 §1: what is a translation now would have none to be of
     if (current !== undefined && sameContent(next, current)) return Ok(undefined);
     this.change({ draft: published !== null && sameContent(next, published.content) ? null : next }, ctx);
@@ -416,15 +424,15 @@ export class Article extends AggregateRoot<string> {
   }
 
   /** ADR-0172 §4: replaces the whole draft of a translation, or begins it, also before the original is published. As `saveDraft`: what is already there changes nothing. */
-  saveTranslation(language: ArticleLanguage, content: TranslationContent, ctx: DomainContext): Result<void, InvalidArticleError | ArticleArchivedError> {
+  saveTranslation(language: ArticleLanguage, content: TranslationDraft, ctx: DomainContext): Result<void, InvalidArticleError | ArticleArchivedError> {
     if (this.state.status === ArticleStatus.ARCHIVED) return Err(new ArticleArchivedError());
     const originals = [this.state.draft?.language, this.state.published?.content.language];
     if (!ARTICLE_LANGUAGES.includes(language) || originals.includes(language)) return invalid('language', 'INVALID');
-    const parsed = parseWords(content);
-    if (parsed.isErr()) return parsed;
-    const next = parsed.unwrap();
     const { draft = null, published = null, basedOn = 0, mattersSince = 0 } = this.translationIn(language) ?? {};
     const current = draft ?? published?.content;
+    const parsed = parseWords(content, current);
+    if (parsed.isErr()) return parsed;
+    const next = parsed.unwrap();
     if (current !== undefined && sameTranslation(next, current)) return Ok(undefined);
     this.changeTranslation({ language, draft: published !== null && sameTranslation(next, published.content) ? null : next, published, basedOn, mattersSince }, ctx);
     this.emit(ARTICLE_TRANSLATION_UPDATED, ctx, { language });

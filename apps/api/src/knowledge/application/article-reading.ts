@@ -9,6 +9,8 @@ import { ArticleNotAllowedError, ArticleNotFoundError } from '../domain/article.
 import type { ArticleListRow, ArticleRepository, ArticleVersionRepository } from '../domain/article.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { CourseRepository } from '../domain/course.repository.js';
+import type { CaptionsHead } from '../domain/article-captions.js';
+import type { ArticleCaptionsRepository } from '../domain/article-captions.repository.js';
 import type { ArticleVideoRepository } from '../domain/article-video.repository.js';
 import { isOutdated } from '../domain/article-translation.js';
 import type { ArticleTranslation, PublishedTranslation, TranslationContent } from '../domain/article-translation.js';
@@ -30,6 +32,7 @@ export interface ArticleReadingDeps {
   readonly articles: ArticleRepository;
   readonly versions: ArticleVersionRepository;
   readonly videos: Pick<ArticleVideoRepository, 'ready'>;
+  readonly captions: Pick<ArticleCaptionsRepository, 'heads'>;
   readonly topics: KnowledgeTopicDirectory;
   readonly names: KnowledgeAgentNames;
   readonly authors: KnowledgeAuthorDirectory;
@@ -87,8 +90,14 @@ export interface ArticleListItem {
 }
 
 /** What an article says, with how long its video lasts. `videos`: that one, for who reads it from before an article had one at most (ADR-0179 §10). */
-export type ArticleContentView = Omit<ArticleContent, 'video'> & { readonly video: ShownVideoView | null; readonly videos: readonly ArticleVideoLength[] };
-export type TranslationContentView = TranslationContent & { readonly videos: readonly ArticleVideoLength[] };
+export type ArticleContentView = Omit<ArticleContent, 'video' | 'captionsId'> & WatchedView & { readonly video: ShownVideoView | null };
+export type TranslationContentView = Omit<TranslationContent, 'captionsId'> & WatchedView;
+
+interface WatchedView {
+  readonly videos: readonly ArticleVideoLength[];
+  /** Those of this language, and of which video: when it is not the one the article shows, nobody is shown them (ADR-0179 §5). */
+  readonly captions: CaptionsHead | null;
+}
 
 /** The article in another language, as whoever may see it sees it. */
 export interface ArticleTranslationView {
@@ -211,16 +220,18 @@ interface ContentViews {
   readonly translation: (content: TranslationContent, video: ShownVideo | null | undefined) => TranslationContentView;
 }
 
-/** How contents of one product are told, with their videos read at once. */
-async function contentViews(deps: Pick<ArticleReadingDeps, 'videos'>, productId: string, contents: ReadonlyArray<ArticleContent | null | undefined>): Promise<ContentViews> {
-  const shown = await shownVideosIn(deps.videos, productId, contents.map((content) => content?.video));
+/** How contents of one product are told, with their videos and subtitles read at once. */
+async function contentViews(deps: Pick<ArticleReadingDeps, 'videos' | 'captions'>, productId: string, contents: ReadonlyArray<(TranslationContent & Partial<Pick<ArticleContent, 'video'>>) | null | undefined>): Promise<ContentViews> {
+  const captionsIds = [...new Set(contents.flatMap((content) => content?.captionsId ?? []))];
+  const [shown, heads] = await Promise.all([shownVideosIn(deps.videos, productId, contents.map((content) => content?.video)), captionsIds.length === 0 ? [] : deps.captions.heads(productId, captionsIds)]);
+  const captionsOf = (id: string | null): CaptionsHead | null => heads.find((head) => head.id === id) ?? null;
   const lengthsOf = (video: ShownVideoView | null): readonly ArticleVideoLength[] => (video === null ? [] : [{ id: video.id, duration: video.duration }]);
   return {
-    original: (content) => {
+    original: ({ captionsId, ...content }) => {
       const video = shown(content.video);
-      return { ...content, video, videos: lengthsOf(video) };
+      return { ...content, video, videos: lengthsOf(video), captions: captionsOf(captionsId) };
     },
-    translation: (content, video) => ({ ...content, videos: lengthsOf(shown(video)) }),
+    translation: ({ captionsId, ...content }, video) => ({ ...content, videos: lengthsOf(shown(video)), captions: captionsOf(captionsId) }),
   };
 }
 
@@ -240,7 +251,7 @@ async function placesOf(deps: Pick<ArticleReadingDeps, 'settings' | 'pages' | 'c
 }
 
 export class GetArticle {
-  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'videos' | 'names' | 'authors' | 'settings' | 'pages' | 'courses' | 'clock' | 'policy'>) {}
+  constructor(private readonly deps: Pick<ArticleReadingDeps, 'articles' | 'videos' | 'captions' | 'names' | 'authors' | 'settings' | 'pages' | 'courses' | 'clock' | 'policy'>) {}
 
   async execute(query: { readonly actor: ActorRef; readonly articleId: string }): Promise<Result<ArticleView, ArticleAccessError>> {
     const loaded = await loadArticle(this.deps, query.actor, query.articleId, 'READER');
@@ -253,7 +264,7 @@ export class GetArticle {
     const [personOf, reviewOf, viewOf, places] = await Promise.all([
       peopleOf(this.deps.names, [updatedBy, published?.publishedBy, ...translations.map((translation) => translation.published?.publishedBy)]),
       writes ? reviewsIn(this.deps, productId) : noReview,
-      contentViews(this.deps, productId, [draft, published?.content]),
+      contentViews(this.deps, productId, [draft, published?.content, ...translations.flatMap((translation) => [translation.draft, translation.published?.content])]),
       writes && status === ArticleStatus.PUBLISHED ? placesOf(this.deps, snapshot) : null,
     ]);
     return Ok({

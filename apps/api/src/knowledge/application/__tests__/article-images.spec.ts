@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
-import { InMemoryArticleImageRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
+import { InMemoryArticleCaptionsRepository, InMemoryArticleImageRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleImageStore } from '../../../../test/fakes/in-memory-article-image.store.js';
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
@@ -62,7 +62,7 @@ describe('the images of the articles (ADR-0170 §1)', () => {
     writing = {
       articles,
       versions,
-      files: { image: images, video: new InMemoryArticleVideoRepository() },
+      files: { image: images, video: new InMemoryArticleVideoRepository(), captions: new InMemoryArticleCaptionsRepository() },
       topics: { topicsOf: () => Promise.resolve([]) },
       authors: { authorsOf: () => Promise.resolve([]) },
       products: { findMany: (asked) => Promise.resolve([PRODUCT, OTHER_PRODUCT].filter((id) => asked.includes(id)).map((id) => ({ id, name: 'Mesa', active: true }))) },
@@ -78,7 +78,7 @@ describe('the images of the articles (ADR-0170 §1)', () => {
   const uploaded = async (productId = PRODUCT): Promise<string> => expectOk(await upload(dojo('AUTHOR', productId), productId)).id;
   const reading = () => new ReadArticleImage({ articles, images, store, policy, logger });
   const read = (actor: ActorRef, imageId: string, productId = PRODUCT) => reading().execute({ actor, productId, imageId });
-  const content = (text: string): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text, topicIds: [], language: 'es', video: null });
+  const content = (text: string): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text, topicIds: [], language: 'es', video: null, captionsId: null });
   const create = (text: string) => new CreateArticle(writing).execute({ actor: author, productId: PRODUCT, content: content(text) });
   const created = async (text: string): Promise<string> => expectOk(await create(text)).articleId;
   const naming = async (articleId: string) => ({ articleId, expectedVersion: (await articles.findById(articleId)).unwrap().version });

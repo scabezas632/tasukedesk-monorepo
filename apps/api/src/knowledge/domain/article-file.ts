@@ -1,7 +1,7 @@
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 
-/** What a text names by its id and is kept apart from it (ADR-0170 §1). */
-export const ARTICLE_FILE_KINDS = ['image', 'video'] as const;
+/** What an article names by its id and is kept apart from it: the images and the video (ADR-0170 §1), and the subtitles of that video, which have no bytes but their row (ADR-0179 §5). */
+export const ARTICLE_FILE_KINDS = ['image', 'video', 'captions'] as const;
 export type ArticleFileKind = (typeof ARTICLE_FILE_KINDS)[number];
 
 /** A file of ONE product, which its articles name by id. Its bytes, which never change, are in the store of its kind under the same id. */

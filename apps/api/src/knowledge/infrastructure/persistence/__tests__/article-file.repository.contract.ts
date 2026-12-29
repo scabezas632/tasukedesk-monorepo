@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { beforeEach, expect, it } from 'vitest';
 import { inTenant, OTHER_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { ArticleCaptions } from '../../../domain/article-captions.js';
+import type { ArticleCaptionsRepository } from '../../../domain/article-captions.repository.js';
 import type { ArticleFile } from '../../../domain/article-file.js';
 import type { ArticleFileRepository } from '../../../domain/article-file.repository.js';
 import type { ArticleImage } from '../../../domain/article-image.js';
@@ -9,6 +11,7 @@ import type { ArticleVideoRepository } from '../../../domain/article-video.repos
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
+const VIDEO = '00000000-0000-7000-8000-0000000000d1';
 const day = (of: number): Date => new Date(Date.UTC(2026, 11, of, 12));
 
 const file = (): ArticleFile => ({ id: randomUUID(), productId: PRODUCT, createdAt: day(1), createdBy: '00000000-0000-7000-8000-0000000000e1', usedAt: day(1), removedAt: null });
@@ -18,6 +21,13 @@ export const articleVideo = (overrides: Partial<ArticleVideo> = {}): ArticleVide
   duration: 360,
   versions: [{ quality: '1080p', width: 1920, height: 1080, size: 200_000_000 }, { quality: '480p', width: 854, height: 480, size: 50_000_000 }],
   readyAt: day(1),
+  ...overrides,
+});
+
+export const articleCaptions = (overrides: Partial<ArticleFile> = {}): ArticleCaptions => ({
+  ...file(),
+  videoId: VIDEO,
+  cues: [{ start: 0, end: 1500, text: 'Hola.' }, { start: 1500, end: 4000, text: 'Dos\nrenglones.' }],
   ...overrides,
 });
 
@@ -118,5 +128,18 @@ export function articleVideoRepositoryContract(make: () => Promise<ArticleVideoR
     expect(await videos.ready(PRODUCT.toUpperCase(), asked)).toEqual([mine]);
     expect(await videos.ready(PRODUCT, [])).toEqual([]);
     expect(await inTenant(OTHER_TENANT_ID, () => videos.ready(PRODUCT, asked))).toEqual([]);
+  });
+}
+
+/** What the rows of the subtitles do besides (ADR-0179 §5): they are told without being read. */
+export function articleCaptionsRepositoryContract(make: () => Promise<ArticleCaptionsRepository>): void {
+  it('tells, of the subtitles asked for, those the product has: of which video, and how many lines', async () => {
+    const captions = await make();
+    const [mine, theirs, going] = [articleCaptions(), articleCaptions({ productId: OTHER_PRODUCT }), articleCaptions({ removedAt: day(2) })];
+    for (const one of [mine, theirs, going]) await captions.add(one);
+    const asked = [mine.id.toUpperCase(), theirs.id, going.id, randomUUID(), 'nada'];
+    expect(await captions.heads(PRODUCT.toUpperCase(), asked)).toEqual([{ id: mine.id, videoId: VIDEO, lines: 2 }]);
+    expect(await captions.heads(PRODUCT, [])).toEqual([]);
+    expect(await inTenant(OTHER_TENANT_ID, () => captions.heads(PRODUCT, asked))).toEqual([]);
   });
 }

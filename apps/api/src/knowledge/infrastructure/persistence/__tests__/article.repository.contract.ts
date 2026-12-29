@@ -45,7 +45,7 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     await world.reset();
   });
 
-  const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, ...overrides });
+  const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, captionsId: null, ...overrides });
   const stored = async (overrides: Partial<ArticleContent> = {}, change?: (article: Article) => void, productId = PRODUCT): Promise<string> => {
     const article = expectOk(Article.create({ productId, content: content(overrides) }, ctx()));
     change?.(article);
@@ -184,11 +184,13 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
   });
 
   const asVideo = (id: string): Partial<ArticleContent> => ({ video: { id, coverId: null } });
+  const asCaptions = (captionsId: string): Partial<ArticleContent> => ({ captionsId });
   const asCover = (coverId: string): Partial<ArticleContent> => ({ video: { id: ELSEWHERE, coverId } });
   describe.each<[string, ArticleFileKind, (id: string) => Partial<ArticleContent>, (id: string) => Partial<ArticleContent>]>([
     ['images of its text', 'image', naming, asVideo],
     ['cover of its video', 'image', asCover, asVideo],
     ['video', 'video', asVideo, asCover],
+    ['subtitles', 'captions', asCaptions, asVideo],
   ])('the %s', (_name, kind, showing, another) => {
     it('answers whether an article shows one to its readers now: never one only a draft, an archived article or another product names', async () => {
       const id = await stored(showing(SHOWN), (article) => {

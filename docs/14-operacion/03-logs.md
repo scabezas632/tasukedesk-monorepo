@@ -90,7 +90,8 @@ docker compose logs caddy mongo
   si S3 niega la lectura y `article_image_delete_failed` (con los ids del producto y de la imagen) si no se pudo borrar una.
   La limpieza lo intenta de nuevo al día siguiente; la imagen de un producto eliminado hay que borrarla a mano. Los videos
   de los artículos escriben lo mismo con sus nombres (`unused_article_videos_swept`, `article_video_read_forbidden` y
-  `article_video_delete_failed`), y nunca una dirección temporal.
+  `article_video_delete_failed`), y nunca una dirección temporal. Los subtítulos escriben
+  `unused_article_captions_swept` y `article_captions_delete_failed`, y nunca lo que dicen.
 
 ## Respuesta común
 

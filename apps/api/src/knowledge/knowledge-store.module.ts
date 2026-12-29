@@ -37,6 +37,8 @@ import { AcademyCustomerPortals } from './infrastructure/academy-customer-portal
 import { KnowledgeArticleSuggestionSwitch } from './infrastructure/knowledge-article-suggestion.switch.js';
 import { AcademyPortalSchema } from './infrastructure/persistence/academy-portal.schema.js';
 import type { AcademyPortalDoc } from './infrastructure/persistence/academy-portal.schema.js';
+import { ArticleCaptionsSchema } from './infrastructure/persistence/article-captions.schema.js';
+import type { ArticleCaptionsDoc } from './infrastructure/persistence/article-captions.schema.js';
 import { ArticleImageSchema } from './infrastructure/persistence/article-image.schema.js';
 import type { ArticleImageDoc } from './infrastructure/persistence/article-image.schema.js';
 import { ArticleReadingSchema } from './infrastructure/persistence/article-reading.schema.js';
@@ -68,6 +70,7 @@ import { MongoArticleEditingStore } from './infrastructure/persistence/mongo-art
 import { MongoArticleImageRepository } from './infrastructure/persistence/mongo-article-image.repository.js';
 import { MongoArticleReadingStore } from './infrastructure/persistence/mongo-article-reading.store.js';
 import { MongoArticleShowingStore } from './infrastructure/persistence/mongo-article-showing.store.js';
+import { MongoArticleCaptionsRepository } from './infrastructure/persistence/mongo-article-captions.repository.js';
 import { MongoArticleVideoRepository } from './infrastructure/persistence/mongo-article-video.repository.js';
 import { MongoArticleRepository, MongoArticleVersionRepository } from './infrastructure/persistence/mongo-article.repository.js';
 import { MongoCertificateRepository } from './infrastructure/persistence/mongo-certificate.repository.js';
@@ -92,6 +95,8 @@ import {
   ARTICLE_SHOWING_STORE,
   ARTICLE_VERSION_MODEL,
   ARTICLE_VERSION_REPOSITORY,
+  ARTICLE_CAPTIONS_MODEL,
+  ARTICLE_CAPTIONS_REPOSITORY,
   ARTICLE_VIDEO_MODEL,
   ARTICLE_VIDEO_REPOSITORY,
   ARTICLE_VIDEO_STORE,
@@ -156,6 +161,12 @@ class KnowledgeEventRegistration implements OnModuleInit {
       provide: ARTICLE_VIDEO_REPOSITORY,
       useFactory: (model: Model<ArticleVideoDoc>, tenants: TenantContext) => new MongoArticleVideoRepository(new TenantScopedCollection(model, tenants)),
       inject: [ARTICLE_VIDEO_MODEL, TENANT_CONTEXT],
+    },
+    { provide: ARTICLE_CAPTIONS_MODEL, useFactory: (models: TenantModels) => models.model<ArticleCaptionsDoc>('ArticleCaptions', ArticleCaptionsSchema), inject: [TENANT_MODELS] },
+    {
+      provide: ARTICLE_CAPTIONS_REPOSITORY,
+      useFactory: (model: Model<ArticleCaptionsDoc>, tenants: TenantContext) => new MongoArticleCaptionsRepository(new TenantScopedCollection(model, tenants)),
+      inject: [ARTICLE_CAPTIONS_MODEL, TENANT_CONTEXT],
     },
     // ADR-0170 §1: configured apart from the attachments (`ARTICLE_VIDEO_STORE`), and nowhere until it is.
     { provide: ARTICLE_VIDEO_STORE, useFactory: (config: ConfigType<typeof articleVideoStoreConfig>, clock: Clock) => articleVideoStoreOf(config, clock), inject: [articleVideoStoreConfig.KEY, CLOCK] },
@@ -242,6 +253,8 @@ class KnowledgeEventRegistration implements OnModuleInit {
     ARTICLE_EDITING_STORE,
     ARTICLE_IMAGE_REPOSITORY,
     ARTICLE_IMAGE_STORE,
+    ARTICLE_CAPTIONS_MODEL,
+    ARTICLE_CAPTIONS_REPOSITORY,
     ARTICLE_VIDEO_MODEL,
     ARTICLE_VIDEO_REPOSITORY,
     ARTICLE_VIDEO_STORE,

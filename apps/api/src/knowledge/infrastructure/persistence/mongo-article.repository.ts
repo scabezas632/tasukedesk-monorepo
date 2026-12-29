@@ -7,7 +7,7 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { ArticleFileKind } from '../../domain/article-file.js';
-import type { ArticleHead, ArticleListRow, ArticleRepository, ArticleVersion, ArticleVersionRepository, SuggestableArticle } from '../../domain/article.repository.js';
+import type { ArticleHead, ArticleListRow, ArticleRepository, ArticleVersion, ArticleVersionRepository, PublishedText, SuggestableArticle } from '../../domain/article.repository.js';
 import type { ArticleTranslation, TranslationContent } from '../../domain/article-translation.js';
 import { Article, articleFileIdsOf } from '../../domain/article.js';
 import type { ArticleContent, ArticleSnapshot, PublishedArticle } from '../../domain/article.js';
@@ -23,11 +23,13 @@ const headOf = ({ title, summary, topicIds, language, video = null }: Pick<Artic
   language,
   video: video === null ? null : { id: fromBinary(video.id), coverId: video.coverId === null ? null : fromBinary(video.coverId) },
 });
-const contentOf = (doc: ArticleContentDoc): ArticleContent => ({ ...headOf(doc), text: doc.text });
-const wordsOf = ({ title, summary, text }: ArticleWordsDoc): TranslationContent => ({ title, summary, text });
+const captionsOf = ({ captionsId = null }: ArticleWordsDoc): string | null => (captionsId === null ? null : fromBinary(captionsId));
+const contentOf = (doc: ArticleContentDoc): ArticleContent => ({ ...headOf(doc), text: doc.text, captionsId: captionsOf(doc) });
+const textOf = ({ title, summary, text }: ArticleWordsDoc): PublishedText['content'] => ({ title, summary, text });
+const wordsOf = (doc: ArticleWordsDoc): TranslationContent => ({ ...textOf(doc), captionsId: captionsOf(doc) });
 const wordsToDoc = (content: TranslationContent & Partial<Pick<ArticleContent, 'video'>>): ArticleWordsDoc => {
   const { image, video } = articleFileIdsOf(content);
-  return { title: content.title, summary: content.summary, text: content.text, imageIds: image.map(toBinary), videoIds: video.map(toBinary) };
+  return { title: content.title, summary: content.summary, text: content.text, imageIds: image.map(toBinary), videoIds: video.map(toBinary), captionsId: content.captionsId === null ? null : toBinary(content.captionsId) };
 };
 const contentToDoc = (content: ArticleContent): ArticleContentDoc => ({
   ...wordsToDoc(content),
@@ -37,7 +39,7 @@ const contentToDoc = (content: ArticleContent): ArticleContentDoc => ({
 });
 
 /** Where a content says which files of a kind it shows. */
-const NAMED_AT = { image: 'imageIds', video: 'videoIds' } as const satisfies Record<ArticleFileKind, keyof ArticleWordsDoc>;
+const NAMED_AT = { image: 'imageIds', video: 'videoIds', captions: 'captionsId' } as const satisfies Record<ArticleFileKind, keyof ArticleWordsDoc>;
 
 /** Of the files asked for, those these contents name. */
 const namedIn = (contents: ReadonlyArray<ArticleWordsDoc | null | undefined>, kind: ArticleFileKind, asked: readonly string[]): readonly string[] => {
@@ -188,7 +190,7 @@ export class MongoArticleRepository implements ArticleRepository {
     return docs.flatMap(({ _id, published, translations = [] }) => {
       if (published === null) return [];
       const every = [{ language: published.content.language, published }, ...translations];
-      return every.flatMap(({ language, published: text }) => (text === null ? [] : [{ id: fromBinary(_id), number: text.number, language, content: wordsOf(text.content) }]));
+      return every.flatMap(({ language, published: text }) => (text === null ? [] : [{ id: fromBinary(_id), number: text.number, language, content: textOf(text.content) }]));
     });
   }
 

@@ -1,7 +1,7 @@
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { ArticleArchivedError, ArticleNotPublishedError, ArticleWithoutChangesError, InvalidArticleError } from '../domain/article.errors.js';
-import type { TranslationContent } from '../domain/article-translation.js';
+import type { TranslationDraft } from '../domain/article-translation.js';
 import type { Article, ArticleLanguage } from '../domain/article.js';
 import { ArticleChange } from './article-writing.js';
 import type { ArticleCommand, DecidedChange } from './article-writing.js';
@@ -17,7 +17,7 @@ export interface ArticleTranslationOfCommand extends ArticleTranslationCommand {
 }
 
 export interface SaveArticleTranslationCommand extends ArticleTranslationCommand {
-  readonly content: TranslationContent;
+  readonly content: TranslationDraft;
 }
 
 export interface PublishArticleTranslationCommand extends ArticleTranslationOfCommand {

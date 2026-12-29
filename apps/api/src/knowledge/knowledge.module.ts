@@ -94,10 +94,11 @@ import type { KnowledgeReaderDirectory } from './application/ports/knowledge-rea
 import type { KnowledgeReaderNames } from './application/ports/knowledge-reader-names.js';
 import type { KnowledgeTopicDirectory } from './application/ports/knowledge-topic.directory.js';
 import type { LearningProgressStore } from './application/ports/learning-progress.store.js';
-import { SweepUnusedArticleFiles } from './application/sweep-unused-article-files.js';
+import { NO_BYTES, SweepUnusedArticleFiles } from './application/sweep-unused-article-files.js';
 import type { ArticleFileKind } from './domain/article-file.js';
 import type { AcademyPortalRepository } from './domain/academy-portal.repository.js';
 import type { ArticleImageRepository } from './domain/article-image.repository.js';
+import type { ArticleCaptionsRepository } from './domain/article-captions.repository.js';
 import type { ArticleVideoRepository } from './domain/article-video.repository.js';
 import type { ArticleRepository, ArticleVersionRepository } from './domain/article.repository.js';
 import type { CertificateRepository } from './domain/certificate.repository.js';
@@ -127,6 +128,7 @@ import type { AcademyPortalDoc } from './infrastructure/persistence/academy-port
 import type { ArticleImageDoc } from './infrastructure/persistence/article-image.schema.js';
 import type { ArticleReadingDoc } from './infrastructure/persistence/article-reading.schema.js';
 import type { ArticleShowingDoc } from './infrastructure/persistence/article-showing.schema.js';
+import type { ArticleCaptionsDoc } from './infrastructure/persistence/article-captions.schema.js';
 import type { ArticleVideoDoc } from './infrastructure/persistence/article-video.schema.js';
 import type { ArticleDoc, ArticleEditorDoc, ArticleVersionDoc } from './infrastructure/persistence/article.schema.js';
 import type { CertificateDoc } from './infrastructure/persistence/certificate.schema.js';
@@ -159,6 +161,8 @@ import {
   ARTICLE_VERSION_MODEL,
   ARTICLE_VERSION_REPOSITORY,
   ARTICLE_VIDEO_MODEL,
+  ARTICLE_CAPTIONS_MODEL,
+  ARTICLE_CAPTIONS_REPOSITORY,
   ARTICLE_VIDEO_REPOSITORY,
   ARTICLE_VIDEO_STORE,
   CERTIFICATE_LINKS,
@@ -200,14 +204,15 @@ const writing = <T>(useCase: Type<T> & (new (deps: ArticleWritingDeps) => T)): F
     versions: ArticleVersionRepository,
     image: ArticleImageRepository,
     video: ArticleVideoRepository,
+    captions: ArticleCaptionsRepository,
     topics: KnowledgeTopicDirectory,
     authors: KnowledgeAuthorDirectory,
     products: KnowledgeProductDirectory,
     policy: KnowledgeAccessPolicy,
     unitOfWork: UnitOfWork,
     contexts: DomainContextFactory,
-  ) => new useCase({ articles, versions, files: { image, video }, topics, authors, products, policy, unitOfWork, contexts }),
-  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_IMAGE_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AUTHOR_DIRECTORY, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  ) => new useCase({ articles, versions, files: { image, video, captions }, topics, authors, products, policy, unitOfWork, contexts }),
+  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_IMAGE_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, ARTICLE_CAPTIONS_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AUTHOR_DIRECTORY, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
 });
 
 const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): FactoryProvider<T> => ({
@@ -216,6 +221,7 @@ const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): F
     articles: ArticleRepository,
     versions: ArticleVersionRepository,
     videos: ArticleVideoRepository,
+    captions: ArticleCaptionsRepository,
     topics: KnowledgeTopicDirectory,
     names: KnowledgeAgentNames,
     authors: KnowledgeAuthorDirectory,
@@ -225,8 +231,8 @@ const reading = <T>(useCase: Type<T> & (new (deps: ArticleReadingDeps) => T)): F
     lengths: ArticleLengths,
     clock: Clock,
     policy: KnowledgeAccessPolicy,
-  ) => new useCase({ articles, versions, videos, topics, names, authors, settings, pages, courses, lengths, clock, policy }),
-  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AGENT_NAMES, KNOWLEDGE_AUTHOR_DIRECTORY, KNOWLEDGE_SETTINGS_REPOSITORY, AcademyPages, COURSE_REPOSITORY, ArticleLengths, CLOCK, KnowledgeAccessPolicy],
+  ) => new useCase({ articles, versions, videos, captions, topics, names, authors, settings, pages, courses, lengths, clock, policy }),
+  inject: [ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, ARTICLE_CAPTIONS_REPOSITORY, KNOWLEDGE_TOPIC_DIRECTORY, KNOWLEDGE_AGENT_NAMES, KNOWLEDGE_AUTHOR_DIRECTORY, KNOWLEDGE_SETTINGS_REPOSITORY, AcademyPages, COURSE_REPOSITORY, ArticleLengths, CLOCK, KnowledgeAccessPolicy],
 });
 
 const browsing = <T>(useCase: Type<T> & (new (deps: AcademyDeps) => T)): FactoryProvider<T> => ({
@@ -418,6 +424,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         imageStore: ArticleImageStore,
         videos: ArticleVideoRepository,
         videoStore: Option<ArticleVideoStore>,
+        captions: ArticleCaptionsRepository,
         articles: ArticleRepository,
         versions: ArticleVersionRepository,
         clock: Clock,
@@ -426,9 +433,10 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         return {
           image: new SweepUnusedArticleFiles({ ...shared, kind: 'image', files: images, store: imageStore }),
           video: new SweepUnusedArticleFiles({ ...shared, kind: 'video', files: videos, store: videoStore.isSome() ? videoStore.unwrap() : undefined }),
+          captions: new SweepUnusedArticleFiles({ ...shared, kind: 'captions', files: captions, store: NO_BYTES }),
         };
       },
-      inject: [ARTICLE_IMAGE_REPOSITORY, ARTICLE_IMAGE_STORE, ARTICLE_VIDEO_REPOSITORY, ARTICLE_VIDEO_STORE, ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, CLOCK],
+      inject: [ARTICLE_IMAGE_REPOSITORY, ARTICLE_IMAGE_STORE, ARTICLE_VIDEO_REPOSITORY, ARTICLE_VIDEO_STORE, ARTICLE_CAPTIONS_REPOSITORY, ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, CLOCK],
     },
     {
       provide: GetKnowledgeSettings,
@@ -660,6 +668,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         editors: Model<ArticleEditorDoc>,
         images: Model<ArticleImageDoc>,
         videos: Model<ArticleVideoDoc>,
+        captions: Model<ArticleCaptionsDoc>,
         settings: Model<KnowledgeSettingsDoc>,
         portals: Model<AcademyPortalDoc>,
         readings: Model<ArticleReadingDoc>,
@@ -680,6 +689,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
           editors: new TenantScopedCollection(editors, tenants),
           images: new TenantScopedCollection(images, tenants),
           videos: new TenantScopedCollection(videos, tenants),
+          captions: new TenantScopedCollection(captions, tenants),
           settings: new TenantScopedCollection(settings, tenants),
           portals: new TenantScopedCollection(portals, tenants),
           readings: new TenantScopedCollection(readings, tenants),
@@ -700,6 +710,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         ARTICLE_EDITOR_MODEL,
         ARTICLE_IMAGE_MODEL,
         ARTICLE_VIDEO_MODEL,
+        ARTICLE_CAPTIONS_MODEL,
         KNOWLEDGE_SETTINGS_MODEL,
         ACADEMY_PORTAL_MODEL,
         ARTICLE_READING_MODEL,

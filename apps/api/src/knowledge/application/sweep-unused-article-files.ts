@@ -8,7 +8,7 @@ import type { ArticleFileRepository } from '../domain/article-file.repository.js
 import type { ArticleRepository, ArticleVersionRepository } from '../domain/article.repository.js';
 
 /** The scheduler task that deletes the files of a kind no article names (ADR-0170 §1). Its payload is empty: it works on the tenant it runs in. */
-export const SWEEP_UNUSED_FILES_TASKS = { image: 'knowledge.sweep-unused-images', video: 'knowledge.sweep-unused-videos' } as const satisfies Record<ArticleFileKind, string>;
+export const SWEEP_UNUSED_FILES_TASKS = { image: 'knowledge.sweep-unused-images', video: 'knowledge.sweep-unused-videos', captions: 'knowledge.sweep-unused-captions' } as const satisfies Record<ArticleFileKind, string>;
 
 /** How long a file nobody names is kept: enough to go back to a draft left half written, or to put back an image that was dropped. */
 export const UNUSED_FILE_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -28,6 +28,12 @@ export const sweepUnusedFilesTaskOf = (kind: ArticleFileKind, at: Date): Schedul
 export interface ArticleFileBytes {
   delete(tenantId: TenantId, id: string): Promise<void>;
 }
+
+/** The store of what has nothing but its row: the subtitles (ADR-0179 §5). */
+export const NO_BYTES: ArticleFileBytes = { delete: () => Promise.resolve() };
+
+/** How the log calls the files of a kind. */
+const FILES_OF = { image: 'images', video: 'videos', captions: 'captions' } as const satisfies Record<ArticleFileKind, string>;
 
 /**
  * ADR-0170 §1: deletes the files of a kind that no draft, no published article and no kept version has named for a week, in the tenant of the run. One that is still named is marked as used
@@ -73,7 +79,7 @@ export class SweepUnusedArticleFiles {
       }
     }
     const checked = unfinished.length + candidates.length;
-    if (checked > 0) logger.info(`unused_article_${kind}s_swept`, { checked, deleted });
+    if (checked > 0) logger.info(`unused_article_${FILES_OF[kind]}_swept`, { checked, deleted });
     // Never "completed": an upload while this run ends would find this task still running and schedule nothing.
     const more = unfinished.length === SWEEP_BATCH || candidates.length === SWEEP_BATCH;
     return TaskOutcome.rescheduled(more && failed === 0 ? now : tomorrow);

@@ -3,7 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryAcademyPortalRepository } from '../../../../test/fakes/in-memory-academy-portal.repository.js';
 import { InMemoryArticleEditingStore } from '../../../../test/fakes/in-memory-article-editing.store.js';
-import { InMemoryArticleImageRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
+import { InMemoryArticleCaptionsRepository, InMemoryArticleImageRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
@@ -48,7 +48,7 @@ const outsider = dojo('EDITOR', LUIS, OTHER_PRODUCT);
 const organizationAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: LUIS, tenantAdmin: true, memberships: [], teamIds: [] };
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, productId: PRODUCT, companyScope: false };
 
-const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, ...overrides });
+const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, captionsId: null, ...overrides });
 
 describe('the articles of a product (ADR-0170 §1, §9)', () => {
   let articles: InMemoryArticleRepository;
@@ -79,7 +79,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
     deps = {
       articles,
       versions,
-      files: { image: new InMemoryArticleImageRepository(), video: new InMemoryArticleVideoRepository() },
+      files: { image: new InMemoryArticleImageRepository(), video: new InMemoryArticleVideoRepository(), captions: new InMemoryArticleCaptionsRepository() },
       topics: topicDirectory,
       authors: authorDirectory,
       products: { findMany: (ids) => Promise.resolve(ids.includes(PRODUCT) ? [{ id: PRODUCT, name: 'Mesa de ayuda', active: true }] : []) },
@@ -89,7 +89,9 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
     };
   });
 
-  const reading = () => ({ articles, lengths: lengthsOf(articles), versions, videos: new InMemoryArticleVideoRepository(), topics: topicDirectory, authors: authorDirectory, settings, pages: new AcademyPages({ settings, portals: new InMemoryAcademyPortalRepository(), owners: { groupsWith: () => Promise.resolve([]) }, domains: [] }), courses, names, clock, policy: new KnowledgeAccessPolicy() });
+  /** The same as it is told: with its video and its subtitles, of which there are none. */
+  const told = () => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, videos: [], captions: null });
+  const reading = () => ({ articles, lengths: lengthsOf(articles), versions, videos: new InMemoryArticleVideoRepository(), captions: new InMemoryArticleCaptionsRepository(), topics: topicDirectory, authors: authorDirectory, settings, pages: new AcademyPages({ settings, portals: new InMemoryAcademyPortalRepository(), owners: { groupsWith: () => Promise.resolve([]) }, domains: [] }), courses, names, clock, policy: new KnowledgeAccessPolicy() });
   const presence = () => ({ articles, editing, names, clock, policy: new KnowledgeAccessPolicy() });
   const create = async (overrides: Partial<ArticleContent> = {}): Promise<string> => expectOk(await new CreateArticle(deps).execute({ actor: author, productId: PRODUCT, content: content(overrides) })).articleId;
   const versionOf = async (articleId: string): Promise<number> => (await articles.findById(articleId)).unwrap().version;
@@ -215,7 +217,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
         { number: 2, language: 'es', title: 'La segunda', publishedAt: clock.now(), publishedBy: { agentId: LUIS, displayName: 'Luis Mora' } },
         { number: 1, language: 'es', title: 'Cambiar la clave', publishedAt: new Date('2026-12-24T12:00:00.000Z'), publishedBy: { agentId: LUIS, displayName: 'Luis Mora' } },
       ]);
-      expect(expectOk(await new GetArticleVersion(reading()).execute({ actor: author, articleId, number: 1 }))).toMatchObject({ number: 1, content: content() });
+      expect(expectOk(await new GetArticleVersion(reading()).execute({ actor: author, articleId, number: 1 }))).toMatchObject({ number: 1, content: told() });
       expectErr(await new GetArticleVersion(reading()).execute({ actor: author, articleId, number: 3 }), ArticleNotFoundError);
       expectErr(await new GetArticleVersion(reading()).execute({ actor: reader, articleId, number: 1 }), ArticleNotAllowedError);
       expectErr(await new ListArticleVersions(reading()).execute({ actor: reader, articleId }), ArticleNotAllowedError);
@@ -400,7 +402,7 @@ describe('the articles of a product (ADR-0170 §1, §9)', () => {
       expect(expectOk(await new ListArticles(reading()).execute({ actor: reader, productId: PRODUCT }))).toEqual([
         { id: articleId, status: 'PUBLISHED', title: 'Cambiar la clave', topicIds: [TOPIC], language: 'es', hasDraft: false, publishedAt: at, minutes: 1, updatedAt: at, updatedBy: by, review: null, translations: [] },
       ]);
-      expect(expectOk(await new GetArticle(reading()).execute({ actor: reader, articleId }))).toMatchObject({ draft: null, published: { number: 1, content: content(), publishedBy: by }, updatedAt: at, updatedBy: by });
+      expect(expectOk(await new GetArticle(reading()).execute({ actor: reader, articleId }))).toMatchObject({ draft: null, published: { number: 1, content: told(), publishedBy: by }, updatedAt: at, updatedBy: by });
       expect(expectOk(await new GetArticle(reading()).execute({ actor: author, articleId }))).toMatchObject({ version: 3, draft: { title: 'Secreto' }, published: { number: 1 }, updatedBy: { displayName: 'Ana Rivas' } });
       expectOk(await new ArchiveArticle(deps).execute({ actor: editor, articleId, expectedVersion: 3 }));
       expectErr(await new GetArticle(reading()).execute({ actor: reader, articleId }), ArticleNotFoundError);

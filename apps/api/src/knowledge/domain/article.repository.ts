@@ -5,8 +5,8 @@ import type { ReviewDay } from './article-review.js';
 import type { ArticleTranslation, PublishedTranslation, TranslationContent } from './article-translation.js';
 import type { Article, ArticleContent, ArticleLanguage, ArticleSnapshot, PublishedArticle } from './article.js';
 
-/** What a list says of a content: everything but its text. */
-export type ArticleHead = Omit<ArticleContent, 'text'>;
+/** What a list says of a content: everything but its text and the subtitles of its video. */
+export type ArticleHead = Omit<ArticleContent, 'text' | 'captionsId'>;
 
 /** A translation in the list of the articles: where it is, and nothing of what it says. */
 export interface ArticleTranslationRow extends Pick<ArticleTranslation, 'language' | 'basedOn'> {
@@ -22,7 +22,7 @@ export interface ArticleListRow extends Pick<ArticleSnapshot, 'id' | 'productId'
 }
 
 /** What the customers read now of an article in another language, without its text. `mattersSince`: as in the article, for who completed it in this language (ADR-0172 §5). */
-export interface SuggestableTranslation extends Omit<TranslationContent, 'text'>, Pick<ArticleTranslation, 'language' | 'mattersSince'> {
+export interface SuggestableTranslation extends Pick<TranslationContent, 'title' | 'summary'>, Pick<ArticleTranslation, 'language' | 'mattersSince'> {
   readonly number: number;
 }
 
@@ -42,7 +42,7 @@ export interface SuggestableArticle extends ArticleHead {
 /** A text the customers read, in one of the languages of its article. No two of an article have the same number. */
 export interface PublishedText extends Pick<SuggestableArticle, 'id' | 'number'> {
   readonly language: ArticleLanguage;
-  readonly content: TranslationContent;
+  readonly content: Pick<TranslationContent, 'title' | 'summary' | 'text'>;
 }
 
 /** The `articles` collection (ADR-0170 §1), in the organization of the context. */

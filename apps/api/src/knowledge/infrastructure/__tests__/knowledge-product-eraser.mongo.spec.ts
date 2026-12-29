@@ -14,7 +14,7 @@ import { TenantId } from '../../../shared/kernel/tenant-id.js';
 import type { ArticleVideoStore } from '../../application/ports/article-videos.js';
 import { KnowledgeProductEraser } from '../knowledge-product-eraser.js';
 
-const COLLECTIONS = ['articles', 'article_versions', 'article_editors', 'article_images', 'article_videos', 'article_readings', 'article_showings', 'courses', 'learning_paths', 'learning_progress', 'exams', 'exam_attempts', 'certificates'];
+const COLLECTIONS = ['articles', 'article_versions', 'article_editors', 'article_images', 'article_videos', 'article_captions', 'article_readings', 'article_showings', 'courses', 'learning_paths', 'learning_progress', 'exams', 'exam_attempts', 'certificates'];
 /** One document per product, under its id. */
 const SETTINGS = 'knowledge_settings';
 const PORTALS = 'academy_portals';
@@ -54,8 +54,8 @@ describe('what a deleted product takes with it from the academy (ADR-0115 §3)',
         else videoStore.arrive({ tenantId: TenantId(tenantId), videoId: id, quality: '480p' }, 1);
       }
     }
-    const [articles, versions, editors, images, videos, readings, showings, courses, learningPaths, progress, exams, attempts, certificates] = COLLECTIONS.map((name) => scoped(looseModel(db.connection, name)) as never) as [never, never, never, never, never, never, never, never, never, never, never, never, never];
-    eraserWith = (store) => new KnowledgeProductEraser({ articles, versions, editors, images, videos, readings, showings, courses, learningPaths, progress, exams, attempts, certificates, settings: scoped(looseModel(db.connection, SETTINGS)) as never, portals: scoped(looseModel(db.connection, PORTALS)) as never, imageStore, videoStore: store, logger });
+    const [articles, versions, editors, images, videos, captions, readings, showings, courses, learningPaths, progress, exams, attempts, certificates] = COLLECTIONS.map((name) => scoped(looseModel(db.connection, name)) as never) as [never, never, never, never, never, never, never, never, never, never, never, never, never, never];
+    eraserWith = (store) => new KnowledgeProductEraser({ articles, versions, editors, images, videos, captions, readings, showings, courses, learningPaths, progress, exams, attempts, certificates, settings: scoped(looseModel(db.connection, SETTINGS)) as never, portals: scoped(looseModel(db.connection, PORTALS)) as never, imageStore, videoStore: store, logger });
     eraser = eraserWith(Some(videoStore));
   });
   const erased = (collection: 'article_images' | 'article_videos'): string => files.get(`${collection}/${TEST_TENANT_ID}/${ERASED_PRODUCT}`) ?? '';

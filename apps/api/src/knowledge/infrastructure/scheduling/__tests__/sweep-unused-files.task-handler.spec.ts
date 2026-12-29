@@ -33,10 +33,11 @@ describe('the scheduled sweep of the files nobody names (ADR-0170 §1)', () => {
   });
 
   it('is registered for each kind when the module starts', async () => {
-    const [tasks, images, videos] = [new ScheduledTaskHandlerRegistry(), recording(), recording('video')];
-    new KnowledgeTaskRegistration(tasks, { image: images.sweep, video: videos.sweep }).onModuleInit();
+    const [tasks, images, videos, captions] = [new ScheduledTaskHandlerRegistry(), recording(), recording('video'), recording('captions')];
+    new KnowledgeTaskRegistration(tasks, { image: images.sweep, video: videos.sweep, captions: captions.sweep }).onModuleInit();
     await tasks.handlerFor('knowledge.sweep-unused-images')?.handle(runOf(TEST_TENANT_ID));
     await tasks.handlerFor('knowledge.sweep-unused-videos')?.handle(runOf(OTHER_TENANT_ID));
-    expect([images.tenants, videos.tenants]).toEqual([[TEST_TENANT_ID], [OTHER_TENANT_ID]]);
+    await tasks.handlerFor('knowledge.sweep-unused-captions')?.handle(runOf(TEST_TENANT_ID));
+    expect([images.tenants, videos.tenants, captions.tenants]).toEqual([[TEST_TENANT_ID], [OTHER_TENANT_ID], [TEST_TENANT_ID]]);
   });
 });

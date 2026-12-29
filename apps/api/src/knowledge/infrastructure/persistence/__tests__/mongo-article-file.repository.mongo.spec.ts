@@ -7,13 +7,16 @@ import { expectOk } from '../../../../../test/support/result.js';
 import { inTenant, OTHER_TENANT_ID, scoped } from '../../../../../test/support/tenant.js';
 import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
 import { Ok } from '../../../../shared/kernel/result.js';
+import { ArticleCaptionsSchema } from '../article-captions.schema.js';
+import type { ArticleCaptionsDoc } from '../article-captions.schema.js';
 import { ArticleImageSchema } from '../article-image.schema.js';
 import type { ArticleImageDoc } from '../article-image.schema.js';
 import { ArticleVideoSchema } from '../article-video.schema.js';
 import type { ArticleVideoDoc } from '../article-video.schema.js';
+import { MongoArticleCaptionsRepository } from '../mongo-article-captions.repository.js';
 import { MongoArticleImageRepository } from '../mongo-article-image.repository.js';
 import { MongoArticleVideoRepository } from '../mongo-article-video.repository.js';
-import { articleFileRepositoryContract, articleImage, articleVideo, articleVideoRepositoryContract } from './article-file.repository.contract.js';
+import { articleCaptions, articleCaptionsRepositoryContract, articleFileRepositoryContract, articleImage, articleVideo, articleVideoRepositoryContract } from './article-file.repository.contract.js';
 
 const NOW = new Date('2026-12-24T12:00:00.000Z');
 
@@ -97,4 +100,24 @@ describe('the Mongo rows of the videos of the articles', () => {
 
   articleFileRepositoryContract(make, articleVideo);
   articleVideoRepositoryContract(make);
+});
+
+describe('the Mongo rows of the subtitles of the videos', () => {
+  let db: TestDatabase;
+  let docs: Model<ArticleCaptionsDoc>;
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    docs = db.connection.model<ArticleCaptionsDoc>('ArticleCaptions', ArticleCaptionsSchema);
+    await docs.init();
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+  beforeEach(async () => {
+    await docs.deleteMany({});
+  });
+  const make = () => Promise.resolve(new MongoArticleCaptionsRepository(scoped(docs)));
+
+  articleFileRepositoryContract(make, articleCaptions);
+  articleCaptionsRepositoryContract(make);
 });

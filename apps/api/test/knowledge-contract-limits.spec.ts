@@ -9,7 +9,7 @@ import { ReadingPlace } from '../src/knowledge/domain/article-reading.js';
 import { MAX_SUGGESTIONS } from '../src/knowledge/domain/article-suggestions.js';
 import * as videos from '../src/knowledge/domain/article-video.js';
 import * as domain from '../src/knowledge/domain/article.js';
-import type { ArticleContent } from '../src/knowledge/domain/article.js';
+import type { ArticleDraft } from '../src/knowledge/domain/article.js';
 import * as designs from '../src/knowledge/domain/certificate-design.js';
 import * as certificates from '../src/knowledge/domain/certificate.js';
 import * as exams from '../src/knowledge/domain/exam.js';
@@ -27,7 +27,7 @@ describe('the limits of the article contracts are the limits of the domain', () 
   const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   const productId = '00000000-0000-7000-8000-0000000000aa';
   const topic = (index: number): string => `00000000-0000-7000-8000-${String(index).padStart(12, '0')}`;
-  const content = (change: Partial<ArticleContent>): ArticleContent => ({ title: 'Uno', summary: '', text: '', topicIds: [], language: 'es', video: null, ...change });
+  const content = (change: Partial<ArticleDraft>): ArticleDraft => ({ title: 'Uno', summary: '', text: '', topicIds: [], language: 'es', video: null, ...change });
 
   it('writes the same numbers, states and languages', () => {
     expect([MAX_ARTICLE_TITLE, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TOPICS]).toEqual([domain.MAX_ARTICLE_TITLE, domain.MAX_ARTICLE_SUMMARY, domain.MAX_ARTICLE_TEXT, domain.MAX_ARTICLE_TOPICS]);

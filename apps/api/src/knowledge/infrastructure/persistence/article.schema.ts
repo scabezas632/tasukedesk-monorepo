@@ -14,6 +14,8 @@ export interface ArticleWordsDoc {
   /** The images and the videos it shows (`articleFileIdsOf`), derived on every write: what answers who may see one and which ones nobody names, without reading a text. */
   imageIds: Binary[];
   videoIds: Binary[];
+  /** ADR-0179 §5: the subtitles of the video in this language. Absent, in one of before there were any: `null`. */
+  captionsId?: Binary | null;
 }
 
 export interface ArticleContentDoc extends ArticleWordsDoc {
@@ -95,6 +97,7 @@ const words = {
   text: { type: String, default: '' },
   imageIds: { type: [{ type: Schema.Types.UUID }], default: [] },
   videoIds: { type: [{ type: Schema.Types.UUID }], default: [] },
+  captionsId: { type: Schema.Types.UUID, default: null },
 };
 const VideoSchema = new Schema({ id: { type: Schema.Types.UUID, required: true }, coverId: { type: Schema.Types.UUID, default: null } }, { _id: false, id: false });
 const ContentSchema = new Schema<ArticleContentDoc>(
@@ -146,13 +149,15 @@ ArticleSchema.index({ tenantId: 1, productId: 1, 'published.content.imageIds': 1
 ArticleSchema.index({ tenantId: 1, productId: 1, 'published.content.videoIds': 1 });
 ArticleSchema.index({ tenantId: 1, productId: 1, 'translations.published.content.imageIds': 1 });
 ArticleSchema.index({ tenantId: 1, productId: 1, 'translations.published.content.videoIds': 1 });
+// None for the subtitles: only an agent who just reads asks it of them, and a product has a thousand articles at most.
 
 export const ArticleVersionSchema = new Schema<ArticleVersionDoc>({ tenantId: uuid, articleId: uuid, productId: uuid, ...published }, { collection: ARTICLE_VERSIONS_COLLECTION, versionKey: false, timestamps: false, minimize: false });
 // Unique: a number is one version. It also serves the list of an article, the last one first.
 ArticleVersionSchema.index({ tenantId: 1, articleId: 1, number: -1 }, { unique: true });
-// The versions a deleted product takes with it, and those that name an image or a video.
+// The versions a deleted product takes with it, and those that name an image, a video or subtitles.
 ArticleVersionSchema.index({ tenantId: 1, productId: 1, 'content.imageIds': 1 });
 ArticleVersionSchema.index({ tenantId: 1, productId: 1, 'content.videoIds': 1 });
+ArticleVersionSchema.index({ tenantId: 1, productId: 1, 'content.captionsId': 1 });
 
 export const ArticleEditorSchema = new Schema<ArticleEditorDoc>({ tenantId: uuid, articleId: uuid, productId: uuid, agentId: uuid, language: { type: String, default: null }, until: { type: Date, required: true } }, { collection: ARTICLE_EDITORS_COLLECTION, versionKey: false, timestamps: false });
 ArticleEditorSchema.index({ tenantId: 1, articleId: 1, agentId: 1 }, { unique: true });

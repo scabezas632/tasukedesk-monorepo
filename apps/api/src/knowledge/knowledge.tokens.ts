@@ -57,6 +57,8 @@ export const ARTICLE_IMAGE_REPOSITORY = Symbol('ArticleImageRepository');
 /** `ArticleImageStore`: the bytes of the images, where the installation keeps its files. */
 export const ARTICLE_IMAGE_STORE = Symbol('ArticleImageStore');
 export const ARTICLE_IMAGE_NORMALIZER = Symbol('ArticleImageNormalizer');
+export const ARTICLE_CAPTIONS_MODEL = Symbol('ArticleCaptionsModel');
+export const ARTICLE_CAPTIONS_REPOSITORY = Symbol('ArticleCaptionsRepository');
 export const ARTICLE_VIDEO_MODEL = Symbol('ArticleVideoModel');
 export const ARTICLE_VIDEO_REPOSITORY = Symbol('ArticleVideoRepository');
 /** `Option<ArticleVideoStore>`: the files of the videos, configured apart. `None` in an installation that keeps no videos. */

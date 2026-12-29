@@ -17,13 +17,15 @@ const LUIS = '00000000-0000-7000-8000-0000000000e2';
 const TOPIC = '00000000-0000-7000-8000-0000000000c1';
 const IMAGE_ES = '00000000-0000-7000-8000-0000000000f1';
 const IMAGE_EN = '00000000-0000-7000-8000-0000000000f2';
+const CAPTIONS_ES = '00000000-0000-7000-8000-0000000000b1';
+const CAPTIONS_EN = '00000000-0000-7000-8000-0000000000b2';
 
 const clock = new FakeClock(new Date('2026-12-26T12:00:00.000Z'));
 const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
 const ctx = (agentId = ANA) => contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [], teamIds: [] }, correlationId: 'corr-1' });
 
-const spanish = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, ...overrides });
-const english = (overrides: Partial<TranslationContent> = {}): TranslationContent => ({ title: 'Change the password', summary: 'The steps.', text: '# Steps', ...overrides });
+const spanish = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, captionsId: null, ...overrides });
+const english = (overrides: Partial<TranslationContent> = {}): TranslationContent => ({ title: 'Change the password', summary: 'The steps.', text: '# Steps', captionsId: null, ...overrides });
 
 const draft = (overrides: Partial<ArticleContent> = {}): Article => {
   const article = expectOk(Article.create({ productId: PRODUCT, content: spanish(overrides) }, ctx()));
@@ -260,11 +262,27 @@ describe('the translations of an article', () => {
     expect([draft().publishedIn('en'), draft().publishedLanguages]).toEqual([null, []]);
   });
 
+  it('has the subtitles of its own language, which stay when nothing is said of them and are published with its words (ADR-0179 §5)', () => {
+    const article = published({ captionsId: CAPTIONS_ES });
+    const unsaid = { title: 'Change the password', summary: 'The steps.', text: '# Steps' };
+    expectOk(article.saveTranslation('en', unsaid, ctx()));
+    expect(translationOf(article)?.draft?.captionsId).toBeNull();
+    expectOk(article.saveTranslation('en', { ...unsaid, captionsId: CAPTIONS_EN.toUpperCase() }, ctx()));
+    expectOk(article.saveTranslation('en', { ...unsaid, title: 'Another' }, ctx()));
+    expect([translationOf(article)?.draft, article.fileIdsIn('en').captions]).toEqual([english({ title: 'Another', captionsId: CAPTIONS_EN }), [CAPTIONS_EN]]);
+    expectOk(article.publishTranslation('en', { original: 1 }, ctx()));
+    expect([article.publishedIn('en')?.content.captionsId, article.publishedIn('es')?.content.captionsId]).toEqual([CAPTIONS_EN, CAPTIONS_ES]);
+    article.pullEvents();
+    expectOk(article.saveTranslation('en', { ...unsaid, title: 'Another', captionsId: null }, ctx()));
+    expect([translationOf(article)?.draft?.captionsId, article.pullEvents().map(({ type }) => type)]).toEqual([null, [ARTICLE_TRANSLATION_UPDATED]]);
+    expect(expectErr(article.saveTranslation('en', { ...unsaid, captionsId: 'Hola' }, ctx()), InvalidArticleError)).toMatchObject({ field: 'captions', reason: 'INVALID' });
+  });
+
   it('names the files of each language apart', () => {
     const article = published({ text: `![Uno](attachment:${IMAGE_ES})` });
     expectOk(article.saveTranslation('en', english({ text: `![One](attachment:${IMAGE_EN})` }), ctx()));
-    expect([article.fileIdsIn(), article.fileIdsIn('en')]).toEqual([{ image: [IMAGE_ES], video: [] }, { image: [IMAGE_EN], video: [] }]);
-    expect(published().fileIdsIn('en')).toEqual({ image: [], video: [] });
+    expect([article.fileIdsIn(), article.fileIdsIn('en')]).toEqual([{ image: [IMAGE_ES], video: [], captions: [] }, { image: [IMAGE_EN], video: [], captions: [] }]);
+    expect(published().fileIdsIn('en')).toEqual({ image: [], video: [], captions: [] });
   });
 
   /** ADR-0172 §4: two people at once, one in each language. */

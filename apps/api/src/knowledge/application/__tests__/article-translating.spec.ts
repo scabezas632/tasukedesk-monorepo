@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryArticleEditingStore } from '../../../../test/fakes/in-memory-article-editing.store.js';
-import { InMemoryArticleImageRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
+import { InMemoryArticleCaptionsRepository, InMemoryArticleImageRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
@@ -33,8 +33,10 @@ const author = dojo('AUTHOR', ANA);
 const editor = dojo('EDITOR', LUIS);
 const reader: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'VIEWER' }], teamIds: [] };
 
-const spanish = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [], language: 'es', video: null, ...overrides });
-const english = (overrides: Partial<TranslationContent> = {}): TranslationContent => ({ title: 'Change the password', summary: 'The steps.', text: '# Steps', ...overrides });
+const spanish = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [], language: 'es', video: null, captionsId: null, ...overrides });
+const english = (overrides: Partial<TranslationContent> = {}): TranslationContent => ({ title: 'Change the password', summary: 'The steps.', text: '# Steps', captionsId: null, ...overrides });
+/** The same as it is told: with the videos and the subtitles of that language, of which there are none. */
+const told = () => ({ title: 'Change the password', summary: 'The steps.', text: '# Steps', videos: [], captions: null });
 
 describe('an article in another language (ADR-0172 §4)', () => {
   let articles: InMemoryArticleRepository;
@@ -56,7 +58,7 @@ describe('an article in another language (ADR-0172 §4)', () => {
     deps = {
       articles,
       versions,
-      files: { image: new InMemoryArticleImageRepository(), video: new InMemoryArticleVideoRepository() },
+      files: { image: new InMemoryArticleImageRepository(), video: new InMemoryArticleVideoRepository(), captions: new InMemoryArticleCaptionsRepository() },
       topics,
       authors,
       products: { findMany: (ids) => Promise.resolve(ids.map((id) => ({ id, name: 'Mesa de ayuda', active: true }))) },
@@ -66,7 +68,7 @@ describe('an article in another language (ADR-0172 §4)', () => {
     };
   });
 
-  const reading = () => ({ articles, lengths: lengthsOf(articles), versions, videos: new InMemoryArticleVideoRepository(), topics, authors, settings: new InMemoryKnowledgeSettingsRepository(), pages: { of: () => Promise.resolve(null) }, courses: new InMemoryCourseRepository(), names, clock, policy });
+  const reading = () => ({ articles, lengths: lengthsOf(articles), versions, videos: new InMemoryArticleVideoRepository(), captions: new InMemoryArticleCaptionsRepository(), topics, authors, settings: new InMemoryKnowledgeSettingsRepository(), pages: { of: () => Promise.resolve(null) }, courses: new InMemoryCourseRepository(), names, clock, policy });
   const versionOf = async (articleId: string): Promise<number> => (await articles.findById(articleId)).unwrap().version;
   const on = async (articleId: string) => ({ articleId, language: 'en' as const, expectedVersion: await versionOf(articleId) });
   const published = async (): Promise<string> => {
@@ -97,7 +99,7 @@ describe('an article in another language (ADR-0172 §4)', () => {
     await translate(articleId, english({ title: 'Other' }));
     expectOk(await new DiscardArticleTranslation(deps).execute({ actor: author, ...(await on(articleId)) }));
     expectOk(await new WithdrawArticleTranslation(deps).execute({ actor: editor, ...(await on(articleId)) }));
-    expect((await get(author, articleId)).translations).toMatchObject([{ language: 'en', draft: english(), published: null }]);
+    expect((await get(author, articleId)).translations).toMatchObject([{ language: 'en', draft: told(), published: null }]);
   });
 
   it('is not published before the original', async () => {
@@ -116,7 +118,7 @@ describe('an article in another language (ADR-0172 §4)', () => {
     const articleId = await inBoth();
     const listed = expectOk(await new ListArticleVersions(reading()).execute({ actor: author, articleId }));
     expect(listed).toMatchObject([{ number: 2, language: 'en', title: 'Change the password' }, { number: 1, language: 'es', title: 'Cambiar la clave' }]);
-    expect(expectOk(await new GetArticleVersion(reading()).execute({ actor: author, articleId, number: 2 })).content).toEqual({ ...english(), topicIds: [], language: 'en', video: null, videos: [] });
+    expect(expectOk(await new GetArticleVersion(reading()).execute({ actor: author, articleId, number: 2 })).content).toEqual({ ...told(), topicIds: [], language: 'en', video: null });
   });
 
   describe('two people at once, one in each language', () => {
@@ -168,7 +170,7 @@ describe('an article in another language (ADR-0172 §4)', () => {
       await translate(articleId, english({ title: 'Other' }));
       await publishAgain(articleId);
       expect(await list(reader)).toEqual([{ language: 'en', hasDraft: false, published: true, outdated: false }]);
-      expect((await get(reader, articleId)).translations).toMatchObject([{ language: 'en', draft: null, published: { number: 2, content: english(), publishedBy: people[1] }, outdated: false }]);
+      expect((await get(reader, articleId)).translations).toMatchObject([{ language: 'en', draft: null, published: { number: 2, content: told(), publishedBy: people[1] }, outdated: false }]);
     });
   });
 
