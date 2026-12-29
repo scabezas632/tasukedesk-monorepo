@@ -89,6 +89,7 @@ export const academyEs = {
     startStep: 'Empezar con «{title}»',
     continueStep: 'Seguir con «{title}»',
     otherCourses: 'Otros cursos',
+    browseTopics: 'Busca por tema',
     /** Over the next step of the customer: the course it is in, whether they are in the middle of it or not. */
     startWith: 'Empieza con {course}',
     goOnWith: 'Sigue con {course}',
@@ -344,6 +345,7 @@ export const academyEn: typeof academyEs = {
     startStep: 'Start with “{title}”',
     continueStep: 'Continue with “{title}”',
     otherCourses: 'Other courses',
+    browseTopics: 'Browse by topic',
     startWith: 'Start with {course}',
     goOnWith: 'Continue with {course}',
     stepsLeft: '{count} more',

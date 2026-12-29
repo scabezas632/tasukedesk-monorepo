@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { coverStyles } from '../../elements/academy-cover.js';
 import { serviceColors, theme } from '../theme.js';
 
 type Rgb = readonly [number, number, number];
@@ -130,6 +131,25 @@ describe('themes', () => {
       ([foreground, background, use]) => `${foreground} on ${background} (${use}): ${contrast(colours[foreground], colours[background]).toFixed(2)}`,
     );
     expect(failures).toEqual([]);
+  });
+
+  // The portal of the academy (ADR-0176 §3) tells its sections apart by their ground: darker than that of the panel, with a line that is seen around each card.
+  it.each(Object.keys(themes) as Array<keyof typeof themes>)('tell the sections of the portal apart in the %s theme, and keep its text above its threshold', (name) => {
+    const { ink, surface, muted } = themes[name];
+    const portal = (token: string): Rgb => mix(ink, surface, share(value(coverStyles.cssText, token), '--_ink', '--_surface'));
+    const [ground, edge] = [portal('--_ground'), portal('--_card-edge')];
+    expect([contrast(ink, ground), contrast(muted, ground)].map((ratio) => ratio >= TEXT)).toEqual([true, true]);
+    expect(contrast(surface, ground)).toBeGreaterThan(1.25);
+    expect(contrast(edge, surface)).toBeGreaterThan(2);
+  });
+
+  it('keep what leads darker than the page in both themes, with text that is read on it', () => {
+    expect([value(light, '--_lead'), value(light, '--_on-lead')]).toEqual(['var(--_ink)', 'var(--_surface)']);
+    expect(value(dark, '--_on-lead')).toBe('var(--_ink)');
+    const { ink, surface } = themes.dark;
+    const lead = mix([0, 0, 0], surface, Number(/color-mix\(in srgb, #000000 (\d+)%, var\(--_surface\)\)/.exec(value(dark, '--_lead'))?.[1]) / 100);
+    expect(luminance(lead)).toBeLessThan(luminance(surface));
+    expect(contrast(ink, lead)).toBeGreaterThan(7);
   });
 
   it('leave the light defaults as they were', () => {

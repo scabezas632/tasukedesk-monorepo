@@ -2,7 +2,7 @@ import { css } from 'lit';
 
 /**
  * The dark defaults (ADR-0097), shared by `theme="dark"` and by `theme="auto"` on a dark system. Only the `--_default-*` names change, so the
- * host's `--tasuke-*` still win; `--_danger`, `--_seal` and the shadow are private. Contrast of every pair: `__tests__/themes.spec.ts`.
+ * host's `--tasuke-*` still win; `--_danger`, `--_seal`, the shadow and `--_lead` are private. Contrast of every pair: `__tests__/themes.spec.ts`.
  * It must not declare `--_edge`: the launcher reuses that name for its own spacing, and this selector would beat it. A product whose appearance asks for a
  * dark or auto theme reuses it for an element without a `theme` attribute (`appearance-sheet.ts`). It also swaps which header logo shows (ADR-0107 point 21).
  */
@@ -14,6 +14,8 @@ export const darkDefaults = css`
   --_danger: #fda29b;
   --_seal: #f0705f;
   --_shadow-ink: #000000;
+  --_lead: color-mix(in srgb, #000000 45%, var(--_surface));
+  --_on-lead: var(--_ink);
   --_logo-light: none;
   --_logo-dark: block;
   color-scheme: dark;
@@ -50,6 +52,9 @@ export const theme = css`
     --_default-ink: #111827;
     --_default-surface: #ffffff;
     --_shadow-ink: var(--_ink);
+    /* What leads a page of the portal of the academy, and its foot (ADR-0176 §3): darker than the page in both themes. */
+    --_lead: var(--_ink);
+    --_on-lead: var(--_surface);
 
     /* ADR-0107 points 19 and 22: the host's --tasuke-*, then the product's appearance (--_product-*, appearance-sheet.ts), then the Tasuke default. */
     --_accent: var(--tasuke-accent, var(--_product-accent, var(--_default-accent)));

@@ -2,6 +2,7 @@ import type { Academy, AcademyCourse, AcademyCourseSummary, AcademySectionSummar
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { formatDay } from '../format/dates.js';
+import type { AcademyKey } from '../i18n/academy-messages.js';
 import { aboutExam } from './academy-exam.js';
 import { countOf, isDue, isStarted, nextOf, renderLanguage, withTitle } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
@@ -326,11 +327,11 @@ function renderNextStep(host: AcademyHost, course: AcademyCourse, goOn: HomeWays
 }
 
 /** What there is by topic. Parts `topics` and `topic-button`. */
-export const renderTopics = (host: AcademyHost, sections: Academy['sections'], seeTopic: HomeWays['seeTopic']): TemplateResult | typeof nothing =>
+export const renderTopics = (host: AcademyHost, sections: Academy['sections'], seeTopic: HomeWays['seeTopic'], title: AcademyKey = 'academy.topics'): TemplateResult | typeof nothing =>
   sections.length === 0
     ? nothing
     : html`<section class="home-part" aria-labelledby="topics-title">
-        <h3 id="topics-title">${host.t('academy.topics')}</h3>
+        <h3 id="topics-title">${host.t(title)}</h3>
         <ul class="card rows topics" part="topics">
           ${sections.map(
             (section) =>

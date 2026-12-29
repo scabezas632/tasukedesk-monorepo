@@ -33,7 +33,7 @@ import { examStyles, renderExam } from './academy-exam-page.js';
 import { crumbStyles, renderCrumbs } from './academy-crumbs.js';
 import type { Crumbs } from './academy-crumbs.js';
 import type { OpenExam } from './academy-exam.js';
-import { COVER, coverStyles, renderCoverAbout, renderCoverBrand, renderCoverFoot, renderCoverHome, renderCoverMenu, renderCoverCourse, renderCoverSlot } from './academy-cover.js';
+import { COVER, coverStyles, renderCoverAbout, renderCoverBrand, renderCoverFoot, renderCoverHome, renderCoverMenu, renderCoverPage, renderCoverCourse, renderCoverSlot } from './academy-cover.js';
 import { homeStyles, renderHome } from './academy-home.js';
 import { menuStyles, renderMenu, renderMenuBar } from './academy-menu.js';
 import type { AcademyMenu, MenuPage } from './academy-menu.js';
@@ -1067,24 +1067,24 @@ export class TasukeAcademy extends TasukeElement {
     // The title of the home asks what the field answers; that of another page is of what is under it.
     const asks = list === undefined && found === undefined;
     const toggleSearch = (): void => void this.toggleSearch();
-    const page = html`<div class="page" part="page">
-      ${asks ? head : nothing}
-      ${searchable
-        ? renderSearch(this, {
-            words: this.words,
-            results: this.results,
-            open: isSearching || this.isCover,
-            aside: list !== undefined && (list.kind === 'certificates' || isOfCompany(list)),
-            write: (words) => this.write(words),
-            submit: () => this.submit(),
-            clear: () => {
-              this.write('');
-              this.focusField();
-            },
-          })
-        : nothing}
-      ${asks ? nothing : head}
-      ${found === undefined
+    const search = searchable
+      ? renderSearch(this, {
+          words: this.words,
+          results: this.results,
+          open: isSearching || this.isCover,
+          aside: list !== undefined && (list.kind === 'certificates' || isOfCompany(list)),
+          write: (words) => this.write(words),
+          submit: () => this.submit(),
+          clear: () => {
+            this.write('');
+            this.focusField();
+          },
+        })
+      : nothing;
+    // One template for both orders: another one would draw the search again, and the field would lose the focus.
+    const top = html`${asks ? head : nothing} ${search} ${asks ? nothing : head}`;
+    const content =
+      found === undefined
         ? this.renderContent(home)
         : renderFound(this, found, {
             open: (article, row) => this.openArticle(article, row),
@@ -1092,10 +1092,8 @@ export class TasukeAcademy extends TasukeElement {
               this.focusField();
               void this.search();
             },
-          })}
-      ${this.isCover ? renderCoverFoot(this.renderNote()) : nothing}
-    </div>`;
-    if (this.isCover) return page;
+          });
+    if (this.isCover) return html`${renderCoverPage(top, html`${content}`)} ${renderCoverFoot(this.renderNote())}`;
     return html`<div class=${alone ? 'academy alone' : 'academy'} @keydown=${(event: KeyboardEvent) => this.leaveMenu(event)}>
       ${renderMenuBar(this, {
         current: found === undefined ? this.nameOf(list) : undefined,
@@ -1104,7 +1102,7 @@ export class TasukeAcademy extends TasukeElement {
         search: searchable ? { open: isSearching, toggle: toggleSearch } : undefined,
       })}
       ${renderMenu(this, this.menuOf(home, found === undefined), this.menuOpen)}
-      ${page}
+      <div class="page" part="page">${top} ${content}</div>
     </div>`;
   }
 
@@ -1217,8 +1215,9 @@ export class TasukeAcademy extends TasukeElement {
     const unread = content.kind === 'ready' ? undefined : renderUnread(this, content, () => this.retryPath(path));
     if (this.isCover) {
       return html`<div class="view walk-view">
-        ${crumbs} ${content.kind === 'ready' ? renderPathSteps(this, content.value, this.pathWays(content.value)) : unread} ${renderCoverFoot(this.renderNote())}
-      </div>`;
+        ${crumbs} ${content.kind === 'ready' ? renderPathSteps(this, content.value, this.pathWays(content.value)) : unread}
+        </div>
+        ${renderCoverFoot(this.renderNote())}`;
     }
     return html`<div class="view walk-view">
       ${crumbs} ${this.renderHead(this.named(path), renderLanguage(this, path.language))}
@@ -1244,8 +1243,8 @@ export class TasukeAcademy extends TasukeElement {
       return html`<div class="view walk-view">
         ${crumbs} ${of} ${onward}
         ${content.kind === 'ready' ? renderSteps(this, content.value, this.walkWays(content.value)) : renderUnread(this, content, () => this.retryCourse(course))}
-        ${renderCoverFoot(this.renderNote())}
-      </div>`;
+        </div>
+        ${renderCoverFoot(this.renderNote())}`;
     }
     return html`<div class="view walk-view">
       ${crumbs} ${this.renderHead(this.named(course), renderLanguage(this, course.language))} ${of}

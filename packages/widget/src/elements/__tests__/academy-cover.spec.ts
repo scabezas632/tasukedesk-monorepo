@@ -154,11 +154,34 @@ describe('<tasuke-academy layout="cover">', () => {
     expect(text(part(element, 'course-continue'))).toBe('Seguir');
   });
 
+  it('tells the parts of a page apart: what it is and its search, what there is, and who sees what is opened', async () => {
+    const element = await academy();
+    const [head, main, foot] = ['cover-head', 'cover-main', 'cover-foot'].map((name) => part(element, name));
+    expect([text(head?.querySelector('h2')), head?.querySelector('[part~="search"]') !== null]).toEqual(['¿Qué necesitas resolver?', true]);
+    expect([...(main?.querySelectorAll('h3') ?? [])].map(text)).toEqual(['Busca por tema', 'Otros cursos']);
+    expect([text(foot?.querySelector('[part~="note"]')), foot?.querySelector('slot')?.name]).toEqual(['El equipo de soporte puede ver qué artículos abres y si te sirvieron.', 'links']);
+    for (const page of [part(element, 'cover-course'), item(element, 'Cursos')]) {
+      await click(element, page);
+      expect(parts(element, 'cover-foot')).toHaveLength(1);
+    }
+    expect(part(await academy(home(walk()), {}), 'cover-head')).toBeNull(); // inside a product nothing changes
+  });
+
+  it('leads to all of the courses when the home does not show them all', async () => {
+    const more = Array.from({ length: 4 }, (_, index) => ({ ...other, id: id(`3b0${index}`), title: `Otro ${index + 1}` }));
+    const element = await academy(home(walk(), { courses: [summaryOf(walk()), ...more] }));
+    const others = part(element, 'other-courses');
+    expect([...(others?.querySelectorAll('.article-title') ?? [])].map(text)).toEqual(['Otro 1', 'Otro 2', 'Otro 3']);
+    await click(element, part(element, 'all-courses'));
+    expect(text(focused(element))).toBe('Cursos');
+    expect(part(await academy(), 'all-courses')).toBeNull();
+  });
+
   it('offers in the home the other courses that are not finished, and says who sees what is opened', async () => {
     const element = await academy();
     const others = part(element, 'other-courses');
     expect(text(others?.querySelector('h3'))).toBe('Otros cursos');
-    expect([...(others?.querySelectorAll('button') ?? [])].map(text)).toEqual(['Seguridad en la obra 4 artículos y un examen · unos 6 minutos']);
+    expect([...(others?.querySelectorAll('button') ?? [])].map(text)).toEqual(['Seguridad en la obra Lo que conviene saber el primer día. 4 artículos y un examen · unos 6 minutos Con certificado']);
     expect(parts(element, 'note').map(text)).toEqual(['El equipo de soporte puede ver qué artículos abres y si te sirvieron.']);
     await click(element, others?.querySelector('button'));
     await settle(element);

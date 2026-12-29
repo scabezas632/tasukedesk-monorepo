@@ -1,4 +1,4 @@
-import type { Academy, AcademyArticle, AcademyCourse, AcademyCourseSummary } from '@tasuke/sdk';
+import type { Academy, AcademyArticle, AcademyCourse } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { isCurrent, renderFinished, renderTopics, sayStage, stagesOf } from './academy-home.js';
@@ -7,7 +7,7 @@ import { WIDE } from './academy-menu.js';
 import type { MenuPage } from './academy-menu.js';
 import { aboutCourse, isDue, isStarted, nextOf, renderLanguage, withTitle } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
-import { chevron, menu } from './icons.js';
+import { award, chevron, menu } from './icons.js';
 
 /** ADR-0176 §3: the academy as the whole page of a portal. Its coloured half stays beside every page; where both do not fit it goes over them. */
 export const COVER = 'cover';
@@ -23,9 +23,8 @@ const OTHERS_SHOWN = 3;
 export const coverStyles = css`
   .cover {
     --_cover-side: clamp(1.25rem, 5cqi, 2.5rem);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
+    display: flex;
+    flex-direction: column;
     min-block-size: 100dvh;
     background: var(--_surface);
   }
@@ -256,28 +255,67 @@ export const coverStyles = css`
   }
   /* What is inside measures itself by the room the cover leaves it, not by the whole portal. */
   .cover-page {
+    /* The sections of a page are told apart by their ground, and the cards by a line that is seen on it: darker than in the panel of the widget, whose ground is small and has a header over it. */
+    --_ground: color-mix(in srgb, var(--_ink) 12%, var(--_surface));
+    --_card-edge: color-mix(in srgb, var(--_ink) 35%, var(--_surface));
+    --_elevation-flat: 0 0 0 1px var(--_card-edge);
+    --_bone: color-mix(in srgb, var(--_ink) 24%, var(--_surface));
     container: academy / inline-size;
     display: flex;
+    flex: 1 0 auto;
     flex-direction: column;
     min-width: 0;
+    background: var(--_ground);
   }
   .cover-page > * {
     --_page-side: clamp(1.25rem, 10cqi - 1.4rem, 4rem);
     flex: 1 0 auto;
   }
-  .cover-page > :is(.page, .view),
+  .cover-page > .reading-page {
+    background: var(--_surface);
+  }
+  .cover-page > .page {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .cover-page > .view,
   .cover-page .view.article-view.reading {
     width: 100%;
     max-width: none;
     margin: 0;
     padding: clamp(1.25rem, 5cqi, 3rem) var(--_page-side);
   }
-  .cover-page > :is(.page, .walk-view) {
-    display: flex;
-    flex-direction: column;
+  .cover-page > .walk-view {
+    align-content: start;
     gap: var(--_space-5);
   }
-  .cover-page > .page > .head h2,
+  /* What the page is, and its search. */
+  .cover-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    padding: clamp(1.25rem, 5cqi, 2.5rem) var(--_page-side);
+    border-block-end: 1px solid var(--_card-edge);
+    background: var(--_surface);
+  }
+  .cover-main {
+    container: page / inline-size;
+    flex: 1 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 2.25rem;
+    padding: clamp(1.25rem, 4cqi, 2.25rem) var(--_page-side) clamp(2rem, 5cqi, 3rem);
+  }
+  .cover-page .stage:not(:last-child)::after {
+    background: var(--_card-edge);
+  }
+  /* On the ground a link is of the ink: the accent of a product may be too light for it. */
+  .cover-page :is(.crumb, .home-title .quiet, .home-part > .quiet):not(.reading-page *) {
+    color: var(--_ink);
+  }
+  .cover-page .cover-head .head h2,
   .cover-page .view.article-view.reading h2 {
     font-size: 1.875rem;
     line-height: 1.08;
@@ -285,6 +323,7 @@ export const coverStyles = css`
   }
   .cover-page .search input {
     min-height: 3.75rem;
+    border: 2px solid var(--_ink);
     font-size: 1.125rem;
   }
   /* The article is the page: no card around it, and its lines no longer than they can be followed. */
@@ -306,7 +345,7 @@ export const coverStyles = css`
     margin-block-end: var(--_space-3);
   }
   @container ${WIDE} {
-    .cover-page > .page > .head h2,
+    .cover-page .cover-head .head h2,
     .cover-page .view.article-view.reading h2 {
       font-size: 3rem;
     }
@@ -317,77 +356,128 @@ export const coverStyles = css`
       margin: 0;
     }
   }
-  /* An index, not cards: a name, how many it has, and a line between one and the next. */
+  .cover-page .home-part h3 {
+    font-size: 1.25rem;
+    letter-spacing: -0.015em;
+  }
+  .home-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--_space-4);
+  }
+  .home-title .quiet {
+    padding-inline: 0;
+  }
+  /* A card for each topic, at every width. */
   .cover-page .topics {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
-    gap: 0 2.5rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(9.5em, 100%), 1fr));
+    gap: var(--_space-3);
     background: none;
     box-shadow: none;
   }
   .cover-page .topics li,
   .cover-page .topics li:is(:first-child, :last-child, :only-child) {
-    display: block;
+    display: grid;
     border: 0;
-    border-top: 1px solid var(--_line);
-    border-radius: 0;
-    background: none;
-    box-shadow: none;
+    border-radius: var(--_radius-card);
+    background: var(--_card);
+    box-shadow: var(--_elevation-flat);
   }
   .cover-page .topics .row {
-    display: flex;
-    flex-wrap: nowrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
     min-height: 4rem;
-    padding: var(--_space-2) 0;
-    border-radius: 0;
-  }
-  .cover-page .topics .row:hover {
-    background: none;
-    text-decoration: underline;
-    text-underline-offset: 0.25em;
+    padding: var(--_space-3) var(--_space-4);
   }
   .cover-page .topics .row > svg {
     display: none;
   }
-  .cover-page .topics .article-title {
+  .cover-page :is(.topics, .course-cards) .article-title {
     color: var(--_ink);
-    font-size: 1.25rem;
     font-weight: 700;
-    letter-spacing: -0.015em;
   }
-  /* It is told to who cannot see that the page starts with them. */
-  .cover-page #topics-title {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .cover-ends {
+  .course-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
-    align-items: start;
-    gap: var(--_space-5) 2.5rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(15em, 100%), 1fr));
+    gap: var(--_space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
-  .cover-foot {
+  .course-cards li {
+    display: grid;
+  }
+  .course-card-button {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: var(--_space-1);
+    padding: var(--_space-4);
+    border: 0;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .course-card-button:hover {
+    background: var(--_hover);
+  }
+  .course-card-button .article-title {
+    font-size: 1.0625rem;
+    line-height: 1.3;
+  }
+  .course-card-button .article-summary {
+    align-self: start;
+  }
+  .course-card-button .row-about {
+    flex-wrap: wrap;
+    gap: 0 var(--_space-3);
+    margin-block-start: var(--_space-2);
+    color: var(--_ink);
+    font-weight: 600;
+  }
+  @container page (width >= 34rem) {
+    .cover-page .topics {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .cover-page .topics .row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: var(--_space-3);
+    }
+    .cover-page .topics .row > svg {
+      display: block;
+      color: var(--_ink);
+    }
+  }
+  @container page (width < 34rem) {
+    .course-card-button .article-summary {
+      display: none;
+    }
+  }
+  /* The foot closes the page, edge to edge. */
+  .cover-page > .cover-foot {
     display: flex;
+    flex: none;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--_space-2) var(--_space-5);
-    margin-block-start: auto;
-    padding-block-start: var(--_space-4);
-    border-top: 1px solid var(--_line);
+    gap: var(--_space-1) var(--_space-5);
+    padding: var(--_space-4) var(--_page-side);
+    background: var(--_lead);
+    color: var(--_on-lead);
     font-size: 0.9375rem;
   }
   .cover-foot .note {
     flex: 1 1 18rem;
-    max-width: 28rem;
+    max-width: 34rem;
+    color: inherit;
     font-size: inherit;
   }
   @container ${BESIDE} {
     .cover {
+      display: grid;
       grid-template-columns: clamp(20rem, 33cqi, 26.25rem) minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
     }
@@ -418,7 +508,8 @@ export const coverStyles = css`
       align-items: center;
       justify-content: space-between;
       gap: 0 var(--_space-5);
-      padding: 1.75rem clamp(1.25rem, 5cqi, 4rem) 0;
+      padding: 1.25rem clamp(1.25rem, 5cqi, 4rem);
+      border-block-end: 1px solid color-mix(in srgb, var(--_ink) 35%, var(--_surface));
       background: none;
       color: var(--_ink);
     }
@@ -541,17 +632,22 @@ export const renderCoverMenu = (name: string, pages: readonly MenuPage[], open: 
     <div class="cover-tools">${textSize}<slot name="actions"></slot></div>
   </div>`;
 
-/** The other courses that are not finished. Parts `other-courses` and `course-button`. */
-function renderOthers(host: AcademyHost, others: readonly AcademyCourseSummary[], seeCourse: HomeWays['seeCourse']): TemplateResult | typeof nothing {
+/** The other courses that are not finished, a card for each, with the way to all of them when they are too many. Parts `other-courses`, `course-button` and `all-courses`. */
+function renderOthers(host: AcademyHost, courses: Academy['courses'], current: Academy['current'], { seeCourse, seeCourses }: HomeWays): TemplateResult | typeof nothing {
+  const others = courses.filter(({ id, finishedAt }) => finishedAt === null && id !== current?.id);
   if (others.length === 0) return nothing;
   return html`<section class="home-part" part="other-courses" aria-labelledby="others-title">
-    <h3 id="others-title">${host.t('academy.otherCourses')}</h3>
-    <ul class="card rows">
+    <div class="home-title">
+      <h3 id="others-title">${host.t('academy.otherCourses')}</h3>
+      ${others.length > OTHERS_SHOWN ? html`<button type="button" class="quiet" part="all-courses" @click=${seeCourses}>${host.t('academy.allCourses', { count: String(courses.length) })}</button>` : nothing}
+    </div>
+    <ul class="course-cards">
       ${others.slice(0, OTHERS_SHOWN).map(
         (course) =>
           html`<li>
-            <button type="button" class="row" part="course-button" data-course=${course.id} @click=${(event: Event) => seeCourse(course, event.currentTarget as Element)}>
-              <span class="article-title" lang=${course.language}>${course.title}</span> ${renderLanguage(host, course.language)} <span class="row-about">${aboutCourse(host, course)}</span>
+            <button type="button" class="card course-card-button" part="course-button" data-course=${course.id} @click=${(event: Event) => seeCourse(course, event.currentTarget as Element)}>
+              <span class="article-title" lang=${course.language}>${course.title}</span> <span class="article-summary" lang=${course.language}>${course.description}</span>
+              <span class="row-about">${aboutCourse(host, course)} ${course.givesCertificate ? html`<span class="gives">${award('')}${host.t('academy.withCertificate')}</span>` : nothing} ${renderLanguage(host, course.language)}</span>
             </button>
           </li>`,
       )}
@@ -559,12 +655,16 @@ function renderOthers(host: AcademyHost, others: readonly AcademyCourseSummary[]
   </section>`;
 }
 
-/** Under every page of the menu: who sees what is opened, and the links of the page around. */
-export const renderCoverFoot = (note: TemplateResult | typeof nothing): TemplateResult => html`<div class="cover-foot">${note}<slot name="links"></slot></div>`;
+/** A page of the menu: what it is and its search, what there is, each on its own ground. Parts `page`, `cover-head` and `cover-main`. */
+export const renderCoverPage = (head: TemplateResult, main: TemplateResult): TemplateResult =>
+  html`<div class="page" part="page">
+    <div class="cover-head" part="cover-head">${head}</div>
+    <div class="cover-main" part="cover-main">${main}</div>
+  </div>`;
+
+/** Under every page of the menu, of a course and of a path: who sees what is opened, and the links of the page around. Part `cover-foot`. */
+export const renderCoverFoot = (note: TemplateResult | typeof nothing): TemplateResult => html`<div class="cover-foot" part="cover-foot">${note}<slot name="links"></slot></div>`;
 
 /** The home beside the cover, which already has the course to go on with: what there is by topic, the other courses and the finished ones. */
 export const renderCoverHome = (host: AcademyHost, { courses, current, sections }: Academy, ways: HomeWays): TemplateResult =>
-  html`${renderTopics(host, sections, ways.seeTopic)}
-    <div class="cover-ends">
-      ${renderOthers(host, courses.filter(({ id, finishedAt }) => finishedAt === null && id !== current?.id), ways.seeCourse)} ${renderFinished(host, courses, ways)}
-    </div>`;
+  html`${renderTopics(host, sections, ways.seeTopic, 'academy.browseTopics')} ${renderOthers(host, courses, current, ways)} ${renderFinished(host, courses, ways)}`;

@@ -47,6 +47,7 @@ export const ACADEMY_PORTAL_STYLES = `
     [slot=actions] { margin: 0; }
     [slot=actions] button { width: auto; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .25rem; background: none; color: inherit; font-weight: 700; }
     [slot=actions] button:hover { text-decoration: underline; text-underline-offset: .3em; }
+    [slot=links] a { color: inherit; }
     [slot] :focus-visible { outline-color: currentColor; }
     [slot=cover] { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: 2rem; }
     [slot=cover] .drawing { display: none; }
