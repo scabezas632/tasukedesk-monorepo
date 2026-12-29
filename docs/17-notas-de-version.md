@@ -14,8 +14,8 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.45.0 — 2026-12-28
 
-Publicada desde la etiqueta `v0.45.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de esta
-sección.
+Publicada desde la etiqueta `v0.45.0` (commit `aa7f1b0f`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
 
 Una empresa puede tener su academia en un dominio propio, sin programar el sitio: Tasuke Desk la sirve con su marca, y el cliente
 entra con la cuenta que ya tiene en el producto. Viene apagada. Sin migraciones ni variables obligatorias, y compatible en `/v1`.
@@ -83,6 +83,15 @@ antes.
 - El portal tiene solo la academia: no muestra las consultas del cliente ni el botón de ayuda.
 - Con varias organizaciones en una instalación, un portal no puede tener un dominio propio, así que no se puede encender.
 - Siguen las [limitaciones de 0.44.0](#limitaciones-conocidas-0440).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.45.0` (`sha256:855fbd7f7e9d49b885260f06e1edf49cc870b7bd20e941fbc304373181cfe37c`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.45.0` (`sha256:da12c629f7915f2aa7f4c008da2250da3f1c135ecdbea74c69f62f2b6ecea2f3`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.45.0` (`sha256:ad014c99545656a7dabb740693ae9fe09685d051cbc581529f815a490092a949`) |
+| Archivos del widget y de la academia | `tasuke-widget.js` y `tasuke-academy.js`, cada uno con su `.sha384` y su `.map`, adjuntos a la GitHub Release `v0.45.0` |
 
 ## 0.44.0 — 2026-12-28
 
