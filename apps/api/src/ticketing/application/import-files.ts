@@ -96,7 +96,7 @@ export class ImportFiles {
         const content = downloaded.isOk() ? downloaded.unwrap() : undefined;
         const filename = attachmentNameOf(ref.fileName) ?? 'adjunto';
         const fits = content !== undefined && content.length > 0 && content.length <= limits.maxFileBytes && total + content.length <= limits.maxInboundMessageBytes;
-        const type = fits ? classifyAttachment(sniffAttachment(content), filename, allowedTypes) : undefined;
+        const type = fits ? classifyAttachment(sniffAttachment(content, allowedTypes), filename, allowedTypes) : undefined;
         if (content === undefined) skip('unavailable');
         else if (content.length === 0) skip('empty');
         else if (type === undefined) skip('too_large');

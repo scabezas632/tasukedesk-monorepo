@@ -29,6 +29,7 @@ Desde ADR-0162 Tasuke lee ese contenedor para reconocer los archivos de Project,
 ### 1. `xls`, como tipo que la instalación agrega
 - `ATTACHMENT_EXTRA_TYPES` acepta `xls`, además de `zip` y `mpp`. Vale para todos los canales, como cualquier tipo. Sin él, un
   `.xls` se rechaza como hasta ahora.
+- Donde no se admite, no se buscan sus macros: se rechaza igual, sin ese trabajo.
 - Se reconoce por su contenido: un libro de Excel en la raíz del contenedor (`Workbook`, de Excel 97 a 2003, o `Book`, de Excel
   5.0 y 95). Un `.doc`, un `.ppt` o un `.msi` se sigue rechazando, también si se llama `.xls`.
 - Lo que muchos sistemas exportan con extensión `.xls` sin ser un Excel (una página HTML, un CSV o un `.xlsx` renombrado) se
@@ -71,7 +72,9 @@ fórmulas maliciosas ni otros archivos incrustados.
 - Un `.xls` con un proyecto de VBA vacío se rechaza aunque no tenga código, y uno con un PowerPoint antiguo incrustado, aunque
   no tenga macros.
 - `xls` se activa cuando todas las réplicas tienen esta versión: una anterior no lo conoce y no arranca con él. Para volver a una
-  anterior, quitarlo antes de `ATTACHMENT_EXTRA_TYPES`.
+  anterior, quitarlo antes de `ATTACHMENT_EXTRA_TYPES`. Los mensajes que ya guardaron el motivo `MACROS` lo conservan, y el panel
+  anterior muestra ahí la clave del texto (`tickets.email.rejectedReason.MACROS`) en lugar del motivo. No se pierde nada y no hace
+  falta cambiar los datos.
 - `rejectedAttachments[].reason` de un mensaje puede valer `MACROS`: un cliente de la API con la lista cerrada tiene que agregarlo.
 - Un correo que ya se procesó no se vuelve a leer: el archivo rechazado se busca en la casilla.
 

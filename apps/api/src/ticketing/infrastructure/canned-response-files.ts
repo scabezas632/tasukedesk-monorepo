@@ -30,7 +30,7 @@ export class TicketingCannedResponseFiles implements CannedResponseFileStore {
     if (name === undefined) return Err(new InvalidAttachmentError('FILENAME'));
     if (content.length === 0) return Err(new InvalidAttachmentError('EMPTY'));
     if (content.length > this.limits.maxFileBytes) return Err(new AttachmentTooLargeError('FILE'));
-    const type = classifyAttachment(sniffAttachment(content), name, this.allowedTypes);
+    const type = classifyAttachment(sniffAttachment(content, this.allowedTypes), name, this.allowedTypes);
     if (type.isErr()) return type;
     const scanStatus = await this.scanner.scan(content);
     const contentType = MEDIA_TYPE_OF[type.unwrap()];

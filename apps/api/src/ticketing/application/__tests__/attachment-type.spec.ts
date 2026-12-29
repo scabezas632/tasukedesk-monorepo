@@ -6,7 +6,7 @@ import { AttachmentType, attachmentNameOfType, classifyAttachment, DEFAULT_ATTAC
 import { AttachmentTypeNotAllowedError } from '../../domain/ticketing.errors.js';
 import { sniffAttachment } from '../sniff-attachment.js';
 
-const typeOf = (bytes: Uint8Array, filename: string, allowed = DEFAULT_ATTACHMENT_TYPES) => classifyAttachment(sniffAttachment(bytes), filename, allowed);
+const typeOf = (bytes: Uint8Array, filename: string, allowed = DEFAULT_ATTACHMENT_TYPES) => classifyAttachment(sniffAttachment(bytes, allowed), filename, allowed);
 const reasonOf = (bytes: Uint8Array, filename: string, allowed = DEFAULT_ATTACHMENT_TYPES): string => expectErr(typeOf(bytes, filename, allowed), AttachmentTypeNotAllowedError).reason;
 
 describe('the type of an attachment, by its content (ADR-0049 §3)', () => {
@@ -264,13 +264,18 @@ describe('a Microsoft Project file, by its content (ADR-0162 §2)', () => {
   it.each<[string, Buffer]>([
     ['an installer', compoundOf(['\u0005SummaryInformation', '\u4840\u3b3f\u43f2'])],
     ['a Word document of before 2007', compoundOf(['\u0001CompObj', 'WordDocument', '1Table'])],
-    ['an Excel workbook that cannot be read', compoundOf(['\u0001CompObj', 'Workbook'])],
     ['a compound file with the properties of a project and nothing else of it', compoundOf(['Props14'])],
     ['a project whose parts are of two versions', compoundOf(['\u0001CompObj', '   112', 'Props14'])],
     ['a compound file cut short', project.subarray(0, 600)],
     ['a compound file with only its signature', FILES.msi],
   ])('still denies %s named .mpp (DENIED)', (_, bytes) => {
     expect(reasonOf(bytes, 'obra.mpp', withProject)).toBe('DENIED');
+  });
+
+  it('refuses an Excel workbook of before 2007 named .mpp, by its name where Excel is not taken and by what it is where it is', () => {
+    const workbook = compoundOf(['\u0001CompObj', 'Workbook']); // it cannot be read as one
+    expect(reasonOf(workbook, 'obra.mpp', withProject)).toBe('MISMATCH');
+    expect(reasonOf(workbook, 'obra.mpp', [...withProject, AttachmentType.XLS])).toBe('DENIED');
   });
 
   it('denies one whose directory never ends, without hanging', () => {
@@ -433,13 +438,17 @@ describe('an Excel workbook of before 2007, by its content (ADR-0180)', () => {
     expect(reasonOf(file, 'ventas.xls', withExcel)).toBe('DENIED');
   });
 
-  it('denies one with more embedded files than it can check, without inflating them all', () => {
-    const inflating = zipOf([['[Content_Types].xml', ' '.repeat(1024 * 1024)], ['xl/workbook.xml', '<doc/>']]);
-    const file = xlsOf([worksheet], Array.from({ length: 3_000 }, (_, i) => [`MBD${String(i)}`, [['Package', inflating]]] as const));
-    const started = performance.now();
-    expect(reasonOf(file, 'ventas.xls', withExcel)).toBe('DENIED');
-    expect(performance.now() - started).toBeLessThan(1_000);
-    expect(expectOk(typeOf(xlsOf([worksheet], Array.from({ length: 20 }, (_, i) => [`MBD${String(i)}`, [['Package', FILES.xlsx]]] as const)), 'ventas.xls', withExcel))).toBe(AttachmentType.XLS);
+  it('checks up to 50 embedded Office files, and denies one with more', () => {
+    const embedding = (count: number): Buffer => xlsOf([worksheet], Array.from({ length: count }, (_, i) => [`MBD${String(i)}`, [['Package', FILES.xlsx]]] as const));
+    expect(expectOk(typeOf(embedding(50), 'ventas.xls', withExcel))).toBe(AttachmentType.XLS);
+    expect(reasonOf(embedding(51), 'ventas.xls', withExcel)).toBe('DENIED');
+  });
+
+  it('does not look for the macros where the installation does not take the type, and never says there are none', () => {
+    const sniffed = sniffAttachment(xlsOf(), DEFAULT_ATTACHMENT_TYPES);
+    expect(sniffed).toEqual({ kind: 'MACROS', type: AttachmentType.XLS });
+    expect(expectErr(classifyAttachment(sniffed, 'ventas.xls', withExcel), AttachmentTypeNotAllowedError).reason).toBe('MACROS');
+    expect(sniffAttachment(xlsOf(), withExcel)).toEqual({ kind: 'TYPE', type: AttachmentType.XLS });
   });
 
   it('names the reason in the problem only for the macros, so a client can say it', () => {

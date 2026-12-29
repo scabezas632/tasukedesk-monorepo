@@ -413,7 +413,7 @@ export class ReceiveEmail {
       else if (kept.length >= limits.maxFilesPerMessage) refuse(RejectedAttachmentReason.TOO_MANY);
       else if (size > limits.maxFileBytes || total + size > limits.maxInboundMessageBytes) refuse(RejectedAttachmentReason.TOO_LARGE);
       else {
-        const sniffed = sniffAttachment(file.content);
+        const sniffed = sniffAttachment(file.content, allowedTypes);
         const classified = file.derived ? Ok(AttachmentType.TXT) : classifyAttachment(sniffed, filename, allowedTypes);
         if (classified.isErr()) {
           const { reason } = classified.unwrapErr();

@@ -29,9 +29,9 @@ const EBML_HEADER_LIMIT = 64;
  * What a file is, by its bytes only (ADR-0049 §3): the signature of an image, a video (ADR-0123 §4) or a PDF, the parts of an Office or OpenDocument file, or UTF-8 text. Anything
  * that runs is `DENIED` (executables of Windows, Linux and macOS, installers, Java and Android archives, Office documents with macros, scripts with a `#!`,
  * HTML and SVG); an Excel workbook of before 2007 with macros is `MACROS` (ADR-0180); anything else not recognized is `UNKNOWN`. Never the name and never the type the browser declared: `classifyAttachment` checks the name
- * against this.
+ * against this. The types of the installation only save work: the macros of a type it does not take are not looked for.
  */
-export function sniffAttachment(bytes: Uint8Array): SniffedContent {
+export function sniffAttachment(bytes: Uint8Array, allowedTypes: readonly AttachmentType[]): SniffedContent {
   if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return TYPE(AttachmentType.PNG);
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return TYPE(AttachmentType.JPEG);
   if (ascii(bytes, 0, 6) === 'GIF87a' || ascii(bytes, 0, 6) === 'GIF89a') return TYPE(AttachmentType.GIF);
@@ -42,7 +42,7 @@ export function sniffAttachment(bytes: Uint8Array): SniffedContent {
   if (startsWith(bytes, [0x1a, 0x45, 0xdf, 0xa3])) return sniffEbml(bytes);
   if (ascii(bytes, 0, 5) === '%PDF-') return TYPE(AttachmentType.PDF);
   if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) || startsWith(bytes, [0x50, 0x4b, 0x05, 0x06])) return sniffZip(bytes);
-  if (isCompoundFile(bytes)) return sniffCompound(bytes);
+  if (isCompoundFile(bytes)) return sniffCompound(bytes, allowedTypes);
   if (isExecutable(bytes)) return DENIED;
   return sniffText(bytes);
 }
@@ -108,15 +108,16 @@ function sniffEbml(bytes: Uint8Array): SniffedContent {
  * A compound file: an installer (msi) or an Office document of before 2007, denied, unless it is one of the two an installation may add:
  * - a Microsoft Project file (ADR-0162 §2), by the properties and the data of one version at its root (9: Project 2000-2003, 12: 2007, 14: 2010 and later). It
  *   may carry macros: that is why it is an extra type;
- * - an Excel workbook of before 2007 (ADR-0180), which says apart when its macros could not be ruled out, and is denied when it cannot be checked.
+ * - an Excel workbook of before 2007 (ADR-0180), which says apart when its macros could not be ruled out, and is denied when it cannot be checked. Where the installation does not
+ *   take it nothing is checked, and so nothing is ruled out: it is refused all the same, without the time a large file made on purpose would need.
  */
-function sniffCompound(bytes: Uint8Array): SniffedContent {
+function sniffCompound(bytes: Uint8Array, allowedTypes: readonly AttachmentType[]): SniffedContent {
   const file = readCompoundFile(bytes);
   const { entries } = file;
   const names = new Set(entries.filter((entry) => entry.atRoot).map((entry) => entry.name));
   if (names.has('\u0001CompObj') && ['9', '12', '14'].some((version) => names.has(`Props${version}`) && names.has(`   1${version}`))) return TYPE(AttachmentType.MPP);
   if (!isExcelWorkbook(entries)) return DENIED;
-  const macros = excelMacrosOf(file, macrosOfOfficeFile);
+  const macros = allowedTypes.includes(AttachmentType.XLS) ? excelMacrosOf(file, macrosOfOfficeFile) : 'NOT_RULED_OUT';
   if (macros === 'UNREADABLE') return DENIED;
   return macros === 'NONE' ? TYPE(AttachmentType.XLS) : { kind: 'MACROS', type: AttachmentType.XLS };
 }

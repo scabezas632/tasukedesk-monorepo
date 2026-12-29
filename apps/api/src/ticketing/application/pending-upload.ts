@@ -38,7 +38,7 @@ export function checkUpload(
   if (attachmentNameOf(filename) === undefined) return Err(new InvalidAttachmentError('FILENAME'));
   if (content.length === 0) return Err(new InvalidAttachmentError('EMPTY'));
   if (content.length > rules.limits.maxFileBytes) return Err(new AttachmentTooLargeError('FILE'));
-  const type = classifyAttachment(sniffAttachment(content), filename, rules.allowedTypes);
+  const type = classifyAttachment(sniffAttachment(content, rules.allowedTypes), filename, rules.allowedTypes);
   if (type.isErr()) return type;
   return Ok({ content, type: type.unwrap() });
 }
