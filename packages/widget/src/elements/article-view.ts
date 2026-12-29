@@ -502,7 +502,7 @@ const filesOf = (element: TasukeElement, reader: ArticleReader): BodyFiles => ({
 });
 
 const renderVideo = (element: TasukeElement, reader: ArticleReader, title: string, about: CustomerArticleVideo | null): TemplateResult | typeof nothing =>
-  about === null || reader.video === undefined ? nothing : renderArticleVideo(element, reader.video, { title, duration: about.duration, cover: about.coverId === null ? undefined : reader.images.get(about.coverId)?.url, captions: about.captions });
+  about === null || reader.video === undefined ? nothing : renderArticleVideo(element, reader.video, { title, duration: about.duration, cover: about.coverId === null ? undefined : reader.images.get(about.coverId)?.url });
 
 function renderBlock(element: TasukeElement, reader: ArticleReader, block: ArticleBlock): TemplateResult {
   const files = filesOf(element, reader);

@@ -91,6 +91,9 @@ export const theme = css`
     --_danger: #b42318;
     /* The brand layer's one stamp (apps/admin DESIGN.md "seal-solved"): a vermilion per theme, not themed by the host. */
     --_seal: #bf3a2d;
+    /* What lies on the picture of a video, which may be of any colour (ADR-0179 §6): the same two in every theme, not themed by the host. */
+    --_film: #0b0d14;
+    --_on-film: #ffffff;
     --_shadow: 0 16px 40px color-mix(in srgb, var(--_shadow-ink) 20%, transparent), 0 2px 8px color-mix(in srgb, var(--_shadow-ink) 10%, transparent);
     /* ADR-0107 point 7: two levels of depth inside the panel. A raised card (the home card, the case card) casts a soft shadow; a flat one has only its edge. */
     --_elevation-raised: 0 1px 2px color-mix(in srgb, var(--_shadow-ink) 6%, transparent), 0 8px 24px color-mix(in srgb, var(--_shadow-ink) 10%, transparent);

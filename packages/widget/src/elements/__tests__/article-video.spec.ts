@@ -54,7 +54,36 @@ describe('the video of an article', () => {
   const part = (element: Element, name: string) => shadow(element).querySelector<HTMLElement>(`[part~="${name}"]`);
   const button = (element: Element) => part(element, 'article-video-play');
   const player = (element: Element) => shadow(element).querySelector('video');
-  const quality = (element: Element) => shadow(element).querySelector<HTMLSelectElement>('[part~="article-video-quality"]');
+  type Choice = 'quality' | 'subtitles' | 'audio' | 'speed';
+  const gear = (element: Element) => part(element, 'article-video-settings');
+  const menu = (element: Element) => part(element, 'article-video-menu');
+  const items = (element: Element) => [...(menu(element)?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
+  /** What the gear offers, each with what is chosen; the menu is left closed. */
+  const offers = async (element: TasukeAcademy) => {
+    await press(element, gear(element));
+    const said = items(element).map((item) => [...item.querySelectorAll('strong, span')].map(text));
+    await press(element, gear(element));
+    return said;
+  };
+  /** What there is to choose of one of them, and which one is chosen; the menu is left closed. */
+  const choices = async (element: TasukeAcademy, name: Choice) => {
+    await press(element, gear(element));
+    await press(element, part(element, `article-video-${name}`));
+    const said = items(element).slice(1).map((item) => `${item.getAttribute('aria-checked') === 'true' ? '• ' : ''}${text(item)}`);
+    await press(element, gear(element));
+    return said;
+  };
+  const choose = async (element: TasukeAcademy, name: Choice, option: string) => {
+    await press(element, gear(element));
+    await press(element, part(element, `article-video-${name}`));
+    await press(element, items(element).find((item) => text(item) === option) ?? null);
+  };
+  const key = async (element: TasukeAcademy, target: Element | null | undefined, name: string) => {
+    const event = new KeyboardEvent('keydown', { key: name, bubbles: true, composed: true, cancelable: true });
+    target?.dispatchEvent(event);
+    await settle(element);
+    return event.defaultPrevented;
+  };
   const asked = (calls: readonly StubbedCall[]) => calls.filter(({ path }) => path.includes('/videos/')).map(({ path }) => path);
   const press = async (element: TasukeAcademy, target: HTMLElement | null) => {
     if (target === null) throw new Error('Nothing to press');
@@ -108,14 +137,15 @@ describe('the video of an article', () => {
     }
   });
 
-  it('plays in place with the controls of the browser once pressed, and takes the focus of the button', async () => {
+  it('plays in place with its own controls once pressed, and takes the focus of the button', async () => {
     const { api, element } = await reading();
     await press(element, button(element));
     expect(asked(api.calls)).toEqual([FILE]);
     const shown = player(element);
     expect(button(element)).toBeNull();
     expect([shown?.src, shown?.paused, shown?.getAttribute('aria-label')]).toEqual(['https://store.example.test/720p?first', false, TITLE]);
-    expect(['controls', 'playsinline'].map((name) => shown?.hasAttribute(name))).toEqual([true, true]);
+    expect(['controls', 'playsinline'].map((name) => shown?.hasAttribute(name))).toEqual([false, true]);
+    expect(part(element, 'article-video-controls')?.closest('.video-frame')).toBe(shown?.parentElement);
     expect(shown?.parentElement?.className).toBe('video-frame'); // its place is the one the button had
     expect(shadow(element).activeElement).toBe(shown);
   });
@@ -142,27 +172,112 @@ describe('the video of an article', () => {
     expect(shadow(element).activeElement).toBe(back);
   });
 
-  it('lets the customer choose the quality, and says which one «Automática» plays', async () => {
+  it('lets the customer choose the quality in the gear, and says which one «Automática» plays', async () => {
     const { api, element } = await reading();
     await press(element, button(element));
-    const options = () => [...(quality(element)?.options ?? [])].map((option) => [option.value, text(option)]);
-    expect(options()).toEqual([['AUTO', 'Automática (720p)'], ['1080p', '900p'], ['720p', '720p'], ['480p', '480p']]);
-    expect(quality(element)?.value).toBe('AUTO');
-    expect(text(quality(element)?.closest('label')?.querySelector('span'))).toBe('Calidad');
-    const [select, shown] = [quality(element), player(element)];
-    if (select === null) throw new Error('No quality to choose');
-    select.value = '480p';
-    select.dispatchEvent(new Event('change'));
-    await settle(element);
-    expect([player(element), player(element)?.src]).toEqual([shown, 'https://store.example.test/480p?first']);
-    expect([quality(element)?.value, options()[0]]).toEqual(['480p', ['AUTO', 'Automática']]);
+    expect(await offers(element)).toEqual([['Calidad', 'Automática (720p)'], ['Velocidad', 'Normal']]);
+    expect(await choices(element, 'quality')).toEqual(['• Automática (720p)', '900p', '720p', '480p']);
+    const shown = player(element);
+    await choose(element, 'quality', '480p');
+    expect([player(element), player(element)?.src, menu(element)]).toEqual([shown, 'https://store.example.test/480p?first', null]);
+    expect(await choices(element, 'quality')).toEqual(['Automática', '900p', '720p', '• 480p']);
     expect(asked(api.calls)).toHaveLength(1);
   });
 
   it('offers no quality to choose when there is only one', async () => {
     const { element } = await reading({ [`GET ${FILE}`]: respond.json(video('first', [version('480p', 640, 360)])) });
     await press(element, button(element));
-    expect([player(element)?.src, quality(element)]).toEqual(['https://store.example.test/480p?first', null]);
+    expect(player(element)?.src).toBe('https://store.example.test/480p?first');
+    expect(await offers(element)).toEqual([['Velocidad', 'Normal']]);
+  });
+
+  describe('its controls (ADR-0179 §6)', () => {
+    const line = (element: Element) => part(element, 'article-video-time') as HTMLInputElement | null;
+    const label = (element: Element, name: string) => part(element, name)?.getAttribute('aria-label');
+    const playing = async () => {
+      const { element } = await reading();
+      await press(element, button(element));
+      const shown = player(element);
+      if (shown === null) throw new Error('No video');
+      shown.dispatchEvent(new Event('loadedmetadata'));
+      return { element, shown };
+    };
+
+    it('say where it is and how long it is, and take it elsewhere', async () => {
+      const { element, shown } = await playing();
+      shown.currentTime = 65.4;
+      shown.dispatchEvent(new Event('timeupdate'));
+      await settle(element);
+      expect([line(element)?.getAttribute('aria-label'), line(element)?.value, line(element)?.max, line(element)?.getAttribute('aria-valuetext')]).toEqual(['Avance', '65.4', '272', '1:05 de 4:32']);
+      expect(text(part(element, 'article-video-clock'))).toBe('1:05 / 4:32');
+      const time = line(element);
+      if (time === null) throw new Error('No line');
+      time.value = '100';
+      time.dispatchEvent(new Event('input'));
+      expect(shown.currentTime).toBe(100);
+    });
+
+    it('stop it and go on, and turn its sound off and on, each named by what it does', async () => {
+      const { element, shown } = await playing();
+      expect(label(element, 'article-video-toggle')).toBe('Pausar');
+      await press(element, part(element, 'article-video-toggle'));
+      expect([shown.paused, label(element, 'article-video-toggle')]).toEqual([true, 'Reproducir']);
+      await press(element, part(element, 'article-video-toggle'));
+      expect(shown.paused).toBe(false);
+      await press(element, part(element, 'article-video-mute'));
+      expect([shown.muted, label(element, 'article-video-mute')]).toEqual([true, 'Activar el sonido']);
+      const volume = part(element, 'article-video-volume') as HTMLInputElement | null;
+      if (volume === null) throw new Error('No volume');
+      expect([volume.getAttribute('aria-label'), volume.value]).toEqual(['Volumen', '0']);
+      volume.value = '0.3';
+      volume.dispatchEvent(new Event('input'));
+      await settle(element);
+      expect([shown.muted, shown.volume, label(element, 'article-video-mute')]).toEqual([false, 0.3, 'Silenciar']);
+    });
+
+    it('answer to the keyboard, and leave alone what is not theirs', async () => {
+      const { element, shown } = await playing();
+      shown.currentTime = 50;
+      expect([await key(element, shown, 'ArrowRight'), shown.currentTime]).toEqual([true, 55]);
+      expect([await key(element, line(element), 'ArrowLeft'), shown.currentTime]).toEqual([true, 50]);
+      expect([await key(element, shown, ' '), shown.paused]).toEqual([true, true]);
+      expect([await key(element, gear(element), ' '), await key(element, shown, 'Tab'), shown.paused]).toEqual([false, false, true]);
+    });
+
+    it('have a speed to choose, written as numbers are', async () => {
+      const { element, shown } = await playing();
+      expect(await choices(element, 'speed')).toEqual(['0,5×', '0,75×', '• Normal', '1,25×', '1,5×', '2×']);
+      await choose(element, 'speed', '1,5×');
+      expect([shown.playbackRate, await offers(element)]).toEqual([1.5, [['Calidad', 'Automática (720p)'], ['Velocidad', '1,5×']]]);
+    });
+
+    it('have a menu that is walked with the arrows, and that gives the focus back to the gear', async () => {
+      const { element } = await playing();
+      const at = () => shadow(element).activeElement;
+      expect(['aria-haspopup', 'aria-expanded', 'aria-label'].map((name) => gear(element)?.getAttribute(name))).toEqual(['menu', 'false', 'Ajustes']);
+      await press(element, gear(element));
+      expect([gear(element)?.getAttribute('aria-expanded'), menu(element)?.getAttribute('role'), menu(element)?.getAttribute('aria-label'), text(at())]).toEqual(['true', 'menu', 'Ajustes', 'Calidad Automática (720p)']);
+      await key(element, at(), 'ArrowDown');
+      expect(text(at())).toBe('Velocidad Normal');
+      await key(element, at(), 'ArrowDown');
+      expect(text(at())).toBe('Calidad Automática (720p)');
+      await key(element, at(), 'End');
+      await key(element, at(), 'ArrowRight');
+      expect([menu(element)?.getAttribute('aria-label'), text(at()), at()?.getAttribute('role')]).toEqual(['Velocidad', 'Normal', 'menuitemradio']);
+      await key(element, at(), 'Home');
+      expect(text(at())).toBe('Volver Velocidad');
+      await key(element, at(), 'ArrowLeft');
+      expect(text(at())).toBe('Velocidad Normal');
+      expect([await key(element, at(), 'Escape'), menu(element), at() === gear(element)]).toEqual([true, null, true]);
+      await choose(element, 'quality', '480p');
+      expect(at()).toBe(gear(element));
+    });
+
+    it('are left with Tab from the menu, which closes', async () => {
+      const { element } = await playing();
+      await press(element, gear(element));
+      expect([await key(element, shadow(element).activeElement, 'Tab'), menu(element), shadow(element).activeElement === gear(element)]).toEqual([false, null, true]);
+    });
   });
 
   describe('with subtitles (ADR-0179 §6)', () => {
@@ -175,54 +290,64 @@ describe('the video of an article', () => {
       [`GET ${lines(ENGLISH)}`]: respond.json({ cues: [{ start: 0, end: 2000, text: 'Open <the> site.' }] }),
       ...extra,
     });
-    const subtitles = (element: Element) => shadow(element).querySelector<HTMLSelectElement>('[part~="article-video-subtitles"]');
+    /** The button that turns them on and off, and whether they are on. */
+    const toggle = (element: Element) => part(element, 'article-video-subtitles-toggle');
+    const on = (element: Element) => toggle(element)?.getAttribute('aria-pressed') === 'true';
+    const said = (element: Element) => [...shadow(element).querySelectorAll('.video-lines span')].map(text);
     const requested = (calls: readonly StubbedCall[]) => calls.filter(({ path }) => path.includes('/captions/')).map(({ path }) => path);
-    const tracks = (element: Element) => [...(player(element)?.textTracks ?? [])].map(({ label, language, mode, cues }) => [label, language, mode, mode === 'disabled' ? 0 : (cues?.length ?? 0)]);
-    const pick = async (element: TasukeAcademy, value: string) => {
-      const select = subtitles(element);
-      if (select === null) throw new Error('No subtitles to choose');
-      select.value = value;
-      select.dispatchEvent(new Event('change'));
-      await settle(element);
-    };
+    const tracks = (element: Element) => [...(player(element)?.textTracks ?? [])].filter(({ mode }) => mode !== 'showing').map(({ label, language }) => [label, language]);
 
-    it('offers them beside the quality, off for who hears their language, and asks for the lines of one when it is chosen', async () => {
+    it('offers them in the gear, off for who hears their language, and asks for the lines of one when it is chosen', async () => {
       const { api, element } = await reading(captioned([SPANISH, ENGLISH]));
       await press(element, button(element));
-      expect([...(subtitles(element)?.options ?? [])].map((option) => [option.value, text(option), option.getAttribute('lang')])).toEqual([['', 'Desactivados', null], ['es', 'Español', 'es'], ['en', 'English', 'en']]);
-      expect([subtitles(element)?.value, text(subtitles(element)?.closest('label')?.querySelector('span')), requested(api.calls)]).toEqual(['', 'Subtítulos', []]);
-      await pick(element, 'es');
-      expect([subtitles(element)?.value, requested(api.calls), tracks(element)]).toEqual(['es', [lines(SPANISH)], [['Español', 'es', 'showing', 1], ['English', 'en', 'disabled', 0]]]);
-      await pick(element, '');
-      expect([subtitles(element)?.value, tracks(element).map(([, , mode]) => mode)]).toEqual(['', ['disabled', 'disabled']]);
+      expect(await offers(element)).toEqual([['Calidad', 'Automática (720p)'], ['Subtítulos', 'Desactivados'], ['Velocidad', 'Normal']]);
+      expect(await choices(element, 'subtitles')).toEqual(['• Desactivados', 'Español', 'English']);
+      expect([on(element), requested(api.calls)]).toEqual([false, []]);
+      await choose(element, 'subtitles', 'English');
+      // Drawn over the video, where its controls do not cover them: the browser shows none.
+      expect([on(element), requested(api.calls), said(element)]).toEqual([true, [lines(ENGLISH)], ['Open <the> site.']]);
+      expect(tracks(element)).toEqual([['Español', 'es'], ['English', 'en']]);
+      expect(shadow(element).querySelector('.video-lines')?.getAttribute('lang')).toBe('en');
+      await choose(element, 'subtitles', 'Desactivados');
+      expect([on(element), said(element)]).toEqual([false, []]);
+    });
+
+    it('turns them on and off with one button, in the language of who reads', async () => {
+      const { element } = await reading(captioned([SPANISH, ENGLISH]));
+      await press(element, button(element));
+      expect(toggle(element)?.getAttribute('aria-label')).toBe('Subtítulos');
+      await press(element, toggle(element));
+      expect([on(element), said(element)]).toEqual([true, ['Abre la obra.']]);
+      await press(element, toggle(element));
+      expect([on(element), said(element)]).toEqual([false, []]);
     });
 
     it('begins with them on for who reads another language than the one it is spoken in, also when they change it while it plays', async () => {
       const { api, element } = await reading(captioned([ENGLISH]));
       await press(element, button(element));
-      expect([subtitles(element)?.value, requested(api.calls)]).toEqual(['', []]);
+      expect([on(element), requested(api.calls)]).toEqual([false, []]);
       element.setAttribute('lang', 'en');
       await settle(element);
-      expect([subtitles(element)?.value, requested(api.calls), text(subtitles(element)?.options[0])]).toEqual(['en', [lines(ENGLISH)], 'Off']);
+      expect([on(element), requested(api.calls), await choices(element, 'subtitles')]).toEqual([true, [lines(ENGLISH)], ['Off', '• English']]);
     });
 
-    it('offers them when there is only one quality, and nothing where there are neither', async () => {
+    it('offers them when there is only one quality, and no button where there are none', async () => {
       const single = { [`GET ${FILE}`]: respond.json(video('first', [version('480p', 640, 360)])) };
       const { element } = await reading(captioned([ENGLISH], single));
       await press(element, button(element));
-      expect([subtitles(element) === null, quality(element)]).toEqual([false, null]);
+      expect([toggle(element) === null, await offers(element)]).toEqual([false, [['Subtítulos', 'Desactivados'], ['Velocidad', 'Normal']]]);
       element.remove();
       const { element: bare } = await reading(captioned([], single));
       await press(bare, button(bare));
-      expect([player(bare) === null, shadow(bare).querySelector('.video-foot')]).toEqual([false, null]);
+      expect([player(bare) === null, toggle(bare), await offers(bare)]).toEqual([false, null, [['Velocidad', 'Normal']]]);
     });
 
     it('says that they did not load, and leaves them off', async () => {
       const { element } = await reading(captioned([ENGLISH], { [`GET ${lines(ENGLISH)}`]: respond.problem(404, 'ARTICLE_CAPTIONS_NOT_FOUND') }));
       await press(element, button(element));
-      await pick(element, 'en');
+      await press(element, toggle(element));
       const failed = part(element, 'article-video-subtitles-error');
-      expect([text(failed), failed?.getAttribute('role'), subtitles(element)?.value]).toEqual(['No pudimos cargar los subtítulos.', 'alert', '']);
+      expect([text(failed), failed?.getAttribute('role'), on(element)]).toEqual(['No pudimos cargar los subtítulos.', 'alert', false]);
     });
   });
 
@@ -235,38 +360,30 @@ describe('the video of an article', () => {
       [`GET ${SPOKEN}`]: respond.json({ ...video('english'), id: AUDIO.id }),
       ...extra,
     });
-    const audio = (element: Element) => shadow(element).querySelector<HTMLSelectElement>('[part~="article-video-audio"]');
-    const hear = async (element: TasukeAcademy, language: string) => {
-      const select = audio(element);
-      if (select === null) throw new Error('No sound to choose');
-      select.value = language;
-      select.dispatchEvent(new Event('change'));
-      await settle(element);
-    };
 
-    it('offers each language by its name before the rest, and goes on in the one that is chosen', async () => {
+    it('offers each language by its name, and goes on in the one that is chosen', async () => {
       const { api, element } = await reading(spoken());
       await press(element, button(element));
-      expect([...(audio(element)?.options ?? [])].map((option) => [option.value, text(option), option.getAttribute('lang')])).toEqual([['es', 'Español', 'es'], ['en', 'English', 'en']]);
-      expect([audio(element)?.value, [...shadow(element).querySelectorAll('.video-choice > span')].map(text)]).toEqual(['es', ['Audio', 'Calidad']]);
+      expect(await offers(element)).toEqual([['Calidad', 'Automática (720p)'], ['Audio', 'Español'], ['Velocidad', 'Normal']]);
+      expect(await choices(element, 'audio')).toEqual(['• Español', 'English']);
       const shown = player(element);
-      await hear(element, 'en');
-      expect([player(element), shown?.src, shown?.paused, audio(element)?.value]).toEqual([shown, 'https://store.example.test/720p?english', false, 'en']);
+      await choose(element, 'audio', 'English');
+      expect([player(element), shown?.src, shown?.paused, await choices(element, 'audio')]).toEqual([shown, 'https://store.example.test/720p?english', false, ['Español', '• English']]);
       expect(asked(api.calls)).toEqual([FILE, SPOKEN]);
     });
 
     it('begins in the language of who reads it, and asks for that one alone', async () => {
       const { api, element } = await reading(spoken(), { lang: 'en' });
       await press(element, button(element));
-      expect([asked(api.calls), audio(element)?.value, text(audio(element)?.closest('label')?.querySelector('span'))]).toEqual([[SPOKEN], 'en', 'Audio']);
+      expect([asked(api.calls), await choices(element, 'audio')]).toEqual([[SPOKEN], ['Español', '• English']]);
     });
 
     it('says that it could not change it, and goes on as it was', async () => {
       const { element } = await reading(spoken({ [`GET ${SPOKEN}`]: respond.problem(404, 'ARTICLE_VIDEO_NOT_FOUND') }));
       await press(element, button(element));
-      await hear(element, 'en');
+      await choose(element, 'audio', 'English');
       const failed = part(element, 'article-video-audio-error');
-      expect([text(failed), failed?.getAttribute('role'), audio(element)?.value, player(element)?.src]).toEqual(['No pudimos cambiar el audio.', 'alert', 'es', 'https://store.example.test/720p?first']);
+      expect([text(failed), failed?.getAttribute('role'), await choices(element, 'audio'), player(element)?.src]).toEqual(['No pudimos cambiar el audio.', 'alert', ['• Español', 'English'], 'https://store.example.test/720p?first']);
     });
   });
 
@@ -370,7 +487,7 @@ describe('the video of an article', () => {
     expect(text(button(element))).toBe('Play video 4:32');
     expect([part(element, 'article')?.getAttribute('lang'), button(element)?.getAttribute('lang')]).toEqual(['es', 'en']);
     await press(element, button(element));
-    expect([text(quality(element)?.closest('label')?.querySelector('span')), text(quality(element)?.options[0]), quality(element)?.closest('[lang]')?.getAttribute('lang')]).toEqual(['Quality', 'Automatic (720p)', 'en']);
+    expect([await offers(element), gear(element)?.closest('[lang]')?.getAttribute('lang')]).toEqual([[['Quality', 'Automatic (720p)'], ['Speed', 'Normal']], 'en']);
   });
 
   it('is the same in the article offered while a request is written', async () => {
