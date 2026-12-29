@@ -71,9 +71,9 @@ test.describe('the video of an article', () => {
     const academy = await openArticle(page);
     await expect(playButton(academy)).toHaveAccessibleName(`${copy('attachments.play')} 0:12`);
     await expect(playButton(academy).locator('img')).toBeVisible();
-    // Drawn over the title, which is what comes first in the page.
+    // Under the title and the summary, where it is read (ADR-0181).
     const title = academy.getByRole('heading', { name: UPLOAD.title });
-    expect((await playButton(academy).boundingBox())?.y).toBeLessThan((await title.boundingBox())?.y ?? 0);
+    expect((await playButton(academy).boundingBox())?.y).toBeGreaterThan((await title.boundingBox())?.y ?? Infinity);
     expect(requests.filter((url) => /videos/.test(url))).toEqual([]);
     await playButton(academy).focus();
     await page.keyboard.press('Enter');
@@ -81,7 +81,7 @@ test.describe('the video of an article', () => {
     await expect(video).toBeFocused();
     await expect(video).toHaveAttribute('aria-label', UPLOAD.title);
     await playing(academy, '/demo/videos/');
-    expect((await academy.locator('.video-frame').boundingBox())?.y).toBeLessThan((await title.boundingBox())?.y ?? 0);
+    expect((await academy.locator('.video-frame').boundingBox())?.y).toBeGreaterThan((await title.boundingBox())?.y ?? Infinity);
     await page.keyboard.press('Space');
     await expect.poll(async () => (await state(academy)).paused).toBe(true);
     // Everything else with the keyboard too: the line of the time, the buttons and the menu of the gear, that Escape closes.

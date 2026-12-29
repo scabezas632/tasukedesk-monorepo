@@ -9671,7 +9671,7 @@
       "video": {
         "label": "Video del artículo",
         "add": "Agrega un video",
-        "addHint": "Irá arriba de todo, antes del título. Arrástralo aquí o elígelo.",
+        "addHint": "Irá entre el resumen y el texto. Arrástralo aquí o elígelo.",
         "choose": "Elegir video",
         "drop": "Suelta el video aquí",
         "dropHint": "Se convierte en tu navegador, en calidades de hasta 1080p.",

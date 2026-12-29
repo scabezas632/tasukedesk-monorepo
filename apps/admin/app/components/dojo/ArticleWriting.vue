@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useId } from 'vue';
+import { useId, useTemplateRef } from 'vue';
 import type { ArticleLanguage } from '@tasuke/sdk';
 import type { JSONContent } from '@tiptap/core';
 import { MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TITLE } from '../../utils/articles';
@@ -12,6 +12,8 @@ import SheetField from './SheetField.vue';
 /**
  * ADR-0172 §1: what is written of an article in one language, on the sheet: its title, its summary and its text. There is one for each language that was opened, so going from one to the
  * other loses nothing, not even an image on its way. `content` is read when the field is made: `revision` makes it again.
+ *
+ * `videoPlace`: where the card of the video goes, between the summary and the text (ADR-0181).
  */
 defineProps<{
   language: ArticleLanguage;
@@ -28,6 +30,8 @@ defineProps<{
 const emit = defineEmits<{ 'update:title': [value: string]; 'update:summary': [value: string]; change: [state: RichTextState]; video: [file: File]; save: [] }>();
 const { t } = useI18n();
 const id = useId();
+const videoPlace = useTemplateRef<HTMLElement>('videoPlace');
+defineExpose({ videoPlace });
 </script>
 
 <template>
@@ -77,6 +81,10 @@ const id = useId();
           @keydown.enter.prevent
         />
         <hr class="paper__line">
+        <div
+          ref="videoPlace"
+          class="paper__place"
+        />
       </template>
       <template #foot>
         <UiNotice

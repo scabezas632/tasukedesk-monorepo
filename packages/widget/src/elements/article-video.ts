@@ -11,7 +11,7 @@ import { play } from './icons.js';
 import type { TasukeElement } from './tasuke-element.js';
 import { pressVideoKey, renderVideoControls, renderVideoMenu, videoControlsStyles } from './video-controls.js';
 
-/** The video of the open article (ADR-0179 §2): its player, and what gives it the `<video>` it is drawn in and what holds it with its controls, or says that there are none any more. */
+/** The video of the open article (ADR-0179): its player, and what gives it the `<video>` it is drawn in and what holds it with its controls, or says that there are none any more. */
 export interface PlayableVideo {
   readonly player: ArticleVideoPlayer;
   readonly attach: (element: Element | undefined) => void;
@@ -41,13 +41,9 @@ export function playableVideo(options: ArticleVideoPlayerOptions): PlayableVideo
 }
 
 export const articleVideoStyles = css`
-  /*
-   * Over the article, from edge to edge of its sheet (--_sheet is the padding of that sheet). It comes after the title in the page, so that whoever opens the article is told of it: only what is
-   * drawn is moved.
-   */
+  /* Between what the article is about and its words (ADR-0181), from edge to edge of its sheet (--_sheet is the padding of that sheet). */
   .article-video {
-    order: -1;
-    margin: calc(-1 * var(--_sheet, var(--_space-4))) calc(-1 * var(--_sheet, var(--_space-4))) var(--_space-2);
+    margin-inline: calc(-1 * var(--_sheet, var(--_space-4)));
   }
   /* The same place for the cover and the video, so nothing under them moves. One filmed upright is centred on the sunken fill, and none is taller than a panel shows. */
   .video-frame {
@@ -55,7 +51,6 @@ export const articleVideoStyles = css`
     width: 100%;
     max-block-size: 30rem;
     overflow: hidden;
-    border-radius: calc(var(--_radius-card) - 1px) calc(var(--_radius-card) - 1px) 0 0;
     background: var(--_sunken);
   }
   .video-frame :is(img, video) {

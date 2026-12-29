@@ -9671,7 +9671,7 @@
       "video": {
         "label": "Video of the article",
         "add": "Add a video",
-        "addHint": "It goes above everything, before the title. Drag it here or choose it.",
+        "addHint": "It goes between the summary and the text. Drag it here or choose it.",
         "choose": "Choose a video",
         "drop": "Drop the video here",
         "dropHint": "It is converted in your browser, in qualities of up to 1080p.",

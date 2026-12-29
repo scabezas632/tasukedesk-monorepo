@@ -7,7 +7,7 @@ import { message } from './support/messages';
 import { picture } from './support/pictures';
 import { agentClient, seedWorkspace, signIn } from './support/seed';
 
-/** ADR-0179: the video of an article, from the agent's computer to the place over its title, with the converter of a real browser and a store that checks every temporary address. */
+/** ADR-0179: the video of an article, from the agent's computer to its place under the title and the summary (ADR-0181), with the converter of a real browser and a store that checks every temporary address. */
 const part = (page: Page, name: string) => page.locator(`[data-part="${name}"]`);
 const press = (page: Page, key: string) => page.getByRole('button', { name: message(key), exact: true }).click();
 const video = (file: 'wide' | 'upright') => readFileSync(fileURLToPath(new URL(`fixtures/${file}.mp4`, import.meta.url)));

@@ -455,16 +455,16 @@ export function renderArticle(element: TasukeElement, reader: ArticleReader, wri
 }
 
 /**
- * An article: its title, once known, its video over it (ADR-0179 §2), its versions or its mark, its summary and its words, or why they are not here. Parts `article`, those of the video
- * (`article-video.ts`), those of the selector (`article-languages.ts`), `article-language-mark`, `article-summary`, `article-body`, `article-table` and `article-callout`.
+ * An article: its title, once known, its versions or its mark, its summary, its video (ADR-0181) and its words, or why they are not here. Parts `article`, those of the selector
+ * (`article-languages.ts`), `article-language-mark`, `article-summary`, those of the video (`article-video.ts`), `article-body`, `article-table` and `article-callout`.
  */
 export function renderArticleCard(element: TasukeElement, reader: ArticleReader, { title, language, languages, body }: OpenArticle): TemplateResult {
   const named = title !== undefined;
   return html`<article class="card" part="article" lang=${language ?? nothing} aria-labelledby=${named ? 'article-title' : nothing} aria-label=${named ? nothing : element.t('articles.view')}>
     ${named ? html`<h2 id="article-title" tabindex="-1">${title}</h2>` : nothing}
-    ${body.kind === 'ready' ? renderVideo(element, reader, title ?? '', body.video) : nothing} ${body.kind === 'ready' ? renderLanguages(element, reader, language, languages) : nothing}
+    ${body.kind === 'ready' ? renderLanguages(element, reader, language, languages) : nothing}
     ${body.kind === 'ready'
-      ? html`${body.summary ? html`<p class="article-lead" part="article-summary">${body.summary}</p>` : nothing}
+      ? html`${body.summary ? html`<p class="article-lead" part="article-summary">${body.summary}</p>` : nothing} ${renderVideo(element, reader, title ?? '', body.video)}
         <div class="article-body markdown" part="article-body">
           ${body.document === undefined ? html`<p class="plain">${body.text}</p>` : body.document.blocks.map((block) => renderBlock(element, reader, block))}
         </div>`

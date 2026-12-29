@@ -9,8 +9,8 @@ import UiIcon from '../ui/UiIcon.vue';
 import ArticleImage from './ArticleImage.vue';
 
 /**
- * ADR-0170 §1: an article as it is read: its summary, then its text with its tables, callouts and images. The title and the video over it are the caller's, which knows the outline they sit in; `level` is the one
- * the headings of the text start at. The words are drawn as those of a message are, so no HTML is ever read.
+ * ADR-0170 §1: an article as it is read: its summary, its video (the slot, ADR-0181), then its text with its tables, callouts and images. The title is the caller's, which knows the outline it sits in; `level` is
+ * the one the headings of the text start at. The words are drawn as those of a message are, so no HTML is ever read.
  */
 const props = withDefaults(defineProps<{ content: Pick<ArticleContent, 'summary' | 'text' | 'language'>; productId: string; level?: 2 | 3 | 4 }>(), { level: 2 });
 const { t } = useI18n();
@@ -45,6 +45,7 @@ const imageSource = (imageId: string): string => articleImageUrl(props.productId
     >
       {{ content.summary }}
     </p>
+    <slot />
     <MessageMarkdown
       v-if="parts === undefined"
       :body="content.text"

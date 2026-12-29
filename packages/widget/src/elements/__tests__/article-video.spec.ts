@@ -104,13 +104,11 @@ describe('the video of an article', () => {
     expect([asked(api.calls), player(element), button(element)?.querySelector('img')]).toEqual([[], null, null]);
   });
 
-  it('is told of right after the title, which takes the focus, and before the summary and the words; it is drawn over them all', async () => {
+  it('comes after the title, which takes the focus, and the summary, and before the words (ADR-0181)', async () => {
     const { element } = await reading();
-    const shown = part(element, 'article-video');
-    expect([...(part(element, 'article')?.children ?? [])].map((child) => child.getAttribute('part') ?? child.id)).toEqual(['article-title', 'article-video', 'article-summary', 'article-body']);
+    expect([...(part(element, 'article')?.children ?? [])].map((child) => child.getAttribute('part') ?? child.id)).toEqual(['article-title', 'article-summary', 'article-video', 'article-body']);
     expect(text(part(element, 'article-summary'))).toBe(SUMMARY);
-    if (shown === null) throw new Error('No video');
-    expect(getComputedStyle(shown).order).toBe('-1');
+    expect(part(element, 'article-video') && getComputedStyle(part(element, 'article-video') as Element).order).not.toBe('-1'); // drawn where it is read
   });
 
   it('shows its cover, and goes on without one that does not come', async () => {

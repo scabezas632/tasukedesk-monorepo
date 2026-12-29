@@ -122,15 +122,6 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
         />
         <ArticleSheet>
           <div class="paper">
-            <ArticleVideo
-              v-if="reading.video"
-              :key="reading.video.id"
-              class="paper__video"
-              :product-id="shown.productId"
-              :video="reading.video"
-              :title="reading.title"
-              :languages="languages"
-            />
             <h1
               class="paper__title"
               :lang="reading.language"
@@ -140,7 +131,17 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
             <ArticleBody
               :content="reading"
               :product-id="shown.productId"
-            />
+            >
+              <ArticleVideo
+                v-if="reading.video"
+                :key="reading.video.id"
+                class="paper__video"
+                :product-id="shown.productId"
+                :video="reading.video"
+                :title="reading.title"
+                :languages="languages"
+              />
+            </ArticleBody>
           </div>
         </ArticleSheet>
         <template #side>

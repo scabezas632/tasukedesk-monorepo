@@ -151,6 +151,10 @@ const videoLoses = computed(() => {
   return things.length === 0 ? undefined : names(things);
 });
 /** Its card: where it can be added, and wherever there is one to see. */
+type Written = { readonly videoPlace: HTMLElement | null };
+const [written, translated] = [useTemplateRef<Written>('written'), useTemplateRef<Written>('translated')];
+/** ADR-0181: the card is on the sheet that is written, between the summary and the text. It is one for both languages, so it is taken from one sheet to the other with all it holds. */
+const videoPlace = computed(() => (translating.value ? translated.value : written.value)?.videoPlace ?? undefined);
 const videoCard = computed(() => view.value === 'write' && !archived.value && (form.value.video !== null || videoState.value !== undefined || (props.videos === true && !translating.value)));
 const unsaved = computed(() => dirty.value || translation.dirty.value || videoPending.value || audioPending.value);
 /** The page of a new article is left when it is saved: a video that is not here yet would be lost. */
@@ -960,19 +964,20 @@ const publishLabel = computed(() => (named.value === undefined ? t('dojo.article
               class="editor__saved"
               :lang="conflictContent.language"
             >
-              <ArticleVideo
-                v-if="conflictContent.video"
-                :key="conflictContent.video.id"
-                :product-id="productId"
-                :video="conflictContent.video"
-                :title="conflictContent.title"
-              />
               <h2>{{ conflictContent.title }}</h2>
               <ArticleBody
                 :content="conflictContent"
                 :product-id="productId"
                 :level="3"
-              />
+              >
+                <ArticleVideo
+                  v-if="conflictContent.video"
+                  :key="conflictContent.video.id"
+                  :product-id="productId"
+                  :video="conflictContent.video"
+                  :title="conflictContent.title"
+                />
+              </ArticleBody>
             </div>
           </details>
           <template #actions>
@@ -1037,68 +1042,11 @@ const publishLabel = computed(() => (named.value === undefined ? t('dojo.article
             {{ t('dojo.article.translation.copyOriginal') }}
           </UiButton>
         </div>
-      <ArticleVideoCard
-        v-if="videoCard"
-        :product-id="productId"
-        :video="form.video"
-        :title="form.title"
-        :state="videoState"
-        :file-name="videoFile"
-        :keeps="videos === true"
-        :language="form.language"
-        :locked="translating"
-        :removed="removedVideo !== undefined"
-        :languages="videoIn"
-        :loses="videoLoses"
-        :error="fieldError('video')"
-        @choose="startVideo"
-        @cancel="cancelVideo"
-        @retry="retryVideo"
-        @remove="removeVideo"
-        @restore="putVideo(removedVideo ?? null)"
-      >
-        <template v-if="form.video">
-          <AudioRow
-            v-if="seen"
-            v-show="translating"
-            :video="form.video"
-            :language="other"
-            :original="form.language"
-            :audio="translation.form.value.audio"
-            :state="audioState"
-            :file-name="audioFile"
-            :keeps="videos === true"
-            :error="translationError('audio')"
-            @choose="startAudio($event, form.video)"
-            @cancel="cancelAudio"
-            @retry="retryAudio"
-            @change="putAudio"
-          />
-          <template
-            v-for="one in captioned"
-            :key="one.language"
-          >
-            <CaptionsRow
-              v-if="one.language === form.language || seen"
-              v-show="one.language === shownLanguage"
-              :product-id="productId"
-              :video="form.video"
-              :title="one.title"
-              :language="one.language"
-              :captions="one.captions"
-              :heard="one.heard"
-              :generator="captionGenerator"
-              :actions="actions"
-              :error="one.error"
-              @change="putCaptions(one.language, $event)"
-            />
-          </template>
-        </template>
-      </ArticleVideoCard>
       <ArticleSheet>
         <template v-if="!archived">
           <ArticleWriting
             v-show="view !== 'read' && !translating"
+            ref="written"
             :language="form.language"
             :product-id="productId"
             :title="form.title"
@@ -1117,6 +1065,7 @@ const publishLabel = computed(() => (named.value === undefined ? t('dojo.article
           />
           <ArticleWriting
             v-if="seen"
+            ref="translated"
             v-show="view !== 'read' && translating"
             :language="other"
             :product-id="productId"
@@ -1148,15 +1097,6 @@ const publishLabel = computed(() => (named.value === undefined ? t('dojo.article
             {{ t('dojo.article.translation.none', { language: otherName }) }}
           </p>
           <template v-else>
-            <ArticleVideo
-              v-if="reading.video"
-              :key="reading.video.id"
-              class="paper__video"
-              :product-id="productId"
-              :video="reading.video"
-              :title="reading.title"
-              :languages="videoIn"
-            />
             <h2
               class="paper__title"
               :lang="reading.language"
@@ -1167,9 +1107,82 @@ const publishLabel = computed(() => (named.value === undefined ? t('dojo.article
               :content="reading"
               :product-id="productId"
               :level="3"
-            />
+            >
+              <ArticleVideo
+                v-if="reading.video"
+                :key="reading.video.id"
+                class="paper__video"
+                :product-id="productId"
+                :video="reading.video"
+                :title="reading.title"
+                :languages="videoIn"
+              />
+            </ArticleBody>
           </template>
         </div>
+        <Teleport
+          :to="videoPlace"
+          :disabled="videoPlace === undefined"
+        >
+          <ArticleVideoCard
+            v-if="videoCard"
+            :product-id="productId"
+            :video="form.video"
+            :title="form.title"
+            :state="videoState"
+            :file-name="videoFile"
+            :keeps="videos === true"
+            :language="form.language"
+            :locked="translating"
+            :removed="removedVideo !== undefined"
+            :languages="videoIn"
+            :loses="videoLoses"
+            :error="fieldError('video')"
+            @choose="startVideo"
+            @cancel="cancelVideo"
+            @retry="retryVideo"
+            @remove="removeVideo"
+            @restore="putVideo(removedVideo ?? null)"
+          >
+            <template v-if="form.video">
+              <AudioRow
+                v-if="seen"
+                v-show="translating"
+                :video="form.video"
+                :language="other"
+                :original="form.language"
+                :audio="translation.form.value.audio"
+                :state="audioState"
+                :file-name="audioFile"
+                :keeps="videos === true"
+                :error="translationError('audio')"
+                @choose="startAudio($event, form.video)"
+                @cancel="cancelAudio"
+                @retry="retryAudio"
+                @change="putAudio"
+              />
+              <template
+                v-for="one in captioned"
+                :key="one.language"
+              >
+                <CaptionsRow
+                  v-if="one.language === form.language || seen"
+                  v-show="one.language === shownLanguage"
+                  :product-id="productId"
+                  :video="form.video"
+                  :title="one.title"
+                  :language="one.language"
+                  :captions="one.captions"
+                  :heard="one.heard"
+                  :generator="captionGenerator"
+                  :actions="actions"
+                  :error="one.error"
+                  @change="putCaptions(one.language, $event)"
+                />
+              </template>
+            </template>
+          </ArticleVideoCard>
+        </Teleport>
       </ArticleSheet>
 
       <template #side>

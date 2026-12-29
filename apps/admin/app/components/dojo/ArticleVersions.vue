@@ -122,14 +122,6 @@ const title = computed(() => t('dojo.article.versions.version', { number: readin
         <p class="cfg-muted">
           {{ when(read) }}
         </p>
-        <ArticleVideo
-          v-if="read.content.video"
-          :key="read.content.video.id"
-          :product-id="productId"
-          :video="read.content.video"
-          :title="read.content.title"
-          :languages="videoLanguages(read.content.video, read.content)"
-        />
         <h3 :lang="read.content.language">
           {{ read.content.title }}
         </h3>
@@ -137,7 +129,16 @@ const title = computed(() => t('dojo.article.versions.version', { number: readin
           :content="read.content"
           :product-id="productId"
           :level="4"
-        />
+        >
+          <ArticleVideo
+            v-if="read.content.video"
+            :key="read.content.video.id"
+            :product-id="productId"
+            :video="read.content.video"
+            :title="read.content.title"
+            :languages="videoLanguages(read.content.video, read.content)"
+          />
+        </ArticleBody>
       </div>
       <template #footer>
         <UiButton

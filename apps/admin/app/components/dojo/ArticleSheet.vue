@@ -36,13 +36,26 @@
   --field-inset: calc(var(--space-1) + 1px); /* the padding and the line of a `SheetField` */
 }
 
-/* ADR-0179 §2: the video of an article goes over its title, from edge to edge of the paper. */
-.sheet :deep(.paper > .paper__video) {
-  margin: calc(-1 * var(--sheet-block)) calc(-1 * var(--sheet-inline)) var(--space-3);
+/* ADR-0181: the video of an article goes between its summary and its text, from edge to edge of the paper; so does the card it is changed in, with what the video has under it. */
+.sheet :deep(.paper__video),
+.sheet :deep(.paper__place > .card:not(.card--strip)) {
+  inline-size: auto;
+  max-inline-size: none;
+  margin-inline: calc(-1 * var(--sheet-inline));
 }
 
-.sheet :deep(.paper > .paper__video > .video__frame) {
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
+.sheet :deep(.paper__place > .card) {
+  margin-block-end: var(--space-3);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.sheet :deep(.paper__place > .card:not(.card--strip)) {
+  border-block-end: 1px solid var(--color-line);
+}
+
+.sheet :deep(.paper__place > .card--strip) {
+  border-radius: var(--radius-md);
 }
 
 /* The title and the line under it take the room of the fields they are written in, so nothing moves from one view to the other. */

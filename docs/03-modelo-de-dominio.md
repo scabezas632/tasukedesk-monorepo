@@ -1114,7 +1114,7 @@ rutas están en [04](04-casos-de-uso.md).
   archivo. Una que se mueve queda como WebP animado, con un botón para pausarla (ADR-0179 §9). Con lectura solo se ve la que muestra un artículo publicado. La que ningún borrador, publicación ni versión
   nombra se borra a los 7 días.
 - **Video (`ArticleVideo`, [ADR-0179](adr/0179-un-video-por-articulo.md)).** Un artículo lleva uno, opcional, que el cliente ve
-  arriba del título. También es del producto. El artículo lo guarda en `video`, con su portada, que es una imagen como las
+  entre el resumen y el texto ([ADR-0181](adr/0181-titulo-sobre-el-video-del-articulo.md)). También es del producto. El artículo lo guarda en `video`, con su portada, que es una imagen como las
   demás. Es del idioma original y vale para todos. Un texto no puede nombrar un video.
   - **Versiones:** de una a tres (`1080p`, `720p` y `480p`), en MP4, que arma el navegador de quien lo sube sin agrandar el
     original. Duran hasta 30 minutos y pesan hasta 2 GB cada una.

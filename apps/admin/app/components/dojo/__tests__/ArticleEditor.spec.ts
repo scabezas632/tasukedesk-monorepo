@@ -685,7 +685,6 @@ describe('the video of the article (ADR-0179 §1, §4)', () => {
 
   it('is converted here while the agent goes on writing, and takes its place over the text with its cover', async () => {
     const wrapper = await make({ article: PENDING(), videos: true });
-    expect(card(wrapper).element.compareDocumentPosition(wrapper.get('[data-part="article-written"]').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await choose(wrapper);
     expect(openVideo).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'cambiar_la-clave.mov' }));
     expect(card(wrapper).get('[role="status"]').text()).toBe('Convirtiendo el video…');
@@ -701,15 +700,34 @@ describe('the video of the article (ADR-0179 §1, §4)', () => {
     expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 3, sent({ title: 'Nuevo título', video: ARRIVED }));
   });
 
-  it('is seen over the title as the customer will see it, saved or not', async () => {
+  it('is seen under the title and the summary as the customer will see it, saved or not (ADR-0181)', async () => {
     const wrapper = await make({ article: article(), videos: true });
     await choose(wrapper);
     await converted();
     await view(wrapper, 'read');
     const read = wrapper.get('[data-part="article-read"]');
-    expect([...read.element.children].map((child) => child.getAttribute('data-part') ?? child.textContent?.trim())).toEqual(['article-video', 'Cambiar la clave', 'article-body']);
+    expect([...read.element.children].map((child) => child.getAttribute('data-part') ?? child.textContent?.trim())).toEqual(['Cambiar la clave', 'article-body']);
+    expect([...read.get('[data-part="article-body"]').element.children].slice(0, 2).map((child) => child.getAttribute('data-part'))).toEqual(['article-summary', 'article-video']);
     expect(read.get('[data-part="article-video-play"]').attributes('aria-label')).toBe('Reproducir video 1:30');
     expect(wrapper.find('[data-part="article-video-card"]').exists()).toBe(false); // nothing plays where nobody sees it
+  });
+
+  it('is added on the sheet of the language that is written, between its summary and its text, and goes with the agent from one to the other', async () => {
+    const wrapper = await make({ article: article(), videos: true });
+    const sheetOf = (language: string) => wrapper.find(`[data-part="article-written"][data-language="${language}"]`);
+    const follows = (before: Element, after: Element): boolean => (before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const inPlace = (language: string): boolean[] => {
+      const sheet = sheetOf(language);
+      return [sheet.element.contains(card(wrapper).element), follows(sheet.get('[data-part="article-summary"]').element, card(wrapper).element), follows(card(wrapper).element, sheet.get('.rich__page').element)];
+    };
+    await flushPromises();
+    expect(inPlace('es')).toEqual([true, true, true]);
+    await choose(wrapper);
+    await converted();
+    const shown = card(wrapper).element;
+    await english(wrapper);
+    await flushPromises();
+    expect([inPlace('en'), card(wrapper).element === shown]).toEqual([[true, true, true], true]); // the same one, with what it holds
   });
 
   it('stays while another takes its place, which the agent may give up, and is replaced or taken out in the draft only', async () => {

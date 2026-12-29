@@ -12,7 +12,7 @@ import UiNotice from '../ui/UiNotice.vue';
 import ArticleVideo from './ArticleVideo.vue';
 
 /**
- * ADR-0179 §4: the one video of an article, over its text, where the customers see it: a strip to add it, how far it is while it gets here, and then the video itself, to replace it or take it
+ * ADR-0179 §4: the one video of an article, over its text, on the sheet where the customers see it: a strip to add it, how far it is while it gets here, and then the video itself, to replace it or take it
  * out. It changes nothing by itself: it says what the agent wants, and its editor holds the draft.
  *
  * `state`: one on its way, which is shown over the one the article has (`video`) until it gets here. `keeps`: this installation keeps videos. `locked`: it is seen from another language than the
@@ -302,7 +302,7 @@ watch(
 </template>
 
 <style scoped>
-/* As wide as the sheet under it. */
+/* On the sheet of the article, which says how wide it is there (`ArticleSheet`). */
 .card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

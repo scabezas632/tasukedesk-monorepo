@@ -14,6 +14,7 @@
 - Modifica a:
   - [ADR-0170](0170-academia-para-clientes.md) (§1: hoy un video es una línea del texto, y entran hasta 10)
   - [ADR-0172](0172-articulos-en-varios-idiomas.md) (§1: hoy cada idioma tiene sus propios videos)
+- Modificada por: [ADR-0181](0181-titulo-sobre-el-video-del-articulo.md) (§2 y §4: el título y el resumen van arriba del video)
 - Relacionada con: [ADR-0178](0178-duracion-de-los-cursos-y-para-quien-son.md) (§1)
 
 **En resumen:** el video deja de ser parte del texto y pasa a ser un dato del artículo, como sus temas.
