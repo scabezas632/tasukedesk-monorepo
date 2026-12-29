@@ -51,7 +51,7 @@ export { parseCaptions, toWebVtt } from './captions.js';
 export { VideoCaptions } from './video-captions.js';
 export type { CaptionedElement, CaptionTrack, VideoCaptionsOptions } from './video-captions.js';
 export { ArticleVideoPlayer, articleVideoLabel } from './article-video.js';
-export type { ArticleVideoChoice, ArticleVideoPlayerOptions, ConnectionHint, VideoElement } from './article-video.js';
+export type { ArticleVideoChoice, ArticleVideoLanguages, ArticleVideoPlayerOptions, ConnectionHint, VideoElement } from './article-video.js';
 export { MAX_CUSTOM_FIELD_TEXT, checkCustomFieldValue, formTopicsOf, resolveCustomFieldForm } from './custom-field-form.js';
 export type {
   CheckedCustomFieldValue,

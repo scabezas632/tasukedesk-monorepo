@@ -294,7 +294,7 @@ describe('the player of the videos of an article (ADR-0170 §1)', () => {
     const make = (reads: ArticleLanguage) => {
       read = vi.fn<(id: string) => Promise<ArticleCaptions>>(() => Promise.resolve({ cues: [] }));
       const offered = [{ language: 'en' as const, id: 'c1' }];
-      player = new ArticleVideoPlayer({ load, changed, connection: () => connection, captions: { offered: () => offered, load: read, reads: () => reads, sounds: () => 'es' } });
+      player = new ArticleVideoPlayer({ load, changed, connection: () => connection, languages: { reads: () => reads, original: () => 'es', audios: () => [], captions: () => offered, loadCaptions: read } });
     };
 
     it('knows which ones begin on when it is drawn, and asks for nothing of them before', async () => {
@@ -329,6 +329,190 @@ describe('the player of the videos of an article (ADR-0170 §1)', () => {
       await without.start();
       without.attach(new FakeVideo());
       expect(without.captions.language).toBeUndefined();
+    });
+  });
+
+  describe('heard in another language (ADR-0179 §6)', () => {
+    /** What was asked for and did not arrive yet, by the id of its sound: the original has none. */
+    let arrives: Map<string | undefined, { readonly give: () => Promise<void>; readonly refuse: (error: Error) => Promise<void> }>;
+    let asked: Array<string | undefined>;
+    let reads: ArticleLanguage;
+    let audios: Array<{ language: ArticleLanguage; id: string }>;
+    let captioned: ArticleLanguage[];
+    const settled = () => vi.advanceTimersByTimeAsync(0);
+    beforeEach(() => {
+      [arrives, asked, reads, audios, captioned] = [new Map(), [], 'es', [{ language: 'en', id: 'a-en' }], []];
+      const ask = (audioId: string | undefined): Promise<ArticleVideo> =>
+        new Promise((resolve, reject) => {
+          asked.push(audioId);
+          arrives.set(audioId, {
+            give: () => (resolve(videoOf(audioId ?? 'original')), settled().then(() => undefined)),
+            refuse: (error) => (reject(error), settled().then(() => undefined)),
+          });
+        });
+      player = new ArticleVideoPlayer({
+        load: ask,
+        changed,
+        connection: () => connection,
+        languages: { reads: () => reads, original: () => 'es', audios: () => audios, captions: () => captioned.map((language) => ({ language, id: `c-${language}` })), loadCaptions: () => Promise.resolve({ cues: [] }) },
+      });
+    });
+    const arrived = (audioId?: string) => arrives.get(audioId)?.give();
+    const playing = async (audioId?: string, at = 0) => {
+      void player.start();
+      await arrived(audioId);
+      player.attach(element);
+      element.plays(at);
+    };
+    const heard = () => ({ audio: player.audio, src: element.src.replace('https://store.example.test/', ''), at: element.currentTime, paused: element.paused, captions: player.captions.language });
+
+    it.each<[string, ArticleLanguage, ArticleLanguage[], ArticleLanguage[], { audio: ArticleLanguage; id: string | undefined; captions: ArticleLanguage | undefined }]>([
+      ['has its own sound', 'en', ['en'], ['en', 'es'], { audio: 'en', id: 'a-en', captions: undefined }],
+      ['has only subtitles', 'en', [], ['en', 'es'], { audio: 'es', id: undefined, captions: 'en' }],
+      ['has nothing', 'en', [], ['es'], { audio: 'es', id: undefined, captions: undefined }],
+      ['is the one of the video', 'es', ['en'], ['en', 'es'], { audio: 'es', id: undefined, captions: undefined }],
+    ])('begins as suits a reader whose language %s', async (_name, language, sounds, subtitles, { audio, id, captions }) => {
+      [reads, audios, captioned] = [language, sounds.map((one) => ({ language: one, id: `a-${one}` })), subtitles];
+      await playing(id);
+      expect([player.audio, asked, player.captions.language]).toEqual([audio, [id], captions]);
+    });
+
+    it('goes on playing until the other sound arrives, and then at that second, in the same version', async () => {
+      connection = { downlink: 10 };
+      await playing(undefined, 12);
+      connection = { downlink: 0.4 };
+      element.playbackRate = 1.5;
+      player.chooseAudio('en');
+      element.moves(14);
+      expect(heard()).toMatchObject({ audio: 'en', src: '1080p?original', at: 14, paused: false });
+      element.currentTime = 14.2;
+      await arrived('a-en');
+      element.fire('loadedmetadata');
+      expect({ ...heard(), rate: element.playbackRate }).toEqual({ audio: 'en', src: '1080p?a-en', at: 14.2, paused: false, captions: undefined, rate: 1.5 });
+      expect(asked).toEqual([undefined, 'a-en']);
+    });
+
+    it('stays paused if it was paused meanwhile', async () => {
+      await playing(undefined, 12);
+      player.chooseAudio('en');
+      element.pause();
+      await arrived('a-en');
+      element.fire('loadedmetadata');
+      expect(heard()).toMatchObject({ src: '720p?a-en', at: 12, paused: true });
+    });
+
+    it('goes on with what is heard when the other does not arrive, says so, and may be asked again', async () => {
+      captioned = ['en'];
+      await playing(undefined, 12);
+      player.chooseAudio('en');
+      const refusal = new Error('ARTICLE_VIDEO_NOT_FOUND');
+      await arrives.get('a-en')?.refuse(refusal);
+      expect([player.state, player.audioFailure, heard()]).toEqual(['READY', refusal, { audio: 'es', src: '720p?original', at: 12, paused: false, captions: undefined }]);
+      player.chooseAudio('en');
+      expect(player.audioFailure).toBeUndefined();
+      await arrived('a-en');
+      expect(heard()).toMatchObject({ audio: 'en', src: '720p?a-en' });
+    });
+
+    it('stays with the first one when the person goes back before the other arrives', async () => {
+      await playing(undefined, 12);
+      player.chooseAudio('en');
+      player.chooseAudio('es');
+      await arrived('a-en');
+      expect([heard(), asked]).toEqual([{ audio: 'es', src: '720p?original', at: 12, paused: false, captions: undefined }, [undefined, 'a-en']]);
+    });
+
+    it('turns on the subtitles of who no longer hears their language, unless they chose', async () => {
+      [reads, captioned] = ['en', ['en']];
+      await playing('a-en');
+      player.chooseAudio('es');
+      expect(player.captions.language).toBeUndefined();
+      await arrived();
+      expect(player.captions.language).toBe('en');
+      player.captions.choose(undefined);
+      player.chooseAudio('en');
+      await arrived('a-en');
+      player.chooseAudio('es');
+      await arrived();
+      expect(player.captions.language).toBeUndefined();
+    });
+
+    it('follows who reads another language, until they choose', async () => {
+      await playing(undefined, 12);
+      reads = 'en';
+      player.suit();
+      await arrived('a-en');
+      expect(heard()).toMatchObject({ audio: 'en', src: '720p?a-en' });
+      player.chooseAudio('es');
+      await arrived();
+      player.suit();
+      expect([player.audio, asked]).toEqual(['es', [undefined, 'a-en', undefined]]);
+      player.stop();
+      await playing();
+      expect(player.audio).toBe('es');
+    });
+
+    it('says which languages it may be heard in', () => {
+      expect(player.audios).toEqual(['es', 'en']);
+      audios = [];
+      expect(player.audios).toEqual(['es']);
+    });
+
+    it('asks for nothing before it is watched, nor for what is there already', async () => {
+      reads = 'en';
+      player.suit();
+      expect([asked, player.audio]).toEqual([[], undefined]);
+      await playing('a-en');
+      player.suit();
+      player.chooseAudio('en');
+      expect(asked).toEqual(['a-en']);
+    });
+
+    it('takes the sound that is there now when another was put in its place, and the first one when it was taken away', async () => {
+      reads = 'en';
+      await playing('a-en', 12);
+      audios = [{ language: 'en', id: 'a-new' }];
+      player.suit();
+      await arrived('a-new');
+      expect(heard()).toMatchObject({ audio: 'en', src: '720p?a-new' });
+      player.chooseAudio('es');
+      player.chooseAudio('en');
+      audios = [];
+      player.suit();
+      await arrived();
+      expect(heard()).toMatchObject({ audio: 'es', src: '720p?original' });
+    });
+
+    it('asks again for the one that is heard when its address no longer works', async () => {
+      reads = 'en';
+      await playing('a-en', 40);
+      element.fire('error');
+      element.currentTime = 0;
+      player.suit();
+      expect(asked).toEqual(['a-en', 'a-en']);
+      await arrived('a-en');
+      element.fire('loadedmetadata');
+      expect(heard()).toMatchObject({ audio: 'en', at: 40, paused: false });
+    });
+
+    it.each<[string, (video: FakeVideo) => void]>([
+      ['before', (video) => (video.fire('error'), player.chooseAudio('en'))],
+      ['after', (video) => (player.chooseAudio('en'), video.fire('error'))],
+    ])('says that it failed when an address stopped working %s another was chosen, and that one does not arrive', async (_name, act) => {
+      await playing(undefined, 40);
+      act(element);
+      const refusal = new Error('ARTICLE_VIDEO_NOT_FOUND');
+      await arrives.get('a-en')?.refuse(refusal);
+      expect([player.state, player.failure]).toEqual(['FAILED', refusal]);
+    });
+
+    it('is loading once, whatever is chosen meanwhile', async () => {
+      void player.start();
+      player.chooseAudio('en');
+      await arrived();
+      expect(player.state).toBe('LOADING');
+      await arrived('a-en');
+      expect([player.state, player.audio, player.playing?.address.url]).toEqual(['READY', 'en', 'https://store.example.test/720p?a-en']);
     });
   });
 

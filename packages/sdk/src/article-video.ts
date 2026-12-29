@@ -1,6 +1,8 @@
-import type { ArticleVideo, ArticleVideoVersion, ArticleVideoVersionQuality } from './generated/models.js';
+import { ARTICLE_LANGUAGES } from './article-languages.js';
+import type { ArticleLanguage } from './article-languages.js';
+import type { ArticleCaptions, ArticleVideo, ArticleVideoVersion, ArticleVideoVersionQuality, OfferedAudio, OfferedCaptions } from './generated/models.js';
 import { VideoCaptions } from './video-captions.js';
-import type { CaptionedElement, VideoCaptionsOptions } from './video-captions.js';
+import type { CaptionedElement } from './video-captions.js';
 
 /** What the player uses of a `<video>`: written here because the SDK also runs where there is no DOM. */
 export interface VideoElement extends CaptionedElement {
@@ -27,13 +29,26 @@ export interface ConnectionHint {
 /** `AUTO` is «Automática»; anything else, the quality the person chose. */
 export type ArticleVideoChoice = 'AUTO' | ArticleVideoVersionQuality;
 
+/** The languages of a video, as they are now (ADR-0179 §6). */
+export interface ArticleVideoLanguages {
+  /** The one of whoever watches it. */
+  readonly reads: () => ArticleLanguage;
+  /** The one the video itself is heard in. */
+  readonly original: () => ArticleLanguage;
+  /** The others it may be heard in: each is another whole video, with the same picture. */
+  readonly audios: () => readonly OfferedAudio[];
+  /** Its subtitles, one for each language. */
+  readonly captions: () => readonly OfferedCaptions[];
+  readonly loadCaptions: (id: string) => Promise<ArticleCaptions>;
+}
+
 export interface ArticleVideoPlayerOptions {
-  /** Asks the API for the versions of the video, each with an address that works for a while. */
-  readonly load: () => Promise<ArticleVideo>;
+  /** Asks the API for the versions of the video, each with an address that works for a while; `audioId`: heard in the language of that audio, instead of its own. */
+  readonly load: (audioId: string | undefined) => Promise<ArticleVideo>;
   /** Something of the player changed: draw it again. */
   readonly changed: () => void;
-  /** Its subtitles, where it may have some. */
-  readonly captions?: Omit<VideoCaptionsOptions, 'changed'>;
+  /** Where it may be heard or read in more than one. */
+  readonly languages?: ArticleVideoLanguages;
   /** What is known of the connection; the browser's word when it is left out. */
   readonly connection?: () => ConnectionHint | undefined;
 }
@@ -62,6 +77,8 @@ function automatic(versions: readonly ArticleVideoVersion[], duration: number, c
  * A video of an article (ADR-0170 §1), for whoever draws it: the widget, the panel, or a page of a product. Nothing of it is requested until `start`, which is what pressing it does. From then
  * on whoever draws it gives it its `<video>` (`attach`) while `state` is `READY`, with the controls of the browser, and offers `versions` to `choose` from. «Automática» picks by the connection
  * and takes a lighter version when the video freezes; an address that expired is asked for again. Either way it goes on at the same second. Its subtitles are `captions`.
+ *
+ * It begins in the language of whoever watches it, where it is heard in that one; `chooseAudio` changes it. `suit` is for when the languages are others, or who reads.
  */
 export class ArticleVideoPlayer {
   /** `IDLE` until the person asks for it; `FAILED` until they ask again (`start`). */
@@ -73,9 +90,14 @@ export class ArticleVideoPlayer {
   choice: ArticleVideoChoice = 'AUTO';
   /** The version that plays. */
   playing: ArticleVideoVersion | undefined;
+  /** The language it is heard in, or will be as soon as it arrives; none until it is asked for. */
+  audio: ArticleLanguage | undefined;
+  /** What the API answered when the sound that was asked for did not arrive: it goes on with the one it had. */
+  audioFailure: unknown;
   readonly captions: VideoCaptions;
 
   private readonly options: ArticleVideoPlayerOptions;
+  private readonly languages: ArticleVideoLanguages;
   private element: VideoElement | undefined;
   private duration = 1;
   /** The second it is at. It is the element's once it has opened its version (`placed`), and the one to take it to until then. */
@@ -88,6 +110,13 @@ export class ArticleVideoPlayer {
   private renewedAt: number | undefined;
   /** What is being asked for: an answer to anything before is late. */
   private turn = 0;
+  /** The person chose the language it is heard in. */
+  private hears = false;
+  /** The audio that plays and the last one asked for; none is the sound of the video itself. */
+  private audioId: string | undefined;
+  private askedId: string | undefined;
+  /** What plays can not go on until what was asked for arrives. */
+  private renewing = false;
 
   private readonly listeners: Readonly<Record<string, () => void>> = {
     loadedmetadata: () => {
@@ -107,8 +136,9 @@ export class ArticleVideoPlayer {
 
   constructor(options: ArticleVideoPlayerOptions) {
     this.options = options;
-    const none: Omit<VideoCaptionsOptions, 'changed'> = { offered: () => [], load: () => Promise.reject(new TypeError('No subtitles')), reads: () => 'es', sounds: () => 'es' };
-    this.captions = new VideoCaptions({ ...(options.captions ?? none), changed: options.changed });
+    this.languages = options.languages ?? { reads: () => 'es', original: () => 'es', audios: () => [], captions: () => [], loadCaptions: () => Promise.reject(new TypeError('No subtitles')) };
+    const { reads, captions, loadCaptions } = this.languages;
+    this.captions = new VideoCaptions({ offered: captions, load: loadCaptions, reads, sounds: () => this.heard(), changed: options.changed });
   }
 
   /** The person wants to watch it, or to try again after a failure, which goes on where it was. */
@@ -118,6 +148,7 @@ export class ArticleVideoPlayer {
     this.failure = undefined;
     this.wanted = true;
     this.renewedAt = undefined;
+    this.audio = this.suitable();
     this.options.changed();
     await this.read();
   }
@@ -147,11 +178,34 @@ export class ArticleVideoPlayer {
     else this.change(version);
   }
 
-  /** The person left: all but the quality and the subtitles they chose is as before they asked for it. */
+  /** The languages it may be heard in, its own included. */
+  get audios(): readonly ArticleLanguage[] {
+    return ARTICLE_LANGUAGES.map(({ language }) => language).filter((language) => this.hearable(language));
+  }
+
+  /** The language to hear it in. What plays goes on until the other sound arrives. */
+  chooseAudio(language: ArticleLanguage): void {
+    this.hears = true;
+    if (language !== this.audio) this.hear(language);
+  }
+
+  /** Who watches it reads another language from now on, or there are other sounds or subtitles: which ones it has is decided again, but for what the person chose. */
+  suit(): void {
+    if (this.state === 'IDLE' || this.state === 'FAILED') return; // `start` decides it
+    const language = this.suitable();
+    if (this.audioOf(language) !== this.askedId) return this.hear(language);
+    this.audio = language;
+    this.captions.suit();
+  }
+
+  /** The person left: all but the quality and the languages they chose is as before they asked for it. */
   stop(): void {
     this.turn += 1;
     this.release();
     this.element = undefined;
+    this.audioId = undefined;
+    this.audioFailure = undefined;
+    this.renewing = false;
     this.state = 'IDLE';
     this.failure = undefined;
     this.versions = [];
@@ -163,17 +217,63 @@ export class ArticleVideoPlayer {
     return this.versions.find(({ quality }) => quality === this.choice) ?? automatic(this.versions, this.duration, (this.options.connection ?? ofTheBrowser)());
   }
 
-  private async read(): Promise<void> {
+  private audioOf(language: ArticleLanguage | undefined): string | undefined {
+    return this.languages.audios().find((one) => one.language === language)?.id;
+  }
+
+  /** The language of the sound that plays. */
+  private heard(): ArticleLanguage {
+    return this.languages.audios().find(({ id }) => id === this.audioId)?.language ?? this.languages.original();
+  }
+
+  /** What the person chose, while it is there; or their language, where it is heard in it. */
+  private suitable(): ArticleLanguage {
+    const { reads, original } = this.languages;
+    if (this.hears && this.audio !== undefined && this.hearable(this.audio)) return this.audio;
+    return this.hearable(reads()) ? reads() : original();
+  }
+
+  private hearable(language: ArticleLanguage): boolean {
+    return language === this.languages.original() || this.audioOf(language) !== undefined;
+  }
+
+  private hear(language: ArticleLanguage): void {
+    this.audio = language;
+    this.audioFailure = undefined;
+    const plays = this.state === 'READY' && !this.renewing;
+    if (plays && this.audioOf(language) === this.audioId) this.settle();
+    else if (this.state === 'LOADING' || this.state === 'READY') void this.read(plays ? (error) => this.settle(error) : undefined);
+    this.options.changed();
+  }
+
+  /** Stays with the sound that plays: nobody waits for another any more. */
+  private settle(failure?: unknown): void {
+    this.turn += 1;
+    this.askedId = this.audioId;
+    this.audio = this.heard();
+    this.audioFailure = failure;
+    this.captions.suit();
+    this.options.changed();
+  }
+
+  /** `otherwise`: what happens when it does not arrive. */
+  private async read(otherwise = (error: unknown): void => this.fail(error)): Promise<void> {
     const turn = ++this.turn;
+    const audioId = this.audioOf(this.audio);
+    this.askedId = audioId;
     try {
-      const { versions, duration } = await this.options.load();
+      const { versions, duration } = await this.options.load(audioId);
       if (turn !== this.turn) return;
       this.versions = [...versions].sort((a, b) => b.width * b.height - a.width * a.height);
       this.duration = duration;
     } catch (error) {
-      if (turn === this.turn) this.fail(error);
+      if (turn === this.turn) otherwise(error);
       return;
     }
+    if (this.state === 'READY') this.mark();
+    if (audioId !== this.audioId) this.renewedAt = undefined;
+    this.audioId = audioId;
+    this.renewing = false;
     const last = this.playing?.quality;
     this.playing = this.versions.find(({ quality }) => quality === last) ?? this.chosen();
     this.state = 'READY';
@@ -201,10 +301,16 @@ export class ArticleVideoPlayer {
   }
 
   private change(version: ArticleVideoVersion | undefined): void {
-    if (this.element !== undefined) this.wanted = !this.element.paused;
+    this.mark();
     this.playing = version;
     this.open();
     this.options.changed();
+  }
+
+  /** Where it is, and whether it plays: what opens next goes on like that. An element that failed may no longer say where it was. */
+  private mark(): void {
+    if (this.element !== undefined) this.wanted = !this.element.paused;
+    if (!this.renewing) this.follow();
   }
 
   private follow(): void {
@@ -230,7 +336,8 @@ export class ArticleVideoPlayer {
   /** The element could not go on: its address may have expired, so another is asked for, once. */
   private async renew(): Promise<void> {
     this.thaw();
-    if (this.element !== undefined) this.wanted = !this.element.paused;
+    this.renewing = true;
+    this.mark();
     if (this.renewedAt !== undefined && Math.abs(this.position - this.renewedAt) < PROGRESS_SECONDS) return this.fail();
     this.renewedAt = this.position;
     await this.read();
