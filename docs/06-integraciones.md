@@ -613,6 +613,8 @@ Los elementos son:
   - **Los cursos y las rutas** ([ADR-0177](adr/0177-cursos-secciones-y-rutas-de-cursos.md)): un curso es una lista ordenada de
     artículos, que puede estar dividida en secciones, y una ruta es una lista ordenada de cursos (`GET /v1/me/courses/:id` y
     `GET /v1/me/learning-paths/:id`). El orden orienta y no bloquea nada. «Rutas» está en el menú solo si hay una publicada.
+    Cada artículo, curso y ruta dice cuánto lleva, y el curso para quién es, si su editor lo escribió
+    ([ADR-0178](adr/0178-duracion-de-los-cursos-y-para-quien-son.md)).
   - **Al pie de un artículo de un curso** queda una barra pegada al borde de lo que se desplaza. Mientras se ve, el botón
     «Ayuda» de la misma página sube sobre ella. La academia pide el tema del artículo con el artículo mismo
     (`section`, o `null` si la academia no lo ofrece en ningún tema), para decir dónde está y ofrecer otros del mismo.

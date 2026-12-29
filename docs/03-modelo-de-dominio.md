@@ -1176,12 +1176,17 @@ rutas están en [04](04-casos-de-uso.md).
     en varios, y el orden guía, no bloquea.
   - **Idiomas (ADR-0172 §5).** El título y la descripción pueden estar también en el otro idioma, sobre la misma lista. Al
     cliente le llegan traducidos solo si están los dos; si no, en el original.
+  - **Para quién es (`audience`, ADR-0178 §2).** Una línea opcional, en cada idioma. Solo informa. En un idioma en que falta no se
+    muestra, y no hace falta para que el curso se lea traducido. Quien guarda sin mencionarla la deja como está.
+  - **Duración (`minutes`, ADR-0178 §1).** Es la suma de sus artículos publicados. La de un artículo son las palabras de su texto,
+    a 200 por minuto, más lo que duran sus videos, y nunca menos de un minuto. No se guarda: se calcula de lo publicado, en el
+    idioma en que se lee. El examen no cuenta. Una sección y una ruta suman del mismo modo.
   - **Secciones (`CourseSection`, ADR-0177 §2).** Opcionales, de un solo nivel. Cada una es un título, que puede estar también
     en el otro idioma, y una lista de artículos; no tiene id. Si las hay, cada artículo está en una sola y la lista del curso es
     la de las secciones una tras otra; una sección puede estar vacía mientras se escribe. El avance, el examen y el cierre leen
     la lista del curso, así que ordenar secciones no cambia el avance de nadie. Quien guarda sin mencionarlas las deja como
     están; si además cambian los artículos, se rechaza.
-  - Máximos: título 120 caracteres (también el de una sección), descripción 300 en una línea, 20 secciones y 50 artículos por
+  - Máximos: título 120 caracteres (también el de una sección), descripción 300 en una línea, para quién es 120, 20 secciones y 50 artículos por
     curso y 100 cursos por producto, con los archivados.
 - **Ruta de cursos (`LearningPath`, ADR-0177 §3).** Una lista ordenada de cursos de un producto, con título, descripción,
   idiomas y la opción de dar un certificado (apagada). No tiene artículos ni examen.

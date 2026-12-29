@@ -233,7 +233,8 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   otra en inglés del mismo artículo, de sus cursos y rutas y de su examen, con un selector y un solo avance (completo); falta un botón
   que traduzca el borrador con un servicio conectado, que pide su propia aprobación.
 - Cursos con secciones, y rutas que agrupan cursos ([ADR-0177](adr/0177-cursos-secciones-y-rutas-de-cursos.md), completo): el
-  certificado de una ruta es opcional. Sin fecha: la duración de cada curso y para quién es.
+  certificado de una ruta es opcional. Un curso dice cuánto dura y para quién es
+  ([ADR-0178](adr/0178-duracion-de-los-cursos-y-para-quien-son.md), completo).
 - Comunicados y estado del servicio ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md), aceptada, en tres etapas; se
   publican en Tasuke Shirase, la tercera aplicación del panel):
   1. Comunicados (completa): la aplicación, el rol Publicador, los componentes con sus grupos y los widgets donde se ven, los

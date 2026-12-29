@@ -16,6 +16,8 @@
     ruta pasa a agrupar cursos; §6 y §7: el examen y el certificado «de la ruta» son los del curso; §8: el menú de la
     academia; §10: lo que ve la empresa suma las rutas)
   - [ADR-0172](0172-articulos-en-varios-idiomas.md) (§5: también tienen textos por idioma las secciones y las rutas nuevas)
+- Modificada por: [ADR-0178](0178-duracion-de-los-cursos-y-para-quien-son.md) (2026-12-28; §1 y §4: un curso dice cuánto dura y
+  para quién es)
 - Relacionada con: [ADR-0176](0176-portal-de-la-academia.md) (el portal de la academia, cuyos textos también dicen «ruta»)
 
 **En resumen:** la academia pasa a tener la forma que se espera de un curso en línea. Un curso reúne artículos, si hace falta

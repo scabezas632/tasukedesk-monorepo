@@ -1,7 +1,7 @@
 # ADR-0178: Cuánto dura un curso y para quién es
 
 - Estado: Aceptada (2026-12-28)
-- Implementación: Pendiente (en curso)
+- Implementación: Completa (2026-12-28)
 - Fecha: 2026-12-28
 - Decidido por el dueño del producto, 2026-12-28:
   - La academia muestra los dos datos antes de empezar un curso.

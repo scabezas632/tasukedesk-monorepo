@@ -255,7 +255,7 @@ Dark defaults: ink `#e8eaf4`, surface `#12172b`, accent `#a5b4fc`, accent ink `#
 - **Section title** (800, 0.875rem): «Tus consultas recientes», «Historial de la consulta»; list groups at 0.8125rem.
 - **Message name** (700, 0.875rem): «Tú escribiste» / «Soporte respondió», Support's in the accent.
 - **Body** (400, 0.9375rem / 1.5, tabular figures): message bodies, at most 70ch, `pre-wrap`.
-- **Meta** (0.8125rem, muted): dates, the case meta line, hints; at 600, how far a customer is in a course and what they completed.
+- **Meta** (0.8125rem, muted): dates, the case meta line, hints, how long an article takes («3 min»); at 600, how far a customer is in a course and what they completed, or how long it takes until they start it («4 artículos · unos 12 minutos», ADR-0178). Who a course is for is in ink, of the size of its description.
 - **Status** (700, 0.75rem / 1.2): status labels; chat day pills and bubble times are 0.75rem too.
 - **Fields** (1rem): every input, select and textarea is 16 px, so iOS does not zoom.
 
