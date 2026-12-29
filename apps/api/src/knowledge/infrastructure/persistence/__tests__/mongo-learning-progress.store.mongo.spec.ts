@@ -3,7 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { documentsRead, openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
-import { scoped } from '../../../../../test/support/tenant.js';
+import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import { LearningProgressSchema } from '../learning-progress.schema.js';
 import type { LearningProgressDoc } from '../learning-progress.schema.js';
 import { MongoLearningProgressStore } from '../mongo-learning-progress.store.js';
@@ -32,6 +33,27 @@ describe('the Mongo store of what each person completed', () => {
 
   it('is never forgotten by itself (ADR-0170 §10)', async () => {
     expect((await docs.collection.indexes()).filter((index) => 'expireAfterSeconds' in index)).toEqual([]);
+  });
+
+  it('reads and goes on with what a person did in 0.45.0, which kept no courses (ADR-0177 §5)', async () => {
+    await reset();
+    const [at, later] = [new Date('2026-12-28T12:00:00.000Z'), new Date('2027-01-03T12:00:00.000Z')];
+    const of045 = { _id: toBinary(id('d1')), tenantId: toBinary(TEST_TENANT_ID), contactId: toBinary(ANA), productId: toBinary(PRODUCT), articles: [{ articleId: toBinary(ENTER), number: 1, completedAt: at }], paths: [], exams: [] };
+    await docs.collection.insertOne(of045 as never);
+
+    const did = { articles: new Map([[ENTER, { number: 1, completedAt: at }]]), courses: new Map(), learningPaths: new Map(), exams: new Map() };
+    expect(await progress.of(ANA, [PRODUCT])).toEqual(did);
+    expect((await progress.ofPeople([ANA], [PRODUCT])).get(ANA)).toEqual(did);
+    expect(await progress.finishersByCourse(PRODUCT)).toEqual(new Map());
+
+    await progress.finish({ productId: PRODUCT, courseId: COURSE, articleIds: [ENTER], at: later });
+    expect((await progress.of(ANA, [PRODUCT])).courses).toEqual(new Map([[COURSE, later]]));
+  });
+
+  it('leaves what 0.45.0 needs to read it, while both run and if the installation goes back', async () => {
+    await reset();
+    await progress.complete({ id: id('d2'), contactId: ANA, productId: PRODUCT, articleId: ENTER, number: 1, at: new Date('2027-01-03T12:00:00.000Z') });
+    expect(await docs.collection.findOne()).toMatchObject({ paths: [], courses: [], learningPaths: [] });
   });
 
   it('reads what some people did in some products without reading what anybody else did', async () => {
@@ -84,7 +106,7 @@ describe('the Mongo store of what each person completed', () => {
             await progress.finish({ productId: PRODUCT, courseId: COURSE, articleIds: [ENTER, KEYS], at, contactId: ANA });
           }),
         );
-        expect((await docs.find().lean())[0]?.courses.length).toBe(1);
+        expect((await docs.find().lean())[0]?.courses?.length).toBe(1);
       }
     });
   });

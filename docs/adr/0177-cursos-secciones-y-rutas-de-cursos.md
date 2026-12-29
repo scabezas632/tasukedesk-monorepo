@@ -108,6 +108,8 @@ Una investigación del 2026-12-28 comparó plataformas de cursos y academias de 
 - **No se migran datos,** porque no hay rutas guardadas. Antes de cada despliegue se comprueba que `learning_paths` esté vacía
   y que ningún examen, avance ni certificado sea de una ruta. Si aparece alguno, hace falta una migración: se leería como
   una ruta de cursos.
+- **El avance por artículo de antes se sigue leyendo.** Lo guardó 0.45.0 sin cursos, y eso cuenta como no haber terminado ninguno.
+  Lo que guarda esta versión también lo puede leer 0.45.0, mientras conviven o si se vuelve atrás.
 - **`academy/sections/:id` ya designa los temas de la academia.** Las secciones de un curso no tienen dirección propia: son el
   campo `sections` del curso.
 

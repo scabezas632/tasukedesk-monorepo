@@ -87,7 +87,7 @@ describe('an exam that is sent several times at once', () => {
     return sent.isErr() ? sent.unwrapErr().code : sent.unwrap().passedAt === null ? 'FAILED' : 'PASSED';
   };
   /** What is kept of the person: the documents, and how many of each thing they have. */
-  const kept = async (): Promise<unknown> => (await progressDocs.find().lean()).map((doc) => [doc.articles.length, doc.exams.length, doc.courses.length]);
+  const kept = async (): Promise<unknown> => (await progressDocs.find().lean()).map((doc) => [doc.articles.length, doc.exams.length, (doc.courses ?? []).length]);
   const times = async (rounds: number, run: () => Promise<void>): Promise<void> => {
     for (let round = 0; round < rounds; round += 1) {
       await Promise.all([attemptDocs.deleteMany({}), progressDocs.deleteMany({})]);

@@ -14,8 +14,10 @@ export interface LearningProgressDoc {
   productId: Binary;
   /** Each article once, with the publication they completed last and its language (ADR-0172 §5), absent for the original of before there were several. */
   articles: Array<{ articleId: Binary; number: number; completedAt: Date; language?: ArticleLanguage }>;
-  /** Each course once, from the day they finished it. */
-  courses: Array<{ courseId: Binary; completedAt: Date }>;
+  /** Always empty: 0.45.0 and before read it without asking whether it is there, and they may run beside this version or after it. */
+  paths?: never[];
+  /** Each course once, from the day they finished it; absent from what 0.45.0 and before wrote. */
+  courses?: Array<{ courseId: Binary; completedAt: Date }>;
   /** Each path once, from the day of the last of its courses (ADR-0177 §3); absent from what was written before there were paths. */
   learningPaths?: Array<{ learningPathId: Binary; completedAt: Date }>;
   /** Each exam once, with which one it was when they passed it. */
@@ -36,6 +38,7 @@ export const LearningProgressSchema = new Schema<LearningProgressDoc>(
     contactId: uuid,
     productId: uuid,
     articles: { type: [new Schema({ articleId: uuid, number, completedAt: day, language }, { _id: false })], default: [] },
+    paths: { type: [Schema.Types.Mixed], default: undefined },
     courses: { type: [new Schema({ courseId: uuid, completedAt: day }, { _id: false })], default: [] },
     learningPaths: { type: [new Schema({ learningPathId: uuid, completedAt: day }, { _id: false })], default: [] },
     exams: { type: [new Schema({ examId: uuid, number, passedAt: day, language }, { _id: false })], default: [] },

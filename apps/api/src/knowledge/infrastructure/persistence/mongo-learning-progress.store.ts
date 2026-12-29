@@ -17,7 +17,7 @@ const KEPT = {
 /** What one person did in the products of these documents, all together. */
 const progressIn = (docs: readonly LearningProgressDoc[]): LearningProgress => ({
   articles: new Map(docs.flatMap(({ articles }) => articles.map(({ articleId, number, completedAt, language }) => [fromBinary(articleId), { number, completedAt, ...(language === undefined ? {} : { language }) }] as const))),
-  courses: new Map(docs.flatMap(({ courses }) => courses.map(({ courseId, completedAt }) => [fromBinary(courseId), completedAt] as const))),
+  courses: new Map(docs.flatMap(({ courses = [] }) => courses.map(({ courseId, completedAt }) => [fromBinary(courseId), completedAt] as const))),
   learningPaths: new Map(docs.flatMap(({ learningPaths = [] }) => learningPaths.map(({ learningPathId, completedAt }) => [fromBinary(learningPathId), completedAt] as const))),
   exams: new Map(docs.flatMap(({ exams }) => exams.map(({ examId, number, passedAt, language }) => [fromBinary(examId), { number, passedAt, ...(language === undefined ? {} : { language }) }] as const))),
 });
@@ -79,7 +79,7 @@ export class MongoLearningProgressStore implements LearningProgressStore {
       { projection: { courses: 1 } },
     );
     for (const { _id, courses } of waiting) {
-      const last = new Date(Math.max(...courses.filter(({ courseId }) => wanted.has(fromBinary(courseId))).map(({ completedAt }) => completedAt.getTime())));
+      const last = new Date(Math.max(...(courses ?? []).filter(({ courseId }) => wanted.has(fromBinary(courseId))).map(({ completedAt }) => completedAt.getTime())));
       await this.progress.updateOne({ _id, 'learningPaths.learningPathId': { $ne: path } }, { $push: { learningPaths: { learningPathId: path, completedAt: last } } });
     }
   }
@@ -131,7 +131,7 @@ export class MongoLearningProgressStore implements LearningProgressStore {
   /** The document of the person, made now if there was none, as every write names it. The store itself repeats an upsert that loses against another one, since its filter is the unique index and nothing else. */
   private async documentOf({ id, contactId, productId }: Pick<CompletedArticle, 'id' | 'contactId' | 'productId'>): Promise<{ readonly contactId: Binary; readonly productId: Binary }> {
     const whose = { contactId: toBinary(contactId), productId: toBinary(productId) };
-    await this.progress.updateOne(whose, { $setOnInsert: { _id: toBinary(id), articles: [], courses: [], learningPaths: [], exams: [] } }, { upsert: true });
+    await this.progress.updateOne(whose, { $setOnInsert: { _id: toBinary(id), articles: [], paths: [], courses: [], learningPaths: [], exams: [] } }, { upsert: true });
     return whose;
   }
 }
