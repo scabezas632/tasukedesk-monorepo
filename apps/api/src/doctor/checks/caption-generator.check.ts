@@ -6,8 +6,8 @@ import { DoctorStatus, finding } from '../doctor-finding.js';
 import type { DoctorFinding } from '../doctor-finding.js';
 import { errorLabel } from './mongo.check.js';
 
-/** What Amazon answers whoever lacks a permission. Any other refusal is about the video or the work, which do not exist here. */
-const DENIED = 'AccessDeniedException';
+/** What Amazon answers when the video cannot be read, and here there is none. Any other refusal is about whoever asks. */
+const NO_SUCH_VIDEO = 'BadRequestException';
 
 /**
  * The service that writes the subtitles of the videos (ADR-0179 §7), asked for each thing the API asks of it, about a video and a work that do not exist: there is nothing to listen to. That
@@ -26,7 +26,7 @@ export async function checkCaptionGenerator(generator: CaptionGenerator, service
       await attempt();
     } catch (error) {
       const refused = error instanceof CaptionGeneratorRefusedError;
-      if (refused && error.code !== DENIED) continue;
+      if (refused && error.code === NO_SUCH_VIDEO) continue;
       failures.push(finding('captions', DoctorStatus.FAIL, 'CAPTION_GENERATOR_FAILED', { service, permission, error: refused ? error.code : errorLabel(error) }));
       if (!refused) break; // the network or the credentials: the rest would fail for the same
     }

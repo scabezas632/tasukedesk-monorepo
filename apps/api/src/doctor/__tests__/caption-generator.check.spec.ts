@@ -2,6 +2,7 @@ import { TranscribeClient } from '@aws-sdk/client-transcribe';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeTranscribeServer } from '../../../test/support/fake-transcribe-server.js';
 import type { TranscribeOperation } from '../../../test/support/fake-transcribe-server.js';
+import { CaptionGeneratorRefusedError } from '../../knowledge/application/ports/caption-generator.js';
 import { TranscribeCaptionGenerator } from '../../knowledge/infrastructure/caption-generator/transcribe-caption.generator.js';
 import { checkCaptionGenerator } from '../checks/caption-generator.check.js';
 
@@ -38,6 +39,16 @@ describe('checkCaptionGenerator (ADR-0179 §7)', () => {
     server.refuse.clear();
     server.refuse.set('DeleteTranscriptionJob', { status: 400, code: 'AccessDeniedException' });
     expect((await check()).map(({ facts }) => facts?.['permission'])).toEqual(['transcribe:DeleteTranscriptionJob']);
+  });
+
+  it('says once that the keys of the API are not good, whatever the service calls it', async () => {
+    for (const operation of ['StartTranscriptionJob', 'GetTranscriptionJob', 'DeleteTranscriptionJob'] as const) server.refuse.set(operation, { status: 400, code: 'UnrecognizedClientException' });
+    expect(await check()).toEqual([{ check: 'captions', status: 'fail', code: 'CAPTION_GENERATOR_FAILED', facts: { service: SERVICE, permission: 'transcribe:StartTranscriptionJob', error: 'UnrecognizedClientException' } }]);
+  });
+
+  it('takes only a refusal about the video for a good answer', async () => {
+    const refusing = { start: () => Promise.reject(new CaptionGeneratorRefusedError('SubscriptionRequiredException')), read: () => Promise.resolve({ status: 'UNKNOWN' as const }), forget: () => Promise.resolve() };
+    expect(await checkCaptionGenerator(refusing, SERVICE)).toMatchObject([{ status: 'fail', facts: { permission: 'transcribe:StartTranscriptionJob', error: 'SubscriptionRequiredException' } }]);
   });
 
   it('says once that the service does not answer', async () => {
