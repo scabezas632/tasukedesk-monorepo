@@ -165,6 +165,67 @@ describe('the video of an article', () => {
     expect([player(element)?.src, quality(element)]).toEqual(['https://store.example.test/480p?first', null]);
   });
 
+  describe('with subtitles (ADR-0179 §6)', () => {
+    const [SPANISH, ENGLISH] = [{ language: 'es', id: id('1f03') }, { language: 'en', id: id('1f04') }];
+    const lines = (one: { id: string }) => `/v1/me/articles/${ARTICLE}/captions/${one.id}`;
+    const captioned = (captions: unknown[], extra: Parameters<typeof stubApi>[0] = {}): Parameters<typeof stubApi>[0] => ({
+      [`GET /v1/me/articles/${ARTICLE}`]: ({ path }: { path: string }) =>
+        respond.json(article({ languages: ['es', 'en'], video: { id: VIDEO, duration: LENGTH, coverId: null, captions }, ...(path.includes('language=en') ? { language: 'en', title: 'Upload the site log' } : {}) })),
+      [`GET ${lines(SPANISH)}`]: respond.json({ cues: [{ start: 0, end: 2000, text: 'Abre la obra.' }] }),
+      [`GET ${lines(ENGLISH)}`]: respond.json({ cues: [{ start: 0, end: 2000, text: 'Open <the> site.' }] }),
+      ...extra,
+    });
+    const subtitles = (element: Element) => shadow(element).querySelector<HTMLSelectElement>('[part~="article-video-subtitles"]');
+    const requested = (calls: readonly StubbedCall[]) => calls.filter(({ path }) => path.includes('/captions/')).map(({ path }) => path);
+    const tracks = (element: Element) => [...(player(element)?.textTracks ?? [])].map(({ label, language, mode, cues }) => [label, language, mode, mode === 'disabled' ? 0 : (cues?.length ?? 0)]);
+    const pick = async (element: TasukeAcademy, value: string) => {
+      const select = subtitles(element);
+      if (select === null) throw new Error('No subtitles to choose');
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      await settle(element);
+    };
+
+    it('offers them beside the quality, off for who hears their language, and asks for the lines of one when it is chosen', async () => {
+      const { api, element } = await reading(captioned([SPANISH, ENGLISH]));
+      await press(element, button(element));
+      expect([...(subtitles(element)?.options ?? [])].map((option) => [option.value, text(option), option.getAttribute('lang')])).toEqual([['', 'Desactivados', null], ['es', 'Español', 'es'], ['en', 'English', 'en']]);
+      expect([subtitles(element)?.value, text(subtitles(element)?.closest('label')?.querySelector('span')), requested(api.calls)]).toEqual(['', 'Subtítulos', []]);
+      await pick(element, 'es');
+      expect([subtitles(element)?.value, requested(api.calls), tracks(element)]).toEqual(['es', [lines(SPANISH)], [['Español', 'es', 'showing', 1], ['English', 'en', 'disabled', 0]]]);
+      await pick(element, '');
+      expect([subtitles(element)?.value, tracks(element).map(([, , mode]) => mode)]).toEqual(['', ['disabled', 'disabled']]);
+    });
+
+    it('begins with them on for who reads another language than the one it is spoken in, also when they change it while it plays', async () => {
+      const { api, element } = await reading(captioned([ENGLISH]));
+      await press(element, button(element));
+      expect([subtitles(element)?.value, requested(api.calls)]).toEqual(['', []]);
+      element.setAttribute('lang', 'en');
+      await settle(element);
+      expect([subtitles(element)?.value, requested(api.calls), text(subtitles(element)?.options[0])]).toEqual(['en', [lines(ENGLISH)], 'Off']);
+    });
+
+    it('offers them when there is only one quality, and nothing where there are neither', async () => {
+      const single = { [`GET ${FILE}`]: respond.json(video('first', [version('480p', 640, 360)])) };
+      const { element } = await reading(captioned([ENGLISH], single));
+      await press(element, button(element));
+      expect([subtitles(element) === null, quality(element)]).toEqual([false, null]);
+      element.remove();
+      const { element: bare } = await reading(captioned([], single));
+      await press(bare, button(bare));
+      expect([player(bare) === null, shadow(bare).querySelector('.video-foot')]).toEqual([false, null]);
+    });
+
+    it('says that they did not load, and leaves them off', async () => {
+      const { element } = await reading(captioned([ENGLISH], { [`GET ${lines(ENGLISH)}`]: respond.problem(404, 'ARTICLE_CAPTIONS_NOT_FOUND') }));
+      await press(element, button(element));
+      await pick(element, 'en');
+      const failed = part(element, 'article-video-subtitles-error');
+      expect([text(failed), failed?.getAttribute('role'), subtitles(element)?.value]).toEqual(['No pudimos cargar los subtítulos.', 'alert', '']);
+    });
+  });
+
   it.each([
     ['no longer there', respond.problem(404, 'VIDEO_NOT_FOUND'), 'No pudimos cargar el video.'],
     ['of a customer whose session ended', respond.problem(401, 'CUSTOMER_AUTHENTICATION_FAILED'), 'No pudimos confirmar tu sesión. Vuelve a ingresar al sitio e inténtalo otra vez.'],

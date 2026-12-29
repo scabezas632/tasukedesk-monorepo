@@ -1,4 +1,4 @@
-import type { ArticleBlock, ArticleCallout, ArticleCalloutKind, ArticleTable, OfferedArticle, ShownArticleVideo } from '@tasuke/sdk';
+import type { ArticleBlock, ArticleCallout, ArticleCalloutKind, ArticleTable, CustomerArticleVideo, OfferedArticle } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import type { ArticleReader, OpenArticle } from './article-reader.js';
@@ -495,8 +495,8 @@ const filesOf = (element: TasukeElement, reader: ArticleReader): BodyFiles => ({
   imageLabel: (alt) => element.t('thread.image', { alt }),
 });
 
-const renderVideo = (element: TasukeElement, reader: ArticleReader, title: string, about: ShownArticleVideo | null): TemplateResult | typeof nothing =>
-  about === null || reader.video === undefined ? nothing : renderArticleVideo(element, reader.video, { title, duration: about.duration, cover: about.coverId === null ? undefined : reader.images.get(about.coverId) });
+const renderVideo = (element: TasukeElement, reader: ArticleReader, title: string, about: CustomerArticleVideo | null): TemplateResult | typeof nothing =>
+  about === null || reader.video === undefined ? nothing : renderArticleVideo(element, reader.video, { title, duration: about.duration, cover: about.coverId === null ? undefined : reader.images.get(about.coverId), captions: about.captions });
 
 function renderBlock(element: TasukeElement, reader: ArticleReader, block: ArticleBlock): TemplateResult {
   const files = filesOf(element, reader);

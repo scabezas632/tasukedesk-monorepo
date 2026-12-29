@@ -1,5 +1,5 @@
 import type { ArticleVideo } from '@tasuke/sdk';
-import { DEMO_ARTICLES, DEMO_VIDEO } from '../dev/demo-articles.ts';
+import { DEMO_ARTICLES, DEMO_CAPTIONS, DEMO_VIDEO } from '../dev/demo-articles.ts';
 import { serveArticles } from './support/articles.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { Locator, Page } from '@playwright/test';
@@ -103,6 +103,29 @@ test.describe('the video of an article', () => {
     await expect.poll(async () => (await state(academy)).at).toBeGreaterThanOrEqual(at - 0.1);
     const { paused, address } = await state(academy);
     expect([paused, address.includes('1080p')]).toEqual([true, true]);
+  });
+
+  test('shows the subtitles the customer turns on, there or in the menu of the browser, also in another quality (ADR-0179 §6)', async ({ page }) => {
+    await fast(page);
+    await serveVideo(page, {});
+    const academy = await openArticle(page);
+    await playButton(academy).click();
+    await playing(academy, '1080p');
+    const subtitles = academy.getByRole('combobox', { name: copy('articles.subtitles') });
+    const shown = () =>
+      academy.locator('video').evaluate((video: HTMLVideoElement) => [...video.textTracks].filter(({ mode }) => mode === 'showing').map(({ language, activeCues }) => [language, (activeCues?.[0] as VTTCue | undefined)?.text]));
+    await expect(subtitles).toHaveValue('');
+    expect(await shown()).toEqual([]);
+    await subtitles.selectOption({ label: 'English' });
+    await expect.poll(shown).toEqual([['en', DEMO_CAPTIONS[1]?.cues[0]?.text]]);
+    await quality(academy).selectOption('480p');
+    await playing(academy, '480p');
+    await expect.poll(shown).toEqual([['en', expect.any(String)]]);
+    await academy.locator('video').evaluate((video: HTMLVideoElement) => {
+      for (const track of video.textTracks) track.mode = track.language === 'es' ? 'showing' : 'disabled';
+    });
+    await expect(subtitles).toHaveValue('es');
+    await expect.poll(shown).toEqual([['es', expect.any(String)]]);
   });
 
   test('asks for another address when the one it has expired, and says so when that does not help', async ({ page }) => {

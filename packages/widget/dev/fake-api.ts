@@ -8,10 +8,11 @@
 // The real API is the authority; when one of its customer contracts changes, this file changes with it.
 import { createHash, randomUUID } from 'node:crypto';
 import { CUSTOMER_ATTACHMENT_RULES } from '@tasuke/sdk';
-import { DEMO_COVER, DEMO_VIDEO } from './demo-articles.ts';
+import { DEMO_CAPTIONS, DEMO_COVER, DEMO_VIDEO } from './demo-articles.ts';
 import { FakeAcademy } from './fake-academy.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type {
+  ArticleCaptions,
   AnswerExamRequest,
   Attachment,
   CustomerAlias,
@@ -660,7 +661,7 @@ export class FakeApi {
       if (typeof q !== 'string' || q.trim() === '' || q.length > 200) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/q', detail: 'Invalid text' }]);
       return send(response, 200, this.academy.search(customer, q));
     }
-    if (!(match = /^(?:GET|PUT) \/v1\/me\/articles\/([^/]+)(?:\/(images\/[^/]+|videos\/[^/]+|reading|completion))?$/.exec(route))) throw new Problem(404, 'NOT_FOUND');
+    if (!(match = /^(?:GET|PUT) \/v1\/me\/articles\/([^/]+)(?:\/(images\/[^/]+|videos\/[^/]+|captions\/[^/]+|reading|completion))?$/.exec(route))) throw new Problem(404, 'NOT_FOUND');
     const article = this.academy.read(customer, decodeURIComponent(match[1] ?? ''), ...browse);
     if (article === undefined) throw new Problem(404, 'ARTICLE_NOT_FOUND');
     if (match[2] === undefined) return send(response, 200, article);
@@ -671,6 +672,11 @@ export class FakeApi {
       return send(response, 200, this.academy.complete(customer, article.id, this.now()));
     }
     if (match[2].startsWith('videos/')) return send(response, 200, this.academy.video(`http://${request.headers.host ?? ''}`));
+    if (match[2].startsWith('captions/')) {
+      const captions = DEMO_CAPTIONS.find(({ id }) => match?.[2] === `captions/${id}`);
+      if (captions === undefined) throw new Problem(404, 'ARTICLE_CAPTIONS_NOT_FOUND');
+      return send(response, 200, { cues: captions.cues } satisfies ArticleCaptions);
+    }
     if (match[2] !== 'reading') return void response.writeHead(200, { 'content-type': 'image/svg+xml' }).end(match[2].endsWith(DEMO_VIDEO.coverId) ? DEMO_COVER : this.academy.picture);
     const { place } = record(await readJson(request));
     if (place !== 'REQUEST' && place !== 'ACADEMY') throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/place', detail: 'Invalid place' }]);

@@ -1,4 +1,4 @@
-import type { AskedQuestion, OfferedArticle, ShownArticleVideo } from '@tasuke/sdk';
+import type { ArticleCaptions, AskedQuestion, OfferedArticle, OfferedCaptions, ShownArticleVideo } from '@tasuke/sdk';
 
 /** A published article of the fictional product. Its images are not said apart: every one its text names is `DEMO_PICTURE`. */
 export interface DemoArticle extends OfferedArticle {
@@ -38,6 +38,12 @@ const recover = [
   '> [!TIP]\n> Guarda tu clave en el teléfono.',
   'Más detalles en [la guía de acceso](https://example.test/guia).',
 ].join('\n\n');
+
+/** The subtitles of the one video, in each language it has them in. */
+export const DEMO_CAPTIONS: ReadonlyArray<OfferedCaptions & ArticleCaptions> = [
+  { language: 'es', id: '0198f0c1-7b2e-7c3a-9d41-00000000f003', cues: [{ start: 0, end: 4000, text: 'Abre la obra y entra a Documentos.' }, { start: 4000, end: 8000, text: 'Elige Subir y busca el archivo,\no toma una foto.' }, { start: 8000, end: 12_000, text: 'Espera a que diga «Guardado».' }] },
+  { language: 'en', id: '0198f0c1-7b2e-7c3a-9d41-00000000f004', cues: [{ start: 0, end: 4000, text: 'Open the site and go to Documents.' }, { start: 4000, end: 8000, text: 'Choose Upload and pick the file,\nor take a photo.' }, { start: 8000, end: 12_000, text: 'Wait until it says “Saved”.' }] },
+];
 
 /** What its video says, written under it. */
 const upload = [

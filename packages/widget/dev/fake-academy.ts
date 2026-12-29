@@ -3,7 +3,7 @@
 // topic leads to; courses with how far each customer is, in memory until the server stops, the exams (`fake-exams.ts`), the certificates (`fake-certificates.ts`), the paths of courses (`customer-learning-paths.ts`) and the people of the company
 // (`fake-company.ts`).
 import type { Academy, AcademyArticle, AcademyCourse, AcademyCourseSummary, AcademyLearningPath, AcademyLearningPathSummary, AcademySection, AcademyTopic, AnswerExamRequest, ArticleCompletion, ArticleVideo, CustomerAlias, CustomerArticle, CustomerCertificate, CustomerExam, CustomerTopic, ExcerptPiece, FoundArticleList, OfferedCertificateList } from '@tasuke/sdk';
-import { DEMO_VIDEO } from './demo-articles.ts';
+import { DEMO_CAPTIONS, DEMO_VIDEO } from './demo-articles.ts';
 import type { DemoArticle, DemoExam, DemoCourse, DemoLearningPath } from './demo-articles.ts';
 import type { DemoPerson } from './demo-people.ts';
 import { DEFAULT_LOOK, FakeCertificates } from './fake-certificates.ts';
@@ -229,7 +229,7 @@ export class FakeAcademy {
     const found = this.sections(topics, aliases).find((candidate) => this.under(candidate).includes(article));
     const section = found === undefined ? null : { id: found.id, label: found.label };
     const { video } = article;
-    return { ...offers(this.progressOf(customer))(article), languages: [article.language], text: article.text, number: NUMBER, exam: this.exams.offered(customer, id), givesCertificate: this.exams.certifies(id), video: video === null ? null : { ...video, captions: [] }, videos: video === null ? [] : [{ id: video.id, duration: video.duration }], section } satisfies CustomerArticle;
+    return { ...offers(this.progressOf(customer))(article), languages: [article.language], text: article.text, number: NUMBER, exam: this.exams.offered(customer, id), givesCertificate: this.exams.certifies(id), video: video === null ? null : { ...video, captions: DEMO_CAPTIONS.map(({ language, id: captionsId }) => ({ language, id: captionsId })) }, videos: video === null ? [] : [{ id: video.id, duration: video.duration }], section } satisfies CustomerArticle;
   }
 
   /** The versions of the one video, as heavy as real ones would be, at the addresses the development server serves them from. */

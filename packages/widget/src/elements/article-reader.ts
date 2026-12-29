@@ -1,5 +1,5 @@
 import { articleImagesOf, parseArticleMarkdown } from '@tasuke/sdk';
-import type { ArticleCompletion, ArticleDocument, ArticleLanguage, CustomerArticle, OfferedArticle, OfferedExam, RecordArticleReadingRequestPlace, ShownArticleVideo } from '@tasuke/sdk';
+import type { ArticleCompletion, ArticleDocument, ArticleLanguage, CustomerArticle, CustomerArticleVideo, OfferedArticle, OfferedExam, RecordArticleReadingRequestPlace } from '@tasuke/sdk';
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
@@ -34,7 +34,7 @@ export interface OpenArticle extends ArticleToRead {
         readonly summary: string;
         readonly text: string;
         readonly document: ArticleDocument | undefined;
-        readonly video: ShownArticleVideo | null;
+        readonly video: CustomerArticleVideo | null;
       };
 }
 
@@ -237,16 +237,28 @@ export class ArticleReader implements ReactiveController {
     if (chosen) chooseArticleLanguage(this.host.articleLanguageKey, language);
   }
 
-  /** What was read, on screen. An API before this one says neither its section, nor its languages, nor its video. */
+  /** What was read, on screen. An API before this one says neither its section, nor its languages, nor its video, nor the subtitles of it. */
   private put(api: WidgetApi, article: OpenArticle, read: CustomerArticle): void {
     const { title, summary, language, languages, text, number, minutes, completion, exam, givesCertificate, video, section } = read;
     const parsed = parseArticleMarkdown(text);
     Object.assign(this, { completion, exam, givesCertificate, section: section ?? null });
-    const next: OpenArticle = { id: article.id, title, language, languages: languages ?? [language], body: { kind: 'ready', number, minutes, summary, text, document: parsed.ok ? parsed.document : undefined, video: video ?? null } };
+    const next: OpenArticle = { id: article.id, title, language, languages: languages ?? [language], body: { kind: 'ready', number, minutes, summary, text, document: parsed.ok ? parsed.document : undefined, video: video ? { ...video, captions: video.captions ?? [] } : null } };
     this.show(next);
     // The one that is there goes on: another language of the article shows the same video. Nothing of a new one is requested until the customer asks for it.
-    if (video) this.video ??= playableVideo(() => api.articleVideo(article.id, video.id), () => this.host.requestUpdate());
+    if (video) this.video ??= this.playable(api, article.id, video.id);
+    this.video?.player.captions.suit();
     this.loadImages();
+  }
+
+  /** A video is spoken in the language the article was first written in (ADR-0179 §6). */
+  private playable(api: WidgetApi, articleId: string, videoId: string): PlayableVideo {
+    const captions = {
+      offered: () => (this.open?.body.kind === 'ready' ? (this.open.body.video?.captions ?? []) : []),
+      load: (id: string) => api.articleCaptions(articleId, id),
+      reads: () => this.open?.language ?? 'es',
+      sounds: () => this.open?.languages?.[0] ?? this.open?.language ?? 'es',
+    };
+    return playableVideo(() => api.articleVideo(articleId, videoId), captions, () => this.host.requestUpdate());
   }
 
   /** Loads the images the open article shows, each once. One that fails keeps its words; one that arrives after the article was left is never turned into an address. */
