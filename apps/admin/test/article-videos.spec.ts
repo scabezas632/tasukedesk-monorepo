@@ -142,7 +142,43 @@ test('it is heard in the language of a translation with only the sound of it (AD
   await part(page, 'article-video-play').click();
   await watched; // who reads in English hears it from the start
   await expect.poll(() => player.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0);
-  await expect(part(page, 'article-video-audio').locator('select')).toHaveValue('en');
+  await part(page, 'article-video-settings').click();
+  await expect(part(page, 'article-video-audio')).toContainText(message('dojo.articles.language.en'));
+  await picture(page, 'dojo-article-video-settings');
+});
+
+test('its subtitles are reviewed over the video, and turned on and off with its bar (ADR-0179 §5, §6)', async ({ page }) => {
+  test.setTimeout(120_000);
+  await anArticle(page);
+  await choose(page, 'enviar-un-archivo.mp4');
+  await arrived(page);
+  const file = 'WEBVTT\n\n00:00.000 --> 00:01.000\nElige el archivo.\n\n00:01.000 --> 00:02.000\nPresiona Enviar.\n';
+  await part(page, 'captions-input').setInputFiles({ name: 'es.vtt', mimeType: 'text/vtt', buffer: Buffer.from(file) });
+  const player = part(page, 'article-video-player');
+  const at = () => player.evaluate((element: HTMLVideoElement) => element.currentTime);
+  const lines = part(page, 'article-video-lines');
+  await part(page, 'captions-review').click();
+
+  await part(page, 'captions-at').nth(1).click(); // before the video was ever opened
+  await expect.poll(at).toBeGreaterThanOrEqual(1);
+  await expect(lines).toHaveText('Presiona Enviar.');
+  await part(page, 'article-video-settings').click();
+  await expect(part(page, 'article-video-menu').getByRole('menuitem')).toHaveCount(1); // how fast it goes
+  await picture(page, 'dojo-article-captions-dialog');
+  await page.keyboard.press('Escape');
+  await expect(part(page, 'article-video-menu')).toHaveCount(0);
+  await expect(part(page, 'captions-dialog')).toBeVisible();
+  await part(page, 'captions-use').click();
+  await expect(part(page, 'captions-dialog')).toHaveCount(0);
+
+  await part(page, 'article-video-play').click();
+  await expect.poll(at).toBeGreaterThan(0);
+  await expect(lines).toHaveCount(0); // it is in the language of who reads it
+  await part(page, 'article-video-subtitles-toggle').click();
+  await expect(lines).toBeVisible();
+  await picture(page, 'dojo-article-video-subtitles');
+  await part(page, 'article-video-subtitles-toggle').click();
+  await expect(lines).toHaveCount(0);
 });
 
 test('one filmed upright and without sound has the versions it can have', async ({ page }) => {
@@ -151,6 +187,8 @@ test('one filmed upright and without sound has the versions it can have', async 
   await choose(page, 'de-pie.mp4', 'upright');
   await arrived(page);
   expect(await played(page)).toEqual([360, 640]);
+  await part(page, 'article-video-settings').click();
+  await expect(part(page, 'article-video-speed')).toBeVisible();
   await expect(part(page, 'article-video-quality')).toHaveCount(0); // it has one
 });
 

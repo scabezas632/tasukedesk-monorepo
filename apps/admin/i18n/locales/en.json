@@ -9692,6 +9692,21 @@
         "quality": "Quality",
         "auto": "Automatic",
         "autoNow": "Automatic ({quality})",
+        "controls": {
+          "play": "Play",
+          "pause": "Pause",
+          "progress": "Progress",
+          "timeOf": "{time} of {length}",
+          "volume": "Volume",
+          "mute": "Mute",
+          "unmute": "Turn the sound on",
+          "settings": "Settings",
+          "back": "Back",
+          "speed": "Speed",
+          "normal": "Normal",
+          "fullScreen": "Full screen",
+          "leaveFullScreen": "Leave full screen"
+        },
         "step": {
           "OPENING": "Opening the video…",
           "CONVERTING": "Converting the video…",

@@ -119,6 +119,7 @@ describe('reviewing the subtitles beside the video (ADR-0179 §5)', () => {
     expect(lines(wrapper).map((line) => [line.get('button').text(), line.get('button').attributes('aria-label'), line.get('textarea').element.value])).toEqual([['0:01', 'Ir a 0:01', 'Abre la obra.'], ['1:12', 'Ir a 1:12', 'Elige Subir.']]);
     await lines(wrapper)[1]!.get('button').trigger('click');
     await flushPromises();
+    film(wrapper).dispatchEvent(new Event('loadedmetadata')); // there as soon as it opens, not at the start
     expect(film(wrapper).currentTime).toBe(72.5);
     film(wrapper).dispatchEvent(new Event('timeupdate'));
     await flushPromises();
@@ -127,13 +128,26 @@ describe('reviewing the subtitles beside the video (ADR-0179 §5)', () => {
 
   it('reads over the video what is corrected, before and after it plays', async () => {
     const wrapper = await open();
-    const heard = (): string[] => [...(film(wrapper).textTracks[0]?.cues ?? [])].map((cue) => (cue as VTTCue).text);
+    const heard = (): string[] => wrapper.findAll('[data-part="article-video-lines"] span').map((line) => line.text());
+    const at = async (seconds: number): Promise<void> => {
+      film(wrapper).currentTime = seconds;
+      film(wrapper).dispatchEvent(new Event('timeupdate'));
+      await flushPromises();
+    };
     await field(wrapper, 0).setValue('Abre la <obra>.');
     await press(wrapper, 'article-video-play');
-    expect(film(wrapper).textTracks[0]?.mode).toBe('showing');
-    expect(heard()).toEqual(['Abre la &lt;obra&gt;.', 'Elige Subir.']);
+    film(wrapper).dispatchEvent(new Event('loadedmetadata'));
+    await at(1.5);
+    expect(heard()).toEqual(['Abre la <obra>.']);
+    await at(72.6);
+    expect(heard()).toEqual(['Elige Subir.']);
     await field(wrapper, 1).setValue('Elige «Subir».');
-    expect(heard()[1]).toBe('Elige «Subir».');
+    await flushPromises();
+    expect(heard()).toEqual(['Elige «Subir».']);
+    // Whoever corrects them has nothing to choose but how fast it goes.
+    await press(wrapper, 'article-video-settings');
+    expect(wrapper.findAll('[data-part="article-video-menu"] [role="menuitem"]').map((item) => item.text().replace(/\s+/g, ' '))).toEqual(['Velocidad Normal']);
+    expect(wrapper.find('[data-part="article-video-subtitles-toggle"]').exists()).toBe(false);
   });
 
   it('keeps the corrected ones as others, which the draft names from then on', async () => {
