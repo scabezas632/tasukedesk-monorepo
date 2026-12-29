@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
-import type { ShownArticleVideo, ArticleVideo as VideoOfArticle } from '@tasuke/sdk';
+import type { ArticleCaptions, ShownArticleVideo, ArticleVideo as VideoOfArticle } from '@tasuke/sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { VideoSubtitles } from '../../../utils/article-captions';
 import ArticleVideo from '../ArticleVideo.vue';
 
 const VIDEO = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
@@ -22,11 +23,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const api = vi.fn<(url: string) => Promise<VideoOfArticle>>();
-function make(shown: Partial<ShownArticleVideo> = {}) {
+const api = vi.fn<(url: string) => Promise<VideoOfArticle | ArticleCaptions>>();
+function make(shown: Partial<ShownArticleVideo> = {}, rest: { subtitles?: VideoSubtitles } = {}) {
   api.mockReset().mockResolvedValue(video());
   vi.stubGlobal('useApi', () => api);
-  const wrapper = mount(ArticleVideo, { props: { productId: 'p1', video: { id: VIDEO, duration: 90, coverId: 'i1', ...shown }, title: 'Cómo entrar' }, attachTo: document.body });
+  const wrapper = mount(ArticleVideo, { props: { productId: 'p1', video: { id: VIDEO, duration: 90, coverId: 'i1', ...shown }, title: 'Cómo entrar', ...rest }, attachTo: document.body });
   mounted.push(wrapper);
   return wrapper;
 }
@@ -98,6 +99,58 @@ describe('the video of an article in the panel (ADR-0179 §2)', () => {
     expect(problem().text()).toBe('No pudimos cargar el video.');
     await press(wrapper);
     expect(player(wrapper).exists()).toBe(true);
+  });
+
+  describe('with subtitles (ADR-0179 §6)', () => {
+    const subtitles = (reads: 'es' | 'en', ...ids: string[]): VideoSubtitles => ({ offered: ids.map((id) => ({ language: id.endsWith('en') ? 'en' : 'es', id })), sounds: 'es', reads });
+    const select = (wrapper: W) => wrapper.find<HTMLSelectElement>('[data-part="article-video-subtitles"] select');
+    /** Each track of the video that is drawn: its language, whether it is on, and what it says. */
+    const tracks = (wrapper: W) => [...player(wrapper).element.textTracks].map(({ language, mode, cues }) => [language, mode, [...(cues ?? [])].map((cue) => (cue as VTTCue).text)]);
+    const saying = (text: string) => api.mockImplementation((url) => Promise.resolve(url.includes('/captions/') ? { cues: [{ start: 0, end: 1000, text }] } : video()));
+
+    it('offers them by the name of their language, and asks for the ones that are turned on', async () => {
+      const wrapper = make({}, { subtitles: subtitles('es', 'c-es', 'c-en') });
+      saying('Hello');
+      await press(wrapper);
+      expect(select(wrapper).findAll('option').map((option) => option.text())).toEqual(['Desactivados', 'Español', 'Inglés']);
+      expect([select(wrapper).element.value, tracks(wrapper).map(([, mode]) => mode)]).toEqual(['', ['disabled', 'disabled']]);
+      await select(wrapper).setValue('en');
+      await flushPromises();
+      expect(api).toHaveBeenLastCalledWith(`/api/knowledge/products/p1/videos/${VIDEO}/captions/c-en`);
+      expect(tracks(wrapper)).toEqual([['es', 'disabled', []], ['en', 'showing', ['Hello']]]);
+    });
+
+    it('begins with them on for who reads another language, and follows the language on screen', async () => {
+      const wrapper = make({}, { subtitles: subtitles('en', 'c-es', 'c-en') });
+      saying('Hello');
+      await press(wrapper);
+      expect(select(wrapper).element.value).toBe('en');
+      await wrapper.setProps({ subtitles: subtitles('es', 'c-es', 'c-en') });
+      expect(select(wrapper).element.value).toBe('');
+    });
+
+    it('draws another video, which goes on, when the ones it has are others', async () => {
+      const wrapper = make({}, { subtitles: subtitles('en', 'c-en') });
+      saying('Hello');
+      await press(wrapper);
+      const before = player(wrapper).element;
+      saying('Hi');
+      await wrapper.setProps({ subtitles: subtitles('en', 'c2-en') });
+      await flushPromises();
+      expect(player(wrapper).element).not.toBe(before);
+      expect([player(wrapper).element.src, tracks(wrapper)]).toEqual(['https://store.example.test/720p', [['en', 'showing', ['Hi']]]]);
+    });
+
+    it('says that they did not arrive', async () => {
+      const wrapper = make({}, { subtitles: subtitles('es', 'c-es') });
+      await press(wrapper);
+      const { promise, reject } = Promise.withResolvers<ArticleCaptions>();
+      api.mockReturnValue(promise);
+      await select(wrapper).setValue('es');
+      reject(new Error('offline'));
+      await flushPromises();
+      expect([wrapper.get('[data-part="article-video-subtitles-error"]').text(), select(wrapper).element.value]).toEqual(['No pudimos cargar los subtítulos.', '']);
+    });
   });
 
   it('stops when the page is left', async () => {

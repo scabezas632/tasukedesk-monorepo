@@ -12,6 +12,7 @@ import EditorFrame from '../../../components/dojo/EditorFrame.vue';
 import LanguageTabs from '../../../components/dojo/LanguageTabs.vue';
 import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
 import { articleAccessAllows } from '../../../utils/article-access';
+import { videoSubtitles } from '../../../utils/article-captions';
 import { articleActions, translationOf, writtenContent } from '../../../utils/articles';
 import { memberOfProduct } from '../../../utils/navigation';
 import { problemCode } from '../../../utils/problem';
@@ -46,6 +47,12 @@ const reading = computed(() => {
   const translated = chosen.value === undefined ? undefined : translationOf(shown.value, chosen.value)?.published?.content;
   if (original === undefined || translated === undefined || chosen.value === undefined) return original;
   return { ...original, ...translated, language: chosen.value };
+});
+/** Its video has the subtitles of the languages that are published too, as for a customer (ADR-0179 §6). */
+const subtitles = computed(() => {
+  const original = content.value;
+  const other = shown.value?.translations.find(({ published }) => published !== null);
+  return original && videoSubtitles(original.video, original, other && { language: other.language, captions: other.published?.content.captions ?? null }, reading.value?.language);
 });
 const readsBoth = computed(() => shown.value?.translations.some(({ published }) => published !== null) === true);
 
@@ -121,6 +128,7 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
               :product-id="shown.productId"
               :video="reading.video"
               :title="reading.title"
+              :subtitles="subtitles"
             />
             <h1
               class="paper__title"

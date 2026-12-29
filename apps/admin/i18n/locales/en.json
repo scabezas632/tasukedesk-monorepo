@@ -473,6 +473,8 @@
     "ARTICLE_VIDEOS_NOT_CONFIGURED": "This installation does not store videos.",
     "ARTICLE_VIDEO_INCOMPLETE": "The video did not arrive whole: try again.",
     "ARTICLE_VIDEO_NOT_FOUND": "That video is gone: upload it again.",
+    "INVALID_ARTICLE_CAPTIONS": "We could not use those subtitles: check the file.",
+    "ARTICLE_CAPTIONS_NOT_FOUND": "Those subtitles are gone: upload them again.",
     "VIDEO_UNREADABLE": "We could not read that file as a video: try an MP4, MOV, MKV or WebM one.",
     "VIDEO_TOO_LONG": "The video is longer than 30 minutes: split it into parts.",
     "VIDEO_NOT_CONVERTIBLE": "This browser cannot convert the video and nothing was uploaded: try the latest version of Chrome or Edge.",
@@ -9693,7 +9695,12 @@
         "waiting": "There is a video on its way: you can publish once it is here.",
         "waitingNew": "There is a video on its way: you can save once it is here.",
         "failedNew": "The video did not get here: try again or discard it to save.",
-        "arrived": "The video is now in the article. Save the draft to keep it."
+        "arrived": "The video is now in the article. Save the draft to keep it.",
+        "replacing": {
+          "title": "Replace the video",
+          "text": "The subtitles in {languages} are of this video: with another one, customers stop seeing them.",
+          "submit": "Replace"
+        }
       },
       "validity": {
         "title": "Next review",
@@ -9748,6 +9755,42 @@
       "videoReasons": {
         "VIDEO_NOT_FOUND": "That video is not of this product or is gone: replace it or remove it.",
         "IMAGE_NOT_FOUND": "The cover of this video is gone: replace the video."
+      },
+      "captions": {
+        "label": "Subtitles",
+        "off": "Off",
+        "failed": "We could not load the subtitles.",
+        "title": "Subtitles in {language}",
+        "hint": "Upload a .vtt or .srt file.",
+        "choose": "Upload file",
+        "lines": "{count} line | {count} lines",
+        "review": "Review",
+        "remove": "Remove",
+        "removed": "You took the subtitles out of the draft.",
+        "restore": "Undo",
+        "otherVideo": "The ones there were are of another video and customers do not see them: upload the ones of this one.",
+        "added": "The subtitles are in the article. Save the draft to keep them.",
+        "corrected": "You corrected the subtitles. Save the draft to keep them.",
+        "reasons": {
+          "UNREADABLE": "We found no subtitles in that file: try a .vtt or .srt one.",
+          "REQUIRED": "There is no line left with text.",
+          "TOO_MANY": "There are too many lines: up to {lines}.",
+          "TOO_LONG": "There is too much text: up to {characters} characters a line.",
+          "INVALID": "Some lines have times that make no sense: check the file.",
+          "AFTER_THE_VIDEO": "They go on after the end of the video: check that they are of this one.",
+          "CAPTIONS_NOT_FOUND": "Those subtitles are gone: upload them again."
+        },
+        "dialog": {
+          "at": "Go to {time}",
+          "line": "Line at {time}",
+          "empty": "No text: it will not be shown.",
+          "download": "Download .vtt",
+          "fileName": "subtitles",
+          "use": "Use these subtitles",
+          "unsaved": "Discard your corrections?",
+          "stay": "Keep reviewing",
+          "discard": "Discard"
+        }
       }
     },
     "completers": {

@@ -490,6 +490,33 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
     api.stub('GET', `${UPSTREAM}/${ARTICLE}`, { status: 404, code: 'ARTICLE_VIDEO_NOT_FOUND' });
     expect((await send(jar, `${ROUTE}/${ARTICLE}`)).status).toBe(404);
   });
+
+  // ADR-0179 §5
+  it('takes the subtitles of one, and hands them back', async () => {
+    const CAPTIONS = '4e3f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
+    const cues = [{ start: 0, end: 1500, text: 'Hola' }];
+    const head = { id: CAPTIONS, videoId: ARTICLE, lines: 1 };
+    api.stub('POST', `${UPSTREAM}/${ARTICLE}/captions`, { status: 201, body: head });
+    const added = await mutate(jar, 'POST', `${ROUTE}/${ARTICLE}/captions`, { cues });
+    expect([added.status, await added.json()]).toEqual([201, head]);
+    expect(callTo('POST', `${UPSTREAM}/${ARTICLE}/captions`)?.body).toEqual({ cues });
+
+    api.stub('GET', `${UPSTREAM}/${ARTICLE}/captions/${CAPTIONS}`, { status: 200, body: { cues } });
+    const read = await send(jar, `${ROUTE}/${ARTICLE}/captions/${CAPTIONS}`);
+    expect([read.status, await read.json()]).toEqual([200, { cues }]);
+  });
+
+  it('refuses subtitles of a shape it does not know, and forwards why the API refused some', async () => {
+    const [cue] = [{ start: 0, end: 1500, text: 'Hola' }];
+    for (const body of [{}, { cues: [{ ...cue, start: '0' }] }, { cues: [{ ...cue, speaker: 'Ana' }] }, { cues: [cue], name: 'x.srt' }]) {
+      expect((await mutate(jar, 'POST', `${ROUTE}/${ARTICLE}/captions`, body)).status).toBe(422);
+    }
+    expect((await send(jar, `${ROUTE}/${ARTICLE}/captions/last`)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+    api.stub('POST', `${UPSTREAM}/${ARTICLE}/captions`, { status: 422, code: 'INVALID_ARTICLE_CAPTIONS', reason: 'AFTER_THE_VIDEO' });
+    const refused = await mutate(jar, 'POST', `${ROUTE}/${ARTICLE}/captions`, { cues: [cue] });
+    expect([refused.status, await refused.json()]).toMatchObject([422, { data: { code: 'INVALID_ARTICLE_CAPTIONS', reason: 'AFTER_THE_VIDEO' } }]);
+  });
 });
 
 describe('the paths of courses of Dojo (ADR-0177 §3)', () => {

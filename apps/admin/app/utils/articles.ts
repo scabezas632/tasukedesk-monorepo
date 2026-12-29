@@ -1,5 +1,7 @@
 import type {
   Article,
+  ArticleCaptions,
+  ArticleCaptionsHead,
   ArticleContent,
   ArticleEditors,
   ArticleLanguage,
@@ -7,6 +9,7 @@ import type {
   ArticleReview,
   ArticleVersionList,
   ArticleVideoVersionQuality,
+  CaptionCue,
   ChosenArticleVideo,
   CompleterList,
   KnowledgeAuthorList,
@@ -129,6 +132,8 @@ export async function attemptChange<T extends object, F extends string>(call: Pr
 export const articleImageUrl = (productId: string, imageId: string): string => `/api/knowledge/products/${encodeURIComponent(productId)}/images/${encodeURIComponent(imageId)}`;
 /** Where the versions of a video of a product's articles are asked for, each with the address it is watched at. */
 export const articleVideoUrl = (productId: string, videoId: string): string => `/api/knowledge/products/${encodeURIComponent(productId)}/videos/${encodeURIComponent(videoId)}`;
+/** Where what some subtitles of a video say is read. */
+export const articleCaptionsUrl = (productId: string, videoId: string, captionsId: string): string => `${articleVideoUrl(productId, videoId)}/captions/${encodeURIComponent(captionsId)}`;
 
 /** What changes the state of an article, publishing it apart: that has its own mark. */
 export type ArticleChange = 'archive' | 'restore' | 'discard-draft';
@@ -186,6 +191,10 @@ export function articleActions(api: KnowledgeApi) {
     startVideo: (productId: string, video: StartArticleVideoRequest) => attempt<{ readonly id: string }>(api(`/api/knowledge/products/${encodeURIComponent(productId)}/videos`, { method: 'POST', body: video })),
     videoAddress: (productId: string, videoId: string, quality: ArticleVideoVersionQuality) => attempt<TemporaryAddress>(api(`${articleVideoUrl(productId, videoId)}/uploads`, { method: 'POST', body: { quality } })),
     completeVideo: (productId: string, videoId: string) => attempt(api(`${articleVideoUrl(productId, videoId)}/completion`, { method: 'POST' })),
+    /** ADR-0179 §5: subtitles never change: the ones with a line corrected are others. */
+    addCaptions: (productId: string, videoId: string, cues: readonly CaptionCue[]) => attempt<ArticleCaptionsHead>(api(`${articleVideoUrl(productId, videoId)}/captions`, { method: 'POST', body: { cues } })),
+    readCaptions: async (productId: string, videoId: string, captionsId: string): Promise<CaptionCue[]> =>
+      ((await api(articleCaptionsUrl(productId, videoId, captionsId))) as ArticleCaptions).cues,
     /** Who else is editing. A failure says nobody: the notice is a courtesy, never a reason to stop writing. */
     announce: async (id: string, language?: ArticleLanguage): Promise<ArticleEditors['others']> => {
       try {

@@ -473,6 +473,8 @@
     "ARTICLE_VIDEOS_NOT_CONFIGURED": "Esta instalación no guarda videos.",
     "ARTICLE_VIDEO_INCOMPLETE": "El video no llegó completo: vuelve a intentarlo.",
     "ARTICLE_VIDEO_NOT_FOUND": "Ese video ya no está: vuelve a subirlo.",
+    "INVALID_ARTICLE_CAPTIONS": "No pudimos usar esos subtítulos: revisa el archivo.",
+    "ARTICLE_CAPTIONS_NOT_FOUND": "Esos subtítulos ya no están: vuelve a subirlos.",
     "VIDEO_UNREADABLE": "No pudimos leer ese archivo como video: prueba con uno MP4, MOV, MKV o WebM.",
     "VIDEO_TOO_LONG": "El video dura más de 30 minutos: divídelo en partes.",
     "VIDEO_NOT_CONVERTIBLE": "Este navegador no puede convertir el video y no se subió nada: prueba con la última versión de Chrome o Edge.",
@@ -9693,7 +9695,12 @@
         "waiting": "Hay un video en camino: podrás publicar cuando llegue.",
         "waitingNew": "Hay un video en camino: podrás guardar cuando llegue.",
         "failedNew": "El video no llegó: reintenta o descártalo para guardar.",
-        "arrived": "El video ya está en el artículo. Guarda el borrador para conservarlo."
+        "arrived": "El video ya está en el artículo. Guarda el borrador para conservarlo.",
+        "replacing": {
+          "title": "Reemplazar el video",
+          "text": "Los subtítulos en {languages} son de este video: con otro, el cliente deja de verlos.",
+          "submit": "Reemplazar"
+        }
       },
       "validity": {
         "title": "Próxima revisión",
@@ -9748,6 +9755,42 @@
       "videoReasons": {
         "VIDEO_NOT_FOUND": "Ese video no es de este producto o ya no está: reemplázalo o quítalo.",
         "IMAGE_NOT_FOUND": "La portada de este video ya no está: reemplaza el video."
+      },
+      "captions": {
+        "label": "Subtítulos",
+        "off": "Desactivados",
+        "failed": "No pudimos cargar los subtítulos.",
+        "title": "Subtítulos en {language}",
+        "hint": "Sube un archivo .vtt o .srt.",
+        "choose": "Subir archivo",
+        "lines": "{count} línea | {count} líneas",
+        "review": "Revisar",
+        "remove": "Quitar",
+        "removed": "Quitaste los subtítulos del borrador.",
+        "restore": "Deshacer",
+        "otherVideo": "Los que había son de otro video y el cliente no los ve: sube los de este.",
+        "added": "Los subtítulos ya están en el artículo. Guarda el borrador para conservarlos.",
+        "corrected": "Corregiste los subtítulos. Guarda el borrador para conservarlos.",
+        "reasons": {
+          "UNREADABLE": "No encontramos subtítulos en ese archivo: prueba con uno .vtt o .srt.",
+          "REQUIRED": "No queda ninguna línea escrita.",
+          "TOO_MANY": "Son demasiadas líneas: hasta {lines}.",
+          "TOO_LONG": "Es demasiado texto: hasta {characters} caracteres por línea.",
+          "INVALID": "Hay líneas con tiempos que no se entienden: revisa el archivo.",
+          "AFTER_THE_VIDEO": "Siguen después del final del video: revisa que sean de este.",
+          "CAPTIONS_NOT_FOUND": "Esos subtítulos ya no están: vuelve a subirlos."
+        },
+        "dialog": {
+          "at": "Ir a {time}",
+          "line": "Línea de {time}",
+          "empty": "Sin texto: no se mostrará.",
+          "download": "Descargar .vtt",
+          "fileName": "subtitulos",
+          "use": "Usar estos subtítulos",
+          "unsaved": "¿Descartas lo que corregiste?",
+          "stay": "Seguir revisando",
+          "discard": "Descartar"
+        }
       }
     },
     "completers": {

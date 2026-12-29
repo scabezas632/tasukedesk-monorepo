@@ -584,6 +584,9 @@ export const startArticleVideoBody = z
   .object({ duration: z.number().int().min(1), versions: z.array(z.object({ quality: articleVideoQuality, width: z.number().int().min(1), height: z.number().int().min(1), size: z.number().int().min(1) }).strict()).min(1).max(3) })
   .strict();
 export const uploadArticleVideoBody = z.object({ quality: articleVideoQuality }).strict();
+export const articleCaptionsParams = articleVideoParams.extend({ captionsId: uuid });
+/** ADR-0179 §5: what the subtitles of a video say, and when, in milliseconds. As wide as the request of the API, which judges them. */
+export const addArticleCaptionsBody = z.object({ cues: z.array(z.object({ start: z.number().int(), end: z.number().int(), text: z.string().max(2000) }).strict()).max(4800) }).strict();
 /** One image of an article as it is uploaded: the API stores a lighter copy. */
 export const MAX_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024;
 export const articleVersionParams = z.object({ id: uuid, number: z.coerce.number().int().min(1) });

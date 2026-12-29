@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, triggerRef, useTemplateRef, watch } from 'vue';
 import { ArticleVideoPlayer, articleVideoLabel } from '@tasuke/sdk';
-import type { ArticleVideo, ArticleVideoChoice, ShownArticleVideo } from '@tasuke/sdk';
+import type { ArticleCaptions, ArticleLanguage, ArticleVideo, ArticleVideoChoice, CaptionCue, ShownArticleVideo } from '@tasuke/sdk';
+import type { VideoSubtitles } from '../../utils/article-captions';
 import { formatVideoLength } from '../../utils/article-videos';
-import { articleImageUrl, articleVideoUrl } from '../../utils/articles';
+import { articleCaptionsUrl, articleImageUrl, articleVideoUrl } from '../../utils/articles';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import UiIcon from '../ui/UiIcon.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -12,15 +13,35 @@ import UiSelect from '../ui/UiSelect.vue';
 /**
  * ADR-0179 §2: the video of an article as its customers watch it: its cover with the button that plays it, from edge to edge of what holds it. It is asked for only when it is pressed; then
  * the controls are the browser's, and the shared player of the SDK picks the quality. `title`: of the article, which is what the video is called.
+ *
+ * `subtitles` (§6): the ones it has, and who reads them. `lines`: what those of the language being read say, for whoever is correcting them (§5): they are on from the start, they are not asked
+ * for, and `correct` changes one while it is watched. `time` says where the video is, in milliseconds, and `seek` takes it there.
  */
-const props = defineProps<{ productId: string; video: ShownArticleVideo; title: string }>();
+const props = defineProps<{ productId: string; video: ShownArticleVideo; title: string; subtitles?: VideoSubtitles; lines?: readonly CaptionCue[] }>();
+const emit = defineEmits<{ time: [ms: number] }>();
 const { t, te } = useI18n();
 const api = useApi();
 
-const player = shallowRef(new ArticleVideoPlayer({ load: () => api<ArticleVideo>(articleVideoUrl(props.productId, props.video.id)), changed: () => triggerRef(player) }));
+const reads = computed((): ArticleLanguage => props.subtitles?.reads ?? 'es');
+const player = shallowRef(
+  new ArticleVideoPlayer({
+    load: () => api<ArticleVideo>(articleVideoUrl(props.productId, props.video.id)),
+    captions: {
+      offered: () => props.subtitles?.offered ?? [],
+      load: (id) => (props.lines === undefined ? api<ArticleCaptions>(articleCaptionsUrl(props.productId, props.video.id, id)) : Promise.resolve({ cues: [...props.lines] })),
+      reads: () => reads.value,
+      sounds: () => props.subtitles?.sounds ?? reads.value,
+    },
+    changed: () => triggerRef(player),
+  }),
+);
+if (props.lines !== undefined) player.value.captions.choose(reads.value);
 /** One function, the same in every drawing: Vue calls it again with each. */
 const attach = (element: unknown): void => player.value.attach((element as HTMLVideoElement | null) ?? undefined);
 onBeforeUnmount(() => player.value.stop());
+/** A `<video>` keeps the tracks it was given: with other subtitles there is another, which goes on where this one was. */
+const tracks = computed(() => (props.subtitles?.offered ?? []).map(({ id }) => id).join());
+watch(reads, () => player.value.captions.suit());
 
 const coverGone = ref(false);
 watch(
@@ -39,6 +60,14 @@ async function watchIt(): Promise<void> {
   if (activeElement === document.body || root.value?.contains(activeElement) === true) root.value?.querySelector('video')?.focus();
 }
 
+const correct = (line: number, text: string): void => player.value.captions.correct(reads.value, line, text);
+async function seek(ms: number): Promise<void> {
+  if (player.value.state !== 'READY') await watchIt();
+  const video = root.value?.querySelector('video');
+  if (video) video.currentTime = ms / 1000;
+}
+defineExpose({ correct, seek });
+
 const length = computed(() => formatVideoLength(props.video.duration));
 /** What its button says instead of how long the video is. */
 const word = computed(() => {
@@ -55,6 +84,9 @@ const qualities = computed(() => {
   const automatic = choice === 'AUTO' && playing !== undefined ? t('dojo.article.video.autoNow', { quality: articleVideoLabel(playing) }) : t('dojo.article.video.auto');
   return [{ value: 'AUTO', label: automatic }, ...versions.map((version) => ({ value: version.quality, label: articleVideoLabel(version) }))];
 });
+const languages = computed(() => [{ value: '', label: t('dojo.article.captions.off') }, ...(props.subtitles?.offered ?? []).map(({ language }) => ({ value: language, label: t(`dojo.articles.language.${language}`) }))]);
+/** What there is to choose; whoever corrects the lines has nothing to. */
+const chooses = computed(() => ({ language: props.lines === undefined && languages.value.length > 1, quality: props.lines === undefined && player.value.versions.length > 1 }));
 </script>
 
 <template>
@@ -66,6 +98,7 @@ const qualities = computed(() => {
     <div class="video__frame">
       <video
         v-if="player.state === 'READY'"
+        :key="tracks"
         :ref="attach"
         class="video__player"
         controls
@@ -74,6 +107,7 @@ const qualities = computed(() => {
         :poster="cover"
         :aria-label="title"
         data-part="article-video-player"
+        @timeupdate="emit('time', ($event.target as HTMLVideoElement).currentTime * 1000)"
       />
       <button
         v-else
@@ -108,10 +142,28 @@ const qualities = computed(() => {
       {{ failure }}
     </UiNotice>
     <div
-      v-if="player.state === 'READY' && player.versions.length > 1"
+      v-if="player.state === 'READY' && (chooses.language || chooses.quality)"
       class="video__foot"
     >
+      <p
+        v-if="player.captions.failure !== undefined"
+        class="video__missing"
+        role="alert"
+        data-part="article-video-subtitles-error"
+      >
+        {{ t('dojo.article.captions.failed') }}
+      </p>
       <UiSelect
+        v-if="chooses.language"
+        compact
+        :label="t('dojo.article.captions.label')"
+        :model-value="player.captions.language ?? ''"
+        :options="languages"
+        data-part="article-video-subtitles"
+        @update:model-value="player.captions.choose(($event || undefined) as ArticleLanguage | undefined)"
+      />
+      <UiSelect
+        v-if="chooses.quality"
         compact
         :label="t('dojo.article.video.quality')"
         :model-value="player.choice"
@@ -125,6 +177,7 @@ const qualities = computed(() => {
 
 <style scoped>
 .video {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
@@ -152,6 +205,13 @@ const qualities = computed(() => {
 .video__player,
 .video__cover {
   object-fit: contain;
+}
+
+/* On a phone, as large as the rest of the small text: the browser would write them by the height of the video. */
+@container (width < 30em) {
+  .video__player:not(:fullscreen)::cue {
+    font-size: min(0.8125rem, 6cqi);
+  }
 }
 
 .video__play {
@@ -214,7 +274,17 @@ const qualities = computed(() => {
 
 .video__foot {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
   justify-content: flex-end;
   padding: var(--space-2) var(--space-3) 0;
+}
+
+.video__missing {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-error-ink);
 }
 </style>
