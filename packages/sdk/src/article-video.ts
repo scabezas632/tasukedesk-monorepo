@@ -1,7 +1,9 @@
 import type { ArticleVideo, ArticleVideoVersion, ArticleVideoVersionQuality } from './generated/models.js';
+import { VideoCaptions } from './video-captions.js';
+import type { CaptionedElement, VideoCaptionsOptions } from './video-captions.js';
 
 /** What the player uses of a `<video>`: written here because the SDK also runs where there is no DOM. */
-export interface VideoElement {
+export interface VideoElement extends CaptionedElement {
   src: string;
   currentTime: number;
   playbackRate: number;
@@ -30,6 +32,8 @@ export interface ArticleVideoPlayerOptions {
   readonly load: () => Promise<ArticleVideo>;
   /** Something of the player changed: draw it again. */
   readonly changed: () => void;
+  /** Its subtitles, where it may have some. */
+  readonly captions?: Omit<VideoCaptionsOptions, 'changed'>;
   /** What is known of the connection; the browser's word when it is left out. */
   readonly connection?: () => ConnectionHint | undefined;
 }
@@ -57,7 +61,7 @@ function automatic(versions: readonly ArticleVideoVersion[], duration: number, c
 /**
  * A video of an article (ADR-0170 §1), for whoever draws it: the widget, the panel, or a page of a product. Nothing of it is requested until `start`, which is what pressing it does. From then
  * on whoever draws it gives it its `<video>` (`attach`) while `state` is `READY`, with the controls of the browser, and offers `versions` to `choose` from. «Automática» picks by the connection
- * and takes a lighter version when the video freezes; an address that expired is asked for again. Either way it goes on at the same second.
+ * and takes a lighter version when the video freezes; an address that expired is asked for again. Either way it goes on at the same second. Its subtitles are `captions`.
  */
 export class ArticleVideoPlayer {
   /** `IDLE` until the person asks for it; `FAILED` until they ask again (`start`). */
@@ -69,6 +73,7 @@ export class ArticleVideoPlayer {
   choice: ArticleVideoChoice = 'AUTO';
   /** The version that plays. */
   playing: ArticleVideoVersion | undefined;
+  readonly captions: VideoCaptions;
 
   private readonly options: ArticleVideoPlayerOptions;
   private element: VideoElement | undefined;
@@ -102,6 +107,8 @@ export class ArticleVideoPlayer {
 
   constructor(options: ArticleVideoPlayerOptions) {
     this.options = options;
+    const none: Omit<VideoCaptionsOptions, 'changed'> = { offered: () => [], load: () => Promise.reject(new TypeError('No subtitles')), reads: () => 'es', sounds: () => 'es' };
+    this.captions = new VideoCaptions({ ...(options.captions ?? none), changed: options.changed });
   }
 
   /** The person wants to watch it, or to try again after a failure, which goes on where it was. */
@@ -128,6 +135,7 @@ export class ArticleVideoPlayer {
       return;
     }
     for (const [type, listener] of Object.entries(this.listeners)) element.addEventListener(type, listener);
+    this.captions.attach(element);
     this.open();
   };
 
@@ -139,7 +147,7 @@ export class ArticleVideoPlayer {
     else this.change(version);
   }
 
-  /** The person left: all but the quality they chose is as before they asked for it. */
+  /** The person left: all but the quality and the subtitles they chose is as before they asked for it. */
   stop(): void {
     this.turn += 1;
     this.release();
@@ -169,6 +177,7 @@ export class ArticleVideoPlayer {
     const last = this.playing?.quality;
     this.playing = this.versions.find(({ quality }) => quality === last) ?? this.chosen();
     this.state = 'READY';
+    this.captions.suit();
     this.open();
     this.options.changed();
   }
@@ -234,6 +243,7 @@ export class ArticleVideoPlayer {
     this.placed = false;
     if (element === undefined) return;
     for (const [type, listener] of Object.entries(this.listeners)) element.removeEventListener(type, listener);
+    this.captions.attach(undefined);
     element.pause();
     element.removeAttribute('src');
     element.load();

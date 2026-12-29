@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArticleVideoPlayer, articleVideoLabel } from '../article-video.js';
 import type { ConnectionHint, VideoElement } from '../article-video.js';
-import type { ArticleVideo, ArticleVideoVersion } from '../generated/models.js';
+import type { ArticleLanguage } from '../article-languages.js';
+import type { ArticleCaptions, ArticleVideo, ArticleVideoVersion } from '../generated/models.js';
 
 const address = (path: string) => ({ method: 'GET' as const, url: `https://store.example.test/${path}`, headers: {}, expiresAt: '2026-12-25T10:00:00.000Z' });
 /** 100 seconds: a version of 62.5 MB is one of 5 Mbps. */
@@ -14,6 +15,9 @@ class FakeVideo implements VideoElement {
   currentTime = 0;
   playbackRate = 1;
   refuses = false;
+  /** The language of each of its tracks. */
+  readonly tracks: string[] = [];
+  readonly textTracks = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
   private address = '';
   private readonly heard = new Map<string, Set<() => void>>();
 
@@ -37,6 +41,10 @@ class FakeVideo implements VideoElement {
   }
   removeAttribute(): void {
     this.address = '';
+  }
+  addTextTrack(_kind: 'subtitles', _label: string, language: string) {
+    this.tracks.push(language);
+    return { mode: 'disabled' as const, addCue: () => undefined };
   }
   addEventListener(type: string, listener: () => void): void {
     this.heard.set(type, (this.heard.get(type) ?? new Set()).add(listener));
@@ -279,6 +287,49 @@ describe('the player of the videos of an article (ADR-0170 §1)', () => {
     attach(again);
     again.fire('loadedmetadata');
     expect([again.src, again.currentTime, again.paused]).toEqual(['https://store.example.test/720p?first', 40, true]);
+  });
+
+  describe('with subtitles (ADR-0179 §6)', () => {
+    let read: ReturnType<typeof vi.fn<(id: string) => Promise<ArticleCaptions>>>;
+    const make = (reads: ArticleLanguage) => {
+      read = vi.fn<(id: string) => Promise<ArticleCaptions>>(() => Promise.resolve({ cues: [] }));
+      const offered = [{ language: 'en' as const, id: 'c1' }];
+      player = new ArticleVideoPlayer({ load, changed, connection: () => connection, captions: { offered: () => offered, load: read, reads: () => reads, sounds: () => 'es' } });
+    };
+
+    it('knows which ones begin on when it is drawn, and asks for nothing of them before', async () => {
+      make('en');
+      expect(player.captions.language).toBeUndefined();
+      await player.start();
+      expect([player.captions.language, read.mock.calls.length]).toEqual(['en', 0]);
+      player.attach(element);
+      expect([element.tracks, read.mock.calls]).toEqual([['en'], [['c1']]]);
+    });
+
+    it('keeps the tracks of its `<video>` in another version, and gives them to the next one', async () => {
+      make('es');
+      await started(10);
+      player.choose('480p');
+      expect(element.tracks).toEqual(['en']);
+      player.attach(undefined);
+      expect(element.textTracks.removeEventListener).toHaveBeenCalledOnce();
+      const again = new FakeVideo();
+      player.attach(again);
+      expect(again.tracks).toEqual(['en']);
+    });
+
+    it('goes on with the ones the person chose when it is watched again, and with none it was not told of', async () => {
+      make('es');
+      await started();
+      player.captions.choose('en');
+      player.stop();
+      await started();
+      expect(player.captions.language).toBe('en');
+      const without = new ArticleVideoPlayer({ load, changed });
+      await without.start();
+      without.attach(new FakeVideo());
+      expect(without.captions.language).toBeUndefined();
+    });
   });
 
   it('lets go of everything when it is left, whatever arrives later', async () => {
