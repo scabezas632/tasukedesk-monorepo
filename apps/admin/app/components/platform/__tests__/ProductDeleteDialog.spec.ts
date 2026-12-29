@@ -64,6 +64,13 @@ describe('deleting a product', () => {
     wrapper.unmount();
   });
 
+  it('counts the paths of courses that go with it (ADR-0177 §3)', async () => {
+    const { wrapper } = make({ toDelete: { ...none, courses: 2, learningPaths: 1 } });
+    await flushPromises();
+    expect(wrapper.findAll('[data-part="to-delete"] li').map((item) => item.text())).toEqual(['2 cursos de Tasuke Dojo', '1 ruta de Tasuke Dojo']);
+    wrapper.unmount();
+  });
+
   it('counts the aliases of product groups that go with it (ADR-0116 §10)', async () => {
     const { wrapper } = make({ toDelete: { ...none, teams: 1 }, groupAliases: 3 });
     await flushPromises();

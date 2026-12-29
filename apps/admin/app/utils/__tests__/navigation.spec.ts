@@ -384,8 +384,8 @@ describe('the menu of Dojo', () => {
   it.each([
     ['READER', ['articles']],
     ['AUTHOR', ['articles']],
-    ['EDITOR', ['articles', 'courses', 'indicators']],
-    ['ADMIN', ['articles', 'courses', 'indicators', 'settings']],
+    ['EDITOR', ['articles', 'courses', 'paths', 'indicators']],
+    ['ADMIN', ['articles', 'courses', 'paths', 'indicators', 'settings']],
     [undefined, ['articles']],
   ] as const)('of a person with the access %s', (access, ids) => {
     expect(dojoEntries(access).map((entry) => entry.id)).toEqual(ids);
@@ -396,6 +396,7 @@ describe('the menu of Dojo', () => {
     expect(currentPage(entries, '/dojo')?.id).toBe('articles');
     expect(currentPage(entries, '/dojo/articles/1')?.id).toBe('articles');
     expect(currentPage(entries, '/dojo/courses/new')?.id).toBe('courses');
+    expect(currentPage(entries, '/dojo/paths/new')?.id).toBe('paths');
     expect(currentPage(entries, '/dojo/indicators')?.id).toBe('indicators');
     expect(currentPage(entries, '/dojo/settings')?.id).toBe('settings');
   });

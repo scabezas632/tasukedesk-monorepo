@@ -456,6 +456,11 @@
     "COURSE_ARCHIVED": "El curso está archivado: restáuralo para cambiarlo.",
     "COURSE_NOT_ARCHIVED": "El curso ya no está archivado.",
     "COURSE_LIMIT_REACHED": "El producto llegó al máximo de 100 cursos, contando los archivados.",
+    "INVALID_LEARNING_PATH": "La ruta no se pudo guardar: revisa los campos.",
+    "LEARNING_PATH_NOT_FOUND": "Esa ruta no existe o no está a tu alcance.",
+    "LEARNING_PATH_ARCHIVED": "La ruta está archivada: restáurala para cambiarla.",
+    "LEARNING_PATH_NOT_ARCHIVED": "La ruta ya no está archivada.",
+    "LEARNING_PATH_LIMIT_REACHED": "El producto llegó al máximo de 50 rutas, contando las archivadas.",
     "INVALID_EXAM": "El examen no se pudo guardar: revisa las preguntas.",
     "CERTIFICATE_NOT_FOUND": "Ese certificado ya no existe o no está a tu alcance.",
     "CERTIFICATE_ANNULLED": "Ese certificado ya estaba anulado.",
@@ -1975,6 +1980,7 @@
       "brand": "Tasuke Dojo, ir a los artículos",
       "articles": "Artículos",
       "courses": "Cursos",
+      "paths": "Rutas",
       "indicators": "Indicadores",
       "settings": "Configuración"
     }
@@ -5266,6 +5272,7 @@
           "groupAliases": "{count} alias de un grupo de productos | {count} alias de grupos de productos",
           "articles": "{count} artículo de Tasuke Dojo | {count} artículos de Tasuke Dojo",
           "courses": "{count} curso de Tasuke Dojo | {count} cursos de Tasuke Dojo",
+          "learningPaths": "{count} ruta de Tasuke Dojo | {count} rutas de Tasuke Dojo",
           "certificates": "{count} certificado de Tasuke Dojo, que ya no se podrá comprobar | {count} certificados de Tasuke Dojo, que ya no se podrán comprobar"
         }
       }
@@ -9740,6 +9747,11 @@
         "count": "{count} persona lo completó. | {count} personas lo completaron.",
         "none": "Nadie lo completó todavía."
       },
+      "path": {
+        "title": "Quién la completó",
+        "count": "{count} persona la completó. | {count} personas la completaron.",
+        "none": "Nadie la completó todavía."
+      },
       "exam": {
         "title": "Quién lo aprobó",
         "count": "{count} persona lo aprobó. | {count} personas lo aprobaron.",
@@ -9906,6 +9918,118 @@
         "NEEDED": "El curso tiene secciones: recarga la página y vuelve a intentarlo."
       }
     },
+    "paths": {
+      "title": "Rutas",
+      "add": "Nueva ruta",
+      "search": "Buscar por título",
+      "noMatch": "Ninguna ruta coincide",
+      "clear": "Borrar la búsqueda",
+      "archived": "Archivadas",
+      "empty": {
+        "title": "Aún no hay rutas",
+        "text": "Una ruta pone en orden varios cursos de {product}. Arma la primera: queda como borrador hasta que se publique.",
+        "noCourses": "Una ruta pone en orden varios cursos de {product}, y aún no hay ninguno: primero van los cursos.",
+        "toCourses": "Ir a Cursos"
+      },
+      "forbidden": {
+        "title": "Solo para quien publica los artículos",
+        "text": "Las rutas son de los editores de Dojo y de quien administra el producto. Si las necesitas, pide el rol de Editor a quien administra {product}."
+      },
+      "status": {
+        "DRAFT": "Borrador",
+        "PUBLISHED": "Publicada",
+        "ARCHIVED": "Archivada"
+      },
+      "columns": {
+        "path": "Ruta"
+      },
+      "finishers": "{count} persona la completó | {count} personas la completaron",
+      "nobody": "Nadie la completó todavía",
+      "noCourses": "Sin cursos todavía",
+      "start": "Agrega el primer curso y podrás publicarla.",
+      "addCourse": "Agregar curso",
+      "more": "{count} curso más | {count} cursos más"
+    },
+    "path": {
+      "title": "Título",
+      "titlePlaceholder": "Título de la ruta",
+      "description": "Descripción",
+      "descriptionHint": "Una o dos frases que digan qué se aprende. El cliente las lee antes de empezar.",
+      "courses": "Cursos",
+      "noCourses": "La ruta aún no tiene cursos.",
+      "notSeen": "Los clientes no lo ven",
+      "unknownCourse": "Un curso que ya no existe",
+      "moveUp": "Subir «{title}»",
+      "moveDown": "Bajar «{title}»",
+      "moved": "«{title}» quedó en el lugar {position} de {count}.",
+      "removeOf": "Quitar «{title}»",
+      "removed": "«{title}» ya no está en la ruta.",
+      "search": "Agregar un curso",
+      "searchHint": "Búscalo por su título.",
+      "add": "Agregar",
+      "addOf": "Agregar «{title}»",
+      "added": "Se agregó «{title}» en el lugar {position} de {count}.",
+      "candidates": "Cursos para agregar",
+      "noCandidates": "Ningún curso coincide.",
+      "nothingToAdd": "{product} no tiene más cursos para agregar.",
+      "moreCandidates": "Hay {count} más: búscalo por su título. | Hay {count} más: búscalos por su título.",
+      "insertHere": "Agregar aquí",
+      "insertHereAfter": "Agregar aquí, después de «{title}»",
+      "insertAnother": "Agregar otro curso",
+      "insertFirst": "Agregar curso",
+      "certificateStep": "Certificado de la ruta",
+      "certificateHint": "A nombre de quien complete la ruta. Dice que la completó, y es aparte de los certificados de sus cursos.",
+      "details": "Estado de la ruta",
+      "draftNote": "Los clientes no la ven hasta que se publique.",
+      "publishedNote": "Los clientes la ven. Lo que guardes se aplica enseguida.",
+      "archivedNote": "Está archivada: los clientes no la ven y no se puede editar. Se conserva quién la completó.",
+      "save": "Guardar",
+      "saveDraft": "Guardar borrador",
+      "publish": "Publicar",
+      "archive": "Archivar",
+      "restore": "Restaurar",
+      "savedLive": "Guardado: los clientes ya lo ven.",
+      "coursesReasons": {
+        "REQUIRED": "Agrega al menos un curso.",
+        "NONE_PUBLISHED": "Los clientes no ven ninguno de estos cursos: agrega uno publicado, o publica uno de estos.",
+        "TOO_LONG": "Una ruta tiene como máximo {max} cursos.",
+        "INVALID": "Uno de los cursos ya no se puede usar: quítalo."
+      },
+      "archiveDialog": {
+        "title": "Archivar «{title}»",
+        "published": "Los clientes dejan de verla.",
+        "text": "La ruta se guarda, con quién la completó, y se puede restaurar como borrador."
+      },
+      "done": {
+        "publish": "Ruta publicada.",
+        "archive": "Ruta archivada.",
+        "restore": "Ruta restaurada como borrador."
+      },
+      "conflict": {
+        "title": "Esta ruta cambió mientras la editabas",
+        "text": "Lo que cambiaste sigue aquí, sin guardar.",
+        "archived": "Se archivó, así que ya no se puede guardar. Copia lo que necesites.",
+        "certificate": "Da un certificado a quien la completa.",
+        "see": "Ver lo que está guardado",
+        "keepMine": "Guardar lo mío encima",
+        "useSaved": "Usar lo guardado",
+        "updated": "Esta ruta cambió mientras la tenías abierta. Ya ves lo último: revísalo y vuelve a intentarlo."
+      },
+      "preview": {
+        "title": "Como la ve el cliente",
+        "courses": "{count} curso | {count} cursos",
+        "certificate": "certificado",
+        "certificateItem": "Certificado",
+        "note": "Cambia mientras editas. El cliente ve solo los cursos publicados."
+      },
+      "translation": {
+        "left": "Quien lee en {language} ve la ruta en {original} hasta que tenga aquí título y descripción.",
+        "whole": "Quien lee en {language} ve este título y esta descripción.",
+        "shared": "Los cursos y el certificado son los mismos en todos los idiomas.",
+        "said": "En {original}: {text}",
+        "invalid": "Revisa el título y la descripción en {language}."
+      }
+    },
     "exam": {
       "title": "Examen",
       "description": "Preguntas que se corrigen solas. Quien no aprueba ve cuáles falló y dónde repasarlas.",
@@ -10062,7 +10186,8 @@
     "certificate": {
       "label": {
         "article": "Dar un certificado a quien lo apruebe",
-        "course": "Dar un certificado a quien lo complete"
+        "course": "Dar un certificado a quien lo complete",
+        "path": "Dar un certificado a quien complete la ruta"
       },
       "hint": {
         "article": "Cada cliente lo obtiene en la academia, con su nombre; también quien ya lo había aprobado. Prueba que lo aprobó su cuenta, no quién estaba frente a la pantalla."

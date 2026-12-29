@@ -67,7 +67,7 @@ const areas = computed(() =>
 const isCurrent = (link: NavItem | NavSection): boolean => ('pages' in link ? current.value?.id === link.id : holdsPath([link], page.value));
 const shiraseMenu = computed(() => shiraseEntries(props.publishes));
 const dojoMenu = computed(() => dojoEntries(props.dojoAccess));
-const DOJO_ICONS: Record<DojoEntry['id'], IconName> = { articles: 'note', courses: 'ordered-list', indicators: 'chart', settings: 'sliders' };
+const DOJO_ICONS: Record<DojoEntry['id'], IconName> = { articles: 'note', courses: 'ordered-list', paths: 'route', indicators: 'chart', settings: 'sliders' };
 /** Where the brand leads in each application, and what it says. */
 const BRAND: Record<ApplicationId, { to: string; labelKey: string }> = {
   desk: { to: '/inbox', labelKey: 'shell.brand' },

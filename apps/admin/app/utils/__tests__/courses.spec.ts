@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CourseListItem } from '@tasuke/sdk';
-import { emptyCourseForm, inItsLanguage, courseActions, listedSteps, courseForm, courseFormErrors, coursesShown, courseTranslationState, courseWordsIn, sameCourseForm, withCourseWords } from '../courses';
+import { emptyCourseForm, inItsLanguage, courseActions, courseForm, courseFormErrors, coursesShown, courseTranslationState, courseWordsIn, sameCourseForm, withCourseWords } from '../courses';
+import { listedSteps } from '../ways';
 import type { KnowledgeApi } from '../articles';
 import type { CourseForm } from '../courses';
 

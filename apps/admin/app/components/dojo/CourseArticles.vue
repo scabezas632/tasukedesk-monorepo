@@ -1,10 +1,11 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="Item extends Walked">
 import { computed, nextTick, ref, useId, useTemplateRef } from 'vue';
-import type { ArticleLanguage, ArticleListItem, Topic } from '@tasuke/sdk';
+import type { ArticleLanguage, Topic } from '@tasuke/sdk';
 import { ARTICLE_STATE_MARK } from '../../utils/articles';
 import { articleAdded, articleMoved, articleRemoved, sectionAdded, sectionMoved, sectionRemoved, sectionTitleIn, withSectionTitle } from '../../utils/course-sections';
 import type { Arrangement, CourseSectionForm } from '../../utils/course-sections';
 import { MAX_COURSE_ARTICLES, MAX_COURSE_SECTIONS, MAX_COURSE_TITLE } from '../../utils/courses';
+import { MAX_PATH_COURSES } from '../../utils/learning-paths';
 import { characterCount } from '../../utils/product-config';
 import { topicPath } from '../../utils/topic-tree';
 import UiButton from '../ui/UiButton.vue';
@@ -14,6 +15,7 @@ import UiStateTag from '../ui/UiStateTag.vue';
 import CourseInsert from './CourseInsert.vue';
 import CourseStep from './CourseStep.vue';
 import SheetField from './SheetField.vue';
+import type { Walked } from './way-kind';
 
 /**
  * ADR-0170 §5: the articles of a course as steps in the order somebody learns best, with a place between each two, and after the last one, where another of the product can join. An
@@ -22,10 +24,13 @@ import SheetField from './SheetField.vue';
  *
  * ADR-0177 §2: the course may be divided into sections, each a title in the way with its own places to add. `language` is the one being written and `original` that of the course.
  * `checked`: a save was tried, so a title says what is wrong with it.
+ *
+ * ADR-0177 §3: the courses of a path (`of`) are walked the same way, `articles` being those that may be in it, with no sections.
  */
-const props = defineProps<{
-  articles: readonly ArticleListItem[];
-  topics: readonly Topic[];
+const props = withDefaults(defineProps<{
+  articles: readonly Item[];
+  topics?: readonly Topic[];
+  of?: 'course' | 'path';
   productName: string;
   language: ArticleLanguage;
   original: ArticleLanguage;
@@ -33,11 +38,17 @@ const props = defineProps<{
   error?: string | undefined;
   readonly?: boolean;
   adding?: boolean;
-}>();
+}>(), { of: 'course', topics: () => [], error: undefined });
 const chosen = defineModel<Arrangement>({ required: true });
 const emit = defineEmits<{ save: [] }>();
 const { t, n } = useI18n();
 const id = useId();
+/** What differs between the two: the texts that name what is walked, how many fit and where one is read. */
+const WALKS = {
+  course: { label: 'articles', empty: 'noArticles', unknown: 'unknownArticle', reasons: 'articlesReasons', max: MAX_COURSE_ARTICLES, page: '/dojo/articles', status: 'dojo.articles.status' },
+  path: { label: 'courses', empty: 'noCourses', unknown: 'unknownCourse', reasons: 'coursesReasons', max: MAX_PATH_COURSES, page: '/dojo/courses', status: 'dojo.courses.status' },
+} as const;
+const walk = WALKS[props.of];
 const root = useTemplateRef<HTMLElement>('root');
 
 const translating = computed(() => props.language !== props.original);
@@ -47,9 +58,9 @@ const nameOf = (section: CourseSectionForm, at: number): string => section.title
 
 function stepOf(articleId: string) {
   const article = props.articles.find((candidate) => candidate.id === articleId);
-  const topicId = article?.topicIds[0];
+  const topicId = article?.topicIds?.[0];
   const topic = topicId === undefined ? undefined : topicPath(props.topics, topicId)?.join(t('common.pathSeparator'));
-  return { id: articleId, article, title: article?.title ?? t('dojo.course.unknownArticle'), topic };
+  return { id: articleId, article, title: article?.title ?? t(`dojo.${props.of}.${walk.unknown}`), topic };
 }
 type Step = ReturnType<typeof stepOf>;
 /** One per section, or a single one with every article while the course has none. `before`: how many articles go before it. */
@@ -65,7 +76,7 @@ const groups = computed(() => {
 });
 
 const available = computed(() => props.articles.filter((article) => article.status !== 'ARCHIVED' && !chosen.value.articleIds.includes(article.id)));
-const full = computed(() => chosen.value.articleIds.length >= MAX_COURSE_ARTICLES);
+const full = computed(() => chosen.value.articleIds.length >= walk.max);
 const insertable = computed(() => !props.readonly && !full.value && available.value.length > 0);
 /** The place whose search is open: the section and how many of its articles go before it. */
 type Place = { readonly group: number; readonly at: number };
@@ -102,7 +113,7 @@ function move({ id: articleId, title }: Step, offset: -1 | 1): void {
   if (next === undefined) return;
   apply(next);
   const place = placeOf(next, articleId);
-  said.value = t(place.section === undefined ? 'dojo.course.moved' : 'dojo.course.section.movedArticle', { ...place, title });
+  said.value = t(place.section === undefined ? `dojo.${props.of}.moved` : 'dojo.course.section.movedArticle', { ...place, title });
   const ways = [ofArticle(articleId, 'course-up'), ofArticle(articleId, 'course-down')];
   void focusOn(offset === -1 ? ways : ways.reverse());
 }
@@ -110,15 +121,15 @@ function remove({ id: articleId, title }: Step): void {
   const at = chosen.value.articleIds.indexOf(articleId);
   const next = articleRemoved(chosen.value, articleId);
   apply(next);
-  said.value = t('dojo.course.removed', { title });
+  said.value = t(`dojo.${props.of}.removed`, { title });
   void focusOn(next.articleIds.length === 0 ? [] : [ofArticle(next.articleIds[at] ?? next.articleIds[at - 1], 'course-remove')]);
 }
-function add({ id: articleId, title }: ArticleListItem): void {
+function add({ id: articleId, title }: Item): void {
   const { group, at } = openAt.value ?? lastPlace();
   const next = articleAdded(chosen.value, group, at, articleId);
   apply(next);
   const place = placeOf(next, articleId);
-  said.value = t(place.section === undefined ? 'dojo.course.added' : 'dojo.course.section.addedArticle', { ...place, title });
+  said.value = t(place.section === undefined ? `dojo.${props.of}.added` : 'dojo.course.section.addedArticle', { ...place, title });
   void focusOn([ofArticle(articleId, 'course-article-title')]);
 }
 
@@ -169,7 +180,7 @@ function titleError(section: CourseSectionForm): string | undefined {
     <span
       :id="`${id}-label`"
       class="sr-only"
-    >{{ t('dojo.course.articles') }}</span>
+    >{{ t(`dojo.${of}.${walk.label}`) }}</span>
     <UiNotice
       v-if="error"
       :id="`${id}-error`"
@@ -292,7 +303,7 @@ function titleError(section: CourseSectionForm): string | undefined {
                 v-if="step.article"
                 class="steps__title steps__link"
                 data-part="course-article-title"
-                :to="`/dojo/articles/${step.id}`"
+                :to="`${walk.page}/${step.id}`"
               >
                 {{ step.title }}
               </NuxtLink>
@@ -306,7 +317,7 @@ function titleError(section: CourseSectionForm): string | undefined {
                 class="steps__about"
               >
                 <span v-if="step.topic">{{ step.topic }}</span>
-                <span v-if="step.article && step.article.status !== 'PUBLISHED'">{{ t('dojo.course.notSeen') }}</span>
+                <span v-if="step.article && step.article.status !== 'PUBLISHED'">{{ t(`dojo.${of}.notSeen`) }}</span>
               </span>
             </div>
             <span
@@ -321,7 +332,7 @@ function titleError(section: CourseSectionForm): string | undefined {
             <UiStateTag
               v-else-if="step.article"
               :state="ARTICLE_STATE_MARK[step.article.status]"
-              :label="t(`dojo.articles.status.${step.article.status}`)"
+              :label="t(`${walk.status}.${step.article.status}`)"
             />
             <div
               v-if="!readonly"
@@ -330,7 +341,7 @@ function titleError(section: CourseSectionForm): string | undefined {
               <UiButton
                 variant="icon"
                 :disabled="g === 0 && at === 0"
-                :aria-label="t('dojo.course.moveUp', { title: step.title })"
+                :aria-label="t(`dojo.${of}.moveUp`, { title: step.title })"
                 data-part="course-up"
                 @click="move(step, -1)"
               >
@@ -339,7 +350,7 @@ function titleError(section: CourseSectionForm): string | undefined {
               <UiButton
                 variant="icon"
                 :disabled="g === groups.length - 1 && at === group.steps.length - 1"
-                :aria-label="t('dojo.course.moveDown', { title: step.title })"
+                :aria-label="t(`dojo.${of}.moveDown`, { title: step.title })"
                 data-part="course-down"
                 @click="move(step, 1)"
               >
@@ -347,7 +358,7 @@ function titleError(section: CourseSectionForm): string | undefined {
               </UiButton>
               <UiButton
                 variant="icon"
-                :aria-label="t('dojo.course.removeOf', { title: step.title })"
+                :aria-label="t(`dojo.${of}.removeOf`, { title: step.title })"
                 data-part="course-remove"
                 @click="remove(step)"
               >
@@ -357,11 +368,12 @@ function titleError(section: CourseSectionForm): string | undefined {
           </div>
           <CourseInsert
             v-if="insertable"
+            :of="of"
             :open="isOpen(g, at + 1)"
-            :label="t(at === group.steps.length - 1 ? 'dojo.course.insertAnother' : 'dojo.course.insertHere')"
+            :label="t(at === group.steps.length - 1 ? `dojo.${of}.insertAnother` : `dojo.${of}.insertHere`)"
             :name="
               at < group.steps.length - 1
-                ? t('dojo.course.insertHereAfter', { title: step.title })
+                ? t(`dojo.${of}.insertHereAfter`, { title: step.title })
                 : group.section && t('dojo.course.section.addAnother', { title: nameOf(group.section, g) })
             "
             :available="available"
@@ -375,12 +387,13 @@ function titleError(section: CourseSectionForm): string | undefined {
         :last="!group.section"
       >
         <p class="cfg-muted">
-          {{ t(group.section ? 'dojo.course.section.empty' : 'dojo.course.noArticles') }}
+          {{ t(group.section ? 'dojo.course.section.empty' : `dojo.${of}.${walk.empty}`) }}
         </p>
         <CourseInsert
           v-if="insertable"
+          :of="of"
           :open="isOpen(g, 0)"
-          :label="t('dojo.course.insertFirst')"
+          :label="t(`dojo.${of}.insertFirst`)"
           :name="group.section && t('dojo.course.section.addFirst', { title: nameOf(group.section, g) })"
           :available="available"
           @toggle="toggle(g, 0)"
@@ -395,16 +408,16 @@ function titleError(section: CourseSectionForm): string | undefined {
           class="cfg-muted"
           data-part="course-full"
         >
-          {{ t('dojo.course.articlesReasons.TOO_LONG', { max: n(MAX_COURSE_ARTICLES) }) }}
+          {{ t(`dojo.${of}.${walk.reasons}.TOO_LONG`, { max: n(walk.max) }) }}
         </p>
         <p
           v-else
           class="cfg-muted"
         >
-          {{ t('dojo.course.nothingToAdd', { product: productName }) }}
+          {{ t(`dojo.${of}.nothingToAdd`, { product: productName }) }}
         </p>
       </CourseStep>
-      <CourseStep>
+      <CourseStep v-if="of === 'course'">
         <UiButton
           variant="quiet"
           :blocked="sectionsFull"

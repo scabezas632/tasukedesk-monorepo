@@ -456,6 +456,11 @@
     "COURSE_ARCHIVED": "The course is archived: restore it to change it.",
     "COURSE_NOT_ARCHIVED": "The course is no longer archived.",
     "COURSE_LIMIT_REACHED": "The product has reached the limit of 100 courses, archived ones included.",
+    "INVALID_LEARNING_PATH": "The path could not be saved: check the fields.",
+    "LEARNING_PATH_NOT_FOUND": "That path does not exist or is out of your reach.",
+    "LEARNING_PATH_ARCHIVED": "The path is archived: restore it to change it.",
+    "LEARNING_PATH_NOT_ARCHIVED": "The path is no longer archived.",
+    "LEARNING_PATH_LIMIT_REACHED": "The product has reached the limit of 50 paths, archived ones included.",
     "INVALID_EXAM": "The exam could not be saved: check its questions.",
     "CERTIFICATE_NOT_FOUND": "That certificate no longer exists or is out of your reach.",
     "CERTIFICATE_ANNULLED": "That certificate was already annulled.",
@@ -1975,6 +1980,7 @@
       "brand": "Tasuke Dojo, go to the articles",
       "articles": "Articles",
       "courses": "Courses",
+      "paths": "Paths",
       "indicators": "Indicators",
       "settings": "Settings"
     }
@@ -5266,6 +5272,7 @@
           "groupAliases": "{count} alias of a product group | {count} aliases of product groups",
           "articles": "{count} article of Tasuke Dojo | {count} articles of Tasuke Dojo",
           "courses": "{count} Tasuke Dojo course | {count} Tasuke Dojo courses",
+          "learningPaths": "{count} Tasuke Dojo path | {count} Tasuke Dojo paths",
           "certificates": "{count} Tasuke Dojo certificate, which can no longer be checked | {count} Tasuke Dojo certificates, which can no longer be checked"
         }
       }
@@ -9740,6 +9747,11 @@
         "count": "{count} person completed it. | {count} people completed it.",
         "none": "Nobody has completed it yet."
       },
+      "path": {
+        "title": "Who completed it",
+        "count": "{count} person completed it. | {count} people completed it.",
+        "none": "Nobody has completed it yet."
+      },
       "exam": {
         "title": "Who passed it",
         "count": "{count} person passed it. | {count} people passed it.",
@@ -9906,6 +9918,118 @@
         "NEEDED": "The course has sections: reload the page and try again."
       }
     },
+    "paths": {
+      "title": "Paths",
+      "add": "New path",
+      "search": "Search by title",
+      "noMatch": "No path matches",
+      "clear": "Clear the search",
+      "archived": "Archived",
+      "empty": {
+        "title": "No paths yet",
+        "text": "A path puts several courses of {product} in order. Build the first one: it stays a draft until it is published.",
+        "noCourses": "A path puts several courses of {product} in order, and there is none yet: courses come first.",
+        "toCourses": "Go to Courses"
+      },
+      "forbidden": {
+        "title": "Only for whoever publishes the articles",
+        "text": "Paths are for the editors of Dojo and whoever administers the product. If you need them, ask whoever administers {product} for the Editor role."
+      },
+      "status": {
+        "DRAFT": "Draft",
+        "PUBLISHED": "Published",
+        "ARCHIVED": "Archived"
+      },
+      "columns": {
+        "path": "Path"
+      },
+      "finishers": "{count} person completed it | {count} people completed it",
+      "nobody": "Nobody has completed it yet",
+      "noCourses": "No courses yet",
+      "start": "Add the first course and you can publish it.",
+      "addCourse": "Add course",
+      "more": "{count} more course | {count} more courses"
+    },
+    "path": {
+      "title": "Title",
+      "titlePlaceholder": "Title of the path",
+      "description": "Description",
+      "descriptionHint": "One or two sentences that say what is learned. Customers read them before they start.",
+      "courses": "Courses",
+      "noCourses": "The path has no courses yet.",
+      "notSeen": "Customers do not see it",
+      "unknownCourse": "A course that no longer exists",
+      "moveUp": "Move “{title}” up",
+      "moveDown": "Move “{title}” down",
+      "moved": "“{title}” is now in place {position} of {count}.",
+      "removeOf": "Remove “{title}”",
+      "removed": "“{title}” is no longer in the path.",
+      "search": "Add a course",
+      "searchHint": "Find it by its title.",
+      "add": "Add",
+      "addOf": "Add “{title}”",
+      "added": "Added “{title}” at place {position} of {count}.",
+      "candidates": "Courses to add",
+      "noCandidates": "No course matches.",
+      "nothingToAdd": "{product} has no more courses to add.",
+      "moreCandidates": "There is {count} more: find it by its title. | There are {count} more: find them by their title.",
+      "insertHere": "Add here",
+      "insertHereAfter": "Add here, after “{title}”",
+      "insertAnother": "Add another course",
+      "insertFirst": "Add course",
+      "certificateStep": "Certificate of the path",
+      "certificateHint": "In the name of whoever completes the path. It says that they completed it, and is apart from the certificates of its courses.",
+      "details": "State of the path",
+      "draftNote": "Customers do not see it until it is published.",
+      "publishedNote": "Customers see it. What you save applies at once.",
+      "archivedNote": "It is archived: customers do not see it and it cannot be edited. Who completed it is kept.",
+      "save": "Save",
+      "saveDraft": "Save draft",
+      "publish": "Publish",
+      "archive": "Archive",
+      "restore": "Restore",
+      "savedLive": "Saved: customers already see it.",
+      "coursesReasons": {
+        "REQUIRED": "Add at least one course.",
+        "NONE_PUBLISHED": "Customers see none of these courses: add a published one, or publish one of these.",
+        "TOO_LONG": "A path has at most {max} courses.",
+        "INVALID": "One of the courses can no longer be used: remove it."
+      },
+      "archiveDialog": {
+        "title": "Archive “{title}”",
+        "published": "Customers no longer see it.",
+        "text": "The path is kept, with who completed it, and can be restored as a draft."
+      },
+      "done": {
+        "publish": "Path published.",
+        "archive": "Path archived.",
+        "restore": "Path restored as a draft."
+      },
+      "conflict": {
+        "title": "This path changed while you were editing it",
+        "text": "What you changed is still here, unsaved.",
+        "archived": "It was archived, so it can no longer be saved. Copy what you need.",
+        "certificate": "It gives a certificate to whoever completes it.",
+        "see": "See what is saved",
+        "keepMine": "Save mine over it",
+        "useSaved": "Use what is saved",
+        "updated": "This path changed while you had it open. You now see the latest: check it and try again."
+      },
+      "preview": {
+        "title": "As the customer sees it",
+        "courses": "{count} course | {count} courses",
+        "certificate": "a certificate",
+        "certificateItem": "Certificate",
+        "note": "It changes as you edit. The customer sees only the published courses."
+      },
+      "translation": {
+        "left": "Whoever reads in {language} sees the path in {original} until it has a title and a description here.",
+        "whole": "Whoever reads in {language} sees this title and this description.",
+        "shared": "The courses and the certificate are the same in every language.",
+        "said": "In {original}: {text}",
+        "invalid": "Check the title and the description in {language}."
+      }
+    },
     "exam": {
       "title": "Exam",
       "description": "Questions that are corrected by themselves. Whoever does not pass sees which ones they missed and where to review them.",
@@ -10062,7 +10186,8 @@
     "certificate": {
       "label": {
         "article": "Give a certificate to whoever passes it",
-        "course": "Give a certificate to whoever completes it"
+        "course": "Give a certificate to whoever completes it",
+        "path": "Give a certificate to whoever completes the path"
       },
       "hint": {
         "article": "Each customer gets it in the academy, in their name; also whoever had already passed it. It proves that their account passed it, not who was at the screen."

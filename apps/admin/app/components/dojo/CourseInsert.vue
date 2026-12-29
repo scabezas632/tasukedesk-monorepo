@@ -1,18 +1,18 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="Item extends Insertable">
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue';
-import type { ArticleListItem } from '@tasuke/sdk';
 import { ARTICLE_STATE_MARK } from '../../utils/articles';
 import { nameMatches } from '../../utils/topic-tree';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiStateTag from '../ui/UiStateTag.vue';
+import type { Insertable } from './way-kind';
 
 /**
- * ADR-0170 §5: a place of a course where an article can go: its button and, open under it, the search of those that can join (`available`) by their title. Escape or the button closes it.
+ * ADR-0170 §5, ADR-0177 §3: a place of a course where an article can go, or of a path where a course can (`of`): its button and, open under it, the search of those that can join (`available`) by their title. Escape or the button closes it.
  */
-const props = defineProps<{ open: boolean; label: string; name?: string | undefined; available: readonly ArticleListItem[] }>();
-const emit = defineEmits<{ toggle: []; add: [article: ArticleListItem] }>();
+const props = withDefaults(defineProps<{ open: boolean; label: string; name?: string | undefined; available: readonly Item[]; of?: 'course' | 'path' }>(), { of: 'course', name: undefined });
+const emit = defineEmits<{ toggle: []; add: [item: Item] }>();
 const { t, n } = useI18n();
 const panelId = useId();
 const button = useTemplateRef<HTMLElement>('button');
@@ -73,8 +73,8 @@ function close(): void {
         ref="search"
         v-model="query"
         type="search"
-        :label="t('dojo.course.search')"
-        :hint="t('dojo.course.searchHint')"
+        :label="t(`dojo.${of}.search`)"
+        :hint="t(`dojo.${of}.searchHint`)"
         data-part="course-search"
         @keydown.enter.prevent
       />
@@ -83,13 +83,13 @@ function close(): void {
         class="cfg-muted"
         role="status"
       >
-        {{ t('dojo.course.noCandidates') }}
+        {{ t(`dojo.${of}.noCandidates`) }}
       </p>
       <ul
         v-else
         class="insert__list"
         role="list"
-        :aria-label="t('dojo.course.candidates')"
+        :aria-label="t(`dojo.${of}.candidates`)"
       >
         <li
           v-for="article in candidates"
@@ -102,16 +102,16 @@ function close(): void {
             <UiStateTag
               v-if="article.status !== 'PUBLISHED'"
               :state="ARTICLE_STATE_MARK[article.status]"
-              :label="t(`dojo.articles.status.${article.status}`)"
+              :label="t(`dojo.${of === 'path' ? 'courses' : 'articles'}.status.${article.status}`)"
             />
           </span>
           <UiButton
             variant="secondary"
-            :aria-label="t('dojo.course.addOf', { title: article.title })"
+            :aria-label="t(`dojo.${of}.addOf`, { title: article.title })"
             data-part="course-add"
             @click="emit('add', article)"
           >
-            {{ t('dojo.course.add') }}
+            {{ t(`dojo.${of}.add`) }}
           </UiButton>
         </li>
       </ul>
@@ -120,7 +120,7 @@ function close(): void {
         class="cfg-muted"
         data-part="course-candidates-more"
       >
-        {{ t('dojo.course.moreCandidates', { count: n(more) }, more) }}
+        {{ t(`dojo.${of}.moreCandidates`, { count: n(more) }, more) }}
       </p>
     </div>
   </div>

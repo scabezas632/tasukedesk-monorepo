@@ -5,11 +5,11 @@ import UiSwitch from '../ui/UiSwitch.vue';
 import CourseStep from './CourseStep.vue';
 
 /**
- * ADR-0170 §7: whether finishing the course gives a certificate, as its last step: a switch, saved with the rest like everything on the page. It carries the name of the academy, which only the
+ * ADR-0170 §7, ADR-0177 §3: whether finishing the course, or the path (`of`), gives a certificate, as its last step: a switch, saved with the rest like everything on the page. It carries the name of the academy, which only the
  * administrator of the product sets: while it has none (`academyName`), nobody gets it.
  */
 const given = defineModel<boolean>({ required: true });
-defineProps<{ academyName: string | null; disabled?: boolean }>();
+withDefaults(defineProps<{ academyName: string | null; disabled?: boolean; of?: 'course' | 'path' }>(), { of: 'course' });
 const { t } = useI18n();
 </script>
 
@@ -26,13 +26,13 @@ const { t } = useI18n();
       data-part="certificate"
     >
       <div class="certificate__what">
-        <h2>{{ t('dojo.course.certificateStep') }}</h2>
-        <p>{{ t('dojo.course.certificateHint') }}</p>
+        <h2>{{ t(`dojo.${of}.certificateStep`) }}</h2>
+        <p>{{ t(`dojo.${of}.certificateHint`) }}</p>
       </div>
       <UiSwitch
         v-model="given"
         class="certificate__switch"
-        :label="t('dojo.certificate.label.course')"
+        :label="t(`dojo.certificate.label.${of}`)"
         :state="t(`common.stateTag.${given ? 'on' : 'off'}`)"
         :disabled="disabled"
       />

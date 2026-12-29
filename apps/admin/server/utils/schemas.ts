@@ -616,6 +616,13 @@ export const saveCourseBody = courseContent.extend(changeArticleBody.shape).stri
 /** Publishes, archives or restores it, at the version the agent read. */
 export const changeCourseBody = changeArticleBody;
 
+// The paths of courses (ADR-0177 §3).
+export const learningPathParams = courseParams;
+export const learningPathListQuery = courseListQuery;
+const learningPathContent = courseContent.pick({ title: true, description: true, certificate: true, language: true, translations: true }).extend({ courseIds: z.array(uuid).max(20) });
+export const createLearningPathBody = learningPathContent.extend({ productId: uuid }).strict();
+export const saveLearningPathBody = learningPathContent.extend(changeArticleBody.shape).strict();
+
 /** The exam of an article or of a course (ADR-0170 §6). Its bounds are coarse and its numbers any whole one: the API says which question is wrong and why. `expectedVersion` is 0 while nobody wrote it. */
 export const examParams = z.object({ kind: z.enum(['article', 'course']), id: uuid });
 const examQuestion = z

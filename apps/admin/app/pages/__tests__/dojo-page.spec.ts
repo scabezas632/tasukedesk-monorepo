@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactive, ref, watch } from 'vue';
 import type { Component, Ref } from 'vue';
-import type { Article, ArticleListItem, Exam, KnowledgeProduct, Course } from '@tasuke/sdk';
+import type { Article, ArticleListItem, Exam, KnowledgeProduct, Course, LearningPath } from '@tasuke/sdk';
 import es from '../../../i18n/locales/es.json';
 import { pickDays, rangeText } from '../../test-support/date-range';
 import { noExam } from '../../test-support/exam';
@@ -19,6 +19,9 @@ import IndicatorsPage from '../dojo/indicators.vue';
 import CoursePage from '../dojo/courses/[id].vue';
 import CoursesPage from '../dojo/courses/index.vue';
 import NewCoursePage from '../dojo/courses/new.vue';
+import PathPage from '../dojo/paths/[id].vue';
+import PathsPage from '../dojo/paths/index.vue';
+import NewPathPage from '../dojo/paths/new.vue';
 import SettingsPage from '../dojo/settings/index.vue';
 
 /** The pages of Dojo (ADR-0170 §1, §8, §9), outside Nuxt. */
@@ -910,5 +913,53 @@ describe('the indicators of Dojo', () => {
     expect(has(editor, 'uncovered-topic')).toBe(true); // what to write first, before anything is suggested
     products.value = [{ ...HELP, access: 'ADMIN' }];
     expect((await open(IndicatorsPage)).find('a[href="/dojo/settings"]').exists()).toBe(true);
+  });
+});
+
+// ADR-0177 §3: the paths of a product, over its courses.
+describe('the paths of Dojo', () => {
+  const PATHS = '/api/knowledge/learning-paths';
+  const COURSES = '/api/knowledge/courses';
+  const path: LearningPath = { id: ID, productId: 'p1', status: 'PUBLISHED', title: 'Para administrar', description: 'En orden', courseIds: ['c1'], certificate: false, language: 'es', translations: [], version: 2, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
+  const course = { id: 'c1', status: 'PUBLISHED', title: 'Primeros pasos', articleIds: [], certificate: false, exam: null, languages: ['es'], finishers: 0, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
+  const asked = (): string[] => api.mock.calls.map(([url]) => url as string);
+  beforeEach(() => {
+    answers[PATHS] = { items: [{ ...path, languages: ['es'], finishers: 3 }] };
+    answers[COURSES] = { items: [course] };
+    answers[`${PATHS}/${ID}`] = path;
+    answers[`${PATHS}/${ID}/completions?limit=1`] = { total: 0, items: [], nextCursor: null };
+    answers[`${PATHS}/${ID}/completions?limit=20`] = { total: 0, items: [], nextCursor: null };
+  });
+
+  it('are listed for the product in use with their courses, and a new one is offered', async () => {
+    const wrapper = await open(PathsPage);
+    expect(wrapper.get('h1').text()).toBe(es.dojo.paths.title);
+    expect(api).toHaveBeenCalledWith(PATHS, { query: { productId: 'p1' } });
+    expect(wrapper.get('[data-part="path-title"]').text()).toBe(path.title);
+    expect(wrapper.get('[data-part="path-step"]').text()).toContain(course.title);
+    await wrapper.get('[data-part="path-add"]').trigger('click');
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/dojo/paths/new');
+  });
+
+  it('are not for who only writes: nothing is read, and the page says whose they are', async () => {
+    products.value = [{ ...HELP, access: 'AUTHOR' }];
+    for (const page of [PathsPage, NewPathPage]) expect((await open(page)).text()).toContain(es.dojo.paths.forbidden.title);
+    expect(asked().filter((url) => url.startsWith(PATHS) || url.startsWith(COURSES))).toEqual([]);
+  });
+
+  it('open with the courses of their own product, and start empty with them to choose from', async () => {
+    const wrapper = await open(PathPage);
+    expect(wrapper.get('h1').text()).toBe(path.title);
+    expect(wrapper.get('[data-part="back"]').attributes('href')).toBe('/dojo/paths');
+    expect(wrapper.get('[data-part="course-article-title"]').text()).toBe(course.title);
+    const created = await open(NewPathPage);
+    expect(created.get('h1').text()).toBe(es.dojo.paths.add);
+    await created.get('[data-part="course-insert"]').trigger('click');
+    expect(created.get('[data-part="course-candidate-title"]').text()).toBe(course.title);
+  });
+
+  it('say that one does not exist or is out of reach', async () => {
+    answers[`${PATHS}/${ID}`] = refusal('LEARNING_PATH_NOT_FOUND');
+    expect((await open(PathPage)).get('[role="alert"]').text()).toContain(es.errors.LEARNING_PATH_NOT_FOUND);
   });
 });

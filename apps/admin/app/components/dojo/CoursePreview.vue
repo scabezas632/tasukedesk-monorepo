@@ -6,9 +6,10 @@ import UiIcon from '../ui/UiIcon.vue';
 /**
  * ADR-0170 §5: the course as the academy shows it, while it is written: a picture, nothing in it can be pressed. `articles`: only the titles of those the customers read now. `exam`: whether
  * they are asked for one; `certificate`: whether they get one. `language`: that of the title and the description.
+ * `of`: a path shows its courses the same way, and its certificate at the end (ADR-0177 §3).
  * `sections`: when the course has them, those with something to read, each with its title and the language it comes in (ADR-0177 §2).
  */
-const props = defineProps<{ title: string; description: string; language?: ArticleLanguage; articles: readonly { readonly id: string; readonly title: string }[]; exam: boolean; certificate: boolean; sections?: readonly { readonly title: string; readonly language: ArticleLanguage; readonly articles: readonly { readonly id: string; readonly title: string }[] }[] | undefined }>();
+const props = withDefaults(defineProps<{ title: string; description: string; language?: ArticleLanguage; articles: readonly { readonly id: string; readonly title: string }[]; exam: boolean; certificate: boolean; sections?: readonly { readonly title: string; readonly language: ArticleLanguage; readonly articles: readonly { readonly id: string; readonly title: string }[] }[] | undefined; of?: 'course' | 'path' }>(), { of: 'course', language: undefined, sections: undefined });
 const { t, n, locale } = useI18n();
 const headingId = useId();
 
@@ -20,9 +21,9 @@ const parts = computed(() => {
 
 const summary = computed(() => {
   const parts = [
-    t('dojo.course.preview.articles', { count: n(props.articles.length) }, props.articles.length),
+    t(`dojo.${props.of}.preview.${props.of === 'path' ? 'courses' : 'articles'}`, { count: n(props.articles.length) }, props.articles.length),
     ...(props.exam ? [t('dojo.course.preview.exam')] : []),
-    ...(props.certificate ? [t('dojo.course.preview.certificate')] : []),
+    ...(props.certificate ? [t(`dojo.${props.of}.preview.certificate`)] : []),
   ];
   return new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(parts);
 });
@@ -46,7 +47,7 @@ const summary = computed(() => {
           class="preview__title"
           :lang="title.trim() ? language : undefined"
         >
-          {{ title.trim() || t('dojo.course.titlePlaceholder') }}
+          {{ title.trim() || t(`dojo.${of}.titlePlaceholder`) }}
         </p>
         <p
           v-if="description.trim()"
@@ -93,12 +94,23 @@ const summary = computed(() => {
               /></span>
               <span data-part="preview-title">{{ t('dojo.courses.exam') }}</span>
             </li>
+            <!-- A path ends in its certificate (ADR-0177 §3). -->
+            <li v-if="of === 'path' && certificate">
+              <span
+                class="preview__mark"
+                aria-hidden="true"
+              ><UiIcon
+                name="award"
+                :size="14"
+              /></span>
+              <span data-part="preview-title">{{ t('dojo.path.preview.certificateItem') }}</span>
+            </li>
           </ol>
         </template>
       </template>
     </div>
     <p class="preview__note">
-      {{ t('dojo.course.preview.note') }}
+      {{ t(`dojo.${of}.preview.note`) }}
     </p>
   </section>
 </template>

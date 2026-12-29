@@ -465,3 +465,41 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
     expect((await send(jar, `${ROUTE}/${ARTICLE}`)).status).toBe(404);
   });
 });
+
+describe('the paths of courses of Dojo (ADR-0177 §3)', () => {
+  const PATH = '4e3f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a07';
+  const COURSE = '4e3f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a05';
+  const path = { title: 'Para administrar', description: 'En orden', courseIds: [COURSE], certificate: true, language: 'es', translations: [{ language: 'en', title: 'To manage', description: 'In order' }] };
+  const BFF = '/api/knowledge/learning-paths';
+  const API = '/v1/knowledge/learning-paths';
+
+  it('lists those of a product, reads one and who completed it', async () => {
+    for (const [route, of] of [[`${BFF}?productId=${PRODUCT}`, `${API}?productId=${PRODUCT}`], [`${BFF}/${PATH}`, `${API}/${PATH}`], [`${BFF}/${PATH}/completions?limit=20`, `${API}/${PATH}/completions?limit=20`]] as const) {
+      api.stub('GET', of, { status: 200, body: { from: of } });
+      expect(await (await send(jar, route)).json()).toEqual({ from: of });
+    }
+  });
+
+  it('creates one, saves it at the version the agent read, and publishes, archives and restores it', async () => {
+    api.stub('POST', API, { status: 201, body: { id: PATH, version: 1 } });
+    const created = await mutate(jar, 'POST', BFF, { ...path, productId: PRODUCT });
+    expect([created.status, await created.json()]).toEqual([200, { id: PATH, version: 1 }]);
+    expect(callTo('POST', API)?.body).toEqual({ ...path, productId: PRODUCT });
+    api.stub('PUT', `${API}/${PATH}`, { status: 200, body: { version: 2 } });
+    expect(await (await mutate(jar, 'PUT', `${BFF}/${PATH}`, { ...path, expectedVersion: 1 })).json()).toEqual({ version: 2 });
+    expect(callTo('PUT', `${API}/${PATH}`)?.body).toEqual({ ...path, expectedVersion: 1 });
+    for (const action of ['publish', 'archive', 'restore']) {
+      api.stub('POST', `${API}/${PATH}/${action}`, { status: 200, body: { version: 3 } });
+      expect(await (await mutate(jar, 'POST', `${BFF}/${PATH}/${action}`, { expectedVersion: 2 })).json()).toEqual({ version: 3 });
+      expect(callTo('POST', `${API}/${PATH}/${action}`)?.body).toEqual({ expectedVersion: 2 });
+    }
+  });
+
+  it('refuses a shape it does not know before it reaches the API', async () => {
+    for (const body of [{ ...path, courseIds: Array.from({ length: 21 }, () => COURSE) }, { ...path, articleIds: [] }, { ...path, courseIds: ['one'] }]) {
+      expect((await mutate(jar, 'PUT', `${BFF}/${PATH}`, { ...body, expectedVersion: 1 })).status).toBe(422);
+    }
+    expect((await send(jar, BFF)).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+});

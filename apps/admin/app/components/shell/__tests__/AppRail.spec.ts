@@ -214,8 +214,8 @@ describe('the rail in Dojo', () => {
 
   it('has the settings of the product for who administers it, and only the page that is open is current', () => {
     const links = (props: object) => mountRail({ ...dojo, ...props }).get('nav[aria-label="Principal"]').findAll('a').map((link) => [link.text(), link.attributes('href'), link.attributes('aria-current')]);
-    expect(links({ dojoAccess: 'ADMIN', currentPath: '/dojo/settings' })).toEqual([['Artículos', '/dojo', undefined], ['Cursos', '/dojo/courses', undefined], ['Indicadores', '/dojo/indicators', undefined], ['Configuración', '/dojo/settings', 'page']]);
-    expect(links({ dojoAccess: 'EDITOR' })).toEqual([['Artículos', '/dojo', 'page'], ['Cursos', '/dojo/courses', undefined], ['Indicadores', '/dojo/indicators', undefined]]);
+    expect(links({ dojoAccess: 'ADMIN', currentPath: '/dojo/settings' })).toEqual([['Artículos', '/dojo', undefined], ['Cursos', '/dojo/courses', undefined], ['Rutas', '/dojo/paths', undefined], ['Indicadores', '/dojo/indicators', undefined], ['Configuración', '/dojo/settings', 'page']]);
+    expect(links({ dojoAccess: 'EDITOR' })).toEqual([['Artículos', '/dojo', 'page'], ['Cursos', '/dojo/courses', undefined], ['Rutas', '/dojo/paths', undefined], ['Indicadores', '/dojo/indicators', undefined]]);
     expect(links({ dojoAccess: 'AUTHOR' })).toEqual([['Artículos', '/dojo', 'page']]);
   });
 

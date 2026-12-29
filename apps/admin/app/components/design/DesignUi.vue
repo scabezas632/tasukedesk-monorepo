@@ -101,7 +101,7 @@ const ICONS: Record<IconName, true> = {
   inbox: true, book: true, user: true, unassigned: true, trash: true, search: true, 'chevron-down': true, 'chevron-up': true, 'chevron-left': true, 'chevron-right': true, calendar: true, 'arrow-up': true, 'arrow-down': true, 'arrow-left': true, x: true, menu: true, refresh: true, check: true, box: true,
   chart: true, pulse: true, sliders: true, shield: true, note: true, split: true, merge: true, edit: true, clock: true, logout: true, info: true, swap: true, bell: true, funnel: true, 'swap-user': true,
   'triangle-alert': true, 'octagon-x': true, plus: true, minus: true, bold: true, italic: true, underline: true, strike: true, 'bullet-list': true,
-  'ordered-list': true, heading: true, quote: true, code: true, 'code-block': true, link: true, smile: true, image: true, paperclip: true, 'image-text': true, expand: true, reduce: true, more: true, message: true, mail: true, send: true, sparkle: true, plug: true, globe: true, brush: true, copy: true, external: true,
+  'ordered-list': true, route: true, heading: true, quote: true, code: true, 'code-block': true, link: true, smile: true, image: true, paperclip: true, 'image-text': true, expand: true, reduce: true, more: true, message: true, mail: true, send: true, sparkle: true, plug: true, globe: true, brush: true, copy: true, external: true,
   table: true, lightbulb: true, video: true, play: true, grid: true, award: true, eye: true, horn: true, wrench: true, people: true, hand: true,
 };
 const iconNames = Object.keys(ICONS) as IconName[];
