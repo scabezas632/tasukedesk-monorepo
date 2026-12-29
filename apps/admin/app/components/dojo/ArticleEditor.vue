@@ -1,23 +1,23 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { ARTICLE_LANGUAGES } from '@tasuke/sdk';
-import type { Article, ArticleCaptionsHead, ArticleEditors, ArticleLanguage, ShownArticleVideo, Topic } from '@tasuke/sdk';
+import type { Article, ArticleAudioHead, ArticleCaptionsHead, ArticleEditors, ArticleLanguage, ShownArticleVideo, Topic } from '@tasuke/sdk';
 import { useDojoArticleTranslation } from '../../composables/useDojoArticleTranslation';
 import { useArticleVideo } from '../../composables/useArticleVideo';
 import { useMediaQuery } from '../../composables/useMediaQuery';
 import { useNow } from '../../composables/useNow';
 import { usePolling } from '../../composables/usePolling';
 import { articleAccessAllows } from '../../utils/article-access';
-import { videoSubtitles } from '../../utils/article-captions';
 import { ARTICLE_STATE_MARK, articleForm, articleFormErrors, emptyArticleForm, MAX_ARTICLE_TOPICS, sameArticleForm, sameTranslationForm, sameWriting, translationForm, translationOf, writtenContent } from '../../utils/articles';
 import type { ArticleAccess } from '../../utils/article-access';
-import type { ArticleActions, ArticleChange, ArticleEditorView, ArticleForm, ArticleFormErrors, ArticleFormField, ArticleOutcome, ArticleRefusal, ArticleTab } from '../../utils/articles';
+import type { ArticleActions, ArticleChange, ArticleEditorView, ArticleForm, ArticleFormErrors, ArticleFormField, ArticleOutcome, ArticleRefusal, ArticleTab, TranslationForm } from '../../utils/articles';
 import { formatDateTime, formatRecentDateTime } from '../../utils/format';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { contentOfArticle } from '../../utils/article-text';
 import { bodyReasonKey } from '../../utils/rich-text';
 import type { RichTextState } from '../../utils/rich-text';
 import { pushToast } from '../../utils/toasts';
+import { videoLanguages } from '../../utils/video-languages';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
@@ -38,6 +38,7 @@ import ArticleVideo from './ArticleVideo.vue';
 import ArticleVideoCard from './ArticleVideoCard.vue';
 import ArticleViewSwitch from './ArticleViewSwitch.vue';
 import ArticleWriting from './ArticleWriting.vue';
+import AudioRow from './AudioRow.vue';
 import CaptionsRow from './CaptionsRow.vue';
 import CompleterList from './CompleterList.vue';
 import EditorFrame from './EditorFrame.vue';
@@ -100,6 +101,17 @@ const { state: videoState, fileName: videoFile, moving: videoMoving, pending: vi
   putVideo(video);
   pushToast({ kind: 'success', message: t('dojo.article.video.arrived') });
 });
+/** ADR-0179 §6: the sound of the video in the other language, which is written and published with its text. Of a video that is not there any more it would never be heard. */
+function putAudio(audio: ArticleAudioHead | null): void {
+  translation.form.value.audio = audio;
+  if (translation.refusal.value?.field === 'audio') translation.refusal.value = undefined;
+}
+const { state: audioState, fileName: audioFile, moving: audioMoving, pending: audioPending, start: startAudio, retry: retryAudio, cancel: cancelAudio } = useArticleVideo(props.productId, props.actions, ({ id: audioId }, picture) => {
+  if (picture === undefined) return;
+  putAudio({ id: audioId, videoId: picture.id });
+  pushToast({ kind: 'success', message: t('dojo.article.audio.arrived') });
+});
+watch(() => form.value.video?.id, cancelAudio);
 /** Why one dropped on the text is not taken now. */
 const noVideo = computed(() => {
   if (translating.value) return t('dojo.article.video.elsewhere', { language: t(`dojo.languages.name.${form.value.language}`) });
@@ -117,18 +129,24 @@ const captioned = computed(() => [
   { language: other.value, title: translation.form.value.title || form.value.title, captions: translation.form.value.captions, error: translationError('captions') },
 ]);
 /** What the video is previewed with: what is written now, saved or not; of an archived article, what is saved. */
-const subtitles = computed(() => {
+const videoIn = computed(() => {
   const [original, translated] = archived.value ? [saved.value, translation.saved.value] : [form.value, translation.form.value];
-  return videoSubtitles(original.video, original, { language: other.value, captions: translated.captions }, shownLanguage.value);
+  return videoLanguages(original.video, original, { ...translated, language: other.value }, shownLanguage.value);
 });
-/** The languages whose subtitles are of the video there is: with another one nobody would see them. */
+/** What was made for the video there is, or is on its way: with another one nobody would see it. */
 const videoLoses = computed(() => {
-  const { offered } = subtitles.value;
-  return offered.length === 0 ? undefined : names(offered.map(({ language }) => t(`dojo.languages.name.${language}`)));
+  const inWords = (languages: readonly ArticleLanguage[]): string => names(languages.map((language) => t(`dojo.languages.name.${language}`)));
+  const captions = videoIn.value.captions.map(({ language }) => language);
+  const audios = audioPending.value ? [other.value] : videoIn.value.audios.map(({ language }) => language);
+  const things = [
+    ...(captions.length === 0 ? [] : [t('dojo.article.video.replacing.captions', { languages: inWords(captions) })]),
+    ...(audios.length === 0 ? [] : [t('dojo.article.video.replacing.audio', { languages: inWords(audios) })]),
+  ];
+  return things.length === 0 ? undefined : names(things);
 });
 /** Its card: where it can be added, and wherever there is one to see. */
 const videoCard = computed(() => view.value === 'write' && !archived.value && (form.value.video !== null || videoState.value !== undefined || (props.videos === true && !translating.value)));
-const unsaved = computed(() => dirty.value || translation.dirty.value || videoPending.value);
+const unsaved = computed(() => dirty.value || translation.dirty.value || videoPending.value || audioPending.value);
 /** The page of a new article is left when it is saved: a video that is not here yet would be lost. */
 const heldByVideo = computed(() => current.value === undefined && videoPending.value);
 watch(unsaved, (value) => emit('dirty', value), { immediate: true });
@@ -198,7 +216,9 @@ function refresh(read: Article): void {
 const isEditor = computed(() => articleAccessAllows(props.access, 'EDITOR'));
 const archived = computed(() => current.value?.status === 'ARCHIVED');
 watch(archived, (now) => {
-  if (now) cancelVideo();
+  if (!now) return;
+  cancelVideo();
+  cancelAudio();
 });
 const hasDraft = computed(() => current.value === undefined || current.value.draft !== null);
 const publishable = computed(() => dirty.value || (current.value !== undefined && hasDraft.value));
@@ -220,10 +240,11 @@ const view = computed({
 function tell(code: string): void {
   if (view.value !== 'write') pushToast({ kind: 'error', message: said(code) });
 }
-watch(
-  () => videoState.value?.failure,
-  (failure) => void (failure !== undefined && tell(failure)),
-);
+for (const coming of [videoState, audioState])
+  watch(
+    () => coming.value?.failure,
+    (failure) => void (failure !== undefined && tell(failure)),
+  );
 const images: Pick<ArticleActions, 'uploadImage'> = {
   uploadImage: async (productId, file) => {
     const outcome = await props.actions.uploadImage(productId, file);
@@ -250,7 +271,7 @@ function showWrong(fields: readonly string[]): void {
     tab.value = 'details';
     if (narrow.value) view.value = 'details';
   }
-  void nextTick(() => root.value?.querySelector<HTMLElement>(`[data-language="${shownLanguage.value}"] [aria-invalid="true"], [data-part="captions-row"][data-language="${shownLanguage.value}"][data-invalid="true"], [data-part="article-video-card"][data-invalid="true"], [data-part="editor-side"] [data-invalid="true"]`)?.focus());
+  void nextTick(() => root.value?.querySelector<HTMLElement>(`[data-language="${shownLanguage.value}"] [aria-invalid="true"], [data-language="${shownLanguage.value}"][data-invalid="true"], [data-part="article-video-card"][data-invalid="true"], [data-part="editor-side"] [data-invalid="true"]`)?.focus());
 }
 const said = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
 function fieldError(field: ArticleFormField): string | undefined {
@@ -262,12 +283,12 @@ function fieldError(field: ArticleFormField): string | undefined {
   return key !== undefined && te(key) ? t(key, { max: MAX_ARTICLE_TOPICS }) : said(refusal.value?.code ?? 'INVALID_ARTICLE');
 }
 const originalErrors = computed(() => ({ title: fieldError('title'), summary: fieldError('summary'), text: fieldError('text') }));
-function translationError(field: 'title' | 'summary' | 'text' | 'captions'): string | undefined {
+function translationError(field: 'title' | 'summary' | 'text' | 'captions' | 'audio'): string | undefined {
   const { errors, refusal: refused, tooLong: over } = translation;
   const reason = errors.value[field] ?? (refused.value?.field === field ? refused.value.reason : undefined);
   if (field === 'text' && over.value && reason === undefined && Object.keys(errors.value).length > 0) return t('dojo.article.reasons.TOO_LONG');
   if (reason === undefined) return refused.value?.field === field ? said(refused.value.code) : undefined;
-  const key = field === 'captions' ? `dojo.article.captions.reasons.${reason}` : bodyReasonKey(reason, 'dojo.article.reasons', (candidate) => te(candidate));
+  const key = field === 'captions' || field === 'audio' ? `dojo.article.${field}.reasons.${reason}` : bodyReasonKey(reason, 'dojo.article.reasons', (candidate) => te(candidate));
   return key !== undefined && te(key) ? t(key) : said(refused.value?.code ?? 'INVALID_ARTICLE');
 }
 const translationErrors = computed(() => ({ title: translationError('title'), summary: translationError('summary'), text: translationError('text') }));
@@ -679,6 +700,7 @@ const now = useNow();
 const status = computed(() => {
   if (heldByVideo.value) return t(videoMoving.value ? 'dojo.article.video.waitingNew' : 'dojo.article.video.failedNew');
   if (videoMoving.value && isEditor.value) return t('dojo.article.video.waiting');
+  if (translating.value && audioMoving.value && isEditor.value) return t('dojo.article.audio.waiting');
   if (translating.value) {
     if (translation.dirty.value) return t('dojo.article.unsaved');
     const published = entry.value?.published;
@@ -718,13 +740,14 @@ const marks = computed(() => {
   return { ...(translating.value && dirty.value ? { [form.value.language]: { text: t('dojo.article.unsaved') } } : {}), ...(said === undefined ? {} : { [other.value]: said }) };
 });
 /** «Copiar el original», offered while nothing is written in this language. */
-/** The words of the original alone: the subtitles of a language are never those of another (ADR-0179 §5). */
-const originalWords = computed(() => ({ ...translationForm(form.value), captions: translation.form.value.captions }));
-const emptyWords = computed(() => ({ ...translationForm(), captions: translation.form.value.captions }));
+/** The words of the original alone: the subtitles and the sound of a language are never those of another (ADR-0179 §5). */
+const wordsOf = (content?: ArticleForm): TranslationForm => ({ ...translationForm(content), captions: translation.form.value.captions, audio: translation.form.value.audio });
+const originalWords = computed(() => wordsOf(form.value));
+const emptyWords = computed(() => wordsOf());
 const copyable = computed(() => sameTranslationForm(translation.form.value, emptyWords.value) && !sameTranslationForm(originalWords.value, emptyWords.value));
 const copyOriginal = (): void => translation.fill(originalWords.value);
 /** ADR-0172 §1: the original language stays while there is another one, written or being written. */
-const languageFixed = computed(() => (current.value?.translations.length ?? 0) > 0 || translation.dirty.value);
+const languageFixed = computed(() => (current.value?.translations.length ?? 0) > 0 || translation.dirty.value || audioPending.value);
 const discardText = computed(() => (translating.value ? t(`dojo.article.translation.${entry.value?.published ? 'discardPublished' : 'discardNew'}`) : t('dojo.article.discardDialog.text')));
 const otherName = computed(() => t(`dojo.languages.name.${other.value}`));
 /** ADR-0172 §4: each language has its own state and is published on its own, so the bar names the one on screen once there is more than one. */
@@ -872,7 +895,7 @@ const publishLabel = computed(() => (named.value === undefined ? t('dojo.article
           <UiButton
             v-if="isEditor"
             :busy="busy === 'publish'"
-            :disabled="(busy !== undefined && busy !== 'publish') || videoMoving || heldByVideo"
+            :disabled="(busy !== undefined && busy !== 'publish') || videoMoving || (translating && audioMoving) || heldByVideo"
             :blocked="translating ? originalPublished === null || !translationPublishable : current !== undefined && !publishable"
             :blocked-reason="translating && originalPublished === null ? t('dojo.article.translation.originalFirst') : undefined"
             data-part="article-publish"
@@ -1019,7 +1042,7 @@ const publishLabel = computed(() => (named.value === undefined ? t('dojo.article
         :language="form.language"
         :locked="translating"
         :removed="removedVideo !== undefined"
-        :subtitles="subtitles"
+        :languages="videoIn"
         :loses="videoLoses"
         :error="fieldError('video')"
         @choose="startVideo"
@@ -1029,6 +1052,22 @@ const publishLabel = computed(() => (named.value === undefined ? t('dojo.article
         @restore="putVideo(removedVideo ?? null)"
       >
         <template v-if="form.video">
+          <AudioRow
+            v-if="seen"
+            v-show="translating"
+            :video="form.video"
+            :language="other"
+            :original="form.language"
+            :audio="translation.form.value.audio"
+            :state="audioState"
+            :file-name="audioFile"
+            :keeps="videos === true"
+            :error="translationError('audio')"
+            @choose="startAudio($event, form.video)"
+            @cancel="cancelAudio"
+            @retry="retryAudio"
+            @change="putAudio"
+          />
           <template
             v-for="one in captioned"
             :key="one.language"
@@ -1108,7 +1147,7 @@ const publishLabel = computed(() => (named.value === undefined ? t('dojo.article
               :product-id="productId"
               :video="reading.video"
               :title="reading.title"
-              :subtitles="subtitles"
+              :languages="videoIn"
             />
             <h2
               class="paper__title"

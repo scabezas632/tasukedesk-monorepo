@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import type { ArticleLanguage, ShownArticleVideo } from '@tasuke/sdk';
-import type { VideoSubtitles } from '../../utils/article-captions';
 import { LONG_ARTICLE_VIDEO_SECONDS, canRetryVideo, formatVideoLength } from '../../utils/article-videos';
 import type { ArticleVideoState } from '../../utils/article-videos';
 import { problemMessageKey } from '../../utils/problem';
+import type { VideoLanguages } from '../../utils/video-languages';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -18,8 +18,8 @@ import ArticleVideo from './ArticleVideo.vue';
  * `state`: one on its way, which is shown over the one the article has (`video`) until it gets here. `keeps`: this installation keeps videos. `locked`: it is seen from another language than the
  * one of the article (`language`), which is where it is changed. `removed`: one was just taken out, and may be put back.
  *
- * What the video has in each language goes in the slot, under it (`subtitles` is what it is previewed with). It is of this very video: the languages that lose it with another one (`loses`)
- * are told before it is replaced.
+ * What the video has in each language goes in the slot, under it (`languages` is what it is previewed with). It is of this very video: what is lost with another one (`loses`) is told before it is
+ * replaced.
  */
 const props = defineProps<{
   productId: string;
@@ -32,8 +32,8 @@ const props = defineProps<{
   language: ArticleLanguage;
   locked?: boolean;
   removed?: boolean;
-  subtitles?: VideoSubtitles | undefined;
-  /** The languages with something made for the video there is, in words. */
+  languages?: VideoLanguages | undefined;
+  /** What was made for the video there is, in words. */
   loses?: string | undefined;
   /** Why the API does not take the one there is. */
   error?: string | undefined;
@@ -198,7 +198,7 @@ watch(
         :product-id="productId"
         :video="video"
         :title="title"
-        :subtitles="subtitles"
+        :languages="languages"
       />
       <div class="card__foot">
         <div class="card__words">
@@ -295,7 +295,7 @@ watch(
       @close="replacing = undefined"
     >
       <p data-part="article-video-loses">
-        {{ t('dojo.article.video.replacing.text', { languages: loses }) }}
+        {{ t('dojo.article.video.replacing.text', { things: loses }) }}
       </p>
     </ConfigDialog>
   </section>

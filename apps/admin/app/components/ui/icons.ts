@@ -74,6 +74,7 @@ export const ICON_PATHS = {
   image: 'M4 5h16v14H4z M4 16l4.5-4.5 4 4 2.5-2.5L20 18 M15 9h.01',
   video: 'M4 6h11v12H4z M15 10.5l5-3v9l-5-3',
   play: 'M8 5.5v13l10.5-6.5z',
+  sound: 'M4 9.5v5h3.5l4.5 4v-13l-4.5 4z M15.5 9.5a3.6 3.6 0 0 1 0 5 M18 7a7.2 7.2 0 0 1 0 10',
   paperclip: 'M20 11.5l-7.8 7.8a5 5 0 0 1-7-7L13 4.5a3.3 3.3 0 0 1 4.7 4.7l-7.8 7.8a1.7 1.7 0 0 1-2.4-2.4l7.1-7.1',
   'image-text': 'M4 5h16v14H4z M8 10h8 M8 14h5',
   expand: 'M14 4h6v6 M20 4l-7 7 M10 20H4v-6 M4 20l7-7',

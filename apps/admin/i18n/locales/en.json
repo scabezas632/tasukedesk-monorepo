@@ -482,6 +482,11 @@
     "VIDEO_CONVERSION_FAILED": "We could not convert the video and nothing was uploaded: try again.",
     "VIDEO_NO_SPACE": "There is no room on this computer to convert the video: free some space and try again.",
     "VIDEO_UPLOAD_FAILED": "We could not upload the video: check the connection and try again.",
+    "VIDEO_DOWNLOAD_FAILED": "We could not bring the video to join the audio to it: check the connection and try again.",
+    "AUDIO_UNREADABLE": "We found no sound in that file: try an MP3, M4A or WAV one, or a video.",
+    "AUDIO_TOO_LONG": "The audio is longer than the video: trim it.",
+    "AUDIO_NOT_CONVERTIBLE": "This browser cannot convert the audio and nothing was uploaded: try Chrome or Edge on Windows or Mac, or an M4A file.",
+    "AUDIO_NOT_JOINED": "We could not join the audio to the video and nothing was uploaded: try again.",
     "INVALID_BULLETIN_DATA": "Check the data of the bulletin: a field cannot be saved like this.",
     "BULLETIN_INCOMPLETE": "To publish it needs a title, a first message and at least one component. A maintenance also needs its hours, and a bulletin for some companies, at least one.",
     "BULLETIN_NOT_ALLOWED": "You are not allowed to do this with bulletins.",
@@ -9698,7 +9703,9 @@
         "arrived": "The video is now in the article. Save the draft to keep it.",
         "replacing": {
           "title": "Replace the video",
-          "text": "The subtitles in {languages} are of this video: with another one, customers stop seeing them.",
+          "text": "With another video, customers lose {things}: they are of this one.",
+          "captions": "the subtitles in {languages}",
+          "audio": "the audio in {languages}",
           "submit": "Replace"
         }
       },
@@ -9755,6 +9762,33 @@
       "videoReasons": {
         "VIDEO_NOT_FOUND": "That video is not of this product or is gone: replace it or remove it.",
         "IMAGE_NOT_FOUND": "The cover of this video is gone: replace the video."
+      },
+      "audio": {
+        "label": "Audio",
+        "failed": "We could not change the audio.",
+        "title": "Audio in {language}",
+        "missing": "Missing. Meanwhile it is heard in {language}.",
+        "there": "Whoever reads in {language} hears this one; the others may choose it.",
+        "otherVideo": "The one there was is of another video and customers do not hear it: upload the one of this one.",
+        "choose": "Upload audio",
+        "replace": "Replace",
+        "remove": "Remove",
+        "removed": "You took the audio out of the draft.",
+        "restore": "Undo",
+        "step": {
+          "OPENING": "Opening the audio…",
+          "CONVERTING": "Joining the audio to the video…",
+          "UPLOADING": "Uploading the audio…"
+        },
+        "keepOpen": "Keep this tab open: you can write meanwhile.",
+        "stays": "The article keeps the audio it had.",
+        "tooLong": "The audio is {count} second longer than the video: trim it. | The audio is {count} seconds longer than the video: trim it.",
+        "waiting": "There is an audio on its way: you can publish when it arrives.",
+        "arrived": "The audio is in the article. Save the draft to keep it.",
+        "reasons": {
+          "INVALID": "That audio is not of this video: upload it again.",
+          "AUDIO_NOT_FOUND": "That audio is gone: upload it again."
+        }
       },
       "captions": {
         "label": "Subtitles",

@@ -3,7 +3,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { toWebVtt } from '@tasuke/sdk';
 import type { ArticleLanguage, CaptionCue, ShownArticleVideo } from '@tasuke/sdk';
 import { MAX_CAPTION_CUE_TEXT } from '../../utils/article-captions';
-import type { VideoSubtitles } from '../../utils/article-captions';
+import type { VideoLanguages } from '../../utils/video-languages';
 import { formatVideoLength } from '../../utils/article-videos';
 import { saveBlob } from '../../utils/attachments';
 import UiButton from '../ui/UiButton.vue';
@@ -32,7 +32,7 @@ const { t } = useI18n();
 const written = ref(props.lines.map((line) => ({ ...line })));
 const changed = computed(() => written.value.some(({ text }, at) => text !== props.lines[at]?.text));
 /** They are the only ones the video has here, read by whoever reads this language. */
-const subtitles = computed((): VideoSubtitles => ({ offered: [{ language: props.language, id: 'written' }], sounds: props.language, reads: props.language }));
+const languages = computed((): VideoLanguages => ({ original: props.language, audios: [], captions: [{ language: props.language, id: 'written' }], reads: props.language }));
 
 const player = useTemplateRef<{ correct: (line: number, text: string) => void; seek: (ms: number) => Promise<void> }>('player');
 function write(at: number, text: string): void {
@@ -83,7 +83,7 @@ const clock = (ms: number): string => formatVideoLength(Math.floor(ms / 1000));
           :product-id="productId"
           :video="video"
           :title="title"
-          :subtitles="subtitles"
+          :languages="languages"
           :lines="written"
           @time="now = $event"
         />

@@ -16,6 +16,11 @@ html {
   scrollbar-color: var(--color-line-strong) transparent;
 }
 
+/* On the dark layers the browser finds the action color too dim for a bar and draws a white track, which reads as a full one. */
+progress {
+  accent-color: var(--color-action-text);
+}
+
 body {
   margin: 0;
   min-height: 100vh;

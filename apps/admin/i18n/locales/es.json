@@ -482,6 +482,11 @@
     "VIDEO_CONVERSION_FAILED": "No pudimos convertir el video y no se subió nada: vuelve a intentarlo.",
     "VIDEO_NO_SPACE": "No hay espacio en este equipo para convertir el video: libera espacio y vuelve a intentarlo.",
     "VIDEO_UPLOAD_FAILED": "No pudimos subir el video: revisa la conexión y vuelve a intentarlo.",
+    "VIDEO_DOWNLOAD_FAILED": "No pudimos traer el video para unirle el audio: revisa la conexión y vuelve a intentarlo.",
+    "AUDIO_UNREADABLE": "No encontramos sonido en ese archivo: prueba con uno MP3, M4A o WAV, o con un video.",
+    "AUDIO_TOO_LONG": "El audio dura más que el video: recórtalo.",
+    "AUDIO_NOT_CONVERTIBLE": "Este navegador no puede convertir el audio y no se subió nada: prueba con Chrome o Edge en Windows o Mac, o con un archivo M4A.",
+    "AUDIO_NOT_JOINED": "No pudimos unir el audio al video y no se subió nada: vuelve a intentarlo.",
     "INVALID_BULLETIN_DATA": "Revisa los datos del comunicado: hay un campo que no se puede guardar así.",
     "BULLETIN_INCOMPLETE": "Para publicar hacen falta un título, el primer mensaje y al menos un componente. Una mantención necesita también sus horas, y un comunicado para algunas empresas, al menos una.",
     "BULLETIN_NOT_ALLOWED": "No tienes permiso para hacer esto con los comunicados.",
@@ -9698,7 +9703,9 @@
         "arrived": "El video ya está en el artículo. Guarda el borrador para conservarlo.",
         "replacing": {
           "title": "Reemplazar el video",
-          "text": "Los subtítulos en {languages} son de este video: con otro, el cliente deja de verlos.",
+          "text": "Con otro video, el cliente pierde {things}: son de este.",
+          "captions": "los subtítulos en {languages}",
+          "audio": "el audio en {languages}",
           "submit": "Reemplazar"
         }
       },
@@ -9755,6 +9762,33 @@
       "videoReasons": {
         "VIDEO_NOT_FOUND": "Ese video no es de este producto o ya no está: reemplázalo o quítalo.",
         "IMAGE_NOT_FOUND": "La portada de este video ya no está: reemplaza el video."
+      },
+      "audio": {
+        "label": "Audio",
+        "failed": "No pudimos cambiar el audio.",
+        "title": "Audio en {language}",
+        "missing": "Falta. Mientras tanto se escucha el {language}.",
+        "there": "Quien lee en {language} escucha este; los demás pueden elegirlo.",
+        "otherVideo": "El que había es de otro video y el cliente no lo escucha: sube el de este.",
+        "choose": "Subir audio",
+        "replace": "Reemplazar",
+        "remove": "Quitar",
+        "removed": "Quitaste el audio del borrador.",
+        "restore": "Deshacer",
+        "step": {
+          "OPENING": "Abriendo el audio…",
+          "CONVERTING": "Uniendo el audio al video…",
+          "UPLOADING": "Subiendo el audio…"
+        },
+        "keepOpen": "Deja esta pestaña abierta: mientras tanto puedes escribir.",
+        "stays": "El artículo sigue con el audio que tenía.",
+        "tooLong": "El audio dura {count} segundo más que el video: recórtalo. | El audio dura {count} segundos más que el video: recórtalo.",
+        "waiting": "Hay un audio en camino: podrás publicar cuando llegue.",
+        "arrived": "El audio ya está en el artículo. Guarda el borrador para conservarlo.",
+        "reasons": {
+          "INVALID": "Ese audio no es de este video: vuelve a subirlo.",
+          "AUDIO_NOT_FOUND": "Ese audio ya no está: vuelve a subirlo."
+        }
       },
       "captions": {
         "label": "Subtítulos",

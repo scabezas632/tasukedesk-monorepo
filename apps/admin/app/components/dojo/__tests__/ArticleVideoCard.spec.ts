@@ -110,13 +110,13 @@ describe('the card of the video of an article (ADR-0179 §4)', () => {
     expect(wrapper.emitted('remove')).toHaveLength(1);
   });
 
-  it('asks before another one takes the place of one that has subtitles (ADR-0179 §6)', async () => {
-    const wrapper = make({ video: VIDEO, loses: 'español e inglés' });
+  it('asks before another one takes the place of one with something made for it (ADR-0179 §6)', async () => {
+    const wrapper = make({ video: VIDEO, loses: 'los subtítulos en español y el audio en inglés' });
     const question = (): HTMLDialogElement => wrapper.get('[data-part="article-video-loses"]').element.closest('dialog')!;
     const other = film('nuevo.mp4');
     drag(wrapper, 'drop', [other]);
     await flushPromises();
-    expect([question().open, wrapper.get('[data-part="article-video-loses"]').text()]).toEqual([true, 'Los subtítulos en español e inglés son de este video: con otro, el cliente deja de verlos.']);
+    expect([question().open, wrapper.get('[data-part="article-video-loses"]').text()]).toEqual([true, 'Con otro video, el cliente pierde los subtítulos en español y el audio en inglés: son de este.']);
     question().querySelector<HTMLButtonElement>('[data-part="cancel"]')!.click();
     await flushPromises();
     expect([question().open, wrapper.emitted('choose')]).toEqual([false, undefined]);

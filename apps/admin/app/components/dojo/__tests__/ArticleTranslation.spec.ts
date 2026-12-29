@@ -45,6 +45,7 @@ beforeEach(() => {
     changeReview: saved(4),
     authors: vi.fn(() => Promise.resolve([ANA])),
     uploadImage: vi.fn(),
+    watchVideo: vi.fn(),
     startVideo: vi.fn(),
     videoAddress: vi.fn(),
     completeVideo: vi.fn(),
@@ -130,7 +131,7 @@ describe('going from one language to the other (ADR-0172 §1)', () => {
     expect(field(wrapper, 'en', 'article-title').element.value).toBe('Change it');
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
-    expect(calls.saveTranslation).toHaveBeenCalledExactlyOnceWith('x1', 'en', 3, { title: 'Change it', summary: '', text: 'Open your bank.', captions: null });
+    expect(calls.saveTranslation).toHaveBeenCalledExactlyOnceWith('x1', 'en', 3, { title: 'Change it', summary: '', text: 'Open your bank.', captions: null, audio: null });
     expect(calls.saveDraft).not.toHaveBeenCalled();
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]); // the original is still to be saved
   });
@@ -144,7 +145,7 @@ describe('going from one language to the other (ADR-0172 §1)', () => {
     expect(field(wrapper, 'en', 'article-title').element.value).toBe('Sin guardar');
     expect(wrapper.find('[data-part="article-copy-original"]').exists()).toBe(false);
     await submit(wrapper);
-    expect(calls.saveTranslation).toHaveBeenCalledExactlyOnceWith('x1', 'en', 3, { title: 'Sin guardar', summary: 'Los pasos', text: 'Entra a tu perfil.', captions: null });
+    expect(calls.saveTranslation).toHaveBeenCalledExactlyOnceWith('x1', 'en', 3, { title: 'Sin guardar', summary: 'Los pasos', text: 'Entra a tu perfil.', captions: null, audio: null });
   });
 
   it('gives each language the subtitles of the video, saved with its text (ADR-0179 §5)', async () => {

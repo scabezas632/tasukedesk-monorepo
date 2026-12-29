@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
 import type { ArticleVersionList, PublishedArticle } from '@tasuke/sdk';
-import { videoSubtitles } from '../../utils/article-captions';
+import { videoLanguages } from '../../utils/video-languages';
 import type { ArticleActions } from '../../utils/articles';
 import { formatDateTime } from '../../utils/format';
 import { problemCode, problemMessageKey } from '../../utils/problem';
@@ -128,7 +128,7 @@ const title = computed(() => t('dojo.article.versions.version', { number: readin
           :product-id="productId"
           :video="read.content.video"
           :title="read.content.title"
-          :subtitles="videoSubtitles(read.content.video, read.content)"
+          :languages="videoLanguages(read.content.video, read.content)"
         />
         <h3 :lang="read.content.language">
           {{ read.content.title }}

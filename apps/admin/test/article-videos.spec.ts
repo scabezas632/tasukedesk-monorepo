@@ -111,6 +111,40 @@ test('a video is converted in the browser, sent to the store and played by who r
   await picture(reader, 'dojo-article-video-playing');
 });
 
+test('it is heard in the language of a translation with only the sound of it (ADR-0179 §6)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { world, editor } = await anArticle(page);
+  await choose(page, 'enviar-un-archivo.mp4');
+  await arrived(page);
+  await press(page, 'dojo.article.publish');
+  await expect(part(page, 'article-status')).toHaveText(message('dojo.articles.status.PUBLISHED'));
+  await part(page, 'language-tabs').getByRole('tab').nth(1).click();
+  await page.locator('[data-part="article-written"][data-language="en"] [data-part="article-title"] textarea').fill('Send a file');
+  // One without sound is refused before anything travels.
+  await part(page, 'audio-input').setInputFiles({ name: 'mudo.mp4', mimeType: 'video/mp4', buffer: video('upright') });
+  await expect(part(page, 'audio-failure')).toHaveText(message('errors.AUDIO_UNREADABLE'));
+  await part(page, 'audio-input').setInputFiles({ name: 'send-a-file.mp4', mimeType: 'video/mp4', buffer: video('wide') });
+  await expect(part(page, 'audio-remove')).toBeVisible({ timeout: 60_000 });
+  expect(await leftovers(page)).toEqual([]);
+  await picture(page, 'dojo-article-video-audio');
+  await press(page, 'dojo.article.save');
+  await expect(part(page, 'article-save-state')).toHaveText(message('dojo.article.saved'));
+
+  const api = await agentClient(editor.subject, editor.email);
+  const { published, translations } = await api.articlesRead(page.url().split('/').at(-1)!);
+  const [film, sound] = [published!.content.video!.id, translations[0]!.draft!.audio!];
+  expect(sound).toEqual({ id: expect.any(String), videoId: film });
+  const sizes = async (id: string) => (await api.articleVideosWatch(world.productId, id)).versions.map(({ quality, width, height }) => [quality, width, height]);
+  expect(await sizes(sound.id)).toEqual(await sizes(film));
+
+  const player = part(page, 'article-video-player');
+  const watched = page.waitForRequest((request) => request.url().endsWith(`/videos/${sound.id}`));
+  await part(page, 'article-video-play').click();
+  await watched; // who reads in English hears it from the start
+  await expect.poll(() => player.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(0);
+  await expect(part(page, 'article-video-audio').locator('select')).toHaveValue('en');
+});
+
 test('one filmed upright and without sound has the versions it can have', async ({ page }) => {
   test.setTimeout(120_000);
   await anArticle(page);

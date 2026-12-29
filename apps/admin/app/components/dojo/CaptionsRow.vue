@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
+import type { ComponentPublicInstance } from 'vue';
 import type { ArticleCaptionsHead, ArticleLanguage, CaptionCue, ShownArticleVideo } from '@tasuke/sdk';
 import { MAX_CAPTION_CUES, MAX_CAPTION_CUE_TEXT, captionsProblem, readCaptionsFile } from '../../utils/article-captions';
 import type { ArticleActions, ArticleRefusal } from '../../utils/articles';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import UiButton from '../ui/UiButton.vue';
-import UiIcon from '../ui/UiIcon.vue';
 import CaptionsDialog from './CaptionsDialog.vue';
+import VideoRow from './VideoRow.vue';
 
 /**
  * ADR-0179 §5: the subtitles of the video of an article in one language, under it: a file that is uploaded, reviewed beside the video and taken out. What is kept never changes, so each
@@ -91,60 +92,44 @@ function change(captions: ArticleCaptionsHead | null): void {
   emit('change', captions);
 }
 
-const root = useTemplateRef<HTMLElement>('root');
-/** What had the focus went with what it was about: the row takes it, and the button that opened the dialog when it closes. */
-watch([current, busy], async () => {
-  const had = root.value?.contains(document.activeElement) === true;
-  await nextTick();
-  if (had && document.activeElement === document.body) root.value?.focus();
-});
+/** The button that opened the dialog has the focus again when it closes. */
+const root = useTemplateRef<ComponentPublicInstance>('root');
 watch(reviewing, async (now) => {
   if (now !== undefined) return;
   await nextTick();
-  root.value?.querySelector<HTMLElement>('[data-part="captions-review"]')?.focus();
+  (root.value?.$el as HTMLElement | undefined)?.querySelector<HTMLElement>('[data-part="captions-review"]')?.focus();
 });
 </script>
 
 <template>
-  <div
+  <VideoRow
     ref="root"
-    class="row"
-    role="group"
-    tabindex="-1"
-    :aria-label="t('dojo.article.captions.title', { language: t(`dojo.languages.name.${language}`) })"
-    :data-invalid="error ? 'true' : undefined"
-    :data-language="language"
+    icon="captions"
+    :title="t('dojo.article.captions.title', { language: t(`dojo.languages.name.${language}`) })"
+    :language="language"
+    :invalid="error !== undefined"
     data-part="captions-row"
   >
-    <UiIcon
-      class="row__mark"
-      name="captions"
-      :size="20"
-    />
-    <div class="row__words">
-      <strong class="row__title">{{ t('dojo.article.captions.title', { language: t(`dojo.languages.name.${language}`) }) }}</strong>
-      <p v-if="current">
-        {{ t('dojo.article.captions.lines', { count: current.lines }, current.lines) }}
-      </p>
-      <p v-else>
-        {{ t(captions ? 'dojo.article.captions.otherVideo' : 'dojo.article.captions.hint') }}
-      </p>
-      <p
-        v-if="removed"
-        role="status"
-      >
-        {{ t('dojo.article.captions.removed') }}
-      </p>
-      <p
-        v-if="(failure && !reviewing) || error"
-        class="row__failure"
-        role="alert"
-        data-part="captions-failure"
-      >
-        {{ failure ?? error }}
-      </p>
-    </div>
-    <div class="row__actions">
+    <p v-if="current">
+      {{ t('dojo.article.captions.lines', { count: current.lines }, current.lines) }}
+    </p>
+    <p v-else>
+      {{ t(captions ? 'dojo.article.captions.otherVideo' : 'dojo.article.captions.hint') }}
+    </p>
+    <p
+      v-if="removed"
+      role="status"
+    >
+      {{ t('dojo.article.captions.removed') }}
+    </p>
+    <p
+      v-if="(failure && !reviewing) || error"
+      role="alert"
+      data-part="captions-failure"
+    >
+      {{ failure ?? error }}
+    </p>
+    <template #actions>
       <template v-if="current">
         <UiButton
           variant="secondary"
@@ -180,75 +165,26 @@ watch(reviewing, async (now) => {
           {{ t('dojo.article.captions.choose') }}
         </UiButton>
       </template>
-    </div>
-    <input
-      ref="picker"
-      type="file"
-      accept=".vtt,.srt,text/vtt,application/x-subrip"
-      hidden
-      data-part="captions-input"
-      @change="choose"
-    >
-    <CaptionsDialog
-      v-if="reviewing"
-      :product-id="productId"
-      :video="video"
-      :title="title"
-      :language="language"
-      :lines="reviewing"
-      :busy="busy === 'sending'"
-      :failure="failure"
-      @use="use"
-      @close="close"
-    />
-  </div>
+      <input
+        ref="picker"
+        type="file"
+        accept=".vtt,.srt,text/vtt,application/x-subrip"
+        hidden
+        data-part="captions-input"
+        @change="choose"
+      >
+      <CaptionsDialog
+        v-if="reviewing"
+        :product-id="productId"
+        :video="video"
+        :title="title"
+        :language="language"
+        :lines="reviewing"
+        :busy="busy === 'sending'"
+        :failure="failure"
+        @use="use"
+        @close="close"
+      />
+    </template>
+  </VideoRow>
 </template>
-
-<style scoped>
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: center;
-  padding: var(--space-3) var(--space-4);
-  border-block-start: 1px solid var(--color-line);
-}
-
-.row:focus:not(:focus-visible) {
-  outline: none;
-}
-
-.row p {
-  margin: 0;
-}
-
-.row__mark {
-  flex: none;
-  color: var(--color-action-text);
-}
-
-.row__words {
-  flex: 1 1 12rem;
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
-}
-
-.row__title {
-  color: var(--color-ink);
-}
-
-.row__failure {
-  font-weight: 600;
-  color: var(--color-error-line);
-}
-
-.row__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-}
-</style>

@@ -17,8 +17,8 @@ import ArticleEditor from '../ArticleEditor.vue';
 import ArticleText from '../ArticleText.vue';
 import EditorFrame from '../EditorFrame.vue';
 
-const { openVideo } = vi.hoisted(() => ({ openVideo: vi.fn<(file: File) => Promise<unknown>>() }));
-vi.mock('../../../utils/article-video-converter', () => ({ openVideo })); // no browser of the tests converts a video
+const { openVideo, openSound } = vi.hoisted(() => ({ openVideo: vi.fn<(file: File) => Promise<unknown>>(), openSound: vi.fn<(file: File, watched: () => Promise<unknown>) => Promise<unknown>>() }));
+vi.mock('../../../utils/article-video-converter', () => ({ openVideo, openSound })); // no browser of the tests converts a video
 
 const copy = es.dojo.article;
 const TOPICS: Topic[] = [
@@ -54,6 +54,7 @@ beforeEach(() => {
     changeReview: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
     authors: vi.fn(() => Promise.resolve([ANA])),
     uploadImage: vi.fn(() => Promise.resolve({ ok: true as const, id: 'i1' })),
+    watchVideo: vi.fn(),
     startVideo: vi.fn(() => Promise.resolve({ ok: true as const, id: VIDEO })),
     videoAddress: vi.fn(() => Promise.resolve({ ok: true as const, method: 'PUT' as const, url: 'https://store.example.test/v', headers: {}, expiresAt: '2026-12-25T13:00:00.000Z' })),
     completeVideo: vi.fn(() => Promise.resolve({ ok: true as const })),
@@ -620,8 +621,7 @@ describe('the video of the article (ADR-0179 §1, §4)', () => {
   let turns: Array<PromiseWithResolvers<File>>;
   const original = (overrides: Partial<VideoOriginal> = {}): VideoOriginal => ({
     duration: 90,
-    width: 640,
-    height: 360,
+    versions: [{ quality: '480p', width: 640, height: 360 }],
     convert: vi.fn((_version: unknown, { progress }: { progress: (part: number) => void }) => {
       progress(0.45);
       const turn = Promise.withResolvers<File>();
@@ -727,6 +727,73 @@ describe('the video of the article (ADR-0179 §1, §4)', () => {
     await submit(wrapper);
     expect(calls.saveDraft).toHaveBeenCalledExactlyOnceWith('x1', 3, sent({ video: null }));
     expect(calls.publish).not.toHaveBeenCalled();
+  });
+
+  describe('heard in the language of its translation (ADR-0179 §6)', () => {
+    const TRANSLATED = { title: 'Change the password', summary: 'The steps', text: 'Open your profile.', captions: null, audio: null };
+    const filmed = () =>
+      article({
+        status: 'PUBLISHED',
+        published: published({ video: OLD, captions: { id: 'c1', videoId: OLD.id, lines: 3 } }),
+        draft: null,
+        translations: [{ language: 'en', draft: { ...TRANSLATED, videos: [] }, published: null, outdated: false }],
+      });
+    const row = (wrapper: W) => wrapper.get('[data-part="audio-row"]');
+    const upload = async (wrapper: W): Promise<void> => {
+      const input = row(wrapper).get<HTMLInputElement>('[data-part="audio-input"]');
+      Object.defineProperty(input.element, 'files', { value: [new File(['x'], 'demo-en.mp3')], configurable: true });
+      await input.trigger('change');
+      await settle();
+    };
+    beforeEach(() => {
+      openSound.mockReset().mockImplementation(() => Promise.resolve(original({ cover: vi.fn(() => Promise.resolve(undefined)) })));
+      calls.saveTranslation.mockResolvedValue({ ok: true, version: 4 });
+    });
+
+    it('takes only the sound, joined here to the video there is, and saves it with the text of that language', async () => {
+      const wrapper = await make({ article: filmed(), videos: true });
+      expect(wrapper.find('[data-part="audio-row"]').exists()).toBe(false); // the original has the sound of the video
+      await english(wrapper);
+      await upload(wrapper);
+      const [file, watched] = openSound.mock.calls[0]!;
+      await watched();
+      expect([file.name, calls.watchVideo.mock.calls]).toEqual(['demo-en.mp3', [['p1', OLD.id]]]);
+      expect([row(wrapper).get('[role="status"]').text(), state(wrapper), blocked(wrapper), wrapper.emitted('dirty')!.at(-1)]).toEqual([copy.audio.step.CONVERTING, copy.audio.waiting, ['article-publish'], [true]]);
+      await converted();
+      expect(calls.startVideo).toHaveBeenCalledExactlyOnceWith('p1', { duration: 90, versions: [{ quality: '480p', width: 640, height: 360, size: 2 }], pictureOf: OLD.id });
+      expect([calls.uploadImage.mock.calls, toasts.value.map((toast) => toast.message), cover(wrapper)]).toEqual([[], [copy.audio.arrived], 'i0']);
+      await submit(wrapper);
+      expect(calls.saveTranslation).toHaveBeenCalledExactlyOnceWith('x1', 'en', 3, { ...TRANSLATED, audio: { id: VIDEO, videoId: OLD.id } });
+    });
+
+    it('leaves the original to be published meanwhile, and is given up with the video it was for, which is told before', async () => {
+      const wrapper = await make({ article: filmed(), videos: true });
+      await english(wrapper);
+      await upload(wrapper);
+      await wrapper.get('[data-part="language-tabs"] [role="tab"][id$="-tab-es"]').trigger('click');
+      await settle();
+      expect(blocked(wrapper)).toEqual([]);
+      await choose(wrapper);
+      expect(wrapper.get('[data-part="article-video-loses"]').text()).toBe('Con otro video, el cliente pierde los subtítulos en español y el audio en inglés: son de este.');
+      await press(wrapper, 'article-video-remove');
+      await press(wrapper, 'article-video-restore');
+      await english(wrapper);
+      expect(row(wrapper).text()).toContain('Falta. Mientras tanto se escucha el español.');
+      await converted();
+      expect(calls.startVideo).not.toHaveBeenCalled();
+    });
+
+    it('says in its row why the API does not take it', async () => {
+      calls.saveTranslation.mockResolvedValue({ ok: false, code: 'INVALID_ARTICLE', field: 'audio', reason: 'AUDIO_NOT_FOUND' });
+      const wrapper = await make({ article: filmed(), videos: true });
+      await english(wrapper);
+      await upload(wrapper);
+      await converted();
+      await submit(wrapper);
+      expect([row(wrapper).get('[data-part="audio-failure"]').text(), document.activeElement === row(wrapper).element]).toEqual([copy.audio.reasons.AUDIO_NOT_FOUND, true]);
+      await press(wrapper, 'audio-remove');
+      expect(row(wrapper).find('[data-part="audio-failure"]').exists()).toBe(false);
+    });
   });
 
   it('may be saved without it meanwhile, except a new article, whose page is left when it is saved', async () => {
