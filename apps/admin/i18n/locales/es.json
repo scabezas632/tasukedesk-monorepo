@@ -9418,6 +9418,7 @@
         "draft": "{language}: borrador sin publicar"
       },
       "title": "Artículos",
+      "description": "Un artículo explica una sola cosa, como los pasos de una tarea o qué hacer ante un error. Al publicarlo, los clientes lo encuentran en la ayuda y en la academia.",
       "empty": {
         "title": "Aún no hay artículos",
         "text": "Cuando se publique un artículo de {product}, estará aquí.",
@@ -9774,6 +9775,7 @@
     },
     "courses": {
       "title": "Cursos",
+      "description": "Un curso pone varios artículos en orden para aprender un tema de principio a fin. Puede tener secciones, un examen y un certificado.",
       "add": "Nuevo curso",
       "search": "Buscar por título",
       "noMatch": "Ningún curso coincide",
@@ -9930,6 +9932,7 @@
     },
     "paths": {
       "title": "Rutas",
+      "description": "Una ruta pone varios cursos en orden, por ejemplo, los que necesita quien empieza en un cargo. Puede dar su propio certificado.",
       "add": "Nueva ruta",
       "search": "Buscar por título",
       "noMatch": "Ninguna ruta coincide",
@@ -9937,8 +9940,8 @@
       "archived": "Archivadas",
       "empty": {
         "title": "Aún no hay rutas",
-        "text": "Una ruta pone en orden varios cursos de {product}. Arma la primera: queda como borrador hasta que se publique.",
-        "noCourses": "Una ruta pone en orden varios cursos de {product}, y aún no hay ninguno: primero van los cursos.",
+        "text": "Arma la primera de {product}: queda como borrador hasta que se publique.",
+        "noCourses": "Una ruta se arma con cursos, y {product} aún no tiene ninguno: primero van los cursos.",
         "toCourses": "Ir a Cursos"
       },
       "forbidden": {

@@ -9418,6 +9418,7 @@
         "draft": "{language}: unpublished draft"
       },
       "title": "Articles",
+      "description": "An article explains one thing, such as the steps of a task or what to do about an error. Once published, customers find it in the help and in the academy.",
       "empty": {
         "title": "No articles yet",
         "text": "When an article of {product} is published, it will be here.",
@@ -9774,6 +9775,7 @@
     },
     "courses": {
       "title": "Courses",
+      "description": "A course puts several articles in order, to learn a subject from start to finish. It can have sections, an exam and a certificate.",
       "add": "New course",
       "search": "Search by title",
       "noMatch": "No course matches",
@@ -9930,6 +9932,7 @@
     },
     "paths": {
       "title": "Paths",
+      "description": "A path puts several courses in order, for example, the ones somebody needs when they start in a role. It can give a certificate of its own.",
       "add": "New path",
       "search": "Search by title",
       "noMatch": "No path matches",
@@ -9937,8 +9940,8 @@
       "archived": "Archived",
       "empty": {
         "title": "No paths yet",
-        "text": "A path puts several courses of {product} in order. Build the first one: it stays a draft until it is published.",
-        "noCourses": "A path puts several courses of {product} in order, and there is none yet: courses come first.",
+        "text": "Build the first one of {product}: it stays a draft until it is published.",
+        "noCourses": "A path is built with courses, and {product} has none yet: courses come first.",
         "toCourses": "Go to Courses"
       },
       "forbidden": {

@@ -38,6 +38,17 @@ describe('the frame of a configuration screen', () => {
     expect(wrapper.find('header [data-part="search"] input').exists()).toBe(true);
   });
 
+  // Beside a search or a short button the words would squeeze the title: a screen may give them the whole width, and they are still said once and right after it.
+  it('gives the description a row of its own where a screen asks for it', () => {
+    expect(make().get('.cfg__title').find('[data-part="description"]').exists()).toBe(true);
+    for (const state of ['ready', 'loading', 'error', 'forbidden'] as const) {
+      const wrapper = make({ descriptionRow: true, state });
+      expect(wrapper.findAll('[data-part="description"]')).toHaveLength(1);
+      expect(wrapper.get('.cfg__title').element.nextElementSibling).toBe(wrapper.get('header > [data-part="description"]').element);
+    }
+    expect(make({ descriptionRow: true, description: undefined }).find('[data-part="description"]').exists()).toBe(false);
+  });
+
   // The breadcrumb is part of the frame, above the title, in every state: a screen that failed to load still says where it is and the way up.
   it('shows the way up inside the frame, above the title, in every state, when the screen has one', () => {
     const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };

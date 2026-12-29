@@ -13,9 +13,10 @@ import { CONFIG_PAGE_ACTIONS } from './config-page-actions';
  * The context line above the title says where the screen is (its section of the rail and the product; the organization and its section; a section of its own names none, and neither do Dojo and Shirase, whose menus have none to name: ADR-0170 §8), unless the row of a section above the frame already says it; the description stays in every state, so a screen that failed or is
  * refused still says what it is for. The header holds the screen's one main action, which the panel gives through `ConfigPageAction`. The `controls` slot holds what chooses the
  * content (a filter of the page), under the header in every state, so the choice stays at hand while the content loads or fails. The `search` slot is the search of a screen that has its field in the row of the title.
+ * `description-row`: the description takes the width of the header under the title, the search and the action, for a screen whose title shares its row with them.
  * `framed`: once ready, the screen brings its own frame and heading (an editor with its bar); the other states are told here as ever.
  */
-const props = withDefaults(defineProps<{ title: string; description?: string; productName: string; state: 'ready' | 'loading' | 'forbidden' | 'error' | 'noProduct'; code?: string; audience?: 'product' | 'platform' | 'member'; forbidden?: { readonly title: string; readonly text: string }; section?: SectionId; breadcrumb?: { label: string; to: string }; framed?: boolean }>(), {
+const props = withDefaults(defineProps<{ title: string; description?: string; productName: string; state: 'ready' | 'loading' | 'forbidden' | 'error' | 'noProduct'; code?: string; audience?: 'product' | 'platform' | 'member'; forbidden?: { readonly title: string; readonly text: string }; section?: SectionId; breadcrumb?: { label: string; to: string }; framed?: boolean; descriptionRow?: boolean }>(), {
   description: undefined,
   breadcrumb: undefined,
   code: undefined,
@@ -73,13 +74,20 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
         </p>
         <h1>{{ title }}</h1>
         <p
-          v-if="description"
+          v-if="description && !descriptionRow"
           class="cfg__description"
           data-part="description"
         >
           {{ description }}
         </p>
       </div>
+      <p
+        v-if="description && descriptionRow"
+        class="cfg__description cfg__description--row"
+        data-part="description"
+      >
+        {{ description }}
+      </p>
       <div
         v-if="$slots.search"
         class="cfg__search"
@@ -224,6 +232,15 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
   color: var(--color-ink-muted);
 }
 
+/* Read right after the title and drawn under the row it shares: nothing in it takes the focus. A maximum width would let it fit beside the title, so the measure
+   of its lines comes from the space at their end. */
+.cfg__description--row {
+  flex: 1 0 100%;
+  order: 1;
+  max-width: none;
+  padding-inline-end: max(0rem, 100% - 70ch);
+}
+
 /* The screen's one main action, at the header's trailing edge; empty when the screen has none or is not ready. */
 .cfg__actions {
   display: flex;
@@ -238,6 +255,11 @@ provide(CONFIG_PAGE_ACTIONS, `#${actionsId}`);
 @media (max-width: 47.99rem) {
   .cfg {
     padding: var(--space-4) var(--space-3) var(--space-6);
+  }
+
+  /* Here the search and the action go under the title, and the description stays with it. */
+  .cfg__head--search .cfg__description--row {
+    order: 0;
   }
 }
 

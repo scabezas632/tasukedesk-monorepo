@@ -49,6 +49,8 @@ const searches = computed(() => state.value === 'ready' && (paths.data.value?.le
   <ConfigPage
     class="dojo-paths"
     :title="t('dojo.paths.title')"
+    :description="t('dojo.paths.description')"
+    description-row
     product-name=""
     :state="state"
     :code="state === 'error' ? problemCode(failure) : undefined"

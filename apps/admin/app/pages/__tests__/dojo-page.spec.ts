@@ -144,10 +144,10 @@ async function open(page: Component) {
 }
 
 describe('the articles of Dojo', () => {
-  it('lists those of the product in use under a title alone, with their search, and offers a new one to whoever writes', async () => {
+  it('lists those of the product in use under a title that names no place, with their search, and offers a new one to whoever writes', async () => {
     const wrapper = await open(DojoPage);
     expect(wrapper.get('h1').text()).toBe('Artículos');
-    for (const part of ['context', 'description']) expect(wrapper.find(`header [data-part="${part}"]`).exists()).toBe(false);
+    expect(wrapper.find('header [data-part="context"]').exists()).toBe(false);
     expect(api).toHaveBeenCalledWith('/api/knowledge/articles', { query: { productId: 'p1' } });
     expect(wrapper.get('[data-part="article-title"]').text()).toBe(content.title);
     const search = wrapper.get('header [data-part="articles-search"]');
@@ -223,6 +223,22 @@ describe('the articles of Dojo', () => {
     await wrapper.get('[role="alert"] button').trigger('click');
     await flushPromises();
     expect(wrapper.find('[data-part="article-title"]').exists()).toBe(true);
+  });
+});
+
+describe('what each list of Dojo is for', () => {
+  it.each([
+    ['articles', DojoPage],
+    ['courses', CoursesPage],
+    ['paths', PathsPage],
+  ] as const)('is said under the title of the %s, also on a phone and while nothing could be read', async (kind, page) => {
+    for (const lists of ['articles', 'courses', 'learning-paths']) answers[`/api/knowledge/${lists}`] = { items: [] };
+    const said = async (): Promise<string> => (await open(page)).get('header [data-part="description"]').text();
+    expect(await said()).toBe(es.dojo[kind].description);
+    phone = true;
+    expect(await said()).toBe(es.dojo[kind].description);
+    answers['/api/knowledge/articles'] = refusal('API_UNREACHABLE');
+    expect(await said()).toBe(es.dojo[kind].description);
   });
 });
 

@@ -46,6 +46,8 @@ const searches = computed(() => !phone.value && state.value === 'ready' && (arti
   <ConfigPage
     class="dojo-articles"
     :title="t('dojo.articles.title')"
+    :description="t('dojo.articles.description')"
+    description-row
     product-name=""
     :state="state"
     :code="state === 'error' ? problemCode(failure) : undefined"
