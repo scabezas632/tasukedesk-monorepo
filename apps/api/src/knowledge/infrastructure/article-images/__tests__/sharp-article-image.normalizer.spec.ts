@@ -108,9 +108,31 @@ describe('SharpArticleImageNormalizer (ADR-0170 §1)', () => {
       expect(expectOk(await normalizer.normalize(short))).toMatchObject({ width: 1400, height: 700 });
     });
 
-    it('refuses one whose data is broken after its first frame', async () => {
-      const gif = await moving('gif', 300, 100);
-      expect(await refusalOf(gif.subarray(0, 40))).toBe('UNREADABLE');
+    it('refuses one that is cut before its first frame ends, and a WebP that is cut anywhere; a GIF cut later is kept with what it has, as a browser shows it', async () => {
+      const [gif, webp] = [await moving('gif', 300, 100), await moving('webp', 300, 100)];
+      const second = gif.lastIndexOf(Buffer.from([0x21, 0xf9, 0x04]));
+      expect(await refusalOf(gif.subarray(0, Math.floor(second / 2)))).toBe('UNREADABLE');
+      expect(await refusalOf(webp.subarray(0, webp.length - 10))).toBe('UNREADABLE');
+      expect(expectOk(await normalizer.normalize(gif.subarray(0, second + 30)))).toMatchObject({ width: 300, height: 100 });
+    });
+
+    it('refuses one that would weigh more than what is uploaded once it is written again', async () => {
+      const bytes = await moving('gif', 300, 100);
+      const weighs = expectOk(await normalizer.normalize(bytes)).bytes.length;
+      expectOk(await new SharpArticleImageNormalizer(weighs).normalize(bytes));
+      expect(expectErr(await new SharpArticleImageNormalizer(weighs - 1).normalize(bytes), InvalidArticleImageError).reason).toBe('TOO_MANY_PIXELS');
+    });
+
+    it('writes them one at a time, so that together they leave room for the rest, and goes on after one that fails', async () => {
+      const gif = longGif(2000, 1000, 5);
+      const cut = gif.subarray(0, 30);
+      const busy: number[] = [];
+      const watch = (): void => void busy.push(sharp.counters().process + sharp.counters().queue);
+      sharp.queue.on('change', watch);
+      const taken = await Promise.all([gif, cut, gif, gif].map((bytes) => normalizer.normalize(bytes)));
+      sharp.queue.off('change', watch);
+      expect(taken.map((result) => result.isOk())).toEqual([true, false, true, true]);
+      expect(Math.max(...busy)).toBe(1);
     });
   });
 

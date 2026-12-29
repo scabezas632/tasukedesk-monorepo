@@ -39,6 +39,15 @@ describe('an article as it is read (ADR-0170 §1)', () => {
     expect(read(`| a |\n| --- |\n| ![El menú](attachment:${IMAGE}) |`).get('.image > img').attributes('alt')).toBe('El menú');
   });
 
+  it('looks at another image anew when it takes the place of the one before', async () => {
+    const other = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
+    const wrapper = read(`![El menú](attachment:${IMAGE})`);
+    const before = wrapper.get('img').element;
+    await wrapper.setProps({ content: { ...wrapper.props('content'), text: `![El libro](attachment:${other})` } });
+    expect(wrapper.get('img').attributes('src')).toBe(`/api/knowledge/products/p1/images/${other}`);
+    expect(wrapper.get('img').element).not.toBe(before);
+  });
+
   it('starts its headings where the page asks, and shows a text that does not parse as its words', () => {
     expect(read('# Uno\n\n## Dos', { level: 3 }).findAll('h3, h4').map((heading) => heading.element.tagName)).toEqual(['H3', 'H4']);
     const broken = read('| a |\n| --- |\n| b | c |\n\n<b>x</b>');

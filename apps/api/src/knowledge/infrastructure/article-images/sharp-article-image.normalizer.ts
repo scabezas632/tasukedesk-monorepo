@@ -57,6 +57,12 @@ const ANIMATED_EFFORT = 2;
  * The uploaded bytes are never kept. A GIF or a WebP that moves goes on moving (ADR-0179 §9), without an end: whoever reads it pauses it. A PNG that moves cannot, and is refused.
  */
 export class SharpArticleImageNormalizer implements ArticleImageNormalizer {
+  /** The last of those that move: each one waits for the one before, so that together they hold one of the few threads of the process, which its files and its hashes need too. */
+  private moving: Promise<unknown> = Promise.resolve();
+
+  /** `heaviest`: the bytes that one that moves may weigh once it is written again. */
+  constructor(private readonly heaviest = MAX_ARTICLE_IMAGE_BYTES) {}
+
   async normalize(bytes: Uint8Array): Promise<Result<NormalizedArticleImage, ArticleImageUploadRefusal>> {
     if (bytes.length === 0) return Err(new InvalidArticleImageError('UNREADABLE'));
     if (bytes.length > MAX_ARTICLE_IMAGE_BYTES) return Err(new ArticleImageTooLargeError());
@@ -75,15 +81,25 @@ export class SharpArticleImageNormalizer implements ArticleImageNormalizer {
     // The height of one that moves is that of all its frames, one under the other.
     if (metadata.width * metadata.height > (moves ? MAX_ANIMATED_PIXELS : MAX_DECODED_PIXELS)) return Err(new InvalidArticleImageError('TOO_MANY_PIXELS'));
     try {
-      const { data, info } = await (moves ? animated(input) : still(input)).toBuffer({ resolveWithObject: true });
+      const { data, info } = await (moves ? this.inTurn(() => written(animated(input))) : written(still(input)));
+      // A rough WebP may grow when it is written again, and whoever reads the article downloads all of it.
+      if (moves && data.length > this.heaviest) return Err(new InvalidArticleImageError('TOO_MANY_PIXELS'));
       return Ok({ bytes: new Uint8Array(data), width: info.width, height: info.pageHeight ?? info.height });
     } catch {
       return Err(new InvalidArticleImageError('UNREADABLE'));
     }
   }
+
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const turn = this.moving.then(work);
+    this.moving = turn.catch(() => undefined);
+    return turn;
+  }
 }
 
 const within = (side: number) => ({ width: side, height: side, fit: 'inside', withoutEnlargement: true }) as const;
+
+const written = (image: Sharp) => image.toBuffer({ resolveWithObject: true });
 
 const still = (input: Buffer): Sharp => sharp(input, { limitInputPixels: MAX_DECODED_PIXELS, failOn: 'error' }).rotate().resize(within(MAX_SIDE)).webp({ quality: WEBP_QUALITY, alphaQuality: 100 });
 

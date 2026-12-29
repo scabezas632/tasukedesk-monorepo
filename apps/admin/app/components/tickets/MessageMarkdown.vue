@@ -88,7 +88,7 @@ function inline(node: MarkdownInline, key: number, insideLink: boolean): VNode |
       const source = props.imageSource(node.attachmentId);
       if (source === undefined || broken.has(node.attachmentId)) return imageLabel(node.alt);
       return h(props.image ?? 'img', {
-        key,
+        key: `${key}:${node.attachmentId}`, // another image in its place starts anew
         class: ['markdown__image', { 'markdown__image--compact': props.compact === true }],
         src: source,
         alt: node.alt,
