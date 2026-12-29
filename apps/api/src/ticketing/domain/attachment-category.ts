@@ -16,6 +16,7 @@ const CATEGORY_OF: Readonly<Partial<Record<AttachmentType, FileCategory>>> = Obj
   [AttachmentType.ODT]: FileCategory.DOCUMENT,
   [AttachmentType.TXT]: FileCategory.DOCUMENT,
   [AttachmentType.XLSX]: FileCategory.SPREADSHEET,
+  [AttachmentType.XLS]: FileCategory.SPREADSHEET,
   [AttachmentType.ODS]: FileCategory.SPREADSHEET,
   [AttachmentType.CSV]: FileCategory.SPREADSHEET,
   [AttachmentType.PPTX]: FileCategory.PRESENTATION,

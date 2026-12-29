@@ -2,7 +2,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { AttachmentTypeNotAllowedError } from './ticketing.errors.js';
 
-/** The types a file of a message may have (ADR-0049 §3; the images, ADR-0166), detected by their content. `zip` and `mpp` (ADR-0162) only when the installation adds them (`ATTACHMENT_EXTRA_TYPES`). */
+/** The types a file of a message may have (ADR-0049 §3; the images, ADR-0166), detected by their content. `zip`, `mpp` (ADR-0162) and `xls` (ADR-0180) only when the installation adds them (`ATTACHMENT_EXTRA_TYPES`). */
 export const AttachmentType = {
   PNG: 'png',
   JPEG: 'jpeg',
@@ -27,12 +27,16 @@ export const AttachmentType = {
   MP4: 'mp4',
   ZIP: 'zip',
   MPP: 'mpp',
+  XLS: 'xls',
 } as const;
 export type AttachmentType = (typeof AttachmentType)[keyof typeof AttachmentType];
 export const ATTACHMENT_TYPES: readonly AttachmentType[] = Object.freeze(Object.values(AttachmentType));
 
-/** What an installation may add to the allowlist, under its own responsibility: archives, and Microsoft Project files, which may carry macros (ADR-0162 §2). */
-export const EXTRA_ATTACHMENT_TYPES = [AttachmentType.ZIP, AttachmentType.MPP] as const;
+/**
+ * What an installation may add to the allowlist, under its own responsibility: archives, Microsoft Project files, which may carry macros (ADR-0162 §2), and Excel
+ * workbooks of before 2007, taken only without them (ADR-0180).
+ */
+export const EXTRA_ATTACHMENT_TYPES = [AttachmentType.ZIP, AttachmentType.MPP, AttachmentType.XLS] as const;
 export type ExtraAttachmentType = (typeof EXTRA_ATTACHMENT_TYPES)[number];
 
 /** The allowlist of every installation (ADR-0049 §3): images, PDF, text, Office and OpenDocument without macros, attached e-mail, and webm and mp4 videos (ADR-0123 §4). */
@@ -63,6 +67,7 @@ export const MEDIA_TYPE_OF: Readonly<Record<AttachmentType, string>> = Object.fr
   mp4: 'video/mp4',
   zip: 'application/zip',
   mpp: 'application/vnd.ms-project',
+  xls: 'application/vnd.ms-excel',
 });
 
 /** The raster images a message we write, a signature or a quick reply may show in place (ADR-0087 §2): the ones the mail programs that receive them draw. */
@@ -105,6 +110,7 @@ export const ATTACHMENT_EXTENSIONS: Readonly<Record<AttachmentType, readonly str
   mp4: ['mp4', 'm4v'],
   zip: ['zip'],
   mpp: ['mpp'],
+  xls: ['xls'],
 };
 
 /**
@@ -120,12 +126,14 @@ export const ALWAYS_DENIED_EXTENSIONS: ReadonlySet<string> = new Set([
  * What the bytes of a file are, as the content sniffer read them (no extension, no declared type):
  * - `TYPE`: one of the types above, recognized by its signature or its structure (an Office document by its parts);
  * - `TEXT`: UTF-8 text with no sign of markup or of a script; which text type it is, the extension says (`txt`, `csv`, `log`, `eml`);
+ * - `MACROS`: one of the types above whose macros could not be ruled out (ADR-0180: an Excel workbook of before 2007 that has them, or a password that hides them);
  * - `DENIED`: something that runs (an executable, a script, an installer, a document with macros, HTML or SVG), refused whatever its name;
  * - `UNKNOWN`: nothing on the allowlist.
  */
 export type SniffedContent =
   | { readonly kind: 'TYPE'; readonly type: AttachmentType }
   | { readonly kind: 'TEXT'; readonly looksLikeEmail: boolean }
+  | { readonly kind: 'MACROS'; readonly type: AttachmentType }
   | { readonly kind: 'DENIED' }
   | { readonly kind: 'UNKNOWN' };
 
@@ -158,7 +166,7 @@ export function claimedTypeOf(filename: string): AttachmentType | 'NONE' | 'OTHE
 /**
  * The type of a file (ADR-0049 §3): by its content, checked against its name, on the allowlist of the installation. Refused (`ATTACHMENT_TYPE_NOT_ALLOWED`)
  * when the content is denied, when the name has an always-denied extension, when the name says another type than the content (`MISMATCH`), and when the type is
- * not allowed. An image whose name says another image is taken for what its bytes are (ADR-0166 §1; `attachmentNameOfType` names it). A text file takes its type from its extension (the bytes of a CSV and of a log are the same kind); without one it is plain text.
+ * not allowed. A type that is allowed, with a name that agrees, is still refused when its macros could not be ruled out (`MACROS`, ADR-0180). An image whose name says another image is taken for what its bytes are (ADR-0166 §1; `attachmentNameOfType` names it). A text file takes its type from its extension (the bytes of a CSV and of a log are the same kind); without one it is plain text.
  */
 export function classifyAttachment(sniffed: SniffedContent, filename: string, allowed: readonly AttachmentType[]): Result<AttachmentType, AttachmentTypeNotAllowedError> {
   const extension = extensionOf(filename);
@@ -168,6 +176,7 @@ export function classifyAttachment(sniffed: SniffedContent, filename: string, al
     case 'UNKNOWN':
       return Err(new AttachmentTypeNotAllowedError('NOT_ALLOWED'));
     case 'TYPE':
+    case 'MACROS':
       if (extension !== undefined && !ATTACHMENT_EXTENSIONS[sniffed.type].includes(extension) && !isImageUnderAnotherName(sniffed.type, extension)) return Err(new AttachmentTypeNotAllowedError('MISMATCH'));
       type = sniffed.type;
       break;
@@ -179,5 +188,6 @@ export function classifyAttachment(sniffed: SniffedContent, filename: string, al
       break;
     }
   }
-  return allowed.includes(type) ? Ok(type) : Err(new AttachmentTypeNotAllowedError('NOT_ALLOWED'));
+  if (!allowed.includes(type)) return Err(new AttachmentTypeNotAllowedError('NOT_ALLOWED'));
+  return sniffed.kind === 'MACROS' ? Err(new AttachmentTypeNotAllowedError('MACROS')) : Ok(type);
 }

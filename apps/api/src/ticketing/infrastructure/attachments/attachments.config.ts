@@ -13,7 +13,7 @@ export type { AttachmentStoreConfig, S3AttachmentsConfig } from '../../../shared
 export interface AttachmentsConfig extends StoreSelection {
   /** `ATTACHMENT_MAX_FILE_BYTES`, `ATTACHMENT_MAX_INBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_OUTBOUND_MESSAGE_BYTES`, `ATTACHMENT_MAX_FILES_PER_MESSAGE`, `ATTACHMENT_MAX_CUSTOMER_BYTES` (ADR-0162 §1), and the quota of the file fields of a ticket (ADR-0143 §5): `ATTACHMENT_MAX_FIELD_FILES`, `ATTACHMENT_MAX_FIELD_BYTES`. */
   readonly limits: AttachmentLimitsConfig;
-  /** `ATTACHMENT_EXTRA_TYPES`: types the installation adds to the allowlist, under its own responsibility (`zip`, `mpp`). */
+  /** `ATTACHMENT_EXTRA_TYPES`: types the installation adds to the allowlist, under its own responsibility (`zip`, `mpp`, `xls`). */
   readonly extraTypes: readonly ExtraAttachmentType[];
 }
 

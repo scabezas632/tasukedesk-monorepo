@@ -1,7 +1,9 @@
 import { inflateRawSync } from 'node:zlib';
 import { AttachmentType } from '../domain/attachment-type.js';
 import type { SniffedContent } from '../domain/attachment-type.js';
-import { compoundRootNames, isCompoundFile } from './compound-file.js';
+import { isCompoundFile, readCompoundFile } from './compound-file.js';
+import { excelMacrosOf, isExcelWorkbook } from './excel-macros.js';
+import type { ExcelMacros } from './excel-macros.js';
 
 const TYPE = (type: AttachmentType): SniffedContent => ({ kind: 'TYPE', type });
 const DENIED: SniffedContent = { kind: 'DENIED' };
@@ -26,7 +28,7 @@ const EBML_HEADER_LIMIT = 64;
 /**
  * What a file is, by its bytes only (ADR-0049 §3): the signature of an image, a video (ADR-0123 §4) or a PDF, the parts of an Office or OpenDocument file, or UTF-8 text. Anything
  * that runs is `DENIED` (executables of Windows, Linux and macOS, installers, Java and Android archives, Office documents with macros, scripts with a `#!`,
- * HTML and SVG); anything else not recognized is `UNKNOWN`. Never the name and never the type the browser declared: `classifyAttachment` checks the name
+ * HTML and SVG); an Excel workbook of before 2007 with macros is `MACROS` (ADR-0180); anything else not recognized is `UNKNOWN`. Never the name and never the type the browser declared: `classifyAttachment` checks the name
  * against this.
  */
 export function sniffAttachment(bytes: Uint8Array): SniffedContent {
@@ -103,13 +105,27 @@ function sniffEbml(bytes: Uint8Array): SniffedContent {
 }
 
 /**
- * A compound file: an installer (msi) or an Office document of before 2007, denied, unless its root is the one of a Microsoft Project file (ADR-0162 §2): the
- * properties and the data of one version (9: Project 2000-2003, 12: 2007, 14: 2010 and later). A project may carry macros: that is why it is an extra type.
+ * A compound file: an installer (msi) or an Office document of before 2007, denied, unless it is one of the two an installation may add:
+ * - a Microsoft Project file (ADR-0162 §2), by the properties and the data of one version at its root (9: Project 2000-2003, 12: 2007, 14: 2010 and later). It
+ *   may carry macros: that is why it is an extra type;
+ * - an Excel workbook of before 2007 (ADR-0180), which says apart when its macros could not be ruled out, and is denied when it cannot be checked.
  */
 function sniffCompound(bytes: Uint8Array): SniffedContent {
-  const names = compoundRootNames(bytes);
-  const isProject = names.has('\u0001CompObj') && ['9', '12', '14'].some((version) => names.has(`Props${version}`) && names.has(`   1${version}`));
-  return isProject ? TYPE(AttachmentType.MPP) : DENIED;
+  const file = readCompoundFile(bytes);
+  const { entries } = file;
+  const names = new Set(entries.filter((entry) => entry.atRoot).map((entry) => entry.name));
+  if (names.has('\u0001CompObj') && ['9', '12', '14'].some((version) => names.has(`Props${version}`) && names.has(`   1${version}`))) return TYPE(AttachmentType.MPP);
+  if (!isExcelWorkbook(entries)) return DENIED;
+  const macros = excelMacrosOf(file, macrosOfOfficeFile);
+  if (macros === 'UNREADABLE') return DENIED;
+  return macros === 'NONE' ? TYPE(AttachmentType.XLS) : { kind: 'MACROS', type: AttachmentType.XLS };
+}
+
+/** An Office file of today embedded in a workbook: only one that `sniffZip` knows is clean, since it denies those with macros and does not know the rest. */
+function macrosOfOfficeFile(bytes: Uint8Array): ExcelMacros {
+  const sniffed = sniffZip(bytes);
+  if (sniffed.kind === 'DENIED') return 'NOT_RULED_OUT';
+  return sniffed.kind === 'TYPE' && sniffed.type !== AttachmentType.ZIP ? 'NONE' : 'UNREADABLE';
 }
 
 function isExecutable(bytes: Uint8Array): boolean {

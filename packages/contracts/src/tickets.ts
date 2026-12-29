@@ -369,7 +369,7 @@ export const messageEmailSchema = z
     senderAuthenticated: z.boolean(),
     quoteStart: z.number().int().min(0).nullable(),
     truncated: z.boolean(),
-    rejectedAttachments: z.array(z.object({ filename: z.string(), size: z.number().int().min(0), reason: z.enum(['TOO_LARGE', 'TOO_MANY', 'TYPE_NOT_ALLOWED', 'EMPTY']) })),
+    rejectedAttachments: z.array(z.object({ filename: z.string(), size: z.number().int().min(0), reason: z.enum(['TOO_LARGE', 'TOO_MANY', 'TYPE_NOT_ALLOWED', 'MACROS', 'EMPTY']) })),
     signatureStart: z.number().int().min(0).nullable(),
     inlineImages: z.array(z.object({ start: z.number().int().min(0), length: z.number().int().min(1), attachmentId: id })),
     quotedMessages: z.array(quotedMessageSchema).optional(),

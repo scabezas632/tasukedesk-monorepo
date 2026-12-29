@@ -39,6 +39,14 @@ describe('the files of a message being written (ADR-0049)', () => {
     expect((wrapper.vm as unknown as Picker).attachmentIds()).toEqual(['a2']);
   });
 
+  it('says of an Excel workbook with macros that it is the macros, and how to send it (ADR-0180)', async () => {
+    fetchMock.mockRejectedValueOnce({ data: { data: { code: 'ATTACHMENT_TYPE_NOT_ALLOWED', field: 'file', reason: 'MACROS' } } });
+    const wrapper = mount(AttachmentPicker, { props: { ticketId: 't1' } });
+    await pick(wrapper, [new File(['xls'], 'ventas.xls')]);
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toBe('Este Excel (.xls) tiene macros, o una contraseña que no deja comprobarlo, y por seguridad no se acepta. Guárdalo como .xlsx sin contraseña y vuelve a adjuntarlo.');
+  });
+
   it('refuses before uploading a file over the limit', async () => {
     const wrapper = mount(AttachmentPicker, { props: { ticketId: 't1' } });
     const big = new File(['x'], 'big.pdf');

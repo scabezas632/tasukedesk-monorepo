@@ -106,7 +106,7 @@ describe('the conversation', () => {
   });
 
   it('marks an unverified e-mail sender, folds the quoted history and names the files that were not kept (ADR-0048 §4, §6)', () => {
-    const email = { senderAuthenticated: false, quoteStart: 9, truncated: true, rejectedAttachments: [{ filename: 'setup.exe', size: 1024, reason: 'TYPE_NOT_ALLOWED' as const }] };
+    const email = { senderAuthenticated: false, quoteStart: 9, truncated: true, rejectedAttachments: [{ filename: 'setup.exe', size: 1024, reason: 'TYPE_NOT_ALLOWED' as const }, { filename: 'ventas.xls', size: 2048, reason: 'MACROS' as const }] };
     const article = make({ messages: [{ ...ticket().messages[0]!, body: 'Gracias!\n\nEl lunes Ana escribió:\n> hola', email }] }).find('article');
     expect(article.get('[data-part="unverified-sender"]').text()).toBe('Remitente no verificado');
     expect(article.get('[data-part="body"]').text()).toBe('Gracias!');
@@ -114,6 +114,7 @@ describe('the conversation', () => {
     expect(article.get('[data-part="quoted"]').text()).toContain('> hola');
     expect(article.find('[data-part="truncated"]').exists()).toBe(true);
     expect(article.get('[data-part="rejected-attachments"]').text()).toContain('setup.exe');
+    expect(article.get('[data-part="rejected-attachments"]').text()).toContain('No se guardó ventas.xls (2 KB): es un Excel (.xls) con macros o con contraseña.');
   });
 
   it('shows a message of an authenticated sender without the mark', () => {

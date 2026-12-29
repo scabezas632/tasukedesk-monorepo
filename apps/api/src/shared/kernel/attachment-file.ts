@@ -40,12 +40,13 @@ export class AttachmentTooLargeError extends DomainError {
 
 /**
  * ADR-0049 §3: the content is not on the allowlist (`NOT_ALLOWED`), is something that runs or has macros, or is named as such (`DENIED`), or its name says
- * another type than its bytes (`MISMATCH`).
+ * another type than its bytes (`MISMATCH`). ADR-0180 §3: `MACROS`, a type the installation takes only without macros, in a file that has them or whose password hides
+ * whether it does. It is the only one the problem names (`reason`), because it is the one whoever sent the file can put right.
  */
 export class AttachmentTypeNotAllowedError extends DomainError {
   readonly code = 'ATTACHMENT_TYPE_NOT_ALLOWED';
-  constructor(readonly reason: 'NOT_ALLOWED' | 'DENIED' | 'MISMATCH') {
-    super(`Attachment type not allowed: ${reason}`);
+  constructor(readonly reason: 'NOT_ALLOWED' | 'DENIED' | 'MISMATCH' | 'MACROS') {
+    super(`Attachment type not allowed: ${reason}`, reason === 'MACROS' ? { problemField: { field: 'file', reason } } : undefined);
   }
 }
 

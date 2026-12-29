@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { DomainContextFactory } from '../../shared/kernel/domain-context.js';
+import { FileCategory } from '../../shared/kernel/file-category.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { checkGivenFieldFiles, customerLimitsOf } from '../domain/attachment.js';
@@ -230,9 +231,13 @@ export class CompleteFieldRequest {
     if (file.content === 'TOO_LARGE') return 'FILE_TOO_LARGE';
     if (file.content === 'OVER_TOTAL') return 'FILES_QUOTA';
     const checked = checkUpload(file.filename, file.content, { limits: customerLimitsOf(this.deps.files.limits), allowedTypes: this.deps.allowedTypes });
-    if (checked.isErr()) return uploadProblemOf(checked.unwrapErr());
     const accepts = entry.definition?.accepts ?? [];
-    return accepts.length > 0 && !accepts.includes(attachmentCategoryOf(checked.unwrap().type)) ? 'FILE_TYPE' : undefined;
+    const takes = (category: FileCategory): boolean => accepts.length === 0 || accepts.includes(category);
+    if (checked.isErr()) {
+      const problem = uploadProblemOf(checked.unwrapErr());
+      return problem === 'FILE_MACROS' && !takes(FileCategory.SPREADSHEET) ? 'FILE_TYPE' : problem; // without macros it would be refused all the same
+    }
+    return takes(attachmentCategoryOf(checked.unwrap().type)) ? undefined : 'FILE_TYPE';
   }
 
   /**
@@ -312,7 +317,7 @@ function valueAfter(answer: Answer, current: TicketCustomFieldValue | undefined,
 function uploadProblemOf(error: UploadCheckError | UploadCustomerAttachmentError): FieldAnswerProblem {
   if (error instanceof InvalidAttachmentError) return error.reason === 'FILENAME' ? 'FILE_NAME' : 'FILE_EMPTY';
   if (error instanceof AttachmentTooLargeError) return 'FILE_TOO_LARGE';
-  if (error instanceof AttachmentTypeNotAllowedError) return 'FILE_TYPE';
+  if (error instanceof AttachmentTypeNotAllowedError) return error.reason === 'MACROS' ? 'FILE_MACROS' : 'FILE_TYPE';
   if (error instanceof AttachmentRejectedError) return 'FILE_REJECTED';
   return 'FILES_LATER';
 }

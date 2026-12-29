@@ -11,7 +11,7 @@ import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
-import { FILES } from '../../../../test/support/files.js';
+import { FILES, XLS_SHEETS, xlsOf } from '../../../../test/support/files.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
@@ -21,7 +21,7 @@ import type { Option } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { AttachmentLimits, ScanStatus } from '../../domain/attachment.js';
 import type { AttachmentLimitsConfig } from '../../domain/attachment.js';
-import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
+import { AttachmentType, DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { EXPIRE_ATTACHMENTS_TASK } from '../attachment-expiry.js';
 import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
@@ -111,7 +111,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     limits = { ...AttachmentLimits.DEFAULTS };
     receive = new ReceiveEmail({
       tickets, messages, conversations, intake, activity, numbers, contacts, internalSenders: senders, addCustomerMessage, recordAgentEmail, unitOfWork, contexts, logger,
-      files: { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler },
+      files: { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, AttachmentType.XLS], scheduler },
       sla: slaKeeper(slaTerms),
     });
   });
@@ -200,6 +200,19 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       const files = await attachments.findByMessages([messageId]);
       expect(files.map((file) => [file.toSnapshot().filename, file.toSnapshot().type])).toEqual([['image.jpg', 'jpeg']]);
       expect((await messages.findById(messageId)).unwrap().toSnapshot().email?.rejectedAttachments).toEqual([]);
+    });
+
+    it('keeps an Excel workbook of before 2007 without macros, and says of one with them that it is the macros (ADR-0180)', async () => {
+      const macros = xlsOf([XLS_SHEETS.worksheet, XLS_SHEETS.macroSheet]);
+      const { messageId } = await opened({
+        files: [
+          { filename: 'ventas.xls', content: xlsOf(), derived: false, contentId: null, inline: false },
+          { filename: 'planilla-jane.xls', content: macros, derived: false, contentId: null, inline: false },
+        ],
+      });
+      expect((await attachments.findByMessages([messageId])).map((file) => [file.toSnapshot().filename, file.toSnapshot().type])).toEqual([['ventas.xls', 'xls']]);
+      expect((await messages.findById(messageId)).unwrap().toSnapshot().email?.rejectedAttachments).toEqual([{ filename: 'planilla-jane.xls', size: macros.length, reason: 'MACROS' }]);
+      expect(logger.infos.filter((line) => line.event === 'email_file_refused').map((line) => line.fields)).toEqual([{ mailboxId: expect.any(String) as string, reason: 'MACROS', content: 'xls', named: 'xls' }]);
     });
 
     it('says in the log why a type was refused, with closed codes and never the name (ADR-0166)', async () => {

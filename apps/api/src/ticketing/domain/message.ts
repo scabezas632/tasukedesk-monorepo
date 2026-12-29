@@ -158,8 +158,11 @@ export interface ReimportBodyInput {
 /** A snapshot as the store may hold it: a message stored before ADR-0087 has no `bodyFormat` (it is `PLAIN`). */
 export type StoredMessageSnapshot = Omit<MessageSnapshot, 'bodyFormat'> & { bodyFormat?: MessageBodyFormat | undefined };
 
-/** Why a file of an inbound e-mail was not kept (ADR-0048 §6, ADR-0049 §2-3): the message still enters, and says so to the agents. */
-export const RejectedAttachmentReason = { TOO_LARGE: 'TOO_LARGE', TOO_MANY: 'TOO_MANY', TYPE_NOT_ALLOWED: 'TYPE_NOT_ALLOWED', EMPTY: 'EMPTY' } as const;
+/**
+ * Why a file of an inbound e-mail was not kept (ADR-0048 §6, ADR-0049 §2-3): the message still enters, and says so to the agents. `MACROS` (ADR-0180 §3): an Excel
+ * workbook of before 2007 with macros, or with a password that hides whether it has them.
+ */
+export const RejectedAttachmentReason = { TOO_LARGE: 'TOO_LARGE', TOO_MANY: 'TOO_MANY', TYPE_NOT_ALLOWED: 'TYPE_NOT_ALLOWED', MACROS: 'MACROS', EMPTY: 'EMPTY' } as const;
 export type RejectedAttachmentReason = (typeof RejectedAttachmentReason)[keyof typeof RejectedAttachmentReason];
 const REJECTED_ATTACHMENT_REASONS: readonly string[] = Object.values(RejectedAttachmentReason);
 

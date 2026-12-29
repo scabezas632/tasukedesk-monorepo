@@ -1515,6 +1515,7 @@ export const MessageEmailRejectedAttachmentsItemReason = {
   TOO_LARGE: 'TOO_LARGE',
   TOO_MANY: 'TOO_MANY',
   TYPE_NOT_ALLOWED: 'TYPE_NOT_ALLOWED',
+  MACROS: 'MACROS',
   EMPTY: 'EMPTY',
 } as const;
 

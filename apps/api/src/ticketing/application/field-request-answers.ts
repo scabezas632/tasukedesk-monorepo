@@ -6,6 +6,8 @@ export type FieldAnswerProblem =
   | CustomFieldValueProblem
   | 'TOO_MANY_FILES'
   | 'FILE_TYPE'
+  /** An Excel workbook of before 2007 with macros, or with a password that hides whether it has them (ADR-0180 §3). */
+  | 'FILE_MACROS'
   | 'FILE_NAME'
   | 'FILE_EMPTY'
   | 'FILE_TOO_LARGE'

@@ -47,6 +47,11 @@ describe('the attachment store configuration (P10: ATTACHMENT_STORE=gridfs|s3)',
     expect(parseAttachmentsEnv({ ATTACHMENT_MAX_CUSTOMER_BYTES: '36700160' }).limits).toEqual({ ...defaults.limits, maxCustomerBytes: 35 * MIB });
   });
 
+  it('takes the Excel workbooks of before 2007 as an extra type (ADR-0180)', () => {
+    expect(parseAttachmentsEnv({ ATTACHMENT_EXTRA_TYPES: 'xls' }).extraTypes).toEqual(['xls']);
+    expect(parseAttachmentsEnv({ ATTACHMENT_EXTRA_TYPES: 'zip,mpp, XLS' }).extraTypes).toEqual(['zip', 'mpp', 'xls']);
+  });
+
   it('takes the Microsoft Project files as an extra type (ADR-0162 §2)', () => {
     expect(parseAttachmentsEnv({ ATTACHMENT_EXTRA_TYPES: 'mpp' }).extraTypes).toEqual(['mpp']);
     expect(parseAttachmentsEnv({ ATTACHMENT_EXTRA_TYPES: 'zip, MPP' }).extraTypes).toEqual(['zip', 'mpp']);

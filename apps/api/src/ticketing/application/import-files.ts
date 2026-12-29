@@ -26,7 +26,7 @@ import { sniffAttachment } from './sniff-attachment.js';
 export const IMPORTED_UPLOADER = '00000000-0000-4000-8000-000000000000';
 
 /** Why a file of a comment written was not imported (ADR-0078 §8, ADR-0049 §2-3): the source did not hand it over, it is empty, over the limits or of a refused type. */
-export type ImportAttachmentSkipReason = 'unavailable' | 'empty' | 'too_large' | 'too_many' | 'type_not_allowed';
+export type ImportAttachmentSkipReason = 'unavailable' | 'empty' | 'too_large' | 'too_many' | 'type_not_allowed' | 'macros';
 
 /** A file the operator's report names as not imported. PERSONAL DATA: the file name, for the report only, never a log line. */
 export interface SkippedImportAttachment {
@@ -100,7 +100,7 @@ export class ImportFiles {
         if (content === undefined) skip('unavailable');
         else if (content.length === 0) skip('empty');
         else if (type === undefined) skip('too_large');
-        else if (type.isErr()) skip('type_not_allowed');
+        else if (type.isErr()) skip(type.unwrapErr().reason === 'MACROS' ? 'macros' : 'type_not_allowed');
         else {
           const id = ctx.nextId();
           const scanStatus = await scanner.scan(content);

@@ -12,7 +12,8 @@
   [ADR-0162](0162-archivos-grandes-de-los-clientes-y-archivos-de-project.md) (§2: un límite propio para lo que manda el cliente;
   §3: `mpp` como tipo que la instalación puede agregar), [ADR-0166](0166-imagenes-estandar-por-su-contenido.md) (§3: `bmp`,
   `tiff` y `avif`, y una imagen con el nombre de otra se acepta por su contenido; §4: `bmp` y `avif` en línea),
-  [ADR-0170](0170-academia-para-clientes.md) (§4: direcciones temporales, solo para los videos de la academia)
+  [ADR-0170](0170-academia-para-clientes.md) (§4: direcciones temporales, solo para los videos de la academia),
+  [ADR-0180](0180-excel-antiguo-sin-macros.md) (§3: `xls`, solo sin macros, como tipo que la instalación puede agregar)
 - Fecha: 2026-10-11
 
 ## Contexto
@@ -53,7 +54,8 @@ la salida, el panel no deja enviar.
 ### 3. Tipos permitidos
 - **Lista de permitidos**, no de prohibidos: imágenes (`png`, `jpeg`, `gif`, `webp`, `heic`; y `bmp`, `tiff` y
   `avif` desde ADR-0166), PDF, texto (`txt`, `csv`, `log`), documentos de Office y OpenDocument sin macros (`docx`, `xlsx`, `pptx`, `odt`, `ods`, `odp`), correo
-  adjunto (`eml`) y video (`webm`, `mp4`; ADR-0123). La instalación puede agregar tipos (por ejemplo `zip`), bajo su responsabilidad.
+  adjunto (`eml`) y video (`webm`, `mp4`; ADR-0123). La instalación puede agregar tipos (`zip`; `mpp`, ADR-0162; `xls`
+  sin macros, ADR-0180), bajo su responsabilidad.
 - Siempre prohibidos, aunque la instalación los agregue: ejecutables y scripts (`exe`, `msi`, `bat`, `cmd`, `com`,
   `scr`, `ps1`, `vbs`, `js`, `jar`, `apk`, `dmg`, `sh`), documentos con macros (`docm`, `xlsm`, `pptm`), `html` y `svg`
   (pueden ejecutar código en un navegador).

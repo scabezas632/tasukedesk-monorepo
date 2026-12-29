@@ -2,8 +2,8 @@
 import type { Attachment, CannedResponseAttachment } from '@tasuke/sdk';
 import { computed, reactive, ref, useId, watch } from 'vue';
 import { useApi } from '../../composables/useApi';
-import { formatBytes, MAX_FILES, refusalOf } from '../../utils/attachments';
-import { problemCode } from '../../utils/problem';
+import { fileRefusalCode, formatBytes, MAX_FILES, refusalOf } from '../../utils/attachments';
+import { problemCode, problemReason } from '../../utils/problem';
 import UiChip from '../ui/UiChip.vue';
 
 /**
@@ -52,7 +52,7 @@ async function upload(item: Item, file: File): Promise<void> {
     item.state = 'ready';
   } catch (error) {
     item.state = 'failed';
-    item.code = problemCode(error);
+    item.code = fileRefusalCode(problemCode(error), problemReason(error));
   }
 }
 

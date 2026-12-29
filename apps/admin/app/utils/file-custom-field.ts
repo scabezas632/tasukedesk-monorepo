@@ -13,6 +13,7 @@ const CATEGORY_OF: Readonly<Record<string, FileCategory>> = {
   'application/vnd.oasis.opendocument.text': 'DOCUMENT',
   'text/plain': 'DOCUMENT',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'SPREADSHEET',
+  'application/vnd.ms-excel': 'SPREADSHEET',
   'application/vnd.oasis.opendocument.spreadsheet': 'SPREADSHEET',
   'text/csv': 'SPREADSHEET',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'PRESENTATION',

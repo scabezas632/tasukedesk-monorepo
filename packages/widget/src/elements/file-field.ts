@@ -7,7 +7,7 @@ const CATEGORY_EXTENSIONS: Readonly<Record<string, readonly string[]>> = {
   IMAGE: ['png', 'jpg', 'jpeg', 'jpe', 'jfif', 'gif', 'webp', 'heic', 'heif', 'bmp', 'dib', 'tif', 'tiff', 'avif'],
   PDF: ['pdf'],
   DOCUMENT: ['docx', 'odt', 'txt', 'text'],
-  SPREADSHEET: ['xlsx', 'ods', 'csv'],
+  SPREADSHEET: ['xlsx', 'xls', 'ods', 'csv'],
   PRESENTATION: ['pptx', 'odp'],
   VIDEO: ['webm', 'mp4', 'm4v'],
 };

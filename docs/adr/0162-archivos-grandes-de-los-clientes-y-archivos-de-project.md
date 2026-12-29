@@ -8,6 +8,7 @@
 - Modifica: [ADR-0049](0049-adjuntos.md) (§2: un límite propio para lo que manda el cliente; §3: `mpp` como tipo que la
   instalación puede agregar), [ADR-0111](0111-adjuntos-del-cliente-desde-el-widget.md) (§2 y §6: ese límite, y el
   widget lee los límites y los tipos de la API)
+- Modificada por: [ADR-0180](0180-excel-antiguo-sin-macros.md) (§2: la instalación también puede aceptar `xls`, solo sin macros)
 - Relacionada con: [ADR-0143](0143-campo-de-archivo-en-el-formulario.md) (campos de archivo),
   [ADR-0145](0145-pedir-por-correo-los-campos-que-faltan.md) (página de los campos que faltan),
   [ADR-0048](0048-canal-de-correo.md) (§6, el contenido del correo entrante),

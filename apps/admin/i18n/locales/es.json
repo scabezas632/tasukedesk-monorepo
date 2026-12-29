@@ -311,6 +311,7 @@
     "REPLY_DELIVERY_IN_PROGRESS": "Todavía hay un envío de esta respuesta en curso. Espera a que termine e inténtalo de nuevo.",
     "ATTACHMENT_TOO_LARGE": "El archivo es demasiado grande: hasta 10 MB cada uno y 18 MB en total para una respuesta.",
     "ATTACHMENT_TYPE_NOT_ALLOWED": "Ese tipo de archivo no se acepta: solo imágenes, PDF, texto, documentos de Office u OpenDocument sin macros y correos.",
+    "ATTACHMENT_WITH_MACROS": "Este Excel (.xls) tiene macros, o una contraseña que no deja comprobarlo, y por seguridad no se acepta. Guárdalo como .xlsx sin contraseña y vuelve a adjuntarlo.",
     "TOO_MANY_ATTACHMENTS": "Un mensaje lleva como máximo 10 archivos.",
     "INVALID_ATTACHMENT": "No se pudo leer el archivo: está vacío o no tiene nombre.",
     "ATTACHMENT_NOT_FOUND": "El archivo ya no existe. Vuelve a adjuntarlo.",
@@ -944,6 +945,7 @@
         "TOO_LARGE": "es demasiado grande",
         "TOO_MANY": "el correo trae demasiados archivos",
         "TYPE_NOT_ALLOWED": "el tipo de archivo no está permitido",
+        "MACROS": "es un Excel (.xls) con macros o con contraseña",
         "EMPTY": "está vacío"
       }
     },

@@ -9,7 +9,7 @@ import { InMemoryFieldRequestLog } from '../../../../test/in-memory/in-memory-fi
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
-import { FILES } from '../../../../test/support/files.js';
+import { FILES, VBA_PROJECT, xlsOf } from '../../../../test/support/files.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -18,7 +18,7 @@ import { Err } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { Attachment, AttachmentLimits, AttachmentState, ScanStatus } from '../../domain/attachment.js';
 import type { StoredAttachmentSnapshot } from '../../domain/attachment.js';
-import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
+import { AttachmentType, DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import type { TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 import { Ticket } from '../../domain/ticket.js';
 import type { TicketSnapshot } from '../../domain/ticket.js';
@@ -116,7 +116,7 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
       unitOfWork: new InMemoryUnitOfWork(),
       contexts,
       files: { attachments, limits: AttachmentLimits.DEFAULTS },
-      allowedTypes: DEFAULT_ATTACHMENT_TYPES,
+      allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, AttachmentType.XLS],
       upload: new UploadCustomerAttachment({ attachments, store, scanner, scheduler: new InMemoryScheduler(ids), contexts, limits: AttachmentLimits.DEFAULTS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, rateLimiter: uploads, maxPendingPerContact: 20 }),
     });
     const opened = expectOk(
@@ -356,6 +356,13 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
     ])('refuses the whole field for %s, stores none of its files and keeps the other answers', async (_, files, problem) => {
       expect(await send({ invoice: ['F-1'], kind: ['damage'] }, files())).toEqual({ kind: 'ANSWERED', saved: true, problems: { photos: problem } });
       expect(await values()).toEqual({ invoice: 'F-1', kind: 'damage' });
+      expect(await attachments.countPendingOfContact(JANE)).toBe(0);
+    });
+
+    it('says of an Excel workbook of before 2007 with macros that it is the macros, unless the field takes no spreadsheet at all (ADR-0180)', async () => {
+      forms.define(PRODUCT, [INVOICE, aCustomField({ id: f(10), key: 'sheet', type: 'FILE', maxFiles: 1, accepts: ['SPREADSHEET'] }), aCustomField({ id: f(11), key: 'picture', type: 'FILE', maxFiles: 1, accepts: ['IMAGE'] })]);
+      const macros = xlsOf(undefined, [VBA_PROJECT]);
+      expect(await send({ invoice: ['F-1'] }, [png('planilla.xls', 'sheet', macros), png('planilla.xls', 'picture', macros)])).toEqual({ kind: 'ANSWERED', saved: true, problems: { sheet: 'FILE_MACROS', picture: 'FILE_TYPE' } });
       expect(await attachments.countPendingOfContact(JANE)).toBe(0);
     });
 

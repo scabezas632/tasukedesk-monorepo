@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compoundOf, FILES, projectEntries } from '../../../../test/support/files.js';
+import { compoundFileOf, compoundOf, FILES, projectEntries, VBA_PROJECT, workbookStreamOf, XLS_SHEETS, xlsOf, xlsRecord, zipOf } from '../../../../test/support/files.js';
+import type { CompoundNode } from '../../../../test/support/files.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { AttachmentType, attachmentNameOfType, classifyAttachment, DEFAULT_ATTACHMENT_TYPES, EXTRA_ATTACHMENT_TYPES, INLINE_ATTACHMENT_TYPES, MEDIA_TYPE_OF, PLAYABLE_ATTACHMENT_TYPES, PREVIEWABLE_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { AttachmentTypeNotAllowedError } from '../../domain/ticketing.errors.js';
@@ -216,7 +217,7 @@ describe('a Microsoft Project file, by its content (ADR-0162 §2)', () => {
   });
 
   it('is an extra type: refused (NOT_ALLOWED) until the installation adds it', () => {
-    expect(EXTRA_ATTACHMENT_TYPES).toEqual([AttachmentType.ZIP, AttachmentType.MPP]);
+    expect(EXTRA_ATTACHMENT_TYPES).toEqual([AttachmentType.ZIP, AttachmentType.MPP, AttachmentType.XLS]);
     expect(DEFAULT_ATTACHMENT_TYPES).not.toContain(AttachmentType.MPP);
     expect(reasonOf(project, 'obra.mpp')).toBe('NOT_ALLOWED');
   });
@@ -230,7 +231,7 @@ describe('a Microsoft Project file, by its content (ADR-0162 §2)', () => {
   it.each<[string, Buffer]>([
     ['an installer', compoundOf(['\u0005SummaryInformation', '\u4840\u3b3f\u43f2'])],
     ['a Word document of before 2007', compoundOf(['\u0001CompObj', 'WordDocument', '1Table'])],
-    ['an Excel workbook of before 2007', compoundOf(['\u0001CompObj', 'Workbook'])],
+    ['an Excel workbook that cannot be read', compoundOf(['\u0001CompObj', 'Workbook'])],
     ['a compound file with the properties of a project and nothing else of it', compoundOf(['Props14'])],
     ['a project whose parts are of two versions', compoundOf(['\u0001CompObj', '   112', 'Props14'])],
     ['a compound file cut short', project.subarray(0, 600)],
@@ -252,5 +253,164 @@ describe('a Microsoft Project file, by its content (ADR-0162 §2)', () => {
     expect(reasonOf(project, 'factura.pdf', withProject)).toBe('MISMATCH');
     expect(reasonOf(FILES.pdf, 'obra.mpp', withProject)).toBe('MISMATCH');
     expect(reasonOf(project, 'obra.msi', withProject)).toBe('DENIED');
+  });
+});
+
+describe('an Excel workbook of before 2007, by its content (ADR-0180)', () => {
+  const withExcel = [...DEFAULT_ATTACHMENT_TYPES, AttachmentType.XLS];
+  const { worksheet, chart, macroSheet, vbaModule } = XLS_SHEETS;
+  const embedded = (...nodes: CompoundNode[]): CompoundNode => ['MBD0001A2B3', nodes];
+  const book = (...sheets: Parameters<typeof workbookStreamOf>[0]): CompoundNode => ['Book', workbookStreamOf(sheets, { version: 5 })];
+  const withPackage = (content: Buffer): Buffer => xlsOf([worksheet], [embedded(['Package', content])]);
+  /** The end record of a ZIP64: the place of the list of entries is said in another record, and here only by a mark. */
+  const zip64Of = (zip: Buffer): Buffer => {
+    const copy = Buffer.from(zip);
+    copy.writeUInt32LE(0xffffffff, copy.length - 22 + 16);
+    return copy;
+  };
+  /** A worksheet, then a start and an end of their own, and after them a macro sheet: who stops at the first end never sees it. */
+  const nestedGlobals = (): Buffer => {
+    const plain = workbookStreamOf([worksheet]);
+    const hidden = Buffer.concat([plain.subarray(0, 20), xlsRecord(0x000a), xlsRecord(0x0085, Buffer.from([0, 0, 0, 0, 0, macroSheet.listed, 1, 0, 0x4d]))]);
+    const stream = Buffer.concat([plain.subarray(0, 34), hidden, plain.subarray(34)]);
+    stream.writeUInt32LE(stream.readUInt32LE(24) + hidden.length, 24);
+    return stream;
+  };
+  /** The same file with the last sector of its directory moved to its end. */
+  const directoryLast = (file: Buffer): Buffer => {
+    const offsetOf = (sector: number): number => (sector + 1) * 512;
+    const fat = offsetOf(file.readUInt32LE(76));
+    let [before, last] = [-1, file.readUInt32LE(48)];
+    for (let next = file.readUInt32LE(fat + last * 4); next !== 0xfffffffe; next = file.readUInt32LE(fat + last * 4)) [before, last] = [last, next];
+    const moved = Buffer.concat([file, file.subarray(offsetOf(last), offsetOf(last + 1))]);
+    const sector = file.length / 512 - 1;
+    moved.writeUInt32LE(sector, fat + before * 4);
+    moved.writeUInt32LE(0xfffffffe, fat + sector * 4);
+    return moved;
+  };
+  /** As some programs write it: the last sector ends where its content does, not at its 512 bytes. */
+  const unpadded = compoundFileOf([['Workbook', workbookStreamOf([worksheet], { padTo: 5000 })]]).subarray(0, -(5120 - 5000));
+
+  it.each<[string, Buffer, string]>([
+    ['a workbook', xlsOf(), 'ventas.xls'],
+    ['one with several sheets and a chart', xlsOf([worksheet, chart, worksheet]), 'Ventas 2026.XLS'],
+    ['a small one, whose workbook is in the mini stream', xlsOf([worksheet], [], { padTo: 0 }), 'ventas.xls'],
+    ['a large one, over many sectors', xlsOf([worksheet], [], { padTo: 3 * 1024 * 1024 }), 'ventas.xls'],
+    ['one of Excel 5.0/95', compoundFileOf([book(worksheet, chart)]), 'ventas.xls'],
+    ['one for Excel 97-2003 and 5.0/95 at once', xlsOf([worksheet], [book(worksheet)]), 'ventas.xls'],
+    ['one that a program wrote as of 97-2003 under the older name', compoundFileOf([['Book', workbookStreamOf([worksheet])]]), 'ventas.xls'],
+    ['one whose last sector is not filled', unpadded, 'ventas.xls'],
+    ['one with another workbook embedded in it', xlsOf([worksheet], [embedded(['Workbook', workbookStreamOf([worksheet])])]), 'ventas.xls'],
+    ['one with an .xlsx embedded in it', xlsOf([worksheet], [embedded(['Package', FILES.xlsx])]), 'ventas.xls'],
+  ])('accepts %s once the installation adds it', (_, bytes, filename) => {
+    expect(expectOk(typeOf(bytes, filename, withExcel))).toBe(AttachmentType.XLS);
+  });
+
+  it('is an extra type: refused (NOT_ALLOWED) until the installation adds it, with macros or without', () => {
+    expect(DEFAULT_ATTACHMENT_TYPES).not.toContain(AttachmentType.XLS);
+    expect(reasonOf(xlsOf(), 'ventas.xls')).toBe('NOT_ALLOWED');
+    expect(reasonOf(xlsOf([worksheet], [VBA_PROJECT]), 'ventas.xls')).toBe('NOT_ALLOWED');
+  });
+
+  it('is served as a download: never inline and never played', () => {
+    expect(MEDIA_TYPE_OF.xls).toBe('application/vnd.ms-excel');
+    expect(INLINE_ATTACHMENT_TYPES).not.toContain(AttachmentType.XLS);
+    expect(PLAYABLE_ATTACHMENT_TYPES).not.toContain(AttachmentType.XLS);
+  });
+
+  it.each<[string, Buffer]>([
+    ['a VBA project', xlsOf([worksheet], [VBA_PROJECT])],
+    ['a VBA project whose storage is written in lower case', xlsOf([worksheet], [['_vba_project_cur', []]])],
+    ['an Excel 4.0 macro sheet, which leaves no VBA project', xlsOf([worksheet, macroSheet])],
+    ['a macro sheet listed as a worksheet', xlsOf([{ listed: worksheet.listed, starts: macroSheet.starts }])],
+    ['a VBA module among its sheets', xlsOf([worksheet, vbaModule])],
+    ['a macro sheet of Excel 5.0/95', compoundFileOf([book(worksheet, macroSheet)])],
+    ['a VBA module listed as a worksheet', compoundFileOf([book({ listed: worksheet.listed, starts: vbaModule.starts })])],
+    ['a VBA module of Excel 5.0', compoundFileOf([book(worksheet, vbaModule)])],
+    ['a VBA project of Excel 95', compoundFileOf([book(worksheet), ['_VBA_PROJECT', []]])],
+    ['a macro sheet only in its Excel 5.0/95 half', xlsOf([worksheet], [book(macroSheet)])],
+    ['a password, which hides whether it has them', xlsOf([worksheet], [], { password: true })],
+    ['an embedded workbook with a VBA project', xlsOf([worksheet], [embedded(['Workbook', workbookStreamOf([worksheet])], VBA_PROJECT)])],
+    ['an embedded workbook with a macro sheet', xlsOf([worksheet], [embedded(['Workbook', workbookStreamOf([macroSheet])])])],
+    ['an embedded .xlsm', xlsOf([worksheet], [embedded(['Package', FILES.xlsm])])],
+  ])('refuses one with %s, and says it is the macros (MACROS)', (_, bytes) => {
+    expect(reasonOf(bytes, 'ventas.xls', withExcel)).toBe('MACROS');
+  });
+
+  it.each<[string, Buffer]>([
+    ['one of a version nobody knows', compoundFileOf([['Book', workbookStreamOf([worksheet], { version: 4 })]])],
+    ['one with two workbooks', xlsOf([worksheet], [['WORKBOOK', workbookStreamOf([worksheet])]])],
+    ['one whose workbook is only a name', compoundOf(['\u0001CompObj', 'Workbook'])],
+    ['one whose workbook is something else', compoundFileOf([['Workbook', Buffer.alloc(5000, 0x41)]])],
+    ['one whose list of sheets never ends', compoundFileOf([['Workbook', workbookStreamOf([worksheet]).subarray(0, 30)]])],
+    ['one with a sheet that is not where the list says', compoundFileOf([['Workbook', Buffer.concat([workbookStreamOf([]).subarray(0, 20), xlsRecord(0x0085, Buffer.from([0xff, 0xff, 0xff, 0x7f, 0, 0, 1, 0, 0x41])), xlsRecord(0x000a), Buffer.alloc(4096)])]])],
+    ['one with a sheet of a kind nobody knows', xlsOf([{ listed: 9, starts: 0x10 }])],
+    ['one cut short', xlsOf([worksheet], [], { padTo: 20_000 }).subarray(0, 8_000)],
+    ['one without sheets', xlsOf([])],
+    ['one with another start among its globals, which may hide the sheets after it', compoundFileOf([['Workbook', nestedGlobals()]])],
+    ['one with an embedded file that is no Office file', withPackage(Buffer.from('not a zip'))],
+    ['one with an embedded zip that is no Office file', withPackage(FILES.zip)],
+    ['one with an embedded Office file cut short', withPackage(FILES.xlsm.subarray(0, -10))],
+    ['one with an embedded Office file whose list of entries is elsewhere (ZIP64)', withPackage(zip64Of(FILES.xlsm))],
+    ['one with an embedded Office file whose content types are too long to read', withPackage(zipOf([['[Content_Types].xml', `<Types>${' '.repeat(1024 * 1024)}macroEnabled</Types>`], ['xl/workbook.xml', '<doc/>'], ['xl/renamed.bin', 'macro']]))],
+    ['one with an embedded Office file under a password', withPackage(compoundFileOf([['EncryptionInfo', Buffer.alloc(100)], ['EncryptedPackage', Buffer.alloc(5000)]]))],
+    ['one with an embedded PowerPoint of before 2007, whose macros are inside its stream', xlsOf([worksheet], [embedded(['PowerPoint Document', Buffer.alloc(100)])])],
+  ])('denies %s: it cannot be checked (DENIED)', (_, bytes) => {
+    expect(reasonOf(bytes, 'ventas.xls', withExcel)).toBe('DENIED');
+  });
+
+  it('denies the other files of the same container, whatever they are called', () => {
+    expect(reasonOf(compoundOf(['\u0001CompObj', 'WordDocument', '1Table']), 'ventas.xls', withExcel)).toBe('DENIED');
+    expect(reasonOf(compoundOf(['\u0005SummaryInformation', '\u4840\u3b3f\u43f2']), 'ventas.xls', withExcel)).toBe('DENIED');
+    expect(reasonOf(FILES.html, 'ventas.xls', withExcel)).toBe('DENIED');
+  });
+
+  it('refuses a workbook named as something else, and something else named as a workbook (MISMATCH)', () => {
+    expect(reasonOf(xlsOf(), 'factura.pdf', withExcel)).toBe('MISMATCH');
+    expect(reasonOf(xlsOf([worksheet], [VBA_PROJECT]), 'factura.pdf', withExcel)).toBe('MISMATCH');
+    expect(reasonOf(FILES.xlsx, 'ventas.xls', withExcel)).toBe('MISMATCH');
+    expect(reasonOf(FILES.csv, 'ventas.xls', withExcel)).toBe('MISMATCH');
+    expect(reasonOf(xlsOf(), 'obra.mpp', [...withExcel, AttachmentType.MPP])).toBe('MISMATCH');
+  });
+
+  it('denies one whose sectors never end or are shared, without hanging', () => {
+    const looped = Buffer.from(xlsOf([worksheet], [], { padTo: 20_000 }));
+    const fat = (looped.readUInt32LE(76) + 1) * 512;
+    const directory = (looped.readUInt32LE(48) + 1) * 512;
+    const start = looped.readUInt32LE(directory + 2 * 128 + 116); // entry 2 is the workbook
+    looped.writeUInt32LE(start, fat + start * 4); // its first sector is followed by itself
+    expect(reasonOf(looped, 'ventas.xls', withExcel)).toBe('DENIED');
+
+    const shared = Buffer.from(xlsOf([worksheet], [embedded(['Workbook', workbookStreamOf([worksheet])])]));
+    const entries = (shared.readUInt32LE(48) + 1) * 512;
+    shared.writeUInt32LE(shared.readUInt32LE(entries + 2 * 128 + 116), entries + 4 * 128 + 116); // the embedded workbook claims the sectors of the outer one
+    expect(reasonOf(shared, 'ventas.xls', withExcel)).toBe('DENIED');
+  });
+
+  it('never loses the macros with the end of a directory that is cut short', () => {
+    const file = directoryLast(xlsOf([worksheet], [['a', Buffer.from('a')], ['bb', Buffer.from('b')], VBA_PROJECT]));
+    expect(reasonOf(file, 'ventas.xls', withExcel)).toBe('MACROS');
+    expect(reasonOf(file.subarray(0, -1), 'ventas.xls', withExcel)).toBe('DENIED');
+    expect(reasonOf(file.subarray(0, -100), 'ventas.xls', withExcel)).toBe('DENIED');
+  });
+
+  it('denies one that says its small streams are kept in another way than the format allows', () => {
+    const file = Buffer.from(xlsOf());
+    file.writeUInt32LE(0, 56);
+    expect(reasonOf(file, 'ventas.xls', withExcel)).toBe('DENIED');
+  });
+
+  it('denies one with more embedded files than it can check, without inflating them all', () => {
+    const inflating = zipOf([['[Content_Types].xml', ' '.repeat(1024 * 1024)], ['xl/workbook.xml', '<doc/>']]);
+    const file = xlsOf([worksheet], Array.from({ length: 3_000 }, (_, i) => [`MBD${String(i)}`, [['Package', inflating]]] as const));
+    const started = performance.now();
+    expect(reasonOf(file, 'ventas.xls', withExcel)).toBe('DENIED');
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(expectOk(typeOf(xlsOf([worksheet], Array.from({ length: 20 }, (_, i) => [`MBD${String(i)}`, [['Package', FILES.xlsx]]] as const)), 'ventas.xls', withExcel))).toBe(AttachmentType.XLS);
+  });
+
+  it('names the reason in the problem only for the macros, so a client can say it', () => {
+    expect(new AttachmentTypeNotAllowedError('MACROS').problemField).toEqual({ field: 'file', reason: 'MACROS' });
+    expect(new AttachmentTypeNotAllowedError('DENIED').problemField).toBeUndefined();
   });
 });

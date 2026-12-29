@@ -208,6 +208,12 @@ describe('the calls of a configuration page', () => {
     expect(await removeQuickReplyFile(api, 'r1', 'f1')).toEqual({ ok: true });
     expect(api).toHaveBeenLastCalledWith('/api/canned-responses/r1/attachments/f1', { method: 'DELETE' });
   });
+
+  it('tells a file refused for its macros apart from one of a type nobody takes (ADR-0180)', async () => {
+    const refusing = (reason?: string) => vi.fn().mockRejectedValue({ data: { data: { code: 'ATTACHMENT_TYPE_NOT_ALLOWED', ...(reason === undefined ? {} : { field: 'file', reason }) } } });
+    expect(await uploadQuickReplyFile(refusing('MACROS'), 'r1', new File(['xls'], 'a.xls'))).toMatchObject({ ok: false, code: 'ATTACHMENT_WITH_MACROS' });
+    expect(await uploadQuickReplyFile(refusing(), 'r1', new File(['MZ'], 'a.pdf'))).toMatchObject({ ok: false, code: 'ATTACHMENT_TYPE_NOT_ALLOWED' });
+  });
 });
 
 describe('the history of a product or team reply (ADR-0080 §10)', () => {

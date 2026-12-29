@@ -416,9 +416,10 @@ export class ReceiveEmail {
         const sniffed = sniffAttachment(file.content);
         const classified = file.derived ? Ok(AttachmentType.TXT) : classifyAttachment(sniffed, filename, allowedTypes);
         if (classified.isErr()) {
-          refuse(RejectedAttachmentReason.TYPE_NOT_ALLOWED);
+          const { reason } = classified.unwrapErr();
+          refuse(reason === 'MACROS' ? RejectedAttachmentReason.MACROS : RejectedAttachmentReason.TYPE_NOT_ALLOWED);
           // ADR-0166 §4: why, by closed codes: the name and the bytes are personal data.
-          this.deps.logger.info('email_file_refused', { mailboxId: command.mailboxId, reason: classified.unwrapErr().reason, content: sniffed.kind === 'TYPE' ? sniffed.type : sniffed.kind, named: claimedTypeOf(filename) });
+          this.deps.logger.info('email_file_refused', { mailboxId: command.mailboxId, reason, content: 'type' in sniffed ? sniffed.type : sniffed.kind, named: claimedTypeOf(filename) });
         } else {
           const type = classified.unwrap();
           const id = ctx.nextId();

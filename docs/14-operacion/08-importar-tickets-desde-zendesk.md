@@ -266,7 +266,7 @@ adjuntos ni el archivo de estado; solo guarda la ejecución y su resultado por t
 | `complete` | La ejecución terminó (`COMPLETED`, la exportación se leyó hasta el final) y ningún ticket falló |
 | `counts` | `read` (todos los tickets que entregó la exportación, también los que quedaron fuera), `wouldImport` y `wouldUpdate` en una prueba, `imported` y `updated` en una pasada real, y `skipped`, `rejected` y `leftOut` por motivo, `failed` (los que fallaron y los que la ejecución no llegó a intentar) |
 | `tickets` | Una línea por ticket de Zendesk (`zendeskId`), en el orden de creación en Zendesk: resultado, número de Tasuke si lo tiene, comentarios escritos o por escribir, motivo |
-| `attachmentsSkipped` | Los archivos que no se importaron: ticket, comentario, **nombre del archivo** y motivo (`unavailable`, `empty`, `too_large`, `too_many`, `type_not_allowed`) |
+| `attachmentsSkipped` | Los archivos que no se importaron: ticket, comentario, **nombre del archivo** y motivo (`unavailable`, `empty`, `too_large`, `too_many`, `type_not_allowed`, `macros`: un `.xls` con macros o con contraseña) |
 | `sideConversations` | Cuántos tickets tenían conversaciones laterales y cuántas eran (no se importan) |
 | `cursor`, `cursorSaved` | El cursor desde el que sigue la próxima pasada (solo si `complete` es `true`) y si se guardó en el archivo de estado |
 | `failureReason` | Por qué falló la ejecución, si falló (ver [Motivos de falla](#motivos-de-falla-de-una-ejecución)) |

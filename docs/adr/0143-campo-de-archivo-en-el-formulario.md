@@ -13,6 +13,7 @@
 - Fecha: 2026-12-11
 - Modificada por: [ADR-0145](0145-pedir-por-correo-los-campos-que-faltan.md) (§11: un campo de archivo cuenta para la
   condición «Campos obligatorios del cliente»; «Fuera de alcance»: pedirle el archivo al cliente),
+  [ADR-0180](0180-excel-antiguo-sin-macros.md) (§2: `xls` entra en `SPREADSHEET`),
   [ADR-0163](0163-marca-y-paginas-publicas.md) (§5 y §7: tope de lo que el cliente da a los campos),
   [ADR-0166](0166-imagenes-estandar-por-su-contenido.md) (§2: más tipos en `IMAGE`)
 - Modifica a: [ADR-0118](0118-campos-personalizados-del-ticket.md) (§2: un tipo nuevo, `FILE`; §3: su valor; §6:

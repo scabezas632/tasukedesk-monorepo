@@ -82,6 +82,14 @@ describe('<tasuke-new-ticket> FILE custom field (ADR-0143 §6, §12)', () => {
     const plan = (size: number, name = 'Programa.MPP') => new File([new Uint8Array(size)], name);
     const accept = (element: TasukeNewTicket, id: string) => root(element).querySelector(`#${id}`)?.getAttribute('accept');
 
+    it('offers the Excel workbooks of before 2007 in a field of spreadsheets once the installation takes them (ADR-0180)', async () => {
+      stubApi({
+        'GET /v1/me/form': respond.json(formOf([fileField({ accepts: ['SPREADSHEET'] })])),
+        'GET /v1/me/attachments/rules': respond.json({ ...rules, extensions: ['png', 'csv', 'xlsx', 'xls'] }),
+      });
+      expect(accept(await product(), 'cf-invoice-files')).toBe('.csv,.xlsx,.xls');
+    });
+
     it('uploads a type the installation added and a file over the default limit, in a field and in the message, reading the rules once', async () => {
       stubXhr();
       const api = stubApi({

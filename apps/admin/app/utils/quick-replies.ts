@@ -1,6 +1,6 @@
 import { AUTOMATION_CUSTOM_FIELD_PLACEHOLDER_PREFIX, automationCustomFieldPlaceholderOf } from '@tasuke/sdk';
 import type { CannedResponse, CannedResponseAttachment, CannedResponseHistoryEntry, CannedResponseScope, CannedResponseUsage, CustomField, ProductAgent, Team } from '@tasuke/sdk';
-import { MAX_FILE_BYTES, MAX_FILES, MAX_OUTBOUND_MESSAGE_BYTES } from './attachments';
+import { fileRefusalCode, MAX_FILE_BYTES, MAX_FILES, MAX_OUTBOUND_MESSAGE_BYTES } from './attachments';
 import { teamRows } from './product-config';
 import type { ScreenState } from './product-config';
 import { problemCode, problemField, problemReason } from './problem';
@@ -207,12 +207,14 @@ export const archiveQuickReply = (api: Api, id: string): Promise<QuickReplyOutco
 export const restoreQuickReply = (api: Api, id: string): Promise<QuickReplyOutcome> => attempt(() => done(api(`${replyUrl(id)}/restore`, { method: 'POST' })));
 export const deleteQuickReply = (api: Api, id: string): Promise<QuickReplyOutcome> => attempt(() => done(api(replyUrl(id), { method: 'DELETE' })));
 
-export const uploadQuickReplyFile = (api: Api, id: string, file: File): Promise<QuickReplyOutcome<{ readonly attachment: CannedResponseAttachment }>> =>
-  attempt(async () => {
+export async function uploadQuickReplyFile(api: Api, id: string, file: File): Promise<QuickReplyOutcome<{ readonly attachment: CannedResponseAttachment }>> {
+  const outcome = await attempt(async () => {
     const form = new FormData();
     form.append('file', file);
     return { attachment: (await api(`${replyUrl(id)}/attachments`, { method: 'POST', body: form })) as CannedResponseAttachment };
   });
+  return outcome.ok ? outcome : { ...outcome, code: fileRefusalCode(outcome.code, outcome.reason) };
+}
 
 export const removeQuickReplyFile = (api: Api, id: string, fileId: string): Promise<QuickReplyOutcome> =>
   attempt(() => done(api(`${replyUrl(id)}/attachments/${encodeURIComponent(fileId)}`, { method: 'DELETE' })));

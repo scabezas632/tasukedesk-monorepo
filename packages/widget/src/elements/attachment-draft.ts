@@ -61,6 +61,11 @@ const UPLOAD_ERROR: Readonly<Record<string, MessageKey>> = {
   ATTACHMENT_UPLOADS_BUSY: 'attachments.uploadsBusy',
   INVALID_ATTACHMENT: 'attachments.invalid',
 };
+/** ADR-0180 §3: a file refused for its macros says so, since the customer can put it right; any other refusal has the copy of its code. */
+const uploadErrorOf = (error: unknown): MessageKey => {
+  if (!(error instanceof TasukeApiError)) return errorKeyOf(error);
+  return error.code === 'ATTACHMENT_TYPE_NOT_ALLOWED' && error.reason === 'MACROS' ? 'attachments.withMacros' : (UPLOAD_ERROR[error.code] ?? errorKeyOf(error));
+};
 
 /**
  * The files of a message being written (ADR-0111 §6): each chosen file is checked against the limits and types of the installation before anything is sent (a file too
@@ -391,7 +396,7 @@ export class AttachmentDraft implements ReactiveController {
       this.change(key, { state: 'ready', progress: 100, attachmentId: uploaded.id });
     } catch (error) {
       if (controller.signal.aborted) return; // removed by the customer: nothing to say
-      this.change(key, { state: 'error', error: error instanceof TasukeApiError ? (UPLOAD_ERROR[error.code] ?? errorKeyOf(error)) : errorKeyOf(error) });
+      this.change(key, { state: 'error', error: uploadErrorOf(error) });
     } finally {
       this.uploads.delete(key);
     }

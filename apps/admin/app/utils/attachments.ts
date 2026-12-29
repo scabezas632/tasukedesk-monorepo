@@ -45,6 +45,12 @@ export function formatBytes(bytes: number, locale: string): string {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(value)} ${units[unit]}`;
 }
 
+/**
+ * ADR-0180 §3: the code the copy of a refused upload is chosen by: a file refused for its macros has its own, since whoever attached it can put it right; any other
+ * refusal keeps the code of the API.
+ */
+export const fileRefusalCode = (code: string, reason: string | undefined): string => (code === 'ATTACHMENT_TYPE_NOT_ALLOWED' && reason === 'MACROS' ? 'ATTACHMENT_WITH_MACROS' : code);
+
 /** What the panel refuses before uploading, with the code of the API's own refusal, so both read the same; `undefined` when it may go. */
 export function refusalOf(file: { readonly size: number }, alreadyAttached: number): string | undefined {
   if (alreadyAttached >= MAX_FILES) return 'TOO_MANY_ATTACHMENTS';

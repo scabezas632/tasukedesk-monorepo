@@ -17640,6 +17640,7 @@
                     "TOO_LARGE",
                     "TOO_MANY",
                     "TYPE_NOT_ALLOWED",
+                    "MACROS",
                     "EMPTY"
                   ],
                   "type": "string"

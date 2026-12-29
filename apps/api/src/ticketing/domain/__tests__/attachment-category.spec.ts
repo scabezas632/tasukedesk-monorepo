@@ -26,6 +26,7 @@ describe('attachmentCategoryOf (ADR-0143 §2: the category of a file comes from 
     ['xlsx', 'SPREADSHEET'],
     ['ods', 'SPREADSHEET'],
     ['csv', 'SPREADSHEET'],
+    ['xls', 'SPREADSHEET'],
     ['pptx', 'PRESENTATION'],
     ['odp', 'PRESENTATION'],
     ['webm', 'VIDEO'],

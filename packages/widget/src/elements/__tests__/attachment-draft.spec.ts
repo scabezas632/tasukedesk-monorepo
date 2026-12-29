@@ -70,6 +70,16 @@ describe('AttachmentDraft (ADR-0111 §6)', () => {
     expect(draft.attachmentIds).toEqual([FILE_B]);
   });
 
+  it('says of an Excel workbook with macros that it is the macros, apart from a type nobody takes (ADR-0180)', async () => {
+    stubXhr();
+    stubApi({ 'POST /v1/me/attachments': [respond.problem(415, 'ATTACHMENT_TYPE_NOT_ALLOWED', { field: 'file', reason: 'MACROS' }), respond.problem(415, 'ATTACHMENT_TYPE_NOT_ALLOWED')] });
+    const { draft } = aDraft();
+    draft.add([pdf('ventas')]);
+    await vi.waitFor(() => expect(draft.files[0]?.error).toBe('attachments.withMacros'));
+    draft.add([pdf('otro')]);
+    await vi.waitFor(() => expect(draft.files[1]?.error).toBe('attachments.typeNotAllowed'));
+  });
+
   it('leaves a name without an extension to the API, which reads the type from the content', async () => {
     stubXhr();
     const api = stubApi({ 'POST /v1/me/attachments': uploaded(FILE_A) });

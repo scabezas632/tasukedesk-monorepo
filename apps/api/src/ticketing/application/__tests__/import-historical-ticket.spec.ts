@@ -20,6 +20,7 @@ import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-schedule
 import { InMemoryTicketNumberSequence } from '../../../../test/in-memory/in-memory-ticket-number-sequence.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { XLS_SHEETS, xlsOf } from '../../../../test/support/files.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -30,7 +31,7 @@ import type { Result } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { ScanStatus } from '../../domain/attachment.js';
 import type { AttachmentLimitsConfig } from '../../domain/attachment.js';
-import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
+import { AttachmentType, DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { Message } from '../../domain/message.js';
 import { InvalidTicketDataError, OpenTicketNotAllowedError, RequesterConflictError } from '../../domain/ticketing.errors.js';
 import { EXPIRE_ATTACHMENTS_TASK } from '../attachment-expiry.js';
@@ -136,6 +137,7 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
   let attachments: InMemoryAttachmentRepository;
   let scheduler: InMemoryScheduler;
   let source: FakeImportAttachmentSource;
+  let limits: AttachmentLimitsConfig;
   let scanner: { scan: (content: Uint8Array) => Promise<ScanStatus> };
   let unitOfWork: InMemoryUnitOfWork;
   let escalations: FakeOpenEscalationsReader;
@@ -179,10 +181,11 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
     attachments = new InMemoryAttachmentRepository();
     scheduler = new InMemoryScheduler(ids);
     source = new FakeImportAttachmentSource();
+    limits = { ...LIMITS };
     scanner = { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) };
     unitOfWork = new InMemoryUnitOfWork();
     escalations = new FakeOpenEscalationsReader();
-    const files = { attachments, store, scanner: { scan: (content: Uint8Array) => scanner.scan(content) }, limits: LIMITS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler };
+    const files = { attachments, store, scanner: { scan: (content: Uint8Array) => scanner.scan(content) }, limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, AttachmentType.XLS], scheduler };
     useCase = new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, escalations, unitOfWork, new DefaultDomainContextFactory(clock, ids), logger);
   });
 
@@ -625,6 +628,15 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
       const outcome = await imported({ comments: [comment('1'), comment('2', { author: { kind: 'AGENT', name: 'Zed Agent' }, attachments: [file('f1')] })] });
       const second = (await threadOf(outcome.ticketId))[1];
       expect((await filesOf(second?.id as string)).map((each) => each.uploadedBy)).toEqual([IMPORTED_UPLOADER]);
+    });
+
+    it('says of an Excel workbook of before 2007 with macros that it is the macros (ADR-0180)', async () => {
+      Object.assign(limits, { maxFileBytes: 100_000, maxInboundMessageBytes: 100_000 });
+      source.files.set('macros', xlsOf([XLS_SHEETS.macroSheet]));
+      source.files.set('clean', xlsOf());
+      const outcome = await imported({ comments: [comment('1', { attachments: [file('macros', { fileName: 'planilla.xls' }), file('clean', { fileName: 'ventas.xls' })] })] });
+      expect(outcome.attachmentsSkipped).toEqual([{ commentSourceId: '1', fileName: 'planilla.xls', reason: 'macros' }]);
+      expect((await threadOf(outcome.ticketId))[0]?.attachmentIds).toHaveLength(1);
     });
 
     it('imports the ticket without a file it could not download, is too large, has a refused type or is empty, and reports each by comment and name', async () => {
