@@ -27,6 +27,9 @@ export const DEMO_ALIASES: readonly CustomerAlias[] = [
 
 /** A few requests of the demo customer, one in each status category, so the demo page shows a lived-in list. Fictional content only. */
 export function seedDemo(fake: FakeApi): void {
+  // The first section of the first course done, and the second half way (ADR-0177 §2).
+  fake.seedCompleted('demo-customer', 'e006', '2026-10-02T12:00:00.000Z');
+  fake.seedCompleted('demo-customer', 'e001', '2026-10-03T12:00:00.000Z');
   fake.seed('demo-customer', {
     createdAt: '2026-10-01T13:05:00.000Z',
     subject: 'Acceso de un subcontratista a un solo proyecto',

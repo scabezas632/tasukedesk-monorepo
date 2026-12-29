@@ -60,6 +60,9 @@ export const academyEs = {
     courses: 'Cursos',
     allCourses: 'Ver los {count} cursos',
     courseProgress: '{done} de {count} artículos',
+    /** ADR-0177 §2: how much of a section was done, and what that says to who listens. */
+    sectionProgress: '{done} de {count}',
+    sectionProgressAbout: 'Artículos completados: {done} de {count}',
     courseFinished: 'Completado el {date}',
     courseStart: 'Iniciar',
     courseContinue: 'Seguir',
@@ -296,6 +299,8 @@ export const academyEn: typeof academyEs = {
     courses: 'Courses',
     allCourses: 'See all {count} courses',
     courseProgress: '{done} of {count} articles',
+    sectionProgress: '{done} of {count}',
+    sectionProgressAbout: 'Articles completed: {done} of {count}',
     courseFinished: 'Completed on {date}',
     courseStart: 'Start',
     courseContinue: 'Continue',

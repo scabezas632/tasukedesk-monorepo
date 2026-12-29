@@ -29,6 +29,13 @@ const plain = (text: string): string => text.normalize('NFD').replace(/\p{Diacri
 
 const summaryOf = ({ articles, ...course }: AcademyCourse): AcademyCourseSummary => ({ ...course, articleCount: articles.length });
 
+/** The sections of a course as the customer reads them (ADR-0177 §2): those with something to read, and how much of each they did. */
+const sectionsOf = ({ sections = [] }: DemoCourse, articles: readonly AcademyArticle[]): AcademyCourse['sections'] =>
+  sections.flatMap(({ title, articles: ends }) => {
+    const inside = articles.filter(({ id }) => ends.some((end) => id.endsWith(end)));
+    return inside.length === 0 ? [] : [{ title, language: 'es', articleIds: inside.map(({ id }) => id), completedCount: inside.filter(({ completion }) => completion !== null).length }];
+  });
+
 /** Its summary, or the line of its text that has one of the words when nothing else does, with them told apart. The real one also cuts a long line and knows the forms of a word (`article-excerpt.ts`). */
 function excerptOf({ title, summary, text }: DemoArticle, words: readonly string[]): ExcerptPiece[] {
   const has = (line: string, word: string): boolean => plain(line).includes(word);
@@ -80,7 +87,7 @@ export class FakeAcademy {
     const articles = course.articles.flatMap((last) => this.articles.filter((article) => article.id.endsWith(last))).map(offers(this.progressOf(customer)));
     const [days, exam] = [articles.flatMap(({ completion }) => completion?.completedAt ?? []), this.exams.offered(customer, id)];
     const finished = days.length === articles.length && exam?.passedAt !== null;
-    return { id, title: course.title, description: course.description, language: 'es', completedCount: days.length, finishedAt: finished ? ([...days, exam?.passedAt ?? ''].sort().at(-1) ?? null) : null, exam, givesCertificate: course.certificate, certificateLook: course.certificate ? DEFAULT_LOOK : null, articles, sections: [] };
+    return { id, title: course.title, description: course.description, language: 'es', completedCount: days.length, finishedAt: finished ? ([...days, exam?.passedAt ?? ''].sort().at(-1) ?? null) : null, exam, givesCertificate: course.certificate, certificateLook: course.certificate ? DEFAULT_LOOK : null, articles, sections: sectionsOf(course, articles) };
   }
 
   exam(customer: string, id: string, now: Date): CustomerExam | undefined {
@@ -146,6 +153,12 @@ export class FakeAcademy {
   /** Whether only its exam completes the article: nobody who completed it before is asked again. */
   needsExam(customer: string, articleId: string): boolean {
     return this.exams.offered(customer, articleId)?.passedAt === null && !this.progressOf(customer).has(articleId);
+  }
+
+  /** `end`: the last digits of the id, as the demo names its articles. */
+  seedCompleted(customer: string, end: string, at: Date): void {
+    const article = this.articles.find(({ id }) => id.endsWith(end));
+    if (article !== undefined) this.complete(customer, article.id, at);
   }
 
   /** «Marcar como leído»: said again it is the same, with the day it was. */

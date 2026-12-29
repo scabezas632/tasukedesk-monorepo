@@ -445,6 +445,11 @@ export class FakeApi {
     return send(response, 404);
   }
 
+  /** Completes an article, by the last digits of its id, as if the customer had done it earlier; for the demo page. */
+  seedCompleted(customer: string, end: string, completedAt: string): void {
+    this.academy.seedCompleted(customer, end, new Date(completedAt));
+  }
+
   /** Adds a ticket as if the customer had opened it earlier, with Support's public replies; for the demo page. */
   seed(customer: string, ticket: { readonly createdAt: string; readonly subject?: string; readonly letters: ReadonlyArray<readonly ['CUSTOMER' | 'SUPPORT', string]>; readonly category?: FakeCategory }): string {
     const created = this.create(customer, ticket.letters[0]?.[1] ?? '', null, ticket.createdAt, ticket.subject);

@@ -1,4 +1,4 @@
-import type { AcademyArticle, AcademyCourseSummary, OfferedExam } from '@tasuke/sdk';
+import type { AcademyArticle, AcademyCourse, AcademyCourseSummary, OfferedExam } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { formatDay } from '../format/dates.js';
@@ -68,6 +68,27 @@ export const courseStyles = css`
   progress::-moz-progress-bar {
     background: var(--_muted);
   }
+  .course-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--_space-1) var(--_space-3);
+    margin-bottom: var(--_space-3);
+  }
+  .course-section-title {
+    min-width: 0;
+    margin: 0;
+    font-size: 1.125rem;
+    overflow-wrap: anywhere;
+  }
+  .course-section-progress {
+    margin-inline-start: auto;
+  }
+  .course-section + .course-section,
+  .course-section + ol {
+    margin-top: var(--_space-5);
+  }
 `;
 
 /** «1 artículo», «5 artículos». */
@@ -136,6 +157,28 @@ export function renderMark(host: AcademyHost, { completion }: Pick<AcademyArticl
 /** Where to go on in a course from the article at `at`, or from before the first (−1): the next one that is not completed, and then the ones that were skipped. */
 export const nextOf = (articles: readonly AcademyArticle[], at: number): AcademyArticle | undefined =>
   [...articles.slice(at + 1), ...articles.slice(0, Math.max(at, 0))].find(({ completion }) => completion === null);
+
+/**
+ * The steps of a course under the title of each of its sections, which names their list (ADR-0177 §2). `steps` are those of its articles in the order of the course, so their numbers count through it.
+ * `open` is the article on screen, whose section is told apart. `prefix` keeps the ids of two lists of a course apart. Parts `course-section`, `course-section-title` and `course-section-progress`.
+ */
+export function renderSections(host: AcademyHost, { articles, sections }: Pick<AcademyCourse, 'articles' | 'sections'>, steps: readonly TemplateResult[], list: (steps: readonly TemplateResult[], labelledBy: string) => TemplateResult, prefix: string, open?: string): TemplateResult[] {
+  const byArticle = new Map(articles.map(({ id }, index) => [id, steps[index] as TemplateResult]));
+  return sections.map(({ title, language, articleIds, completedCount }, index) => {
+    const id = `${prefix}-section-${index}`;
+    const params = { done: String(completedCount), count: String(articleIds.length) };
+    return html`<div class="course-section" part="course-section" aria-current=${open !== undefined && articleIds.includes(open) ? 'true' : nothing}>
+      <div class="course-section-head">
+        <h3 id=${id} class="course-section-title" part="course-section-title" lang=${language}>${title}</h3>
+        ${renderLanguage(host, language)}
+        <span class="article-mark course-section-progress" part="course-section-progress">
+          ${completedCount === articleIds.length ? check('') : nothing}<span aria-hidden="true">${host.t('academy.sectionProgress', params)}</span><span class="visually-hidden">${host.t('academy.sectionProgressAbout', params)}</span>
+        </span>
+      </div>
+      ${list(articleIds.flatMap((article) => byArticle.get(article) ?? []), id)}
+    </div>`;
+  });
+}
 
 /** The courses of the home, read again, where they were: the one the customer comes back to did not move. */
 export function inPlace(courses: readonly AcademyCourseSummary[], before: readonly AcademyCourseSummary[]): AcademyCourseSummary[] {

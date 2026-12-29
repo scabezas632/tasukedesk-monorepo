@@ -2,7 +2,7 @@ import type { AcademyArticle, AcademyCourse, AcademySection } from '@tasuke/sdk'
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { WIDE } from './academy-menu.js';
-import { countOf, renderLanguage } from './academy-courses.js';
+import { countOf, renderLanguage, renderSections } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
 import { check } from './icons.js';
 
@@ -112,6 +112,22 @@ export const articlePageStyles = css`
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  /* The sections in the card beside the article: smaller titles, and that of the article in the ink (ADR-0177 §2). */
+  .course-card .course-section-head {
+    margin-bottom: var(--_space-1);
+    padding-inline: var(--_space-3);
+  }
+  .course-card .course-section-title {
+    color: var(--_muted);
+    font-size: 0.875rem;
+  }
+  .course-card [aria-current] > .course-section-head > .course-section-title {
+    color: var(--_ink);
+  }
+  .course-card .course-section + .course-section,
+  .course-card .course-section + ol {
+    margin-top: var(--_space-3);
   }
   .side-step {
     --_mark: 1.75rem;
@@ -288,25 +304,29 @@ export function renderCourseCard(host: AcademyHost, { course, articleId, see, op
       </button>
     </li>`;
   const done = html`<span class="visually-hidden">${host.t('academy.completed')}</span>`;
+  const steps = articles.map((article, index) => {
+    const current = article.id === articleId;
+    const completed = article.completion !== null;
+    return step(
+      completed && !current ? check('') : index + 1,
+      html`<span lang=${article.language}>${article.title}</span> ${renderLanguage(host, article.language)} ${completed && !current ? done : nothing}`,
+      current,
+      () => open(article),
+      article.id,
+    );
+  });
+  const last = exam === null ? nothing : step(exam.passedAt === null ? articles.length + 1 : check(''), html`${host.t('academy.exam')} ${exam.passedAt === null ? nothing : done}`, false, take);
   return html`<aside class="card course-card reading-aside" part="course-card" aria-label=${title}>
     <button type="button" class="quiet" part="course-link" lang=${course.language} @click=${see}>${title}</button>
     <p class="course-card-progress">
       <progress part="progress" aria-hidden="true" value=${completedCount} max=${articles.length}></progress> ${host.t('academy.courseProgress', { done: String(completedCount), count: String(articles.length) })}
     </p>
-    <ol>
-      ${articles.map((article, index) => {
-        const current = article.id === articleId;
-        const completed = article.completion !== null;
-        return step(
-          completed && !current ? check('') : index + 1,
-          html`<span lang=${article.language}>${article.title}</span> ${renderLanguage(host, article.language)} ${completed && !current ? done : nothing}`,
-          current,
-          () => open(article),
-          article.id,
-        );
-      })}
-      ${exam === null ? nothing : step(exam.passedAt === null ? articles.length + 1 : check(''), html`${host.t('academy.exam')} ${exam.passedAt === null ? nothing : done}`, false, take)}
-    </ol>
+    ${course.sections.length === 0
+      ? html`<ol>
+          ${steps} ${last}
+        </ol>`
+      : html`${renderSections(host, course, steps, (items, labelledBy) => html`<ol aria-labelledby=${labelledBy}>${items}</ol>`, 'side', articleId)}
+        ${exam === null ? nothing : html`<ol>${last}</ol>`}`}
   </aside>`;
 }
 

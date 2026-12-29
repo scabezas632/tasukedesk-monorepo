@@ -62,12 +62,18 @@ export interface DemoCourse {
   readonly title: string;
   readonly description: string;
   readonly articles: readonly string[];
+  /** Its sections (ADR-0177 §2), which cover `articles` in their order; left out in a course without them. */
+  readonly sections?: ReadonlyArray<{ readonly title: string; readonly articles: readonly string[] }>;
   /** Whether finishing it gives a certificate (§7). */
   readonly certificate: boolean;
 }
 
 export const DEMO_COURSES: readonly DemoCourse[] = [
-  { id: id('f001'), title: 'Primeros pasos en la obra', description: 'Instala la aplicación y registra tu primer día, también sin señal.', articles: ['e006', 'e001', 'e007', 'e004'], certificate: true },
+  { id: id('f001'), title: 'Primeros pasos en la obra', description: 'Instala la aplicación y registra tu primer día, también sin señal.', articles: ['e006', 'e001', 'e007', 'e004'], certificate: true, sections: [
+    { title: 'Antes de empezar', articles: ['e006'] },
+    { title: 'Tu primer día', articles: ['e001', 'e007'] },
+    { title: 'Cuando no hay señal', articles: ['e004'] },
+  ] },
   { id: id('f002'), title: 'Presupuestos de principio a fin', description: 'Desde la plantilla hasta el archivo que recibe tu cliente.', articles: ['e010', 'e011'], certificate: true },
 ];
 

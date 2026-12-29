@@ -798,7 +798,8 @@ export class TasukeAcademy extends TasukeElement {
     if (course?.content.kind !== 'ready' || !course.content.value.articles.some((article) => article.id === articleId && article.completion === null)) return;
     const { value } = course.content;
     const articles = value.articles.map((article) => (article.id === articleId ? { ...article, completion } : article));
-    this.course = { ...course, content: { kind: 'ready', value: { ...value, articles, completedCount: value.completedCount + 1 } } };
+    const sections = value.sections.map((section) => (section.articleIds.includes(articleId) ? { ...section, completedCount: section.completedCount + 1 } : section));
+    this.course = { ...course, content: { kind: 'ready', value: { ...value, articles, sections, completedCount: value.completedCount + 1 } } };
   }
 
   /** The next step from the article at `at`: the next one that is not completed, or else the exam of the course; after the last one, the page of the course, which says it is finished. */

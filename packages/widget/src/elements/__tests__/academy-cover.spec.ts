@@ -20,6 +20,7 @@ const walk = (count = 3, done = 1, overrides: object = {}) => ({
   exam: { questionCount: 10, passMark: 80, passedAt: null as string | null } as object | null,
   givesCertificate: true,
   certificateLook: null,
+  sections: [],
   articles: articles(count, done),
   ...overrides,
 });

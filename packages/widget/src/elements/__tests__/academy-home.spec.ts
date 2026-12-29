@@ -20,6 +20,7 @@ const walk = (articles: ReadonlyArray<{ readonly completion: object | null }> = 
   exam: null as object | null,
   givesCertificate: false,
   certificateLook: null,
+  sections: [],
   articles,
   ...overrides,
 });

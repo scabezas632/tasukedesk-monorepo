@@ -403,3 +403,20 @@ describe('the fake customer API', () => {
     });
   });
 });
+
+describe('the academy of the demo customer', () => {
+  it('has a course with a section done, one half way and one not begun, and a course without sections (ADR-0177 §2)', async () => {
+    // Its own server, seeded as `pnpm dev` starts it; the helpers read `server`.
+    const unseeded = server;
+    server = await startDevServer({ port: 0, api: { kind: 'fake', seed: true } });
+    try {
+      const { courses, current } = await readAcademy(apiAs('demo-customer'));
+      expect(current?.sections.map(({ articleIds, completedCount }) => [completedCount, articleIds.length])).toEqual([[1, 1], [1, 2], [0, 1]]);
+      expect(current?.sections.flatMap(({ articleIds }) => articleIds)).toEqual(current?.articles.map(({ id }) => id));
+      expect((await readCourse(apiAs('demo-customer'), courses[1]?.id ?? '')).sections).toEqual([]);
+    } finally {
+      await server.close();
+      server = unseeded;
+    }
+  });
+});

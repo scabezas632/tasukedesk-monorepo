@@ -228,6 +228,7 @@ describe('a course and an exam in another language', () => {
     exam: { questionCount: 1, passMark: 100, passedAt: null },
     givesCertificate: false,
     certificateLook: null,
+    sections: [],
     articles: [listed(KEY, 'Recover your password', 'en')],
   };
   const summary = { id: COURSE, title: walk.title, description: walk.description, language: 'es', articleCount: 1, completedCount: 0, finishedAt: null, exam: walk.exam, givesCertificate: false };

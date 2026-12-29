@@ -3,7 +3,7 @@ import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { formatDay } from '../format/dates.js';
 import { WIDE } from './academy-menu.js';
-import { isDue, isStarted, nextOf, renderMark, renderProgress, renderLanguage } from './academy-courses.js';
+import { isDue, isStarted, nextOf, renderMark, renderProgress, renderLanguage, renderSections } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
 import { renderSmallSheet } from './certificate-sheet.js';
 import { award, check, chevron } from './icons.js';
@@ -90,8 +90,14 @@ export const walkStyles = css`
     padding: var(--_space-4) var(--_space-4) var(--_space-4);
     overflow-wrap: anywhere;
   }
-  .step-open h3 {
+  /* Under the title of a section the step is an h4, drawn as the h3 it is without one (ADR-0177 §2). */
+  .step-open :is(h3, h4) {
+    margin: 0;
+    font-family: var(--_font-heading);
     font-size: 1.25rem;
+    font-weight: 800;
+    line-height: 1.25;
+    text-wrap: balance;
   }
   .step-open .action {
     justify-self: start;
@@ -143,16 +149,17 @@ export const step = (mark: TemplateResult | number, content: TemplateResult, cur
   html`<li class="stage" aria-current=${current ? 'step' : nothing}><span class="stage-mark" aria-hidden="true">${mark}</span> ${content}</li>`;
 
 /** The next step, open: what it is, and the one button that goes on with it. */
-const openStep = (host: AcademyHost, title: string, about: string, language: string | undefined, button: TemplateResult): TemplateResult =>
+const openStep = (host: AcademyHost, title: string, about: string, language: string | undefined, button: TemplateResult, inSection = false): TemplateResult =>
   html`<div class="card step-open">
     <p class="next-course">${host.t('academy.upNext')}</p>
-    <h3 lang=${language ?? nothing}>${title}</h3>
+    ${inSection ? html`<h4 lang=${language ?? nothing}>${title}</h4>` : html`<h3 lang=${language ?? nothing}>${title}</h3>`}
     <p class="next-about" lang=${language ?? nothing}>${about}</p>
     ${renderLanguage(host, language)} ${button}
   </div>`;
 
 export function renderSteps(host: AcademyHost, course: AcademyCourse, ways: WalkWays): TemplateResult {
   const { exam, finishedAt } = course;
+  const sectioned = course.sections.length > 0;
   const next = finishedAt === null ? nextOf(course.articles, -1) : undefined;
   const examNext = finishedAt === null && next === undefined && isDue(exam);
   const label = isStarted(course) ? 'academy.courseContinue' : 'academy.courseStart';
@@ -161,7 +168,7 @@ export function renderSteps(host: AcademyHost, course: AcademyCourse, ways: Walk
   const articles = course.articles.map((article, index) => {
     const mark = article.completion === null ? index + 1 : check('');
     if (article.id === next?.id) {
-      return step(mark, openStep(host, article.title, article.summary, article.language, onwards('course-continue', host.t(label), article.id, (row) => ways.open(article, row))), true);
+      return step(mark, openStep(host, article.title, article.summary, article.language, onwards('course-continue', host.t(label), article.id, (row) => ways.open(article, row)), sectioned), true);
     }
     return step(
       mark,
@@ -171,9 +178,7 @@ export function renderSteps(host: AcademyHost, course: AcademyCourse, ways: Walk
     );
   });
   const examMark = exam?.passedAt === null ? course.articles.length + 1 : check('');
-  return html`<ol class="walk">
-    ${articles}
-    ${exam === null
+  const end = html`${exam === null
       ? nothing
       : examNext
         ? step(examMark, openStep(host, host.t('academy.exam'), shortExam(host, exam), undefined, onwards('course-continue', host.t('academy.takeExam'), undefined, ways.take)), true)
@@ -193,8 +198,10 @@ export function renderSteps(host: AcademyHost, course: AcademyCourse, ways: Walk
                 <span class="article-title">${host.t('academy.yourCertificate')}</span> <span class="row-about">${host.t('academy.seeCertificate')}</span>
               </button>`,
         )
-      : nothing}
-  </ol>`;
+      : nothing}`;
+  if (!sectioned) return html`<ol class="walk">${articles} ${end}</ol>`;
+  const sections = renderSections(host, course, articles, (steps, labelledBy) => html`<ol class="walk" aria-labelledby=${labelledBy}>${steps}</ol>`, 'walk');
+  return html`${sections} ${exam === null && !course.givesCertificate ? nothing : html`<ol class="walk">${end}</ol>`}`;
 }
 
 /** Who the certificate of a course is of: the academy that gives it, and the name in the one they earned, when the academy knows it. */

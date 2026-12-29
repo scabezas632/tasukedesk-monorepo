@@ -691,6 +691,7 @@ describe('<tasuke-academy>: the exam', () => {
       finishedAt: null,
       exam: offer,
       certificateLook: null,
+      sections: [],
       articles: [offered(KEY, 'Cambiar la clave', completions[0]), offered(INVITE, 'Invitar a alguien', completions[1])],
       ...overrides,
     });

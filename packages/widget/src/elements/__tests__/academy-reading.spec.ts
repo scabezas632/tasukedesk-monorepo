@@ -22,6 +22,7 @@ const course = (completions: ReadonlyArray<object | null> = [read, null, null], 
   givesCertificate: false,
   // The look of the certificate comes with a course that gives one.
   certificateLook: overrides.givesCertificate === true ? { design: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } }, brand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' } } : null,
+  sections: [],
   articles: [offered(EXPORT, 'Instalar', completions[0]), offered(KEY, 'Recuperar', completions[1]), offered(INVITE, 'Sin conexión', completions[2])],
   ...overrides,
 });
