@@ -9807,10 +9807,19 @@
       "unpublished": "Sin publicar",
       "archived": "Archivados"
     },
+    "length": {
+      "oneMinute": "1 minuto",
+      "manyMinutes": "unos {count} minutos",
+      "aboutHours": "cerca de {time}",
+      "hours": "{count} h",
+      "minutes": "{count} min"
+    },
     "course": {
       "title": "Título",
       "description": "Descripción",
       "descriptionHint": "Una o dos frases que digan qué se aprende. El cliente las lee antes de empezar.",
+      "audience": "Para quién es",
+      "audienceHint": "Para quién es, si ayuda a elegir. Por ejemplo: «Para quien administra la cuenta».",
       "articles": "Artículos",
       "noArticles": "El curso aún no tiene artículos.",
       "notSeen": "Los clientes no lo ven",
@@ -9884,10 +9893,11 @@
         "left": "Quien lee en {language} ve el curso en {original} hasta que tenga aquí título y descripción.",
         "whole": "Quien lee en {language} ve este título y esta descripción.",
         "shared": "Los artículos, el examen y el certificado son los mismos en todos los idiomas.",
+        "audience": "Quien lee en {language} no ve para quién es el curso hasta que lo escribas aquí.",
         "said": "En {original}: {text}",
-        "invalid": "Revisa el título y la descripción en {language}.",
+        "invalid": "Revisa el título, la descripción y para quién es en {language}.",
         "sections": "Quien lee en {language} ve en {original} los títulos de sección que falten aquí.",
-        "invalidSections": "Revisa el título, la descripción y las secciones en {language}."
+        "invalidSections": "Revisa el título, la descripción, para quién es y las secciones en {language}."
       },
       "section": {
         "add": "Agregar sección",

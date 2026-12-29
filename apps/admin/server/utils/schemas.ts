@@ -610,7 +610,10 @@ export const courseParams = z.object({ id: uuid });
 export const courseListQuery = z.object({ productId: uuid }).strict();
 // ADR-0177 §2: no section, or all the articles split among them.
 const courseSection = z.object({ title: z.string().max(480), translations: z.array(z.object({ language: z.enum(['es', 'en']), title: z.string().max(480) }).strict()).max(2), articleIds: z.array(uuid).max(50) }).strict();
-const courseContent = z.object({ sections: z.array(courseSection).max(20).optional(), title: z.string().max(480), description: z.string().max(1200), articleIds: z.array(uuid).max(50), certificate: z.boolean(), language: z.enum(['es', 'en']).optional(), translations: z.array(z.object({ language: z.enum(['es', 'en']), title: z.string().max(480), description: z.string().max(1200) }).strict()).max(2).optional() });
+const wayTranslation = z.object({ language: z.enum(['es', 'en']), title: z.string().max(480), description: z.string().max(1200) }).strict();
+// ADR-0178 §2: who it is for. A path does not say it.
+const courseAudience = z.string().max(480).optional();
+const courseContent = z.object({ sections: z.array(courseSection).max(20).optional(), title: z.string().max(480), description: z.string().max(1200), audience: courseAudience, articleIds: z.array(uuid).max(50), certificate: z.boolean(), language: z.enum(['es', 'en']).optional(), translations: z.array(wayTranslation.extend({ audience: courseAudience }).strict()).max(2).optional() });
 export const createCourseBody = courseContent.extend({ productId: uuid }).strict();
 export const saveCourseBody = courseContent.extend(changeArticleBody.shape).strict();
 /** Publishes, archives or restores it, at the version the agent read. */
@@ -619,7 +622,7 @@ export const changeCourseBody = changeArticleBody;
 // The paths of courses (ADR-0177 §3).
 export const learningPathParams = courseParams;
 export const learningPathListQuery = courseListQuery;
-const learningPathContent = courseContent.pick({ title: true, description: true, certificate: true, language: true, translations: true }).extend({ courseIds: z.array(uuid).max(20) });
+const learningPathContent = courseContent.pick({ title: true, description: true, certificate: true, language: true }).extend({ translations: z.array(wayTranslation).max(2).optional(), courseIds: z.array(uuid).max(20) });
 export const createLearningPathBody = learningPathContent.extend({ productId: uuid }).strict();
 export const saveLearningPathBody = learningPathContent.extend(changeArticleBody.shape).strict();
 

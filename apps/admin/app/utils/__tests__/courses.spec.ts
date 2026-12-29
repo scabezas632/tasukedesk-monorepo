@@ -5,8 +5,8 @@ import { listedSteps } from '../ways';
 import type { KnowledgeApi } from '../articles';
 import type { CourseForm } from '../courses';
 
-const form = (overrides: Partial<CourseForm> = {}): CourseForm => ({ title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [], ...overrides });
-const course = (id: string, overrides: Partial<CourseListItem> = {}): CourseListItem => ({ id, title: id, status: 'PUBLISHED', languages: ['es'], articleIds: ['x1'], certificate: false, exam: null, finishers: 0, updatedAt: '', updatedBy: null, ...overrides });
+const form = (overrides: Partial<CourseForm> = {}): CourseForm => ({ title: 'Primeros pasos', description: 'Para empezar', audience: '', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [], ...overrides });
+const course = (id: string, overrides: Partial<CourseListItem> = {}): CourseListItem => ({ id, title: id, status: 'PUBLISHED', languages: ['es'], articleIds: ['x1'], certificate: false, exam: null, finishers: 0, minutes: 3, updatedAt: '', updatedBy: null, ...overrides });
 
 describe('the form of a course (ADR-0170 §5)', () => {
   it('needs a title to be saved, and a description and an article for the customers to see it', () => {
@@ -30,11 +30,11 @@ describe('the form of a course (ADR-0170 §5)', () => {
 
 /** ADR-0172 §5: a course has a title and a description in each language, and one order of articles. */
 describe('a course in two languages', () => {
-  const english = { language: 'en' as const, title: 'First steps', description: 'To begin' };
+  const english = { language: 'en' as const, title: 'First steps', description: 'To begin', audience: '' };
 
   it('keeps what it says in each, and is another one when either changes', () => {
-    expect(courseWordsIn(form(), 'es')).toEqual({ title: 'Primeros pasos', description: 'Para empezar' });
-    expect(courseWordsIn(form(), 'en')).toEqual({ title: '', description: '' });
+    expect(courseWordsIn(form(), 'es')).toEqual({ title: 'Primeros pasos', description: 'Para empezar', audience: '' });
+    expect(courseWordsIn(form(), 'en')).toEqual({ title: '', description: '', audience: '' });
     const both = withCourseWords(withCourseWords(form(), 'en', { title: 'First steps' }), 'en', { description: 'To begin' });
     expect(both).toEqual(form({ translations: [english] }));
     expect(withCourseWords(both, 'es', { title: 'Otra' })).toEqual(form({ title: 'Otra', translations: [english] }));
@@ -71,7 +71,7 @@ describe('the sections of the form of a course', () => {
   });
 
   it('takes their titles along when it turns out to be of the other language', () => {
-    const written = form({ title: '', description: '', translations: [{ language: 'en', title: 'First steps', description: '' }], sections: [{ ...section, title: '', translations: [{ language: 'en', title: 'One' }] }] });
+    const written = form({ title: '', description: '', translations: [{ language: 'en', title: 'First steps', description: '', audience: '' }], sections: [{ ...section, title: '', translations: [{ language: 'en', title: 'One' }] }] });
     expect(inItsLanguage(written)).toMatchObject({ language: 'en', sections: [{ title: 'One', translations: [] }] });
     const spanish = { ...written, sections: [section] };
     expect(inItsLanguage(spanish)).toBe(spanish);
@@ -118,5 +118,38 @@ describe('the calls of a course', () => {
     const actions = courseActions(() => Promise.reject(Object.assign(new Error('x'), { data: { data: { code: 'INVALID_COURSE', field: 'articleIds', reason: 'NONE_PUBLISHED' } } })));
     expect(await actions.change('r1', 'publish', 1)).toEqual({ ok: false, code: 'INVALID_COURSE', field: 'articleIds', reason: 'NONE_PUBLISHED' });
     await expect(actions.read('r1')).rejects.toThrow();
+  });
+});
+
+/** ADR-0178 §2: a line that is optional, in each language. */
+describe('who a course is for', () => {
+  const english = { language: 'en' as const, title: 'First steps', description: 'To begin', audience: '' };
+  const FIELD = 'Para quien trabaja en terreno';
+
+  it('can be left out, also of what the customers see, and is as long as a title', () => {
+    expect(courseFormErrors(form({ audience: '' }), true)).toEqual({});
+    expect(courseFormErrors(form({ audience: ` ${'😀'.repeat(120)} ` }), true)).toEqual({});
+    expect(courseFormErrors(form({ audience: 'x'.repeat(121) }), false)).toEqual({ audience: 'TOO_LONG' });
+    expect(courseFormErrors(form({ translations: [{ ...english, audience: 'x'.repeat(121) }] }), false)).toEqual({ translations: 'TOO_LONG' });
+  });
+
+  it('makes it another course, in either language, and stays when something else is written', () => {
+    expect(sameCourseForm(form(), form({ audience: FIELD }))).toBe(false);
+    const both = withCourseWords(form({ translations: [english] }), 'en', { audience: 'For the site' });
+    expect([sameCourseForm(both, form({ translations: [english] })), sameCourseForm(form(), withCourseWords(form(), 'en', { audience: ' ' }))]).toEqual([false, true]);
+    expect(courseWordsIn(withCourseWords(both, 'en', { title: 'Day one' }), 'en')).toEqual({ title: 'Day one', description: 'To begin', audience: 'For the site' });
+    expect(courseForm({ ...both, audience: FIELD })).toEqual({ ...both, audience: FIELD });
+  });
+
+  it('is left to translate only when the original says it', () => {
+    const state = (audience: string, said: string) => courseTranslationState(form({ audience, translations: [{ ...english, audience: said }] }), 'en');
+    expect([state('', ''), state(FIELD, ' '), state(FIELD, 'For the site'), state('', 'For the site')]).toEqual(['whole', 'partial', 'whole', 'whole']);
+    expect(courseTranslationState(form({ audience: FIELD }), 'en')).toBe('missing');
+  });
+
+  it('keeps a course in the language it was written in', () => {
+    const written = form({ title: '', description: '', audience: FIELD, translations: [english] });
+    expect(inItsLanguage(written)).toBe(written);
+    expect(inItsLanguage(form({ title: '', description: '', translations: [{ ...english, audience: 'For the site' }] }))).toEqual(form({ language: 'en', title: 'First steps', description: 'To begin', audience: 'For the site' }));
   });
 });

@@ -3,7 +3,7 @@ import { computed, shallowRef } from 'vue';
 import type { ArticleListItem, Course, Topic } from '@tasuke/sdk';
 import { useDojoExam } from '../../composables/useDojoExam';
 import { sectionTitleIn } from '../../utils/course-sections';
-import { emptyCourseForm, inItsLanguage, MAX_COURSE_ARTICLES, MAX_COURSE_SECTIONS, courseForm, courseFormErrors, courseTranslationState, courseWordsIn, sameCourseForm } from '../../utils/courses';
+import { emptyCourseForm, inItsLanguage, MAX_COURSE_ARTICLES, MAX_COURSE_SECTIONS, courseForm, courseFormErrors, courseTranslationState, courseWordsIn, sameCourseForm, withCourseWords } from '../../utils/courses';
 import type { CourseActions, CourseForm } from '../../utils/courses';
 import type { WayKind } from './way-kind';
 import CourseArticles from './CourseArticles.vue';
@@ -13,7 +13,7 @@ import CourseExamStep from './CourseExamStep.vue';
 import WayEditor from './WayEditor.vue';
 
 /**
- * ADR-0170 §5, §9: a course, over `WayEditor`: its articles, divided or not into sections (ADR-0177 §2), its exam and its certificate. Its title and its description are said once in each
+ * ADR-0170 §5, §9: a course, over `WayEditor`: its articles, divided or not into sections (ADR-0177 §2), its exam and its certificate. Its title, its description and who it is for (ADR-0178 §2) are said once in each
  * language, over the same articles (ADR-0172 §5). `adding`: it opens ready to choose an article.
  */
 const props = defineProps<{
@@ -45,10 +45,16 @@ const kind: WayKind<CourseForm, Course> = {
   formOf: courseForm,
   same: sameCourseForm,
   errors: courseFormErrors,
+  wordsIn: courseWordsIn,
+  withWords: withCourseWords,
   inItsLanguage,
   translationState: courseTranslationState,
-  // The words of the course first, then the titles of its sections.
-  translationLeft: (form, language) => (courseWordsIn(form, language).title.trim() && courseWordsIn(form, language).description.trim() ? 'sections' : 'left'),
+  // The words of the course first, then who it is for and the titles of its sections.
+  translationLeft: (form, language) => {
+    const said = courseWordsIn(form, language);
+    if (said.title.trim() === '' || said.description.trim() === '') return 'left';
+    return form.audience.trim() !== '' && said.audience.trim() === '' ? 'audience' : 'sections';
+  },
   otherTranslated: titlesTranslated,
   invalidTranslation: (form) => `dojo.course.translation.${form.sections.length > 0 ? 'invalidSections' : 'invalid'}`,
   reason: (field, reason) => {
@@ -139,6 +145,7 @@ const titleOf = computed(() => new Map(props.articles.map((article) => [article.
       <CoursePreview
         :title="words.title"
         :description="words.description"
+        :audience="words.audience"
         :language="language"
         :articles="seenOf(form.articleIds)"
         :sections="seenSections(form, language)"

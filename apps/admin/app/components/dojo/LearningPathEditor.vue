@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import type { CourseListItem, LearningPath } from '@tasuke/sdk';
 import { emptyLearningPathForm, learningPathForm, learningPathFormErrors, MAX_PATH_COURSES, pathInItsLanguage, sameLearningPathForm } from '../../utils/learning-paths';
 import type { LearningPathActions, LearningPathForm } from '../../utils/learning-paths';
-import { translationStateOf } from '../../utils/ways';
+import { translationStateOf, wayWordsIn, withWayWords } from '../../utils/ways';
 import type { WayKind } from './way-kind';
 import CourseArticles from './CourseArticles.vue';
 import CoursePreview from './CoursePreview.vue';
@@ -38,6 +38,8 @@ const kind: WayKind<LearningPathForm, LearningPath> = {
   formOf: learningPathForm,
   same: sameLearningPathForm,
   errors: learningPathFormErrors,
+  wordsIn: wayWordsIn,
+  withWords: withWayWords,
   inItsLanguage: pathInItsLanguage,
   translationState: translationStateOf,
   translationLeft: () => 'left',

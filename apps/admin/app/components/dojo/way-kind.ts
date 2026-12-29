@@ -1,5 +1,10 @@
 import type { ArticleLanguage, ArticleStatus } from '@tasuke/sdk';
-import type { Way, WayForm } from '../../utils/ways';
+import type { Way, WayForm, Words } from '../../utils/ways';
+
+/** What it says in a language: who it is for too, when it is something that says it (ADR-0178 §2). */
+export interface WaySays extends Words {
+  audience?: string;
+}
 
 /** What `WayEditor` needs to be told of what it edits (ADR-0177 §3): a course, or a path of courses. */
 export interface WayKind<Form extends WayForm, Item extends Way> {
@@ -15,10 +20,12 @@ export interface WayKind<Form extends WayForm, Item extends Way> {
   formOf(source: Form | Item): Form;
   same(a: Form, b: Form): boolean;
   errors(form: Form, live: boolean): Partial<Record<string, 'REQUIRED' | 'TOO_LONG'>>;
+  wordsIn(form: Form, language: ArticleLanguage): WaySays;
+  withWords(form: Form, language: ArticleLanguage, words: Partial<WaySays>): Form;
   inItsLanguage(form: Form): Form;
   translationState(form: Form, language: ArticleLanguage): 'missing' | 'partial' | 'whole';
   /** Which sentence says what is still to be written in a language that is not whole. */
-  translationLeft(form: Form, language: ArticleLanguage): 'left' | 'sections';
+  translationLeft(form: Form, language: ArticleLanguage): 'left' | 'audience' | 'sections';
   /** Whether something besides its words is written in another language. */
   otherTranslated(form: Form): boolean;
   invalidTranslation(form: Form): string;

@@ -29,7 +29,7 @@ const ID = '0199a1b2-0000-7000-8000-000000000001';
 const SETTINGS = '/api/knowledge/products/p1/settings';
 const HELP: KnowledgeProduct = { id: 'p1', name: 'Mesa de ayuda', active: true, access: 'EDITOR', academyName: 'Academia' };
 const content = { title: 'Cambiar la clave', summary: 'Los pasos', text: '# Entra', topicIds: ['t1'], language: 'es' as const, videos: [] };
-const listed: ArticleListItem = { id: ID, title: content.title, status: 'PUBLISHED', topicIds: ['t1'], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, review: null, translations: [] };
+const listed: ArticleListItem = { id: ID, title: content.title, status: 'PUBLISHED', topicIds: ['t1'], language: 'es', hasDraft: false, minutes: 3, publishedAt: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, review: null, translations: [] };
 const article: Article = {
   id: ID, productId: 'p1', status: 'PUBLISHED', version: 2, draft: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, review: null,
   published: { number: 1, content, publishedAt: '2026-12-24T12:00:00.000Z', publishedBy: { agentId: 'a1', displayName: 'Ana' } },
@@ -293,7 +293,7 @@ describe('the page of a new article', () => {
 // ADR-0170 §5, §9: the courses of a product, for whoever publishes its articles.
 describe('the courses of Dojo', () => {
   const COURSES = '/api/knowledge/courses';
-  const course: Course = { id: ID, productId: 'p1', status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar', articleIds: [ID], certificate: true, language: 'es', translations: [], sections: [], version: 2, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
+  const course: Course = { id: ID, productId: 'p1', status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar', audience: '', articleIds: [ID], certificate: true, language: 'es', translations: [], sections: [], version: 2, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
   const asked = (): string[] => api.mock.calls.map(([url]) => url as string);
   beforeEach(() => {
     answers[COURSES] = { items: [{ ...course, exam: null, languages: ['es'], finishers: 4 }] };
@@ -921,7 +921,7 @@ describe('the paths of Dojo', () => {
   const PATHS = '/api/knowledge/learning-paths';
   const COURSES = '/api/knowledge/courses';
   const path: LearningPath = { id: ID, productId: 'p1', status: 'PUBLISHED', title: 'Para administrar', description: 'En orden', courseIds: ['c1'], certificate: false, language: 'es', translations: [], version: 2, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
-  const course = { id: 'c1', status: 'PUBLISHED', title: 'Primeros pasos', articleIds: [], certificate: false, exam: null, languages: ['es'], finishers: 0, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
+  const course = { id: 'c1', status: 'PUBLISHED', title: 'Primeros pasos', articleIds: [], certificate: false, exam: null, languages: ['es'], finishers: 0, minutes: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
   const asked = (): string[] => api.mock.calls.map(([url]) => url as string);
   beforeEach(() => {
     answers[PATHS] = { items: [{ ...path, languages: ['es'], finishers: 3 }] };

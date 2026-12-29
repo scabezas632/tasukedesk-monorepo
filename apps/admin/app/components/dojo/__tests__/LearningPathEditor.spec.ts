@@ -7,7 +7,7 @@ import type { LearningPathActions } from '../../../utils/learning-paths';
 import LearningPathEditor from '../LearningPathEditor.vue';
 
 const copy = es.dojo.path;
-const course = (id: string, title: string, status: CourseListItem['status'] = 'PUBLISHED'): CourseListItem => ({ id, title, status, languages: ['es'], articleIds: [], certificate: false, exam: null, finishers: 0, updatedAt: '', updatedBy: null });
+const course = (id: string, title: string, status: CourseListItem['status'] = 'PUBLISHED'): CourseListItem => ({ id, title, status, languages: ['es'], articleIds: [], certificate: false, exam: null, finishers: 0, minutes: status === 'PUBLISHED' ? title.length - 2 : null, updatedAt: '', updatedBy: null });
 const COURSES = [course('c1', 'Entrar'), course('c2', 'Tu perfil'), course('c3', 'Cobros', 'DRAFT'), course('c4', 'Vieja', 'ARCHIVED')];
 const path = (overrides: Partial<LearningPath> = {}): LearningPath => ({ id: 'l1', productId: 'p1', status: 'DRAFT', title: 'Para administrar', description: 'En orden', courseIds: ['c1', 'c2'], certificate: false, language: 'es', translations: [], version: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, ...overrides });
 
@@ -131,8 +131,8 @@ describe('the path as the customer reads it (ADR-0177 §3)', () => {
   it('has its published courses numbered in order, and the certificate at the end when it gives one', async () => {
     const wrapper = await make(path({ courseIds: ['c2', 'c3', 'c1'], certificate: true }));
     const preview = wrapper.get('[data-part="course-preview"]');
-    expect(preview.findAll('li').map((item) => item.text())).toEqual(['1Tu perfil', '2Entrar', copy.preview.certificateItem]);
-    expect(preview.text()).toContain('2 cursos y certificado');
+    expect(preview.findAll('li').map((item) => item.text())).toEqual(['1Tu perfil7 min', '2Entrar4 min', copy.preview.certificateItem]);
+    expect(preview.text()).toContain('2 cursos y certificado · unos 11 minutos'); // ADR-0178
     expect(preview.get('h2').text()).toBe('Como la ve el cliente');
   });
 });

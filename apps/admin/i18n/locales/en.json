@@ -9807,10 +9807,19 @@
       "unpublished": "Not published",
       "archived": "Archived"
     },
+    "length": {
+      "oneMinute": "1 minute",
+      "manyMinutes": "about {count} minutes",
+      "aboutHours": "about {time}",
+      "hours": "{count} h",
+      "minutes": "{count} min"
+    },
     "course": {
       "title": "Title",
       "description": "Description",
       "descriptionHint": "One or two sentences that say what is learned. Customers read them before they start.",
+      "audience": "Who it is for",
+      "audienceHint": "Who it is for, if it helps to choose. For example: “For whoever manages the account”.",
       "articles": "Articles",
       "noArticles": "The course has no articles yet.",
       "notSeen": "Customers do not see it",
@@ -9884,10 +9893,11 @@
         "left": "Whoever reads in {language} sees the course in {original} until it has a title and a description here.",
         "whole": "Whoever reads in {language} sees this title and this description.",
         "shared": "The articles, the exam and the certificate are the same in every language.",
+        "audience": "Whoever reads in {language} does not see who the course is for until you write it here.",
         "said": "In {original}: {text}",
-        "invalid": "Check the title and the description in {language}.",
+        "invalid": "Check the title, the description and who it is for in {language}.",
         "sections": "Whoever reads in {language} sees in {original} the section titles missing here.",
-        "invalidSections": "Check the title, the description and the sections in {language}."
+        "invalidSections": "Check the title, the description, who it is for and the sections in {language}."
       },
       "section": {
         "add": "Add section",

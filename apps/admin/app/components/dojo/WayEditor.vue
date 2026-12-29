@@ -8,9 +8,10 @@ import { formatDateTime } from '../../utils/format';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { characterCount } from '../../utils/product-config';
 import { pushToast } from '../../utils/toasts';
-import { MAX_WAY_DESCRIPTION, MAX_WAY_TITLE, wayWordsIn, withWayWords } from '../../utils/ways';
-import type { Way, WayActions, WayChange, WayForm, Words } from '../../utils/ways';
-import type { WayKind } from './way-kind';
+import { MAX_COURSE_AUDIENCE } from '../../utils/courses';
+import { MAX_WAY_DESCRIPTION, MAX_WAY_TITLE } from '../../utils/ways';
+import type { Way, WayActions, WayChange, WayForm } from '../../utils/ways';
+import type { WayKind, WaySays } from './way-kind';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
@@ -28,7 +29,7 @@ import SheetField from './SheetField.vue';
  * saved. The editor holds it from the moment it opens (`item` is read once) and tells its page what it became (`changed`), and when it names something the page does not have
  * (`outdated`). `current` tells whoever draws a step of it which one is saved.
  *
- * Its title and its description are said once in each language (ADR-0172 §5).
+ * Its title and its description are said once in each language (ADR-0172 §5), and so is who it is for in what says it (`words.audience`, ADR-0178 §2).
  *
  * It is built as it is walked (slot `way`), with beside it how the customer sees it (slot `preview`). `context`: the name of its product, when that is not the one in use. What differs
  * between the two is in `kind`.
@@ -46,7 +47,7 @@ const emit = defineEmits<{ created: [id: string]; changed: [item: Item]; dirty: 
 defineSlots<{
   way(props: { form: Form; patch: (next: Partial<Form>) => void; language: ArticleLanguage; checked: boolean; error: string | undefined; archived: boolean; save: () => Promise<void> }): unknown;
   saved(props: { item: Item }): unknown;
-  preview(props: { form: Form; words: Words; language: ArticleLanguage }): unknown;
+  preview(props: { form: Form; words: WaySays; language: ArticleLanguage }): unknown;
 }>();
 const { t, te, n, locale } = useI18n();
 const root = useTemplateRef<HTMLElement>('root');
@@ -70,8 +71,9 @@ const live = computed(() => status.value === 'PUBLISHED');
 const language = ref<ArticleLanguage>(form.value.language);
 const other = computed<ArticleLanguage>(() => (form.value.language === 'es' ? 'en' : 'es'));
 const translating = computed(() => language.value !== form.value.language);
-const words = computed(() => wayWordsIn(form.value, language.value));
-const write = (written: Partial<Words>): void => void (form.value = withWayWords(form.value, language.value, written));
+const words = computed(() => props.kind.wordsIn(form.value, language.value));
+const write = (written: Partial<WaySays>): void => void (form.value = props.kind.withWords(form.value, language.value, written));
+const originalAudience = computed(() => props.kind.wordsIn(form.value, form.value.language).audience?.trim() ?? '');
 const languageNames = computed(() => ({ language: t(`dojo.languages.name.${other.value}`), original: t(`dojo.languages.name.${form.value.language}`) }));
 const translation = computed(() => props.kind.translationState(form.value, other.value));
 const languageMarks = computed(() => (translation.value === 'whole' ? undefined : { [other.value]: { text: t(`dojo.languages.${translation.value}`) } }));
@@ -107,7 +109,7 @@ function checks(seen: boolean): boolean {
   const errors = props.kind.errors(form.value, seen);
   localErrors.value = errors;
   if (Object.keys(errors).length === 0) return true;
-  if (errors.title !== undefined || errors.description !== undefined || errors.sections !== undefined) language.value = form.value.language;
+  if ([errors.title, errors.description, errors.audience, errors.sections].some((error) => error !== undefined)) language.value = form.value.language;
   else if (errors.translations !== undefined) language.value = other.value;
   void nextTick(() => root.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')?.focus());
   return false;
@@ -119,11 +121,11 @@ function reasonOf(field: string, reason: string | undefined, code: string): stri
   return te(key) ? t(key, { max: n(max) }) : said(code);
 }
 const refused = (outcome: Refusal): string => (outcome.field === undefined ? said(outcome.code) : reasonOf(outcome.field, outcome.reason, outcome.code));
-/** Of the title or the description in the language on screen: what is wrong with a translation is only that it is too long. */
-function wordsError(field: keyof Words): string | undefined {
+/** Of what it says in the language on screen: what is wrong with a translation is only that it is too long. */
+function wordsError(field: keyof WaySays): string | undefined {
   if (!translating.value) return fieldError(field);
-  const max = { title: MAX_WAY_TITLE, description: MAX_WAY_DESCRIPTION }[field];
-  return localErrors.value.translations !== undefined && characterCount(words.value[field].trim()) > max ? t('dojo.article.reasons.TOO_LONG') : undefined;
+  const max = { title: MAX_WAY_TITLE, description: MAX_WAY_DESCRIPTION, audience: MAX_COURSE_AUDIENCE }[field];
+  return localErrors.value.translations !== undefined && characterCount((words.value[field] ?? '').trim()) > max ? t('dojo.article.reasons.TOO_LONG') : undefined;
 }
 function fieldError(field: string): string | undefined {
   const reason = localErrors.value[field];
@@ -291,6 +293,7 @@ const finishers = computed(() => {
 /** What is still to be written in the other language. */
 const left = computed(() => (translation.value === 'whole' ? 'whole' : props.kind.translationLeft(form.value, language.value)));
 
+const saysIn = (item: Item, of: ArticleLanguage): WaySays => props.kind.wordsIn(props.kind.formOf(item), of);
 function editedLast({ updatedAt, updatedBy }: Way): string {
   const date = formatDateTime(updatedAt, locale.value);
   return updatedBy === null ? t('dojo.article.editedOn', { date }) : t('dojo.article.editedAt', { date, name: updatedBy.displayName });
@@ -419,12 +422,15 @@ const saveState = computed(() => {
             <p v-if="conflict.description">
               {{ conflict.description }}
             </p>
+            <p v-if="saysIn(conflict, conflict.language).audience">
+              {{ saysIn(conflict, conflict.language).audience }}
+            </p>
             <p
               v-for="said in conflict.translations"
               :key="said.language"
               :lang="said.language"
             >
-              {{ [said.title, said.description].filter((one) => one !== '').join(' · ') }}
+              {{ [said.title, said.description, saysIn(conflict, said.language).audience ?? ''].filter((one) => one !== '').join(' · ') }}
             </p>
             <slot
               name="saved"
@@ -479,6 +485,12 @@ const saveState = computed(() => {
           >
             {{ words.description }}
           </p>
+          <p
+            v-if="words.audience"
+            :data-part="`${one}-audience`"
+          >
+            {{ words.audience }}
+          </p>
         </div>
         <div
           v-else
@@ -519,21 +531,41 @@ const saveState = computed(() => {
             :data-part="`${one}-description`"
             @update:model-value="write({ description: $event })"
           />
-          <template v-if="translating">
+          <p
+            v-if="translating && form.description.trim()"
+            class="way__original"
+            :data-part="`${one}-original-description`"
+          >
+            {{ t(`dojo.${one}.translation.said`, { ...languageNames, text: form.description }) }}
+          </p>
+          <template v-if="words.audience !== undefined">
+            <SheetField
+              :model-value="words.audience"
+              kind="audience"
+              :lang="language"
+              :label="t(`dojo.${one}.audience`)"
+              :error="wordsError('audience')"
+              :maxlength="MAX_COURSE_AUDIENCE"
+              :placeholder="t(`dojo.${one}.audienceHint`)"
+              :data-part="`${one}-audience`"
+              @update:model-value="write({ audience: $event })"
+              @keydown.enter.prevent="save"
+            />
             <p
-              v-if="form.description.trim()"
+              v-if="translating && originalAudience"
               class="way__original"
-              :data-part="`${one}-original-description`"
+              :data-part="`${one}-original-audience`"
             >
-              {{ t(`dojo.${one}.translation.said`, { ...languageNames, text: form.description }) }}
+              {{ t(`dojo.${one}.translation.said`, { ...languageNames, text: originalAudience }) }}
             </p>
-            <UiNotice
-              tone="fact"
-              :data-part="`${one}-translation-note`"
-            >
-              {{ t(`dojo.${one}.translation.${left}`, languageNames) }} {{ t(`dojo.${one}.translation.shared`) }}
-            </UiNotice>
           </template>
+          <UiNotice
+            v-if="translating"
+            tone="fact"
+            :data-part="`${one}-translation-note`"
+          >
+            {{ t(`dojo.${one}.translation.${left}`, languageNames) }} {{ t(`dojo.${one}.translation.shared`) }}
+          </UiNotice>
         </div>
         <div class="way__steps">
           <slot

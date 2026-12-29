@@ -15,7 +15,7 @@ const TOPICS = [topic('t1', 'Acceso'), topic('t2', 'Login', 't1'), topic('t3', '
 const ANA = { agentId: 'a1', displayName: 'Ana Rojas' };
 const LUIS = { agentId: 'a2', displayName: 'Luis Soto' };
 const review = (on: string, state: 'CURRENT' | 'DUE' | 'OVERDUE', owner: ArticleReview['owner'] = ANA): { review: ArticleReview } => ({ review: { owner, on, state } });
-const item = (id: string, title: string, overrides: Partial<ArticleListItem> = {}): ArticleListItem => ({ id, title, status: 'PUBLISHED', topicIds: ['t1'], language: 'es', hasDraft: false, publishedAt: '2026-12-24T12:00:00.000Z', updatedAt: '2026-12-25T14:53:00.000Z', updatedBy: ANA, translations: [], ...review('2027-06-24', 'CURRENT'), ...overrides });
+const item = (id: string, title: string, overrides: Partial<ArticleListItem> = {}): ArticleListItem => ({ id, title, status: 'PUBLISHED', topicIds: ['t1'], language: 'es', hasDraft: false, minutes: 3, publishedAt: '2026-12-24T12:00:00.000Z', updatedAt: '2026-12-25T14:53:00.000Z', updatedBy: ANA, translations: [], ...review('2027-06-24', 'CURRENT'), ...overrides });
 const count = (topicId: string, n: number, capped = false): TicketTopicCount => ({ topicId, count: n, capped });
 
 interface Options { writes?: boolean; edits?: boolean; phone?: boolean; counts?: TicketTopicCount[]; selection?: Partial<ArticleSelection>; topics?: Topic[] }

@@ -247,6 +247,18 @@ describe('the courses of Dojo (ADR-0170 §5)', () => {
     }
   });
 
+  it('passes on who a course is for, in each language, which a path does not say (ADR-0178 §2)', async () => {
+    const translations = [{ language: 'en', title: 'First steps', description: 'To begin', audience: 'For the site' }];
+    const body = { ...course, audience: 'Para terreno', translations, expectedVersion: 1 };
+    api.stub('PUT', `/v1/knowledge/courses/${COURSE}`, { status: 200, body: { version: 2 } });
+    expect((await mutate(jar, 'PUT', `/api/knowledge/courses/${COURSE}`, body)).status).toBe(200);
+    expect(callTo('PUT', `/v1/knowledge/courses/${COURSE}`)?.body).toEqual(body);
+    api.clearCalls();
+    const path = { title: 'Para administrar', description: 'En orden', courseIds: [COURSE], certificate: false, expectedVersion: 1 };
+    for (const more of [{ audience: 'Para terreno' }, { translations }]) expect((await mutate(jar, 'PUT', `/api/knowledge/learning-paths/${COURSE}`, { ...path, ...more })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('passes on the sections of a course, and refuses a shape of them it does not know (ADR-0177 §2)', async () => {
     const section = { title: 'Uno', translations: [{ language: 'en', title: 'One' }], articleIds: [ARTICLE] };
     const body = { ...course, sections: [section, { title: 'Dos', translations: [], articleIds: [] }] };

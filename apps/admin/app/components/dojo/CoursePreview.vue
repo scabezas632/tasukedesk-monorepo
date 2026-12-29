@@ -1,15 +1,30 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue';
 import type { ArticleLanguage } from '@tasuke/sdk';
+import { lengthText, shortLength } from '../../utils/article-length';
 import UiIcon from '../ui/UiIcon.vue';
 
 /**
  * ADR-0170 §5: the course as the academy shows it, while it is written: a picture, nothing in it can be pressed. `articles`: only the titles of those the customers read now. `exam`: whether
  * they are asked for one; `certificate`: whether they get one. `language`: that of the title and the description.
  * `of`: a path shows its courses the same way, and its certificate at the end (ADR-0177 §3).
+ * `audience`: who the course is for. How long each article takes, and all of them, is said as the academy does (ADR-0178); the exam is not counted.
  * `sections`: when the course has them, those with something to read, each with its title and the language it comes in (ADR-0177 §2).
  */
-const props = withDefaults(defineProps<{ title: string; description: string; language?: ArticleLanguage; articles: readonly { readonly id: string; readonly title: string }[]; exam: boolean; certificate: boolean; sections?: readonly { readonly title: string; readonly language: ArticleLanguage; readonly articles: readonly { readonly id: string; readonly title: string }[] }[] | undefined; of?: 'course' | 'path' }>(), { of: 'course', language: undefined, sections: undefined });
+interface Seen {
+  readonly id: string;
+  readonly title: string;
+  readonly minutes: number | null;
+}
+interface SeenSection {
+  readonly title: string;
+  readonly language: ArticleLanguage;
+  readonly articles: readonly Seen[];
+}
+const props = withDefaults(
+  defineProps<{ title: string; description: string; audience?: string | undefined; language?: ArticleLanguage; articles: readonly Seen[]; exam: boolean; certificate: boolean; sections?: readonly SeenSection[] | undefined; of?: 'course' | 'path' }>(),
+  { of: 'course', audience: undefined, language: undefined, sections: undefined },
+);
 const { t, n, locale } = useI18n();
 const headingId = useId();
 
@@ -25,7 +40,8 @@ const summary = computed(() => {
     ...(props.exam ? [t('dojo.course.preview.exam')] : []),
     ...(props.certificate ? [t(`dojo.${props.of}.preview.certificate`)] : []),
   ];
-  return new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(parts);
+  const minutes = props.articles.reduce((total, article) => total + (article.minutes ?? 0), 0);
+  return [new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(parts), ...(minutes > 0 ? [lengthText(minutes, t, n)] : [])].join(' · ');
 });
 </script>
 
@@ -56,7 +72,18 @@ const summary = computed(() => {
         >
           {{ description }}
         </p>
-        <p class="preview__summary">
+        <p
+          v-if="audience?.trim()"
+          class="preview__audience"
+          :lang="language"
+          data-part="preview-audience"
+        >
+          {{ audience }}
+        </p>
+        <p
+          class="preview__summary"
+          data-part="preview-summary"
+        >
           {{ summary }}
         </p>
       </div>
@@ -83,6 +110,11 @@ const summary = computed(() => {
                 aria-hidden="true"
               >{{ n(article.position) }}</span>
               <span data-part="preview-title">{{ article.title }}</span>
+              <span
+                v-if="article.minutes !== null"
+                class="preview__length"
+                data-part="preview-length"
+              >{{ shortLength(article.minutes, t, n) }}</span>
             </li>
             <li v-if="exam && p === parts.length - 1">
               <span
@@ -161,6 +193,10 @@ const summary = computed(() => {
   color: var(--color-ink-muted);
 }
 
+.preview__audience {
+  font-size: var(--text-sm);
+}
+
 .preview__summary {
   font-size: var(--text-xs);
   font-weight: 600;
@@ -194,8 +230,16 @@ const summary = computed(() => {
   border-block-start: 1px solid var(--color-line);
 }
 
-.preview li > span:last-child {
+.preview li > [data-part='preview-title'] {
   min-width: 0;
+}
+
+.preview__length {
+  flex: none;
+  margin-inline-start: auto;
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--color-ink-muted);
 }
 
 .preview__mark {
