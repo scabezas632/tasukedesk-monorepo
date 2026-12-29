@@ -14,6 +14,9 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.47.0 — 2026-12-29
 
+Publicada desde la etiqueta `v0.47.0` (commit `d3316558`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
 Cada artículo de la academia lleva ahora un video, que el cliente ve arriba de todo, con subtítulos y audio en cada idioma. Las
 instalaciones pueden aceptar además archivos de Excel antiguos (`.xls`), solo si no tienen macros. Sin migraciones ni variables
 obligatorias. El contrato de `/v1` es compatible, con [un cambio en cómo se guarda un artículo](#cambios-que-rompen-0470).
@@ -93,6 +96,15 @@ no se ven hasta actualizar otra vez, y guardar en 0.46.0 un artículo que lleva 
   y Safari en el teléfono a pantalla completa.
 - Un `.xls` que en realidad es una página HTML o un CSV, como los que exportan algunos sistemas, se rechaza.
 - Siguen las [limitaciones de 0.46.0](#limitaciones-conocidas-0460).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.47.0` (`sha256:41a811a132514651d2d268efd6fd544d2312072878b418dcc64c281b2734db76`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.47.0` (`sha256:e58af3221e322a0de68037601d571d5a3c1eb69a98e41d98277ca2a2226f906c`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.47.0` (`sha256:aa93c1727cf764d03220d63f01b74918c318e876f45007235cba6e116c86640d`) |
+| Archivos del widget y de la academia | `tasuke-widget.js` y `tasuke-academy.js`, cada uno con su `.sha384` y su `.map`, adjuntos a la GitHub Release `v0.47.0` |
 
 ## 0.46.0 — 2026-12-29
 
