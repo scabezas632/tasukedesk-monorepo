@@ -52,6 +52,39 @@ describe('the type of an attachment, by its content (ADR-0049 §3)', () => {
     expect(reasonOf(bytes, filename)).toBe('DENIED');
   });
 
+  describe('an Office file that hides what it declares in the way it writes it', () => {
+    const declaring = (main: string): string => `<?xml version="1.0" encoding="UTF-8"?><Types><Override PartName="/xl/workbook.xml" ContentType="application/vnd.${main}.main+xml"/></Types>`;
+    const macros = declaring('ms-excel.sheet.macroEnabled');
+    const clean = declaring('openxmlformats-officedocument.spreadsheetml.sheet');
+    const workbook = (...lists: ReadonlyArray<readonly [name: string, content: string | Buffer]>): Buffer => zipOf([...lists, ['xl/workbook.xml', '<doc/>'], ['xl/renamed.bin', 'macro']]);
+    const written = (content: string | Buffer): Buffer => workbook(['[Content_Types].xml', content]);
+    const utf16 = (text: string): Buffer => Buffer.from(text, 'utf16le');
+
+    it.each<[string, Buffer]>([
+      ['in UTF-16', written(Buffer.concat([Buffer.from([0xff, 0xfe]), utf16(macros)]))],
+      ['in UTF-16 of the other order', written(Buffer.concat([Buffer.from([0xff, 0xfe]), utf16(macros)]).swap16())],
+      ['in UTF-16 without its mark', written(utf16(macros))],
+      ['in another encoding, by its declaration', written(macros.replace('UTF-8', 'UTF-7').replace('macroEnabled', 'macro+AEU-nabled'))],
+      ['in bytes that are not UTF-8', written(Buffer.from(macros.replace('macroEnabled', 'macro\u00c1\u0085nabled'), 'latin1'))],
+      ['with a letter by its decimal number', written(macros.replace('macroEnabled', 'macro&#69;nabled'))],
+      ['with a letter by its hexadecimal number', written(macros.replace('macroEnabled', 'macro&#x45;nabled'))],
+      ['with an entity of its own', written(macros.replace('<Types>', '<!DOCTYPE Types [<!ENTITY e "Enabled">]><Types>').replace('macroEnabled', 'macro&e;'))],
+      ['in a second list', workbook(['[Content_Types].xml', clean], ['[Content_Types].xml', macros])],
+      ['in a second list named in lower case', workbook(['[Content_Types].xml', clean], ['[content_types].xml', macros])],
+    ])('refuses it %s, though its macros are not seen (NOT_ALLOWED)', (_, bytes) => {
+      expect(reasonOf(bytes, 'ventas.xlsx')).toBe('NOT_ALLOWED');
+    });
+
+    it.each<[string, string]>([
+      ['with the mark of UTF-8', `\ufeff${clean}`],
+      ['without a declaration', clean.replace(/^<\?xml.*?\?>/, '')],
+      ['with its declaration in lower case and single quotes', clean.replace('"UTF-8"', "'utf-8'")],
+      ['with an ampersand in the name of a part', clean.replace('</Types>', '<Override PartName="/xl/a&amp;b.xml" ContentType="application/xml"/></Types>')],
+    ])('still takes a workbook that writes it %s', (_, list) => {
+      expect(expectOk(typeOf(written(list), 'ventas.xlsx'))).toBe(AttachmentType.XLSX);
+    });
+  });
+
   it.each<[string, Buffer, string]>([
     ['a PNG named as a PDF', FILES.png, 'factura.pdf'],
     ['a PDF named as a picture', FILES.pdf, 'foto.jpg'],

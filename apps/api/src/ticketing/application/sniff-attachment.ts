@@ -138,6 +138,9 @@ function isExecutable(bytes: Uint8Array): boolean {
   );
 }
 
+/** Text from its UTF-8 bytes, without the mark some programs write first; it throws for bytes that are not UTF-8. */
+const utf8Of = (bytes: Uint8Array): string => new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes);
+
 interface ZipEntry {
   readonly name: string;
   readonly method: number;
@@ -176,7 +179,7 @@ function zipEntries(bytes: Uint8Array): ZipEntry[] | undefined {
   return entries;
 }
 
-/** The content of one small entry (at most 1 MiB once inflated), or `undefined` when it cannot be read. */
+/** The text of one small entry (at most 1 MiB once inflated), or `undefined` when it cannot be read or is not UTF-8. */
 function readEntry(bytes: Uint8Array, entry: ZipEntry): string | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const at = entry.localOffset;
@@ -185,8 +188,8 @@ function readEntry(bytes: Uint8Array, entry: ZipEntry): string | undefined {
   const data = bytes.subarray(start, start + entry.compressedSize);
   if (data.length !== entry.compressedSize) return undefined;
   try {
-    if (entry.method === 0) return Buffer.from(data).toString('utf8');
-    if (entry.method === 8) return inflateRawSync(data, { maxOutputLength: 1024 * 1024 }).toString('utf8');
+    if (entry.method === 0) return utf8Of(data);
+    if (entry.method === 8) return utf8Of(inflateRawSync(data, { maxOutputLength: 1024 * 1024 }));
   } catch {
     return undefined;
   }
@@ -198,6 +201,20 @@ const OPEN_DOCUMENT: Readonly<Record<string, AttachmentType>> = {
   'application/vnd.oasis.opendocument.spreadsheet': AttachmentType.ODS,
   'application/vnd.oasis.opendocument.presentation': AttachmentType.ODP,
 };
+
+const CONTENT_TYPES = '[Content_Types].xml';
+
+/**
+ * What an Office file declares about its parts, which is what says it has macros; `undefined` when it is not written in the plain way Office programs do:
+ * once, in UTF-8, and without entities or letters given by their number. A reader of XML understands the other ways, so a file could hide its macros in one.
+ */
+function contentTypesOf(bytes: Uint8Array, lists: readonly ZipEntry[]): string | undefined {
+  const [list] = lists;
+  const xml = list === undefined || lists.length > 1 ? undefined : readEntry(bytes, list);
+  if (xml === undefined || xml.includes('\0') || /<!DOCTYPE|&#/i.test(xml)) return undefined;
+  const encoding = /^\s*<\?xml[^>]*?\sencoding\s*=\s*["']([^"']*)["']/i.exec(xml)?.[1];
+  return encoding === undefined || encoding.toLowerCase() === 'utf-8' ? xml : undefined;
+}
 
 /** A zip: a Java or Android archive (denied), an OpenDocument or Office file (without macros), or any other zip. */
 function sniffZip(bytes: Uint8Array): SniffedContent {
@@ -215,9 +232,8 @@ function sniffZip(bytes: Uint8Array): SniffedContent {
     return entries.some((entry) => entry.name.startsWith('Basic/') || entry.name.startsWith('Scripts/')) ? DENIED : TYPE(type); // OpenDocument macros
   }
 
-  const contentTypes = entries.find((entry) => entry.name === '[Content_Types].xml');
-  if (contentTypes !== undefined) {
-    const xml = readEntry(bytes, contentTypes);
+  if (names.has(CONTENT_TYPES)) {
+    const xml = contentTypesOf(bytes, entries.filter((entry) => entry.name.toLowerCase() === CONTENT_TYPES.toLowerCase()));
     if (xml === undefined) return UNKNOWN;
     if (/macroEnabled|vbaProject/i.test(xml)) return DENIED;
     if (names.has('word/document.xml')) return TYPE(AttachmentType.DOCX);
@@ -236,7 +252,7 @@ const EMAIL_FIELDS = /^(from|to|date|subject|message-id|received|return-path|mim
 function sniffText(bytes: Uint8Array): SniffedContent {
   let text: string;
   try {
-    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes);
+    text = utf8Of(bytes);
   } catch {
     return UNKNOWN;
   }

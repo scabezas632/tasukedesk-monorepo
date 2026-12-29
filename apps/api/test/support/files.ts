@@ -1,12 +1,12 @@
 import { crc32, deflateRawSync } from 'node:zlib';
 
 /** A zip with these entries, the first ones stored and the rest deflated (as Office and OpenDocument write them): enough for a content sniffer to read. */
-export function zipOf(entries: ReadonlyArray<readonly [name: string, content: string]>, options: { readonly storedFirst?: boolean } = {}): Buffer {
+export function zipOf(entries: ReadonlyArray<readonly [name: string, content: string | Buffer]>, options: { readonly storedFirst?: boolean } = {}): Buffer {
   const locals: Buffer[] = [];
   const central: Buffer[] = [];
   let offset = 0;
   entries.forEach(([name, content], index) => {
-    const raw = Buffer.from(content, 'utf8');
+    const raw = typeof content === 'string' ? Buffer.from(content, 'utf8') : content;
     const stored = options.storedFirst === true && index === 0;
     const data = stored ? raw : deflateRawSync(raw);
     const nameBytes = Buffer.from(name, 'utf8');
