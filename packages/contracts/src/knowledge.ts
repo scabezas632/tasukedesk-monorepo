@@ -20,8 +20,8 @@ export const knowledgeProductSchema = z
   .meta({ id: 'KnowledgeProduct' });
 export type KnowledgeProduct = z.infer<typeof knowledgeProductSchema>;
 
-/** `GET /v1/knowledge/products`: the products the caller opens in Dojo, by name. As many as their roles, so there is no page. `videos`: this installation keeps videos, so an article may have one. */
-export const knowledgeProductListSchema = z.object({ items: z.array(knowledgeProductSchema), videos: z.boolean() }).meta({ id: 'KnowledgeProductList' });
+/** `GET /v1/knowledge/products`: the products the caller opens in Dojo, by name. As many as their roles, so there is no page. `videos`: this installation keeps videos, so an article may have one. `captionGenerator`: it has a service that writes their subtitles (ADR-0179 §7). */
+export const knowledgeProductListSchema = z.object({ items: z.array(knowledgeProductSchema), videos: z.boolean(), captionGenerator: z.boolean() }).meta({ id: 'KnowledgeProductList' });
 export type KnowledgeProductList = z.infer<typeof knowledgeProductListSchema>;
 
 /** ADR-0170 §1: `DRAFT` was never shown to a customer, `PUBLISHED` is what they read, `ARCHIVED` is kept and shown to nobody. */
@@ -289,6 +289,21 @@ export type AddArticleCaptionsRequest = z.infer<typeof addArticleCaptionsRequest
 /** What some subtitles say, in the order of the video: `GET .../videos/:videoId/captions/:captionsId` and, for a customer, `GET /v1/me/articles/:id/captions/:captionsId`. */
 export const articleCaptionsSchema = z.object({ cues: z.array(captionCueSchema).min(1) }).meta({ id: 'ArticleCaptions' });
 export type ArticleCaptions = z.infer<typeof articleCaptionsSchema>;
+
+/** ADR-0179 §7: `POST /v1/knowledge/products/:productId/videos/:videoId/caption-generation`. `language`: the one that is spoken in the video; nothing is translated. STRICT. */
+export const generateArticleCaptionsRequestSchema = z.strictObject({ language: articleLanguageSchema }).meta({ id: 'GenerateArticleCaptionsRequest' });
+export type GenerateArticleCaptionsRequest = z.infer<typeof generateArticleCaptionsRequestSchema>;
+/**
+ * The subtitles that a service was asked to write for a video. `READY`: `captions` are the ones it wrote, a draft that waits for somebody to review it, and that no article names yet. `FAILED`:
+ * `reason` is `NO_SPEECH` when nobody speaks in the video, and `FAILED` for anything else, which asking again may solve.
+ */
+export const captionGenerationSchema = z
+  .object({ status: z.enum(['WRITING', 'READY', 'FAILED']), language: articleLanguageSchema, captions: articleCaptionsHeadSchema.nullable(), reason: z.enum(['NO_SPEECH', 'FAILED']).nullable() })
+  .meta({ id: 'CaptionGeneration' });
+export type CaptionGeneration = z.infer<typeof captionGenerationSchema>;
+/** `GET` of the same address: `null` while there are none on their way nor waiting. */
+export const videoCaptionGenerationSchema = z.object({ generation: captionGenerationSchema.nullable() }).meta({ id: 'VideoCaptionGeneration' });
+export type VideoCaptionGeneration = z.infer<typeof videoCaptionGenerationSchema>;
 
 /** `apps/api/test/knowledge-contract-limits.spec.ts` ties them to the domain's. */
 export const MAX_ACADEMY_NAME = 80;

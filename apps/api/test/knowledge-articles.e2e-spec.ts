@@ -333,11 +333,17 @@ describe('the articles of Dojo through the app (ADR-0170 §1)', () => {
   });
 
   it('takes no video in an installation that keeps none, and says so (ADR-0170 §1)', async () => {
-    expect(knowledgeProductListSchema.parse((await w.as(w.http.get('/v1/knowledge/products'), author).expect(200)).body)).toMatchObject({ items: [{ id: w.productA, access: 'AUTHOR' }], videos: false });
+    expect(knowledgeProductListSchema.parse((await w.as(w.http.get('/v1/knowledge/products'), author).expect(200)).body)).toMatchObject({ items: [{ id: w.productA, access: 'AUTHOR' }], videos: false, captionGenerator: false });
     const start = (who: Headers) => w.as(w.http.post(`/v1/knowledge/products/${w.productA}/videos`), who).send({ duration: 60, versions: [{ quality: '480p', width: 854, height: 480, size: 1000 }] });
     expect(w.problem(await start(author).expect(409)).code).toBe('ARTICLE_VIDEOS_NOT_CONFIGURED');
     expect(w.problem(await start(w.agent(w.ada)).expect(403)).code).toBe('ARTICLE_NOT_ALLOWED');
     expect(w.problem(await create(author, { video: { id: UNKNOWN, coverId: null } }).expect(422))).toMatchObject({ code: 'INVALID_ARTICLE', field: 'video', reason: 'VIDEO_NOT_FOUND' });
     expect(w.problem(await create(author, { text: `![Video](video:${UNKNOWN})` }).expect(422))).toMatchObject({ code: 'INVALID_ARTICLE', field: 'text', reason: 'VIDEO_NOT_ALLOWED' });
+  });
+
+  it('writes no subtitles in an installation without a service, and says so (ADR-0179 §7)', async () => {
+    const generate = (who: Headers) => w.as(w.http.post(`/v1/knowledge/products/${w.productA}/videos/${UNKNOWN}/caption-generation`), who).send({ language: 'es' });
+    expect(w.problem(await generate(author).expect(409)).code).toBe('CAPTION_GENERATOR_NOT_CONFIGURED');
+    expect(w.problem(await generate(w.agent(w.ada)).expect(403)).code).toBe('ARTICLE_NOT_ALLOWED');
   });
 });

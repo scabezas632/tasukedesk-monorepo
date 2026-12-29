@@ -25,7 +25,7 @@ import {
 } from '../../../bulletins/domain/service-catalog.errors.js';
 import { InvalidStatusPageDataError, StatusPageAddressTakenError } from '../../../bulletins/domain/status-pages.errors.js';
 import { AcademyPortalDomainTakenError, AcademyPortalNotFoundError, AcademyPortalNotReadyError, InvalidAcademyPortalError } from '../../../knowledge/domain/academy-portal.errors.js';
-import { ArticleCaptionsNotFoundError, InvalidArticleCaptionsError } from '../../../knowledge/domain/article-captions.errors.js';
+import { ArticleCaptionsNotFoundError, CaptionGeneratorNotConfiguredError, InvalidArticleCaptionsError } from '../../../knowledge/domain/article-captions.errors.js';
 import { ArticleImageNotFoundError, ArticleImageTooLargeError, InvalidArticleImageError, UnsupportedArticleImageTypeError } from '../../../knowledge/domain/article-image.errors.js';
 import { ArticleVideoIncompleteError, ArticleVideoNotFoundError, ArticleVideosNotConfiguredError, InvalidArticleVideoError } from '../../../knowledge/domain/article-video.errors.js';
 import {
@@ -912,6 +912,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   // ADR-0179 §5: the subtitles of those videos.
   [InvalidArticleCaptionsError, 422, 'Invalid article captions'],
   [ArticleCaptionsNotFoundError, 404, 'Article captions not found'],
+  [CaptionGeneratorNotConfiguredError, 409, 'Caption generator not configured'],
   // ADR-0085: automation rules. A rule that breaks its own shape, names what its product does not have, or a new order that does not list every rule of the
   // product once is a 422; a rule of another product, or none, a 404.
   [InvalidAutomationRuleError, 422, 'Invalid automation rule'],

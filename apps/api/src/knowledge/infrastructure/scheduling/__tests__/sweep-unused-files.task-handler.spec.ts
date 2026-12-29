@@ -3,6 +3,7 @@ import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/ten
 import type { ScheduledTaskRun, TaskOutcome } from '../../../../shared/application/scheduled-task-handler.js';
 import { ScheduledTaskHandlerRegistry } from '../../../../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
 import type { TenantId } from '../../../../shared/kernel/tenant-id.js';
+import type { WriteGeneratedCaptions } from '../../../application/caption-generation.js';
 import type { SweepUnusedArticleFiles } from '../../../application/sweep-unused-article-files.js';
 import type { ArticleFileKind } from '../../../domain/article-file.js';
 import { KnowledgeTaskRegistration, SweepUnusedFilesTaskHandler } from '../sweep-unused-files.task-handler.js';
@@ -34,10 +35,11 @@ describe('the scheduled sweep of the files nobody names (ADR-0170 §1)', () => {
 
   it('is registered for each kind when the module starts', async () => {
     const [tasks, images, videos, captions] = [new ScheduledTaskHandlerRegistry(), recording(), recording('video'), recording('captions')];
-    new KnowledgeTaskRegistration(tasks, { image: images.sweep, video: videos.sweep, captions: captions.sweep }).onModuleInit();
+    new KnowledgeTaskRegistration(tasks, { image: images.sweep, video: videos.sweep, captions: captions.sweep }, {} as WriteGeneratedCaptions).onModuleInit();
     await tasks.handlerFor('knowledge.sweep-unused-images')?.handle(runOf(TEST_TENANT_ID));
     await tasks.handlerFor('knowledge.sweep-unused-videos')?.handle(runOf(OTHER_TENANT_ID));
     await tasks.handlerFor('knowledge.sweep-unused-captions')?.handle(runOf(TEST_TENANT_ID));
+    expect(tasks.handlerFor('knowledge.write-captions')).toBeDefined();
     expect([images.tenants, videos.tenants, captions.tenants]).toEqual([[TEST_TENANT_ID], [OTHER_TENANT_ID], [TEST_TENANT_ID]]);
   });
 });

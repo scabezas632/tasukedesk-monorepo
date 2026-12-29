@@ -14,6 +14,8 @@ export interface KnowledgeProducts {
   readonly items: readonly KnowledgeProductView[];
   /** Whether this installation keeps videos (ADR-0170 §1): without a store for them, nobody is offered to upload one. */
   readonly videos: boolean;
+  /** Whether it has a service that writes their subtitles (ADR-0179 §7): without one, nobody is offered to have them written. */
+  readonly captionGenerator: boolean;
 }
 
 /**
@@ -25,7 +27,7 @@ export class ListKnowledgeProducts {
     private readonly products: KnowledgeProductDirectory,
     private readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames'>,
     private readonly policy: KnowledgeAccessPolicy,
-    private readonly videos: boolean,
+    private readonly installation: Pick<KnowledgeProducts, 'videos' | 'captionGenerator'>,
   ) {}
 
   async execute({ actor }: { readonly actor: ActorRef }): Promise<KnowledgeProducts> {
@@ -38,6 +40,6 @@ export class ListKnowledgeProducts {
         return access === undefined ? [] : [{ ...product, access, academyName: names.get(product.id) ?? null }];
       })
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-    return { items, videos: this.videos };
+    return { items, ...this.installation };
   }
 }

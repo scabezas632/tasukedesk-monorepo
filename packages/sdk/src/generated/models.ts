@@ -3995,6 +3995,42 @@ export const CannedResponseSkipReason = {
   NOT_AVAILABLE: 'NOT_AVAILABLE',
 } as const;
 
+export type CaptionGenerationLanguage = typeof CaptionGenerationLanguage[keyof typeof CaptionGenerationLanguage];
+
+
+export const CaptionGenerationLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CaptionGenerationReason = typeof CaptionGenerationReason[keyof typeof CaptionGenerationReason] | null;
+
+
+export const CaptionGenerationReason = {
+  NO_SPEECH: 'NO_SPEECH',
+  FAILED: 'FAILED',
+} as const;
+
+export type CaptionGenerationStatus = typeof CaptionGenerationStatus[keyof typeof CaptionGenerationStatus];
+
+
+export const CaptionGenerationStatus = {
+  WRITING: 'WRITING',
+  READY: 'READY',
+  FAILED: 'FAILED',
+} as const;
+
+export interface CaptionGeneration {
+  captions: ArticleCaptionsHead | null;
+  language: CaptionGenerationLanguage;
+  /** @nullable */
+  reason: CaptionGenerationReason;
+  status: CaptionGenerationStatus;
+}
+
 export interface CertificateAddress {
   forCustomers: boolean;
   url: string;
@@ -8084,6 +8120,18 @@ export interface FoundArticleList {
   items: FoundArticle[];
 }
 
+export type GenerateArticleCaptionsRequestLanguage = typeof GenerateArticleCaptionsRequestLanguage[keyof typeof GenerateArticleCaptionsRequestLanguage];
+
+
+export const GenerateArticleCaptionsRequestLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface GenerateArticleCaptionsRequest {
+  language: GenerateArticleCaptionsRequestLanguage;
+}
+
 export type GmailClientSource = typeof GmailClientSource[keyof typeof GmailClientSource];
 
 
@@ -8495,6 +8543,7 @@ export interface KnowledgeProduct {
 }
 
 export interface KnowledgeProductList {
+  captionGenerator: boolean;
   items: KnowledgeProduct[];
   videos: boolean;
 }
@@ -16197,6 +16246,10 @@ export interface ValidationProblemDetails {
   title: string;
   traceId?: string;
   type: string;
+}
+
+export interface VideoCaptionGeneration {
+  generation: CaptionGeneration | null;
 }
 
 export type WidgetAppearanceOptionsColors = {

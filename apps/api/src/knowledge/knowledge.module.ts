@@ -49,6 +49,7 @@ import { ArticleTermIndex } from './application/article-term-index.js';
 import { AddArticleCaptions, ReadArticleCaptions } from './application/article-captions.js';
 import { AddressArticleVideoUpload, CompleteArticleVideo, StartArticleVideo, WatchArticleVideo } from './application/article-videos.js';
 import type { ArticleVideoDeps } from './application/article-videos.js';
+import { DiscardCaptionGeneration, GenerateArticleCaptions, ReadCaptionGeneration, WriteGeneratedCaptions } from './application/caption-generation.js';
 import { AnnulCertificate } from './application/certificate-annulment.js';
 import { GetCompanyPerson, GetCompanySubject, ListCompanyPeople, ListCompanySubjects } from './application/company-progress.js';
 import type { CompanyProgressDeps } from './application/company-progress.js';
@@ -82,6 +83,7 @@ import type { ArticleReadingStore } from './application/ports/article-reading.st
 import type { ArticleSearch } from './application/ports/article-search.js';
 import type { ArticleShowingStore } from './application/ports/article-showing.store.js';
 import type { ArticleVideoStore } from './application/ports/article-videos.js';
+import type { CaptionGenerator } from './application/ports/caption-generator.js';
 import type { CertificateLinks } from './application/ports/certificate-links.js';
 import type { CompanyPeopleDirectory } from './application/ports/company-people.directory.js';
 import type { ExamAttemptStore } from './application/ports/exam-attempt.store.js';
@@ -101,6 +103,7 @@ import type { AcademyPortalRepository } from './domain/academy-portal.repository
 import type { ArticleImageRepository } from './domain/article-image.repository.js';
 import type { ArticleCaptionsRepository } from './domain/article-captions.repository.js';
 import type { ArticleVideoRepository } from './domain/article-video.repository.js';
+import type { CaptionGenerationRepository } from './domain/caption-generation.repository.js';
 import type { ArticleRepository, ArticleVersionRepository } from './domain/article.repository.js';
 import type { CertificateRepository } from './domain/certificate.repository.js';
 import type { ExamRepository } from './domain/exam.repository.js';
@@ -110,7 +113,9 @@ import { SharpArticleImageNormalizer } from './infrastructure/article-images/sha
 import { CryptoCertificateLinks } from './infrastructure/crypto-certificate-links.js';
 import { ArticleImagesController } from './infrastructure/http/article-images.controller.js';
 import { ArticleReadingsController } from './infrastructure/http/article-readings.controller.js';
+import { captionGeneratorConfig, captionGeneratorOf } from './infrastructure/caption-generator/caption-generator.config.js';
 import { ArticleVideosController } from './infrastructure/http/article-videos.controller.js';
+import { CaptionGenerationController } from './infrastructure/http/caption-generation.controller.js';
 import { ArticlesController } from './infrastructure/http/articles.controller.js';
 import { CertificatesController } from './infrastructure/http/certificates.controller.js';
 import { CustomerAcademyController } from './infrastructure/http/customer-academy.controller.js';
@@ -166,6 +171,8 @@ import {
   ARTICLE_CAPTIONS_REPOSITORY,
   ARTICLE_VIDEO_REPOSITORY,
   ARTICLE_VIDEO_STORE,
+  CAPTION_GENERATION_REPOSITORY,
+  CAPTION_GENERATOR,
   CERTIFICATE_LINKS,
   CERTIFICATE_MODEL,
   CERTIFICATE_PAGE_RATE_LIMITER,
@@ -349,8 +356,8 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
  * the other goes through a published event or the panel. What it asks of a product and of an agent comes through ports those contexts implement.
  */
 @Module({
-  imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule, ...[customerPublicUrlConfig, academyPublicUrlsConfig, apiPublicUrlConfig].map((config) => ConfigModule.forFeature(config))],
-  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleVideosController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController, CustomerExamsController, CustomerCertificatesController, CustomerCompanyProgressController, CoursesController, LearningPathsController, ExamsController, CertificatesController, PublicCertificatesController],
+  imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule, ...[customerPublicUrlConfig, academyPublicUrlsConfig, apiPublicUrlConfig, captionGeneratorConfig].map((config) => ConfigModule.forFeature(config))],
+  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleVideosController, CaptionGenerationController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController, CustomerExamsController, CustomerCertificatesController, CustomerCompanyProgressController, CoursesController, LearningPathsController, ExamsController, CertificatesController, PublicCertificatesController],
   providers: [
     { provide: KnowledgeAccessPolicy, useFactory: () => new KnowledgeAccessPolicy() },
     {
@@ -361,8 +368,9 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     {
       provide: ListKnowledgeProducts,
-      useFactory: (products: KnowledgeProductDirectory, settings: KnowledgeSettingsRepository, policy: KnowledgeAccessPolicy, videos: Option<ArticleVideoStore>) => new ListKnowledgeProducts(products, settings, policy, videos.isSome()),
-      inject: [KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_SETTINGS_REPOSITORY, KnowledgeAccessPolicy, ARTICLE_VIDEO_STORE],
+      useFactory: (products: KnowledgeProductDirectory, settings: KnowledgeSettingsRepository, policy: KnowledgeAccessPolicy, videos: Option<ArticleVideoStore>, generator: Option<CaptionGenerator>) =>
+        new ListKnowledgeProducts(products, settings, policy, { videos: videos.isSome(), captionGenerator: generator.isSome() }),
+      inject: [KNOWLEDGE_PRODUCT_DIRECTORY, KNOWLEDGE_SETTINGS_REPOSITORY, KnowledgeAccessPolicy, ARTICLE_VIDEO_STORE, CAPTION_GENERATOR],
     },
     ...[CreateArticle, SaveArticleDraft, DiscardArticleDraft, PublishArticle, ArchiveArticle, RestoreArticle, RenewArticle, ChangeArticleReview].map((useCase) => writing<unknown>(useCase)),
     ...[SaveArticleTranslation, DiscardArticleTranslation, PublishArticleTranslation, ConfirmArticleTranslation, WithdrawArticleTranslation].map((useCase) => writing<unknown>(useCase)),
@@ -428,6 +436,46 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
       provide: ReadArticleCaptions,
       useFactory: (captions: ArticleCaptionsRepository, articles: ArticleRepository, policy: KnowledgeAccessPolicy) => new ReadArticleCaptions({ captions, articles, policy }),
       inject: [ARTICLE_CAPTIONS_REPOSITORY, ARTICLE_REPOSITORY, KnowledgeAccessPolicy],
+    },
+    // ADR-0179 §7: the subtitles a service writes, where whoever installs connected one.
+    { provide: CAPTION_GENERATOR, useFactory: (config: ConfigType<typeof captionGeneratorConfig>) => captionGeneratorOf(config), inject: [captionGeneratorConfig.KEY] },
+    {
+      provide: GenerateArticleCaptions,
+      useFactory: (
+        generations: CaptionGenerationRepository,
+        videos: ArticleVideoRepository,
+        generator: Option<CaptionGenerator>,
+        policy: KnowledgeAccessPolicy,
+        scheduler: Scheduler,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+        clock: Clock,
+      ) => new GenerateArticleCaptions({ generations, videos, generator, policy, scheduler, unitOfWork, contexts, clock }),
+      inject: [CAPTION_GENERATION_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, CAPTION_GENERATOR, KnowledgeAccessPolicy, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLOCK],
+    },
+    {
+      provide: ReadCaptionGeneration,
+      useFactory: (generations: CaptionGenerationRepository, captions: ArticleCaptionsRepository, policy: KnowledgeAccessPolicy, clock: Clock) => new ReadCaptionGeneration({ generations, captions, policy, clock }),
+      inject: [CAPTION_GENERATION_REPOSITORY, ARTICLE_CAPTIONS_REPOSITORY, KnowledgeAccessPolicy, CLOCK],
+    },
+    {
+      provide: DiscardCaptionGeneration,
+      useFactory: (generations: CaptionGenerationRepository, policy: KnowledgeAccessPolicy) => new DiscardCaptionGeneration({ generations, policy }),
+      inject: [CAPTION_GENERATION_REPOSITORY, KnowledgeAccessPolicy],
+    },
+    {
+      provide: WriteGeneratedCaptions,
+      useFactory: (
+        generations: CaptionGenerationRepository,
+        videos: ArticleVideoRepository,
+        captions: ArticleCaptionsRepository,
+        generator: Option<CaptionGenerator>,
+        scheduler: Scheduler,
+        unitOfWork: UnitOfWork,
+        contexts: DomainContextFactory,
+        clock: Clock,
+      ) => new WriteGeneratedCaptions({ generations, videos, captions, generator, scheduler, unitOfWork, contexts, clock, logger: new NestAppLogger(WriteGeneratedCaptions.name) }),
+      inject: [CAPTION_GENERATION_REPOSITORY, ARTICLE_VIDEO_REPOSITORY, ARTICLE_CAPTIONS_REPOSITORY, CAPTION_GENERATOR, SCHEDULER, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLOCK],
     },
     {
       provide: ARTICLE_FILE_SWEEPS,

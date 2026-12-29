@@ -1,5 +1,5 @@
 import { AcademyPortalDomainTakenError, AcademyPortalNotFoundError, AcademyPortalNotReadyError, InvalidAcademyPortalError } from '../../../../knowledge/domain/academy-portal.errors.js';
-import { ArticleCaptionsNotFoundError, InvalidArticleCaptionsError } from '../../../../knowledge/domain/article-captions.errors.js';
+import { ArticleCaptionsNotFoundError, CaptionGeneratorNotConfiguredError, InvalidArticleCaptionsError } from '../../../../knowledge/domain/article-captions.errors.js';
 import { ArticleImageNotFoundError, ArticleImageTooLargeError, InvalidArticleImageError, UnsupportedArticleImageTypeError } from '../../../../knowledge/domain/article-image.errors.js';
 import { ArticleVideoIncompleteError, ArticleVideoNotFoundError, ArticleVideosNotConfiguredError, InvalidArticleVideoError } from '../../../../knowledge/domain/article-video.errors.js';
 import {
@@ -259,6 +259,7 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new ArticleVideoNotFoundError(), 404, 'Article video not found', 'ARTICLE_VIDEO_NOT_FOUND'],
     [new InvalidArticleCaptionsError('TOO_MANY'), 422, 'Invalid article captions', 'INVALID_ARTICLE_CAPTIONS'],
     [new ArticleCaptionsNotFoundError(), 404, 'Article captions not found', 'ARTICLE_CAPTIONS_NOT_FOUND'],
+    [new CaptionGeneratorNotConfiguredError(), 409, 'Caption generator not configured', 'CAPTION_GENERATOR_NOT_CONFIGURED'],
     [new TeamOwnsTicketsError('00000000-0000-7000-8000-0000000000bb'), 409, 'Team owns tickets', 'TEAM_OWNS_TICKETS'],
     [new ProductPrefixTakenError('IBU'), 409, 'Product prefix taken', 'PRODUCT_PREFIX_TAKEN'],
     [new ProductOwnerUnavailableError(), 409, 'Product owner unavailable', 'PRODUCT_OWNER_UNAVAILABLE'],

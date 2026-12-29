@@ -48,8 +48,11 @@ import { PROBLEM_TYPE_BASE_URI } from '../../src/shared/infrastructure/http/prob
 import { DEFAULT_DISPATCHER_CONFIG } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import type { DispatcherConfig } from '../../src/shared/infrastructure/messaging/in-process-event-dispatcher.js';
 import { DISPATCHER_CONFIG } from '../../src/shared/infrastructure/messaging/messaging.tokens.js';
+import type { CaptionGenerator } from '../../src/knowledge/application/ports/caption-generator.js';
 import { articleVideoStoreConfig } from '../../src/knowledge/infrastructure/article-videos/article-video-store.config.js';
 import type { ArticleVideoStoreConfig } from '../../src/knowledge/infrastructure/article-videos/article-video-store.config.js';
+import { CAPTION_GENERATOR } from '../../src/knowledge/knowledge.tokens.js';
+import { None, Some } from '../../src/shared/kernel/result.js';
 import { attachmentsConfig, DEFAULT_ATTACHMENTS_CONFIG } from '../../src/ticketing/infrastructure/attachments/attachments.config.js';
 import { customerUploadsConfig, DEFAULT_CUSTOMER_UPLOADS_CONFIG } from '../../src/ticketing/infrastructure/attachments/customer-uploads.config.js';
 import type { CustomerUploadsConfig } from '../../src/ticketing/infrastructure/attachments/customer-uploads.config.js';
@@ -157,6 +160,8 @@ export interface TestAppOptions {
   readonly attachments?: AttachmentsConfig;
   /** Where the videos of the academy are kept (`ARTICLE_VIDEO_*`, ADR-0170 §1). Left out: nowhere, whatever the process environment holds. */
   readonly articleVideos?: ArticleVideoStoreConfig;
+  /** Who writes the subtitles of the videos (`ARTICLE_CAPTIONS_GENERATOR`, ADR-0179 §7). Left out: nobody, whatever the process environment holds. */
+  readonly captionGenerator?: CaptionGenerator;
   /** The brakes of the customers' uploads (`CUSTOMER_UPLOAD_*`, ADR-0111 §3). Left out: the defaults, whatever the process environment holds. */
   readonly customerUploads?: CustomerUploadsConfig;
   /** The antivirus (ADR-0049 §5). Left out: the installation's, which answers `NOT_SCANNED`. */
@@ -272,6 +277,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   builder = builder.overrideProvider(schedulerConfig.KEY).useValue({ ...DEFAULT_SCHEDULER_CONFIG, ...options.scheduler } satisfies SchedulerConfig);
   builder = builder.overrideProvider(attachmentsConfig.KEY).useValue(options.attachments ?? DEFAULT_ATTACHMENTS_CONFIG);
   builder = builder.overrideProvider(articleVideoStoreConfig.KEY).useValue(options.articleVideos ?? {});
+  builder = builder.overrideProvider(CAPTION_GENERATOR).useValue(options.captionGenerator === undefined ? None : Some(options.captionGenerator));
   builder = builder.overrideProvider(customerUploadsConfig.KEY).useValue(options.customerUploads ?? DEFAULT_CUSTOMER_UPLOADS_CONFIG);
   builder = builder.overrideProvider(gmailConfig.KEY).useValue({ ...DEFAULT_GMAIL_CONFIG, ...options.gmail } satisfies GmailConfig);
   builder = builder.overrideProvider(linearConfig.KEY).useValue({ ...DEFAULT_LINEAR_CONFIG, ...options.linear } satisfies LinearConfig);

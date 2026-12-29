@@ -72,6 +72,7 @@ import { MongoArticleReadingStore } from './infrastructure/persistence/mongo-art
 import { MongoArticleShowingStore } from './infrastructure/persistence/mongo-article-showing.store.js';
 import { MongoArticleCaptionsRepository } from './infrastructure/persistence/mongo-article-captions.repository.js';
 import { MongoArticleVideoRepository } from './infrastructure/persistence/mongo-article-video.repository.js';
+import { MongoCaptionGenerationRepository } from './infrastructure/persistence/mongo-caption-generation.repository.js';
 import { MongoArticleRepository, MongoArticleVersionRepository } from './infrastructure/persistence/mongo-article.repository.js';
 import { MongoCertificateRepository } from './infrastructure/persistence/mongo-certificate.repository.js';
 import { MongoExamAttemptStore } from './infrastructure/persistence/mongo-exam-attempt.store.js';
@@ -100,6 +101,7 @@ import {
   ARTICLE_VIDEO_MODEL,
   ARTICLE_VIDEO_REPOSITORY,
   ARTICLE_VIDEO_STORE,
+  CAPTION_GENERATION_REPOSITORY,
   CERTIFICATE_MODEL,
   CERTIFICATE_REPOSITORY,
   EXAM_ATTEMPT_MODEL,
@@ -160,6 +162,12 @@ class KnowledgeEventRegistration implements OnModuleInit {
     {
       provide: ARTICLE_VIDEO_REPOSITORY,
       useFactory: (model: Model<ArticleVideoDoc>, tenants: TenantContext) => new MongoArticleVideoRepository(new TenantScopedCollection(model, tenants)),
+      inject: [ARTICLE_VIDEO_MODEL, TENANT_CONTEXT],
+    },
+    // ADR-0179 §7: the subtitles being written for a video live in its row.
+    {
+      provide: CAPTION_GENERATION_REPOSITORY,
+      useFactory: (model: Model<ArticleVideoDoc>, tenants: TenantContext) => new MongoCaptionGenerationRepository(new TenantScopedCollection(model, tenants)),
       inject: [ARTICLE_VIDEO_MODEL, TENANT_CONTEXT],
     },
     { provide: ARTICLE_CAPTIONS_MODEL, useFactory: (models: TenantModels) => models.model<ArticleCaptionsDoc>('ArticleCaptions', ArticleCaptionsSchema), inject: [TENANT_MODELS] },
@@ -258,6 +266,7 @@ class KnowledgeEventRegistration implements OnModuleInit {
     ARTICLE_VIDEO_MODEL,
     ARTICLE_VIDEO_REPOSITORY,
     ARTICLE_VIDEO_STORE,
+    CAPTION_GENERATION_REPOSITORY,
     ARTICLE_READING_MODEL,
     ARTICLE_READING_STORE,
     ARTICLE_SHOWING_MODEL,
