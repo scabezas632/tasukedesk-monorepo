@@ -11,6 +11,8 @@ const NAMES = {
   edge: '--_product-edge',
   headerBackground: '--_product-header-bg',
   headerInk: '--_product-header-ink',
+  highlight: '--_product-highlight',
+  highlightInk: '--_product-highlight-ink',
 } as const satisfies Record<keyof ResolvedWidgetColors, string>;
 
 /** The widget's default edge, `color-mix(in srgb, ink 51%, surface)`, as the API derives it (rounded per channel). */
@@ -23,13 +25,15 @@ function mixedEdge(ink: string, surface: string): string {
 /**
  * The declarations of one palette. The four base colours are always written. The edge and the header are written only when the product chose them: a resolved
  * value that equals what the theme would derive (the edge from ink and surface, the header from the accent and its ink) is left to the theme, so a host that
- * sets only `--tasuke-accent` still gets a header in its accent. In the dark palette a derived role is reset (`initial`), or the light one would carry over.
+ * sets only `--tasuke-accent` still gets a header in its accent. So is the highlight of a brand that has none (ADR-0182 §1). In the dark palette a derived role is reset (`initial`), or the light one would carry over.
  */
 function palette(colors: ResolvedWidgetColors, reset: boolean): string {
-  const derived: Record<'edge' | 'headerBackground' | 'headerInk', boolean> = {
+  const derived: Record<'edge' | 'headerBackground' | 'headerInk' | 'highlight' | 'highlightInk', boolean> = {
     edge: colors.edge === mixedEdge(colors.ink, colors.surface),
     headerBackground: colors.headerBackground === colors.accent,
     headerInk: colors.headerInk === colors.accentInk,
+    highlight: colors.highlight === undefined,
+    highlightInk: colors.highlightInk === undefined,
   };
   return (Object.keys(NAMES) as Array<keyof ResolvedWidgetColors>)
     .map((role) => {

@@ -26,12 +26,12 @@ function colorsOf({ accent, accentInk, ink, surface, edge, headerBackground, hea
 }
 
 export type PublicPageColors = ReturnType<typeof colorsOf>;
-type OwnColors = (colors: PublicPageColors) => Readonly<Record<string, HexColor>>;
+type OwnColors = (colors: PublicPageColors, chosen: ResolvedWidgetColors) => Readonly<Record<string, HexColor>>;
 
 function variablesOf({ colors, radius, theme }: PublicPageAppearance, own: OwnColors): string {
   const paletteOf = (chosen: ResolvedWidgetColors): string => {
     const shared = colorsOf(chosen);
-    return Object.entries({ ...shared, ...own(shared) }).map(([name, color]) => `--${name}: ${color};`).join(' ');
+    return Object.entries({ ...shared, ...own(shared, chosen) }).map(([name, color]) => `--${name}: ${color};`).join(' ');
   };
   const scheme = theme === WidgetTheme.AUTO ? 'light dark' : theme;
   const first = `:root { color-scheme: ${scheme}; --radius: ${String(radius)}px; ${paletteOf(theme === WidgetTheme.DARK ? colors.dark : colors.light)} }`;
@@ -158,7 +158,7 @@ export interface PublicPageFrame {
   readonly preview?: LinkPreview;
   /** Rules of this page alone, after the shared ones. */
   readonly styles?: string;
-  /** Colours of this page alone, by the name of their variable, made from the shared ones of each theme. */
+  /** Colours of this page alone, by the name of their variable, made from the shared ones of each theme and from the ones that were chosen. */
   readonly colors?: OwnColors;
   /** `true` leaves out the card, the header and the footer: the page lays out its own boxes. */
   readonly open?: boolean;

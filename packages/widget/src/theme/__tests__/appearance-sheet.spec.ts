@@ -57,6 +57,15 @@ describe('the sheet of a product appearance (ADR-0107 points 19 and 22)', () => 
     expect(declared(dark, '--_product-edge')).toBe('initial');
   });
 
+  it('writes the highlight of the brand and what is written on it, and never takes the light one to a dark palette without it (ADR-0182 §1)', () => {
+    const { colors } = anAppearance();
+    const css = appearanceCss({ ...anAppearance(), colors: { ...colors, light: { ...colors.light, highlight: '#ffc53d', highlightInk: '#111827' } } });
+    expect([declared(block(css, ':host'), '--_product-highlight'), declared(block(css, ':host'), '--_product-highlight-ink')]).toEqual(['#ffc53d', '#111827']);
+    const dark = block(css, ":host([theme='dark'])");
+    expect([declared(dark, '--_product-highlight'), declared(dark, '--_product-highlight-ink')]).toEqual(['initial', 'initial']);
+    expect(block(appearanceCss(anAppearance()), ':host')).not.toContain('highlight');
+  });
+
   it('applies the product\'s dark or auto theme only to an element without a theme attribute', () => {
     expect(appearanceCss(anAppearance())).not.toContain(':host(:not([theme]))');
 

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../../shared/kernel/public-page-appearance.js';
 import type { PublicPageAppearance } from '../../../../shared/kernel/public-page-appearance.js';
-import { contrastRatio, relativeLuminance } from '../../../../shared/kernel/color-contrast.js';
+import { contrastRatio, mix, relativeLuminance } from '../../../../shared/kernel/color-contrast.js';
 import type { HexColor } from '../../../../shared/kernel/color-contrast.js';
 import type { AcademyPortalPage } from '../../../application/show-academy-portal.js';
 import { academyPortalHeaders, renderAcademyPortal, renderFailedAcademyPortal } from '../academy-portal-page.js';
@@ -110,6 +110,20 @@ describe('the page of a portal', () => {
     for (const { lead, surface, 'on-lead': over } of palettes as Array<Record<'lead' | 'surface' | 'on-lead', HexColor>>) {
       expect(relativeLuminance(lead)).toBeLessThan(relativeLuminance(surface));
       expect(contrastRatio(over, lead)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('paints the seal and the way of its drawing in the highlight of the brand, in the theme that has one, and in the colours of the header without it (ADR-0182 §1)', () => {
+    const { light, dark } = DEFAULT_PUBLIC_PAGE_APPEARANCE.colors;
+    const highlighted = { ...light, highlight: '#ffc53d', highlightInk: '#111827' } as typeof light;
+    const html = (colors: PublicPageAppearance['colors'], visitor: AcademyPortalVisitor) => renderAcademyPortal(page({}, { theme: 'auto', colors }), visitor);
+    const drawnIn = (palette: string) => ['highlight', 'on-highlight', 'trail'].map((name) => new RegExp(`--${name}: (#\\w+);`).exec(palette)?.[1]);
+    for (const visitor of [outside(), INSIDE]) {
+      const [first = '', second = ''] = html({ light: highlighted, dark }, visitor).match(/:root \{[^}]*\}/g) ?? [];
+      expect(drawnIn(first)).toEqual(['#ffc53d', '#111827', '#ffc53d']);
+      expect(drawnIn(second)).toEqual([dark.headerInk, dark.headerBackground, mix(dark.headerInk, dark.headerBackground, 0.6)]);
+      const drawing = /<svg class="drawing"[\s\S]*?<\/svg>/.exec(html({ light, dark }, visitor))?.[0] ?? '';
+      expect([...drawing.matchAll(/var\(--(highlight|on-highlight|trail)\)/g)].map(([, name]) => name)).toEqual(['trail', 'highlight', 'on-highlight']);
     }
   });
 

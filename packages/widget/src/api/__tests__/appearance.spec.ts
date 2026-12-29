@@ -232,6 +232,13 @@ describe('parseAppearance', () => {
     expect(parseAppearance({ ...anAppearance(), ...overrides })).toBeUndefined();
   });
 
+  it('takes the highlight of the brand with what is written on it, and leaves both out when either is missing or is not a colour (ADR-0182 §1)', () => {
+    const light = (highlight: object) => parseAppearance({ ...anAppearance(), colors: { ...anAppearance().colors, light: { ...colors('#0f766e'), ...highlight } } });
+    const chosen = { highlight: '#ffc53d', highlightInk: '#111827' };
+    expect(light(chosen)?.colors.light).toEqual({ ...colors('#0f766e'), ...chosen });
+    for (const bad of [{ highlight: '#ffc53d' }, { highlightInk: '#111827' }, { ...chosen, highlight: 'red; background: url(x)' }, { ...chosen, highlightInk: null }]) expect(light(bad)).toEqual(anAppearance());
+  });
+
   it('accepts absolute https logos', () => {
     const logo = { light: 'https://desk.example.test/v1/widget/logos/p/abc', dark: null };
     expect(parseAppearance(anAppearance({ logo }))?.logo).toEqual(logo);

@@ -1,5 +1,6 @@
 import { DEMO_ARTICLES, DEMO_COURSES, DEMO_EXAMS } from '../dev/demo-articles.ts';
 import type { DemoExam } from '../dev/demo-articles.ts';
+import { DEFAULT_APPEARANCE } from '../dev/fake-api.ts';
 import { expectNoSidewaysScroll, goTo, newcomer, openAcademy, part, phone, smallTargets, titled } from './support/academy.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { Locator, Page } from '@playwright/test';
@@ -26,6 +27,12 @@ const openUpload = async (academy: Locator): Promise<void> => {
   await part(academy, 'article-button').filter({ hasText: UPLOAD }).press('Enter');
   await expect(titled(academy, UPLOAD)).toBeFocused();
 };
+/** What is written on something and its ground, as they are painted. */
+const coloursOf = (locator: Locator): Promise<string[]> =>
+  locator.evaluate((element) => {
+    const { color, backgroundColor } = getComputedStyle(element);
+    return [color, backgroundColor].map((painted) => `#${(painted.match(/\d+/g) ?? []).map((channel) => Number(channel).toString(16).padStart(2, '0')).join('')}`);
+  });
 const onwards = (academy: Locator) => part(academy, 'read-next').or(part(academy, 'complete'));
 
 /** ADR-0176 §3: the academy as the whole page of a portal. */
@@ -47,6 +54,34 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(steps).toBeVisible();
     await expect(fold).toBeHidden();
+  });
+
+  test('marks where to go on in the highlight of the brand, and only in the portal; without one, in the ink of its cover (ADR-0182 §1)', async ({ page }) => {
+    const { headerBackground, headerInk } = DEFAULT_APPEARANCE.colors.light;
+    const [highlight, highlightInk] = ['#ffc53d', '#111827'];
+    const painted = async (academy: Locator): Promise<unknown> => {
+      const [button, mark] = [part(academy, 'next-step-button'), academy.locator('.cover-body [aria-current] > .stage-mark')];
+      const seen = [await coloursOf(button)];
+      await button.press('Enter');
+      return [...seen, await coloursOf(mark)];
+    };
+    expect(await painted(await portal(page))).toEqual([[headerBackground, headerInk], [headerBackground, headerInk]]);
+    await page.route('**/v1/widget/appearance', (route) =>
+      route.fulfill({ json: { ...DEFAULT_APPEARANCE, colors: { ...DEFAULT_APPEARANCE.colors, light: { ...DEFAULT_APPEARANCE.colors.light, highlight, highlightInk } } } }),
+    );
+    const academy = await portal(page);
+    await expect(part(academy, 'next-step-button')).toHaveCSS('background-color', 'rgb(255, 197, 61)');
+    expect(await painted(academy)).toEqual([[highlightInk, highlight], [highlightInk, highlight]]);
+    const inside = await openAcademy(page, '', newcomer());
+    expect(await inside.locator('.action').evaluateAll((all) => all.map((one) => getComputedStyle(one).backgroundColor))).not.toContain('rgb(255, 197, 61)');
+  });
+
+  test('has a line around its button, for the keyboard, in the ink of the cover', async ({ page }) => {
+    const button = part(await portal(page), 'next-step-button');
+    await page.keyboard.press('Tab');
+    await button.focus();
+    await expect(button).toHaveCSS('outline-style', 'solid');
+    await expect(button).toHaveCSS('outline-color', 'rgb(255, 255, 255)');
   });
 
   for (const width of [1440, 1920]) {

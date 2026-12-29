@@ -40,8 +40,13 @@ export const coverStyles = css`
     background: var(--_header-bg);
     color: var(--_header-ink);
   }
+  /* What marks where to go on (ADR-0182 §1): the highlight of the brand, or the ink of the cover. It is never the colour of a text. */
+  .cover-body {
+    --_highlight: var(--_product-highlight, var(--_header-ink));
+    --_on-highlight: var(--_product-highlight-ink, var(--_header-bg));
+  }
   .cover :is(.cover-brand, .cover-menu, .cover-body) :focus-visible {
-    outline-color: currentColor;
+    outline-color: var(--_header-ink);
   }
   .cover-brand {
     display: flex;
@@ -185,10 +190,10 @@ export const coverStyles = css`
     block-size: 0.625rem;
   }
   .cover-body progress::-webkit-progress-value {
-    background: var(--_header-ink);
+    background: var(--_highlight);
   }
   .cover-body progress::-moz-progress-bar {
-    background: var(--_header-ink);
+    background: var(--_highlight);
   }
   /* Where the page is narrow the steps are folded: what comes next is the button over them. */
   .cover-fold {
@@ -256,9 +261,9 @@ export const coverStyles = css`
     background: color-mix(in srgb, var(--_header-ink) 22%, var(--_header-bg));
   }
   .cover-body [aria-current] > .stage-mark {
-    border-color: var(--_header-ink);
-    background: var(--_header-ink);
-    color: var(--_header-bg);
+    border-color: var(--_highlight);
+    background: var(--_highlight);
+    color: var(--_on-highlight);
   }
   .cover-step {
     display: flex;
@@ -399,13 +404,13 @@ export const coverStyles = css`
   .cover-body .action {
     min-height: 3.25rem;
     margin-block-start: var(--_space-3);
-    background: var(--_header-ink);
-    color: var(--_header-bg);
+    background: var(--_highlight);
+    color: var(--_on-highlight);
     font-size: 1.0625rem;
     overflow-wrap: anywhere;
   }
   .cover-body .action:hover {
-    background: color-mix(in srgb, var(--_header-ink) 88%, var(--_header-bg));
+    background: color-mix(in srgb, var(--_highlight) 88%, var(--_on-highlight));
   }
   /* Where the page is narrow the steps come first, and the certificate is the last of them. */
   .cover-body .course-receives {
@@ -758,7 +763,7 @@ export const coverStyles = css`
     color: var(--_on-lead);
   }
   .cover-finish :focus-visible {
-    outline-color: currentColor;
+    outline-color: var(--_on-lead);
   }
   .finish-about {
     display: grid;

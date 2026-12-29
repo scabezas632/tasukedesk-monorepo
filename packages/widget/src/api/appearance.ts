@@ -41,15 +41,19 @@ const keyOf = (source: AppearanceSource): string => (source.groupKey === undefin
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const oneOf = <T extends string>(options: readonly T[], value: unknown): value is T => typeof value === 'string' && (options as readonly string[]).includes(value);
 
+const isHex = (value: unknown): value is string => typeof value === 'string' && HEX.test(value);
+
 function paletteOf(value: unknown): ResolvedWidgetColors | undefined {
   if (!isRecord(value)) return undefined;
   const palette: Partial<Record<(typeof ROLES)[number], string>> = {};
   for (const role of ROLES) {
     const color = value[role];
-    if (typeof color !== 'string' || !HEX.test(color)) return undefined;
+    if (!isHex(color)) return undefined;
     palette[role] = color;
   }
-  return palette as ResolvedWidgetColors;
+  // The highlight of the brand (ADR-0182 §1) is only for the portal of the academy: both colours or neither, and without them the palette is whole.
+  const { highlight, highlightInk } = value;
+  return { ...(palette as ResolvedWidgetColors), ...(isHex(highlight) && isHex(highlightInk) && { highlight, highlightInk }) };
 }
 
 /** An absolute http(s) address, or `null`; anything else is not a logo. */

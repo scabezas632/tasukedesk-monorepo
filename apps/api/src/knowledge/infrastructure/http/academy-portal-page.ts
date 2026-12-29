@@ -7,6 +7,7 @@ import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-pa
 import type { PublicPageAppearance } from '../../../shared/kernel/public-page-appearance.js';
 import { PublicPageBackground, PublicPageHeader } from '../../../shared/kernel/public-page-options.js';
 import type { CustomerLanguage } from '../../../shared/kernel/reply-settings.js';
+import type { ResolvedWidgetColors } from '../../../shared/kernel/widget-appearance.js';
 import type { AcademyPortalPage } from '../../application/show-academy-portal.js';
 import { PORTAL_DRAWING } from './academy-portal-page.drawing.js';
 import { BRAND_FONT_FACE } from './academy-portal-page.font.js';
@@ -65,6 +66,10 @@ const BLACK = parseHexColor('#000000').unwrap();
 const leadOf = ({ ink, surface }: PublicPageColors) =>
   relativeLuminance(ink) < relativeLuminance(surface) ? { lead: ink, 'on-lead': surface } : { lead: mix(BLACK, surface, 0.45), 'on-lead': ink };
 
+/** What the drawing of the portal paints in the highlight of the brand (ADR-0182 §1): the seal, its check and the way that leads to it. Without one, in the two colours of the header. */
+const highlightOf = ({ header, 'header-ink': ink }: PublicPageColors, { highlight, highlightInk }: ResolvedWidgetColors) =>
+  highlight === undefined || highlightInk === undefined ? { highlight: ink, 'on-highlight': header, trail: mix(ink, header, 0.6) } : { highlight, 'on-highlight': highlightInk, trail: highlight };
+
 /** Who opened it: somebody with a session, or somebody who has to enter, maybe again because it did not work. */
 export type AcademyPortalVisitor = { readonly signedIn: true } | { readonly signedIn: false; readonly refused: boolean; readonly articleId: string | undefined };
 
@@ -77,7 +82,7 @@ export function renderAcademyPortal(page: AcademyPortalPage, visitor: AcademyPor
   // Both have a part in the colour of the brand already: what is read beside it is on the surface.
   const look = appearance.background === PublicPageBackground.BRAND ? { ...appearance, background: PublicPageBackground.SURFACE } : appearance;
   const [main, styles] = visitor.signedIn ? [academyOf(page), ACADEMY_PORTAL_STYLES] : [welcomeOf(page, visitor), BRAND_FONT_FACE + ACADEMY_PORTAL_STYLES];
-  return renderPublicPage({ locale, title, productName: '', appearance: look, open: true, styles, colors: leadOf }, main);
+  return renderPublicPage({ locale, title, productName: '', appearance: look, open: true, styles, colors: (colors, chosen) => ({ ...leadOf(colors), ...highlightOf(colors, chosen) }) }, main);
 }
 
 /** For a fault, and for too many requests from one address. In nobody's look: whose it is was not read. */
