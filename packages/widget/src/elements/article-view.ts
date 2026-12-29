@@ -1,6 +1,7 @@
 import type { ArticleBlock, ArticleCallout, ArticleCalloutKind, ArticleTable, CustomerArticleVideo, OfferedArticle } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
+import { animatedImageStyles, renderMotionButton } from './animated-image.js';
 import type { ArticleReader, OpenArticle } from './article-reader.js';
 import { languageStyles, renderFlag, renderLanguageSelector } from './article-languages.js';
 import { articleVideoStyles, renderArticleVideo } from './article-video.js';
@@ -15,6 +16,7 @@ import type { TasukeElement } from './tasuke-element.js';
 
 export const articleStyles = css`
   ${articleVideoStyles}
+  ${animatedImageStyles}
   ${languageStyles}
   .card.articles {
     display: grid;
@@ -488,7 +490,11 @@ const errorOf = (element: TasukeElement, reason: MessageKey, reader: ArticleRead
 
 /** An article names images only, never files (`FILE_NOT_ALLOWED`). */
 const filesOf = (element: TasukeElement, reader: ArticleReader): BodyFiles => ({
-  imageSource: (imageId) => reader.images.get(imageId),
+  imageSource: (imageId) => reader.images.get(imageId)?.url,
+  motionOf: (imageId) => {
+    const [still, paused] = [reader.images.get(imageId)?.still, reader.isPaused(imageId)];
+    return still === undefined ? undefined : { still: paused ? still : undefined, button: renderMotionButton(element, paused, () => reader.toggleMotion(imageId)) };
+  },
   canDownload: () => false,
   download: () => undefined,
   failure: () => undefined,
@@ -496,7 +502,7 @@ const filesOf = (element: TasukeElement, reader: ArticleReader): BodyFiles => ({
 });
 
 const renderVideo = (element: TasukeElement, reader: ArticleReader, title: string, about: CustomerArticleVideo | null): TemplateResult | typeof nothing =>
-  about === null || reader.video === undefined ? nothing : renderArticleVideo(element, reader.video, { title, duration: about.duration, cover: about.coverId === null ? undefined : reader.images.get(about.coverId), captions: about.captions });
+  about === null || reader.video === undefined ? nothing : renderArticleVideo(element, reader.video, { title, duration: about.duration, cover: about.coverId === null ? undefined : reader.images.get(about.coverId)?.url, captions: about.captions });
 
 function renderBlock(element: TasukeElement, reader: ArticleReader, block: ArticleBlock): TemplateResult {
   const files = filesOf(element, reader);

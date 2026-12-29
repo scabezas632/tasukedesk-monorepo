@@ -164,6 +164,8 @@ export const es = {
     callout: { NOTE: 'Nota', TIP: 'Consejo', WARNING: 'Atención' },
     /** ADR-0170 §1: the versions of a video. «Automática» says which one it plays. */
     quality: 'Calidad',
+    pauseImage: 'Pausar la imagen',
+    playImage: 'Reproducir la imagen',
     automatic: 'Automática',
     automaticNow: 'Automática ({quality})',
     videoFailed: 'No pudimos cargar el video.',
@@ -442,6 +444,8 @@ export const en: Catalog<typeof es> = {
     table: 'Table',
     callout: { NOTE: 'Note', TIP: 'Tip', WARNING: 'Warning' },
     quality: 'Quality',
+    pauseImage: 'Pause the image',
+    playImage: 'Play the image',
     automatic: 'Automatic',
     automaticNow: 'Automatic ({quality})',
     videoFailed: 'We could not load the video.',

@@ -8,6 +8,9 @@ export const ENGLISH = { language: 'en', title: 'Sign in again', text: 'Open you
 
 const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 
+/** Two frames of 160 by 90, red and blue, that never stop. */
+export const MOVING_PICTURE = Buffer.from('UklGRiYBAABXRUJQVlA4WAoAAAACAAAAnwAAWQAAQU5JTQYAAAD/////AABBTk1GfAAAAAAAAAAAAJ8AAFkAAMgAAAJWUDggZAAAAJAGAJ0BKqAAWgA/OZzKXq8rKKUgiAHgJwlpbuF0oOvAHdF4gqOe251l+WQe2IvEFRz2xGEMGnOQcuvL9KAA/v1G797lopFf+1P3s/CfRql2W4aRZA8aBqLONRBAACUU30FOAABBTk1GdgAAAAAAAAAAAJ8AAFkAAMgAAABWUDggXgAAABQGAJ0BKqAAWgA/OZS9XoIIAAJwlpbuF0oPCAHcjnYF8Vtkc7AvitsjnYF8mADpk6vWpc0ZQvjgAAD+/WKT/ih5rewdyfvelldAFNIX4HvtfBEj48ovyzAB6mBAAAA=', 'base64');
+
 /** A product that offers its articles (ADR-0170 §4). Returns what the widget asked for. */
 export async function serveArticles(page: Page): Promise<unknown[]> {
   const asked: unknown[] = [];

@@ -26,6 +26,7 @@ export const camera = (className: string): TemplateResult =>
   );
 export const record = (className: string): TemplateResult => icon(className, svg`<circle cx="10" cy="10" r="7" /><circle cx="10" cy="10" r="3.25" fill="currentColor" />`);
 export const play = (className: string): TemplateResult => icon(className, svg`<path d="M7 4.75v10.5L15.5 10z" fill="currentColor" />`);
+export const pause = (className: string): TemplateResult => icon(className, svg`<path d="M7 5v10M13 5v10" stroke-width="3" />`);
 export const stop = (className: string): TemplateResult => icon(className, svg`<rect x="5" y="5" width="10" height="10" rx="1.75" fill="currentColor" />`);
 const microphonePaths = svg`<rect x="7.5" y="2.5" width="5" height="9" rx="2.5" /><path d="M4.75 9.25a5.25 5.25 0 0 0 10.5 0M10 14.5v3M7.5 17.5h5" />`;
 export const microphone = (className: string): TemplateResult => icon(className, microphonePaths);

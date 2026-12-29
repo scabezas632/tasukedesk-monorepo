@@ -4,6 +4,8 @@ import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import type { MessageKey } from '../i18n/messages.js';
+import { releaseImage, shownImageOf, wantsLessMotion } from './animated-image.js';
+import type { ShownImage } from './animated-image.js';
 import { playableVideo } from './article-video.js';
 import { chooseArticleLanguage } from './reading-language.js';
 import type { PlayableVideo } from './article-video.js';
@@ -70,8 +72,10 @@ export class ArticleReader implements ReactiveController {
   givesCertificate = false;
   /** The section of the academy where the open article is (§8), if it offers it: the same. */
   section: CustomerArticle['section'] = null;
-  /** The images of the open article that arrived, as object URLs: those of its text and the cover of its video. */
-  images: ReadonlyMap<string, string> = new Map();
+  /** The images of the open article that arrived: those of its text and the cover of its video. */
+  images: ReadonlyMap<string, ShownImage> = new Map();
+  /** Those of them that move and are still now. */
+  private paused: ReadonlySet<string> = new Set();
   /** What plays the video of the open article, if it has one. */
   video: PlayableVideo | undefined;
 
@@ -173,6 +177,18 @@ export class ArticleReader implements ReactiveController {
     this.show(undefined);
   }
 
+  isPaused(imageId: string): boolean {
+    return this.paused.has(imageId);
+  }
+
+  /** Pauses an image that moves (ADR-0179 §9), or plays it again: everywhere the article shows it. */
+  toggleMotion(imageId: string): void {
+    const paused = new Set(this.paused);
+    if (!paused.delete(imageId)) paused.add(imageId);
+    this.paused = paused;
+    this.host.requestUpdate();
+  }
+
   /** Tells the API what was read (ADR-0170 §4). Nothing waits for it and a failure says nothing. */
   private tell(resolved?: boolean): void {
     const [api, article] = [this.host.api, this.open];
@@ -266,26 +282,30 @@ export class ArticleReader implements ReactiveController {
     });
   }
 
-  /** Loads the images the open article shows, each once. One that fails keeps its words; one that arrives after the article was left is never turned into an address. */
+  /** Loads the images the open article shows, each once. One that fails keeps its words; one that arrives after the article was left is let go. */
   private loadImages(): void {
     const [api, article] = [this.host.api, this.open];
     if (api === undefined || article === undefined || !this.host.isConnected) return;
     for (const imageId of imagesOf(article)) {
       if (this.images.has(imageId)) continue;
-      api.articleImage(article.id, imageId).then(
-        (blob) => {
-          if (this.open !== article || !this.host.isConnected || this.images.has(imageId)) return;
-          this.images = new Map([...this.images, [imageId, URL.createObjectURL(blob)]]);
+      api
+        .articleImage(article.id, imageId)
+        .then(shownImageOf)
+        .then((image) => {
+          if (image === undefined) return;
+          if (this.open !== article || !this.host.isConnected || this.images.has(imageId)) return releaseImage(image);
+          this.images = new Map([...this.images, [imageId, image]]);
+          if (image.still !== undefined && wantsLessMotion()) this.paused = new Set([...this.paused, imageId]);
           this.host.requestUpdate();
-        },
-        () => undefined,
-      );
+        })
+        .catch(() => undefined);
     }
   }
 
   /** Lets go of the images, but for the ones that stay on screen. */
   private releaseImages(kept: readonly string[] = []): void {
-    for (const [id, url] of this.images) if (!kept.includes(id)) URL.revokeObjectURL(url);
+    for (const [id, image] of this.images) if (!kept.includes(id)) releaseImage(image);
     this.images = new Map([...this.images].filter(([id]) => kept.includes(id)));
+    this.paused = new Set([...this.paused].filter((id) => kept.includes(id)));
   }
 }

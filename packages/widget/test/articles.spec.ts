@@ -1,4 +1,4 @@
-import { ENGLISH, serveArticles } from './support/articles.ts';
+import { ENGLISH, MOVING_PICTURE, serveArticles } from './support/articles.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { WidgetHost } from './support/fixtures.ts';
 
@@ -191,6 +191,30 @@ test.describe('the articles offered before a request (ADR-0170 §4)', () => {
     await host.page.waitForTimeout(900); // longer than the pause that would ask
     expect(asked).toEqual([]);
     await expect(panel.locator('[part~="articles"]')).toHaveCount(0);
+  });
+
+  test('an image that moves is paused at its first frame without moving the words, and is still for whoever asked for less motion (ADR-0179 §9)', async ({ host }) => {
+    await host.page.setViewportSize(phone);
+    await serveArticles(host.page);
+    await host.page.route('**/v1/me/articles/*/images/*', (route) => route.fulfill({ status: 200, contentType: 'image/webp', body: MOVING_PICTURE }));
+    await host.page.emulateMedia({ reducedMotion: 'reduce' });
+    await host.open();
+    await openForm(host);
+    const { panel } = host;
+    await panel.locator('[part~="articles-toggle"]').click();
+    await panel.locator('[part~="article-button"]').first().click();
+    const [play, pause] = [panel.getByRole('button', { name: 'Reproducir la imagen' }), panel.getByRole('button', { name: 'Pausar la imagen' })];
+    const words = panel.locator('[part~="article-table"]').first();
+    await expect(play).toBeVisible();
+    await expect(panel.getByRole('img', { name: 'La pantalla de Perfil' })).toHaveCount(1); // the one that moves is out of sight, and out of what a screen reader says
+    const place = await words.evaluate((element) => (element as HTMLElement).offsetTop);
+    await play.click();
+    await expect(pause).toBeFocused();
+    expect((await pause.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    expect(await words.evaluate((element) => (element as HTMLElement).offsetTop)).toBe(place);
+    await host.page.keyboard.press('Enter');
+    await expect(play).toBeFocused();
+    expect(await words.evaluate((element) => (element as HTMLElement).offsetTop)).toBe(place);
   });
 
   test('changes the language of the open article from its selector, in place, and keeps the choice (ADR-0172)', async ({ host }) => {

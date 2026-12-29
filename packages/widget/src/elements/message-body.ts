@@ -74,6 +74,8 @@ export const markdownStyles = css`
 export interface BodyFiles {
   /** The address of an inline image whose bytes are already here; `undefined` draws its words instead. */
   readonly imageSource: (attachmentId: string) => string | undefined;
+  /** For an image that moves (ADR-0179 §9): the button that pauses it, and its first frame while it is paused. */
+  readonly motionOf?: (attachmentId: string) => { readonly still: string | undefined; readonly button: TemplateResult } | undefined;
   /** True for a file of the message the customer may download; a reference to any other file shows its name as words. */
   readonly canDownload: (attachmentId: string) => boolean;
   readonly download: (attachmentId: string) => void;
@@ -173,9 +175,11 @@ function inline(node: MarkdownInline, files: BodyFiles): TemplateResult | string
         : html`<span>${inlines(node.children, files)}</span>`;
     case 'image': {
       const source = files.imageSource(node.attachmentId);
-      return source === undefined
-        ? html`<span class="image-label" part="inline-image-label">${files.imageLabel(node.alt)}</span>`
-        : html`<img class="inline-image" part="inline-image" src=${source} alt=${node.alt} />`;
+      if (source === undefined) return html`<span class="image-label" part="inline-image-label">${files.imageLabel(node.alt)}</span>`;
+      const image = html`<img class="inline-image" part="inline-image" src=${source} alt=${node.alt} />`;
+      const motion = files.motionOf?.(node.attachmentId);
+      if (motion === undefined) return image;
+      return html`<span class="moving-image">${image}${motion.still === undefined ? nothing : html`<img class="still-image" part="inline-image" src=${motion.still} alt=${node.alt} />`}${motion.button}</span>`;
     }
     case 'file': {
       if (!files.canDownload(node.attachmentId)) return html`<span class="inline-file absent" part="inline-file">${node.name}</span>`;
