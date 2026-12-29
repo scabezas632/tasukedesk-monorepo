@@ -8,10 +8,11 @@ import type { ArticleVideoState } from '../utils/article-videos';
  * ADR-0170 §1: the video on its way to the article an agent is writing, one at a time. `arrived` is told once the article may show it. The converter and its library are loaded with the first
  * video chosen; leaving the page gives it up.
  */
-export function useArticleVideo(productId: string, actions: Pick<ArticleActions, 'startVideo' | 'videoAddress' | 'completeVideo' | 'uploadImage'>, arrived: (video: ShownArticleVideo) => void) {
+export function useArticleVideo(productId: string, actions: Pick<ArticleActions, 'watchVideo' | 'startVideo' | 'videoAddress' | 'completeVideo' | 'uploadImage'>, arrived: (video: ShownArticleVideo, picture: ShownArticleVideo | undefined) => void) {
   const state = shallowRef<ArticleVideoState>();
   const fileName = ref('');
   let job: ArticleVideoJob | undefined;
+  let joined: ShownArticleVideo | undefined;
 
   async function run(): Promise<void> {
     const mine = job;
@@ -19,14 +20,19 @@ export function useArticleVideo(productId: string, actions: Pick<ArticleActions,
     if (video === undefined || mine !== job) return;
     job = undefined;
     state.value = undefined;
-    arrived(video);
+    arrived(video, joined);
   }
-  function start(file: File): void {
+  /** With a `picture`, the file is the sound of another language for that video (ADR-0179 §6), and what arrives is that video heard in it. */
+  function start(file: File, picture?: ShownArticleVideo): void {
     cancel();
+    joined = picture;
     fileName.value = file.name;
     const deps = {
-      open: async (chosen: File) => (await import('../utils/article-video-converter')).openVideo(chosen),
-      start: (video: Parameters<ArticleActions['startVideo']>[1]) => actions.startVideo(productId, video),
+      open: async (chosen: File) => {
+        const { openSound, openVideo } = await import('../utils/article-video-converter');
+        return picture === undefined ? openVideo(chosen) : openSound(chosen, () => actions.watchVideo(productId, picture.id));
+      },
+      start: (video: Parameters<ArticleActions['startVideo']>[1]) => actions.startVideo(productId, picture === undefined ? video : { ...video, pictureOf: picture.id }),
       address: (videoId: string, quality: Parameters<ArticleActions['videoAddress']>[2]) => actions.videoAddress(productId, videoId, quality),
       send: sendVideoVersion,
       complete: (videoId: string) => actions.completeVideo(productId, videoId),

@@ -127,7 +127,7 @@ describe('the calls of an article', () => {
     const api = vi.fn<KnowledgeApi>(() => Promise.resolve({ version: 2 }));
     const actions = articleActions(api);
     const url = '/api/knowledge/articles/x1/translations/en';
-    await actions.saveTranslation('x1', 'en', 1, { title: 'T', summary: 'S', text: 'X', captions: CAPTIONS });
+    await actions.saveTranslation('x1', 'en', 1, { title: 'T', summary: 'S', text: 'X', captions: CAPTIONS, audio: { id: 'a1', videoId: 'v1' } });
     await actions.publishTranslation('x1', 'en', { expectedVersion: 1, original: 4 });
     await actions.publishTranslation('x1', 'en', { expectedVersion: 1, original: 4, changeMatters: true });
     await actions.discardTranslation('x1', 'en', 1);
@@ -136,7 +136,7 @@ describe('the calls of an article', () => {
     await actions.announce('x1', 'en');
     await actions.announce('x1');
     expect(api.mock.calls).toEqual([
-      [`${url}/draft`, { method: 'PUT', body: { title: 'T', summary: 'S', text: 'X', captions: 'c1', expectedVersion: 1 } }],
+      [`${url}/draft`, { method: 'PUT', body: { title: 'T', summary: 'S', text: 'X', captions: 'c1', audio: 'a1', expectedVersion: 1 } }],
       [`${url}/publish`, { method: 'POST', body: { expectedVersion: 1, original: 4 } }],
       [`${url}/publish`, { method: 'POST', body: { expectedVersion: 1, original: 4, changeMatters: true } }],
       [`${url}/discard-draft`, { method: 'POST', body: { expectedVersion: 1 } }],

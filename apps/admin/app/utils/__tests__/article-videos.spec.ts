@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ArticleVideoJob, VideoRefusal, articleVideoVersions, coverSize, coverTimes, formatVideoLength, isDarkPicture, sendVideoVersion } from '../article-videos';
+import { ArticleVideoJob, VideoRefusal, articleVideoVersions, canRetryVideo, coverSize, coverTimes, formatVideoLength, isDarkPicture, sendVideoVersion } from '../article-videos';
 import type { ArticleVideoDeps, ArticleVideoState, PlannedVersion, VideoOriginal } from '../article-videos';
 
 const sizes = (width: number, height: number) => articleVideoVersions({ width, height }).map((version) => `${version.quality} ${version.width}x${version.height}`);
 
 describe('the versions a video is converted to (ADR-0170 §1)', () => {
-  it('are three, from the best to the lightest, each with its bitrate', () => {
+  it('are three, from the best to the lightest', () => {
     expect(articleVideoVersions({ width: 3840, height: 2160 })).toEqual([
-      { quality: '1080p', width: 1920, height: 1080, bitrate: 5_000_000 },
-      { quality: '720p', width: 1280, height: 720, bitrate: 2_500_000 },
-      { quality: '480p', width: 854, height: 480, bitrate: 1_200_000 },
+      { quality: '1080p', width: 1920, height: 1080 },
+      { quality: '720p', width: 1280, height: 720 },
+      { quality: '480p', width: 854, height: 480 },
     ]);
   });
 
@@ -71,8 +71,7 @@ describe('a video on its way to an article', () => {
     log = [];
     original = {
       duration: 61.2,
-      width: 1280,
-      height: 720,
+      versions: articleVideoVersions({ width: 1280, height: 720 }),
       convert: vi.fn((version: PlannedVersion, { progress }: { progress: (part: number) => void }) => {
         log.push(`convert ${version.quality}`);
         progress(0.5);
@@ -172,6 +171,13 @@ describe('a video on its way to an article', () => {
     expect(await job.run()).toEqual(ARRIVED);
     expect(log).toEqual(['address v1 480p', 'send 100', 'complete v1', 'cover 5', 'close']);
     expect(original.cover).toHaveBeenCalledOnce();
+  });
+
+  it('says how many seconds too many a sound lasts, and is not tried again (ADR-0179 §6)', async () => {
+    deps = { ...deps, open: () => Promise.reject(new VideoRefusal('AUDIO_TOO_LONG', 12)) };
+    expect(await make().run()).toBeUndefined();
+    expect(said.at(-1)).toEqual({ step: 'FAILED', progress: 0, failure: 'AUDIO_TOO_LONG', over: 12 });
+    expect(canRetryVideo(said.at(-1)!)).toBe(false);
   });
 
   it('converts again only what was not converted', async () => {

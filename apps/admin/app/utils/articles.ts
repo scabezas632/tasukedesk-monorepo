@@ -1,4 +1,5 @@
 import type {
+  ArticleAudioHead,
   Article,
   ArticleCaptions,
   ArticleCaptionsHead,
@@ -7,6 +8,7 @@ import type {
   ArticleLanguage,
   ArticlePerson,
   ArticleReview,
+  ArticleVideo,
   ArticleVersionList,
   ArticleVideoVersionQuality,
   CaptionCue,
@@ -49,18 +51,27 @@ export const ARTICLE_STATE_MARK: Readonly<Record<ArticleStatus, ConfigState>> = 
 /** What an agent writes of an article, with the video over its text (ADR-0179 §1) and its subtitles in the language of the article (§5); what the API adds for older clients (`videos`) is not, nor the sound of a translation. */
 type WrittenArticle = Omit<ArticleContent, 'videos' | 'audio'>;
 export type ArticleForm = { -readonly [K in keyof WrittenArticle]: WrittenArticle[K] };
-export type ArticleFormField = keyof ArticleForm;
-export const ARTICLE_FORM_FIELDS: readonly ArticleFormField[] = ['title', 'summary', 'text', 'topicIds', 'language', 'video', 'captions'];
+/** What a refusal may name; the sound is of a translation. */
+export type ArticleFormField = keyof ArticleForm | 'audio';
+export const ARTICLE_FORM_FIELDS: readonly ArticleFormField[] = ['title', 'summary', 'text', 'topicIds', 'language', 'video', 'captions', 'audio'];
 
 export const emptyArticleForm = (language: string): ArticleForm => ({ title: '', summary: '', text: '', topicIds: [], language: language.startsWith('en') ? 'en' : 'es', video: null, captions: null });
 /** What is written of an article: its draft, or what is published when there are no changes. */
 export const writtenContent = (article: Pick<Article, 'draft' | 'published'>): ArticleContent | undefined => article.draft ?? article.published?.content;
 export const articleForm = ({ title, summary, text, topicIds, language, video, captions }: WrittenArticle): ArticleForm => ({ title, summary, text, topicIds: [...topicIds], language, video, captions });
 
-/** ADR-0172 §1: what each language says of an article, and the subtitles its video has in it (ADR-0179 §5); its topics and the rest are of the article. */
-export type TranslationForm = Pick<ArticleForm, 'title' | 'summary' | 'text' | 'captions'>;
-export const translationForm = (content?: TranslationForm): TranslationForm => ({ title: content?.title ?? '', summary: content?.summary ?? '', text: content?.text ?? '', captions: content?.captions ?? null });
-export const sameTranslationForm = (a: TranslationForm, b: TranslationForm): boolean => a.title === b.title && a.summary === b.summary && a.text === b.text && a.captions?.id === b.captions?.id;
+/** ADR-0172 §1: what each language says of an article, and the subtitles and the sound its video has in it (ADR-0179 §5, §6); its topics and the rest are of the article. */
+type Words = Pick<ArticleForm, 'title' | 'summary' | 'text' | 'captions'>;
+export type TranslationForm = Words & { audio: ArticleAudioHead | null };
+export const translationForm = (content?: Words & { readonly audio?: ArticleAudioHead | null }): TranslationForm => ({
+  title: content?.title ?? '',
+  summary: content?.summary ?? '',
+  text: content?.text ?? '',
+  captions: content?.captions ?? null,
+  audio: content?.audio ?? null,
+});
+export const sameTranslationForm = (a: TranslationForm, b: TranslationForm): boolean =>
+  a.title === b.title && a.summary === b.summary && a.text === b.text && a.captions?.id === b.captions?.id && a.audio?.id === b.audio?.id;
 export const translationOf = (article: Pick<Article, 'translations'> | undefined, language: ArticleLanguage): Article['translations'][number] | undefined => article?.translations.find((translation) => translation.language === language);
 
 const sameTopics = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
@@ -141,8 +152,12 @@ export type KnowledgeApi = (url: string, options?: { method: string; body?: unkn
 const urlOf = (id: string): string => `/api/knowledge/articles/${encodeURIComponent(id)}`;
 const translationUrl = (id: string, language: ArticleLanguage, step: string): string => `${urlOf(id)}/translations/${language}/${step}`;
 
-/** What the API knows of the video and of the subtitles is not sent: only which ones they are. */
-const sentWords = ({ captions, ...form }: TranslationForm): Omit<TranslationForm, 'captions'> & { readonly captions: string | null } => ({ ...form, captions: captions?.id ?? null });
+/** What the API knows of the video, of the subtitles and of the sound is not sent: only which ones they are. */
+const sentWords = ({ captions, audio, ...form }: TranslationForm): Omit<TranslationForm, 'captions' | 'audio'> & { readonly captions: string | null; readonly audio: string | null } => ({
+  ...form,
+  captions: captions?.id ?? null,
+  audio: audio?.id ?? null,
+});
 const sentForm = ({ video, captions, ...form }: ArticleForm): Omit<ArticleForm, 'video' | 'captions'> & { readonly video: ChosenArticleVideo | null; readonly captions: string | null } => ({
   ...form,
   video: video === null ? null : { id: video.id, coverId: video.coverId },
@@ -187,6 +202,8 @@ export function articleActions(api: KnowledgeApi) {
       body.append('file', file, 'image'); // the name of the file stays here: the API has no use for it
       return attempt(api(`/api/knowledge/products/${encodeURIComponent(productId)}/images`, { method: 'POST', body }));
     },
+    /** The versions of one, each with an address it is read at for a while. */
+    watchVideo: async (productId: string, videoId: string): Promise<ArticleVideo> => (await api(articleVideoUrl(productId, videoId))) as ArticleVideo,
     /** ADR-0170 §1: a video for the articles of the product goes straight to where the installation keeps them: it is announced, each version asks where it goes, and at the end the API looks at what arrived. */
     startVideo: (productId: string, video: StartArticleVideoRequest) => attempt<{ readonly id: string }>(api(`/api/knowledge/products/${encodeURIComponent(productId)}/videos`, { method: 'POST', body: video })),
     videoAddress: (productId: string, videoId: string, quality: ArticleVideoVersionQuality) => attempt<TemporaryAddress>(api(`${articleVideoUrl(productId, videoId)}/uploads`, { method: 'POST', body: { quality } })),

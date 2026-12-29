@@ -195,6 +195,21 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     }
   });
 
+  it('sends which sound the video has in a translation, and never in the original (ADR-0179 §6)', async () => {
+    const route = `/articles/${ARTICLE}/translations/en/draft`;
+    api.stub('PUT', `/v1/knowledge${route}`, { status: 200, body: { version: 2 } });
+    const { title, summary, text } = content;
+    for (const audio of [PRODUCT, null]) {
+      const body = { title, summary, text, audio, expectedVersion: 1 };
+      expect((await mutate(jar, 'PUT', `/api/knowledge${route}`, body)).status).toBe(200);
+      expect(api.calls.at(-1)?.body).toEqual(body);
+    }
+    api.clearCalls();
+    expect((await mutate(jar, 'PUT', `/api/knowledge${route}`, { title, summary, text, audio: 'nada', expectedVersion: 1 })).status).toBe(422);
+    expect((await mutate(jar, 'PUT', `/api/knowledge/articles/${ARTICLE}/draft`, { ...content, audio: PRODUCT, expectedVersion: 1 })).status).toBe(422);
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('says that the agent is editing and that they left', async () => {
     const editors = { others: [{ agentId: PRODUCT, displayName: 'Ana' }] };
     api.stub('PUT', `/v1/knowledge/articles/${ARTICLE}/editing`, { status: 200, body: editors });
@@ -455,6 +470,9 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
     const started = await mutate(jar, 'POST', ROUTE, video);
     expect([started.status, await started.json()]).toEqual([201, { id: ARTICLE }]);
     expect(callTo('POST', UPSTREAM)?.body).toEqual(video);
+    // The same picture with the sound of another language (ADR-0179 §6).
+    expect((await mutate(jar, 'POST', ROUTE, { ...video, pictureOf: PRODUCT })).status).toBe(201);
+    expect(api.calls.at(-1)?.body).toEqual({ ...video, pictureOf: PRODUCT });
 
     api.stub('POST', `${UPSTREAM}/${ARTICLE}/uploads`, { status: 200, body: address });
     const upload = await mutate(jar, 'POST', `${ROUTE}/${ARTICLE}/uploads`, { quality: '480p' });
@@ -475,7 +493,7 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
 
   it('refuses a shape it does not know before it reaches the API', async () => {
     const [version] = video.versions;
-    const bodies = [{}, { ...video, name: 'cliente.mp4' }, { ...video, duration: 0 }, { ...video, duration: 1.5 }, { ...video, versions: [] }, { ...video, versions: [version, version, version, version] }, { ...video, versions: [{ ...version, quality: '4K' }] }, { ...video, versions: [{ ...version, size: 0 }] }, { ...video, versions: [{ ...version, name: 'x' }] }];
+    const bodies = [{}, { ...video, name: 'cliente.mp4' }, { ...video, pictureOf: 'v1' }, { ...video, duration: 0 }, { ...video, duration: 1.5 }, { ...video, versions: [] }, { ...video, versions: [version, version, version, version] }, { ...video, versions: [{ ...version, quality: '4K' }] }, { ...video, versions: [{ ...version, size: 0 }] }, { ...video, versions: [{ ...version, name: 'x' }] }];
     for (const body of bodies) expect((await mutate(jar, 'POST', ROUTE, body)).status).toBe(422);
     for (const body of [{}, { quality: 'AUTO' }, { quality: '480p', size: 1 }]) expect((await mutate(jar, 'POST', `${ROUTE}/${ARTICLE}/uploads`, body)).status).toBe(422);
     expect((await mutate(jar, 'POST', `${ROUTE}/last/completion`)).status).toBe(422);

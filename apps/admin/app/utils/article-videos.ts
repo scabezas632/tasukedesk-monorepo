@@ -11,25 +11,25 @@ export const MAX_ARTICLE_VIDEO_SECONDS = 30 * 60;
 /** From here on the editor suggests to divide it: few people watch more. */
 export const LONG_ARTICLE_VIDEO_SECONDS = 6 * 60;
 
-/** From the best to the lightest: the most its longer and its shorter side measure, whichever way it was filmed, and the bits of a second of it. */
-const QUALITIES: ReadonlyArray<readonly [quality: ArticleVideoVersionQuality, longer: number, shorter: number, bitrate: number]> = [
-  ['1080p', 1920, 1080, 5_000_000],
-  ['720p', 1280, 720, 2_500_000],
-  ['480p', 854, 480, 1_200_000],
+/** From the best to the lightest: the most its longer and its shorter side measure, whichever way it was filmed. */
+const QUALITIES: ReadonlyArray<readonly [quality: ArticleVideoVersionQuality, longer: number, shorter: number]> = [
+  ['1080p', 1920, 1080],
+  ['720p', 1280, 720],
+  ['480p', 854, 480],
 ];
+/** The bits of a second of each. */
+export const VIDEO_BITRATES: Readonly<Record<ArticleVideoVersionQuality, number>> = { '1080p': 5_000_000, '720p': 2_500_000, '480p': 1_200_000 };
 
-export interface PlannedVersion extends Pick<ArticleVideoVersion, 'quality' | 'width' | 'height'> {
-  readonly bitrate: number;
-}
+export type PlannedVersion = Readonly<Pick<ArticleVideoVersion, 'quality' | 'width' | 'height'>>;
 
 /** The nearest even number, which is what H.264 takes, without going over. */
 const even = (side: number, most: number): number => Math.max(2, Math.min(Math.round(side / 2), Math.floor(most / 2)) * 2);
 
 /** What a video is converted to. The original is never enlarged; two qualities it would measure the same in are one, the lighter. */
 export function articleVideoVersions({ width, height }: { readonly width: number; readonly height: number }): PlannedVersion[] {
-  const planned = QUALITIES.map(([quality, longer, shorter, bitrate]): PlannedVersion => {
+  const planned = QUALITIES.map(([quality, longer, shorter]): PlannedVersion => {
     const scale = Math.min(1, longer / Math.max(width, height), shorter / Math.min(width, height));
-    return { quality, width: even(width * scale, width), height: even(height * scale, height), bitrate };
+    return { quality, width: even(width * scale, width), height: even(height * scale, height) };
   });
   return planned.filter((version, index) => planned[index + 1]?.width !== version.width || planned[index + 1]?.height !== version.height);
 }
@@ -63,18 +63,21 @@ export const formatVideoLength = (seconds: number): string => `${String(Math.flo
 
 /** Why a video did not get to the article, with a code that has its words in `errors`. */
 export class VideoRefusal extends Error {
-  constructor(readonly code: string) {
+  constructor(
+    readonly code: string,
+    /** How many seconds too many it lasts, where that is why. */
+    readonly over?: number,
+  ) {
     super(code);
   }
 }
 
-/** The video the agent chose, open in their browser. */
+/** The video the agent chose, or one the article has with the sound they chose (ADR-0179 §6), open in their browser. */
 export interface VideoOriginal {
   /** In seconds. */
   readonly duration: number;
-  /** As it is seen: after its rotation. */
-  readonly width: number;
-  readonly height: number;
+  /** What it is converted to. */
+  readonly versions: readonly PlannedVersion[];
   /** Writes one version; `progress` goes from 0 to 1. */
   readonly convert: (version: PlannedVersion, options: { readonly progress: (part: number) => void; readonly signal: AbortSignal }) => Promise<File>;
   /** A picture of its first seconds that shows something, for its cover (ADR-0179 §3); nothing when they are all in black. */
@@ -123,10 +126,12 @@ export interface ArticleVideoState {
   readonly duration?: number;
   /** The code of why it failed. */
   readonly failure?: string;
+  /** How many seconds too many it lasts, when that is why. */
+  readonly over?: number;
 }
 
-/** Trying again would end the same way: it is the video, or this browser. */
-const HOPELESS: ReadonlySet<string> = new Set(['VIDEO_UNREADABLE', 'VIDEO_TOO_LONG', 'VIDEO_NOT_CONVERTIBLE', 'VIDEO_SOUND_NOT_CONVERTIBLE']);
+/** Trying again would end the same way: it is the file, or this browser. */
+const HOPELESS: ReadonlySet<string> = new Set(['VIDEO_UNREADABLE', 'VIDEO_TOO_LONG', 'VIDEO_NOT_CONVERTIBLE', 'VIDEO_SOUND_NOT_CONVERTIBLE', 'AUDIO_UNREADABLE', 'AUDIO_TOO_LONG', 'AUDIO_NOT_CONVERTIBLE']);
 export const canRetryVideo = ({ step, failure }: ArticleVideoState): boolean => step === 'FAILED' && failure !== undefined && !HOPELESS.has(failure);
 
 function accepted<T extends object>(outcome: ArticleOutcome<T>): T {
@@ -162,7 +167,7 @@ export class ArticleVideoJob {
       return video;
     } catch (error) {
       if (this.stop.signal.aborted) return undefined;
-      this.say('FAILED', 0, error instanceof VideoRefusal ? error.code : 'VIDEO_CONVERSION_FAILED');
+      this.say('FAILED', 0, error instanceof VideoRefusal ? error : new VideoRefusal('VIDEO_CONVERSION_FAILED'));
       return undefined;
     }
   }
@@ -194,7 +199,7 @@ export class ArticleVideoJob {
     this.original = original;
     if (this.stop.signal.aborted) await this.close();
     this.going();
-    this.versions = articleVideoVersions(original);
+    this.versions = original.versions;
     if (this.duration(original) <= MAX_ARTICLE_VIDEO_SECONDS) this.cover = await original.cover().catch(() => undefined);
     this.going();
     return original;
@@ -274,11 +279,11 @@ export class ArticleVideoJob {
     this.stop.signal.throwIfAborted();
   }
 
-  private say(step: ArticleVideoState['step'], progress = 0, failure?: string): void {
+  private say(step: ArticleVideoState['step'], progress = 0, refusal?: VideoRefusal): void {
     if (this.stop.signal.aborted) return;
     const percent = (part: number): number => Math.floor(part * 100);
-    if (step === this.state.step && step !== 'OPENING' && failure === undefined && percent(progress) === percent(this.state.progress)) return;
-    this.state = { step, progress, ...(this.original === undefined ? {} : { duration: this.duration(this.original) }), ...(failure === undefined ? {} : { failure }) };
+    if (step === this.state.step && step !== 'OPENING' && refusal === undefined && percent(progress) === percent(this.state.progress)) return;
+    this.state = { step, progress, ...(this.original === undefined ? {} : { duration: this.duration(this.original) }), ...(refusal === undefined ? {} : { failure: refusal.code }), ...(refusal?.over === undefined ? {} : { over: refusal.over }) };
     this.changed(this.state);
   }
 
