@@ -18,3 +18,11 @@ export class ArticleCaptionsNotFoundError extends DomainError {
     super('No such article captions');
   }
 }
+
+/** ADR-0179 §7: nobody connected a service that writes subtitles to this installation. */
+export class CaptionGeneratorNotConfiguredError extends DomainError {
+  readonly code = 'CAPTION_GENERATOR_NOT_CONFIGURED';
+  constructor() {
+    super('This installation has no service that writes subtitles');
+  }
+}

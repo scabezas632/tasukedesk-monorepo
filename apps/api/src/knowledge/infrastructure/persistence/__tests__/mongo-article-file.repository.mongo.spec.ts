@@ -16,7 +16,9 @@ import type { ArticleVideoDoc } from '../article-video.schema.js';
 import { MongoArticleCaptionsRepository } from '../mongo-article-captions.repository.js';
 import { MongoArticleImageRepository } from '../mongo-article-image.repository.js';
 import { MongoArticleVideoRepository } from '../mongo-article-video.repository.js';
+import { MongoCaptionGenerationRepository } from '../mongo-caption-generation.repository.js';
 import { articleCaptions, articleCaptionsRepositoryContract, articleFileRepositoryContract, articleImage, articleVideo, articleVideoRepositoryContract } from './article-file.repository.contract.js';
+import { captionGenerationRepositoryContract } from './caption-generation.repository.contract.js';
 
 const NOW = new Date('2026-12-24T12:00:00.000Z');
 
@@ -100,6 +102,10 @@ describe('the Mongo rows of the videos of the articles', () => {
 
   articleFileRepositoryContract(make, articleVideo);
   articleVideoRepositoryContract(make);
+
+  describe('the subtitles being written for them', () => {
+    captionGenerationRepositoryContract(async () => ({ videos: await make(), generations: new MongoCaptionGenerationRepository(scoped(docs)) }));
+  });
 
   it('reads one of before there were any with the sound of another language: it has its own picture', async () => {
     const [videos, video] = [await make(), articleVideo()];
