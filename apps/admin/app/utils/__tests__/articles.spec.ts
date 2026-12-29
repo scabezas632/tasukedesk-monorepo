@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ArticleContent } from '@tasuke/sdk';
 import { articleAccessAllows } from '../article-access';
-import { articleActions, articleForm, articleFormErrors, articleVideoUrl, emptyArticleForm, reviewDays, sameArticleForm, sameWriting, writtenContent } from '../articles';
+import { articleActions, articleForm, articleFormErrors, articleVideoUrl, emptyArticleForm, reviewDays, sameArticleForm, sameTranslationForm, sameWriting, translationForm, writtenContent } from '../articles';
 import type { ArticleForm, KnowledgeApi } from '../articles';
 
-const form = (overrides: Partial<ArticleForm> = {}): ArticleForm => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Texto', topicIds: ['t1'], language: 'es', video: null, ...overrides });
+const form = (overrides: Partial<ArticleForm> = {}): ArticleForm => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Texto', topicIds: ['t1'], language: 'es', video: null, captions: null, ...overrides });
 const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ ...form(), language: 'es', videos: [], ...overrides });
 const VIDEO = { id: 'v1', duration: 90, coverId: 'i1' };
+const CAPTIONS = { id: 'c1', videoId: 'v1', lines: 42 };
 
 describe('the form of an article (ADR-0170 §1)', () => {
   it('needs a title to be saved, and a summary, a text and a topic to be published', () => {
@@ -88,6 +89,19 @@ describe('the calls of an article', () => {
     expect(api.mock.calls.map(([, options]) => (options?.body as { video: unknown }).video)).toEqual([{ id: 'v1', coverId: 'i1' }, { id: 'v1', coverId: null }, null]);
   });
 
+  it('names the subtitles of each language, not what the API knows of them, and says when they are what changed (ADR-0179 §5)', async () => {
+    const api = vi.fn<KnowledgeApi>().mockResolvedValue({ id: 'x1', version: 1 });
+    const actions = articleActions(api);
+    await actions.saveDraft('x1', 1, form({ captions: CAPTIONS }));
+    await actions.saveDraft('x1', 2, form());
+    expect(api.mock.calls.map(([, options]) => (options?.body as { captions: unknown }).captions)).toEqual(['c1', null]);
+    const words = translationForm({ ...form(), captions: CAPTIONS });
+    expect([articleForm(content({ captions: CAPTIONS })).captions, words.captions, translationForm().captions]).toEqual([CAPTIONS, CAPTIONS, null]);
+    for (const [captions, same] of [[{ ...CAPTIONS }, true], [{ ...CAPTIONS, id: 'c2' }, false], [null, false]] as const) {
+      expect([sameArticleForm(form({ captions: CAPTIONS }), form({ captions })), sameTranslationForm(words, { ...words, captions })]).toEqual([same, same]);
+    }
+  });
+
   it('says that the video is what the API refused', async () => {
     const actions = articleActions(() => Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'INVALID_ARTICLE', field: 'video', reason: 'VIDEO_NOT_FOUND' } } })));
     expect(await actions.saveDraft('a1', 2, form({ video: VIDEO }))).toEqual({ ok: false, code: 'INVALID_ARTICLE', field: 'video', reason: 'VIDEO_NOT_FOUND' });
@@ -113,7 +127,7 @@ describe('the calls of an article', () => {
     const api = vi.fn<KnowledgeApi>(() => Promise.resolve({ version: 2 }));
     const actions = articleActions(api);
     const url = '/api/knowledge/articles/x1/translations/en';
-    await actions.saveTranslation('x1', 'en', 1, { title: 'T', summary: 'S', text: 'X' });
+    await actions.saveTranslation('x1', 'en', 1, { title: 'T', summary: 'S', text: 'X', captions: CAPTIONS });
     await actions.publishTranslation('x1', 'en', { expectedVersion: 1, original: 4 });
     await actions.publishTranslation('x1', 'en', { expectedVersion: 1, original: 4, changeMatters: true });
     await actions.discardTranslation('x1', 'en', 1);
@@ -122,7 +136,7 @@ describe('the calls of an article', () => {
     await actions.announce('x1', 'en');
     await actions.announce('x1');
     expect(api.mock.calls).toEqual([
-      [`${url}/draft`, { method: 'PUT', body: { title: 'T', summary: 'S', text: 'X', expectedVersion: 1 } }],
+      [`${url}/draft`, { method: 'PUT', body: { title: 'T', summary: 'S', text: 'X', captions: 'c1', expectedVersion: 1 } }],
       [`${url}/publish`, { method: 'POST', body: { expectedVersion: 1, original: 4 } }],
       [`${url}/publish`, { method: 'POST', body: { expectedVersion: 1, original: 4, changeMatters: true } }],
       [`${url}/discard-draft`, { method: 'POST', body: { expectedVersion: 1 } }],

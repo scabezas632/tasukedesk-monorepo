@@ -27,7 +27,7 @@ const TOPICS: Topic[] = [
 ];
 const ANA = { agentId: 'a1', displayName: 'Ana' };
 const VIDEO = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
-const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Entra a tu perfil.', topicIds: ['t1'], language: 'es', video: null, videos: [], ...overrides });
+const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Entra a tu perfil.', topicIds: ['t1'], language: 'es', video: null, videos: [], captions: null, ...overrides });
 /** What the API is asked to keep of a content. */
 const sent = (overrides: Partial<ArticleContent> = {}) => articleForm(content(overrides));
 const published = (overrides: Partial<ArticleContent> = {}): PublishedArticle => ({ number: 1, content: content(overrides), publishedAt: '2026-12-20T12:00:00.000Z', publishedBy: ANA });
@@ -130,7 +130,7 @@ describe('writing a new article (ADR-0170 §1)', () => {
     await field(wrapper, 'article-title').setValue('Cambiar la clave');
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
-    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Cambiar la clave', summary: '', text: '', topicIds: [], language: 'es', video: null });
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Cambiar la clave', summary: '', text: '', topicIds: [], language: 'es', video: null, captions: null });
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
     expect(wrapper.emitted('created')).toEqual([['x9']]);
   });

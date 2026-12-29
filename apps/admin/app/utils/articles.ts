@@ -43,27 +43,27 @@ export function isAcademyUrl(text: string): boolean {
 /** The mark of each state (DESIGN.md, the Word-And-Mark State Rule): published is on, a draft is off, an archived one is out of use. */
 export const ARTICLE_STATE_MARK: Readonly<Record<ArticleStatus, ConfigState>> = { PUBLISHED: 'on', DRAFT: 'off', ARCHIVED: 'unavailable' };
 
-/** What an agent writes of an article, with the video over its text (ADR-0179 §1); what the API adds for older clients (`videos`) is not. */
+/** What an agent writes of an article, with the video over its text (ADR-0179 §1) and its subtitles in the language of the article (§5); what the API adds for older clients (`videos`) is not. */
 type WrittenArticle = Omit<ArticleContent, 'videos'>;
 export type ArticleForm = { -readonly [K in keyof WrittenArticle]: WrittenArticle[K] };
 export type ArticleFormField = keyof ArticleForm;
-export const ARTICLE_FORM_FIELDS: readonly ArticleFormField[] = ['title', 'summary', 'text', 'topicIds', 'language', 'video'];
+export const ARTICLE_FORM_FIELDS: readonly ArticleFormField[] = ['title', 'summary', 'text', 'topicIds', 'language', 'video', 'captions'];
 
-export const emptyArticleForm = (language: string): ArticleForm => ({ title: '', summary: '', text: '', topicIds: [], language: language.startsWith('en') ? 'en' : 'es', video: null });
+export const emptyArticleForm = (language: string): ArticleForm => ({ title: '', summary: '', text: '', topicIds: [], language: language.startsWith('en') ? 'en' : 'es', video: null, captions: null });
 /** What is written of an article: its draft, or what is published when there are no changes. */
 export const writtenContent = (article: Pick<Article, 'draft' | 'published'>): ArticleContent | undefined => article.draft ?? article.published?.content;
-export const articleForm = ({ title, summary, text, topicIds, language, video }: WrittenArticle): ArticleForm => ({ title, summary, text, topicIds: [...topicIds], language, video });
+export const articleForm = ({ title, summary, text, topicIds, language, video, captions }: WrittenArticle): ArticleForm => ({ title, summary, text, topicIds: [...topicIds], language, video, captions });
 
-/** ADR-0172 §1: what each language says of an article; its topics and the rest are of the article. */
-export type TranslationForm = Pick<ArticleForm, 'title' | 'summary' | 'text'>;
-export const translationForm = (content?: TranslationForm): TranslationForm => ({ title: content?.title ?? '', summary: content?.summary ?? '', text: content?.text ?? '' });
-export const sameTranslationForm = (a: TranslationForm, b: TranslationForm): boolean => a.title === b.title && a.summary === b.summary && a.text === b.text;
+/** ADR-0172 §1: what each language says of an article, and the subtitles its video has in it (ADR-0179 §5); its topics and the rest are of the article. */
+export type TranslationForm = Pick<ArticleForm, 'title' | 'summary' | 'text' | 'captions'>;
+export const translationForm = (content?: TranslationForm): TranslationForm => ({ title: content?.title ?? '', summary: content?.summary ?? '', text: content?.text ?? '', captions: content?.captions ?? null });
+export const sameTranslationForm = (a: TranslationForm, b: TranslationForm): boolean => a.title === b.title && a.summary === b.summary && a.text === b.text && a.captions?.id === b.captions?.id;
 export const translationOf = (article: Pick<Article, 'translations'> | undefined, language: ArticleLanguage): Article['translations'][number] | undefined => article?.translations.find((translation) => translation.language === language);
 
 const sameTopics = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
 const sameVideo = (a: ArticleForm['video'], b: ArticleForm['video']): boolean => a?.id === b?.id && a?.coverId === b?.coverId;
 export const sameArticleForm = (a: ArticleForm, b: ArticleForm): boolean =>
-  a.title === b.title && a.summary === b.summary && a.text === b.text && a.language === b.language && sameTopics(a.topicIds, b.topicIds) && sameVideo(a.video, b.video);
+  a.title === b.title && a.summary === b.summary && a.text === b.text && a.language === b.language && sameTopics(a.topicIds, b.topicIds) && sameVideo(a.video, b.video) && a.captions?.id === b.captions?.id;
 
 type Written = Pick<Article, 'status' | 'draft' | 'published'>;
 /** Whether nobody wrote, published or archived anything from one read of an article to the other: only who is in charge, or the day of its review, may be another (ADR-0170 §3). */
@@ -136,8 +136,13 @@ export type KnowledgeApi = (url: string, options?: { method: string; body?: unkn
 const urlOf = (id: string): string => `/api/knowledge/articles/${encodeURIComponent(id)}`;
 const translationUrl = (id: string, language: ArticleLanguage, step: string): string => `${urlOf(id)}/translations/${language}/${step}`;
 
-/** How long the video lasts is not sent: the API knows it. */
-const sentForm = ({ video, ...form }: ArticleForm): Omit<ArticleForm, 'video'> & { readonly video: ChosenArticleVideo | null } => ({ ...form, video: video === null ? null : { id: video.id, coverId: video.coverId } });
+/** What the API knows of the video and of the subtitles is not sent: only which ones they are. */
+const sentWords = ({ captions, ...form }: TranslationForm): Omit<TranslationForm, 'captions'> & { readonly captions: string | null } => ({ ...form, captions: captions?.id ?? null });
+const sentForm = ({ video, captions, ...form }: ArticleForm): Omit<ArticleForm, 'video' | 'captions'> & { readonly video: ChosenArticleVideo | null; readonly captions: string | null } => ({
+  ...form,
+  video: video === null ? null : { id: video.id, coverId: video.coverId },
+  captions: captions?.id ?? null,
+});
 
 /** The articles through the BFF; a refusal of a change is an answer, never a rejection. The reads reject, as every read of the panel does. */
 export function articleActions(api: KnowledgeApi) {
@@ -157,7 +162,7 @@ export function articleActions(api: KnowledgeApi) {
       attempt<{ readonly version: number }>(api(`${urlOf(id)}/review`, { method: 'PUT', body: { ...review, expectedVersion } })),
     /** ADR-0172 §4: each language has its draft and its publication; `original` is the publication of the original that was on screen. */
     saveTranslation: (id: string, language: ArticleLanguage, expectedVersion: number, form: TranslationForm) =>
-      attempt<{ readonly version: number }>(api(translationUrl(id, language, 'draft'), { method: 'PUT', body: { ...form, expectedVersion } })),
+      attempt<{ readonly version: number }>(api(translationUrl(id, language, 'draft'), { method: 'PUT', body: { ...sentWords(form), expectedVersion } })),
     publishTranslation: (id: string, language: ArticleLanguage, { changeMatters, ...body }: { readonly expectedVersion: number; readonly original: number; readonly changeMatters?: boolean }) =>
       attempt<{ readonly version: number }>(api(translationUrl(id, language, 'publish'), { method: 'POST', body: { ...body, ...(changeMatters ? { changeMatters } : {}) } })),
     discardTranslation: (id: string, language: ArticleLanguage, expectedVersion: number) => attempt<{ readonly version: number }>(api(translationUrl(id, language, 'discard-draft'), { method: 'POST', body: { expectedVersion } })),

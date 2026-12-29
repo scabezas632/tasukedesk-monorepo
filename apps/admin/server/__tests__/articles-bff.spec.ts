@@ -181,6 +181,20 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     expect(api.calls).toHaveLength(0);
   });
 
+  it('sends which subtitles the video has in each language, and nothing of them when the page says nothing (ADR-0179 §5)', async () => {
+    for (const [route, language] of [['draft', undefined], ['translations/en/draft', 'en']] as const) {
+      api.stub('PUT', `/v1/knowledge/articles/${ARTICLE}/${route}`, { status: 200, body: { version: 2 } });
+      const { title, summary, text } = content;
+      const written = language === undefined ? content : { title, summary, text };
+      for (const more of [{ captions: PRODUCT }, { captions: null }, {}]) {
+        const body = { ...written, ...more, expectedVersion: 1 };
+        expect((await mutate(jar, 'PUT', `/api/knowledge/articles/${ARTICLE}/${route}`, body)).status).toBe(200);
+        expect(api.calls.at(-1)?.body).toEqual(body);
+      }
+      expect((await mutate(jar, 'PUT', `/api/knowledge/articles/${ARTICLE}/${route}`, { ...written, captions: 'nada', expectedVersion: 1 })).status).toBe(422);
+    }
+  });
+
   it('says that the agent is editing and that they left', async () => {
     const editors = { others: [{ agentId: PRODUCT, displayName: 'Ana' }] };
     api.stub('PUT', `/v1/knowledge/articles/${ARTICLE}/editing`, { status: 200, body: editors });

@@ -696,8 +696,11 @@ const marks = computed(() => {
   return { ...(translating.value && dirty.value ? { [form.value.language]: { text: t('dojo.article.unsaved') } } : {}), ...(said === undefined ? {} : { [other.value]: said }) };
 });
 /** «Copiar el original», offered while nothing is written in this language. */
-const copyable = computed(() => sameTranslationForm(translation.form.value, translationForm()) && !sameTranslationForm(translationForm(form.value), translationForm()));
-const copyOriginal = (): void => translation.fill(translationForm(form.value));
+/** The words of the original alone: the subtitles of a language are never those of another (ADR-0179 §5). */
+const originalWords = computed(() => ({ ...translationForm(form.value), captions: translation.form.value.captions }));
+const emptyWords = computed(() => ({ ...translationForm(), captions: translation.form.value.captions }));
+const copyable = computed(() => sameTranslationForm(translation.form.value, emptyWords.value) && !sameTranslationForm(originalWords.value, emptyWords.value));
+const copyOriginal = (): void => translation.fill(originalWords.value);
 /** ADR-0172 §1: the original language stays while there is another one, written or being written. */
 const languageFixed = computed(() => (current.value?.translations.length ?? 0) > 0 || translation.dirty.value);
 const discardText = computed(() => (translating.value ? t(`dojo.article.translation.${entry.value?.published ? 'discardPublished' : 'discardNew'}`) : t('dojo.article.discardDialog.text')));
