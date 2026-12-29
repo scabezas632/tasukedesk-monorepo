@@ -105,8 +105,18 @@ La tarjeta está arriba del texto, en el mismo lugar donde el cliente verá el v
 | Solo subtítulos | Suena el original, con los subtítulos encendidos |
 | Ninguno | Suena el original |
 
-- Debajo del video elige el audio, los subtítulos y la calidad. Solo aparece lo que hay para elegir.
+- Lo elige en el engranaje del video, junto con la calidad y la velocidad. Solo aparece lo que hay para elegir.
 - Cambiar de audio sigue en el mismo segundo, con una pausa corta, como cambiar de calidad.
+
+**Los controles del video** son propios, iguales en el widget, la academia y Dojo (decidido por el dueño del producto, 2026-12-29).
+Los del navegador no dejan agregar un engranaje, y uno puesto encima desaparece a pantalla completa.
+
+- **La barra va sobre la imagen:** reproducir, avance, tiempo, volumen, subtítulos, engranaje y pantalla completa. Se esconde sola
+  mientras el video corre, y vuelve con el mouse, con el dedo o con el teclado.
+- **Un botón enciende y apaga los subtítulos.** Los dibuja Tasuke Desk por encima de la barra, porque el navegador los taparía.
+- **En un teléfono** el menú se abre debajo de la imagen, donde hay lugar, y el volumen se cambia con las teclas del teléfono.
+- **En un iPhone**, a pantalla completa se ve el reproductor de Apple, sin el engranaje: la calidad y el audio se eligen antes. Los
+  subtítulos encendidos se ven igual.
 
 **Si cambia el video**, los subtítulos y los audios que tenía dejan de mostrarse, porque ya no coinciden con la imagen. Dojo lo
 avisa antes de reemplazarlo y en cada idioma.

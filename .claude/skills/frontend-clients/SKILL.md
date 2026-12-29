@@ -203,7 +203,8 @@ clients are thin.
   sheet, and `ArticleVideo.vue` shows it over the title wherever an article is read. The browser converts and sends, the API only signs addresses. `utils/article-video-converter.ts` is the only file that
   names `mediabunny`, and it is imported dynamically once a file is picked; `utils/article-videos.ts` holds the plan of versions, the sending and the states.
   Who plays one is the SDK's `ArticleVideoPlayer` (quality, audio, subtitles, expired addresses, a freeze), which the panel and the widget draw each in its own way: never write
-  that logic again. In the browser tests the store is the API's `FakeS3Server` on a port of its own (`test/support/ports.ts`), with real MP4 fixtures.
+  that logic again. Its bar (`player.controls`: when it is seen, the keys, the whole screen) and the lists of its gear (`player.choices`) are of the SDK too. They are drawn
+  twice, alike: `video-controls.ts` in the widget and `ArticleVideoControls.vue` in the panel. Change both. In the browser tests the store is the API's `FakeS3Server` on a port of its own (`test/support/ports.ts`), with real MP4 fixtures.
 - What a language has of its own under that video (ADR-0179 §5 to §7): its audio is another video with the same picture (`pictureOf`), which `utils/article-videos.ts`
   sends too; its subtitles are read, checked and corrected with `utils/article-captions.ts`. Subtitles that are kept never change: a correction is other subtitles,
   that the draft names. «Generar» shows only when `captionGenerator` of `GET /v1/knowledge/products` is true, and `useCaptionGeneration` asks for them and waits.
