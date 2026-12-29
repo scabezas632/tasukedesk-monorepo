@@ -12,6 +12,87 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.46.0 — 2026-12-29
+
+La academia pasa a tener la forma de otras plataformas de aprendizaje: cursos con secciones, y rutas que juntan cursos. Antes de
+empezar, el cliente ve cuánto dura un curso y para quién es. Sin migraciones ni variables nuevas. **Rompe en `/v1`:** lo que hasta
+0.45.0 se llamaba «ruta» ahora es «curso».
+
+> **Antes de actualizar,** comprobar que no haya rutas creadas con 0.45.0 o antes. No se convierten solas. Los pasos están en
+> [«Actualizar desde 0.45.0»](#actualizar-desde-0450).
+
+### Qué trae
+
+- **Cursos con secciones** ([ADR-0177](adr/0177-cursos-secciones-y-rutas-de-cursos.md)). Un curso es una lista ordenada de
+  artículos, lo que antes era una ruta. Se escribe en Tasuke Dojo › Cursos.
+  - **Las secciones son opcionales:** hasta 20 por curso, cada una con su título. El cliente ve cuánto lleva de cada una.
+  - **Nada bloquea.** El orden guía, y se puede abrir cualquier artículo.
+- **Rutas que juntan cursos** (ADR-0177). Se arman en Tasuke Dojo › Rutas, con hasta 20 cursos del mismo producto.
+  - **Un curso puede estar en varias rutas.** Completarlo una vez cuenta en todas.
+  - **El certificado de una ruta es opcional,** y no depende del de sus cursos.
+  - **«Rutas» aparece en la academia solo si hay una publicada.** «Avance de tu empresa» también las cuenta.
+- **Cuánto dura y para quién es** ([ADR-0178](adr/0178-duracion-de-los-cursos-y-para-quien-son.md)).
+  - **La duración se calcula sola,** con el texto y los videos. La tienen los artículos, los cursos y las rutas, también los ya
+    publicados. No cuenta los exámenes.
+  - **«Para quién es»** es una línea opcional que se escribe en el curso, en cada idioma. Informa: no esconde el curso a nadie.
+
+### Cambios que rompen
+
+En `/v1`, aceptados por el dueño del producto el 2026-12-28 (`.github/oasdiff/accepted-breaks-v0.45.0.txt`). El panel, el SDK, el
+widget y la academia de esta versión ya los siguen. Solo tiene que cambiar quien llame a la API por su cuenta:
+
+| Hasta 0.45.0 | Desde 0.46.0 |
+|---|---|
+| `/v1/knowledge/learning-paths` y `GET /v1/me/learning-paths/{id}`, con `articleIds` y `articles` | `/v1/knowledge/courses` y `GET /v1/me/courses/{id}` |
+| — | `/v1/knowledge/learning-paths` y `GET /v1/me/learning-paths/{id}` son ahora las rutas de cursos: llevan `courseIds` y no tienen examen |
+| `path` como `{kind}` en `/v1/knowledge/exams/{kind}/{id}` | `course` |
+| `PATH` como `kind` de un examen, un certificado o un contenido de «Avance de tu empresa» | `COURSE`. En los dos últimos, `PATH` es una ruta de cursos |
+| `paths` en `GET /v1/me/academy` | `courses` y `learningPaths` |
+| `paths` y `pathCount` en `GET /v1/me/company-progress/people` y en `/people/{id}` | `courses` y `learningPaths`; `courseCount` y `learningPathCount` |
+
+Los eventos `knowledge.learning-path-*` también cambian de sentido: los de un curso son `knowledge.course-*`.
+
+Lo demás es aditivo: `sections` y `audience` en los cursos, y `minutes` en lo que lee el cliente y en las listas de Dojo.
+
+### Actualizar desde 0.45.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones ni variables nuevas. Respaldar antes.
+
+**1. Comprobar que no haya rutas de antes.** Con `mongosh`, sobre la base de la organización. Solo lee:
+
+```js
+db.learning_paths.countDocuments({})
+db.exams.countDocuments({ kind: 'PATH' })
+db.certificates.countDocuments({ kind: 'PATH' })
+db.learning_progress.countDocuments({ 'paths.0': { $exists: true } })
+```
+
+Si las cuatro dan 0, seguir. **Si alguna da otro número, no actualizar:** esta versión leería esas rutas como rutas de cursos, y la
+academia fallaría. Hace falta una migración que esta versión no trae.
+
+**2. Actualizar.**
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Una réplica de 0.45.0 no conoce los cursos: crear el
+  primero recién cuando termine.
+- **Academias abiertas:** quien tenga la academia abierta mientras se actualiza tiene que recargar la página. El navegador puede
+  guardar el archivo anterior hasta cinco minutos.
+- **El avance de cada cliente se conserva.** Los artículos que ya completó cuentan en los cursos nuevos.
+- **Los archivos del widget y de la academia** de esta versión son `<api-url>/v1/widget/0.46.0/tasuke-widget.js` y
+  `<api-url>/v1/widget/0.46.0/tasuke-academy.js` (con SRI, cambiar la dirección y el `integrity`).
+- **Desde 0.44.0 o antes:** vale además lo de [«Actualizar desde 0.44.0»](#actualizar-desde-0440).
+- **Volver a 0.45.0:** arranca sin restaurar el respaldo mientras nadie haya creado un curso o una ruta. Después, hay que
+  restaurarlo.
+
+### Limitaciones conocidas (0.46.0)
+
+- Un examen es de un artículo o de un curso: no hay examen de una sección ni de una ruta.
+- Una ruta no junta cursos de varios productos.
+- «Avance de tu empresa» dice quién terminó. No dice quién falta.
+- «Para quién es» está en los cursos, no en las rutas.
+- **API:** quien cambie el idioma original de un curso sin enviar `audience` pierde esa línea.
+- Siguen las [limitaciones de 0.45.0](#limitaciones-conocidas-0450).
+
 ## 0.45.0 — 2026-12-28
 
 Publicada desde la etiqueta `v0.45.0` (commit `aa7f1b0f`). Las referencias de las imágenes y del chart están en

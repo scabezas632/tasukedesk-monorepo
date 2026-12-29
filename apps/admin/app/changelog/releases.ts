@@ -8,6 +8,33 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.46.0',
+    date: '2026-12-29',
+    changes: [
+      {
+        title: { es: 'La academia ahora tiene cursos, con secciones', en: 'The academy now has courses, with sections' },
+        text: {
+          es: 'Lo que en Dojo se llamaba «Rutas» ahora se llama «Cursos», y tus clientes leen el mismo nombre. Con «Agregar sección» puedes dividir un curso largo en partes con título, y el cliente ve cuánto lleva de cada una. Un curso corto puede seguir sin secciones.',
+          en: 'What Dojo called “Paths” is now called “Courses”, and your customers read the same name. With “Add section” you can divide a long course into parts with a title, and the customer sees how far they are in each. A short course can still go without sections.',
+        },
+      },
+      {
+        title: { es: 'Rutas para juntar varios cursos', en: 'Paths to bring several courses together' },
+        text: {
+          es: '«Rutas» es ahora una lista ordenada de cursos, por ejemplo todo lo que necesita quien recién empieza. Un curso puede estar en varias rutas, y completarlo una vez cuenta en todas. Si quieres, la ruta da su propio certificado. En la academia aparecen solo cuando publicas una.',
+          en: '“Paths” is now an ordered list of courses, for example everything somebody needs when they start. A course can be in several paths, and completing it once counts in all of them. If you want, the path gives a certificate of its own. The academy shows them only once you publish one.',
+        },
+      },
+      {
+        title: { es: 'Cuánto dura un curso y para quién es', en: 'How long a course takes and who it is for' },
+        text: {
+          es: 'Antes de empezar, tus clientes ven cuánto dura cada artículo, curso y ruta. Se calcula solo, con el texto y los videos. En cada curso puedes escribir además «Para quién es», una línea que ayuda a elegir.',
+          en: 'Before they start, your customers see how long each article, course and path takes. It is worked out from the text and the videos. In each course you can also write “Who it is for”, a line that helps them choose.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.45.0',
     date: '2026-12-28',
     changes: [
