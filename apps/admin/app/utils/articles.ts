@@ -7,6 +7,7 @@ import type {
   ArticleReview,
   ArticleVersionList,
   ArticleVideoVersionQuality,
+  ChosenArticleVideo,
   CompleterList,
   KnowledgeAuthorList,
   PublishedArticle,
@@ -42,16 +43,16 @@ export function isAcademyUrl(text: string): boolean {
 /** The mark of each state (DESIGN.md, the Word-And-Mark State Rule): published is on, a draft is off, an archived one is out of use. */
 export const ARTICLE_STATE_MARK: Readonly<Record<ArticleStatus, ConfigState>> = { PUBLISHED: 'on', DRAFT: 'off', ARCHIVED: 'unavailable' };
 
-/** What an agent writes of an article; what the API adds when it is read (how long its videos last) is not. */
+/** What an agent writes of an article, with the video over its text (ADR-0179 §1); what the API adds for older clients (`videos`) is not. */
 type WrittenArticle = Omit<ArticleContent, 'videos'>;
 export type ArticleForm = { -readonly [K in keyof WrittenArticle]: WrittenArticle[K] };
 export type ArticleFormField = keyof ArticleForm;
-export const ARTICLE_FORM_FIELDS: readonly ArticleFormField[] = ['title', 'summary', 'text', 'topicIds', 'language'];
+export const ARTICLE_FORM_FIELDS: readonly ArticleFormField[] = ['title', 'summary', 'text', 'topicIds', 'language', 'video'];
 
-export const emptyArticleForm = (language: string): ArticleForm => ({ title: '', summary: '', text: '', topicIds: [], language: language.startsWith('en') ? 'en' : 'es' });
+export const emptyArticleForm = (language: string): ArticleForm => ({ title: '', summary: '', text: '', topicIds: [], language: language.startsWith('en') ? 'en' : 'es', video: null });
 /** What is written of an article: its draft, or what is published when there are no changes. */
 export const writtenContent = (article: Pick<Article, 'draft' | 'published'>): ArticleContent | undefined => article.draft ?? article.published?.content;
-export const articleForm = ({ title, summary, text, topicIds, language }: WrittenArticle): ArticleForm => ({ title, summary, text, topicIds: [...topicIds], language });
+export const articleForm = ({ title, summary, text, topicIds, language, video }: WrittenArticle): ArticleForm => ({ title, summary, text, topicIds: [...topicIds], language, video });
 
 /** ADR-0172 §1: what each language says of an article; its topics and the rest are of the article. */
 export type TranslationForm = Pick<ArticleForm, 'title' | 'summary' | 'text'>;
@@ -60,7 +61,9 @@ export const sameTranslationForm = (a: TranslationForm, b: TranslationForm): boo
 export const translationOf = (article: Pick<Article, 'translations'> | undefined, language: ArticleLanguage): Article['translations'][number] | undefined => article?.translations.find((translation) => translation.language === language);
 
 const sameTopics = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
-export const sameArticleForm = (a: ArticleForm, b: ArticleForm): boolean => a.title === b.title && a.summary === b.summary && a.text === b.text && a.language === b.language && sameTopics(a.topicIds, b.topicIds);
+const sameVideo = (a: ArticleForm['video'], b: ArticleForm['video']): boolean => a?.id === b?.id && a?.coverId === b?.coverId;
+export const sameArticleForm = (a: ArticleForm, b: ArticleForm): boolean =>
+  a.title === b.title && a.summary === b.summary && a.text === b.text && a.language === b.language && sameTopics(a.topicIds, b.topicIds) && sameVideo(a.video, b.video);
 
 type Written = Pick<Article, 'status' | 'draft' | 'published'>;
 /** Whether nobody wrote, published or archived anything from one read of an article to the other: only who is in charge, or the day of its review, may be another (ADR-0170 §3). */
@@ -133,6 +136,9 @@ export type KnowledgeApi = (url: string, options?: { method: string; body?: unkn
 const urlOf = (id: string): string => `/api/knowledge/articles/${encodeURIComponent(id)}`;
 const translationUrl = (id: string, language: ArticleLanguage, step: string): string => `${urlOf(id)}/translations/${language}/${step}`;
 
+/** How long the video lasts is not sent: the API knows it. */
+const sentForm = ({ video, ...form }: ArticleForm): Omit<ArticleForm, 'video'> & { readonly video: ChosenArticleVideo | null } => ({ ...form, video: video === null ? null : { id: video.id, coverId: video.coverId } });
+
 /** The articles through the BFF; a refusal of a change is an answer, never a rejection. The reads reject, as every read of the panel does. */
 export function articleActions(api: KnowledgeApi) {
   const attempt = <T extends object>(call: Promise<unknown>): Promise<ArticleOutcome<T>> => attemptChange(call, ARTICLE_FORM_FIELDS);
@@ -140,8 +146,8 @@ export function articleActions(api: KnowledgeApi) {
     read: async (id: string): Promise<Article> => (await api(urlOf(id))) as Article,
     versions: async (id: string): Promise<ArticleVersionList['items']> => ((await api(`${urlOf(id)}/versions`)) as ArticleVersionList).items,
     version: async (id: string, number: number): Promise<PublishedArticle> => (await api(`${urlOf(id)}/versions/${number}`)) as PublishedArticle,
-    create: (productId: string, form: ArticleForm) => attempt<{ readonly id: string; readonly version: number }>(api('/api/knowledge/articles', { method: 'POST', body: { productId, ...form } })),
-    saveDraft: (id: string, expectedVersion: number, form: ArticleForm) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/draft`, { method: 'PUT', body: { ...form, expectedVersion } })),
+    create: (productId: string, form: ArticleForm) => attempt<{ readonly id: string; readonly version: number }>(api('/api/knowledge/articles', { method: 'POST', body: { productId, ...sentForm(form) } })),
+    saveDraft: (id: string, expectedVersion: number, form: ArticleForm) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/draft`, { method: 'PUT', body: { ...sentForm(form), expectedVersion } })),
     /** ADR-0170 §5: `changeMatters` tells whoever had completed it that it changed since. */
     publish: (id: string, expectedVersion: number, changeMatters: boolean) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/publish`, { method: 'POST', body: { expectedVersion, ...(changeMatters ? { changeMatters } : {}) } })),
     change: (id: string, change: ArticleChange, expectedVersion: number) => attempt<{ readonly version: number }>(api(`${urlOf(id)}/${change}`, { method: 'POST', body: { expectedVersion } })),

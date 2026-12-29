@@ -1,6 +1,6 @@
-import { BlobSource, Conversion, Input, MATROSKA, MP4, MPEG_TS, Mp4OutputFormat, Output, QTFF, Quality, StreamTarget, WEBM } from 'mediabunny';
+import { BlobSource, CanvasSink, Conversion, Input, MATROSKA, MP4, MPEG_TS, Mp4OutputFormat, Output, QTFF, Quality, StreamTarget, WEBM } from 'mediabunny';
 import type { InputVideoTrack } from 'mediabunny';
-import { VideoRefusal } from './article-videos';
+import { VideoRefusal, coverSize, coverTimes, isDarkPicture } from './article-videos';
 import type { PlannedVersion, VideoOriginal } from './article-videos';
 
 /**
@@ -41,6 +41,9 @@ async function privateFolder(): Promise<PrivateFolder> {
 
 interface Original extends Pick<VideoOriginal, 'duration' | 'width' | 'height'> {
   readonly input: Input;
+  readonly picture: InputVideoTrack;
+  /** The second its first picture or sound is at. */
+  readonly begins: number;
   readonly pictures: number;
 }
 
@@ -51,7 +54,7 @@ async function read(input: Input): Promise<Original> {
   const tracks = sound === null ? [picture] : [picture, sound];
   const begins = Math.max(0, await input.getFirstTimestamp(tracks)); // a version begins there too
   const { packetCount: pictures } = await picture.computePacketStats();
-  return { input, duration: (await input.computeDuration(tracks)) - begins, width: await picture.getDisplayWidth(), height: await picture.getDisplayHeight(), pictures };
+  return { input, picture, begins, duration: (await input.computeDuration(tracks)) - begins, width: await picture.getDisplayWidth(), height: await picture.getDisplayHeight(), pictures };
 }
 
 async function convert({ input, pictures }: Original, folder: FileSystemDirectoryHandle, version: PlannedVersion, { progress, signal }: Parameters<VideoOriginal['convert']>[1]): Promise<File> {
@@ -95,6 +98,28 @@ async function convert({ input, pictures }: Original, folder: FileSystemDirector
   }
 }
 
+const context = (width: number, height: number): OffscreenCanvasRenderingContext2D => {
+  const drawn = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
+  if (drawn === null) throw new Error('This browser draws nothing outside the page.');
+  return drawn;
+};
+
+/** ADR-0179 §3: the first picture of its first seconds that is not in black. JPEG, which every browser writes. */
+async function coverOf({ picture, begins, duration, ...measures }: Original): Promise<File | undefined> {
+  const { width, height } = coverSize(measures);
+  const seconds = coverTimes(duration).map((second) => begins + second);
+  const small = context(32, 18);
+  for await (const found of new CanvasSink(picture, { width, height, fit: 'fill' }).canvasesAtTimestamps(seconds)) {
+    if (found === null) continue;
+    small.drawImage(found.canvas, 0, 0, 32, 18);
+    if (isDarkPicture(small.getImageData(0, 0, 32, 18).data)) continue;
+    const whole = context(width, height);
+    whole.drawImage(found.canvas, 0, 0);
+    return new File([await whole.canvas.convertToBlob({ type: 'image/jpeg', quality: 0.85 })], 'cover.jpg', { type: 'image/jpeg' });
+  }
+  return undefined;
+}
+
 export async function openVideo(file: File): Promise<VideoOriginal> {
   if (!canConvert()) throw new VideoRefusal('VIDEO_NOT_CONVERTIBLE');
   const input = new Input({ source: new BlobSource(file), formats: FORMATS });
@@ -113,6 +138,7 @@ export async function openVideo(file: File): Promise<VideoOriginal> {
       converting = converted.catch(() => undefined);
       return converted;
     },
+    cover: () => coverOf(original),
     async close() {
       await converting; // what is being written cannot be deleted
       input.dispose();

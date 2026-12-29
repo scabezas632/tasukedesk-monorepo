@@ -7,7 +7,7 @@ import { message } from './support/messages';
 import { picture } from './support/pictures';
 import { agentClient, seedWorkspace, signIn } from './support/seed';
 
-/** ADR-0170 §1: a video from the agent's computer to the text of an article, with the converter of a real browser and a store that checks every temporary address. */
+/** ADR-0179: the video of an article, from the agent's computer to the place over its title, with the converter of a real browser and a store that checks every temporary address. */
 const part = (page: Page, name: string) => page.locator(`[data-part="${name}"]`);
 const press = (page: Page, key: string) => page.getByRole('button', { name: message(key), exact: true }).click();
 const video = (file: 'wide' | 'upright') => readFileSync(fileURLToPath(new URL(`fixtures/${file}.mp4`, import.meta.url)));
@@ -62,6 +62,9 @@ async function anArticle(page: Page) {
   return { world, editor };
 }
 
+/** The video is in the article: its card offers to take it out. */
+const arrived = (page: Page) => expect(part(page, 'article-video-remove')).toBeVisible({ timeout: 60_000 });
+
 /** Plays the video of the article on screen, and says how large its picture is. */
 async function played(page: Page): Promise<number[]> {
   await part(page, 'article-video-play').click();
@@ -74,18 +77,18 @@ test('a video is converted in the browser, sent to the store and played by who r
   test.setTimeout(120_000);
   const { world, editor } = await anArticle(page);
   await choose(page, 'como_enviar-un-archivo.mp4');
-  await expect(part(page, 'article-video-block')).toBeVisible({ timeout: 60_000 });
-  const name = part(page, 'article-video-title').locator('input');
-  await expect(name).toHaveValue('Como enviar un archivo');
-  await name.fill('Cómo enviar un archivo');
+  await arrived(page);
+  // The cover is a picture of the video, kept with the images of the product.
+  await expect.poll(() => part(page, 'article-video-card').locator('img').evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([1280, 720]);
   expect(await leftovers(page)).toEqual([]);
   await press(page, 'dojo.article.publish');
   await expect(part(page, 'article-status')).toHaveText(message('dojo.articles.status.PUBLISHED'));
-  await picture(page, 'dojo-article-video-block');
+  await picture(page, 'dojo-article-video-card');
 
   const api = await agentClient(editor.subject, editor.email);
   const { published } = await api.articlesRead(page.url().split('/').at(-1)!);
-  const { versions } = await api.articleVideosWatch(world.productId, published!.content.videos[0]!.id);
+  expect(published!.content.video).toEqual({ id: expect.any(String), duration: 2, coverId: expect.any(String) });
+  const { versions } = await api.articleVideosWatch(world.productId, published!.content.video!.id);
   expect(versions.map(({ quality, width, height }) => [quality, width, height])).toEqual([['720p', 1280, 720], ['480p', 854, 480]]);
   for (const { address, size, width, height } of versions) {
     const file = Buffer.from(await (await fetch(address.url)).arrayBuffer());
@@ -102,7 +105,7 @@ test('a video is converted in the browser, sent to the store and played by who r
   const reader = await (await browser.newContext({ locale: 'es-ES', timezoneId: 'UTC' })).newPage();
   await signIn(reader, await deskPersonOf(world, 'Lucía'));
   await reader.goto(new URL(page.url()).pathname);
-  await expect(part(reader, 'article-body').getByText('Cómo enviar un archivo')).toBeVisible();
+  await expect(part(reader, 'article-video-play')).toBeVisible();
   await picture(reader, 'dojo-article-video-reader');
   expect(await played(reader)).toEqual([1280, 720]);
   await picture(reader, 'dojo-article-video-playing');
@@ -112,7 +115,7 @@ test('one filmed upright and without sound has the versions it can have', async 
   test.setTimeout(120_000);
   await anArticle(page);
   await choose(page, 'de-pie.mp4', 'upright');
-  await expect(part(page, 'article-video-block')).toBeVisible({ timeout: 60_000 });
+  await arrived(page);
   expect(await played(page)).toEqual([360, 640]);
   await expect(part(page, 'article-video-quality')).toHaveCount(0); // it has one
 });
@@ -127,7 +130,7 @@ test('one on its way is given up, and nothing of it stays in the browser nor in 
   await expect(part(page, 'article-publish')).toBeDisabled();
   expect(await leftovers(page)).toHaveLength(1);
   await press(page, 'dojo.article.video.cancel');
-  await expect(part(page, 'article-video-upload')).toHaveCount(0);
+  await expect(part(page, 'article-video-choose')).toBeVisible();
   await expect(part(page, 'article-publish')).toBeEnabled();
   await expect.poll(() => leftovers(page)).toEqual([]);
   expect(calls).toEqual([]);
@@ -143,13 +146,14 @@ test('what a closed page left is deleted by the next video', async ({ page, cont
   const other = await context.newPage();
   await other.goto('/dojo/articles/new');
   await choose(other, 'dos.mp4');
-  await expect(part(other, 'article-video-block')).toBeVisible({ timeout: 60_000 });
+  await arrived(other);
   expect(await leftovers(other)).toHaveLength(1); // the one of the page still open
   await page.close();
   // The browser lets go of what a closed page held a moment later; until then the folder is still taken for one in use.
   await expect.poll(() => other.evaluate(async () => ((await navigator.locks.query()).held ?? []).filter(({ name }) => name?.startsWith('tasuke-article-video-')).length)).toBe(0);
   await choose(other, 'tres.mp4');
-  await expect(part(other, 'article-video-block')).toHaveCount(2, { timeout: 60_000 });
+  await expect(part(other, 'article-video-progress')).toBeVisible();
+  await arrived(other); // it took the place of the one before
   expect(await leftovers(other)).toEqual([]);
 });
 
@@ -161,9 +165,9 @@ test('a browser that cannot convert it says so, and sends nothing', async ({ pag
   await anArticle(page);
   const calls = callsOf(page);
   await choose(page, 'enviar-un-archivo.mp4');
-  await expect(part(page, 'article-video-upload')).toContainText(message('errors.VIDEO_NOT_CONVERTIBLE'));
+  await expect(part(page, 'article-video-card')).toContainText(message('errors.VIDEO_NOT_CONVERTIBLE'));
   await picture(page, 'dojo-article-video-refused');
   await press(page, 'dojo.article.video.dismiss');
-  await expect(part(page, 'article-video-upload')).toHaveCount(0);
+  await expect(part(page, 'article-video-choose')).toBeVisible();
   expect([calls, await leftovers(page)]).toEqual([[], []]);
 });

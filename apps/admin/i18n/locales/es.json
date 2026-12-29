@@ -9571,12 +9571,10 @@
         "TABLE_ALIGNMENT_NOT_ALLOWED": "Tiene una tabla con columnas alineadas, que no se admite.",
         "UNKNOWN_CALLOUT": "Tiene un aviso de un tipo que no existe.",
         "EMPTY_CALLOUT": "Tiene un aviso vacío.",
-        "FILE_NOT_ALLOWED": "Tiene un archivo: un artículo solo lleva imágenes y videos.",
+        "FILE_NOT_ALLOWED": "Tiene un archivo: el texto solo lleva imágenes.",
         "TOO_MANY_IMAGES": "Tiene demasiadas imágenes: hasta 50.",
         "IMAGE_NOT_FOUND": "Tiene una imagen que no es de este producto o ya no está: quítala y súbela de nuevo.",
-        "TOO_MANY_VIDEOS": "Tiene demasiados videos: hasta 10.",
-        "VIDEO_NOT_FOUND": "Tiene un video que no es de este producto o ya no está: quítalo y súbelo de nuevo.",
-        "VIDEO_TITLE_REQUIRED": "Tiene un video sin título: escríbelo."
+        "VIDEO_NOT_ALLOWED": "Tiene un video dentro del texto: el video va arriba, en su propia tarjeta."
       },
       "topicsReasons": {
         "REQUIRED": "Elige al menos un tema para publicar.",
@@ -9657,15 +9655,24 @@
         "WARNING": "Aviso: atención"
       },
       "video": {
-        "tool": "Video",
-        "most": "Un artículo lleva hasta {max} videos.",
+        "label": "Video del artículo",
+        "add": "Agrega un video",
+        "addHint": "Irá arriba de todo, antes del título. Arrástralo aquí o elígelo.",
+        "choose": "Elegir video",
+        "drop": "Suelta el video aquí",
+        "dropHint": "Se convierte en tu navegador, en calidades de hasta 1080p.",
+        "lasts": "Dura {length}.",
+        "replace": "Reemplazar",
+        "remove": "Quitar",
+        "removed": "Quitaste el video del borrador.",
+        "restore": "Deshacer",
+        "same": "El mismo video del {language}",
+        "sameHint": "Se reemplaza o se quita desde el {language}.",
         "one": "Espera a que termine el video que ya está en camino.",
-        "place": "Aquí irá el video",
-        "title": "Título del video",
-        "titleRequired": "Escribe el título del video.",
-        "remove": "Quitar el video",
-        "play": "Reproducir video",
-        "playFor": "Reproducir video · {length}",
+        "only": "Un artículo lleva un solo video.",
+        "taken": "El artículo ya tiene un video: para cambiarlo, usa «Reemplazar» arriba del texto.",
+        "elsewhere": "El video se cambia desde el {language}.",
+        "play": "Reproducir video {length}",
         "loading": "Cargando video…",
         "failed": "No pudimos cargar el video.",
         "quality": "Calidad",
@@ -9676,15 +9683,17 @@
           "CONVERTING": "Convirtiendo el video…",
           "UPLOADING": "Subiendo el video…"
         },
-        "keepOpen": "Deja esta pestaña abierta hasta que termine. Conserva también el archivo original: aquí solo se guardan las versiones convertidas.",
-        "long": "Dura {length}. Pocas personas miran más de 6 minutos: considera dividirlo en varios.",
+        "part": "Paso {part} de 2 · {percent}",
+        "keepOpen": "Deja esta pestaña abierta: mientras tanto puedes escribir. Conserva el archivo original, porque aquí solo se guardan las versiones convertidas.",
+        "stays": "El artículo sigue con el video que tenía.",
+        "long": "Dura {length}. Pocas personas miran más de 6 minutos: considera dividirlo en varios artículos.",
         "cancel": "Cancelar",
         "retry": "Reintentar",
         "dismiss": "Descartar",
-        "waiting": "Hay un video en camino: podrás publicar cuando esté en el texto.",
-        "waitingNew": "Hay un video en camino: podrás guardar cuando esté en el texto.",
-        "failedNew": "El video no llegó al texto: reintenta o descártalo para guardar.",
-        "arrived": "«{title}» ya está en el texto. Guarda el borrador para conservarlo."
+        "waiting": "Hay un video en camino: podrás publicar cuando llegue.",
+        "waitingNew": "Hay un video en camino: podrás guardar cuando llegue.",
+        "failedNew": "El video no llegó: reintenta o descártalo para guardar.",
+        "arrived": "El video ya está en el artículo. Guarda el borrador para conservarlo."
       },
       "validity": {
         "title": "Próxima revisión",
@@ -9735,6 +9744,10 @@
         "academy": "En la academia, en {topics}.",
         "academyAny": "En la academia.",
         "course": "En el curso {names}. | En los cursos {names}."
+      },
+      "videoReasons": {
+        "VIDEO_NOT_FOUND": "Ese video no es de este producto o ya no está: reemplázalo o quítalo.",
+        "IMAGE_NOT_FOUND": "La portada de este video ya no está: reemplaza el video."
       }
     },
     "completers": {

@@ -26,12 +26,23 @@
   max-inline-size: 47.5rem;
   min-width: 0;
   margin-inline: auto;
-  padding: var(--space-6) clamp(var(--space-4), 7cqi, 3.5rem);
+  padding: var(--sheet-block) var(--sheet-inline);
   background: var(--color-surface);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-raised);
 
+  --sheet-block: var(--space-6);
+  --sheet-inline: clamp(var(--space-4), 7cqi, 3.5rem);
   --field-inset: calc(var(--space-1) + 1px); /* the padding and the line of a `SheetField` */
+}
+
+/* ADR-0179 §2: the video of an article goes over its title, from edge to edge of the paper. */
+.sheet :deep(.paper > .paper__video) {
+  margin: calc(-1 * var(--sheet-block)) calc(-1 * var(--sheet-inline)) var(--space-3);
+}
+
+.sheet :deep(.paper > .paper__video > .video__frame) {
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
 }
 
 /* The title and the line under it take the room of the fields they are written in, so nothing moves from one view to the other. */

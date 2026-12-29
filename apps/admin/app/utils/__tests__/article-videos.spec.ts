@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ArticleVideoJob, VideoRefusal, articleVideoTitle, articleVideoVersions, formatVideoLength, sendVideoVersion } from '../article-videos';
+import { ArticleVideoJob, VideoRefusal, articleVideoVersions, coverSize, coverTimes, formatVideoLength, isDarkPicture, sendVideoVersion } from '../article-videos';
 import type { ArticleVideoDeps, ArticleVideoState, PlannedVersion, VideoOriginal } from '../article-videos';
 
 const sizes = (width: number, height: number) => articleVideoVersions({ width, height }).map((version) => `${version.quality} ${version.width}x${version.height}`);
@@ -32,18 +32,30 @@ describe('the versions a video is converted to (ADR-0170 §1)', () => {
   });
 });
 
-describe('the words of a video', () => {
-  it.each([
-    ['Configurar_la-cuenta.mp4', 'Configurar la cuenta'],
-    ['  primeros   pasos.final.MOV ', 'Primeros pasos.final'],
-    ['.mp4', ''],
-    ['x'.repeat(200) + '.webm', 'X' + 'x'.repeat(119)],
-  ])('start from the name of the file: %s', (name, title) => {
-    expect(articleVideoTitle(name)).toBe(title);
+it('says how long a video is in minutes and seconds', () => {
+  expect([9, 90, 1800].map(formatVideoLength)).toEqual(['0:09', '1:30', '30:00']);
+});
+
+describe('the cover of a video (ADR-0179 §3)', () => {
+  it('is looked for in its first seconds, or halfway through one of a second', () => {
+    expect(coverTimes(600)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(coverTimes(3.5)).toEqual([1, 2, 3]);
+    expect(coverTimes(3)).toEqual([1, 2]);
+    expect(coverTimes(1)).toEqual([0.5]);
   });
 
-  it('say how long it is', () => {
-    expect([9, 90, 1800].map(formatVideoLength)).toEqual(['0:09', '1:30', '30:00']);
+  it('is no larger than what shows it, and never enlarged', () => {
+    expect([coverSize({ width: 3840, height: 2160 }), coverSize({ width: 1080, height: 1920 }), coverSize({ width: 640, height: 360 })]).toEqual([
+      { width: 1280, height: 720 },
+      { width: 720, height: 1280 },
+      { width: 640, height: 360 },
+    ]);
+  });
+
+  it('is not a black picture, nor one that hardly shows anything', () => {
+    const pixels = (...levels: number[]) => new Uint8ClampedArray(levels.flatMap((level) => [level, level, level, 255]));
+    expect([pixels(0, 0, 0, 0), pixels(16, 16, 20, 18), pixels(0, 0, 0, 255), pixels(120, 90, 200, 30)].map(isDarkPicture)).toEqual([true, true, false, false]);
+    expect(isDarkPicture(new Uint8ClampedArray([0, 0, 255, 255]))).toBe(false); // a slide of plain blue is no black one
   });
 });
 
@@ -66,6 +78,7 @@ describe('a video on its way to an article', () => {
         progress(0.5);
         return Promise.resolve(new File(['x'.repeat(version.quality === '720p' ? 300 : 100)], version.quality));
       }),
+      cover: vi.fn(() => Promise.resolve(new File(['cover'], 'cover'))),
       close: vi.fn(() => Promise.resolve(void log.push('close'))),
     };
     deps = {
@@ -87,12 +100,17 @@ describe('a video on its way to an article', () => {
         log.push(`complete ${id}`);
         return Promise.resolve({ ok: true as const });
       }),
+      cover: vi.fn((picture: File) => {
+        log.push(`cover ${String(picture.size)}`);
+        return Promise.resolve({ ok: true as const, id: 'i1' });
+      }),
     };
   });
   const make = () => new ArticleVideoJob(file, deps, (state) => said.push(state));
+  const ARRIVED = { id: 'v1', duration: 61, coverId: 'i1' };
 
   it('is converted whole before anything of it is sent, and then sent version by version', async () => {
-    expect(await make().run()).toBe('v1');
+    expect(await make().run()).toEqual(ARRIVED);
     expect(log).toEqual([
       'convert 720p',
       'convert 480p',
@@ -102,6 +120,7 @@ describe('a video on its way to an article', () => {
       'address v1 480p',
       'send 100',
       'complete v1',
+      'cover 5',
       'close',
     ]);
     expect(deps.send).toHaveBeenCalledWith(expect.objectContaining(ADDRESS), expect.anything(), expect.anything());
@@ -126,8 +145,8 @@ describe('a video on its way to an article', () => {
     [30 * 60 + 1, 'VIDEO_TOO_LONG'],
   ])('lasts half an hour at most: %s seconds', async (duration, failure) => {
     original = { ...original, duration };
-    const id = await make().run();
-    expect(id).toBe(failure === undefined ? 'v1' : undefined);
+    const video = await make().run();
+    expect(video?.id).toBe(failure === undefined ? 'v1' : undefined);
     if (failure === undefined) return;
     expect(said.at(-1)).toEqual({ step: 'FAILED', progress: 0, duration: 30 * 60 + 1, failure });
     expect(log).toEqual([]);
@@ -150,8 +169,9 @@ describe('a video on its way to an article', () => {
     expect(said.at(-1)).toMatchObject({ step: 'FAILED', failure: 'VIDEO_UPLOAD_FAILED', duration: 61 });
     expect(original.close).not.toHaveBeenCalled(); // what was converted is still there
     log = [];
-    expect(await job.run()).toBe('v1');
-    expect(log).toEqual(['address v1 480p', 'send 100', 'complete v1', 'close']);
+    expect(await job.run()).toEqual(ARRIVED);
+    expect(log).toEqual(['address v1 480p', 'send 100', 'complete v1', 'cover 5', 'close']);
+    expect(original.cover).toHaveBeenCalledOnce();
   });
 
   it('converts again only what was not converted', async () => {
@@ -159,7 +179,7 @@ describe('a video on its way to an article', () => {
     const job = make();
     await job.run();
     expect(said.at(-1)?.failure).toBe('VIDEO_NO_SPACE');
-    expect(await job.run()).toBe('v1');
+    expect(await job.run()).toEqual(ARRIVED);
     expect(log.filter((line) => line.startsWith('convert'))).toEqual(['convert 480p']);
     expect(deps.open).toHaveBeenCalledOnce();
   });
@@ -191,7 +211,7 @@ describe('a video on its way to an article', () => {
     vi.mocked(deps.start).mockResolvedValueOnce({ ok: true, id: 'v1' }).mockResolvedValueOnce({ ok: true, id: 'v2' });
     const job = make();
     expect(await job.run()).toBeUndefined();
-    expect(await job.run()).toBe('v2');
+    expect(await job.run()).toMatchObject({ id: 'v2' });
     expect(vi.mocked(deps.address).mock.calls.map(([id, quality]) => `${id} ${quality}`)).toEqual(asked);
   });
 
@@ -200,16 +220,38 @@ describe('a video on its way to an article', () => {
     const job = make();
     expect(await job.run()).toBeUndefined();
     log = [];
-    expect(await job.run()).toBe('v1');
-    expect(log).toEqual(['complete v1', 'close']);
+    expect(await job.run()).toEqual(ARRIVED);
+    expect(log).toEqual(['complete v1', 'cover 5', 'close']);
   });
 
   it('sends again what did not arrive whole', async () => {
     vi.mocked(deps.complete).mockResolvedValueOnce({ ok: false, code: 'ARTICLE_VIDEO_INCOMPLETE' });
     const job = make();
     expect(await job.run()).toBeUndefined();
-    expect(await job.run()).toBe('v1');
+    expect(await job.run()).toEqual(ARRIVED);
     expect(vi.mocked(deps.address).mock.calls.map(([id, quality]) => `${id} ${quality}`)).toEqual(['v1 720p', 'v1 480p', 'v1 720p', 'v1 480p']);
+  });
+
+  it.each([
+    ['none of its first pictures is worth it', () => (original = { ...original, cover: () => Promise.resolve(undefined) })],
+    ['the browser could not take it', () => (original = { ...original, cover: () => Promise.reject(new Error('DecodingError')) })],
+    ['the API refuses it', () => (deps = { ...deps, cover: () => Promise.resolve({ ok: false, code: 'INVALID_ARTICLE_IMAGE' }) })],
+    ['it is lost on its way', () => (deps = { ...deps, cover: () => Promise.reject(new Error('offline')) })],
+  ])('gets there without a cover when %s', async (_name, fail) => {
+    fail();
+    expect(await make().run()).toEqual({ ...ARRIVED, coverId: null });
+    expect(said.at(-1)?.failure).toBeUndefined();
+  });
+
+  it('is given up while its cover is on its way too', async () => {
+    const sending = Promise.withResolvers<{ ok: true; id: string }>();
+    deps = { ...deps, cover: vi.fn(() => sending.promise) };
+    const job = make();
+    const run = job.run();
+    await vi.waitFor(() => expect(deps.cover).toHaveBeenCalled());
+    job.cancel();
+    sending.resolve({ ok: true, id: 'i1' });
+    expect(await run).toBeUndefined();
   });
 
   it('leaves nothing behind when the agent cancels, wherever it was, and says no more', async () => {

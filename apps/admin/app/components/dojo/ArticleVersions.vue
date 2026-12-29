@@ -8,6 +8,7 @@ import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import ArticleBody from './ArticleBody.vue';
+import ArticleVideo from './ArticleVideo.vue';
 
 /** ADR-0170 §1: every version of the article that was published, the last one first, each open to read as the customers saw it. `current` is the one they read now, if any, and `translated` those of the other languages (ADR-0172 §4); `languages`: the article has more than one, so each says which it is of. */
 const props = defineProps<{ articleId: string; productId: string; current: number | undefined; translated?: readonly number[]; languages?: boolean; actions: Pick<ArticleActions, 'versions' | 'version'> }>();
@@ -120,6 +121,13 @@ const title = computed(() => t('dojo.article.versions.version', { number: readin
         <p class="cfg-muted">
           {{ when(read) }}
         </p>
+        <ArticleVideo
+          v-if="read.content.video"
+          :key="read.content.video.id"
+          :product-id="productId"
+          :video="read.content.video"
+          :title="read.content.title"
+        />
         <h3 :lang="read.content.language">
           {{ read.content.title }}
         </h3>

@@ -7,6 +7,7 @@ import ArticleBody from '../../../components/dojo/ArticleBody.vue';
 import ArticleEditor from '../../../components/dojo/ArticleEditor.vue';
 import ArticleFacts from '../../../components/dojo/ArticleFacts.vue';
 import ArticleSheet from '../../../components/dojo/ArticleSheet.vue';
+import ArticleVideo from '../../../components/dojo/ArticleVideo.vue';
 import EditorFrame from '../../../components/dojo/EditorFrame.vue';
 import LanguageTabs from '../../../components/dojo/LanguageTabs.vue';
 import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
@@ -113,6 +114,14 @@ const unsaved = useUnsavedChanges(dirty, (to, from) => to.params.id !== from.par
         />
         <ArticleSheet>
           <div class="paper">
+            <ArticleVideo
+              v-if="reading.video"
+              :key="reading.video.id"
+              class="paper__video"
+              :product-id="shown.productId"
+              :video="reading.video"
+              :title="reading.title"
+            />
             <h1
               class="paper__title"
               :lang="reading.language"

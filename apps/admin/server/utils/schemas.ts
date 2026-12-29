@@ -588,7 +588,9 @@ export const uploadArticleVideoBody = z.object({ quality: articleVideoQuality })
 export const MAX_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024;
 export const articleVersionParams = z.object({ id: uuid, number: z.coerce.number().int().min(1) });
 export const articleListQuery = z.object({ productId: uuid }).strict();
-const articleContent = z.object({ title: z.string().max(480), summary: z.string().max(1200), text: z.string().max(100_000), topicIds: z.array(uuid).max(20), language: z.enum(['es', 'en']) });
+/** ADR-0179 §1: the video over the text and its cover; a page from before it says nothing of it, and the API keeps what there was. */
+const articleVideoChoice = z.object({ id: uuid, coverId: uuid.nullable() }).strict().nullable().optional();
+const articleContent = z.object({ title: z.string().max(480), summary: z.string().max(1200), text: z.string().max(100_000), topicIds: z.array(uuid).max(20), language: z.enum(['es', 'en']), video: articleVideoChoice });
 export const createArticleBody = articleContent.extend({ productId: uuid }).strict();
 /** `expectedVersion` is the version the agent read: the API refuses to write over a later one. */
 export const changeArticleBody = z.object({ expectedVersion: z.number().int().min(1) }).strict();

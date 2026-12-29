@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useId, useTemplateRef } from 'vue';
+import { useId } from 'vue';
 import type { ArticleLanguage } from '@tasuke/sdk';
 import type { JSONContent } from '@tiptap/core';
 import { MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TITLE } from '../../utils/articles';
@@ -23,13 +23,11 @@ defineProps<{
   errors: { readonly title?: string | undefined; readonly summary?: string | undefined; readonly text?: string | undefined };
   actions: Pick<ArticleActions, 'uploadImage'>;
   videos: boolean;
-  videoPending: boolean;
+  noVideo: string | undefined;
 }>();
 const emit = defineEmits<{ 'update:title': [value: string]; 'update:summary': [value: string]; change: [state: RichTextState]; video: [file: File]; save: [] }>();
 const { t } = useI18n();
 const id = useId();
-const field = useTemplateRef<{ insertVideo: (video: { readonly videoId: string; readonly title: string }) => boolean }>('field');
-defineExpose({ insertVideo: (video: { readonly videoId: string; readonly title: string }): boolean => field.value?.insertVideo(video) === true });
 </script>
 
 <template>
@@ -43,7 +41,6 @@ defineExpose({ insertVideo: (video: { readonly videoId: string; readonly title: 
     >{{ t('dojo.article.text') }}</span>
     <ArticleText
       :key="revision"
-      ref="field"
       :product-id="productId"
       :labelledby="`${id}-text`"
       :describedby="errors.text ? `${id}-text-error` : undefined"
@@ -51,7 +48,7 @@ defineExpose({ insertVideo: (video: { readonly videoId: string; readonly title: 
       :invalid="errors.text !== undefined"
       :actions="actions"
       :videos="videos"
-      :video-pending="videoPending"
+      :no-video="noVideo"
       @change="emit('change', $event)"
       @video="emit('video', $event)"
     >
@@ -91,7 +88,6 @@ defineExpose({ insertVideo: (video: { readonly videoId: string; readonly title: 
         >
           {{ errors.text }}
         </UiNotice>
-        <slot name="foot" />
       </template>
     </ArticleText>
   </div>

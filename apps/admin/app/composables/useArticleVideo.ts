@@ -1,34 +1,36 @@
 import { computed, onScopeDispose, readonly, ref, shallowRef } from 'vue';
+import type { ShownArticleVideo } from '@tasuke/sdk';
 import type { ArticleActions } from '../utils/articles';
-import { ArticleVideoJob, articleVideoTitle, canRetryVideo, sendVideoVersion } from '../utils/article-videos';
+import { ArticleVideoJob, canRetryVideo, sendVideoVersion } from '../utils/article-videos';
 import type { ArticleVideoState } from '../utils/article-videos';
 
 /**
  * ADR-0170 §1: the video on its way to the article an agent is writing, one at a time. `arrived` is told once the article may show it. The converter and its library are loaded with the first
  * video chosen; leaving the page gives it up.
  */
-export function useArticleVideo(productId: string, actions: Pick<ArticleActions, 'startVideo' | 'videoAddress' | 'completeVideo'>, arrived: (video: { readonly videoId: string; readonly title: string }) => void) {
+export function useArticleVideo(productId: string, actions: Pick<ArticleActions, 'startVideo' | 'videoAddress' | 'completeVideo' | 'uploadImage'>, arrived: (video: ShownArticleVideo) => void) {
   const state = shallowRef<ArticleVideoState>();
-  const title = ref('');
+  const fileName = ref('');
   let job: ArticleVideoJob | undefined;
 
   async function run(): Promise<void> {
     const mine = job;
-    const videoId = await mine?.run();
-    if (videoId === undefined || mine !== job) return;
+    const video = await mine?.run();
+    if (video === undefined || mine !== job) return;
     job = undefined;
     state.value = undefined;
-    arrived({ videoId, title: title.value });
+    arrived(video);
   }
   function start(file: File): void {
     cancel();
-    title.value = articleVideoTitle(file.name);
+    fileName.value = file.name;
     const deps = {
       open: async (chosen: File) => (await import('../utils/article-video-converter')).openVideo(chosen),
       start: (video: Parameters<ArticleActions['startVideo']>[1]) => actions.startVideo(productId, video),
       address: (videoId: string, quality: Parameters<ArticleActions['videoAddress']>[2]) => actions.videoAddress(productId, videoId, quality),
       send: sendVideoVersion,
       complete: (videoId: string) => actions.completeVideo(productId, videoId),
+      cover: (picture: File) => actions.uploadImage(productId, picture),
     };
     job = new ArticleVideoJob(file, deps, (said) => (state.value = said));
     void run();
@@ -43,7 +45,8 @@ export function useArticleVideo(productId: string, actions: Pick<ArticleActions,
 
   return {
     state: readonly(state),
-    title,
+    /** What the file the agent chose is called: it stays here. */
+    fileName: readonly(fileName),
     /** It is being converted or sent. */
     moving: computed(() => state.value !== undefined && state.value.step !== 'FAILED'),
     /** Or it failed and may still get there: leaving the page would lose what was converted. */

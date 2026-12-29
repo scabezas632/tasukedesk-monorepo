@@ -1,4 +1,4 @@
-import type { ArticleVideoVersion, ArticleVideoVersionQuality, StartArticleVideoRequest, TemporaryAddress } from '@tasuke/sdk';
+import type { ArticleVideoVersion, ArticleVideoVersionQuality, ShownArticleVideo, StartArticleVideoRequest, TemporaryAddress } from '@tasuke/sdk';
 import type { ArticleOutcome } from './articles';
 
 /**
@@ -6,12 +6,10 @@ import type { ArticleOutcome } from './articles';
  * reads and writes the video itself is `article-video-converter.ts`, which loads its library only when a video is chosen.
  */
 
-// The limits of the API, written again: the panel only imports the SDK.
-export const MAX_ARTICLE_VIDEOS = 10;
+// The limit of the API, written again: the panel only imports the SDK.
 export const MAX_ARTICLE_VIDEO_SECONDS = 30 * 60;
 /** From here on the editor suggests to divide it: few people watch more. */
 export const LONG_ARTICLE_VIDEO_SECONDS = 6 * 60;
-export const MAX_ARTICLE_VIDEO_TITLE = 120;
 
 /** From the best to the lightest: the most its longer and its shorter side measure, whichever way it was filmed, and the bits of a second of it. */
 const QUALITIES: ReadonlyArray<readonly [quality: ArticleVideoVersionQuality, longer: number, shorter: number, bitrate: number]> = [
@@ -36,17 +34,32 @@ export function articleVideoVersions({ width, height }: { readonly width: number
   return planned.filter((version, index) => planned[index + 1]?.width !== version.width || planned[index + 1]?.height !== version.height);
 }
 
+/** The seconds where its cover is looked for (ADR-0179 §3): the first ones, or halfway through one of a second. */
+export function coverTimes(duration: number): number[] {
+  const seconds = Array.from({ length: 10 }, (_, index) => index + 1).filter((second) => second < duration);
+  return seconds.length === 0 ? [duration / 2] : seconds;
+}
+
+/** What its cover measures: never more than what shows it, never enlarged. */
+export function coverSize({ width, height }: { readonly width: number; readonly height: number }): { readonly width: number; readonly height: number } {
+  const scale = Math.min(1, 1280 / Math.max(width, height), 720 / Math.min(width, height));
+  return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
+/** How bright its points are at least, of 255 and on average, for a picture to be worth a cover: many videos start in black. */
+const COVER_LIGHT = 24;
+/** Whether a picture, as the canvas gives its points (red, green, blue and alpha), hardly shows anything. */
+export function isDarkPicture(points: Uint8ClampedArray): boolean {
+  let light = 0;
+  for (let at = 0; at < points.length; at += 4) light += Math.max(points[at] ?? 0, points[at + 1] ?? 0, points[at + 2] ?? 0);
+  return light / (points.length / 4) < COVER_LIGHT;
+}
+
 /** Whether a file is a video, by what the system says of it; many know no type for an MKV. */
 export const isVideoFile = ({ name, type }: File): boolean => type.startsWith('video/') || /\.mkv$/i.test(name);
 
 /** `1:30`: minutes and seconds. */
 export const formatVideoLength = (seconds: number): string => `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
-
-/** What a video is called until the agent writes its title: the name of its file, as words. */
-export function articleVideoTitle(fileName: string): string {
-  const words = fileName.replace(/\.[^.]*$/, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return (words.charAt(0).toUpperCase() + words.slice(1)).slice(0, MAX_ARTICLE_VIDEO_TITLE);
-}
 
 /** Why a video did not get to the article, with a code that has its words in `errors`. */
 export class VideoRefusal extends Error {
@@ -64,6 +77,8 @@ export interface VideoOriginal {
   readonly height: number;
   /** Writes one version; `progress` goes from 0 to 1. */
   readonly convert: (version: PlannedVersion, options: { readonly progress: (part: number) => void; readonly signal: AbortSignal }) => Promise<File>;
+  /** A picture of its first seconds that shows something, for its cover (ADR-0179 §3); nothing when they are all in black. */
+  readonly cover: () => Promise<File | undefined>;
   /** Forgets it and deletes what was written. */
   readonly close: () => Promise<void>;
 }
@@ -96,6 +111,8 @@ export interface ArticleVideoDeps {
   readonly address: (videoId: string, quality: ArticleVideoVersionQuality) => Promise<ArticleOutcome<TemporaryAddress>>;
   readonly send: (address: TemporaryAddress, version: Blob, options: SendOptions) => Promise<void>;
   readonly complete: (videoId: string) => Promise<ArticleOutcome>;
+  /** Keeps its cover, as an image of the articles. */
+  readonly cover: (picture: File) => Promise<ArticleOutcome<{ readonly id: string }>>;
 }
 
 export interface ArticleVideoState {
@@ -118,12 +135,13 @@ function accepted<T extends object>(outcome: ArticleOutcome<T>): T {
 }
 
 /**
- * One video, from the file the agent chose to one an article may name. All its versions are converted before any is sent, so a browser that cannot do it sends nothing. After a failure `run`
- * goes on where it was; `cancel` leaves nothing behind, and whoever gives up on one that failed calls it too.
+ * One video, from the file the agent chose to one an article may show, with its cover. All its versions are converted before any is sent, so a browser that cannot do it sends nothing. A cover
+ * that could not be taken or kept holds nothing up: the video is shown without it. After a failure `run` goes on where it was; `cancel` leaves nothing behind, and whoever gives up on one that failed calls it too.
  */
 export class ArticleVideoJob {
   private original: VideoOriginal | undefined;
   private versions: readonly PlannedVersion[] = [];
+  private cover: File | undefined;
   private readonly converted = new Map<ArticleVideoVersionQuality, File>();
   private videoId: string | undefined;
   private readonly sent = new Set<ArticleVideoVersionQuality>();
@@ -136,12 +154,12 @@ export class ArticleVideoJob {
     private readonly changed: (state: ArticleVideoState) => void,
   ) {}
 
-  /** The id of the video once an article may show it; nothing when it failed, which `changed` says, or when it was cancelled. */
-  async run(): Promise<string | undefined> {
+  /** The video once an article may show it; nothing when it failed, which `changed` says, or when it was cancelled. */
+  async run(): Promise<ShownArticleVideo | undefined> {
     try {
-      const videoId = await this.go();
+      const video = await this.go();
       await this.close();
-      return videoId;
+      return video;
     } catch (error) {
       if (this.stop.signal.aborted) return undefined;
       this.say('FAILED', 0, error instanceof VideoRefusal ? error.code : 'VIDEO_CONVERSION_FAILED');
@@ -155,7 +173,7 @@ export class ArticleVideoJob {
     void this.close();
   }
 
-  private async go(): Promise<string> {
+  private async go(): Promise<ShownArticleVideo> {
     const original = this.original ?? (await this.open());
     if (this.duration(original) > MAX_ARTICLE_VIDEO_SECONDS) throw new VideoRefusal('VIDEO_TOO_LONG');
     await this.convert(original);
@@ -163,7 +181,7 @@ export class ArticleVideoJob {
     const videoId = (this.videoId ??= await this.start(original));
     for (const { quality } of this.versions) if (!this.sent.has(quality)) await this.send(videoId, quality);
     await this.complete(videoId);
-    return videoId;
+    return { id: videoId, duration: this.duration(original), coverId: await this.keepCover() };
   }
 
   private duration({ duration }: VideoOriginal): number {
@@ -177,7 +195,16 @@ export class ArticleVideoJob {
     if (this.stop.signal.aborted) await this.close();
     this.going();
     this.versions = articleVideoVersions(original);
+    if (this.duration(original) <= MAX_ARTICLE_VIDEO_SECONDS) this.cover = await original.cover().catch(() => undefined);
+    this.going();
     return original;
+  }
+
+  private async keepCover(): Promise<string | null> {
+    if (this.cover === undefined) return null;
+    const outcome = await this.deps.cover(this.cover).catch(() => undefined);
+    this.going();
+    return outcome?.ok === true ? outcome.id : null;
   }
 
   private async convert(original: VideoOriginal): Promise<void> {

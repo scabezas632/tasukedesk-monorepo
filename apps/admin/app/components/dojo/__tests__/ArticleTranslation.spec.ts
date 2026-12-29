@@ -15,7 +15,7 @@ import ArticleEditor from '../ArticleEditor.vue';
 const copy = es.dojo.article;
 const TOPICS: Topic[] = [{ id: 't1', productId: 'p1', name: 'Cuenta', parentTopicId: null, depth: 1, archived: false }];
 const ANA = { agentId: 'a1', displayName: 'Ana' };
-const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Entra a tu perfil.', topicIds: ['t1'], language: 'es', videos: [], ...overrides });
+const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Entra a tu perfil.', topicIds: ['t1'], language: 'es', video: null, videos: [], ...overrides });
 const translated = (overrides: Partial<ArticleTranslationContent> = {}): ArticleTranslationContent => ({ title: 'Change the password', summary: 'The steps', text: 'Open your profile.', videos: [], ...overrides });
 const publication = (number: number, what: ArticleTranslationContent) => ({ number, content: what, publishedAt: '2026-12-20T12:00:00.000Z', publishedBy: ANA });
 const en = (overrides: Partial<ArticleTranslation> = {}): ArticleTranslation => ({ language: 'en', draft: translated(), published: null, outdated: false, ...overrides });

@@ -9571,12 +9571,10 @@
         "TABLE_ALIGNMENT_NOT_ALLOWED": "It has a table with aligned columns, which is not allowed.",
         "UNKNOWN_CALLOUT": "It has a callout of a kind that does not exist.",
         "EMPTY_CALLOUT": "It has an empty callout.",
-        "FILE_NOT_ALLOWED": "It has a file: an article only takes images and videos.",
+        "FILE_NOT_ALLOWED": "It has a file: the text only takes images.",
         "TOO_MANY_IMAGES": "It has too many images: up to 50.",
         "IMAGE_NOT_FOUND": "It has an image that is not of this product or is no longer there: remove it and upload it again.",
-        "TOO_MANY_VIDEOS": "It has too many videos: up to 10.",
-        "VIDEO_NOT_FOUND": "It has a video that is not of this product or is gone: remove it and upload it again.",
-        "VIDEO_TITLE_REQUIRED": "It has a video without a title: write it."
+        "VIDEO_NOT_ALLOWED": "It has a video inside the text: the video goes above, in its own card."
       },
       "topicsReasons": {
         "REQUIRED": "Choose at least one topic to publish.",
@@ -9657,15 +9655,24 @@
         "WARNING": "Callout: warning"
       },
       "video": {
-        "tool": "Video",
-        "most": "An article takes up to {max} videos.",
+        "label": "Video of the article",
+        "add": "Add a video",
+        "addHint": "It goes above everything, before the title. Drag it here or choose it.",
+        "choose": "Choose a video",
+        "drop": "Drop the video here",
+        "dropHint": "It is converted in your browser, in qualities of up to 1080p.",
+        "lasts": "It lasts {length}.",
+        "replace": "Replace",
+        "remove": "Remove",
+        "removed": "You removed the video from the draft.",
+        "restore": "Undo",
+        "same": "The same video as in {language}",
+        "sameHint": "It is replaced or removed from {language}.",
         "one": "Wait for the video that is already on its way.",
-        "place": "The video will go here",
-        "title": "Video title",
-        "titleRequired": "Write the title of the video.",
-        "remove": "Remove the video",
-        "play": "Play video",
-        "playFor": "Play video · {length}",
+        "only": "An article takes a single video.",
+        "taken": "The article already has a video: to change it, use “Replace” above the text.",
+        "elsewhere": "The video is changed from {language}.",
+        "play": "Play video {length}",
         "loading": "Loading video…",
         "failed": "We could not load the video.",
         "quality": "Quality",
@@ -9676,15 +9683,17 @@
           "CONVERTING": "Converting the video…",
           "UPLOADING": "Uploading the video…"
         },
-        "keepOpen": "Keep this tab open until it finishes. Keep the original file too: only the converted versions are stored here.",
-        "long": "It lasts {length}. Few people watch more than 6 minutes: consider splitting it into several.",
+        "part": "Step {part} of 2 · {percent}",
+        "keepOpen": "Keep this tab open: you can write in the meantime. Keep the original file, because only the converted versions are stored here.",
+        "stays": "The article keeps the video it had.",
+        "long": "It lasts {length}. Few people watch more than 6 minutes: consider splitting it into several articles.",
         "cancel": "Cancel",
         "retry": "Try again",
         "dismiss": "Discard",
-        "waiting": "There is a video on its way: you can publish once it is in the text.",
-        "waitingNew": "There is a video on its way: you can save once it is in the text.",
-        "failedNew": "The video did not get to the text: try again or discard it to save.",
-        "arrived": "“{title}” is now in the text. Save the draft to keep it."
+        "waiting": "There is a video on its way: you can publish once it is here.",
+        "waitingNew": "There is a video on its way: you can save once it is here.",
+        "failedNew": "The video did not get here: try again or discard it to save.",
+        "arrived": "The video is now in the article. Save the draft to keep it."
       },
       "validity": {
         "title": "Next review",
@@ -9735,6 +9744,10 @@
         "academy": "In the academy, under {topics}.",
         "academyAny": "In the academy.",
         "course": "In the course {names}. | In the courses {names}."
+      },
+      "videoReasons": {
+        "VIDEO_NOT_FOUND": "That video is not of this product or is gone: replace it or remove it.",
+        "IMAGE_NOT_FOUND": "The cover of this video is gone: replace the video."
       }
     },
     "completers": {

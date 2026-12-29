@@ -4,8 +4,9 @@ import { articleAccessAllows } from '../article-access';
 import { articleActions, articleForm, articleFormErrors, articleVideoUrl, emptyArticleForm, reviewDays, sameArticleForm, sameWriting, writtenContent } from '../articles';
 import type { ArticleForm, KnowledgeApi } from '../articles';
 
-const form = (overrides: Partial<ArticleForm> = {}): ArticleForm => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Texto', topicIds: ['t1'], language: 'es', ...overrides });
+const form = (overrides: Partial<ArticleForm> = {}): ArticleForm => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Texto', topicIds: ['t1'], language: 'es', video: null, ...overrides });
 const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ ...form(), language: 'es', videos: [], ...overrides });
+const VIDEO = { id: 'v1', duration: 90, coverId: 'i1' };
 
 describe('the form of an article (ADR-0170 §1)', () => {
   it('needs a title to be saved, and a summary, a text and a topic to be published', () => {
@@ -26,14 +27,15 @@ describe('the form of an article (ADR-0170 §1)', () => {
 
   it('is the same with its topics in another order', () => {
     expect(sameArticleForm(form({ topicIds: ['a', 'b'] }), form({ topicIds: ['b', 'a'] }))).toBe(true);
-    for (const change of [{ title: 'x' }, { summary: 'x' }, { text: 'x' }, { language: 'en' as const }, { topicIds: [] }]) expect(sameArticleForm(form(), form(change))).toBe(false);
+    for (const change of [{ title: 'x' }, { summary: 'x' }, { text: 'x' }, { language: 'en' as const }, { topicIds: [] }, { video: VIDEO }]) expect(sameArticleForm(form(), form(change))).toBe(false);
+    for (const [video, same] of [[{ ...VIDEO }, true], [{ ...VIDEO, id: 'v2' }, false], [{ ...VIDEO, coverId: null }, false], [null, false]] as const) expect(sameArticleForm(form({ video: VIDEO }), form({ video }))).toBe(same);
   });
 
   it('starts from the draft, or from what is published without one', () => {
     const published = { number: 1, content: content({ title: 'Publicado' }), publishedAt: '', publishedBy: null };
     expect(writtenContent({ draft: content({ title: 'Borrador' }), published })?.title).toBe('Borrador');
     expect(writtenContent({ draft: null, published })?.title).toBe('Publicado');
-    expect(articleForm(content({ videos: [{ id: 'v1', duration: 90 }] }))).toEqual(form()); // what the API adds is not written back
+    expect(articleForm(content({ video: VIDEO, videos: [{ id: 'v1', duration: 90 }] }))).toEqual(form({ video: VIDEO })); // what the API adds is not written back
   });
 });
 
@@ -75,6 +77,20 @@ describe('the calls of an article', () => {
     expect(await actions.saveDraft('a1', 2, form())).toMatchObject({ ok: true, version: 3 });
     expect(api).toHaveBeenLastCalledWith('/api/knowledge/articles/a1/draft', { method: 'PUT', body: { ...form(), expectedVersion: 2 } });
     expect(await actions.publish('a1', 3, false)).toEqual({ ok: false, code: 'INVALID_ARTICLE', field: 'summary', reason: 'REQUIRED' });
+  });
+
+  it('names its video and the cover of it, not how long it is, which the API knows (ADR-0179 §1)', async () => {
+    const api = vi.fn<KnowledgeApi>(() => Promise.resolve({ id: 'x1', version: 1 }));
+    const actions = articleActions(api);
+    await actions.create('p1', form({ video: VIDEO }));
+    await actions.saveDraft('x1', 1, form({ video: { ...VIDEO, coverId: null } }));
+    await actions.saveDraft('x1', 2, form());
+    expect(api.mock.calls.map(([, options]) => (options?.body as { video: unknown }).video)).toEqual([{ id: 'v1', coverId: 'i1' }, { id: 'v1', coverId: null }, null]);
+  });
+
+  it('says that the video is what the API refused', async () => {
+    const actions = articleActions(() => Promise.reject(Object.assign(new Error('refused'), { data: { data: { code: 'INVALID_ARTICLE', field: 'video', reason: 'VIDEO_NOT_FOUND' } } })));
+    expect(await actions.saveDraft('a1', 2, form({ video: VIDEO }))).toEqual({ ok: false, code: 'INVALID_ARTICLE', field: 'video', reason: 'VIDEO_NOT_FOUND' });
   });
 
   it('publishes with the mark of a change that matters only when it is given (ADR-0170 §5)', async () => {

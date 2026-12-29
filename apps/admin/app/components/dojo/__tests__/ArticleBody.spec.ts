@@ -1,13 +1,12 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { ArticleContent } from '@tasuke/sdk';
 import ArticleBody from '../ArticleBody.vue';
 
 const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
-const VIDEO = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
-const read = (text: string, props: { level?: 2 | 3 | 4 } = {}, videos: ArticleContent['videos'] = []) =>
-  mount(ArticleBody, { props: { productId: 'p1', content: { title: 'Planes', summary: 'Qué trae cada uno', text, topicIds: [], language: 'es', videos } satisfies ArticleContent, ...props } });
+const read = (text: string, props: { level?: 2 | 3 | 4 } = {}) =>
+  mount(ArticleBody, { props: { productId: 'p1', content: { title: 'Planes', summary: 'Qué trae cada uno', text, topicIds: [], language: 'es', video: null, videos: [] } satisfies ArticleContent, ...props } });
 
 describe('an article as it is read (ADR-0170 §1)', () => {
   it('shows its tables with a header a screen reader names, each in a box that scrolls and takes the keyboard', () => {
@@ -37,14 +36,6 @@ describe('an article as it is read (ADR-0170 §1)', () => {
   it('shows an image of the product by its words', () => {
     const image = read(`![El menú](attachment:${IMAGE})`).get('img');
     expect(image.attributes()).toMatchObject({ src: `/api/knowledge/products/p1/images/${IMAGE}`, alt: 'El menú', loading: 'lazy' });
-  });
-
-  it('shows a video of the product where the text has it, with its title and how long it is', () => {
-    vi.stubGlobal('useApi', () => () => Promise.reject(new Error('not asked for')));
-    const wrapper = read(`uno\n\n![Cómo entrar](video:${VIDEO})\n\ndos`, {}, [{ id: VIDEO, duration: 272 }]);
-    vi.unstubAllGlobals();
-    const shown = [...wrapper.get('[data-part="article-body"]').element.children].map((child) => child.textContent?.replace(/\s+/g, ' ').trim());
-    expect(shown).toEqual(['Qué trae cada uno', 'uno', 'Cómo entrar Reproducir video · 4:32', 'dos']);
   });
 
   it('starts its headings where the page asks, and shows a text that does not parse as its words', () => {
