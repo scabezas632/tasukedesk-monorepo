@@ -15,6 +15,7 @@ const endsWithExam = { exams: new Map([['course', { id: 'course', questionCount:
 const did = (articles: Readonly<Record<string, number>>, courses: Readonly<Record<string, number>> = {}, exams: Readonly<Record<string, number>> = {}): LearningProgress => ({
   articles: new Map(Object.entries(articles).map(([id, date]) => [id, { number: 2, completedAt: day(date) }])),
   courses: new Map(Object.entries(courses).map(([id, date]) => [id, day(date)])),
+  learningPaths: new Map(),
   exams: new Map(Object.entries(exams).map(([id, date]) => [id, { number: 3, passedAt: day(date) }])),
 });
 

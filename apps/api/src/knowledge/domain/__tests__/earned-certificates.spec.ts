@@ -12,6 +12,7 @@ const course = (overrides: Partial<PublishedCourse> = {}): PublishedCourse => ({
 const did = (articles: Readonly<Record<string, number>>, courses: Readonly<Record<string, number>> = {}, exams: Readonly<Record<string, readonly [number, number]>> = {}): LearningProgress => ({
   articles: new Map(Object.entries(articles).map(([id, date]) => [id, { number: 5, completedAt: day(date) }])),
   courses: new Map(Object.entries(courses).map(([id, date]) => [id, day(date)])),
+  learningPaths: new Map(),
   exams: new Map(Object.entries(exams).map(([id, [date, number]]) => [id, { number, passedAt: day(date) }])),
 });
 const academy = (overrides: Partial<CertifyingAcademy> = {}): CertifyingAcademy => ({

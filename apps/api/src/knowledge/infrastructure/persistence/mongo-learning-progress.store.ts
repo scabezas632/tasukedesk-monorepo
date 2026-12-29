@@ -2,7 +2,7 @@ import type { TenantScopedCollection } from '../../../shared/infrastructure/pers
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import type { Completable, CompletedArticle, LearningProgressStore, PassedExam, CourseToFinish } from '../../application/ports/learning-progress.store.js';
+import type { Completable, CompletedArticle, LearningProgressStore, PassedExam, CourseToFinish, LearningPathToFinish } from '../../application/ports/learning-progress.store.js';
 import type { LearningProgress } from '../../domain/learning-progress.js';
 import type { LearningProgressDoc } from './learning-progress.schema.js';
 
@@ -10,6 +10,7 @@ import type { LearningProgressDoc } from './learning-progress.schema.js';
 const KEPT = {
   ARTICLE: { list: 'articles', key: 'articleId', day: 'completedAt' },
   COURSE: { list: 'courses', key: 'courseId', day: 'completedAt' },
+  PATH: { list: 'learningPaths', key: 'learningPathId', day: 'completedAt' },
   EXAM: { list: 'exams', key: 'examId', day: 'passedAt' },
 } as const satisfies Record<Completable['kind'], unknown>;
 
@@ -17,6 +18,7 @@ const KEPT = {
 const progressIn = (docs: readonly LearningProgressDoc[]): LearningProgress => ({
   articles: new Map(docs.flatMap(({ articles }) => articles.map(({ articleId, number, completedAt, language }) => [fromBinary(articleId), { number, completedAt, ...(language === undefined ? {} : { language }) }] as const))),
   courses: new Map(docs.flatMap(({ courses }) => courses.map(({ courseId, completedAt }) => [fromBinary(courseId), completedAt] as const))),
+  learningPaths: new Map(docs.flatMap(({ learningPaths = [] }) => learningPaths.map(({ learningPathId, completedAt }) => [fromBinary(learningPathId), completedAt] as const))),
   exams: new Map(docs.flatMap(({ exams }) => exams.map(({ examId, number, passedAt, language }) => [fromBinary(examId), { number, passedAt, ...(language === undefined ? {} : { language }) }] as const))),
 });
 
@@ -68,6 +70,20 @@ export class MongoLearningProgressStore implements LearningProgressStore {
     await this.progress.updateMany({ ...did, 'courses.courseId': { $ne: course } }, { $push: { courses: { courseId: course, completedAt: at } } });
   }
 
+  /** One write per person: each is finished on their own day. Said again it finds nobody left. */
+  async finishPath({ productId, learningPathId, courseIds, contactId }: LearningPathToFinish): Promise<void> {
+    if (courseIds.length === 0) return;
+    const [path, wanted] = [toBinary(learningPathId), new Set(courseIds)];
+    const waiting = await this.progress.find(
+      { ...(contactId === undefined ? {} : { contactId: toBinary(contactId) }), productId: toBinary(productId), 'courses.courseId': { $all: courseIds.map(toBinary) }, 'learningPaths.learningPathId': { $ne: path } },
+      { projection: { courses: 1 } },
+    );
+    for (const { _id, courses } of waiting) {
+      const last = new Date(Math.max(...courses.filter(({ courseId }) => wanted.has(fromBinary(courseId))).map(({ completedAt }) => completedAt.getTime())));
+      await this.progress.updateOne({ _id, 'learningPaths.learningPathId': { $ne: path } }, { $push: { learningPaths: { learningPathId: path, completedAt: last } } });
+    }
+  }
+
   async completersOf({ kind, id, productId }: Completable, { limit, after }: Parameters<LearningProgressStore['completersOf']>[1]): ReturnType<LearningProgressStore['completersOf']> {
     const [{ list, key, day }, asked] = [KEPT[kind], canonicalUuid(id)];
     if (asked === undefined) return { total: 0, completers: [] };
@@ -81,8 +97,17 @@ export class MongoLearningProgressStore implements LearningProgressStore {
     return { total, completers: rows.map(({ contactId, completedAt }) => ({ contactId: fromBinary(contactId), completedAt })) };
   }
 
-  async finishersByCourse(productId: string): Promise<ReadonlyMap<string, number>> {
-    const rows = await this.progress.driver.aggregate<{ _id: Binary; people: number }>({ productId: toBinary(productId) }, [{ $unwind: '$courses' }, { $group: { _id: '$courses.courseId', people: { $sum: 1 } } }]);
+  finishersByCourse(productId: string): Promise<ReadonlyMap<string, number>> {
+    return this.finishersOf('COURSE', productId);
+  }
+
+  finishersByLearningPath(productId: string): Promise<ReadonlyMap<string, number>> {
+    return this.finishersOf('PATH', productId);
+  }
+
+  private async finishersOf(kind: 'COURSE' | 'PATH', productId: string): Promise<ReadonlyMap<string, number>> {
+    const { list, key } = KEPT[kind];
+    const rows = await this.progress.driver.aggregate<{ _id: Binary; people: number }>({ productId: toBinary(productId) }, [{ $unwind: `$${list}` }, { $group: { _id: `$${list}.${key}`, people: { $sum: 1 } } }]);
     return new Map(rows.map(({ _id, people }) => [fromBinary(_id), people]));
   }
 
@@ -106,7 +131,7 @@ export class MongoLearningProgressStore implements LearningProgressStore {
   /** The document of the person, made now if there was none, as every write names it. The store itself repeats an upsert that loses against another one, since its filter is the unique index and nothing else. */
   private async documentOf({ id, contactId, productId }: Pick<CompletedArticle, 'id' | 'contactId' | 'productId'>): Promise<{ readonly contactId: Binary; readonly productId: Binary }> {
     const whose = { contactId: toBinary(contactId), productId: toBinary(productId) };
-    await this.progress.updateOne(whose, { $setOnInsert: { _id: toBinary(id), articles: [], courses: [], exams: [] } }, { upsert: true });
+    await this.progress.updateOne(whose, { $setOnInsert: { _id: toBinary(id), articles: [], courses: [], learningPaths: [], exams: [] } }, { upsert: true });
     return whose;
   }
 }

@@ -42,6 +42,7 @@ import {
 import { CertificateAnnulledError, CertificateLinkNotOfferedError, CertificateNameMissingError, CertificateNotFoundError, InvalidAnnulmentError } from '../../../knowledge/domain/certificate.errors.js';
 import { CompanyPersonNotFoundError, CompanyProgressNotAllowedError, CompanySubjectNotFoundError } from '../../../knowledge/domain/company-progress.errors.js';
 import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError, ExamNotFoundError, ExamRequiredError, InvalidExamError } from '../../../knowledge/domain/exam.errors.js';
+import { InvalidLearningPathError, LearningPathArchivedError, LearningPathLimitReachedError, LearningPathNotArchivedError, LearningPathNotFoundError } from '../../../knowledge/domain/learning-path.errors.js';
 import { InvalidCourseError, CourseArchivedError, CourseLimitReachedError, CourseNotArchivedError, CourseNotFoundError } from '../../../knowledge/domain/course.errors.js';
 import {
   LinearClientRejectedError,
@@ -875,6 +876,11 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CourseArchivedError, 409, 'Course archived'],
   [CourseNotArchivedError, 409, 'Course not archived'],
   [CourseLimitReachedError, 409, 'Course limit reached'],
+  [InvalidLearningPathError, 422, 'Invalid learning path'],
+  [LearningPathNotFoundError, 404, 'Learning path not found'],
+  [LearningPathArchivedError, 409, 'Learning path archived'],
+  [LearningPathNotArchivedError, 409, 'Learning path not archived'],
+  [LearningPathLimitReachedError, 409, 'Learning path limit reached'],
   [InvalidExamError, 422, 'Invalid exam'],
   [ExamNotFoundError, 404, 'Exam not found'],
   [ExamChangedError, 409, 'Exam changed'],

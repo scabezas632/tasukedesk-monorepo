@@ -94,6 +94,7 @@ const AUTOMATION_RULE_BODY = { name: 'Hijack', trigger: { type: 'EVENT', event: 
 /** A well-formed article (ADR-0170 §1), so a write reaches the use case and its tenant check. */
 const ARTICLE_BODY = { title: 'Hijack', summary: 'Hijack', text: 'Hijack', topicIds: [], language: 'es' };
 const COURSE_BODY = { title: 'Hijack', description: 'Hijack', articleIds: [], certificate: false };
+const PATH_BODY = { title: 'Hijack', description: 'Hijack', courseIds: [], certificate: false };
 const EXAM_BODY = { expectedVersion: 0, enabled: false, passMark: 80, attemptsPerDay: 3, shuffled: true, certificate: false, questions: [] };
 const EXAM_ANSWER = { number: 1, attempt: 1, answers: [{ questionId: QUESTION_ID, chosen: ['TRUE'] }] };
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -265,6 +266,18 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/knowledge/courses/{id}/archive': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/courses/${b.courseId}/archive`, NOT_FOUND, { expectedVersion: 2 })],
   'POST /v1/knowledge/courses/{id}/restore': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/courses/${b.courseId}/restore`, NOT_FOUND, { expectedVersion: 2 })],
   'GET /v1/knowledge/courses/{id}/completions': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/courses/${b.courseId}/completions`, NOT_FOUND)],
+  // ADR-0177 §3: B's path of courses.
+  'GET /v1/knowledge/learning-paths': (_, b) => [answering(probe('attacker', 'GET', `/v1/knowledge/learning-paths?productId=${b.productId}`, 200), { items: [] })],
+  'POST /v1/knowledge/learning-paths': (a, b) => [
+    probe('attacker', 'POST', '/v1/knowledge/learning-paths', UNKNOWN_REFERENCE, { ...PATH_BODY, productId: b.productId }),
+    probe('attacker', 'POST', '/v1/knowledge/learning-paths', UNKNOWN_REFERENCE, { ...PATH_BODY, productId: a.productId, courseIds: [b.courseId] }),
+  ],
+  'GET /v1/knowledge/learning-paths/{id}': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/learning-paths/${b.learningPathId}`, NOT_FOUND)],
+  'PUT /v1/knowledge/learning-paths/{id}': (_, b) => [probe('attacker', 'PUT', `/v1/knowledge/learning-paths/${b.learningPathId}`, NOT_FOUND, { ...PATH_BODY, expectedVersion: 2 })],
+  'POST /v1/knowledge/learning-paths/{id}/publish': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/learning-paths/${b.learningPathId}/publish`, NOT_FOUND, { expectedVersion: 2 })],
+  'POST /v1/knowledge/learning-paths/{id}/archive': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/learning-paths/${b.learningPathId}/archive`, NOT_FOUND, { expectedVersion: 2 })],
+  'POST /v1/knowledge/learning-paths/{id}/restore': (_, b) => [probe('attacker', 'POST', `/v1/knowledge/learning-paths/${b.learningPathId}/restore`, NOT_FOUND, { expectedVersion: 2 })],
+  'GET /v1/knowledge/learning-paths/{id}/completions': (_, b) => [probe('attacker', 'GET', `/v1/knowledge/learning-paths/${b.learningPathId}/completions`, NOT_FOUND)],
   // ADR-0170 §6: the exam of B's course, which B's customer passed, and that of its article, which nobody wrote.
   'GET /v1/knowledge/exams/{kind}/{id}': (_, b) => [
     probe('attacker', 'GET', `/v1/knowledge/exams/course/${b.courseId}`, NOT_FOUND),

@@ -20,10 +20,11 @@ import type { ExamAttemptDoc } from './persistence/exam-attempt.schema.js';
 import type { ExamDoc } from './persistence/exam.schema.js';
 import type { KnowledgeSettingsDoc } from './persistence/knowledge-settings.schema.js';
 import type { CourseDoc } from './persistence/course.schema.js';
+import type { LearningPathDoc } from './persistence/learning-path.schema.js';
 import type { LearningProgressDoc } from './persistence/learning-progress.schema.js';
 
 /**
- * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the academy: the articles and the courses of a product, archived ones included, with every version that was published and
+ * Implements the products port `ProductDataEraser` (ADR-0115 §3) for the academy: the articles, the courses and the paths of a product, archived ones included, with every version that was published and
  * their exams, what its customers were shown, read, answered and completed, the certificates they were issued, its settings, its portal and the rows of its images and videos; the files themselves go once
  * the deletion committed.
  */
@@ -44,6 +45,7 @@ export class KnowledgeProductEraser implements ProductDataEraser {
       readonly readings: TenantScopedCollection<ArticleReadingDoc>;
       readonly showings: TenantScopedCollection<ArticleShowingDoc>;
       readonly courses: TenantScopedCollection<CourseDoc>;
+      readonly learningPaths: TenantScopedCollection<LearningPathDoc>;
       readonly progress: TenantScopedCollection<LearningProgressDoc>;
       readonly exams: TenantScopedCollection<ExamDoc>;
       readonly attempts: TenantScopedCollection<ExamAttemptDoc>;
@@ -57,16 +59,17 @@ export class KnowledgeProductEraser implements ProductDataEraser {
 
   async count(target: ProductErasureTarget): Promise<ProductDataCounts> {
     const productId = toBinary(target.productId);
-    const [articles, courses, certificates] = await Promise.all([
+    const [articles, courses, learningPaths, certificates] = await Promise.all([
       this.deps.articles.countDocuments({ productId }),
       this.deps.courses.countDocuments({ productId }),
+      this.deps.learningPaths.countDocuments({ productId }),
       this.deps.certificates.countDocuments({ productId }),
     ]);
-    return { articles, courses, certificates };
+    return { articles, courses, learningPaths, certificates };
   }
 
   async erase(target: ProductErasureTarget): Promise<AfterProductErasure | undefined> {
-    const { articles, versions, editors, images, videos, settings, portals, readings, showings, courses, progress, exams, attempts, certificates, imageStore, videoStore } = this.deps;
+    const { articles, versions, editors, images, videos, settings, portals, readings, showings, courses, learningPaths, progress, exams, attempts, certificates, imageStore, videoStore } = this.deps;
     const productId = toBinary(target.productId);
     const imageIds = await this.takeFiles(images, productId);
     const videoIds = await this.takeFiles(videos, productId);
@@ -77,6 +80,7 @@ export class KnowledgeProductEraser implements ProductDataEraser {
     await attempts.deleteMany({ productId });
     await certificates.deleteMany({ productId });
     await exams.deleteMany({ productId });
+    await learningPaths.deleteMany({ productId });
     await courses.deleteMany({ productId });
     await versions.deleteMany({ productId });
     await articles.deleteMany({ productId });

@@ -41,9 +41,18 @@ export interface CourseToFinish {
   readonly contactId?: string | undefined;
 }
 
-/** An article, a course or the exam of one of them, of a product. */
+export interface LearningPathToFinish {
+  readonly productId: string;
+  readonly learningPathId: string;
+  /** All that has to be finished: the courses the customers see in it. With none, nobody finishes it. */
+  readonly courseIds: readonly string[];
+  /** Only for this person; for everybody when it is absent. */
+  readonly contactId?: string | undefined;
+}
+
+/** An article, a course, a path or the exam of one of the first two, of a product. */
 export interface Completable {
-  readonly kind: 'ARTICLE' | 'COURSE' | 'EXAM';
+  readonly kind: 'ARTICLE' | 'COURSE' | 'PATH' | 'EXAM';
   readonly id: string;
   readonly productId: string;
 }
@@ -69,10 +78,14 @@ export interface LearningProgressStore {
   pass(exam: PassedExam): Promise<void>;
   /** Whoever completed all of these articles, passed the exam if there is one, and had not finished the course, finished it for good. */
   finish(course: CourseToFinish): Promise<void>;
+  /** Whoever finished all of these courses and had not finished the path, finished it for good, on the day of the last one (ADR-0177 §3). */
+  finishPath(path: LearningPathToFinish): Promise<void>;
   /** Who completed it, the last one first, from the one after `after`. `total` counts them all. */
   completersOf(what: Completable, page: { readonly limit: number; readonly after?: Completer | undefined }): Promise<{ readonly total: number; readonly completers: readonly Completer[] }>;
   /** How many people finished each course of the product; a course nobody finished is not named. */
   finishersByCourse(productId: string): Promise<ReadonlyMap<string, number>>;
+  /** The same of each path. */
+  finishersByLearningPath(productId: string): Promise<ReadonlyMap<string, number>>;
   /** How many articles the person completed in each of these products, and how many exams they passed; a product where they did neither is not named. */
   countByProduct(contactId: string, productIds: readonly string[]): Promise<ReadonlyMap<string, { readonly completed: number; readonly passed: number }>>;
   /**

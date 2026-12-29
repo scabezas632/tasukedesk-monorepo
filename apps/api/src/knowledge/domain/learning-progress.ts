@@ -18,16 +18,17 @@ export interface ExamPass {
 }
 
 /**
- * What a person did in the academy: each article they completed, the day they finished each course and each exam they passed, by their ids; an exam has that of its article or its course. Kept
+ * What a person did in the academy: each article they completed, the day they finished each course and each path, and each exam they passed, by their ids; an exam has that of its article or its course. Kept
  * until somebody asks to erase it (ADR-0170 §10).
  */
 export interface LearningProgress {
   readonly articles: ReadonlyMap<string, ArticleCompletion>;
   readonly courses: ReadonlyMap<string, Date>;
+  readonly learningPaths: ReadonlyMap<string, Date>;
   readonly exams: ReadonlyMap<string, ExamPass>;
 }
 
-export const NO_PROGRESS: LearningProgress = { articles: new Map(), courses: new Map(), exams: new Map() };
+export const NO_PROGRESS: LearningProgress = { articles: new Map(), courses: new Map(), learningPaths: new Map(), exams: new Map() };
 
 export interface CompletionState {
   readonly completedAt: Date;

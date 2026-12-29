@@ -797,6 +797,68 @@ export const courseSchema = z
   .meta({ id: 'Course' });
 export type Course = z.infer<typeof courseSchema>;
 
+/** Bound of a path of courses that the panel shows (ADR-0177 §3); its words have those of a course. */
+export const MAX_PATH_COURSES = 20;
+
+/**
+ * What an editor puts together (ADR-0177 §3): courses of one product, `courseIds` in the order they are taken, each once. As a course: a draft needs a title only, and publishing a description and
+ * a published course. `certificate`: whoever finishes it is given one, apart from those of its courses, once the academy has a name. Languages left out stay as they are. STRICT.
+ */
+const learningPathContentSchema = z.strictObject({
+  title: z.string().max(4 * MAX_COURSE_TITLE),
+  description: z.string().max(4 * MAX_COURSE_DESCRIPTION),
+  courseIds: z.array(id).max(MAX_PATH_COURSES),
+  certificate: z.boolean(),
+  language: articleLanguageSchema.optional(),
+  translations: z.array(z.strictObject({ language: articleLanguageSchema, title: z.string().max(4 * MAX_COURSE_TITLE), description: z.string().max(4 * MAX_COURSE_DESCRIPTION) })).max(articleLanguageSchema.options.length).optional(),
+});
+
+/** `POST /v1/knowledge/learning-paths`: a new draft of a product. */
+export const createLearningPathRequestSchema = learningPathContentSchema.extend({ productId: id }).meta({ id: 'CreateLearningPathRequest' });
+export type CreateLearningPathRequest = z.infer<typeof createLearningPathRequestSchema>;
+/** `PUT /v1/knowledge/learning-paths/:id`. */
+export const saveLearningPathRequestSchema = learningPathContentSchema.extend({ expectedVersion }).meta({ id: 'SaveLearningPathRequest' });
+export type SaveLearningPathRequest = z.infer<typeof saveLearningPathRequestSchema>;
+/** `POST /v1/knowledge/learning-paths/:id/publish`, `archive` and `restore`. */
+export const changeLearningPathRequestSchema = z.strictObject({ expectedVersion }).meta({ id: 'ChangeLearningPathRequest' });
+export type ChangeLearningPathRequest = z.infer<typeof changeLearningPathRequestSchema>;
+
+export const learningPathSavedSchema = z.object({ version: z.int() }).meta({ id: 'LearningPathSaved' });
+export type LearningPathSaved = z.infer<typeof learningPathSavedSchema>;
+export const learningPathCreatedSchema = z.object({ id, version: z.int() }).meta({ id: 'LearningPathCreated' });
+export type LearningPathCreated = z.infer<typeof learningPathCreatedSchema>;
+
+export const listLearningPathsQuerySchema = z.strictObject({ productId: id });
+export type ListLearningPathsQuery = z.infer<typeof listLearningPathsQuerySchema>;
+
+/** One row of `GET /v1/knowledge/learning-paths`, as that of a course. */
+export const learningPathListItemSchema = z
+  .object({ id, status: articleStatusSchema, title: z.string(), languages: z.array(articleLanguageSchema), courseIds: z.array(id), certificate: z.boolean(), finishers: tally, updatedAt: instant, updatedBy: articlePersonSchema.nullable() })
+  .meta({ id: 'LearningPathListItem' });
+export type LearningPathListItem = z.infer<typeof learningPathListItemSchema>;
+/** The paths of a product, the last changed first. A product keeps at most 50, so there are no pages. */
+export const learningPathListSchema = z.object({ items: z.array(learningPathListItemSchema) }).meta({ id: 'LearningPathList' });
+export type LearningPathList = z.infer<typeof learningPathListSchema>;
+
+/** `GET /v1/knowledge/learning-paths/:id`. Every course it has is there, the ones the customers do not see now included. */
+export const learningPathSchema = z
+  .object({
+    id,
+    productId: id,
+    version: z.int(),
+    status: articleStatusSchema,
+    title: z.string(),
+    description: z.string(),
+    courseIds: z.array(id),
+    certificate: z.boolean(),
+    language: articleLanguageSchema,
+    translations: z.array(z.object({ language: articleLanguageSchema, title: z.string(), description: z.string() }).meta({ id: 'LearningPathTranslation' })),
+    updatedAt: instant,
+    updatedBy: articlePersonSchema.nullable(),
+  })
+  .meta({ id: 'LearningPath' });
+export type LearningPath = z.infer<typeof learningPathSchema>;
+
 export const listCompletersQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
 export type ListCompletersQuery = z.infer<typeof listCompletersQuerySchema>;
 

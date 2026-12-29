@@ -57,6 +57,10 @@ import { KnowledgeSettingsSchema } from './infrastructure/persistence/knowledge-
 import type { KnowledgeSettingsDoc } from './infrastructure/persistence/knowledge-settings.schema.js';
 import { CourseSchema } from './infrastructure/persistence/course.schema.js';
 import type { CourseDoc } from './infrastructure/persistence/course.schema.js';
+import type { LearningPathRepository } from './domain/learning-path.repository.js';
+import { LearningPathSchema } from './infrastructure/persistence/learning-path.schema.js';
+import type { LearningPathDoc } from './infrastructure/persistence/learning-path.schema.js';
+import { MongoLearningPathRepository } from './infrastructure/persistence/mongo-learning-path.repository.js';
 import { LearningProgressSchema } from './infrastructure/persistence/learning-progress.schema.js';
 import type { LearningProgressDoc } from './infrastructure/persistence/learning-progress.schema.js';
 import { MongoAcademyPortalRepository } from './infrastructure/persistence/mongo-academy-portal.repository.js';
@@ -101,6 +105,8 @@ import {
   KNOWLEDGE_SETTINGS_REPOSITORY,
   COURSE_MODEL,
   COURSE_REPOSITORY,
+  LEARNING_PATH_MODEL,
+  LEARNING_PATH_REPOSITORY,
   LEARNING_PROGRESS_MODEL,
   LEARNING_PROGRESS_STORE,
 } from './knowledge.tokens.js';
@@ -189,6 +195,13 @@ class KnowledgeEventRegistration implements OnModuleInit {
       useFactory: (model: Model<CourseDoc>, writer: AggregateWriter, tenants: TenantContext): CourseRepository => new MongoCourseRepository(new TenantScopedCollection(model, tenants), writer),
       inject: [COURSE_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
+    // ADR-0177 §3: the paths that put courses in order.
+    { provide: LEARNING_PATH_MODEL, useFactory: (models: TenantModels) => models.model<LearningPathDoc>('LearningPath', LearningPathSchema), inject: [TENANT_MODELS] },
+    {
+      provide: LEARNING_PATH_REPOSITORY,
+      useFactory: (model: Model<LearningPathDoc>, writer: AggregateWriter, tenants: TenantContext): LearningPathRepository => new MongoLearningPathRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [LEARNING_PATH_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    },
     { provide: LEARNING_PROGRESS_MODEL, useFactory: (models: TenantModels) => models.model<LearningProgressDoc>('LearningProgress', LearningProgressSchema), inject: [TENANT_MODELS] },
     {
       provide: LEARNING_PROGRESS_STORE,
@@ -244,6 +257,8 @@ class KnowledgeEventRegistration implements OnModuleInit {
     CUSTOMER_PORTALS,
     COURSE_MODEL,
     COURSE_REPOSITORY,
+    LEARNING_PATH_MODEL,
+    LEARNING_PATH_REPOSITORY,
     LEARNING_PROGRESS_MODEL,
     LEARNING_PROGRESS_STORE,
     EXAM_MODEL,

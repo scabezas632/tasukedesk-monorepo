@@ -10,6 +10,7 @@ export interface LearningProgressWorld {
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
 const [PRODUCT, OTHER_PRODUCT, ANA, BETO, CARLA, ENTER, KEYS, INVITE, COURSE, OTHER_COURSE] = [id('aa'), id('ab'), id('e1'), id('e2'), id('e3'), id('a1'), id('a2'), id('a3'), id('b1'), id('b2')];
+const PATH = id('c9');
 const day = (date: number): Date => new Date(Date.UTC(2027, 0, date));
 
 /** The suite the in-memory and the Mongo store of what each person completed must pass (ADR-0170 §5, §10). */
@@ -113,7 +114,7 @@ export function learningProgressStoreContract(make: () => Promise<LearningProgre
     await complete(ENTER, 5);
     await pass(ENTER, 6);
     await pass(ENTER, 6, BETO, { productId: OTHER_PRODUCT });
-    expect(await world.progress.of(ANA, [PRODUCT])).toEqual({ articles: new Map([[ENTER, { number: 1, completedAt: day(5) }]]), courses: new Map(), exams: new Map([[COURSE, { number: 2, passedAt: day(3) }], [ENTER, { number: 1, passedAt: day(6) }]]) });
+    expect(await world.progress.of(ANA, [PRODUCT])).toEqual({ articles: new Map([[ENTER, { number: 1, completedAt: day(5) }]]), courses: new Map(), learningPaths: new Map(), exams: new Map([[COURSE, { number: 2, passedAt: day(3) }], [ENTER, { number: 1, passedAt: day(6) }]]) });
     expect(await examsOf(BETO)).toEqual(new Map());
     expect((await world.progress.of(BETO, [PRODUCT, OTHER_PRODUCT])).exams).toEqual(new Map([[ENTER, { number: 1, passedAt: day(6) }]]));
     await pass(OTHER_COURSE, 7, BETO, { language: 'en' }); // ADR-0172 §5: the one its certificate is titled in
@@ -154,6 +155,29 @@ export function learningProgressStoreContract(make: () => Promise<LearningProgre
     await finish([ENTER], 2, { courseId: OTHER_COURSE, contactId: BETO });
     await finish([ENTER], 2, { productId: OTHER_PRODUCT, courseId: id('b3') });
     expect(await world.progress.finishersByCourse(PRODUCT)).toEqual(new Map([[COURSE, 2], [OTHER_COURSE, 1]]));
+  });
+
+  it('finishes a path once, on the day of the last of its courses, for whoever finished all of them (ADR-0177 §3)', async () => {
+    for (const contactId of [ANA, BETO, CARLA]) await complete(ENTER, 1, { contactId });
+    await finish([ENTER], 6, { contactId: ANA });
+    await finish([ENTER], 2, { courseId: OTHER_COURSE, contactId: ANA });
+    await finish([ENTER], 3, { contactId: BETO });
+    const finishPath = (courseIds: readonly string[], contactId?: string) => world.progress.finishPath({ productId: PRODUCT, learningPathId: PATH, courseIds, ...(contactId === undefined ? {} : { contactId }) });
+    const pathsOf = async (contactId: string) => (await world.progress.of(contactId, [PRODUCT])).learningPaths;
+    await finishPath([]);
+    await finishPath([COURSE, OTHER_COURSE], BETO);
+    expect([await pathsOf(ANA), await pathsOf(BETO)]).toEqual([new Map(), new Map()]);
+    await finishPath([COURSE, OTHER_COURSE]);
+    expect([await pathsOf(ANA), await pathsOf(BETO), await pathsOf(CARLA)]).toEqual([new Map([[PATH, day(6)]]), new Map(), new Map()]);
+    await finishPath([COURSE]); // it lost a course: it ends for who was waiting for that one, on the day of the one left
+    await finishPath([OTHER_COURSE]);
+    expect([await pathsOf(ANA), await pathsOf(BETO), await pathsOf(CARLA)]).toEqual([new Map([[PATH, day(6)]]), new Map([[PATH, day(3)]]), new Map()]);
+    const path: Completable = { kind: 'PATH', id: PATH, productId: PRODUCT };
+    expect(await world.progress.completersOf(path, { limit: 10 })).toEqual({ total: 2, completers: [{ contactId: ANA, completedAt: day(6) }, { contactId: BETO, completedAt: day(3) }] });
+    expect(await world.progress.finishersByLearningPath(PRODUCT)).toEqual(new Map([[PATH, 2]]));
+    await inTenant(OTHER_TENANT_ID, async () => expect(await world.progress.finishersByLearningPath(PRODUCT)).toEqual(new Map()));
+    expect(await world.progress.erase(ANA, PRODUCT)).toBe(true); // ADR-0170 §10: the paths they finished go with the rest
+    expect(await pathsOf(ANA)).toEqual(new Map());
   });
 
   it('erases what it keeps of one person in one product, and says whether there was anything', async () => {

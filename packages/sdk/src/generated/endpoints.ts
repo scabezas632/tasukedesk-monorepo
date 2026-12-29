@@ -108,6 +108,7 @@ import type {
   ChangeCustomFieldRequest,
   ChangeGroupAcademyPortalRequest,
   ChangeKnowledgeSettingsRequest,
+  ChangeLearningPathRequest,
   ChangeMonitoringConnectionRequest,
   ChangeOrganizationCustomFieldRequest,
   ChangeStatusPageAddressRequest,
@@ -195,6 +196,7 @@ import type {
   CreateComponentGroupRequest,
   CreateCourseRequest,
   CreateIdentityProviderRequest,
+  CreateLearningPathRequest,
   CreateMonitoringConnectionRequest,
   CreatePersonalAccessTokenRequest,
   CreateProductGroupRequest,
@@ -277,6 +279,12 @@ import type {
   KnowledgeProductsIndicatorsParams,
   KnowledgeSettings,
   KnowledgeTopicList,
+  LearningPath,
+  LearningPathCreated,
+  LearningPathList,
+  LearningPathSaved,
+  LearningPathsCompletionsParams,
+  LearningPathsListParams,
   LinearAuthorization,
   LinearConnection,
   LinearConnectionState,
@@ -434,6 +442,7 @@ import type {
   SaveBulletinDraftRequest,
   SaveCourseRequest,
   SaveExamRequest,
+  SaveLearningPathRequest,
   SaveZendeskImportSetupRequest,
   SearchAgentsRequest,
   SearchArticlesRequest,
@@ -6111,6 +6120,264 @@ export const examsPasses = async (kind: 'article' | 'course',
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getLearningPathsListUrl = (params: LearningPathsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/knowledge/learning-paths?${stringifiedParams}` : `/v1/knowledge/learning-paths`
+}
+
+export const learningPathsList = async (params: LearningPathsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<LearningPathList> => {
+
+  return tasukeFetch<LearningPathList>(getLearningPathsListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLearningPathsCreateUrl = () => {
+
+
+
+
+  return `/v1/knowledge/learning-paths`
+}
+
+export const learningPathsCreate = async (createLearningPathRequest: CreateLearningPathRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<LearningPathCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<LearningPathCreated>(getLearningPathsCreateUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createLearningPathRequest)
+  }
+);}
+
+
+
+export const getLearningPathsReadUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/learning-paths/${encodeURIComponent(String(id))}`
+}
+
+export const learningPathsRead = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<LearningPath> => {
+
+  return tasukeFetch<LearningPath>(getLearningPathsReadUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLearningPathsChangeUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/learning-paths/${encodeURIComponent(String(id))}`
+}
+
+export const learningPathsChange = async (id: string,
+    saveLearningPathRequest: SaveLearningPathRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<LearningPathSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<LearningPathSaved>(getLearningPathsChangeUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(saveLearningPathRequest)
+  }
+);}
+
+
+
+export const getLearningPathsArchiveUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/learning-paths/${encodeURIComponent(String(id))}/archive`
+}
+
+export const learningPathsArchive = async (id: string,
+    changeLearningPathRequest: ChangeLearningPathRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<LearningPathSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<LearningPathSaved>(getLearningPathsArchiveUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeLearningPathRequest)
+  }
+);}
+
+
+
+export const getLearningPathsCompletionsUrl = (id: string,
+    params?: LearningPathsCompletionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/knowledge/learning-paths/${encodeURIComponent(String(id))}/completions?${stringifiedParams}` : `/v1/knowledge/learning-paths/${encodeURIComponent(String(id))}/completions`
+}
+
+export const learningPathsCompletions = async (id: string,
+    params?: LearningPathsCompletionsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<CompleterList> => {
+
+  return tasukeFetch<CompleterList>(getLearningPathsCompletionsUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getLearningPathsPublishUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/learning-paths/${encodeURIComponent(String(id))}/publish`
+}
+
+export const learningPathsPublish = async (id: string,
+    changeLearningPathRequest: ChangeLearningPathRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<LearningPathSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<LearningPathSaved>(getLearningPathsPublishUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeLearningPathRequest)
+  }
+);}
+
+
+
+export const getLearningPathsRestoreUrl = (id: string,) => {
+
+
+
+
+  return `/v1/knowledge/learning-paths/${encodeURIComponent(String(id))}/restore`
+}
+
+export const learningPathsRestore = async (id: string,
+    changeLearningPathRequest: ChangeLearningPathRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<LearningPathSaved> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<LearningPathSaved>(getLearningPathsRestoreUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeLearningPathRequest)
   }
 );}
 

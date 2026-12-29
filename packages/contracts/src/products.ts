@@ -99,6 +99,8 @@ export const productUsagesSchema = z
       articles: erasedCount.optional(),
       /** ADR-0170 §5: its courses. Optional for the same reason. */
       courses: erasedCount.optional(),
+      /** ADR-0177 §3: its paths of courses. */
+      learningPaths: erasedCount.optional(),
       /** ADR-0170 §7: the certificates it gave, annulled ones included. Optional for the same reason. */
       certificates: erasedCount.optional(),
       contacts: erasedCount,

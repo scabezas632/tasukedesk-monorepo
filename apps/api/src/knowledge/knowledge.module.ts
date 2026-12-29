@@ -65,6 +65,12 @@ import { ChangeKnowledgeSettings, GetKnowledgeSettings } from './application/kno
 import { GetCourse, ListArticleCompleters, ListCourses, ListCourseCompleters } from './application/course-reading.js';
 import { ArchiveCourse, ChangeCourse, CreateCourse, PublishCourse, RestoreCourse } from './application/course-writing.js';
 import type { CourseWritingDeps } from './application/course-writing.js';
+import { GetLearningPath, ListLearningPathCompleters, ListLearningPaths } from './application/learning-path-reading.js';
+import { ArchiveLearningPath, ChangeLearningPath, CreateLearningPath, PublishLearningPath, RestoreLearningPath } from './application/learning-path-writing.js';
+import type { LearningPathWritingDeps } from './application/learning-path-writing.js';
+import type { LearningPathRepository } from './domain/learning-path.repository.js';
+import { LearningPathsController } from './infrastructure/http/learning-paths.controller.js';
+import type { LearningPathDoc } from './infrastructure/persistence/learning-path.schema.js';
 import { ListKnowledgeProducts } from './application/list-knowledge-products.js';
 import type { AcademyPortalOwners } from './application/ports/academy-portal-owners.js';
 import type { ArticleImageNormalizer, ArticleImageStore } from './application/ports/article-images.js';
@@ -176,6 +182,8 @@ import {
   KNOWLEDGE_TOPIC_DIRECTORY,
   COURSE_MODEL,
   COURSE_REPOSITORY,
+  LEARNING_PATH_MODEL,
+  LEARNING_PATH_REPOSITORY,
   LEARNING_PROGRESS_MODEL,
   LEARNING_PROGRESS_STORE,
 } from './knowledge.tokens.js';
@@ -293,6 +301,13 @@ const arranging = <T>(useCase: Type<T> & (new (deps: CourseWritingDeps) => T)): 
   inject: [COURSE_REPOSITORY, ARTICLE_REPOSITORY, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
 });
 
+const arrangingPaths = <T>(useCase: Type<T> & (new (deps: LearningPathWritingDeps) => T)): FactoryProvider<T> => ({
+  provide: useCase,
+  useFactory: (learningPaths: LearningPathRepository, courses: CourseRepository, products: KnowledgeProductDirectory, policy: KnowledgeAccessPolicy, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+    new useCase({ learningPaths, courses, products, policy, unitOfWork, contexts }),
+  inject: [LEARNING_PATH_REPOSITORY, COURSE_REPOSITORY, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+});
+
 const sending = <T>(useCase: Type<T> & (new (deps: ArticleVideoDeps & { readonly clock: Clock }) => T)): FactoryProvider<T> => ({
   provide: useCase,
   useFactory: (videos: ArticleVideoRepository, store: Option<ArticleVideoStore>, policy: KnowledgeAccessPolicy, clock: Clock) => new useCase({ videos, store, policy, clock }),
@@ -320,7 +335,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
  */
 @Module({
   imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule, ...[customerPublicUrlConfig, academyPublicUrlsConfig, apiPublicUrlConfig].map((config) => ConfigModule.forFeature(config))],
-  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleVideosController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController, CustomerExamsController, CustomerCertificatesController, CustomerCompanyProgressController, CoursesController, ExamsController, CertificatesController, PublicCertificatesController],
+  controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleVideosController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController, CustomerExamsController, CustomerCertificatesController, CustomerCompanyProgressController, CoursesController, LearningPathsController, ExamsController, CertificatesController, PublicCertificatesController],
   providers: [
     { provide: KnowledgeAccessPolicy, useFactory: () => new KnowledgeAccessPolicy() },
     {
@@ -520,6 +535,24 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         new ListCourseCompleters({ courses, progress, people, certificates, policy }),
       inject: [COURSE_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_READER_NAMES, CERTIFICATE_REPOSITORY, KnowledgeAccessPolicy],
     },
+    // ADR-0177 §3: the paths of courses.
+    ...[CreateLearningPath, ChangeLearningPath, PublishLearningPath, ArchiveLearningPath, RestoreLearningPath].map((useCase) => arrangingPaths<unknown>(useCase)),
+    {
+      provide: ListLearningPaths,
+      useFactory: (learningPaths: LearningPathRepository, progress: LearningProgressStore, names: KnowledgeAgentNames, policy: KnowledgeAccessPolicy) => new ListLearningPaths({ learningPaths, progress, names, policy }),
+      inject: [LEARNING_PATH_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_AGENT_NAMES, KnowledgeAccessPolicy],
+    },
+    {
+      provide: GetLearningPath,
+      useFactory: (learningPaths: LearningPathRepository, names: KnowledgeAgentNames, policy: KnowledgeAccessPolicy) => new GetLearningPath({ learningPaths, names, policy }),
+      inject: [LEARNING_PATH_REPOSITORY, KNOWLEDGE_AGENT_NAMES, KnowledgeAccessPolicy],
+    },
+    {
+      provide: ListLearningPathCompleters,
+      useFactory: (learningPaths: LearningPathRepository, progress: LearningProgressStore, people: KnowledgeReaderNames, certificates: CertificateRepository, policy: KnowledgeAccessPolicy) =>
+        new ListLearningPathCompleters({ learningPaths, progress, people, certificates, policy }),
+      inject: [LEARNING_PATH_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_READER_NAMES, CERTIFICATE_REPOSITORY, KnowledgeAccessPolicy],
+    },
     {
       provide: GetCustomerCourse,
       useFactory: (articles: ArticleRepository, courses: CourseRepository, exams: ExamRepository, settings: KnowledgeSettingsRepository, progress: LearningProgressStore, customers: KnowledgeCustomerSource, appearances: KnowledgeAppearanceDirectory) =>
@@ -614,6 +647,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         readings: Model<ArticleReadingDoc>,
         showings: Model<ArticleShowingDoc>,
         courses: Model<CourseDoc>,
+        learningPaths: Model<LearningPathDoc>,
         progress: Model<LearningProgressDoc>,
         exams: Model<ExamDoc>,
         attempts: Model<ExamAttemptDoc>,
@@ -633,6 +667,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
           readings: new TenantScopedCollection(readings, tenants),
           showings: new TenantScopedCollection(showings, tenants),
           courses: new TenantScopedCollection(courses, tenants),
+          learningPaths: new TenantScopedCollection(learningPaths, tenants),
           progress: new TenantScopedCollection(progress, tenants),
           exams: new TenantScopedCollection(exams, tenants),
           attempts: new TenantScopedCollection(attempts, tenants),
@@ -652,6 +687,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         ARTICLE_READING_MODEL,
         ARTICLE_SHOWING_MODEL,
         COURSE_MODEL,
+        LEARNING_PATH_MODEL,
         LEARNING_PROGRESS_MODEL,
         EXAM_MODEL,
         EXAM_ATTEMPT_MODEL,

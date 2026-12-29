@@ -11,6 +11,9 @@ const translationFacts = z.strictObject({ articleId: id, productId: id, language
 /** And every event of a course (ADR-0170 §5). Which articles are in it is not said: whoever needs them reads the course as it is now. */
 const courseFacts = z.strictObject({ courseId: id, productId: id });
 
+/** And every event of a path (ADR-0177 §3). Which courses are in it is not said either. */
+const learningPathFacts = z.strictObject({ learningPathId: id, productId: id });
+
 /** What an exam or a certificate is of: an article or a course, said by the one id it has. */
 const subject = { articleId: id.optional(), courseId: id.optional() };
 const namesOne = ({ articleId, courseId }: { articleId?: string | undefined; courseId?: string | undefined }): boolean => (articleId === undefined) !== (courseId === undefined);
@@ -73,6 +76,12 @@ export const knowledgeEventSchemas = {
   'knowledge.course-published': courseFacts,
   'knowledge.course-archived': courseFacts,
   'knowledge.course-restored': courseFacts,
+  'knowledge.learning-path-created': learningPathFacts,
+  /** Its title, its description, its courses or their order. */
+  'knowledge.learning-path-updated': learningPathFacts,
+  'knowledge.learning-path-published': learningPathFacts,
+  'knowledge.learning-path-archived': learningPathFacts,
+  'knowledge.learning-path-restored': learningPathFacts,
   /**
    * ADR-0170 §6: the exam of an article or of a course changed. Whether the customers are asked for it now, and which exam it is (`number`); never what it asks nor what is right.
    */

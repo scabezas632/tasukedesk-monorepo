@@ -10,6 +10,7 @@ const readable = (...ids: readonly string[]): ReadonlyMap<string, SuggestableArt
 const progress = (articles: Readonly<Record<string, number>>, courses: Readonly<Record<string, number>> = {}, exams: Readonly<Record<string, number>> = {}): LearningProgress => ({
   articles: new Map(Object.entries(articles).map(([id, date]) => [id, { number: 5, completedAt: day(date) }])),
   courses: new Map(Object.entries(courses).map(([id, date]) => [id, day(date)])),
+  learningPaths: new Map(),
   exams: new Map(Object.entries(exams).map(([id, date]) => [id, { number: 1, passedAt: day(date) }])),
 });
 const COURSE = { id: 'course', articleIds: ['enter', 'keys', 'invite'] };
