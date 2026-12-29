@@ -2,6 +2,8 @@ import { Schema } from 'mongoose';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { brandOf, splitHighlight } from '../../../shared/infrastructure/persistence/brand-highlight.js';
+import type { BrandHighlightDoc } from '../../../shared/infrastructure/persistence/brand-highlight.js';
 import { logosOf, parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
 import type { WidgetAppearanceOptions, WidgetLogoRef } from '../../../shared/kernel/widget-appearance.js';
 import { PublicPagesSchema, publicPagesOf } from '../../../shared/infrastructure/persistence/public-pages.schema.js';
@@ -35,8 +37,8 @@ export interface SavedLevelDoc<O = WidgetAppearanceDoc> {
  */
 export interface WidgetAppearanceSettingDoc {
   tenantId: Binary;
-  /** ADR-0163: the brand, and what the organization's widget sets or replaces of it. Each absent until saved (or copied by `2026-12-22-001-brand`). */
-  brand?: SavedLevelDoc;
+  /** ADR-0163: the brand, and what the organization's widget sets or replaces of it. Each absent until saved (or copied by `2026-12-22-001-brand`). The highlight is apart from the options (ADR-0182 §1). */
+  brand?: SavedLevelDoc & { highlight?: BrandHighlightDoc | null };
   widget?: SavedLevelDoc;
   /** ADR-0163 §5: what the organization's public pages set or replace of its brand. */
   publicPages?: SavedLevelDoc<PublicPagesDoc>;
@@ -64,12 +66,13 @@ const WidgetAppearanceSchema = new Schema<WidgetAppearanceDoc>(
 
 const SAVED = { configuredAt: { type: Date, required: true }, configuredBy: { type: Schema.Types.UUID, required: true } } as const;
 const SavedLevelSchema = new Schema<SavedLevelDoc>({ options: { type: WidgetAppearanceSchema, required: true }, ...SAVED }, { _id: false, minimize: false });
+const SavedBrandSchema = new Schema<NonNullable<WidgetAppearanceSettingDoc['brand']>>({ options: { type: WidgetAppearanceSchema, required: true }, highlight: { type: Schema.Types.Mixed, required: false }, ...SAVED }, { _id: false, minimize: false });
 const SavedPublicPagesSchema = new Schema<SavedLevelDoc<PublicPagesDoc>>({ options: { type: PublicPagesSchema, required: true }, ...SAVED }, { _id: false, minimize: false });
 
 export const WidgetAppearanceSettingSchema = new Schema<WidgetAppearanceSettingDoc>(
   {
     tenantId: { type: Schema.Types.UUID, required: true },
-    brand: { type: SavedLevelSchema, required: false },
+    brand: { type: SavedBrandSchema, required: false },
     widget: { type: SavedLevelSchema, required: false },
     publicPages: { type: SavedPublicPagesSchema, required: false },
     // Absent together while only the revision was written (a product saved first): the organization is still unsaved.
@@ -94,20 +97,27 @@ function optionsOf(doc: WidgetAppearanceDoc): WidgetAppearanceOptions {
 export class MongoWidgetAppearanceSettings implements WidgetAppearanceSettings {
   constructor(private readonly settings: TenantScopedCollection<WidgetAppearanceSettingDoc>) {}
 
-  widgetAppearance(): Promise<OrganizationWidgetAppearanceSetting | undefined> {
-    return this.levelOf('widget');
+  async widgetAppearance(): Promise<OrganizationWidgetAppearanceSetting | undefined> {
+    const saved = (await this.settings.findOne({}))?.widget;
+    if (saved === undefined) return undefined; // never saved: only a revision or the other level, or nothing
+    return { options: optionsOf(saved.options), configuredAt: saved.configuredAt, configuredBy: fromBinary(saved.configuredBy) };
   }
 
   configureWidgetAppearance(setting: OrganizationWidgetAppearanceSetting): Promise<void> {
     return this.saveLevel('widget', setting);
   }
 
-  brand(): Promise<OrganizationBrandSetting | undefined> {
-    return this.levelOf('brand');
+  async brand(): Promise<OrganizationBrandSetting | undefined> {
+    const saved = (await this.settings.findOne({}))?.brand;
+    if (saved === undefined) return undefined; // as `widgetAppearance`
+    const options = brandOf(saved.options, saved.highlight);
+    if (options.isErr()) throw new Error('The organization has a corrupt brand');
+    return { options: options.unwrap(), configuredAt: saved.configuredAt, configuredBy: fromBinary(saved.configuredBy) };
   }
 
-  configureBrand(setting: OrganizationBrandSetting): Promise<void> {
-    return this.saveLevel('brand', setting);
+  configureBrand({ options, ...saved }: OrganizationBrandSetting): Promise<void> {
+    const { brand, highlight } = splitHighlight<WidgetAppearanceDoc>(options);
+    return this.saveLevel('brand', { options: brand, highlight, ...saved });
   }
 
   async publicPages(): Promise<OrganizationPublicPagesSetting | undefined> {
@@ -124,15 +134,9 @@ export class MongoWidgetAppearanceSettings implements WidgetAppearanceSettings {
     return doc?.appearance === undefined ? [] : logosOf(optionsOf(doc.appearance));
   }
 
-  private async levelOf(level: 'brand' | 'widget'): Promise<OrganizationWidgetAppearanceSetting | undefined> {
-    const saved = (await this.settings.findOne({}))?.[level];
-    if (saved === undefined) return undefined; // never saved: only a revision or the other level, or nothing
-    return { options: optionsOf(saved.options), configuredAt: saved.configuredAt, configuredBy: fromBinary(saved.configuredBy) };
-  }
-
-  private async saveLevel(level: 'brand' | 'widget' | 'publicPages', setting: OrganizationWidgetAppearanceSetting | OrganizationPublicPagesSetting): Promise<void> {
-    const options = JSON.parse(JSON.stringify(setting.options)) as WidgetAppearanceDoc; // plain nested values: colours and logo references as text
-    await this.settings.updateOne({}, { $set: { [level]: { options, configuredAt: setting.configuredAt, configuredBy: toBinary(setting.configuredBy) } } }, { upsert: true });
+  private async saveLevel(level: 'brand' | 'widget' | 'publicPages', { options, configuredBy, ...saved }: Omit<OrganizationWidgetAppearanceSetting, 'options'> & { readonly options: object; readonly highlight?: BrandHighlightDoc | null }): Promise<void> {
+    const plain = JSON.parse(JSON.stringify(options)) as WidgetAppearanceDoc; // nested values as they are stored: colours and logo references as text
+    await this.settings.updateOne({}, { $set: { [level]: { ...saved, options: plain, configuredBy: toBinary(configuredBy) } } }, { upsert: true });
   }
 
   /** A write of the organization's one document (upserted): inside a transaction, a second one of a concurrent transaction is a write conflict. */

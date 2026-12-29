@@ -3,7 +3,7 @@ import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { contrastWarnings, resolveBrand } from '../../shared/kernel/widget-appearance.js';
+import { brandContrastWarnings, resolveBrand } from '../../shared/kernel/widget-appearance.js';
 import type { BrandOptions, ResolvedBrand, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
 import type { InvalidWidgetAppearanceError, ProductAdministrationNotAllowedError, ProductNotFoundError } from '../domain/product.errors.js';
 import type { Product } from '../domain/product.js';
@@ -29,7 +29,7 @@ async function viewOf(product: Product, reader: OrganizationWidgetAppearanceRead
   const options = product.brand;
   const organization = await reader.organizationBrand();
   const resolved = resolveBrand({ product: options, organization });
-  return { options, organization, resolved, contrastWarnings: contrastWarnings(resolved) };
+  return { options, organization, resolved, contrastWarnings: brandContrastWarnings(resolved) };
 }
 
 /** The brand of a product, read by whoever reads its widget appearance: every agent with a role in it and the tenant admin. */

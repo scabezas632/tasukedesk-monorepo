@@ -3264,6 +3264,25 @@ export interface BindMcpSignInRequest {
   state: string;
 }
 
+export interface BrandColorOptions {
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  accent?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  accentInk?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  edge?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  headerBackground?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  headerInk?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  highlight?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  ink?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  surface?: string;
+}
+
 export type BrandLevelColorsDark = {
   /** @pattern ^#[0-9a-f]{6}$ */
   accent?: string;
@@ -3275,6 +3294,8 @@ export type BrandLevelColorsDark = {
   headerBackground?: string;
   /** @pattern ^#[0-9a-f]{6}$ */
   headerInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  highlight?: string;
   /** @pattern ^#[0-9a-f]{6}$ */
   ink?: string;
   /** @pattern ^#[0-9a-f]{6}$ */
@@ -3292,6 +3313,8 @@ export type BrandLevelColorsLight = {
   headerBackground?: string;
   /** @pattern ^#[0-9a-f]{6}$ */
   headerInk?: string;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  highlight?: string;
   /** @pattern ^#[0-9a-f]{6}$ */
   ink?: string;
   /** @pattern ^#[0-9a-f]{6}$ */
@@ -3320,26 +3343,9 @@ export interface BrandLevel {
   radius?: number;
 }
 
-export interface WidgetColorOptions {
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  accent?: string;
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  accentInk?: string;
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  edge?: string;
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  headerBackground?: string;
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  headerInk?: string;
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  ink?: string;
-  /** @pattern ^#[0-9a-fA-F]{6}$ */
-  surface?: string;
-}
-
 export type BrandOptionsColors = {
-  dark?: WidgetColorOptions;
-  light?: WidgetColorOptions;
+  dark?: BrandColorOptions;
+  light?: BrandColorOptions;
 };
 
 export type BrandOptionsLogo = {
@@ -9720,7 +9726,7 @@ export interface OpenTicketRequest {
 }
 
 /**
- * @pattern ^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge)$
+ * @pattern ^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge|highlight)$
  */
 export type WidgetContrastField = string;
 
@@ -9735,6 +9741,8 @@ export const WidgetContrastPair = {
   'ink/statusTint': 'ink/statusTint',
   'ink/customerTint': 'ink/customerTint',
   'edge/surface': 'edge/surface',
+  'highlight/headerBackground': 'highlight/headerBackground',
+  'highlightInk/highlight': 'highlightInk/highlight',
 } as const;
 
 export type WidgetContrastWarningTheme = typeof WidgetContrastWarningTheme[keyof typeof WidgetContrastWarningTheme];
@@ -9777,6 +9785,16 @@ export interface ResolvedWidgetColors {
   headerBackground: string;
   /** @pattern ^#[0-9a-f]{6}$ */
   headerInk: string;
+  /**
+     * ADR-0182 §1: what the brand chose to mark where to go on in the portal of the academy, which is all that uses it; left out when no level sets it.
+     * @pattern ^#[0-9a-f]{6}$
+     */
+  highlight?: string;
+  /**
+     * What is written on the highlight: the dark one of the ink and the surface, or white, whichever reads best; left out without it.
+     * @pattern ^#[0-9a-f]{6}$
+     */
+  highlightInk?: string;
   /** @pattern ^#[0-9a-f]{6}$ */
   ink: string;
   /** @pattern ^#[0-9a-f]{6}$ */
@@ -11073,6 +11091,23 @@ export interface ProvideEscalationInformationRequest {
      * @maxLength 5000
      */
   answer: string;
+}
+
+export interface WidgetColorOptions {
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  accent?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  accentInk?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  edge?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  headerBackground?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  headerInk?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  ink?: string;
+  /** @pattern ^#[0-9a-fA-F]{6}$ */
+  surface?: string;
 }
 
 export type PublicPageOptionsColors = {

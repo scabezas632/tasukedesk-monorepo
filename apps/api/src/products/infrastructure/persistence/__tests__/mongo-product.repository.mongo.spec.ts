@@ -102,7 +102,7 @@ describe('MongoProductRepository', () => {
     expectOk(await repository.save(product));
     const raw = await products.collection.findOne({});
     expect((raw?._id as unknown as { sub_type: number }).sub_type).toBe(4); // Binary subtype 4: UUID, never text (ADR-0018)
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'brand', 'customerIdentity', 'escalationNotice', 'mcpActions', 'mcpContent', 'name', 'prefix', 'publicPages', 'receivesInternalRequests', 'replySettings', 'satisfactionSurvey', 'signatureFiles', 'sla', 'slaPolicies', 'slaTimeline', 'tenantId', 'timeInStatusReport', 'version', 'widget']); // the configuration of the customer token verification, of the replies, of the notices, of the CSAT survey, of the SLA, of the time in status report, of the widget appearance, of the internal requests and of the MCP content and action switches is not personal data
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'brand', 'brandHighlight', 'customerIdentity', 'escalationNotice', 'mcpActions', 'mcpContent', 'name', 'prefix', 'publicPages', 'receivesInternalRequests', 'replySettings', 'satisfactionSurvey', 'signatureFiles', 'sla', 'slaPolicies', 'slaTimeline', 'tenantId', 'timeInStatusReport', 'version', 'widget']); // the configuration of the customer token verification, of the replies, of the notices, of the CSAT survey, of the SLA, of the time in status report, of the widget appearance, of the internal requests and of the MCP content and action switches is not personal data
     expect(raw?.['customerIdentity']).toBeNull();
     // ADR-0060: the ids of the SLA policies are BSON UUIDs too.
     const policies = raw?.['slaPolicies'] as { defaultPolicyId: { sub_type: number }; policies: { id: { sub_type: number }; name: string }[] };
@@ -270,6 +270,22 @@ describe('MongoProductRepository', () => {
       { productId: plain.id, productName: 'Plain', options: {} },
       { productId: groupId, productName: 'Portal', options: { radius: 8 } },
     ]);
+  });
+
+  it('keeps the highlight of the brand beside it, where an earlier version, which refuses a colour it does not know, never reads it (ADR-0182 §1)', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    expectOk(product.configureBrand({ colors: { light: { accent: '#0f766e', highlight: '#ffc53d' }, dark: { highlight: '#ffb020' } } }, system()));
+    expectOk(await repository.save(product));
+    const raw = await products.collection.findOne({});
+    expect([raw?.['brand'], raw?.['brandHighlight']]).toEqual([{ colors: { light: { accent: '#0f766e' } } }, { light: '#ffc53d', dark: '#ffb020' }]);
+    const reloaded = (await repository.findById(product.id)).unwrap();
+    expect(reloaded.brand).toEqual(product.brand);
+    const [row] = await new MongoProductWidgetAppearances(scoped(products), scoped(groups)).all();
+    expect(row?.options).toEqual({ colors: { light: { accent: '#0f766e' } } });
+    expectOk(reloaded.configureBrand({ colors: { light: { accent: '#0f766e' } } }, system()));
+    expectOk(await repository.save(reloaded));
+    expect((await products.collection.findOne({}))?.['brandHighlight']).toBeNull();
   });
 
   it('never writes the appearance of before the brand, which earlier versions read, and names its logos as kept (ADR-0163, migration)', async () => {

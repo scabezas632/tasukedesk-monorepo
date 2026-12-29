@@ -1,4 +1,4 @@
-import type { BrandLevel, ResolvedWidgetAppearance, ResolvedWidgetColors, WidgetAppearanceLevel, WidgetAppearanceLevelColorsLight } from './generated/models.js';
+import type { BrandLevel, BrandLevelColorsLight, ResolvedWidgetAppearance, ResolvedWidgetColors, WidgetAppearanceLevel } from './generated/models.js';
 
 /**
  * ADR-0107 §22: how the API resolves the appearance of a product, for a client that previews a change before saving it (the panel's «Widget» page). It mirrors
@@ -9,6 +9,9 @@ import type { BrandLevel, ResolvedWidgetAppearance, ResolvedWidgetColors, Widget
 /** The colours of one theme, in the order the API lists them. */
 export const WIDGET_COLOR_ROLES = ['accent', 'accentInk', 'ink', 'surface', 'edge', 'headerBackground', 'headerInk'] as const;
 export type WidgetColorRole = (typeof WIDGET_COLOR_ROLES)[number];
+/** Those of the brand: the highlight is optional, and only the portal of the academy uses it (ADR-0182 §1). */
+export const BRAND_COLOR_ROLES = [...WIDGET_COLOR_ROLES, 'highlight'] as const;
+export type BrandColorRole = (typeof BRAND_COLOR_ROLES)[number];
 
 /** The two palettes of the widget: a colour is set per theme, `auto` follows the visitor's system between them. */
 export const WIDGET_PALETTES = ['light', 'dark'] as const;
@@ -25,8 +28,10 @@ export interface WidgetAppearanceLevels {
   readonly organizationBrand?: BrandLevel;
 }
 
+type BrandedLevel = Omit<WidgetAppearanceLevel, 'colors'> & Pick<BrandLevel, 'colors'>;
+
 /** One level: what the surface sets for itself over the brand of the same level, colour by colour and logo by logo. */
-function overBrand(surface: WidgetAppearanceLevel, brand: BrandLevel = {}): WidgetAppearanceLevel {
+function overBrand(surface: WidgetAppearanceLevel, brand: BrandLevel = {}): BrandedLevel {
   return {
     ...brand,
     ...surface,
@@ -61,15 +66,38 @@ function mix(a: string, b: string, weightOfA: number): string {
   return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`;
 }
 
-function resolveColors(palette: WidgetPalette, { product, organization }: Pick<WidgetAppearanceLevels, 'product' | 'organization'>): ResolvedWidgetColors {
-  const own: WidgetAppearanceLevelColorsLight = product.colors?.[palette] ?? {};
-  const inherited: WidgetAppearanceLevelColorsLight = organization.colors?.[palette] ?? {};
-  const pick = (role: WidgetColorRole): string | undefined => hexOf(own[role]) ?? hexOf(inherited[role]);
+const WHITE = '#ffffff';
+
+/** WCAG 2.x relative luminance, 0 (black) to 1 (white). */
+function luminanceOf(color: string): number {
+  const [r = 0, g = 0, b = 0] = [0, 1, 2].map((index) => {
+    const value = channelOf(color, index) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+const contrastOf = (a: string, b: string): number => {
+  const [darker = 0, lighter = 0] = [luminanceOf(a), luminanceOf(b)].sort((one, other) => one - other);
+  return (lighter + 0.05) / (darker + 0.05);
+};
+
+/** What is written on the highlight: the dark one of the ink and the surface, or white, whichever reads best. */
+function highlightInkOf(highlight: string, ink: string, surface: string): string {
+  const dark = luminanceOf(ink) < luminanceOf(surface) ? ink : surface;
+  return contrastOf(dark, highlight) >= contrastOf(WHITE, highlight) ? dark : WHITE;
+}
+
+function resolveColors(palette: WidgetPalette, { product, organization }: Readonly<Record<'product' | 'organization', BrandedLevel>>): ResolvedWidgetColors {
+  const own: BrandLevelColorsLight = product.colors?.[palette] ?? {};
+  const inherited: BrandLevelColorsLight = organization.colors?.[palette] ?? {};
+  const pick = (role: BrandColorRole): string | undefined => hexOf(own[role]) ?? hexOf(inherited[role]);
   const base = BASE_PALETTES[palette];
   const accent = pick('accent') ?? base.accent;
   const accentInk = pick('accentInk') ?? base.accentInk;
   const ink = pick('ink') ?? base.ink;
   const surface = pick('surface') ?? base.surface;
+  const highlight = pick('highlight');
   return {
     accent,
     accentInk,
@@ -78,6 +106,7 @@ function resolveColors(palette: WidgetPalette, { product, organization }: Pick<W
     edge: pick('edge') ?? mix(ink, surface, EDGE_INK_WEIGHT),
     headerBackground: pick('headerBackground') ?? accent,
     headerInk: pick('headerInk') ?? accentInk,
+    ...(highlight === undefined ? {} : { highlight, highlightInk: highlightInkOf(highlight, ink, surface) }),
   };
 }
 

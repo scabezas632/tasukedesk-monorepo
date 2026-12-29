@@ -50,6 +50,13 @@ describe('the brand of the organization: GetOrganizationBrand, ConfigureOrganiza
     getLogo = new GetOrganizationBrandLogo(settings, store);
   });
 
+  it('warns of a highlight that is not told from the header, and never for a product, whose widget does not use it (ADR-0182 §1)', async () => {
+    expectOk(await products.save(expectOk(Product.create({ name: 'iBuilder', prefix: 'IBU', timeZone: 'America/Santiago' }, contexts.create({ actor: agent(true) })))));
+    const view = expectOk(await save({ colors: { dark: { highlight: '#a0b0ff' } } }));
+    expect(view.contrastWarnings.map(({ theme, pair }) => [theme, pair])).toEqual([['dark', 'highlight/headerBackground']]);
+    expect(view.productContrastWarnings).toEqual([]);
+  });
+
   it('is saved with its instant and author, apart from the widget, and records which options changed', async () => {
     const view = expectOk(await save({ colors: { light: { accent: '#0F766E' } }, radius: 4 }));
     expect(view).toMatchObject({ options: { colors: { light: { accent: '#0f766e' } }, radius: 4 }, resolved: { radius: 4 }, contrastWarnings: [], productContrastWarnings: [] });

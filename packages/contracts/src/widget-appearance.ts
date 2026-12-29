@@ -27,7 +27,16 @@ function colorsShape<T extends z.ZodType>(color: T) {
 
 export const widgetColorOptionsSchema = z.strictObject(colorsShape(hexColorInput.optional())).meta({ id: 'WidgetColorOptions' });
 
-const resolvedWidgetColorsSchema = z.object(colorsShape(hexColor)).meta({ id: 'ResolvedWidgetColors' });
+/** ADR-0182 §1: the colours of the brand: those of the widget and the highlight, which only the portal of the academy uses. */
+const brandColorOptionsSchema = z.strictObject({ ...colorsShape(hexColorInput.optional()), highlight: hexColorInput.optional() }).meta({ id: 'BrandColorOptions' });
+
+const resolvedWidgetColorsSchema = z
+  .object({
+    ...colorsShape(hexColor),
+    highlight: hexColor.optional().meta({ description: 'ADR-0182 §1: what the brand chose to mark where to go on in the portal of the academy, which is all that uses it; left out when no level sets it.' }),
+    highlightInk: hexColor.optional().meta({ description: 'What is written on the highlight: the dark one of the ink and the surface, or white, whichever reads best; left out without it.' }),
+  })
+  .meta({ id: 'ResolvedWidgetColors' });
 
 /** The entries of a group that are set; `undefined` when none is, so an empty group sets nothing (the API's parser drops it the same way). */
 export function setEntriesOf<T extends object>(group: T | undefined): T | undefined {
@@ -109,13 +118,15 @@ export const publicWidgetAppearanceSchema = z
   .meta({ id: 'PublicWidgetAppearance' });
 export type PublicWidgetAppearance = z.infer<typeof publicWidgetAppearanceSchema>;
 
+const colorsLevelShape = colorsShape(hexColor.optional());
+
 /**
  * One level of the widget appearance as the API keeps it (ADR-0107 §22): what a GET answers for the organization's or a product's own options. The same fields
  * as the PUT body, already normalised (lower-case colours, no empty group), without a transform: an option left out is not set at this level and inherits.
  */
 export const widgetAppearanceLevelSchema = z
   .strictObject({
-    colors: z.strictObject({ light: z.strictObject(colorsShape(hexColor.optional())).optional(), dark: z.strictObject(colorsShape(hexColor.optional())).optional() }).optional(),
+    colors: z.strictObject({ light: z.strictObject(colorsLevelShape).optional(), dark: z.strictObject(colorsLevelShape).optional() }).optional(),
     radius: radius.optional(),
     font: widgetFontSchema.optional(),
     variant: widgetVariantSchema.optional(),
@@ -129,12 +140,12 @@ export type WidgetAppearanceLevel = z.infer<typeof widgetAppearanceLevelSchema>;
 
 /**
  * ADR-0163 §1: one level of the brand, the body that replaces the organization's or a product's: the colours and the radius of a widget appearance, with the same
- * formats. STRICT. A left-out field inherits. The `logo` group is accepted, so a page can send back what it read, and ignored: logos change only through
+ * formats, and the highlight (ADR-0182 §1). STRICT. A left-out field inherits. The `logo` group is accepted, so a page can send back what it read, and ignored: logos change only through
  * `.../brand/logos/{theme}`.
  */
 export const brandOptionsSchema = z
   .strictObject({
-    colors: z.strictObject({ light: widgetColorOptionsSchema.optional(), dark: widgetColorOptionsSchema.optional() }).optional(),
+    colors: z.strictObject({ light: brandColorOptionsSchema.optional(), dark: brandColorOptionsSchema.optional() }).optional(),
     radius: radius.optional(),
     logo: z.strictObject({ light: widgetLogoRef.optional(), dark: widgetLogoRef.optional() }).optional(),
   })
@@ -147,7 +158,10 @@ export const brandOptionsSchema = z
 export type BrandOptions = z.infer<typeof brandOptionsSchema>;
 
 /** ADR-0163 §1: one level of the brand as the API keeps it, already normalised: an option left out is not set at this level and inherits. */
-export const brandLevelSchema = z.strictObject(widgetAppearanceLevelSchema.pick({ colors: true, radius: true, logo: true }).shape).meta({ id: 'BrandLevel' });
+const brandColorsLevel = z.strictObject({ ...colorsLevelShape, highlight: hexColor.optional() });
+export const brandLevelSchema = z
+  .strictObject({ ...widgetAppearanceLevelSchema.pick({ radius: true, logo: true }).shape, colors: z.strictObject({ light: brandColorsLevel.optional(), dark: brandColorsLevel.optional() }).optional() })
+  .meta({ id: 'BrandLevel' });
 export type BrandLevel = z.infer<typeof brandLevelSchema>;
 
 /** ADR-0163 §3: the brand with every option decided. */
@@ -156,18 +170,18 @@ export type ResolvedBrand = z.infer<typeof resolvedBrandSchema>;
 
 /** ADR-0107 §20, ADR-0119: the pairs checked on read and on save, foreground on background. */
 export const widgetContrastPairSchema = z
-  .enum(['ink/surface', 'accentInk/accent', 'accent/surface', 'headerInk/headerBackground', 'ink/statusTint', 'ink/customerTint', 'edge/surface'])
+  .enum(['ink/surface', 'accentInk/accent', 'accent/surface', 'headerInk/headerBackground', 'ink/statusTint', 'ink/customerTint', 'edge/surface', 'highlight/headerBackground', 'highlightInk/highlight'])
   .meta({ id: 'WidgetContrastPair' });
 
 /** ADR-0107 §20: the colour of a pair the panel offers to change, `colors.<theme>.<role>`. */
 export const widgetContrastFieldSchema = z
   .string()
-  .regex(/^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge)$/)
+  .regex(/^colors\.(light|dark)\.(ink|accentInk|accent|headerInk|edge|highlight)$/)
   .meta({ id: 'WidgetContrastField' });
 
 /**
- * ADR-0119: one resolved pair below its ratio (4.5 for text, 3 for the edge), in one theme. A recommendation: the appearance was saved anyway. The ratio is rounded
- * down to two decimals. `field` names the editable colour of the pair (the edge, the ink, the accent ink, the header ink, or the accent for the links) and
+ * ADR-0119: one resolved pair below its ratio (4.5 for text, 3 for the edge and the highlight, whose pairs only a brand has: ADR-0182 §1), in one theme. A recommendation: the appearance was saved anyway. The ratio is rounded
+ * down to two decimals. `field` names the editable colour of the pair (the edge, the ink, the accent ink, the header ink, the highlight, or the accent for the links) and
  * `suggestion` the closest colour to it, same hue, that reaches the ratio on the other colour of the pair; it fixes this pair only.
  */
 export const widgetContrastWarningSchema = z

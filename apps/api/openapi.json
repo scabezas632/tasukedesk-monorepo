@@ -5744,6 +5744,44 @@
         ],
         "type": "object"
       },
+      "BrandColorOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "accent": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "accentInk": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "edge": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "headerBackground": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "headerInk": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "highlight": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "ink": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "surface": {
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "BrandLevel": {
         "additionalProperties": false,
         "properties": {
@@ -5770,6 +5808,10 @@
                     "type": "string"
                   },
                   "headerInk": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "highlight": {
                     "pattern": "^#[0-9a-f]{6}$",
                     "type": "string"
                   },
@@ -5804,6 +5846,10 @@
                     "type": "string"
                   },
                   "headerInk": {
+                    "pattern": "^#[0-9a-f]{6}$",
+                    "type": "string"
+                  },
+                  "highlight": {
                     "pattern": "^#[0-9a-f]{6}$",
                     "type": "string"
                   },
@@ -5852,14 +5898,14 @@
               "dark": {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/WidgetColorOptions"
+                    "$ref": "#/components/schemas/BrandColorOptions"
                   }
                 ]
               },
               "light": {
                 "allOf": [
                   {
-                    "$ref": "#/components/schemas/WidgetColorOptions"
+                    "$ref": "#/components/schemas/BrandColorOptions"
                   }
                 ]
               }
@@ -23114,6 +23160,16 @@
             "pattern": "^#[0-9a-f]{6}$",
             "type": "string"
           },
+          "highlight": {
+            "description": "ADR-0182 §1: what the brand chose to mark where to go on in the portal of the academy, which is all that uses it; left out when no level sets it.",
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
+          "highlightInk": {
+            "description": "What is written on the highlight: the dark one of the ink and the surface, or white, whichever reads best; left out without it.",
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
           "ink": {
             "pattern": "^#[0-9a-f]{6}$",
             "type": "string"
@@ -33525,7 +33581,7 @@
         "type": "object"
       },
       "WidgetContrastField": {
-        "pattern": "^colors\\.(light|dark)\\.(ink|accentInk|accent|headerInk|edge)$",
+        "pattern": "^colors\\.(light|dark)\\.(ink|accentInk|accent|headerInk|edge|highlight)$",
         "type": "string"
       },
       "WidgetContrastPair": {
@@ -33536,7 +33592,9 @@
           "headerInk/headerBackground",
           "ink/statusTint",
           "ink/customerTint",
-          "edge/surface"
+          "edge/surface",
+          "highlight/headerBackground",
+          "highlightInk/highlight"
         ],
         "type": "string"
       },

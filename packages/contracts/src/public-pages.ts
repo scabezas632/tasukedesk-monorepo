@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { brandLevelSchema, brandOptionsSchema, resolvedBrandSchema, setEntriesOf, widgetContrastWarningsSchema, widgetThemeSchema } from './widget-appearance.js';
+import { brandLevelSchema, resolvedBrandSchema, setEntriesOf, widgetAppearanceLevelSchema, widgetAppearanceOptionsSchema, widgetContrastWarningsSchema, widgetThemeSchema } from './widget-appearance.js';
 
 /** ADR-0163 §5: a band in the header colours, the logo centred, or the name of the product alone. */
 export const publicPageHeaderSchema = z.enum(['band', 'logo', 'name']).meta({ id: 'PublicPageHeader' });
@@ -26,6 +26,8 @@ const textOptionsInput = z.strictObject(textsShape((limit) => z.string().trim().
 const textLevel = z.strictObject(textsShape((limit) => z.string().min(1).max(limit).optional())).meta({ id: 'PublicPageTextLevel' });
 const resolvedTexts = z.object(textsShape((limit) => z.string().min(1).max(limit))).meta({ id: 'ResolvedPublicPageTexts' });
 
+/** What a page replaces of the brand: not its highlight, which only the portal of the academy uses (ADR-0182 §1). */
+const REPLACED = { colors: true, radius: true, logo: true } as const;
 const ownOptions = { theme: widgetThemeSchema.optional(), header: publicPageHeaderSchema.optional(), background: publicPageBackgroundSchema.optional(), rating: publicPageRatingSchema.optional() };
 
 /**
@@ -35,7 +37,7 @@ const ownOptions = { theme: widgetThemeSchema.optional(), header: publicPageHead
  * logos change only through `.../public-pages/logos/{theme}`.
  */
 export const publicPageOptionsSchema = z
-  .strictObject({ ...brandOptionsSchema.in.shape, ...ownOptions, texts: z.strictObject({ es: textOptionsInput.optional(), en: textOptionsInput.optional() }).optional() })
+  .strictObject({ ...widgetAppearanceOptionsSchema.in.pick(REPLACED).shape, ...ownOptions, texts: z.strictObject({ es: textOptionsInput.optional(), en: textOptionsInput.optional() }).optional() })
   .transform((parsed): typeof parsed => {
     const { colors, logo, texts, ...options } = parsed;
     const palettes = setEntriesOf({ light: setEntriesOf(colors?.light), dark: setEntriesOf(colors?.dark) });
@@ -47,7 +49,7 @@ export type PublicPageOptions = z.infer<typeof publicPageOptionsSchema>;
 
 /** ADR-0163 §5: one level of the public pages as the API keeps it, already normalised: an option left out is not set at this level and inherits. */
 export const publicPageLevelSchema = z
-  .strictObject({ ...brandLevelSchema.shape, ...ownOptions, texts: z.strictObject({ es: textLevel.optional(), en: textLevel.optional() }).optional() })
+  .strictObject({ ...widgetAppearanceLevelSchema.pick(REPLACED).shape, ...ownOptions, texts: z.strictObject({ es: textLevel.optional(), en: textLevel.optional() }).optional() })
   .meta({ id: 'PublicPageLevel' });
 export type PublicPageLevel = z.infer<typeof publicPageLevelSchema>;
 

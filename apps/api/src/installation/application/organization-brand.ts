@@ -10,7 +10,7 @@ import type { DomainContextFactory } from '../../shared/kernel/domain-context.js
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { changedBrandOptions, contrastWarnings, parseBrand, resolveBrand } from '../../shared/kernel/widget-appearance.js';
+import { brandContrastWarnings, changedBrandOptions, parseBrand, resolveBrand } from '../../shared/kernel/widget-appearance.js';
 import type { BrandOptions, ResolvedBrand, WidgetContrastWarning } from '../../shared/kernel/widget-appearance.js';
 import { ChangeOrganizationWidgetLogo, GetOrganizationWidgetLogo } from './organization-widget-appearance-logo.js';
 import { currentBrand, currentOptions, namedLogos, productContrastWarnings } from './organization-widget-appearance.js';
@@ -33,7 +33,7 @@ export interface OrganizationBrandView {
 
 async function viewOf(options: BrandOptions, settings: Pick<WidgetAppearanceSettings, 'widgetAppearance'>, products: ProductWidgetAppearances): Promise<OrganizationBrandView> {
   const resolved = resolveBrand({ product: {}, organization: options });
-  return { options, resolved, contrastWarnings: contrastWarnings(resolved), productContrastWarnings: await productContrastWarnings(products, await currentOptions(settings), options) };
+  return { options, resolved, contrastWarnings: brandContrastWarnings(resolved), productContrastWarnings: await productContrastWarnings(products, await currentOptions(settings), options) };
 }
 
 /** ADR-0163 §4: the organization's brand, read by its administrator (TENANT_ADMIN). Product administrators read it through their product. */

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { publicPageLevelSchema, publicPageOptionsSchema } from '../public-pages.js';
 import {
+  brandLevelSchema,
   brandOptionsSchema,
   organizationBrandSchema,
   productBrandSchema,
@@ -11,6 +13,7 @@ import {
   widgetAppearanceLevelSchema,
   widgetAppearanceOptionsSchema,
   widgetContrastWarningSchema,
+  widgetContrastWarningsSchema,
 } from '../widget-appearance.js';
 
 const colors = { accent: '#1e3a8a', accentInk: '#ffffff', ink: '#111827', surface: '#ffffff', edge: '#868991', headerBackground: '#1e3a8a', headerInk: '#ffffff' };
@@ -120,6 +123,17 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
       expect(organizationBrandSchema.parse(organization)).toEqual(organization);
       expect(brandOptionsSchema.parse({ colors: { light: { accent: '#0F766E' }, dark: {} } })).toEqual({ colors: { light: { accent: '#0f766e' } } });
       expect(brandOptionsSchema.safeParse({ font: 'host' }).success).toBe(false);
+    });
+
+    it('has the highlight only in the brand, optional in what it resolves to, with what is written on it (ADR-0182 §1)', () => {
+      const chosen = { colors: { light: { highlight: '#ffc53d' } } };
+      expect(brandOptionsSchema.parse({ colors: { light: { highlight: '#FFC53D' }, dark: {} } })).toEqual(chosen);
+      expect(brandLevelSchema.parse(chosen)).toEqual(chosen);
+      for (const schema of [widgetAppearanceOptionsSchema, widgetAppearanceLevelSchema, publicPageOptionsSchema, publicPageLevelSchema]) expect(schema.safeParse(chosen).success).toBe(false);
+      const highlighted = { ...resolved, colors: { ...resolved.colors, light: { ...colors, highlight: '#ffc53d', highlightInk: '#111827' } } };
+      expect(resolvedWidgetAppearanceSchema.parse(highlighted)).toEqual(highlighted);
+      const pairs = ['highlight/headerBackground', 'highlightInk/highlight'].map((pair) => ({ ...warning, pair, field: 'colors.dark.highlight' }));
+      expect(widgetContrastWarningsSchema.parse(pairs)).toEqual(pairs);
     });
 
     it('keeps a level as stored: lower-case colours only and no unknown option', () => {

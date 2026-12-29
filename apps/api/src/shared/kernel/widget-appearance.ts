@@ -1,5 +1,5 @@
 import type { HexColor } from './color-contrast.js';
-import { closestPassingColor, contrastRatio, mix, parseHexColor } from './color-contrast.js';
+import { closestPassingColor, contrastRatio, mix, parseHexColor, relativeLuminance } from './color-contrast.js';
 import type { Result } from './result.js';
 import { Err, Ok } from './result.js';
 
@@ -38,7 +38,8 @@ export const MIN_WIDGET_RADIUS = 0;
 export const MAX_WIDGET_RADIUS = 24;
 
 export type WidgetColorOptions = { readonly [R in WidgetColorRole]?: HexColor };
-export type ResolvedWidgetColors = { readonly [R in WidgetColorRole]: HexColor };
+/** ADR-0182 §1: `highlight` is what the brand chose for the portal of the academy, and `highlightInk` what is written on it: both or neither, since it is optional. */
+export type ResolvedWidgetColors = { readonly [R in WidgetColorRole]: HexColor } & { readonly highlight?: HexColor; readonly highlightInk?: HexColor };
 
 /** One level of the appearance (organization or product). A field left out is not set at this level and inherits (ADR-0107 §22). */
 export interface WidgetAppearanceOptions {
@@ -55,8 +56,12 @@ export interface WidgetAppearanceOptions {
 /** ADR-0163 §1: the options of the look that belong to the company. The widget and the public pages take them from the brand, and each may replace them. */
 export const BRAND_OPTIONS = ['colors', 'radius', 'logo'] as const;
 export type BrandOption = (typeof BRAND_OPTIONS)[number];
+/** The colours of the brand: those that the widget and the public pages may replace, and the one only the portal of the academy uses (ADR-0182 §1). */
+const BRAND_COLOR_ROLES = [...WIDGET_COLOR_ROLES, 'highlight'] as const;
+type BrandColorRole = (typeof BRAND_COLOR_ROLES)[number];
+export type BrandColorOptions = { readonly [R in BrandColorRole]?: HexColor };
 /** One level of the brand (organization or product). A field left out inherits. */
-export type BrandOptions = Pick<WidgetAppearanceOptions, BrandOption>;
+export type BrandOptions = Omit<Pick<WidgetAppearanceOptions, BrandOption>, 'colors'> & { readonly colors?: { readonly [P in WidgetPalette]?: BrandColorOptions } };
 /** The brand with every option decided. */
 export type ResolvedBrand = Pick<ResolvedWidgetAppearance, BrandOption>;
 
@@ -128,6 +133,7 @@ const parseLogo = (value: unknown, field: string): Parsed<WidgetLogoRef> =>
   typeof value === 'string' && LOGO_REF.test(value) ? Ok(WidgetLogoRef(value)) : problem(field, 'INVALID_LOGO');
 
 const parseColors = (value: unknown, field: string): Parsed<WidgetColorOptions | undefined> => parseGroup(value, field, WIDGET_COLOR_ROLES, parseColor);
+const parseBrandColors = (value: unknown, field: string): Parsed<BrandColorOptions | undefined> => parseGroup(value, field, BRAND_COLOR_ROLES, parseColor);
 
 export function parseOneOf<T extends string>(allowed: Readonly<Record<string, T>>, reason: WidgetAppearanceProblemReason) {
   const values: readonly string[] = Object.values(allowed);
@@ -160,10 +166,10 @@ export function parseWidgetAppearance(input: unknown): Result<WidgetAppearanceOp
   return parseLevel(input, 'appearance', OPTION_PARSERS);
 }
 
-/** ADR-0163 §1: one level of the brand, with the formats and limits of the widget appearance; an option of a surface (font, theme...) is refused. */
+/** ADR-0163 §1: one level of the brand, with the formats and limits of the widget appearance and the highlight (ADR-0182 §1); an option of a surface (font, theme...) is refused. */
 export function parseBrand(input: unknown): Result<BrandOptions, WidgetAppearanceProblem> {
-  const { colors, radius, logo } = OPTION_PARSERS;
-  return parseLevel(input, 'brand', { colors, radius, logo });
+  const { radius, logo } = OPTION_PARSERS;
+  return parseLevel<BrandOptions>(input, 'brand', { colors: (value, field) => parseGroup(value, field, PALETTES, parseBrandColors), radius, logo });
 }
 
 /** One level of a look, called `name` in a problem: only the options that have a parser, each parsed by its own. An option its parser leaves empty sets nothing. */
@@ -215,8 +221,10 @@ export interface AppearanceLevels {
   readonly organizationBrand?: BrandOptions;
 }
 
+type BrandedOptions = Omit<WidgetAppearanceOptions, 'colors'> & Pick<BrandOptions, 'colors'>;
+
 /** A surface over the brand of its own level: option by option, and within the colours and the logos entry by entry. */
-export function overBrand(surface: WidgetAppearanceOptions, brandOptions: BrandOptions = {}): WidgetAppearanceOptions {
+export function overBrand(surface: WidgetAppearanceOptions, brandOptions: BrandOptions = {}): BrandedOptions {
   const light = { ...brandOptions.colors?.light, ...surface.colors?.light };
   const dark = { ...brandOptions.colors?.dark, ...surface.colors?.dark };
   const colors = { ...(isEmpty(light) ? {} : { light }), ...(isEmpty(dark) ? {} : { dark }) };
@@ -226,17 +234,26 @@ export function overBrand(surface: WidgetAppearanceOptions, brandOptions: BrandO
 
 const isEmpty = (group: object): boolean => Object.keys(group).length === 0;
 
-type Levels = { readonly product: WidgetAppearanceOptions; readonly organization: WidgetAppearanceOptions };
+type Levels = { readonly product: BrandedOptions; readonly organization: BrandedOptions };
+
+const WHITE = color('#ffffff');
+
+/** ADR-0182 §1: what is written on the highlight is not chosen: the ink or white, whichever reads best. In a dark theme the ink is light, and the dark one is the surface. */
+function highlightInkOf(highlight: HexColor, ink: HexColor, surface: HexColor): HexColor {
+  const dark = relativeLuminance(ink) < relativeLuminance(surface) ? ink : surface;
+  return contrastRatio(dark, highlight) >= contrastRatio(WHITE, highlight) ? dark : WHITE;
+}
 
 function resolveColors(palette: WidgetPalette, { product, organization }: Levels): ResolvedWidgetColors {
   const own = product.colors?.[palette] ?? {};
   const inherited = organization.colors?.[palette] ?? {};
-  const pick = (role: WidgetColorRole): HexColor | undefined => own[role] ?? inherited[role];
+  const pick = (role: BrandColorRole): HexColor | undefined => own[role] ?? inherited[role];
   const base = BASE_PALETTES[palette];
   const accent = pick('accent') ?? base.accent;
   const accentInk = pick('accentInk') ?? base.accentInk;
   const ink = pick('ink') ?? base.ink;
   const surface = pick('surface') ?? base.surface;
+  const highlight = pick('highlight');
   return {
     accent,
     accentInk,
@@ -245,6 +262,7 @@ function resolveColors(palette: WidgetPalette, { product, organization }: Levels
     edge: pick('edge') ?? mix(ink, surface, EDGE_INK_WEIGHT),
     headerBackground: pick('headerBackground') ?? accent,
     headerInk: pick('headerInk') ?? accentInk,
+    ...(highlight === undefined ? {} : { highlight, highlightInk: highlightInkOf(highlight, ink, surface) }),
   };
 }
 
@@ -332,6 +350,8 @@ export const WidgetContrastPair = {
   INK_ON_STATUS_TINT: 'ink/statusTint',
   INK_ON_CUSTOMER_TINT: 'ink/customerTint',
   EDGE_ON_SURFACE: 'edge/surface',
+  HIGHLIGHT_ON_HEADER: 'highlight/headerBackground',
+  INK_ON_HIGHLIGHT: 'highlightInk/highlight',
 } as const;
 export type WidgetContrastPair = (typeof WidgetContrastPair)[keyof typeof WidgetContrastPair];
 
@@ -340,7 +360,7 @@ const TEXT_CONTRAST = 4.5;
 const UI_CONTRAST = 3;
 
 /** The colour a warning names as its field: the one of the pair the panel offers to change. */
-export type WidgetContrastField = `colors.${WidgetPalette}.${'ink' | 'accentInk' | 'accent' | 'headerInk' | 'edge'}`;
+export type WidgetContrastField = `colors.${WidgetPalette}.${EditableRole}`;
 
 /** ADR-0119: a resolved pair below its ratio. A recommendation for the panel, never a reason to refuse a save. */
 export interface WidgetContrastWarning {
@@ -355,14 +375,15 @@ export interface WidgetContrastWarning {
   readonly suggestion: HexColor;
 }
 
-type EditableRole = 'ink' | 'accentInk' | 'accent' | 'headerInk' | 'edge';
+type EditableRole = 'ink' | 'accentInk' | 'accent' | 'headerInk' | 'edge' | 'highlight';
+type Pair = readonly [WidgetContrastPair, EditableRole, HexColor, HexColor, number];
 
 /**
  * Each pair as [pair, editable role, foreground, background, required]. The editable side is the foreground the panel suggests a change for: the edge, the ink,
  * the accent ink and the header ink over their backgrounds, the ink over the status tint and the customer tint (both follow the accent and the surface), and the accent for the
  * links on the surface. A suggestion for the accent fixes the link pair only: the accent also paints the header background and the status tint.
  */
-function pairsOf(colors: ResolvedWidgetColors): readonly (readonly [WidgetContrastPair, EditableRole, HexColor, HexColor, number])[] {
+function pairsOf(colors: ResolvedWidgetColors): readonly Pair[] {
   const statusTint = mix(colors.accent, colors.surface, STATUS_TINT_ACCENT_WEIGHT);
   const customerTint = mix(colors.accent, colors.surface, CUSTOMER_TINT_ACCENT_WEIGHT);
   return [
@@ -376,13 +397,29 @@ function pairsOf(colors: ResolvedWidgetColors): readonly (readonly [WidgetContra
   ];
 }
 
+/** ADR-0182 §1: the highlight is told from the header it is over, and what is written on it reads. The ink is not chosen, so the colour to change is the highlight in both. */
+function highlightPairsOf({ highlight, highlightInk, headerBackground }: ResolvedWidgetColors): readonly Pair[] {
+  if (highlight === undefined || highlightInk === undefined) return [];
+  return [
+    [WidgetContrastPair.HIGHLIGHT_ON_HEADER, 'highlight', highlight, headerBackground, UI_CONTRAST],
+    [WidgetContrastPair.INK_ON_HIGHLIGHT, 'highlight', highlight, highlightInk, TEXT_CONTRAST],
+  ];
+}
+
+type Colors = Pick<ResolvedWidgetAppearance, 'colors'>;
+
 /**
  * ADR-0107 §20, §22 with ADR-0119: the resolved pairs that miss their ratio, light palette first, each with its editable field and a passing suggestion; empty when
  * every pair passes. Warnings only: whatever they say, the appearance is saved.
  */
-export function contrastWarnings(resolved: Pick<ResolvedWidgetAppearance, 'colors'>): WidgetContrastWarning[] {
+export const contrastWarnings = (resolved: Colors): WidgetContrastWarning[] => warningsOf(resolved, pairsOf);
+
+/** The same for «Marca», with the highlight, that the widget and the public pages do not use (ADR-0182 §1). */
+export const brandContrastWarnings = (resolved: Colors): WidgetContrastWarning[] => warningsOf(resolved, (colors) => [...pairsOf(colors), ...highlightPairsOf(colors)]);
+
+function warningsOf(resolved: Colors, pairs: (colors: ResolvedWidgetColors) => readonly Pair[]): WidgetContrastWarning[] {
   return PALETTES.flatMap((theme) =>
-    pairsOf(resolved.colors[theme]).flatMap(([pair, role, foreground, background, required]) => {
+    pairs(resolved.colors[theme]).flatMap(([pair, role, foreground, background, required]) => {
       const ratio = contrastRatio(foreground, background);
       if (ratio >= required) return [];
       const field: WidgetContrastField = `colors.${theme}.${role}`;

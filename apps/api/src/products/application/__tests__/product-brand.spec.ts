@@ -54,6 +54,13 @@ describe('the brand of a product: GetProductBrand, ConfigureProductBrand and its
     products.outbox.length = 0;
   });
 
+  it('warns of a highlight that is not told from the header, its own or the one it inherits (ADR-0182 §1)', async () => {
+    organizationBrand = expectOk(parseBrand({ colors: { light: { highlight: '#ffc53d' } } }));
+    const saved = expectOk(await save({ colors: { light: { headerBackground: '#ffd97a', headerInk: '#111827' } } }));
+    expect(saved.resolved.colors.light).toMatchObject({ highlight: '#ffc53d', highlightInk: '#111827' });
+    expect(saved.contrastWarnings.map(({ pair, field }) => [pair, field])).toEqual([['highlight/headerBackground', 'colors.light.highlight']]);
+  });
+
   it('inherits the brand of the organization, never what its widget sets for itself', async () => {
     organizationBrand = expectOk(parseBrand({ colors: { light: { accent: '#0f766e' } } }));
     const view = expectOk(await get.execute({ actor: as('AGENT'), productId }));

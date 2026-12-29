@@ -1,5 +1,6 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import type { BrandHighlightDoc } from '../../../shared/infrastructure/persistence/brand-highlight.js';
 import { PublicPagesSchema } from '../../../shared/infrastructure/persistence/public-pages.schema.js';
 import type { PublicPagesDoc } from '../../../shared/infrastructure/persistence/public-pages.schema.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
@@ -81,6 +82,8 @@ export interface ProductDoc extends VersionedDoc {
   satisfactionSurvey?: SatisfactionSurveyDoc | null;
   /** ADR-0163 §1: the product's own brand (colours, radius, logos); absent or `null` until configured: everything inherits. */
   brand?: WidgetAppearanceDoc | null;
+  /** ADR-0182 §1: the highlight of that brand, apart from it; `null` or absent without one. */
+  brandHighlight?: BrandHighlightDoc | null;
   /** ADR-0163 §2: what the product's widget sets or replaces of the brand; absent or `null` until configured. */
   widget?: WidgetAppearanceDoc | null;
   /** ADR-0163 §5: what the product's public pages set or replace of the brand; absent or `null` until configured. */
@@ -310,6 +313,7 @@ export const ProductSchema = new Schema<ProductDoc>(
     escalationNotice: { type: AcknowledgementSchema, required: false, default: null },
     satisfactionSurvey: { type: SatisfactionSurveySchema, required: false, default: null },
     brand: { type: WidgetAppearanceSchema, required: false, default: null },
+    brandHighlight: { type: Schema.Types.Mixed, required: false, default: null },
     widget: { type: WidgetAppearanceSchema, required: false, default: null },
     publicPages: { type: PublicPagesSchema, required: false, default: null },
     widgetAppearance: { type: WidgetAppearanceSchema, required: false },

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { expectOk } from '../../../../test/support/result.js';
-import { changedBrandOptions, DEFAULT_WIDGET_APPEARANCE, parseBrand, parseWidgetAppearance, resolveBrand, resolveWidgetAppearance, splitBrand } from '../widget-appearance.js';
+import { parsePublicPageOptions, resolvePublicPages } from '../public-page-options.js';
+import { brandContrastWarnings, changedBrandOptions, contrastWarnings, DEFAULT_WIDGET_APPEARANCE, parseBrand, parseWidgetAppearance, resolveBrand, resolveWidgetAppearance, splitBrand } from '../widget-appearance.js';
 import type { BrandOptions, WidgetAppearanceOptions } from '../widget-appearance.js';
 
 const widget = (input: unknown): WidgetAppearanceOptions => expectOk(parseWidgetAppearance(input));
@@ -55,6 +56,80 @@ describe('what value wins (ADR-0163 §3)', () => {
 
   it('resolves the brand alone, without what a surface replaced', () => {
     expect(resolveBrand({ product: at.productBrand, organization: at.organizationBrand })).toEqual({ colors: DEFAULT_WIDGET_APPEARANCE.colors, radius: 2, logo: { light: null, dark: null } });
+  });
+});
+
+describe('the highlight colour (ADR-0182 §1)', () => {
+  const AMBER = '#ffc53d';
+  const highlighted = (light: string, dark?: string): BrandOptions => brand({ colors: { light: { highlight: light }, ...(dark !== undefined && { dark: { highlight: dark } }) } });
+
+  it('is one more colour of the brand, for each theme, normalised as the others', () => {
+    expect(highlighted('#FFC53D', '#FFB020')).toEqual({ colors: { light: { highlight: AMBER }, dark: { highlight: '#ffb020' } } });
+    expect(parseBrand({ colors: { light: { highlight: 'amber' } } }).unwrapErr()).toEqual({ field: 'colors.light.highlight', reason: 'INVALID_COLOR' });
+    expect(changedBrandOptions(brand({}), highlighted(AMBER))).toEqual(['colors']);
+  });
+
+  it.each([
+    ['the widget', parseWidgetAppearance],
+    ['the public pages', parsePublicPageOptions],
+  ])('is not an option of %s, which does not use it', (_, parse) => {
+    expect(parse({ colors: { light: { highlight: AMBER } } }).unwrapErr()).toEqual({ field: 'colors.light', reason: 'UNKNOWN_FIELD' });
+  });
+
+  it('is optional: without it nothing is said of it, in either theme', () => {
+    for (const { colors } of [resolveBrand({ product: {}, organization: {} }), resolvePublicPages({ product: {}, organization: {} })]) {
+      for (const palette of [colors.light, colors.dark]) expect(Object.keys(palette)).not.toEqual(expect.arrayContaining([expect.stringContaining('highlight')]));
+    }
+  });
+
+  it('is inherited theme by theme, under what a surface replaces of the other colours', () => {
+    const own = widget({ colors: { light: { ink: '#000001' } } });
+    const levels = { product: own, productBrand: highlighted('#00c2a8'), organization: own, organizationBrand: highlighted(AMBER, '#ffb020') };
+    for (const { colors } of [resolveWidgetAppearance(levels), resolvePublicPages(levels), resolveBrand({ product: levels.productBrand, organization: levels.organizationBrand })]) {
+      expect([colors.light.highlight, colors.dark.highlight]).toEqual(['#00c2a8', '#ffb020']);
+    }
+  });
+
+  it.each([
+    ['the ink over a light one', { light: AMBER }, '#111827'],
+    ['white over a dark one', { light: '#7c1d6f' }, '#ffffff'],
+    ['the surface over a light one in the dark theme, whose ink is light', { dark: AMBER }, '#12172b'],
+    ['white over a dark one in the dark theme', { dark: '#7c1d6f' }, '#ffffff'],
+  ])('is written on with what reads best: %s', (_, chosen, ink) => {
+    const [[theme, highlight]] = Object.entries(chosen) as [['light' | 'dark', string]];
+    expect(resolveBrand({ product: brand({ colors: { [theme]: { highlight } } }), organization: {} }).colors[theme]).toMatchObject({ highlight, highlightInk: ink });
+  });
+
+  describe('its contrast, which is a recommendation', () => {
+    const at = (light: Record<string, string>) => resolveBrand({ product: brand({ colors: { light } }), organization: {} });
+    const told = (light: Record<string, string>) => brandContrastWarnings(at(light)).filter(({ field }) => field.endsWith('.highlight'));
+
+    it('passes when it is told from the header and what is on it reads', () => {
+      expect(brandContrastWarnings(at({ highlight: AMBER }))).toEqual([]);
+      expect(brandContrastWarnings(at({}))).toEqual([]);
+    });
+
+    it('warns under 3:1 with the header, and suggests the closest one that reaches it', () => {
+      const [warning, ...others] = told({ highlight: '#3b5bbf' });
+      expect(others).toEqual([]);
+      expect(warning).toMatchObject({ theme: 'light', pair: 'highlight/headerBackground', required: 3, field: 'colors.light.highlight' });
+      expect(warning?.ratio).toBeLessThan(3);
+      expect(told({ highlight: warning?.suggestion ?? '' }).map(({ pair }) => pair)).not.toContain('highlight/headerBackground');
+    });
+
+    it('warns under 4.5:1 of what is written on it, and suggests the closest one where it reads', () => {
+      const [warning, ...others] = told({ highlight: '#cf7f45', ink: '#33333d' });
+      expect(others).toEqual([]);
+      expect(warning).toMatchObject({ theme: 'light', pair: 'highlightInk/highlight', required: 4.5, field: 'colors.light.highlight' });
+      expect(told({ highlight: warning?.suggestion ?? '', ink: '#33333d' }).map(({ pair }) => pair)).not.toContain('highlightInk/highlight');
+    });
+
+    it('is only told in the brand, beside the pairs that every look has', () => {
+      const look = at({ highlight: '#3b5bbf', ink: '#eeeeee' });
+      expect(contrastWarnings(look).map(({ pair }) => pair)).not.toEqual([]);
+      expect(contrastWarnings(look).filter(({ field }) => field.endsWith('.highlight'))).toEqual([]);
+      expect(brandContrastWarnings(look).filter(({ field }) => !field.endsWith('.highlight'))).toEqual(contrastWarnings(look));
+    });
   });
 });
 

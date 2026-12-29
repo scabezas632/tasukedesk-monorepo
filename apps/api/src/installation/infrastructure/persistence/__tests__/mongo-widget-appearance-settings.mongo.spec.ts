@@ -7,7 +7,7 @@ import { MongoWidgetAppearanceSettings, WIDGET_APPEARANCE_SETTINGS_COLLECTION, W
 import type { WidgetAppearanceSettingDoc } from '../mongo-widget-appearance-settings.js';
 import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
 import { Ok } from '../../../../shared/kernel/result.js';
-import { parseWidgetAppearance } from '../../../../shared/kernel/widget-appearance.js';
+import { parseBrand, parseWidgetAppearance } from '../../../../shared/kernel/widget-appearance.js';
 import { widgetAppearanceSettingsContract } from './widget-appearance-settings.contract.js';
 
 const ADMIN = '00000000-0000-7000-8000-00000000ad01';
@@ -63,6 +63,16 @@ describe('MongoWidgetAppearanceSettings', () => {
     await inTenant(TEST_TENANT_ID, () => store.configureWidgetAppearance({ options: { radius: 2 }, configuredAt: AT, configuredBy: ADMIN }));
     await model.collection.updateOne({}, { $set: { 'widget.options.radius': 99 } });
     await expect(inTenant(TEST_TENANT_ID, () => store.widgetAppearance())).rejects.toThrow('corrupt widget appearance');
+  });
+
+  it('keeps the highlight of the brand beside its options, where an earlier version, which refuses a colour it does not know, never reads it (ADR-0182 §1)', async () => {
+    await reset();
+    const options = parseBrand({ colors: { light: { accent: '#0f766e', highlight: '#ffc53d' }, dark: { highlight: '#ffb020' } }, radius: 4 }).unwrap();
+    await inTenant(TEST_TENANT_ID, async () => {
+      await store.configureBrand({ options, configuredAt: AT, configuredBy: ADMIN });
+      expect((await store.brand())?.options).toEqual(options);
+    });
+    expect((await model.collection.findOne({}))?.['brand']).toMatchObject({ options: { colors: { light: { accent: '#0f766e' } }, radius: 4 }, highlight: { light: '#ffc53d', dark: '#ffb020' } });
   });
 
   it('never writes the appearance of before the brand, which earlier versions read, and names its logos as kept (ADR-0163, migration)', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_WIDGET_APPEARANCE, WIDGET_COLOR_ROLES, resolveWidgetAppearance } from '../widget-appearance.js';
+import { BRAND_COLOR_ROLES, DEFAULT_WIDGET_APPEARANCE, WIDGET_COLOR_ROLES, resolveWidgetAppearance } from '../widget-appearance.js';
 
 /** The Tasuke palette as the API resolves it with nothing set (`apps/api/src/shared/kernel/widget-appearance.ts`, and the widget's `--tasuke-edge` 51% mix). */
 const TASUKE = {
@@ -80,6 +80,28 @@ describe('resolving the widget appearance as the API does (ADR-0107 §22)', () =
 
   it('names the seven colour roles of a theme', () => {
     expect(WIDGET_COLOR_ROLES).toEqual(['accent', 'accentInk', 'ink', 'surface', 'edge', 'headerBackground', 'headerInk']);
+  });
+});
+
+describe('the highlight of the brand (ADR-0182 §1)', () => {
+  const resolvedWith = (light: Record<string, string>, dark: Record<string, string> = {}) => resolveWidgetAppearance({ product: {}, organization: {}, organizationBrand: { colors: { light, dark } } }).colors;
+
+  it('is one more role of the brand, that the widget does not have', () => {
+    expect(BRAND_COLOR_ROLES).toEqual([...WIDGET_COLOR_ROLES, 'highlight']);
+  });
+
+  it('is said with what is written on it, whichever of the ink and white reads best, and in a dark theme the surface is the dark one', () => {
+    expect(resolvedWith({ highlight: '#FFC53D' }, { highlight: '#ffc53d' })).toMatchObject({ light: { highlight: '#ffc53d', highlightInk: '#111827' }, dark: { highlight: '#ffc53d', highlightInk: '#12172b' } });
+    expect(resolvedWith({ highlight: '#7c1d6f' }).light).toMatchObject({ highlight: '#7c1d6f', highlightInk: '#ffffff' });
+  });
+
+  it('is left out while nobody chose it, or while it is still being typed', () => {
+    for (const colors of [resolvedWith({}), resolvedWith({ highlight: '#ffc' })]) expect(Object.keys(colors.light)).toEqual([...WIDGET_COLOR_ROLES]);
+  });
+
+  it('is that of the product before that of the organization', () => {
+    const { light } = resolveWidgetAppearance({ product: {}, productBrand: { colors: { light: { highlight: '#00c2a8' } } }, organization: {}, organizationBrand: { colors: { light: { highlight: '#ffc53d' } } } }).colors;
+    expect(light.highlight).toBe('#00c2a8');
   });
 });
 

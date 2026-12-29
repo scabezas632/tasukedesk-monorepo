@@ -24,8 +24,9 @@ import type { TimeInStatusReportSettings } from '../../../shared/kernel/time-in-
 import type { SatisfactionSurveySettings } from '../../../shared/kernel/satisfaction-survey-settings.js';
 import { isProductRole, isWorkingProductRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { logosOf, parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
+import { brandOf, splitHighlight } from '../../../shared/infrastructure/persistence/brand-highlight.js';
 import { publicPagesDocOf, publicPagesOf } from '../../../shared/infrastructure/persistence/public-pages.schema.js';
-import type { WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
+import type { BrandOptions, WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
 
 /** The identity of a stored product; a document of before ADR-0044 has a key set URL and no keys. Only the public members of each key are read back. */
 const identityOf = (doc: ProductDoc['customerIdentity'] | undefined): StoredCustomerIdentity | null =>
@@ -85,6 +86,20 @@ const widgetAppearanceOf = (doc: WidgetAppearanceDoc | null | undefined): Widget
   return parsed.unwrap();
 };
 
+/** ADR-0163 §1, ADR-0182 §1: a brand and its highlight, which are stored apart. */
+const storedBrandOf = ({ brand, brandHighlight }: Pick<ProductDoc, 'brand' | 'brandHighlight'>): BrandOptions | null => {
+  if ((brand === null || brand === undefined) && (brandHighlight === null || brandHighlight === undefined)) return null;
+  const parsed = brandOf(brand ?? {}, brandHighlight);
+  if (parsed.isErr()) throw new Error('The product has a corrupt brand');
+  return parsed.unwrap();
+};
+
+const brandDocsOf = (options: BrandOptions | null): Required<Pick<ProductDoc, 'brand' | 'brandHighlight'>> => {
+  if (options === null) return { brand: null, brandHighlight: null };
+  const { brand, highlight } = splitHighlight<WidgetAppearanceDoc>(options);
+  return { brand, brandHighlight: highlight };
+};
+
 /** The parsed options as plain nested values: colours as `#rrggbb` text, logos as their reference text. */
 const widgetAppearanceDocOf = (options: WidgetAppearanceOptions | null): WidgetAppearanceDoc | null => (options === null ? null : (JSON.parse(JSON.stringify(options)) as WidgetAppearanceDoc));
 
@@ -130,7 +145,7 @@ export class MongoProductRepository implements ProductRepository {
       escalationNotice: doc.escalationNotice === null || doc.escalationNotice === undefined ? null : { enabled: doc.escalationNotice.enabled, template: doc.escalationNotice.template ?? null },
       satisfactionSurvey: doc.satisfactionSurvey === null || doc.satisfactionSurvey === undefined ? null : satisfactionSurveyOf(doc.satisfactionSurvey),
       widgetAppearance: widgetAppearanceOf(doc.widget),
-      brand: widgetAppearanceOf(doc.brand),
+      brand: storedBrandOf(doc),
       publicPages: doc.publicPages === null || doc.publicPages === undefined ? null : publicPagesOf(doc.publicPages),
       retainedLogos: logosOf(widgetAppearanceOf(doc.widgetAppearance) ?? {}),
       receivesInternalRequests: doc.receivesInternalRequests ?? false, // stored before ADR-0110: off
@@ -174,7 +189,7 @@ export class MongoProductRepository implements ProductRepository {
                   },
             // ADR-0163: `widgetAppearance`, the field of before the brand, is left out on purpose: a `$set` without it keeps what earlier versions read.
             widget: widgetAppearanceDocOf(s.widgetAppearance),
-            brand: widgetAppearanceDocOf(s.brand),
+            ...brandDocsOf(s.brand),
             publicPages: s.publicPages === null ? null : publicPagesDocOf(s.publicPages),
             receivesInternalRequests: s.receivesInternalRequests,
             mcpContent: { ...s.mcpContent },

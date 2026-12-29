@@ -4,7 +4,7 @@ import type { Result } from './result.js';
 import { Ok } from './result.js';
 import { characterCount } from './text.js';
 import { changedOptions, deepFreeze, OPTION_PARSERS, parseGroup, parseLevel, parseOneOf, problem, resolveWidgetAppearance } from './widget-appearance.js';
-import type { BrandOptions, Parsed, ResolvedBrand, WidgetAppearanceProblem, WidgetTheme } from './widget-appearance.js';
+import type { BrandOption, BrandOptions, Parsed, ResolvedBrand, WidgetAppearanceOptions, WidgetAppearanceProblem, WidgetTheme } from './widget-appearance.js';
 
 // ADR-0163 §5: what the organization and each product set for the two pages a customer opens from an e-mail (the survey and the missing fields), over the brand.
 
@@ -32,7 +32,7 @@ export type PublicPageTextOptions = { readonly [T in PublicPageText]?: string };
 export type ResolvedPublicPageTexts = { readonly [T in PublicPageText]: string };
 
 /** One level of the public pages (organization or product). A field left out inherits; each text of each language, on its own. */
-export interface PublicPageOptions extends BrandOptions {
+export interface PublicPageOptions extends Pick<WidgetAppearanceOptions, BrandOption> {
   readonly theme?: WidgetTheme;
   readonly header?: PublicPageHeader;
   readonly background?: PublicPageBackground;
