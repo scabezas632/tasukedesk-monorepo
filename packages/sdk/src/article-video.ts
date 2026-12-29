@@ -3,11 +3,15 @@ import type { ArticleLanguage } from './article-languages.js';
 import type { ArticleCaptions, ArticleVideo, ArticleVideoVersion, ArticleVideoVersionQuality, OfferedAudio, OfferedCaptions } from './generated/models.js';
 import { VideoCaptions } from './video-captions.js';
 import type { CaptionedElement } from './video-captions.js';
+import { VIDEO_SPEEDS, VideoControls } from './video-controls.js';
+import type { ControlledElement, VideoMenu } from './video-controls.js';
 
 /** What the player uses of a `<video>`: written here because the SDK also runs where there is no DOM. */
-export interface VideoElement extends CaptionedElement {
+export interface VideoElement extends CaptionedElement, ControlledElement {
   src: string;
   currentTime: number;
+  /** Not a number until it is known. */
+  readonly duration: number;
   playbackRate: number;
   readonly paused: boolean;
   /** Why it can not go on, when it can not. */
@@ -16,8 +20,19 @@ export interface VideoElement extends CaptionedElement {
   pause(): void;
   load(): void;
   removeAttribute(name: string): void;
-  addEventListener(type: string, listener: () => void): void;
-  removeEventListener(type: string, listener: () => void): void;
+}
+
+/** One thing to choose in the menu of the gear: whoever draws it gives it its words. */
+export type VideoOption = { readonly chosen: boolean; readonly choose: () => void } & (
+  | { readonly kind: 'AUTOMATIC'; /** The one it plays, while it is chosen. */ readonly playing: ArticleVideoVersion | undefined }
+  | { readonly kind: 'QUALITY'; readonly version: ArticleVideoVersion }
+  | { readonly kind: 'NONE' }
+  | { readonly kind: 'LANGUAGE'; readonly language: ArticleLanguage }
+  | { readonly kind: 'SPEED'; readonly speed: number }
+);
+export interface VideoChoice {
+  readonly menu: Exclude<VideoMenu, 'MAIN'>;
+  readonly options: readonly VideoOption[];
 }
 
 /** What a browser says of its connection (`navigator.connection`), when it says something. */
@@ -77,8 +92,9 @@ function automatic(versions: readonly ArticleVideoVersion[], duration: number, c
 
 /**
  * A video of an article (ADR-0170 §1), for whoever draws it: the widget, the panel, or a page of a product. Nothing of it is requested until `start`, which is what pressing it does. From then
- * on whoever draws it gives it its `<video>` (`attach`) while `state` is `READY`, with the controls of the browser, and offers `versions` to `choose` from. «Automática» picks by the connection
- * and takes a lighter version when the video freezes; an address that expired is asked for again. Either way it goes on at the same second. Its subtitles are `captions`.
+ * on whoever draws it gives it its `<video>` (`attach`) while `state` is `READY`, with the controls of the browser or with those of its own (`controls`), and offers `versions` to `choose` from.
+ * «Automática» picks by the connection and takes a lighter version when the video freezes; an address that expired is asked for again. Either way it goes on at the same second. Its subtitles are
+ * `captions`.
  *
  * It begins in the language of whoever watches it, where it is heard in that one; `chooseAudio` changes it. `suit` is for when the languages are others, or who reads.
  */
@@ -97,6 +113,7 @@ export class ArticleVideoPlayer {
   /** What the API answered when the sound that was asked for did not arrive: it goes on with the one it had. */
   audioFailure: unknown;
   readonly captions: VideoCaptions;
+  readonly controls: VideoControls;
 
   private readonly options: ArticleVideoPlayerOptions;
   private readonly languages: ArticleVideoLanguages;
@@ -107,6 +124,9 @@ export class ArticleVideoPlayer {
   private placed = false;
   /** Whether it plays, or will as soon as it can. */
   private wanted = true;
+  /** It has nothing to go on with, for now. */
+  private stalled = false;
+  private rate = 1;
   private freeze: ReturnType<typeof setTimeout> | undefined;
   /** The second at which another address was asked for. */
   private renewedAt: number | undefined;
@@ -124,18 +144,34 @@ export class ArticleVideoPlayer {
     loadedmetadata: () => {
       if (this.element !== undefined && this.position > 0) this.element.currentTime = this.position;
       this.placed = true;
+      this.told();
     },
-    timeupdate: () => this.follow(),
+    timeupdate: () => {
+      this.follow();
+      this.told();
+    },
     seeking: () => {
       this.follow();
       this.watch(this.freeze !== undefined);
     },
-    waiting: () => this.watch(this.freeze === undefined),
-    playing: () => this.thaw(),
-    play: () => void (this.wanted = true),
+    waiting: () => {
+      this.watch(this.freeze === undefined);
+      this.stalled = true;
+      this.told();
+    },
+    playing: () => {
+      this.thaw();
+      this.stalled = false;
+      this.told();
+    },
+    play: () => {
+      this.wanted = true;
+      this.told();
+    },
     pause: () => {
       this.thaw();
       if (!this.failing) this.wanted = false;
+      this.told();
     },
     error: () => void this.renew(),
   };
@@ -144,7 +180,71 @@ export class ArticleVideoPlayer {
     this.options = options;
     this.languages = options.languages ?? { reads: () => 'es', original: () => 'es', audios: () => [], captions: () => [], loadCaptions: () => Promise.reject(new TypeError('No subtitles')) };
     const { reads, captions, loadCaptions } = this.languages;
-    this.captions = new VideoCaptions({ offered: captions, load: loadCaptions, reads, sounds: () => this.heard(), changed: options.changed });
+    this.captions = new VideoCaptions({ offered: captions, load: loadCaptions, reads, sounds: () => this.heard(), now: () => this.time, changed: options.changed });
+    this.controls = new VideoControls(this, options.changed);
+  }
+
+  /** The second it is at, or will be at as soon as it opens. */
+  get time(): number {
+    return this.placed && this.element !== undefined ? this.element.currentTime : this.position;
+  }
+
+  /** How long it is, in seconds. */
+  get length(): number {
+    const known = this.element?.duration ?? Number.NaN;
+    return Number.isFinite(known) && known > 0 ? known : this.duration;
+  }
+
+  /** The person stopped it, or it ended. */
+  get paused(): boolean {
+    return !this.wanted;
+  }
+
+  /** It should be playing, and waits for more of it to arrive. */
+  get waiting(): boolean {
+    return this.wanted && this.stalled;
+  }
+
+  /** The lists of the gear (ADR-0179 §6): only those where this video has something to choose. */
+  get choices(): readonly VideoChoice[] {
+    const { captions, choice, speed } = this;
+    const languages = (offered: readonly ArticleLanguage[], on: ArticleLanguage | undefined, choose: (language: ArticleLanguage) => void) =>
+      offered.map((language) => ({ kind: 'LANGUAGE' as const, language, chosen: language === on, choose: () => choose(language) }));
+    const automatic: VideoOption = { kind: 'AUTOMATIC', playing: choice === 'AUTO' ? this.playing : undefined, chosen: choice === 'AUTO', choose: () => this.choose('AUTO') };
+    const none: VideoOption = { kind: 'NONE', chosen: captions.language === undefined, choose: () => captions.choose(undefined) };
+    const all: ReadonlyArray<VideoChoice & { readonly has: boolean }> = [
+      { menu: 'QUALITY', has: this.versions.length > 1, options: [automatic, ...this.versions.map((version) => ({ kind: 'QUALITY' as const, version, chosen: choice === version.quality, choose: () => this.choose(version.quality) }))] },
+      { menu: 'SUBTITLES', has: captions.languages.length > 0, options: [none, ...languages(captions.languages, captions.language, (language) => captions.choose(language))] },
+      { menu: 'AUDIO', has: this.audios.length > 1, options: languages(this.audios, this.audio, (language) => this.chooseAudio(language)) },
+      { menu: 'SPEED', has: true, options: VIDEO_SPEEDS.map((one) => ({ kind: 'SPEED' as const, speed: one, chosen: one === speed, choose: () => this.setSpeed(one) })) },
+    ];
+    return all.filter(({ has }) => has);
+  }
+
+  get speed(): number {
+    return this.element?.playbackRate ?? this.rate;
+  }
+
+  setSpeed(speed: number): void {
+    this.rate = speed;
+    if (this.element !== undefined) this.element.playbackRate = speed;
+    this.options.changed();
+  }
+
+  /** Stops it, or goes on; while it opens, that is how it will be. */
+  toggle(): void {
+    const { element } = this;
+    this.wanted = !this.wanted;
+    if (this.wanted) element?.play().catch(() => this.refused(element));
+    else element?.pause();
+    this.options.changed();
+  }
+
+  seek(seconds: number): void {
+    this.position = Math.min(this.length, Math.max(0, seconds));
+    if (this.placed && this.element !== undefined) this.element.currentTime = this.position;
+    this.controls.wake();
+    this.options.changed();
   }
 
   /** The person wants to watch it, or to try again after a failure, which goes on where it was. */
@@ -167,10 +267,12 @@ export class ArticleVideoPlayer {
     if (element === this.element) return;
     this.release();
     this.element = element;
+    this.controls.follow(element);
     if (element === undefined) {
       this.wanted = false;
       return;
     }
+    element.playbackRate = this.rate;
     for (const [type, listener] of Object.entries(this.listeners)) element.addEventListener(type, listener);
     this.captions.attach(element);
     this.open();
@@ -209,6 +311,7 @@ export class ArticleVideoPlayer {
     this.turn += 1;
     this.release();
     this.element = undefined;
+    this.controls.follow(undefined);
     this.audioId = undefined;
     this.audioFailure = undefined;
     this.renewing = false;
@@ -301,6 +404,7 @@ export class ArticleVideoPlayer {
     if (element === undefined || playing === undefined) return;
     const speed = element.playbackRate;
     this.placed = false;
+    this.stalled = true;
     element.src = playing.address.url;
     element.playbackRate = speed;
     if (this.wanted) element.play().catch(() => this.refused(element));
@@ -315,7 +419,14 @@ export class ArticleVideoPlayer {
 
   /** A browser may leave to the person to begin, whose controls are there. */
   private refused(element: VideoElement): void {
-    if (element === this.element && element.paused && !this.failing) this.wanted = false;
+    if (element !== this.element || !element.paused || this.failing) return;
+    this.wanted = false;
+    this.told();
+  }
+
+  /** What only its own controls show changed: the browser draws its own. */
+  private told(): void {
+    if (this.controls.used) this.options.changed();
   }
 
   /** The element says that it can not go on. The browser stops it then, sooner or later than it says so, which is not the person stopping it. */
@@ -365,6 +476,7 @@ export class ArticleVideoPlayer {
     this.thaw();
     this.placed = false;
     if (element === undefined) return;
+    this.rate = element.playbackRate;
     for (const [type, listener] of Object.entries(this.listeners)) element.removeEventListener(type, listener);
     this.captions.attach(undefined);
     element.pause();

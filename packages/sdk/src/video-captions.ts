@@ -8,6 +8,8 @@ export interface CaptionTrack {
   mode: 'disabled' | 'hidden' | 'showing';
   addCue(cue: object): void;
   removeCue(cue: object): void;
+  /** A line begins or ends. */
+  addEventListener?(type: 'cuechange', listener: () => void): void;
 }
 
 /** What the subtitles use of a `<video>`. */
@@ -24,12 +26,15 @@ export interface VideoCaptionsOptions {
   readonly reads: () => ArticleLanguage;
   /** The language it is heard in. */
   readonly sounds: () => ArticleLanguage;
+  /** The second the video is at: for whoever draws the lines. */
+  readonly now?: () => number;
   readonly changed: () => void;
 }
 
 interface OfferedTrack extends OfferedCaptions {
   readonly track: CaptionTrack;
-  readonly cues: Array<{ text: string }>;
+  /** Each line as the browser has it, and as it was written. */
+  readonly cues: Array<{ readonly cue: { text: string }; readonly start: number; readonly end: number; text: string }>;
   filled: boolean;
 }
 
@@ -38,6 +43,8 @@ type CueConstructor = new (start: number, end: number, text: string) => { text: 
 /**
  * The subtitles of the video of an article (ADR-0179 §5, §6), for whoever draws it. Each language is a track of the `<video>`, so the menu of the browser has them too, also in full screen, and
  * what is chosen in either place is the same. The lines of one are asked for when it is turned on. They begin on only for who reads a language that is not the one they hear.
+ *
+ * The browser draws them, unless whoever draws the player does it (`draw`), with `lines`.
  */
 export class VideoCaptions {
   /** The language of the ones that are on. */
@@ -51,8 +58,12 @@ export class VideoCaptions {
   private readonly arrived = new Map<string, Promise<ArticleCaptions>>();
   /** The person turned some on, or off: from then on nothing else decides. */
   private chosen = false;
-  /** The browser tells every change, also those made here, which by then are known. */
+  /** The last ones that were on. */
+  private last: ArticleLanguage | undefined;
+  private drawer: 'BROWSER' | 'PAGE' = 'BROWSER';
+  /** The browser tells every change, also those made here, which by then are known. Its menu is there only where it draws them. */
   private readonly heard = (): void => {
+    if (this.drawer === 'PAGE') return;
     const language = this.tracks.find(({ track }) => track.mode === 'showing')?.language;
     if (language !== this.language) this.choose(language);
   };
@@ -71,8 +82,42 @@ export class VideoCaptions {
     this.tracks = ARTICLE_LANGUAGES.flatMap(({ language, name }) =>
       offered.filter((one) => one.language === language).map((one) => ({ ...one, track: element.addTextTrack('subtitles', name, language), cues: [], filled: false })),
     );
+    for (const { track } of this.tracks) {
+      track.addEventListener?.('cuechange', () => {
+        if (this.drawer === 'PAGE') this.options.changed();
+      });
+    }
     element.textTracks.addEventListener('change', this.heard);
     this.show();
+  }
+
+  /** The languages there are to turn on. */
+  get languages(): readonly ArticleLanguage[] {
+    const offered = this.options.offered();
+    return ARTICLE_LANGUAGES.map(({ language }) => language).filter((language) => offered.some((one) => one.language === language));
+  }
+
+  /** What is said now, one line over the other, for the page to draw; nothing while the browser does. */
+  get lines(): readonly string[] {
+    if (this.drawer === 'BROWSER') return [];
+    const now = (this.options.now?.() ?? 0) * 1000;
+    const on = this.tracks.find(({ language }) => language === this.language);
+    return (on?.cues ?? []).filter(({ start, end, text }) => start <= now && now < end && text !== '').map(({ text }) => text);
+  }
+
+  /** Who draws the lines from now on. */
+  draw(drawer: 'BROWSER' | 'PAGE'): void {
+    if (drawer === this.drawer) return;
+    this.drawer = drawer;
+    this.show();
+    this.options.changed();
+  }
+
+  /** Off, or on again: the ones that were, those of the language of whoever watches it, or the first ones. */
+  toggle(): void {
+    const { languages } = this;
+    const on = [this.last, this.options.reads()].find((language) => language !== undefined && languages.includes(language)) ?? languages[0];
+    this.choose(this.language === undefined ? on : undefined);
   }
 
   /** `undefined` turns them off. */
@@ -92,16 +137,19 @@ export class VideoCaptions {
   /** What a line of a language says from now on, by its place among the ones that arrived: whoever corrects them reads it over the video. */
   correct(language: ArticleLanguage, line: number, text: string): void {
     const on = this.tracks.find((one) => one.language === language);
-    const cue = on?.cues[line];
-    if (on === undefined || cue === undefined) return;
+    const said = on?.cues[line];
+    if (on === undefined || said === undefined) return;
     // Taken out and put back: a browser does not draw again what changes in a line while the video is stopped.
-    on.track.removeCue(cue);
-    cue.text = captionMarkup(text);
-    on.track.addCue(cue);
+    on.track.removeCue(said.cue);
+    said.text = text;
+    said.cue.text = captionMarkup(text);
+    on.track.addCue(said.cue);
+    if (this.drawer === 'PAGE') this.options.changed();
   }
 
   private turn(language: ArticleLanguage | undefined, failure?: unknown): void {
     this.language = language;
+    this.last = language ?? this.last;
     this.failure = failure;
     this.show();
     this.options.changed();
@@ -109,7 +157,7 @@ export class VideoCaptions {
 
   private show(): void {
     for (const { language, track } of this.tracks) {
-      const mode = language === this.language ? 'showing' : 'disabled';
+      const mode = language !== this.language ? 'disabled' : this.drawer === 'BROWSER' ? 'showing' : 'hidden';
       if (track.mode !== mode) track.mode = mode;
     }
     const on = this.tracks.find(({ language }) => language === this.language);
@@ -126,9 +174,10 @@ export class VideoCaptions {
       const Cue = (globalThis as unknown as { readonly VTTCue: CueConstructor }).VTTCue;
       for (const { start, end, text } of cues) {
         const cue = new Cue(start / 1000, end / 1000, captionMarkup(text));
-        on.cues.push(cue);
+        on.cues.push({ cue, start, end, text });
         on.track.addCue(cue);
       }
+      if (this.drawer === 'PAGE') this.options.changed();
     } catch (error) {
       if (this.arrived.get(on.id) === asked) this.arrived.delete(on.id);
       if (this.language === on.language && this.tracks.includes(on)) this.turn(undefined, error);
