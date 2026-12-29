@@ -19,6 +19,13 @@ export interface S3ArticleVideoStoreOptions {
   readonly kmsKeyId?: string;
 }
 
+/** Where a version is in the bucket. Ids only. */
+export function articleVideoKeyOf(prefix: string, { tenantId, videoId, quality }: ArticleVideoFile): string {
+  const id = canonicalUuid(videoId);
+  if (id === undefined) throw new TypeError('An article video id must be a UUID');
+  return [prefix, tenantId, 'article-videos', id, quality].filter((segment) => segment !== '').join('/');
+}
+
 /** ADR-0170 §1: how long an address is good for, at most. */
 const ADDRESS_SECONDS = 60 * 60;
 
@@ -88,9 +95,7 @@ export class S3ArticleVideoStore implements ArticleVideoStore {
     return { url, expiresAt: new Date((signedAt + expiresIn) * 1000) };
   }
 
-  private objectOf({ tenantId, videoId, quality }: ArticleVideoFile): { readonly Bucket: string; readonly Key: string } {
-    const id = canonicalUuid(videoId);
-    if (id === undefined) throw new TypeError('An article video id must be a UUID');
-    return { Bucket: this.options.bucket, Key: [this.options.prefix, tenantId, 'article-videos', id, quality].filter((segment) => segment !== '').join('/') };
+  private objectOf(file: ArticleVideoFile): { readonly Bucket: string; readonly Key: string } {
+    return { Bucket: this.options.bucket, Key: articleVideoKeyOf(this.options.prefix, file) };
   }
 }

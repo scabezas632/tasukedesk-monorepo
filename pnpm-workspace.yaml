@@ -24,6 +24,8 @@ catalog:
   "@aws-sdk/client-s3": ^3.1140.0
   # Temporary addresses for the videos of the academy (ADR-0170 §1), signed with the same credentials
   "@aws-sdk/s3-request-presigner": ^3.1140.0
+  # The subtitles that Amazon Transcribe writes for them (ADR-0179 §7), only where somebody connects it
+  "@aws-sdk/client-transcribe": ^3.1140.0
   # Agent avatars (ADR-0102 §2.3): decode, auto-orient, strip metadata and re-encode as WebP. Native libvips comes as prebuilt
   # optional packages (@img/sharp-<platform>), so no install script needs to run.
   sharp: ^0.35.5
