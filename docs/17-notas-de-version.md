@@ -14,6 +14,9 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.46.0 — 2026-12-29
 
+Publicada desde la etiqueta `v0.46.0` (commit `b81d494f`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
 La academia pasa a tener la forma de otras plataformas de aprendizaje: cursos con secciones, y rutas que juntan cursos. Antes de
 empezar, el cliente ve cuánto dura un curso y para quién es. Sin migraciones ni variables nuevas. **Rompe en `/v1`:** lo que hasta
 0.45.0 se llamaba «ruta» ahora es «curso».
@@ -92,6 +95,15 @@ academia fallaría. Hace falta una migración que esta versión no trae.
 - «Para quién es» está en los cursos, no en las rutas.
 - **API:** quien cambie el idioma original de un curso sin enviar `audience` pierde esa línea.
 - Siguen las [limitaciones de 0.45.0](#limitaciones-conocidas-0450).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.46.0` (`sha256:31d723d23914419b5624647ebc0844b0879714865fc4769f992e47a260bf220c`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.46.0` (`sha256:293069bb84a09171c6e227a442174e6fa8c9e83a121183ce93819e3276980664`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.46.0` (`sha256:7a42e7e58629c22e816972cf0e7fa7aeb513e3bdc90ae65c1d89747f7f72ac86`) |
+| Archivos del widget y de la academia | `tasuke-widget.js` y `tasuke-academy.js`, cada uno con su `.sha384` y su `.map`, adjuntos a la GitHub Release `v0.46.0` |
 
 ## 0.45.0 — 2026-12-28
 
