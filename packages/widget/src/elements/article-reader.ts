@@ -1,12 +1,12 @@
 import { articleImagesOf, parseArticleMarkdown } from '@tasuke/sdk';
-import type { ArticleBlock, ArticleCompletion, ArticleDocument, ArticleLanguage, ArticleVideoLength, CustomerArticle, OfferedArticle, OfferedExam, RecordArticleReadingRequestPlace } from '@tasuke/sdk';
+import type { ArticleCompletion, ArticleDocument, ArticleLanguage, CustomerArticle, OfferedArticle, OfferedExam, RecordArticleReadingRequestPlace, ShownArticleVideo } from '@tasuke/sdk';
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import type { MessageKey } from '../i18n/messages.js';
-import { shownVideo } from './article-video.js';
+import { playableVideo } from './article-video.js';
 import { chooseArticleLanguage } from './reading-language.js';
-import type { ShownVideo } from './article-video.js';
+import type { PlayableVideo } from './article-video.js';
 
 /** Detail of `tasuke:article-opened` and `tasuke:article-closed` (ADR-0170 §4): the article the customer reads, never what they wrote. */
 export interface ArticleReadDetail {
@@ -25,9 +25,17 @@ export interface OpenArticle extends ArticleToRead {
     | { readonly kind: 'error'; readonly reason: MessageKey }
     /**
      * `number`: the publication this is. `document` is missing for a text that does not parse (the API refuses one, so it never should): its words are shown as they are.
-     * `minutes`: how long all of it takes (ADR-0178). `videos`: how long each one is.
+     * `minutes`: how long all of it takes (ADR-0178). `video`: the one shown over its words (ADR-0179).
      */
-    | { readonly kind: 'ready'; readonly number: number; readonly minutes: number; readonly text: string; readonly document: ArticleDocument | undefined; readonly videos: readonly ArticleVideoLength[] };
+    | {
+        readonly kind: 'ready';
+        readonly number: number;
+        readonly minutes: number;
+        readonly summary: string;
+        readonly text: string;
+        readonly document: ArticleDocument | undefined;
+        readonly video: ShownArticleVideo | null;
+      };
 }
 
 interface ReaderHost extends ReactiveControllerHost {
@@ -41,7 +49,15 @@ interface ReaderHost extends ReactiveControllerHost {
 /** The id may come from the address of the page, which anyone can write: what cannot be one is never asked for. */
 const ARTICLE_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
-/** The article a customer reads (ADR-0170): its words, its images, its videos and what the API is told of it. `place` says where they read it, and so which question they answer. */
+/** The images an article shows, the cover of its video first: it is over everything else. */
+const imagesOf = (article: OpenArticle | undefined): readonly string[] => {
+  if (article?.body.kind !== 'ready') return [];
+  const { document, video } = article.body;
+  return [...(video?.coverId ? [video.coverId] : []), ...(document === undefined ? [] : articleImagesOf(document))];
+};
+const videoOf = (article: OpenArticle | undefined): string | undefined => (article?.body.kind === 'ready' ? article.body.video?.id : undefined);
+
+/** The article a customer reads (ADR-0170): its words, its images, its video and what the API is told of it. `place` says where they read it, and so which question they answer. */
 export class ArticleReader implements ReactiveController {
   open: OpenArticle | undefined;
   /** What the customer answered of the open article, if they did. */
@@ -54,10 +70,10 @@ export class ArticleReader implements ReactiveController {
   givesCertificate = false;
   /** The section of the academy where the open article is (§8), if it offers it: the same. */
   section: CustomerArticle['section'] = null;
-  /** The images of the open article that arrived, as object URLs. */
+  /** The images of the open article that arrived, as object URLs: those of its text and the cover of its video. */
   images: ReadonlyMap<string, string> = new Map();
-  /** The videos of the open article, by the block that shows each. */
-  videos: ReadonlyMap<ArticleBlock, ShownVideo> = new Map();
+  /** What plays the video of the open article, if it has one. */
+  video: PlayableVideo | undefined;
 
   /** The version asked for in place of the one on screen, while it is on its way. */
   switching: ArticleLanguage | undefined;
@@ -166,9 +182,11 @@ export class ArticleReader implements ReactiveController {
   }
 
   private show(article: OpenArticle | undefined): void {
-    this.releaseImages();
-    for (const { player } of this.videos.values()) player.stop();
-    this.videos = new Map();
+    this.releaseImages(imagesOf(article));
+    if (this.video !== undefined && !(article?.id === this.open?.id && videoOf(article) === videoOf(this.open))) {
+      this.video.player.stop();
+      this.video = undefined;
+    }
     this.choosing = false;
     this.open = article;
     this.host.requestUpdate();
@@ -219,28 +237,23 @@ export class ArticleReader implements ReactiveController {
     if (chosen) chooseArticleLanguage(this.host.articleLanguageKey, language);
   }
 
-  /** What was read, on screen. An API before this one says neither its section nor its languages. */
+  /** What was read, on screen. An API before this one says neither its section, nor its languages, nor its video. */
   private put(api: WidgetApi, article: OpenArticle, read: CustomerArticle): void {
-    const { title, language, languages, text, number, minutes, completion, exam, givesCertificate, videos, section } = read;
+    const { title, summary, language, languages, text, number, minutes, completion, exam, givesCertificate, video, section } = read;
     const parsed = parseArticleMarkdown(text);
     Object.assign(this, { completion, exam, givesCertificate, section: section ?? null });
-    const next: OpenArticle = { id: article.id, title, language, languages: languages ?? [language], body: { kind: 'ready', number, minutes, text, document: parsed.ok ? parsed.document : undefined, videos } };
+    const next: OpenArticle = { id: article.id, title, language, languages: languages ?? [language], body: { kind: 'ready', number, minutes, summary, text, document: parsed.ok ? parsed.document : undefined, video: video ?? null } };
     this.show(next);
-    this.videos = this.videosOf(api, next);
+    // The one that is there goes on: another language of the article shows the same video. Nothing of a new one is requested until the customer asks for it.
+    if (video) this.video ??= playableVideo(() => api.articleVideo(article.id, video.id), () => this.host.requestUpdate());
     this.loadImages();
-  }
-
-  /** Nothing of a video is requested until the customer asks for it. */
-  private videosOf(api: WidgetApi, { id, body }: OpenArticle): ReadonlyMap<ArticleBlock, ShownVideo> {
-    const blocks = body.kind === 'ready' ? (body.document?.blocks ?? []) : [];
-    return new Map(blocks.flatMap((block) => (block.type === 'video' ? [[block, shownVideo(() => api.articleVideo(id, block.videoId), () => this.host.requestUpdate())]] : [])));
   }
 
   /** Loads the images the open article shows, each once. One that fails keeps its words; one that arrives after the article was left is never turned into an address. */
   private loadImages(): void {
     const [api, article] = [this.host.api, this.open];
-    if (api === undefined || article?.body.kind !== 'ready' || article.body.document === undefined || !this.host.isConnected) return;
-    for (const imageId of articleImagesOf(article.body.document)) {
+    if (api === undefined || article === undefined || !this.host.isConnected) return;
+    for (const imageId of imagesOf(article)) {
       if (this.images.has(imageId)) continue;
       api.articleImage(article.id, imageId).then(
         (blob) => {
@@ -253,8 +266,9 @@ export class ArticleReader implements ReactiveController {
     }
   }
 
-  private releaseImages(): void {
-    for (const url of this.images.values()) URL.revokeObjectURL(url);
-    this.images = new Map();
+  /** Lets go of the images, but for the ones that stay on screen. */
+  private releaseImages(kept: readonly string[] = []): void {
+    for (const [id, url] of this.images) if (!kept.includes(id)) URL.revokeObjectURL(url);
+    this.images = new Map([...this.images].filter(([id]) => kept.includes(id)));
   }
 }

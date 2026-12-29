@@ -1,4 +1,4 @@
-import type { ArticleBlock, ArticleCallout, ArticleCalloutKind, ArticleTable, ArticleVideoLength, OfferedArticle } from '@tasuke/sdk';
+import type { ArticleBlock, ArticleCallout, ArticleCalloutKind, ArticleTable, OfferedArticle, ShownArticleVideo } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import type { ArticleReader, OpenArticle } from './article-reader.js';
@@ -214,10 +214,16 @@ export const articleStyles = css`
     margin-inline-start: calc(-1 * var(--_space-2));
   }
   .article-view > .card {
+    --_sheet: var(--_space-4);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: var(--_space-4);
-    padding: var(--_space-4);
+    padding: var(--_sheet);
+  }
+  .article-lead {
+    max-width: 70ch;
+    color: var(--_muted);
+    overflow-wrap: anywhere;
   }
   .article-view h2 {
     font-size: 1.1875rem;
@@ -446,15 +452,19 @@ export function renderArticle(element: TasukeElement, reader: ArticleReader, wri
   </div>`;
 }
 
-/** An article: its title, once known, its versions or its mark, and its words, or why they are not here. Parts `article`, those of the selector (`article-languages.ts`), `article-language-mark`, `article-body`, `article-table`, `article-callout` and those of its videos (`article-video.ts`). */
+/**
+ * An article: its title, once known, its video over it (ADR-0179 §2), its versions or its mark, its summary and its words, or why they are not here. Parts `article`, those of the video
+ * (`article-video.ts`), those of the selector (`article-languages.ts`), `article-language-mark`, `article-summary`, `article-body`, `article-table` and `article-callout`.
+ */
 export function renderArticleCard(element: TasukeElement, reader: ArticleReader, { title, language, languages, body }: OpenArticle): TemplateResult {
   const named = title !== undefined;
   return html`<article class="card" part="article" lang=${language ?? nothing} aria-labelledby=${named ? 'article-title' : nothing} aria-label=${named ? nothing : element.t('articles.view')}>
     ${named ? html`<h2 id="article-title" tabindex="-1">${title}</h2>` : nothing}
-    ${body.kind === 'ready' ? renderLanguages(element, reader, language, languages) : nothing}
+    ${body.kind === 'ready' ? renderVideo(element, reader, title ?? '', body.video) : nothing} ${body.kind === 'ready' ? renderLanguages(element, reader, language, languages) : nothing}
     ${body.kind === 'ready'
-      ? html`<div class="article-body markdown" part="article-body">
-          ${body.document === undefined ? html`<p class="plain">${body.text}</p>` : body.document.blocks.map((block) => renderBlock(element, reader, block, body.videos))}
+      ? html`${body.summary ? html`<p class="article-lead" part="article-summary">${body.summary}</p>` : nothing}
+        <div class="article-body markdown" part="article-body">
+          ${body.document === undefined ? html`<p class="plain">${body.text}</p>` : body.document.blocks.map((block) => renderBlock(element, reader, block))}
         </div>`
       : html`<div lang=${element.language}>${renderState(element, body.kind === 'loading' ? body : errorOf(element, body.reason, reader))}</div>`}
   </article>`;
@@ -485,12 +495,11 @@ const filesOf = (element: TasukeElement, reader: ArticleReader): BodyFiles => ({
   imageLabel: (alt) => element.t('thread.image', { alt }),
 });
 
-function renderBlock(element: TasukeElement, reader: ArticleReader, block: ArticleBlock, lengths: readonly ArticleVideoLength[]): TemplateResult | typeof nothing {
+const renderVideo = (element: TasukeElement, reader: ArticleReader, title: string, about: ShownArticleVideo | null): TemplateResult | typeof nothing =>
+  about === null || reader.video === undefined ? nothing : renderArticleVideo(element, reader.video, { title, duration: about.duration, cover: about.coverId === null ? undefined : reader.images.get(about.coverId) });
+
+function renderBlock(element: TasukeElement, reader: ArticleReader, block: ArticleBlock): TemplateResult {
   const files = filesOf(element, reader);
-  if (block.type === 'video') {
-    const video = reader.videos.get(block);
-    return video === undefined ? nothing : renderArticleVideo(element, block.title, video, lengths.find(({ id }) => id === block.videoId)?.duration);
-  }
   if (block.type === 'table') return renderTable(element, block, files);
   if (block.type === 'callout') return renderCallout(element, block, files);
   return renderMarkdown({ blocks: [block] }, files, 3);

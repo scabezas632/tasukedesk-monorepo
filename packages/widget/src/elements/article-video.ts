@@ -8,14 +8,14 @@ import { formatClock } from '../format/clock.js';
 import { play } from './icons.js';
 import type { TasukeElement } from './tasuke-element.js';
 
-/** A video in the open article (ADR-0170 §1): its player, and what gives it the `<video>` it is drawn in, or says that there is none any more. */
-export interface ShownVideo {
+/** The video of the open article (ADR-0179 §2): its player, and what gives it the `<video>` it is drawn in, or says that there is none any more. */
+export interface PlayableVideo {
   readonly player: ArticleVideoPlayer;
   readonly attach: (element: Element | undefined) => void;
 }
 
 /** Making it requests nothing: the video is asked for when the customer presses it. */
-export function shownVideo(load: () => Promise<ArticleVideo>, changed: () => void): ShownVideo {
+export function playableVideo(load: () => Promise<ArticleVideo>, changed: () => void): PlayableVideo {
   const player = new ArticleVideoPlayer({ load, changed });
   let sized: ResizeObserver | undefined;
   return {
@@ -36,67 +36,95 @@ export function shownVideo(load: () => Promise<ArticleVideo>, changed: () => voi
 }
 
 export const articleVideoStyles = css`
+  /*
+   * Over the article, from edge to edge of its sheet (--_sheet is the padding of that sheet). It comes after the title in the page, so that whoever opens the article is told of it: only what is
+   * drawn is moved.
+   */
   .article-video {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--_space-2);
+    order: -1;
+    margin: calc(-1 * var(--_sheet, var(--_space-4))) calc(-1 * var(--_sheet, var(--_space-4))) var(--_space-2);
+  }
+  /* The same place for the cover and the video, so nothing under them moves. One filmed upright is centred on the sunken fill, and none is taller than a panel shows. */
+  .video-frame {
+    aspect-ratio: 16 / 9;
+    width: 100%;
+    max-block-size: 30rem;
+    overflow: hidden;
+    border-radius: calc(var(--_radius-card) - 1px) calc(var(--_radius-card) - 1px) 0 0;
+    background: var(--_sunken);
+  }
+  .video-frame :is(img, video) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .video-frame video:focus-visible {
+    outline-offset: -3px;
   }
   .video-button {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    column-gap: var(--_space-3);
+    position: relative;
+    display: block;
     width: 100%;
-    padding: var(--_space-3);
-    border: 1px solid var(--_edge);
-    border-radius: var(--_radius-control);
-    background: var(--_card);
-    text-align: start;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: none;
     cursor: pointer;
-    transition: background-color 150ms var(--_ease);
   }
-  .video-button:hover {
-    background: var(--_hover);
+  .video-button:focus-visible {
+    outline-offset: -3px;
   }
   .video-button[aria-busy='true'] {
     cursor: progress;
   }
   .video-mark {
+    position: absolute;
+    inset: 0;
     display: grid;
     place-items: center;
-    grid-row: 1 / span 2;
-    width: var(--_tap);
-    height: var(--_tap);
+    width: 4rem;
+    height: 4rem;
+    margin: auto;
+    border: 3px solid var(--_card);
     border-radius: 50%;
     background: var(--_accent);
     color: var(--_accent-ink);
+    transition: scale 150ms var(--_ease);
   }
-  .video-title {
-    font-weight: 700;
-    overflow-wrap: anywhere;
+  .video-mark svg {
+    width: 2rem;
+    height: 2rem;
   }
-  .video-button .video-title {
-    color: var(--_accent);
+  .video-button:hover .video-mark {
+    scale: 1.06;
+  }
+  .video-button[aria-busy='true'] .video-mark {
+    opacity: 0.6;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .video-mark {
+      transition: none;
+    }
   }
   .video-about {
-    color: var(--_muted);
-    font-size: 0.8125rem;
-  }
-  /* As wide as the article, never taller than a panel shows: one filmed upright is centred on the sunken fill. */
-  .video-player {
-    display: block;
-    width: 100%;
-    height: auto;
-    max-block-size: 30rem;
+    position: absolute;
+    inset-block-end: var(--_space-3);
+    inset-inline-end: var(--_space-3);
+    max-width: calc(100% - 2 * var(--_space-3));
+    padding: 0.125rem var(--_space-2);
     border-radius: var(--_radius-sm);
-    background: var(--_sunken);
+    background: var(--_ink);
+    color: var(--_card);
+    font-size: 0.875rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
   }
-  .video-foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--_space-2) var(--_space-4);
+  .video-foot,
+  .article-video > .field-error {
+    padding: var(--_space-2) var(--_sheet, var(--_space-4));
+    border-block-end: 1px solid var(--_line);
   }
   /* The name goes over the choice when the text is large. */
   .video-quality {
@@ -121,30 +149,41 @@ export const articleVideoStyles = css`
   }
 `;
 
-/** A video in the place the text gives it. Parts `article-video`, `article-video-play`, `article-video-error`, `article-video-player`, `article-video-quality`. */
-export function renderArticleVideo(element: TasukeElement, title: string, { player, attach }: ShownVideo, duration: number | undefined): TemplateResult {
-  return html`<div class="article-video" part="article-video">${player.state === 'READY' ? renderPlayer(element, title, player, attach) : renderButton(element, title, player, duration)}</div>`;
+/** What is known of the video before it is asked for. */
+export interface VideoAbout {
+  /** The title of the article: the video has none of its own (ADR-0179 §1). */
+  readonly title: string;
+  readonly duration: number;
+  /** The address of its cover, once it arrived. */
+  readonly cover: string | undefined;
 }
 
-/** What it is about and how long it is, until the customer asks for it; and why it did not load, with the same button to try again. */
-function renderButton(element: TasukeElement, title: string, player: ArticleVideoPlayer, duration: number | undefined): TemplateResult {
+/** The video of the open article. Parts `article-video`, `article-video-play`, `article-video-error`, `article-video-player`, `article-video-quality`. */
+export function renderArticleVideo(element: TasukeElement, { player, attach }: PlayableVideo, about: VideoAbout): TemplateResult {
+  return html`<div class="article-video" part="article-video">${player.state === 'READY' ? renderPlayer(element, about, player, attach) : renderButton(element, about, player)}</div>`;
+}
+
+/** Its cover and how long it is, until the customer asks for it; and why it did not load, with the same button to try again. */
+function renderButton(element: TasukeElement, { duration, cover }: VideoAbout, player: ArticleVideoPlayer): TemplateResult {
   const [loading, failed] = [player.state === 'LOADING', player.state === 'FAILED'];
-  const action = loading ? element.t('common.loading') : failed ? element.t('common.retry') : [element.t('attachments.play'), ...(duration === undefined ? [] : [formatClock(duration)])].join(' · ');
   const reason = errorKeyOf(player.failure);
-  return html`<button type="button" class="video-button" part="article-video-play" aria-busy=${loading ? 'true' : nothing} @click=${(event: Event) => void watch(element, player, event.currentTarget as HTMLElement)}>
-      <span class="video-mark">${play('')}</span> <span class="video-title">${title}</span> <span class="video-about" lang=${element.language}>${action}</span>
-    </button>
+  return html`<div class="video-frame">
+      <button type="button" class="video-button" part="article-video-play" lang=${element.language} aria-busy=${loading ? 'true' : nothing} @click=${(event: Event) => void watch(element, player, event.currentTarget as HTMLElement)}>
+        ${cover === undefined ? nothing : html`<img src=${cover} alt="" />`}<span class="video-mark">${play('')}</span>
+        ${loading || failed ? nothing : html`<span class="visually-hidden">${element.t('attachments.play')}</span>`}
+        <span class="video-about">${loading ? element.t('common.loading') : failed ? element.t('common.retry') : formatClock(duration)}</span>
+      </button>
+    </div>
     ${failed ? html`<p class="field-error" part="article-video-error" role="alert" lang=${element.language}>${element.t(reason === 'errors.UNKNOWN' ? 'articles.videoFailed' : reason)}</p>` : nothing}`;
 }
 
-function renderPlayer(element: TasukeElement, title: string, player: ArticleVideoPlayer, attach: ShownVideo['attach']): TemplateResult {
+function renderPlayer(element: TasukeElement, { title, cover }: VideoAbout, player: ArticleVideoPlayer, attach: PlayableVideo['attach']): TemplateResult {
   const { playing, versions, choice } = player;
-  return html`<video class="video-player" part="article-video-player" controls playsinline tabindex="0" width=${playing?.width ?? nothing} height=${playing?.height ?? nothing} aria-label=${title} ${ref(attach)}></video>
-    <div class="video-foot">
-      <span class="video-title">${title}</span>
-      ${versions.length < 2
-        ? nothing
-        : html`<label class="video-quality" lang=${element.language}
+  return html`<div class="video-frame"><video part="article-video-player" controls playsinline tabindex="0" poster=${cover ?? nothing} aria-label=${title} ${ref(attach)}></video></div>
+    ${versions.length < 2
+      ? nothing
+      : html`<div class="video-foot">
+          <label class="video-quality" lang=${element.language}
             ><span>${element.t('articles.quality')}</span>
             <select part="article-video-quality" @change=${(event: Event) => player.choose((event.target as HTMLSelectElement).value as ArticleVideoChoice)}>
               <option value="AUTO" ?selected=${choice === 'AUTO'}>
@@ -152,13 +191,13 @@ function renderPlayer(element: TasukeElement, title: string, player: ArticleVide
               </option>
               ${versions.map((version) => html`<option value=${version.quality} ?selected=${choice === version.quality}>${articleVideoLabel(version)}</option>`)}
             </select></label
-          >`}
-    </div>`;
+          >
+        </div>`}`;
 }
 
 /** The button goes when the video comes: the focus it had, or would have (Safari gives none to a button that is clicked), goes to the video, unless the customer took it elsewhere. */
 async function watch(element: TasukeElement, player: ArticleVideoPlayer, button: HTMLElement): Promise<void> {
-  const place = button.parentElement;
+  const place = button.closest('.article-video');
   await player.start();
   if (player.state !== 'READY') return;
   const held = element.shadowRoot?.activeElement === button || document.activeElement === document.body;

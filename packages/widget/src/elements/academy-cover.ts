@@ -289,12 +289,15 @@ export const coverStyles = css`
   }
   /* The article is the page: no card around it, and its lines no longer than they can be followed. */
   .cover-page .reading-main > article.card {
+    --_sheet: 0rem;
     max-width: 46rem;
-    padding: 0;
     border: 0;
     border-radius: 0;
     background: none;
     box-shadow: none;
+  }
+  .cover-page .video-frame {
+    border-radius: var(--_radius-card);
   }
   .cover-page .read-foot :is(.question, .read-actions) {
     margin-inline: var(--_page-side);

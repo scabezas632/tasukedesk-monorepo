@@ -1,15 +1,20 @@
-import type { AskedQuestion, OfferedArticle } from '@tasuke/sdk';
+import type { AskedQuestion, OfferedArticle, ShownArticleVideo } from '@tasuke/sdk';
 
-/** A published article of the fictional product. Its images are not said apart: every one an article names is `DEMO_PICTURE`. */
+/** A published article of the fictional product. Its images are not said apart: every one its text names is `DEMO_PICTURE`. */
 export interface DemoArticle extends OfferedArticle {
   readonly text: string;
   /** The topic it is in, the last four digits of its id in `DEMO_TOPICS`; `null` when all of its topics are archived. */
   readonly topic: string | null;
+  readonly video: ShownArticleVideo | null;
 }
 
 /** A 640 × 320 drawing in place of a photo of the screen. */
 export const DEMO_PICTURE =
   '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320" viewBox="0 0 320 160"><rect width="320" height="160" fill="#c7d2fe"/><rect x="24" y="24" width="200" height="16" rx="8" fill="#1e3a8a"/><rect x="24" y="60" width="272" height="12" rx="6" fill="#818cf8"/><rect x="24" y="86" width="240" height="12" rx="6" fill="#818cf8"/></svg>';
+
+/** The cover of the one video, as wide for its height as the video is. */
+export const DEMO_COVER =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 320 180"><rect width="320" height="180" fill="#c7d2fe"/><path d="M0 148h320v32H0z" fill="#a5b4fc"/><path d="M40 148V72h44v76M96 148V48h52v100M40 96h44M40 122h44M96 74h52M96 98h52M96 122h52M96 48 60 60h140" fill="none" stroke="#818cf8" stroke-width="4"/><rect x="216" y="24" width="72" height="140" rx="10" fill="#1e3a8a"/><rect x="222" y="34" width="60" height="120" rx="4" fill="#fff"/><path d="M230 52h44M230 68h36M230 84h40" stroke="#818cf8" stroke-width="6" stroke-linecap="round"/><rect x="230" y="130" width="44" height="14" rx="4" fill="#1e3a8a"/></svg>';
 
 /** The name the fictional product gives its academy (ADR-0170 §8). */
 export const DEMO_ACADEMY = 'Academia Obra Pro';
@@ -18,9 +23,9 @@ const id = (last: string): string => `0198f0c1-7b2e-7c3a-9d41-00000000${last}`;
 /** The one image. */
 export const DEMO_IMAGE = id('e101');
 /** The one video: `demo-video.webm`, which the development server serves as its three versions. */
-export const DEMO_VIDEO = { id: id('e201'), duration: 12 } as const;
+export const DEMO_VIDEO = { id: id('e201'), duration: 12, coverId: id('e102') } as const;
 
-const article = (last: string, topic: string | null, title: string, summary: string, text: string, language: DemoArticle['language'] = 'es'): DemoArticle => ({ id: id(last), topic, title, summary, text, language });
+const article = (last: string, topic: string | null, title: string, summary: string, text: string, language: DemoArticle['language'] = 'es', video: DemoArticle['video'] = null): DemoArticle => ({ id: id(last), topic, title, summary, text, language, video });
 
 /** With one of each thing an article can have. */
 const recover = [
@@ -34,9 +39,8 @@ const recover = [
   'Más detalles en [la guía de acceso](https://example.test/guia).',
 ].join('\n\n');
 
-/** With a video, and what it says written under it. */
+/** What its video says, written under it. */
 const upload = [
-  `![Cómo subir el libro de obra](video:${DEMO_VIDEO.id})`,
   '1. Abre la obra y entra en **Documentos**.\n2. Elige *Subir* y busca el archivo.\n3. Espera a que diga «Guardado» antes de salir.',
 ].join('\n\n');
 
@@ -45,7 +49,7 @@ export const DEMO_ARTICLES: readonly DemoArticle[] = [
   article('e001', '0005', 'Recuperar el acceso a la aplicación', 'Qué hacer cuando la aplicación te pide iniciar sesión otra vez.', recover),
   article('e002', '0005', 'Usuario no encontrado al ingresar', 'Revisa el correo con el que te invitaron.', 'Ingresa con el correo que recibió la invitación.\n\nSi tienes más de uno, pide a quien administra tu cuenta que te diga con cuál estás registrado.'),
   article('e003', '0005', 'Change the e-mail you sign in with', 'Ask who administers your account.', 'Only an administrator can change it, in *Configuration › People*.', 'en'),
-  article('e004', '0004', 'Subir el libro de obra desde el celular', 'Los pasos para subirlo y el tamaño que admite la aplicación.', upload),
+  article('e004', '0004', 'Subir el libro de obra desde el celular', 'Los pasos para subirlo y el tamaño que admite la aplicación.', upload, 'es', DEMO_VIDEO),
   article('e005', '0004', 'Qué hacer cuando un archivo no termina de subir', 'Las tres causas más comunes: la señal, el tamaño y el espacio del teléfono.', 'Prueba primero con otra red. Si pesa más de 40 MB, divídelo en partes.'),
   article('e006', '0001', 'Instalar la aplicación en tu teléfono', 'Dónde descargarla y qué versiones de Android y iPhone admite.', 'Busca «Obra Pro» en la tienda de tu teléfono.'),
   article('e007', '0001', 'Trabajar sin conexión en la obra', 'Qué puedes registrar sin señal y cuándo se envía.', 'Lo que registras sin señal se envía solo cuando el teléfono vuelve a tenerla.'),

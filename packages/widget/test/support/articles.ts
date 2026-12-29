@@ -21,7 +21,7 @@ export async function serveArticles(page: Page): Promise<unknown[]> {
   // ADR-0172: the article that opens has a version in each language, and the read says which one with `?language=`.
   await page.route('**/v1/me/articles/*', (route) => {
     const english = new URL(route.request().url()).searchParams.get('language') === 'en';
-    return json(route, { ...offered[0], ...(english ? ENGLISH : { text: DEMO_ARTICLES[0]?.text }), languages: ['es', 'en'], videos: [] });
+    return json(route, { ...offered[0], ...(english ? ENGLISH : { text: DEMO_ARTICLES[0]?.text }), languages: ['es', 'en'], video: null, videos: [] });
   });
   await page.route('**/v1/me/articles/*/reading', (route) => route.fulfill({ status: 204 }));
   await page.route('**/v1/me/articles/*/images/*', (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: DEMO_PICTURE }));

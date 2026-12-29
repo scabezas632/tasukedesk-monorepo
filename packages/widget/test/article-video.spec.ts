@@ -4,9 +4,8 @@ import { serveArticles } from './support/articles.ts';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { Locator, Page } from '@playwright/test';
 
-const UPLOAD = DEMO_ARTICLES.find(({ text }) => text.includes('(video:'));
+const UPLOAD = DEMO_ARTICLES.find(({ video }) => video !== null);
 if (UPLOAD === undefined) throw new Error('No demo article has a video');
-const TITLE = 'Cómo subir el libro de obra';
 const QUALITIES = { '1080p': [1920, 1080, 5], '720p': [1280, 720, 2.5], '480p': [854, 480, 1.2] } as const;
 
 /** How the store answers for each quality (`dev/dev-server.ts`); one list for each time the video is asked for, the last one from then on. Returns how many times it was. */
@@ -35,7 +34,7 @@ async function openArticle(page: Page): Promise<Locator> {
   await expect(playButton(academy)).toBeVisible();
   return academy;
 }
-const playButton = (root: Locator) => root.getByRole('button', { name: TITLE });
+const playButton = (root: Locator) => root.locator('[part~="article-video-play"]');
 const quality = (root: Locator) => root.getByRole('combobox', { name: copy('articles.quality') });
 const state = (root: Locator) => root.locator('video').evaluate((video: HTMLVideoElement) => ({ at: video.currentTime, paused: video.paused, address: video.src }));
 const playing = async (root: Locator, version: string, from = 0) => {
@@ -43,20 +42,25 @@ const playing = async (root: Locator, version: string, from = 0) => {
   await expect.poll(async () => (await state(root)).at).toBeGreaterThan(from);
 };
 
-/** ADR-0170 §1. */
+/** ADR-0170 §1, ADR-0179 §2. */
 test.describe('the video of an article', () => {
   test('is asked for only when it is pressed, and plays where it is, with the keyboard alone @critical', async ({ page }) => {
     const requests: string[] = [];
     page.on('request', (request) => requests.push(request.url()));
     const academy = await openArticle(page);
-    await expect(playButton(academy)).toContainText('0:12');
+    await expect(playButton(academy)).toHaveAccessibleName(`${copy('attachments.play')} 0:12`);
+    await expect(playButton(academy).locator('img')).toBeVisible();
+    // Drawn over the title, which is what comes first in the page.
+    const title = academy.getByRole('heading', { name: UPLOAD.title });
+    expect((await playButton(academy).boundingBox())?.y).toBeLessThan((await title.boundingBox())?.y ?? 0);
     expect(requests.filter((url) => /videos/.test(url))).toEqual([]);
     await playButton(academy).focus();
     await page.keyboard.press('Enter');
     const video = academy.locator('video');
     await expect(video).toBeFocused();
-    await expect(video).toHaveAttribute('aria-label', TITLE);
+    await expect(video).toHaveAttribute('aria-label', UPLOAD.title);
     await playing(academy, '/demo/videos/');
+    expect((await academy.locator('.video-frame').boundingBox())?.y).toBeLessThan((await title.boundingBox())?.y ?? 0);
     await page.keyboard.press('Space'); // the controls of the browser
     await expect.poll(async () => (await state(academy)).paused).toBe(true);
   });

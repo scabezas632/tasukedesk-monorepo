@@ -21,7 +21,7 @@ import {
 } from '../../src/api/academy-api.ts';
 import { WidgetApi } from '../../src/api/widget-api.ts';
 import { startDevServer } from '../dev-server.ts';
-import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_IMAGE, DEMO_COURSES, DEMO_LEARNING_PATHS, DEMO_VIDEO } from '../demo-articles.ts';
+import { DEMO_COVER, DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_IMAGE, DEMO_COURSES, DEMO_LEARNING_PATHS, DEMO_VIDEO } from '../demo-articles.ts';
 import { DEMO_PEOPLE } from '../demo-people.ts';
 import type { DemoExam, DemoCourse, DemoLearningPath } from '../demo-articles.ts';
 import { DEMO_ALIASES, DEMO_PROJECTS } from '../demo-seed.ts';
@@ -205,9 +205,9 @@ describe('the fake customer API', () => {
   it('says which video an article has, and gives its versions with addresses of the store', async () => {
     const ana = apiAs('ana');
     const [found] = await searchArticles(ana, 'subir libro', 'es');
-    const { id, text, videos } = await ana.article(found?.id ?? '');
-    expect(text).toContain(`video:${DEMO_VIDEO.id}`);
-    expect(videos).toEqual([DEMO_VIDEO]);
+    const { id, video, videos } = await ana.article(found?.id ?? '');
+    expect([video, videos]).toEqual([DEMO_VIDEO, [{ id: DEMO_VIDEO.id, duration: 12 }]]);
+    expect(await (await ana.articleImage(id, DEMO_VIDEO.coverId)).text()).toBe(DEMO_COVER);
     const { versions, duration } = await ana.articleVideo(id, DEMO_VIDEO.id);
     expect([duration, ...versions.map(({ quality, address }) => [quality, address.url])]).toEqual([12, ...['1080p', '720p', '480p'].map((quality) => [quality, `${server.url}/demo/videos/${quality}.webm`])]);
   });

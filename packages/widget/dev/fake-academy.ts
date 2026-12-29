@@ -23,7 +23,7 @@ const NUMBER = 1;
 /** What a customer completed: the day, by article. */
 type Progress = ReadonlyMap<string, ArticleCompletion>;
 /** About what the API works out (ADR-0178 §1): 200 words a minute, and the video. */
-const minutesOf = ({ text }: DemoArticle): number => Math.max(1, Math.round((text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) / 200 + (text.includes(DEMO_VIDEO.id) ? DEMO_VIDEO.duration / 60 : 0)));
+const minutesOf = ({ text, video }: DemoArticle): number => Math.max(1, Math.round((text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) / 200 + (video?.duration ?? 0) / 60));
 const totalOf = (items: ReadonlyArray<{ readonly minutes: number }>): number => items.reduce((total, { minutes }) => total + minutes, 0);
 const offers =
   (progress: Progress) =>
@@ -228,8 +228,8 @@ export class FakeAcademy {
     if (article === undefined) return undefined;
     const found = this.sections(topics, aliases).find((candidate) => this.under(candidate).includes(article));
     const section = found === undefined ? null : { id: found.id, label: found.label };
-    const videos = article.text.includes(`(video:${DEMO_VIDEO.id})`) ? [DEMO_VIDEO] : [];
-    return { ...offers(this.progressOf(customer))(article), languages: [article.language], text: article.text, number: NUMBER, exam: this.exams.offered(customer, id), givesCertificate: this.exams.certifies(id), videos, section } satisfies CustomerArticle;
+    const { video } = article;
+    return { ...offers(this.progressOf(customer))(article), languages: [article.language], text: article.text, number: NUMBER, exam: this.exams.offered(customer, id), givesCertificate: this.exams.certifies(id), video, videos: video === null ? [] : [{ id: video.id, duration: video.duration }], section } satisfies CustomerArticle;
   }
 
   /** The versions of the one video, as heavy as real ones would be, at the addresses the development server serves them from. */
@@ -241,7 +241,7 @@ export class FakeAcademy {
       size: (megabits * 1_000_000 * DEMO_VIDEO.duration) / 8,
       address: { method: 'GET' as const, url: `${origin}/demo/videos/${quality}.webm`, headers: {}, expiresAt: '2099-01-01T00:00:00.000Z' },
     });
-    return { ...DEMO_VIDEO, versions: [version('1080p', 1920, 1080, 5), version('720p', 1280, 720, 2.5), version('480p', 854, 480, 1.2)] } satisfies ArticleVideo;
+    return { id: DEMO_VIDEO.id, duration: DEMO_VIDEO.duration, versions: [version('1080p', 1920, 1080, 5), version('720p', 1280, 720, 2.5), version('480p', 854, 480, 1.2)] } satisfies ArticleVideo;
   }
 
   private progressOf(customer: string): Progress {

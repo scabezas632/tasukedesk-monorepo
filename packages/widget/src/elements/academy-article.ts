@@ -57,12 +57,13 @@ export const articlePageStyles = css`
   }
   .reading-main > .card,
   .reading-main > .closing > * {
+    --_sheet: var(--_space-4);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: var(--_space-3);
     min-width: 0;
-    padding: var(--_space-4);
+    padding: var(--_sheet);
   }
   /* Nothing to say yet: it is there for what it will announce, and takes no room, not even the space between two cards. */
   .reading-main > .bare {
@@ -242,7 +243,7 @@ export const articlePageStyles = css`
       font-size: 1.625rem;
     }
     .reading-main > article.card {
-      padding: 2rem;
+      --_sheet: 2rem;
     }
     .view.reading > .course-card {
       display: grid;
