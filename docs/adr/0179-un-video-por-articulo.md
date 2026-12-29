@@ -1,4 +1,4 @@
-# ADR-0179: Un solo video por artículo, arriba del texto
+# ADR-0179: Un solo video por artículo, con subtítulos y audio en cada idioma
 
 - Estado: Propuesta
 - Implementación: Pendiente (espera la aprobación del dueño del producto)
@@ -7,19 +7,22 @@
   - Un artículo lleva un solo video, y se sube fuera del cuadro de texto.
   - El cliente lo ve arriba de todo, con el texto debajo, como en las plataformas de cursos.
   - El diseño es el A de las tres propuestas: el video encabeza la hoja.
+  - El video es el mismo en todos los idiomas. Cada idioma puede tener sus subtítulos y su audio, y las dos cosas entran ahora.
+  - Los subtítulos se pueden generar solos con AWS. Es una configuración opcional, detrás de un adaptador.
 - Modificaría a:
   - [ADR-0170](0170-academia-para-clientes.md) (§1: hoy un video es una línea del texto, y entran hasta 10)
-  - [ADR-0172](0172-articulos-en-varios-idiomas.md) (§1: hoy los videos son de cada idioma, sin excepción)
+  - [ADR-0172](0172-articulos-en-varios-idiomas.md) (§1: hoy cada idioma tiene sus propios videos)
 - Relacionada con: [ADR-0178](0178-duracion-de-los-cursos-y-para-quien-son.md) (§1)
 
-**En resumen:** el video deja de ser parte del texto y pasa a ser un dato del artículo, como el título.
+**En resumen:** el video deja de ser parte del texto y pasa a ser un dato del artículo, como sus temas.
 
 | | Hoy | Con esta decisión |
 |---|---|---|
-| Cuántos | Hasta 10 | Uno, opcional |
+| Cuántos | Hasta 10, y otros tantos en cada idioma | Uno, opcional, para todos los idiomas |
 | Dónde se sube | Con un botón de la barra del texto | En una tarjeta propia, arriba del texto |
 | Dónde lo ve el cliente | Donde quedó dentro del texto | Siempre arriba de todo |
 | Antes de pulsarlo | Un recuadro con su título | Su portada |
+| En otro idioma | Se sube otro video | El mismo, con subtítulos y audio en ese idioma |
 
 Lo marcado *(propuesto)* espera la aprobación del dueño del producto.
 
@@ -29,6 +32,10 @@ Quien viene de una plataforma de cursos espera encontrar primero el video y desp
 quiere, así que dos artículos del mismo curso pueden verse muy distintos. Además, varios videos en un artículo hacen difícil
 saber cuánto dura y qué falta por ver: un curso ya sirve para dividir un tema en partes (ADR-0177).
 
+Un video por idioma obliga a grabar todo dos veces, y casi siempre la imagen es la misma. Los subtítulos también hacen falta sin
+traducir nada: son un [requisito básico de accesibilidad](https://www.w3.org/WAI/WCAG21/Understanding/captions-prerecorded.html)
+de los videos con sonido.
+
 ## Decisión
 
 ### 1. El video del artículo
@@ -36,6 +43,7 @@ saber cuánto dura y qué falta por ver: un curso ya sirve para dividir un tema 
 - **Es opcional y es uno solo.** Quien necesita más divide el artículo y arma un curso.
 - **El texto sigue siendo obligatorio** (ADR-0170 §1). Es lo que se busca y lo que lee un lector de pantalla.
 - **No tiene un título propio** *(propuesto)*: se llama como el artículo.
+- **Es del idioma original.** Desde otro idioma se ve, pero no se cambia.
 - **Lo demás no cambia:** hasta 30 minutos, las tres calidades, la conversión en el navegador, el almacén y las direcciones
   temporales.
 
@@ -64,45 +72,119 @@ La tarjeta está arriba del texto, en el mismo lugar donde el cliente verá el v
 |---|---|---|
 | Sin video | Una franja delgada, «Agrega un video» | Elegirlo o arrastrarlo |
 | En camino | El paso y el avance | Escribir el texto, guardar el borrador o cancelar |
-| Listo | La portada y cuánto dura | Reemplazarlo o quitarlo |
+| Listo | La portada, cuánto dura y sus subtítulos | Reemplazarlo o quitarlo |
 | Si falla | Qué pasó | Reintentar con el mismo archivo, o descartarlo |
 
 - **Publicar espera a que el video llegue**, como hoy.
 - **Reemplazarlo o quitarlo cambia el borrador.** El cliente sigue viendo el publicado hasta que se publica de nuevo.
 - **La barra del texto pierde el botón de video.** Las imágenes siguen dentro del texto.
 
-### 5. En otro idioma *(propuesto)*
+### 5. Subtítulos
 
-- **La versión en otro idioma muestra el video del original** hasta que alguien suba uno propio. Dojo lo dice en la tarjeta.
-- **La duración cuenta el video que se muestra** (ADR-0178 §1), también si es el del original.
-- Las imágenes siguen siendo de cada idioma.
+- **Cada idioma tiene los suyos,** y son opcionales. Se guardan y se publican con lo escrito en ese idioma.
+- **Se sube un archivo `.vtt` o `.srt`,** o se generan (§7).
+- **Se corrigen en Dojo:** una lista con el segundo y el texto de cada línea, al lado del video. Pulsar un segundo lleva el video
+  ahí. Se cambia el texto, no los tiempos *(propuesto)*.
+- **Se descargan en `.vtt`,** por ejemplo para traducirlos en otro lado.
+- **Son solo texto:** los estilos y las posiciones del archivo se descartan.
 
-### 6. Los artículos que ya tienen videos en el texto *(propuesto)*
+### 6. Audio en otro idioma
+
+- **Se sube solo el audio.** El navegador de quien lo sube lo une a la imagen ya convertida, sin convertirla de nuevo.
+- **Se guarda una copia del video por idioma.** Chrome y Firefox
+  [no dejan elegir una pista](https://caniuse.com/mdn-api_htmlmediaelement_audiotracks) dentro de un mismo archivo.
+- **Tiene que durar lo mismo que el video.** Si es más largo, Dojo dice por cuánto y no lo sube. Si es más corto, el final queda
+  en silencio.
+- **El sonido sigue la regla de hoy** (ADR-0170 §1): si ya es AAC se copia, y si no, lo convierte el navegador, si puede.
+
+**Qué escucha y qué lee el cliente**
+
+| Lo que hay en su idioma | Al empezar |
+|---|---|
+| Audio propio | Suena en su idioma, sin subtítulos |
+| Solo subtítulos | Suena el original, con los subtítulos encendidos |
+| Ninguno | Suena el original |
+
+- Debajo del video elige el audio, los subtítulos y la calidad. Solo aparece lo que hay para elegir.
+- Cambiar de audio sigue en el mismo segundo, con una pausa corta, como cambiar de calidad.
+
+**Si cambia el video**, los subtítulos y los audios que tenía dejan de mostrarse, porque ya no coinciden con la imagen. Dojo lo
+avisa antes de reemplazarlo y en cada idioma.
+
+### 7. Generar los subtítulos
+
+- **Un puerto, `CaptionGenerator`** *(propuesto)*, y un adaptador por servicio. El primero es
+  [Amazon Transcribe](https://docs.aws.amazon.com/transcribe/latest/dg/subtitles.html).
+- **Lo conecta quien instala Tasuke Desk,** como el almacén de videos. Sin configurarlo no aparece «Generar», y lo demás funciona
+  igual.
+- **Lo pide una persona, video por video.** Nunca se genera solo.
+- **El resultado es un borrador que alguien revisa.** Queda esperando junto al video, aunque se cierre la página, y no cambia lo
+  que otra persona esté escribiendo.
+- **Escribe en el idioma que se habla.** Traducir los subtítulos va con el botón de traducir (ADR-0172 §8), que no está aprobado.
+
+| Para usar Amazon Transcribe | Por qué |
+|---|---|
+| Los videos en S3 de AWS, en la misma región | [El servicio lo exige](https://docs.aws.amazon.com/transcribe/latest/dg/API_Media.html). Con otro almacén compatible no se puede |
+| Permiso para crear, leer y borrar trabajos de transcripción | La API los pide con su mismo rol y borra cada uno al terminar |
+| Decidir si AWS puede usar los audios para mejorar el servicio | [Lo hace si no se le dice que no](https://docs.aws.amazon.com/transcribe/latest/dg/opt-out.html), con una política de AWS Organizations |
+
+Cuesta [USD 0,006 por minuto](https://aws.amazon.com/transcribe/pricing/) (consultado el 2026-12-29): unos 4 centavos por un video de
+6 minutos.
+
+### 8. Los artículos que ya tienen videos en el texto *(propuesto)*
 
 | Videos en el texto | Qué pasa |
 |---|---|
 | Uno | Sube solo a su lugar nuevo, en el borrador y en lo publicado |
 | Varios | Sube el primero. Los demás se siguen viendo donde están, hasta que alguien edite el artículo |
+| Uno en otro idioma | Se sigue viendo donde está. No se convierte en el audio de ese idioma, porque la imagen puede ser otra |
 
-- **Al editar uno con varios**, Dojo pide sacar los que quedaron en el texto antes de guardar.
+- **Al editar uno con videos en el texto**, Dojo pide sacarlos antes de guardar.
 - **Las versiones guardadas no cambian:** se leen como se publicaron.
 - **No se publica otra versión**, así que nadie pierde su avance ni su certificado.
 - **Los que suben no tienen portada** hasta que alguien reemplace el video.
 
-### 7. API
+### 9. Imágenes animadas *(propuesto)*
 
-- El artículo suma `video`: su id, su duración y su portada, o `null`. Quien guarda sin mencionarlo lo deja como estaba.
+Sin videos dentro del texto, un GIF corto sirve para mostrar un paso. Hoy se rechazan.
+
+- **Se sube como cualquier imagen,** en GIF o WebP animado, y con el mismo límite de 5 MB. Se guarda como WebP animado.
+- **Tiene un botón para pausarla.** A quien pidió menos movimiento en su equipo se le muestra quieta.
+
+### 10. API
+
+- El artículo suma `video`: su id, su duración, su portada y, por idioma, si hay audio y subtítulos. Es `null` si no lleva.
+- Los subtítulos se piden aparte, al encenderlos.
+- Quien guarda sin mencionar el video, los subtítulos o el audio los deja como estaban.
 - `videos` se mantiene, con todos los que el artículo muestra, para quien ya lo lee.
 - **Un cambio no es solo agregar:** guardar un texto que nombra un video responde 422. Hoy lo hace el editor de Dojo, que cambia
   en la misma versión.
+
+### 11. Qué cambia en una instalación
+
+- **La regla CORS del bucket suma `GET`** para la dirección del panel. Sin eso no se puede sumar un audio a un video ya subido.
+  Todo lo demás funciona.
+- **`doctor` comprueba las dos cosas:** la regla nueva y, si está configurado, el servicio de subtítulos.
+
+### 12. Etapas
+
+| Etapa | Qué incluye |
+|---|---|
+| 1. El video | Una tarjeta en Dojo, la portada, el video arriba para el cliente y los artículos que ya tienen videos |
+| 2. Subtítulos | Subirlos, corregirlos y verlos |
+| 3. Audio | Subirlo por idioma y elegirlo en el reproductor |
+| 4. Generación | El puerto, el adaptador de Amazon Transcribe y su configuración |
+| 5. Imágenes animadas | GIF y WebP animado, con su pausa |
 
 ## Fuera de alcance
 
 - Elegir otro cuadro como portada, o subir una imagen.
 - Que el video siga en pequeño mientras se lee (propuesta C). Se puede sumar después sin cambiar los datos.
+- Traducir los subtítulos o doblar el audio automáticamente.
+- Cambiar los tiempos de los subtítulos en Dojo.
+- Que el buscador lea los subtítulos.
 - Artículos solo con video, sin texto.
 - Recordar en qué segundo quedó cada persona, o exigir que lo vea entero.
-- Subtítulos.
 
 ## Consecuencias
 
@@ -110,15 +192,21 @@ La tarjeta está arriba del texto, en el mismo lugar donde el cliente verá el v
 
 - Todos los artículos con video se ven igual, y el autor lo sube en el lugar donde lo verá el cliente.
 - La portada dice de qué trata el video antes de pulsarlo.
-- Un video sirve para los dos idiomas sin subirlo dos veces.
+- Un video sirve para todos los idiomas, y quien no puede escucharlo lo puede leer.
 
 **Negativas**
 
-- Ya no se puede poner un video corto junto al paso que explica. Para eso queda la imagen.
-- Abrir un artículo con video pide una imagen más.
+- Ya no se puede poner un video corto junto al paso que explica.
+- La imagen es una sola: si muestra la aplicación en español, se ve igual en inglés.
+- Cada audio ocupa y se sube como otro video entero, y hay que grabarlo al ritmo del original.
+- El audio de los videos pasa por AWS si se generan los subtítulos.
 - Hay que cambiar artículos ya guardados. Si después se vuelve a una versión anterior de Tasuke Desk, esos videos no se ven
   hasta actualizar otra vez.
 - El título que tenía cada video deja de estar en el buscador.
+
+**Comprobado el 2026-12-29:** en Chrome, unir otro audio a un clip ya convertido de 2 segundos tardó 9 ms, dejó la imagen idéntica y
+se reprodujo con un subtítulo. **Falta probar** un video de 30 minutos, Safari en el teléfono a pantalla completa y qué tan bien
+entiende Amazon Transcribe las palabras propias de cada producto.
 
 ## Alternativas consideradas
 
@@ -126,7 +214,11 @@ La tarjeta está arriba del texto, en el mismo lugar donde el cliente verá el v
   la vista, y el autor sube el video lejos de donde se verá.
 - **C · El video acompaña mientras se lee.** No elegida por ahora: es la que más trabajo lleva, y puede sumarse a la A.
 - **Dejar el video en el texto y solo dibujarlo arriba.** Descartada: el autor lo vería en un lugar y el cliente en otro.
-- **Pedir un video por idioma, sin usar el del original.** Es lo de hoy. Se propone cambiarlo porque muchas veces el video es el
-  mismo, y sin él la traducción queda peor que el original.
+- **Un video distinto por idioma.** Descartada por el dueño del producto: con subtítulos y audio no hace falta grabar otra imagen.
+- **Reproducir el audio aparte, junto al video en silencio.** Descartada: la subida pesaría menos, pero los dos se pueden
+  desfasar cuando la conexión se corta.
+- **Generar los subtítulos en el navegador**, sin costo y sin terceros. Descartada para empezar: hay
+  [fallas reportadas](https://github.com/huggingface/transformers.js/issues/1358) con los tiempos de cada palabra. Puede ser otro
+  adaptador más adelante.
 - **No tocar los artículos que ya tienen videos.** Descartada: quedarían dos formas de ver un artículo hasta que alguien edite
   cada uno.
