@@ -82,8 +82,13 @@ export const courseStyles = css`
     font-size: 1.125rem;
     overflow-wrap: anywhere;
   }
+  /* On the line of the title by its words, not by its check. */
   .course-section-progress {
+    align-items: baseline;
     margin-inline-start: auto;
+  }
+  .course-section-progress > svg {
+    align-self: center;
   }
   .course-section + .course-section,
   .course-section + ol {
