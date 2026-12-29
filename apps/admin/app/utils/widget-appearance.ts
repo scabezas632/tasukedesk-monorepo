@@ -1,5 +1,7 @@
 import type {
+  BrandColorRole,
   BrandLevel,
+  BrandOptions,
   OrganizationBrand,
   OrganizationPublicPages,
   OrganizationWidgetAppearance,
@@ -18,14 +20,13 @@ import type {
   ResolvedWidgetAppearance,
   WidgetAppearanceLevel,
   WidgetAppearanceOptions,
-  WidgetColorRole,
   WidgetContrastWarning,
   WidgetFont,
   WidgetPalette,
   WidgetTheme,
   WidgetVariant,
 } from '@tasuke/sdk';
-import { DEFAULT_WIDGET_APPEARANCE, MAX_WIDGET_RADIUS, MIN_WIDGET_RADIUS, PUBLIC_PAGE_TEXT_LIMITS, WIDGET_COLOR_ROLES, WIDGET_PALETTES, resolvePublicPages, resolveWidgetAppearance } from '@tasuke/sdk';
+import { BRAND_COLOR_ROLES, DEFAULT_WIDGET_APPEARANCE, MAX_WIDGET_RADIUS, MIN_WIDGET_RADIUS, PUBLIC_PAGE_TEXT_LIMITS, WIDGET_PALETTES, firstHighlight, resolvePublicPages, resolveWidgetAppearance } from '@tasuke/sdk';
 import { problemCode, problemFieldErrors } from './problem';
 import type { ProblemFieldError } from './problem';
 
@@ -36,8 +37,8 @@ import type { ProblemFieldError } from './problem';
  */
 
 /** One level's own options, of the widget, of a brand or of the public pages: each page only ever holds those of what it edits. */
-export type AppearanceLevel = WidgetAppearanceLevel & PublicPageLevel;
-export type AppearanceOptions = WidgetAppearanceOptions & PublicPageOptions;
+export type AppearanceLevel = Omit<WidgetAppearanceLevel & PublicPageLevel, 'colors'> & Pick<BrandLevel, 'colors'>;
+export type AppearanceOptions = Omit<WidgetAppearanceOptions & PublicPageOptions, 'colors'> & Pick<BrandOptions, 'colors'>;
 
 /**
  * A view as the page state reads it: one level's own options, the level above it, the result and the pairs of that result below their contrast. The product's
@@ -114,8 +115,8 @@ export function latestWidgetRetry(workspace: () => Promise<unknown>, view: () =>
   };
 }
 
-/** A colour of one theme, keyed as the contrast warnings name it (`colors.light.accent`). */
-export type WidgetColorKey = `colors.${WidgetPalette}.${WidgetColorRole}`;
+/** A colour of one theme, keyed as the contrast warnings name it (`colors.light.accent`). The highlight (ADR-0182 §1) is only of a brand: the other levels never hold it. */
+export type WidgetColorKey = `colors.${WidgetPalette}.${BrandColorRole}`;
 export const WIDGET_SCALAR_KEYS = ['theme', 'variant', 'font', 'radius', 'tasu', 'seal'] as const;
 export type WidgetScalarKey = (typeof WIDGET_SCALAR_KEYS)[number];
 /** ADR-0163 §5: what only the public pages have. */
@@ -131,7 +132,7 @@ export type PageOptionKey = PageScalarKey | PageTextKey;
 /** One option of the page: what can be inherited or customized on its own. The logos are not options: they change through their own routes (§21). */
 export type WidgetOptionKey = WidgetScalarKey | WidgetColorKey | PageOptionKey;
 
-export const WIDGET_COLOR_KEYS: readonly WidgetColorKey[] = WIDGET_PALETTES.flatMap((palette) => WIDGET_COLOR_ROLES.map((role): WidgetColorKey => `colors.${palette}.${role}`));
+export const WIDGET_COLOR_KEYS: readonly WidgetColorKey[] = WIDGET_PALETTES.flatMap((palette) => BRAND_COLOR_ROLES.map((role): WidgetColorKey => `colors.${palette}.${role}`));
 export const WIDGET_OPTION_KEYS: readonly WidgetOptionKey[] = [...WIDGET_SCALAR_KEYS, ...WIDGET_COLOR_KEYS];
 const PAGE_TEXT_KEYS: readonly PageTextKey[] = PAGE_LANGUAGES.flatMap((language) => PAGE_TEXTS.map((text): PageTextKey => `texts.${language}.${text}`));
 /** Every option a page of this state may edit. */
@@ -160,7 +161,7 @@ export type WidgetAppearanceDraft = { readonly [K in WidgetOptionKey]?: WidgetDr
 export type WidgetOptionState = 'inherited' | 'custom';
 
 const isColorKey = (key: WidgetOptionKey): key is WidgetColorKey => key.startsWith('colors.');
-const colorPathOf = (key: WidgetColorKey): readonly [WidgetPalette, WidgetColorRole] => key.split('.').slice(1) as unknown as readonly [WidgetPalette, WidgetColorRole];
+const colorPathOf = (key: WidgetColorKey): readonly [WidgetPalette, BrandColorRole] => key.split('.').slice(1) as unknown as readonly [WidgetPalette, BrandColorRole];
 
 const isTextKey = (key: WidgetOptionKey): key is PageTextKey => key.startsWith('texts.');
 const isPageKey = (key: WidgetOptionKey): key is PageOptionKey => isTextKey(key) || (PAGE_SCALAR_KEYS as readonly string[]).includes(key);
@@ -181,7 +182,7 @@ function levelValue<K extends WidgetOptionKey>(level: AppearanceLevel, key: K): 
   return (key === 'radius' && typeof value === 'number' ? String(value) : value) as WidgetDraftValue<K> | undefined;
 }
 
-/** The value an option takes with this draft saved, as a draft value. */
+/** The value an option takes with this draft saved, as a draft value; empty for a highlight that no level has. */
 function resolvedValue<K extends WidgetOptionKey>(draft: WidgetAppearanceDraft, view: WidgetAppearanceView, key: K): WidgetDraftValue<K> {
   if (isPageKey(key)) {
     const { header, background, rating, texts } = resolvedPages(draft, view);
@@ -190,7 +191,7 @@ function resolvedValue<K extends WidgetOptionKey>(draft: WidgetAppearanceDraft, 
   const resolved = resolvedPreview(draft, view);
   if (isColorKey(key)) {
     const [palette, role] = colorPathOf(key);
-    return resolved.colors[palette][role] as WidgetDraftValue<K>;
+    return (resolved.colors[palette][role] ?? '') as WidgetDraftValue<K>;
   }
   const scalar: WidgetScalarKey = key;
   const value = resolved[scalar];
@@ -229,20 +230,23 @@ export function inheritOption(draft: WidgetAppearanceDraft, key: WidgetOptionKey
   return Object.fromEntries(Object.entries(draft).filter(([name]) => name !== key));
 }
 
-/** «Personalizar»: the option joins the draft at the value it shows now (the preview's), so nothing on screen changes; a custom option keeps its value. */
+/** «Personalizar»: the option joins the draft at the value it shows now (the preview's), so nothing on screen changes; a custom option keeps its value. A highlight that no level has starts in an amber. */
 export function customizeOption(draft: WidgetAppearanceDraft, key: WidgetOptionKey, view: WidgetAppearanceView): WidgetAppearanceDraft {
-  return draft[key] === undefined ? setOption(draft, key, resolvedValue(draft, view, key)) : draft;
+  if (draft[key] !== undefined) return draft;
+  const shown = resolvedValue(draft, view, key);
+  return setOption(draft, key, shown === '' && isColorKey(key) ? firstHighlight(resolvedPreview(draft, view).colors[colorPathOf(key)[0]]) : shown);
 }
 
 /**
  * «Personalizar colores»: every colour of one theme joins the draft at the value the preview shows now, all read from the same preview, so a derived header or
- * edge keeps the value it showed and nothing on screen changes. Custom colours and the other theme stay as they are.
+ * edge keeps the value it showed and nothing on screen changes. Custom colours and the other theme stay as they are, and so does a highlight that no level has.
  */
 export function customizePalette(draft: WidgetAppearanceDraft, palette: WidgetPalette, view: WidgetAppearanceView): WidgetAppearanceDraft {
   const shown = resolvedPreview(draft, view).colors[palette];
-  return WIDGET_COLOR_ROLES.reduce<WidgetAppearanceDraft>((next, role) => {
+  return BRAND_COLOR_ROLES.reduce<WidgetAppearanceDraft>((next, role) => {
     const key: WidgetColorKey = `colors.${palette}.${role}`;
-    return next[key] === undefined ? setOption(next, key, shown[role]) : next;
+    const value = shown[role];
+    return next[key] === undefined && value !== undefined ? setOption(next, key, value) : next;
   }, draft);
 }
 
@@ -287,7 +291,7 @@ export function draftErrors(draft: WidgetAppearanceDraft): Partial<Record<Widget
 
 /** The draft as one level of the API, with only its valid values (an invalid one is left out, so it inherits). */
 function levelOf(draft: WidgetAppearanceDraft): AppearanceOptions {
-  const colors: Partial<Record<WidgetPalette, Partial<Record<WidgetColorRole, string>>>> = {};
+  const colors: Partial<Record<WidgetPalette, Partial<Record<BrandColorRole, string>>>> = {};
   for (const key of WIDGET_COLOR_KEYS) {
     const value = draft[key];
     if (value === undefined || !HEX_COLOR.test(value.trim())) continue;

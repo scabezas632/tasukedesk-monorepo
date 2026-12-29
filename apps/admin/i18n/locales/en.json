@@ -4382,6 +4382,11 @@
           "edge": {
             "label": "Edge",
             "hint": "Fields and status tags."
+          },
+          "highlight": {
+            "label": "Academy highlight",
+            "hint": "Marks where to go on in the academy portal: the button, the progress bar and the current step.",
+            "none": "No highlight"
           }
         },
         "pass": "Meets the contrast",
@@ -4396,7 +4401,9 @@
           "headerInk/headerBackground": "the header ink on its background",
           "ink/statusTint": "the ink on the status tint",
           "ink/customerTint": "the text on the customer's messages",
-          "edge/surface": "the edge on the surface"
+          "edge/surface": "the edge on the surface",
+          "highlight/headerBackground": "the highlight on the header background",
+          "highlightInk/highlight": "the text on the highlight"
         },
         "recheck": "Saving checks every pair again: the accent also paints the header, the status tint and the customer's messages.",
         "resetToBrand": "Go back to the brand's colours",
@@ -4883,6 +4890,7 @@
       "description": "The logo, colours and corners shared by the widget, the satisfaction survey, the details form and the certificates. What you do not customize comes from the organization.",
       "saved": "Brand saved.",
       "logoPurpose": "Shown in the header of the widget, the survey and the form, and on the certificates.",
+      "colorsPurpose": "Each pair is checked on save: 4.5:1 for text and 3:1 for edges and the highlight.",
       "warnings": "Some colours are below the recommended contrast, so the widget and the pages may be hard to read. They are saved anyway; the suggested colour is beside each one.",
       "preview": {
         "purpose": "How the brand will look, with the unsaved changes.",
@@ -4890,7 +4898,19 @@
         "surface": {
           "widget": "Widget",
           "survey": "Satisfaction survey",
-          "form": "Details form"
+          "form": "Details form",
+          "academy": "Academy cover"
+        },
+        "academy": {
+          "summary": "Preview of the academy cover in the {theme} theme: header {header}, and highlight {highlight} on the button, the progress bar and the current step.",
+          "summaryWithout": "Preview of the academy cover in the {theme} theme: header {header}, with no highlight.",
+          "about": "Your course · 2 of 4 articles",
+          "course": "First steps",
+          "first": "Create your account",
+          "second": "Invite your team",
+          "third": "Make your first report",
+          "fourth": "Share it",
+          "go": "Continue with “{step}”"
         }
       }
     },

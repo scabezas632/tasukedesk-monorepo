@@ -88,6 +88,15 @@ function highlightInkOf(highlight: string, ink: string, surface: string): string
   return contrastOf(dark, highlight) >= contrastOf(WHITE, highlight) ? dark : WHITE;
 }
 
+/** Two ambers for whoever starts to choose a highlight, for a dark header and for a light one. */
+const FIRST_HIGHLIGHTS = ['#ffc53d', '#7a4a00'] as const;
+
+/** ADR-0182 §1: the highlight to start from where a brand has none: of the two, the one that is told best from the header it lies on. */
+export function firstHighlight({ headerBackground }: Pick<ResolvedWidgetColors, 'headerBackground'>): string {
+  const [amber, deep] = FIRST_HIGHLIGHTS;
+  return contrastOf(amber, headerBackground) >= contrastOf(deep, headerBackground) ? amber : deep;
+}
+
 function resolveColors(palette: WidgetPalette, { product, organization }: Readonly<Record<'product' | 'organization', BrandedLevel>>): ResolvedWidgetColors {
   const own: BrandLevelColorsLight = product.colors?.[palette] ?? {};
   const inherited: BrandLevelColorsLight = organization.colors?.[palette] ?? {};

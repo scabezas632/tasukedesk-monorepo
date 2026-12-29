@@ -1,4 +1,4 @@
-import type { ProductPublicPages, ProductWidgetAppearance } from '@tasuke/sdk';
+import type { ProductBrand, ProductPublicPages, ProductWidgetAppearance } from '@tasuke/sdk';
 import { DEFAULT_PUBLIC_PAGES, resolvePublicPages, resolveWidgetAppearance } from '@tasuke/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -43,8 +43,8 @@ describe('the draft of the product widget page (ADR-0107 §22)', () => {
     expect(widgetDraftOf(VIEW)).toEqual({ radius: '4', tasu: false, 'colors.light.accent': '#0f766e' });
   });
 
-  it('lists every option the page edits: six scalars and seven colours per theme', () => {
-    expect(WIDGET_OPTION_KEYS).toHaveLength(6 + 14);
+  it('lists every option a page edits: six scalars, and per theme seven colours and the highlight of a brand', () => {
+    expect(WIDGET_OPTION_KEYS).toHaveLength(6 + 16);
     expect(WIDGET_OPTION_KEYS).toContain('colors.dark.headerInk');
     expect(WIDGET_OPTION_KEYS).not.toContain('logo');
   });
@@ -270,6 +270,34 @@ describe('the brand under the options of the widget (ADR-0163 §3)', () => {
     expect([inheritedSource(state, 'colors.light.accent'), inheritedSource(state, 'radius')]).toEqual(['organizationBrand', 'default']);
     expect(resolvedPreview(widgetDraftOf(state), state)).toEqual(state.resolved);
     expect(saveBodyOf(setOption(widgetDraftOf(state), 'colors.dark.accent', '#A5B4FC'))).toEqual({ ok: true, body: { radius: 3, colors: { dark: { accent: '#a5b4fc' } } } });
+  });
+});
+
+describe('the highlight of a brand (ADR-0182 §1)', () => {
+  const brandOf = (options: ProductBrand['options'], organization: ProductBrand['organization'] = {}) =>
+    brandView({ options, organization, resolved: resolveWidgetAppearance({ product: options, organization: {}, organizationBrand: organization }), contrastWarnings: [] });
+
+  it('shows nothing while no level has one, and starts in an amber that is told from the header of its theme', () => {
+    const view = brandOf({});
+    expect([optionValue({}, view, 'colors.light.highlight'), inheritedSource(view, 'colors.light.highlight')]).toEqual(['', 'default']);
+    expect(customizeOption({}, 'colors.light.highlight', view)).toEqual({ 'colors.light.highlight': '#ffc53d' });
+    expect(customizeOption({}, 'colors.dark.highlight', view)).toEqual({ 'colors.dark.highlight': '#7a4a00' });
+  });
+
+  it('is customized from the one of the organization, saved, checked and warned about as any other colour', () => {
+    const view = brandOf({ colors: { dark: { highlight: '#7a4a00' } } }, { colors: { light: { highlight: '#00c2a8' } } });
+    expect(widgetDraftOf(view)).toEqual({ 'colors.dark.highlight': '#7a4a00' });
+    const draft = customizeOption(widgetDraftOf(view), 'colors.light.highlight', view);
+    expect(saveBodyOf(draft)).toEqual({ ok: true, body: { colors: { light: { highlight: '#00c2a8' }, dark: { highlight: '#7a4a00' } } } });
+    expect(resolvedPreview(setOption(draft, 'colors.light.highlight', '#FFC53D'), view).colors.light).toMatchObject({ highlight: '#ffc53d', highlightInk: '#111827' });
+    expect(draftErrors(setOption(draft, 'colors.light.highlight', 'amber'))).toEqual({ 'colors.light.highlight': 'INVALID_COLOR' });
+    const warning = { theme: 'light', pair: 'highlight/headerBackground', ratio: 2.1, required: 3, field: 'colors.light.highlight', suggestion: '#ffc53d' } as const;
+    expect(widgetContrastAdvice({ ...view, contrastWarnings: [warning] })).toEqual({ fields: { 'colors.light.highlight': { warnings: [warning], suggestion: '#ffc53d' } }, unplaced: false });
+  });
+
+  it('is left out when every colour of a theme is customized and nobody chose one', () => {
+    expect(customizePalette({}, 'light', brandOf({}))).not.toHaveProperty(['colors.light.highlight']);
+    expect(customizePalette({}, 'light', brandOf({}, { colors: { light: { highlight: '#00c2a8' } } }))).toMatchObject({ 'colors.light.highlight': '#00c2a8' });
   });
 });
 

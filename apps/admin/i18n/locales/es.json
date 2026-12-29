@@ -4382,6 +4382,11 @@
           "edge": {
             "label": "Borde",
             "hint": "Campos y etiquetas de estado."
+          },
+          "highlight": {
+            "label": "Destacado de la academia",
+            "hint": "Marca por dónde seguir en el portal de la academia: el botón, la barra de avance y el paso actual.",
+            "none": "Sin destacado"
           }
         },
         "pass": "Cumple el contraste",
@@ -4396,7 +4401,9 @@
           "headerInk/headerBackground": "la tinta del encabezado sobre su fondo",
           "ink/statusTint": "la tinta sobre el tinte de estado",
           "ink/customerTint": "el texto sobre los mensajes del cliente",
-          "edge/surface": "el borde sobre la superficie"
+          "edge/surface": "el borde sobre la superficie",
+          "highlight/headerBackground": "el destacado sobre el fondo del encabezado",
+          "highlightInk/highlight": "el texto sobre el destacado"
         },
         "recheck": "Al guardar se vuelven a comprobar todos los pares: el acento también pinta el encabezado, el tinte de estado y los mensajes del cliente.",
         "resetToBrand": "Volver a los colores de la marca",
@@ -4883,6 +4890,7 @@
       "description": "El logotipo, los colores y las esquinas que comparten el widget, la encuesta de satisfacción, el formulario de datos y los certificados. Lo que no personalices viene de la organización.",
       "saved": "Marca guardada.",
       "logoPurpose": "Aparece en el encabezado del widget, de la encuesta y del formulario, y en los certificados.",
+      "colorsPurpose": "Cada par se comprueba al guardar: 4,5:1 para el texto y 3:1 para los bordes y el destacado.",
       "warnings": "Algunos colores no llegan al contraste recomendado, y el widget y las páginas pueden leerse con dificultad. Se guardan igual; junto a cada uno está el color sugerido.",
       "preview": {
         "purpose": "Así se verá la marca, con los cambios sin guardar.",
@@ -4890,7 +4898,19 @@
         "surface": {
           "widget": "Widget",
           "survey": "Encuesta de satisfacción",
-          "form": "Formulario de datos"
+          "form": "Formulario de datos",
+          "academy": "Portada de la academia"
+        },
+        "academy": {
+          "summary": "Vista previa de la portada de la academia en tema {theme}: encabezado {header} y destacado {highlight} en el botón, la barra de avance y el paso actual.",
+          "summaryWithout": "Vista previa de la portada de la academia en tema {theme}: encabezado {header}, sin destacado.",
+          "about": "Tu curso · 2 de 4 artículos",
+          "course": "Primeros pasos",
+          "first": "Crear tu cuenta",
+          "second": "Invitar a tu equipo",
+          "third": "Hacer tu primer informe",
+          "fourth": "Compartirlo",
+          "go": "Seguir con «{step}»"
         }
       }
     },

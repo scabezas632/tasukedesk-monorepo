@@ -153,6 +153,44 @@ describe('the widget appearance panel', () => {
     expect(save).toHaveBeenCalledWith({ radius: 8 });
   });
 
+  it('offers the highlight only in a brand, says when there is none, and shows it on the cover of the academy once it is chosen (ADR-0182 §1)', async () => {
+    const save = vi.fn(() => Promise.resolve(viewOf({})));
+    const wrapper = mountPanel('organization', viewOf({}), { save });
+    const option = () => wrapper.find('[data-option="colors.light.highlight"]');
+    expect(option().exists()).toBe(false);
+    await wrapper.setProps({ kind: 'publicPages' });
+    expect(option().exists()).toBe(false);
+    await wrapper.setProps({ kind: 'brand', level: 'organization' });
+    expect(option().get('[data-part="inherited-value"]').text()).toBe(t('config.widget.colors.role.highlight.none'));
+    expect(option().find('.wopt__swatch').exists()).toBe(false);
+
+    await wrapper.get('[data-part="colors-customize"]').trigger('click');
+    expect(wrapper.find('[data-part="colors-customize"]').exists()).toBe(false);
+    expect(option().attributes('data-state')).toBe('inherited');
+    await wrapper.get('[data-part="colors-reset"]').trigger('click');
+
+    const drawing = () => wrapper.find('[data-part="academy-drawing"]');
+    expect(drawing().exists()).toBe(false);
+    await option().get('[data-part="customize"]').trigger('click');
+    expect(drawing().attributes('style')).toContain('--c-highlight: #ffc53d');
+    expect(drawing().attributes('style')).toContain('--c-on-highlight: #111827');
+    expect(wrapper.get('[data-part="widget-preview"] .sr-only').text()).toContain('#ffc53d');
+    saveButton(wrapper).click();
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith({ colors: { light: { highlight: '#ffc53d' } } });
+  });
+
+  it('draws the cover of the academy in the ink of its header while the brand has no highlight, in the theme of the open tab (ADR-0182 §1)', async () => {
+    const wrapper = mountPanel('organization', viewOf({}));
+    await wrapper.setProps({ kind: 'brand', level: 'organization' });
+    await wrapper.get('[data-part="widget-preview"] select').setValue('academy');
+    const { light, dark } = resolveWidgetAppearance({ product: {}, organization: {} }).colors;
+    const painted = () => wrapper.get('[data-part="academy-drawing"]').attributes('style');
+    for (const color of [`--c-highlight: ${light.headerInk}`, `--c-on-highlight: ${light.headerBackground}`]) expect(painted()).toContain(color);
+    await wrapper.findAll('[data-part="color-tabs"] [role="tab"]')[1]!.trigger('click');
+    expect(painted()).toContain(`--c-highlight: ${dark.headerInk}`);
+  });
+
   it('edits the design, the rating and the texts of the public pages, and previews both with their states, their language and their screen (ADR-0163 §4, §5)', async () => {
     const options = { texts: { es: { footer: 'Escríbenos.' } } };
     const view = publicPagesView({ options, brand: { radius: 6 }, organization: { rating: 'numbers' }, organizationBrand: {}, resolved: resolvePublicPages({ product: options, productBrand: { radius: 6 }, organization: { rating: 'numbers' } }), contrastWarnings: [] });

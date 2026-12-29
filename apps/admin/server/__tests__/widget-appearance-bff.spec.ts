@@ -295,7 +295,7 @@ describe.each([
     api.stub('GET', upstream, { status: 200, body: BRAND_VIEW });
     api.stub('PUT', upstream, { status: 200, body: BRAND_VIEW });
     expect(await (await send(jar, route)).json()).toEqual(BRAND_VIEW);
-    const body = { radius: 4, colors: { dark: { accent: '#A5B4FC' } } };
+    const body = { radius: 4, colors: { dark: { accent: '#A5B4FC', highlight: '#FFC53D' } } };
     expect(await (await mutate(jar, 'PUT', route, body)).json()).toEqual(BRAND_VIEW);
     expect(callTo('PUT', upstream)?.body).toEqual(body);
     expect(callTo('PUT', upstream)?.headers.authorization).toMatch(/^Bearer /);

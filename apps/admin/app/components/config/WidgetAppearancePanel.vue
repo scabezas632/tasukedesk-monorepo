@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { WIDGET_COLOR_ROLES } from '@tasuke/sdk';
-import type { WidgetColorRole, WidgetPalette } from '@tasuke/sdk';
+import { BRAND_COLOR_ROLES, WIDGET_COLOR_ROLES } from '@tasuke/sdk';
+import type { BrandColorRole, WidgetPalette } from '@tasuke/sdk';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
 import {
@@ -48,6 +48,7 @@ import UiSelect from '../ui/UiSelect.vue';
 import UiSwitch from '../ui/UiSwitch.vue';
 import UiTabs from '../ui/UiTabs.vue';
 import BrandPreview from './BrandPreview.vue';
+import type { BrandSurface } from './BrandPreview.vue';
 import ConfigCard from './ConfigCard.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import PublicPageCards from './PublicPageCards.vue';
@@ -114,6 +115,8 @@ const logoErrors = ref<Partial<Record<Theme, string>>>({});
 
 const preview = computed(() => resolvedPreview(draft.value, current.value));
 const pages = computed(() => resolvedPages(draft.value, current.value));
+/** What wears the brand in its preview: the cover of the academy as soon as its highlight changes, which nothing else shows (ADR-0182 §1). */
+const surface = ref<BrandSurface>('widget');
 /** The language of the texts being written, which the preview of the public pages speaks. */
 const language = ref<PageLanguage>('es');
 const dirty = computed(() => isDraftDirty(draft.value, current.value));
@@ -158,11 +161,16 @@ function forget(key: WidgetOptionKey): void {
 function set<K extends WidgetOptionKey>(key: K, value: WidgetDraftValue<K>): void {
   draft.value = setOption(draft.value, key, value);
   forget(key);
+  show(key);
+}
+function show(key: WidgetOptionKey): void {
+  if (key.endsWith('.highlight')) surface.value = 'academy';
 }
 /** A choice of the cards of the public pages, whose controls only offer the values of their option. */
 const setPage = (key: PageOptionKey | 'theme', value: string): void => set(key, value);
 const customize = (key: WidgetOptionKey): void => {
   draft.value = customizeOption(draft.value, key, current.value);
+  show(key);
 };
 function inherit(key: WidgetOptionKey): void {
   draft.value = inheritOption(draft.value, key);
@@ -175,8 +183,10 @@ function useSuggestion(key: WidgetColorKey, color: string): void {
 function restorePalette(): void {
   for (const key of WIDGET_COLOR_KEYS) inherit(key);
 }
-/** «Personalizar colores»: every colour of the open tab becomes the product's own, at the value the preview shows. Offered while one of them still inherits. */
-const tabInherits = computed(() => WIDGET_COLOR_ROLES.some((role) => stateOf(colorKey(role)) === 'inherited'));
+/** The colours of the page: a brand has the highlight too. */
+const roles = computed((): readonly BrandColorRole[] => (isBrand.value ? BRAND_COLOR_ROLES : WIDGET_COLOR_ROLES));
+/** «Personalizar colores»: every colour of the open tab becomes the product's own, at the value the preview shows. Offered while one of them still inherits: a highlight that nobody chose has none to give. */
+const tabInherits = computed(() => roles.value.some((role) => stateOf(colorKey(role)) === 'inherited' && valueOf(colorKey(role)) !== ''));
 function customizeTab(): void {
   draft.value = customizePalette(draft.value, colorTab.value, current.value);
 }
@@ -194,16 +204,16 @@ const shapeState = computed(() => cardState(['radius']));
 const modeState = computed(() => cardState(['variant', 'theme']));
 
 // The colours of the open tab.
-const colorKey = (role: WidgetColorRole): WidgetColorKey => `colors.${colorTab.value}.${role}`;
+const colorKey = (role: BrandColorRole): WidgetColorKey => `colors.${colorTab.value}.${role}`;
 const selectTab = (id: string): void => {
   colorTab.value = id === 'dark' ? 'dark' : 'light';
 };
 const ratio = (value: number): string => new Intl.NumberFormat(locale.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
 const colorError = (key: WidgetColorKey): string | undefined => (problemOf(key) !== undefined || invalid.value[key] !== undefined ? t('common.colorField.invalid') : undefined);
 /** Whether the colour still shows what was saved: the warnings of the saved view are about that value, and a new one is measured on the next save. */
-const asSaved = (role: WidgetColorRole): boolean => preview.value.colors[colorTab.value][role] === current.value.resolved.colors[colorTab.value][role];
+const asSaved = (role: BrandColorRole): boolean => preview.value.colors[colorTab.value][role] === current.value.resolved.colors[colorTab.value][role];
 /** The warnings of a colour as saved; none once it changes, since they were measured on the saved value. */
-const adviceOf = (key: WidgetColorKey, role: WidgetColorRole): WidgetContrastAdvice | undefined => (asSaved(role) ? advice.value.fields[key] : undefined);
+const adviceOf = (key: WidgetColorKey, role: BrandColorRole): WidgetContrastAdvice | undefined => (asSaved(role) ? advice.value.fields[key] : undefined);
 /** «No llega al contraste recomendado: …» with the API's figure for the first pair, as one sentence. */
 function warningText(found: WidgetContrastAdvice): string {
   const pairs = found.warnings.map((warning) => t(`config.widget.colors.pair.${warning.pair}`)).join(', ');
@@ -211,22 +221,22 @@ function warningText(found: WidgetContrastAdvice): string {
   const figure = first === undefined ? '' : ` ${t('config.widget.colors.fail', { ratio: ratio(first.ratio), required: ratio(first.required) })}`;
   return `${t('config.widget.colors.warning', { pairs })}${figure}`;
 }
-const warningOf = (key: WidgetColorKey, role: WidgetColorRole): string | undefined => {
+const warningOf = (key: WidgetColorKey, role: BrandColorRole): string | undefined => {
   const found = adviceOf(key, role);
   return found === undefined ? undefined : warningText(found);
 };
 /** The contrast line: the warning of a colour as saved below its contrast, a check for one as saved that passes, and «Se comprueba al guardar» for a new one. */
-function colorState(key: WidgetColorKey, role: WidgetColorRole): ContrastLine | 'pending' {
+function colorState(key: WidgetColorKey, role: BrandColorRole): ContrastLine | 'pending' {
   if (!asSaved(role)) return 'pending';
   const warning = warningOf(key, role);
   return warning === undefined ? { kind: 'pass', text: t('config.widget.colors.pass') } : { kind: 'warn', text: warning };
 }
-const suggestionOf = (key: WidgetColorKey, role: WidgetColorRole): string | undefined => adviceOf(key, role)?.suggestion;
-const colorFieldState = (key: WidgetColorKey, role: WidgetColorRole): ContrastLine | undefined => {
+const suggestionOf = (key: WidgetColorKey, role: BrandColorRole): string | undefined => adviceOf(key, role)?.suggestion;
+const colorFieldState = (key: WidgetColorKey, role: BrandColorRole): ContrastLine | undefined => {
   const state = colorState(key, role);
   return state === 'pending' ? undefined : state;
 };
-const onColorInput = (key: WidgetColorKey, role: WidgetColorRole, value: string): void => (suggestionOf(key, role) === value ? useSuggestion(key, value) : set(key, value));
+const onColorInput = (key: WidgetColorKey, role: BrandColorRole, value: string): void => (suggestionOf(key, role) === value ? useSuggestion(key, value) : set(key, value));
 const THEMES = ['light', 'dark'] as const;
 const SWITCHES = ['tasu', 'seal'] as const;
 
@@ -544,7 +554,7 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
       <div data-card="colors">
         <ConfigCard
           :title="t('config.widget.colors.title')"
-          :purpose="t('config.widget.colors.purpose')"
+          :purpose="t(isBrand ? 'config.brand.colorsPurpose' : 'config.widget.colors.purpose')"
           :state="colorsState"
         >
           <UiTabs
@@ -561,14 +571,14 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
           >
             <WidgetOption
               :level="level ?? 'product'"
-              v-for="role in WIDGET_COLOR_ROLES"
+              v-for="role in roles"
               :key="colorKey(role)"
               :option-key="colorKey(role)"
               :label="t(`config.widget.colors.role.${role}.label`)"
               :state="stateOf(colorKey(role))"
               :source="sourceOf(colorKey(role))"
-              :value="valueOf(colorKey(role))"
-              :swatch="valueOf(colorKey(role))"
+              :value="valueOf(colorKey(role)) || t(`config.widget.colors.role.${role}.none`)"
+              :swatch="valueOf(colorKey(role)) || undefined"
               @customize="customize(colorKey(role))"
               @inherit="inherit(colorKey(role))"
             >
@@ -684,6 +694,7 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
         <div data-part="widget-preview">
           <BrandPreview
             v-if="isBrand"
+            v-model:surface="surface"
             :appearance="preview"
             :theme="colorTab"
             :logo-url="logoSrc(colorTab)"

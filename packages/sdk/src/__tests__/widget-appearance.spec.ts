@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BRAND_COLOR_ROLES, DEFAULT_WIDGET_APPEARANCE, WIDGET_COLOR_ROLES, resolveWidgetAppearance } from '../widget-appearance.js';
+import { BRAND_COLOR_ROLES, DEFAULT_WIDGET_APPEARANCE, WIDGET_COLOR_ROLES, firstHighlight, resolveWidgetAppearance } from '../widget-appearance.js';
 
 /** The Tasuke palette as the API resolves it with nothing set (`apps/api/src/shared/kernel/widget-appearance.ts`, and the widget's `--tasuke-edge` 51% mix). */
 const TASUKE = {
@@ -97,6 +97,10 @@ describe('the highlight of the brand (ADR-0182 §1)', () => {
 
   it('is left out while nobody chose it, or while it is still being typed', () => {
     for (const colors of [resolvedWith({}), resolvedWith({ highlight: '#ffc' })]) expect(Object.keys(colors.light)).toEqual([...WIDGET_COLOR_ROLES]);
+  });
+
+  it('starts, for who begins to choose one, in an amber that is told from the header: a deep one where the header is light', () => {
+    expect([firstHighlight(DEFAULT_WIDGET_APPEARANCE.colors.light), firstHighlight(DEFAULT_WIDGET_APPEARANCE.colors.dark)]).toEqual(['#ffc53d', '#7a4a00']);
   });
 
   it('is that of the product before that of the organization', () => {
