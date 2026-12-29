@@ -1,7 +1,8 @@
 import { academyLearningPathSchema, academySchema, articleCompletionSchema, completerListSchema, courseCreatedSchema, learningPathCreatedSchema, learningPathListSchema, learningPathSavedSchema, learningPathSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { CreateCompany } from '../src/contacts/application/create-company.js';
 import { academyWorld } from './support/academy-world.js';
-import { UNKNOWN } from './support/ticketing-world.js';
+import { UNKNOWN, admin } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
 /** ADR-0177 §3 through the real app: an editor puts courses of a product in order. */
@@ -51,6 +52,19 @@ describe('the paths of courses of a product (ADR-0177 §3)', () => {
     for (const course of (await walked()).courses) await complete((await w.as(w.http.get(`/v1/me/courses/${course.id}`), customer).expect(200)).body.articles[0].id as string);
     expect(await walked()).toMatchObject({ completedCount: 2, finishedAt: expect.any(String) as unknown });
     expect(completerListSchema.strict().parse((await get(`${PATHS}/${id}/completions`, editor).expect(200)).body).total).toBe(1);
+  });
+
+  it('gives a certificate of its own, and tells the company who finished it', async () => {
+    await w.app.get(CreateCompany).execute({ actor: admin, name: 'Constructora Acme' });
+    const course = await publishedCourse();
+    const { id, version } = learningPathCreatedSchema.parse((await post(PATHS, { productId: w.productA, ...content, courseIds: [course], certificate: true }).expect(201)).body);
+    await saved(`${PATHS}/${id}/publish`, { expectedVersion: version });
+    await w.as(w.http.patch(`/v1/knowledge/products/${w.productA}/settings`), boss).send({ academyName: 'Academia', showsCompanyProgress: true }).expect(204);
+    const customer = await w.customer({ companyScope: true, company: 'Constructora Acme' });
+    const [article] = (await w.as(w.http.get(`/v1/me/courses/${course}`), customer).expect(200)).body.articles as Array<{ id: string }>;
+    await w.as(w.http.put(`/v1/me/articles/${article?.id ?? ''}/completion`), customer).send({ number: 1 }).expect(200);
+    expect((await w.as(w.http.put(`/v1/me/certificates/${id}`), customer).expect(200)).body).toMatchObject({ id, kind: 'PATH', title: 'Empezar de cero', examNumber: null });
+    expect((await w.as(w.http.get('/v1/me/company-progress/subjects'), customer).expect(200)).body).toMatchObject({ items: [{ kind: 'PATH', id, completedCount: 1 }, { kind: 'COURSE', id: course }, { kind: 'ARTICLE' }] });
   });
 
   it('takes courses of its product only, and is told of only to who writes in it', async () => {

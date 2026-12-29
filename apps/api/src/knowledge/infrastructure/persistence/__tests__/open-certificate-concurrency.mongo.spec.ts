@@ -9,6 +9,7 @@ import { InMemoryArticleRepository } from '../../../../../test/fakes/in-memory-a
 import { InMemoryExamAttemptStore } from '../../../../../test/fakes/in-memory-exam-attempt.store.js';
 import { InMemoryExamRepository } from '../../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../../test/fakes/in-memory-knowledge-settings.repository.js';
+import { InMemoryLearningPathRepository } from '../../../../../test/fakes/in-memory-learning-path.repository.js';
 import { InMemoryCourseRepository } from '../../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryEventRecorder } from '../../../../../test/in-memory/in-memory-event-recorder.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
@@ -90,6 +91,7 @@ describe('a certificate that is opened several times at once', () => {
     [articleId, name] = [article.id, 'Ana Pérez'];
     const unitOfWork = new MongoTransactionRunner(db.connection);
     const deps = {
+      learningPaths: new InMemoryLearningPathRepository(),
       articles, exams, settings, certificates, progress, unitOfWork, contexts,
       courses: new InMemoryCourseRepository(),
       customers: new FakeKnowledgeCustomers({ productIds: [PRODUCT], aliases: [] }),

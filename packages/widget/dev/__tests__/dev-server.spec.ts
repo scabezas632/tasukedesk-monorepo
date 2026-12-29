@@ -311,7 +311,7 @@ describe('the fake customer API', () => {
     expect([(await readAcademy(ana)).companyProgress, (await readAcademy(boss)).companyProgress]).toEqual([false, true]);
     const { total, items, nextCursor } = await readCompanyPeople(boss);
     expect([total, nextCursor, items.map(({ name }) => name)]).toEqual([DEMO_PEOPLE.length, null, DEMO_PEOPLE.map(({ name }) => name)]);
-    expect(items[0]).toEqual({ id: DEMO_PEOPLE[0]?.id, name: 'Andrea Muñoz', courseCount: 2, articleCount: 7, examCount: 2, lastAt: '2026-12-22T15:00:00.000Z' });
+    expect(items[0]).toEqual({ id: DEMO_PEOPLE[0]?.id, name: 'Andrea Muñoz', learningPathCount: 0, courseCount: 2, articleCount: 7, examCount: 2, lastAt: '2026-12-22T15:00:00.000Z' });
     const first = await boss.request((client) => client.customerCompanyProgressPeople({ limit: 4 }));
     const rest = await readCompanyPeople(boss, first.nextCursor ?? '');
     expect([first.items.length, [...first.items, ...rest.items], rest.nextCursor]).toEqual([4, items, null]);

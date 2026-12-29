@@ -45,11 +45,11 @@ export class CustomerCompanyProgressController {
   @ApiOk(companyPersonSchema)
   @ApiProblems(401, 403, 404, 422, 500, 503)
   async person(@Param({ schema: idPath }) path: IdPath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor): Promise<CompanyPerson> {
-    const { courses, articles, ...person } = orProblem(await this.getPerson.execute({ actor, personId: path.id, language }));
-    return { ...person, courses: courses.map(datedOf), articles: articles.map(datedOf) };
+    const { learningPaths, courses, articles, ...person } = orProblem(await this.getPerson.execute({ actor, personId: path.id, language }));
+    return { ...person, learningPaths: learningPaths.map(datedOf), courses: courses.map(datedOf), articles: articles.map(datedOf) };
   }
 
-  /** The same facts by course and by article: what somebody of the company completed or passed, and how many of them did. */
+  /** The same facts by path, by course and by article: what somebody of the company completed or passed, and how many of them did. */
   @Get('subjects')
   @ApiOk(companySubjectListSchema)
   @ApiProblems(401, 403, 422, 500, 503)

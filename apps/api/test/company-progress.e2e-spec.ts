@@ -104,8 +104,8 @@ describe('the progress of a company (ADR-0170 §10)', () => {
     expect(await seen(await ana())).toEqual({
       total: 2,
       items: [
-        { id: await idOf(await ana()), name: 'Ana Rivas', courseCount: 0, articleCount: 1, examCount: 0, lastAt: day() },
-        { id: await idOf(await beto()), name: 'Beto Díaz', courseCount: 1, articleCount: 2, examCount: 1, lastAt: second },
+        { id: await idOf(await ana()), name: 'Ana Rivas', learningPathCount: 0, courseCount: 0, articleCount: 1, examCount: 0, lastAt: day() },
+        { id: await idOf(await beto()), name: 'Beto Díaz', learningPathCount: 0, courseCount: 1, articleCount: 2, examCount: 1, lastAt: second },
       ],
       nextCursor: null,
     });
@@ -113,6 +113,7 @@ describe('the progress of a company (ADR-0170 §10)', () => {
     expect(companyPersonSchema.strict().parse(answered.body)).toEqual({
       id: await idOf(await beto()),
       name: 'Beto Díaz',
+      learningPaths: [],
       courses: [{ id: start, title: 'Primeros pasos', completedAt: second, passedAt: null }],
       articles: [{ id: invite, title: 'Invitar', completedAt: second, passedAt: second }, { id: enter, title: 'Entrar', completedAt: first, passedAt: null }],
     });

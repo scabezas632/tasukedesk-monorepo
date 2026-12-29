@@ -279,8 +279,9 @@ const certifying = <T>(useCase: Type<T> & (new (deps: CustomerCertificatesDeps) 
     links: CertificateLinks,
     unitOfWork: UnitOfWork,
     contexts: DomainContextFactory,
-  ) => new useCase({ certificates, articles, courses, exams, settings, progress, customers, people, appearances, calendar, links, unitOfWork, contexts }),
-  inject: [CERTIFICATE_REPOSITORY, ARTICLE_REPOSITORY, COURSE_REPOSITORY, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_READER_NAMES, KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CALENDAR, CERTIFICATE_LINKS, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+    learningPaths: LearningPathRepository,
+  ) => new useCase({ learningPaths, certificates, articles, courses, exams, settings, progress, customers, people, appearances, calendar, links, unitOfWork, contexts }),
+  inject: [CERTIFICATE_REPOSITORY, ARTICLE_REPOSITORY, COURSE_REPOSITORY, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_READER_NAMES, KNOWLEDGE_APPEARANCE_DIRECTORY, KNOWLEDGE_CALENDAR, CERTIFICATE_LINKS, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, LEARNING_PATH_REPOSITORY],
 });
 
 const followingCompany = <T>(useCase: Type<T> & (new (deps: CompanyProgressDeps) => T)): FactoryProvider<T> => ({
@@ -293,8 +294,9 @@ const followingCompany = <T>(useCase: Type<T> & (new (deps: CompanyProgressDeps)
     settings: KnowledgeSettingsRepository,
     customers: KnowledgeCustomerSource,
     people: CompanyPeopleDirectory,
-  ) => new useCase({ articles, courses, exams, progress, settings, customers, people }),
-  inject: [ARTICLE_REPOSITORY, COURSE_REPOSITORY, EXAM_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, COMPANY_PEOPLE_DIRECTORY],
+    learningPaths: LearningPathRepository,
+  ) => new useCase({ learningPaths, articles, courses, exams, progress, settings, customers, people }),
+  inject: [ARTICLE_REPOSITORY, COURSE_REPOSITORY, EXAM_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, COMPANY_PEOPLE_DIRECTORY, LEARNING_PATH_REPOSITORY],
 });
 
 const arranging = <T>(useCase: Type<T> & (new (deps: CourseWritingDeps) => T)): FactoryProvider<T> => ({

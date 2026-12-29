@@ -19,7 +19,9 @@ const subject = { articleId: id.optional(), courseId: id.optional() };
 const namesOne = ({ articleId, courseId }: { articleId?: string | undefined; courseId?: string | undefined }): boolean => (articleId === undefined) !== (courseId === undefined);
 
 /** And every event of a certificate (ADR-0170 §7): whose it is, by id. Neither the name it shows, nor why it was annulled, nor the address of its page is said. */
-const certificateFacts = z.strictObject({ certificateId: id, productId: id, contactId: id, ...subject }).refine(namesOne);
+const certificateFacts = z
+  .strictObject({ certificateId: id, productId: id, contactId: id, ...subject, learningPathId: id.optional() })
+  .refine(({ articleId, courseId, learningPathId }) => [articleId, courseId, learningPathId].filter((one) => one !== undefined).length === 1);
 
 /**
  * Payload contract of the knowledge events (outbox, ADR-0021, ADR-0170 §10). Ids and facts only: never the title, the summary nor the text of an article, nor the title of a course, which a

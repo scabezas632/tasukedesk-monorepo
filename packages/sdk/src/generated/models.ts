@@ -4500,6 +4500,7 @@ export interface CompanyPerson {
   courses: Accomplishment[];
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
+  learningPaths: Accomplishment[];
   /** @nullable */
   name: string | null;
 }
@@ -4524,6 +4525,11 @@ export interface CompanyPersonSummary {
   id: string;
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   lastAt: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  learningPathCount: number;
   /** @nullable */
   name: string | null;
 }
@@ -4570,6 +4576,7 @@ export type CompanySubjectKind = typeof CompanySubjectKind[keyof typeof CompanyS
 export const CompanySubjectKind = {
   ARTICLE: 'ARTICLE',
   COURSE: 'COURSE',
+  PATH: 'PATH',
 } as const;
 
 export interface SubjectPerson {
@@ -4617,6 +4624,7 @@ export type CompanySubjectSummaryKind = typeof CompanySubjectSummaryKind[keyof t
 export const CompanySubjectSummaryKind = {
   ARTICLE: 'ARTICLE',
   COURSE: 'COURSE',
+  PATH: 'PATH',
 } as const;
 
 export interface CompanySubjectSummary {
@@ -6757,6 +6765,7 @@ export type CustomerCertificateKind = typeof CustomerCertificateKind[keyof typeo
 export const CustomerCertificateKind = {
   ARTICLE: 'ARTICLE',
   COURSE: 'COURSE',
+  PATH: 'PATH',
 } as const;
 
 export interface CustomerCertificate {
@@ -9294,6 +9303,7 @@ export type OfferedCertificateKind = typeof OfferedCertificateKind[keyof typeof 
 export const OfferedCertificateKind = {
   ARTICLE: 'ARTICLE',
   COURSE: 'COURSE',
+  PATH: 'PATH',
 } as const;
 
 export interface OfferedCertificate {

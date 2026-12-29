@@ -9,7 +9,7 @@ import type { LearningProgress } from '../learning-progress.js';
 const day = (date: number): Date => new Date(Date.UTC(2027, 0, date));
 const article = (id: string): SuggestableArticle => ({ id, number: 5, mattersSince: 0, title: `Sobre ${id}`, summary: 's', topicIds: [], language: 'es', publishedAt: day(1), reviewOn: '2027-07-01', translations: [] });
 const course = (overrides: Partial<PublishedCourse> = {}): PublishedCourse => ({ id: 'course', productId: 'help', title: 'Primeros pasos', description: 'd', articleIds: ['enter', 'keys'], certificate: true, language: 'es', translations: [], sections: [], ...overrides });
-const academy = (overrides: Partial<OfferedAcademy> = {}): OfferedAcademy => ({ articles: new Map([['help', [article('enter'), article('keys')]], ['billing', [article('pay')]]]), courses: [course()], exams: new Map(), ...overrides });
+const academy = (overrides: Partial<OfferedAcademy> = {}): OfferedAcademy => ({ articles: new Map([['help', [article('enter'), article('keys')]], ['billing', [article('pay')]]]), courses: [course()], learningPaths: [], exams: new Map(), ...overrides });
 const endsWithExam = { exams: new Map([['course', { id: 'course', questionCount: 2, passMark: 80 }]]) };
 /** The articles they completed, the courses they finished and the exams they passed, each on the day given. */
 const did = (articles: Readonly<Record<string, number>>, courses: Readonly<Record<string, number>> = {}, exams: Readonly<Record<string, number>> = {}): LearningProgress => ({
@@ -23,10 +23,11 @@ const did = (articles: Readonly<Record<string, number>>, courses: Readonly<Recor
 describe('what a person did, as their company sees it', () => {
   it('is what they completed and what they passed, each with its day and nothing else, the last one first', () => {
     expect(accomplishmentsOf(academy(), did({ enter: 2, pay: 4 }, {}, { pay: 4 }))).toEqual({
+      learningPaths: [],
       courses: [],
       articles: [{ id: 'pay', title: 'Sobre pay', completedAt: day(4), passedAt: day(4) }, { id: 'enter', title: 'Sobre enter', completedAt: day(2), passedAt: null }],
     });
-    expect(accomplishmentsOf(academy(), NO_PROGRESS)).toEqual({ courses: [], articles: [] });
+    expect(accomplishmentsOf(academy(), NO_PROGRESS)).toEqual({ learningPaths: [], courses: [], articles: [] });
   });
 
   it('puts by title what they did the same day', () => {

@@ -513,6 +513,8 @@ export const MAX_ATTEMPTS_PER_DAY = 10;
 
 /** What an exam is of. */
 export const examKindSchema = z.enum(['ARTICLE', 'COURSE']);
+/** What a certificate is of (ADR-0177 §3): a path of courses gives one too, though it has no exam. */
+export const certificateKindSchema = z.enum(['ARTICLE', 'COURSE', 'PATH']);
 /** One right option, one or more, or true or false. */
 export const questionKindSchema = z.enum(['ONE', 'SEVERAL', 'TRUE_FALSE']);
 
@@ -575,7 +577,7 @@ export type AnswerExamRequest = z.infer<typeof answerExamRequestSchema>;
  * ADR-0170 §7: what a certificate says of what the customer did, under the `id` of the article or the course it is of. `examNumber`: which exam they passed, the version of the certificate; `null`
  * when they completed a course that asked for none. `earnedOn`: the day it was where the product is. `annulledAt`: when it was annulled, for good; `null` while it is valid.
  */
-const earned = { id, kind: examKindSchema, title: z.string(), academyName: z.string(), examNumber: wholeFromOne.nullable(), earnedOn: z.iso.date(), annulledAt: instant.nullable() };
+const earned = { id, kind: certificateKindSchema, title: z.string(), academyName: z.string(), examNumber: wholeFromOne.nullable(), earnedOn: z.iso.date(), annulledAt: instant.nullable() };
 /** What a certificate is drawn with, besides what it says. */
 const drawn = {
   ...look,
@@ -620,27 +622,27 @@ export type CompanySubjectQuery = z.infer<typeof companySubjectQuerySchema>;
 /** `null` when their product sends none that others may read, as an address in its place. */
 const personName = z.string().nullable();
 /**
- * ADR-0170 §10: somebody who belongs now to the company of the customer and completed or passed something: how many courses and articles they completed, how many exams they passed, and the last day
+ * ADR-0170 §10: somebody who belongs now to the company of the customer and completed or passed something: how many paths of courses, courses and articles they completed, how many exams they passed, and the last day
  * they did any of it. Never their e-mail, a mark, an answer nor an exam they did not pass.
  */
-export const companyPersonSummarySchema = z.object({ id, name: personName, courseCount: z.int().min(0), articleCount: z.int().min(0), examCount: z.int().min(0), lastAt: instant }).meta({ id: 'CompanyPersonSummary' });
+export const companyPersonSummarySchema = z.object({ id, name: personName, courseCount: z.int().min(0), articleCount: z.int().min(0), examCount: z.int().min(0), learningPathCount: z.int().min(0), lastAt: instant }).meta({ id: 'CompanyPersonSummary' });
 export type CompanyPersonSummary = z.infer<typeof companyPersonSummarySchema>;
 /** By name, and at the end whoever has none to show. `total` counts them all. When whoever a page ended with is no longer there the next one is the first again, so a person may come twice: show them once. */
 export const companyPersonListSchema = z.object({ total: z.int().min(0), items: z.array(companyPersonSummarySchema), nextCursor: z.string().nullable() }).meta({ id: 'CompanyPersonList' });
 export type CompanyPersonList = z.infer<typeof companyPersonListSchema>;
-/** What somebody did of an article or of a course the customers read now. `completedAt`: when they completed it. `passedAt`: when they passed its exam. One of the two is always there. */
+/** What somebody did of an article, of a course or of a path the customers read now. `completedAt`: when they completed it. `passedAt`: when they passed its exam. One of the two is always there. */
 export const accomplishmentSchema = z.object({ id, title: z.string(), completedAt: instant.nullable(), passedAt: instant.nullable() }).meta({ id: 'Accomplishment' });
 export type Accomplishment = z.infer<typeof accomplishmentSchema>;
 /** `GET /v1/me/company-progress/people/:id`: one of them, with what they did, the last one first. */
-export const companyPersonSchema = z.object({ id, name: personName, courses: z.array(accomplishmentSchema), articles: z.array(accomplishmentSchema) }).meta({ id: 'CompanyPerson' });
+export const companyPersonSchema = z.object({ id, name: personName, learningPaths: z.array(accomplishmentSchema), courses: z.array(accomplishmentSchema), articles: z.array(accomplishmentSchema) }).meta({ id: 'CompanyPerson' });
 export type CompanyPerson = z.infer<typeof companyPersonSchema>;
 /**
  * ADR-0170 §10: an article or a course that somebody of the company completed or passed the exam of: how many people did each, and the last day any of them did. What nobody did is not said, nor who
  * is missing.
  */
-export const companySubjectSummarySchema = z.object({ kind: z.enum(['ARTICLE', 'COURSE']), id, title: z.string(), completedCount: z.int().min(0), passedCount: z.int().min(0), lastAt: instant }).meta({ id: 'CompanySubjectSummary' });
+export const companySubjectSummarySchema = z.object({ kind: certificateKindSchema, id, title: z.string(), completedCount: z.int().min(0), passedCount: z.int().min(0), lastAt: instant }).meta({ id: 'CompanySubjectSummary' });
 export type CompanySubjectSummary = z.infer<typeof companySubjectSummarySchema>;
-/** `GET /v1/me/company-progress/subjects`: the courses first, each kind by title. */
+/** `GET /v1/me/company-progress/subjects`: the paths of courses first, then the courses, then the articles, each kind by title. */
 export const companySubjectListSchema = z.object({ items: z.array(companySubjectSummarySchema) }).meta({ id: 'CompanySubjectList' });
 export type CompanySubjectList = z.infer<typeof companySubjectListSchema>;
 /** Somebody who completed it, passed its exam or both, and when. One of the two days is always there. */

@@ -40,6 +40,7 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
         { id: topicId, label: 'Acceso', articleCount: 2 },
         { id: 'other', label: null, articleCount: 1 },
       ],
+      learningPaths: [],
       certificateCount: 0,
       companyProgress: false,
     });
@@ -102,18 +103,18 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
     const guide = await published({ title: 'Primeros pasos', topicIds: [learn.topicId] });
     await published(); // of a topic no alias leads to
     const customer = await w.groupCustomer(group);
-    expect(await academy(customer)).toEqual({ name: null, courses: [], current: null, sections: [{ id: learn.aliasId, label: 'Quiero aprender', articleCount: 1 }], certificateCount: 0, companyProgress: false });
+    expect(await academy(customer)).toEqual({ name: null, courses: [], current: null, learningPaths: [], sections: [{ id: learn.aliasId, label: 'Quiero aprender', articleCount: 1 }], certificateCount: 0, companyProgress: false });
     expect(await section(customer, learn.aliasId)).toMatchObject({ label: 'Quiero aprender', articles: [{ id: guide }], topics: [] });
     expect((await w.as(w.http.get(`/v1/me/articles/${guide}`), customer).expect(200)).body.section).toEqual({ id: learn.aliasId, label: 'Quiero aprender' });
     await askSection(customer, learn.topicId).expect(404);
     expect(await found(customer, 'clave')).toEqual(['Cambiar la clave']);
-    expect(await academy(await w.groupCustomer(await w.group()))).toEqual({ name: null, courses: [], current: null, sections: [], certificateCount: 0, companyProgress: false });
+    expect(await academy(await w.groupCustomer(await w.group()))).toEqual({ name: null, courses: [], current: null, learningPaths: [], sections: [], certificateCount: 0, companyProgress: false });
   });
 
   it('is only for customers, each of their own product', async () => {
     await published();
     const foreigner = await w.customer({}, w.productB, 'B');
-    expect(await academy(foreigner)).toEqual({ name: null, courses: [], current: null, sections: [], certificateCount: 0, companyProgress: false });
+    expect(await academy(foreigner)).toEqual({ name: null, courses: [], current: null, learningPaths: [], sections: [], certificateCount: 0, companyProgress: false });
     await askSection(foreigner, topicId).expect(404);
     expect(await found(foreigner, 'clave')).toEqual([]);
     for (const who of [w.agent(w.ada), editor, w.service(w.serviceKeyA)]) {

@@ -48,7 +48,7 @@ export const CertificateSchema = new Schema<CertificateDoc>(
     tenantId: uuid,
     productId: uuid,
     contactId: uuid,
-    kind: { type: String, enum: ['ARTICLE', 'COURSE'] satisfies CertificateKind[], required: true },
+    kind: { type: String, enum: ['ARTICLE', 'COURSE', 'PATH'] satisfies CertificateKind[], required: true },
     subjectId: uuid,
     title: text,
     academyName: text,

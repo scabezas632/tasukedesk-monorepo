@@ -78,7 +78,7 @@ export class GetAcademy {
       showingCompanyTo(this.deps.settings, actor, productIds),
       this.deps.learningPaths.listPublished(productIds).then((published) => published.map((path) => readCourseIn(path, language))),
     ]);
-    const giving = { names, articles: new Map([...libraries].map(([id, { articles }]) => [id, articles])), certifying, courses, exams };
+    const giving = { names, articles: new Map([...libraries].map(([id, { articles }]) => [id, articles])), certifying, courses, exams, learningPaths: paths };
     const offered = offeredCourses(giving, progress);
     let current: CustomerCourseView | null = null;
     if (offered.current !== null) {

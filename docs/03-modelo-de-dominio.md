@@ -1183,6 +1183,16 @@ rutas están en [04](04-casos-de-uso.md).
     están; si además cambian los artículos, se rechaza.
   - Máximos: título 120 caracteres (también el de una sección), descripción 300 en una línea, 20 secciones y 50 artículos por
     curso y 100 cursos por producto, con los archivados.
+- **Ruta de cursos (`LearningPath`, ADR-0177 §3).** Una lista ordenada de cursos de un producto, con título, descripción,
+  idiomas y la opción de dar un certificado (apagada). No tiene artículos ni examen.
+  - **Estados y quién la arma:** los de un curso, con la misma versión optimista y los mismos permisos. No se elimina.
+  - Hasta 20 cursos, cada uno una vez, y 50 rutas por producto, con las archivadas. Un curso puede estar en varias, y el orden
+    guía, no bloquea.
+  - Publicada conserva una descripción y al menos un curso publicado (422 `INVALID_LEARNING_PATH`).
+  - **Qué ve el cliente:** la publicada, con sus cursos publicados que tienen algo que leer; sin ninguno, no está.
+  - **Se termina** al terminar todos los cursos que el cliente ve en ella, con el día del último, y queda terminada. Terminar un
+    curso, por cualquier vía, termina las rutas en las que era el último; también que la ruta pierda un curso, que se archive
+    uno o que se publique después (`SettleCourses`, por evento). Se borra con el avance de la persona.
 - **Examen (`Exam`, §6).** Opcional, de un artículo o del final de un curso. Lo escribe un editor y viene apagado; mientras lo
   está, puede quedar a medio escribir.
   - **Preguntas:** de una opción correcta (`ONE`), de una o varias (`SEVERAL`) o de verdadero y falso (`TRUE_FALSE`). Está bien
@@ -1220,8 +1230,9 @@ rutas están en [04](04-casos-de-uso.md).
     quién aprobó cada examen, con su nombre, su empresa, el día y el certificado que abrió (`ListArticleCompleters`,
     `ListCourseCompleters`, `ListExamPassers`). Su empresa, si el producto lo enciende («Avance por empresa», abajo).
   - **Queda hasta que se pida borrarlo**, sin vencer. Completar no es un evento, por la misma razón que una lectura.
-- **Certificado (`Certificate`, §7).** Opcional: un editor lo pide en el examen de un artículo o en un curso, y viene apagado.
-  Cada persona tiene como máximo uno de cada cosa. Prueba que su cuenta lo aprobó, no quién estaba frente a la pantalla.
+- **Certificado (`Certificate`, §7).** Opcional: un editor lo pide en el examen de un artículo o en un curso o una ruta, y viene apagado.
+  El de una ruta (`PATH`) se gana al terminarla, también antes de encenderlo, dice que la completó y no depende de los de sus
+  cursos. Cada persona tiene como máximo uno de cada cosa. Prueba que su cuenta lo aprobó, no quién estaba frente a la pantalla.
   - **Qué dice:** el nombre de la persona, el título (en el idioma en que lo obtuvo), el nombre de la academia, el
     día en que lo aprobó o lo terminó, en la zona horaria del producto, y el número del examen (`examNumber`). Sin examen no hay
     número, y dice «Completó» en vez de «Aprobó». Nunca lleva el correo, la nota ni el nombre del producto; sí su logotipo.
@@ -1262,13 +1273,13 @@ rutas están en [04](04-casos-de-uso.md).
     el administrador del producto encienda «Las empresas ven el avance de su gente» (`KnowledgeSettings.showsCompanyProgress`,
     apagado por defecto). Con el token de un grupo, ve lo de cada producto activo que lo encendió. Si el token nombra una empresa
     que no está registrada en Tasuke Desk, la marca no abre nada, aunque la persona ya tenga otra.
-  - **De cada persona, solo los hechos:** el curso o el artículo, el día en que lo completó y el día en que aprobó su examen. Nunca
+  - **De cada persona, solo los hechos:** la ruta, el curso o el artículo, el día en que lo completó y el día en que aprobó su examen. Nunca
     el correo, la nota, los intentos que no aprobó, qué respondió ni en qué va.
   - **Aparece quien hoy pertenece a esa empresa y completó o aprobó algo** de lo que hoy está publicado, también quien sigue la
     capacitación. A quien no hizo nada no se lo nombra: la lista no dice quién falta.
   - **Cuenta todo lo que hizo esa persona,** también antes de encenderlo o de llegar a esa empresa. Si cambia de empresa, deja de
     verlo la anterior desde que Tasuke Desk tiene la nueva: un token que nombra una que no está registrada no la cambia (ADR-0032).
-  - **Por curso y por artículo,** aparecen los que alguien de esa empresa completó o aprobó, con cuántas personas lo completaron,
+  - **Por ruta, por curso y por artículo,** aparecen (de las rutas, solo las terminadas que hoy se ven) los que alguien de esa empresa completó o aprobó, con cuántas personas lo completaron,
     cuántas aprobaron su examen y el último día. El que nadie hizo no aparece.
   - Una persona de otra empresa, una que no hizo nada y una que no existe son el mismo 404. También lo son un artículo que nadie
     de esa empresa hizo y uno que no existe.

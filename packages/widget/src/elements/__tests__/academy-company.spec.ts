@@ -13,12 +13,12 @@ const article = { id: KEY, title: 'Cambiar la clave', summary: 'Los pasos para c
 const section = { id: id('2a01'), label: 'Acceso', articleCount: 1 };
 const home = (overrides: object = {}) => ({ name: 'Academia Obralia', courses: [], current: null, sections: [section], learningPaths: [], certificateCount: 0, companyProgress: true, ...overrides });
 
-const ana = { id: ANA, name: 'Ana Pérez' as string | null, courseCount: 1, articleCount: 4, examCount: 2, lastAt: DAY };
+const ana = { id: ANA, name: 'Ana Pérez' as string | null, learningPathCount: 0, courseCount: 1, articleCount: 4, examCount: 2, lastAt: DAY };
 const bruno = { ...ana, id: BRUNO, name: 'Bruno Soto', courseCount: 0, articleCount: 1, examCount: 0, lastAt: BEFORE };
 const people = (items: readonly object[], overrides: object = {}) => ({ total: items.length, items, nextCursor: null, ...overrides });
 const walked = { id: COURSE, title: 'Primeros pasos', completedAt: DAY as string | null, passedAt: null as string | null };
 const read = { ...walked, id: KEY, title: 'Cambiar la clave' };
-const everything = (overrides: object = {}) => ({ id: ANA, name: 'Ana Pérez', courses: [walked], articles: [{ ...read, passedAt: DAY }, { ...read, id: INVITE, title: 'Invitar a alguien', completedAt: BEFORE }], ...overrides });
+const everything = (overrides: object = {}) => ({ id: ANA, name: 'Ana Pérez', learningPaths: [], courses: [walked], articles: [{ ...read, passedAt: DAY }, { ...read, id: INVITE, title: 'Invitar a alguien', completedAt: BEFORE }], ...overrides });
 
 const start = { kind: 'COURSE', id: COURSE, title: 'Primeros pasos', completedCount: 3, passedCount: 2, lastAt: DAY };
 const change = { kind: 'ARTICLE', id: KEY, title: 'Cambiar la clave', completedCount: 1, passedCount: 0, lastAt: BEFORE };

@@ -23,6 +23,7 @@ import { Certificate, CERTIFICATE_ANNULLED, CERTIFICATE_ISSUED, CERTIFICATE_REIS
 import { Exam } from '../../domain/exam.js';
 import type { KnowledgeSettingsChanges } from '../../domain/knowledge-settings.js';
 import { Course } from '../../domain/course.js';
+import { LearningPath } from '../../domain/learning-path.js';
 import { AnnulCertificate } from '../certificate-annulment.js';
 import { GetAcademy } from '../customer-academy.js';
 import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate, ShareCertificate } from '../customer-certificates.js';
@@ -45,6 +46,7 @@ const brandOf = (productId: string) => certificateBrandOf(lookOf(productId));
 describe('the certificates of a customer', () => {
   let articles: InMemoryArticleRepository;
   let courses: InMemoryCourseRepository;
+  let learningPaths: InMemoryLearningPathRepository;
   let exams: InMemoryExamRepository;
   let progress: InMemoryLearningProgressStore;
   let settings: InMemoryKnowledgeSettingsRepository;
@@ -71,8 +73,9 @@ describe('the certificates of a customer', () => {
     names = new Map([[ANA, 'Ana Pérez'], [BETO, 'Beto Sosa']]);
     zones = new Map([[HELP, 'America/Santiago']]);
     let drawn = 0;
+    learningPaths = new InMemoryLearningPathRepository();
     deps = {
-      articles, courses, exams, progress, settings, certificates,
+      learningPaths, articles, courses, exams, progress, settings, certificates,
       customers: new FakeKnowledgeCustomers({ productIds: [HELP, BILLING], aliases: [] }),
       people: { namesOf: (contactIds) => Promise.resolve(new Map(contactIds.flatMap((contactId) => (names.has(contactId) ? [[contactId, { name: names.get(contactId) ?? '', company: null }] as const] : [])))) },
       appearances: { appearanceOf: (productId) => Promise.resolve(lookOf(productId)) },
@@ -265,7 +268,7 @@ describe('the certificates of a customer', () => {
   });
 
   it('are counted in the academy, which leads to them, as many as the list has', async () => {
-    const academy = new GetAcademy({ ...deps, learningPaths: new InMemoryLearningPathRepository(), settings, topics: { topicsOf: () => Promise.resolve([]) } });
+    const academy = new GetAcademy({ ...deps, settings, topics: { topicsOf: () => Promise.resolve([]) } });
     const seen = async (actor: ActorRef = customer()) => [(await academy.execute({ actor })).certificateCount, (await listed(actor)).length];
     expect(await seen()).toEqual([0, 0]);
     const [kept, left] = [await earned('Entrar'), await earned('Salir')];
@@ -275,6 +278,62 @@ describe('the certificates of a customer', () => {
     expect(await seen()).toEqual([1, 1]);
     expectOk(await annul.execute({ actor: admin, certificateId: (await issuedOf(kept)).id, reason: 'Error.' }));
     expect(await seen()).toEqual([1, 1]); // that it was annulled is told there too
+  });
+
+  describe('of a path of courses (ADR-0177 §3)', () => {
+    const path = async (courseIds: readonly string[], { certificate = true, title = 'Ruta de obra' } = {}): Promise<string> => {
+      const written = expectOk(LearningPath.create({ productId: HELP, content: { title, description: 'd', courseIds, certificate } }, ctx()));
+      expectOk(written.publish(ctx()));
+      expectOk(await learningPaths.save(written));
+      return written.id;
+    };
+    const changePath = async (learningPathId: string, action: (path: LearningPath) => void): Promise<void> => {
+      const found = (await learningPaths.findById(learningPathId)).unwrap();
+      action(found);
+      expectOk(await learningPaths.save(found));
+    };
+    const words = (title: string, courseIds: readonly string[], certificate: boolean) => ({ title, description: 'd', courseIds, certificate });
+    /** Two courses without a certificate of their own, finished on two days, and the path of both. */
+    const walked = async ({ certificate = true } = {}): Promise<{ learningPathId: string; courseIds: readonly string[] }> => {
+      const [enter, keys] = [await article('Entrar'), await article('Claves')];
+      const courseIds = [await course([enter], { certificate: false }), await course([keys], { certificate: false, title: 'Claves' })];
+      const learningPathId = await path(courseIds, { certificate });
+      for (const [index, articleId] of [enter, keys].entries()) {
+        await completed(articleId);
+        await progress.finish({ ...who(), courseId: courseIds[index] ?? '', articleIds: [articleId] });
+        clock.advance({ minutes: 24 * 60 });
+      }
+      return { learningPathId, courseIds };
+    };
+
+    it('is given for finishing it, also to whoever did before it gave one: they completed it, on the day of its last course, with no exam', async () => {
+      const { learningPathId, courseIds } = await walked({ certificate: false });
+      expect(await listed()).toEqual([]);
+      expectErr(await open.execute({ actor: customer(), certificateId: learningPathId }), CertificateNotFoundError);
+      await changePath(learningPathId, (found) => expectOk(found.change(words('Ruta de obra', courseIds, true), ctx())));
+      expect(await opened(learningPathId)).toMatchObject({ id: learningPathId, kind: 'PATH', title: 'Ruta de obra', examNumber: null, earnedOn: '2027-01-03', name: 'Ana Pérez', annulledAt: null });
+      expect([await listed(), events()]).toEqual([['Ruta de obra'], [CERTIFICATE_ISSUED]]);
+      expect(await listed(customer(BETO))).toEqual([]);
+    });
+
+    it('stays as it was issued when the path is renamed, gives none any more or is archived, and can be annulled', async () => {
+      const { learningPathId, courseIds } = await walked();
+      const issued = await opened(learningPathId);
+      await changePath(learningPathId, (found) => expectOk(found.change(words('Otro nombre', courseIds, false), ctx())));
+      expect(await opened(learningPathId)).toEqual(issued);
+      await changePath(learningPathId, (found) => expectOk(found.archive(ctx())));
+      expect(await listed()).toEqual(['Ruta de obra']);
+      expectOk(await annul.execute({ actor: admin, certificateId: (await issuedOf(learningPathId)).id, reason: 'Error.' }));
+      expect((await opened(learningPathId)).annulledAt).toEqual(clock.now());
+    });
+
+    it('is counted in the academy, apart from those of its courses', async () => {
+      const enter = await article('Entrar');
+      await path([await course([enter])]);
+      await completed(enter);
+      const academy = new GetAcademy({ ...deps, settings, topics: { topicsOf: () => Promise.resolve([]) } });
+      expect([(await academy.execute({ actor: customer() })).certificateCount, (await list.execute({ actor: customer() })).map(({ kind }) => kind).sort()]).toEqual([2, ['COURSE', 'PATH']]);
+    });
   });
 
   describe('are opened', () => {

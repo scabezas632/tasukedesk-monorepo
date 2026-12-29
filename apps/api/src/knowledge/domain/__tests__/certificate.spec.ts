@@ -45,7 +45,7 @@ const annulled = (certificate = issued()): Certificate => {
 /** ADR-0170 §7: that the account of a person passed an exam or finished a course, as everything was called that day. */
 describe('Certificate', () => {
   it('keeps who, what and when as they were called that day, and tells of it with ids only', () => {
-    for (const [overrides, subject] of [[{}, { articleId: ARTICLE }], [{ kind: 'COURSE', subjectId: COURSE, examNumber: null }, { courseId: COURSE }]] as const) {
+    for (const [overrides, subject] of [[{}, { articleId: ARTICLE }], [{ kind: 'COURSE', subjectId: COURSE, examNumber: null }, { courseId: COURSE }], [{ kind: 'PATH', subjectId: COURSE, examNumber: null }, { learningPathId: COURSE }]] as const) {
       const certificate = expectOk(Certificate.issue(facts({ ...overrides, name: ' Ana Pérez ' }), ctx()));
       expect(certificate.toSnapshot()).toEqual({ id: certificate.id, version: 0, ...facts(overrides), issuedAt: clock.now(), annulment: null, link: null });
       const [event, ...rest] = certificate.pullEvents();

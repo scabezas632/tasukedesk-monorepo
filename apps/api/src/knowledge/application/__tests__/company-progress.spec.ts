@@ -5,6 +5,7 @@ import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-cu
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
+import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
 import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -15,6 +16,7 @@ import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { Article } from '../../domain/article.js';
 import { CompanyPersonNotFoundError, CompanyProgressNotAllowedError, CompanySubjectNotFoundError } from '../../domain/company-progress.errors.js';
 import { Course } from '../../domain/course.js';
+import { LearningPath } from '../../domain/learning-path.js';
 import { GetCompanyPerson, GetCompanySubject, ListCompanyPeople, ListCompanySubjects } from '../company-progress.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
@@ -30,6 +32,7 @@ const day = (date: number): Date => new Date(Date.UTC(2027, 0, date));
 describe('the progress of a company', () => {
   let articles: InMemoryArticleRepository;
   let courses: InMemoryCourseRepository;
+  let learningPaths: InMemoryLearningPathRepository;
   let progress: InMemoryLearningProgressStore;
   let settings: InMemoryKnowledgeSettingsRepository;
   /** Who belongs to the company of whoever asks, as the contacts name them now. */
@@ -63,7 +66,9 @@ describe('the progress of a company', () => {
   beforeEach(async () => {
     [articles, courses, progress, settings] = [new InMemoryArticleRepository(), new InMemoryCourseRepository(), new InMemoryLearningProgressStore(), new InMemoryKnowledgeSettingsRepository()];
     company = new Map([[ANA, 'Ana Rivas'], [BETO, 'Beto Díaz'], [CARLA, 'Carla Núñez'], [DANI, 'Dani Soto']]);
+    learningPaths = new InMemoryLearningPathRepository();
     const deps = {
+      learningPaths,
       articles,
       courses,
       progress,
@@ -94,6 +99,41 @@ describe('the progress of a company', () => {
     ];
     expect(await titles('en')).toEqual(['Sign in', 'Sign in', 'Sign in']);
     for (const language of ['es', undefined] as const) expect(await titles(language)).toEqual(['Entrar', 'Entrar', 'Entrar']);
+  });
+
+  describe('tells of the paths of courses too (ADR-0177 §3)', () => {
+    let route: string;
+    beforeEach(async () => {
+      const path = expectOk(LearningPath.create({ productId: HELP, content: { title: 'Ruta', description: 'd', courseIds: [start], certificate: false, translations: [{ language: 'en', title: 'Path', description: 'd' }] } }, ctx()));
+      expectOk(path.publish(ctx()));
+      expectOk(await learningPaths.save(path));
+      route = path.id;
+    });
+    const finish = async (contactId: string, date: number): Promise<void> => {
+      await complete(contactId, enter, date);
+      await progress.finish({ contactId, productId: HELP, courseId: start, articleIds: [enter], at: day(date) });
+      await progress.finishPath({ contactId, productId: HELP, learningPathId: route, courseIds: [start] });
+    };
+
+    it('who finished one, when, and how many each did; first among what was done', async () => {
+      await finish(BETO, 3);
+      await complete(CARLA, pay, 4, BILLING);
+      expect((await people()).people).toEqual([{ id: BETO, name: 'Beto Díaz', learningPathCount: 1, courseCount: 1, articleCount: 1, examCount: 0, lastAt: day(3) }]);
+      expect(expectOk(await person.execute({ actor: follower(), personId: BETO, language: 'en' })).learningPaths).toEqual([{ id: route, title: 'Path', completedAt: day(3), passedAt: null }]);
+      expect(expectOk(await subjects.execute({ actor: follower() })).map(({ kind, id: of }) => [kind, of])).toEqual([['PATH', route], ['COURSE', start], ['ARTICLE', enter]]);
+      expect(expectOk(await subject.execute({ actor: follower(), subjectId: route }))).toMatchObject({ kind: 'PATH', title: 'Ruta', completedCount: 1, passedCount: 0, lastAt: day(3), people: [{ id: BETO, completedAt: day(3), passedAt: null }] });
+    });
+
+    it('never who is half way, nor one that is not seen any more', async () => {
+      await complete(BETO, enter, 3);
+      expect(expectOk(await person.execute({ actor: follower(), personId: BETO })).learningPaths).toEqual([{ id: route, title: 'Ruta', completedAt: day(3), passedAt: null }]);
+      const found = (await courses.findById(start)).unwrap();
+      expectOk(found.archive(ctx()));
+      expectOk(await courses.save(found));
+      await finish(CARLA, 4);
+      expect(expectOk(await person.execute({ actor: follower(), personId: CARLA })).learningPaths).toEqual([]);
+      expectErr(await subject.execute({ actor: follower(), subjectId: route }), CompanySubjectNotFoundError);
+    });
   });
 
   describe('is shown', () => {
@@ -148,8 +188,8 @@ describe('the progress of a company', () => {
       expect(await people()).toEqual({
         total: 2,
         people: [
-          { id: ANA, name: 'Ana Rivas', courseCount: 1, articleCount: 1, examCount: 0, lastAt: day(3) },
-          { id: BETO, name: 'Beto Díaz', courseCount: 0, articleCount: 0, examCount: 1, lastAt: day(5) },
+          { id: ANA, name: 'Ana Rivas', learningPathCount: 0, courseCount: 1, articleCount: 1, examCount: 0, lastAt: day(3) },
+          { id: BETO, name: 'Beto Díaz', learningPathCount: 0, courseCount: 0, articleCount: 0, examCount: 1, lastAt: day(5) },
         ],
         nextCursor: null,
       });
@@ -206,6 +246,7 @@ describe('the progress of a company', () => {
       expect(expectOk(await person.execute({ actor: follower(), personId: BETO.toUpperCase() }))).toEqual({
         id: BETO,
         name: 'Beto Díaz',
+        learningPaths: [],
         courses: [{ id: start, title: 'Primeros pasos', completedAt: day(3), passedAt: day(5) }],
         articles: [{ id: enter, title: 'Entrar', completedAt: day(3), passedAt: null }],
       });

@@ -44,7 +44,7 @@ export class FakeCompany {
           .map((one) => ({ id: one.id, title: one.title, completedAt: at(completed[one.id.slice(-4)]), passedAt: at(passed[one.id.slice(-4)]) }))
           .filter((one) => lastOf([one]) !== '')
           .sort((a, b) => lastOf([b]).localeCompare(lastOf([a])) || a.title.localeCompare(b.title, 'es'));
-      return { id, name, courses: did(courses), articles: did(articles) } satisfies CompanyPerson;
+      return { id, name, learningPaths: [], courses: did(courses), articles: did(articles) } satisfies CompanyPerson;
     });
     this.done = [...this.doneOf('COURSE', courses), ...this.doneOf('ARTICLE', articles)];
   }
@@ -69,7 +69,7 @@ export class FakeCompany {
 
   private summaryOf({ id, name, courses, articles }: CompanyPerson): CompanyPersonSummary {
     const everything = [...courses, ...articles];
-    return { id, name, courseCount: countsOf(courses).completed, articleCount: countsOf(articles).completed, examCount: countsOf(everything).passed, lastAt: lastOf(everything) };
+    return { id, name, learningPathCount: 0, courseCount: countsOf(courses).completed, articleCount: countsOf(articles).completed, examCount: countsOf(everything).passed, lastAt: lastOf(everything) };
   }
 
   private doneOf(kind: CompanySubjectSummary['kind'], offered: readonly Titled[]): Done[] {

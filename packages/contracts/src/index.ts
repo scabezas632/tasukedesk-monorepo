@@ -1105,6 +1105,7 @@ export {
   customerArticleSchema,
   customerCertificateSchema,
   customerExamSchema,
+  certificateKindSchema,
   examKindSchema,
   examResultSchema,
   examSavedSchema,

@@ -20,6 +20,7 @@ const academy = (overrides: Partial<CertifyingAcademy> = {}): CertifyingAcademy 
   articles: new Map([['help', [article('enter'), article('keys')]]]),
   certifying: new Set(['enter']),
   courses: [course()],
+  learningPaths: [],
   exams: new Map(),
   ...overrides,
 });

@@ -13,6 +13,7 @@ import type { Accomplishment, Accomplishments, CompletedSubject } from '../domai
 import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { CourseRepository } from '../domain/course.repository.js';
+import type { LearningPathRepository } from '../domain/learning-path.repository.js';
 import { personNameOf } from '../domain/person-name.js';
 import { readIn, readCourseIn } from '../domain/reading-language.js';
 import type { CompanyPeopleDirectory } from './ports/company-people.directory.js';
@@ -29,6 +30,7 @@ export const showingCompanyTo = async (settings: Pick<KnowledgeSettingsRepositor
 export interface CompanyProgressDeps {
   readonly articles: Pick<ArticleRepository, 'listPublished'>;
   readonly courses: Pick<CourseRepository, 'listPublished'>;
+  readonly learningPaths: Pick<LearningPathRepository, 'listPublished'>;
   readonly exams: Pick<ExamRepository, 'askedOfCourses'>;
   readonly progress: Pick<LearningProgressStore, 'ofPeople'>;
   readonly settings: Pick<KnowledgeSettingsRepository, 'showingCompanyProgress'>;
@@ -57,13 +59,14 @@ async function companyOf(deps: CompanyProgressDeps, { actor, language }: Company
   if (actor.type !== 'CONTACT' || productIds.length === 0) return Err(new CompanyProgressNotAllowedError());
   const names = await deps.people.colleaguesOf(actor.contactId);
   const asked = [...names.keys()].filter((id) => personId === undefined || id === personId);
-  const [progress, articles, courses, exams] = await Promise.all([
+  const [progress, articles, courses, exams, paths] = await Promise.all([
     deps.progress.ofPeople(asked, productIds),
     Promise.all(productIds.map(async (productId) => [productId, (await deps.articles.listPublished(productId)).map((article) => readIn(article, language))] as const)),
     deps.courses.listPublished(productIds),
     deps.exams.askedOfCourses(productIds),
+    deps.learningPaths.listPublished(productIds),
   ]);
-  const offered = { articles: new Map(articles), courses: courses.map((course) => readCourseIn(course, language)), exams };
+  const offered = { articles: new Map(articles), courses: courses.map((course) => readCourseIn(course, language)), exams, learningPaths: paths.map((path) => readCourseIn(path, language)) };
   return Ok(
     [...progress].flatMap(([id, everything]): readonly Colleague[] => {
       const did = accomplishmentsOf(offered, everything);
@@ -74,7 +77,8 @@ async function companyOf(deps: CompanyProgressDeps, { actor, language }: Company
 }
 
 export interface CompanyPersonSummary extends Pick<Colleague, 'id' | 'name' | 'lastAt'> {
-  /** How many courses and how many articles they completed, and how many exams they passed. */
+  /** How many paths, courses and articles they completed, and how many exams they passed. */
+  readonly learningPathCount: number;
   readonly courseCount: number;
   readonly articleCount: number;
   readonly examCount: number;
@@ -97,9 +101,10 @@ const byName = (a: Colleague, b: Colleague): number => Number(a.name === null) -
  */
 const pageAfter = <T extends { readonly id: string }>(everybody: readonly T[], { after, limit }: Extract<PageBounds, { readonly ok: true }>) => pageOf(everybody.slice(everybody.findIndex(({ id }) => id === after) + 1), limit);
 
-const summaryOf = ({ id, name, lastAt, courses, articles }: Colleague): CompanyPersonSummary => ({
+const summaryOf = ({ id, name, lastAt, learningPaths, courses, articles }: Colleague): CompanyPersonSummary => ({
   id,
   name,
+  learningPathCount: learningPaths.length,
   courseCount: courses.filter(({ completedAt }) => completedAt !== null).length,
   articleCount: articles.filter(({ completedAt }) => completedAt !== null).length,
   examCount: [...courses, ...articles].filter(({ passedAt }) => passedAt !== null).length,
@@ -135,12 +140,12 @@ export class GetCompanyPerson {
     if (company.isErr()) return Err(company.unwrapErr());
     const [person] = company.unwrap();
     if (person === undefined) return Err(new CompanyPersonNotFoundError());
-    const { id, name, courses, articles } = person;
-    return Ok({ id, name, courses, articles });
+    const { id, name, learningPaths, courses, articles } = person;
+    return Ok({ id, name, learningPaths, courses, articles });
   }
 }
 
-/** ADR-0170 §10: the articles and the courses that somebody of the company completed or passed, with how many of them did. What nobody did is not said. */
+/** ADR-0170 §10: the articles, the courses and the paths that somebody of the company completed or passed, with how many of them did. What nobody did is not said. */
 export class ListCompanySubjects {
   constructor(private readonly deps: CompanyProgressDeps) {}
 
@@ -170,8 +175,8 @@ export class GetCompanySubject {
     const id = canonicalUuid(subjectId) ?? subjectId;
     const subject = subjectsOf(company.unwrap()).find((one) => one.id === id);
     if (subject === undefined) return Err(new CompanySubjectNotFoundError());
-    const people = [...company.unwrap()].sort(byName).flatMap(({ id: personId, name, courses, articles }): readonly SubjectPerson[] =>
-      [...courses, ...articles].filter((one) => one.id === id).map(({ completedAt, passedAt }) => ({ id: personId, name, completedAt, passedAt })),
+    const people = [...company.unwrap()].sort(byName).flatMap(({ id: personId, name, learningPaths, courses, articles }): readonly SubjectPerson[] =>
+      [...learningPaths, ...courses, ...articles].filter((one) => one.id === id).map(({ completedAt, passedAt }) => ({ id: personId, name, completedAt, passedAt })),
     );
     const { items, nextCursor } = pageAfter(people, bounds);
     return Ok({ ...subject, people: items, nextCursor });
