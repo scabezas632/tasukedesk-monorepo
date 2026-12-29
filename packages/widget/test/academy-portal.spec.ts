@@ -1,0 +1,122 @@
+import { DEMO_ARTICLES, DEMO_COURSES, DEMO_EXAMS } from '../dev/demo-articles.ts';
+import type { DemoExam } from '../dev/demo-articles.ts';
+import { expectNoSidewaysScroll, goTo, newcomer, openAcademy, part, phone, smallTargets, titled } from './support/academy.ts';
+import { copy, expect, test } from './support/fixtures.ts';
+import type { Locator, Page } from '@playwright/test';
+
+const [EXAM] = DEMO_EXAMS as [DemoExam];
+const [FIRST_STEPS, BUDGETS] = DEMO_COURSES.map(({ title }) => title) as [string, string];
+const [FIRST, SECOND] = (DEMO_COURSES[1]?.articles ?? []).map((last) => DEMO_ARTICLES.find(({ id }) => id.endsWith(last))?.title ?? '') as [string, string];
+const portal = (page: Page, customer = newcomer()): Promise<Locator> => openAcademy(page, '&layout=cover', customer);
+const openCourse = async (academy: Locator, title: string): Promise<void> => {
+  await goTo(academy, copy('academy.courses'));
+  await part(academy, 'course-button').filter({ hasText: title }).press('Enter');
+  await expect(titled(academy, title)).toBeFocused();
+};
+/** Where the text of the menu begins, and what is under it. */
+const startOf = async (locator: Locator): Promise<number> => (await locator.boundingBox())?.x ?? NaN;
+const endOf = async (locator: Locator): Promise<number> => {
+  const box = await locator.boundingBox();
+  return box === null ? NaN : box.x + box.width;
+};
+const onwards = (academy: Locator) => part(academy, 'read-next').or(part(academy, 'complete'));
+
+/** ADR-0176 §3: the academy as the whole page of a portal. */
+test.describe('<tasuke-academy layout="cover">', () => {
+  test('folds the steps of the course on a phone, so that the page starts in the first screen, and never with room for them @critical', async ({ page }) => {
+    await page.setViewportSize(phone);
+    const academy = await portal(page);
+    const [fold, steps] = [part(academy, 'steps-button'), part(academy, 'cover-steps')];
+    await expect(steps).toBeHidden();
+    await expect(part(academy, 'next-step-button')).toBeInViewport({ ratio: 1 });
+    await expect(titled(academy, copy('academy.homeTitle'))).toBeInViewport({ ratio: 1 });
+    await fold.press('Enter');
+    await expect(steps).toBeVisible();
+    await expect(fold).toBeFocused();
+    await expect(fold).toHaveAttribute('aria-expanded', 'true');
+    await fold.press('Enter');
+    await expect(steps).toBeHidden();
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(steps).toBeVisible();
+    await expect(fold).toBeHidden();
+  });
+
+  for (const width of [1440, 1920]) {
+    test(`has its questions in the cover alone and the one on screen in line with the menu, at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const academy = await portal(page);
+      await openCourse(academy, FIRST_STEPS);
+      await part(academy, 'course-exam').press('Enter');
+      const [option, question] = [part(academy, 'option').first(), academy.getByRole('heading', { level: 3, name: EXAM.questions[0]?.text ?? '', exact: true })];
+      await expect(question).toBeVisible();
+      await expect(part(academy, 'exam-steps')).toBeHidden();
+      const menu = await startOf(part(academy, 'menu-item').first().locator('span').first());
+      for (const under of [part(academy, 'question-place'), question, option]) expect(Math.abs((await startOf(under)) - menu)).toBeLessThanOrEqual(1);
+      expect(Math.abs((await endOf(part(academy, 'next-question'))) - (await endOf(option)))).toBeLessThanOrEqual(1);
+      await expect(part(academy, 'exam-note')).toBeInViewport({ ratio: 1 });
+
+      await part(academy, 'cover-step').nth(1).press('Enter');
+      await expect(academy.getByRole('heading', { level: 3, name: EXAM.questions[1]?.text ?? '', exact: true })).toBeFocused();
+      await part(academy, 'cover-back').press('Enter');
+      await expect(titled(academy, FIRST_STEPS)).toBeVisible();
+    });
+  }
+
+  test('goes back and on through a course, and ends in the page that says it is finished @critical', async ({ page }) => {
+    const academy = await portal(page);
+    await openCourse(academy, BUDGETS);
+    await part(academy, 'course-continue').press('Enter');
+    await expect(titled(academy, FIRST)).toBeFocused();
+    await expect(part(academy, 'read-previous')).toHaveCount(0);
+    await onwards(academy).press('Enter');
+    await expect(titled(academy, SECOND)).toBeFocused();
+    await part(academy, 'read-previous').press('Enter');
+    await expect(titled(academy, FIRST)).toBeFocused();
+    await onwards(academy).press('Enter');
+    await expect(titled(academy, SECOND)).toBeFocused();
+    await onwards(academy).press('Enter');
+    const back = part(academy, 'to-course');
+    if (await back.isVisible()) await back.press('Enter');
+    const finished = titled(academy, copy('academy.finishedTitle', { course: BUDGETS }));
+    await expect(finished).toBeFocused();
+    await expect(part(academy, 'certificate-sheet')).toBeVisible();
+    await expect(part(academy, 'other-courses').getByRole('heading', { level: 3 })).toHaveText(copy('academy.anotherCourse'));
+    await part(academy, 'see-certificate').press('Enter');
+    await expect(part(academy, 'certificate')).toBeVisible();
+  });
+
+  for (const [name, size, text] of [['the narrowest phone, with the largest text', { width: 320, height: 640 }, '150'], ['a tablet', { width: 820, height: 1180 }, '100'], ['a window with the cover beside, with the largest text', { width: 1024, height: 768 }, '150']] as const) {
+    test(`fits in ${name}, page by page, with room to press everything`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await page.addInitScript((value) => localStorage.setItem('tasuke.widget.text-size', value), text);
+      const academy = await portal(page);
+      const fits = async (): Promise<void> => {
+        await expectNoSidewaysScroll(page);
+        expect(await smallTargets(academy, 'button')).toEqual([]);
+      };
+      await fits();
+      const fold = part(academy, 'steps-button');
+      if (await fold.isVisible()) await fold.press('Enter');
+      await fits();
+      await openCourse(academy, FIRST_STEPS);
+      await fits();
+      await part(academy, 'course-exam').press('Enter');
+      await expect(part(academy, 'option').first()).toBeVisible();
+      await fits();
+      await goTo(academy, copy('academy.home'), copy('academy.homeTitle'));
+      await openCourse(academy, BUDGETS);
+      await part(academy, 'course-continue').press('Enter');
+      await expect(titled(academy, FIRST)).toBeFocused();
+      await onwards(academy).press('Enter');
+      await expect(titled(academy, SECOND)).toBeFocused();
+      await expect(part(academy, 'read-previous')).toBeVisible();
+      await fits();
+      await onwards(academy).press('Enter');
+      const back = part(academy, 'to-course');
+      if (await back.isVisible()) await back.press('Enter');
+      await expect(titled(academy, copy('academy.finishedTitle', { course: BUDGETS }))).toBeVisible();
+      await fits();
+    });
+  }
+});

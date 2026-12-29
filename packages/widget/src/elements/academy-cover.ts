@@ -131,6 +131,9 @@ export const coverStyles = css`
   .cover.first .cover-body {
     display: grid;
   }
+  .cover-body .action svg {
+    flex: none;
+  }
   .cover-title {
     font-family: var(--_font-heading);
     font-weight: 800;
@@ -237,10 +240,9 @@ export const coverStyles = css`
     padding: var(--_space-1) var(--_space-2);
     border-radius: var(--_radius-control);
   }
-  /* Black under a light ink and white under a dark one, so what is written on it only gains contrast. A browser that cannot tell leaves it without a ground. */
   .cover-steps [aria-current],
   .cover-end[aria-current] {
-    background: color-mix(in srgb, oklch(from var(--_header-ink) calc((0.6 - l) * 1000) 0 0) 26%, var(--_header-bg));
+    background: var(--_header-current);
   }
   .cover-body .stage-mark {
     border: 2px solid currentColor;

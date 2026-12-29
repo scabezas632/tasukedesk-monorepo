@@ -31,6 +31,13 @@
       }
       const academy = document.querySelector('tasuke-academy');
       for (const name of ['lang', 'theme', 'brand', 'article-id']) if (params.has(name)) academy.setAttribute(name, params.get(name));
+      // ?layout=cover: the academy is the whole page, as in a portal (ADR-0176), which puts its own things in the slots.
+      if (params.has('layout')) {
+        academy.setAttribute('layout', params.get('layout'));
+        document.body.style.padding = '0';
+        for (const own of document.querySelectorAll('body > p, #host-button')) own.remove();
+        academy.innerHTML = '<h1 slot="brand" style="margin: 0; font-size: 1.125rem">Academia Obra Pro</h1><a slot="links" href="#help" style="color: inherit">Ayuda</a>';
+      }
       // ?api= and ?product=: the real API on its own origin; left out, the fake of this host. ?group=1: the fake's group of products.
       academy.setAttribute('api-url', params.get('api') ?? location.origin);
       academy.setAttribute(params.has('group') ? 'group-key' : 'product-key', params.has('group') ? 'demo-group' : (params.get('product') ?? 'demo-product'));

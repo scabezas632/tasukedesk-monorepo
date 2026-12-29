@@ -89,6 +89,8 @@ export const theme = css`
     --_customer-tint: color-mix(in srgb, var(--_accent) 30%, var(--_surface));
     --_customer-muted: color-mix(in srgb, var(--_ink) 70%, var(--_customer-tint));
     --_header-hover: color-mix(in srgb, var(--_header-ink) 16%, var(--_header-bg));
+    /* Where the customer is, in the colour of the header: black under a light ink and white under a dark one, so what is written on it only gains contrast. A browser that cannot tell leaves it without a ground. */
+    --_header-current: color-mix(in srgb, oklch(from var(--_header-ink) calc((0.6 - l) * 1000) 0 0) 26%, var(--_header-bg));
     --_hover: color-mix(in srgb, var(--_ink) 6%, var(--_surface));
     /* The lines of a loading skeleton: clearly apart from the ground (5% ink) and from a card (the surface). */
     --_bone: color-mix(in srgb, var(--_ink) 12%, var(--_surface));
