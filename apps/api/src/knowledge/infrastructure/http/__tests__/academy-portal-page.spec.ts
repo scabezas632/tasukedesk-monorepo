@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../../shared/kernel/public-page-appearance.js';
 import type { PublicPageAppearance } from '../../../../shared/kernel/public-page-appearance.js';
+import { contrastRatio, relativeLuminance } from '../../../../shared/kernel/color-contrast.js';
+import type { HexColor } from '../../../../shared/kernel/color-contrast.js';
 import type { AcademyPortalPage } from '../../../application/show-academy-portal.js';
 import { academyPortalHeaders, renderAcademyPortal, renderFailedAcademyPortal } from '../academy-portal-page.js';
 import type { AcademyPortalVisitor } from '../academy-portal-page.js';
@@ -97,6 +99,18 @@ describe('the page of a portal', () => {
   it('has the background that was chosen, but never writes over the colour of the brand', () => {
     const on = (background: PublicPageAppearance['background'], visitor: AcademyPortalVisitor) => /<body class="([^"]*)"/.exec(renderAcademyPortal(page({}, { background }), visitor))?.[1];
     expect([on('brand', outside()), on('brand', INSIDE), on('tint', INSIDE)]).toEqual(['on-surface', 'on-surface', 'on-tint']);
+  });
+
+  it('has the foot of its welcome in the ink, as the academy has its own: darker than the page in both themes', () => {
+    const palettes = [...renderAcademyPortal(page({}, { theme: 'auto' }), outside()).matchAll(/:root \{([^}]*)\}/g)].map(([, rules = '']) => Object.fromEntries([...rules.matchAll(/--([\w-]+): (#\w+);/g)].map(([, name, color]) => [name, color])) as Record<string, HexColor>);
+    expect(palettes).toHaveLength(2);
+    const [light, dark] = palettes as [Record<string, HexColor>, Record<string, HexColor>];
+    expect([light['lead'], light['on-lead']]).toEqual([light['ink'], light['surface']]);
+    expect(dark['on-lead']).toBe(dark['ink']);
+    for (const { lead, surface, 'on-lead': over } of palettes as Array<Record<'lead' | 'surface' | 'on-lead', HexColor>>) {
+      expect(relativeLuminance(lead)).toBeLessThan(relativeLuminance(surface));
+      expect(contrastRatio(over, lead)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('escapes every text of the administrator', () => {

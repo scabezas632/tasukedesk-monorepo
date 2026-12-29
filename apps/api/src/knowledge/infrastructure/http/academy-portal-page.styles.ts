@@ -21,7 +21,7 @@ export const ACADEMY_PORTAL_STYLES = `
 
     .welcome { display: grid; grid-template-rows: auto 1fr; min-height: 100vh; min-height: 100dvh; background: var(--surface); }
     .welcome > * { padding: 1.5rem clamp(1.25rem, 5vw, 3.5rem); }
-    .welcome > .whose { padding-block: .75rem; }
+    .welcome > .whose { padding-block: .75rem; border-bottom: 1px solid var(--edge); }
     .welcome > .art { display: grid; grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: 2rem; background: var(--header); color: var(--header-ink); }
     .art .drawing { width: min(100%, 22rem, 46vh); margin: auto; }
     .art h1 { margin: 0; font-size: clamp(2.25rem, 11vw, 4rem); font-weight: 800; line-height: 1.05; letter-spacing: -.035em; text-wrap: balance; }
@@ -29,16 +29,18 @@ export const ACADEMY_PORTAL_STYLES = `
     .way .words { max-width: 42ch; color: var(--ink); font-size: 1.125rem; }
     .way form { margin: 0; }
     .way button { width: 100%; min-height: 3.25rem; font-size: 1.0625rem; font-weight: 700; }
-    .welcome > nav { padding-top: 0; }
+    .welcome > nav { padding-block: .75rem; background: var(--lead); color: var(--on-lead); }
+    .welcome > nav a { color: inherit; }
+    .welcome > nav :focus-visible { outline-color: currentColor; }
     @media (min-width: 56rem) {
       .welcome { grid-template: auto 1fr auto / minmax(0, 7fr) minmax(0, 5fr); }
       .welcome > * { grid-column: 2; }
-      .welcome > .whose { padding-block: 2.5rem 0; }
+      .welcome > .whose { padding-block: 1.25rem; }
       .welcome > .art { grid-area: 1 / 1 / -1 / 2; padding: 3.5rem 4rem; }
       .art .drawing { width: min(100%, 37.5rem, 85vh); margin: 0; }
       .way { grid-row: 2; align-self: center; }
       .way .words { font-size: 1.25rem; }
-      .welcome > nav { grid-row: 3; margin-inline: clamp(1.25rem, 5vw, 3.5rem); padding: .75rem 0 1.75rem; border-top: 1px solid var(--line); }
+      .welcome > nav { grid-row: 3; padding-block: 1.25rem; }
     }
 
     tasuke-academy { display: block; }

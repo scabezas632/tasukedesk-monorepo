@@ -1,6 +1,8 @@
 import { escapeHtml } from '../../../shared/infrastructure/http/escape-html.js';
 import { logoOf, renderPublicPage } from '../../../shared/infrastructure/http/public-page.js';
+import type { PublicPageColors } from '../../../shared/infrastructure/http/public-page.js';
 import { PUBLIC_PAGE_HEADERS } from '../../../shared/infrastructure/http/public-page-headers.js';
+import { mix, parseHexColor, relativeLuminance } from '../../../shared/kernel/color-contrast.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
 import type { PublicPageAppearance } from '../../../shared/kernel/public-page-appearance.js';
 import { PublicPageBackground, PublicPageHeader } from '../../../shared/kernel/public-page-options.js';
@@ -57,6 +59,12 @@ const COPY: Readonly<Record<CustomerLanguage, Copy>> = {
   },
 };
 
+const BLACK = parseHexColor('#000000').unwrap();
+
+/** The foot of the welcome, as that of the academy (`--_lead` of the widget): the ink of a light theme, and in a dark one what is darker than its surface. */
+const leadOf = ({ ink, surface }: PublicPageColors) =>
+  relativeLuminance(ink) < relativeLuminance(surface) ? { lead: ink, 'on-lead': surface } : { lead: mix(BLACK, surface, 0.45), 'on-lead': ink };
+
 /** Who opened it: somebody with a session, or somebody who has to enter, maybe again because it did not work. */
 export type AcademyPortalVisitor = { readonly signedIn: true } | { readonly signedIn: false; readonly refused: boolean; readonly articleId: string | undefined };
 
@@ -69,7 +77,7 @@ export function renderAcademyPortal(page: AcademyPortalPage, visitor: AcademyPor
   // Both have a part in the colour of the brand already: what is read beside it is on the surface.
   const look = appearance.background === PublicPageBackground.BRAND ? { ...appearance, background: PublicPageBackground.SURFACE } : appearance;
   const [main, styles] = visitor.signedIn ? [academyOf(page), ACADEMY_PORTAL_STYLES] : [welcomeOf(page, visitor), BRAND_FONT_FACE + ACADEMY_PORTAL_STYLES];
-  return renderPublicPage({ locale, title, productName: '', appearance: look, open: true, styles }, main);
+  return renderPublicPage({ locale, title, productName: '', appearance: look, open: true, styles, colors: leadOf }, main);
 }
 
 /** For a fault, and for too many requests from one address. In nobody's look: whose it is was not read. */
