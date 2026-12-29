@@ -43,8 +43,8 @@ external-dns, con `atlas_enabled` el cluster de Atlas, y después instala el cha
   ([ADR-0049](../adr/0049-adjuntos.md)).
 - **Videos de los artículos** (opcional, [13](../13-instalacion/03-configuracion.md#videos-de-los-artículos)). Con
   `panel_origins = ["https://desk.tuempresa.com"]` el mismo bucket los guarda en otra carpeta (`videos_prefix`, por defecto
-  `videos`): agrega la regla CORS que deja subir desde el panel y le da al rol los mismos tres permisos ahí. Sin esa entrada
-  nada cambia.
+  `videos`): agrega la regla CORS que deja al panel subirlos y leerlos, y le da al rol los mismos tres permisos ahí. Sin esa
+  entrada nada cambia.
 - Política que rechaza todo acceso sin TLS (o con TLS anterior a 1.2) y cifrado en reposo SSE-S3 o, con
   `kms_key_arn`, SSE-KMS con bucket key.
 - Ciclo de vida: borra las partes de subidas que nunca terminaron (1 día) y, con versionado, las versiones anteriores

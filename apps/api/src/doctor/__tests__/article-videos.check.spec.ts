@@ -37,6 +37,14 @@ describe('the check of the videos of articles', () => {
     expect(server.keys()).toEqual([]);
   });
 
+  it('warns of a rule from before the audios, which lets the panel send and not read (ADR-0179 §6)', async () => {
+    server.origins.add(PANEL);
+    server.methods.delete('GET');
+
+    expect(await check(PANEL)).toEqual([{ check: 'videos', status: 'warn', code: 'ARTICLE_VIDEO_CORS_READ_MISSING', facts: { store, panel: PANEL } }]);
+    expect(server.keys()).toEqual([]);
+  });
+
   it.each<[S3Operation[], string[], number]>([
     [['PUT'], ['s3:PutObject'], 0],
     [['GET'], ['s3:GetObject'], 0],

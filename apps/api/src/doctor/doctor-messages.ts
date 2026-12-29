@@ -65,7 +65,7 @@ export const NOTES = {
   ARTICLE_VIDEO_STORE_READY: {
     text: (f) =>
       `El almacén de videos (${show(f, 'store')}) permite subir, leer y borrar con direcciones temporales${
-        f['panel'] === undefined ? '. Sin PUBLIC_URL no se comprueba si el panel puede subirlos (la regla CORS del bucket).' : `, y el panel (${show(f, 'panel')}) puede subirlos.`
+        f['panel'] === undefined ? '. Sin PUBLIC_URL no se comprueba si el panel puede subirlos (la regla CORS del bucket).' : `, y el panel (${show(f, 'panel')}) puede subirlos y leerlos.`
       }`,
   },
   ARTICLE_VIDEOS_OFF: { text: fixed('Sin almacén de videos (ARTICLE_VIDEO_STORE): los artículos no los llevan.') },
@@ -189,7 +189,12 @@ export const PROBLEMS = {
   ARTICLE_VIDEO_CORS_MISSING: {
     text: (f) => `El panel no puede subir videos al almacén (${show(f, 'store')}).`,
     cause: (f) => `La regla CORS del bucket no permite que un navegador envíe archivos desde ${show(f, 'panel')}.`,
-    fix: (f) => `Agregue al bucket una regla CORS con ese origen, el método PUT y los encabezados ${show(f, 'headers')} (docs/13, «Videos de los artículos»; en AWS, panel_origins de deploy/terraform/attachments-bucket).`,
+    fix: (f) => `Agregue al bucket una regla CORS con ese origen, los métodos PUT y GET y los encabezados ${show(f, 'headers')} (docs/13, «Videos de los artículos»; en AWS, panel_origins de deploy/terraform/attachments-bucket).`,
+  },
+  ARTICLE_VIDEO_CORS_READ_MISSING: {
+    text: (f) => `El panel puede subir videos al almacén (${show(f, 'store')}), pero no sumarles el audio de otro idioma.`,
+    cause: (f) => `La regla CORS del bucket no permite que un navegador lea archivos desde ${show(f, 'panel')}.`,
+    fix: fixed('Agregue el método GET a la regla CORS del bucket (docs/13, «Videos de los artículos»; en AWS, vuelva a aplicar deploy/terraform/attachments-bucket).'),
   },
   NO_SIGN_IN_PROVIDER: {
     text: fixed('No hay proveedores de ingreso configurados.'),

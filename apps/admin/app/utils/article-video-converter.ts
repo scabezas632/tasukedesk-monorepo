@@ -178,7 +178,7 @@ async function soundOf(input: Input): Promise<Sound> {
 /** Brings a version from where the installation keeps it to the private disk of the browser. */
 async function bring({ address: { url, method, headers }, size }: ArticleVideoVersion, file: FileSystemFileHandle, { progress, signal }: ConvertOptions): Promise<File> {
   try {
-    const answer = await fetch(url, { method, headers, signal });
+    const answer = await fetch(url, { method, headers, signal, cache: 'no-store' }); // it is written to the disk already, and it may be hundreds of megabytes
     if (!answer.ok || answer.body === null) throw new Error(String(answer.status));
     let here = 0;
     const counting = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({

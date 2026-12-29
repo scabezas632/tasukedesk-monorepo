@@ -103,16 +103,17 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
   depends_on = [aws_s3_bucket_versioning.this]
 }
 
-# The editor's browser sends the videos itself, so the bucket has to answer the panel's preflight. Watching one needs no
-# rule: a page plays a video of another origin without CORS.
+# The editor's browser sends the videos itself, so the bucket has to answer the panel's preflight. It also reads them back
+# to join the audio of another language to one (ADR-0179 §6). Watching one needs no rule: a page plays a video of another
+# origin without CORS.
 resource "aws_s3_bucket_cors_configuration" "videos" {
   count  = local.holds_videos ? 1 : 0
   bucket = aws_s3_bucket.this.id
 
   cors_rule {
-    id              = "panel-uploads-videos"
+    id              = "panel-videos"
     allowed_origins = var.panel_origins
-    allowed_methods = ["PUT"]
+    allowed_methods = ["PUT", "GET"]
     # What the API signs in the address (s3-article-video.store.ts); the last two only with SSE-KMS.
     allowed_headers = [
       "content-type",

@@ -27,7 +27,7 @@ export interface RecordedPut {
  *
  * - `denyListing`: a missing object answers 403 `AccessDenied`, as S3 does for a role without `s3:ListBucket` (SP-10).
  * - `deny`: the operations the role may not run (403 `AccessDenied`), for the readiness probe.
- * - `origins`: the pages the CORS rule of the bucket lets in.
+ * - `origins` and `methods`: the pages the CORS rule of the bucket lets in, and what it lets them do.
  */
 export class FakeS3Server {
   private server: Server | undefined;
@@ -35,6 +35,7 @@ export class FakeS3Server {
   readonly puts: RecordedPut[] = [];
   readonly deny = new Set<S3Operation>();
   readonly origins = new Set<string>();
+  readonly methods = new Set<string>(['GET', 'PUT']);
   denyListing = false;
   private readonly options: { readonly secret?: string; readonly now?: () => Date };
 
@@ -62,6 +63,7 @@ export class FakeS3Server {
     this.puts.length = 0;
     this.deny.clear();
     this.origins.clear();
+    this.methods.add('GET').add('PUT');
     this.denyListing = false;
   }
 
@@ -75,11 +77,12 @@ export class FakeS3Server {
     const url = new URL(request.url ?? '/', 'http://s3.local');
     if (url.pathname === '/_fake/health') return void response.writeHead(204).end();
     const origin = headerOf(request, 'origin');
-    const allowed = origin !== undefined && this.origins.has(origin);
+    const wanted = request.method === 'OPTIONS' ? headerOf(request, 'access-control-request-method') : request.method;
+    const allowed = origin !== undefined && this.origins.has(origin) && this.methods.has(wanted ?? '');
     if (allowed) response.setHeader('Access-Control-Allow-Origin', origin);
     if (request.method === 'OPTIONS') {
       if (!allowed) return this.error(response, 403, 'AccessForbidden');
-      response.writeHead(200, { 'Access-Control-Allow-Methods': 'GET, PUT', 'Access-Control-Allow-Headers': headerOf(request, 'access-control-request-headers') ?? '' }).end();
+      response.writeHead(200, { 'Access-Control-Allow-Methods': [...this.methods].join(', '), 'Access-Control-Allow-Headers': headerOf(request, 'access-control-request-headers') ?? '' }).end();
       return;
     }
     const refusal = url.searchParams.has('X-Amz-Signature') ? this.addressRefusal(request, url, body) : (request.headers.authorization ?? '').startsWith('AWS4-HMAC-SHA256 ') ? undefined : ([403, 'AccessDenied'] as const);

@@ -280,13 +280,14 @@ que duran una hora como máximo. Por eso hacen falta tres cosas más:
 
 1. **Los permisos** de los adjuntos (`s3:PutObject`, `s3:GetObject` y `s3:DeleteObject`), también sobre
    `<bucket>/<carpeta de los videos>/*`.
-2. **Una regla CORS en el bucket**, para que el panel pueda subir:
+2. **Una regla CORS en el bucket**, para que el panel pueda subir los videos (`PUT`) y leerlos al sumarles el audio de otro
+   idioma (`GET`):
 
    ```json
    [
      {
        "AllowedOrigins": ["https://desk.tuempresa.com"],
-       "AllowedMethods": ["PUT"],
+       "AllowedMethods": ["PUT", "GET"],
        "AllowedHeaders": ["content-type", "if-none-match", "x-amz-server-side-encryption", "x-amz-server-side-encryption-aws-kms-key-id"],
        "MaxAgeSeconds": 3600
      }
@@ -297,8 +298,8 @@ que duran una hora como máximo. Por eso hacen falta tres cosas más:
 3. **La CSP de la página donde está la academia**, si tiene una: `media-src` con la dirección del almacén
    (`https://<bucket>.s3.<región>.amazonaws.com`, o la de `ARTICLE_VIDEO_S3_ENDPOINT`).
 
-`doctor` sube, lee y borra un archivo de prueba con esas direcciones, y le pregunta al bucket si el panel puede subir
-([Diagnóstico](../14-operacion/05-diagnostico-y-limites.md#diagnóstico)).
+`doctor` sube, lee y borra un archivo de prueba con esas direcciones, y le pregunta al bucket si el panel puede subir y
+leer ([Diagnóstico](../14-operacion/05-diagnostico-y-limites.md#diagnóstico)).
 
 - **Cuánto ocupan:** cada video se guarda en hasta tres calidades, unos 70 MB por minuto entre todas.
 - **Quién los convierte:** el navegador de quien los sube, así que el servidor no necesita más memoria ni CPU. Conviene Chrome

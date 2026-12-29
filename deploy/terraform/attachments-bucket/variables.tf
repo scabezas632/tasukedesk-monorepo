@@ -17,8 +17,8 @@ variable "prefix" {
 variable "panel_origins" {
   description = <<-EOT
     Origins of the panel, for example ["https://desk.example.com"]: the bucket then also holds the videos of the
-    academy's articles, which the editor's browser uploads from there. Empty (default): no CORS rule, and the role
-    reaches the attachments only.
+    academy's articles, which the editor's browser uploads and reads from there. Empty (default): no CORS rule, and
+    the role reaches the attachments only.
   EOT
   type        = list(string)
   default     = []

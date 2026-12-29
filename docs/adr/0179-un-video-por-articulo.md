@@ -1,7 +1,7 @@
 # ADR-0179: Un solo video por artículo, con subtítulos y audio en cada idioma
 
 - Estado: Aceptada (2026-12-29)
-- Implementación: Pendiente (las cinco etapas de §12)
+- Implementación: Parcial (faltan la etapa 4, generar los subtítulos, y la 5, las imágenes animadas)
 - Fecha: 2026-12-29
 - Decidido por el dueño del producto, 2026-12-29:
   - Un artículo lleva un solo video, y se sube fuera del cuadro de texto.
