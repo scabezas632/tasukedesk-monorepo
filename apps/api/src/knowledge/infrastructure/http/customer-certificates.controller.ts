@@ -30,7 +30,7 @@ const customerCertificate = ({ currentName, issuedAt, ...certificate }: Customer
   return { ...offeredCertificate(certificate, portal), name: certificate.name, currentName, issuedAt: issuedAt.toISOString(), qr: url === null ? null : qrCodeOf(url) };
 };
 
-/** The certificates of a customer (ADR-0170 §7, §8), under `/v1/me`. Each has the id of the article or the path it is of. Only a customer gets in, and to their own (golden rule 9). */
+/** The certificates of a customer (ADR-0170 §7, §8), under `/v1/me`. Each has the id of the article, the course or the path it is of. Only a customer gets in, and to their own (golden rule 9). */
 @Controller({ path: 'me/certificates', version: '1' })
 @UseGuards(ContactAuthGuard)
 @AllowsPortalSession()

@@ -1188,8 +1188,9 @@ rutas están en [04](04-casos-de-uso.md).
   - **Estados y quién la arma:** los de un curso, con la misma versión optimista y los mismos permisos. No se elimina.
   - Hasta 20 cursos, cada uno una vez, y 50 rutas por producto, con las archivadas. Un curso puede estar en varias, y el orden
     guía, no bloquea.
-  - Publicada conserva una descripción y al menos un curso publicado (422 `INVALID_LEARNING_PATH`).
-  - **Qué ve el cliente:** la publicada, con sus cursos publicados que tienen algo que leer; sin ninguno, no está.
+  - Publicarla, o guardarla publicada, pide una descripción y al menos un curso publicado (422 `INVALID_LEARNING_PATH`).
+  - **Qué ve el cliente:** la publicada, con sus cursos publicados que tienen algo que leer; sin ninguno, no está. Archivar un
+    curso no revisa las rutas que lo tienen: si era el último que se veía, la ruta sigue publicada y el cliente deja de verla.
   - **Se termina** al terminar todos los cursos que el cliente ve en ella, con el día del último, y queda terminada. Terminar un
     curso, por cualquier vía, termina las rutas en las que era el último; también que la ruta pierda un curso, que se archive
     uno o que se publique después (`SettleCourses`, por evento). Se borra con el avance de la persona.
@@ -1212,7 +1213,8 @@ rutas están en [04](04-casos-de-uso.md).
     `number`: nadie lo rinde de nuevo.
   - Máximos: 40 preguntas de 300 caracteres, de 2 a 6 opciones de 200, y 10 intentos por día.
 - **Avance (`LearningProgress`, §5 y §10).** Qué completó cada persona en cada producto: los artículos, con el número de la
-  publicación que leyó; los cursos, con el día en que los terminó, y los exámenes que aprobó, con su número y el día.
+  publicación que leyó; los cursos y las rutas, con el día en que los terminó, y los exámenes que aprobó, con su
+  número y el día.
   - **Completar** (`CompleteArticle`, «Marcar como leído») cuenta en todos los cursos que tienen el artículo. Repetirlo no
     cambia nada, salvo que haya una publicación más nueva: entonces guarda esa y su día.
   - **Vale para todos los idiomas.** Se guarda en cuál lo completó, y «Actualizado desde que lo leíste» mira ese. Lo que no lo
@@ -1227,8 +1229,8 @@ rutas están en [04](04-casos-de-uso.md).
   - **«Actualizado desde que lo leíste».** Quien publica dice si el cambio importa (`changeMatters`), y el artículo guarda
     desde qué publicación (`mattersSince`). Lo ve quien completó una anterior, que lo conserva completado.
   - **Quién lo ve:** la persona, lo suyo; y los editores del producto, quién completó cada artículo, quién terminó cada curso y
-    quién aprobó cada examen, con su nombre, su empresa, el día y el certificado que abrió (`ListArticleCompleters`,
-    `ListCourseCompleters`, `ListExamPassers`). Su empresa, si el producto lo enciende («Avance por empresa», abajo).
+    cada ruta y quién aprobó cada examen, con su nombre, su empresa, el día y el certificado que abrió
+    (`ListArticleCompleters`, `ListCourseCompleters`, `ListLearningPathCompleters`, `ListExamPassers`). Su empresa, si el producto lo enciende («Avance por empresa», abajo).
   - **Queda hasta que se pida borrarlo**, sin vencer. Completar no es un evento, por la misma razón que una lectura.
 - **Certificado (`Certificate`, §7).** Opcional: un editor lo pide en el examen de un artículo o en un curso o una ruta, y viene apagado.
   El de una ruta (`PATH`) se gana al terminarla, también antes de encenderlo, dice que la completó y no depende de los de sus
@@ -1267,8 +1269,8 @@ rutas están en [04](04-casos-de-uso.md).
       propia dirección mientras está vigente. Al imprimirla sale solo la hoja, apaisada.
     - Un enlace que no responde es siempre la misma página 404, sin el motivo.
 - **Avance por empresa (§10).** Quien sigue la capacitación de su empresa ve en la academia, por nombre, qué completó o aprobó
-  cada persona de ella, y cuándo (`ListCompanyPeople`, `GetCompanyPerson`). Los mismos hechos se ven por curso y por artículo:
-  quiénes hicieron cada uno (`ListCompanySubjects`, `GetCompanySubject`).
+  cada persona de ella, y cuándo (`ListCompanyPeople`, `GetCompanyPerson`). Los mismos hechos se ven por contenido (rutas,
+  cursos y artículos): quiénes hicieron cada uno (`ListCompanySubjects`, `GetCompanySubject`).
   - **Hacen falta dos cosas:** que su producto lo diga en el token (`companyScope`, ADR-0023, que solo vale con una empresa) y que
     el administrador del producto encienda «Las empresas ven el avance de su gente» (`KnowledgeSettings.showsCompanyProgress`,
     apagado por defecto). Con el token de un grupo, ve lo de cada producto activo que lo encendió. Si el token nombra una empresa
@@ -1279,8 +1281,9 @@ rutas están en [04](04-casos-de-uso.md).
     capacitación. A quien no hizo nada no se lo nombra: la lista no dice quién falta.
   - **Cuenta todo lo que hizo esa persona,** también antes de encenderlo o de llegar a esa empresa. Si cambia de empresa, deja de
     verlo la anterior desde que Tasuke Desk tiene la nueva: un token que nombra una que no está registrada no la cambia (ADR-0032).
-  - **Por ruta, por curso y por artículo,** aparecen (de las rutas, solo las terminadas que hoy se ven) los que alguien de esa empresa completó o aprobó, con cuántas personas lo completaron,
-    cuántas aprobaron su examen y el último día. El que nadie hizo no aparece.
+  - **Por contenido** aparecen las rutas, los cursos y los artículos que alguien de esa empresa completó o aprobó, con cuántas
+    personas lo completaron, cuántas aprobaron su examen y el último día. De las rutas, solo las terminadas que hoy se ven. Lo
+    que nadie hizo no aparece.
   - Una persona de otra empresa, una que no hizo nada y una que no existe son el mismo 404. También lo son un artículo que nadie
     de esa empresa hizo y uno que no existe.
   - Encenderlo o apagarlo queda en la auditoría; leerlo, no.
@@ -1538,7 +1541,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Avance (lo que completó una persona) | `LearningProgress` (`learning_progress`) |
 | Marcar como leído, completar un artículo | `CompleteArticle` (`PUT /v1/me/articles/:id/completion`) |
 | El cambio importa (al publicar) | `changeMatters`; en el artículo, `mattersSince` |
-| Quién lo completó | completers (`ListArticleCompleters`, `ListCourseCompleters`) |
+| Quién lo completó | completers (`ListArticleCompleters`, `ListCourseCompleters`, `ListLearningPathCompleters`) |
 | Examen (de un artículo o de un curso) | `Exam`; el que hace el cliente, `GetCustomerExam` (`GET /v1/me/exams/:id`) |
 | Hacer un examen; un intento | `AnswerExam` (`POST /v1/me/exams/:id/attempts`); `ExamAttempt` |
 | Nota mínima; intentos por día | `passMark`; `attemptsPerDay` |

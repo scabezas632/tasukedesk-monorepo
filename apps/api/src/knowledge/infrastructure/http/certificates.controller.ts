@@ -13,7 +13,7 @@ import { issuedCertificate } from './completion.views.js';
 const certificatePath = z.object({ id: z.string().min(1).max(100) });
 type CertificatePath = z.infer<typeof certificatePath>;
 
-/** The certificates a product gave, for its editors (ADR-0170 §7, §9), who find them next to who earned them: in the completions of an article or of a path and the passes of an exam. */
+/** The certificates a product gave, for its editors (ADR-0170 §7, §9), who find them next to who earned them: in the completions of an article, a course or a path and the passes of an exam. */
 @Controller({ path: 'knowledge/certificates', version: '1' })
 @UseGuards(AgentAuthGuard)
 export class CertificatesController {

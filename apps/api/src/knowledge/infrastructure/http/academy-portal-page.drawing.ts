@@ -1,6 +1,6 @@
 const lines = (path: string, color = 'currentColor'): string => `<path d="${path}" stroke="${color}" stroke-width="7" stroke-linecap="round"/>`;
 
-/** An article, a path and its certificate: the only picture of a portal, in the two colours of its header, for whoever has nothing of theirs to see there yet. It says nothing that the words do not. */
+/** An article, a course and its certificate: the only picture of a portal, in the two colours of its header, for whoever has nothing of theirs to see there yet. It says nothing that the words do not. */
 export const PORTAL_DRAWING = `<svg class="drawing" viewBox="0 0 560 330" fill="none" aria-hidden="true">
 <path d="M92 186C92 156 128 142 180 142M268 80C268 52 304 44 356 44" stroke="currentColor" stroke-opacity=".6" stroke-width="3" stroke-dasharray="2 11" stroke-linecap="round"/>
 <rect x="16" y="196" width="152" height="118" rx="12" fill="currentColor" fill-opacity=".16"/><g opacity=".8">${lines('M36 224h72M36 246h112M36 264h112M36 282h78')}</g>
