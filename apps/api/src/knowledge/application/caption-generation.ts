@@ -31,6 +31,9 @@ export const WRITE_CAPTIONS_TASK = 'knowledge.write-captions';
 export const WRITE_CAPTIONS_ATTEMPTS = 5;
 /** How long between one look at the service and the next. */
 const LOOK_AGAIN_MS = 10_000;
+/** The same once nobody waits for it, only to delete what it has, and how long after they were asked for it is left at that. */
+const DELETE_AGAIN_MS = 10 * 60_000;
+const DELETE_LIMIT_MS = 24 * 60 * 60_000;
 
 /** How the subtitles of a video are going. `captions`: the draft that waits, once `READY`. `reason`: why there is none, once `FAILED`. */
 export interface CaptionGenerationView {
@@ -133,8 +136,9 @@ export interface WriteCaptionsRun {
 }
 
 /**
- * ADR-0179 §7: has a service write the subtitles, one look at a time: it gives it the video, waits for it and leaves what it wrote as a draft beside the video. What was cancelled, or replaced,
- * is waited for all the same: a service keeps what it is still writing, and it is only deleted once it ends. Nothing of what is said in the video goes to the log.
+ * ADR-0179 §7: has a service write the subtitles, one look at a time: it gives it the video, waits for it and leaves what it wrote as a draft beside the video. However they end, what the
+ * service has of them is deleted, also when they were cancelled, replaced or given up: it does not delete what it is still writing, so the task comes back for it. Nothing of what is said in
+ * the video goes to the log.
  */
 export class WriteGeneratedCaptions {
   constructor(
@@ -156,9 +160,11 @@ export class WriteGeneratedCaptions {
     try {
       return await this.look(run, this.deps.generator.unwrap());
     } catch (error) {
-      if (error instanceof CaptionGeneratorRefusedError) return this.failed(run, error.code);
-      if (run.attempt < WRITE_CAPTIONS_ATTEMPTS) throw error;
-      return this.failed(run, error instanceof Error ? error.name : 'UNKNOWN');
+      const refused = error instanceof CaptionGeneratorRefusedError;
+      if (!refused && run.attempt < WRITE_CAPTIONS_ATTEMPTS) throw error;
+      const code = refused ? error.code : error instanceof Error ? error.name : 'UNKNOWN';
+      await this.failed(run, code);
+      return this.deleteLater(run, code);
     }
   }
 
@@ -169,18 +175,28 @@ export class WriteGeneratedCaptions {
     const found = await generations.find(productId, run.videoId);
     const video = await videos.find(productId, run.videoId);
     const wanted = found.isSome() && found.unwrap().id === id && found.unwrap().state.status === 'WRITING' && video.isSome() ? { ...found.unwrap(), video: video.unwrap() } : undefined;
+    if (wanted === undefined) return this.delete(run, service);
     const work = await service.read(id);
-    if (work.status === 'UNKNOWN' && wanted === undefined) return TaskOutcome.completed();
     if (work.status === 'UNKNOWN' || work.status === 'WRITING') {
-      if (now.getTime() - since.getTime() >= CAPTION_GENERATION_LIMIT_MS) return this.failed(run, 'TOO_LONG');
-      if (work.status === 'UNKNOWN' && wanted !== undefined) await service.start({ id, file: { tenantId, videoId: wanted.videoId, quality: lightest(wanted.video) }, language: wanted.language });
-      return TaskOutcome.rescheduled(new Date(now.getTime() + LOOK_AGAIN_MS));
-    }
-    if (wanted !== undefined) {
-      if (work.status === 'FAILED') await this.failed(run, 'SERVICE_FAILED');
-      else await this.keep(run, wanted.video, work.cues);
-    }
-    await service.forget(id);
+      if (now.getTime() - since.getTime() < CAPTION_GENERATION_LIMIT_MS) {
+        if (work.status === 'UNKNOWN') await service.start({ id, file: { tenantId, videoId: wanted.videoId, quality: lightest(wanted.video) }, language: wanted.language });
+        return TaskOutcome.rescheduled(new Date(now.getTime() + LOOK_AGAIN_MS));
+      }
+      await this.failed(run, 'TOO_LONG');
+    } else if (work.status === 'FAILED') await this.failed(run, 'SERVICE_FAILED');
+    else await this.keep(run, wanted.video, work.cues);
+    return this.delete(run, service);
+  }
+
+  private async delete(run: WriteCaptionsRun, service: CaptionGenerator): Promise<TaskOutcome> {
+    return (await service.forget(run.generationId)) ? TaskOutcome.completed() : this.deleteLater(run, 'STILL_WRITING');
+  }
+
+  /** `code`: why it could not be now. Whoever installed is told when it never could. */
+  private deleteLater({ since, productId, videoId }: WriteCaptionsRun, code: string): TaskOutcome {
+    const now = this.deps.clock.now().getTime();
+    if (now - since.getTime() < DELETE_LIMIT_MS) return TaskOutcome.rescheduled(new Date(now + DELETE_AGAIN_MS));
+    this.deps.logger.warn('article_captions_not_deleted', { productId, videoId, code });
     return TaskOutcome.completed();
   }
 

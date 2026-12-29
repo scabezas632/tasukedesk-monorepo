@@ -47,7 +47,7 @@ describe('checkCaptionGenerator (ADR-0179 §7)', () => {
   });
 
   it('takes only a refusal about the video for a good answer', async () => {
-    const refusing = { start: () => Promise.reject(new CaptionGeneratorRefusedError('SubscriptionRequiredException')), read: () => Promise.resolve({ status: 'UNKNOWN' as const }), forget: () => Promise.resolve() };
+    const refusing = { start: () => Promise.reject(new CaptionGeneratorRefusedError('SubscriptionRequiredException')), read: () => Promise.resolve({ status: 'UNKNOWN' as const }), forget: () => Promise.resolve(true) };
     expect(await checkCaptionGenerator(refusing, SERVICE)).toMatchObject([{ status: 'fail', facts: { permission: 'transcribe:StartTranscriptionJob', error: 'SubscriptionRequiredException' } }]);
   });
 

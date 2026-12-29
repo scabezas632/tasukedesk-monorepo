@@ -7,6 +7,8 @@ export class FakeCaptionGenerator implements CaptionGenerator {
   private readonly states = new Map<string, CaptionWorkState>();
   /** What `start` and `read` fail with, once each. */
   readonly failures: Error[] = [];
+  /** What `forget` fails with, once each. */
+  readonly refusals: Error[] = [];
 
   start(work: CaptionWork): Promise<void> {
     const failure = this.failures.shift();
@@ -22,10 +24,12 @@ export class FakeCaptionGenerator implements CaptionGenerator {
     return failure === undefined ? Promise.resolve(state ?? { status: 'UNKNOWN' }) : Promise.reject(failure);
   }
 
-  forget(id: string): Promise<void> {
-    this.forgotten.push(id);
-    this.states.delete(id);
-    return Promise.resolve();
+  forget(id: string): Promise<boolean> {
+    const refusal = this.refusals.shift();
+    if (refusal !== undefined) return Promise.reject(refusal);
+    if (this.states.get(id)?.status === 'WRITING') return Promise.resolve(false);
+    if (this.states.delete(id)) this.forgotten.push(id);
+    return Promise.resolve(true);
   }
 
   /** How the work it was given last ends. */

@@ -46,15 +46,22 @@ describe('the subtitles that Amazon Transcribe writes (ADR-0179 §7)', () => {
 
   it('reads what it wrote, and deletes it', async () => {
     await generator.start(WORK);
+    expect(await generator.forget(ID)).toBe(false);
+    expect(server.names()).toEqual([`tasuke-${ID}`]);
     server.complete(FILE);
     expect(await generator.read(ID)).toEqual({
       status: 'WRITTEN',
       cues: [{ start: 40, end: 2500, text: 'Hola, y bienvenido' }, { start: 2500, end: 3_604_000, text: 'a «Compras & pagos»\ncon a < b' }],
     });
-    await generator.forget(ID);
+    expect(await generator.forget(ID)).toBe(true);
     expect(server.names()).toEqual([]);
     expect(await generator.read(ID)).toEqual({ status: 'UNKNOWN' });
-    await generator.forget(ID);
+    expect(await generator.forget(ID)).toBe(true);
+  });
+
+  it('says that it may not delete, even with nothing to delete: the installation is checked with that', async () => {
+    server.refuse.set('DeleteTranscriptionJob', { status: 400, code: 'AccessDeniedException' });
+    await expect(generator.forget(ID)).rejects.toEqual(new CaptionGeneratorRefusedError('AccessDeniedException'));
   });
 
   it('answers no line when nobody speaks: it leaves no file', async () => {

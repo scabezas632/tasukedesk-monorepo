@@ -161,7 +161,7 @@ describe('the subtitles a service writes (ADR-0179 §7)', () => {
     it('fails at once when the service refuses it, and says why in the log', async () => {
       await generate();
       service.failures.push(new CaptionGeneratorRefusedError('AccessDeniedException'));
-      expect(await run()).toEqual(TaskOutcome.completed());
+      expect(await run()).toEqual(again());
       expect(expectOk(await read())).toMatchObject({ status: 'FAILED', reason: 'FAILED' });
       expect(logger.lines()).toEqual([{ event: 'article_captions_not_written', fields: { productId: PRODUCT, videoId: video, code: 'AccessDeniedException' } }]);
     });
@@ -171,8 +171,10 @@ describe('the subtitles a service writes (ADR-0179 §7)', () => {
       service.failures.push(new Error('network'), new Error('network'));
       await expect(run()).rejects.toThrow('network');
       expect(expectOk(await read())).toMatchObject({ status: 'WRITING' });
-      expect(await run(WRITE_CAPTIONS_ATTEMPTS)).toEqual(TaskOutcome.completed());
+      expect(await run(WRITE_CAPTIONS_ATTEMPTS)).toEqual(again());
       expect(expectOk(await read())).toMatchObject({ status: 'FAILED' });
+      expect(await run()).toEqual(TaskOutcome.completed()); // there was nothing to delete
+      expect(service.started).toEqual([]);
     });
 
     it('gives up a service that never ends, whoever asks', async () => {
@@ -182,6 +184,62 @@ describe('the subtitles a service writes (ADR-0179 §7)', () => {
       expect(expectOk(await read())).toMatchObject({ status: 'FAILED', reason: 'FAILED' });
       expect(expectOk(await generate())).toMatchObject({ status: 'WRITING' });
       expect(scheduler.pending()).toHaveLength(2);
+    });
+
+    describe('leaves nothing of what is said in the service', () => {
+      const deleted = () => expect(service.forgotten).toEqual([service.started[0]?.id]);
+
+      it('when it ends too late', async () => {
+        await generate();
+        await run();
+        clock.advance({ minutes: CAPTION_GENERATION_LIMIT_MS / 60_000 });
+        expect(await run()).toEqual(again());
+        expect((await generations.find(PRODUCT, video)).unwrap().state).toEqual({ status: 'FAILED', reason: 'FAILED' });
+        expect(service.forgotten).toEqual([]);
+        service.ends({ status: 'WRITTEN', cues: CUES });
+        expect(await run()).toEqual(TaskOutcome.completed());
+        expect(captions.all()).toEqual([]);
+        deleted();
+      });
+
+      it('when what it wrote cannot be read', async () => {
+        await generate();
+        await run();
+        service.ends({ status: 'WRITTEN', cues: CUES });
+        service.failures.push(new Error('503'));
+        expect(await run(WRITE_CAPTIONS_ATTEMPTS)).toEqual(again());
+        expect(expectOk(await read())).toMatchObject({ status: 'FAILED' });
+        expect(await run()).toEqual(TaskOutcome.completed());
+        deleted();
+      });
+
+      it('when it could not delete it at first, and the subtitles are there meanwhile', async () => {
+        await generate();
+        await run();
+        service.ends({ status: 'WRITTEN', cues: CUES });
+        service.refusals.push(new Error('network'), new Error('network'));
+        await expect(run()).rejects.toThrow('network');
+        expect(expectOk(await read())).toMatchObject({ status: 'READY' });
+        expect(await run(WRITE_CAPTIONS_ATTEMPTS)).toEqual(again());
+        expect(await run()).toEqual(TaskOutcome.completed());
+        expect([expectOk(await read())?.status, captions.all().length]).toEqual(['READY', 1]);
+        deleted();
+      });
+
+      it.each<[string, () => void, string]>([
+        ['it never ends', () => undefined, 'STILL_WRITING'],
+        ['it may not delete', () => { service.ends({ status: 'FAILED' }); service.refusals.push(new CaptionGeneratorRefusedError('AccessDeniedException')); }, 'AccessDeniedException'],
+      ])('or says so in the log, a day later, when %s', async (_name, meanwhile, code) => {
+        await generate();
+        await run();
+        expectOk(await discard());
+        clock.advance({ minutes: 24 * 60 - 1 });
+        expect(await run()).toEqual(again());
+        clock.advance({ minutes: 1 });
+        meanwhile();
+        expect(await run()).toEqual(TaskOutcome.completed());
+        expect(logger.lines()).toEqual([{ event: 'article_captions_not_deleted', fields: { productId: PRODUCT, videoId: video, code } }]);
+      });
     });
 
     it('fails when the service was disconnected meanwhile', async () => {

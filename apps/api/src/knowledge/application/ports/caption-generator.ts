@@ -32,6 +32,6 @@ export interface CaptionGenerator {
   /** Asked twice for the same work, it does it once. */
   start(work: CaptionWork): Promise<void>;
   read(id: string): Promise<CaptionWorkState>;
-  /** Deletes what the service keeps of a work that ended. One it does not have is fine. */
-  forget(id: string): Promise<void>;
+  /** Deletes what the service keeps of a work: whether it has nothing left of it. `false` while it is still writing it, which it does not delete. One it does not have is fine. */
+  forget(id: string): Promise<boolean>;
 }

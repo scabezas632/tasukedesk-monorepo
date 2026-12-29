@@ -53,11 +53,13 @@ export class TranscribeCaptionGenerator implements CaptionGenerator {
     return { status: 'WRITTEN', cues: address === undefined ? [] : cuesOf(await fileAt(address)) };
   }
 
-  async forget(id: string): Promise<void> {
+  async forget(id: string): Promise<boolean> {
     try {
       await this.client.send(new DeleteTranscriptionJobCommand({ TranscriptionJobName: jobOf(id) }));
+      return true;
     } catch (error) {
       if (!isMissing(error)) throw refusalOf(error, ['AccessDeniedException']);
+      return (await this.jobNamed(id)) === undefined; // the same answer may be about one it is still writing
     }
   }
 

@@ -125,7 +125,7 @@ avisa antes de reemplazarlo y en cada idioma.
 | Para usar Amazon Transcribe | Por qué |
 |---|---|
 | Los videos en S3 de AWS, en la misma región | [El servicio lo exige](https://docs.aws.amazon.com/transcribe/latest/dg/API_Media.html). Con otro almacén compatible no se puede |
-| Permiso para crear, leer y borrar trabajos de transcripción | La API los pide con su mismo rol y borra cada uno al terminar |
+| Permiso para crear, leer y borrar trabajos de transcripción | La API los pide con su mismo rol y borra cada uno, también si falla o si alguien lo cancela |
 | Una política de AWS Organizations que le impida usar los audios | [Los usa para mejorar el servicio si no se le dice que no](https://docs.aws.amazon.com/transcribe/latest/dg/opt-out.html) |
 
 **La política va primero.** Tasuke Desk no puede ponerla ni comprobarla: se activa en la cuenta que administra la organización de AWS,
