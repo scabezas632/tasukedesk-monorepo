@@ -2,8 +2,8 @@
 
 - Estado: Aceptada (2026-12-28). La etapa 3 necesita su propia aceptación (§7)
 - Implementación: Parcial (la etapa 1 está completa en Tasuke Desk: §1 a §5, con la guía y el ejemplo para copiar en
-  `docs/06-integraciones.md`. La página de iBuilder que firma y entrega el token, §8, está publicada y apagada: falta encender
-  su portal. Las etapas 2 y 3 no empezaron)
+  `docs/06-integraciones.md`. La página de iBuilder que firma y entrega el token, §8, y su portal están encendidos en
+  producción. Las etapas 2 y 3 no empezaron)
 - Fecha: 2026-12-28
 - Decidido por el dueño del producto, 2026-12-28:
   - Tasuke Desk ofrece un portal de academia personalizable, que cualquier empresa pueda usar de manera sencilla. No es un
