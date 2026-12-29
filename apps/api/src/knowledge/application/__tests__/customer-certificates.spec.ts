@@ -316,6 +316,16 @@ describe('the certificates of a customer', () => {
       expect(await listed(customer(BETO))).toEqual([]);
     });
 
+    it('is not given half way, with one of its courses still to finish', async () => {
+      const [enter, keys] = [await article('Entrar'), await article('Claves')];
+      const learningPathId = await path([await course([enter], { certificate: false }), await course([keys], { certificate: false, title: 'Claves' })]);
+      await completed(enter);
+      expect(await listed()).toEqual([]);
+      expectErr(await open.execute({ actor: customer(), certificateId: learningPathId }), CertificateNotFoundError);
+      await completed(keys);
+      expect(await listed()).toEqual(['Ruta de obra']);
+    });
+
     it('stays as it was issued when the path is renamed, gives none any more or is archived, and can be annulled', async () => {
       const { learningPathId, courseIds } = await walked();
       const issued = await opened(learningPathId);

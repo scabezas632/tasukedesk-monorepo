@@ -124,9 +124,22 @@ describe('the progress of a company', () => {
       expect(expectOk(await subject.execute({ actor: follower(), subjectId: route }))).toMatchObject({ kind: 'PATH', title: 'Ruta', completedCount: 1, passedCount: 0, lastAt: day(3), people: [{ id: BETO, completedAt: day(3), passedAt: null }] });
     });
 
-    it('never who is half way, nor one that is not seen any more', async () => {
+    it('never who is half way: a path is told of once its last course is done', async () => {
+      const keys = await published('Claves');
+      const second = expectOk(Course.create({ productId: HELP, content: { title: 'Claves', description: 'd', articleIds: [keys], certificate: false } }, ctx()));
+      expectOk(second.publish(ctx()));
+      expectOk(await courses.save(second));
+      const path = (await learningPaths.findById(route)).unwrap();
+      expectOk(path.change({ title: 'Ruta', description: 'd', courseIds: [start, second.id], certificate: false }, ctx()));
+      expectOk(await learningPaths.save(path));
       await complete(BETO, enter, 3);
-      expect(expectOk(await person.execute({ actor: follower(), personId: BETO })).learningPaths).toEqual([{ id: route, title: 'Ruta', completedAt: day(3), passedAt: null }]);
+      const told = async () => [expectOk(await person.execute({ actor: follower(), personId: BETO })).learningPaths, (await people()).people[0]?.learningPathCount, expectOk(await subjects.execute({ actor: follower() })).filter(({ kind }) => kind === 'PATH').length];
+      expect(await told()).toEqual([[], 0, 0]);
+      await complete(BETO, keys, 5);
+      expect(await told()).toEqual([[{ id: route, title: 'Ruta', completedAt: day(5), passedAt: null }], 1, 1]);
+    });
+
+    it('never one that is not seen any more', async () => {
       const found = (await courses.findById(start)).unwrap();
       expectOk(found.archive(ctx()));
       expectOk(await courses.save(found));
