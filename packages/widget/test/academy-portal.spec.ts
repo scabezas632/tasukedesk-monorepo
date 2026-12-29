@@ -19,6 +19,13 @@ const endOf = async (locator: Locator): Promise<number> => {
   const box = await locator.boundingBox();
   return box === null ? NaN : box.x + box.width;
 };
+const UPLOAD = DEMO_ARTICLES.find(({ video }) => video !== null)?.title ?? '';
+const boxOf = async (locator: Locator) => (await locator.boundingBox()) ?? { x: NaN, y: NaN, width: NaN, height: NaN };
+const openUpload = async (academy: Locator): Promise<void> => {
+  await openCourse(academy, FIRST_STEPS);
+  await part(academy, 'article-button').filter({ hasText: UPLOAD }).press('Enter');
+  await expect(titled(academy, UPLOAD)).toBeFocused();
+};
 const onwards = (academy: Locator) => part(academy, 'read-next').or(part(academy, 'complete'));
 
 /** ADR-0176 §3: the academy as the whole page of a portal. */
@@ -86,6 +93,41 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await expect(part(academy, 'certificate')).toBeVisible();
   });
 
+  test('writes what a video says beside it, plays the line that is pressed, and gives it the whole page @critical', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const academy = await portal(page);
+    await openUpload(academy);
+    const [frame, script, line, widen] = [academy.locator('.video-frame'), part(academy, 'article-video-script'), part(academy, 'article-video-line').nth(1), part(academy, 'widen')];
+    await expect(script).toBeVisible();
+    const [picture, words] = [await boxOf(frame), await boxOf(script)];
+    expect(words.x).toBeGreaterThanOrEqual(picture.x + picture.width - 1);
+    expect(Math.abs(words.height - picture.height)).toBeLessThanOrEqual(1);
+    await line.press('Enter');
+    await expect(line).toHaveAttribute('aria-current', 'true');
+    expect(await academy.locator('video').evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0);
+
+    await widen.press('Enter');
+    await expect(part(academy, 'cover-steps')).toBeHidden();
+    await expect(widen).toBeFocused();
+    await expect(widen).toHaveText(copy('academy.narrow'));
+    expect((await boxOf(frame)).width).toBeGreaterThan(picture.width);
+    await expectNoSidewaysScroll(page);
+    await widen.press('Enter');
+    await expect(part(academy, 'cover-steps')).toBeVisible();
+  });
+
+  test('writes what a video says under it on a phone, in a list that moves on its own', async ({ page }) => {
+    await page.setViewportSize(phone);
+    const academy = await portal(page);
+    await openUpload(academy);
+    const [picture, words] = [await boxOf(academy.locator('.video-frame')), await boxOf(part(academy, 'article-video-script'))];
+    expect(words.y).toBeGreaterThanOrEqual(picture.y + picture.height - 1);
+    expect(words.height).toBeLessThan(phone.height / 2);
+    await expect(part(academy, 'widen')).toBeHidden();
+    await expectNoSidewaysScroll(page);
+    expect(await smallTargets(academy, 'button')).toEqual([]);
+  });
+
   for (const [name, size, text] of [['the narrowest phone, with the largest text', { width: 320, height: 640 }, '150'], ['a tablet', { width: 820, height: 1180 }, '100'], ['a window with the cover beside, with the largest text', { width: 1024, height: 768 }, '150']] as const) {
     test(`fits in ${name}, page by page, with room to press everything`, async ({ page }) => {
       await page.setViewportSize(size);
@@ -98,6 +140,12 @@ test.describe('<tasuke-academy layout="cover">', () => {
       await fits();
       const fold = part(academy, 'steps-button');
       if (await fold.isVisible()) await fold.press('Enter');
+      await fits();
+      await goTo(academy, copy('academy.learningPaths'));
+      await part(academy, 'learning-path-button').first().press('Enter');
+      await expect(part(academy, 'learning-path-continue')).toBeVisible();
+      await fits();
+      await goTo(academy, copy('academy.courses'));
       await fits();
       await openCourse(academy, FIRST_STEPS);
       await fits();
