@@ -6,6 +6,9 @@ import { Plugin, TextSelection } from '@tiptap/pm/state';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { CellSelection, TableMap, addColumnAfter, addRowAfter, deleteColumn, deleteRow, deleteTable, goToNextCell, isInTable, nextCell, selectedRect, selectionCell, tableEditing } from '@tiptap/pm/tables';
 import StarterKit from '@tiptap/starter-kit';
+import { VueNodeViewRenderer } from '@tiptap/vue-3';
+import type { VueNodeViewRendererOptions } from '@tiptap/vue-3';
+import type { Component } from 'vue';
 import { ARTICLE_CALLOUT_KINDS, MAX_ARTICLE_TABLE_COLUMNS } from '@tasuke/sdk';
 import type { ArticleCalloutKind } from '@tasuke/sdk';
 import { ICON_PATHS } from '../components/ui/icons';
@@ -22,6 +25,8 @@ import { EDITOR_NODES } from './rich-text';
 
 export interface ArticleSchemaOptions {
   readonly calloutLabel: (kind: ArticleCalloutKind) => string;
+  /** What draws an image in the field; without one, a plain image does. It never reaches what is written or copied. */
+  readonly imageView?: Component;
 }
 
 const kindOf = (value: unknown): ArticleCalloutKind => ARTICLE_CALLOUT_KINDS.find((kind) => kind === value) ?? 'NOTE';
@@ -137,11 +142,15 @@ const Table = Node.create({
   ],
 });
 
+/** What is done on the button of an image is not done to the image: without this, a press on the icon of the button selected the image, and the next key took it away. */
+const stopEvent: NonNullable<VueNodeViewRendererOptions['stopEvent']> = ({ event }) => event.target instanceof Element && event.target.closest('button') !== null;
+const imageOf = (view: Component | undefined): typeof AttachmentImage => (view === undefined ? AttachmentImage : AttachmentImage.extend({ addNodeView: () => VueNodeViewRenderer(view, { stopEvent }) }));
+
 export function articleExtensions(options: RichTextSchemaOptions, article: ArticleSchemaOptions): AnyExtension[] {
   return [
     StarterKit.configure({ ...starterOptions(options), document: false, trailingNode: {} }), // a line to write on after a table or a callout at the end
     ArticleDocument,
-    AttachmentImage.configure({ imageSource: options.imageSource, imageLabel: options.imageLabel }),
+    imageOf(article.imageView).configure({ imageSource: options.imageSource, imageLabel: options.imageLabel }),
     Callout.configure({ label: article.calloutLabel }),
     Table,
     Row,

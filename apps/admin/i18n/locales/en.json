@@ -466,8 +466,8 @@
     "CERTIFICATE_ANNULLED": "That certificate was already annulled.",
     "INVALID_ANNULMENT": "It could not be annulled: check the reason.",
     "ARTICLE_IMAGE_TOO_LARGE": "The image is too heavy: up to 5 MB.",
-    "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "An article takes PNG, JPEG or WebP images only.",
-    "INVALID_ARTICLE_IMAGE": "We could not use that image: try another one, not animated.",
+    "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "An article only takes PNG, JPEG, WebP or GIF images.",
+    "INVALID_ARTICLE_IMAGE": "We could not use that image: try another one. If it moves, it has to be a short GIF or WebP.",
     "ARTICLE_IMAGE_NOT_FOUND": "That image is no longer there.",
     "INVALID_ARTICLE_VIDEO": "We could not use that video: try another one.",
     "ARTICLE_VIDEOS_NOT_CONFIGURED": "This installation does not store videos.",
@@ -9661,6 +9661,10 @@
         "NOTE": "Callout: note",
         "TIP": "Callout: tip",
         "WARNING": "Callout: warning"
+      },
+      "image": {
+        "pause": "Pause the image",
+        "play": "Play the image"
       },
       "video": {
         "label": "Video of the article",

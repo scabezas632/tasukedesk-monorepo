@@ -466,8 +466,8 @@
     "CERTIFICATE_ANNULLED": "Ese certificado ya estaba anulado.",
     "INVALID_ANNULMENT": "No se pudo anular: revisa el motivo.",
     "ARTICLE_IMAGE_TOO_LARGE": "La imagen pesa demasiado: hasta 5 MB.",
-    "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "Un artículo solo lleva imágenes PNG, JPEG o WebP.",
-    "INVALID_ARTICLE_IMAGE": "No pudimos usar esa imagen: prueba con otra, sin animación.",
+    "UNSUPPORTED_ARTICLE_IMAGE_TYPE": "Un artículo solo lleva imágenes PNG, JPEG, WebP o GIF.",
+    "INVALID_ARTICLE_IMAGE": "No pudimos usar esa imagen: prueba con otra. Si se mueve, tiene que ser un GIF o un WebP corto.",
     "ARTICLE_IMAGE_NOT_FOUND": "Esa imagen ya no está.",
     "INVALID_ARTICLE_VIDEO": "No pudimos usar ese video: prueba con otro.",
     "ARTICLE_VIDEOS_NOT_CONFIGURED": "Esta instalación no guarda videos.",
@@ -9661,6 +9661,10 @@
         "NOTE": "Aviso: nota",
         "TIP": "Aviso: consejo",
         "WARNING": "Aviso: atención"
+      },
+      "image": {
+        "pause": "Pausar la imagen",
+        "play": "Reproducir la imagen"
       },
       "video": {
         "label": "Video del artículo",

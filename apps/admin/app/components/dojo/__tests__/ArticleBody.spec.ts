@@ -36,6 +36,7 @@ describe('an article as it is read (ADR-0170 §1)', () => {
   it('shows an image of the product by its words', () => {
     const image = read(`![El menú](attachment:${IMAGE})`).get('img');
     expect(image.attributes()).toMatchObject({ src: `/api/knowledge/products/p1/images/${IMAGE}`, alt: 'El menú', loading: 'lazy' });
+    expect(read(`| a |\n| --- |\n| ![El menú](attachment:${IMAGE}) |`).get('.image > img').attributes('alt')).toBe('El menú');
   });
 
   it('starts its headings where the page asks, and shows a text that does not parse as its words', () => {

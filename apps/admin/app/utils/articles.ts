@@ -38,7 +38,7 @@ export const MAX_ARTICLE_SUMMARY = 300;
 export const MAX_ARTICLE_TEXT = 50_000;
 export const MAX_ARTICLE_TOPICS = 20;
 export const MAX_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024;
-export const ARTICLE_IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
+export const ARTICLE_IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 /** ADR-0170 §8: whether a reply may link that page as the academy of the product: a whole `https` address, with no user or password. */
 export function isAcademyUrl(text: string): boolean {

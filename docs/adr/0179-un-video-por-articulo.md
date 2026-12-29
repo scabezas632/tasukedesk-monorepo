@@ -1,7 +1,7 @@
 # ADR-0179: Un solo video por artículo, con subtítulos y audio en cada idioma
 
 - Estado: Aceptada (2026-12-29)
-- Implementación: Parcial (falta la etapa 5, las imágenes animadas)
+- Implementación: Completa
 - Fecha: 2026-12-29
 - Decidido por el dueño del producto, 2026-12-29:
   - Un artículo lleva un solo video, y se sube fuera del cuadro de texto.
@@ -26,8 +26,6 @@
 | Antes de pulsarlo | Un recuadro con su título | Su portada |
 | En otro idioma | Se sube otro video | El mismo, con subtítulos y audio en ese idioma |
 
-Lo marcado *(propuesto)* puede cambiar de nombre o de detalle al implementarse.
-
 ## Contexto
 
 Quien viene de una plataforma de cursos espera encontrar primero el video y después el texto. Hoy cada autor lo pone donde
@@ -44,7 +42,7 @@ de los videos con sonido.
 
 - **Es opcional y es uno solo.** Quien necesita más divide el artículo y arma un curso.
 - **El texto sigue siendo obligatorio** (ADR-0170 §1). Es lo que se busca y lo que lee un lector de pantalla.
-- **No tiene un título propio** *(propuesto)*: se llama como el artículo.
+- **No tiene un título propio:** se llama como el artículo.
 - **Es del idioma original.** Desde otro idioma se ve, pero no se cambia.
 - **Lo demás no cambia:** hasta 30 minutos, las tres calidades, la conversión en el navegador, el almacén y las direcciones
   temporales.
@@ -61,7 +59,7 @@ El orden es el mismo en la academia, en el panel de ayuda del widget y en «Como
 
 Hoy no se guarda ninguna.
 
-- **La toma el navegador al convertir el video:** un cuadro de los primeros segundos que no esté en negro *(propuesto)*.
+- **La toma el navegador al convertir el video:** un cuadro de los primeros segundos que no esté en negro.
 - **Se guarda como una imagen del artículo** (ADR-0170 §1), con sus mismos permisos y su mismo borrado. No cuenta para el límite
   de 50.
 - **Si falta, el video se ve igual**, con el botón de reproducir sobre un fondo liso. No impide publicar.
@@ -86,7 +84,7 @@ La tarjeta está arriba del texto, en el mismo lugar donde el cliente verá el v
 - **Cada idioma tiene los suyos,** y son opcionales. Se guardan y se publican con lo escrito en ese idioma.
 - **Se sube un archivo `.vtt` o `.srt`,** o se generan (§7).
 - **Se corrigen en Dojo:** una lista con el segundo y el texto de cada línea, al lado del video. Pulsar un segundo lleva el video
-  ahí. Se cambia el texto, no los tiempos *(propuesto)*.
+  ahí. Se cambia el texto, no los tiempos.
 - **Se descargan en `.vtt`,** por ejemplo para traducirlos en otro lado.
 - **Son solo texto:** los estilos y las posiciones del archivo se descartan.
 
@@ -143,12 +141,17 @@ Cuesta [USD 0,006 por minuto](https://aws.amazon.com/transcribe/pricing/) (consu
 - **Si una instalación tuviera uno de la versión 0.40 a la 0.46**, el artículo se sigue leyendo, sin ese video, y la línea se
   va sola la próxima vez que alguien lo guarda en Dojo.
 
-### 9. Imágenes animadas *(propuesto)*
+### 9. Imágenes animadas
 
-Sin videos dentro del texto, un GIF corto sirve para mostrar un paso. Hoy se rechazan.
+Sin videos dentro del texto, un GIF corto sirve para mostrar un paso. Antes de esta decisión se rechazaban.
 
-- **Se sube como cualquier imagen,** en GIF o WebP animado, y con el mismo límite de 5 MB. Se guarda como WebP animado.
-- **Tiene un botón para pausarla.** A quien pidió menos movimiento en su equipo se le muestra quieta.
+- **Se sube como cualquier imagen,** en GIF o WebP animado, y con el mismo límite de 5 MB. Se guarda como WebP animado, de hasta
+  1400 px, que se repite sin parar.
+- **Todos sus cuadros juntos suman hasta 100 millones de píxeles,** unos 100 cuadros de 1280 por 720. Así, un archivo chico no ocupa
+  el servidor por mucho tiempo.
+- **Tiene un botón para pausarla,** para el cliente y para quien escribe. Al pausarla queda en su primer cuadro.
+- **A quien pidió menos movimiento en su equipo se le muestra quieta,** hasta que la reproduce. Si su navegador no sabe dejarla quieta,
+  ve el texto que dice qué muestra.
 
 ### 10. API
 

@@ -6,6 +6,7 @@ import { CALLOUT_ICON } from '../../utils/article-marks';
 import { articleImageUrl } from '../../utils/articles';
 import MessageMarkdown from '../tickets/MessageMarkdown.vue';
 import UiIcon from '../ui/UiIcon.vue';
+import ArticleImage from './ArticleImage.vue';
 
 /**
  * ADR-0170 §1: an article as it is read: its summary, then its text with its tables, callouts and images. The title and the video over it are the caller's, which knows the outline they sit in; `level` is the one
@@ -48,6 +49,7 @@ const imageSource = (imageId: string): string => articleImageUrl(props.productId
       v-if="parts === undefined"
       :body="content.text"
       :image-source="imageSource"
+      :image="ArticleImage"
       :heading-level="level"
     />
     <template
@@ -58,6 +60,7 @@ const imageSource = (imageId: string): string => articleImageUrl(props.productId
         v-if="part.type === 'text'"
         :blocks="part.blocks"
         :image-source="imageSource"
+        :image="ArticleImage"
         :heading-level="level"
       />
       <div
@@ -79,6 +82,7 @@ const imageSource = (imageId: string): string => articleImageUrl(props.productId
                 <MessageMarkdown
                   :blocks="[{ type: 'paragraph', children: cell }]"
                   :image-source="imageSource"
+                  :image="ArticleImage"
                 />
               </th>
             </tr>
@@ -95,6 +99,7 @@ const imageSource = (imageId: string): string => articleImageUrl(props.productId
                 <MessageMarkdown
                   :blocks="[{ type: 'paragraph', children: cell }]"
                   :image-source="imageSource"
+                  :image="ArticleImage"
                 />
               </td>
             </tr>
@@ -118,6 +123,7 @@ const imageSource = (imageId: string): string => articleImageUrl(props.productId
         <MessageMarkdown
           :blocks="part.children"
           :image-source="imageSource"
+          :image="ArticleImage"
           :heading-level="level"
         />
       </div>

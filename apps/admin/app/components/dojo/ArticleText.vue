@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
+import type { Component } from 'vue';
 import { ARTICLE_CALLOUT_KINDS, MAX_ARTICLE_TABLE_COLUMNS } from '@tasuke/sdk';
 import type { ArticleCalloutKind } from '@tasuke/sdk';
 import type { Editor, JSONContent } from '@tiptap/core';
@@ -23,6 +24,7 @@ import type { RichTextState, UploadedFile } from '../../utils/rich-text';
 import type { RichTextDialect, RichTextTool } from '../../utils/rich-text-dialect';
 import RichTextEditor from '../editor/RichTextEditor.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import ArticleImageNode from './ArticleImageNode.vue';
 import type { IconName } from '../ui/icons';
 
 /**
@@ -100,7 +102,7 @@ const calloutTool = (editor: Editor | undefined, kind: ArticleCalloutKind): Rich
 const calloutMenu = (editor: Editor | undefined): RichTextTool => ({ key: 'callout', label: t('dojo.article.calloutMenu'), icon: 'lightbulb', disabled: false, run: () => undefined, menu: ARTICLE_CALLOUT_KINDS.map((kind) => calloutTool(editor, kind)) });
 
 const dialect: RichTextDialect = {
-  extensions: (options) => articleExtensions(options, { calloutLabel: (kind) => t(`dojo.article.callout.${kind}`) }),
+  extensions: (options) => articleExtensions(options, { calloutLabel: (kind) => t(`dojo.article.callout.${kind}`), imageView: ArticleImageNode as Component }),
   write: articleMarkdown,
   pastedHtml: pastedHtmlForArticle,
   tools: (editor) => ({ primary: [tableTool(editor)], extra: ARTICLE_CALLOUT_KINDS.map((kind) => calloutTool(editor, kind)) }),

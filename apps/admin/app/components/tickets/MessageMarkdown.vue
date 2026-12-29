@@ -2,7 +2,7 @@
 import { parseMessageMarkdown } from '@tasuke/sdk';
 import type { MarkdownBlock, MarkdownInline, MarkdownList } from '@tasuke/sdk';
 import { Fragment, computed, h, reactive } from 'vue';
-import type { VNode, VNodeArrayChildren } from 'vue';
+import type { Component, VNode, VNodeArrayChildren } from 'vue';
 import { downloadAttachment } from '../../utils/attachments';
 import { problemMessageKey } from '../../utils/problem';
 import { MESSAGE_LINK_REL, linkedParts, outboundHref, webAddressOf } from '../../utils/outbound-links';
@@ -24,6 +24,8 @@ const props = defineProps<{
   imageSource: (attachmentId: string) => string | undefined;
   /** The download address of an inline file; `undefined` shows its name, not a link. */
   fileHref?: (attachmentId: string) => string | undefined;
+  /** What draws an inline image in place of a plain one, given what that one would have (the images of an article, which may move). */
+  image?: Component;
   /** In a signature an image is a logo or a badge: kept to the height of a few lines. */
   compact?: boolean;
   /** The heading `#` becomes: an `h4` unless the text sits in another outline (an article of Dojo). */
@@ -85,7 +87,7 @@ function inline(node: MarkdownInline, key: number, insideLink: boolean): VNode |
     case 'image': {
       const source = props.imageSource(node.attachmentId);
       if (source === undefined || broken.has(node.attachmentId)) return imageLabel(node.alt);
-      return h('img', {
+      return h(props.image ?? 'img', {
         key,
         class: ['markdown__image', { 'markdown__image--compact': props.compact === true }],
         src: source,

@@ -74,6 +74,35 @@ describe('the field of the text of an article (ADR-0170 §1)', () => {
     expect(wrapper.findAll('[role="toolbar"] [data-tool]').map((button) => button.attributes('data-tool'))).toEqual(['style', 'bold', 'italic', 'link', 'bulletList', 'orderedList', 'image', 'table', 'callout', 'more']); // no files
   });
 
+  it('takes a GIF, which can be paused right there without leaving the text nor changing it (ADR-0179 §9)', async () => {
+    const text = `![El menú](attachment:${IMAGE})`;
+    const opened = await open(text);
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(new Blob(['RIFF0000WEBPVP8X', new Uint8Array([10, 0, 0, 0, 0x02, 0, 0, 0])]))));
+    vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 640, height: 360, close: () => undefined }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: () => undefined } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['first frame'])));
+    await opened.wrapper.get('img.rich__image').trigger('load');
+    await settle();
+    const icon = opened.wrapper.get('[data-part="article-image-motion"] svg');
+    const pressed = vi.spyOn(opened.editor.view.dom.ownerDocument, 'elementFromPoint');
+    await icon.trigger('mousedown', { button: 0 });
+    expect(pressed).not.toHaveBeenCalled(); // the text does not look for what was pressed: it would select the image
+    await icon.trigger('click');
+    expect(opened.wrapper.find('[data-part="article-image-still"]').exists()).toBe(true);
+    expect(opened.wrapper.emitted('change')?.at(-1)).toMatchObject([{ markdown: text }]);
+    expect(opened.editor.getHTML()).toBe(`<p><img data-attachment-id="${IMAGE}" src="/api/knowledge/products/p1/images/${IMAGE}" alt="El menú" class="rich__image"></p>`);
+    vi.restoreAllMocks();
+    expect(opened.wrapper.get('input[type="file"]').attributes('accept')).toContain('image/gif');
+  });
+
+  it('says an image that cannot be shown by its words, and keeps it in the text', async () => {
+    const text = `![El menú](attachment:${IMAGE})`;
+    const opened = await open(text);
+    await opened.wrapper.get('img.rich__image').trigger('error');
+    await settle();
+    expect([opened.wrapper.find('img.rich__image').exists(), opened.wrapper.get('.rich__image-label').text(), opened.written()]).toEqual([false, '[imagen: El menú]', text]);
+  });
+
   describe('a table', () => {
     it('goes in on the empty line the caret is on, or after the block it is in, with its caret in the first cell', async () => {
       const opened = await open();

@@ -1110,8 +1110,8 @@ rutas están en [04](04-casos-de-uso.md).
   fila como encabezado) y avisos (`> [!NOTE]`, `> [!TIP]` y `> [!WARNING]`: Nota, Consejo y Atención). Los dos van solos, nunca
   dentro de una lista, una cita u otro aviso. Un artículo no lleva archivos.
 - **Imágenes (`ArticleImage`).** Son del producto: un artículo las nombra por su id y cada una lleva un texto que dice qué
-  muestra. PNG, JPEG o WebP sin animación, hasta 5 MB, y hasta 50 por artículo. Se guarda una copia en WebP, sin los metadatos
-  del archivo. Con lectura solo se ve la que muestra un artículo publicado. La que ningún borrador, publicación ni versión
+  muestra. PNG, JPEG, WebP o GIF, hasta 5 MB, y hasta 50 por artículo. Se guarda una copia en WebP, sin los metadatos del
+  archivo. Una que se mueve queda como WebP animado, con un botón para pausarla (ADR-0179 §9). Con lectura solo se ve la que muestra un artículo publicado. La que ningún borrador, publicación ni versión
   nombra se borra a los 7 días.
 - **Videos (`ArticleVideo`).** También son del producto. El texto los nombra en una línea propia, `![título](video:<id>)`,
   hasta 10 por artículo. El título es obligatorio, y el buscador lo lee.
