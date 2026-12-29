@@ -471,6 +471,36 @@ describe('the player of the videos of an article (ADR-0170 §1)', () => {
     });
   });
 
+  describe('taken to a moment of it (ADR-0181)', () => {
+    it('begins there when it had not been asked for', async () => {
+      await player.playFrom(40);
+      player.attach(element);
+      element.fire('loadedmetadata');
+      expect([load.mock.calls.length, shown()]).toEqual([1, { playing: '720p', at: 40, paused: false }]);
+    });
+
+    it('goes there and plays, also when it was stopped, without asking for it again', async () => {
+      await started(10);
+      await player.playFrom(40);
+      expect(shown()).toEqual({ playing: '720p', at: 40, paused: false });
+      element.pause();
+      await player.playFrom(0);
+      expect([load.mock.calls.length, shown()]).toEqual([1, { playing: '720p', at: 0, paused: false }]);
+    });
+
+    it('goes to the last one asked for while it loads, and there again after a failure', async () => {
+      load.mockRejectedValueOnce(new Error('offline'));
+      const starting = player.playFrom(40);
+      await player.playFrom(60);
+      await starting;
+      expect(player.state).toBe('FAILED');
+      await player.playFrom(20);
+      player.attach(element);
+      element.fire('loadedmetadata');
+      expect(shown()).toEqual({ playing: '720p', at: 20, paused: false });
+    });
+  });
+
   it('lets go of everything when it is left, whatever arrives later', async () => {
     await started(40);
     element.fire('waiting');

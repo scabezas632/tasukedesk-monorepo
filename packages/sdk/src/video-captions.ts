@@ -31,6 +31,12 @@ export interface VideoCaptionsOptions {
   readonly changed: () => void;
 }
 
+/** All that a video says, in one of its languages: each line with the second it begins at. */
+export interface VideoScript {
+  readonly language: ArticleLanguage;
+  readonly lines: ReadonlyArray<{ readonly start: number; readonly text: string }>;
+}
+
 interface OfferedTrack extends OfferedCaptions {
   readonly track: CaptionTrack;
   /** Each line as the browser has it, and as it was written. */
@@ -51,6 +57,8 @@ export class VideoCaptions {
   language: ArticleLanguage | undefined;
   /** What the API answered when the ones asked for did not arrive: they are off again. */
   failure: unknown;
+  /** All of it, for who writes it beside the video (`write`), once it arrived. */
+  script: VideoScript | undefined;
 
   private readonly options: VideoCaptionsOptions;
   private element: CaptionedElement | undefined;
@@ -61,6 +69,8 @@ export class VideoCaptions {
   /** The last ones that were on. */
   private last: ArticleLanguage | undefined;
   private drawer: 'BROWSER' | 'PAGE' = 'BROWSER';
+  /** The ones that `script` says, or will; none while nobody writes it. */
+  private scriptId: string | undefined;
   /** The browser tells every change, also those made here, which by then are known. Its menu is there only where it draws them. */
   private readonly heard = (): void => {
     if (this.drawer === 'PAGE') return;
@@ -103,6 +113,23 @@ export class VideoCaptions {
     const now = (this.options.now?.() ?? 0) * 1000;
     const on = this.tracks.find(({ language }) => language === this.language);
     return (on?.cues ?? []).filter(({ start, end, text }) => start <= now && now < end && text !== '').map(({ text }) => text);
+  }
+
+  /** The place in `script` of the last line that began. */
+  get lineNow(): number | undefined {
+    const now = this.options.now?.() ?? 0;
+    const begun = this.script?.lines.filter(({ start }) => start <= now).length ?? 0;
+    return begun === 0 ? undefined : begun - 1;
+  }
+
+  /**
+   * Somebody writes all of it beside the video, which may not have been asked for yet: it is in the language of the ones that are on, or else in that of who watches it, in the one it is heard in, or
+   * in the one there is. To be called again when they read another language; what is turned on is followed by itself.
+   */
+  write(): void {
+    const offered = this.options.offered();
+    const wanted = [this.language, this.options.reads(), this.options.sounds()].flatMap((language) => offered.filter((one) => one.language === language))[0] ?? offered[0];
+    if (wanted !== undefined && wanted.id !== this.scriptId) void this.transcribe(wanted);
   }
 
   /** Who draws the lines from now on. */
@@ -152,7 +179,34 @@ export class VideoCaptions {
     this.last = language ?? this.last;
     this.failure = failure;
     this.show();
+    if (this.scriptId !== undefined) this.write();
     this.options.changed();
+  }
+
+  private async transcribe({ id, language }: OfferedCaptions): Promise<void> {
+    const last = this.scriptId;
+    this.scriptId = id;
+    try {
+      const { cues } = await this.ask(id);
+      if (this.scriptId !== id) return;
+      this.script = { language, lines: cues.filter(({ text }) => text !== '').map(({ start, text }) => ({ start: start / 1000, text })) };
+      this.options.changed();
+    } catch {
+      // The video is watched just the same, with the lines there were, if any.
+      if (this.scriptId === id) this.scriptId = last;
+    }
+  }
+
+  /** The lines of the ones with this id, asked for once unless they did not arrive. */
+  private async ask(id: string): Promise<ArticleCaptions> {
+    const asked = this.arrived.get(id) ?? this.options.load(id);
+    this.arrived.set(id, asked);
+    try {
+      return await asked;
+    } catch (error) {
+      if (this.arrived.get(id) === asked) this.arrived.delete(id);
+      throw error;
+    }
   }
 
   private show(): void {
@@ -165,10 +219,8 @@ export class VideoCaptions {
   }
 
   private async fill(on: OfferedTrack): Promise<void> {
-    const asked = this.arrived.get(on.id) ?? this.options.load(on.id);
-    this.arrived.set(on.id, asked);
     try {
-      const { cues } = await asked;
+      const { cues } = await this.ask(on.id);
       if (on.filled) return;
       on.filled = true;
       const Cue = (globalThis as unknown as { readonly VTTCue: CueConstructor }).VTTCue;
@@ -179,7 +231,6 @@ export class VideoCaptions {
       }
       if (this.drawer === 'PAGE') this.options.changed();
     } catch (error) {
-      if (this.arrived.get(on.id) === asked) this.arrived.delete(on.id);
       if (this.language === on.language && this.tracks.includes(on)) this.turn(undefined, error);
     }
   }

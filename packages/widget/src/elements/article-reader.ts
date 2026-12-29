@@ -46,6 +46,8 @@ interface ReaderHost extends ReactiveControllerHost {
   /** The language to read in, and the key a choice of it is kept under (ADR-0172 §2). */
   readonly readingLanguage: ArticleLanguage;
   readonly articleLanguageKey: string | undefined;
+  /** It writes all that a video says beside it (ADR-0181), which is asked for with the article. */
+  readonly writesVideos?: boolean;
 }
 
 /** The id may come from the address of the page, which anyone can write: what cannot be one is never asked for. */
@@ -263,6 +265,7 @@ export class ArticleReader implements ReactiveController {
     // The one that is there goes on: another language of the article shows the same video. Nothing of a new one is requested until the customer asks for it.
     if (video) this.video ??= this.playable(api, article.id, video.id);
     this.video?.player.suit();
+    if (this.host.writesVideos === true) this.video?.player.captions.write();
     this.loadImages();
   }
 

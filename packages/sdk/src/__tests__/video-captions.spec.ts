@@ -166,6 +166,76 @@ describe('the subtitles of the video of an article (ADR-0179 §5, §6)', () => {
     expect(element.tracks.map(({ cues }) => cues)).toEqual([[new FakeCue(1.5, 3, 'x &lt; y')], []]);
   });
 
+  describe('all of it, for who writes it beside the video (ADR-0181)', () => {
+    const LINES = [{ start: 1500, end: 3000, text: 'Abre la obra.' }, { start: 4000, end: 5000, text: '' }, { start: 6000, end: 9000, text: 'Elige <Subir>.' }];
+    let now: number;
+    beforeEach(() => {
+      now = 0;
+      load = vi.fn<(id: string) => Promise<ArticleCaptions>>((id) => Promise.resolve({ cues: id === 'c-es' ? LINES : [{ start: 0, end: 1000, text: 'Open the site.' }] }));
+      captions = new VideoCaptions({ offered: () => offered, load, reads: () => reads, sounds: () => 'es', now: () => now, changed });
+    });
+
+    it('is asked for only when somebody writes it, before the video is, and once', async () => {
+      await settle();
+      expect([load.mock.calls.length, captions.script]).toEqual([0, undefined]);
+      captions.write();
+      captions.write();
+      expect(captions.script).toBeUndefined();
+      await settle();
+      expect(captions.script).toEqual({ language: 'es', lines: [{ start: 1.5, text: 'Abre la obra.' }, { start: 6, text: 'Elige <Subir>.' }] });
+      expect([load.mock.calls, changed.mock.calls.length, captions.language]).toEqual([[['c-es']], 1, undefined]);
+      captions.attach(element);
+      captions.choose('es');
+      await settle();
+      expect([load.mock.calls.length, element.on]).toEqual([1, ['es']]); // the same lines
+    });
+
+    it('is in the language of the subtitles that are on, or of who reads, or of the sound, or the first', async () => {
+      const languageOf = async () => {
+        captions.write();
+        await settle();
+        return captions.script?.language;
+      };
+      reads = 'en';
+      expect(await languageOf()).toBe('en');
+      captions.choose('es');
+      await settle();
+      expect(captions.script?.language).toBe('es'); // it follows what is turned on
+      captions.choose(undefined);
+      offered = [SPANISH];
+      expect(await languageOf()).toBe('es');
+      [offered, reads] = [[ENGLISH], 'es'];
+      expect(await languageOf()).toBe('en');
+    });
+
+    it('says which line was the last to begin', async () => {
+      captions.write();
+      await settle();
+      const at = (seconds: number) => {
+        now = seconds;
+        return captions.lineNow;
+      };
+      expect([at(0), at(1.5), at(3.5), at(5.9), at(6), at(100)]).toEqual([undefined, 0, 0, 0, 1, 1]);
+    });
+
+    it('is not there when it does not arrive, and is asked for again the next time', async () => {
+      load.mockRejectedValueOnce(new Error('offline'));
+      captions.write();
+      await settle();
+      expect([captions.script, captions.failure]).toEqual([undefined, undefined]); // nobody asked for the subtitles themselves
+      captions.write();
+      await settle();
+      expect(captions.script?.lines).toHaveLength(2);
+    });
+
+    it('has nothing to say where there are none', async () => {
+      offered = [];
+      captions.write();
+      await settle();
+      expect([load.mock.calls.length, captions.script, captions.lineNow]).toEqual([0, undefined, undefined]);
+    });
+  });
+
   it('does nothing where there are none', async () => {
     offered = [];
     captions.attach(element);

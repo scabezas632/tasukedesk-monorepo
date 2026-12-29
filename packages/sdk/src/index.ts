@@ -49,7 +49,7 @@ export { ARTICLE_LANGUAGES, articleLanguageOf } from './article-languages.js';
 export type { ArticleLanguage, ArticleLanguageLook, FlagShape } from './article-languages.js';
 export { parseCaptions, toWebVtt } from './captions.js';
 export { VideoCaptions } from './video-captions.js';
-export type { CaptionedElement, CaptionTrack, VideoCaptionsOptions } from './video-captions.js';
+export type { CaptionedElement, CaptionTrack, VideoCaptionsOptions, VideoScript } from './video-captions.js';
 export { isAnimatedWebp } from './animated-image.js';
 export { VIDEO_SPEEDS, VideoControls } from './video-controls.js';
 export type { ControlledElement, ControlledPlayer, VideoFrame, VideoKeyPlace, VideoMenu } from './video-controls.js';

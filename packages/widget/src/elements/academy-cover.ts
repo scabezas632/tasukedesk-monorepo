@@ -535,14 +535,18 @@ export const coverStyles = css`
   /* The article is the page: no card around it, and its lines no longer than they can be followed. */
   .cover-page .reading-main > article.card {
     --_sheet: 0rem;
-    max-width: 46rem;
     border: 0;
     border-radius: 0;
     background: none;
     box-shadow: none;
   }
-  .cover-page .video-frame {
-    border-radius: var(--_radius-card);
+  .cover-page .reading-main > :is(.updated, .closing, .completion),
+  .cover-page article.card > :not(.article-lead, .article-video, .article-body) {
+    max-width: 46rem;
+  }
+  /* Only beside the cover is there something to fold. */
+  .widen {
+    display: none;
   }
   @container ${WIDE} {
     .cover-page .cover-head .head h2,
@@ -821,9 +825,38 @@ export const coverStyles = css`
     .cover-page {
       grid-area: 2 / 2;
     }
+    /* Folded, only the brand keeps its colour, beside the menu. */
+    .cover.wide {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .cover.wide::before {
+      grid-area: 1 / 1;
+    }
+    .cover.wide .cover-brand {
+      padding-block: var(--_space-3);
+    }
+    .cover.wide .cover-body {
+      display: none;
+    }
+    .cover.wide .cover-page {
+      grid-area: 2 / 1 / auto / span 2;
+    }
   }
   /* The questions are in the cover: over the one on screen, a band with where it is; under its buttons, who sees what, as the foot of every page. */
   @container ${WITH_COVER} {
+    .widen {
+      display: inline-flex;
+    }
+    .cover-page .reading-head {
+      flex-wrap: nowrap;
+    }
+    .cover-page .reading-head > :first-child {
+      flex: 1;
+      min-width: 0;
+    }
+    .cover-page .reading-about {
+      flex: none;
+    }
     .cover-page .view.article-view.exam-view:has(.exam-form) {
       gap: 0;
       padding: 0;

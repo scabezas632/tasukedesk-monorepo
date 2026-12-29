@@ -1,0 +1,147 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import '../academy.js';
+import type { TasukeAcademy } from '../academy.js';
+import { click, mount, part, parts, respond, settle, shadow, stubApi, text } from './support.js';
+
+const id = (last: string) => `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b${last}`;
+const [ARTICLE, VIDEO, SPANISH, ENGLISH] = [id('1e01'), id('1f01'), id('1f03'), id('1f04')];
+const CAPTIONS = [
+  { language: 'es', id: SPANISH },
+  { language: 'en', id: ENGLISH },
+];
+const lines = (one: string) => `GET /v1/me/articles/${ARTICLE}/captions/${one}`;
+const FILE = `GET /v1/me/articles/${ARTICLE}/videos/${VIDEO}`;
+const article = (captions: unknown[], language = 'es') => ({
+  id: ARTICLE,
+  title: language === 'es' ? 'Subir el libro de obra' : 'Upload the site log',
+  summary: 'Los pasos.',
+  language,
+  languages: ['es', 'en'],
+  number: 4,
+  minutes: 1,
+  completion: null,
+  exam: null,
+  text: 'Mira cómo se hace.',
+  video: { id: VIDEO, duration: 72, coverId: null, captions },
+  videos: [],
+});
+
+/** ADR-0181: in the portal, all that the video says is beside it, and its lines take the video to their moment. */
+describe('what the video of an article says, in the portal', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const reading = async (captions: unknown[] = CAPTIONS, attributes: Record<string, string> = { layout: 'cover' }, routes: Parameters<typeof stubApi>[0] = {}) => {
+    const api = stubApi({
+      'GET /v1/me/academy': respond.json({ name: 'Academia Obralia', courses: [], current: null, sections: [], learningPaths: [], certificateCount: 0, companyProgress: false }),
+      [`GET /v1/me/articles/${ARTICLE}`]: respond.json(article(captions)),
+      [`GET /v1/me/articles/${ARTICLE}?language=en`]: respond.json(article(captions, 'en')),
+      [`PUT /v1/me/articles/${ARTICLE}/reading`]: () => new Response(null, { status: 204 }),
+      [lines(SPANISH)]: respond.json({ cues: [{ start: 0, end: 7000, text: 'Vamos a subir\nel libro de obra.' }, { start: 8000, end: 20_000, text: 'Abre la obra.' }, { start: 65_000, end: 70_000, text: 'Elige <Subir>.' }] }),
+      [lines(ENGLISH)]: respond.json({ cues: [{ start: 0, end: 7000, text: 'Let’s upload the site log.' }] }),
+      [FILE]: respond.json({ id: VIDEO, duration: 72, versions: [{ quality: '480p', width: 854, height: 480, size: 1_000_000, address: { method: 'GET', url: 'https://store.example.test/480p', headers: {}, expiresAt: '2027-01-01T00:00:00.000Z' } }] }),
+      ...routes,
+    });
+    const element = await mount<TasukeAcademy>('tasuke-academy', { 'article-id': ARTICLE, ...attributes });
+    await settle(element);
+    return { api, element };
+  };
+  const script = (element: Element) => part(element, 'article-video-script');
+  const said = (element: Element) => parts(element, 'article-video-line').map((line) => `${line.getAttribute('aria-current') === 'true' ? '• ' : ''}${text(line)}`);
+  const line = (element: Element, words: string) => parts(element, 'article-video-line').find((one) => text(one).includes(words)) as HTMLElement;
+  const player = (element: Element) => shadow(element).querySelector('video');
+  const moves = async (element: TasukeAcademy, seconds: number) => {
+    const video = player(element);
+    if (video === null) throw new Error('No video');
+    video.currentTime = seconds;
+    video.dispatchEvent(new Event('timeupdate'));
+    await settle(element);
+  };
+
+  it('is written beside it with the moment of each line, before the video is asked for', async () => {
+    const { api, element } = await reading();
+    expect([script(element)?.closest('[part=article-video]'), text(script(element)?.querySelector('h3'))]).toEqual([part(element, 'article-video'), 'Lo que dice el video']);
+    expect(said(element)).toEqual(['0:00 Vamos a subir el libro de obra.', '0:08 Abre la obra.', '1:05 Elige <Subir>.']);
+    expect(script(element)?.querySelector('ol')?.getAttribute('lang')).toBe('es');
+    expect(api.calls.filter(({ path }) => path.includes('/videos/'))).toEqual([]);
+  });
+
+  it('is not there without subtitles, nor when they do not arrive, nor inside a product, which asks for none', async () => {
+    const without = await reading([]);
+    expect([script(without.element), part(without.element, 'article-video-play')]).toEqual([null, expect.anything()]);
+    document.body.replaceChildren();
+    const failed = await reading(CAPTIONS, { layout: 'cover' }, { [lines(SPANISH)]: respond.problem(503, 'UNAVAILABLE') });
+    expect([script(failed.element), part(failed.element, 'article-video-subtitles-error')]).toEqual([null, null]);
+    document.body.replaceChildren();
+    const inside = await reading(CAPTIONS, {});
+    expect([script(inside.element), inside.api.calls.filter(({ path }) => path.includes('/captions/'))]).toEqual([null, []]);
+  });
+
+  it('takes the video to the line that is pressed, which begins it, and marks the one that is said', async () => {
+    const { element } = await reading();
+    const pressed = line(element, 'Abre la obra');
+    pressed.focus();
+    await click(element, pressed);
+    const video = player(element);
+    video?.dispatchEvent(new Event('loadedmetadata'));
+    await settle(element);
+    expect([video?.currentTime, video?.paused, shadow(element).activeElement]).toEqual([8, false, line(element, 'Abre la obra')]); // whoever follows the lines stays in them
+    expect(said(element)).toEqual(['0:00 Vamos a subir el libro de obra.', '• 0:08 Abre la obra.', '1:05 Elige <Subir>.']);
+    await moves(element, 66);
+    expect(said(element).at(-1)).toBe('• 1:05 Elige <Subir>.');
+    video?.pause();
+    await click(element, line(element, 'Vamos a subir'));
+    expect([player(element), video?.currentTime, video?.paused]).toEqual([video, 0, false]);
+  });
+
+  it('is one stop of the keyboard, walked with the arrows', async () => {
+    const { element } = await reading();
+    const stops = () => parts(element, 'article-video-line').map((one) => one.tabIndex);
+    const key = async (name: string) => {
+      const event = new KeyboardEvent('keydown', { key: name, bubbles: true, composed: true, cancelable: true });
+      shadow(element).activeElement?.dispatchEvent(event);
+      await settle(element);
+      return [event.defaultPrevented, text(shadow(element).activeElement).slice(0, 4)];
+    };
+    expect(stops()).toEqual([0, -1, -1]);
+    line(element, 'Vamos a subir').focus();
+    expect([await key('ArrowDown'), await key('End'), await key('ArrowDown'), await key('ArrowUp'), await key('Home'), await key('a')]).toEqual([[true, '0:08'], [true, '1:05'], [true, '1:05'], [true, '0:08'], [true, '0:00'], [false, '0:00']]);
+    await click(element, line(element, 'Elige'));
+    player(element)?.dispatchEvent(new Event('loadedmetadata'));
+    await settle(element);
+    expect(stops()).toEqual([-1, -1, 0]); // the one that is said
+  });
+
+  it('follows the language the article is read in', async () => {
+    const { element } = await reading();
+    element.setAttribute('lang', 'en');
+    await settle(element);
+    await settle(element);
+    expect([text(script(element)?.querySelector('h3')), said(element), script(element)?.querySelector('ol')?.getAttribute('lang')]).toEqual(['What the video says', ['0:00 Let’s upload the site log.'], 'en']);
+  });
+
+  it('may have the whole page, without the course beside it, while something is read', async () => {
+    const { element } = await reading();
+    const wide = () => part(element, 'widen');
+    const cover = () => shadow(element).querySelector('.cover')?.classList.contains('wide');
+    expect([text(wide()), cover()]).toEqual(['Ampliar', false]);
+    await click(element, wide());
+    expect([text(wide()), cover()]).toEqual(['Reducir', true]);
+    element.articleId = undefined;
+    await settle(element);
+    expect([wide(), cover()]).toEqual([null, false]); // every other page has its cover
+    element.articleId = ARTICLE;
+    await settle(element);
+    expect([text(wide()), cover()]).toEqual(['Reducir', true]);
+    await click(element, wide());
+    expect(cover()).toBe(false);
+  });
+
+  it('has no such button inside a product', async () => {
+    const { element } = await reading(CAPTIONS, {});
+    expect(part(element, 'widen')).toBeNull();
+  });
+});

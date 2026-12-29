@@ -107,6 +107,10 @@ export const academyEs = {
     /** The title of the article follows it, on screen or for who listens. */
     next: 'Siguiente:',
     previousStep: 'Anterior',
+    /** ADR-0181: beside the video of an article, in a portal, and the button that gives the article the whole page or folds it back. */
+    videoSays: 'Lo que dice el video',
+    widen: 'Ampliar',
+    narrow: 'Reducir',
     complete: 'Marcar como leído',
     /** ADR-0170 §10: said before the first thing is kept, so it is there every time there is something to complete. */
     completeNote: 'El equipo del producto y tu empresa pueden ver qué completaste.',
@@ -367,6 +371,9 @@ export const academyEn: typeof academyEs = {
     courseGone: 'This course is no longer available.',
     next: 'Next:',
     previousStep: 'Previous',
+    videoSays: 'What the video says',
+    widen: 'Expand',
+    narrow: 'Reduce',
     complete: 'Mark as read',
     completeNote: 'The product team and your company can see what you have completed.',
     completed: 'Completed',

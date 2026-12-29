@@ -20,6 +20,11 @@ el título, así que el video dibujado encima quedaba antes en la pantalla y des
   versiones publicadas y la página de quien solo lee en Dojo.
 - **En Dojo el video se agrega y se cambia en ese lugar,** sobre la misma hoja, entre el resumen y el texto. Es una sola tarjeta
   para todos los idiomas: al pasar de uno a otro va con quien escribe.
+- **En el portal de la academia, lo que dice el video va a su lado** (debajo, donde no hay ancho): las líneas de sus subtítulos con
+  su momento. Presionar una reproduce el video desde ahí, y la que se está diciendo queda marcada. Está en el idioma de los
+  subtítulos activados o, si no hay, en el de quien lee. Se pide al abrir el artículo, para poder leerla antes de ver el video; el
+  video se sigue pidiendo solo al reproducirlo. Sin subtítulos no hay lista.
+- **«Ampliar»** pliega el curso que está al costado y deja la página entera al artículo; «Reducir» lo devuelve.
 - **Lo demás del ADR-0179 sigue igual:** el video es opcional y uno solo, no empieza solo, se ve de borde a borde de la hoja y su
   espacio está reservado.
 

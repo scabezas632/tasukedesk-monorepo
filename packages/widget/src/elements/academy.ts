@@ -16,12 +16,14 @@ import type {
 import { css, html, nothing } from 'lit';
 import type { PropertyValues, TemplateResult } from 'lit';
 import { cache } from 'lit/directives/cache.js';
+import { classMap } from 'lit/directives/class-map.js';
 import { completeArticle, readAcademy, readCertificates, readCompanyPeople, readCompanySubjects, readCourse, readLearningPath, readSection, searchArticles } from '../api/academy-api.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import { formatDay } from '../format/dates.js';
 import { translateAcademy } from '../i18n/academy-messages.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import { theme } from '../theme/theme.js';
+import { renderVideoScript, videoScriptStyles } from './academy-video-script.js';
 import { articlePageStyles, hasArticle, renderMore, renderCourseCard } from './academy-article.js';
 import { BarLift } from './academy-bar.js';
 import { certificateStyles, CertificateViewer, mayBeShared, renderCertificate, renderCertificateList, renderSeeCertificate } from './academy-certificates.js';
@@ -169,6 +171,7 @@ export class TasukeAcademy extends TasukeElement {
     sheetStyles,
     textSizeStyles,
     coverStyles,
+    videoScriptStyles,
     css`
       .tools {
         padding: var(--_space-4) var(--_space-4) 0;
@@ -277,6 +280,7 @@ export class TasukeAcademy extends TasukeElement {
     menuOpen: { state: true },
     searchOpen: { state: true },
     unfolded: { state: true },
+    wide: { state: true },
     section: { state: true },
     words: { state: true },
     results: { state: true },
@@ -300,6 +304,8 @@ export class TasukeAcademy extends TasukeElement {
   /** What they opened of the course in the cover of a portal, until they go somewhere else: its steps, where the page is narrow, and one of its sections. */
   declare private unfolded: boolean;
   declare private section: { readonly open: number | undefined } | undefined;
+  /** In a portal, what is read has the whole page: they folded the cover, which is there again everywhere else. */
+  declare private wide: boolean;
   /** What the search field says. */
   declare private words: string;
   /** What the words found, which goes over the page; none while there are too few of them to search for. */
@@ -352,6 +358,7 @@ export class TasukeAcademy extends TasukeElement {
     this.menuOpen = false;
     this.searchOpen = false;
     this.unfolded = false;
+    this.wide = false;
     this.words = '';
   }
 
@@ -978,13 +985,17 @@ export class TasukeAcademy extends TasukeElement {
     return this.layout === COVER;
   }
 
+  get writesVideos(): boolean {
+    return this.isCover;
+  }
+
   /** The page of a portal: the brand, the menu, the course of the customer and, beside them, what they opened. */
   private renderCover(): TemplateResult {
     const { kind } = this.whereabouts;
     const home = this.home.kind === 'ready' ? this.home.value : undefined;
     const { name, first, last } = home === undefined ? { name: this.t('academy.title'), first: [], last: [] } : this.menuOf(home, (kind === 'home' || kind === 'list') && answeredOf(this.results) === undefined);
     const over = kind === 'course' || kind === 'path' || (kind === 'home' && this.results === undefined);
-    return html`<div class=${over ? 'cover first' : 'cover'} @keydown=${(event: KeyboardEvent) => this.leaveMenu(event)}>
+    return html`<div class=${classMap({ cover: true, first: over, wide: this.wide && kind === 'article' })} @keydown=${(event: KeyboardEvent) => this.leaveMenu(event)}>
       ${renderCoverBrand(this, this.menuOpen, () => this.toggleMenu())} ${renderCoverMenu(name, [...first, ...last], this.menuOpen, renderTextSize(this))} ${this.renderCoverBody(kind, home)}
       <div class="cover-page">${cache(this.renderView())}</div>
     </div>`;
@@ -1336,14 +1347,15 @@ export class TasukeAcademy extends TasukeElement {
       <div class="view article-view reading ${aside === nothing ? '' : 'with-aside'}">
         <div class="reading-main">
           <div class="reading-head">
-            <div>${renderCrumbs(this, { home: () => this.goHome(), place: this.placeOf(), current })} ${this.renderNote()}</div>
+            <div>${renderCrumbs(this, { home: () => this.goHome(), place: this.placeOf(), current })} ${this.isCover ? nothing : this.renderNote()}</div>
             <div class="reading-about">
               ${walk === undefined ? nothing : html`<p class="step-count" part="step-count">${this.t('academy.stepOf', { step: String(walk.at + 1), count: String(steps) })}</p>`}
               ${minutes === undefined ? nothing : html`<p class="length" part="article-length">${clock('')}${timeOf(this, minutes)}</p>`}
+              ${this.isCover ? html`<button type="button" class="secondary widen" part="widen" @click=${() => (this.wide = !this.wide)}>${this.t(this.wide ? 'academy.narrow' : 'academy.widen')}</button>` : nothing}
             </div>
           </div>
           ${this.reader.completion?.updated === true ? html`<p class="updated" part="updated">${info('')}${this.t('academy.updated')}</p>` : nothing}
-          ${renderArticleCard(this, this.reader, article)}
+          ${renderArticleCard(this, this.reader, article, this.isCover ? { note: this.renderNote(), beside: (video) => renderVideoScript(this, video) } : undefined)}
           ${number === undefined ? nothing : walk === undefined ? this.renderClosing(article, number) : this.renderStepEnd(article, walk.course)}
         </div>
         ${aside}

@@ -16,14 +16,26 @@ export interface PlayableVideo {
   readonly player: ArticleVideoPlayer;
   readonly attach: (element: Element | undefined) => void;
   readonly hold: (box: Element | undefined) => void;
+  /** What is said now, where its lines are written: it is kept in sight in their list, unless the customer took the list elsewhere. */
+  readonly follow: (line: Element | undefined) => void;
 }
+
+/** Whether a line shows whole in its list. */
+const isInSight = (line: HTMLElement, list: HTMLElement): boolean => line.offsetTop >= list.scrollTop && line.offsetTop + line.offsetHeight <= list.scrollTop + list.clientHeight;
 
 /** Making it requests nothing: the video is asked for when the customer presses it. */
 export function playableVideo(options: ArticleVideoPlayerOptions): PlayableVideo {
   const player = new ArticleVideoPlayer(options);
   let sized: ResizeObserver | undefined;
+  let last: HTMLElement | undefined;
   return {
     player,
+    follow: (element) => {
+      if (element === undefined) return;
+      const [line, list] = [element as HTMLElement, element.parentElement as HTMLElement];
+      if ((last?.parentElement !== list || isInSight(last, list)) && !isInSight(line, list)) list.scrollTop = line.offsetTop - list.clientHeight / 4;
+      last = line;
+    },
     hold: (box) => player.controls.attach(box),
     attach: (element) => {
       const video = element as HTMLVideoElement | undefined;
@@ -137,10 +149,18 @@ export interface VideoAbout {
   readonly cover: string | undefined;
 }
 
+/** What is drawn beside the video, once there is something. */
+export type BesideVideo = (video: PlayableVideo) => TemplateResult | typeof nothing;
+
 /** The video of the open article. Parts `article-video`, `article-video-play`, `article-video-error`, `article-video-player`, `article-video-audio-error`, `article-video-subtitles-error` and those of its controls (`video-controls.ts`). */
-export function renderArticleVideo(element: TasukeElement, video: PlayableVideo, about: VideoAbout): TemplateResult {
+export function renderArticleVideo(element: TasukeElement, video: PlayableVideo, about: VideoAbout, beside?: BesideVideo): TemplateResult {
   const { player } = video;
-  return html`<div class="article-video" part="article-video">${player.state === 'READY' ? renderPlayer(element, about, player, video) : renderButton(element, about, player)}</div>`;
+  return html`<div class="article-video" part="article-video">
+    <div class="video-stage">
+      <div>${player.state === 'READY' ? renderPlayer(element, about, player, video) : renderButton(element, about, player)}</div>
+      ${beside?.(video) ?? nothing}
+    </div>
+  </div>`;
 }
 
 /** Its cover and how long it is, until the customer asks for it; and why it did not load, with the same button to try again. */

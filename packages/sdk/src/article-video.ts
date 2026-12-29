@@ -247,6 +247,16 @@ export class ArticleVideoPlayer {
     this.options.changed();
   }
 
+  /** The person pressed a moment of it: it plays from there, and is asked for when it had not been. */
+  async playFrom(seconds: number): Promise<void> {
+    if (this.state !== 'READY') {
+      this.position = seconds;
+      return this.start();
+    }
+    this.seek(seconds);
+    if (this.paused) this.toggle();
+  }
+
   /** The person wants to watch it, or to try again after a failure, which goes on where it was. */
   async start(): Promise<void> {
     if (this.state === 'LOADING' || this.state === 'READY') return;
