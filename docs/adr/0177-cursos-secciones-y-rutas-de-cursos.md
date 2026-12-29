@@ -1,7 +1,7 @@
 # ADR-0177: Cursos con secciones, y rutas que agrupan cursos
 
 - Estado: Aceptada (2026-12-28)
-- Implementación: Pendiente (la etapa 1 está en desarrollo)
+- Implementación: Completa (2026-12-28, etapas 1 y 2)
 - Fecha: 2026-12-28
 - Decidido por el dueño del producto, 2026-12-28:
   - El cliente lee «Curso» donde hoy lee «Ruta».

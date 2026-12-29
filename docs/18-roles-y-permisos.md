@@ -174,10 +174,10 @@ marca, las personas y el acceso.
 | Escribir y editar borradores, subir imágenes y videos, ver las versiones | ❌ | ✅ | ✅ | ✅ | ❌ |
 | Confirmar que un artículo sigue vigente | ❌ | Si está a su cargo | ✅ | ✅ | ❌ |
 | Publicar, archivar y restaurar | ❌ | ❌ | ✅ | ✅ | ❌ |
-| Ver y armar las rutas, publicarlas y archivarlas | ❌ | ❌ | ✅ | ✅ | ❌ |
-| Escribir el examen de un artículo o de una ruta, y ver cuánta gente falla cada pregunta | ❌ | ❌ | ✅ | ✅ | ❌ |
-| Ver quién completó un artículo, quién terminó una ruta y quién aprobó un examen (nombre, empresa y día) | ❌ | ❌ | ✅ | ✅ | ❌ |
-| Dar un certificado con un examen o con una ruta, ver el de cada persona y anularlo | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Ver y armar los cursos y las rutas, publicarlos y archivarlos | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Escribir el examen de un artículo o de un curso, y ver cuánta gente falla cada pregunta | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Ver quién completó un artículo, quién terminó un curso o una ruta y quién aprobó un examen (nombre, empresa y día) | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Dar un certificado con un examen, un curso o una ruta, ver el de cada persona y anularlo | ❌ | ❌ | ✅ | ✅ | ❌ |
 | Cambiar la persona a cargo y la fecha de revisión | ❌ | ❌ | ✅ | ✅ | ❌ |
 | Ver los indicadores de los artículos | ❌ | ❌ | ✅ | ✅ | ❌ |
 | Ver los temas con más tickets que no tienen un artículo | ❌ | ❌ | Si tiene un rol en Desk ¹⁴ | ✅ | ❌ |
@@ -194,10 +194,10 @@ puede leer el ticket, y un rol en Dojo no alcanza. En la ficha del contacto en C
 artículos que abrió: los ve cualquiera con un rol en Desk en ese producto, también de solo lectura; un rol solo en Dojo,
 no. Borrarlo sigue siendo del administrador del producto.
 
-Los clientes del producto leen todo lo publicado, artículos y rutas, sin otro permiso, en la academia y en las sugerencias
+Los clientes del producto leen todo lo publicado, artículos, cursos y rutas, sin otro permiso, en la academia y en las sugerencias
 del widget. Cada uno ve su propio avance. El de otra persona lo ve solo quien sigue la capacitación de su empresa: hace falta que
 su producto lo marque en el token y que el administrador lo haya encendido. Ve qué completó o aprobó la gente de esa empresa, y
-cuándo, por persona o por ruta y artículo; nunca su nota ni sus intentos. Qué respondió alguien en un examen no se guarda, así
+cuándo, por persona o por ruta, curso y artículo; nunca su nota ni sus intentos. Qué respondió alguien en un examen no se guarda, así
 que no lo ve nadie. Su certificado lo ven esa persona y los editores del producto; por qué se anuló, solo ellos. Si el producto
 lo permite y la persona lo hace público, lo ve también quien tenga el enlace, sin cuenta: nadie del equipo puede decidirlo
 por ella. Quien puede responder a un cliente puede poner en la respuesta el enlace a un artículo publicado, con «Insertar

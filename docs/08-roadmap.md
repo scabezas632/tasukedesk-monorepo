@@ -222,16 +222,18 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
      producto; el agente ve qué leyó el cliente, junto a su ticket y en su ficha, y los editores, qué temas no tienen un
      artículo y cuáles conviene mejorar.
   2. Academia dentro del producto (completa): la página de la academia, con los artículos por tema, el buscador y «¿Te
-     sirvió?»; «Insertar artículo» en la respuesta; las rutas con el avance de cada cliente; los videos; el examen y el
-     certificado opcionales de un artículo o de una ruta. El certificado lleva la marca del producto y el diseño que elige, y
+     sirvió?»; «Insertar artículo» en la respuesta; los cursos con el avance de cada cliente; los videos; el examen y el
+     certificado opcionales de un artículo o de un curso. El certificado lleva la marca del producto y el diseño que elige, y
      un enlace público con su código QR si la persona quiere; la dirección para clientes también es opcional.
   3. Avance por empresa (completa): quien sigue la capacitación de su empresa ve en la academia qué completó o aprobó cada
-     persona, y quiénes hicieron cada ruta y cada artículo, con el día, si el producto lo enciende.
+     persona, y quiénes hicieron cada ruta, cada curso y cada artículo, con el día, si el producto lo enciende.
   4. Academia pública y 5. asistente con IA
      ([ADR-0169](adr/0169-asistente-con-ia-en-el-widget.md), Propuesta): sin empezar.
 - Artículos de la academia en varios idiomas ([ADR-0172](adr/0172-articulos-en-varios-idiomas.md)): una versión en español y
-  otra en inglés del mismo artículo, de sus rutas y de su examen, con un selector y un solo avance (completo); falta un botón
+  otra en inglés del mismo artículo, de sus cursos y rutas y de su examen, con un selector y un solo avance (completo); falta un botón
   que traduzca el borrador con un servicio conectado, que pide su propia aprobación.
+- Cursos con secciones, y rutas que agrupan cursos ([ADR-0177](adr/0177-cursos-secciones-y-rutas-de-cursos.md), completo): el
+  certificado de una ruta es opcional. Sin fecha: la duración de cada curso y para quién es.
 - Comunicados y estado del servicio ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md), aceptada, en tres etapas; se
   publican en Tasuke Shirase, la tercera aplicación del panel):
   1. Comunicados (completa): la aplicación, el rol Publicador, los componentes con sus grupos y los widgets donde se ven, los

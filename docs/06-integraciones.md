@@ -521,7 +521,7 @@ Los elementos son:
 | `<tasuke-my-tickets>` | «Mis consultas»: las consultas del cliente en ese producto (o en los productos del grupo, cada una con la etiqueta de su alias), de la más reciente a la más antigua, cada una con su asunto y su estado, con las anteriores a pedido. |
 | `<tasuke-ticket-thread>` | Una consulta como correspondencia: su número, estado y asunto (con el sello de resuelto), las cartas de «Tú» y de «Soporte» con su fecha, y la caja de respuesta. |
 | `<tasuke-new-ticket>` | «Nueva consulta»: tema opcional del producto (en cascada, hasta tres niveles, cualquier nivel), los campos personalizados del producto para ese tema, asunto opcional de una línea y mensaje. En el widget de un grupo, primero un alias obligatorio («Elige un tema») y después, opcionales, hasta dos niveles de temas bajo él. Si el producto lo activó, ofrece hasta tres artículos que podrían servir (ver «Artículos sugeridos»). |
-| `<tasuke-academy>` | La academia, desde su propio archivo, con su propio menú: un inicio con el buscador y el paso que sigue, las rutas con el avance del cliente, los artículos por tema (por alias, en un grupo) y «Mis certificados». Un artículo se abre en lugar de la lista y termina en «¿Te sirvió?» y «Marcar como leído», o en su examen si tiene uno. |
+| `<tasuke-academy>` | La academia, desde su propio archivo, con su propio menú: un inicio con el buscador y el paso que sigue, los cursos con el avance del cliente, las rutas si hay alguna, los artículos por tema (por alias, en un grupo) y «Mis certificados». Un artículo se abre en lugar de la lista y termina en «¿Te sirvió?» y «Marcar como leído», o en su examen si tiene uno. |
 
 - **Qué ve el cliente:** solo lo que la vista de cliente de la API devuelve: número, fecha de apertura, origen, su asunto
   en sus propias palabras, una etiqueta fija por categoría de estado (Recibido, En curso, Esperamos tu respuesta, En pausa,
@@ -610,7 +610,10 @@ Los elementos son:
     el administrador del producto en Tasuke Dojo.
   - **El menú** queda a la vista mientras la página se mueve. Si la página tiene un encabezado fijo arriba, dice su alto en la
     propiedad CSS `--tasuke-academy-top` (por ejemplo, `3.5rem`) para que no lo tape.
-  - **Al pie de un artículo de una ruta** queda una barra pegada al borde de lo que se desplaza. Mientras se ve, el botón
+  - **Los cursos y las rutas** ([ADR-0177](adr/0177-cursos-secciones-y-rutas-de-cursos.md)): un curso es una lista ordenada de
+    artículos, que puede estar dividida en secciones, y una ruta es una lista ordenada de cursos (`GET /v1/me/courses/:id` y
+    `GET /v1/me/learning-paths/:id`). El orden orienta y no bloquea nada. «Rutas» está en el menú solo si hay una publicada.
+  - **Al pie de un artículo de un curso** queda una barra pegada al borde de lo que se desplaza. Mientras se ve, el botón
     «Ayuda» de la misma página sube sobre ella. La academia pide el tema del artículo con el artículo mismo
     (`section`, o `null` si la academia no lo ofrece en ningún tema), para decir dónde está y ofrecer otros del mismo.
   - **El buscador** manda lo que el cliente escribe en el cuerpo de `POST /v1/me/article-search`. Sirve solo para comparar:
@@ -621,11 +624,11 @@ Los elementos son:
   - **El avance** se guarda cuando el cliente pulsa «Marcar como leído» (`PUT /v1/me/articles/:id/completion`). Junto al
     botón, antes de la primera vez, la academia le avisa que el equipo del producto y su empresa pueden ver qué completó. Es
     de la persona que nombra el token, no del navegador: lo encuentra en su próxima visita mientras `sub` no cambie.
-  - **El examen** de un artículo o de una ruta, si un editor lo puso, se hace en la misma página (`GET /v1/me/exams/:id` y
+  - **El examen** de un artículo o de un curso, si un editor lo puso, se hace en la misma página (`GET /v1/me/exams/:id` y
     `POST /v1/me/exams/:id/attempts`). Se corrige en la API: ni la página ni el navegador reciben las respuestas correctas, y
     un evento de la academia no dice qué respondió el cliente. La academia le avisa que el equipo del producto y su empresa
     pueden ver qué aprobó, y que solo el equipo ve cuántos intentos hizo.
-  - **Los certificados** que da un artículo o una ruta, si un editor lo pidió, están en «Mis certificados»
+  - **Los certificados** que da un artículo, un curso o una ruta, si un editor lo pidió, están en «Mis certificados»
     (`GET /v1/me/certificates`). Llevan el nombre que manda el claim `name` del token del cliente. Si estaba mal, se corrige en el
     producto: cuando el token trae el nuevo, la academia le ofrece actualizarlo. Con un correo en `name` no se emite ninguno.
     Cada elemento de la lista trae `name` (o `null`), `logo`, `design` (encabezado, marco, medalla y título), `signature` y
@@ -639,7 +642,7 @@ Los elementos son:
     previa del enlace. Ni la academia ni la API le mandan nada a LinkedIn. Dentro de
     un `<iframe>` de otro origen, los botones de copiar necesitan `allow="clipboard-write"`; sin él, avisan que no pudieron.
   - **El avance de una empresa** lo ve, en «Avance de tu empresa», quien sigue la capacitación de su gente
-    (`GET /v1/me/company-progress/people`, y `/subjects` por ruta y artículo). Hacen falta tres cosas: que el administrador del
+    (`GET /v1/me/company-progress/people`, y `/subjects` por ruta, curso y artículo). Hacen falta tres cosas: que el administrador del
     producto encienda «Las empresas ven el avance de su gente» en Tasuke Dojo; que el token traiga `companyScope: true`
     ([ADR-0023](adr/0023-identidad-del-cliente-en-el-widget.md)), y que esa persona tenga una empresa en Tasuke Desk, por el claim
     `company`, por el dominio de su correo o porque alguien la vinculó

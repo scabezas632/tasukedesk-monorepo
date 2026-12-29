@@ -1552,7 +1552,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Logotipo y colores de los certificados (los de «Marca») | `CertificateBrand` |
 | Página pública de un certificado | `GetCertificatePage` (`GET /v1/public/certificates/:code`) |
 | Avance por empresa; «Avance de tu empresa», «Por persona» | company progress; `ListCompanyPeople`, `GetCompanyPerson` (`GET /v1/me/company-progress/people` y `/people/:id`) |
-| «Por ruta y artículo» | `CompletedSubject`; `ListCompanySubjects`, `GetCompanySubject` (`GET /v1/me/company-progress/subjects` y `/subjects/:id`) |
+| «Por contenido» (rutas, cursos y artículos) | `CompletedSubject`; `ListCompanySubjects`, `GetCompanySubject` (`GET /v1/me/company-progress/subjects` y `/subjects/:id`) |
 | Las empresas ven el avance de su gente (la llave del producto) | `KnowledgeSettings.showsCompanyProgress` |
 | Quien sigue la capacitación de su empresa | `companyScope` en el token del producto (ADR-0023) |
 | Dirección para clientes | `CUSTOMER_PUBLIC_URL` (en el chart, `customerPublicUrl`) |
