@@ -178,10 +178,10 @@ test.describe('the progress of the company in <tasuke-academy> (ADR-0170 §10)',
 
   test('a company of a hundred, with long names, is read wide and on a phone without scrolling sideways', async ({ page }) => {
     const name = 'a'.repeat(80);
-    const items = Array.from({ length: 100 }, (_, at) => ({ id: `0198f0c1-7b2e-7c3a-9d41-0000000a${String(at).padStart(4, '0')}`, name: at === 0 ? name : `Persona ${String(at)}`, courseCount: 2, articleCount: 7, examCount: 2, lastAt: '2026-12-22T15:00:00.000Z' }));
+    const items = Array.from({ length: 100 }, (_, at) => ({ id: `0198f0c1-7b2e-7c3a-9d41-0000000a${String(at).padStart(4, '0')}`, name: at === 0 ? name : `Persona ${String(at)}`, learningPathCount: 1, courseCount: 2, articleCount: 7, examCount: 2, lastAt: '2026-12-22T15:00:00.000Z' }));
     await page.route('**/company-progress/people?*', (route: Route) => route.fulfill({ json: { total: 100, items, nextCursor: null } }));
     const title = 'T'.repeat(200);
-    await page.route('**/company-progress/people/*', (route: Route) => route.fulfill({ json: { id: items[0]?.id, name, courses: [], articles: [{ id: items[1]?.id, title, completedAt: '2026-12-22T15:00:00.000Z', passedAt: '2026-12-22T15:00:00.000Z' }] } }));
+    await page.route('**/company-progress/people/*', (route: Route) => route.fulfill({ json: { id: items[0]?.id, name, learningPaths: [], courses: [], articles: [{ id: items[1]?.id, title, completedAt: '2026-12-22T15:00:00.000Z', passedAt: '2026-12-22T15:00:00.000Z' }] } }));
     for (const viewport of [wide, { width: 320, height: 640 }]) {
       await page.setViewportSize(viewport);
       const academy = await openAcademy(page, FOLLOWS, newcomer());
