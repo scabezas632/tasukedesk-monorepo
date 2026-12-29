@@ -1,7 +1,7 @@
 # ADR-0179: Un solo video por artículo, con subtítulos y audio en cada idioma
 
-- Estado: Propuesta
-- Implementación: Pendiente (espera la aprobación del dueño del producto)
+- Estado: Aceptada (2026-12-29)
+- Implementación: Pendiente (las cinco etapas de §12)
 - Fecha: 2026-12-29
 - Decidido por el dueño del producto, 2026-12-29:
   - Un artículo lleva un solo video, y se sube fuera del cuadro de texto.
@@ -9,7 +9,9 @@
   - El diseño es el A de las tres propuestas: el video encabeza la hoja.
   - El video es el mismo en todos los idiomas. Cada idioma puede tener sus subtítulos y su audio, y las dos cosas entran ahora.
   - Los subtítulos se pueden generar solos con AWS. Es una configuración opcional, detrás de un adaptador.
-- Modificaría a:
+  - AWS no usa los audios para mejorar su servicio (§7).
+  - Los artículos de hoy no llevan videos, así que no se migra nada (§8).
+- Modifica a:
   - [ADR-0170](0170-academia-para-clientes.md) (§1: hoy un video es una línea del texto, y entran hasta 10)
   - [ADR-0172](0172-articulos-en-varios-idiomas.md) (§1: hoy cada idioma tiene sus propios videos)
 - Relacionada con: [ADR-0178](0178-duracion-de-los-cursos-y-para-quien-son.md) (§1)
@@ -24,7 +26,7 @@
 | Antes de pulsarlo | Un recuadro con su título | Su portada |
 | En otro idioma | Se sube otro video | El mismo, con subtítulos y audio en ese idioma |
 
-Lo marcado *(propuesto)* espera la aprobación del dueño del producto.
+Lo marcado *(propuesto)* puede cambiar de nombre o de detalle al implementarse.
 
 ## Contexto
 
@@ -126,23 +128,20 @@ avisa antes de reemplazarlo y en cada idioma.
 |---|---|
 | Los videos en S3 de AWS, en la misma región | [El servicio lo exige](https://docs.aws.amazon.com/transcribe/latest/dg/API_Media.html). Con otro almacén compatible no se puede |
 | Permiso para crear, leer y borrar trabajos de transcripción | La API los pide con su mismo rol y borra cada uno al terminar |
-| Decidir si AWS puede usar los audios para mejorar el servicio | [Lo hace si no se le dice que no](https://docs.aws.amazon.com/transcribe/latest/dg/opt-out.html), con una política de AWS Organizations |
+| Una política de AWS Organizations que le impida usar los audios | [Los usa para mejorar el servicio si no se le dice que no](https://docs.aws.amazon.com/transcribe/latest/dg/opt-out.html) |
+
+**La política va primero.** Tasuke Desk no puede ponerla ni comprobarla: se activa en la cuenta que administra la organización de AWS,
+y la guía de instalación la pide antes de conectar el servicio.
 
 Cuesta [USD 0,006 por minuto](https://aws.amazon.com/transcribe/pricing/) (consultado el 2026-12-29): unos 4 centavos por un video de
 6 minutos.
 
-### 8. Los artículos que ya tienen videos en el texto *(propuesto)*
+### 8. Los artículos que ya existen
 
-| Videos en el texto | Qué pasa |
-|---|---|
-| Uno | Sube solo a su lugar nuevo, en el borrador y en lo publicado |
-| Varios | Sube el primero. Los demás se siguen viendo donde están, hasta que alguien edite el artículo |
-| Uno en otro idioma | Se sigue viendo donde está. No se convierte en el audio de ese idioma, porque la imagen puede ser otra |
-
-- **Al editar uno con videos en el texto**, Dojo pide sacarlos antes de guardar.
-- **Las versiones guardadas no cambian:** se leen como se publicaron.
-- **No se publica otra versión**, así que nadie pierde su avance ni su certificado.
-- **Los que suben no tienen portada** hasta que alguien reemplace el video.
+- **No hay migración.** El dueño del producto confirmó que ninguno lleva videos.
+- **Un texto deja de poder nombrar un video**, y guardarlo así se rechaza.
+- **Si una instalación tuviera uno de la versión 0.40 a la 0.46**, el artículo se sigue leyendo, sin ese video, y Dojo pide sacar la
+  línea al editarlo.
 
 ### 9. Imágenes animadas *(propuesto)*
 
@@ -156,7 +155,7 @@ Sin videos dentro del texto, un GIF corto sirve para mostrar un paso. Hoy se rec
 - El artículo suma `video`: su id, su duración, su portada y, por idioma, si hay audio y subtítulos. Es `null` si no lleva.
 - Los subtítulos se piden aparte, al encenderlos.
 - Quien guarda sin mencionar el video, los subtítulos o el audio los deja como estaban.
-- `videos` se mantiene, con todos los que el artículo muestra, para quien ya lo lee.
+- `videos` se mantiene, con el que el artículo muestra, para quien ya lo lee.
 - **Un cambio no es solo agregar:** guardar un texto que nombra un video responde 422. Hoy lo hace el editor de Dojo, que cambia
   en la misma versión.
 
@@ -170,7 +169,7 @@ Sin videos dentro del texto, un GIF corto sirve para mostrar un paso. Hoy se rec
 
 | Etapa | Qué incluye |
 |---|---|
-| 1. El video | Una tarjeta en Dojo, la portada, el video arriba para el cliente y los artículos que ya tienen videos |
+| 1. El video | Una tarjeta en Dojo, la portada y el video arriba para el cliente |
 | 2. Subtítulos | Subirlos, corregirlos y verlos |
 | 3. Audio | Subirlo por idioma y elegirlo en el reproductor |
 | 4. Generación | El puerto, el adaptador de Amazon Transcribe y su configuración |
@@ -200,9 +199,7 @@ Sin videos dentro del texto, un GIF corto sirve para mostrar un paso. Hoy se rec
 - La imagen es una sola: si muestra la aplicación en español, se ve igual en inglés.
 - Cada audio ocupa y se sube como otro video entero, y hay que grabarlo al ritmo del original.
 - El audio de los videos pasa por AWS si se generan los subtítulos.
-- Hay que cambiar artículos ya guardados. Si después se vuelve a una versión anterior de Tasuke Desk, esos videos no se ven
-  hasta actualizar otra vez.
-- El título que tenía cada video deja de estar en el buscador.
+- Si se vuelve a una versión anterior de Tasuke Desk, los videos subidos con esta no se ven hasta actualizar otra vez.
 
 **Comprobado el 2026-12-29:** en Chrome, unir otro audio a un clip ya convertido de 2 segundos tardó 9 ms, dejó la imagen idéntica y
 se reprodujo con un subtítulo. **Falta probar** un video de 30 minutos, Safari en el teléfono a pantalla completa y qué tan bien
@@ -220,5 +217,4 @@ entiende Amazon Transcribe las palabras propias de cada producto.
 - **Generar los subtítulos en el navegador**, sin costo y sin terceros. Descartada para empezar: hay
   [fallas reportadas](https://github.com/huggingface/transformers.js/issues/1358) con los tiempos de cada palabra. Puede ser otro
   adaptador más adelante.
-- **No tocar los artículos que ya tienen videos.** Descartada: quedarían dos formas de ver un artículo hasta que alguien edite
-  cada uno.
+- **Mover los videos de los textos a su lugar nuevo.** Descartada: no hay ninguno que mover.

@@ -3,6 +3,8 @@
 - Estado: Aceptada (2026-12-26)
 - Implementación: Parcial (completas las etapas 1, artículos, y 2, exámenes y rutas; falta la 3, el botón para traducir, que
   pide su propia aprobación)
+- Modificada por: [ADR-0179](0179-un-video-por-articulo.md) (§1: el video es uno para todos los idiomas, y cada uno tiene sus subtítulos
+  y su audio)
 - Fecha: 2026-12-26
 - Decidido por el dueño del producto, 2026-12-26:
   - Un artículo tiene una versión por idioma, y no hay un artículo suelto por cada uno (§1).
