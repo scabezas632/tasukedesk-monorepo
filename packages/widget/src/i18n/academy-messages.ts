@@ -100,8 +100,9 @@ export const academyEs = {
     finishedOn: 'El {date}',
     courseDone: 'Completaste el curso «{course}».',
     courseGone: 'Este curso ya no está disponible.',
-    /** The title of the article follows it. */
+    /** The title of the article follows it, on screen or for who listens. */
     next: 'Siguiente:',
+    previousStep: 'Anterior',
     complete: 'Marcar como leído',
     /** ADR-0170 §10: said before the first thing is kept, so it is there every time there is something to complete. */
     completeNote: 'El equipo del producto y tu empresa pueden ver qué completaste.',
@@ -356,6 +357,7 @@ export const academyEn: typeof academyEs = {
     courseDone: 'You have completed the course “{course}”.',
     courseGone: 'This course is no longer available.',
     next: 'Next:',
+    previousStep: 'Previous',
     complete: 'Mark as read',
     completeNote: 'The product team and your company can see what you have completed.',
     completed: 'Completed',

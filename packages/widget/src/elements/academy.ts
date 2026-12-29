@@ -49,7 +49,7 @@ import { ArticleReader } from './article-reader.js';
 import type { ArticleReadDetail, ArticleToRead, OpenArticle } from './article-reader.js';
 import { articleStyles, renderArticleCard } from './article-view.js';
 import { sheetStyles } from './certificate-sheet.js';
-import { award, building, check, chevron, clock, house, info, route, steps } from './icons.js';
+import { award, back, building, check, chevron, clock, house, info, route, steps } from './icons.js';
 import { markdownStyles } from './message-body.js';
 import { askAgain, renderState } from './state-view.js';
 import { TasukeElement } from './tasuke-element.js';
@@ -144,7 +144,7 @@ const withContent = <K extends OpenToRead['kind'], T>(list: OpenList<K, T>, cont
  * their name, which their certificates carry, or that of anybody of their company.
  *
  * Parts: those of `renderTextSize` (ADR-0175), over every page, `page`, `header`, `about`, `courses`, `course-button`, `progress`, `back`, `article-button`, `note`, `updated`, `step-count`, `article-length`, `closing`, those of `renderArticleCard`, `article-question`,
- * `article-resolved`, `article-unresolved`, `thanks`, `completion`, `completed`, `complete`, `complete-note`, `complete-error`, `read-bar`, `read-actions`, `read-next`, `see-certificate`, `next`,
+ * `article-resolved`, `article-unresolved`, `thanks`, `completion`, `completed`, `complete`, `complete-note`, `complete-error`, `read-bar`, `read-actions`, `read-previous`, `read-next`, `see-certificate`, `next`,
  * `course-done`, `to-course`, `certificates`, `certificate-item`, `certificate-state`, `certificate-button`, `share-certificate`, those of the crumbs (`academy-crumbs.ts`), of a path (`learning-path-note`, `next-course`, `to-path` and those of `academy-walk.ts`), of a course (`academy-walk.ts`), of an article (`academy-article.ts`), those of the menu (`academy-menu.ts`, with `my-certificates` and `company-progress` for two of its items), of the search
  * (`academy-search.ts`), of the two sheets of a certificate (`certificate-sheet.ts`), of the home (`academy-home.ts`), of a topic (`academy-topic.ts`), of an exam (`academy-exam.ts` and `academy-exam-page.ts`), of a certificate (`academy-certificates.ts`) and of the progress of the
  * company (`academy-company.ts`), `state`, `skeleton`, `tasu`.
@@ -1443,6 +1443,7 @@ export class TasukeAcademy extends TasukeElement {
     return html`<div class="read-foot" part="read-bar">
       ${this.renderQuestion()}
       <div class="read-actions" part="read-actions">
+        ${this.renderPrevious(course.articles[at - 1])}
         ${pending === 'read'
           ? this.renderDue(article.id, number, 'academy.completeAndGo')
           : pending === 'exam' && isDue(exam)
@@ -1453,6 +1454,14 @@ export class TasukeAcademy extends TasukeElement {
               </button>`}
       </div>
     </div>`;
+  }
+
+  /** To the article before this one in the course, whether it was completed or not. Part `read-previous`. */
+  private renderPrevious(article: AcademyArticle | undefined): TemplateResult | typeof nothing {
+    if (article === undefined) return nothing;
+    return html`<button type="button" class="secondary read-previous" part="read-previous" @click=${(event: Event) => this.openArticle(article, event.currentTarget as Element)}>
+      ${back('')}<span class="visually-hidden word">${this.t('academy.previousStep')}</span> <span class="visually-hidden" lang=${article.language}>${article.title}</span>
+    </button>`;
   }
 
   private barLabel(course: AcademyCourse): AcademyKey {

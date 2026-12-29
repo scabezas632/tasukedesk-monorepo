@@ -156,6 +156,17 @@ describe('<tasuke-academy> reading', () => {
       expect(focused(element)).toBe(shadow(element).querySelector('#article-title'));
     });
 
+    it('goes back to the article before it, by its name, and has none before the first', async () => {
+      const { element } = await stepping();
+      const previous = part(element, 'read-previous');
+      expect([text(previous), previous?.querySelector('[lang]')?.getAttribute('lang')]).toEqual(['Anterior Instalar', 'es']);
+      expect(part(element, 'read-actions')?.querySelector('button')).toBe(previous); // it comes before the one that goes on
+      await click(element, previous);
+      expect([crumbs(element).at(-1), headings(element)]).toEqual(['Paso 1', ['Instalar']]);
+      expect(focused(element)).toBe(shadow(element).querySelector('h2'));
+      expect(part(element, 'read-previous')).toBeNull();
+    });
+
     it('stays on the article and says why when it cannot be completed', async () => {
       const { element } = await stepping(course(), { [`PUT /v1/me/articles/${KEY}/completion`]: respond.problem(503, 'CUSTOMER_IDENTITY_UNAVAILABLE') });
       await click(element, part(element, 'complete'));

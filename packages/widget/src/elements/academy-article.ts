@@ -219,19 +219,35 @@ export const articlePageStyles = css`
     position: sticky;
     inset-block-end: max(var(--_space-2), env(safe-area-inset-bottom, 0px));
     z-index: 1;
-    display: flex;
-    flex-direction: column-reverse;
-    gap: var(--_space-2);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--_space-2);
     padding: var(--_space-3) var(--_space-4);
     border-radius: var(--_radius-card);
     background: var(--_card);
     box-shadow: var(--_elevation-raised), var(--_elevation-flat);
   }
+  .read-actions > button {
+    grid-row: 3;
+  }
   .read-actions .action {
     width: 100%;
   }
-  .read-actions .note {
+  .read-actions .action:first-child {
+    grid-column: 1 / -1;
+  }
+  .read-actions :is(.note, .field-error) {
+    grid-area: 2 / 1 / auto / -1;
+    margin-block-end: var(--_space-2);
     text-align: center;
+  }
+  .read-actions .field-error {
+    grid-row: 1;
+  }
+  /* Its icon says it where there is no room for the word. */
+  .read-previous {
+    min-width: var(--_tap);
+    padding-inline: var(--_space-3);
   }
   @container ${WIDE} {
     .view.article-view.reading.with-aside {
@@ -282,9 +298,11 @@ export const articlePageStyles = css`
     .read-actions {
       position: static;
       flex: 1;
-      flex-direction: row-reverse;
+      display: flex;
       flex-wrap: wrap;
       align-items: center;
+      justify-content: flex-end;
+      gap: var(--_space-2);
       padding: 0;
       background: none;
       box-shadow: none;
@@ -293,11 +311,25 @@ export const articlePageStyles = css`
       min-width: 5.5rem;
     }
     .read-actions .action {
+      order: 1;
       width: auto;
+    }
+    .read-actions :is(.note, .field-error) {
+      margin: 0;
+      text-align: end;
     }
     .read-actions .note {
       flex: 0 1 17rem;
-      text-align: end;
+    }
+    .read-previous {
+      margin-inline-end: auto;
+    }
+    .read-previous .visually-hidden.word {
+      position: static;
+      width: auto;
+      height: auto;
+      overflow: visible;
+      clip-path: none;
     }
   }
 `;

@@ -373,6 +373,31 @@ export const coverStyles = css`
   .cover-page > .reading-page {
     background: var(--_surface);
   }
+  /* Whether it helped is a section of its own, and what goes on is the foot of the window: both from edge to edge. */
+  .cover-page .read-foot {
+    display: contents;
+  }
+  .cover-page .read-foot .question {
+    margin: 0;
+    padding: var(--_space-4) var(--_page-side);
+    border-block-start: 1px solid var(--_card-edge);
+    border-radius: 0;
+    background: var(--_ground);
+    box-shadow: none;
+  }
+  .cover-page .question-actions .secondary {
+    background: var(--_surface);
+  }
+  .cover-page .read-actions {
+    position: sticky;
+    flex: none;
+    inset-block-end: 0;
+    padding: var(--_space-3) var(--_page-side) max(var(--_space-3), env(safe-area-inset-bottom, 0px));
+    border-block-start: 2px solid var(--_ink);
+    border-radius: 0;
+    background: var(--_surface);
+    box-shadow: none;
+  }
   .cover-page > .page {
     display: flex;
     flex-direction: column;
@@ -437,22 +462,10 @@ export const coverStyles = css`
   .cover-page .video-frame {
     border-radius: var(--_radius-card);
   }
-  .cover-page .read-foot :is(.question, .read-actions) {
-    margin-inline: var(--_page-side);
-  }
-  .cover-page .read-actions {
-    margin-block-end: var(--_space-3);
-  }
   @container ${WIDE} {
     .cover-page .cover-head .head h2,
     .cover-page .view.article-view.reading h2 {
       font-size: 3rem;
-    }
-    .cover-page .read-foot {
-      margin: 0 var(--_page-side) var(--_space-3);
-    }
-    .cover-page .read-foot :is(.question, .read-actions) {
-      margin: 0;
     }
   }
   .cover-page .home-part h3 {

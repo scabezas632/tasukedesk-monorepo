@@ -836,4 +836,41 @@ describe('<tasuke-academy>: the exam', () => {
       expect(part(element, 'course-exam')).not.toBeNull();
     });
   });
+
+  /** ADR-0176 §3: with the cover beside it, its questions are there and nowhere else. */
+  describe('in a portal', () => {
+    const inPortal = (overrides: Parameters<typeof stubApi>[0] = {}) => taking(overrides, { layout: 'cover' });
+    const listed = (element: Element) => [...(part(element, 'cover')?.querySelectorAll('li') ?? [])].map((row) => (row.getAttribute('aria-current') === 'step' ? `[${text(row)}]` : text(row)));
+    const question = (element: Element, words: string) => parts(element, 'cover-step').find((candidate) => text(candidate).includes(words)) ?? null;
+
+    it('has its questions in the cover, each with whether it was answered, and leads to any of them', async () => {
+      const { element } = await inPortal();
+      expect(part(element, 'cover')?.getAttribute('aria-label')).toBe('Examen: Cambiar la clave');
+      expect(text(part(element, 'cover-progress'))).toBe('Se aprueba con 3 de 3. Te quedan 3 intentos hoy.');
+      expect(listed(element)).toEqual(['[1 Pregunta 1 Sin responder]', '2 Pregunta 2 Sin responder', '3 Pregunta 3 Sin responder', 'Revisar y enviar']);
+      await choose(element, 'En tu perfil');
+      expect(listed(element)[0]).toBe('[1 Pregunta 1 Respondida]');
+      await click(element, question(element, 'Pregunta 3'));
+      expect(onScreen(element)).toEqual(['Pregunta 3 de 3', 'Se puede compartir.']);
+      expect([focused(element), listed(element)]).toEqual([heading(element), ['Pregunta 1 Respondida', '2 Pregunta 2 Sin responder', '[3 Pregunta 3 Sin responder]', 'Revisar y enviar']]);
+      await click(element, question(element, 'Revisar y enviar'));
+      expect([text(heading(element)), listed(element).at(-1)]).toEqual(['Revisa tus respuestas', '[Revisar y enviar]']);
+    });
+
+    it('goes back to its article from the cover, and what was chosen stays', async () => {
+      const { element } = await inPortal();
+      await choose(element, 'En tu perfil');
+      await click(element, part(element, 'cover-back'));
+      expect([text(shadow(element).querySelector('h2')), part(element, 'cover-back')]).toEqual(['Cambiar la clave', null]);
+      await click(element, part(element, 'take-exam'));
+      expect(listed(element)[0]).toBe('Pregunta 1 Respondida');
+    });
+
+    it('leaves the cover to the course again once it is sent', async () => {
+      const { element } = await inPortal({ [POST]: respond.json(afterPassing()) });
+      await answerAll(element);
+      await send(element);
+      expect([part(element, 'exam-result') !== null, part(element, 'cover-back')]).toEqual([true, null]);
+    });
+  });
 });
