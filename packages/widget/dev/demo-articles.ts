@@ -77,6 +77,20 @@ export const DEMO_COURSES: readonly DemoCourse[] = [
   { id: id('f002'), title: 'Presupuestos de principio a fin', description: 'Desde la plantilla hasta el archivo que recibe tu cliente.', articles: ['e010', 'e011'], certificate: true },
 ];
 
+/** A path of courses (ADR-0177 §3), by the last four digits of the id of each. */
+export interface DemoLearningPath {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly courses: readonly string[];
+  readonly certificate: boolean;
+}
+
+export const DEMO_LEARNING_PATHS: readonly DemoLearningPath[] = [
+  { id: id('b001'), title: 'De la obra al presupuesto', description: 'Primero registra la obra y después prepara los presupuestos que recibe tu cliente.', courses: ['f001', 'f002'], certificate: true },
+  { id: id('b002'), title: 'Solo presupuestos', description: 'Lo necesario para preparar presupuestos.', courses: ['f002'], certificate: false },
+];
+
 /** A question of an exam (ADR-0170 §6), with what is right in it. */
 export interface DemoQuestion extends Pick<AskedQuestion, 'kind' | 'text'> {
   /** None in one of true or false. */

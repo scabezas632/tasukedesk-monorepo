@@ -43,7 +43,7 @@ test.describe('the progress of the company in <tasuke-academy> (ADR-0170 §10)',
     const academy = await openAcademy(page, FOLLOWS, newcomer());
     await follow(academy);
     await expect(rows(academy)).toHaveCount(NAMES.length);
-    await expect(rows(academy).first()).toHaveAccessibleName(new RegExp(`^${NAMES[0] ?? ''} ${DAY} 2 cursos, 7 artículos, 2 exámenes$`));
+    await expect(rows(academy).first()).toHaveAccessibleName(new RegExp(`^${NAMES[0] ?? ''} ${DAY} 2 rutas, 2 cursos, 7 artículos, 2 exámenes$`));
     await expect(detail(academy)).toHaveCount(0); // nothing opens by itself on a phone
 
     await rows(academy).nth(3).press('Enter');
@@ -113,7 +113,7 @@ test.describe('the progress of the company in <tasuke-academy> (ADR-0170 §10)',
     await rows(academy).first().click();
     await expect(did(academy).filter({ visible: true })).toHaveCount(6);
     await part(academy, 'show-others').press('Enter');
-    await expect(did(academy).filter({ visible: true })).toHaveCount(9);
+    await expect(did(academy).filter({ visible: true })).toHaveCount(11);
     await expect(did(academy).nth(6)).toBeFocused();
     await expect(part(academy, 'show-others')).toHaveCount(0);
   });

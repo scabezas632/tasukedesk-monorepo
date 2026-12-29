@@ -14,15 +14,16 @@ import {
   readCompanySubjects,
   readExam,
   readCourse,
+  readLearningPath,
   readSection,
   searchArticles,
   shareCertificate,
 } from '../../src/api/academy-api.ts';
 import { WidgetApi } from '../../src/api/widget-api.ts';
 import { startDevServer } from '../dev-server.ts';
-import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_IMAGE, DEMO_COURSES, DEMO_VIDEO } from '../demo-articles.ts';
+import { DEMO_ACADEMY, DEMO_ARTICLES, DEMO_EXAMS, DEMO_IMAGE, DEMO_COURSES, DEMO_LEARNING_PATHS, DEMO_VIDEO } from '../demo-articles.ts';
 import { DEMO_PEOPLE } from '../demo-people.ts';
-import type { DemoExam, DemoCourse } from '../demo-articles.ts';
+import type { DemoExam, DemoCourse, DemoLearningPath } from '../demo-articles.ts';
 import { DEMO_ALIASES, DEMO_PROJECTS } from '../demo-seed.ts';
 import { DEFAULT_APPEARANCE, GROUP_NAME } from '../fake-api.ts';
 import { rightAnswers } from '../fake-exams.ts';
@@ -253,6 +254,26 @@ describe('the fake customer API', () => {
     expect((await readAcademy(ana)).courses.map(({ exam }) => exam !== null)).toEqual([true, false]);
   });
 
+  // ADR-0177 §3: as `customer-learning-paths.ts` of the real API.
+  it('gives the paths with how many of their courses were finished, and the certificate of a finished one', async () => {
+    const walker = apiAs('ana-walks');
+    for (const { id } of (await readCourse(walker, DEMO_COURSES[1]?.id ?? '')).articles) await completeArticle(walker, id, 1);
+    const [long, short] = DEMO_LEARNING_PATHS as readonly [DemoLearningPath, DemoLearningPath];
+    const { learningPaths } = await readAcademy(walker);
+    expect(learningPaths.map(({ title, courseCount, completedCount, finishedAt }) => [title, courseCount, completedCount, finishedAt !== null])).toEqual([[long.title, 2, 1, false], [short.title, 1, 1, true]]);
+    const path = await readLearningPath(walker, long.id);
+    expect(path.courses.map(({ title }) => title)).toEqual(DEMO_COURSES.map(({ title }) => title));
+    expect([path.givesCertificate, path.certificateLook !== null]).toEqual([true, true]);
+    await expect(readLearningPath(walker, 'nothing')).rejects.toMatchObject({ status: 404, code: 'LEARNING_PATH_NOT_FOUND' });
+    await expect(openCertificate(walker, long.id)).rejects.toMatchObject({ status: 404, code: 'CERTIFICATE_NOT_FOUND' });
+
+    const first = DEMO_COURSES[0]?.id ?? '';
+    await answerExam(walker, first, { number: 1, attempt: 1, answers: rightAnswers(DEMO_EXAMS.find(({ of }) => of === first) as DemoExam) });
+    for (const { id } of (await readCourse(walker, first)).articles) await completeArticle(walker, id, 1);
+    expect((await readAcademy(walker)).learningPaths.map(({ finishedAt }) => finishedAt !== null)).toEqual([true, true]);
+    expect((await readCertificates(walker)).items.filter(({ kind }) => kind === 'PATH').map(({ id, examNumber }) => [id, examNumber])).toEqual([[long.id, null]]);
+  });
+
   // ADR-0170 §7: as `customer-certificates.ts` of the real API gives them.
   it('gives a certificate of what was earned, with the name of the account, and issues it again with another', async () => {
     const [ana, renamed] = [apiAs('ana-certified'), new WidgetApi({ apiUrl: server.url, productKey: server.productKey, getToken: () => tokenFor('ana-certified', 'Ana Pérez') })];
@@ -311,21 +332,23 @@ describe('the fake customer API', () => {
     expect([(await readAcademy(ana)).companyProgress, (await readAcademy(boss)).companyProgress]).toEqual([false, true]);
     const { total, items, nextCursor } = await readCompanyPeople(boss);
     expect([total, nextCursor, items.map(({ name }) => name)]).toEqual([DEMO_PEOPLE.length, null, DEMO_PEOPLE.map(({ name }) => name)]);
-    expect(items[0]).toEqual({ id: DEMO_PEOPLE[0]?.id, name: 'Andrea Muñoz', learningPathCount: 0, courseCount: 2, articleCount: 7, examCount: 2, lastAt: '2026-12-22T15:00:00.000Z' });
+    expect(items[0]).toEqual({ id: DEMO_PEOPLE[0]?.id, name: 'Andrea Muñoz', learningPathCount: 2, courseCount: 2, articleCount: 7, examCount: 2, lastAt: '2026-12-22T15:00:00.000Z' });
     const first = await boss.request((client) => client.customerCompanyProgressPeople({ limit: 4 }));
     const rest = await readCompanyPeople(boss, first.nextCursor ?? '');
     expect([first.items.length, [...first.items, ...rest.items], rest.nextCursor]).toEqual([4, items, null]);
 
     const walker = items.find(({ name }) => name === 'Íñigo Paredes')?.id ?? '';
-    expect(await readCompanyPerson(boss, walker)).toMatchObject({ name: 'Íñigo Paredes', courses: [{ title: DEMO_COURSES[0]?.title, completedAt: null, passedAt: '2026-11-30T15:00:00.000Z' }], articles: [{ completedAt: '2026-11-30T15:00:00.000Z' }, {}, {}] });
+    expect(await readCompanyPerson(boss, walker)).toMatchObject({ name: 'Íñigo Paredes', learningPaths: [], courses: [{ title: DEMO_COURSES[0]?.title, completedAt: null, passedAt: '2026-11-30T15:00:00.000Z' }], articles: [{ completedAt: '2026-11-30T15:00:00.000Z' }, {}, {}] });
     await expect(readCompanyPerson(boss, 'nobody')).rejects.toMatchObject({ status: 404, code: 'COMPANY_PERSON_NOT_FOUND' });
     for (const read of [() => readCompanyPeople(ana), () => readCompanyPerson(ana, walker)]) await expect(read()).rejects.toMatchObject({ status: 403, code: 'COMPANY_PROGRESS_NOT_ALLOWED' });
   });
 
-  it('says who of them did each course and each article, the courses first and each kind by title', async () => {
+  it('says who of them did each course and each article, the paths first, then the courses, each kind by title', async () => {
     const [ana, boss] = [apiAs('ana'), follower()];
     const { items } = await readCompanySubjects(boss);
     expect(items.map(({ kind, title, completedCount, passedCount }) => [kind, title, completedCount, passedCount])).toEqual([
+      ['PATH', 'De la obra al presupuesto', 1, 0],
+      ['PATH', 'Solo presupuestos', 2, 0],
       ['COURSE', 'Presupuestos de principio a fin', 2, 0],
       ['COURSE', 'Primeros pasos en la obra', 1, 2],
       ['ARTICLE', 'Cambiar los datos de facturación', 2, 2],
@@ -337,7 +360,7 @@ describe('the fake customer API', () => {
       ['ARTICLE', 'Subir el libro de obra desde el celular', 1, 0],
       ['ARTICLE', 'Trabajar sin conexión en la obra', 2, 0],
     ]);
-    const [, start] = items;
+    const [, , , start] = items;
     expect(start).toEqual({ kind: 'COURSE', id: DEMO_COURSES[0]?.id, title: DEMO_COURSES[0]?.title, completedCount: 1, passedCount: 2, lastAt: '2026-12-18T15:00:00.000Z' });
     expect(await readCompanySubject(boss, start?.id ?? '')).toEqual({
       ...start,

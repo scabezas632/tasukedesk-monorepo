@@ -1,10 +1,10 @@
 // The academy of the in-memory fake (ADR-0170 §8). DEVELOPMENT AND TESTS ONLY, as `fake-api.ts`. It answers with the shapes and the rules a customer can see of the real one
 // (`apps/api/src/knowledge/application/customer-academy.ts` and `customer-courses.ts`): sections by first-level topic, or by alias for a group, only with something to read, and what no
-// topic leads to; courses with how far each customer is, in memory until the server stops, the exams (`fake-exams.ts`), the certificates (`fake-certificates.ts`) and the people of the company
+// topic leads to; courses with how far each customer is, in memory until the server stops, the exams (`fake-exams.ts`), the certificates (`fake-certificates.ts`), the paths of courses (`customer-learning-paths.ts`) and the people of the company
 // (`fake-company.ts`).
-import type { Academy, AcademyArticle, AcademyCourse, AcademyCourseSummary, AcademySection, AcademyTopic, AnswerExamRequest, ArticleCompletion, ArticleVideo, CustomerAlias, CustomerArticle, CustomerCertificate, CustomerExam, CustomerTopic, ExcerptPiece, FoundArticleList, OfferedCertificateList } from '@tasuke/sdk';
+import type { Academy, AcademyArticle, AcademyCourse, AcademyCourseSummary, AcademyLearningPath, AcademyLearningPathSummary, AcademySection, AcademyTopic, AnswerExamRequest, ArticleCompletion, ArticleVideo, CustomerAlias, CustomerArticle, CustomerCertificate, CustomerExam, CustomerTopic, ExcerptPiece, FoundArticleList, OfferedCertificateList } from '@tasuke/sdk';
 import { DEMO_VIDEO } from './demo-articles.ts';
-import type { DemoArticle, DemoExam, DemoCourse } from './demo-articles.ts';
+import type { DemoArticle, DemoExam, DemoCourse, DemoLearningPath } from './demo-articles.ts';
 import type { DemoPerson } from './demo-people.ts';
 import { DEFAULT_LOOK, FakeCertificates } from './fake-certificates.ts';
 import type { Earned, Refusal } from './fake-certificates.ts';
@@ -28,6 +28,13 @@ const offers =
 const plain = (text: string): string => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 const summaryOf = ({ articles, ...course }: AcademyCourse): AcademyCourseSummary => ({ ...course, articleCount: articles.length });
+
+/** A path is finished when all its courses are (ADR-0177 §3). */
+const pathSummaryOf = ({ id, title, description, certificate }: DemoLearningPath, courses: readonly AcademyCourseSummary[]): AcademyLearningPathSummary => {
+  const days = courses.flatMap(({ finishedAt }) => finishedAt ?? []);
+  const finishedAt = days.length === courses.length ? (days.sort().at(-1) ?? null) : null;
+  return { id, title, description, language: 'es', courseCount: courses.length, completedCount: days.length, finishedAt, givesCertificate: certificate };
+};
 
 /** The sections of a course as the customer reads them (ADR-0177 §2): those with something to read, and how much of each they did. */
 const sectionsOf = ({ sections = [] }: DemoCourse, articles: readonly AcademyArticle[]): AcademyCourse['sections'] =>
@@ -54,17 +61,19 @@ export class FakeAcademy {
   private readonly name: string;
   private readonly articles: readonly DemoArticle[];
   private readonly courses: readonly DemoCourse[];
+  private readonly paths: readonly DemoLearningPath[];
   private readonly exams: FakeExams;
   private readonly certificates: FakeCertificates;
   private readonly progress = new Map<string, Map<string, ArticleCompletion>>();
 
-  constructor(name: string, articles: readonly DemoArticle[], picture: string, courses: readonly DemoCourse[] = [], exams: readonly DemoExam[] = [], people: readonly DemoPerson[] = []) {
+  constructor(name: string, articles: readonly DemoArticle[], picture: string, courses: readonly DemoCourse[] = [], exams: readonly DemoExam[] = [], people: readonly DemoPerson[] = [], paths: readonly DemoLearningPath[] = []) {
     this.name = name;
     this.picture = picture;
     this.courses = courses;
+    this.paths = paths;
     this.exams = new FakeExams(exams);
     this.certificates = new FakeCertificates(name);
-    this.company = new FakeCompany(people, courses, articles);
+    this.company = new FakeCompany(people, courses, articles, paths);
     this.articles = [...articles].sort((a, b) => a.title.localeCompare(b.title, 'es'));
   }
 
@@ -76,10 +85,28 @@ export class FakeAcademy {
       courses: courses.map(summaryOf),
       current: courses.find(({ finishedAt }) => finishedAt === null) ?? null,
       sections: this.sections(topics, aliases).map((section) => ({ id: section.id, label: section.label, articleCount: this.under(section).length })),
-      learningPaths: [],
+      learningPaths: this.pathsOf(customer),
       certificateCount: this.earnedBy(customer).length,
       companyProgress: followsCompany,
     } satisfies Academy;
+  }
+
+  /** A path with the summaries of its courses, in order (ADR-0177 §3). */
+  path(customer: string, id: string): AcademyLearningPath | undefined {
+    const path = this.paths.find((candidate) => candidate.id === id);
+    if (path === undefined) return undefined;
+    const courses = this.coursesIn(customer, path);
+    return { ...pathSummaryOf(path, courses), certificateLook: path.certificate ? DEFAULT_LOOK : null, courses };
+  }
+
+  /** Those in the middle first, the finished ones last. */
+  private pathsOf(customer: string): AcademyLearningPathSummary[] {
+    const rank = ({ completedCount, finishedAt }: AcademyLearningPathSummary): number => (finishedAt !== null ? 2 : completedCount > 0 ? 0 : 1);
+    return this.paths.map((path) => pathSummaryOf(path, this.coursesIn(customer, path))).sort((a, b) => rank(a) - rank(b));
+  }
+
+  private coursesIn(customer: string, { courses }: DemoLearningPath): AcademyCourseSummary[] {
+    return courses.flatMap((last) => this.courses.filter((course) => course.id.endsWith(last)).flatMap(({ id }) => this.course(customer, id) ?? [])).map(summaryOf);
   }
 
   course(customer: string, id: string): AcademyCourse | undefined {
@@ -134,7 +161,11 @@ export class FakeAcademy {
       const passedAt = this.exams.certifies(id) ? this.exams.offered(customer, id)?.passedAt : null;
       return passedAt == null ? [] : [{ id, kind: 'ARTICLE', title, examNumber: NUMBER, at: passedAt }];
     });
-    return [...courses, ...articles];
+    const paths = this.paths.flatMap(({ id }): Earned[] => {
+      const path = this.path(customer, id);
+      return path === undefined || !path.givesCertificate || path.finishedAt === null ? [] : [{ id, kind: 'PATH', title: path.title, examNumber: null, at: path.finishedAt }];
+    });
+    return [...courses, ...paths, ...articles];
   }
 
   /** Passing the exam of an article completes it. */

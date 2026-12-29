@@ -390,12 +390,12 @@ describe('<tasuke-academy>: the progress of the company', () => {
       const { api, element } = await following();
       const group = part(element, 'company-ways');
       expect([group?.getAttribute('role'), group?.getAttribute('aria-label')]).toEqual(['group', 'Ver el avance']);
-      expect(ways(element)).toEqual([['Por persona', 'true'], ['Por curso y artículo', 'false']]);
+      expect(ways(element)).toEqual([['Por persona', 'true'], ['Por contenido', 'false']]);
       const [person, subject] = parts(element, 'company-way');
       await press(element, person); // it is that way already
       expect([asked(api.calls, PEOPLE).length, asked(api.calls, SUBJECTS)]).toEqual([1, []]);
       await press(element, subject);
-      expect([ways(element), names(element), titles(element)]).toEqual([[['Por persona', 'false'], ['Por curso y artículo', 'true']], [], ['Primeros pasos', 'Cambiar la clave']]);
+      expect([ways(element), names(element), titles(element)]).toEqual([[['Por persona', 'false'], ['Por contenido', 'true']], [], ['Primeros pasos', 'Cambiar la clave']]);
       expect([title(element), focused(element) === subject, asked(api.calls, SUBJECTS)]).toEqual(['Avance de tu empresa', true, [SUBJECTS]]);
       await press(element, person);
       expect([ways(element).map(([, pressed]) => pressed), names(element), titles(element), focused(element) === person]).toEqual([['true', 'false'], ['Ana Pérez', 'Bruno Soto'], [], true]);
@@ -595,7 +595,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
     expect(text(part(element, 'company-hint'))).toBe('Choose from the list to see the detail.');
     await click(element, part(element, 'person-button'));
     expect(table(element, 'person-courses')).toEqual([['Courses', 'Completed', 'Exam passed'], ['Primeros pasos', 'Jan 3, 2027', 'No date']]);
-    expect([part(element, 'company-ways')?.getAttribute('aria-label'), ways(element).map(([way]) => way)]).toEqual(['See the progress', ['By person', 'By course and article']]);
+    expect([part(element, 'company-ways')?.getAttribute('aria-label'), ways(element).map(([way]) => way)]).toEqual(['See the progress', ['By person', 'By content']]);
     await click(element, parts(element, 'company-way')[1]);
     expect(text(part(element, 'company-note'))).toBe('Only what someone in your company has completed or passed appears here.');
     expect(parts(element, 'subject-button').map(text)).toEqual(['Primeros pasos Jan 3, 2027 Completed by 3 people · Exam passed by 2 people', 'Cambiar la clave Dec 30, 2026 Completed by 1 person']);

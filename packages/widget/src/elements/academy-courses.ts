@@ -1,4 +1,4 @@
-import type { AcademyArticle, AcademyCourse, AcademyCourseSummary, OfferedExam } from '@tasuke/sdk';
+import type { AcademyArticle, AcademyCourse, AcademyCourseSummary, AcademyLearningPathSummary, OfferedExam } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { formatDay } from '../format/dates.js';
@@ -99,6 +99,9 @@ export const courseStyles = css`
 /** «1 artículo», «5 artículos». */
 export const countOf = (host: AcademyHost, count: number): string => (count === 1 ? host.t('academy.oneArticle') : host.t('academy.manyArticles', { count: String(count) }));
 
+/** «1 curso», «3 cursos». */
+export const coursesOf = (host: AcademyHost, count: number): string => (count === 1 ? host.t('academy.oneCourse') : host.t('academy.manyCourses', { count: String(count) }));
+
 /** Whether there is an exam the customer has not passed (ADR-0170 §6). */
 export const isDue = (exam: OfferedExam | null): exam is OfferedExam => exam !== null && exam.passedAt === null;
 
@@ -111,16 +114,26 @@ export function aboutCourse(host: AcademyHost, { articleCount, completedCount, e
   return completedCount === articleCount && isDue(exam) ? host.t('academy.examLeft') : host.t('academy.courseProgress', { done: String(completedCount), count: String(articleCount) });
 }
 
-/**
- * How far the customer is in a course: what it has, how many of its articles they completed, that only its exam is left, or the day they finished it. The bar only repeats the words. Until then
- * it says that it gives a certificate, when it does (§7).
- */
-export function renderProgress(host: AcademyHost, { articleCount, completedCount, finishedAt, exam, givesCertificate }: Pick<AcademyCourseSummary, 'articleCount' | 'completedCount' | 'finishedAt' | 'exam' | 'givesCertificate'>): TemplateResult {
-  if (finishedAt !== null) return html`${check('')}${host.t('academy.courseFinished', { date: formatDay(finishedAt, host.language) })}`;
+/** How far the customer is in something made of several: the day they finished it, or the words with the bar that repeats them. Until then it says that it gives a certificate, when it does (§7). */
+function renderHowFar(
+  host: AcademyHost,
+  { done, count, finishedAt, finishedKey, started, words, givesCertificate }: { readonly done: number; readonly count: number; readonly finishedAt: string | null; readonly finishedKey: AcademyKey; readonly started: boolean; readonly words: string; readonly givesCertificate: boolean },
+): TemplateResult {
+  if (finishedAt !== null) return html`${check('')}${host.t(finishedKey, { date: formatDay(finishedAt, host.language) })}`;
   const gives = givesCertificate ? html` <span class="gives">${award('')}${host.t('academy.withCertificate')}</span>` : nothing;
-  const words = aboutCourse(host, { articleCount, completedCount, exam });
-  if (!isStarted({ completedCount, exam })) return html`${words}${gives}`;
-  return html`<progress part="progress" aria-hidden="true" value=${completedCount} max=${articleCount}></progress>${words}${gives}`;
+  if (!started) return html`${words}${gives}`;
+  return html`<progress part="progress" aria-hidden="true" value=${done} max=${count}></progress>${words}${gives}`;
+}
+
+/** How far the customer is in a course: what it has, how many of its articles they completed, that only its exam is left, or the day they finished it. */
+export function renderProgress(host: AcademyHost, { articleCount, completedCount, finishedAt, exam, givesCertificate }: Pick<AcademyCourseSummary, 'articleCount' | 'completedCount' | 'finishedAt' | 'exam' | 'givesCertificate'>): TemplateResult {
+  return renderHowFar(host, { done: completedCount, count: articleCount, finishedAt, finishedKey: 'academy.courseFinished', started: isStarted({ completedCount, exam }), words: aboutCourse(host, { articleCount, completedCount, exam }), givesCertificate });
+}
+
+/** How many courses a path has, how many of them the customer finished, or the day they finished it (ADR-0177 §4). */
+export function renderPathProgress(host: AcademyHost, { courseCount, completedCount, finishedAt, givesCertificate }: Pick<AcademyLearningPathSummary, 'courseCount' | 'completedCount' | 'finishedAt' | 'givesCertificate'>): TemplateResult {
+  const words = completedCount > 0 ? host.t('academy.learningPathProgress', { done: String(completedCount), count: String(courseCount) }) : coursesOf(host, courseCount);
+  return renderHowFar(host, { done: completedCount, count: courseCount, finishedAt, finishedKey: 'academy.learningPathFinished', started: completedCount > 0, words, givesCertificate });
 }
 
 /** «En español» or «En inglés» of what comes in another language than the reading one (ADR-0172 §2). Part `article-language-mark`. */
@@ -135,23 +148,43 @@ export function withTitle(host: AcademyHost, key: AcademyKey, slot: string, titl
   return html`${before}<span lang=${language ?? nothing}>${title}</span>${after}`;
 }
 
-/** «Cursos» (ADR-0170 §5): all of them, with how far the customer is in each. The API says first the ones they are in the middle of. Parts `courses`, `course-button` and `progress`. */
-export function renderCourses(host: AcademyHost, courses: readonly AcademyCourseSummary[], open: (course: AcademyCourseSummary, row: Element) => void): TemplateResult | typeof nothing {
-  if (courses.length === 0) return nothing;
-  return html`<section class="card articles untitled" part="courses" aria-label=${host.t('academy.courses')}>
+/** What a row of «Cursos» or of «Rutas» says. */
+interface Listable {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly language: string;
+}
+
+/** One flat card with all of them: the title, the description and how far the customer is in each. */
+function renderRows<T extends Listable>(
+  host: AcademyHost,
+  items: readonly T[],
+  { part, button, label, progress, open }: { readonly part: string; readonly button: string; readonly label: AcademyKey; readonly progress: (item: T) => TemplateResult; readonly open: (item: T, row: Element) => void },
+): TemplateResult | typeof nothing {
+  if (items.length === 0) return nothing;
+  return html`<section class="card articles untitled" part=${part} aria-label=${host.t(label)}>
     <ul>
-      ${courses.map(
-        (course) =>
+      ${items.map(
+        (item) =>
           html`<li>
-            <button type="button" class="article-button" part="course-button" data-course=${course.id} @click=${(event: Event) => open(course, event.currentTarget as Element)}>
-              <span class="article-title" lang=${course.language}>${course.title}</span> <span class="article-summary" lang=${course.language}>${course.description}</span>
-              <span class="progress">${renderProgress(host, course)} ${renderLanguage(host, course.language)}</span>${chevron('')}
+            <button type="button" class="article-button" part=${button} data-course=${item.id} @click=${(event: Event) => open(item, event.currentTarget as Element)}>
+              <span class="article-title" lang=${item.language}>${item.title}</span> <span class="article-summary" lang=${item.language}>${item.description}</span>
+              <span class="progress">${progress(item)} ${renderLanguage(host, item.language)}</span>${chevron('')}
             </button>
           </li>`,
       )}
     </ul>
   </section>`;
 }
+
+/** «Cursos» (ADR-0170 §5): all of them, with how far the customer is in each. The API says first the ones they are in the middle of. Parts `courses`, `course-button` and `progress`. */
+export const renderCourses = (host: AcademyHost, courses: readonly AcademyCourseSummary[], open: (course: AcademyCourseSummary, row: Element) => void): TemplateResult | typeof nothing =>
+  renderRows(host, courses, { part: 'courses', button: 'course-button', label: 'academy.courses', progress: (course) => renderProgress(host, course), open });
+
+/** «Rutas» (ADR-0177 §4): the same for the paths of courses. Parts `learning-paths`, `learning-path-button` and `progress`. */
+export const renderLearningPaths = (host: AcademyHost, paths: readonly AcademyLearningPathSummary[], open: (path: AcademyLearningPathSummary, row: Element) => void): TemplateResult | typeof nothing =>
+  renderRows(host, paths, { part: 'learning-paths', button: 'learning-path-button', label: 'academy.learningPaths', progress: (path) => renderPathProgress(host, path), open });
 
 /** «Completado», or that the article changed since; nothing of one the customer did not complete. */
 export function renderMark(host: AcademyHost, { completion }: Pick<AcademyArticle, 'completion'>): TemplateResult | typeof nothing {
@@ -185,11 +218,11 @@ export function renderSections(host: AcademyHost, { articles, sections }: Pick<A
   });
 }
 
-/** The courses of the home, read again, where they were: the one the customer comes back to did not move. */
-export function inPlace(courses: readonly AcademyCourseSummary[], before: readonly AcademyCourseSummary[]): AcademyCourseSummary[] {
-  const placeOf = ({ id }: AcademyCourseSummary): number => {
-    const place = before.findIndex((course) => course.id === id);
+/** The courses or the paths of the home, read again, where they were: the one the customer comes back to did not move. */
+export function inPlace<T extends { readonly id: string }>(items: readonly T[], before: readonly T[]): T[] {
+  const placeOf = ({ id }: T): number => {
+    const place = before.findIndex((item) => item.id === id);
     return place === -1 ? before.length : place;
   };
-  return [...courses].sort((a, b) => placeOf(a) - placeOf(b));
+  return [...items].sort((a, b) => placeOf(a) - placeOf(b));
 }

@@ -5,7 +5,7 @@ import { isCurrent, renderFinished, renderTopics, sayStage, stagesOf } from './a
 import type { HomeWays, Stage } from './academy-home.js';
 import { WIDE } from './academy-menu.js';
 import type { MenuPage } from './academy-menu.js';
-import { aboutCourse, isDue, isStarted, nextOf, renderLanguage, renderProgress, withTitle } from './academy-courses.js';
+import { aboutCourse, isDue, isStarted, nextOf, renderLanguage, withTitle } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
 import { chevron, menu } from './icons.js';
 
@@ -503,11 +503,11 @@ export function renderCoverCourse(host: AcademyHost, { course, at }: CoverCourse
   </section>`;
 }
 
-/** What a course is about, while its page is open under it or beside it: its title is that of the page. `receives` is the certificate it gives. */
-export const renderCoverAbout = (host: AcademyHost, title: TemplateResult, course: AcademyCourse | undefined, receives: TemplateResult | typeof nothing): TemplateResult =>
+/** What a course or a path is about, while its page is open under it or beside it: its title is that of the page. `receives` is the certificate it gives. */
+export const renderCoverAbout = (host: AcademyHost, title: TemplateResult, about: { readonly description: string; readonly language: string; readonly progress: TemplateResult } | undefined, receives: TemplateResult | typeof nothing): TemplateResult =>
   html`<section class="cover-body" part="cover">
     <h2 tabindex="-1">${title}</h2>
-    ${course === undefined ? nothing : html`<p class="course-about" part="course-description" lang=${course.language}>${course.description}</p> ${renderLanguage(host, course.language)} <p class="progress" part="cover-progress">${renderProgress(host, { ...course, articleCount: course.articles.length, givesCertificate: false })}</p> ${receives}`}
+    ${about === undefined ? nothing : html`<p class="course-about" part="course-description" lang=${about.language}>${about.description}</p> ${renderLanguage(host, about.language)} <p class="progress" part="cover-progress">${about.progress}</p> ${receives}`}
   </section>`;
 
 /** Without a course to go on with the cover is of the page around the academy, which knows how it welcomes. */

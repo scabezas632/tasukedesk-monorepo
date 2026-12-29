@@ -9,7 +9,7 @@ import type { AcademyKey } from '../i18n/academy-messages.js';
 import { renderCrumbs } from './academy-crumbs.js';
 import { WIDE } from './academy-menu.js';
 import type { OverlayHost } from './academy-overlay.js';
-import { countOf } from './academy-courses.js';
+import { countOf, coursesOf } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
 import { isGone, LatestRead, LOADING, renderUnread } from './academy-read.js';
 import type { Read } from './academy-read.js';
@@ -215,12 +215,12 @@ export const companyStyles = css`
     color: var(--_muted);
     white-space: nowrap;
   }
-  .done td:last-child {
+  .done td:nth-child(3) {
     grid-column: 1 / -1;
     color: var(--_muted);
   }
   .done .dash,
-  .done td:last-child .day-said {
+  .done td:nth-child(3) .day-said {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -481,6 +481,10 @@ export const companyStyles = css`
     .done th:last-child {
       width: 25%;
     }
+    /* Without the column of the exam, the day stays under that of the other tables. */
+    .done th:nth-child(2):last-child {
+      width: 48%;
+    }
     .done th:first-child,
     .done td:first-child {
       padding-inline-start: 1.25rem;
@@ -507,7 +511,7 @@ export const companyStyles = css`
       clip-path: none;
       color: var(--_muted);
     }
-    .done td:last-child .day-said {
+    .done td:nth-child(3) .day-said {
       position: static;
       width: auto;
       height: auto;
@@ -671,23 +675,26 @@ const nameOf = (host: AcademyHost, name: string | null): string => name ?? host.
 /** Of several facts, those there are. */
 const said = (facts: ReadonlyArray<string | false>, between: string): string => facts.filter((fact) => fact !== false).join(between);
 
-/** «2 cursos, 7 artículos, 2 exámenes»: of each, only what there is. */
-function didWhat(host: AcademyHost, { courseCount, articleCount, examCount }: CompanyPersonSummary): string {
-  const courses = courseCount === 1 ? host.t('academy.oneCourse') : host.t('academy.manyCourses', { count: String(courseCount) });
+/** «1 ruta, 2 cursos, 7 artículos, 2 exámenes»: of each, only what there is. */
+function didWhat(host: AcademyHost, { learningPathCount, courseCount, articleCount, examCount }: CompanyPersonSummary): string {
+  const paths = learningPathCount === 1 ? host.t('academy.oneLearningPath') : host.t('academy.manyLearningPaths', { count: String(learningPathCount) });
   const exams = examCount === 1 ? host.t('academy.oneExam') : host.t('academy.manyExams', { count: String(examCount) });
-  return said([courseCount > 0 && courses, articleCount > 0 && countOf(host, articleCount), examCount > 0 && exams], ', ');
+  return said([learningPathCount > 0 && paths, courseCount > 0 && coursesOf(host, courseCount), articleCount > 0 && countOf(host, articleCount), examCount > 0 && exams], ', ');
 }
+
+/** ADR-0177 §4: the words of each, since a path is feminine in Spanish. */
+const COMPLETED_BY: Readonly<Record<CompanySubjectSummary['kind'], AcademyKey>> = { PATH: 'academy.learningPathCompletedBy', COURSE: 'academy.courseCompletedBy', ARTICLE: 'academy.articleCompletedBy' };
 
 /** «Completado por 3 personas · Examen aprobado por 2 personas»: the same. */
 function doneBy(host: AcademyHost, { kind, completedCount, passedCount }: Pick<CompanySubjectSummary, 'kind' | 'completedCount' | 'passedCount'>): string {
   const who = (count: number): { readonly who: string } => ({ who: count === 1 ? host.t('academy.oneWho') : host.t('academy.manyWho', { count: String(count) }) });
   return said(
-    [completedCount > 0 && host.t(kind === 'COURSE' ? 'academy.courseCompletedBy' : 'academy.articleCompletedBy', who(completedCount)), passedCount > 0 && host.t('academy.examPassedBy', who(passedCount))],
+    [completedCount > 0 && host.t(COMPLETED_BY[kind], who(completedCount)), passedCount > 0 && host.t('academy.examPassedBy', who(passedCount))],
     ' · ',
   );
 }
 
-/** «Por persona» and «Por curso y artículo», as one control. They stay whatever there is under them, so that the focus stays too. Parts `company-ways` and `company-way`. */
+/** «Por persona» and «Por contenido», as one control. They stay whatever there is under them, so that the focus stays too. Parts `company-ways` and `company-way`. */
 function renderWays(host: AcademyHost, current: CompanyWay, see: (way: CompanyWay) => void): TemplateResult {
   const way = (of: CompanyWay, key: AcademyKey): TemplateResult =>
     html`<button type="button" class="way" part="company-way" aria-pressed=${of === current ? 'true' : 'false'} @click=${() => (of === current ? undefined : see(of))}>${host.t(key)}</button>`;
@@ -740,8 +747,13 @@ interface Line {
   readonly passedAt: string | null;
 }
 
-/** A card with what was done, or who did it, and the day of each thing: only read. `from`: how many of them came before, of which a phone shows the first six. */
-function renderTable(host: AcademyHost, [part, first]: readonly [string, AcademyKey], lines: readonly Line[], { from, hidden, foot = nothing }: { readonly from: number; readonly hidden: number; readonly foot?: TemplateResult | typeof nothing }): TemplateResult {
+/** A card with what was done, or who did it, and the day of each thing: only read. `from`: how many of them came before, of which a phone shows the first six. `exams`: a path has none (ADR-0177 §3). */
+function renderTable(
+  host: AcademyHost,
+  [part, first]: readonly [string, AcademyKey],
+  lines: readonly Line[],
+  { from, hidden, exams = true, foot = nothing }: { readonly from: number; readonly hidden: number; readonly exams?: boolean; readonly foot?: TemplateResult | typeof nothing },
+): TemplateResult {
   const extra = (at: number): boolean => from + at >= hidden;
   return html`<div class=${lines.length > 0 && extra(0) ? 'detail-card all-extra' : 'detail-card'} part=${part} data-paged>
     <table class="done" role="table">
@@ -749,7 +761,7 @@ function renderTable(host: AcademyHost, [part, first]: readonly [string, Academy
         <tr role="row">
           <th scope="col" role="columnheader">${host.t(first)}</th>
           <th scope="col" role="columnheader">${host.t('academy.completed')}</th>
-          <th scope="col" role="columnheader">${host.t('academy.examPassedColumn')}</th>
+          ${exams ? html`<th scope="col" role="columnheader">${host.t('academy.examPassedColumn')}</th>` : nothing}
         </tr>
       </thead>
       <tbody role="rowgroup">
@@ -758,7 +770,7 @@ function renderTable(host: AcademyHost, [part, first]: readonly [string, Academy
             html`<tr role="row" class=${extra(at) ? 'extra' : ''} part="accomplishment" data-row tabindex="-1">
               <td role="cell">${title}</td>
               <td role="cell">${renderDay(host, completedAt)}</td>
-              <td role="cell">${renderDay(host, passedAt)}${passedAt === null ? nothing : html`<span class="on-narrow" aria-hidden="true">${host.t('academy.examPassedOn', { date: dayOf(host, passedAt) })}</span>`}</td>
+              ${exams ? html`<td role="cell">${renderDay(host, passedAt)}${passedAt === null ? nothing : html`<span class="on-narrow" aria-hidden="true">${host.t('academy.examPassedOn', { date: dayOf(host, passedAt) })}</span>`}</td>` : nothing}
             </tr>`,
         )}
       </tbody>
@@ -770,12 +782,13 @@ function renderTable(host: AcademyHost, [part, first]: readonly [string, Academy
 /** What a phone shows of a person before «Ver los otros»: it never hides only one. */
 const SHOWN = 6;
 
-function renderPerson(host: AcademyHost, viewer: PersonViewer, { courses, articles }: CompanyPerson, all: boolean): TemplateResult {
-  const count = courses.length + articles.length;
+function renderPerson(host: AcademyHost, viewer: PersonViewer, { learningPaths, courses, articles }: CompanyPerson, all: boolean): TemplateResult {
+  const count = learningPaths.length + courses.length + articles.length;
   const hidden = all || count <= SHOWN + 1 ? count : SHOWN;
-  const table = (part: string, title: AcademyKey, items: readonly Accomplishment[], from: number): TemplateResult | typeof nothing =>
-    items.length === 0 ? nothing : renderTable(host, [part, title], items, { from, hidden });
-  return html`${table('person-courses', 'academy.courses', courses, 0)} ${table('person-articles', 'academy.articles', articles, courses.length)}
+  const table = (part: string, title: AcademyKey, items: readonly Accomplishment[], from: number, exams = true): TemplateResult | typeof nothing =>
+    items.length === 0 ? nothing : renderTable(host, [part, title], items, { from, hidden, exams });
+  return html`${table('person-learning-paths', 'academy.learningPaths', learningPaths, 0, false)} ${table('person-courses', 'academy.courses', courses, learningPaths.length)}
+  ${table('person-articles', 'academy.articles', articles, learningPaths.length + courses.length)}
   ${hidden === count ? nothing : html`<span class="others"><button type="button" class="quiet" part="show-others" @click=${(event: Event) => void viewer.showAll((event.currentTarget as Element).closest('section'))}>${host.t('academy.showOthers', { count: String(count - hidden) })}</button></span>`}`;
 }
 
@@ -805,7 +818,7 @@ function renderSubjectDetail(host: AcademyHost, viewer: SubjectViewer, { row, co
   const { value } = content;
   const lines = value.items.map(({ name, completedAt, passedAt }) => ({ title: nameOf(host, name), completedAt, passedAt }));
   const foot = renderMore(host, value, () => viewer.more());
-  return renderDetail(host, value.title, renderTable(host, ['subject-people', 'academy.people'], lines, { from: 0, hidden: lines.length, foot }));
+  return renderDetail(host, value.title, renderTable(host, ['subject-people', 'academy.people'], lines, { from: 0, hidden: lines.length, exams: value.kind !== 'PATH', foot }));
 }
 
 /** A row of the list: what it shows narrow and wide, and what it opened, when it is the open one. */
@@ -873,7 +886,7 @@ function renderPanes(host: AcademyHost, part: string, groups: readonly Group[], 
 /** What opens a row, from it. */
 type See<R> = (row: R, origin: Element) => void;
 
-/** Who completed or passed something, by name. Parts `company-people`, `person-button`, `person-courses`, `person-articles`, `show-others`, `accomplishment` and those of `renderPanes` and `renderMore`. */
+/** Who completed or passed something, by name. Parts `company-people`, `person-button`, `person-learning-paths`, `person-courses`, `person-articles`, `show-others`, `accomplishment` and those of `renderPanes` and `renderMore`. */
 export function renderCompanyPeople(host: AcademyHost, people: Paged<CompanyPersonList>, viewer: PersonViewer, { see, more }: { readonly see: See<CompanyPersonSummary>; readonly more: () => void }): TemplateResult {
   const { items } = people;
   if (items.length === 0) return renderNobody(host);
@@ -891,7 +904,7 @@ export function renderCompanyPeople(host: AcademyHost, people: Paged<CompanyPers
   return renderPanes(host, 'person-button', [{ part: 'company-people', title: undefined, rows }], renderMore(host, people, more));
 }
 
-/** The courses and the articles that somebody completed or passed. Parts `done-courses`, `done-articles`, `subject-button`, `subject-people`, `accomplishment` and those of `renderPanes` and `renderMore`. */
+/** The paths, the courses and the articles that somebody completed or passed. Parts `done-learning-paths`, `done-courses`, `done-articles`, `subject-button`, `subject-people`, `accomplishment` and those of `renderPanes` and `renderMore`. */
 export function renderCompanySubjects(host: AcademyHost, { items }: CompanySubjectList, viewer: SubjectViewer, see: See<CompanySubjectSummary>): TemplateResult {
   if (items.length === 0) return renderNobody(host);
   const group = (kind: CompanySubjectSummary['kind'], part: string, title: AcademyKey): Group => ({
@@ -908,8 +921,9 @@ export function renderCompanySubjects(host: AcademyHost, { items }: CompanySubje
         see: (origin) => see(item, origin),
       })),
   });
-  return renderPanes(host, 'subject-button', [group('COURSE', 'done-courses', 'academy.courses'), group('ARTICLE', 'done-articles', 'academy.articles')].filter(({ rows }) => rows.length > 0), nothing);
+  const groups = [group('PATH', 'done-learning-paths', 'academy.learningPaths'), group('COURSE', 'done-courses', 'academy.courses'), group('ARTICLE', 'done-articles', 'academy.articles')];
+  return renderPanes(host, 'subject-button', groups.filter(({ rows }) => rows.length > 0), nothing);
 }
 
 /** The first row of the list, as it is drawn: the one that opens by itself where both fit. */
-export const firstOf = (items: ReadonlyArray<CompanySubjectSummary>): CompanySubjectSummary | undefined => items.find(({ kind }) => kind === 'COURSE') ?? items[0];
+export const firstOf = (items: ReadonlyArray<CompanySubjectSummary>): CompanySubjectSummary | undefined => items.find(({ kind }) => kind === 'PATH') ?? items.find(({ kind }) => kind === 'COURSE') ?? items[0];

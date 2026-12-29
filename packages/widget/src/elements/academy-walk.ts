@@ -1,9 +1,10 @@
-import type { AcademyArticle, AcademyCourse, OfferedExam } from '@tasuke/sdk';
+import type { AcademyArticle, AcademyCourse, AcademyLearningPath, AcademyCourseSummary, OfferedExam } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { formatDay } from '../format/dates.js';
+import type { AcademyKey } from '../i18n/academy-messages.js';
 import { WIDE } from './academy-menu.js';
-import { isDue, isStarted, nextOf, renderMark, renderProgress, renderLanguage, renderSections } from './academy-courses.js';
+import { isDue, isStarted, nextOf, renderMark, renderPathProgress, renderProgress, renderLanguage, renderSections } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
 import { renderSmallSheet } from './certificate-sheet.js';
 import { award, check, chevron } from './icons.js';
@@ -69,6 +70,10 @@ export const walkStyles = css`
   }
   .walk .row .article-title {
     flex: 1 1 10rem;
+  }
+  /* The check of a finished course of a path stays beside its day, whose words are what breaks into lines. */
+  .walk .row .progress:has(> svg) {
+    flex-wrap: nowrap;
   }
   .walk .step-title {
     flex: 1 1 10rem;
@@ -148,13 +153,28 @@ function shortExam(host: AcademyHost, exam: OfferedExam): string {
 export const step = (mark: TemplateResult | number, content: TemplateResult, current = false): TemplateResult =>
   html`<li class="stage" aria-current=${current ? 'step' : nothing}><span class="stage-mark" aria-hidden="true">${mark}</span> ${content}</li>`;
 
+/** The button of an open step. */
+const onwards = (part: string, text: string, article: string | undefined, go: (origin: Element) => void): TemplateResult =>
+  html`<button type="button" class="action" part=${part} data-article=${article ?? nothing} @click=${(event: Event) => go(event.currentTarget as Element)}>${text}${chevron('')}</button>`;
+
+/** The certificate at the end of the steps: what they get once finished, and then the way to it. */
+const certificateStep = (host: AcademyHost, finishedAt: string | null, see: (origin: Element) => void): TemplateResult =>
+  step(
+    award(''),
+    finishedAt === null
+      ? html`<div class="card row"><span class="step-title">${host.t('academy.yourCertificate')}</span> <span class="row-about">${host.t('academy.atTheEnd')}</span></div>`
+      : html`<button type="button" class="card row" part="see-certificate" @click=${(event: Event) => see(event.currentTarget as Element)}>
+          <span class="article-title">${host.t('academy.yourCertificate')}</span> <span class="row-about">${host.t('academy.seeCertificate')}</span>
+        </button>`,
+  );
+
 /** The next step, open: what it is, and the one button that goes on with it. */
-const openStep = (host: AcademyHost, title: string, about: string, language: string | undefined, button: TemplateResult, inSection = false): TemplateResult =>
+const openStep = (host: AcademyHost, title: string, about: string, language: string | undefined, button: TemplateResult, inSection = false, progress: TemplateResult | typeof nothing = nothing): TemplateResult =>
   html`<div class="card step-open">
     <p class="next-course">${host.t('academy.upNext')}</p>
     ${inSection ? html`<h4 lang=${language ?? nothing}>${title}</h4>` : html`<h3 lang=${language ?? nothing}>${title}</h3>`}
     <p class="next-about" lang=${language ?? nothing}>${about}</p>
-    ${renderLanguage(host, language)} ${button}
+    ${progress} ${renderLanguage(host, language)} ${button}
   </div>`;
 
 export function renderSteps(host: AcademyHost, course: AcademyCourse, ways: WalkWays): TemplateResult {
@@ -163,8 +183,6 @@ export function renderSteps(host: AcademyHost, course: AcademyCourse, ways: Walk
   const next = finishedAt === null ? nextOf(course.articles, -1) : undefined;
   const examNext = finishedAt === null && next === undefined && isDue(exam);
   const label = isStarted(course) ? 'academy.courseContinue' : 'academy.courseStart';
-  const onwards = (part: string, text: string, article: string | undefined, go: (origin: Element) => void): TemplateResult =>
-    html`<button type="button" class="action" part=${part} data-article=${article ?? nothing} @click=${(event: Event) => go(event.currentTarget as Element)}>${text}${chevron('')}</button>`;
   const articles = course.articles.map((article, index) => {
     const mark = article.completion === null ? index + 1 : check('');
     if (article.id === next?.id) {
@@ -189,16 +207,7 @@ export function renderSteps(host: AcademyHost, course: AcademyCourse, ways: Walk
               ${exam.passedAt === null ? nothing : html`<span class="article-mark">${check('')}${host.t('academy.passed')}</span>`}
             </button>`,
           )}
-    ${course.givesCertificate
-      ? step(
-          award(''),
-          finishedAt === null
-            ? html`<div class="card row"><span class="step-title">${host.t('academy.yourCertificate')}</span> <span class="row-about">${host.t('academy.atTheEnd')}</span></div>`
-            : html`<button type="button" class="card row" part="see-certificate" @click=${(event: Event) => ways.certificate(event.currentTarget as Element)}>
-                <span class="article-title">${host.t('academy.yourCertificate')}</span> <span class="row-about">${host.t('academy.seeCertificate')}</span>
-              </button>`,
-        )
-      : nothing}`;
+    ${course.givesCertificate ? certificateStep(host, finishedAt, ways.certificate) : nothing}`;
   if (!sectioned) return html`<ol class="walk">${articles} ${end}</ol>`;
   const sections = renderSections(host, course, articles, (steps, labelledBy) => html`<ol class="walk" aria-labelledby=${labelledBy}>${steps}</ol>`, 'walk');
   return html`${sections} ${exam === null && !course.givesCertificate ? nothing : html`<ol class="walk">${end}</ol>`}`;
@@ -210,9 +219,21 @@ export interface Receiver {
   readonly name: string | undefined;
 }
 
-/** «Lo que recibes al terminar»: the certificate the course gives, with the look of its product, which once finished is theirs and opens. */
-export function renderReceives(host: AcademyHost, course: AcademyCourse, { academyName, name }: Receiver, ways: WalkWays): TemplateResult | typeof nothing {
-  const { finishedAt, exam, title, certificateLook } = course;
+/** What says the certificate to come: its sentence for who listens, with the placeholder its title fills, and the name of the button that opens it. */
+export interface ReceivesWords {
+  readonly about: AcademyKey;
+  readonly slot: 'course' | 'path';
+  readonly see: AcademyKey;
+}
+
+const COURSE_WORDS: ReceivesWords = { about: 'academy.sheetAbout', slot: 'course', see: 'academy.seeCourseCertificate' };
+const PATH_WORDS: ReceivesWords = { about: 'academy.learningPathSheetAbout', slot: 'path', see: 'academy.seePathCertificate' };
+
+/** What may give a certificate: a course, or a path, which has no exam. */
+type Certified = Pick<AcademyCourse, 'finishedAt' | 'title' | 'certificateLook'> & { readonly exam?: OfferedExam | null };
+
+/** «Lo que recibes al terminar»: the certificate it gives, with the look of its product, which once finished is theirs and opens. */
+export function renderReceives(host: AcademyHost, { finishedAt, exam = null, title, certificateLook }: Certified, { academyName, name }: Receiver, see: (origin: Element) => void, words = COURSE_WORDS): TemplateResult | typeof nothing {
   if (certificateLook === null) return nothing;
   const sheet = renderSmallSheet(host, {
     ...certificateLook,
@@ -223,23 +244,87 @@ export function renderReceives(host: AcademyHost, course: AcademyCourse, { acade
   });
   return html`<h3 id="receives-title">${host.t('academy.youGet')}</h3>
     ${finishedAt === null
-      ? html`<p class="visually-hidden">${host.t('academy.sheetAbout', { course: title })}</p>
+      ? html`<p class="visually-hidden">${host.t(words.about, { [words.slot]: title })}</p>
           ${sheet}`
-      : html`<button type="button" class="sheet-button" aria-label=${host.t('academy.seeCourseCertificate')} @click=${(event: Event) => ways.certificate(event.currentTarget as Element)}>${sheet}</button>`}`;
+      : html`<button type="button" class="sheet-button" aria-label=${host.t(words.see)} @click=${(event: Event) => see(event.currentTarget as Element)}>${sheet}</button>`}`;
+}
+
+/** What `renderReceives` of a path needs. */
+export const receivesOfPath = (host: AcademyHost, path: AcademyLearningPath, receiver: Receiver, see: (origin: Element) => void): TemplateResult | typeof nothing => renderReceives(host, path, receiver, see, PATH_WORDS);
+
+/** The page of a course or of a path: what it is, how far the customer is once finished, its steps and beside them what they get. `note` is who sees what they open: at the foot of that column, or under the title when there is none. */
+function renderPage(
+  { part, description, language, progress, label, steps, receives, note }: { readonly part: 'course' | 'learning-path'; readonly description: string; readonly language: string; readonly progress: TemplateResult | typeof nothing; readonly label: string; readonly steps: TemplateResult; readonly receives: TemplateResult | typeof nothing | undefined; readonly note: TemplateResult },
+): TemplateResult {
+  const content = part === 'course' ? 'course-articles' : 'learning-path-courses';
+  return html`<p class="course-about" part="${part}-description" lang=${language}>${description}</p>
+    ${progress}
+    ${receives === undefined ? note : nothing}
+    <div class="walk-layout ${receives === undefined ? '' : 'with-aside'}">
+      <section part=${content} aria-label=${label}>${steps}</section>
+      ${receives === undefined ? nothing : html`<aside class="course-receives" part="course-receives" aria-labelledby="receives-title">${receives} ${note}</aside>`}
+    </div>`;
 }
 
 /**
- * A course as the customer walks it (ADR-0170 §5): its steps joined by a line, the next one open, its exam and its certificate at the end, and beside it what they get. `note` is who sees what they
- * open: at the foot of that column, or under the title when there is none. Parts `course-description`, `course-progress`, `course-articles`, `article-button`, `course-continue`, `course-exam`,
- * `see-certificate`, `course-receives` and `certificate-sheet`.
+ * A course as the customer walks it (ADR-0170 §5): its steps joined by a line, the next one open, its exam and its certificate at the end, and beside it what they get. `onward` is where its path
+ * goes once it is finished (ADR-0177 §4). Parts `course-description`, `course-progress`, `course-articles`, `article-button`, `course-continue`, `course-exam`, `see-certificate`, `course-receives`
+ * and `certificate-sheet`.
  */
-export function renderWalk(host: AcademyHost, course: AcademyCourse, receiver: Receiver, note: TemplateResult, ways: WalkWays): TemplateResult {
+export function renderWalk(host: AcademyHost, course: AcademyCourse, receiver: Receiver, note: TemplateResult, ways: WalkWays, onward: TemplateResult | typeof nothing = nothing): TemplateResult {
   const { givesCertificate, finishedAt } = course;
-  return html`<p class="course-about" part="course-description" lang=${course.language}>${course.description}</p>
-    ${finishedAt === null ? nothing : html`<p class="progress" part="course-progress">${renderProgress(host, { ...course, articleCount: course.articles.length })}</p>`}
-    ${givesCertificate ? nothing : note}
-    <div class="walk-layout ${givesCertificate ? 'with-aside' : ''}">
-      <section part="course-articles" aria-label=${course.title}>${renderSteps(host, course, ways)}</section>
-      ${givesCertificate ? html`<aside class="course-receives" part="course-receives" aria-labelledby="receives-title">${renderReceives(host, course, receiver, ways)} ${note}</aside>` : nothing}
-    </div>`;
+  return renderPage({
+    part: 'course',
+    description: course.description,
+    language: course.language,
+    progress: html`${finishedAt === null ? nothing : html`<p class="progress" part="course-progress">${renderProgress(host, { ...course, articleCount: course.articles.length })}</p>`} ${onward}`,
+    label: course.title,
+    steps: renderSteps(host, course, ways),
+    receives: givesCertificate ? renderReceives(host, course, receiver, ways.certificate) : undefined,
+    note,
+  });
+}
+
+export interface PathWays {
+  readonly open: (course: AcademyCourseSummary, row: Element) => void;
+  readonly certificate: (origin: Element) => void;
+}
+
+/**
+ * The courses of a path, in order (ADR-0177 §4): a finished one with its check, the next one open, the others as links, any of which opens, and its certificate at the end. Parts
+ * `learning-path-course` and `learning-path-continue`.
+ */
+export function renderPathSteps(host: AcademyHost, path: AcademyLearningPath, ways: PathWays): TemplateResult {
+  const next = path.finishedAt === null ? path.courses.find(({ finishedAt }) => finishedAt === null) : undefined;
+  return html`<ol class="walk">
+    ${path.courses.map((course, index) => {
+      const mark = course.finishedAt === null ? index + 1 : check('');
+      const progress = html`<span class="progress">${renderProgress(host, course)}</span>`;
+      if (course.id === next?.id) {
+        const label = isStarted(course) ? 'academy.courseContinue' : 'academy.courseStart';
+        return step(mark, openStep(host, course.title, course.description, course.language, onwards('learning-path-continue', host.t(label), undefined, (origin) => ways.open(course, origin)), false, progress), true);
+      }
+      return step(
+        mark,
+        html`<button type="button" class="card row" part="learning-path-course" data-course=${course.id} @click=${(event: Event) => ways.open(course, event.currentTarget as Element)}>
+          <span class="article-title" lang=${course.language}>${course.title}</span> ${renderLanguage(host, course.language)} ${progress}
+        </button>`,
+      );
+    })}
+    ${path.givesCertificate ? certificateStep(host, path.finishedAt, ways.certificate) : nothing}
+  </ol>`;
+}
+
+/** The page of a path, as that of a course. Parts `learning-path-description`, `learning-path-progress`, `learning-path-courses`, `course-receives` and those of `renderPathSteps`. */
+export function renderPathWalk(host: AcademyHost, path: AcademyLearningPath, receiver: Receiver, note: TemplateResult, ways: PathWays): TemplateResult {
+  return renderPage({
+    part: 'learning-path',
+    description: path.description,
+    language: path.language,
+    progress: html`<p class="progress" part="learning-path-progress">${renderPathProgress(host, { ...path, givesCertificate: false })}</p>`,
+    label: path.title,
+    steps: renderPathSteps(host, path, ways),
+    receives: path.givesCertificate ? receivesOfPath(host, path, receiver, ways.certificate) : undefined,
+    note,
+  });
 }

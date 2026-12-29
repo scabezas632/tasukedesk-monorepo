@@ -13,6 +13,7 @@ export const LOADING = { kind: 'loading' } as const;
 const GONE: Readonly<Partial<Record<string, AcademyKey>>> = {
   ACADEMY_SECTION_NOT_FOUND: 'academy.sectionGone',
   COURSE_NOT_FOUND: 'academy.courseGone',
+  LEARNING_PATH_NOT_FOUND: 'academy.learningPathGone',
   EXAM_NOT_FOUND: 'academy.examGone',
   CERTIFICATE_NOT_FOUND: 'academy.certificateGone',
   COMPANY_PROGRESS_NOT_ALLOWED: 'academy.companyGone',

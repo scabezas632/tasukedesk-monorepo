@@ -338,7 +338,7 @@ export class FakeApi {
         if (!caller.group) throw new Problem(401, 'CUSTOMER_AUTHENTICATION_FAILED');
         return send(response, 200, { items: [...(this.options.aliases ?? [])] } satisfies CustomerAliasList);
       }
-      if (/ \/v1\/me\/(?:academy|article|certificates|exams|courses)/.test(route)) return await this.articles(route, caller, request, response);
+      if (/ \/v1\/me\/(?:academy|article|certificates|exams|courses|learning-paths)/.test(route)) return await this.articles(route, caller, request, response);
       if (/ \/v1\/me\/company-progress/.test(route)) return this.company(route, caller, response, url.searchParams);
       if (route === 'GET /v1/me/bulletins') return send(response, 200, { items: [...(this.bulletins.get(customer) ?? [])] } satisfies CustomerBulletinList);
       if ((match = /^PUT \/v1\/me\/bulletins\/([^/]+)\/affected$/.exec(route))) {
@@ -629,6 +629,11 @@ export class FakeApi {
       const course = this.academy.course(customer, decodeURIComponent(match[1] ?? ''));
       if (course === undefined) throw new Problem(404, 'COURSE_NOT_FOUND');
       return send(response, 200, course);
+    }
+    if ((match = /^GET \/v1\/me\/learning-paths\/([^/]+)$/.exec(route))) {
+      const path = this.academy.path(customer, decodeURIComponent(match[1] ?? ''));
+      if (path === undefined) throw new Problem(404, 'LEARNING_PATH_NOT_FOUND');
+      return send(response, 200, path);
     }
     if ((match = /^(?:GET \/v1\/me\/exams\/([^/]+)|POST \/v1\/me\/exams\/([^/]+)\/attempts)$/.exec(route))) {
       const [id, sent] = [decodeURIComponent(match[1] ?? match[2] ?? ''), match[2] !== undefined];

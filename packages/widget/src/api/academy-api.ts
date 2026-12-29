@@ -1,6 +1,7 @@
 import type {
   Academy,
   AcademyCourse,
+  AcademyLearningPath,
   AcademySection,
   AnswerExamRequest,
   ArticleLanguage,
@@ -29,6 +30,9 @@ export const readSection = (api: WidgetApi, sectionId: string, language?: Articl
 
 /** A course, with the articles the customer goes through and how far they are (ADR-0170 §5). */
 export const readCourse = (api: WidgetApi, courseId: string, language?: ArticleLanguage): Promise<AcademyCourse> => api.request((client) => client.customerAcademyCourse(courseId, inLanguage(language)));
+
+/** A path, with the summaries of its courses in order (ADR-0177 §4). */
+export const readLearningPath = (api: WidgetApi, pathId: string, language?: ArticleLanguage): Promise<AcademyLearningPath> => api.request((client) => client.customerAcademyLearningPath(pathId, inLanguage(language)));
 
 /** «Marcar como leído»: the customer completed the publication of the article they read. */
 export const completeArticle = (api: WidgetApi, articleId: string, number: number, language?: ArticleLanguage): Promise<ArticleCompletion> =>

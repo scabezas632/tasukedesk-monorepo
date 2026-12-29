@@ -37,7 +37,7 @@ describe('<tasuke-academy>: the sections of a course', () => {
   const academy = async (course: ReturnType<typeof walk> = walk(), overrides: Parameters<typeof stubApi>[0] = {}) => {
     const { articles: steps, ...summary } = course;
     stubApi({
-      'GET /v1/me/academy': respond.json({ name: 'Academia Obralia', courses: [{ ...summary, articleCount: steps.length }], current: course, sections: [], certificateCount: 0, companyProgress: false }),
+      'GET /v1/me/academy': respond.json({ name: 'Academia Obralia', courses: [{ ...summary, articleCount: steps.length }], current: course, sections: [], learningPaths: [], certificateCount: 0, companyProgress: false }),
       [`GET /v1/me/courses/${COURSE}`]: respond.json(course),
       ...Object.fromEntries(
         steps.flatMap((article) => [

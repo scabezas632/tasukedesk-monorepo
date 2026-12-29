@@ -30,6 +30,9 @@ export function seedDemo(fake: FakeApi): void {
   // The first section of the first course done, and the second half way (ADR-0177 §2).
   fake.seedCompleted('demo-customer', 'e006', '2026-10-02T12:00:00.000Z');
   fake.seedCompleted('demo-customer', 'e001', '2026-10-03T12:00:00.000Z');
+  // Another one, for the paths (ADR-0177 §3): with the second course done, one path is half way and the other finished.
+  fake.seedCompleted('demo-walker', 'e010', '2026-10-04T12:00:00.000Z');
+  fake.seedCompleted('demo-walker', 'e011', '2026-10-05T12:00:00.000Z');
   fake.seed('demo-customer', {
     createdAt: '2026-10-01T13:05:00.000Z',
     subject: 'Acceso de un subcontratista a un solo proyecto',
