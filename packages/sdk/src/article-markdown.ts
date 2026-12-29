@@ -250,9 +250,9 @@ export const articleWriteRejectionOf = (document: ArticleDocument): ArticleMarkd
   return rejection;
 };
 
-/** The words of an article without marks nor addresses, an image by its words, a video by its title and the cells of a row told apart: what the search reads and quotes. */
-export const toArticlePlainText = (document: ArticleDocument): string => {
-  const options = { linkAddresses: false, image: (alt: string): string => alt };
+/** The words of an article without marks nor addresses, an image by its words, a video by its title and the cells of a row told apart: what the search reads and quotes. `images: false` leaves theirs out. */
+export const toArticlePlainText = (document: ArticleDocument, { images = true }: { readonly images?: boolean } = {}): string => {
+  const options = { linkAddresses: false, image: (alt: string): string => (images ? alt : '') };
   const plain = (value: MarkdownDocument): string => toPlainText(value, options);
   return document.blocks
     .map((block) => {
