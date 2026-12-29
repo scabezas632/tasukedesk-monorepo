@@ -32,9 +32,10 @@ export class ArticleImagesController {
 
   /**
    * Uploads an image to a product, as the multipart field `file`, for whoever writes in it; the text of its articles names it by the id answered here. At most 5 MB (413
-   * `ARTICLE_IMAGE_TOO_LARGE`, cut while it streams), PNG, JPEG or WebP by its bytes (415 `UNSUPPORTED_ARTICLE_IMAGE_TYPE`, SVG included); 422 `INVALID_ARTICLE_IMAGE` without a file or for
-   * one that cannot be read (`UNREADABLE`), that moves (`ANIMATED`) or that has too many pixels (`TOO_MANY_PIXELS`). It is kept upright as WebP without metadata, at most 2000 px on its
-   * longer side: the size answered is the kept one. An image no article names for a week is deleted.
+   * `ARTICLE_IMAGE_TOO_LARGE`, cut while it streams), PNG, JPEG, WebP or GIF by its bytes (415 `UNSUPPORTED_ARTICLE_IMAGE_TYPE`, SVG included); 422 `INVALID_ARTICLE_IMAGE` without a file or
+   * for one that cannot be read (`UNREADABLE`), that has too many pixels, those of all its frames together (`TOO_MANY_PIXELS`), or that is a PNG that moves (`ANIMATED`). It is kept upright
+   * as WebP without metadata, at most 2000 px on its longer side: the size answered is the kept one. A GIF or a WebP that moves goes on moving, without an end and at most 1400 px on its
+   * longer side: whoever shows it offers to pause it. An image no article names for a week is deleted.
    */
   @Post(':productId/images')
   @UseInterceptors(ArticleImageUploadInterceptor)
@@ -44,7 +45,7 @@ export class ArticleImagesController {
     schema: {
       type: 'object',
       required: [ARTICLE_IMAGE_UPLOAD_FIELD],
-      properties: { [ARTICLE_IMAGE_UPLOAD_FIELD]: { type: 'string', format: 'binary', description: 'The image (PNG, JPEG or WebP, not animated), at most 5 MB' } },
+      properties: { [ARTICLE_IMAGE_UPLOAD_FIELD]: { type: 'string', format: 'binary', description: 'The image (PNG, JPEG, WebP or GIF), at most 5 MB' } },
     },
   })
   @ApiOk(articleImageSchema, { status: 201, description: 'The image, ready to be named by an article of the product' })

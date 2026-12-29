@@ -17143,7 +17143,7 @@ cursor?: string;
 };
 
 export type ArticleImagesUploadBody = {
-  /** The image (PNG, JPEG or WebP, not animated), at most 5 MB */
+  /** The image (PNG, JPEG, WebP or GIF), at most 5 MB */
   file: Blob | File;
 };
 

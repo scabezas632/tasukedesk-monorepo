@@ -10,6 +10,18 @@ import { SharpArticleImageNormalizer } from '../sharp-article-image.normalizer.j
 const RED = { r: 200, g: 30, b: 30, alpha: 1 };
 const imageOf = (width: number, height: number, format: 'png' | 'jpeg' | 'webp' | 'gif' | 'tiff' = 'png', background: Color = RED): Promise<Buffer> =>
   sharp({ create: { width, height, channels: 4, background } }).toFormat(format).toBuffer();
+const BLUE = { r: 30, g: 30, b: 200, alpha: 1 };
+/** Two frames, the second one shown twice as long. */
+const moving = async (format: 'gif' | 'webp', width: number, height: number, second: Color = BLUE): Promise<Buffer> => {
+  const frames = await Promise.all([imageOf(width, height), imageOf(width, height, 'png', second)]);
+  return sharp(frames, { join: { animated: true } }).toFormat(format, { loop: 3, delay: [100, 200] }).toBuffer();
+};
+/** A GIF of that size whose frames change one pixel each: next to nothing to send, and all of it to decode. */
+const longGif = (width: number, height: number, frames: number): Buffer => {
+  const u16 = (value: number): number[] => [value & 0xff, value >> 8];
+  const frame = Buffer.from([0x21, 0xf9, 4, 0, 8, 0, 0, 0, 0x2c, 0, 0, 0, 0, ...u16(1), ...u16(1), 0, 2, 2, 0x44, 1, 0]);
+  return Buffer.concat([Buffer.from('GIF89a'), Buffer.from([...u16(width), ...u16(height), 0x80, 0, 0, 200, 30, 30, 30, 30, 200]), ...Array.from({ length: frames }, () => frame), Buffer.from([0x3b])]);
+};
 /** A PNG whose header claims the size, and little else: what a decompression bomb looks like before it is decoded. */
 const claiming = async (width: number, height: number): Promise<Buffer> => sharp({ create: { width, height, channels: 3, background: RED } }).png({ compressionLevel: 9 }).toBuffer();
 
@@ -17,7 +29,7 @@ describe('SharpArticleImageNormalizer (ADR-0170 §1)', () => {
   const normalizer = new SharpArticleImageNormalizer();
   const refusalOf = async (bytes: Uint8Array): Promise<string> => expectErr(await normalizer.normalize(bytes), InvalidArticleImageError).reason;
 
-  it.each(['png', 'jpeg', 'webp'] as const)('writes a %s again as WebP, at its own size when it fits, and says the size', async (format) => {
+  it.each(['png', 'jpeg', 'webp', 'gif'] as const)('writes a %s again as WebP, at its own size when it fits, and says the size', async (format) => {
     const image = expectOk(await normalizer.normalize(await imageOf(640, 200, format)));
     const meta = await sharp(image.bytes).metadata();
     expect([meta.format, meta.width, meta.height, image.width, image.height]).toEqual(['webp', 640, 200, 640, 200]);
@@ -54,16 +66,52 @@ describe('SharpArticleImageNormalizer (ADR-0170 §1)', () => {
   });
 
   it.each([
-    ['a GIF', () => imageOf(100, 100, 'gif')],
     ['a TIFF', () => imageOf(100, 100, 'tiff')],
     ['an SVG', () => Promise.resolve(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><script>alert(1)</script></svg>'))],
   ])('refuses %s by its bytes', async (_name, make) => {
     expectErr(await normalizer.normalize(await make()), UnsupportedArticleImageTypeError);
   });
 
-  it('refuses an image that moves', async () => {
-    const frames = await Promise.all([imageOf(100, 100), imageOf(100, 100, 'png', { r: 0, g: 0, b: 255, alpha: 1 })]);
-    expect(await refusalOf(await sharp(frames, { join: { animated: true } }).webp({ loop: 0 }).toBuffer())).toBe('ANIMATED');
+  describe('an image that moves (ADR-0179 §9)', () => {
+    const framesOf = async (bytes: Uint8Array) => {
+      const { format, pages, delay, loop, width, pageHeight } = await sharp(bytes, { animated: true }).metadata();
+      return { format, pages, delay, loop, width, height: pageHeight };
+    };
+
+    it.each(['gif', 'webp'] as const)('keeps a %s as a WebP that moves as it did, and goes on until somebody pauses it', async (format) => {
+      const image = expectOk(await normalizer.normalize(await moving(format, 640, 200)));
+      expect(image).toMatchObject({ width: 640, height: 200 });
+      expect(await framesOf(image.bytes)).toEqual({ format: 'webp', pages: 2, delay: [100, 200], loop: 0, width: 640, height: 200 });
+    });
+
+    it('shrinks each of its frames to 1400 px on its longer side', async () => {
+      const image = expectOk(await normalizer.normalize(await moving('gif', 1600, 800)));
+      expect(image).toMatchObject({ width: 1400, height: 700 });
+      expect(await framesOf(image.bytes)).toMatchObject({ pages: 2, width: 1400, height: 700 });
+    });
+
+    it('keeps its transparency', async () => {
+      const image = expectOk(await normalizer.normalize(await moving('gif', 100, 40, { r: 0, g: 0, b: 0, alpha: 0 })));
+      expect((await sharp(image.bytes, { animated: true }).metadata()).hasAlpha).toBe(true);
+    });
+
+    it('drops its metadata too', async () => {
+      const signed = await sharp(await moving('webp', 100, 40), { animated: true }).withExif({ IFD0: { Copyright: 'Ada' } }).webp().toBuffer();
+      expect(signed.includes('Ada')).toBe(true);
+      expect(Buffer.from(expectOk(await normalizer.normalize(signed)).bytes).includes('Ada')).toBe(false);
+    });
+
+    it('counts the pixels of all its frames, however little the file weighs', async () => {
+      const [short, long] = [longGif(2000, 1000, 50), longGif(2000, 1000, 51)];
+      expect(long.length).toBeLessThan(2000);
+      expect(await refusalOf(long)).toBe('TOO_MANY_PIXELS');
+      expect(expectOk(await normalizer.normalize(short))).toMatchObject({ width: 1400, height: 700 });
+    });
+
+    it('refuses one whose data is broken after its first frame', async () => {
+      const gif = await moving('gif', 300, 100);
+      expect(await refusalOf(gif.subarray(0, 40))).toBe('UNREADABLE');
+    });
   });
 
   it('refuses a PNG that moves, which the decoder would keep the first frame of, and not one whose data only looks like it', async () => {
