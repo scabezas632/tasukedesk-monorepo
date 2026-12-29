@@ -221,8 +221,8 @@ test('an article measures the same while it is written and while it is read', as
     expect(Object.keys(written)).toEqual(['sheet', 'title', 'summary', ...words]);
     await part(page, 'article-view-read').click();
     const read = await measuresOf(page, 'read', words);
-    // On a phone there is no room to keep for the tools: the sheet goes up to their place.
-    if (width === 390) read['sheet'] = written['sheet']!;
+    // The card of the video is only there to write (ADR-0179 §4), and on a phone no room is kept for the tools either: the sheet goes up to their place, as wide as it was.
+    read['sheet'] = [written['sheet']![0]!, width === 390 ? written['sheet']![1]! : read['sheet']![1]!];
     const moved = Object.entries(written).filter(([name, was]) => was.some((value, at) => Math.abs(value - (read[name]?.[at] ?? Infinity)) > 1));
     expect(moved.map(([name, was]) => ({ name, written: was, read: read[name] })), `at ${String(width)} px`).toEqual([]);
   }
