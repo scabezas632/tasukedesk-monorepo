@@ -63,8 +63,10 @@ describe('the subtitles a service writes, through the app (ADR-0179 §7)', () =>
   });
 
   it('are asked for by whoever writes in the product, for a video that is there', async () => {
-    for (const outsider of [w.agent(w.ada), w.agent(w.bob), w.agent(w.root)]) for (const refused of [ask(outsider), generation('get', outsider), generation('delete', outsider)]) expect(w.problem(await refused.expect(403)).code).toBe('ARTICLE_NOT_ALLOWED');
-    for (const nobody of [await w.customer(), w.service(w.serviceKeyA), {}]) for (const refused of [ask(nobody), generation('get', nobody), generation('delete', nobody)]) await refused.expect(401);
+    // One at a time: the first of several requests to end closes the server they share.
+    const requests = [(who: Headers) => ask(who), (who: Headers) => generation('get', who), (who: Headers) => generation('delete', who)];
+    for (const outsider of [w.agent(w.ada), w.agent(w.bob), w.agent(w.root)]) for (const request of requests) expect(w.problem(await request(outsider).expect(403)).code).toBe('ARTICLE_NOT_ALLOWED');
+    for (const nobody of [await w.customer(), w.service(w.serviceKeyA), {}]) for (const request of requests) await request(nobody).expect(401);
     for (const id of ['00000000-0000-7000-8000-00000000dead', 'nada']) expect(w.problem(await ask(editor, id).expect(404)).code).toBe('ARTICLE_VIDEO_NOT_FOUND');
     await generation('post').send({ language: 'fr' }).expect(422);
     expect(await state()).toBeNull();

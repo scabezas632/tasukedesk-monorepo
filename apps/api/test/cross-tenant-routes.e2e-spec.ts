@@ -238,6 +238,19 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/videos/${b.sendingVideoId}/completion`, NOT_FOUND),
     probe('attacker', 'POST', `/v1/knowledge/products/${a.productId}/videos/${b.sendingVideoId}/completion`, NOT_FOUND),
   ],
+  // B's are being written: A reads none, as of a video that is not there, and has none to discard.
+  'GET /v1/knowledge/products/{productId}/videos/{videoId}/caption-generation': (a, b) => [
+    { ...probe('attacker', 'GET', `/v1/knowledge/products/${b.productId}/videos/${b.articleVideoId}/caption-generation`, 200), answers: { generation: null } },
+    { ...probe('attacker', 'GET', `/v1/knowledge/products/${a.productId}/videos/${b.articleVideoId}/caption-generation`, 200), answers: { generation: null } },
+  ],
+  'POST /v1/knowledge/products/{productId}/videos/{videoId}/caption-generation': (a, b) => [
+    probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/videos/${b.articleVideoId}/caption-generation`, NOT_FOUND, { language: 'es' }),
+    probe('attacker', 'POST', `/v1/knowledge/products/${a.productId}/videos/${b.articleVideoId}/caption-generation`, NOT_FOUND, { language: 'es' }),
+  ],
+  'DELETE /v1/knowledge/products/{productId}/videos/{videoId}/caption-generation': (a, b) => [
+    probe('attacker', 'DELETE', `/v1/knowledge/products/${b.productId}/videos/${b.articleVideoId}/caption-generation`, NOTHING_TO_REMOVE),
+    probe('attacker', 'DELETE', `/v1/knowledge/products/${a.productId}/videos/${b.articleVideoId}/caption-generation`, NOTHING_TO_REMOVE),
+  ],
   'POST /v1/knowledge/products/{productId}/videos/{videoId}/captions': (a, b) => [
     probe('attacker', 'POST', `/v1/knowledge/products/${b.productId}/videos/${b.articleVideoId}/captions`, NOT_FOUND, CAPTIONS_BODY),
     probe('attacker', 'POST', `/v1/knowledge/products/${a.productId}/videos/${b.articleVideoId}/captions`, NOT_FOUND, CAPTIONS_BODY),

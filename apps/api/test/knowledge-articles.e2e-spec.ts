@@ -241,17 +241,19 @@ describe('the articles of Dojo through the app (ADR-0170 §1)', () => {
     const upload = (who: Headers, bytes: Buffer, productId = w.productA) => w.as(w.http.post(`/v1/knowledge/products/${productId}/images`), who).attach('file', bytes, 'Canary file name.png');
     const uploaded = async (): Promise<string> => articleImageSchema.parse((await upload(author, await picture().png().toBuffer()).expect(201)).body).id;
     const see = (who: Headers, id: string, productId = w.productA) => w.as(w.http.get(`/v1/knowledge/products/${productId}/images/${id}`), who);
+    const served = (id: string) =>
+      see(author, id).buffer().parse((response, done) => {
+        const parts: Buffer[] = [];
+        response.on('data', (part: Buffer) => parts.push(part));
+        response.on('end', () => done(null, Buffer.concat(parts)));
+      }).expect(200);
     const showing = (...ids: string[]) => ({ text: ids.map((id) => `![Foto](attachment:${id})`).join('\n\n') });
 
     it('keeps an upload as a light WebP without metadata, and serves it so that it is only ever an image', async () => {
       const photo = await picture(3000, 1000).withExif({ IFD0: { Copyright: 'Canary owner' } }).jpeg().toBuffer();
       const image = articleImageSchema.parse((await upload(author, photo).expect(201)).body);
       expect(image).toMatchObject({ width: 2000, height: 667 });
-      const answer = await see(author, image.id).buffer().parse((response, done) => {
-        const parts: Buffer[] = [];
-        response.on('data', (part: Buffer) => parts.push(part));
-        response.on('end', () => done(null, Buffer.concat(parts)));
-      }).expect(200);
+      const answer = await served(image.id);
       const kept = await sharp(answer.body as Buffer).metadata();
       expect([kept.format, kept.width, kept.height, kept.exif]).toEqual(['webp', 2000, 667, undefined]);
       expect(answer.headers).toMatchObject({
@@ -264,13 +266,19 @@ describe('the articles of Dojo through the app (ADR-0170 §1)', () => {
       });
     });
 
-    it('takes a PNG, a JPEG or a WebP of at most 5 MB, from whoever writes in the product', async () => {
+    it('keeps a GIF moving, as a WebP (ADR-0179 §9)', async () => {
+      const frames = await Promise.all([picture().png().toBuffer(), picture().negate().png().toBuffer()]);
+      const image = articleImageSchema.parse((await upload(author, await sharp(frames, { join: { animated: true } }).gif().toBuffer()).expect(201)).body);
+      expect(image).toMatchObject({ width: 40, height: 20 });
+      const kept = await sharp((await served(image.id)).body as Buffer, { animated: true }).metadata();
+      expect([kept.format, kept.pages]).toEqual(['webp', 2]);
+    });
+
+    it('takes a PNG, a JPEG, a WebP or a GIF of at most 5 MB, from whoever writes in the product', async () => {
       const png = await picture().png().toBuffer();
       expect(w.problem(await upload(author, Buffer.concat([png, Buffer.alloc(MAX_ARTICLE_IMAGE_BYTES)])).expect(413)).code).toBe('ARTICLE_IMAGE_TOO_LARGE');
       for (const other of [FILES.pdf, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')]) expect(w.problem(await upload(author, other).expect(415)).code).toBe('UNSUPPORTED_ARTICLE_IMAGE_TYPE');
-      const moving = await sharp(await Promise.all([picture(8, 8).png().toBuffer(), picture(8, 8).negate().png().toBuffer()]), { join: { animated: true } }).webp().toBuffer();
-      expect(w.problem(await upload(author, moving).expect(422))).toMatchObject({ code: 'INVALID_ARTICLE_IMAGE', field: 'file', reason: 'ANIMATED' });
-      expect(w.problem(await upload(author, FILES.png).expect(422))).toMatchObject({ code: 'INVALID_ARTICLE_IMAGE', reason: 'UNREADABLE' });
+      expect(w.problem(await upload(author, FILES.png).expect(422))).toMatchObject({ code: 'INVALID_ARTICLE_IMAGE', field: 'file', reason: 'UNREADABLE' });
       await w.as(w.http.post(`/v1/knowledge/products/${w.productA}/images`), author).expect(422);
       await w.as(w.http.post(`/v1/knowledge/products/${w.productA}/images`), author).attach('file', png, 'a.png').attach('other', png, 'b.png').expect(400);
 

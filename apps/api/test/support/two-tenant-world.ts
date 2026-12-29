@@ -41,6 +41,7 @@ import type { TenantRepository } from '../../src/tenancy/domain/tenant.repositor
 import { RESERVED_TENANT_SLUGS, TENANT_REPOSITORY } from '../../src/tenancy/tenancy.tokens.js';
 import { createTestApp, uriFor } from './app.js';
 import { FILES } from './files.js';
+import { FakeCaptionGenerator } from '../fakes/fake-caption-generator.js';
 import { helpDeskOf } from './help-desk.js';
 import type { TestApp } from './app.js';
 import { lazyUsedTokenStore } from './lazy-used-token-store.js';
@@ -200,6 +201,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         customerTokenVerifier: new JoseCustomerTokenVerifier(clock, (jwksUri) => keySets[jwksUri] as JWTVerifyGetKey),
         requestTenant: (tenants) => new SingleTenantRequestTenant(tenants, tenantId),
         articleVideos: bucket.config,
+        captionGenerator: new FakeCaptionGenerator(), // it never ends, so what each organization asked for stays as it is
       });
       apps.push(testApp);
       await testApp.get<InProcessEventDispatcher>(EVENT_DISPATCHER).stop();
@@ -307,6 +309,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const articleId = await created(
         http.post('/v1/knowledge/articles').set(boss).send({ productId: ids.productId, title: `Canary Article ${label}`, summary: `Canary article summary of ${label}`, text: articleText, topicIds: [topicId], language: 'es', video, captions: articleCaptionsId }),
       );
+      await http.post(`/v1/knowledge/products/${ids.productId}/videos/${articleVideoId}/caption-generation`).set(boss).send({ language: 'es' }).expect(202);
       // ADR-0170 §2, §4: its customers read the article, and its widget offers it, so a refusal is of the tenant and neither of a draft nor of the setting.
       await http.post(`/v1/knowledge/articles/${articleId}/publish`).set(boss).send({ expectedVersion: 1 }).expect(200);
       const courseId = await created(http.post('/v1/knowledge/courses').set(boss).send({ productId: ids.productId, title: `Canary Course ${label}`, description: `Canary course description of ${label}`, articleIds: [articleId], certificate: true }));
