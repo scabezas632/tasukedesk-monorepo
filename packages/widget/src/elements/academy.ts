@@ -33,7 +33,7 @@ import { examStyles, renderExam } from './academy-exam-page.js';
 import { crumbStyles, renderCrumbs } from './academy-crumbs.js';
 import type { Crumbs } from './academy-crumbs.js';
 import type { OpenExam } from './academy-exam.js';
-import { COVER, coverStyles, renderCoverAbout, renderCoverBrand, renderCoverFoot, renderCoverHome, renderCoverMenu, renderCoverPage, renderCoverCourse, renderCoverSlot } from './academy-cover.js';
+import { COVER, coverStyles, renderCoverAbout, renderCoverBrand, renderCoverExam, renderCoverFoot, renderCoverHome, renderCoverMenu, renderCoverPage, renderCoverCourse, renderCoverSlot } from './academy-cover.js';
 import { homeStyles, renderHome } from './academy-home.js';
 import { menuStyles, renderMenu, renderMenuBar } from './academy-menu.js';
 import type { AcademyMenu, MenuPage } from './academy-menu.js';
@@ -987,7 +987,8 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private renderCoverBody(kind: Place['kind'], home: Academy | undefined): TemplateResult {
-    const { course: open } = this;
+    const [{ course: open }, { open: exam }] = [this, this.exams];
+    if (kind === 'exam' && exam?.asking === true && exam.content.kind === 'ready') return renderCoverExam(this, this.exams, exam, exam.content.value, () => this.closeExam());
     const opened = open?.content.kind === 'ready' ? open.content.value : undefined;
     if (open !== undefined && kind === 'course') {
       const about = opened === undefined ? undefined : { ...opened, size: renderAboutCourse(this, opened), progress: isStarted(opened) || opened.finishedAt !== null ? renderProgress(this, { ...opened, articleCount: opened.articles.length, givesCertificate: false }) : undefined };

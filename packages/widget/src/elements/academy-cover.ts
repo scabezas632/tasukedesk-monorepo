@@ -1,4 +1,4 @@
-import type { Academy, AcademyArticle, AcademyCourse } from '@tasuke/sdk';
+import type { Academy, AcademyArticle, AcademyCourse, CustomerExam } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { isCurrent, renderFinished, renderTopics, sayStage, stagesOf } from './academy-home.js';
@@ -7,13 +7,17 @@ import { WIDE } from './academy-menu.js';
 import type { MenuPage } from './academy-menu.js';
 import { aboutCourse, isDue, isStarted, nextOf, renderLanguage, renderProgress, withTitle } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
-import { award, check, chevron, menu } from './icons.js';
+import { FEW_ROWS, sayTerms } from './academy-exam-page.js';
+import type { ExamTaker, OpenExam } from './academy-exam.js';
+import { award, back as goBack, check, chevron, menu } from './icons.js';
 
 /** ADR-0176 §3: the academy as the whole page of a portal. Its coloured half stays beside every page; where both do not fit it goes over them. */
 export const COVER = 'cover';
 
 /** How wide the portal has to be for the cover to stay beside the page. */
 const BESIDE = css`academy (width >= 60rem)`;
+/** The same, asked from inside the page, which is a container of its own. */
+const WITH_COVER = css`portal (width >= 60rem)`;
 
 /** The steps that fit in the cover, its exam and its certificate included. The page of the course has them all. */
 const MAX_STEPS = 9;
@@ -23,6 +27,7 @@ const OTHERS_SHOWN = 3;
 export const coverStyles = css`
   .cover {
     --_cover-side: clamp(1.25rem, 5cqi, 2.5rem);
+    container: portal / inline-size;
     display: flex;
     flex-direction: column;
     min-block-size: 100dvh;
@@ -336,6 +341,50 @@ export const coverStyles = css`
   .cover-end .cover-section-progress {
     font-weight: 500;
   }
+  .cover-back {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: var(--_space-1);
+    min-height: var(--_tap);
+    margin-block-end: calc(-1 * var(--_space-3));
+    padding: 0;
+    border: 0;
+    background: none;
+    font-weight: 600;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .cover-back span {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+  .cover-exam-title {
+    font-family: var(--_font-heading);
+    font-size: 1.875rem;
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -0.025em;
+  }
+  .cover-exam-title + p {
+    margin-block-start: calc(-1 * var(--_space-3));
+  }
+  .cover-questions .cover-step {
+    display: grid;
+    align-content: center;
+    min-height: 3.25rem;
+  }
+  .cover-questions .cover-step .said {
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+  /* A long exam scrolls in its place, so what sends it stays in sight. */
+  .cover-questions.many {
+    position: relative;
+    max-block-size: max(12rem, 100dvh - 26rem);
+    overflow-y: auto;
+  }
   .cover-body .action {
     min-height: 3.25rem;
     margin-block-start: var(--_space-3);
@@ -392,6 +441,28 @@ export const coverStyles = css`
     position: sticky;
     flex: none;
     inset-block-end: 0;
+    padding: var(--_space-3) var(--_page-side) max(var(--_space-3), env(safe-area-inset-bottom, 0px));
+    border-block-start: 2px solid var(--_ink);
+    border-radius: 0;
+    background: var(--_surface);
+    box-shadow: none;
+  }
+  .cover-page > .exam-page {
+    display: flex;
+  }
+  .cover-page .view.article-view.exam-view {
+    max-width: none;
+    padding: clamp(1.25rem, 5cqi, 3rem) var(--_page-side);
+  }
+  .cover-page .view.article-view.exam-view:has(.exam-form) {
+    padding-block-end: 0;
+  }
+  .cover-page .exam-line span:not([class='current'], [class='answered']) {
+    background: var(--_bone);
+  }
+  .cover-page .exam-moves {
+    inset-block-end: 0;
+    margin-inline: calc(-1 * var(--_page-side));
     padding: var(--_space-3) var(--_page-side) max(var(--_space-3), env(safe-area-inset-bottom, 0px));
     border-block-start: 2px solid var(--_ink);
     border-radius: 0;
@@ -665,6 +736,103 @@ export const coverStyles = css`
       grid-area: 2 / 2;
     }
   }
+  /* The questions are in the cover: over the one on screen, a band with where it is; under its buttons, who sees what, as the foot of every page. */
+  @container ${WITH_COVER} {
+    .cover-page .view.article-view.exam-view:has(.exam-form) {
+      gap: 0;
+      padding: 0;
+    }
+    .cover-page .exam-view:has(.exam-form) > :is(.crumbs, .language-mark, .exam-news:empty),
+    .cover-page .exam-steps {
+      display: none;
+    }
+    .cover-page .exam-view:has(.exam-form) > .exam-news {
+      padding: var(--_space-4) var(--_page-side);
+      background: var(--_surface);
+    }
+    .cover-page .exam-form {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+    }
+    .cover-page .exam-sheet {
+      display: contents;
+    }
+    .cover-page .exam-top {
+      display: grid;
+      gap: var(--_space-3);
+      padding: 1.75rem var(--_page-side);
+      background: var(--_lead);
+      color: var(--_on-lead);
+    }
+    .cover-page .exam-place {
+      color: inherit;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+    .cover-page .exam-line span {
+      block-size: 0.625rem;
+    }
+    .cover-page .exam-line span:not([class='current'], [class='answered']) {
+      background: color-mix(in srgb, var(--_on-lead) 26%, var(--_lead));
+    }
+    .cover-page .exam-line .answered {
+      background: color-mix(in srgb, var(--_on-lead) 62%, var(--_lead));
+    }
+    .cover-page .exam-line .current {
+      background: var(--_on-lead);
+    }
+    .cover-page .exam-form h3 {
+      margin: 2.25rem var(--_page-side) 1.25rem;
+      font-size: 2rem;
+      line-height: 1.2;
+      letter-spacing: -0.03em;
+      text-wrap: balance;
+    }
+    .cover-page :is(.exam-question, .exam-answers) {
+      margin-inline: var(--_page-side);
+    }
+    .cover-page .exam-option {
+      min-height: 4.5rem;
+      padding: calc((4.5rem - 1.5em) / 2 - 2px) 1.375rem;
+      border-width: 2px;
+      font-size: 1.1875rem;
+    }
+    .cover-page .exam-moves {
+      position: static;
+      order: 0;
+      justify-content: space-between;
+      margin: auto 0 0;
+      padding: 2rem var(--_page-side);
+      border: 0;
+      background: none;
+    }
+    .cover-page .exam-moves button {
+      flex: none;
+      width: auto;
+      min-height: 3rem;
+    }
+    .cover-page .exam-moves .action {
+      margin-inline-start: auto;
+    }
+    .cover-page .exam-moves svg {
+      display: block;
+    }
+    .cover-page .exam-side {
+      position: static;
+      display: block;
+      padding: var(--_space-4) var(--_page-side);
+      background: var(--_lead);
+      color: var(--_on-lead);
+    }
+    .cover-page .exam-note {
+      display: block;
+      color: inherit;
+      font-size: 0.9375rem;
+    }
+  }
 `;
 
 /** What the cover does with the course it shows. `unfold` shows or hides its steps where the page is narrow; `show`, those of one of its sections. */
@@ -770,6 +938,33 @@ function renderOutline(host: AcademyHost, course: AcademyCourse, at: number, tit
           </li>`,
       )}
     </ul>
+  </section>`;
+}
+
+/**
+ * The questions of the exam on screen in place of the steps of its course (ADR-0170 §6): what it takes, whether each one was answered, and what sends it. Parts `cover-back`, `cover-progress`,
+ * `cover-steps` and `cover-step`.
+ */
+export function renderCoverExam(host: AcademyHost, taker: ExamTaker, open: OpenExam, exam: CustomerExam, back: () => void): TemplateResult {
+  const { questions } = exam;
+  const { at, title, language, sending } = open;
+  const row = (place: number, mark: TemplateResult | number, name: TemplateResult | string, answered: boolean): TemplateResult =>
+    html`<li class=${answered && place !== at ? 'passed' : ''} aria-current=${place === at ? 'step' : nothing}>
+      <span class="stage-mark" aria-hidden=${typeof mark === 'number' ? nothing : 'true'}>${mark}</span>
+      <button type="button" class="cover-step" part="cover-step" aria-disabled=${sending ? 'true' : 'false'} @click=${() => taker.goTo(place)}>${name}</button>
+    </li>`;
+  return html`<section class="cover-body cover-exam" part="cover" aria-label=${`${host.t('academy.examOf')} ${title}`}>
+    <button type="button" class="cover-back" part="cover-back" @click=${back}>${goBack('')}<span lang=${language ?? nothing}>${title}</span></button>
+    <p class="cover-exam-title">${host.t('academy.exam')}</p>
+    <p part="cover-progress">${sayTerms(host, exam)}</p>
+    <ol class=${questions.length > FEW_ROWS ? 'cover-steps cover-questions many' : 'cover-steps cover-questions'} part="cover-steps">
+      ${questions.map(({ id }, index) => {
+        const answered = taker.chosenIn(id).length > 0;
+        const name = html`<span>${host.t('academy.questionNumber', { place: String(index + 1) })}</span> <span class="said">${host.t(answered ? 'academy.answered' : 'academy.notAnswered')}</span>`;
+        return row(index, answered && index !== at ? check('') : index + 1, name, answered);
+      })}
+    </ol>
+    <ul class="cover-steps">${row(questions.length, chevron(''), html`<span>${host.t('academy.checkAndSend')}</span>`, false)}</ul>
   </section>`;
 }
 

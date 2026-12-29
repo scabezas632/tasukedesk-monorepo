@@ -86,9 +86,10 @@ export class ExamTaker extends Overlay<OpenExam> {
     const at = this.open?.asking === true ? this.open.at : undefined;
     if (at === this.listed) return;
     this.listed = at;
-    const list = this.host.shadowRoot?.querySelector<HTMLElement>('.exam-list');
-    const row = list?.querySelector<HTMLElement>('[aria-current]');
-    if (list != null && row != null) list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+    for (const list of this.host.shadowRoot?.querySelectorAll<HTMLElement>('.exam-list, .cover-questions') ?? []) {
+      const row = list.querySelector<HTMLElement>('[aria-current]');
+      if (row !== null) list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+    }
   }
 
   take({ id, title, language }: ExamToTake): void {

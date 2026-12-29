@@ -54,6 +54,9 @@ export const examStyles = css`
   .exam-sheet {
     display: contents;
   }
+  .exam-top {
+    display: contents;
+  }
   .exam-place {
     color: var(--_muted);
     font-weight: 600;
@@ -369,7 +372,7 @@ export interface ExamWays {
 /** Past these the segments over a question are too thin for the space between them. */
 const FEW_SEGMENTS = 20;
 /** Past these the list beside the question scrolls. */
-const FEW_ROWS = 8;
+export const FEW_ROWS = 8;
 
 /** Of a double press only the first counts: what it brought is under the second by then, and that may be an answer. */
 const FIRST_PRESS = {
@@ -425,8 +428,10 @@ function renderForm(host: AcademyHost, taker: ExamTaker, open: OpenExam, exam: C
     <div class="card exam-sheet">
       ${keyed(
         question?.id ?? 'answers',
-        html`<p id="exam-place" class="exam-place" part="question-place">${place}</p>
-          <div class="exam-line ${count > FEW_SEGMENTS ? 'many' : ''}" aria-hidden="true">${questions.map((one, index) => html`<span class=${index === at ? 'current' : left.includes(one) ? '' : 'answered'}></span>`)}</div>
+        html`<div class="exam-top">
+            <p id="exam-place" class="exam-place" part="question-place">${place}</p>
+            <div class="exam-line ${count > FEW_SEGMENTS ? 'many' : ''}" aria-hidden="true">${questions.map((one, index) => html`<span class=${index === at ? 'current' : left.includes(one) ? '' : 'answered'}></span>`)}</div>
+          </div>
           <h3 id="exam-step" tabindex="-1" aria-describedby="exam-place" lang=${question === undefined ? nothing : (language ?? nothing)}>${question?.text ?? host.t('academy.checkTitle')}</h3>
           ${question === undefined ? renderAnswers(host, taker, language, questions, open.sending) : renderQuestion(host, taker, question, language)}`,
       )}
@@ -491,8 +496,13 @@ function renderMoves(host: AcademyHost, taker: ExamTaker, { at, fixing, checked,
   </div>`;
 }
 
+/** «Se aprueba con 3 de 4. Te quedan 3 intentos hoy.» */
+export const sayTerms = (host: AcademyHost, { needed, questionCount, attemptsLeft }: CustomerExam): string =>
+  `${host.t('academy.examNeeds', { needed: String(needed), count: String(questionCount) })} ${host.t(attemptsLeft === 1 ? 'academy.oneAttemptToday' : 'academy.manyAttemptsToday', { count: String(attemptsLeft) })}`;
+
 /** What the exam takes, its questions with those that have an answer, and who sees what, said before anything is kept (§10). */
-function renderSide(host: AcademyHost, taker: ExamTaker, open: OpenExam, { questions, needed, questionCount, attemptsLeft }: CustomerExam): TemplateResult {
+function renderSide(host: AcademyHost, taker: ExamTaker, open: OpenExam, exam: CustomerExam): TemplateResult {
+  const { questions } = exam;
   const row = (at: number, mark: TemplateResult | number, key: 'questionNumber' | 'questionAnswered' | 'checkAndSend'): TemplateResult =>
     html`<button type="button" class="side-step" part="exam-step" aria-current=${open.at === at ? 'step' : nothing} aria-disabled=${open.sending ? 'true' : 'false'} @click=${() => taker.goTo(at)}>
       <span class="stage-mark" aria-hidden="true">${mark}</span> <span>${host.t(`academy.${key}`, { place: String(at + 1) })}</span>
@@ -500,9 +510,7 @@ function renderSide(host: AcademyHost, taker: ExamTaker, open: OpenExam, { quest
   return html`<aside class="exam-side" aria-labelledby="exam-title">
     <div class="card exam-steps" part="exam-steps">
       <p id="exam-title" class="exam-title">${nameOf(host, open)}</p>
-      <p class="exam-about" part="exam-about">
-        ${host.t('academy.examNeeds', { needed: String(needed), count: String(questionCount) })} ${host.t(attemptsLeft === 1 ? 'academy.oneAttemptToday' : 'academy.manyAttemptsToday', { count: String(attemptsLeft) })}
-      </p>
+      <p class="exam-about" part="exam-about">${sayTerms(host, exam)}</p>
       <ol class="exam-list ${questions.length > FEW_ROWS ? 'many' : ''}">
         ${questions.map(({ id }, index) => {
           const answered = index !== open.at && taker.chosenIn(id).length > 0;
