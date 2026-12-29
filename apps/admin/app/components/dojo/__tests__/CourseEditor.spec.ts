@@ -82,7 +82,7 @@ describe('building a new course (ADR-0170 §5)', () => {
     await field(wrapper, 'course-title').setValue('Primeros pasos');
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
-    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: '', articleIds: [], certificate: false, language: 'es', translations: [] });
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: '', articleIds: [], certificate: false, language: 'es', translations: [], sections: [] });
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
     expect(wrapper.emitted('created')).toEqual([['r9']]);
   });
@@ -98,7 +98,7 @@ describe('building a new course (ADR-0170 §5)', () => {
     await add(wrapper, 'Cobros');
     await add(wrapper, 'Entrar');
     await press(wrapper, 'course-publish');
-    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x3', 'x1'], certificate: false, language: 'es', translations: [] });
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x3', 'x1'], certificate: false, language: 'es', translations: [], sections: [] });
     expect(calls.change).toHaveBeenCalledExactlyOnceWith('r9', 'publish', 1);
     expect(wrapper.emitted('created')).toEqual([['r9']]);
   });
@@ -128,7 +128,7 @@ describe('the certificate of whoever completes it (ADR-0170 §7)', () => {
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     expect(calls.save).not.toHaveBeenCalled();
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: true, language: 'es', translations: [] });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: true, language: 'es', translations: [], sections: [] });
   });
 
   it('says that nobody gets one while the academy has no name', async () => {
@@ -153,7 +153,7 @@ describe('the articles of a course, in their order', () => {
     expect(wrapper.get('button[aria-label="Subir «Cobros»"]').attributes('disabled')).toBeDefined();
     expect(wrapper.get('button[aria-label="Bajar «Tu perfil»"]').attributes('disabled')).toBeDefined();
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x3', 'x1', 'x2'], certificate: false, language: 'es', translations: [] });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x3', 'x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [] });
   });
 
   it('removes one without losing the focus, and offers it again', async () => {
@@ -300,7 +300,7 @@ describe('a course as it goes', () => {
     expect(calls.save).not.toHaveBeenCalled();
     await field(wrapper, 'course-description').setValue('Otra');
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primeros pasos', description: 'Otra', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [] });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primeros pasos', description: 'Otra', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [] });
     expect(wrapper.get('[data-part="course-save-state"]').text()).toBe(copy.savedLive);
   });
 
@@ -308,7 +308,7 @@ describe('a course as it goes', () => {
     const wrapper = await make(course());
     await field(wrapper, 'course-title').setValue('Otro título');
     await press(wrapper, 'course-publish');
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Otro título', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [] });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Otro título', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [] });
     expect(calls.change).toHaveBeenCalledExactlyOnceWith('r1', 'publish', 4);
   });
 
@@ -326,7 +326,7 @@ describe('a course as it goes', () => {
     expect(wrapper.get('[data-part="course-status"]').text()).toBe(es.dojo.courses.status.PUBLISHED);
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primer día', description: 'Para empezar', articleIds: ['x2'], certificate: false, language: 'es', translations: [] });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primer día', description: 'Para empezar', articleIds: ['x2'], certificate: false, language: 'es', translations: [], sections: [] });
   });
 
   it('asks before archiving, and says that the customers stop seeing it and their progress stays', async () => {
@@ -390,7 +390,7 @@ describe('two people in one course', () => {
     expect(notice.get('details').text()).toContain(copy.conflict.certificate);
     expect(field(wrapper, 'course-title').element.value).toBe('El mío');
     await press(wrapper, 'course-keep-mine');
-    expect(calls.save).toHaveBeenLastCalledWith('r1', 9, { title: 'El mío', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [] });
+    expect(calls.save).toHaveBeenLastCalledWith('r1', 9, { title: 'El mío', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [] });
     expect(has(wrapper, 'course-conflict')).toBe(false);
   });
 
@@ -488,7 +488,7 @@ describe('how the customer sees it', () => {
   const listed = (wrapper: W) => preview(wrapper).findAll('li').map((item) => item.get('[data-part="preview-title"]').text());
 
   it('shows what is written, with only what the customers read now, changing while it is edited', async () => {
-    const wrapper = await make(course({ articleIds: ['x1', 'x3', 'x2'], certificate: true, language: 'es', translations: [] }));
+    const wrapper = await make(course({ articleIds: ['x1', 'x3', 'x2'], certificate: true, language: 'es', translations: [], sections: [] }));
     expect(listed(wrapper)).toEqual(['Entrar', 'Tu perfil']);
     expect(preview(wrapper).text()).toContain('2 artículos y certificado');
     await field(wrapper, 'course-title').setValue('Primer día');
@@ -529,7 +529,7 @@ describe('a course in another language', () => {
     expect([tab(wrapper, 'English').text(), wrapper.get('[data-part="course-translation-note"]').text()]).toEqual(['English', expect.stringContaining('ve este título y esta descripción')]);
     expect([preview(wrapper).includes('First steps'), order(wrapper)]).toEqual([true, ['Entrar', 'Tu perfil']]);
     await submit(wrapper);
-    expect(calls.save).toHaveBeenLastCalledWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [english] });
+    expect(calls.save).toHaveBeenLastCalledWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [english], sections: [] });
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
     await go(wrapper, 'Español');
     expect([field(wrapper, 'course-title').element.value, preview(wrapper).includes('Primeros pasos')]).toEqual(['Primeros pasos', true]);
@@ -540,7 +540,7 @@ describe('a course in another language', () => {
     await go(wrapper, 'English');
     await field(wrapper, 'course-title').setValue('First steps');
     await submit(wrapper);
-    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'First steps', description: '', articleIds: [], certificate: false, language: 'en', translations: [] });
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'First steps', description: '', articleIds: [], certificate: false, language: 'en', translations: [], sections: [] });
   });
 
   it('takes the agent to the language of what is wrong', async () => {
@@ -570,5 +570,165 @@ describe('a course in another language', () => {
     await go(wrapper, 'English');
     expect(wrapper.get('h1').text()).toBe('First steps');
     expect((await make(course({ status: 'ARCHIVED' }))).find('[role="tablist"]').exists()).toBe(false);
+  });
+});
+
+describe('the sections of a course (ADR-0177 §2)', () => {
+  const section = (title: string, articleIds: string[], translations: Course['sections'][number]['translations'] = []) => ({ title, articleIds, translations });
+  const divided = (overrides: Partial<Course> = {}): Course => course({ articleIds: ['x1', 'x2', 'x3'], sections: [section('Uno', ['x1']), section('Dos', ['x2', 'x3']), section('Tres', [])], ...overrides });
+  const sections = (wrapper: W) => wrapper.findAll('[data-part="course-section"]');
+  const titleField = (wrapper: W, at: number) => sections(wrapper)[at]!.get<HTMLTextAreaElement>('[data-part="course-section-title"] textarea');
+  /** Each section as its title and the titles of its articles. */
+  const laid = (wrapper: W) => sections(wrapper).map((one) => [one.get<HTMLTextAreaElement>('textarea').element.value, ...one.findAll('[data-part="course-article-title"]').map((title) => title.text())]);
+  const onSection = async (wrapper: W, at: number, part: string): Promise<void> => {
+    await sections(wrapper)[at]!.get(`[data-part="${part}"]`).trigger('click');
+    await flushPromises();
+  };
+  const savedWith = (expected: Record<string, unknown>) => expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, expect.objectContaining(expected));
+
+  it('is not there until the first is added, which takes every article and the focus', async () => {
+    const wrapper = await make(course());
+    expect(sections(wrapper)).toHaveLength(0);
+    expect(inserts(wrapper).map((button) => button.text())).toEqual([copy.insertHere, copy.insertAnother]);
+    await press(wrapper, 'course-section-add');
+    expect(laid(wrapper)).toEqual([['', 'Entrar', 'Tu perfil']]);
+    expect(document.activeElement).toBe(titleField(wrapper, 0).element);
+    expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
+    await titleField(wrapper, 0).setValue('Lo\nbásico');
+    await submit(wrapper);
+    savedWith({ articleIds: ['x1', 'x2'], sections: [section('Lo básico', ['x1', 'x2'])] });
+  });
+
+  it('adds another at the end, empty, with its own way to add what the course does not have', async () => {
+    const wrapper = await make(course({ sections: [section('Uno', ['x1', 'x2'])] }));
+    await press(wrapper, 'course-section-add');
+    expect(laid(wrapper)).toEqual([['Uno', 'Entrar', 'Tu perfil'], ['']]);
+    expect(document.activeElement).toBe(titleField(wrapper, 1).element);
+    expect(sections(wrapper)[1]!.text()).toContain(copy.section.empty);
+    await titleField(wrapper, 1).setValue('Dos');
+    await onSection(wrapper, 1, 'course-insert');
+    expect(wrapper.findAll('[data-part="course-candidate-title"]').map((title) => title.text())).toEqual(['Cobros']);
+    await on(wrapper, 'addOf', 'Cobros');
+    expect(laid(wrapper)).toEqual([['Uno', 'Entrar', 'Tu perfil'], ['Dos', 'Cobros']]);
+    expect(wrapper.get('[data-part="course-moved"]').text()).toBe('Se agregó «Cobros» a «Dos», en el lugar 1 de 1.');
+    await submit(wrapper);
+    savedWith({ articleIds: ['x1', 'x2', 'x3'], sections: [section('Uno', ['x1', 'x2']), section('Dos', ['x3'])] });
+  });
+
+  it('says how many articles each has, and moves it whole', async () => {
+    const wrapper = await make(divided());
+    expect(wrapper.findAll('[data-part="course-section-count"]').map((count) => count.text())).toEqual(['1 artículo', '2 artículos', '0 artículos']);
+    expect(sections(wrapper)[0]!.get('[data-part="course-section-up"]').attributes('disabled')).toBeDefined();
+    expect(sections(wrapper)[2]!.get('[data-part="course-section-down"]').attributes('disabled')).toBeDefined();
+    await onSection(wrapper, 1, 'course-section-up');
+    expect(laid(wrapper)).toEqual([['Dos', 'Tu perfil', 'Cobros'], ['Uno', 'Entrar'], ['Tres']]);
+    expect(wrapper.get('[data-part="course-moved"]').text()).toBe('La sección «Dos» quedó en el lugar 1 de 3.');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Bajar la sección «Dos»');
+    await submit(wrapper);
+    savedWith({ articleIds: ['x2', 'x3', 'x1'] });
+  });
+
+  it('keeps the articles of the one taken away, in the one before or after, or in none', async () => {
+    const wrapper = await make(divided({ sections: [section('Uno', ['x1']), section('Dos', ['x2']), section('Tres', ['x3'])] }));
+    await onSection(wrapper, 1, 'course-section-remove');
+    expect(laid(wrapper)).toEqual([['Uno', 'Entrar', 'Tu perfil'], ['Tres', 'Cobros']]);
+    expect(wrapper.get('[data-part="course-moved"]').text()).toBe('La sección «Dos» se quitó. Sus artículos siguen en el curso.');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Quitar la sección «Tres»');
+    expect(wrapper.find('dialog[open]').exists()).toBe(false); // nothing is lost, so nothing is asked
+    await onSection(wrapper, 0, 'course-section-remove');
+    expect(laid(wrapper)).toEqual([['Tres', 'Entrar', 'Tu perfil', 'Cobros']]);
+    await onSection(wrapper, 0, 'course-section-remove');
+    expect(sections(wrapper)).toHaveLength(0);
+    expect(order(wrapper)).toEqual(['Entrar', 'Tu perfil', 'Cobros']);
+    expect(document.activeElement).toBe(wrapper.get('[data-part="course-section-add"]').element);
+    await submit(wrapper);
+    expect(calls.save).not.toHaveBeenCalledWith('r1', 3, expect.objectContaining({ sections: expect.arrayContaining([expect.anything()]) }));
+    savedWith({ articleIds: ['x1', 'x2', 'x3'], sections: [] });
+  });
+
+  it('moves an article across sections with its arrows, and says in which it ended', async () => {
+    const wrapper = await make(divided());
+    expect(wrapper.get('button[aria-label="Subir «Entrar»"]').attributes('disabled')).toBeDefined();
+    await on(wrapper, 'moveUp', 'Tu perfil');
+    expect(laid(wrapper)).toEqual([['Uno', 'Entrar', 'Tu perfil'], ['Dos', 'Cobros'], ['Tres']]);
+    expect(wrapper.get('[data-part="course-moved"]').text()).toBe('«Tu perfil» quedó en «Uno», en el lugar 2 de 2.');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Subir «Tu perfil»');
+    await on(wrapper, 'moveDown', 'Cobros');
+    expect(laid(wrapper)).toEqual([['Uno', 'Entrar', 'Tu perfil'], ['Dos'], ['Tres', 'Cobros']]);
+    expect(wrapper.get('[data-part="course-moved"]').text()).toBe('«Cobros» quedó en «Tres», en el lugar 1 de 1.');
+    expect(wrapper.get('button[aria-label="Bajar «Cobros»"]').attributes('disabled')).toBeDefined();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Subir «Cobros»');
+  });
+
+  it('says beside its field that a section needs a title, before asking the API', async () => {
+    const wrapper = await make(divided({ sections: [section('Uno', ['x1', 'x2', 'x3']), section('', [])] }));
+    await titleField(wrapper, 0).setValue('Primero');
+    await submit(wrapper);
+    expect(calls.save).not.toHaveBeenCalled();
+    expect(sections(wrapper)[1]!.get('[data-part="course-section-title"]').text()).toContain(es.dojo.article.reasons.REQUIRED);
+    expect(sections(wrapper)[0]!.get('[data-part="course-section-title"]').text()).not.toContain(es.dojo.article.reasons.REQUIRED);
+    expect(document.activeElement).toBe(titleField(wrapper, 1).element);
+  });
+
+  it('adds no more than twenty, and says why', async () => {
+    const wrapper = await make(course({ sections: Array.from({ length: 19 }, (_, at) => section(`S${at}`, at === 0 ? ['x1', 'x2'] : [])) }));
+    const button = () => wrapper.get('[data-part="course-section-add"]');
+    expect(button().attributes('aria-disabled')).toBeUndefined();
+    await press(wrapper, 'course-section-add');
+    expect(button().attributes('aria-disabled')).toBe('true');
+    expect(button().text()).toContain('Un curso tiene como máximo 20 secciones.');
+    await press(wrapper, 'course-section-add');
+    expect(sections(wrapper)).toHaveLength(20);
+  });
+
+  it('says beside the articles what the API refused of the sections', async () => {
+    calls.save.mockResolvedValue({ ok: false, code: 'INVALID_COURSE', field: 'sections', reason: 'UNPLACED' });
+    const wrapper = await make(divided());
+    await titleField(wrapper, 0).setValue('Otro');
+    await submit(wrapper);
+    expect(wrapper.get('[data-part="course-articles-error"]').text()).toContain(copy.sectionsReasons.UNPLACED);
+  });
+
+  it('writes each title in the other language beside the original, and counts them in what is left to translate', async () => {
+    const english = [{ language: 'en' as const, title: 'First steps', description: 'To begin' }];
+    const wrapper = await make(divided({ translations: english, sections: [section('Uno', ['x1', 'x2', 'x3'], [{ language: 'en', title: 'One' }]), section('Dos', [])] }));
+    expect(wrapper.get('[data-mark="en"]').text()).toBe(es.dojo.languages.partial);
+    await wrapper.findAll('[role="tab"]')[1]!.trigger('click');
+    expect([titleField(wrapper, 0).element.value, titleField(wrapper, 1).element.value]).toEqual(['One', '']);
+    expect(sections(wrapper)[1]!.get('[data-part="course-section-original"]').text()).toBe('En español: Dos');
+    expect(wrapper.get('[data-part="course-translation-note"]').text()).toContain('títulos de sección');
+    await titleField(wrapper, 1).setValue('Two');
+    expect(wrapper.find('[data-mark="en"]').exists()).toBe(false);
+    await submit(wrapper);
+    savedWith({ sections: [section('Uno', ['x1', 'x2', 'x3'], [{ language: 'en', title: 'One' }]), section('Dos', [], [{ language: 'en', title: 'Two' }])] });
+  });
+
+  it('previews each title over what the customers read of it, and no section they read nothing of', async () => {
+    const wrapper = await make(divided({ translations: [{ language: 'en', title: 'First steps', description: 'To begin' }], sections: [section('Uno', ['x1'], [{ language: 'en', title: 'One' }]), section('Dos', ['x2']), section('Borradores', ['x3']), section('Vacía', [])] }));
+    const preview = () => wrapper.findAll('[data-part="preview-section"], [data-part="preview-title"]').map((one) => one.text());
+    expect(preview()).toEqual(['Uno', 'Entrar', 'Dos', 'Tu perfil']);
+    await wrapper.findAll('[role="tab"]')[1]!.trigger('click');
+    expect(preview()).toEqual(['One', 'Entrar', 'Dos', 'Tu perfil']);
+  });
+
+  it('saves them before publishing, and shows those somebody else saved in a conflict', async () => {
+    calls.save.mockResolvedValueOnce({ ok: false, code: 'CONCURRENT_MODIFICATION' });
+    calls.read.mockResolvedValue(divided({ version: 9, sections: [section('De ellos', ['x1', 'x2', 'x3'])] }));
+    const wrapper = await make(divided());
+    await titleField(wrapper, 0).setValue('Mío');
+    await press(wrapper, 'course-publish');
+    expect(calls.change).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-part="course-conflict"] details').text()).toContain('De ellos');
+    expect(titleField(wrapper, 0).element.value).toBe('Mío');
+    await press(wrapper, 'course-use-saved');
+    expect(laid(wrapper)).toEqual([['De ellos', 'Entrar', 'Tu perfil', 'Cobros']]);
+    expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
+  });
+
+  it('is read only while the course is archived', async () => {
+    const wrapper = await make(divided({ status: 'ARCHIVED' }));
+    expect(wrapper.findAll('[data-part="course-section-title"]').map((title) => title.text())).toEqual(['Uno', 'Dos', 'Tres']);
+    expect(sections(wrapper)[0]!.find('textarea').exists()).toBe(false);
+    for (const part of ['course-section-add', 'course-section-up', 'course-section-down', 'course-section-remove', 'course-insert']) expect(has(wrapper, part)).toBe(false);
   });
 });

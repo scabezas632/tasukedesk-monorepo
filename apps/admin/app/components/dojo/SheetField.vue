@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import UiInput from '../ui/UiInput.vue';
 
-/** DESIGN.md, «An editor of Dojo»: the title or the line under it, written where it is read: a field with no box until the pointer or the focus is on it. A line break typed or pasted is a space. */
-defineProps<{ kind: 'title' | 'description'; label: string; modelValue: string; placeholder: string; maxlength: number; error?: string | undefined; required?: boolean }>();
+/** DESIGN.md, «An editor of Dojo»: the title, the line under it or the title of a section (ADR-0177 §2), written where it is read: a field with no box until the pointer or the focus is on it. A line break typed or pasted is a space. */
+defineProps<{ kind: 'title' | 'description' | 'section'; label: string; modelValue: string; placeholder: string; maxlength: number; error?: string | undefined; required?: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 </script>
 
@@ -55,6 +55,13 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 .sheet-field--title :deep(.field__control) {
   font-family: var(--font-title);
   font-size: var(--text-xl);
+  font-weight: 800;
+  line-height: var(--leading-tight);
+}
+
+.sheet-field--section :deep(.field__control) {
+  font-family: var(--font-title);
+  font-size: var(--text-md);
   font-weight: 800;
   line-height: var(--leading-tight);
 }

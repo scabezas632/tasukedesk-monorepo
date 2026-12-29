@@ -6,10 +6,17 @@ import UiIcon from '../ui/UiIcon.vue';
 /**
  * ADR-0170 §5: the course as the academy shows it, while it is written: a picture, nothing in it can be pressed. `articles`: only the titles of those the customers read now. `exam`: whether
  * they are asked for one; `certificate`: whether they get one. `language`: that of the title and the description.
+ * `sections`: when the course has them, those with something to read, each with its title and the language it comes in (ADR-0177 §2).
  */
-const props = defineProps<{ title: string; description: string; language?: ArticleLanguage; articles: readonly { readonly id: string; readonly title: string }[]; exam: boolean; certificate: boolean }>();
+const props = defineProps<{ title: string; description: string; language?: ArticleLanguage; articles: readonly { readonly id: string; readonly title: string }[]; exam: boolean; certificate: boolean; sections?: readonly { readonly title: string; readonly language: ArticleLanguage; readonly articles: readonly { readonly id: string; readonly title: string }[] }[] | undefined }>();
 const { t, n, locale } = useI18n();
 const headingId = useId();
+
+/** The articles as they are walked, numbered through, under the title of each section; the exam closes the last one. */
+const parts = computed(() => {
+  const given = props.sections?.length ? props.sections : [{ title: undefined, language: props.language, articles: props.articles }];
+  return given.map((part) => ({ ...part, articles: part.articles.map((article) => ({ ...article, position: props.articles.findIndex(({ id }) => id === article.id) + 1 })) }));
+});
 
 const summary = computed(() => {
   const parts = [
@@ -52,31 +59,43 @@ const summary = computed(() => {
           {{ summary }}
         </p>
       </div>
-      <ol
-        v-if="articles.length > 0 || exam"
-        role="list"
-      >
-        <li
-          v-for="(article, at) in articles"
-          :key="article.id"
+      <template v-if="articles.length > 0 || exam">
+        <template
+          v-for="(part, p) in parts"
+          :key="p"
         >
-          <span
-            class="preview__mark"
-            aria-hidden="true"
-          >{{ n(at + 1) }}</span>
-          <span data-part="preview-title">{{ article.title }}</span>
-        </li>
-        <li v-if="exam">
-          <span
-            class="preview__mark"
-            aria-hidden="true"
-          ><UiIcon
-            name="edit"
-            :size="14"
-          /></span>
-          <span data-part="preview-title">{{ t('dojo.courses.exam') }}</span>
-        </li>
-      </ol>
+          <h3
+            v-if="part.title !== undefined"
+            class="preview__section"
+            :lang="part.title ? part.language : undefined"
+            data-part="preview-section"
+          >
+            {{ part.title || t('dojo.course.section.titlePlaceholder') }}
+          </h3>
+          <ol role="list">
+            <li
+              v-for="article in part.articles"
+              :key="article.id"
+            >
+              <span
+                class="preview__mark"
+                aria-hidden="true"
+              >{{ n(article.position) }}</span>
+              <span data-part="preview-title">{{ article.title }}</span>
+            </li>
+            <li v-if="exam && p === parts.length - 1">
+              <span
+                class="preview__mark"
+                aria-hidden="true"
+              ><UiIcon
+                name="edit"
+                :size="14"
+              /></span>
+              <span data-part="preview-title">{{ t('dojo.courses.exam') }}</span>
+            </li>
+          </ol>
+        </template>
+      </template>
     </div>
     <p class="preview__note">
       {{ t('dojo.course.preview.note') }}
@@ -134,6 +153,15 @@ const summary = computed(() => {
   font-size: var(--text-xs);
   font-weight: 600;
   color: var(--color-ink-muted);
+}
+
+.preview h3 {
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  background: var(--color-surface);
+  border-block-start: 1px solid var(--color-line);
 }
 
 .preview ol {

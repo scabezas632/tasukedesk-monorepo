@@ -4,7 +4,7 @@ import { emptyCourseForm, inItsLanguage, courseActions, listedSteps, courseForm,
 import type { KnowledgeApi } from '../articles';
 import type { CourseForm } from '../courses';
 
-const form = (overrides: Partial<CourseForm> = {}): CourseForm => ({ title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], ...overrides });
+const form = (overrides: Partial<CourseForm> = {}): CourseForm => ({ title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [], ...overrides });
 const course = (id: string, overrides: Partial<CourseListItem> = {}): CourseListItem => ({ id, title: id, status: 'PUBLISHED', languages: ['es'], articleIds: ['x1'], certificate: false, exam: null, finishers: 0, updatedAt: '', updatedBy: null, ...overrides });
 
 describe('the form of a course (ADR-0170 §5)', () => {
@@ -56,6 +56,24 @@ describe('a course in two languages', () => {
     expect(courseFormErrors(form({ translations: [{ ...english, title: 'x'.repeat(121) }] }), false)).toEqual({ translations: 'TOO_LONG' });
     expect(courseFormErrors(form({ translations: [{ ...english, description: 'x'.repeat(301) }] }), true)).toEqual({ translations: 'TOO_LONG' });
     expect(courseFormErrors(form({ translations: [{ ...english, description: '' }] }), true)).toEqual({});
+  });
+});
+
+/** ADR-0177 §2: the sections are part of what is written. */
+describe('the sections of the form of a course', () => {
+  const section = { title: 'Uno', translations: [], articleIds: ['x1', 'x2'] };
+
+  it('makes it another one when a title, a translation or the place of an article changes', () => {
+    const one = form({ sections: [section] });
+    for (const sections of [[], [{ ...section, title: 'Otra' }], [{ ...section, translations: [{ language: 'en' as const, title: 'One' }] }], [section, { title: '', translations: [], articleIds: [] }]]) expect(sameCourseForm(one, form({ sections }))).toBe(false);
+    expect([sameCourseForm(one, courseForm(one)), sameCourseForm(one, form({ sections: [{ ...section, translations: [{ language: 'en', title: ' ' }] }] }))]).toEqual([true, true]);
+  });
+
+  it('takes their titles along when it turns out to be of the other language', () => {
+    const written = form({ title: '', description: '', translations: [{ language: 'en', title: 'First steps', description: '' }], sections: [{ ...section, title: '', translations: [{ language: 'en', title: 'One' }] }] });
+    expect(inItsLanguage(written)).toMatchObject({ language: 'en', sections: [{ title: 'One', translations: [] }] });
+    const spanish = { ...written, sections: [section] };
+    expect(inItsLanguage(spanish)).toBe(spanish);
   });
 });
 

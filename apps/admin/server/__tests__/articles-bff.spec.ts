@@ -247,6 +247,19 @@ describe('the courses of Dojo (ADR-0170 §5)', () => {
     }
   });
 
+  it('passes on the sections of a course, and refuses a shape of them it does not know (ADR-0177 §2)', async () => {
+    const section = { title: 'Uno', translations: [{ language: 'en', title: 'One' }], articleIds: [ARTICLE] };
+    const body = { ...course, sections: [section, { title: 'Dos', translations: [], articleIds: [] }] };
+    api.stub('PUT', `/v1/knowledge/courses/${COURSE}`, { status: 200, body: { version: 2 } });
+    expect((await mutate(jar, 'PUT', `/api/knowledge/courses/${COURSE}`, { ...body, expectedVersion: 1 })).status).toBe(200);
+    expect(callTo('PUT', `/v1/knowledge/courses/${COURSE}`)?.body).toEqual({ ...body, expectedVersion: 1 });
+    api.clearCalls();
+    for (const sections of [Array.from({ length: 21 }, () => section), [{ ...section, id: ARTICLE }], [{ title: 'Uno', articleIds: [] }]]) {
+      expect((await mutate(jar, 'PUT', `/api/knowledge/courses/${COURSE}`, { ...course, sections, expectedVersion: 1 })).status).toBe(422);
+    }
+    expect(api.calls).toHaveLength(0);
+  });
+
   it('refuses a shape it does not know before it reaches the API, and forwards what the API refuses with its reason', async () => {
     const tooMany = Array.from({ length: 51 }, () => ARTICLE);
     const refused = await Promise.all([

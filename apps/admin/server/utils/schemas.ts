@@ -608,7 +608,9 @@ export const changeArticleReviewBody = changeArticleBody.extend({ ownerId: uuid,
 // The courses of Dojo (ADR-0170 §5), in the same coarse bounds as the articles.
 export const courseParams = z.object({ id: uuid });
 export const courseListQuery = z.object({ productId: uuid }).strict();
-const courseContent = z.object({ title: z.string().max(480), description: z.string().max(1200), articleIds: z.array(uuid).max(50), certificate: z.boolean(), language: z.enum(['es', 'en']).optional(), translations: z.array(z.object({ language: z.enum(['es', 'en']), title: z.string().max(480), description: z.string().max(1200) }).strict()).max(2).optional() });
+// ADR-0177 §2: no section, or all the articles split among them.
+const courseSection = z.object({ title: z.string().max(480), translations: z.array(z.object({ language: z.enum(['es', 'en']), title: z.string().max(480) }).strict()).max(2), articleIds: z.array(uuid).max(50) }).strict();
+const courseContent = z.object({ sections: z.array(courseSection).max(20).optional(), title: z.string().max(480), description: z.string().max(1200), articleIds: z.array(uuid).max(50), certificate: z.boolean(), language: z.enum(['es', 'en']).optional(), translations: z.array(z.object({ language: z.enum(['es', 'en']), title: z.string().max(480), description: z.string().max(1200) }).strict()).max(2).optional() });
 export const createCourseBody = courseContent.extend({ productId: uuid }).strict();
 export const saveCourseBody = courseContent.extend(changeArticleBody.shape).strict();
 /** Publishes, archives or restores it, at the version the agent read. */

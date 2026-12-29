@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef } from 'vue';
-import type { ArticleListItem, Topic } from '@tasuke/sdk';
+import type { ArticleLanguage, ArticleListItem, Topic } from '@tasuke/sdk';
 import { ARTICLE_STATE_MARK } from '../../utils/articles';
-import { MAX_COURSE_ARTICLES } from '../../utils/courses';
-import { movedIds } from '../../utils/moved-ids';
+import { articleAdded, articleMoved, articleRemoved, sectionAdded, sectionMoved, sectionRemoved, sectionTitleIn, withSectionTitle } from '../../utils/course-sections';
+import type { Arrangement, CourseSectionForm } from '../../utils/course-sections';
+import { MAX_COURSE_ARTICLES, MAX_COURSE_SECTIONS, MAX_COURSE_TITLE } from '../../utils/courses';
+import { characterCount } from '../../utils/product-config';
 import { topicPath } from '../../utils/topic-tree';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
@@ -11,70 +13,145 @@ import UiNotice from '../ui/UiNotice.vue';
 import UiStateTag from '../ui/UiStateTag.vue';
 import CourseInsert from './CourseInsert.vue';
 import CourseStep from './CourseStep.vue';
+import SheetField from './SheetField.vue';
 
 /**
  * ADR-0170 §5: the articles of a course as steps in the order somebody learns best, with a place between each two, and after the last one, where another of the product can join. An
  * archived one is not offered; one already in the course stays, and whatever the customers do not see says so. Every change is said for a screen reader and leaves the focus where the next one
  * is made. `adding`: it opens ready to choose one.
+ *
+ * ADR-0177 §2: the course may be divided into sections, each a title in the way with its own places to add. `language` is the one being written and `original` that of the course.
+ * `checked`: a save was tried, so a title says what is wrong with it.
  */
-const props = defineProps<{ articles: readonly ArticleListItem[]; topics: readonly Topic[]; productName: string; error?: string | undefined; readonly?: boolean; adding?: boolean }>();
-const chosen = defineModel<string[]>({ required: true });
+const props = defineProps<{
+  articles: readonly ArticleListItem[];
+  topics: readonly Topic[];
+  productName: string;
+  language: ArticleLanguage;
+  original: ArticleLanguage;
+  checked?: boolean;
+  error?: string | undefined;
+  readonly?: boolean;
+  adding?: boolean;
+}>();
+const chosen = defineModel<Arrangement>({ required: true });
+const emit = defineEmits<{ save: [] }>();
 const { t, n } = useI18n();
 const id = useId();
 const root = useTemplateRef<HTMLElement>('root');
 
-const steps = computed(() =>
-  chosen.value.map((articleId) => {
-    const article = props.articles.find((candidate) => candidate.id === articleId);
-    const topicId = article?.topicIds[0];
-    const topic = topicId === undefined ? undefined : topicPath(props.topics, topicId)?.join(t('common.pathSeparator'));
-    return { id: articleId, article, title: article?.title ?? t('dojo.course.unknownArticle'), topic };
-  }),
-);
-type Step = (typeof steps.value)[number];
+const translating = computed(() => props.language !== props.original);
+const languageName = computed(() => t(`dojo.languages.name.${props.original}`));
+/** How a section is called where it is named: by its title, or by its place while it has none. */
+const nameOf = (section: CourseSectionForm, at: number): string => section.title.trim() || t('dojo.course.section.unnamed', { position: n(at + 1) });
 
-const available = computed(() => props.articles.filter((article) => article.status !== 'ARCHIVED' && !chosen.value.includes(article.id)));
-const full = computed(() => chosen.value.length >= MAX_COURSE_ARTICLES);
+function stepOf(articleId: string) {
+  const article = props.articles.find((candidate) => candidate.id === articleId);
+  const topicId = article?.topicIds[0];
+  const topic = topicId === undefined ? undefined : topicPath(props.topics, topicId)?.join(t('common.pathSeparator'));
+  return { id: articleId, article, title: article?.title ?? t('dojo.course.unknownArticle'), topic };
+}
+type Step = ReturnType<typeof stepOf>;
+/** One per section, or a single one with every article while the course has none. `before`: how many articles go before it. */
+const groups = computed(() => {
+  const { sections, articleIds } = chosen.value;
+  let before = 0;
+  return (sections.length === 0 ? [undefined] : sections).map((section) => {
+    const steps = (section?.articleIds ?? articleIds).map(stepOf);
+    const group = { section, steps, before };
+    before += steps.length;
+    return group;
+  });
+});
+
+const available = computed(() => props.articles.filter((article) => article.status !== 'ARCHIVED' && !chosen.value.articleIds.includes(article.id)));
+const full = computed(() => chosen.value.articleIds.length >= MAX_COURSE_ARTICLES);
 const insertable = computed(() => !props.readonly && !full.value && available.value.length > 0);
-/** The place whose search is open, counted in articles before it. */
-const openAt = ref<number | undefined>(props.adding ? chosen.value.length : undefined);
-const toggle = (at: number): void => void (openAt.value = openAt.value === at ? undefined : at);
+/** The place whose search is open: the section and how many of its articles go before it. */
+type Place = { readonly group: number; readonly at: number };
+const lastPlace = (): Place => ({ group: groups.value.length - 1, at: groups.value.at(-1)?.steps.length ?? 0 });
+const openAt = ref<Place | undefined>(props.adding ? lastPlace() : undefined);
+const isOpen = (group: number, at: number): boolean => openAt.value?.group === group && openAt.value.at === at;
+const toggle = (group: number, at: number): void => void (openAt.value = isOpen(group, at) ? undefined : { group, at });
 
 const said = ref('');
-/** The button that was pressed may be gone or have nowhere to go: the focus takes the first of these that can be pressed, or else a place to add one, or the list when there is none. */
-async function focusOn(...buttons: ReadonlyArray<readonly [articleId: string | undefined, part: string]>): Promise<void> {
+function apply(next: Arrangement): void {
+  chosen.value = next;
+  openAt.value = undefined;
+}
+/** The button that was pressed may be gone or have nowhere to go: the focus takes the first of these that can be pressed, or else `fallback`, or the list when there is none. */
+async function focusOn(selectors: readonly string[], fallback = '[data-part="course-insert"]'): Promise<void> {
   await nextTick();
-  for (const [articleId, part] of buttons) {
-    const button = root.value?.querySelector<HTMLElement>(`[data-article="${articleId ?? ''}"] [data-part="${part}"]`);
-    if (button && !button.hasAttribute('disabled')) return button.focus();
+  for (const selector of selectors) {
+    const found = root.value?.querySelector<HTMLElement>(selector);
+    if (found && !found.hasAttribute('disabled')) return found.focus();
   }
-  (root.value?.querySelector<HTMLElement>('[data-part="course-insert"]') ?? root.value)?.focus();
+  (root.value?.querySelector<HTMLElement>(fallback) ?? root.value)?.focus();
+}
+const ofArticle = (articleId: string | undefined, part: string): string => `[data-article="${articleId ?? ''}"] [data-part="${part}"]`;
+const ofSection = (at: number, part: string): string => `[data-section="${at}"] [data-part="${part}"]`;
+/** Where an article is, in words: in its section, or in the course while it has none. */
+function placeOf(arrangement: Arrangement, articleId: string) {
+  const at = arrangement.sections.findIndex((section) => section.articleIds.includes(articleId));
+  const section = arrangement.sections[at];
+  const ids = section?.articleIds ?? arrangement.articleIds;
+  return { section: section === undefined ? undefined : nameOf(section, at), position: n(ids.indexOf(articleId) + 1), count: n(ids.length) };
 }
 function move({ id: articleId, title }: Step, offset: -1 | 1): void {
-  const next = movedIds(chosen.value, articleId, offset);
+  const next = articleMoved(chosen.value, articleId, offset);
   if (next === undefined) return;
-  chosen.value = next;
-  openAt.value = undefined;
-  said.value = t('dojo.course.moved', { title, position: n(next.indexOf(articleId) + 1), count: n(next.length) });
-  const ways = [[articleId, 'course-up'], [articleId, 'course-down']] as const;
-  void focusOn(...(offset === -1 ? ways : [ways[1], ways[0]]));
+  apply(next);
+  const place = placeOf(next, articleId);
+  said.value = t(place.section === undefined ? 'dojo.course.moved' : 'dojo.course.section.movedArticle', { ...place, title });
+  const ways = [ofArticle(articleId, 'course-up'), ofArticle(articleId, 'course-down')];
+  void focusOn(offset === -1 ? ways : ways.reverse());
 }
 function remove({ id: articleId, title }: Step): void {
-  const at = chosen.value.indexOf(articleId);
-  const next = chosen.value.filter((other) => other !== articleId);
-  chosen.value = next;
-  openAt.value = undefined;
+  const at = chosen.value.articleIds.indexOf(articleId);
+  const next = articleRemoved(chosen.value, articleId);
+  apply(next);
   said.value = t('dojo.course.removed', { title });
-  if (next.length === 0) return void focusOn();
-  void focusOn([next[at] ?? next[at - 1], 'course-remove']);
+  void focusOn(next.articleIds.length === 0 ? [] : [ofArticle(next.articleIds[at] ?? next.articleIds[at - 1], 'course-remove')]);
 }
 function add({ id: articleId, title }: ArticleListItem): void {
-  const at = openAt.value ?? chosen.value.length;
-  const next = [...chosen.value.slice(0, at), articleId, ...chosen.value.slice(at)];
-  chosen.value = next;
-  openAt.value = undefined;
-  said.value = t('dojo.course.added', { title, position: n(at + 1), count: n(next.length) });
-  void focusOn([articleId, 'course-article-title']);
+  const { group, at } = openAt.value ?? lastPlace();
+  const next = articleAdded(chosen.value, group, at, articleId);
+  apply(next);
+  const place = placeOf(next, articleId);
+  said.value = t(place.section === undefined ? 'dojo.course.added' : 'dojo.course.section.addedArticle', { ...place, title });
+  void focusOn([ofArticle(articleId, 'course-article-title')]);
+}
+
+const sectionsFull = computed(() => chosen.value.sections.length >= MAX_COURSE_SECTIONS);
+function addSection(): void {
+  const at = chosen.value.sections.length;
+  apply(sectionAdded(chosen.value));
+  said.value = t('dojo.course.section.added', { position: n(at + 1) });
+  void focusOn([`[data-section="${at}"] textarea`]);
+}
+function moveSection(section: CourseSectionForm, at: number, offset: -1 | 1): void {
+  const next = sectionMoved(chosen.value, at, offset);
+  if (next === undefined) return;
+  apply(next);
+  said.value = t('dojo.course.section.moved', { title: nameOf(section, at + offset), position: n(at + offset + 1), count: n(next.sections.length) });
+  const ways = [ofSection(at + offset, 'course-section-up'), ofSection(at + offset, 'course-section-down')];
+  void focusOn(offset === -1 ? ways : ways.reverse());
+}
+function removeSection(section: CourseSectionForm, at: number): void {
+  const next = sectionRemoved(chosen.value, at);
+  apply(next);
+  said.value = t('dojo.course.section.removed', { title: nameOf(section, at) });
+  void focusOn(next.sections.length === 0 ? [] : [ofSection(Math.min(at, next.sections.length - 1), 'course-section-remove')], '[data-part="course-section-add"]');
+}
+function writeTitle(at: number, title: string): void {
+  const sections = chosen.value.sections.map((section, i) => (i === at ? withSectionTitle(section, props.original, props.language, title) : section));
+  chosen.value = { ...chosen.value, sections };
+}
+function titleError(section: CourseSectionForm): string | undefined {
+  if (!props.checked) return undefined;
+  const title = sectionTitleIn(section, props.original, props.language).trim();
+  if (title === '' && !translating.value) return t('dojo.article.reasons.REQUIRED');
+  return characterCount(title) > MAX_COURSE_TITLE ? t('dojo.article.reasons.TOO_LONG') : undefined;
 }
 </script>
 
@@ -110,119 +187,207 @@ function add({ id: articleId, title }: ArticleListItem): void {
     >
       {{ said }}
     </p>
-    <ol
-      v-if="steps.length > 0"
-      class="steps__list"
-      role="list"
+    <component
+      :is="group.section ? 'section' : 'div'"
+      v-for="(group, g) in groups"
+      :key="g"
+      :data-section="group.section ? g : undefined"
+      :data-part="group.section ? 'course-section' : undefined"
     >
-      <CourseStep
-        v-for="(step, at) in steps"
-        :key="step.id"
-        as="li"
-      >
-        <template #mark>
-          {{ n(at + 1) }}
-        </template>
-        <div
-          class="course-step__card"
-          :data-article="step.id"
-          data-part="course-article"
-        >
-          <div class="steps__what">
-            <NuxtLink
-              v-if="step.article"
-              class="steps__title steps__link"
-              data-part="course-article-title"
-              :to="`/dojo/articles/${step.id}`"
+      <CourseStep v-if="group.section">
+        <div class="steps__section">
+          <div class="steps__heading">
+            <h2
+              v-if="readonly"
+              class="steps__name"
+              data-part="course-section-title"
+              :lang="sectionTitleIn(group.section, original, language) ? language : original"
             >
-              {{ step.title }}
-            </NuxtLink>
-            <span
-              v-else
-              class="steps__title"
-              data-part="course-article-title"
-            >{{ step.title }}</span>
-            <span
-              v-if="step.topic || (step.article && step.article.status !== 'PUBLISHED')"
-              class="steps__about"
-            >
-              <span v-if="step.topic">{{ step.topic }}</span>
-              <span v-if="step.article && step.article.status !== 'PUBLISHED'">{{ t('dojo.course.notSeen') }}</span>
-            </span>
+              {{ sectionTitleIn(group.section, original, language) || group.section.title }}
+            </h2>
+            <template v-else>
+              <!-- Its title is written where it is read; the heading says it to a screen reader. -->
+              <h2 class="sr-only">
+                {{ nameOf(group.section, g) }}
+              </h2>
+              <SheetField
+                :model-value="sectionTitleIn(group.section, original, language)"
+                kind="section"
+                :lang="language"
+                :label="t('dojo.course.section.title', { position: n(g + 1) })"
+                :error="titleError(group.section)"
+                :maxlength="MAX_COURSE_TITLE"
+                :placeholder="t('dojo.course.section.titlePlaceholder')"
+                :required="!translating"
+                data-part="course-section-title"
+                @update:model-value="writeTitle(g, $event)"
+                @keydown.enter.prevent="emit('save')"
+              />
+            </template>
           </div>
           <span
-            v-if="step.article?.status === 'PUBLISHED' && step.article.hasDraft"
-            class="steps__pending"
-          >
-            <UiIcon
-              name="edit"
-              :size="14"
-            />{{ t('dojo.articles.pending') }}
-          </span>
-          <UiStateTag
-            v-else-if="step.article"
-            :state="ARTICLE_STATE_MARK[step.article.status]"
-            :label="t(`dojo.articles.status.${step.article.status}`)"
-          />
+            class="steps__count"
+            data-part="course-section-count"
+          >{{ t('dojo.course.preview.articles', { count: n(group.steps.length) }, group.steps.length) }}</span>
           <div
             v-if="!readonly"
             class="steps__actions"
           >
             <UiButton
               variant="icon"
-              :disabled="at === 0"
-              :aria-label="t('dojo.course.moveUp', { title: step.title })"
-              data-part="course-up"
-              @click="move(step, -1)"
+              :disabled="g === 0"
+              :aria-label="t('dojo.course.section.moveUp', { title: nameOf(group.section, g) })"
+              data-part="course-section-up"
+              @click="moveSection(group.section, g, -1)"
             >
               <UiIcon name="arrow-up" />
             </UiButton>
             <UiButton
               variant="icon"
-              :disabled="at === steps.length - 1"
-              :aria-label="t('dojo.course.moveDown', { title: step.title })"
-              data-part="course-down"
-              @click="move(step, 1)"
+              :disabled="g === groups.length - 1"
+              :aria-label="t('dojo.course.section.moveDown', { title: nameOf(group.section, g) })"
+              data-part="course-section-down"
+              @click="moveSection(group.section, g, 1)"
             >
               <UiIcon name="arrow-down" />
             </UiButton>
             <UiButton
               variant="icon"
-              :aria-label="t('dojo.course.removeOf', { title: step.title })"
-              data-part="course-remove"
-              @click="remove(step)"
+              :aria-label="t('dojo.course.section.removeOf', { title: nameOf(group.section, g) })"
+              data-part="course-section-remove"
+              @click="removeSection(group.section, g)"
             >
               <UiIcon name="x" />
             </UiButton>
           </div>
         </div>
+        <p
+          v-if="translating && !readonly && group.section.title.trim()"
+          class="steps__original"
+          data-part="course-section-original"
+        >
+          {{ t('dojo.course.translation.said', { original: languageName, text: group.section.title }) }}
+        </p>
+      </CourseStep>
+      <ol
+        v-if="group.steps.length > 0"
+        class="steps__list"
+        role="list"
+      >
+        <CourseStep
+          v-for="(step, at) in group.steps"
+          :key="step.id"
+          as="li"
+        >
+          <template #mark>
+            {{ n(group.before + at + 1) }}
+          </template>
+          <div
+            class="course-step__card"
+            :data-article="step.id"
+            data-part="course-article"
+          >
+            <div class="steps__what">
+              <NuxtLink
+                v-if="step.article"
+                class="steps__title steps__link"
+                data-part="course-article-title"
+                :to="`/dojo/articles/${step.id}`"
+              >
+                {{ step.title }}
+              </NuxtLink>
+              <span
+                v-else
+                class="steps__title"
+                data-part="course-article-title"
+              >{{ step.title }}</span>
+              <span
+                v-if="step.topic || (step.article && step.article.status !== 'PUBLISHED')"
+                class="steps__about"
+              >
+                <span v-if="step.topic">{{ step.topic }}</span>
+                <span v-if="step.article && step.article.status !== 'PUBLISHED'">{{ t('dojo.course.notSeen') }}</span>
+              </span>
+            </div>
+            <span
+              v-if="step.article?.status === 'PUBLISHED' && step.article.hasDraft"
+              class="steps__pending"
+            >
+              <UiIcon
+                name="edit"
+                :size="14"
+              />{{ t('dojo.articles.pending') }}
+            </span>
+            <UiStateTag
+              v-else-if="step.article"
+              :state="ARTICLE_STATE_MARK[step.article.status]"
+              :label="t(`dojo.articles.status.${step.article.status}`)"
+            />
+            <div
+              v-if="!readonly"
+              class="steps__actions"
+            >
+              <UiButton
+                variant="icon"
+                :disabled="g === 0 && at === 0"
+                :aria-label="t('dojo.course.moveUp', { title: step.title })"
+                data-part="course-up"
+                @click="move(step, -1)"
+              >
+                <UiIcon name="arrow-up" />
+              </UiButton>
+              <UiButton
+                variant="icon"
+                :disabled="g === groups.length - 1 && at === group.steps.length - 1"
+                :aria-label="t('dojo.course.moveDown', { title: step.title })"
+                data-part="course-down"
+                @click="move(step, 1)"
+              >
+                <UiIcon name="arrow-down" />
+              </UiButton>
+              <UiButton
+                variant="icon"
+                :aria-label="t('dojo.course.removeOf', { title: step.title })"
+                data-part="course-remove"
+                @click="remove(step)"
+              >
+                <UiIcon name="x" />
+              </UiButton>
+            </div>
+          </div>
+          <CourseInsert
+            v-if="insertable"
+            :open="isOpen(g, at + 1)"
+            :label="t(at === group.steps.length - 1 ? 'dojo.course.insertAnother' : 'dojo.course.insertHere')"
+            :name="
+              at < group.steps.length - 1
+                ? t('dojo.course.insertHereAfter', { title: step.title })
+                : group.section && t('dojo.course.section.addAnother', { title: nameOf(group.section, g) })
+            "
+            :available="available"
+            @toggle="toggle(g, at + 1)"
+            @add="add"
+          />
+        </CourseStep>
+      </ol>
+      <CourseStep
+        v-else
+        :last="!group.section"
+      >
+        <p class="cfg-muted">
+          {{ t(group.section ? 'dojo.course.section.empty' : 'dojo.course.noArticles') }}
+        </p>
         <CourseInsert
           v-if="insertable"
-          :open="openAt === at + 1"
-          :label="t(at === steps.length - 1 ? 'dojo.course.insertAnother' : 'dojo.course.insertHere')"
-          :name="at === steps.length - 1 ? undefined : t('dojo.course.insertHereAfter', { title: step.title })"
+          :open="isOpen(g, 0)"
+          :label="t('dojo.course.insertFirst')"
+          :name="group.section && t('dojo.course.section.addFirst', { title: nameOf(group.section, g) })"
           :available="available"
-          @toggle="toggle(at + 1)"
+          @toggle="toggle(g, 0)"
           @add="add"
         />
       </CourseStep>
-    </ol>
-    <CourseStep
-      v-else
-      last
-    >
-      <p class="cfg-muted">
-        {{ t('dojo.course.noArticles') }}
-      </p>
-      <CourseInsert
-        v-if="insertable"
-        :open="openAt === 0"
-        :label="t('dojo.course.insertFirst')"
-        :available="available"
-        @toggle="toggle(0)"
-        @add="add"
-      />
-    </CourseStep>
+    </component>
     <template v-if="!readonly">
       <CourseStep v-if="full || available.length === 0">
         <p
@@ -238,6 +403,21 @@ function add({ id: articleId, title }: ArticleListItem): void {
         >
           {{ t('dojo.course.nothingToAdd', { product: productName }) }}
         </p>
+      </CourseStep>
+      <CourseStep>
+        <UiButton
+          variant="quiet"
+          :blocked="sectionsFull"
+          :blocked-reason="sectionsFull ? t('dojo.course.sectionsReasons.TOO_MANY', { max: n(MAX_COURSE_SECTIONS) }) : undefined"
+          data-part="course-section-add"
+          @click="addSection"
+        >
+          <UiIcon
+            name="plus"
+            :size="18"
+          />
+          {{ t('dojo.course.section.add') }}
+        </UiButton>
       </CourseStep>
     </template>
   </div>
@@ -309,5 +489,38 @@ function add({ id: articleId, title }: ArticleListItem): void {
 .steps__actions {
   display: flex;
   margin-inline-start: auto;
+}
+
+/* A section is a heading in the way, not a card. */
+.steps__section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  padding-inline-start: var(--space-4);
+}
+
+.steps__heading {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.steps__name {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: var(--text-md);
+  font-weight: 800;
+  line-height: var(--leading-tight);
+}
+
+.steps__count,
+.steps__original {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+.steps__original {
+  padding-inline-start: var(--space-4);
 }
 </style>

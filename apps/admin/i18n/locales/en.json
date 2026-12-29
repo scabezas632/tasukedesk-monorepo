@@ -9873,7 +9873,37 @@
         "whole": "Whoever reads in {language} sees this title and this description.",
         "shared": "The articles, the exam and the certificate are the same in every language.",
         "said": "In {original}: {text}",
-        "invalid": "Check the title and the description in {language}."
+        "invalid": "Check the title and the description in {language}.",
+        "sections": "Whoever reads in {language} sees in {original} the section titles missing here.",
+        "invalidSections": "Check the title, the description and the sections in {language}."
+      },
+      "section": {
+        "add": "Add section",
+        "added": "Section {position} added.",
+        "title": "Title of section {position}",
+        "titlePlaceholder": "Title of the section",
+        "unnamed": "Section {position}",
+        "empty": "This section has no articles yet.",
+        "moveUp": "Move the section “{title}” up",
+        "moveDown": "Move the section “{title}” down",
+        "moved": "The section “{title}” is now in place {position} of {count}.",
+        "removeOf": "Remove the section “{title}”",
+        "removed": "The section “{title}” was removed. Its articles stay in the course.",
+        "addFirst": "Add article to “{title}”",
+        "addAnother": "Add another article to “{title}”",
+        "addedArticle": "Added “{title}” to “{section}”, at place {position} of {count}.",
+        "movedArticle": "“{title}” is now in “{section}”, in place {position} of {count}."
+      },
+      "sectionsReasons": {
+        "TOO_MANY": "A course has at most {max} sections.",
+        "REQUIRED": "Every section needs a title.",
+        "TOO_LONG": "A section title is too long.",
+        "INVALID": "Check the sections: something in them is not valid.",
+        "UNPLACED": "Some articles are in no section.",
+        "REPEATED": "An article is in more than one section.",
+        "NOT_LISTED": "A section has an article that is not in the course.",
+        "MISORDERED": "The sections do not follow the order of the course.",
+        "NEEDED": "The course has sections: reload the page and try again."
       }
     },
     "exam": {

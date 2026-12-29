@@ -9873,7 +9873,37 @@
         "whole": "Quien lee en {language} ve este título y esta descripción.",
         "shared": "Los artículos, el examen y el certificado son los mismos en todos los idiomas.",
         "said": "En {original}: {text}",
-        "invalid": "Revisa el título y la descripción en {language}."
+        "invalid": "Revisa el título y la descripción en {language}.",
+        "sections": "Quien lee en {language} ve en {original} los títulos de sección que falten aquí.",
+        "invalidSections": "Revisa el título, la descripción y las secciones en {language}."
+      },
+      "section": {
+        "add": "Agregar sección",
+        "added": "Se agregó la sección {position}.",
+        "title": "Título de la sección {position}",
+        "titlePlaceholder": "Título de la sección",
+        "unnamed": "Sección {position}",
+        "empty": "Esta sección aún no tiene artículos.",
+        "moveUp": "Subir la sección «{title}»",
+        "moveDown": "Bajar la sección «{title}»",
+        "moved": "La sección «{title}» quedó en el lugar {position} de {count}.",
+        "removeOf": "Quitar la sección «{title}»",
+        "removed": "La sección «{title}» se quitó. Sus artículos siguen en el curso.",
+        "addFirst": "Agregar artículo a «{title}»",
+        "addAnother": "Agregar otro artículo a «{title}»",
+        "addedArticle": "Se agregó «{title}» a «{section}», en el lugar {position} de {count}.",
+        "movedArticle": "«{title}» quedó en «{section}», en el lugar {position} de {count}."
+      },
+      "sectionsReasons": {
+        "TOO_MANY": "Un curso tiene como máximo {max} secciones.",
+        "REQUIRED": "Cada sección necesita un título.",
+        "TOO_LONG": "Un título de sección es demasiado largo.",
+        "INVALID": "Revisa las secciones: algo en ellas no es válido.",
+        "UNPLACED": "Hay artículos sin sección.",
+        "REPEATED": "Un artículo está en más de una sección.",
+        "NOT_LISTED": "Una sección tiene un artículo que no es del curso.",
+        "MISORDERED": "Las secciones no siguen el orden del curso.",
+        "NEEDED": "El curso tiene secciones: recarga la página y vuelve a intentarlo."
       }
     },
     "exam": {

@@ -3,8 +3,9 @@ import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } fro
 import type { ArticleLanguage, ArticleListItem, CompleterList as Completers, Course, Topic } from '@tasuke/sdk';
 import { useDojoExam } from '../../composables/useDojoExam';
 import { ARTICLE_STATE_MARK } from '../../utils/articles';
+import { sectionTitleIn } from '../../utils/course-sections';
 import { formatDateTime } from '../../utils/format';
-import { emptyCourseForm, inItsLanguage, MAX_COURSE_ARTICLES, MAX_COURSE_DESCRIPTION, MAX_COURSE_TITLE, courseForm, courseFormErrors, courseTranslationState, courseWordsIn, sameCourseForm, withCourseWords } from '../../utils/courses';
+import { emptyCourseForm, inItsLanguage, MAX_COURSE_ARTICLES, MAX_COURSE_DESCRIPTION, MAX_COURSE_SECTIONS, MAX_COURSE_TITLE, courseForm, courseFormErrors, courseTranslationState, courseWordsIn, sameCourseForm, withCourseWords } from '../../utils/courses';
 import type { CourseWords, CourseActions, CourseChange, CourseForm, CourseFormErrors, CourseFormField, CourseRefusal } from '../../utils/courses';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { characterCount } from '../../utils/product-config';
@@ -100,16 +101,17 @@ function checks(seen: boolean): boolean {
   const errors = courseFormErrors(form.value, seen);
   localErrors.value = errors;
   if (Object.keys(errors).length === 0) return true;
-  if (errors.title !== undefined || errors.description !== undefined) language.value = form.value.language;
+  if (errors.title !== undefined || errors.description !== undefined || errors.sections !== undefined) language.value = form.value.language;
   else if (errors.translations !== undefined) language.value = other.value;
   void nextTick(() => root.value?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')?.focus());
   return false;
 }
 const said = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
 function reasonOf(field: CourseFormField, reason: string | undefined, code: string): string {
-  if (field === 'translations') return t('dojo.course.translation.invalid', languageNames.value);
-  const key = `${field === 'articleIds' ? 'dojo.course.articlesReasons' : 'dojo.article.reasons'}.${reason ?? ''}`;
-  return te(key) ? t(key, { max: n(MAX_COURSE_ARTICLES) }) : said(code);
+  if (field === 'translations') return t(`dojo.course.translation.${form.value.sections.length > 0 ? 'invalidSections' : 'invalid'}`, languageNames.value);
+  const of = { articleIds: 'dojo.course.articlesReasons', sections: 'dojo.course.sectionsReasons' } as const;
+  const key = `${field === 'articleIds' || field === 'sections' ? of[field] : 'dojo.article.reasons'}.${reason ?? ''}`;
+  return te(key) ? t(key, { max: n(field === 'sections' ? MAX_COURSE_SECTIONS : MAX_COURSE_ARTICLES) }) : said(code);
 }
 const refused = (outcome: CourseRefusal): string => (outcome.field === undefined ? said(outcome.code) : reasonOf(outcome.field, outcome.reason, outcome.code));
 /** Of the title or the description in the language on screen: what is wrong with a translation is only that it is too long. */
@@ -123,6 +125,8 @@ function fieldError(field: CourseFormField): string | undefined {
   if (reason !== undefined) return reasonOf(field, reason, 'INVALID_COURSE');
   return refusal.value?.field === field ? refused(refusal.value) : undefined;
 }
+/** What is said over the articles: of them, or what the API refused of the sections; a title checked here says it by itself. */
+const articlesError = computed(() => fieldError('articleIds') ?? (refusal.value?.field === 'sections' ? refused(refusal.value) : undefined));
 const formError = computed(() => {
   if (Object.keys(localErrors.value).length > 0) return t('dojo.article.fixErrors');
   return refusal.value === undefined || (refusal.value.field !== undefined && refusal.value.field !== 'translations') ? undefined : refused(refusal.value);
@@ -281,6 +285,24 @@ const finishers = computed(() => {
 });
 const seen = computed(() => form.value.articleIds.flatMap((id) => props.articles.filter((article) => article.id === id && article.status === 'PUBLISHED')));
 
+/** Each section as the customer reads it (ADR-0177 §2): its title in the language on screen, or the original, and nothing of one with nothing to read. */
+const seenSections = computed(() =>
+  form.value.sections.length === 0
+    ? undefined
+    : form.value.sections.flatMap((section) => {
+        const articles = seen.value.filter((article) => section.articleIds.includes(article.id));
+        if (articles.length === 0) return [];
+        const written = sectionTitleIn(section, form.value.language, language.value).trim();
+        return [{ title: written || section.title.trim(), language: written ? language.value : form.value.language, articles }];
+      }),
+);
+const titlesTranslated = computed(() => form.value.sections.some((section) => section.translations.some(({ title }) => title.trim() !== '')));
+/** What is still to be written in the other language: the words of the course first, then the titles of its sections. */
+const left = computed(() => {
+  if (translation.value === 'whole') return 'whole';
+  return words.value.title.trim() && words.value.description.trim() ? 'sections' : 'left';
+});
+
 const titleOf = (articleId: string): string => props.articles.find((article) => article.id === articleId)?.title ?? t('dojo.course.unknownArticle');
 function editedLast({ updatedAt, updatedBy }: Course): string {
   const date = formatDateTime(updatedAt, locale.value);
@@ -417,14 +439,25 @@ const saveState = computed(() => {
             >
               {{ [said.title, said.description].filter((one) => one !== '').join(' · ') }}
             </p>
-            <ol>
-              <li
-                v-for="articleId in conflict.articleIds"
-                :key="articleId"
+            <template
+              v-for="(part, at) in conflict.sections.length > 0 ? conflict.sections : [{ title: '', articleIds: conflict.articleIds }]"
+              :key="at"
+            >
+              <p
+                v-if="part.title"
+                class="cfg-strong"
               >
-                {{ titleOf(articleId) }}
-              </li>
-            </ol>
+                {{ part.title }}
+              </p>
+              <ol>
+                <li
+                  v-for="articleId in part.articleIds"
+                  :key="articleId"
+                >
+                  {{ titleOf(articleId) }}
+                </li>
+              </ol>
+            </template>
             <p v-if="conflict.certificate">
               {{ t('dojo.course.conflict.certificate') }}
             </p>
@@ -457,7 +490,7 @@ const saveState = computed(() => {
         @submit.prevent="save"
       >
         <LanguageTabs
-          v-if="!archived || form.translations.length > 0"
+          v-if="!archived || form.translations.length > 0 || titlesTranslated"
           v-model="language"
           :original="form.language"
           :marks="languageMarks"
@@ -526,19 +559,24 @@ const saveState = computed(() => {
               tone="fact"
               data-part="course-translation-note"
             >
-              {{ t(`dojo.course.translation.${translation === 'whole' ? 'whole' : 'left'}`, languageNames) }} {{ t('dojo.course.translation.shared') }}
+              {{ t(`dojo.course.translation.${left}`, languageNames) }} {{ t('dojo.course.translation.shared') }}
             </UiNotice>
           </template>
         </div>
         <div class="course__way">
           <CourseArticles
-            v-model="form.articleIds"
+            :model-value="{ articleIds: form.articleIds, sections: form.sections }"
             :articles="articles"
             :topics="topics ?? []"
             :product-name="productName"
-            :error="fieldError('articleIds')"
+            :language="language"
+            :original="form.language"
+            :checked="Object.keys(localErrors).length > 0"
+            :error="articlesError"
             :readonly="archived"
             :adding="adding"
+            @update:model-value="form = { ...form, ...$event }"
+            @save="save"
           />
           <CourseExamStep
             v-if="current"
@@ -559,6 +597,7 @@ const saveState = computed(() => {
           :description="words.description"
           :language="language"
           :articles="seen"
+          :sections="seenSections"
           :exam="exam.exam.value?.enabled === true && exam.count.value > 0"
           :certificate="form.certificate && academyName !== null"
         />
