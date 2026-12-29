@@ -75,6 +75,8 @@ describe('a suspended organization (F17, Q4)', () => {
     expect(res.headers['www-authenticate']).toBe('MonitoringKey');
     await setStatusOfB('ACTIVE');
     await send().expect(202);
+    // The scheduler (every 2 s) tells the publishers of it: left to arrive later, it would land between the two snapshots of another test.
+    await vi.waitFor(async () => expect((await world.snapshotOf(world.b.tenantId))['agent_notifications']).toHaveLength(1), { timeout: 20_000, interval: 100 });
   });
 
   it('refuses a refresh of one of its sessions with the generic 401, says why only in the log, and keeps the session', async () => {
