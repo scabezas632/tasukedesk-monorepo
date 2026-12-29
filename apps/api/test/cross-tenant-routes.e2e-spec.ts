@@ -111,7 +111,7 @@ const PLAIN_LOOK = { design: { header: 'band', frame: 'classic', medal: true, ti
 /** The path that course is in (ADR-0177 §3). */
 const pathOf = (tenant: Tenant) => ({ id: tenant.learningPathId, language: 'es', title: `Canary Path ${tenant.label}`, description: `Canary path description of ${tenant.label}`, courseCount: 1, completedCount: 0, finishedAt: null, givesCertificate: true });
 /** That course whole, which is the one its customer goes on with. */
-const currentOf = (tenant: Tenant) => ({ ...walkOf(tenant), certificateLook: PLAIN_LOOK, articles: [academyArticleOf(tenant)] });
+const currentOf = (tenant: Tenant) => ({ ...walkOf(tenant), certificateLook: PLAIN_LOOK, articles: [academyArticleOf(tenant)], sections: [] });
 /** The article as the search finds it for `canary`, which its summary says. */
 const foundOf = (tenant: Tenant) => ({ ...academyArticleOf(tenant), excerpt: [{ text: 'Canary', found: true }, { text: ` article summary of ${tenant.label}`, found: false }] });
 const NO_INDICATORS = { suggestsArticles: false, totals: { shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0, academy: { opened: 0, resolved: 0, unresolved: 0 } }, items: [] };
