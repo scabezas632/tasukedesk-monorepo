@@ -235,6 +235,8 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
 - Cursos con secciones, y rutas que agrupan cursos ([ADR-0177](adr/0177-cursos-secciones-y-rutas-de-cursos.md), completo): el
   certificado de una ruta es opcional. Un curso dice cuánto dura y para quién es
   ([ADR-0178](adr/0178-duracion-de-los-cursos-y-para-quien-son.md), completo).
+- Color de destacado en «Marca» e imagen de cada curso en el portal de la academia
+  ([ADR-0182](adr/0182-color-de-destacado-e-imagen-de-los-cursos.md), Propuesta): sin empezar.
 - Un video por artículo ([ADR-0179](adr/0179-un-video-por-articulo.md), completo): va entre el resumen y el texto
   ([ADR-0181](adr/0181-titulo-sobre-el-video-del-articulo.md)), con su portada, y cada
   idioma puede tener sus subtítulos y su audio. Generar los subtítulos con Amazon Transcribe es opcional y falta probarlo con una
