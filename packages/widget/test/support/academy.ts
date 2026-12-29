@@ -64,8 +64,8 @@ export async function expectNoSidewaysScroll(page: Page): Promise<void> {
   const outside = await page.evaluate(() => {
     const root = document.documentElement;
     const inside = [...(document.querySelector('tasuke-academy')?.shadowRoot?.querySelectorAll<HTMLElement>('*') ?? [])];
-    // The table scrolls inside its own box (`article-table`), which does fit, and what is only for who listens is cut to a point.
-    const wide = inside.filter((element) => element.closest('[part~="article-table"] *, .visually-hidden *') === null && element.getClientRects().length > 0 && element.getBoundingClientRect().right > root.clientWidth + 0.5);
+    // The table scrolls inside its own box (`article-table`), which does fit; what is only for who listens is cut to a point, and what a drawing has, to its own.
+    const wide = inside.filter((element) => element.closest('[part~="article-table"] *, .visually-hidden *, svg *') === null && element.getClientRects().length > 0 && element.getBoundingClientRect().right > root.clientWidth + 0.5);
     return { page: root.scrollWidth - root.clientWidth, wide: wide.map((element) => element.getAttribute('part') ?? element.tagName) };
   });
   expect(outside).toEqual({ page: 0, wide: [] });

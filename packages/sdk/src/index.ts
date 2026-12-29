@@ -51,6 +51,8 @@ export { parseCaptions, toWebVtt } from './captions.js';
 export { VideoCaptions } from './video-captions.js';
 export type { CaptionedElement, CaptionTrack, VideoCaptionsOptions, VideoScript } from './video-captions.js';
 export { isAnimatedWebp } from './animated-image.js';
+export { COURSE_DRAWINGS, COURSE_PICTURE_SIZE, automaticDrawing, pictureOfDrawing } from './course-drawings.js';
+export type { CourseDrawing, CoursePicture, DrawnShape } from './course-drawings.js';
 export { VIDEO_SPEEDS, VideoControls } from './video-controls.js';
 export type { ControlledElement, ControlledPlayer, VideoFrame, VideoKeyPlace, VideoMenu } from './video-controls.js';
 export { ArticleVideoPlayer, articleVideoLabel } from './article-video.js';

@@ -10,6 +10,7 @@ import { aboutCourse, isDue, isStarted, nextOf, renderAudience, renderLanguage, 
 import type { AcademyHost } from './academy-courses.js';
 import { FEW_ROWS, sayTerms } from './academy-exam-page.js';
 import type { ExamTaker, OpenExam } from './academy-exam.js';
+import { coursePictureStyles, renderCoursePicture } from './course-picture.js';
 import { award, back as goBack, check, chevron, menu } from './icons.js';
 
 /** ADR-0176 §3: the academy as the whole page of a portal. Its coloured half stays beside every page; where both do not fit it goes over them. */
@@ -26,6 +27,7 @@ const MAX_STEPS = 9;
 const OTHERS_SHOWN = 3;
 
 export const coverStyles = css`
+  ${coursePictureStyles}
   .cover {
     --_cover-side: clamp(1.25rem, 5cqi, 2.5rem);
     container: portal / inline-size;
@@ -528,10 +530,26 @@ export const coverStyles = css`
     background: var(--_ink);
     color: var(--_surface);
   }
+  /* The step they are in, as in the cover: the highlight of the brand, with an edge that tells it from the ground. */
+  .cover-page .stage[aria-current] > .stage-mark {
+    background: var(--_product-highlight, var(--_ink));
+    color: var(--_product-highlight-ink, var(--_card));
+  }
   .cover-page .step-open {
     gap: var(--_space-2);
     padding: var(--_space-5);
     box-shadow: 0 0 0 2px var(--_ink);
+  }
+  /* The next course of a path has its picture over its words, or beside them where there is room. */
+  .pictured {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: hidden;
+    box-shadow: 0 0 0 2px var(--_ink);
+  }
+  .cover-page .pictured .step-open {
+    align-content: center;
+    box-shadow: none;
   }
   .cover-page .step-open :is(h3, h4) {
     font-size: 1.5rem;
@@ -545,20 +563,40 @@ export const coverStyles = css`
   .cover-page .step-open .progress {
     color: var(--_ink);
   }
-  /* A stop of a path that is not the next one: what the course is about, under its title. */
-  .walk .row:has(.article-summary) {
-    padding: var(--_space-4);
+  /* A stop of a path that is not the next one: its picture, and beside it what the course is about, under its title. */
+  .walk .stop {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
   }
-  .walk .row .article-summary {
+  .stop .course-words {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 0 var(--_space-3);
+  }
+  .stop :is(.article-title, .article-summary) {
     flex: 1 1 100%;
+  }
+  .stop .article-summary {
     font-size: 0.875rem;
   }
-  .walk .row:has(.article-summary) :is(.article-title, .progress) {
+  .stop :is(.article-title, .progress) {
     color: var(--_ink);
   }
-  .walk .row:has(.article-summary) .article-title {
-    flex-basis: 100%;
+  .stop .article-title {
     font-size: 1.0625rem;
+  }
+  @container academy (width >= 40rem) {
+    .walk .stop {
+      grid-template-columns: 11rem minmax(0, 1fr);
+    }
+    .pictured {
+      grid-template-columns: 36% minmax(0, 1fr);
+    }
   }
   .walk .path-end {
     min-height: 4.5rem;
@@ -673,15 +711,24 @@ export const coverStyles = css`
     grid-template-columns: minmax(0, 1fr);
     gap: 2.25rem;
   }
+  /* Its picture over its words. */
   .course-card-button {
     display: grid;
-    grid-template-rows: auto 1fr auto;
-    gap: var(--_space-1);
-    padding: var(--_space-4);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    padding: 0;
     border: 0;
+    overflow: hidden;
     text-align: start;
     overflow-wrap: anywhere;
     cursor: pointer;
+  }
+  .course-words {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    gap: var(--_space-1);
+    padding: var(--_space-4);
   }
   .course-card-button:hover {
     background: var(--_hover);
@@ -703,7 +750,7 @@ export const coverStyles = css`
   .course-card-button .audience {
     font-size: 0.875rem;
   }
-  .course-card-button:has(.audience) {
+  .course-words:has(.audience) {
     grid-template-rows: auto auto 1fr auto;
   }
   .course-card-button .progress {
@@ -711,8 +758,9 @@ export const coverStyles = css`
     margin-block-start: var(--_space-2);
     color: var(--_ink);
   }
-  .course-cards.wide .course-card-button {
+  .course-cards.wide .course-words {
     grid-template-rows: none;
+    align-content: center;
     padding: var(--_space-5);
   }
   .course-cards.wide .article-title {
@@ -736,6 +784,10 @@ export const coverStyles = css`
     background: var(--_ink);
   }
   @container page (width >= 34rem) {
+    .course-cards.wide .course-card-button {
+      grid-template-columns: 38% minmax(0, 1fr);
+      grid-template-rows: none;
+    }
     .cover-page .topics {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -1264,8 +1316,11 @@ export const renderCoverMenu = (name: string, pages: readonly MenuPage[], open: 
 const renderCourseCard = (host: AcademyHost, course: AcademyCourseSummary, named: string, see: (course: AcademyCourseSummary, origin: Element) => void): TemplateResult =>
   html`<li>
     <button type="button" class="card course-card-button" part=${named} data-course=${course.id} @click=${(event: Event) => see(course, event.currentTarget as Element)}>
-      <span class="article-title" lang=${course.language}>${course.title}</span> <span class="article-summary" lang=${course.language}>${course.description}</span>
-      <span class="row-about">${aboutCourse(host, course)} ${course.givesCertificate ? html`<span class="gives">${award('')}${host.t('academy.withCertificate')}</span>` : nothing} ${renderLanguage(host, course.language)}</span>
+      ${renderCoursePicture(course)}
+      <span class="course-words">
+        <span class="article-title" lang=${course.language}>${course.title}</span> <span class="article-summary" lang=${course.language}>${course.description}</span>
+        <span class="row-about">${aboutCourse(host, course)} ${course.givesCertificate ? html`<span class="gives">${award('')}${host.t('academy.withCertificate')}</span>` : nothing} ${renderLanguage(host, course.language)}</span>
+      </span>
     </button>
   </li>`;
 
@@ -1273,8 +1328,11 @@ const renderCourseCard = (host: AcademyHost, course: AcademyCourseSummary, named
 const renderListedCourse = (host: AcademyHost, course: AcademyCourseSummary, isWide: boolean, see: (course: AcademyCourseSummary, origin: Element) => void): TemplateResult =>
   html`<li>
     <button type="button" class="card course-card-button" part="course-button" data-course=${course.id} @click=${(event: Event) => see(course, event.currentTarget as Element)}>
-      <span class="article-title" lang=${course.language}>${course.title}</span> <span class="article-summary" lang=${course.language}>${course.description}</span> ${renderAudience(course)}
-      <span class=${isWide ? 'progress' : 'progress row-about'}>${renderProgress(host, course)} ${renderLanguage(host, course.language)}</span>
+      ${renderCoursePicture(course)}
+      <span class="course-words">
+        <span class="article-title" lang=${course.language}>${course.title}</span> <span class="article-summary" lang=${course.language}>${course.description}</span> ${renderAudience(course)}
+        <span class=${isWide ? 'progress' : 'progress row-about'}>${renderProgress(host, course)} ${renderLanguage(host, course.language)}</span>
+      </span>
     </button>
   </li>`;
 

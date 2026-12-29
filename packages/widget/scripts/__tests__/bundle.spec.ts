@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { build } from 'esbuild';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { COURSE_DRAWINGS, pictureOfDrawing } from '@tasuke/sdk';
 import { academyEs } from '../../src/i18n/academy-messages.js';
 import { bundleOptions } from '../bundle.mjs';
 
@@ -26,6 +27,13 @@ describe('the two widget bundles', () => {
     expect(definedBy(widget)).not.toContain('tasuke-academy');
     // Nor what only the academy says. (Its name alone proves nothing: the SDK carries the address the academy is served at.)
     expect([widget, academy].map((code) => code.includes(academyEs.academy.search))).toEqual([false, true]);
+  });
+
+  it('keep the drawings of the courses out of the widget (ADR-0182 §3)', () => {
+    const drawn = COURSE_DRAWINGS.flatMap((drawing) => pictureOfDrawing(drawing).shapes.map(({ d }) => d)).filter((d) => /^M\d+ \d+/.test(d));
+    const [widget, academy] = [files.get('dist/tasuke-widget.js') ?? '', files.get('dist/tasuke-academy.js') ?? ''];
+    expect(drawn.filter((d) => academy.includes(d)).length).toBeGreaterThan(5);
+    expect(drawn.filter((d) => widget.includes(d))).toEqual([]);
   });
 
   it('define tasuke-academy, and no other element, in the academy file', () => {

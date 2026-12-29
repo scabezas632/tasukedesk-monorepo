@@ -1,3 +1,4 @@
+import { automaticDrawing, pictureOfDrawing } from '@tasuke/sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../academy.js';
 import type { TasukeAcademy } from '../academy.js';
@@ -39,6 +40,10 @@ const home = (current: ReturnType<typeof walk> | null, overrides: object = {}) =
   companyProgress: false,
   ...overrides,
 });
+
+/** The colours of the ground of each picture of a course under `root`, and what each course has by itself (ADR-0182 §2). */
+const pictures = (root: Element | null | undefined) => [...(root?.querySelectorAll('.course-picture') ?? [])].map((picture) => picture.querySelector('rect')?.getAttribute('fill'));
+const groundOf = (course: { readonly id: string }) => pictureOfDrawing(automaticDrawing(course.id)).ground;
 
 /** ADR-0176 §3: the academy as the page of a portal, whose coloured half shows where the customer is in their course. */
 describe('<tasuke-academy layout="cover">', () => {
@@ -350,6 +355,8 @@ describe('<tasuke-academy layout="cover">', () => {
     const others = part(element, 'other-courses');
     expect(text(others?.querySelector('h3'))).toBe('Otros cursos');
     expect([...(others?.querySelectorAll('button') ?? [])].map(text)).toEqual(['Seguridad en la obra Lo que conviene saber el primer día. 4 artículos y un examen · unos 6 minutos Con certificado']);
+    expect(pictures(others)).toEqual([groundOf(other)]);
+    expect(others?.querySelector('.course-picture')?.getAttribute('aria-hidden')).toBe('true');
     expect(parts(element, 'note').map(text)).toEqual(['El equipo de soporte puede ver qué artículos abres y si te sirvieron.']);
     await click(element, others?.querySelector('button'));
     await settle(element);
@@ -384,6 +391,12 @@ describe('<tasuke-academy layout="cover">', () => {
       const element = await seeCourses();
       const bars = [...(part(element, 'courses')?.querySelectorAll('progress') ?? [])];
       expect(bars.map((bar) => [bar.value, bar.max, bar.getAttribute('aria-hidden')])).toEqual([[2, 4, 'true']]);
+    });
+
+    it('has the picture of each course, the same wherever it is and whatever is done to it (ADR-0182 §2)', async () => {
+      expect(pictures(part(await seeCourses(), 'courses'))).toEqual(courses.map(groundOf));
+      const [renamed] = [summary('3b02', 'Otro nombre', { description: 'Otra cosa.', articleCount: 9 })];
+      expect(pictures(part(await seeCourses(home(null, { courses: [renamed] })), 'courses'))).toEqual([groundOf(courses[1]!)]);
     });
 
     it('has no title over a group that has none', async () => {
@@ -432,6 +445,11 @@ describe('<tasuke-academy layout="cover">', () => {
       expect(stages(element).at(-1)?.querySelector('.card')?.classList.contains('path-end')).toBe(true);
     });
 
+    it('has the picture of each course, and none for the certificate (ADR-0182 §2)', async () => {
+      const element = await seePath();
+      expect(stages(element).map((stage) => pictures(stage))).toEqual([...stops.map((one) => [groundOf(one)]), []]);
+    });
+
     it('ends in the way to its certificate once it is finished', async () => {
       const element = await seePath(path({ completedCount: 3, finishedAt: DAY, courses: stops.map((one) => ({ ...one, finishedAt: DAY })) }));
       expect([text(part(element, 'see-certificate')), stages(element).map((stage) => stage.classList.contains('done'))]).toEqual(['Certificado de la ruta Ver certificado', [true, true, true, true]]);
@@ -445,6 +463,7 @@ describe('<tasuke-academy layout="cover">', () => {
     it('stays as it was inside a product', async () => {
       const element = await seePath(path(), {});
       expect(stages(element).map(text).slice(2)).toEqual(['3 Presupuestos 4 artículos · unos 6 minutos', 'Tu certificado Al terminar']);
+      expect(shadow(element).querySelector('.course-picture')).toBeNull();
     });
   });
 });

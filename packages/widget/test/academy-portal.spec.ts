@@ -72,8 +72,33 @@ test.describe('<tasuke-academy layout="cover">', () => {
     const academy = await portal(page);
     await expect(part(academy, 'next-step-button')).toHaveCSS('background-color', 'rgb(255, 197, 61)');
     expect(await painted(academy)).toEqual([[highlightInk, highlight], [highlightInk, highlight]]);
+    await openCourse(academy, FIRST_STEPS);
+    const [mark] = [academy.locator('.walk [aria-current] > .stage-mark')];
+    expect(await coloursOf(mark)).toEqual([highlightInk, highlight]);
+    await expect(mark).toHaveCSS('border-top-color', 'rgb(17, 24, 39)');
     const inside = await openAcademy(page, '', newcomer());
     expect(await inside.locator('.action').evaluateAll((all) => all.map((one) => getComputedStyle(one).backgroundColor))).not.toContain('rgb(255, 197, 61)');
+  });
+
+  test('has the picture of each course whole over its words, and beside them in the stops of a path, on a phone too (ADR-0182 §2)', async ({ page }) => {
+    for (const viewport of [{ width: 1440, height: 900 }, phone]) {
+      await page.setViewportSize(viewport);
+      const academy = await portal(page);
+      await goTo(academy, copy('academy.courses'));
+      const card = part(academy, 'course-button').filter({ hasText: BUDGETS });
+      const [picture, whole] = [await boxOf(card.locator('.course-picture')), await boxOf(card)];
+      expect(picture.width / picture.height).toBeCloseTo(16 / 9, 1);
+      expect(Math.abs(picture.width - whole.width)).toBeLessThanOrEqual(1);
+      await expectNoSidewaysScroll(page);
+
+      await goTo(academy, copy('academy.learningPaths'));
+      await part(academy, 'learning-path-button').first().press('Enter');
+      const stop = part(academy, 'learning-path-course').first();
+      const [beside, row] = [await boxOf(stop.locator('.course-picture')), await boxOf(stop)];
+      expect(Math.abs(beside.height - row.height)).toBeLessThanOrEqual(1);
+      expect(beside.width).toBeLessThan(row.width / 3);
+      await expectNoSidewaysScroll(page);
+    }
   });
 
   test('has a line around its button, for the keyboard, in the ink of the cover', async ({ page }) => {

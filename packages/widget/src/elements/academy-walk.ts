@@ -7,6 +7,7 @@ import { WIDE } from './academy-menu.js';
 import { isDue, isStarted, nextOf, renderAudience, renderLanguage, renderLength, renderMark, renderPathProgress, renderProgress, renderSections, sizeOfCourse, sizeOfPath } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
 import { renderSmallSheet } from './certificate-sheet.js';
+import { renderCoursePicture } from './course-picture.js';
 import { award, check, chevron, clock } from './icons.js';
 
 export const walkStyles = css`
@@ -178,8 +179,8 @@ const certificateStep = (host: AcademyHost, finishedAt: string | null, see: (ori
   );
 
 /** The next step, open: what it is, and the one button that goes on with it. */
-const openStep = (host: AcademyHost, title: string, about: string, language: string | undefined, button: TemplateResult, inSection = false, progress: TemplateResult | typeof nothing = nothing): TemplateResult =>
-  html`<div class="card step-open">
+const openStep = (host: AcademyHost, title: string, about: string, language: string | undefined, button: TemplateResult, inSection = false, progress: TemplateResult | typeof nothing = nothing, className = 'card step-open'): TemplateResult =>
+  html`<div class=${className}>
     <p class="next-course">${host.t('academy.upNext')}</p>
     ${inSection ? html`<h4 lang=${language ?? nothing}>${title}</h4>` : html`<h3 lang=${language ?? nothing}>${title}</h3>`}
     <p class="next-about" lang=${language ?? nothing}>${about}</p>
@@ -327,7 +328,7 @@ const endOf = (host: AcademyHost, { courses }: AcademyLearningPath): StepsEnd =>
 
 /**
  * The courses of a path, in order (ADR-0177 §4): a finished one with its check, the next one open, the others as links, any of which opens, and its certificate at the end. Parts
- * `learning-path-course` and `learning-path-continue`. In a portal (`isWhole`), where they are the whole page, each one says what it is about and the certificate is told apart.
+ * `learning-path-course` and `learning-path-continue`. In a portal (`isWhole`), where they are the whole page, each one has its picture and says what it is about, and the certificate is told apart.
  */
 export function renderPathSteps(host: AcademyHost, path: AcademyLearningPath, ways: PathWays, isWhole = false): TemplateResult {
   const next = path.finishedAt === null ? path.courses.find(({ finishedAt }) => finishedAt === null) : undefined;
@@ -335,16 +336,21 @@ export function renderPathSteps(host: AcademyHost, path: AcademyLearningPath, wa
     ${path.courses.map((course, index) => {
       const mark = course.finishedAt === null ? index + 1 : check('');
       const progress = html`<span class="progress">${renderProgress(host, course)}</span>`;
+      const title = html`<span class="article-title" lang=${course.language}>${course.title}</span>`;
       if (course.id === next?.id) {
         const about = html`${renderAudience(course)} ${progress}`;
         const label = isStarted(course) ? 'academy.courseContinue' : 'academy.courseStart';
-        return step(mark, openStep(host, course.title, course.description, course.language, onwards('learning-path-continue', host.t(label), undefined, (origin) => ways.open(course, origin)), false, about), 'current');
+        const onward = onwards('learning-path-continue', host.t(label), undefined, (origin) => ways.open(course, origin));
+        const open = (className?: string) => openStep(host, course.title, course.description, course.language, onward, false, about, className);
+        return step(mark, isWhole ? html`<div class="card pictured">${renderCoursePicture(course)} ${open('step-open')}</div>` : open(), 'current');
       }
       return step(
         mark,
-        html`<button type="button" class="card row" part="learning-path-course" data-course=${course.id} @click=${(event: Event) => ways.open(course, event.currentTarget as Element)}>
-          <span class="article-title" lang=${course.language}>${course.title}</span> ${isWhole ? html`<span class="article-summary" lang=${course.language}>${course.description}</span>` : nothing}
-          ${renderLanguage(host, course.language)} ${progress}
+        html`<button type="button" class=${isWhole ? 'card row stop' : 'card row'} part="learning-path-course" data-course=${course.id} @click=${(event: Event) => ways.open(course, event.currentTarget as Element)}>
+          ${isWhole
+            ? html`${renderCoursePicture(course)}
+                <span class="course-words">${title} <span class="article-summary" lang=${course.language}>${course.description}</span> ${renderLanguage(host, course.language)} ${progress}</span>`
+            : html`${title} ${renderLanguage(host, course.language)} ${progress}`}
         </button>`,
         course.finishedAt === null ? undefined : 'done',
       );
