@@ -1176,8 +1176,13 @@ rutas están en [04](04-casos-de-uso.md).
     en varios, y el orden guía, no bloquea.
   - **Idiomas (ADR-0172 §5).** El título y la descripción pueden estar también en el otro idioma, sobre la misma lista. Al
     cliente le llegan traducidos solo si están los dos; si no, en el original.
-  - Máximos: título 120 caracteres, descripción 300 en una línea, 50 artículos por curso y 100 cursos por producto, con los
-    archivados.
+  - **Secciones (`CourseSection`, ADR-0177 §2).** Opcionales, de un solo nivel. Cada una es un título, que puede estar también
+    en el otro idioma, y una lista de artículos; no tiene id. Si las hay, cada artículo está en una sola y la lista del curso es
+    la de las secciones una tras otra; una sección puede estar vacía mientras se escribe. El avance, el examen y el cierre leen
+    la lista del curso, así que ordenar secciones no cambia el avance de nadie. Quien guarda sin mencionarlas las deja como
+    están; si además cambian los artículos, se rechaza.
+  - Máximos: título 120 caracteres (también el de una sección), descripción 300 en una línea, 20 secciones y 50 artículos por
+    curso y 100 cursos por producto, con los archivados.
 - **Examen (`Exam`, §6).** Opcional, de un artículo o del final de un curso. Lo escribe un editor y viene apagado; mientras lo
   está, puede quedar a medio escribir.
   - **Preguntas:** de una opción correcta (`ONE`), de una o varias (`SEVERAL`) o de verdadero y falso (`TRUE_FALSE`). Está bien

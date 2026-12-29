@@ -262,6 +262,7 @@ describe('the courses of a customer', () => {
           { id: keys, title: 'Claves', summary: 'Sobre Claves', language: 'es', completion: null },
           { id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', completion: { completedAt: at(0), updated: false } },
         ],
+        sections: [],
       });
     });
 
@@ -289,6 +290,66 @@ describe('the courses of a customer', () => {
       expectErr(await page.execute({ actor: agent, courseId: mine }), CourseNotFoundError);
       expectErr(await page.execute({ actor: customer(ANA, BILLING), courseId: mine }), CourseNotFoundError);
       expectOk(await page.execute({ actor: ofGroup, courseId: mine }));
+    });
+  });
+
+  /** ADR-0177 §2. */
+  describe('in sections', () => {
+    const writeSections = async (courseId: string, sections: readonly (readonly [string, readonly string[]])[]): Promise<void> => {
+      const found = (await courses.findById(courseId)).unwrap();
+      const written = sections.map(([title, articleIds]) => ({ title, translations: [], articleIds }));
+      expectOk(found.change({ ...found.toSnapshot().content, articleIds: written.flatMap(({ articleIds }) => articleIds), sections: written }, ctx()));
+      expectOk(await courses.save(found));
+      await settle.execute({ productId: HELP, courseId, at: clock.now() });
+    };
+
+    it('keep the progress of everybody when they are added, renamed, taken away, or an article moves between them', async () => {
+      const [enter, keys] = [await article('Entrar'), await article('Claves')];
+      const courseId = await course('Primeros pasos', [enter, keys]);
+      await completed(enter);
+      await completed(enter, customer(BETO));
+      await completed(keys, customer(BETO));
+      const seen = async () => [await walked(courseId), await walked(courseId, customer(BETO)), await progress.finishersByCourse(HELP)];
+      const before = await seen();
+      clock.advance({ minutes: 1 });
+      for (const sections of [[['Todo', [enter, keys]]], [['Para entrar', [enter]], ['Claves', [keys]]], [['Para entrar', []], ['Otra', [enter, keys]]]] as const) {
+        await writeSections(courseId, sections);
+        expect(await seen()).toEqual(before);
+      }
+      const found = (await courses.findById(courseId)).unwrap();
+      expectOk(found.change({ ...found.toSnapshot().content, sections: [] }, ctx()));
+      expectOk(await courses.save(found));
+      expect(await seen()).toEqual(before);
+    });
+
+    it('say how much of each the customer did, in their language, without what they do not see', async () => {
+      const [enter, keys, invite, soon] = [await article('Entrar'), await article('Claves'), await article('Invitar'), await article('Pronto')];
+      await change(soon, (found) => expectOk(found.archive(ctx())));
+      const courseId = await course('Primeros pasos', [enter, keys]);
+      const found = (await courses.findById(courseId)).unwrap();
+      const sections = [
+        { title: 'Para entrar', translations: [{ language: 'en' as const, title: 'Signing in' }], articleIds: [enter, keys, soon] },
+        { title: 'Tu equipo', translations: [], articleIds: [invite] },
+        { title: 'Lo que viene', translations: [], articleIds: [] },
+      ];
+      expectOk(found.change({ ...found.toSnapshot().content, articleIds: [enter, keys, soon, invite], translations: [{ language: 'en', title: 'First steps', description: 'To begin' }], sections }, ctx()));
+      expectOk(await courses.save(found));
+      await completed(enter);
+      const told = async (language?: 'es' | 'en') => [
+        expectOk(await page.execute({ actor: customer(), courseId, language })).sections,
+        (await academy.execute({ actor: customer(), language })).current?.sections,
+      ];
+      const rest = { title: 'Tu equipo', language: 'es', articleIds: [invite], completedCount: 0 };
+      const spanish = [{ title: 'Para entrar', language: 'es', articleIds: [enter, keys], completedCount: 1 }, rest];
+      const english = [{ title: 'Signing in', language: 'en', articleIds: [enter, keys], completedCount: 1 }, rest];
+      expect([await told(), await told('en')]).toEqual([[spanish, spanish], [english, english]]);
+      // Whoever had finished it sees what they completed.
+      await completed(keys);
+      await completed(invite);
+      const added = await article('Perfil');
+      await writeSections(courseId, [['Para entrar', [enter, keys]], ['Tu equipo', [invite]], ['Perfil', [added]]]);
+      expect((await told())[0]).toEqual([{ ...spanish[0], completedCount: 2 }, { ...rest, completedCount: 1 }]);
+      expect(expectOk(await page.execute({ actor: customer(), courseId: await course('Sin secciones', [enter]) })).sections).toEqual([]);
     });
   });
 

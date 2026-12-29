@@ -35,7 +35,7 @@ export function courseRepositoryContract(make: () => Promise<CourseWorld>): void
     await world.reset();
   });
 
-  const content = (overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Para empezar.', articleIds: [KEYS, ENTER], certificate: true, language: 'es', translations: [], ...overrides });
+  const content = (overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Para empezar.', articleIds: [KEYS, ENTER], certificate: true, language: 'es', translations: [], sections: [], ...overrides });
   const stored = async (overrides: Partial<CourseContent> = {}, change?: (course: Course) => void, productId = PRODUCT): Promise<string> => {
     const course = expectOk(Course.create({ productId, content: content(overrides) }, ctx()));
     change?.(course);
@@ -61,6 +61,16 @@ export function courseRepositoryContract(make: () => Promise<CourseWorld>): void
     const courseId = await stored(languages, publish);
     expect((await load(courseId)).toSnapshot().content).toEqual(content(languages));
     expect(await world.courses.listPublished([PRODUCT])).toEqual([{ id: courseId, productId: PRODUCT, ...content(languages) }]);
+  });
+
+  it('stores its sections in order, with what each says in other languages, and tells of them with the published ones (ADR-0177 §2)', async () => {
+    const sections = [
+      { title: 'Para entrar', translations: [{ language: 'en', title: 'Signing in' }], articleIds: [KEYS, ENTER] },
+      { title: 'Lo que viene', translations: [], articleIds: [] },
+    ] as const;
+    const courseId = await stored({ sections }, publish);
+    expect((await load(courseId)).toSnapshot().content).toEqual(content({ sections }));
+    expect(await world.courses.listPublished([PRODUCT])).toEqual([{ id: courseId, productId: PRODUCT, ...content({ sections }) }]);
   });
 
   it('refuses a stale write and writes nothing of it', async () => {

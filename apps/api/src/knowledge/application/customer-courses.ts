@@ -15,7 +15,8 @@ import type { CourseRepository, PublishedCourse } from '../domain/course.reposit
 import type { Course, CourseContent } from '../domain/course.js';
 import { completionOf, NO_PROGRESS, takesThePlace, walkOf } from '../domain/learning-progress.js';
 import type { CompletionState, LearningProgress, CourseWalk } from '../domain/learning-progress.js';
-import { readIn, readCourseIn } from '../domain/reading-language.js';
+import { courseToldIn, readIn } from '../domain/reading-language.js';
+import type { ToldSection } from '../domain/reading-language.js';
 import { byTitle } from '../domain/topic-shelves.js';
 import { offerOf, readableBy } from './customer-articles.js';
 import type { OfferedArticle } from './customer-articles.js';
@@ -38,6 +39,24 @@ export interface AcademyArticle extends OfferedArticle {
 }
 export const inAcademy = (progress: LearningProgress) => (article: SuggestableArticle): AcademyArticle => ({ ...offerOf(article), completion: completionOf(article, progress) });
 
+/** ADR-0177 §2: a section as the customer goes through it. How much of it they did is worked out, never kept. */
+export interface AcademyCourseSection {
+  readonly title: string;
+  readonly language: ArticleLanguage;
+  /** Those of the course that are in it; never empty. */
+  readonly articleIds: readonly string[];
+  readonly completedCount: number;
+}
+
+/** One with nothing of what the customer sees of the course is not there. */
+function sectionsWalked(sections: readonly ToldSection[], { articles }: CourseWalk, progress: LearningProgress): readonly AcademyCourseSection[] {
+  const seen = new Set(articles.map(({ id }) => id));
+  return sections.flatMap(({ title, language, articleIds }) => {
+    const there = articleIds.filter((id) => seen.has(id));
+    return there.length === 0 ? [] : [{ title, language, articleIds: there, completedCount: there.filter((id) => progress.articles.has(id)).length }];
+  });
+}
+
 /** A course before opening it. */
 export interface OfferedCourse extends Omit<CourseWalk, 'articles'> {
   readonly id: string;
@@ -55,8 +74,10 @@ export interface OfferedCourse extends Omit<CourseWalk, 'articles'> {
 /** What the customer is in the middle of goes first, and what they finished last. */
 const stageOf = ({ completedCount, finishedAt, exam }: Pick<OfferedCourse, 'completedCount' | 'finishedAt' | 'exam'>): number => (finishedAt !== null ? 2 : completedCount > 0 || (exam !== null && exam.passedAt !== null) ? 0 : 1);
 
+type ToldCourse = Omit<PublishedCourse, 'sections'> & { readonly sections: readonly ToldSection[] };
+
 /** ADR-0170 §5: the courses with something to read, by how far the customer is and then by title. `current`: the one they go on with, whole; `null` when they finished them all. */
-export function offeredCourses({ courses, articles, exams, names }: Omit<CertifyingAcademy, 'certifying'>, progress: LearningProgress): { readonly courses: readonly OfferedCourse[]; readonly current: CurrentCourse | null } {
+export function offeredCourses({ courses, articles, exams, names }: Omit<CertifyingAcademy, 'certifying' | 'courses'> & { readonly courses: readonly ToldCourse[] }, progress: LearningProgress): { readonly courses: readonly OfferedCourse[]; readonly current: CurrentCourse | null } {
   const readable = new Map([...articles.values()].flat().map((article) => [article.id, article]));
   const walked = courses
     .flatMap((course) => {
@@ -65,13 +86,13 @@ export function offeredCourses({ courses, articles, exams, names }: Omit<Certify
       if (walk === null) return [];
       const { id, title, description, language, certificate, productId } = course;
       const offered = { id, title, description, language, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: certificate && names.has(productId) };
-      return [{ offered, productId, read: walk.articles }];
+      return [{ offered, productId, read: walk.articles, sections: sectionsWalked(course.sections, walk, progress) }];
     })
     .sort((a, b) => stageOf(a.offered) - stageOf(b.offered) || byTitle(a.offered, b.offered));
   const next = walked.find(({ offered }) => offered.finishedAt === null);
   return {
     courses: walked.map(({ offered, read }) => ({ ...offered, articleCount: read.length })),
-    current: next === undefined ? null : { ...next.offered, productId: next.productId, articles: next.read.map(inAcademy(progress)) },
+    current: next === undefined ? null : { ...next.offered, productId: next.productId, articles: next.read.map(inAcademy(progress)), sections: next.sections },
   };
 }
 
@@ -86,6 +107,7 @@ export interface CustomerCoursesDeps {
 interface WalkedCourse extends Omit<OfferedCourse, 'articleCount'> {
   /** In the order of the course, which guides and does not block. */
   readonly articles: readonly AcademyArticle[];
+  readonly sections: readonly AcademyCourseSection[];
 }
 
 /** The course to go on with, and the product it is of, which says how its certificate looks. */
@@ -104,13 +126,13 @@ export async function readableCourse(
   actor: ActorRef,
   courseId: string,
   language?: ArticleLanguage,
-): Promise<Option<{ readonly course: Course; readonly content: CourseContent; readonly readable: ReadonlyMap<string, SuggestableArticle> }>> {
+): Promise<Option<{ readonly course: Course; readonly content: ReturnType<typeof courseToldIn<CourseContent>>; readonly readable: ReadonlyMap<string, SuggestableArticle> }>> {
   const found = await courses.findById(courseId);
   if (found.isNone()) return None;
   const course = found.unwrap();
   if (!course.isPublished || !(await customers.reads(actor, course.productId))) return None;
   const readable = new Map((await articles.listPublished(course.productId)).map((article) => [article.id, readIn(article, language)]));
-  return course.articleIds.some((id) => readable.has(id)) ? Some({ course, content: readCourseIn(course.toSnapshot().content, language), readable }) : None;
+  return course.articleIds.some((id) => readable.has(id)) ? Some({ course, content: courseToldIn(course.toSnapshot().content, language), readable }) : None;
 }
 
 /** ADR-0170 §5: a course the customer opens. One they do not read, or with nothing to read, is the same not found. */
@@ -127,12 +149,12 @@ export class GetCustomerCourse {
     const found = await readableCourse(this.deps, actor, courseId, language);
     if (found.isNone()) return Err(new CourseNotFoundError());
     const { course: { id, productId }, content, readable } = found.unwrap();
-    const { title, description, articleIds, certificate } = content;
+    const { title, description, articleIds, certificate, sections } = content;
     const [exam, progress, gives] = await Promise.all([askedExamOf(this.deps.exams, id), progressOf(this.deps.progress, actor, [productId]), givesCertificate(this.deps.settings, productId, certificate)]);
     const walk = walkOf({ id, articleIds, asksForExam: exam !== undefined }, readable, progress);
     if (walk === null) return Err(new CourseNotFoundError());
     const certificateLook = await certificateLookOf(this.deps, productId, gives);
-    return Ok({ id, title, description, language: content.language, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: gives, certificateLook, articles: walk.articles.map(inAcademy(progress)) });
+    return Ok({ id, title, description, language: content.language, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: gives, certificateLook, articles: walk.articles.map(inAcademy(progress)), sections: sectionsWalked(sections, walk, progress) });
   }
 }
 

@@ -404,9 +404,12 @@ const walked = { completedCount: z.int().min(0), finishedAt: instant.nullable(),
 const articleCount = wholeFromOne;
 export const academyCourseSummarySchema = z.object({ id, title: z.string(), description: z.string(), language: articleLanguageSchema, articleCount, ...walked }).meta({ id: 'AcademyCourseSummary' });
 export type AcademyCourseSummary = z.infer<typeof academyCourseSummarySchema>;
+/** ADR-0177 §2: a section of a course as the customer goes through it: which of `articles` are in it and how many of those they completed. `language`: the one its title comes in. */
+const academyCourseSectionSchema = z.object({ title: z.string(), language: articleLanguageSchema, articleIds: z.array(id).min(1), completedCount: z.int().min(0) }).meta({ id: 'AcademyCourseSection' });
+
 /** `GET /v1/me/courses/:id` (ADR-0170 §5): a course as the customer goes through it. The order of its articles guides them and blocks nothing. `certificateLook` (§7): how the one it gives looks; `null` when it gives none. */
 export const academyCourseSchema = z
-  .object({ id, title: z.string(), description: z.string(), language: articleLanguageSchema, ...walked, certificateLook: certificateLookSchema.nullable(), articles: z.array(academyArticleSchema).min(1) })
+  .object({ id, title: z.string(), description: z.string(), language: articleLanguageSchema, ...walked, certificateLook: certificateLookSchema.nullable(), articles: z.array(academyArticleSchema).min(1), sections: z.array(academyCourseSectionSchema) })
   .meta({ id: 'AcademyCourse' });
 export type AcademyCourse = z.infer<typeof academyCourseSchema>;
 
@@ -721,13 +724,21 @@ export type ArticleIndicators = z.infer<typeof articleIndicatorsSchema>;
 export const MAX_COURSE_TITLE = 120;
 export const MAX_COURSE_DESCRIPTION = 300;
 export const MAX_COURSE_ARTICLES = 50;
+export const MAX_COURSE_SECTIONS = 20;
 
 /**
  * What an editor puts together (ADR-0170 §5): `articleIds` in the order the customers are guided through them, each once. The wire takes a coarse length: the domain counts characters and names
  * the field it refuses. A draft needs a title only; publishing needs a description and an article the customers read now. `certificate`: whoever finishes it is given one (§7), once the academy
  * has a name. `language`: that of the title and the description, Spanish in a new one, and `translations` what they say in others, all of them: a customer is told of the course in one that is whole
- * (ADR-0172 §5). Left out, they stay as they are. STRICT.
+ * (ADR-0172 §5). `sections` (ADR-0177 §2): none, or all of `articleIds` split among them in their order, each with its title in other languages; an empty list takes them away. Languages and
+ * sections left out stay as they are, but a course with sections whose `articleIds` change needs them. STRICT.
  */
+const writtenCourseSectionSchema = z.strictObject({
+  title: z.string().max(4 * MAX_COURSE_TITLE),
+  translations: z.array(z.strictObject({ language: articleLanguageSchema, title: z.string().max(4 * MAX_COURSE_TITLE) })).max(articleLanguageSchema.options.length),
+  articleIds: z.array(id).max(MAX_COURSE_ARTICLES),
+});
+
 const courseContentSchema = z.strictObject({
   title: z.string().max(4 * MAX_COURSE_TITLE),
   description: z.string().max(4 * MAX_COURSE_DESCRIPTION),
@@ -735,6 +746,7 @@ const courseContentSchema = z.strictObject({
   certificate: z.boolean(),
   language: articleLanguageSchema.optional(),
   translations: z.array(z.strictObject({ language: articleLanguageSchema, title: z.string().max(4 * MAX_COURSE_TITLE), description: z.string().max(4 * MAX_COURSE_DESCRIPTION) })).max(articleLanguageSchema.options.length).optional(),
+  sections: z.array(writtenCourseSectionSchema).max(MAX_COURSE_SECTIONS).optional(),
 });
 
 /** `POST /v1/knowledge/courses`: a new draft of a product. */
@@ -778,6 +790,7 @@ export const courseSchema = z
     certificate: z.boolean(),
     language: articleLanguageSchema,
     translations: z.array(z.object({ language: articleLanguageSchema, title: z.string(), description: z.string() }).meta({ id: 'CourseTranslation' })),
+    sections: z.array(z.object({ title: z.string(), translations: z.array(z.object({ language: articleLanguageSchema, title: z.string() }).meta({ id: 'CourseSectionTranslation' })), articleIds: z.array(id) }).meta({ id: 'CourseSection' })),
     updatedAt: instant,
     updatedBy: articlePersonSchema.nullable(),
   })

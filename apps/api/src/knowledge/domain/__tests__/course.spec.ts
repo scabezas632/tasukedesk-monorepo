@@ -16,9 +16,10 @@ import {
   Course,
   MAX_COURSE_ARTICLES,
   MAX_COURSE_DESCRIPTION,
+  MAX_COURSE_SECTIONS,
   MAX_COURSE_TITLE,
 } from '../course.js';
-import type { CourseContent, WrittenCourseContent } from '../course.js';
+import type { CourseContent, CourseSection, WrittenCourseContent } from '../course.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
 const [PRODUCT, ANA, LUIS, ENTER, KEYS, INVITE] = [id('aa'), id('e1'), id('e2'), id('a1'), id('a2'), id('a3')];
@@ -28,7 +29,7 @@ const clock = new FakeClock(new Date('2026-12-25T12:00:00.000Z'));
 const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
 const ctx = (agentId = ANA) => contexts.create({ actor: agent(agentId), correlationId: 'corr-1' });
 
-const content = (overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Lo que hace falta para empezar.', articleIds: [ENTER, KEYS], certificate: false, language: 'es', translations: [], ...overrides });
+const content = (overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Lo que hace falta para empezar.', articleIds: [ENTER, KEYS], certificate: false, language: 'es', translations: [], sections: [], ...overrides });
 const english = { language: 'en', title: 'First steps', description: 'All it takes to begin.' } as const;
 const created = (overrides: Partial<CourseContent> = {}): Course => {
   const course = expectOk(Course.create({ productId: PRODUCT, content: content(overrides) }, ctx()));
@@ -204,6 +205,84 @@ describe('Course', () => {
       ['a description that is too long', { translations: [{ ...english, description: 'x'.repeat(MAX_COURSE_DESCRIPTION + 1) }] }, 'translations', 'TOO_LONG'],
     ])('refuses %s', (_name, overrides, field, reason) => {
       expect(expectErr(created().change(content(overrides), ctx()), InvalidCourseError)).toMatchObject({ field, reason });
+    });
+  });
+
+  /** ADR-0177 §2. */
+  describe('in sections', () => {
+    const section = (title: string, articleIds: readonly string[], translations: CourseSection['translations'] = []): CourseSection => ({ title, translations, articleIds });
+    const basics = section('Para entrar', [ENTER]);
+    const team = section('Tu equipo', [KEYS]);
+    const refusal = (overrides: Partial<CourseContent>) => expectErr(Course.create({ productId: PRODUCT, content: content(overrides) }, ctx()), InvalidCourseError);
+    const written: WrittenCourseContent = { title: 'Primeros pasos', description: 'Lo que hace falta para empezar.', articleIds: [ENTER, KEYS], certificate: false };
+
+    it('takes at most twenty, each titled as a course is, though two may be titled the same', () => {
+      const many = (length: number) => [section('Una', [ENTER, KEYS]), ...Array.from({ length: length - 1 }, () => section('Una', []))];
+      expect(created({ sections: many(MAX_COURSE_SECTIONS) }).toSnapshot().content.sections).toHaveLength(MAX_COURSE_SECTIONS);
+      expect(created({ sections: [section('  Para entrar ', [ENTER, KEYS])] }).toSnapshot().content.sections[0]?.title).toBe('Para entrar');
+      const refused: ReadonlyArray<readonly [readonly CourseSection[], string]> = [
+        [many(MAX_COURSE_SECTIONS + 1), 'TOO_MANY'],
+        [[section(' ', [ENTER, KEYS])], 'REQUIRED'],
+        [[section('x'.repeat(MAX_COURSE_TITLE + 1), [ENTER, KEYS])], 'TOO_LONG'],
+        [[section('Uno\nDos', [ENTER, KEYS])], 'INVALID'],
+      ];
+      for (const [sections, reason] of refused) expect(refusal({ sections })).toMatchObject({ field: 'sections', reason });
+    });
+
+    it('has every article in exactly one, in the order of the course', () => {
+      const given = created({ sections: [section('Para entrar', [ENTER.toUpperCase()]), team] }).toSnapshot().content;
+      expect([given.articleIds, given.sections]).toEqual([[ENTER, KEYS], [basics, team]]);
+      const refused: ReadonlyArray<readonly [readonly CourseSection[], string]> = [
+        [[basics], 'UNPLACED'],
+        [[basics, section('Otra', [ENTER, KEYS])], 'REPEATED'],
+        [[basics, section('Otra', [KEYS, INVITE])], 'NOT_LISTED'],
+        [[team, basics], 'MISORDERED'],
+        [[basics, section('Otra', ['nada'])], 'INVALID'],
+      ];
+      for (const [sections, reason] of refused) expect(refusal({ sections })).toMatchObject({ field: 'sections', reason });
+    });
+
+    it('keeps one without articles, which an editor is still writing', () => {
+      const sections = [basics, team, section('Lo que viene', [])];
+      expect(published({ sections }).toSnapshot().content.sections).toEqual(sections);
+    });
+
+    it('says its title in other languages under the rules of the translations of the course (ADR-0172 §5)', () => {
+      const titled = (translations: CourseSection['translations']) => [section('Para entrar', [ENTER, KEYS], translations)];
+      const course = published();
+      expectOk(course.change(content({ sections: titled([{ language: 'en', title: ' Signing in ' }]) }), ctx()));
+      expect([course.toSnapshot().content.sections, typesOf(course)]).toEqual([titled([{ language: 'en', title: 'Signing in' }]), [COURSE_UPDATED]]);
+      expect(created({ sections: titled([{ language: 'en', title: ' ' }]) }).toSnapshot().content.sections).toEqual(titled([]));
+      const one = { language: 'en', title: 'Signing in' } as const;
+      for (const [translations, reason] of [
+        [[{ language: 'es', title: 'Entrar' }], 'INVALID'],
+        [[one, one], 'INVALID'],
+        [[{ language: 'fr' as 'en', title: 'Entrer' }], 'INVALID'],
+        [[{ ...one, title: 'x'.repeat(MAX_COURSE_TITLE + 1) }], 'TOO_LONG'],
+      ] as const) {
+        expect(refusal({ sections: titled(translations) })).toMatchObject({ field: 'sections', reason });
+      }
+    });
+
+    it('stays as it is for whoever saves without naming the sections, unless the articles changed; an empty list takes them away', () => {
+      const sections = [basics, team];
+      const course = published({ sections });
+      expectOk(course.change({ ...written, articleIds: [ENTER.toUpperCase(), KEYS] }, ctx(LUIS)));
+      expect([course.toSnapshot().updatedBy, typesOf(course)]).toEqual([ANA, []]);
+      expectOk(course.change({ ...written, title: 'Para empezar' }, ctx()));
+      expect([course.toSnapshot().content.sections, typesOf(course)]).toEqual([sections, [COURSE_UPDATED]]);
+      expect(expectErr(course.change({ ...written, articleIds: [KEYS, ENTER] }, ctx()), InvalidCourseError)).toMatchObject({ field: 'sections', reason: 'NEEDED' });
+      expect([course.articleIds, typesOf(course)]).toEqual([[ENTER, KEYS], []]);
+      expectOk(course.change({ ...written, sections: [] }, ctx()));
+      expect([course.toSnapshot().content.sections, course.articleIds, typesOf(course)]).toEqual([[], [ENTER, KEYS], [COURSE_UPDATED]]);
+    });
+
+    it('is not needed: a course without sections is written and reordered as before', () => {
+      const course = expectOk(Course.create({ productId: PRODUCT, content: written }, ctx()));
+      expect(course.toSnapshot().content).toEqual(content());
+      course.pullEvents();
+      expectOk(course.change({ ...written, articleIds: [KEYS, ENTER, INVITE] }, ctx()));
+      expect([course.articleIds, course.toSnapshot().content.sections, typesOf(course)]).toEqual([[KEYS, ENTER, INVITE], [], [COURSE_UPDATED]]);
     });
   });
 

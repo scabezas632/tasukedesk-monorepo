@@ -12,7 +12,7 @@ const copy = es.dojo.course;
 const ANA = { agentId: 'a1', displayName: 'Ana' };
 const article = (id: string, title: string, status: ArticleListItem['status'] = 'PUBLISHED'): ArticleListItem => ({ id, title, status, topicIds: [], language: 'es', hasDraft: false, publishedAt: null, updatedAt: '', updatedBy: null, review: null, translations: [] });
 const ARTICLES = [article('x1', 'Entrar'), article('x2', 'Tu perfil'), article('x3', 'Cobros', 'DRAFT'), article('x4', 'Vieja', 'ARCHIVED')];
-const course = (overrides: Partial<Course> = {}): Course => ({ id: 'r1', productId: 'p1', status: 'DRAFT', title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], version: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, ...overrides });
+const course = (overrides: Partial<Course> = {}): Course => ({ id: 'r1', productId: 'p1', status: 'DRAFT', title: 'Primeros pasos', description: 'Para empezar', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [], version: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, ...overrides });
 
 let calls: { [K in keyof CourseActions]: ReturnType<typeof vi.fn<CourseActions[K]>> };
 /** What the cards beside the course read by themselves: who completed it, and its exam. */

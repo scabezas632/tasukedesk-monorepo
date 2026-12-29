@@ -22,6 +22,7 @@ export type CourseStatus = (typeof CourseStatus)[keyof typeof CourseStatus];
 export const MAX_COURSE_TITLE = 120;
 export const MAX_COURSE_DESCRIPTION = 300;
 export const MAX_COURSE_ARTICLES = 50;
+export const MAX_COURSE_SECTIONS = 20;
 /** The courses one product keeps, archived ones included: so neither its list nor the academy needs pages. */
 export const MAX_COURSES = 100;
 
@@ -38,6 +39,14 @@ export interface CourseTranslation {
   readonly description: string;
 }
 
+/** ADR-0177 §2: a title and nothing else of its own. It has no id: the list of sections is written whole. */
+export interface CourseSection {
+  readonly title: string;
+  /** In the languages other than the original of the course. */
+  readonly translations: readonly { readonly language: ArticleLanguage; readonly title: string }[];
+  readonly articleIds: readonly string[];
+}
+
 /** What an editor writes. Never in an event, a log or the audit trail. */
 export interface CourseContent {
   readonly title: string;
@@ -49,10 +58,16 @@ export interface CourseContent {
   /** The one its title and its description are in. */
   readonly language: ArticleLanguage;
   readonly translations: readonly CourseTranslation[];
+  /** None, or all the articles split among them: `articleIds` is theirs one after another (ADR-0177 §2). */
+  readonly sections: readonly CourseSection[];
 }
 
-/** As an editor sends it: the languages, left out by who does not know of them, stay as they are. */
-export type WrittenCourseContent = Omit<CourseContent, 'language' | 'translations'> & { readonly language?: ArticleLanguage | undefined; readonly translations?: readonly CourseTranslation[] | undefined };
+/** As an editor sends it: the languages and the sections, left out by who does not know of them, stay as they are. */
+export type WrittenCourseContent = Omit<CourseContent, 'language' | 'translations' | 'sections'> & {
+  readonly language?: ArticleLanguage | undefined;
+  readonly translations?: readonly CourseTranslation[] | undefined;
+  readonly sections?: readonly CourseSection[] | undefined;
+};
 
 export interface CourseSnapshot {
   id: string;
@@ -69,42 +84,82 @@ export interface CourseSnapshot {
 
 const invalid = (field: CourseField, reason: CourseFieldReason): Result<never, InvalidCourseError> => Err(new InvalidCourseError(field, reason));
 
-function parseArticleIds(raw: readonly string[]): Result<string[], InvalidCourseError> {
+function parseArticleIds(raw: readonly string[], field: CourseField = 'articleIds'): Result<string[], InvalidCourseError> {
   const articleIds: string[] = [];
   for (const value of raw) {
     const articleId = canonicalUuid(value);
-    if (articleId === undefined) return invalid('articleIds', 'INVALID');
+    if (articleId === undefined) return invalid(field, 'INVALID');
     if (!articleIds.includes(articleId)) articleIds.push(articleId);
   }
-  return articleIds.length > MAX_COURSE_ARTICLES ? invalid('articleIds', 'TOO_LONG') : Ok(articleIds);
+  return articleIds.length > MAX_COURSE_ARTICLES ? invalid(field, 'TOO_LONG') : Ok(articleIds);
 }
 
-/** One that says nothing is none. */
-function parseTranslations(raw: readonly CourseTranslation[], original: ArticleLanguage): Result<CourseTranslation[], InvalidCourseError> {
-  const translations: CourseTranslation[] = [];
-  for (const { language, ...words } of raw) {
-    if (!ARTICLE_LANGUAGES.includes(language) || language === original || translations.some((other) => other.language === language)) return invalid('translations', 'INVALID');
-    const [title, description] = [parseLine(words.title, MAX_COURSE_TITLE), parseLine(words.description, MAX_COURSE_DESCRIPTION)];
-    if (title.isErr()) return invalid('translations', title.unwrapErr());
-    if (description.isErr()) return invalid('translations', description.unwrapErr());
-    if (title.unwrap() !== '' || description.unwrap() !== '') translations.push({ language, title: title.unwrap(), description: description.unwrap() });
+/** The words of each language other than the original, each within its bound. One that says nothing is none. */
+function parseTranslations<K extends string>(
+  raw: readonly NoInfer<{ readonly language: ArticleLanguage } & Readonly<Record<K, string>>>[],
+  original: ArticleLanguage,
+  bounds: Readonly<Record<K, number>>,
+  field: CourseField,
+): Result<({ language: ArticleLanguage } & Record<K, string>)[], InvalidCourseError> {
+  const translations: ({ language: ArticleLanguage } & Record<K, string>)[] = [];
+  for (const translation of raw) {
+    const { language } = translation;
+    if (!ARTICLE_LANGUAGES.includes(language) || language === original || translations.some((other) => other.language === language)) return invalid(field, 'INVALID');
+    const words = {} as Record<K, string>;
+    for (const key of Object.keys(bounds) as K[]) {
+      const word = parseLine(translation[key], bounds[key]);
+      if (word.isErr()) return invalid(field, word.unwrapErr());
+      words[key] = word.unwrap();
+    }
+    if (Object.values(words).some((word) => word !== '')) translations.push({ language, ...words });
   }
   return Ok(translations);
 }
 
-/** The content as it is stored, or the first rule it breaks. Only the title is needed: one that nobody sees yet may be left half written. */
-function parseContent({ language = ARTICLE_LANGUAGES[0], translations: others = [], ...content }: WrittenCourseContent): Result<CourseContent, InvalidCourseError> {
-  const title = parseLine(content.title, MAX_COURSE_TITLE);
-  if (title.isErr()) return invalid('title', title.unwrapErr());
-  if (title.unwrap() === '') return invalid('title', 'REQUIRED');
+/** A title of a course or of a section: the one thing each needs. */
+function parseTitle(raw: string, field: CourseField): Result<string, InvalidCourseError> {
+  const title = parseLine(raw, MAX_COURSE_TITLE);
+  if (title.isErr()) return invalid(field, title.unwrapErr());
+  return title.unwrap() === '' ? invalid(field, 'REQUIRED') : Ok(title.unwrap());
+}
+
+const sameIds = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id, i) => b[i] === id);
+
+/** ADR-0177 §2: with sections, every article is in exactly one, and they are read in the order of the course. */
+function parseSections(raw: readonly CourseSection[], original: ArticleLanguage, articleIds: readonly string[]): Result<CourseSection[], InvalidCourseError> {
+  if (raw.length > MAX_COURSE_SECTIONS) return invalid('sections', 'TOO_MANY');
+  const sections: CourseSection[] = [];
+  for (const section of raw) {
+    const title = parseTitle(section.title, 'sections');
+    if (title.isErr()) return title;
+    const translations = parseTranslations(section.translations, original, { title: MAX_COURSE_TITLE }, 'sections');
+    if (translations.isErr()) return translations;
+    const inside = parseArticleIds(section.articleIds, 'sections');
+    if (inside.isErr()) return inside;
+    sections.push({ title: title.unwrap(), translations: translations.unwrap(), articleIds: inside.unwrap() });
+  }
+  if (sections.length === 0) return Ok(sections);
+  const placed = sections.flatMap((section) => section.articleIds);
+  if (new Set(placed).size < placed.length) return invalid('sections', 'REPEATED');
+  if (placed.some((id) => !articleIds.includes(id))) return invalid('sections', 'NOT_LISTED');
+  if (placed.length < articleIds.length) return invalid('sections', 'UNPLACED');
+  return sameIds(placed, articleIds) ? Ok(sections) : invalid('sections', 'MISORDERED');
+}
+
+/** The content as it is stored, or the first rule it breaks. Only the titles are needed: one that nobody sees yet may be left half written. */
+function parseContent({ language = ARTICLE_LANGUAGES[0], translations: others = [], sections: parts = [], ...content }: WrittenCourseContent): Result<CourseContent, InvalidCourseError> {
+  const title = parseTitle(content.title, 'title');
+  if (title.isErr()) return title;
   const description = parseLine(content.description, MAX_COURSE_DESCRIPTION);
   if (description.isErr()) return invalid('description', description.unwrapErr());
   const articleIds = parseArticleIds(content.articleIds);
   if (articleIds.isErr()) return articleIds;
   if (!ARTICLE_LANGUAGES.includes(language)) return invalid('language', 'INVALID');
-  const translations = parseTranslations(others, language);
+  const translations = parseTranslations(others, language, { title: MAX_COURSE_TITLE, description: MAX_COURSE_DESCRIPTION }, 'translations');
   if (translations.isErr()) return translations;
-  return Ok({ title: title.unwrap(), description: description.unwrap(), articleIds: articleIds.unwrap(), certificate: content.certificate, language, translations: translations.unwrap() });
+  const sections = parseSections(parts, language, articleIds.unwrap());
+  if (sections.isErr()) return sections;
+  return Ok({ title: title.unwrap(), description: description.unwrap(), articleIds: articleIds.unwrap(), certificate: content.certificate, language, translations: translations.unwrap(), sections: sections.unwrap() });
 }
 
 /** What the customers need of it. */
@@ -114,15 +169,23 @@ function checkComplete({ description, articleIds }: CourseContent): Result<void,
 }
 
 const sameWords = (a: CourseTranslation, b: CourseTranslation): boolean => a.language === b.language && a.title === b.title && a.description === b.description;
+/** The order of the translations says nothing. */
+const sameSet = <T>(a: readonly T[], b: readonly T[], same: (one: T, other: T) => boolean): boolean => a.length === b.length && a.every((one) => b.some((other) => same(one, other)));
+const sameSection = (a: CourseSection, b: CourseSection | undefined): boolean =>
+  b !== undefined && a.title === b.title && sameIds(a.articleIds, b.articleIds) && sameSet(a.translations, b.translations, (one, other) => one.language === other.language && one.title === other.title);
 const sameContent = (a: CourseContent, b: CourseContent): boolean =>
   sameWords(a, b) &&
   a.certificate === b.certificate &&
-  a.articleIds.length === b.articleIds.length &&
-  a.articleIds.every((id, i) => b.articleIds[i] === id) &&
-  a.translations.length === b.translations.length &&
-  a.translations.every((one) => b.translations.some((other) => sameWords(one, other)));
+  sameIds(a.articleIds, b.articleIds) &&
+  sameSet(a.translations, b.translations, sameWords) &&
+  a.sections.length === b.sections.length &&
+  a.sections.every((section, i) => sameSection(section, b.sections[i]));
 
-const copyOf = (state: CourseSnapshot): CourseSnapshot => ({ ...state, content: { ...state.content, articleIds: [...state.content.articleIds], translations: state.content.translations.map((translation) => ({ ...translation })) } });
+const copyOfSection = ({ title, translations, articleIds }: CourseSection): CourseSection => ({ title, translations: translations.map((translation) => ({ ...translation })), articleIds: [...articleIds] });
+const copyOf = (state: CourseSnapshot): CourseSnapshot => ({
+  ...state,
+  content: { ...state.content, articleIds: [...state.content.articleIds], translations: state.content.translations.map((translation) => ({ ...translation })), sections: state.content.sections.map(copyOfSection) },
+});
 const agentOf = (ctx: DomainContext): string | null => (ctx.actor.type === 'AGENT' ? ctx.actor.agentId : null);
 
 /**
@@ -169,8 +232,13 @@ export class Course extends AggregateRoot<string> {
   /** Replaces the whole content. Changes nothing, and records nothing, when it is what was already there. */
   change(next: WrittenCourseContent, ctx: DomainContext): Result<void, InvalidCourseError | CourseArchivedError> {
     if (this.state.status === CourseStatus.ARCHIVED) return Err(new CourseArchivedError());
-    const { language, translations } = this.state.content;
-    const parsed = parseContent({ ...next, language: next.language ?? language, translations: next.translations ?? translations });
+    const { language, translations, sections, articleIds } = this.state.content;
+    if (next.sections === undefined && sections.length > 0) {
+      const listed = parseArticleIds(next.articleIds);
+      if (listed.isErr()) return listed;
+      if (!sameIds(listed.unwrap(), articleIds)) return invalid('sections', 'NEEDED'); // nothing says where each one goes now
+    }
+    const parsed = parseContent({ ...next, language: next.language ?? language, translations: next.translations ?? translations, sections: next.sections ?? sections });
     if (parsed.isErr()) return parsed;
     const content = parsed.unwrap();
     if (sameContent(content, this.state.content)) return Ok(undefined);

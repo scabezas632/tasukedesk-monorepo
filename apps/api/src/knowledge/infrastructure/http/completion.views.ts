@@ -20,12 +20,13 @@ export const academyArticles = (articles: readonly AcademyArticle[]): AcademyArt
 export const certificateLook = ({ design, brand }: CertificateLook, portal?: string): CertificateLookView => ({ design: { ...design, title: { ...design.title } }, brand: { ...brand, logo: atPortal(brand.logo, portal) } });
 
 /** A course as a customer goes through it, whole. */
-export const academyCourse = ({ articles, finishedAt, exam, certificateLook: look, ...course }: CustomerCourseView, portal?: string): AcademyCourse => ({
+export const academyCourse = ({ articles, sections, finishedAt, exam, certificateLook: look, ...course }: CustomerCourseView, portal?: string): AcademyCourse => ({
   ...course,
   certificateLook: look === null ? null : certificateLook(look, portal),
   finishedAt: finishedAt?.toISOString() ?? null,
   exam: offeredExamOrNull(exam),
   articles: academyArticles(articles),
+  sections: sections.map(({ articleIds, ...section }) => ({ ...section, articleIds: [...articleIds] })),
 });
 
 /** The certificate of somebody, for the editors (ADR-0170 §7). */

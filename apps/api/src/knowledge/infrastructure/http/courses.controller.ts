@@ -74,8 +74,9 @@ export class CoursesController {
   @ApiOk(courseSchema)
   @ApiProblems(401, 403, 404, 500)
   async read(@Param({ schema: coursePath }) path: CoursePath, @CurrentActor() actor: AgentActorRef): Promise<Course> {
-    const { articleIds, translations, updatedAt, ...view } = orProblem(await this.getCourse.execute({ actor, courseId: path.id }));
-    return { ...view, articleIds: [...articleIds], translations: [...translations], updatedAt: updatedAt.toISOString() };
+    const { articleIds, translations, sections, updatedAt, ...view } = orProblem(await this.getCourse.execute({ actor, courseId: path.id }));
+    const parts = sections.map((section) => ({ title: section.title, translations: [...section.translations], articleIds: [...section.articleIds] }));
+    return { ...view, articleIds: [...articleIds], translations: [...translations], sections: parts, updatedAt: updatedAt.toISOString() };
   }
 
   /**

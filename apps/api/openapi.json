@@ -141,6 +141,12 @@
             ],
             "type": "string"
           },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/AcademyCourseSection"
+            },
+            "type": "array"
+          },
           "title": {
             "type": "string"
           }
@@ -155,7 +161,44 @@
           "exam",
           "givesCertificate",
           "certificateLook",
-          "articles"
+          "articles",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "AcademyCourseSection": {
+        "additionalProperties": false,
+        "properties": {
+          "articleIds": {
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "completedCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "language",
+          "articleIds",
+          "completedCount"
         ],
         "type": "object"
       },
@@ -9821,6 +9864,12 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/CourseSection"
+            },
+            "type": "array"
+          },
           "status": {
             "enum": [
               "DRAFT",
@@ -9868,6 +9917,7 @@
           "certificate",
           "language",
           "translations",
+          "sections",
           "updatedAt",
           "updatedBy"
         ],
@@ -10007,6 +10057,54 @@
         },
         "required": [
           "version"
+        ],
+        "type": "object"
+      },
+      "CourseSection": {
+        "additionalProperties": false,
+        "properties": {
+          "articleIds": {
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "translations": {
+            "items": {
+              "$ref": "#/components/schemas/CourseSectionTranslation"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "title",
+          "translations",
+          "articleIds"
+        ],
+        "type": "object"
+      },
+      "CourseSectionTranslation": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "title"
         ],
         "type": "object"
       },
@@ -10433,6 +10531,59 @@
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
+          },
+          "sections": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "articleIds": {
+                  "items": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                "title": {
+                  "maxLength": 480,
+                  "type": "string"
+                },
+                "translations": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "language": {
+                        "enum": [
+                          "es",
+                          "en"
+                        ],
+                        "type": "string"
+                      },
+                      "title": {
+                        "maxLength": 480,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "language",
+                      "title"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 2,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "title",
+                "translations",
+                "articleIds"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
           },
           "title": {
             "maxLength": 480,
@@ -22481,6 +22632,59 @@
               "en"
             ],
             "type": "string"
+          },
+          "sections": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "articleIds": {
+                  "items": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "maxItems": 50,
+                  "type": "array"
+                },
+                "title": {
+                  "maxLength": 480,
+                  "type": "string"
+                },
+                "translations": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "language": {
+                        "enum": [
+                          "es",
+                          "en"
+                        ],
+                        "type": "string"
+                      },
+                      "title": {
+                        "maxLength": 480,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "language",
+                      "title"
+                    ],
+                    "type": "object"
+                  },
+                  "maxItems": 2,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "title",
+                "translations",
+                "articleIds"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
           },
           "title": {
             "maxLength": 480,

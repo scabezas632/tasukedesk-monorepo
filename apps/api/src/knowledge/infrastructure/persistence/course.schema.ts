@@ -4,7 +4,7 @@ import type { Binary } from '../../../shared/infrastructure/persistence/uuid-bin
 import { ARTICLE_LANGUAGES } from '../../domain/article.js';
 import type { ArticleLanguage } from '../../domain/article.js';
 import { CourseStatus } from '../../domain/course.js';
-import type { CourseTranslation } from '../../domain/course.js';
+import type { CourseSection, CourseTranslation } from '../../domain/course.js';
 
 export const COURSES_COLLECTION = 'courses';
 
@@ -23,6 +23,8 @@ export interface CourseDoc extends VersionedDoc {
   /** That of the title and the description, and what they say in others (ADR-0172 §5); absent from what was written before there were several, in Spanish. */
   language?: ArticleLanguage;
   translations?: CourseTranslation[];
+  /** ADR-0177 §2; absent from a course written before it could have them. */
+  sections?: { title: string; translations: CourseSection['translations']; articleIds: Binary[] }[];
   createdAt: Date;
   createdBy: Binary | null;
   updatedAt: Date;
@@ -33,6 +35,14 @@ const uuid = { type: Schema.Types.UUID, required: true } as const;
 const agent = { type: Schema.Types.UUID, default: null } as const;
 const language = { type: String, enum: ARTICLE_LANGUAGES, required: true } as const;
 const translation = new Schema({ language, title: { type: String, default: '' }, description: { type: String, default: '' } }, { _id: false });
+const section = new Schema(
+  {
+    title: { type: String, required: true },
+    translations: { type: [new Schema({ language, title: { type: String, required: true } }, { _id: false })], default: [] },
+    articleIds: { type: [{ type: Schema.Types.UUID }], default: [] },
+  },
+  { _id: false },
+);
 
 export const CourseSchema = new Schema<CourseDoc>(
   {
@@ -47,6 +57,7 @@ export const CourseSchema = new Schema<CourseDoc>(
     certificate: { type: Boolean, required: true },
     language,
     translations: { type: [translation], default: [] },
+    sections: { type: [section], default: [] },
     createdAt: { type: Date, required: true },
     createdBy: agent,
     updatedAt: { type: Date, required: true },

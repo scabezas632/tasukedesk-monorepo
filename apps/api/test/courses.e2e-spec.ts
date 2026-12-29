@@ -101,6 +101,23 @@ describe('the courses of a product (ADR-0170 §5)', () => {
     expect((await change(4, [{ language: 'es', title: 'Otra vez', description: 'x' }]).expect(422)).body).toMatchObject({ code: 'INVALID_COURSE', field: 'translations', reason: 'INVALID' });
   });
 
+  it('takes sections, keeps them for whoever does not name them, and tells the customer how much of each they did (ADR-0177 §2)', async () => {
+    const [enter, keys] = [await published({ title: 'Entrar' }), await published()];
+    const sections = [{ title: 'Para entrar', translations: [], articleIds: [enter] }, { title: 'Tu clave', translations: [], articleIds: [keys] }];
+    const id = await publishedCourse([enter, keys], { sections });
+    const content = { title: 'Primeros pasos', description: 'Para empezar', certificate: false };
+    const change = (expectedVersion: number, extra: object) => w.as(w.http.put(`${COURSES}/${id}`), editor).send({ expectedVersion, ...content, ...extra });
+    await change(2, { articleIds: [enter, keys] }).expect(200);
+    expect(w.problem(await change(2, { articleIds: [keys, enter] }).expect(422))).toMatchObject({ code: 'INVALID_COURSE', field: 'sections', reason: 'NEEDED' });
+    expect(courseSchema.strict().parse((await get(`${COURSES}/${id}`, editor).expect(200)).body).sections).toEqual(sections);
+    const customer = await w.customer();
+    await completed(customer, enter);
+    expect((await courseOf(customer, id)).sections).toEqual([
+      { title: 'Para entrar', language: 'es', articleIds: [enter], completedCount: 1 },
+      { title: 'Tu clave', language: 'es', articleIds: [keys], completedCount: 0 },
+    ]);
+  });
+
   it('says in the list whether each one ends with an exam that is on, and gives a certificate (ADR-0170 §6, §7)', async () => {
     const keys = await published();
     const id = await publishedCourse([keys], { certificate: true });

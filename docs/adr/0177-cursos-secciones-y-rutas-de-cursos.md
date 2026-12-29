@@ -99,13 +99,15 @@ Una investigación del 2026-12-28 comparó plataformas de cursos y academias de 
 
 - **Las secciones se suman a la respuesta de la API** sin quitar la lista plana de artículos, de la que dependen el avance,
   el examen y el cierre del curso.
-- **Quien guarda un curso sin mencionar las secciones las deja como están,** igual que con los idiomas.
+- **Quien guarda un curso sin mencionar las secciones las deja como están,** igual que con los idiomas. Si el curso tiene
+  secciones y cambia su lista de artículos, hay que enviarlas: nadie más sabe dónde va cada uno.
 - **Cambian direcciones de la API:** `learning-paths` pasa a `courses`, y después vuelve con otro significado. El panel, el SDK
   y la academia salen en la misma versión, y no se conoce otro consumidor.
 - **No se migran datos,** porque no hay rutas guardadas. Antes de cada despliegue se comprueba que `learning_paths` esté vacía
   y que ningún examen, avance ni certificado sea de una ruta. Si aparece alguno, hace falta una migración: se leería como
   una ruta de cursos.
-- **`academy/sections/:id` ya designa los temas de la academia.** Las secciones de un curso usan otro nombre en la API.
+- **`academy/sections/:id` ya designa los temas de la academia.** Las secciones de un curso no tienen dirección propia: son el
+  campo `sections` del curso.
 
 ### 6. Etapas
 

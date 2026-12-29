@@ -290,7 +290,7 @@ describe('the page of a new article', () => {
 // ADR-0170 §5, §9: the courses of a product, for whoever publishes its articles.
 describe('the courses of Dojo', () => {
   const COURSES = '/api/knowledge/courses';
-  const course: Course = { id: ID, productId: 'p1', status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar', articleIds: [ID], certificate: true, language: 'es', translations: [], version: 2, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
+  const course: Course = { id: ID, productId: 'p1', status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar', articleIds: [ID], certificate: true, language: 'es', translations: [], sections: [], version: 2, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null };
   const asked = (): string[] => api.mock.calls.map(([url]) => url as string);
   beforeEach(() => {
     answers[COURSES] = { items: [{ ...course, exam: null, languages: ['es'], finishers: 4 }] };

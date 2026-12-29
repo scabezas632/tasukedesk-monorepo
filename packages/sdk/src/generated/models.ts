@@ -136,6 +136,29 @@ export const AcademyCourseLanguage = {
   en: 'en',
 } as const;
 
+export type AcademyCourseSectionLanguage = typeof AcademyCourseSectionLanguage[keyof typeof AcademyCourseSectionLanguage];
+
+
+export const AcademyCourseSectionLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface AcademyCourseSection {
+  /**
+     * @minItems 1
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  articleIds: string[];
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  completedCount: number;
+  language: AcademyCourseSectionLanguage;
+  title: string;
+}
+
 export interface AcademyCourse {
   /** @minItems 1 */
   articles: AcademyArticle[];
@@ -156,6 +179,7 @@ export interface AcademyCourse {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   language: AcademyCourseLanguage;
+  sections: AcademyCourseSection[];
   title: string;
 }
 
@@ -5229,6 +5253,26 @@ export const CourseStatus = {
   ARCHIVED: 'ARCHIVED',
 } as const;
 
+export type CourseSectionTranslationLanguage = typeof CourseSectionTranslationLanguage[keyof typeof CourseSectionTranslationLanguage];
+
+
+export const CourseSectionTranslationLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface CourseSectionTranslation {
+  language: CourseSectionTranslationLanguage;
+  title: string;
+}
+
+export interface CourseSection {
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  articleIds: string[];
+  title: string;
+  translations: CourseSectionTranslation[];
+}
+
 export type CourseTranslationLanguage = typeof CourseTranslationLanguage[keyof typeof CourseTranslationLanguage];
 
 
@@ -5253,6 +5297,7 @@ export interface Course {
   language: CourseLanguage;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
+  sections: CourseSection[];
   status: CourseStatus;
   title: string;
   translations: CourseTranslation[];
@@ -5519,6 +5564,32 @@ export const CreateCourseRequestLanguage = {
   en: 'en',
 } as const;
 
+export type CreateCourseRequestSectionsItemTranslationsItemLanguage = typeof CreateCourseRequestSectionsItemTranslationsItemLanguage[keyof typeof CreateCourseRequestSectionsItemTranslationsItemLanguage];
+
+
+export const CreateCourseRequestSectionsItemTranslationsItemLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type CreateCourseRequestSectionsItemTranslationsItem = {
+  language: CreateCourseRequestSectionsItemTranslationsItemLanguage;
+  /** @maxLength 480 */
+  title: string;
+};
+
+export type CreateCourseRequestSectionsItem = {
+  /**
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  articleIds: string[];
+  /** @maxLength 480 */
+  title: string;
+  /** @maxItems 2 */
+  translations: CreateCourseRequestSectionsItemTranslationsItem[];
+};
+
 export type CreateCourseRequestTranslationsItemLanguage = typeof CreateCourseRequestTranslationsItemLanguage[keyof typeof CreateCourseRequestTranslationsItemLanguage];
 
 
@@ -5547,6 +5618,8 @@ export interface CreateCourseRequest {
   language?: CreateCourseRequestLanguage;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
+  /** @maxItems 20 */
+  sections?: CreateCourseRequestSectionsItem[];
   /** @maxLength 480 */
   title: string;
   /** @maxItems 2 */
@@ -11409,6 +11482,32 @@ export const SaveCourseRequestLanguage = {
   en: 'en',
 } as const;
 
+export type SaveCourseRequestSectionsItemTranslationsItemLanguage = typeof SaveCourseRequestSectionsItemTranslationsItemLanguage[keyof typeof SaveCourseRequestSectionsItemTranslationsItemLanguage];
+
+
+export const SaveCourseRequestSectionsItemTranslationsItemLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type SaveCourseRequestSectionsItemTranslationsItem = {
+  language: SaveCourseRequestSectionsItemTranslationsItemLanguage;
+  /** @maxLength 480 */
+  title: string;
+};
+
+export type SaveCourseRequestSectionsItem = {
+  /**
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  articleIds: string[];
+  /** @maxLength 480 */
+  title: string;
+  /** @maxItems 2 */
+  translations: SaveCourseRequestSectionsItemTranslationsItem[];
+};
+
 export type SaveCourseRequestTranslationsItemLanguage = typeof SaveCourseRequestTranslationsItemLanguage[keyof typeof SaveCourseRequestTranslationsItemLanguage];
 
 
@@ -11440,6 +11539,8 @@ export interface SaveCourseRequest {
      */
   expectedVersion: number;
   language?: SaveCourseRequestLanguage;
+  /** @maxItems 20 */
+  sections?: SaveCourseRequestSectionsItem[];
   /** @maxLength 480 */
   title: string;
   /** @maxItems 2 */

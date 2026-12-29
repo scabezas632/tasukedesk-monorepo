@@ -65,7 +65,7 @@ describe('the courses of a product', () => {
     expectOk(await articles.save(written));
     return written.id;
   };
-  const content = (articleIds: readonly string[] = [], overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Para empezar.', articleIds, certificate: false, language: 'es', translations: [], ...overrides });
+  const content = (articleIds: readonly string[] = [], overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Para empezar.', articleIds, certificate: false, language: 'es', translations: [], sections: [], ...overrides });
   const create = async (articleIds: readonly string[] = [], overrides: Partial<CourseContent> = {}): Promise<string> => expectOk(await new CreateCourse(deps).execute({ actor: editor, productId: PRODUCT, content: content(articleIds, overrides) })).courseId;
   const published = async (articleIds: readonly string[], overrides: Partial<CourseContent> = {}): Promise<string> => {
     const courseId = await create(articleIds, overrides);
@@ -164,7 +164,7 @@ describe('the courses of a product', () => {
         { id: first, status: 'PUBLISHED', title: 'Primeros pasos', languages: ['es', 'en'], articleIds: [keys], certificate: false, exam: null, finishers: 2, updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by },
       ]);
       expect(expectOk(await new GetCourse(reading()).execute({ actor: editor, courseId: first.toUpperCase() }))).toEqual({
-        id: first, productId: PRODUCT, version: 2, status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar.', articleIds: [keys], certificate: false, language: 'es', translations: [english], updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by,
+        id: first, productId: PRODUCT, version: 2, status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar.', articleIds: [keys], certificate: false, language: 'es', translations: [english], sections: [], updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by,
       });
     });
   });

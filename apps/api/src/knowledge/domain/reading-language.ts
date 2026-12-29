@@ -1,6 +1,6 @@
 import type { SuggestableArticle, SuggestableTranslation } from './article.repository.js';
 import type { ArticleLanguage } from './article.js';
-import type { CourseContent, CourseTranslation } from './course.js';
+import type { CourseContent, CourseSection, CourseTranslation } from './course.js';
 
 /** What an article says of itself in a language, and which publication that is. */
 export type PublishedHead = Pick<SuggestableTranslation, 'language' | 'number' | 'title' | 'summary'>;
@@ -30,4 +30,19 @@ export const languagesOfCourse = ({ language, translations }: CourseWords): read
 export function readCourseIn<T extends CourseWords>(course: T, language: ArticleLanguage | undefined): T {
   const translation = course.translations.find((one) => one.language === language && isSaid(one));
   return translation === undefined ? course : { ...course, ...translation };
+}
+
+/** A section as somebody is told of it: `language` is the one its title is in. */
+export type ToldSection = CourseSection & { readonly language: ArticleLanguage };
+
+/**
+ * A course as whoever reads in this language is told of it: its own words, and the title of each section, which is all one says, in theirs or else in the original (ADR-0177 §2). It takes the
+ * course as written: one already translated no longer says which language was the original.
+ */
+export function courseToldIn<T extends CourseWords & Pick<CourseContent, 'sections'>>(course: T, language: ArticleLanguage | undefined): Omit<T, 'sections'> & { readonly sections: readonly ToldSection[] } {
+  const sections = course.sections.map((section): ToldSection => {
+    const translation = section.translations.find((one) => one.language === language);
+    return translation === undefined ? { ...section, language: course.language } : { ...section, title: translation.title, language: translation.language };
+  });
+  return { ...readCourseIn(course, language), sections };
 }

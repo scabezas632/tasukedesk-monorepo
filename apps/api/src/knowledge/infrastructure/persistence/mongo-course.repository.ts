@@ -14,13 +14,14 @@ import type { CourseDoc } from './course.schema.js';
 
 const agentToDoc = (agentId: string | null): Binary | null => (agentId === null ? null : toBinary(agentId));
 const agentOf = (value: Binary | null): string | null => (value === null ? null : fromBinary(value));
-const contentOf = ({ title, description, articleIds, certificate, language = ARTICLE_LANGUAGES[0], translations = [] }: Pick<CourseDoc, keyof CourseContent>): CourseContent => ({
+const contentOf = ({ title, description, articleIds, certificate, language = ARTICLE_LANGUAGES[0], translations = [], sections = [] }: Pick<CourseDoc, keyof CourseContent>): CourseContent => ({
   title,
   description,
   articleIds: articleIds.map(fromBinary),
   certificate,
   language,
   translations: translations.map((translation) => ({ language: translation.language, title: translation.title, description: translation.description })),
+  sections: sections.map((section) => ({ title: section.title, translations: section.translations.map(({ language: of, title: said }) => ({ language: of, title: said })), articleIds: section.articleIds.map(fromBinary) })),
 });
 
 const snapshotOf = (doc: CourseDoc): CourseSnapshot => ({
@@ -45,6 +46,7 @@ const toDocument = ({ content, ...s }: CourseSnapshot): Omit<CourseDoc, 'version
   certificate: content.certificate,
   language: content.language,
   translations: content.translations.map((translation) => ({ ...translation })),
+  sections: content.sections.map((section) => ({ title: section.title, translations: section.translations.map((translation) => ({ ...translation })), articleIds: section.articleIds.map(toBinary) })),
   createdAt: s.createdAt,
   createdBy: agentToDoc(s.createdBy),
   updatedAt: s.updatedAt,
