@@ -1,0 +1,33 @@
+# Breaking changes of /v1 accepted against the v0.45.0 release (ADR-0016).
+# Applied by the openapi-compatibility job of ci.yml only when the comparison base is the v0.45.0 tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
+#
+# ADR-0177 section 5: what /v1 called a learning path is now a course, under /courses, with the kind COURSE.
+# Accepted by the product owner on 2026-12-28.
+GET /v1/knowledge/exams/{kind}/{id} removed the enum value `path` from the `path` request parameter `kind`
+GET /v1/knowledge/exams/{kind}/{id} added the new `COURSE` enum value to the `kind` response property for the response status `200`
+PUT /v1/knowledge/exams/{kind}/{id} removed the enum value `path` from the `path` request parameter `kind`
+GET /v1/knowledge/exams/{kind}/{id}/passes removed the enum value `path` from the `path` request parameter `kind`
+GET /v1/me/academy removed the required property `paths` from the response with the `200` status
+GET /v1/me/certificates added the new `COURSE` enum value to the `items/items/kind` response property for the response status `200`
+PUT /v1/me/certificates/{id} added the new `COURSE` enum value to the `kind` response property for the response status `200`
+PUT /v1/me/certificates/{id}/name added the new `COURSE` enum value to the `kind` response property for the response status `200`
+PUT /v1/me/certificates/{id}/public-link added the new `COURSE` enum value to the `kind` response property for the response status `200`
+GET /v1/me/company-progress/people removed the required property `items/items/pathCount` from the response with the `200` status
+GET /v1/me/company-progress/people/{id} removed the required property `paths` from the response with the `200` status
+GET /v1/me/company-progress/subjects added the new `COURSE` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/me/company-progress/subjects/{id} added the new `COURSE` enum value to the `kind` response property for the response status `200`
+GET /v1/me/exams/{id} added the new `COURSE` enum value to the `kind` response property for the response status `200`
+POST /v1/me/exams/{id}/attempts added the new `COURSE` enum value to the `kind` response property for the response status `200`
+#
+# ADR-0177 section 3: /learning-paths comes back with its new meaning, an ordered group of courses without an exam.
+# Accepted by the product owner on 2026-12-28.
+GET /v1/knowledge/learning-paths removed the required property `items/items/articleIds` from the response with the `200` status
+GET /v1/knowledge/learning-paths removed the required property `items/items/exam` from the response with the `200` status
+POST /v1/knowledge/learning-paths added the new required request property `courseIds`
+GET /v1/knowledge/learning-paths/{id} removed the required property `articleIds` from the response with the `200` status
+PUT /v1/knowledge/learning-paths/{id} added the new required request property `courseIds`
+GET /v1/me/learning-paths/{id} removed the required property `articles` from the response with the `200` status
+GET /v1/me/learning-paths/{id} removed the required property `exam` from the response with the `200` status
