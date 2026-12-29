@@ -221,8 +221,13 @@ test('an article measures the same while it is written and while it is read', as
     expect(Object.keys(written)).toEqual(['sheet', 'title', 'summary', ...words]);
     await part(page, 'article-view-read').click();
     const read = await measuresOf(page, 'read', words);
-    // The card of the video is only there to write (ADR-0179 §4), and on a phone no room is kept for the tools either: the sheet goes up to their place, as wide as it was.
-    read['sheet'] = [written['sheet']![0]!, width === 390 ? written['sheet']![1]! : read['sheet']![1]!];
+    expect(Object.keys(read)).toEqual(Object.keys(written));
+    // On a phone no room is kept for the tools: the sheet goes up to their place.
+    if (width === 390) read['sheet'] = written['sheet']!;
+    // The card of the video is only there to write (ADR-0179 §4), between the summary and the text (ADR-0181): the text goes up as one by what it takes, and nothing over it moves.
+    const card = written[words[0]!]![0]! - read[words[0]!]![0]!;
+    expect(card).toBeGreaterThan(0);
+    for (const word of words) read[word] = [read[word]![0]! + card, ...read[word]!.slice(1)];
     const moved = Object.entries(written).filter(([name, was]) => was.some((value, at) => Math.abs(value - (read[name]?.[at] ?? Infinity)) > 1));
     expect(moved.map(([name, was]) => ({ name, written: was, read: read[name] })), `at ${String(width)} px`).toEqual([]);
   }
@@ -254,10 +259,13 @@ test('the tools of a long text stay in sight, and what takes the focus is never 
       });
     await expect.poll(inSight, `at ${String(width)} px`).toBe(true);
     await text(page).evaluate((field: HTMLElement) => field.focus({ preventScroll: true }));
-    await page.keyboard.press('Shift+Tab');
-    await expect(summary(page)).toBeFocused();
     const clear = () => page.evaluate(() => document.activeElement!.getBoundingClientRect().top - document.querySelector('[data-part="rich-dock"]')!.getBoundingClientRect().bottom);
-    await expect.poll(clear, `at ${String(width)} px`).toBeGreaterThanOrEqual(0);
+    // Back from the text: the button of the video, which is over it (ADR-0181), and then the summary.
+    for (const before of [part(page, 'article-video-choose'), summary(page)]) {
+      await page.keyboard.press('Shift+Tab');
+      await expect(before).toBeFocused();
+      await expect.poll(clear, `at ${String(width)} px`).toBeGreaterThanOrEqual(0);
+    }
   }
 });
 
