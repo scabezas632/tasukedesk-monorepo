@@ -14,7 +14,7 @@ import { newArticleVideo } from '../domain/article-video.js';
 import type { ArticleVideo, ArticleVideoQuality, ArticleVideoVersion } from '../domain/article-video.js';
 import { ArticleNotAllowedError, InvalidArticleError } from '../domain/article.errors.js';
 import type { ArticleRepository } from '../domain/article.repository.js';
-import type { ShownVideo } from '../domain/article.js';
+import type { Article, ArticleLanguage, ShownVideo } from '../domain/article.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import type { ArticleVideoStore, TemporaryAddress } from './ports/article-videos.js';
 import type { KnowledgeProductDirectory } from './ports/knowledge-product.directory.js';
@@ -38,6 +38,8 @@ export interface StartArticleVideoCommand extends Pick<ArticleVideo, 'duration' 
   readonly actor: ActorRef;
   /** The caller's text: it arrives in a path. */
   readonly productId: string;
+  /** The video it is the sound of another language for (ADR-0179 §6). */
+  readonly pictureOf?: string | undefined;
 }
 
 /**
@@ -47,13 +49,15 @@ export interface StartArticleVideoCommand extends Pick<ArticleVideo, 'duration' 
 export class StartArticleVideo {
   constructor(private readonly deps: StartArticleVideoDeps) {}
 
-  async execute(command: StartArticleVideoCommand): Promise<Result<Pick<ArticleVideo, 'id'>, ArticleNotAllowedError | ArticleVideosNotConfiguredError | InvalidArticleVideoError | InvalidArticleError>> {
+  async execute(command: StartArticleVideoCommand): Promise<Result<Pick<ArticleVideo, 'id'>, ArticleNotAllowedError | ArticleVideosNotConfiguredError | ArticleVideoNotFoundError | InvalidArticleVideoError | InvalidArticleError>> {
     const { videos, store, policy, scheduler, products, unitOfWork, contexts } = this.deps;
     const productId = canonicalUuid(command.productId) ?? command.productId;
     if (!policy.allows(command.actor, productId, 'AUTHOR')) return Err(new ArticleNotAllowedError());
     if (store.isNone()) return Err(new ArticleVideosNotConfiguredError());
     const ctx = contexts.create({ actor: command.actor });
-    const announced = newArticleVideo({ productId, duration: command.duration, versions: command.versions }, ctx);
+    const picture = command.pictureOf === undefined ? undefined : (await videos.ready(productId, [command.pictureOf]))[0];
+    if (command.pictureOf !== undefined && (picture === undefined || picture.pictureOf !== null)) return Err(new ArticleVideoNotFoundError());
+    const announced = newArticleVideo({ productId, duration: command.duration, versions: command.versions }, ctx, picture);
     if (announced.isErr()) return announced;
     if ((await products.findMany([productId])).length === 0) return Err(new InvalidArticleError('productId', 'INVALID'));
     const video = announced.unwrap();
@@ -160,4 +164,29 @@ export async function shownVideosIn(videos: Pick<ArticleVideoRepository, 'ready'
     const duration = video === null || video === undefined ? undefined : durations.get(video.id);
     return video === null || video === undefined || duration === undefined ? null : { id: video.id, coverId: video.coverId, duration };
   };
+}
+
+/** A video heard in another language, before anybody asks to watch it: whose picture it has. */
+export interface AudioHead {
+  readonly id: string;
+  readonly videoId: string;
+}
+
+/** Of these videos of a product, those that are another one heard in another language (ADR-0179 §6). */
+export async function audioHeadsOf(videos: Pick<ArticleVideoRepository, 'ready'>, productId: string, ids: readonly string[]): Promise<readonly AudioHead[]> {
+  const asked = [...new Set(ids)];
+  const found = asked.length === 0 ? [] : await videos.ready(productId, asked);
+  return found.flatMap(({ id, pictureOf }) => (pictureOf === null ? [] : [{ id, videoId: pictureOf }]));
+}
+
+/** ADR-0179 §6: the languages the video of an article may be heard in, besides its own. As with its subtitles, those of a video it had before are none. */
+export async function publishedAudiosOf(videos: Pick<ArticleVideoRepository, 'ready'>, article: Article): Promise<ReadonlyArray<{ readonly language: ArticleLanguage; readonly id: string }>> {
+  const videoId = article.published?.content.video?.id;
+  const named = article.publishedLanguages.flatMap((language) => {
+    const id = article.publishedIn(language)?.content.audioId ?? null;
+    return id === null ? [] : [{ language, id }];
+  });
+  if (videoId === undefined) return [];
+  const heads = await audioHeadsOf(videos, article.productId, named.map(({ id }) => id));
+  return named.filter(({ id }) => heads.some((head) => head.id === id && head.videoId === videoId));
 }

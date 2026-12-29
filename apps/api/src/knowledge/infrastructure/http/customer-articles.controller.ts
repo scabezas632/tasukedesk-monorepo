@@ -79,7 +79,7 @@ export class CustomerArticlesController {
   @ApiProblems(401, 403, 404, 422, 500, 503)
   async read(@Param({ schema: articlePath }) path: ArticlePath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor): Promise<CustomerArticle> {
     const { completion, exam, languages, video, ...article } = orProblem(await this.getArticle.execute({ actor, articleId: path.id, language }));
-    const shown = video === null ? { video, videos: [] } : { video: { ...video, captions: [...video.captions] }, videos: [{ id: video.id, duration: video.duration }] };
+    const shown = video === null ? { video, videos: [] } : { video: { ...video, captions: [...video.captions], audios: [...video.audios] }, videos: [{ id: video.id, duration: video.duration }] };
     return { ...article, ...shown, languages: [...languages], completion: completionOrNull(completion), exam: offeredExamOrNull(exam) };
   }
 

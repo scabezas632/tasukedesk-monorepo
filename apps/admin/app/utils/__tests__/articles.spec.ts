@@ -5,7 +5,7 @@ import { articleActions, articleForm, articleFormErrors, articleVideoUrl, emptyA
 import type { ArticleForm, KnowledgeApi } from '../articles';
 
 const form = (overrides: Partial<ArticleForm> = {}): ArticleForm => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Texto', topicIds: ['t1'], language: 'es', video: null, captions: null, ...overrides });
-const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ ...form(), language: 'es', videos: [], ...overrides });
+const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ ...form(), language: 'es', videos: [], audio: null, ...overrides });
 const VIDEO = { id: 'v1', duration: 90, coverId: 'i1' };
 const CAPTIONS = { id: 'c1', videoId: 'v1', lines: 42 };
 

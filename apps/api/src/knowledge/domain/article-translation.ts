@@ -1,10 +1,10 @@
 import type { ArticleContent, ArticleDraft, ArticleLanguage, PublishedArticle } from './article.js';
 
 /** What an author writes in another language: the topics, and all the rest, are the article's (ADR-0172 §1). Never in an event, a log or the audit trail. */
-export type TranslationContent = Pick<ArticleContent, 'title' | 'summary' | 'text' | 'captionsId'>;
+export type TranslationContent = Pick<ArticleContent, 'title' | 'summary' | 'text' | 'captionsId' | 'audioId'>;
 
-/** What is asked to be saved of it. Without saying anything of the subtitles, they stay as they were. */
-export type TranslationDraft = Pick<ArticleDraft, 'title' | 'summary' | 'text' | 'captionsId'>;
+/** What is asked to be saved of it. Without saying anything of the subtitles, or of the sound, they stay as they were. */
+export type TranslationDraft = Pick<ArticleDraft, 'title' | 'summary' | 'text' | 'captionsId'> & { readonly audioId?: string | null | undefined };
 
 /** A translation as the customers read it. `number` counts the publications of the article, whatever their language. */
 export interface PublishedTranslation {
@@ -38,4 +38,4 @@ export const copyTranslation = (translation: ArticleTranslation): ArticleTransla
   published: translation.published === null ? null : { ...translation.published, content: { ...translation.published.content } },
 });
 
-export const sameTranslation = (a: TranslationContent, b: TranslationContent): boolean => a.title === b.title && a.summary === b.summary && a.text === b.text && a.captionsId === b.captionsId;
+export const sameTranslation = (a: TranslationContent, b: TranslationContent): boolean => a.title === b.title && a.summary === b.summary && a.text === b.text && a.captionsId === b.captionsId && a.audioId === b.audioId;

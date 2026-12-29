@@ -53,6 +53,7 @@ const content = (overrides: Partial<ArticleDraft> = {}) => ({
   language: 'es' as const,
   video: null,
   captionsId: null,
+  audioId: null,
   ...overrides,
 });
 const created = (overrides: Partial<ArticleDraft> = {}): Article => {
@@ -145,7 +146,7 @@ describe('Article', () => {
     });
 
     it('keeps an unfinished draft: only the title is needed to save it', () => {
-      expect(created({ summary: ' ', text: '', topicIds: [] }).toSnapshot().draft).toEqual({ title: 'Cómo cambiar la clave', summary: '', text: '', topicIds: [], language: 'es', video: null, captionsId: null });
+      expect(created({ summary: ' ', text: '', topicIds: [] }).toSnapshot().draft).toEqual({ title: 'Cómo cambiar la clave', summary: '', text: '', topicIds: [], language: 'es', video: null, captionsId: null, audioId: null });
     });
 
     it('trims the title and the summary, and names each topic once', () => {

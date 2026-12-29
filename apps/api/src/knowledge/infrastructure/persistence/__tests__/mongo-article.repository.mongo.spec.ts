@@ -72,12 +72,12 @@ describe('the Mongo stores of the articles', () => {
     expect((await articles.findById(article.id)).unwrap().toSnapshot()).toMatchObject({ version: 5, changedIn: 5, translations: [{ language: 'en', changedIn: 5 }] });
   });
 
-  it('reads an article of before it could have a video: it has none, nor subtitles (ADR-0179 §8)', async () => {
+  it('reads an article of before it could have a video: it has none, nor subtitles nor sound (ADR-0179 §8)', async () => {
     await reset();
     const article = expectOk(Article.create({ productId: PRODUCT, content: { title: 'Uno', summary: 'S', text: 'T', topicIds: [TOPIC], language: 'es' } }, ctx()));
     expectOk(article.publish(ctx()));
     expectOk(await articles.save(article));
-    await docs.updateOne({}, { $unset: { 'published.content.video': 1, 'published.content.captionsId': 1 } });
+    await docs.updateOne({}, { $unset: { 'published.content.video': 1, 'published.content.captionsId': 1, 'published.content.audioId': 1 } });
     expect((await articles.findById(article.id)).unwrap().toSnapshot()).toEqual({ ...article.toSnapshot(), version: 1 });
     expect(await articles.listPublished(PRODUCT)).toMatchObject([{ id: article.id, video: null }]);
   });

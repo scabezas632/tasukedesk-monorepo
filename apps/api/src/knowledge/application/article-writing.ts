@@ -93,6 +93,7 @@ async function takeFiles(deps: ArticleWritingDeps, article: Article, before: Art
     const missing = touched.length === 0 ? [] : await deps.files[kind].use(article.productId, touched, at);
     const gone = named[kind].find((id) => missing.includes(id));
     if (gone !== undefined) {
+      if (kind === 'video' && language !== undefined) return Err(new InvalidArticleError('audio', 'AUDIO_NOT_FOUND'));
       if (kind !== 'image') return Err(new InvalidArticleError(kind, NOT_FOUND[kind]));
       return Err(new InvalidArticleError(language === undefined && gone === article.video?.coverId ? 'video' : 'text', NOT_FOUND[kind]));
     }

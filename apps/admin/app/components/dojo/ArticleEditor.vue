@@ -342,7 +342,7 @@ async function send(): Promise<string | undefined> {
   saved.value = sent;
   settled.value = true;
   const before = current.value ?? article;
-  current.value = { ...before, version, draft: { ...sent, videos: sent.video === null ? [] : [{ id: sent.video.id, duration: sent.video.duration }] } };
+  current.value = { ...before, version, draft: { ...sent, audio: null, videos: sent.video === null ? [] : [{ id: sent.video.id, duration: sent.video.duration }] } };
   void readFacts(article.id);
   return article.id;
 }

@@ -78,7 +78,7 @@ describe('the images of the articles (ADR-0170 §1)', () => {
   const uploaded = async (productId = PRODUCT): Promise<string> => expectOk(await upload(dojo('AUTHOR', productId), productId)).id;
   const reading = () => new ReadArticleImage({ articles, images, store, policy, logger });
   const read = (actor: ActorRef, imageId: string, productId = PRODUCT) => reading().execute({ actor, productId, imageId });
-  const content = (text: string): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text, topicIds: [], language: 'es', video: null, captionsId: null });
+  const content = (text: string): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text, topicIds: [], language: 'es', video: null, captionsId: null, audioId: null });
   const create = (text: string) => new CreateArticle(writing).execute({ actor: author, productId: PRODUCT, content: content(text) });
   const created = async (text: string): Promise<string> => expectOk(await create(text)).articleId;
   const naming = async (articleId: string) => ({ articleId, expectedVersion: (await articles.findById(articleId)).unwrap().version });

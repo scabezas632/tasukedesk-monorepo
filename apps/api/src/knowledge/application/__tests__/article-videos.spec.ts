@@ -73,7 +73,7 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
 
   const passDays = (days: number): void => clock.advance({ minutes: (days * DAY) / 60_000 });
   const deps = () => ({ videos, store: Some(store), policy, clock, articles });
-  const start = (actor: ActorRef = author, productId = PRODUCT, change: { duration?: number; versions?: readonly ArticleVideoVersion[] } = {}, kept: { store: ReturnType<typeof deps>['store'] | typeof None } = deps()) =>
+  const start = (actor: ActorRef = author, productId = PRODUCT, change: { duration?: number; versions?: readonly ArticleVideoVersion[]; pictureOf?: string } = {}, kept: { store: ReturnType<typeof deps>['store'] | typeof None } = deps()) =>
     new StartArticleVideo({ ...deps(), ...kept, scheduler, products: writing.products, unitOfWork: writing.unitOfWork, contexts: writing.contexts }).execute({ actor, productId, duration: 360, versions: [FULL, LIGHT], ...change });
   const started = async (productId = PRODUCT): Promise<string> => expectOk(await start(dojo('AUTHOR', productId), productId)).id;
   const address = (videoId: string, quality: ArticleVideoQuality, actor: ActorRef = author, productId = PRODUCT) => new AddressArticleVideoUpload(deps()).execute({ actor, productId, videoId, quality });
@@ -101,7 +101,7 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
     it('keeps its row, which is not ready, and leaves the sweep scheduled, once, for when it may be unused', async () => {
       const { id } = expectOk(await start(author, PRODUCT.toUpperCase()));
       await started();
-      expect(videos.all()[0]).toEqual({ id, productId: PRODUCT, duration: 360, versions: [FULL, LIGHT], readyAt: null, createdAt: NOW, createdBy: ANA, usedAt: NOW, removedAt: null });
+      expect(videos.all()[0]).toEqual({ id, productId: PRODUCT, pictureOf: null, duration: 360, versions: [FULL, LIGHT], readyAt: null, createdAt: NOW, createdBy: ANA, usedAt: NOW, removedAt: null });
       expect(scheduler.pending()).toMatchObject([{ type: SWEEP_UNUSED_FILES_TASKS.video, payload: {}, dedupeKey: SWEEP_UNUSED_FILES_TASKS.video, runAt: new Date(NOW.getTime() + UNUSED_FILE_GRACE_MS) }]);
     });
 
@@ -118,6 +118,17 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
       expectErr(await start(reader, PRODUCT, {}, { store: None }), ArticleNotAllowedError);
       expect(videos.all()).toEqual([]);
     });
+  });
+
+  it('takes one with the sound of another language only for a video of the product that is ready, and is not that itself (ADR-0179 §6)', async () => {
+    const picture = await ready();
+    const heard = expectOk(await start(author, PRODUCT, { pictureOf: picture.toUpperCase() })).id;
+    expect(videos.all().find(({ id }) => id === heard)).toMatchObject({ pictureOf: picture, readyAt: null });
+    expect(expectErr(await start(author, PRODUCT, { pictureOf: picture, duration: 359 }), InvalidArticleVideoError)).toMatchObject({ field: 'duration', reason: 'INVALID' });
+    arrive(heard, FULL, LIGHT);
+    expectOk(await complete(heard));
+    for (const pictureOf of [heard, await started(), await ready(OTHER_PRODUCT), randomUUID(), 'nada']) expectErr(await start(author, PRODUCT, { pictureOf }), ArticleVideoNotFoundError);
+    expect(videos.all().filter((video) => video.pictureOf !== null)).toHaveLength(1);
   });
 
   describe('sending its versions', () => {

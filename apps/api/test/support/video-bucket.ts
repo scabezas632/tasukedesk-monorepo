@@ -36,10 +36,10 @@ export async function follow({ method, url, headers }: Pick<TemporaryAddress, 'm
   return { status: answer.status, bytes: new Uint8Array(await answer.arrayBuffer()) };
 }
 
-/** What the panel does to add a video to a product: announce it, send its versions and say that they are there. Answers its id. */
-export async function addVideo(post: (path: string) => request.Test, productId: string): Promise<string> {
+/** What the panel does to add a video to a product: announce it, send its versions and say that they are there. `change`: what is said of it besides. Answers its id. */
+export async function addVideo(post: (path: string) => request.Test, productId: string, change: Partial<StartArticleVideoRequest> = {}): Promise<string> {
   const videos = `/v1/knowledge/products/${productId}/videos`;
-  const { id } = articleVideoStartedSchema.parse((await post(videos).send(VIDEO).expect(201)).body);
+  const { id } = articleVideoStartedSchema.parse((await post(videos).send({ ...VIDEO, ...change }).expect(201)).body);
   for (const { quality, size } of VIDEO.versions) {
     const address = temporaryAddressSchema.parse((await post(`${videos}/${id}/uploads`).send({ quality }).expect(200)).body);
     expect((await follow(address, { body: mp4(size) })).status).toBe(200);

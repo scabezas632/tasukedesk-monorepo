@@ -1,5 +1,5 @@
 import type { UnscopedDoc } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
-import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ArticleVideo } from '../../domain/article-video.js';
 import type { ArticleVideoRepository } from '../../domain/article-video.repository.js';
 import type { ArticleVideoDoc } from './article-video.schema.js';
@@ -11,11 +11,11 @@ export class MongoArticleVideoRepository extends MongoArticleFileRepository<Arti
 
   protected toFile(doc: ArticleVideoDoc): ArticleVideo {
     const versions = doc.versions.map(({ quality, width, height, size }) => ({ quality, width, height, size }));
-    return { ...fileOf(doc), duration: doc.duration, versions, readyAt: doc.readyAt };
+    return { ...fileOf(doc), pictureOf: doc.pictureOf === undefined || doc.pictureOf === null ? null : fromBinary(doc.pictureOf), duration: doc.duration, versions, readyAt: doc.readyAt };
   }
 
   protected toDoc(video: ArticleVideo): UnscopedDoc<ArticleVideoDoc> {
-    return { ...fileToDoc(video), duration: video.duration, versions: video.versions.map((version) => ({ ...version })), readyAt: video.readyAt };
+    return { ...fileToDoc(video), pictureOf: video.pictureOf === null ? null : toBinary(video.pictureOf), duration: video.duration, versions: video.versions.map((version) => ({ ...version })), readyAt: video.readyAt };
   }
 
   async markReady(id: string, at: Date): Promise<boolean> {

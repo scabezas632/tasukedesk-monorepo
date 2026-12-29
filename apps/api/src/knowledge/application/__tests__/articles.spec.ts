@@ -48,7 +48,7 @@ const outsider = dojo('EDITOR', LUIS, OTHER_PRODUCT);
 const organizationAdmin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: LUIS, tenantAdmin: true, memberships: [], teamIds: [] };
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: ANA, productId: PRODUCT, companyScope: false };
 
-const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, captionsId: null, ...overrides });
+const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, captionsId: null, audioId: null, ...overrides });
 
 describe('the articles of a product (ADR-0170 §1, §9)', () => {
   let articles: InMemoryArticleRepository;

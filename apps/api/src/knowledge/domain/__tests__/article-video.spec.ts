@@ -24,6 +24,7 @@ describe('a video of a product (ADR-0170 §1)', () => {
     expect(expectOk(video({ versions: [LIGHT, FULL] }))).toEqual({
       id: expect.any(String) as string,
       productId: PRODUCT,
+      pictureOf: null,
       duration: 360,
       versions: [FULL, LIGHT],
       readyAt: null,
@@ -31,6 +32,25 @@ describe('a video of a product (ADR-0170 §1)', () => {
       createdBy: ANA,
       usedAt: NOW,
       removedAt: null,
+    });
+  });
+
+  describe('with the sound of another language (ADR-0179 §6)', () => {
+    const picture = expectOk(video());
+    const heard = (change: { duration?: number; versions?: readonly ArticleVideoVersion[] } = {}) => newArticleVideo({ productId: PRODUCT, duration: 360, versions: [{ ...LIGHT, size: 51_000_000 }, FULL], ...change }, ctx, picture);
+
+    it('says whose picture it has, in the same versions, which may weigh something else', () => {
+      expect(picture.pictureOf).toBeNull();
+      expect(expectOk(heard())).toMatchObject({ pictureOf: picture.id, duration: 360, versions: [FULL, { ...LIGHT, size: 51_000_000 }], readyAt: null });
+    });
+
+    it.each<[string, Parameters<typeof heard>[0], string]>([
+      ['lasts something else', { duration: 361 }, 'duration'],
+      ['lacks a version', { versions: [FULL] }, 'versions'],
+      ['has another version', { versions: [FULL, { ...LIGHT, quality: '720p' }] }, 'versions'],
+      ['measures something else', { versions: [FULL, { ...LIGHT, width: 640 }] }, 'versions'],
+    ])('refuses one that %s', (_name, change, field) => {
+      expect(expectErr(heard(change), InvalidArticleVideoError)).toMatchObject({ field, reason: 'INVALID' });
     });
   });
 

@@ -46,8 +46,8 @@ export function isAcademyUrl(text: string): boolean {
 /** The mark of each state (DESIGN.md, the Word-And-Mark State Rule): published is on, a draft is off, an archived one is out of use. */
 export const ARTICLE_STATE_MARK: Readonly<Record<ArticleStatus, ConfigState>> = { PUBLISHED: 'on', DRAFT: 'off', ARCHIVED: 'unavailable' };
 
-/** What an agent writes of an article, with the video over its text (ADR-0179 §1) and its subtitles in the language of the article (§5); what the API adds for older clients (`videos`) is not. */
-type WrittenArticle = Omit<ArticleContent, 'videos'>;
+/** What an agent writes of an article, with the video over its text (ADR-0179 §1) and its subtitles in the language of the article (§5); what the API adds for older clients (`videos`) is not, nor the sound of a translation. */
+type WrittenArticle = Omit<ArticleContent, 'videos' | 'audio'>;
 export type ArticleForm = { -readonly [K in keyof WrittenArticle]: WrittenArticle[K] };
 export type ArticleFormField = keyof ArticleForm;
 export const ARTICLE_FORM_FIELDS: readonly ArticleFormField[] = ['title', 'summary', 'text', 'topicIds', 'language', 'video', 'captions'];

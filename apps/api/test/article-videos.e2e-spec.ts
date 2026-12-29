@@ -1,4 +1,5 @@
 import { articleCaptionsHeadSchema, articleCaptionsSchema, articleSavedSchema, articleSchema, articleVideoSchema, articleVideoStartedSchema, customerArticleSchema, knowledgeProductListSchema, publishedArticleSchema, temporaryAddressSchema } from '@tasuke/contracts';
+import type { StartArticleVideoRequest } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { SweepUnusedArticleFiles } from '../src/knowledge/application/sweep-unused-article-files.js';
 import { ARTICLE_FILE_SWEEPS } from '../src/knowledge/knowledge.tokens.js';
@@ -26,7 +27,7 @@ describe('the videos of the articles through the app (ADR-0170 §1)', () => {
   const upload = (who: Headers, id: string, quality = '480p', productId = w.productA) => w.as(w.http.post(`${videos(productId)}/${id}/uploads`), who).send({ quality });
   const complete = (who: Headers, id: string, productId = w.productA) => w.as(w.http.post(`${videos(productId)}/${id}/completion`), who);
   const watch = (who: Headers, id: string, productId = w.productA) => w.as(w.http.get(`${videos(productId)}/${id}`), who);
-  const added = (): Promise<string> => addVideo((path) => w.as(w.http.post(path), editor), w.productA);
+  const added = (change?: Partial<StartArticleVideoRequest>): Promise<string> => addVideo((path) => w.as(w.http.post(path), editor), w.productA, change);
   const showing = (id: string, coverId: string | null = null) => ({ video: { id, coverId } });
 
   it('goes straight to its store and is watched from there, by parts, by whoever reads the article', async () => {
@@ -172,6 +173,31 @@ describe('the videos of the articles through the app (ADR-0170 §1)', () => {
     await w.app.get<TenantContext>(TENANT_CONTEXT).run(TEST_TENANT_ID, () => w.app.get<{ captions: SweepUnusedArticleFiles }>(ARTICLE_FILE_SWEEPS).captions.execute(TEST_TENANT_ID));
     await reading(editor, unnamed.id).expect(404);
     expect(await w.count('article_captions')).toBe(2);
+  });
+
+  it('is heard in the language of a translation, once its sound was sent for that picture (ADR-0179 §6)', async () => {
+    const picture = await added();
+    expect(w.problem(await start(editor, { ...VIDEO, pictureOf: UNKNOWN }).expect(404)).code).toBe('ARTICLE_VIDEO_NOT_FOUND');
+    expect(w.problem(await start(editor, { ...VIDEO, duration: VIDEO.duration + 1, pictureOf: picture }).expect(422))).toMatchObject({ code: 'INVALID_ARTICLE_VIDEO', field: 'duration' });
+    const audio = await added({ pictureOf: picture });
+    const id = await published(showing(picture));
+    const translation = `/v1/knowledge/articles/${id}/translations/en`;
+    const draft = async (named: string) => {
+      const { version } = articleSchema.parse((await w.as(w.http.get(`/v1/knowledge/articles/${id}`), editor).expect(200)).body);
+      return w.as(w.http.put(`${translation}/draft`), editor).send({ title: 'One', summary: 'Two', text: 'Three', audio: named, expectedVersion: version });
+    };
+    expect(w.problem(await draft(UNKNOWN))).toMatchObject({ code: 'INVALID_ARTICLE', field: 'audio', reason: 'AUDIO_NOT_FOUND' });
+    const { version } = articleSavedSchema.parse((await draft(audio)).body);
+    expect(articleSchema.parse((await w.as(w.http.get(`/v1/knowledge/articles/${id}`), editor).expect(200)).body)).toMatchObject({ published: { content: { audio: null } }, translations: [{ draft: { audio: { id: audio, videoId: picture } } }] });
+
+    const customer = await w.customer();
+    const offered = async () => customerArticleSchema.parse((await w.as(w.http.get(`/v1/me/articles/${id}`), customer).expect(200)).body).video?.audios;
+    const heard = () => w.as(w.http.get(`/v1/me/articles/${id}/videos/${audio}`), customer);
+    expect(await offered()).toEqual([]);
+    await heard().expect(404);
+    await w.as(w.http.post(`${translation}/publish`), editor).send({ expectedVersion: version, original: 1 }).expect(200);
+    expect(await offered()).toEqual([{ language: 'en', id: audio }]);
+    expect(articleVideoSchema.parse((await heard().expect(200)).body)).toMatchObject({ id: audio, versions: [{ quality: '720p' }, { quality: '480p' }] });
   });
 
   it('is deleted when no article names it, with everything that was sent', async () => {

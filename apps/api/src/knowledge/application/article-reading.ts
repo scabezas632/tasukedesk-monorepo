@@ -18,8 +18,8 @@ import { ArticleStatus } from '../domain/article.js';
 import type { ArticleContent, ArticleLanguage, ArticleSnapshot, PublishedArticle, ShownVideo } from '../domain/article.js';
 import { byTitle } from '../domain/topic-shelves.js';
 import type { ArticleLengths } from './article-lengths.js';
-import { shownVideosIn } from './article-videos.js';
-import type { ArticleVideoLength, ShownVideoView } from './article-videos.js';
+import { audioHeadsOf, shownVideosIn } from './article-videos.js';
+import type { ArticleVideoLength, AudioHead, ShownVideoView } from './article-videos.js';
 import type { AcademyPages } from './academy-pages.js';
 import type { KnowledgeAccessPolicy } from './knowledge-access.policy.js';
 import { loadArticle } from './load-article.js';
@@ -90,13 +90,15 @@ export interface ArticleListItem {
 }
 
 /** What an article says, with how long its video lasts. `videos`: that one, for who reads it from before an article had one at most (ADR-0179 §10). */
-export type ArticleContentView = Omit<ArticleContent, 'video' | 'captionsId'> & WatchedView & { readonly video: ShownVideoView | null };
-export type TranslationContentView = Omit<TranslationContent, 'captionsId'> & WatchedView;
+export type ArticleContentView = Omit<ArticleContent, 'video' | 'captionsId' | 'audioId'> & WatchedView & { readonly video: ShownVideoView | null };
+export type TranslationContentView = Omit<TranslationContent, 'captionsId' | 'audioId'> & WatchedView;
 
 interface WatchedView {
   readonly videos: readonly ArticleVideoLength[];
   /** Those of this language, and of which video: when it is not the one the article shows, nobody is shown them (ADR-0179 §5). */
   readonly captions: CaptionsHead | null;
+  /** The same of its sound, which only a translation has (§6). */
+  readonly audio: AudioHead | null;
 }
 
 /** The article in another language, as whoever may see it sees it. */
@@ -223,15 +225,20 @@ interface ContentViews {
 /** How contents of one product are told, with their videos and subtitles read at once. */
 async function contentViews(deps: Pick<ArticleReadingDeps, 'videos' | 'captions'>, productId: string, contents: ReadonlyArray<(TranslationContent & Partial<Pick<ArticleContent, 'video'>>) | null | undefined>): Promise<ContentViews> {
   const captionsIds = [...new Set(contents.flatMap((content) => content?.captionsId ?? []))];
-  const [shown, heads] = await Promise.all([shownVideosIn(deps.videos, productId, contents.map((content) => content?.video)), captionsIds.length === 0 ? [] : deps.captions.heads(productId, captionsIds)]);
+  const [shown, heads, audios] = await Promise.all([
+    shownVideosIn(deps.videos, productId, contents.map((content) => content?.video)),
+    captionsIds.length === 0 ? [] : deps.captions.heads(productId, captionsIds),
+    audioHeadsOf(deps.videos, productId, contents.flatMap((content) => content?.audioId ?? [])),
+  ]);
+  const audioOf = (id: string | null): AudioHead | null => audios.find((audio) => audio.id === id) ?? null;
   const captionsOf = (id: string | null): CaptionsHead | null => heads.find((head) => head.id === id) ?? null;
   const lengthsOf = (video: ShownVideoView | null): readonly ArticleVideoLength[] => (video === null ? [] : [{ id: video.id, duration: video.duration }]);
   return {
-    original: ({ captionsId, ...content }) => {
+    original: ({ captionsId, audioId, ...content }) => {
       const video = shown(content.video);
-      return { ...content, video, videos: lengthsOf(video), captions: captionsOf(captionsId) };
+      return { ...content, video, videos: lengthsOf(video), captions: captionsOf(captionsId), audio: audioOf(audioId) };
     },
-    translation: ({ captionsId, ...content }, video) => ({ ...content, videos: lengthsOf(shown(video)), captions: captionsOf(captionsId) }),
+    translation: ({ captionsId, audioId, ...content }, video) => ({ ...content, videos: lengthsOf(shown(video)), captions: captionsOf(captionsId), audio: audioOf(audioId) }),
   };
 }
 

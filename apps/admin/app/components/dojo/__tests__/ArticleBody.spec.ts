@@ -6,7 +6,7 @@ import ArticleBody from '../ArticleBody.vue';
 
 const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
 const read = (text: string, props: { level?: 2 | 3 | 4 } = {}) =>
-  mount(ArticleBody, { props: { productId: 'p1', content: { title: 'Planes', summary: 'Qué trae cada uno', text, topicIds: [], language: 'es', video: null, videos: [], captions: null } satisfies ArticleContent, ...props } });
+  mount(ArticleBody, { props: { productId: 'p1', content: { title: 'Planes', summary: 'Qué trae cada uno', text, topicIds: [], language: 'es', video: null, videos: [], captions: null, audio: null } satisfies ArticleContent, ...props } });
 
 describe('an article as it is read (ADR-0170 §1)', () => {
   it('shows its tables with a header a screen reader names, each in a box that scrolls and takes the keyboard', () => {

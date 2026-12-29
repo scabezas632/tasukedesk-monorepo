@@ -25,7 +25,7 @@ import { publishedCaptionsOf } from './article-captions.js';
 import type { PublishedCaptions } from './article-captions.js';
 import type { ReadArticleImage } from './article-images.js';
 import type { ArticleTermIndex } from './article-term-index.js';
-import { shownVideosIn } from './article-videos.js';
+import { publishedAudiosOf, shownVideosIn } from './article-videos.js';
 import type { ShownVideoView, WatchableVideo, WatchArticleVideo } from './article-videos.js';
 import { givesCertificate } from './given-certificate.js';
 import { offerOfExam } from './offered-exam.js';
@@ -105,8 +105,8 @@ export type CustomerArticle = Pick<ArticleContent, 'title' | 'summary' | 'text' 
   readonly givesCertificate: boolean;
   /** How long it takes (ADR-0178 §1). */
   readonly minutes: number;
-  /** Shown above the text, the same in every language (ADR-0179 §1), with the subtitles there are of it in any (§6). */
-  readonly video: (ShownVideoView & { readonly captions: readonly PublishedCaptions[] }) | null;
+  /** Shown above the text, the same in every language (ADR-0179 §1), with the subtitles there are of it, and the other languages it may be heard in (§6). */
+  readonly video: (ShownVideoView & { readonly captions: readonly PublishedCaptions[]; readonly audios: Awaited<ReturnType<typeof publishedAudiosOf>> }) | null;
   /** Where the academy offers it: the first of its sections that has it, as `Academy.sections` says it. `null` when none does. */
   readonly section: { readonly id: string; readonly label: string | null } | null;
 };
@@ -131,11 +131,12 @@ export class GetCustomerArticle {
     const published = article?.publishedIn(asked) ?? null;
     if (actor.type !== 'CONTACT' || article === undefined || published === null) return Err(new ArticleNotFoundError());
     const [{ id, productId }, { number, content: { title, summary, text, language, video: shown } }] = [article, published];
-    const [progress, written, viewOf, captions] = await Promise.all([
+    const [progress, written, viewOf, captions, audios] = await Promise.all([
       this.deps.progress.of(actor.contactId, [productId]),
       this.deps.exams.findById(id),
       shownVideosIn(this.deps.videos, productId, [shown]),
       publishedCaptionsOf(this.deps.captions, article),
+      publishedAudiosOf(this.deps.videos, article),
     ]);
     const [exam, video] = [written.isSome() ? written.unwrap() : undefined, viewOf(shown)];
     return Ok({
@@ -145,7 +146,7 @@ export class GetCustomerArticle {
       exam: offerOfExam(exam?.offer, progress),
       givesCertificate: await givesCertificate(this.deps.settings, productId, exam?.certifies ?? false),
       minutes: minutesOf(wordsIn(text), video?.duration),
-      video: video === null ? null : { ...video, captions },
+      video: video === null ? null : { ...video, captions, audios },
       section: await this.sectionOf(actor, productId, id),
     });
   }

@@ -6,7 +6,7 @@ import type { ArticleTranslation, PublishedTranslation, TranslationContent } fro
 import type { Article, ArticleContent, ArticleLanguage, ArticleSnapshot, PublishedArticle } from './article.js';
 
 /** What a list says of a content: everything but its text and the subtitles of its video. */
-export type ArticleHead = Omit<ArticleContent, 'text' | 'captionsId'>;
+export type ArticleHead = Omit<ArticleContent, 'text' | 'captionsId' | 'audioId'>;
 
 /** A translation in the list of the articles: where it is, and nothing of what it says. */
 export interface ArticleTranslationRow extends Pick<ArticleTranslation, 'language' | 'basedOn'> {

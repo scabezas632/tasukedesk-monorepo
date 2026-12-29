@@ -24,8 +24,8 @@ const clock = new FakeClock(new Date('2026-12-26T12:00:00.000Z'));
 const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
 const ctx = (agentId = ANA) => contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [], teamIds: [] }, correlationId: 'corr-1' });
 
-const spanish = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, captionsId: null, ...overrides });
-const english = (overrides: Partial<TranslationContent> = {}): TranslationContent => ({ title: 'Change the password', summary: 'The steps.', text: '# Steps', captionsId: null, ...overrides });
+const spanish = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, captionsId: null, audioId: null, ...overrides });
+const english = (overrides: Partial<TranslationContent> = {}): TranslationContent => ({ title: 'Change the password', summary: 'The steps.', text: '# Steps', captionsId: null, audioId: null, ...overrides });
 
 const draft = (overrides: Partial<ArticleContent> = {}): Article => {
   const article = expectOk(Article.create({ productId: PRODUCT, content: spanish(overrides) }, ctx()));
@@ -273,8 +273,9 @@ describe('the translations of an article', () => {
     expectOk(article.publishTranslation('en', { original: 1 }, ctx()));
     expect([article.publishedIn('en')?.content.captionsId, article.publishedIn('es')?.content.captionsId]).toEqual([CAPTIONS_EN, CAPTIONS_ES]);
     article.pullEvents();
-    expectOk(article.saveTranslation('en', { ...unsaid, title: 'Another', captionsId: null }, ctx()));
+    expectOk(article.saveTranslation('en', { ...unsaid, title: 'Another', captionsId: null, audioId: null }, ctx()));
     expect([translationOf(article)?.draft?.captionsId, article.pullEvents().map(({ type }) => type)]).toEqual([null, [ARTICLE_TRANSLATION_UPDATED]]);
+    expect(expectErr(article.saveTranslation('en', { ...unsaid, audioId: 'Hola' }, ctx()), InvalidArticleError)).toMatchObject({ field: 'audio', reason: 'INVALID' });
     expect(expectErr(article.saveTranslation('en', { ...unsaid, captionsId: 'Hola' }, ctx()), InvalidArticleError)).toMatchObject({ field: 'captions', reason: 'INVALID' });
   });
 

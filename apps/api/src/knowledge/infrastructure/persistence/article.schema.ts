@@ -16,6 +16,8 @@ export interface ArticleWordsDoc {
   videoIds: Binary[];
   /** ADR-0179 §5: the subtitles of the video in this language. Absent, in one of before there were any: `null`. */
   captionsId?: Binary | null;
+  /** §6: the video heard in this language, which `videoIds` has too. Absent in the same way. */
+  audioId?: Binary | null;
 }
 
 export interface ArticleContentDoc extends ArticleWordsDoc {
@@ -98,6 +100,7 @@ const words = {
   imageIds: { type: [{ type: Schema.Types.UUID }], default: [] },
   videoIds: { type: [{ type: Schema.Types.UUID }], default: [] },
   captionsId: { type: Schema.Types.UUID, default: null },
+  audioId: { type: Schema.Types.UUID, default: null },
 };
 const VideoSchema = new Schema({ id: { type: Schema.Types.UUID, required: true }, coverId: { type: Schema.Types.UUID, default: null } }, { _id: false, id: false });
 const ContentSchema = new Schema<ArticleContentDoc>(

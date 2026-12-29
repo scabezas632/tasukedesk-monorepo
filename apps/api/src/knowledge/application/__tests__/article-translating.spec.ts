@@ -33,10 +33,10 @@ const author = dojo('AUTHOR', ANA);
 const editor = dojo('EDITOR', LUIS);
 const reader: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ANA, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'VIEWER' }], teamIds: [] };
 
-const spanish = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [], language: 'es', video: null, captionsId: null, ...overrides });
-const english = (overrides: Partial<TranslationContent> = {}): TranslationContent => ({ title: 'Change the password', summary: 'The steps.', text: '# Steps', captionsId: null, ...overrides });
+const spanish = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [], language: 'es', video: null, captionsId: null, audioId: null, ...overrides });
+const english = (overrides: Partial<TranslationContent> = {}): TranslationContent => ({ title: 'Change the password', summary: 'The steps.', text: '# Steps', captionsId: null, audioId: null, ...overrides });
 /** The same as it is told: with the videos and the subtitles of that language, of which there are none. */
-const told = () => ({ title: 'Change the password', summary: 'The steps.', text: '# Steps', videos: [], captions: null });
+const told = () => ({ title: 'Change the password', summary: 'The steps.', text: '# Steps', videos: [], captions: null, audio: null });
 
 describe('an article in another language (ADR-0172 §4)', () => {
   let articles: InMemoryArticleRepository;

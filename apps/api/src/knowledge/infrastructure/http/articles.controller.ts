@@ -70,7 +70,7 @@ type TranslationPath = z.infer<typeof translationPath>;
 
 /** What the request calls `captions` is the id of some. */
 const writtenIn = <T extends { readonly captions?: string | null | undefined }>({ captions, ...content }: T): Omit<T, 'captions'> & { readonly captionsId: string | null | undefined } => ({ ...content, captionsId: captions });
-const contentOf = ({ title, summary, text, topicIds, language, video, videos, captions }: ArticleContent): ArticleContentView => ({ title, summary, text, topicIds: [...topicIds], language, video, videos: [...videos], captions });
+const contentOf = ({ title, summary, text, topicIds, language, video, videos, captions, audio }: ArticleContent): ArticleContentView => ({ title, summary, text, topicIds: [...topicIds], language, video, videos: [...videos], captions, audio });
 const publishedOf = ({ number, content, publishedAt, publishedBy }: PublishedArticleView): PublishedArticle => ({ number, content: contentOf(content), publishedAt: publishedAt.toISOString(), publishedBy });
 const translationOf = ({ language, draft, published, outdated }: ArticleTranslationView): ArticleTranslation => ({
   language,
@@ -210,8 +210,8 @@ export class ArticlesController {
   @ApiOk(articleSavedSchema)
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async saveTranslation(@Param({ schema: translationPath }) path: TranslationPath, @Body({ schema: saveArticleTranslationRequestSchema }) body: SaveArticleTranslationRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleSaved> {
-    const { expectedVersion, ...content } = body;
-    return orProblem(await this.saveArticleTranslation.execute({ actor, articleId: path.id, language: path.language, expectedVersion, content: writtenIn(content) }));
+    const { expectedVersion, audio, ...content } = body;
+    return orProblem(await this.saveArticleTranslation.execute({ actor, articleId: path.id, language: path.language, expectedVersion, content: { ...writtenIn(content), audioId: audio } }));
   }
 
   /** Throws away the changes of a translation, and the whole of one that was never published. 409 `ARTICLE_WITHOUT_CHANGES` without any. */

@@ -2838,6 +2838,26 @@
         ],
         "type": "object"
       },
+      "ArticleAudioHead": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "videoId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "videoId"
+        ],
+        "type": "object"
+      },
       "ArticleCaptions": {
         "additionalProperties": false,
         "properties": {
@@ -2902,6 +2922,14 @@
       "ArticleContent": {
         "additionalProperties": false,
         "properties": {
+          "audio": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArticleAudioHead"
+              }
+            ],
+            "nullable": true
+          },
           "captions": {
             "allOf": [
               {
@@ -2957,7 +2985,8 @@
           "language",
           "video",
           "videos",
-          "captions"
+          "captions",
+          "audio"
         ],
         "type": "object"
       },
@@ -3534,6 +3563,14 @@
       "ArticleTranslationContent": {
         "additionalProperties": false,
         "properties": {
+          "audio": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArticleAudioHead"
+              }
+            ],
+            "nullable": true
+          },
           "captions": {
             "allOf": [
               {
@@ -3563,7 +3600,8 @@
           "summary",
           "text",
           "videos",
-          "captions"
+          "captions",
+          "audio"
         ],
         "type": "object"
       },
@@ -12443,6 +12481,12 @@
       "CustomerArticleVideo": {
         "additionalProperties": false,
         "properties": {
+          "audios": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedAudio"
+            },
+            "type": "array"
+          },
           "captions": {
             "items": {
               "$ref": "#/components/schemas/OfferedCaptions"
@@ -12471,7 +12515,8 @@
           "id",
           "duration",
           "coverId",
-          "captions"
+          "captions",
+          "audios"
         ],
         "type": "object"
       },
@@ -18357,6 +18402,28 @@
         ],
         "type": "object"
       },
+      "OfferedAudio": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "es",
+              "en"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "id"
+        ],
+        "type": "object"
+      },
       "OfferedCannedResponse": {
         "additionalProperties": false,
         "properties": {
@@ -23219,6 +23286,12 @@
       "SaveArticleTranslationRequest": {
         "additionalProperties": false,
         "properties": {
+          "audio": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
           "captions": {
             "format": "uuid",
             "nullable": true,
@@ -25143,6 +25216,11 @@
             "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
+          },
+          "pictureOf": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
           },
           "versions": {
             "items": {
@@ -53524,6 +53602,16 @@
               }
             },
             "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "409": {
             "content": {

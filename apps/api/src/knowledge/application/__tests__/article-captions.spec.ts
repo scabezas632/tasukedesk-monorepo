@@ -174,7 +174,7 @@ describe('the subtitles of the videos of the articles (ADR-0179 §5)', () => {
       const [spanish, english] = [await added(), await added()];
       const articleId = await published({ captionsId: spanish });
       expectOk(await saveEnglish(articleId, { captionsId: english }));
-      expect((await opened(articleId)).video).toEqual({ id: video, coverId: null, duration: 90, captions: [{ language: 'es', id: spanish }] });
+      expect((await opened(articleId)).video).toEqual({ id: video, coverId: null, duration: 90, captions: [{ language: 'es', id: spanish }], audios: [] });
       expectErr(await readBy(articleId, english), ArticleCaptionsNotFoundError); // nobody published them yet
       await publishEnglish(articleId);
       for (const language of ['es', 'en'] as const) expect((await opened(articleId, language)).video?.captions).toEqual([{ language: 'es', id: spanish }, { language: 'en', id: english }]);

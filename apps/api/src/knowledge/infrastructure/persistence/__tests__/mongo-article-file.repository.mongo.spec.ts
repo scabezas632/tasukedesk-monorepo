@@ -100,6 +100,13 @@ describe('the Mongo rows of the videos of the articles', () => {
 
   articleFileRepositoryContract(make, articleVideo);
   articleVideoRepositoryContract(make);
+
+  it('reads one of before there were any with the sound of another language: it has its own picture', async () => {
+    const [videos, video] = [await make(), articleVideo()];
+    await videos.add(video);
+    await docs.updateOne({}, { $unset: { pictureOf: 1 } });
+    expect((await videos.find(video.productId, video.id)).unwrap()).toEqual(video);
+  });
 });
 
 describe('the Mongo rows of the subtitles of the videos', () => {

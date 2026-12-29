@@ -39,11 +39,11 @@ export class ArticleVideosController {
    * Announces a video of a product, for whoever writes in it, once their browser has its versions: MP4, each quality once at most, in the box of its quality either way up (1920 × 1080, 1280 ×
    * 720, 854 × 480) and of 2 GB at most, for thirty minutes at most. 422 `INVALID_ARTICLE_VIDEO` names what breaks a rule. Then each version is sent with an address of `uploads`, and
    * `completion` says that they all were. 409 `ARTICLE_VIDEOS_NOT_CONFIGURED` in an installation that keeps no videos, which `GET /v1/knowledge/products` says. A video no article names for a
-   * week is deleted, half sent or not.
+   * week is deleted, half sent or not. With `pictureOf` it is the sound of another language for that video, and a 404 `ARTICLE_VIDEO_NOT_FOUND` when there is none that is ready (ADR-0179 §6).
    */
   @Post(':productId/videos')
   @ApiOk(articleVideoStartedSchema, { status: 201, description: 'The versions may be sent' })
-  @ApiProblems(400, 401, 403, 409, 422, 500)
+  @ApiProblems(400, 401, 403, 404, 409, 422, 500)
   async start(@Param({ schema: productPath }) path: ProductPath, @Body({ schema: startArticleVideoRequestSchema }) body: StartArticleVideoRequest, @CurrentActor() actor: AgentActorRef): Promise<ArticleVideoStarted> {
     return { ...orProblem(await this.startVideo.execute({ actor, productId: path.productId, ...body })) };
   }

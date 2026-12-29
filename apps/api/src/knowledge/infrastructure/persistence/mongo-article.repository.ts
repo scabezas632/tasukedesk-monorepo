@@ -23,13 +23,16 @@ const headOf = ({ title, summary, topicIds, language, video = null }: Pick<Artic
   language,
   video: video === null ? null : { id: fromBinary(video.id), coverId: video.coverId === null ? null : fromBinary(video.coverId) },
 });
-const captionsOf = ({ captionsId = null }: ArticleWordsDoc): string | null => (captionsId === null ? null : fromBinary(captionsId));
-const contentOf = (doc: ArticleContentDoc): ArticleContent => ({ ...headOf(doc), text: doc.text, captionsId: captionsOf(doc) });
+const idOrNull = (id: Binary | null = null): string | null => (id === null ? null : fromBinary(id));
+const binaryOrNull = (id: string | null): Binary | null => (id === null ? null : toBinary(id));
+/** Which files of the video are those of the language of these words. */
+const watchedOf = ({ captionsId, audioId }: ArticleWordsDoc): Pick<ArticleContent, 'captionsId' | 'audioId'> => ({ captionsId: idOrNull(captionsId), audioId: idOrNull(audioId) });
+const contentOf = (doc: ArticleContentDoc): ArticleContent => ({ ...headOf(doc), text: doc.text, ...watchedOf(doc) });
 const textOf = ({ title, summary, text }: ArticleWordsDoc): PublishedText['content'] => ({ title, summary, text });
-const wordsOf = (doc: ArticleWordsDoc): TranslationContent => ({ ...textOf(doc), captionsId: captionsOf(doc) });
+const wordsOf = (doc: ArticleWordsDoc): TranslationContent => ({ ...textOf(doc), ...watchedOf(doc) });
 const wordsToDoc = (content: TranslationContent & Partial<Pick<ArticleContent, 'video'>>): ArticleWordsDoc => {
   const { image, video } = articleFileIdsOf(content);
-  return { title: content.title, summary: content.summary, text: content.text, imageIds: image.map(toBinary), videoIds: video.map(toBinary), captionsId: content.captionsId === null ? null : toBinary(content.captionsId) };
+  return { title: content.title, summary: content.summary, text: content.text, imageIds: image.map(toBinary), videoIds: video.map(toBinary), captionsId: binaryOrNull(content.captionsId), audioId: binaryOrNull(content.audioId) };
 };
 const contentToDoc = (content: ArticleContent): ArticleContentDoc => ({
   ...wordsToDoc(content),

@@ -45,7 +45,7 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     await world.reset();
   });
 
-  const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, captionsId: null, ...overrides });
+  const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, captionsId: null, audioId: null, ...overrides });
   const stored = async (overrides: Partial<ArticleContent> = {}, change?: (article: Article) => void, productId = PRODUCT): Promise<string> => {
     const article = expectOk(Article.create({ productId, content: content(overrides) }, ctx()));
     change?.(article);
@@ -235,6 +235,19 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
   /** ADR-0172: what an article says in another language, stored beside the original. */
   describe('the translations of an article', () => {
     const english = { title: 'Change the password', summary: 'The steps.', text: `![One](attachment:${SHOWN})` };
+    it('may have the video heard in that language, which is a video its readers watch (ADR-0179 §6)', async () => {
+      const [audio, pending] = [KEPT, PENDING];
+      const id = await stored(asVideo(SHOWN), (article) => {
+        expectOk(article.publish(ctx()));
+        expectOk(article.saveTranslation('en', { ...english, audioId: audio }, ctx()));
+        expectOk(article.publishTranslation('en', { original: 1 }, ctx()));
+        expectOk(article.saveTranslation('en', { ...english, audioId: pending }, ctx()));
+      });
+      expect((await load(id)).toSnapshot()).toMatchObject({ published: { content: { audioId: null } }, translations: [{ draft: { audioId: pending }, published: { content: { audioId: audio } } }] });
+      expect([await world.articles.publishesFile(PRODUCT, 'video', audio), await world.articles.publishesFile(PRODUCT, 'video', pending)]).toEqual([true, false]);
+      expect([...(await world.articles.filesNamed(PRODUCT, 'video', [SHOWN, audio, pending, NOWHERE]))].sort()).toEqual([SHOWN, audio, pending].sort());
+    });
+
     const inBoth = (article: Article): void => {
       expectOk(article.publish(ctx()));
       expectOk(article.saveTranslation('en', english, ctx()));

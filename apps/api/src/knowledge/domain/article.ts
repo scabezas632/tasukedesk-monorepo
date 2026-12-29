@@ -71,10 +71,12 @@ export interface ArticleContent {
   readonly video: ShownVideo | null;
   /** ADR-0179 §5: the subtitles of its video in the language of this content. They may be of a video it had before, and then nobody is shown them. */
   readonly captionsId: string | null;
+  /** ADR-0179 §6: its video heard in the language of this content, which is another video with the same picture. Always `null` in the original, whose sound is that of the video. As with the subtitles, it may be of a video it had before. */
+  readonly audioId: string | null;
 }
 
 /** What is asked to be saved. Without saying anything of the video, or of its subtitles, they stay as they were. */
-export type ArticleDraft = Omit<ArticleContent, 'video' | 'captionsId'> & { readonly video?: ShownVideo | null | undefined; readonly captionsId?: string | null | undefined };
+export type ArticleDraft = Omit<ArticleContent, 'video' | 'captionsId' | 'audioId'> & { readonly video?: ShownVideo | null | undefined; readonly captionsId?: string | null | undefined };
 
 /** A content as the customers read it, or read it once. `number` counts the publications of the article from 1. */
 export interface PublishedArticle {
@@ -152,20 +154,23 @@ function parseVideo(raw: ShownVideo | null): Result<ShownVideo | null, InvalidAr
 /** The files a content shows, by kind. */
 export type ArticleFileIds = Readonly<Record<ArticleFileKind, readonly string[]>>;
 
-/** The files a content shows, each once: the images of its text in reading order and the cover of its video, that video and its subtitles. A stored text was checked when it was written, so one that does not parse is a broken store: a fault. */
-export function articleFileIdsOf({ text, video = null, captionsId = null }: Pick<ArticleContent, 'text'> & Partial<Pick<ArticleContent, 'video' | 'captionsId'>>): ArticleFileIds {
+/** The files a content shows, each once: the images of its text in reading order and the cover of its video, that video as each language hears it, and its subtitles. A stored text was checked when it was written, so one that does not parse is a broken store: a fault. */
+export function articleFileIdsOf({ text, video = null, captionsId = null, audioId = null }: Pick<ArticleContent, 'text'> & Partial<Pick<ArticleContent, 'video' | 'captionsId' | 'audioId'>>): ArticleFileIds {
   const parsed = parseArticleMarkdown(text);
   if (!parsed.ok) throw new Error(`A stored article does not parse: ${parsed.reason}`);
   const images = articleImagesOf(parsed.document);
   return {
     image: [...new Set([...images, ...(video === null || video.coverId === null ? [] : [video.coverId])])],
-    video: video === null ? [] : [video.id],
+    video: [...new Set([video?.id, audioId].flatMap((id) => id ?? []))],
     captions: captionsId === null ? [] : [captionsId],
   };
 }
 
+/** The id of a file that belongs to one language: what is asked for, or the one there was `before` when nothing is said of it. `undefined`: that is no id. */
+const parseFileId = (asked: string | null | undefined, before: string | null | undefined): string | null | undefined => (asked === undefined ? (before ?? null) : asked === null ? null : canonicalUuid(asked));
+
 /** What is written in one language as a draft is stored, or the first rule it breaks. Only the title is needed: a draft may be left half written. `before`: what that language said. */
-function parseWords(content: TranslationDraft, before: Pick<TranslationContent, 'captionsId'> | null | undefined): Result<TranslationContent, InvalidArticleError> {
+function parseWords(content: TranslationDraft, before: Pick<TranslationContent, 'captionsId' | 'audioId'> | null | undefined): Result<TranslationContent, InvalidArticleError> {
   const title = parseLine(content.title, MAX_ARTICLE_TITLE);
   if (title.isErr()) return invalid('title', title.unwrapErr());
   if (title.unwrap() === '') return invalid('title', 'REQUIRED');
@@ -173,9 +178,11 @@ function parseWords(content: TranslationDraft, before: Pick<TranslationContent, 
   if (summary.isErr()) return invalid('summary', summary.unwrapErr());
   const text = parseText(content.text);
   if (text.isErr()) return text;
-  const captionsId = content.captionsId === undefined ? (before?.captionsId ?? null) : content.captionsId === null ? null : canonicalUuid(content.captionsId);
+  const captionsId = parseFileId(content.captionsId, before?.captionsId);
   if (captionsId === undefined) return invalid('captions', 'INVALID');
-  return Ok({ title: title.unwrap(), summary: summary.unwrap(), text: text.unwrap(), captionsId });
+  const audioId = parseFileId(content.audioId, before?.audioId);
+  if (audioId === undefined) return invalid('audio', 'INVALID');
+  return Ok({ title: title.unwrap(), summary: summary.unwrap(), text: text.unwrap(), captionsId, audioId });
 }
 
 /** The whole of a draft of the original. `before`: what it said. */

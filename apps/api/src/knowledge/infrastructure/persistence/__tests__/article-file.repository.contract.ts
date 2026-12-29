@@ -18,6 +18,7 @@ const file = (): ArticleFile => ({ id: randomUUID(), productId: PRODUCT, created
 export const articleImage = (overrides: Partial<ArticleFile> = {}): ArticleImage => ({ ...file(), width: 800, height: 600, size: 1234, ...overrides });
 export const articleVideo = (overrides: Partial<ArticleVideo> = {}): ArticleVideo => ({
   ...file(),
+  pictureOf: null,
   duration: 360,
   versions: [{ quality: '1080p', width: 1920, height: 1080, size: 200_000_000 }, { quality: '480p', width: 854, height: 480, size: 50_000_000 }],
   readyAt: day(1),
@@ -120,6 +121,11 @@ export function articleVideoRepositoryContract(make: () => Promise<ArticleVideoR
     expect(await videos.markReady(going.id, day(4))).toBe(false);
     expect((await videos.removed(10)).map((row) => row.readyAt)).toEqual([null]);
     expect(await videos.markReady(randomUUID(), day(4))).toBe(false);
+  });
+
+  it('keeps whose picture one has (ADR-0179 §6)', async () => {
+    const audio = await added({ pictureOf: VIDEO });
+    expect(await videos.ready(PRODUCT, [audio.id])).toEqual([audio]);
   });
 
   it('finds, of the videos asked for, those the product has ready', async () => {

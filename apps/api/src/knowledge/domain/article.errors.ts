@@ -2,10 +2,10 @@ import type { ArticleMarkdownRejection } from '@tasuke/contracts/article-markdow
 import { DomainError } from '../../shared/kernel/domain-error.js';
 
 /** The input of an article the API names when it refuses it (ADR-0170 §1). */
-export type ArticleField = 'productId' | 'title' | 'summary' | 'text' | 'topicIds' | 'language' | 'video' | 'captions' | 'ownerId' | 'reviewOn';
+export type ArticleField = 'productId' | 'title' | 'summary' | 'text' | 'topicIds' | 'language' | 'video' | 'captions' | 'audio' | 'ownerId' | 'reviewOn';
 
 /** Why: missing, too long, not of the allowed form and, for the text, the rule of the markdown subset it breaks (ADR-0170 §1), too many images, or an image, a video or subtitles the product does not have. */
-export type ArticleFieldReason = 'REQUIRED' | 'TOO_LONG' | 'INVALID' | 'TOO_MANY_IMAGES' | 'IMAGE_NOT_FOUND' | 'VIDEO_NOT_FOUND' | 'CAPTIONS_NOT_FOUND' | ArticleMarkdownRejection;
+export type ArticleFieldReason = 'REQUIRED' | 'TOO_LONG' | 'INVALID' | 'TOO_MANY_IMAGES' | 'IMAGE_NOT_FOUND' | 'VIDEO_NOT_FOUND' | 'CAPTIONS_NOT_FOUND' | 'AUDIO_NOT_FOUND' | ArticleMarkdownRejection;
 
 /** ADR-0170 §1: an article breaks a rule of its content. Names the field and a fixed reason, never what was written. */
 export class InvalidArticleError extends DomainError {
