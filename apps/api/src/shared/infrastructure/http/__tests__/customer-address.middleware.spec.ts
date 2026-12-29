@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { customerAddressMiddleware } from '../customer-address.middleware.js';
 import type { AddressedRequest } from '../customer-address.middleware.js';
 
-const ACADEMY_ROUTES = ['me/academy', 'me/academy/sections/:id', 'me/courses/:id', 'me/article-search', 'me/articles/:id', 'me/articles/:id/videos/:videoId', 'me/exams/:id', 'me/certificates', 'me/company-progress/people'];
+const ACADEMY_ROUTES = ['me/academy', 'me/academy/sections/:id', 'me/courses/:id', 'me/learning-paths/:id', 'me/article-search', 'me/articles/:id', 'me/articles/:id/videos/:videoId', 'me/exams/:id', 'me/certificates', 'me/company-progress/people'];
 
 @Controller({ version: '1' })
 class SomeRoutes {

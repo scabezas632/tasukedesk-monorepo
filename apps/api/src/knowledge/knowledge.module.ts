@@ -69,6 +69,7 @@ import { GetLearningPath, ListLearningPathCompleters, ListLearningPaths } from '
 import { ArchiveLearningPath, ChangeLearningPath, CreateLearningPath, PublishLearningPath, RestoreLearningPath } from './application/learning-path-writing.js';
 import type { LearningPathWritingDeps } from './application/learning-path-writing.js';
 import type { LearningPathRepository } from './domain/learning-path.repository.js';
+import { GetCustomerLearningPath } from './application/customer-learning-paths.js';
 import { LearningPathsController } from './infrastructure/http/learning-paths.controller.js';
 import type { LearningPathDoc } from './infrastructure/persistence/learning-path.schema.js';
 import { ListKnowledgeProducts } from './application/list-knowledge-products.js';
@@ -238,8 +239,9 @@ const browsing = <T>(useCase: Type<T> & (new (deps: AcademyDeps) => T)): Factory
     progress: LearningProgressStore,
     certificates: CertificateRepository,
     appearances: KnowledgeAppearanceDirectory,
-  ) => new useCase({ articles, settings, customers, topics, courses, exams, progress, certificates, appearances }),
-  inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_TOPIC_DIRECTORY, COURSE_REPOSITORY, EXAM_REPOSITORY, LEARNING_PROGRESS_STORE, CERTIFICATE_REPOSITORY, KNOWLEDGE_APPEARANCE_DIRECTORY],
+    learningPaths: LearningPathRepository,
+  ) => new useCase({ articles, settings, customers, topics, courses, exams, progress, certificates, appearances, learningPaths }),
+  inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_TOPIC_DIRECTORY, COURSE_REPOSITORY, EXAM_REPOSITORY, LEARNING_PROGRESS_STORE, CERTIFICATE_REPOSITORY, KNOWLEDGE_APPEARANCE_DIRECTORY, LEARNING_PATH_REPOSITORY],
 });
 
 const examining = <T>(useCase: Type<T> & (new (deps: AnswerExamDeps) => T)): FactoryProvider<T> => ({
@@ -256,8 +258,9 @@ const examining = <T>(useCase: Type<T> & (new (deps: AnswerExamDeps) => T)): Fac
     clock: Clock,
     ids: IdGenerator,
     unitOfWork: UnitOfWork,
-  ) => new useCase({ exams, articles, courses, customers, attempts, progress, settings, readers, clock, ids, unitOfWork, random: () => Math.random() }),
-  inject: [EXAM_REPOSITORY, ARTICLE_REPOSITORY, COURSE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, EXAM_ATTEMPT_STORE, LEARNING_PROGRESS_STORE, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_READER_DIRECTORY, CLOCK, ID_GENERATOR, UNIT_OF_WORK],
+    learningPaths: LearningPathRepository,
+  ) => new useCase({ exams, articles, courses, customers, attempts, progress, settings, readers, clock, ids, unitOfWork, learningPaths, random: () => Math.random() }),
+  inject: [EXAM_REPOSITORY, ARTICLE_REPOSITORY, COURSE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, EXAM_ATTEMPT_STORE, LEARNING_PROGRESS_STORE, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_READER_DIRECTORY, CLOCK, ID_GENERATOR, UNIT_OF_WORK, LEARNING_PATH_REPOSITORY],
 });
 
 const certifying = <T>(useCase: Type<T> & (new (deps: CustomerCertificatesDeps) => T)): FactoryProvider<T> => ({
@@ -554,6 +557,12 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
       inject: [LEARNING_PATH_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_READER_NAMES, CERTIFICATE_REPOSITORY, KnowledgeAccessPolicy],
     },
     {
+      provide: GetCustomerLearningPath,
+      useFactory: (articles: ArticleRepository, courses: CourseRepository, learningPaths: LearningPathRepository, exams: ExamRepository, settings: KnowledgeSettingsRepository, progress: LearningProgressStore, customers: KnowledgeCustomerSource, appearances: KnowledgeAppearanceDirectory) =>
+        new GetCustomerLearningPath({ articles, courses, learningPaths, exams, settings, progress, customers, appearances }),
+      inject: [ARTICLE_REPOSITORY, COURSE_REPOSITORY, LEARNING_PATH_REPOSITORY, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_APPEARANCE_DIRECTORY],
+    },
+    {
       provide: GetCustomerCourse,
       useFactory: (articles: ArticleRepository, courses: CourseRepository, exams: ExamRepository, settings: KnowledgeSettingsRepository, progress: LearningProgressStore, customers: KnowledgeCustomerSource, appearances: KnowledgeAppearanceDirectory) =>
         new GetCustomerCourse({ articles, courses, exams, settings, progress, customers, appearances }),
@@ -570,13 +579,14 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         readers: KnowledgeReaderDirectory,
         clock: Clock,
         ids: IdGenerator,
-      ) => new CompleteArticle({ articles, courses, exams, progress, customers, readers, clock, ids }),
-      inject: [ARTICLE_REPOSITORY, COURSE_REPOSITORY, EXAM_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_READER_DIRECTORY, CLOCK, ID_GENERATOR],
+        learningPaths: LearningPathRepository,
+      ) => new CompleteArticle({ articles, courses, exams, progress, customers, readers, clock, ids, learningPaths }),
+      inject: [ARTICLE_REPOSITORY, COURSE_REPOSITORY, EXAM_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_READER_DIRECTORY, CLOCK, ID_GENERATOR, LEARNING_PATH_REPOSITORY],
     },
     {
       provide: SettleCourses,
-      useFactory: (articles: ArticleRepository, courses: CourseRepository, exams: ExamRepository, progress: LearningProgressStore) => new SettleCourses({ articles, courses, exams, progress }),
-      inject: [ARTICLE_REPOSITORY, COURSE_REPOSITORY, EXAM_REPOSITORY, LEARNING_PROGRESS_STORE],
+      useFactory: (articles: ArticleRepository, courses: CourseRepository, exams: ExamRepository, progress: LearningProgressStore, learningPaths: LearningPathRepository) => new SettleCourses({ articles, courses, exams, progress, learningPaths }),
+      inject: [ARTICLE_REPOSITORY, COURSE_REPOSITORY, EXAM_REPOSITORY, LEARNING_PROGRESS_STORE, LEARNING_PATH_REPOSITORY],
     },
     // ADR-0170 §6: the exams, written by the editors and taken by the customers. What is right in one never leaves for a customer.
     {

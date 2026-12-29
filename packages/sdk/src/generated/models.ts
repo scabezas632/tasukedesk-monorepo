@@ -183,6 +183,38 @@ export interface AcademyCourse {
   title: string;
 }
 
+export type AcademyLearningPathSummaryLanguage = typeof AcademyLearningPathSummaryLanguage[keyof typeof AcademyLearningPathSummaryLanguage];
+
+
+export const AcademyLearningPathSummaryLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface AcademyLearningPathSummary {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  completedCount: number;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  courseCount: number;
+  description: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  finishedAt: string | null;
+  givesCertificate: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  language: AcademyLearningPathSummaryLanguage;
+  title: string;
+}
+
 export interface AcademySectionSummary {
   /**
      * @minimum 1
@@ -203,9 +235,45 @@ export interface Academy {
   companyProgress: boolean;
   courses: AcademyCourseSummary[];
   current: AcademyCourse | null;
+  learningPaths: AcademyLearningPathSummary[];
   /** @nullable */
   name: string | null;
   sections: AcademySectionSummary[];
+}
+
+export type AcademyLearningPathLanguage = typeof AcademyLearningPathLanguage[keyof typeof AcademyLearningPathLanguage];
+
+
+export const AcademyLearningPathLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface AcademyLearningPath {
+  certificateLook: CertificateLook | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  completedCount: number;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  courseCount: number;
+  /** @minItems 1 */
+  courses: AcademyCourseSummary[];
+  description: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  finishedAt: string | null;
+  givesCertificate: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  language: AcademyLearningPathLanguage;
+  title: string;
 }
 
 export interface AcademyPlace {
@@ -17081,6 +17149,18 @@ export type CustomFieldsCustomerFormParams = {
  */
 aliasId?: string;
 };
+
+export type CustomerAcademyLearningPathParams = {
+language?: CustomerAcademyLearningPathLanguage;
+};
+
+export type CustomerAcademyLearningPathLanguage = typeof CustomerAcademyLearningPathLanguage[keyof typeof CustomerAcademyLearningPathLanguage];
+
+
+export const CustomerAcademyLearningPathLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
 
 export type MyNotificationsListParams = {
 /**

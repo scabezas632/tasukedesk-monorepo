@@ -6,6 +6,7 @@ import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-arti
 import { InMemoryCertificateRepository } from '../../../../test/fakes/in-memory-certificate.repository.js';
 import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
+import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
 import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -56,7 +57,7 @@ describe('the courses of a customer', () => {
     readers = { markKnownIn: (contactId, productId) => Promise.resolve(void known.push(`${contactId} in ${productId}`)) };
     [exams, settings] = [new InMemoryExamRepository(), new InMemoryKnowledgeSettingsRepository()];
     const appearances = { appearanceOf: () => Promise.resolve({ ...DEFAULT_PUBLIC_PAGE_APPEARANCE, header: 'logo' as const }) };
-    const deps = { articles, courses, progress, exams, settings, appearances, customers, clock, ids };
+    const deps = { articles, courses, learningPaths: new InMemoryLearningPathRepository(), progress, exams, settings, appearances, customers, clock, ids };
     const topics = { topicsOf: () => Promise.resolve([]) };
     academy = new GetAcademy({ ...deps, certificates: new InMemoryCertificateRepository(), topics });
     section = new GetAcademySection({ ...deps, topics });

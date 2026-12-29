@@ -87,3 +87,24 @@ export function walkOf(
   const finishedAt = progress.courses.get(course.id) ?? (nothingLeft ? latest(days) : null);
   return { articles: finishedAt !== null && completed.length > 0 ? completed : articles, completedCount: completed.length, finishedAt };
 }
+
+/** A path of courses as one person goes through it. */
+export interface PathWalk<T> {
+  /** In the order of the path. Never empty. */
+  readonly courses: readonly T[];
+  /** How many of those they finished. */
+  readonly completedCount: number;
+  readonly finishedAt: Date | null;
+}
+
+/**
+ * ADR-0177 §3: the courses of a path that the customers see now, each as this person goes through it, and how far they are. It is finished once all of them are, on the day of the last one; and
+ * stays so, as a course: whoever finished it does not see the courses added later, unless nothing of what they finished is left. `null` while there is no course in it.
+ */
+export function pathWalkOf<T extends { readonly finishedAt: Date | null }>(learningPathId: string, courses: readonly T[], progress: LearningProgress): PathWalk<T> | null {
+  if (courses.length === 0) return null;
+  const done = courses.filter(({ finishedAt }) => finishedAt !== null);
+  const days = done.flatMap(({ finishedAt }) => finishedAt ?? []);
+  const finishedAt = progress.learningPaths.get(learningPathId) ?? (done.length === courses.length ? latest(days) : null);
+  return { courses: finishedAt !== null && done.length > 0 ? done : courses, completedCount: done.length, finishedAt };
+}

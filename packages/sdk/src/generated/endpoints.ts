@@ -7,6 +7,7 @@
 import type {
   Academy,
   AcademyCourse,
+  AcademyLearningPath,
   AcademyPortal,
   AcademySection,
   AccessToken,
@@ -212,6 +213,7 @@ import type {
   CustomFieldsCustomerFormParams,
   CustomerAcademyCourseParams,
   CustomerAcademyHomeParams,
+  CustomerAcademyLearningPathParams,
   CustomerAcademySectionParams,
   CustomerAliasList,
   CustomerArticle,
@@ -8535,6 +8537,36 @@ export const profileUnlinkIdentity = async (provider: string, options?: Paramete
   {
     ...options,
     method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getCustomerAcademyLearningPathUrl = (id: string,
+    params?: CustomerAcademyLearningPathParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/me/learning-paths/${encodeURIComponent(String(id))}?${stringifiedParams}` : `/v1/me/learning-paths/${encodeURIComponent(String(id))}`
+}
+
+export const customerAcademyLearningPath = async (id: string,
+    params?: CustomerAcademyLearningPathParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<AcademyLearningPath> => {
+
+  return tasukeFetch<AcademyLearningPath>(getCustomerAcademyLearningPathUrl(id,params),
+  {
+    ...options,
+    method: 'GET'
 
 
   }

@@ -1,4 +1,4 @@
-import { completerListSchema, courseCreatedSchema, learningPathCreatedSchema, learningPathListSchema, learningPathSavedSchema, learningPathSchema } from '@tasuke/contracts';
+import { academyLearningPathSchema, academySchema, articleCompletionSchema, completerListSchema, courseCreatedSchema, learningPathCreatedSchema, learningPathListSchema, learningPathSavedSchema, learningPathSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { academyWorld } from './support/academy-world.js';
 import { UNKNOWN } from './support/ticketing-world.js';
@@ -38,6 +38,19 @@ describe('the paths of courses of a product (ADR-0177 §3)', () => {
       { id, status: 'ARCHIVED', title: 'Empezar de cero', languages: ['es'], courseIds: [first, second], certificate: false, finishers: 0, updatedAt: expect.any(String) as unknown, updatedBy: { agentId: expect.any(String) as unknown, displayName: 'Edith Editor' } },
     ]);
     await saved(`${PATHS}/${id}/restore`, { expectedVersion: archived });
+  });
+
+  it('is walked by a customer and finished with the last article of its courses, late settling included', async () => {
+    const [first, second] = [await publishedCourse(), await publishedCourse()];
+    const { id, version } = await created([first, second]);
+    await saved(`${PATHS}/${id}/publish`, { expectedVersion: version });
+    const customer = await w.customer();
+    const walked = async () => academyLearningPathSchema.strict().parse((await get(`/v1/me/learning-paths/${id}`, customer).expect(200)).body);
+    expect(academySchema.strict().parse((await get('/v1/me/academy', customer).expect(200)).body).learningPaths).toMatchObject([{ id, courseCount: 2, completedCount: 0, finishedAt: null }]);
+    const complete = async (articleId: string) => articleCompletionSchema.parse((await w.as(w.http.put(`/v1/me/articles/${articleId}/completion`), customer).send({ number: 1 }).expect(200)).body);
+    for (const course of (await walked()).courses) await complete((await w.as(w.http.get(`/v1/me/courses/${course.id}`), customer).expect(200)).body.articles[0].id as string);
+    expect(await walked()).toMatchObject({ completedCount: 2, finishedAt: expect.any(String) as unknown });
+    expect(completerListSchema.strict().parse((await get(`${PATHS}/${id}/completions`, editor).expect(200)).body).total).toBe(1);
   });
 
   it('takes courses of its product only, and is told of only to who writes in it', async () => {

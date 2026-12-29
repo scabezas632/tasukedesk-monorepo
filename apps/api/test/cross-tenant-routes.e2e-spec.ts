@@ -108,6 +108,8 @@ const walkOf = (tenant: Tenant) => ({ id: tenant.courseId, language: 'es', title
 const courseOf = (tenant: Tenant) => ({ ...walkOf(tenant), articleCount: 1 });
 /** The look of a certificate where nobody chose one, nor a brand. */
 const PLAIN_LOOK = { design: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } }, brand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' } };
+/** The path that course is in (ADR-0177 §3). */
+const pathOf = (tenant: Tenant) => ({ id: tenant.learningPathId, language: 'es', title: `Canary Path ${tenant.label}`, description: `Canary path description of ${tenant.label}`, courseCount: 1, completedCount: 0, finishedAt: null, givesCertificate: true });
 /** That course whole, which is the one its customer goes on with. */
 const currentOf = (tenant: Tenant) => ({ ...walkOf(tenant), certificateLook: PLAIN_LOOK, articles: [academyArticleOf(tenant)] });
 /** The article as the search finds it for `canary`, which its summary says. */
@@ -452,8 +454,8 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/me/bulletins/{bulletinId}/affected': (_, b) => (['customer', 'groupCustomer'] as const).map((who) => probe(who, 'PUT', `/v1/me/bulletins/${b.bulletinId}/affected`, NOT_FOUND)),
   // ADR-0170 §2, §4: a customer goes through, searches, is offered and reads the articles of their own product; B's, which say the same words, are not there, whatever they name.
   'GET /v1/me/academy': (a) => [
-    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, courses: [courseOf(a)], current: currentOf(a), sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1 }], certificateCount: 0, companyProgress: true }),
-    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, courses: [courseOf(a)], current: currentOf(a), sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1 }], certificateCount: 0, companyProgress: true }),
+    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, courses: [courseOf(a)], current: currentOf(a), learningPaths: [pathOf(a)], sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1 }], certificateCount: 0, companyProgress: true }),
+    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, courses: [courseOf(a)], current: currentOf(a), learningPaths: [pathOf(a)], sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1 }], certificateCount: 0, companyProgress: true }),
   ],
   'GET /v1/me/academy/sections/{id}': (_, b) => [
     probe('customer', 'GET', `/v1/me/academy/sections/${b.topicId}`, NOT_FOUND),
@@ -466,6 +468,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/courses/{id}': (_, b) => [
     probe('customer', 'GET', `/v1/me/courses/${b.courseId}`, NOT_FOUND),
     probe('groupCustomer', 'GET', `/v1/me/courses/${b.courseId}`, NOT_FOUND),
+  ],
+  'GET /v1/me/learning-paths/{id}': (_, b) => [
+    probe('customer', 'GET', `/v1/me/learning-paths/${b.learningPathId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/me/learning-paths/${b.learningPathId}`, NOT_FOUND),
   ],
   'GET /v1/me/exams/{id}': (_, b) => [
     probe('customer', 'GET', `/v1/me/exams/${b.courseId}`, NOT_FOUND),

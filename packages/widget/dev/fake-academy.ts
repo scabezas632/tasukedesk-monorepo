@@ -76,6 +76,7 @@ export class FakeAcademy {
       courses: courses.map(summaryOf),
       current: courses.find(({ finishedAt }) => finishedAt === null) ?? null,
       sections: this.sections(topics, aliases).map((section) => ({ id: section.id, label: section.label, articleCount: this.under(section).length })),
+      learningPaths: [],
       certificateCount: this.earnedBy(customer).length,
       companyProgress: followsCompany,
     } satisfies Academy;

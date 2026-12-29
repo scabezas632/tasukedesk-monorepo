@@ -12,7 +12,7 @@ const listed = (articleId: string, title: string, language = 'es') => ({ id: art
 const inSpanish = { ...listed(KEY, 'Recuperar la clave'), text: 'Abre tu perfil.', number: 4, languages: ['es', 'en'], exam: null, givesCertificate: false, videos: [], section: { id: ACCESS, label: 'Acceso' } };
 const inEnglish = { ...inSpanish, title: 'Recover your password', language: 'en', text: 'Open your profile.', number: 6 };
 const byLanguage = (es: unknown, en: unknown) => (call: StubbedCall) => respond.json(call.path.includes('language=en') ? en : es);
-const home = { name: 'Academia', courses: [], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 2 }], certificateCount: 0, companyProgress: false };
+const home = { name: 'Academia', courses: [], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 2 }], learningPaths: [], certificateCount: 0, companyProgress: false };
 const section = { id: ACCESS, label: 'Acceso', articles: [listed(KEY, 'Recuperar la clave'), listed(OTHER, 'Invite someone', 'en')], topics: [] };
 const nothingSaid = () => new Response(null, { status: 204 });
 const routes = (overrides: Parameters<typeof stubApi>[0] = {}) => ({

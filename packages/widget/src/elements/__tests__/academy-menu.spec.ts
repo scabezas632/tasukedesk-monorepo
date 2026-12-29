@@ -16,6 +16,7 @@ const home = (overrides: object = {}) => ({
     { id: ACCESS, label: 'Acceso', articleCount: 7 },
     { id: 'other', label: null, articleCount: 1 },
   ],
+  learningPaths: [],
   certificateCount: 2,
   companyProgress: true,
   ...overrides,
@@ -88,7 +89,7 @@ describe('<tasuke-academy>: its menu', () => {
   it('offers only what there is', async () => {
     const { element } = await academy({ 'GET /v1/me/academy': respond.json(home({ courses: [], certificateCount: 0, companyProgress: false })) });
     expect(items(element)).toEqual(['Inicio', 'Acceso 7', 'Otros artículos 1']);
-    const courses = await academy({ 'GET /v1/me/academy': respond.json(home({ sections: [], certificateCount: 0, companyProgress: false })) });
+    const courses = await academy({ 'GET /v1/me/academy': respond.json(home({ sections: [], learningPaths: [], certificateCount: 0, companyProgress: false })) });
     expect(items(courses.element)).toEqual(['Inicio', 'Cursos 2']);
     expect(shadow(courses.element).getElementById('menu-topics')).toBeNull();
   });
@@ -99,7 +100,7 @@ describe('<tasuke-academy>: its menu', () => {
   });
 
   it('is not there when there is nothing to go through, but for the certificates somebody has', async () => {
-    const { element } = await academy({ 'GET /v1/me/academy': respond.json(home({ courses: [], sections: [], certificateCount: 0 })) });
+    const { element } = await academy({ 'GET /v1/me/academy': respond.json(home({ courses: [], sections: [], learningPaths: [], certificateCount: 0 })) });
     expect([title(element), part(element, 'menu'), part(element, 'menu-bar'), field(element)]).toEqual(['Academia Obralia', null, null, null]);
     expect(text(part(element, 'state'))).toBe('Todavía no hay artículos Cuando publiquemos alguno, lo encontrarás aquí.');
     const earned = await academy({ 'GET /v1/me/academy': respond.json(home({ courses: [], sections: [] })) });

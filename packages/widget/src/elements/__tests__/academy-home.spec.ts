@@ -35,6 +35,7 @@ const home = (overrides: object = {}) => ({
     { id: ACCESS, label: 'Acceso', articleCount: 7 },
     { id: 'other', label: null, articleCount: 1 },
   ],
+  learningPaths: [],
   certificateCount: 0,
   companyProgress: false,
   ...overrides,

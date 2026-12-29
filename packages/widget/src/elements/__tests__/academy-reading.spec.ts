@@ -10,7 +10,7 @@ const FIRST_STEPS = id('3a01');
 const read = { completedAt: '2027-01-03T15:00:00.000Z', updated: false };
 const offered = (articleId: string, title: string, completion: object | null = null) => ({ id: articleId, title, summary: `Sobre ${title.toLowerCase()}.`, language: 'es', completion });
 const article = (articleId: string, title: string, overrides: object = {}) => ({ ...offered(articleId, title), text: 'Abre tu perfil.', number: 4, exam: null, givesCertificate: false, videos: [], section: { id: ACCESS, label: 'Acceso' }, ...overrides });
-const home = (overrides: Record<string, unknown> = {}) => ({ name: 'Academia Obralia', courses: [], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 6 }], certificateCount: 0, companyProgress: false, ...overrides });
+const home = (overrides: Record<string, unknown> = {}) => ({ name: 'Academia Obralia', courses: [], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 6 }], learningPaths: [], certificateCount: 0, companyProgress: false, ...overrides });
 const exam = { questionCount: 4, passMark: 70, passedAt: null };
 const course = (completions: ReadonlyArray<object | null> = [read, null, null], overrides: { readonly givesCertificate?: boolean; readonly [key: string]: unknown } = {}) => ({
   id: FIRST_STEPS,

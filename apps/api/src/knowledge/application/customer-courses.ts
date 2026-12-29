@@ -22,6 +22,8 @@ import { offerOf, readableBy } from './customer-articles.js';
 import type { OfferedArticle } from './customer-articles.js';
 import { certificateLookOf, givesCertificate } from './given-certificate.js';
 import type { CertificateLook } from './given-certificate.js';
+import { pathEndingsOf } from './learning-path-settling.js';
+import type { PathEndingDeps } from './learning-path-settling.js';
 import { askedExamOf, offerOfExam } from './offered-exam.js';
 import type { OfferedExam } from './offered-exam.js';
 import type { KnowledgeAppearanceDirectory } from './ports/knowledge-appearance.directory.js';
@@ -72,12 +74,12 @@ export interface OfferedCourse extends Omit<CourseWalk, 'articles'> {
 }
 
 /** What the customer is in the middle of goes first, and what they finished last. */
-const stageOf = ({ completedCount, finishedAt, exam }: Pick<OfferedCourse, 'completedCount' | 'finishedAt' | 'exam'>): number => (finishedAt !== null ? 2 : completedCount > 0 || (exam !== null && exam.passedAt !== null) ? 0 : 1);
+export const stageOf = ({ completedCount, finishedAt, exam }: Pick<OfferedCourse, 'completedCount' | 'finishedAt' | 'exam'>): number => (finishedAt !== null ? 2 : completedCount > 0 || (exam !== null && exam.passedAt !== null) ? 0 : 1);
 
 type ToldCourse = Omit<PublishedCourse, 'sections'> & { readonly sections: readonly ToldSection[] };
 
 /** ADR-0170 §5: the courses with something to read, by how far the customer is and then by title. `current`: the one they go on with, whole; `null` when they finished them all. */
-export function offeredCourses({ courses, articles, exams, names }: Omit<CertifyingAcademy, 'certifying' | 'courses'> & { readonly courses: readonly ToldCourse[] }, progress: LearningProgress): { readonly courses: readonly OfferedCourse[]; readonly current: CurrentCourse | null } {
+export function offeredCourses({ courses, articles, exams, names }: Pick<CertifyingAcademy, 'articles' | 'exams' | 'names'> & { readonly courses: readonly ToldCourse[] }, progress: LearningProgress): { readonly courses: readonly OfferedCourse[]; readonly current: CurrentCourse | null } {
   const readable = new Map([...articles.values()].flat().map((article) => [article.id, article]));
   const walked = courses
     .flatMap((course) => {
@@ -100,7 +102,8 @@ export interface CustomerCoursesDeps {
   readonly articles: Pick<ArticleRepository, 'findById' | 'listPublished'>;
   readonly courses: Pick<CourseRepository, 'findById' | 'listPublished'>;
   readonly exams: Pick<ExamRepository, 'findById' | 'askedOfCourses'>;
-  readonly progress: Pick<LearningProgressStore, 'of' | 'complete' | 'finish'>;
+  readonly progress: Pick<LearningProgressStore, 'of' | 'complete' | 'finish' | 'finishPath'>;
+  readonly learningPaths: PathEndingDeps['learningPaths'];
   readonly customers: Pick<KnowledgeCustomerSource, 'reads'>;
 }
 
@@ -138,7 +141,7 @@ export async function readableCourse(
 /** ADR-0170 §5: a course the customer opens. One they do not read, or with nothing to read, is the same not found. */
 export class GetCustomerCourse {
   constructor(
-    private readonly deps: Omit<CustomerCoursesDeps, 'progress'> & {
+    private readonly deps: Omit<CustomerCoursesDeps, 'progress' | 'learningPaths'> & {
       readonly progress: Pick<LearningProgressStore, 'of'>;
       readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames' | 'of'>;
       readonly appearances: KnowledgeAppearanceDirectory;
@@ -211,6 +214,7 @@ export class CompleteArticle {
     await this.deps.progress.complete({ id: this.deps.ids.next(), contactId, productId, articleId: id, ...read, at });
     const courses = (await this.deps.courses.listPublished([productId])).filter(({ articleIds }) => articleIds.includes(id));
     for (const ending of await endingsOf(this.deps, courses, productId)) await this.deps.progress.finish({ ...ending, contactId, at });
+    for (const ending of await pathEndingsOf(this.deps, productId, new Set(courses.map((course) => course.id)))) await this.deps.progress.finishPath({ ...ending, contactId });
     return Ok(completionOf(article.completable, await this.deps.progress.of(contactId, [productId])) ?? { completedAt: at, updated: false });
   }
 }
@@ -220,19 +224,24 @@ export interface ChangedCourse {
   /** The course that changed, or the article that is no longer read. */
   readonly courseId?: string | undefined;
   readonly articleId?: string | undefined;
+  /** A path whose courses changed, or that was published (ADR-0177 §3). */
+  readonly learningPathId?: string | undefined;
   /** When it happened: the day whoever had completed all that is left finished it. */
   readonly at: Date;
 }
 
 /**
  * ADR-0170 §5: a course lost an article, because an editor took it out or it was archived, or its exam was turned off. Whoever had done all the rest finished it, and what is added later is not
- * asked of them. It reads the course as it is now, so said late or again it leaves the same.
+ * asked of them. The paths of those courses are settled after them, and so are those of a course that was archived, and a path that changed (ADR-0177 §3).
+ * It reads courses and paths as they are now, so said late or again it leaves the same.
  */
 export class SettleCourses {
-  constructor(private readonly deps: Pick<CustomerCoursesDeps, 'articles' | 'courses' | 'exams' | 'progress'>) {}
+  constructor(private readonly deps: Pick<CustomerCoursesDeps, 'articles' | 'courses' | 'exams' | 'progress' | 'learningPaths'>) {}
 
-  async execute({ productId, courseId, articleId, at }: ChangedCourse): Promise<void> {
+  async execute({ productId, courseId, articleId, learningPathId, at }: ChangedCourse): Promise<void> {
     const courses = (await this.deps.courses.listPublished([productId])).filter(({ id, articleIds }) => id === courseId || (articleId !== undefined && articleIds.includes(articleId)));
     for (const ending of await endingsOf(this.deps, courses, productId)) await this.deps.progress.finish({ ...ending, at });
+    const touched = new Set([...courses.map(({ id }) => id), ...(courseId === undefined ? [] : [courseId])]);
+    for (const ending of await pathEndingsOf(this.deps, productId, touched, learningPathId)) await this.deps.progress.finishPath(ending);
   }
 }

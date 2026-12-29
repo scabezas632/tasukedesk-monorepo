@@ -11,13 +11,16 @@ import { earnedCertificates } from '../domain/earned-certificates.js';
 import type { ExamRepository } from '../domain/exam.repository.js';
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import type { CourseRepository } from '../domain/course.repository.js';
-import { courseToldIn } from '../domain/reading-language.js';
+import type { LearningPathRepository } from '../domain/learning-path.repository.js';
+import { courseToldIn, readCourseIn } from '../domain/reading-language.js';
 import { articlesOn } from '../domain/topic-shelves.js';
 import { librariesOf, sectionsOf } from './academy-sections.js';
 import { showingCompanyTo } from './company-progress.js';
 import { heldBy } from './customer-certificates.js';
 import { inAcademy, offeredCourses, progressOf } from './customer-courses.js';
 import type { AcademyArticle, CustomerCourseView, OfferedCourse } from './customer-courses.js';
+import { offeredLearningPaths } from './customer-learning-paths.js';
+import type { OfferedLearningPath } from './customer-learning-paths.js';
 import { certificateLookOf } from './given-certificate.js';
 import type { ArticleSearch, QuotedArticle } from './ports/article-search.js';
 import type { KnowledgeAppearanceDirectory } from './ports/knowledge-appearance.directory.js';
@@ -33,6 +36,7 @@ export interface AcademyDeps {
   readonly topics: KnowledgeTopicDirectory;
   readonly courses: Pick<CourseRepository, 'listPublished'>;
   readonly exams: Pick<ExamRepository, 'askedOfCourses' | 'certifyingArticles'>;
+  readonly learningPaths: Pick<LearningPathRepository, 'listPublished'>;
   readonly progress: Pick<LearningProgressStore, 'of'>;
   readonly certificates: Pick<CertificateRepository, 'listOf'>;
 }
@@ -44,6 +48,8 @@ export interface AcademyView {
   readonly courses: readonly OfferedCourse[];
   /** The one of them they go on with, whole; `null` when none is left. */
   readonly current: CustomerCourseView | null;
+  /** Their paths of courses, of every product they read (ADR-0177 §3). */
+  readonly learningPaths: readonly OfferedLearningPath[];
   readonly sections: ReadonlyArray<{ readonly id: string; readonly label: string | null; readonly articleCount: number }>;
   /** How many there are in «Mis certificados» (§8), which is not told of while it is empty. */
   readonly certificateCount: number;
@@ -57,11 +63,11 @@ export class GetAcademy {
 
   async execute({ actor, language }: { readonly actor: ActorRef; readonly language?: ArticleLanguage | undefined }): Promise<AcademyView> {
     const found = await this.deps.customers.academyOf(actor);
-    if (found.isNone()) return { name: null, courses: [], current: null, sections: [], certificateCount: 0, companyProgress: false };
+    if (found.isNone()) return { name: null, courses: [], current: null, learningPaths: [], sections: [], certificateCount: 0, companyProgress: false };
     const academy = found.unwrap();
     const { productIds, aliases } = academy;
     const [productId] = aliases === undefined ? productIds : [];
-    const [names, libraries, courses, exams, certifying, progress, issued, showingCompany] = await Promise.all([
+    const [names, libraries, courses, exams, certifying, progress, issued, showingCompany, paths] = await Promise.all([
       this.deps.settings.academyNames(productIds),
       librariesOf(this.deps, productIds, language),
       this.deps.courses.listPublished(productIds).then((published) => published.map((course) => courseToldIn(course, language))),
@@ -70,6 +76,7 @@ export class GetAcademy {
       progressOf(this.deps.progress, actor, productIds),
       actor.type === 'CONTACT' ? this.deps.certificates.listOf(actor.contactId, productIds) : [],
       showingCompanyTo(this.deps.settings, actor, productIds),
+      this.deps.learningPaths.listPublished(productIds).then((published) => published.map((path) => readCourseIn(path, language))),
     ]);
     const giving = { names, articles: new Map([...libraries].map(([id, { articles }]) => [id, articles])), certifying, courses, exams };
     const offered = offeredCourses(giving, progress);
@@ -82,6 +89,7 @@ export class GetAcademy {
       name: productId === undefined ? null : (names.get(productId) ?? null),
       courses: offered.courses,
       current,
+      learningPaths: offeredLearningPaths(paths, offered.courses, names, progress).map((path) => path.offered),
       sections: sectionsOf(libraries, academy).map(({ id, label, shelves }) => ({ id, label, articleCount: articlesOn(shelves).length })),
       certificateCount: heldBy(issued, earnedCertificates(giving, progress)).length,
       companyProgress: showingCompany.length > 0,

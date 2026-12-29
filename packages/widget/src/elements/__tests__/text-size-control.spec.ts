@@ -13,7 +13,7 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const ACADEMY = { name: 'Academia', courses: [], sections: [], certificateCount: 0, companyProgress: false };
+const ACADEMY = { name: 'Academia', courses: [], sections: [], learningPaths: [], certificateCount: 0, companyProgress: false };
 const scaleOf = (element: TasukeElement) => /--_text: ([\d.]+)/.exec(appearanceCssOf(shadow(element)) ?? '')?.[1] ?? '1';
 
 async function press(element: TasukeElement, name: string): Promise<void> {

@@ -22,6 +22,7 @@ const home = (overrides: Record<string, unknown> = {}) => ({
     { id: ACCESS, label: 'Acceso', articleCount: 3 },
     { id: 'other', label: null, articleCount: 1 },
   ],
+  learningPaths: [],
   certificateCount: 0,
   companyProgress: false,
   ...overrides,

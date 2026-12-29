@@ -7,6 +7,7 @@ import { InMemoryExamAttemptStore } from '../../../../test/fakes/in-memory-exam-
 import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
+import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -19,6 +20,7 @@ import { ExamAlreadyAnsweredError, ExamAttemptsExhaustedError, ExamChangedError,
 import { Exam } from '../../domain/exam.js';
 import type { ExamKind, WrittenExam, WrittenQuestion } from '../../domain/exam.js';
 import { Course } from '../../domain/course.js';
+import { LearningPath } from '../../domain/learning-path.js';
 import { AnswerExam, GetCustomerExam } from '../customer-exams.js';
 import { CompleteArticle, GetCustomerCourse, SettleCourses } from '../customer-courses.js';
 
@@ -33,6 +35,7 @@ const agent: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: EDIT
 describe('the exam a customer takes', () => {
   let articles: InMemoryArticleRepository;
   let courses: InMemoryCourseRepository;
+  let learningPaths: InMemoryLearningPathRepository;
   let exams: InMemoryExamRepository;
   let attempts: InMemoryExamAttemptStore;
   let progress: InMemoryLearningProgressStore;
@@ -52,11 +55,12 @@ describe('the exam a customer takes', () => {
   beforeEach(() => {
     [articles, courses, exams] = [new InMemoryArticleRepository(), new InMemoryCourseRepository(), new InMemoryExamRepository()];
     [attempts, progress, settings] = [new InMemoryExamAttemptStore(), new InMemoryLearningProgressStore(), new InMemoryKnowledgeSettingsRepository()];
+    learningPaths = new InMemoryLearningPathRepository();
     clock = new FakeClock(new Date('2027-01-03T12:00:00.000Z'));
     known = [];
     readers = { markKnownIn: (contactId, productId) => Promise.resolve(void known.push(`${contactId} in ${productId}`)) };
     const customers = new FakeKnowledgeCustomers({ productIds: [HELP], aliases: [] });
-    const deps = { articles, courses, exams, attempts, progress, settings, appearances: { appearanceOf: () => Promise.resolve(DEFAULT_PUBLIC_PAGE_APPEARANCE) }, customers, clock, ids, readers, unitOfWork: new InMemoryUnitOfWork(), random: () => 0 };
+    const deps = { articles, courses, learningPaths, exams, attempts, progress, settings, appearances: { appearanceOf: () => Promise.resolve(DEFAULT_PUBLIC_PAGE_APPEARANCE) }, customers, clock, ids, readers, unitOfWork: new InMemoryUnitOfWork(), random: () => 0 };
     [read, answer, complete, page, settle] = [new GetCustomerExam(deps), new AnswerExam(deps), new CompleteArticle(deps), new GetCustomerCourse(deps), new SettleCourses(deps)];
   });
 
@@ -77,6 +81,13 @@ describe('the exam a customer takes', () => {
     expectOk(await courses.save(written));
     return written.id;
   };
+  const path = async (courseIds: readonly string[]): Promise<string> => {
+    const written = expectOk(LearningPath.create({ productId: HELP, content: { title: 'Ruta', description: 'd', courseIds, certificate: false } }, ctx()));
+    expectOk(written.publish(ctx()));
+    expectOk(await learningPaths.save(written));
+    return written.id;
+  };
+  const pathsOf = async (contactId = ANA) => (await progress.of(contactId, [HELP])).learningPaths;
   const choice = (reviewArticleId: string | null = null, text = '¿Qué se sube primero?'): WrittenQuestion => ({
     id: Q1, kind: 'ONE', text, options: [{ id: YES, text: 'El plano', right: true }, { id: NO, text: 'La foto', right: false }], answer: null, reviewArticleId,
   });
@@ -190,6 +201,37 @@ describe('the exam a customer takes', () => {
       expect(sent).toEqual([true, false, false]); // the course has an article left
       expectOk(await complete.execute({ actor: customer(), articleId: keys, number: 1 }));
       expect((await open(courseId)).hasCertificate).toBe(true);
+    });
+
+    it('finishes the paths its course was the last step of: that of the course, and that of an article (ADR-0177 §3)', async () => {
+      const [enter, keys] = [await article('Entrar'), await article('Claves')];
+      const [ofCourse, ofArticle] = [await course([enter]), await course([keys])];
+      await exam('COURSE', ofCourse);
+      await exam('ARTICLE', keys);
+      const [first, second] = [await path([ofCourse]), await path([ofArticle])];
+      expectOk(await complete.execute({ actor: customer(), articleId: enter, number: 1 }));
+      expect(await pathsOf()).toEqual(new Map());
+      clock.advance({ minutes: 1 });
+      expectOk(await send(ofCourse, 1));
+      expect(await pathsOf()).toEqual(new Map([[first, at(1)]]));
+      expectOk(await send(keys, 1));
+      expect(await pathsOf()).toEqual(new Map([[first, at(1)], [second, at(1)]]));
+    });
+
+    it('finishes the path once the exam of its course is turned off', async () => {
+      const enter = await article('Entrar');
+      const courseId = await course([enter]);
+      await exam('COURSE', courseId);
+      const learningPathId = await path([courseId]);
+      expectOk(await complete.execute({ actor: customer(), articleId: enter, number: 1 }));
+      await exam('COURSE', courseId, { enabled: false });
+      await settle.execute({ courseId, productId: HELP, at: clock.now() });
+      expect(await pathsOf()).toEqual(new Map([[learningPathId, at(0)]]));
+    });
+
+    it('is not asked of a path, which has none', async () => {
+      const learningPathId = await path([await course([await article('Entrar')])]);
+      expectErr(await read.execute({ actor: customer(), examId: learningPathId }), ExamNotFoundError);
     });
 
     it('stays passed when the exam changes, and is not taken again', async () => {

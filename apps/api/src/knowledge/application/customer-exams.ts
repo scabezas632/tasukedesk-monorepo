@@ -17,6 +17,8 @@ import { walkOf } from '../domain/learning-progress.js';
 import type { LearningProgress } from '../domain/learning-progress.js';
 import { readableBy } from './customer-articles.js';
 import { endingsOf, readableCourse, readingOf } from './customer-courses.js';
+import { pathEndingsOf } from './learning-path-settling.js';
+import type { PathEndingDeps } from './learning-path-settling.js';
 import { givesCertificate } from './given-certificate.js';
 import type { ExamAttemptStore } from './ports/exam-attempt.store.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
@@ -29,7 +31,7 @@ export interface CustomerExamsDeps {
   readonly courses: Pick<CourseRepository, 'findById' | 'listPublished'>;
   readonly customers: Pick<KnowledgeCustomerSource, 'reads'>;
   readonly attempts: Pick<ExamAttemptStore, 'lastOf' | 'record'>;
-  readonly progress: Pick<LearningProgressStore, 'of' | 'pass' | 'complete' | 'finish'>;
+  readonly progress: Pick<LearningProgressStore, 'of' | 'pass' | 'complete' | 'finish' | 'finishPath'>;
   readonly settings: Pick<KnowledgeSettingsRepository, 'academyNames'>;
   readonly clock: Clock;
   /** From 0 up to 1, without 1: the order each customer gets the questions in. Nothing secret depends on it. */
@@ -177,6 +179,7 @@ export interface AnswerExamDeps extends CustomerExamsDeps {
   readonly readers: KnowledgeReaderDirectory;
   readonly ids: IdGenerator;
   readonly unitOfWork: UnitOfWork;
+  readonly learningPaths: PathEndingDeps['learningPaths'];
 }
 
 export type AnswerExamError = ExamNotFoundError | ExamAlreadyAnsweredError | ExamChangedError | ExamAttemptsExhaustedError;
@@ -205,13 +208,16 @@ export class AnswerExam {
     const grade = exam.grade(answers);
     const read = article === undefined ? undefined : readingOf(article, { number: Number.POSITIVE_INFINITY, language }, did);
     // The courses it may finish: its own, or those that have its article.
-    const endings = grade.passed ? await endingsOf(this.deps, (await courses.listPublished([productId])).filter((course) => course.id === id || course.articleIds.includes(id)), productId) : [];
+    const affected = grade.passed ? (await courses.listPublished([productId])).filter((course) => course.id === id || course.articleIds.includes(id)) : [];
+    const endings = await endingsOf(this.deps, affected, productId);
+    const paths = affected.length === 0 ? [] : await pathEndingsOf(this.deps, productId, new Set(affected.map((course) => course.id)));
     const kept = await unitOfWork.run(async (): Promise<Result<void, ExamAlreadyAnsweredError>> => {
       if (!(await attempts.record({ id: ids.next(), examId: id, contactId, productId, attempt, number, answeredAt: at, ...grade }))) return Err(new ExamAlreadyAnsweredError());
       if (!grade.passed) return Ok(undefined);
       await progress.pass({ id: ids.next(), contactId, productId, examId: id, number, language: opened.language, at });
       if (read !== undefined) await progress.complete({ id: ids.next(), contactId, productId, articleId: id, ...read, at });
       for (const ending of endings) await progress.finish({ ...ending, contactId, at });
+      for (const ending of paths) await progress.finishPath({ ...ending, contactId });
       return Ok(undefined);
     });
     return kept.isErr() ? kept : Ok(await viewOf(this.deps, opened));

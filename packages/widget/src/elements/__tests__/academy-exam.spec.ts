@@ -16,7 +16,7 @@ const offer = { questionCount: 3, passMark: 80, passedAt: null as string | null 
 const passedOffer = { ...offer, passedAt: DAY };
 const offered = (articleId = KEY, title = 'Cambiar la clave', completion: object | null = null) => ({ id: articleId, title, summary: 'Los pasos para cambiarla.', language: 'es', completion });
 const article = (overrides: object = {}) => ({ ...offered(), text: 'Abre tu perfil.', number: 4, exam: offer, videos: [], ...overrides });
-const home = (overrides: object = {}) => ({ name: 'Academia Obralia', courses: [], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 2 }], certificateCount: 0, companyProgress: false, ...overrides });
+const home = (overrides: object = {}) => ({ name: 'Academia Obralia', courses: [], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 2 }], learningPaths: [], certificateCount: 0, companyProgress: false, ...overrides });
 const topic = (...articles: readonly object[]) => ({ id: ACCESS, label: 'Acceso', topics: [], articles });
 const questions = [
   { id: WHERE, kind: 'ONE', text: '¿Dónde se cambia la clave?', options: [{ id: PROFILE, text: 'En tu perfil' }, { id: HOME, text: 'En el inicio' }] },

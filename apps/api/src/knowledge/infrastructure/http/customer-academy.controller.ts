@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { academyCourseSchema, academySchema, academySectionSchema, articleLanguageQuerySchema, foundArticleListSchema, searchArticlesRequestSchema } from '@tasuke/contracts';
-import type { Academy, AcademyCourse, AcademySection, ArticleLanguageQuery, FoundArticleList, SearchArticlesRequest } from '@tasuke/contracts';
+import { academyCourseSchema, academyLearningPathSchema, academySchema, academySectionSchema, articleLanguageQuerySchema, foundArticleListSchema, searchArticlesRequestSchema } from '@tasuke/contracts';
+import type { Academy, AcademyCourse, AcademyLearningPath, AcademySection, ArticleLanguageQuery, FoundArticleList, SearchArticlesRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import { AllowsPortalSession, ContactAuthGuard, CurrentContact } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
 import type { ContactActor } from '../../../contacts/infrastructure/http/contact-auth.guard.js';
@@ -10,7 +10,8 @@ import { PortalAddress } from '../../../shared/infrastructure/http/portal-addres
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { GetAcademy, GetAcademySection, SearchArticles } from '../../application/customer-academy.js';
 import { GetCustomerCourse } from '../../application/customer-courses.js';
-import { academyArticle, academyArticles, academyCourse, offeredExamOrNull } from './completion.views.js';
+import { GetCustomerLearningPath } from '../../application/customer-learning-paths.js';
+import { academyArticle, academyArticles, academyCourse, academyCourseSummary, academyLearningPath, academyLearningPathSummary } from './completion.views.js';
 
 const placePath = z.object({ id: z.string().min(1).max(100) });
 type PlacePath = z.infer<typeof placePath>;
@@ -25,20 +26,22 @@ export class CustomerAcademyController {
     private readonly getSection: GetAcademySection,
     private readonly searchArticles: SearchArticles,
     private readonly getCourse: GetCustomerCourse,
+    private readonly getLearningPath: GetCustomerLearningPath,
   ) {}
 
   /**
    * What the customer finds when they open the academy: its name, if the product gave it one, its courses, with how far they are in each, the one they go on with, whole, its sections with
-   * something to read, how many certificates they have, and whether they see the progress of their company.
+   * something to read, its paths of courses, how many certificates they have, and whether they see the progress of their company.
    */
   @Get('academy')
   @ApiOk(academySchema)
   @ApiProblems(401, 403, 422, 500, 503)
   async home(@Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor, @PortalAddress() portal: string | undefined): Promise<Academy> {
-    const { courses, current, sections, ...rest } = await this.getAcademy.execute({ actor, language });
+    const { courses, current, learningPaths, sections, ...rest } = await this.getAcademy.execute({ actor, language });
     return {
       ...rest,
-      courses: courses.map(({ finishedAt, exam, ...course }) => ({ ...course, finishedAt: finishedAt?.toISOString() ?? null, exam: offeredExamOrNull(exam) })),
+      courses: courses.map(academyCourseSummary),
+      learningPaths: learningPaths.map(academyLearningPathSummary),
       current: current === null ? null : academyCourse(current, portal),
       sections: [...sections],
     };
@@ -59,6 +62,14 @@ export class CustomerAcademyController {
   @ApiProblems(401, 403, 404, 422, 500, 503)
   async course(@Param({ schema: placePath }) path: PlacePath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor, @PortalAddress() portal: string | undefined): Promise<AcademyCourse> {
     return academyCourse(orProblem(await this.getCourse.execute({ actor, courseId: path.id, language })), portal);
+  }
+
+  /** A path of courses (ADR-0177 §3): the courses the customer sees in it, in its order, and how far they are. 404 `LEARNING_PATH_NOT_FOUND` for any other, one with no course to take now included. */
+  @Get('learning-paths/:id')
+  @ApiOk(academyLearningPathSchema)
+  @ApiProblems(401, 403, 404, 422, 500, 503)
+  async learningPath(@Param({ schema: placePath }) path: PlacePath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor, @PortalAddress() portal: string | undefined): Promise<AcademyLearningPath> {
+    return academyLearningPath(orProblem(await this.getLearningPath.execute({ actor, learningPathId: path.id, language })), portal);
   }
 
   /**

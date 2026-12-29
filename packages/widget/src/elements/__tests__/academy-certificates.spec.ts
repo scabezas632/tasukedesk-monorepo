@@ -18,7 +18,7 @@ const brand = { logo: null as string | null, header: '#1e3a8a', headerInk: '#fff
 const walked = { id: COURSE, title: 'Primeros pasos', description: 'Lo que hay que saber.', completedCount: 2, finishedAt: DAY, exam: null, givesCertificate: true };
 const summary = (overrides: object = {}) => ({ ...walked, articleCount: 2, ...overrides });
 const course = (overrides: object = {}) => ({ ...walked, certificateLook: { design, brand }, sections: [], articles: [offered(KEY, 'Cambiar la clave', read), offered(INVITE, 'Invitar a alguien', read)], ...overrides });
-const home = (overrides: object = {}) => ({ name: 'Academia Obralia', courses: [summary()], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 1 }], certificateCount: 2, companyProgress: false, ...overrides });
+const home = (overrides: object = {}) => ({ name: 'Academia Obralia', courses: [summary()], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 1 }], learningPaths: [], certificateCount: 2, companyProgress: false, ...overrides });
 const forCourse = { id: COURSE, kind: 'COURSE', title: 'Primeros pasos', academyName: 'Academia Obralia', examNumber: null as number | null, earnedOn: '2027-01-03', annulledAt: null as string | null, name: 'Ana Pérez' as string | null, design, brand, signature: null, publicLink: null as object | null };
 const ofArticle = { ...forCourse, id: KEY, kind: 'ARTICLE', title: 'Cambiar la clave', examNumber: 2, earnedOn: '2026-12-30' };
 const certificate = (overrides: object = {}) => ({ ...forCourse, currentName: 'Ana Pérez', issuedAt: DAY, qr: null, ...overrides });

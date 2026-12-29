@@ -6,7 +6,7 @@ import type { SettleCourses } from '../../../application/customer-courses.js';
 import { CoursesHandler } from '../courses.handler.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
-const [PRODUCT, COURSE, ARTICLE, ID] = [id('aa'), id('d1'), id('c1'), id('e1')];
+const [PRODUCT, COURSE, ARTICLE, ID, PATH] = [id('aa'), id('d1'), id('c1'), id('e1'), id('a9')];
 const AT = new Date('2027-01-03T12:00:00.000Z');
 
 const envelope = (type: string, payload: Record<string, unknown>): EventEnvelope => ({
@@ -23,10 +23,17 @@ describe('CoursesHandler', () => {
   it('settles the course that changed, and those of an article that was archived, on the day it happened', async () => {
     const { settled, handler } = make();
     expect(handler.consumer).toBe('knowledge-courses');
-    expect(handler.eventTypes).toEqual(['knowledge.course-updated', 'knowledge.course-published', 'knowledge.article-archived', 'knowledge.exam-changed']);
+    expect(handler.eventTypes).toEqual(['knowledge.course-updated', 'knowledge.course-published', 'knowledge.article-archived', 'knowledge.exam-changed', 'knowledge.course-archived', 'knowledge.learning-path-updated', 'knowledge.learning-path-published']);
     for (const type of ['knowledge.course-updated', 'knowledge.course-published']) await handler.handle(envelope(type, { courseId: COURSE, productId: PRODUCT }));
     await handler.handle(envelope('knowledge.article-archived', { articleId: ARTICLE, productId: PRODUCT }));
     expect(settled).toEqual([{ courseId: COURSE, productId: PRODUCT, at: AT }, { courseId: COURSE, productId: PRODUCT, at: AT }, { articleId: ARTICLE, productId: PRODUCT, at: AT }]);
+  });
+
+  it('settles the paths of a course that was archived, and a path that changed or was published (ADR-0177 §3)', async () => {
+    const { settled, handler } = make();
+    await handler.handle(envelope('knowledge.course-archived', { courseId: COURSE, productId: PRODUCT }));
+    for (const type of ['knowledge.learning-path-updated', 'knowledge.learning-path-published']) await handler.handle(envelope(type, { learningPathId: PATH, productId: PRODUCT }));
+    expect(settled).toEqual([{ courseId: COURSE, productId: PRODUCT, at: AT }, { learningPathId: PATH, productId: PRODUCT, at: AT }, { learningPathId: PATH, productId: PRODUCT, at: AT }]);
   });
 
   it('settles a course when its exam changes, and nothing when that of an article does', async () => {
@@ -36,7 +43,7 @@ describe('CoursesHandler', () => {
     expect(settled).toEqual([{ courseId: COURSE, productId: PRODUCT, at: AT }]);
   });
 
-  it.each(['knowledge.course-updated', 'knowledge.course-published', 'knowledge.article-archived', 'knowledge.exam-changed'])('fails for good for a payload of %s that breaks its contract', async (type) => {
+  it.each(['knowledge.course-updated', 'knowledge.course-published', 'knowledge.article-archived', 'knowledge.exam-changed', 'knowledge.course-archived', 'knowledge.learning-path-updated', 'knowledge.learning-path-published'])('fails for good for a payload of %s that breaks its contract', async (type) => {
     const { settled, handler } = make();
     await expect(handler.handle(envelope(type, { productId: PRODUCT }))).rejects.toBeInstanceOf(PermanentHandlerError);
     expect(settled).toEqual([]);

@@ -404,6 +404,16 @@ const walked = { completedCount: z.int().min(0), finishedAt: instant.nullable(),
 const articleCount = wholeFromOne;
 export const academyCourseSummarySchema = z.object({ id, title: z.string(), description: z.string(), language: articleLanguageSchema, articleCount, ...walked }).meta({ id: 'AcademyCourseSummary' });
 export type AcademyCourseSummary = z.infer<typeof academyCourseSummarySchema>;
+/** ADR-0177 §3: a path of courses before opening it: how many courses the customer sees in it, how many of them they finished, and the day they finished it, which is for good. */
+const walkedPath = { id, title: z.string(), description: z.string(), language: articleLanguageSchema, courseCount: wholeFromOne, completedCount: z.int().min(0), finishedAt: instant.nullable(), givesCertificate };
+export const academyLearningPathSummarySchema = z.object(walkedPath).meta({ id: 'AcademyLearningPathSummary' });
+export type AcademyLearningPathSummary = z.infer<typeof academyLearningPathSummarySchema>;
+/** `GET /v1/me/learning-paths/:id`: a path whole, with its courses in its order. `certificateLook`: how the certificate it gives looks; `null` when it gives none. */
+export const academyLearningPathSchema = z
+  .object({ ...walkedPath, certificateLook: certificateLookSchema.nullable(), courses: z.array(academyCourseSummarySchema).min(1) })
+  .meta({ id: 'AcademyLearningPath' });
+export type AcademyLearningPath = z.infer<typeof academyLearningPathSchema>;
+
 /** ADR-0177 §2: a section of a course as the customer goes through it: which of `articles` are in it and how many of those they completed. `language`: the one its title comes in. */
 const academyCourseSectionSchema = z.object({ title: z.string(), language: articleLanguageSchema, articleIds: z.array(id).min(1), completedCount: z.int().min(0) }).meta({ id: 'AcademyCourseSection' });
 
@@ -416,7 +426,7 @@ export type AcademyCourse = z.infer<typeof academyCourseSchema>;
 /**
  * `GET /v1/me/academy` (ADR-0170 §2, §5, §8): what a customer finds when they open the academy. `name`: the one its product gave it; `null` while it has none, and for a group, which has
  * several. `courses`: those the customer is in the middle of first, and the ones they finished last. `current`: the first of them that is not finished, whole, which is the one they go on with;
- * `null` when none is left. Its sections are the topics of the product that nothing contains, by name, and at the end, under the id `other` and without a `label`, what no topic leads to; for a
+ * `null` when none is left. `learningPaths`: the paths of courses (ADR-0177 §3), the ones in the middle first and the finished ones last. Its sections are the topics of the product that nothing contains, by name, and at the end, under the id `other` and without a `label`, what no topic leads to; for a
  * group, the aliases it offers, in its order. A course or a section with nothing to read is not there. `certificateCount`: how many `GET /v1/me/certificates` has. `companyProgress`: whether
  * `GET /v1/me/company-progress/people` answers this customer.
  */
@@ -425,6 +435,7 @@ export const academySchema = z
     name: z.string().nullable(),
     courses: z.array(academyCourseSummarySchema),
     current: academyCourseSchema.nullable(),
+    learningPaths: z.array(academyLearningPathSummarySchema),
     sections: z.array(z.object({ id: z.string(), label: z.string().nullable(), articleCount }).meta({ id: 'AcademySectionSummary' })),
     certificateCount: z.int().min(0),
     companyProgress: z.boolean(),

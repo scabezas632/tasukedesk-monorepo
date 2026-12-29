@@ -6,6 +6,7 @@ import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-arti
 import { InMemoryCertificateRepository } from '../../../../test/fakes/in-memory-certificate.repository.js';
 import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
+import { InMemoryLearningPathRepository } from '../../../../test/fakes/in-memory-learning-path.repository.js';
 import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -264,7 +265,7 @@ describe('the certificates of a customer', () => {
   });
 
   it('are counted in the academy, which leads to them, as many as the list has', async () => {
-    const academy = new GetAcademy({ ...deps, settings, topics: { topicsOf: () => Promise.resolve([]) } });
+    const academy = new GetAcademy({ ...deps, learningPaths: new InMemoryLearningPathRepository(), settings, topics: { topicsOf: () => Promise.resolve([]) } });
     const seen = async (actor: ActorRef = customer()) => [(await academy.execute({ actor })).certificateCount, (await listed(actor)).length];
     expect(await seen()).toEqual([0, 0]);
     const [kept, left] = [await earned('Entrar'), await earned('Salir')];

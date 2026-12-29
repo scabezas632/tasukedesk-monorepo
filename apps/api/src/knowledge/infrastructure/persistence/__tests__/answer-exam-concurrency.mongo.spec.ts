@@ -6,6 +6,7 @@ import { FakeKnowledgeCustomers } from '../../../../../test/fakes/fake-knowledge
 import { InMemoryArticleRepository } from '../../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryExamRepository } from '../../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../../test/fakes/in-memory-knowledge-settings.repository.js';
+import { InMemoryLearningPathRepository } from '../../../../../test/fakes/in-memory-learning-path.repository.js';
 import { InMemoryCourseRepository } from '../../../../../test/fakes/in-memory-course.repository.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
@@ -58,7 +59,7 @@ describe('an exam that is sent several times at once', () => {
     [articles, courses, exams] = [new InMemoryArticleRepository(), new InMemoryCourseRepository(), new InMemoryExamRepository()];
     const customers = new FakeKnowledgeCustomers({ productIds: [PRODUCT], aliases: [] });
     const readers = { markKnownIn: () => Promise.resolve() };
-    answer = new AnswerExam({ articles, courses, exams, attempts, progress, settings: new InMemoryKnowledgeSettingsRepository(), customers, readers, clock, ids, unitOfWork: new MongoTransactionRunner(db.connection), random: () => 0 });
+    answer = new AnswerExam({ learningPaths: new InMemoryLearningPathRepository(), articles, courses, exams, attempts, progress, settings: new InMemoryKnowledgeSettingsRepository(), customers, readers, clock, ids, unitOfWork: new MongoTransactionRunner(db.connection), random: () => 0 });
   });
 
   const exam = async (kind: ExamKind, examId: string, reviewArticleId: string | null): Promise<void> => {

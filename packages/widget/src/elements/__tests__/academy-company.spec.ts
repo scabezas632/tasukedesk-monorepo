@@ -11,7 +11,7 @@ const [ANA, BRUNO, CARLA, DANTE, KEY, INVITE, COURSE] = [id('9a01'), id('9a02'),
 const [DAY, BEFORE] = ['2027-01-03T15:00:00.000Z', '2026-12-30T15:00:00.000Z'];
 const article = { id: KEY, title: 'Cambiar la clave', summary: 'Los pasos para cambiarla.', language: 'es', completion: null };
 const section = { id: id('2a01'), label: 'Acceso', articleCount: 1 };
-const home = (overrides: object = {}) => ({ name: 'Academia Obralia', courses: [], current: null, sections: [section], certificateCount: 0, companyProgress: true, ...overrides });
+const home = (overrides: object = {}) => ({ name: 'Academia Obralia', courses: [], current: null, sections: [section], learningPaths: [], certificateCount: 0, companyProgress: true, ...overrides });
 
 const ana = { id: ANA, name: 'Ana Pérez' as string | null, courseCount: 1, articleCount: 4, examCount: 2, lastAt: DAY };
 const bruno = { ...ana, id: BRUNO, name: 'Bruno Soto', courseCount: 0, articleCount: 1, examCount: 0, lastAt: BEFORE };
@@ -114,7 +114,7 @@ describe('<tasuke-academy>: the progress of the company', () => {
       expect(asked(api.calls, PEOPLE)).toEqual([]);
       const others = await academy({ 'GET /v1/me/academy': respond.json(home({ companyProgress: false })) });
       expect(part(others.element, 'company-progress')).toBeNull();
-      const empty = await academy({ 'GET /v1/me/academy': respond.json(home({ sections: [], certificateCount: 1 })) });
+      const empty = await academy({ 'GET /v1/me/academy': respond.json(home({ sections: [], learningPaths: [], certificateCount: 1 })) });
       expect([part(empty.element, 'company-progress'), text(part(empty.element, 'my-certificates'))]).toEqual([null, 'Mis certificados 1']);
     });
 

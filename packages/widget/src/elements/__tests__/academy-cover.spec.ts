@@ -31,6 +31,7 @@ const home = (current: ReturnType<typeof walk> | null, overrides: object = {}) =
   courses: current === null ? [] : [summaryOf(current), other],
   current,
   sections: [{ id: ACCESS, label: 'Acceso', articleCount: 7 }],
+  learningPaths: [],
   certificateCount: 1,
   companyProgress: false,
   ...overrides,
