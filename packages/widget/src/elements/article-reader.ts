@@ -237,28 +237,33 @@ export class ArticleReader implements ReactiveController {
     if (chosen) chooseArticleLanguage(this.host.articleLanguageKey, language);
   }
 
-  /** What was read, on screen. An API before this one says neither its section, nor its languages, nor its video, nor the subtitles of it. */
+  /** What was read, on screen. An API before this one says neither its section, nor its languages, nor its video, nor the subtitles and the sounds of it. */
   private put(api: WidgetApi, article: OpenArticle, read: CustomerArticle): void {
     const { title, summary, language, languages, text, number, minutes, completion, exam, givesCertificate, video, section } = read;
     const parsed = parseArticleMarkdown(text);
     Object.assign(this, { completion, exam, givesCertificate, section: section ?? null });
-    const next: OpenArticle = { id: article.id, title, language, languages: languages ?? [language], body: { kind: 'ready', number, minutes, summary, text, document: parsed.ok ? parsed.document : undefined, video: video ? { ...video, captions: video.captions ?? [] } : null } };
+    const next: OpenArticle = { id: article.id, title, language, languages: languages ?? [language], body: { kind: 'ready', number, minutes, summary, text, document: parsed.ok ? parsed.document : undefined, video: video ? { ...video, captions: video.captions ?? [], audios: video.audios ?? [] } : null } };
     this.show(next);
     // The one that is there goes on: another language of the article shows the same video. Nothing of a new one is requested until the customer asks for it.
     if (video) this.video ??= this.playable(api, article.id, video.id);
-    this.video?.player.captions.suit();
+    this.video?.player.suit();
     this.loadImages();
   }
 
   /** A video is spoken in the language the article was first written in (ADR-0179 §6). */
   private playable(api: WidgetApi, articleId: string, videoId: string): PlayableVideo {
-    const captions = {
-      offered: () => (this.open?.body.kind === 'ready' ? (this.open.body.video?.captions ?? []) : []),
-      load: (id: string) => api.articleCaptions(articleId, id),
-      reads: () => this.open?.language ?? 'es',
-      sounds: () => this.open?.languages?.[0] ?? this.open?.language ?? 'es',
-    };
-    return playableVideo(() => api.articleVideo(articleId, videoId), captions, () => this.host.requestUpdate());
+    const shown = () => (this.open?.body.kind === 'ready' ? this.open.body.video : undefined);
+    return playableVideo({
+      load: (audioId = videoId) => api.articleVideo(articleId, audioId),
+      languages: {
+        reads: () => this.open?.language ?? 'es',
+        original: () => this.open?.languages?.[0] ?? this.open?.language ?? 'es',
+        audios: () => shown()?.audios ?? [],
+        captions: () => shown()?.captions ?? [],
+        loadCaptions: (id) => api.articleCaptions(articleId, id),
+      },
+      changed: () => this.host.requestUpdate(),
+    });
   }
 
   /** Loads the images the open article shows, each once. One that fails keeps its words; one that arrives after the article was left is never turned into an address. */

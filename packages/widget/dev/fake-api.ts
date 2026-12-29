@@ -671,7 +671,7 @@ export class FakeApi {
       if (this.academy.needsExam(customer, article.id)) throw new Problem(409, 'EXAM_REQUIRED');
       return send(response, 200, this.academy.complete(customer, article.id, this.now()));
     }
-    if (match[2].startsWith('videos/')) return send(response, 200, this.academy.video(`http://${request.headers.host ?? ''}`));
+    if (match[2].startsWith('videos/')) return send(response, 200, this.academy.video(`http://${request.headers.host ?? ''}`, match[2].slice('videos/'.length)));
     if (match[2].startsWith('captions/')) {
       const captions = DEMO_CAPTIONS.find(({ id }) => match?.[2] === `captions/${id}`);
       if (captions === undefined) throw new Problem(404, 'ARTICLE_CAPTIONS_NOT_FOUND');

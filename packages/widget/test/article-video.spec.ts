@@ -128,6 +128,19 @@ test.describe('the video of an article', () => {
     await expect.poll(shown).toEqual([['es', expect.any(String)]]);
   });
 
+  test('goes on at the same second in the language the customer chooses to hear (ADR-0179 §6)', async ({ page }) => {
+    await fast(page);
+    const academy = await openArticle(page);
+    await playButton(academy).click();
+    await playing(academy, '1080p');
+    await academy.locator('video').evaluate((video: HTMLVideoElement) => (video.currentTime = 6));
+    const audio = academy.getByRole('combobox', { name: copy('articles.audio') });
+    await expect(audio).toHaveValue('es');
+    await audio.selectOption({ label: 'English' });
+    await playing(academy, '1080p.webm?audio=en', 6);
+    expect((await state(academy)).paused).toBe(false);
+  });
+
   test('asks for another address when the one it has expired, and says so when that does not help', async ({ page }) => {
     await fast(page);
     const asked = await serveVideo(page, { '1080p': 'expired' }, {}, { '1080p': 'expired' });

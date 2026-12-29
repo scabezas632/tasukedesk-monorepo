@@ -167,7 +167,9 @@ export const es = {
     automatic: 'Automática',
     automaticNow: 'Automática ({quality})',
     videoFailed: 'No pudimos cargar el video.',
-    /** ADR-0179 §6: the subtitles of the video, each called by the name of its language in itself, and none. */
+    /** ADR-0179 §6: the languages the video is heard in and its subtitles, each called by its own name, and none. */
+    audio: 'Audio',
+    audioFailed: 'No pudimos cambiar el audio.',
     subtitles: 'Subtítulos',
     noSubtitles: 'Desactivados',
     subtitlesFailed: 'No pudimos cargar los subtítulos.',
@@ -443,6 +445,8 @@ export const en: Catalog<typeof es> = {
     automatic: 'Automatic',
     automaticNow: 'Automatic ({quality})',
     videoFailed: 'We could not load the video.',
+    audio: 'Audio',
+    audioFailed: 'We could not change the audio.',
     subtitles: 'Subtitles',
     noSubtitles: 'Off',
     subtitlesFailed: 'We could not load the subtitles.',

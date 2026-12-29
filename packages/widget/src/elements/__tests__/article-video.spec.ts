@@ -226,6 +226,50 @@ describe('the video of an article', () => {
     });
   });
 
+  describe('heard in another language (ADR-0179 §6)', () => {
+    const AUDIO = { language: 'en', id: id('1f05') };
+    const SPOKEN = `/v1/me/articles/${ARTICLE}/videos/${AUDIO.id}`;
+    const spoken = (extra: Parameters<typeof stubApi>[0] = {}): Parameters<typeof stubApi>[0] => ({
+      [`GET /v1/me/articles/${ARTICLE}`]: ({ path }: { path: string }) =>
+        respond.json(article({ languages: ['es', 'en'], video: { id: VIDEO, duration: LENGTH, coverId: null, captions: [], audios: [AUDIO] }, ...(path.includes('language=en') ? { language: 'en', title: 'Upload the site log' } : {}) })),
+      [`GET ${SPOKEN}`]: respond.json({ ...video('english'), id: AUDIO.id }),
+      ...extra,
+    });
+    const audio = (element: Element) => shadow(element).querySelector<HTMLSelectElement>('[part~="article-video-audio"]');
+    const hear = async (element: TasukeAcademy, language: string) => {
+      const select = audio(element);
+      if (select === null) throw new Error('No sound to choose');
+      select.value = language;
+      select.dispatchEvent(new Event('change'));
+      await settle(element);
+    };
+
+    it('offers each language by its name before the rest, and goes on in the one that is chosen', async () => {
+      const { api, element } = await reading(spoken());
+      await press(element, button(element));
+      expect([...(audio(element)?.options ?? [])].map((option) => [option.value, text(option), option.getAttribute('lang')])).toEqual([['es', 'Español', 'es'], ['en', 'English', 'en']]);
+      expect([audio(element)?.value, [...shadow(element).querySelectorAll('.video-choice > span')].map(text)]).toEqual(['es', ['Audio', 'Calidad']]);
+      const shown = player(element);
+      await hear(element, 'en');
+      expect([player(element), shown?.src, shown?.paused, audio(element)?.value]).toEqual([shown, 'https://store.example.test/720p?english', false, 'en']);
+      expect(asked(api.calls)).toEqual([FILE, SPOKEN]);
+    });
+
+    it('begins in the language of who reads it, and asks for that one alone', async () => {
+      const { api, element } = await reading(spoken(), { lang: 'en' });
+      await press(element, button(element));
+      expect([asked(api.calls), audio(element)?.value, text(audio(element)?.closest('label')?.querySelector('span'))]).toEqual([[SPOKEN], 'en', 'Audio']);
+    });
+
+    it('says that it could not change it, and goes on as it was', async () => {
+      const { element } = await reading(spoken({ [`GET ${SPOKEN}`]: respond.problem(404, 'ARTICLE_VIDEO_NOT_FOUND') }));
+      await press(element, button(element));
+      await hear(element, 'en');
+      const failed = part(element, 'article-video-audio-error');
+      expect([text(failed), failed?.getAttribute('role'), audio(element)?.value, player(element)?.src]).toEqual(['No pudimos cambiar el audio.', 'alert', 'es', 'https://store.example.test/720p?first']);
+    });
+  });
+
   it.each([
     ['no longer there', respond.problem(404, 'VIDEO_NOT_FOUND'), 'No pudimos cargar el video.'],
     ['of a customer whose session ended', respond.problem(401, 'CUSTOMER_AUTHENTICATION_FAILED'), 'No pudimos confirmar tu sesión. Vuelve a ingresar al sitio e inténtalo otra vez.'],

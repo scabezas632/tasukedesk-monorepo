@@ -1,5 +1,5 @@
 import { ARTICLE_LANGUAGES, ArticleVideoPlayer, articleVideoLabel } from '@tasuke/sdk';
-import type { ArticleLanguage, ArticleVideo, ArticleVideoChoice, ArticleVideoPlayerOptions, OfferedCaptions } from '@tasuke/sdk';
+import type { ArticleLanguage, ArticleVideoChoice, ArticleVideoPlayerOptions, OfferedCaptions } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { ref } from 'lit/directives/ref.js';
@@ -15,8 +15,8 @@ export interface PlayableVideo {
 }
 
 /** Making it requests nothing: the video is asked for when the customer presses it. */
-export function playableVideo(load: () => Promise<ArticleVideo>, captions: ArticleVideoPlayerOptions['captions'], changed: () => void): PlayableVideo {
-  const player = new ArticleVideoPlayer({ load, changed, ...(captions === undefined ? {} : { captions }) });
+export function playableVideo(options: ArticleVideoPlayerOptions): PlayableVideo {
+  const player = new ArticleVideoPlayer(options);
   let sized: ResizeObserver | undefined;
   return {
     player,
@@ -195,7 +195,7 @@ export interface VideoAbout {
   readonly captions: readonly OfferedCaptions[];
 }
 
-/** The video of the open article. Parts `article-video`, `article-video-play`, `article-video-error`, `article-video-player`, `article-video-subtitles`, `article-video-subtitles-error`, `article-video-quality`. */
+/** The video of the open article. Parts `article-video`, `article-video-play`, `article-video-error`, `article-video-player`, `article-video-audio`, `article-video-audio-error`, `article-video-subtitles`, `article-video-subtitles-error`, `article-video-quality`. */
 export function renderArticleVideo(element: TasukeElement, { player, attach }: PlayableVideo, about: VideoAbout): TemplateResult {
   return html`<div class="article-video" part="article-video">${player.state === 'READY' ? renderPlayer(element, about, player, attach) : renderButton(element, about, player)}</div>`;
 }
@@ -216,19 +216,34 @@ function renderButton(element: TasukeElement, { duration, cover }: VideoAbout, p
 
 /** Under it, only what there is to choose (ADR-0179 §6). */
 function renderPlayer(element: TasukeElement, { title, cover, captions }: VideoAbout, player: ArticleVideoPlayer, attach: PlayableVideo['attach']): TemplateResult {
-  const choices = [captions.length === 0 ? undefined : renderSubtitles(element, captions, player), player.versions.length < 2 ? undefined : renderQuality(element, player)].filter((choice) => choice !== undefined);
+  const choices = [
+    player.audios.length < 2 ? undefined : renderAudio(element, player),
+    captions.length === 0 ? undefined : renderSubtitles(element, captions, player),
+    player.versions.length < 2 ? undefined : renderQuality(element, player),
+  ].filter((choice) => choice !== undefined);
   return html`<div class="video-frame"><video part="article-video-player" controls playsinline tabindex="0" poster=${cover ?? nothing} aria-label=${title} ${ref(attach)}></video></div>
     ${choices.length === 0 ? nothing : html`<div class="video-foot" lang=${element.language}>${choices}</div>`}`;
 }
 
 /** Each language by its own name: who looks for «English» reads it. */
+const nameOf = (language: ArticleLanguage): string => ARTICLE_LANGUAGES.find((one) => one.language === language)?.name ?? language;
+
+function renderAudio(element: TasukeElement, player: ArticleVideoPlayer): TemplateResult {
+  return html`<label class="video-choice"
+      ><span>${element.t('articles.audio')}</span>
+      <select part="article-video-audio" @change=${(event: Event) => player.chooseAudio((event.target as HTMLSelectElement).value as ArticleLanguage)}>
+        ${player.audios.map((language) => html`<option value=${language} lang=${language} .selected=${player.audio === language}>${nameOf(language)}</option>`)}
+      </select></label
+    >${player.audioFailure === undefined ? nothing : html`<p class="field-error" part="article-video-audio-error" role="alert">${element.t('articles.audioFailed')}</p>`}`;
+}
+
 function renderSubtitles(element: TasukeElement, offered: readonly OfferedCaptions[], { captions }: ArticleVideoPlayer): TemplateResult {
-  const languages = ARTICLE_LANGUAGES.filter(({ language }) => offered.some((one) => one.language === language));
+  const languages = ARTICLE_LANGUAGES.map(({ language }) => language).filter((language) => offered.some((one) => one.language === language));
   return html`<label class="video-choice"
       ><span>${element.t('articles.subtitles')}</span>
       <select part="article-video-subtitles" @change=${(event: Event) => captions.choose(((event.target as HTMLSelectElement).value || undefined) as ArticleLanguage | undefined)}>
         <option value="" .selected=${captions.language === undefined}>${element.t('articles.noSubtitles')}</option>
-        ${languages.map(({ language, name }) => html`<option value=${language} lang=${language} .selected=${captions.language === language}>${name}</option>`)}
+        ${languages.map((language) => html`<option value=${language} lang=${language} .selected=${captions.language === language}>${nameOf(language)}</option>`)}
       </select></label
     >${captions.failure === undefined ? nothing : html`<p class="field-error" part="article-video-subtitles-error" role="alert">${element.t('articles.subtitlesFailed')}</p>`}`;
 }
