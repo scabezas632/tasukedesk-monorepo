@@ -60,7 +60,8 @@ la salida, el panel no deja enviar.
   `scr`, `ps1`, `vbs`, `js`, `jar`, `apk`, `dmg`, `sh`), documentos con macros (`docm`, `xlsm`, `pptm`), `html` y `svg`
   (pueden ejecutar código en un navegador).
 - Un documento de Office también se rechaza cuando declara sus partes de una forma que no es la habitual: en otra codificación que
-  UTF-8, con entidades, con letras escritas por su número o en una lista repetida. Ahí podría esconder que tiene macros.
+  UTF-8, con entidades, con letras escritas por su número o en una lista repetida. También si dice ser a la vez un OpenDocument. Ahí podría esconder
+  que tiene macros.
 - El tipo se detecta por el contenido (firma de bytes), no por la extensión ni por el tipo declarado; si no coinciden,
   se rechaza. Entre dos imágenes de la lista decide el contenido ([ADR-0166](0166-imagenes-estandar-por-su-contenido.md) §1).
 - Los adjuntos derivados de ADR-0048 (HTML original, texto completo) los genera Tasuke, no pasan por esta lista y se

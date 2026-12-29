@@ -225,8 +225,10 @@ function sniffZip(bytes: Uint8Array): SniffedContent {
   if (names.has('META-INF/MANIFEST.MF') || names.has('AndroidManifest.xml') || names.has('classes.dex') || entries.some((entry) => entry.name.endsWith('.class'))) return DENIED;
   if (entries.some((entry) => /(^|\/)vbaProject\.bin$/i.test(entry.name) || /(^|\/)vbaData\.xml$/i.test(entry.name))) return DENIED;
 
+  const lists = entries.filter((entry) => entry.name.toLowerCase() === CONTENT_TYPES.toLowerCase());
   const mimetype = entries.find((entry) => entry.name === 'mimetype');
   if (mimetype !== undefined) {
+    if (lists.length > 0) return UNKNOWN; // an Office file as well: taking it for an OpenDocument would leave its macros unseen
     const declared = readEntry(bytes, mimetype)?.trim();
     const type = declared === undefined ? undefined : OPEN_DOCUMENT[declared];
     if (type === undefined) return UNKNOWN;
@@ -234,7 +236,7 @@ function sniffZip(bytes: Uint8Array): SniffedContent {
   }
 
   if (names.has(CONTENT_TYPES)) {
-    const xml = contentTypesOf(bytes, entries.filter((entry) => entry.name.toLowerCase() === CONTENT_TYPES.toLowerCase()));
+    const xml = contentTypesOf(bytes, lists);
     if (xml === undefined) return UNKNOWN;
     if (/macroEnabled|vbaProject/i.test(xml)) return DENIED;
     if (names.has('word/document.xml')) return TYPE(AttachmentType.DOCX);

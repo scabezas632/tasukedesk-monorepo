@@ -75,6 +75,13 @@ describe('the type of an attachment, by its content (ADR-0049 §3)', () => {
       expect(reasonOf(bytes, 'ventas.xlsx')).toBe('NOT_ALLOWED');
     });
 
+    it('refuses one that says it is an OpenDocument too, by its name or embedded in a workbook of before 2007', () => {
+      const both = workbook(['mimetype', 'application/vnd.oasis.opendocument.spreadsheet'], ['[Content_Types].xml', macros]);
+      expect(reasonOf(both, 'ventas.xlsx')).toBe('NOT_ALLOWED');
+      expect(reasonOf(both, 'ventas.ods')).toBe('NOT_ALLOWED');
+      expect(reasonOf(xlsOf(undefined, [['MBD0001', [['Package', both]]]]), 'ventas.xls', [...DEFAULT_ATTACHMENT_TYPES, AttachmentType.XLS])).toBe('DENIED');
+    });
+
     it.each<[string, string]>([
       ['with the mark of UTF-8', `\ufeff${clean}`],
       ['without a declaration', clean.replace(/^<\?xml.*?\?>/, '')],
