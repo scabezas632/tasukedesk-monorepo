@@ -103,13 +103,14 @@ const AROUND_NOW = `from=${new Date(Date.now() - DAY_MS).toISOString()}&to=${new
 /** What a customer of a tenant is given of the only article it publishes (ADR-0170 §2). */
 const articleOf = (tenant: Tenant) => ({ id: tenant.articleId, title: `Canary Article ${tenant.label}`, summary: `Canary article summary of ${tenant.label}`, language: 'es' });
 /** The same article in its academy, which its customer did not complete, and the course it is in (ADR-0170 §5). */
-const academyArticleOf = (tenant: Tenant) => ({ ...articleOf(tenant), minutes: 1, completion: null });
-const walkOf = (tenant: Tenant) => ({ id: tenant.courseId, language: 'es', title: `Canary Course ${tenant.label}`, description: `Canary course description of ${tenant.label}`, audience: null, minutes: 1, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null }, givesCertificate: true });
+/** A minute and a half of video and a few words (ADR-0178 §1). */
+const academyArticleOf = (tenant: Tenant) => ({ ...articleOf(tenant), minutes: 2, completion: null });
+const walkOf = (tenant: Tenant) => ({ id: tenant.courseId, language: 'es', title: `Canary Course ${tenant.label}`, description: `Canary course description of ${tenant.label}`, audience: null, minutes: 2, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null }, givesCertificate: true });
 const courseOf = (tenant: Tenant) => ({ ...walkOf(tenant), articleCount: 1 });
 /** The look of a certificate where nobody chose one, nor a brand. */
 const PLAIN_LOOK = { design: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } }, brand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' } };
 /** The path that course is in (ADR-0177 §3). */
-const pathOf = (tenant: Tenant) => ({ id: tenant.learningPathId, language: 'es', title: `Canary Path ${tenant.label}`, description: `Canary path description of ${tenant.label}`, courseCount: 1, minutes: 1, completedCount: 0, finishedAt: null, givesCertificate: true });
+const pathOf = (tenant: Tenant) => ({ id: tenant.learningPathId, language: 'es', title: `Canary Path ${tenant.label}`, description: `Canary path description of ${tenant.label}`, courseCount: 1, minutes: 2, completedCount: 0, finishedAt: null, givesCertificate: true });
 /** That course whole, which is the one its customer goes on with. */
 const currentOf = (tenant: Tenant) => ({ ...walkOf(tenant), certificateLook: PLAIN_LOOK, articles: [academyArticleOf(tenant)], sections: [] });
 /** The article as the search finds it for `canary`, which its summary says. */

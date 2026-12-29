@@ -111,10 +111,10 @@ describe('the courses of a product (ADR-0170 §5)', () => {
     await change(2, { translations: [english] }).expect(200);
     expect([await told('es'), await told('en'), (await coursesOf(customer))[0]?.audience]).toEqual(['Para quien trabaja en terreno', null, 'Para quien trabaja en terreno']);
     await change(3, { translations: [{ ...english, audience: 'For site crews' }] }).expect(200);
-    await change(4).expect(200);
+    await change(4).expect(200); // the same content is no new version
     expect([await told('es'), await told('en')]).toEqual(['Para quien trabaja en terreno', 'For site crews']);
-    expect((await change(5, { audience: 'Uno\nDos' }).expect(422)).body).toMatchObject({ code: 'INVALID_COURSE', field: 'audience', reason: 'INVALID' });
-    await change(5, { audience: '' }).expect(200);
+    expect((await change(4, { audience: 'Uno\nDos' }).expect(422)).body).toMatchObject({ code: 'INVALID_COURSE', field: 'audience', reason: 'INVALID' });
+    await change(4, { audience: '' }).expect(200);
     expect(courseSchema.strict().parse((await get(`${COURSES}/${id}`, editor).expect(200)).body)).toMatchObject({ audience: '', translations: [{ ...english, audience: 'For site crews' }] });
   });
 
