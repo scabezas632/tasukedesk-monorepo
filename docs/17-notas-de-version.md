@@ -12,6 +12,88 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.47.0 — 2026-12-29
+
+Cada artículo de la academia lleva ahora un video, que el cliente ve arriba de todo, con subtítulos y audio en cada idioma. Las
+instalaciones pueden aceptar además archivos de Excel antiguos (`.xls`), solo si no tienen macros. Sin migraciones ni variables
+obligatorias. El contrato de `/v1` es compatible, con [un cambio en cómo se guarda un artículo](#cambios-que-rompen-0470).
+
+> **Si la instalación guarda videos,** agregar `GET` a la regla CORS del bucket antes de actualizar. Los pasos están en
+> [«Actualizar desde 0.46.0»](#actualizar-desde-0460).
+
+### Qué trae
+
+- **Un video por artículo** ([ADR-0179](adr/0179-un-video-por-articulo.md)). Se sube en una tarjeta propia, arriba del texto, y es
+  el mismo en todos los idiomas.
+  - **El cliente lo ve primero,** con su portada, y debajo el título y el texto. No empieza solo.
+  - **Es opcional.** Un artículo sin video se ve como antes.
+- **Subtítulos en cada idioma** (ADR-0179 §5). Se suben en `.vtt` o `.srt`, se corrigen línea por línea en Dojo y se descargan.
+- **Audio en cada idioma** (ADR-0179 §6). Se sube solo el audio, y el navegador lo une a la imagen. El cliente lo elige debajo del
+  video, junto con los subtítulos y la calidad.
+- **Subtítulos escritos por un servicio, opcional** (ADR-0179 §7). Con Amazon Transcribe conectado, «Generar» deja un borrador que
+  una persona revisa. Viene apagado.
+- **Imágenes que se mueven** (ADR-0179 §9). El texto de un artículo admite GIF y WebP animado de hasta 5 MB, con un botón para
+  pausarlos.
+- **Excel de antes de 2007** ([ADR-0180](adr/0180-excel-antiguo-sin-macros.md)). La instalación puede aceptar `.xls`. Tasuke Desk
+  revisa cada uno, rechaza el que tiene macros o una contraseña y dice por qué. Viene apagado.
+- **Qué es cada cosa en Dojo.** Las páginas de artículos, cursos y rutas lo explican en una línea.
+
+**Seguridad:** hasta 0.46.0, un `.docx`, `.xlsx` o `.pptx` armado a propósito podía esconder que tenía macros y entrar como si no
+las tuviera. Ahora se rechaza ([ADR-0049](adr/0049-adjuntos.md)).
+
+### Cambios que rompen (0.47.0)
+
+El contrato no cambia, pero una petición que antes servía ahora se rechaza. Solo afecta a quien guarde artículos por la API:
+
+- **Guardar un artículo con un video dentro del texto responde 422.** El video va en `video`. Quien no lo menciona al guardar lo
+  deja como estaba.
+
+Lo demás es aditivo. `videos` sigue en el artículo, con el que muestra. `rejectedAttachments[].reason` de un mensaje puede valer
+`MACROS`, y el rechazo de un `.xls` lleva `reason: "MACROS"`: quien tenga la lista cerrada tiene que agregarlo.
+
+### Actualizar desde 0.46.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones. Respaldar antes.
+
+**1. Si la instalación guarda videos, agregar `GET` a la regla CORS del bucket**
+([Videos de los artículos](13-instalacion/03-configuracion.md#videos-de-los-artículos)). Con el módulo
+`deploy/terraform/attachments-bucket`, volver a aplicarlo. Sin ese método todo funciona, menos sumar un audio a un video ya subido;
+`doctor` lo avisa.
+
+**2. Actualizar.**
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). No escribir en Dojo mientras dura: una réplica de 0.46.0 no
+  conoce el video de un artículo, y si lo guarda, lo quita.
+- **Páginas abiertas:** quien tenga abiertos el panel, la academia o el widget tiene que recargar para ver los videos. El navegador
+  puede guardar el archivo anterior hasta cinco minutos.
+- **Los videos que estaban dentro de un texto dejan de verse.** El artículo se sigue leyendo sin ellos. Para que vuelvan, subir uno
+  en la tarjeta del artículo.
+- **Los archivos del widget y de la academia** de esta versión son `<api-url>/v1/widget/0.47.0/tasuke-widget.js` y
+  `<api-url>/v1/widget/0.47.0/tasuke-academy.js` (con SRI, cambiar la dirección y el `integrity`).
+- **Desde 0.45.0 o antes:** vale además lo de [«Actualizar desde 0.45.0»](#actualizar-desde-0450).
+
+**3. Opcional, cuando todas las réplicas tengan esta versión:**
+
+- **Aceptar `.xls`:** agregar `xls` a `ATTACHMENT_EXTRA_TYPES`. Una réplica anterior no arranca con ese valor.
+- **Generar subtítulos:** seguir [«Subtítulos de los videos»](13-instalacion/03-configuracion.md#subtítulos-de-los-videos) en orden.
+  **Primero va la política de AWS Organizations** que le impide a AWS usar los audios para mejorar su servicio. Tasuke Desk no puede
+  ponerla ni comprobarla. Después van los permisos, y al final `ARTICLE_CAPTIONS_GENERATOR=transcribe` (en Helm,
+  `api.articleVideos.captionsGenerator`).
+
+**Volver a 0.46.0:** arranca sin restaurar el respaldo. Antes, quitar `xls` de `ATTACHMENT_EXTRA_TYPES`. Los videos subidos con 0.47.0
+no se ven hasta actualizar otra vez, y guardar en 0.46.0 un artículo que lleva video se lo quita.
+
+### Limitaciones conocidas (0.47.0)
+
+- La imagen del video es una sola para todos los idiomas, y la portada no se puede elegir.
+- Dojo corrige el texto de los subtítulos, no sus tiempos. El buscador no los lee.
+- Generar subtítulos exige los videos en S3 de AWS.
+- **Falta probar** Amazon Transcribe con un video real, también con el bucket cifrado con una clave propia; un video de 30 minutos,
+  y Safari en el teléfono a pantalla completa.
+- Un `.xls` que en realidad es una página HTML o un CSV, como los que exportan algunos sistemas, se rechaza.
+- Siguen las [limitaciones de 0.46.0](#limitaciones-conocidas-0460).
+
 ## 0.46.0 — 2026-12-29
 
 Publicada desde la etiqueta `v0.46.0` (commit `b81d494f`). Las referencias de las imágenes y del chart están en

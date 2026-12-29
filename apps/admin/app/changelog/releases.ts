@@ -8,6 +8,47 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.47.0',
+    date: '2026-12-29',
+    changes: [
+      {
+        title: { es: 'Cada artículo lleva su video arriba de todo', en: 'Every article has its video at the top' },
+        text: {
+          es: 'En Dojo, «Agrega un video» está ahora arriba del texto, y ahí mismo lo ve tu cliente, con su portada. Un artículo lleva un solo video, el mismo en todos los idiomas. Mientras se convierte puedes seguir escribiendo.',
+          en: 'In Dojo, “Add a video” is now above the text, and that is where your customer sees it, with its cover. An article has one video, the same in every language. You can go on writing while it is converted.',
+        },
+      },
+      {
+        title: { es: 'Subtítulos y audio en cada idioma', en: 'Subtitles and audio in each language' },
+        text: {
+          es: 'Puedes subir los subtítulos de un video en un archivo, corregirlos línea por línea y descargarlos. También puedes subir solo el audio en otro idioma, sin grabar otro video. Tu cliente elige qué escucha y qué lee.',
+          en: 'You can upload the subtitles of a video in a file, correct them line by line and download them. You can also upload only the audio in another language, without recording another video. Your customer chooses what to hear and what to read.',
+        },
+      },
+      {
+        title: { es: 'GIF en los artículos', en: 'GIFs in the articles' },
+        text: {
+          es: 'Para mostrar un paso corto, agrega un GIF en el texto como cualquier imagen. Se puede pausar, y a quien pidió menos movimiento en su equipo se le muestra quieto.',
+          en: 'To show a short step, add a GIF to the text like any other image. It can be paused, and whoever asked for less motion on their device sees it still.',
+        },
+      },
+      {
+        title: { es: 'Qué es un artículo, un curso y una ruta', en: 'What an article, a course and a path are' },
+        text: {
+          es: 'Las tres páginas de Dojo lo explican en una línea, para saber por dónde empezar.',
+          en: 'The three pages of Dojo explain it in one line, so you know where to start.',
+        },
+      },
+      {
+        title: { es: 'Excel antiguos, si tu organización los acepta', en: 'Old Excel files, if your organization takes them' },
+        text: {
+          es: 'Un archivo .xls puede entrar en los tickets si no tiene macros ni contraseña. Si los tiene, se rechaza y se explica cómo enviarlo. Lo activa quien administra la instalación.',
+          en: 'An .xls file can come into the tickets if it has no macros and no password. If it does, it is refused, with an explanation of how to send it. Whoever runs the installation turns it on.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.46.0',
     date: '2026-12-29',
     changes: [
