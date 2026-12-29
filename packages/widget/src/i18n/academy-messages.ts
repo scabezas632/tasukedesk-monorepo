@@ -95,6 +95,7 @@ export const academyEs = {
     goOnWith: 'Sigue con {course}',
     /** The articles after the next step, when they are too many to name. */
     stepsLeft: '{count} más',
+    seeSteps: 'Ver los {count} pasos',
     finishedCourses: 'Cursos que completaste',
     finishedOn: 'El {date}',
     courseDone: 'Completaste el curso «{course}».',
@@ -349,6 +350,7 @@ export const academyEn: typeof academyEs = {
     startWith: 'Start with {course}',
     goOnWith: 'Continue with {course}',
     stepsLeft: '{count} more',
+    seeSteps: 'See the {count} steps',
     finishedCourses: 'Courses you completed',
     finishedOn: 'On {date}',
     courseDone: 'You have completed the course “{course}”.',

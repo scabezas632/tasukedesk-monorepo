@@ -275,6 +275,8 @@ export class TasukeAcademy extends TasukeElement {
     learningPath: { state: true },
     menuOpen: { state: true },
     searchOpen: { state: true },
+    unfolded: { state: true },
+    section: { state: true },
     words: { state: true },
     results: { state: true },
     completing: { state: true },
@@ -294,6 +296,9 @@ export class TasukeAcademy extends TasukeElement {
   /** A phone folds the menu, and the search. */
   declare private menuOpen: boolean;
   declare private searchOpen: boolean;
+  /** What they opened of the course in the cover of a portal, until they go somewhere else: its steps, where the page is narrow, and one of its sections. */
+  declare private unfolded: boolean;
+  declare private section: { readonly open: number | undefined } | undefined;
   /** What the search field says. */
   declare private words: string;
   /** What the words found, which goes over the page; none while there are too few of them to search for. */
@@ -345,6 +350,7 @@ export class TasukeAcademy extends TasukeElement {
     this.home = LOADING;
     this.menuOpen = false;
     this.searchOpen = false;
+    this.unfolded = false;
     this.words = '';
   }
 
@@ -377,6 +383,7 @@ export class TasukeAcademy extends TasukeElement {
     // So is a certificate over what it was opened from.
     if (this.certificates.open !== undefined && !isSame(this.below, this.under)) this.certificates.close();
     this.followTopic();
+    if (this.place !== undefined && !isSame(this.place, this.whereabouts)) [this.unfolded, this.section] = [false, undefined];
   }
 
   protected override updated(changed: PropertyValues<this>): void {
@@ -992,7 +999,7 @@ export class TasukeAcademy extends TasukeElement {
     const step = opened === undefined || this.reader.open === undefined ? -1 : course.articles.findIndex(({ id }) => id === this.reader.open?.id);
     return renderCoverCourse(
       this,
-      { course, at: opened === undefined ? undefined : step === -1 ? course.articles.length : step },
+      { course, at: opened === undefined ? undefined : step === -1 ? course.articles.length : step, unfolded: this.unfolded, section: this.section },
       {
         goOn: (origin) => {
           this.closePath(); // the course of the cover is not opened from the path under it
@@ -1015,6 +1022,8 @@ export class TasukeAcademy extends TasukeElement {
           this.certificates.close();
           this.openCourseExam(course, origin);
         },
+        unfold: () => (this.unfolded = !this.unfolded),
+        show: (section) => (this.section = { open: section }),
       },
     );
   }

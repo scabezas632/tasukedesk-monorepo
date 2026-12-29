@@ -5,9 +5,9 @@ import { isCurrent, renderFinished, renderTopics, sayStage, stagesOf } from './a
 import type { HomeWays, Stage } from './academy-home.js';
 import { WIDE } from './academy-menu.js';
 import type { MenuPage } from './academy-menu.js';
-import { aboutCourse, isDue, isStarted, nextOf, renderLanguage, withTitle } from './academy-courses.js';
+import { aboutCourse, isDue, isStarted, nextOf, renderLanguage, renderProgress, withTitle } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
-import { award, chevron, menu } from './icons.js';
+import { award, check, chevron, menu } from './icons.js';
 
 /** ADR-0176 §3: the academy as the whole page of a portal. Its coloured half stays beside every page; where both do not fit it goes over them. */
 export const COVER = 'cover';
@@ -150,6 +150,9 @@ export const coverStyles = css`
     text-decoration-thickness: 2px;
     text-underline-offset: 0.18em;
   }
+  .cover-outline .cover-course {
+    margin-block-start: 0;
+  }
   .cover-body.whole slot {
     display: contents;
   }
@@ -174,42 +177,69 @@ export const coverStyles = css`
   .cover-body progress::-moz-progress-bar {
     background: var(--_header-ink);
   }
+  /* Where the page is narrow the steps are folded: what comes next is the button over them. */
+  .cover-fold {
+    order: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--_space-2);
+    min-height: var(--_tap);
+    margin-block-end: calc(-1 * var(--_space-3));
+    padding: 0 var(--_space-3);
+    border: 0;
+    background: none;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .cover-fold svg {
+    transform: rotate(90deg);
+  }
+  .cover-fold[aria-expanded='true'] svg {
+    transform: rotate(-90deg);
+  }
+  .cover-fold + .cover-steps {
+    order: 2;
+    margin-block-start: var(--_space-3);
+  }
+  .cover-steps.folded {
+    display: none;
+  }
   .cover-steps {
-    margin: 0;
+    --_mark: 2.25rem;
+    display: grid;
+    gap: 0.125rem;
+    margin: 0 calc(-1 * var(--_space-2));
     padding: 0;
     list-style: none;
   }
-  .cover-steps li {
-    --_mark: 2.25rem;
-    position: relative;
+  .cover-steps li,
+  .cover-end {
     display: grid;
     grid-template-columns: var(--_mark) minmax(0, 1fr);
+    align-items: center;
     column-gap: 0.875rem;
-    padding-block-end: var(--_space-3);
+    padding: var(--_space-1) var(--_space-2);
+    border-radius: var(--_radius-control);
   }
-  .cover-steps li:last-child {
-    padding-block-end: 0;
+  /* Black under a light ink and white under a dark one, so what is written on it only gains contrast. A browser that cannot tell leaves it without a ground. */
+  .cover-steps [aria-current],
+  .cover-end[aria-current] {
+    background: color-mix(in srgb, oklch(from var(--_header-ink) calc((0.6 - l) * 1000) 0 0) 26%, var(--_header-bg));
   }
-  .cover-steps li:not(:last-child)::after {
-    content: '';
-    position: absolute;
-    inset-block: calc(var(--_mark) + var(--_space-1) + 1px) calc(1px - var(--_space-1));
-    inset-inline-start: calc(var(--_mark) / 2 - 1.5px);
-    border-inline-start: 3px dotted color-mix(in srgb, var(--_header-ink) 70%, var(--_header-bg));
-  }
-  .cover-steps .stage-mark {
-    margin-block-start: var(--_space-1);
+  .cover-body .stage-mark {
     border: 2px solid currentColor;
     background: none;
     color: inherit;
     font-size: 0.9375rem;
     font-weight: 800;
   }
-  .cover-steps .passed .stage-mark {
+  .cover-body .passed .stage-mark {
     border-color: transparent;
     background: color-mix(in srgb, var(--_header-ink) 22%, var(--_header-bg));
   }
-  .cover-steps :is([aria-current], .award) .stage-mark {
+  .cover-body [aria-current] > .stage-mark {
     border-color: var(--_header-ink);
     background: var(--_header-ink);
     color: var(--_header-bg);
@@ -230,12 +260,81 @@ export const coverStyles = css`
   button.cover-step {
     cursor: pointer;
   }
-  button.cover-step:hover {
+  button.cover-step:hover,
+  .cover-section:hover .cover-section-title {
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
   [aria-current] > .cover-step {
     font-weight: 800;
+  }
+  /* A course by its sections: a line between them, and the steps of the one that is open. */
+  .cover-sections {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cover-sections > li {
+    border-block-start: 1px solid color-mix(in srgb, var(--_header-ink) 32%, var(--_header-bg));
+  }
+  .cover-section {
+    display: grid;
+    grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--_space-2);
+    width: 100%;
+    min-height: 3rem;
+    padding: var(--_space-2) 0;
+    border: 0;
+    background: none;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.35;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .cover-section[aria-expanded='true'] > svg {
+    transform: rotate(90deg);
+  }
+  .cover-section-progress {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--_space-1);
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .cover-section-progress svg {
+    width: 1rem;
+    height: 1rem;
+  }
+  .cover-sections .cover-steps {
+    --_mark: 1.75rem;
+    margin-inline: 0;
+    padding-block-end: var(--_space-3);
+  }
+  .cover-sections :is(.stage-mark, .cover-step) {
+    font-size: 0.9375rem;
+  }
+  .cover-sections .stage-mark {
+    font-size: 0.8125rem;
+  }
+  .cover-end {
+    --_mark: 1.75rem;
+    grid-template-columns: var(--_mark) minmax(0, 1fr) auto;
+    min-height: 3rem;
+    padding-inline: 0;
+  }
+  .cover-end[aria-current] {
+    margin-inline: calc(-1 * var(--_space-2));
+    padding-inline: var(--_space-2);
+  }
+  .cover-end .cover-step {
+    font-weight: 700;
+  }
+  .cover-end .cover-section-progress {
+    font-weight: 500;
   }
   .cover-body .action {
     min-height: 3.25rem;
@@ -533,6 +632,15 @@ export const coverStyles = css`
     .cover-body .course-receives {
       display: grid;
     }
+    .cover-fold {
+      display: none;
+    }
+    .cover-steps,
+    .cover-fold + .cover-steps {
+      order: 0;
+      display: grid;
+      margin-block-start: 0;
+    }
     /* Without a course the page fills the cover: a drawing in the middle, its words at the foot. */
     .cover.first .cover-body.whole,
     .cover-body.whole {
@@ -546,32 +654,44 @@ export const coverStyles = css`
   }
 `;
 
-/** What the cover does with the course it shows. */
+/** What the cover does with the course it shows. `unfold` shows or hides its steps where the page is narrow; `show`, those of one of its sections. */
 export interface CoverWays {
   readonly goOn: (origin: Element) => void;
   readonly see: (origin: Element) => void;
   readonly open: (article: AcademyArticle, origin: Element) => void;
   readonly take: (origin: Element) => void;
+  readonly unfold: () => void;
+  readonly show: (section: number | undefined) => void;
 }
 
-/** The course the customer goes on with, or the one they are in. `at`: the step on screen, whose page has the button that goes on; without it, the cover has it. */
+/**
+ * The course the customer goes on with, or the one they are in. `at`: the step on screen, whose page has the button that goes on; without it, the cover has it. `unfolded`: its steps show also where the
+ * page is narrow. `section`: the one they opened or closed themselves; until then it is that of the step on screen.
+ */
 export interface CoverCourse {
   readonly course: AcademyCourse;
   readonly at: number | undefined;
+  readonly unfolded: boolean;
+  readonly section: { readonly open: number | undefined } | undefined;
 }
 
-function renderStep(host: AcademyHost, { articles }: AcademyCourse, stage: Stage, { open, take, see }: CoverWays): TemplateResult {
+type StepWays = Pick<CoverWays, 'open' | 'take' | 'see'>;
+
+/** The mark of a step and its name, which leads to it when there is somewhere to go. */
+function renderStepName(host: AcademyHost, { articles }: AcademyCourse, stage: Stage, { open, take, see }: StepWays): TemplateResult {
   const { mark, name } = sayStage(host, stage);
   const article = stage.kind === 'article' ? articles[stage.place - 1] : undefined;
   const press = article !== undefined ? (origin: Element) => open(article, origin) : stage.kind === 'exam' ? take : stage.kind === 'several' ? see : undefined;
-  const passed = 'state' in stage && stage.state === 'done';
-  return html`<li class=${passed ? 'passed' : stage.kind === 'certificate' ? 'award' : ''} aria-current=${isCurrent(stage) ? 'step' : nothing}>
-    <span class="stage-mark" aria-hidden=${typeof mark === 'number' ? nothing : 'true'}>${mark}</span>
+  return html`<span class="stage-mark" aria-hidden=${typeof mark === 'number' ? nothing : 'true'}>${mark}</span>
     ${press === undefined
       ? html`<span class="cover-step">${name}</span>`
-      : html`<button type="button" class="cover-step" part="cover-step" data-article=${article?.id ?? nothing} @click=${(event: Event) => press(event.currentTarget as Element)}><span>${name}</span></button>`}
-  </li>`;
+      : html`<button type="button" class="cover-step" part="cover-step" data-article=${article?.id ?? nothing} @click=${(event: Event) => press(event.currentTarget as Element)}><span>${name}</span></button>`}`;
 }
+
+const isPassed = (stage: Stage): boolean => 'state' in stage && stage.state === 'done';
+
+const renderStep = (host: AcademyHost, course: AcademyCourse, stage: Stage, ways: StepWays): TemplateResult =>
+  html`<li class=${isPassed(stage) ? 'passed' : ''} aria-current=${isCurrent(stage) ? 'step' : nothing}>${renderStepName(host, course, stage, ways)}</li>`;
 
 /** «Seguir con «Crear un folio»», by the name of what comes next. Part `next-step-button`. */
 function renderOnwards(host: AcademyHost, course: AcademyCourse, { goOn }: CoverWays): TemplateResult | typeof nothing {
@@ -582,18 +702,61 @@ function renderOnwards(host: AcademyHost, course: AcademyCourse, { goOn }: Cover
 }
 
 /**
- * Where the customer is in their course: how far, the steps near them and the button that goes on. A long course counts the far ones together, and leads to all of them. Parts `cover`, `cover-course`,
- * `cover-progress`, `cover-steps`, `cover-step` and `next-step-button`.
+ * Where the customer is in their course: how far, the steps near them and the button that goes on. A long course counts the far ones together, and leads to all of them. Where the page is narrow the steps
+ * are folded, since the page is under them. Parts `cover`, `cover-course`, `cover-progress`, `steps-button`, `cover-steps`, `cover-step` and `next-step-button`.
  */
-export function renderCoverCourse(host: AcademyHost, { course, at }: CoverCourse, ways: CoverWays): TemplateResult {
-  const see = (event: Event): void => ways.see(event.currentTarget as Element);
+export function renderCoverCourse(host: AcademyHost, { course, at, unfolded, section }: CoverCourse, ways: CoverWays): TemplateResult {
+  const title = html`<button type="button" class="cover-course" part="cover-course" lang=${course.language} @click=${(event: Event) => ways.see(event.currentTarget as Element)}>${course.title}</button>`;
+  if (at !== undefined && course.sections.length > 0) return renderOutline(host, course, at, title, section, ways);
+  const count = course.articles.length + (course.exam === null ? 0 : 1);
+  const folds = at === undefined && count > 1;
   return html`<section class="cover-body" part="cover" aria-label=${course.title}>
     <p part="cover-progress">${host.t('academy.yourCourse')} · ${aboutCourse(host, { ...course, articleCount: course.articles.length })}</p>
-    <button type="button" class="cover-course" part="cover-course" lang=${course.language} @click=${see}>${course.title}</button>
-    <ol class="cover-steps" part="cover-steps">
+    ${title}
+    ${folds ? html`<button type="button" class="cover-fold" part="steps-button" aria-expanded=${unfolded ? 'true' : 'false'} aria-controls="cover-steps" @click=${ways.unfold}>${host.t('academy.seeSteps', { count: String(count) })}${chevron('')}</button>` : nothing}
+    <ol id="cover-steps" class=${folds && !unfolded ? 'cover-steps folded' : 'cover-steps'} part="cover-steps">
       ${stagesOf(course, MAX_STEPS, at).map((stage) => renderStep(host, course, stage, ways))}
     </ol>
     ${at === undefined ? renderOnwards(host, course, ways) : nothing}
+  </section>`;
+}
+
+/**
+ * A course by its sections (ADR-0177 §2) beside what is open of it: how many articles of each are completed and the steps of one at a time, then its exam and its certificate. Parts `cover-section`,
+ * `cover-section-button` and `cover-end`.
+ */
+function renderOutline(host: AcademyHost, course: AcademyCourse, at: number, title: TemplateResult, chosen: CoverCourse['section'], ways: CoverWays): TemplateResult {
+  const { articles, sections } = course;
+  const stages = stagesOf(course, Number.POSITIVE_INFINITY, at);
+  const onScreen = articles[at]?.id;
+  const open = chosen === undefined ? sections.findIndex(({ articleIds }) => onScreen !== undefined && articleIds.includes(onScreen)) : chosen.open;
+  return html`<section class="cover-body cover-outline" part="cover" aria-label=${course.title}>
+    ${title}
+    <p class="progress" part="cover-progress">${renderProgress(host, { ...course, articleCount: articles.length, givesCertificate: false })}</p>
+    <ul class="cover-sections">
+      ${sections.map(({ title: name, language, articleIds, completedCount }, index) => {
+        const [isOpen, id, params] = [index === open, `cover-section-${index}`, { done: String(completedCount), count: String(articleIds.length) }];
+        return html`<li part="cover-section">
+          <button type="button" class="cover-section" part="cover-section-button" aria-expanded=${isOpen ? 'true' : 'false'} aria-controls=${isOpen ? id : nothing} @click=${() => ways.show(isOpen ? undefined : index)}>
+            ${chevron('')}<span class="cover-section-title" lang=${language}>${name}</span>
+            <span class="cover-section-progress">${completedCount === articleIds.length ? check('') : nothing}<span aria-hidden="true">${host.t('academy.sectionProgress', params)}</span> <span class="visually-hidden">${host.t('academy.sectionProgressAbout', params)}</span></span>
+          </button>
+          ${isOpen
+            ? html`<ol id=${id} class="cover-steps" part="cover-steps">
+                ${stages.filter((stage, place) => stage.kind === 'article' && articleIds.includes(articles[place]?.id ?? '')).map((stage) => renderStep(host, course, stage, ways))}
+              </ol>`
+            : nothing}
+        </li>`;
+      })}
+      ${stages.slice(articles.length).map(
+        (stage) =>
+          html`<li>
+            <div class=${isPassed(stage) ? 'cover-end passed' : 'cover-end'} part="cover-end" aria-current=${isCurrent(stage) ? 'step' : nothing}>
+              ${renderStepName(host, course, stage, ways)} ${stage.kind === 'certificate' && course.finishedAt === null ? html`<span class="cover-section-progress">${host.t('academy.atTheEnd')}</span>` : nothing}
+            </div>
+          </li>`,
+      )}
+    </ul>
   </section>`;
 }
 
