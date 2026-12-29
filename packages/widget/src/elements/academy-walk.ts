@@ -232,16 +232,23 @@ const PATH_WORDS: ReceivesWords = { about: 'academy.learningPathSheetAbout', slo
 /** What may give a certificate: a course, or a path, which has no exam. */
 type Certified = Pick<AcademyCourse, 'finishedAt' | 'title' | 'certificateLook'> & { readonly exam?: OfferedExam | null };
 
+/** The certificate it gives, small, with the look of its product: theirs once finished, and until then with what it will say. */
+export const renderSheetOf = (host: AcademyHost, { finishedAt, exam = null, title, certificateLook }: Certified, { academyName, name }: Receiver): TemplateResult | typeof nothing =>
+  certificateLook === null
+    ? nothing
+    : renderSmallSheet(host, {
+        ...certificateLook,
+        academyName,
+        name: finishedAt === null ? host.t('academy.yourName') : name,
+        title,
+        date: finishedAt === null ? host.t(exam === null ? 'academy.finishDate' : 'academy.passDate') : formatDay(finishedAt, host.language),
+      });
+
 /** «Lo que recibes al terminar»: the certificate it gives, with the look of its product, which once finished is theirs and opens. */
-export function renderReceives(host: AcademyHost, { finishedAt, exam = null, title, certificateLook }: Certified, { academyName, name }: Receiver, see: (origin: Element) => void, words = COURSE_WORDS): TemplateResult | typeof nothing {
-  if (certificateLook === null) return nothing;
-  const sheet = renderSmallSheet(host, {
-    ...certificateLook,
-    academyName,
-    name: finishedAt === null ? host.t('academy.yourName') : name,
-    title,
-    date: finishedAt === null ? host.t(exam === null ? 'academy.finishDate' : 'academy.passDate') : formatDay(finishedAt, host.language),
-  });
+export function renderReceives(host: AcademyHost, certified: Certified, receiver: Receiver, see: (origin: Element) => void, words = COURSE_WORDS): TemplateResult | typeof nothing {
+  const { finishedAt, title } = certified;
+  const sheet = renderSheetOf(host, certified, receiver);
+  if (sheet === nothing) return nothing;
   return html`<h3 id="receives-title">${host.t('academy.youGet')}</h3>
     ${finishedAt === null
       ? html`<p class="visually-hidden">${host.t(words.about, { [words.slot]: title })}</p>

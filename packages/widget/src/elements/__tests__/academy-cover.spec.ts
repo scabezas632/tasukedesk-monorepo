@@ -6,6 +6,7 @@ import { click, focused, mount, part, parts, respond, settle, shadow, stubApi, t
 const id = (last: string) => `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b${last}`;
 const [ACCESS, FIRST_STEPS, SAFETY] = [id('2a01'), id('3a01'), id('3a02')];
 const DAY = '2027-01-03T15:00:00.000Z';
+const look = { design: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } }, brand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' } };
 const articleId = (place: number) => id(`1e${String(place).padStart(2, '0')}`);
 /** `count` articles, of which the first `done` are completed. */
 const articles = (count: number, done: number) =>
@@ -46,7 +47,7 @@ describe('<tasuke-academy layout="cover">', () => {
     vi.unstubAllGlobals();
   });
 
-  const academy = async (answer: object = home(walk()), attributes: Record<string, string> = { layout: 'cover' }) => {
+  const academy = async (answer: object = home(walk()), attributes: Record<string, string> = { layout: 'cover' }, routes: Parameters<typeof stubApi>[0] = {}) => {
     document.body.replaceChildren();
     const { current } = answer as { current: ReturnType<typeof walk> | null };
     const steps = current?.articles ?? [];
@@ -61,6 +62,7 @@ describe('<tasuke-academy layout="cover">', () => {
           [`PUT /v1/me/articles/${article.id}/reading`, () => new Response(null, { status: 204 })],
         ]),
       ),
+      ...routes,
     });
     return mount<TasukeAcademy>('tasuke-academy', attributes);
   };
@@ -222,6 +224,101 @@ describe('<tasuke-academy layout="cover">', () => {
       expect([part(element, 'cover-section-button'), steps(element).length]).toEqual([null, 7]);
       const plain = await at('Artículo 2', home(walk()));
       expect([part(plain, 'cover-section-button'), current(plain)]).toEqual([null, '2 Artículo 2']);
+    });
+  });
+
+  /** Finished, its page says so and what to go on with; its steps are in the cover. */
+  describe('on the page of a finished course', () => {
+    const PATH = id('4a01');
+    const finished = (overrides: object = {}) => walk(3, 3, { finishedAt: DAY, exam: { questionCount: 10, passMark: 80, passedAt: DAY }, certificateLook: look, ...overrides });
+    const row = (element: Element, courseId: string) => shadow(element).querySelector<HTMLElement>(`[data-course="${courseId}"]`);
+    const routesOf = (course: ReturnType<typeof walk>) => ({
+      [`GET /v1/me/courses/${FIRST_STEPS}`]: respond.json(course),
+      [`GET /v1/me/courses/${SAFETY}`]: respond.json({ ...walk(4, 0), id: SAFETY, title: 'Seguridad en la obra' }),
+      [`GET /v1/me/articles/${articleId(1)}`]: respond.json({ ...course.articles[0], text: 'Abre tu perfil.', number: 1, exam: null, givesCertificate: false, videos: [] }),
+      [`PUT /v1/me/articles/${articleId(1)}/reading`]: () => new Response(null, { status: 204 }),
+    });
+    const ending = async (course = finished(), courses: readonly object[] = [other]) => {
+      const element = await academy(home(null, { courses: [summaryOf(course), ...courses] }), { layout: 'cover' }, routesOf(course));
+      await click(element, item(element, 'Cursos'));
+      await click(element, row(element, FIRST_STEPS));
+      return element;
+    };
+    const inPath = async (courses: readonly object[], overrides: object = {}) => {
+      const path = { id: PATH, title: 'Ser jefe de obra', description: 'Dos cursos en orden.', minutes: 6, language: 'es', courseCount: courses.length, completedCount: 1, finishedAt: null, givesCertificate: false, ...overrides };
+      const element = await academy(home(null, { courses, learningPaths: [path] }), { layout: 'cover' }, { ...routesOf(finished()), [`GET /v1/me/learning-paths/${PATH}`]: respond.json({ ...path, certificateLook: null, courses }) });
+      await click(element, item(element, 'Rutas'));
+      await click(element, part(element, 'learning-path-button'));
+      await click(element, row(element, FIRST_STEPS) ?? part(element, 'learning-path-course'));
+      return element;
+    };
+
+    it('says that it is finished, with its certificate, and offers another course', async () => {
+      const element = await ending();
+      expect([...shadow(element).querySelectorAll('h2')].map(text)).toEqual(['Terminaste «Primeros pasos»']);
+      expect(text(focused(element))).toBe('Terminaste «Primeros pasos»');
+      const finish = part(element, 'course-finish');
+      expect(text(finish)).toContain('Tu certificado está listo: lo encuentras cuando quieras en «Mis certificados».');
+      expect(finish?.querySelector('[part~="certificate-sheet"]')).not.toBeNull();
+      expect(text(part(element, 'other-courses')?.querySelector('h3'))).toBe('Sigue con otro curso');
+      expect(parts(element, 'course-button').map((button) => button.dataset['course'])).toEqual([SAFETY]);
+      await click(element, row(element, SAFETY));
+      expect(text(focused(element))).toBe('Seguridad en la obra');
+    });
+
+    it('has every step in the cover, folded where the page is narrow, and leads to any of them', async () => {
+      const element = await ending();
+      expect(part(element, 'cover')?.getAttribute('aria-label')).toBe('Primeros pasos');
+      expect(text(part(element, 'cover-progress'))).toBe('Completado el 3 ene 2027');
+      expect(steps(element)).toEqual(['Artículo 1 Completado', 'Artículo 2 Completado', 'Artículo 3 Completado', 'Examen Completado', 'Certificado']);
+      expect(current(element)).toBe('Certificado');
+      expect(parts(element, 'article-button')).toEqual([]);
+      const fold = part(element, 'steps-button') as HTMLElement;
+      expect([text(fold), part(element, 'cover-steps')?.classList.contains('folded')]).toEqual(['Ver los 4 pasos', true]);
+      await click(element, fold);
+      expect(part(element, 'cover-steps')?.classList.contains('folded')).toBe(false);
+      await click(element, step(element, 'Artículo 1'));
+      expect(element.articleId).toBe(articleId(1));
+    });
+
+    it('never counts together the steps of a long one, which are nowhere else', async () => {
+      expect(steps(await ending(walk(20, 20, { finishedAt: DAY, exam: null })))).toHaveLength(21);
+    });
+
+    it('keeps the sections of a course that has them, folded with the rest', async () => {
+      const sections = [
+        { title: 'Antes de empezar', language: 'es', articleIds: [articleId(1), articleId(2)], minutes: 4, completedCount: 2 },
+        { title: 'Al cerrar', language: 'es', articleIds: [articleId(3)], minutes: 2, completedCount: 1 },
+      ];
+      const element = await ending(finished({ sections }));
+      expect(parts(element, 'cover-section-button').map((button) => [text(button.querySelector('.cover-section-title')), button.getAttribute('aria-expanded')])).toEqual([['Antes de empezar', 'false'], ['Al cerrar', 'false']]);
+      const list = () => shadow(element).getElementById(part(element, 'steps-button')?.getAttribute('aria-controls') ?? '');
+      expect(list()?.classList.contains('folded')).toBe(true);
+      await click(element, part(element, 'steps-button'));
+      expect(list()?.classList.contains('folded')).toBe(false);
+    });
+
+    it('says nothing of a certificate that it does not give, nor of other courses when there are none left', async () => {
+      const element = await ending(finished({ givesCertificate: false, certificateLook: null }), []);
+      expect(text(shadow(element).querySelector('h2'))).toBe('Terminaste «Primeros pasos»');
+      expect([part(element, 'see-certificate'), part(element, 'certificate-sheet'), part(element, 'other-courses')]).toEqual([null, null, null]);
+      expect(text(part(element, 'course-finish'))).not.toContain('certificado');
+    });
+
+    it('goes on with the next course of the path it was opened from, instead of any other', async () => {
+      const element = await inPath([summaryOf(finished()), other]);
+      expect(text(part(element, 'course-finish'))).toContain('Parte de la ruta «Ser jefe de obra».');
+      expect(part(element, 'other-courses')).toBeNull();
+      expect(text(shadow(element).querySelector('.home-part h3'))).toBe('Siguiente curso');
+      const next = part(element, 'next-course');
+      expect(text(next)).toContain('Seguridad en la obra');
+      await click(element, next);
+      expect(text(focused(element))).toBe('Seguridad en la obra');
+    });
+
+    it('says that the path is finished too after its last course', async () => {
+      const element = await inPath([summaryOf(finished())], { finishedAt: DAY });
+      expect([text(part(element, 'course-done')), text(part(element, 'to-path'))]).toEqual(['Completaste la ruta «Ser jefe de obra».', 'Volver a la ruta']);
     });
   });
 

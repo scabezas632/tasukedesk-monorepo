@@ -1,8 +1,9 @@
-import type { Academy, AcademyArticle, AcademyCourse, CustomerExam } from '@tasuke/sdk';
+import type { Academy, AcademyArticle, AcademyCourse, AcademyCourseSummary, CustomerExam } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { isCurrent, renderFinished, renderTopics, sayStage, stagesOf } from './academy-home.js';
 import type { HomeWays, Stage } from './academy-home.js';
+import type { AcademyKey } from '../i18n/academy-messages.js';
 import { WIDE } from './academy-menu.js';
 import type { MenuPage } from './academy-menu.js';
 import { aboutCourse, isDue, isStarted, nextOf, renderLanguage, renderProgress, withTitle } from './academy-courses.js';
@@ -130,6 +131,10 @@ export const coverStyles = css`
   .cover.first .cover-body {
     display: grid;
   }
+  .cover-title {
+    font-family: var(--_font-heading);
+    font-weight: 800;
+  }
   .cover-course {
     justify-self: start;
     min-height: var(--_tap);
@@ -208,7 +213,11 @@ export const coverStyles = css`
     order: 2;
     margin-block-start: var(--_space-3);
   }
-  .cover-steps.folded {
+  .cover-fold + .cover-sections {
+    order: 2;
+    margin-block-start: var(--_space-3);
+  }
+  :is(.cover-steps, .cover-sections).folded {
     display: none;
   }
   .cover-steps {
@@ -585,7 +594,8 @@ export const coverStyles = css`
   }
   .course-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(15em, 100%), 1fr));
+    /* Three in a row at most, which is how many there are. */
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(15em, (100% - 2 * var(--_space-4)) / 3)), 1fr));
     gap: var(--_space-4);
     margin: 0;
     padding: 0;
@@ -637,6 +647,73 @@ export const coverStyles = css`
   @container page (width < 34rem) {
     .course-card-button .article-summary {
       display: none;
+    }
+  }
+  /* The end of a course: the ink of the page, so that it is told from what comes after it. */
+  .cover-finish {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--_space-5);
+    padding: clamp(1.25rem, 5cqi, 3rem) var(--_page-side);
+    background: var(--_lead);
+    color: var(--_on-lead);
+  }
+  .cover-finish :focus-visible {
+    outline-color: currentColor;
+  }
+  .finish-about {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    align-content: center;
+    gap: var(--_space-4);
+    overflow-wrap: anywhere;
+  }
+  .finish-about h2 {
+    font-size: 1.875rem;
+    line-height: 1.08;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  .finish-about p {
+    max-width: 30rem;
+    color: inherit;
+    font-size: 1.0625rem;
+  }
+  .cover-page .finish-about :is(.crumb, .crumbs svg, .crumbs [aria-current]) {
+    color: inherit;
+  }
+  .finish-about .action {
+    min-height: 3.25rem;
+    padding-inline: var(--_space-5);
+    background: var(--_on-lead);
+    color: var(--_lead);
+    font-size: 1.0625rem;
+  }
+  .finish-sheet {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-self: center;
+    max-width: 23.75rem;
+    cursor: pointer;
+  }
+  .finish-path {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--_space-3) var(--_space-4);
+    font-weight: 600;
+  }
+  @container academy (width >= 44rem) {
+    .cover-finish {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 23.75rem);
+      gap: 2.5rem;
+    }
+    .cover-finish:not(:has(.finish-sheet)) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .finish-about h2 {
+      font-size: 2.75rem;
     }
   }
   /* The foot closes the page, edge to edge. */
@@ -716,11 +793,18 @@ export const coverStyles = css`
     .cover-body .course-receives {
       display: grid;
     }
+    .cover-title {
+      font-size: 1.875rem;
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      text-wrap: balance;
+    }
     .cover-fold {
       display: none;
     }
     .cover-steps,
-    .cover-fold + .cover-steps {
+    .cover-sections.folded,
+    .cover-fold + :is(.cover-steps, .cover-sections) {
       order: 0;
       display: grid;
       margin-block-start: 0;
@@ -871,8 +955,11 @@ function renderStepName(host: AcademyHost, { articles }: AcademyCourse, stage: S
 
 const isPassed = (stage: Stage): boolean => 'state' in stage && stage.state === 'done';
 
-const renderStep = (host: AcademyHost, course: AcademyCourse, stage: Stage, ways: StepWays): TemplateResult =>
-  html`<li class=${isPassed(stage) ? 'passed' : ''} aria-current=${isCurrent(stage) ? 'step' : nothing}>${renderStepName(host, course, stage, ways)}</li>`;
+/** What the page of a finished course shows. */
+const isCertificate = ({ kind }: Stage): boolean => kind === 'certificate';
+
+const renderStep = (host: AcademyHost, course: AcademyCourse, stage: Stage, ways: StepWays, isOnScreen = isCurrent): TemplateResult =>
+  html`<li class=${isPassed(stage) ? 'passed' : ''} aria-current=${isOnScreen(stage) ? 'step' : nothing}>${renderStepName(host, course, stage, ways)}</li>`;
 
 /** «Seguir con «Crear un folio»», by the name of what comes next. Part `next-step-button`. */
 function renderOnwards(host: AcademyHost, course: AcademyCourse, { goOn }: CoverWays): TemplateResult | typeof nothing {
@@ -882,6 +969,13 @@ function renderOnwards(host: AcademyHost, course: AcademyCourse, { goOn }: Cover
   return html`<button type="button" class="action" part="next-step-button" @click=${(event: Event) => goOn(event.currentTarget as Element)}><span>${words}</span>${chevron('')}</button>`;
 }
 
+/** What shows the steps where the page is narrow. Part `steps-button`. */
+const renderFold = (host: AcademyHost, count: number, unfolded: boolean, unfold: () => void): TemplateResult =>
+  html`<button type="button" class="cover-fold" part="steps-button" aria-expanded=${unfolded ? 'true' : 'false'} aria-controls="cover-steps" @click=${unfold}>${host.t('academy.seeSteps', { count: String(count) })}${chevron('')}</button>`;
+
+/** How many steps there are to take: the certificate is none. */
+const stepsIn = ({ articles, exam }: AcademyCourse): number => articles.length + (exam === null ? 0 : 1);
+
 /**
  * Where the customer is in their course: how far, the steps near them and the button that goes on. A long course counts the far ones together, and leads to all of them. Where the page is narrow the steps
  * are folded, since the page is under them. Parts `cover`, `cover-course`, `cover-progress`, `steps-button`, `cover-steps`, `cover-step` and `next-step-button`.
@@ -889,12 +983,12 @@ function renderOnwards(host: AcademyHost, course: AcademyCourse, { goOn }: Cover
 export function renderCoverCourse(host: AcademyHost, { course, at, unfolded, section }: CoverCourse, ways: CoverWays): TemplateResult {
   const title = html`<button type="button" class="cover-course" part="cover-course" lang=${course.language} @click=${(event: Event) => ways.see(event.currentTarget as Element)}>${course.title}</button>`;
   if (at !== undefined && course.sections.length > 0) return renderOutline(host, course, at, title, section, ways);
-  const count = course.articles.length + (course.exam === null ? 0 : 1);
+  const count = stepsIn(course);
   const folds = at === undefined && count > 1;
   return html`<section class="cover-body" part="cover" aria-label=${course.title}>
     <p part="cover-progress">${host.t('academy.yourCourse')} · ${aboutCourse(host, { ...course, articleCount: course.articles.length })}</p>
     ${title}
-    ${folds ? html`<button type="button" class="cover-fold" part="steps-button" aria-expanded=${unfolded ? 'true' : 'false'} aria-controls="cover-steps" @click=${ways.unfold}>${host.t('academy.seeSteps', { count: String(count) })}${chevron('')}</button>` : nothing}
+    ${folds ? renderFold(host, count, unfolded, ways.unfold) : nothing}
     <ol id="cover-steps" class=${folds && !unfolded ? 'cover-steps folded' : 'cover-steps'} part="cover-steps">
       ${stagesOf(course, MAX_STEPS, at).map((stage) => renderStep(host, course, stage, ways))}
     </ol>
@@ -907,14 +1001,45 @@ export function renderCoverCourse(host: AcademyHost, { course, at, unfolded, sec
  * `cover-section-button` and `cover-end`.
  */
 function renderOutline(host: AcademyHost, course: AcademyCourse, at: number, title: TemplateResult, chosen: CoverCourse['section'], ways: CoverWays): TemplateResult {
-  const { articles, sections } = course;
-  const stages = stagesOf(course, Number.POSITIVE_INFINITY, at);
-  const onScreen = articles[at]?.id;
-  const open = chosen === undefined ? sections.findIndex(({ articleIds }) => onScreen !== undefined && articleIds.includes(onScreen)) : chosen.open;
   return html`<section class="cover-body cover-outline" part="cover" aria-label=${course.title}>
     ${title}
-    <p class="progress" part="cover-progress">${renderProgress(host, { ...course, articleCount: articles.length, givesCertificate: false })}</p>
-    <ul class="cover-sections">
+    <p class="progress" part="cover-progress">${renderProgress(host, { ...course, articleCount: course.articles.length, givesCertificate: false })}</p>
+    ${renderSections(host, course, stagesOf(course, Number.POSITIVE_INFINITY, at), course.articles[at]?.id, chosen, ways)}
+  </section>`;
+}
+
+/**
+ * The cover of a finished course, whose page says so: the day, and every step, which are nowhere else. Where the page is narrow they are folded. Parts `cover`, `cover-title`, `cover-progress`,
+ * `steps-button` and those of the steps or of the sections.
+ */
+export function renderCoverFinished(host: AcademyHost, { course, unfolded, section }: Omit<CoverCourse, 'at'>, ways: CoverWays): TemplateResult {
+  const stages = stagesOf(course, Number.POSITIVE_INFINITY, course.articles.length);
+  const list = unfolded ? '' : 'folded';
+  return html`<section class="cover-body cover-finished" part="cover" aria-label=${course.title}>
+    <p class="cover-title" part="cover-title" lang=${course.language}>${course.title}</p>
+    <p class="progress" part="cover-progress">${renderProgress(host, { ...course, articleCount: course.articles.length, givesCertificate: false })}</p>
+    ${renderFold(host, stepsIn(course), unfolded, ways.unfold)}
+    ${course.sections.length > 0
+      ? renderSections(host, course, stages, undefined, section, ways, { list, isOnScreen: isCertificate })
+      : html`<ol id="cover-steps" class="cover-steps ${list}" part="cover-steps">
+          ${stages.map((stage) => renderStep(host, course, stage, ways, isCertificate))}
+        </ol>`}
+  </section>`;
+}
+
+/** The sections of a course, one of them open, then its exam and its certificate. `reading`: the article on screen, whose section opens by itself. */
+function renderSections(
+  host: AcademyHost,
+  course: AcademyCourse,
+  stages: readonly Stage[],
+  reading: string | undefined,
+  chosen: CoverCourse['section'],
+  ways: CoverWays,
+  { list, isOnScreen }: { readonly list: string; readonly isOnScreen: (stage: Stage) => boolean } = { list: '', isOnScreen: isCurrent },
+): TemplateResult {
+  const { articles, sections } = course;
+  const open = chosen === undefined ? sections.findIndex(({ articleIds }) => reading !== undefined && articleIds.includes(reading)) : chosen.open;
+  return html`<ul id="cover-steps" class="cover-sections ${list}">
       ${sections.map(({ title: name, language, articleIds, completedCount }, index) => {
         const [isOpen, id, params] = [index === open, `cover-section-${index}`, { done: String(completedCount), count: String(articleIds.length) }];
         return html`<li part="cover-section">
@@ -932,13 +1057,12 @@ function renderOutline(host: AcademyHost, course: AcademyCourse, at: number, tit
       ${stages.slice(articles.length).map(
         (stage) =>
           html`<li>
-            <div class=${isPassed(stage) ? 'cover-end passed' : 'cover-end'} part="cover-end" aria-current=${isCurrent(stage) ? 'step' : nothing}>
+            <div class=${isPassed(stage) ? 'cover-end passed' : 'cover-end'} part="cover-end" aria-current=${isOnScreen(stage) ? 'step' : nothing}>
               ${renderStepName(host, course, stage, ways)} ${stage.kind === 'certificate' && course.finishedAt === null ? html`<span class="cover-section-progress">${host.t('academy.atTheEnd')}</span>` : nothing}
             </div>
           </li>`,
       )}
-    </ul>
-  </section>`;
+    </ul>`;
 }
 
 /**
@@ -1003,27 +1127,70 @@ export const renderCoverMenu = (name: string, pages: readonly MenuPage[], open: 
     <div class="cover-tools">${textSize}<slot name="actions"></slot></div>
   </div>`;
 
-/** The other courses that are not finished, a card for each, with the way to all of them when they are too many. Parts `other-courses`, `course-button` and `all-courses`. */
-function renderOthers(host: AcademyHost, courses: Academy['courses'], current: Academy['current'], { seeCourse, seeCourses }: HomeWays): TemplateResult | typeof nothing {
-  const others = courses.filter(({ id, finishedAt }) => finishedAt === null && id !== current?.id);
+/** A course to open, as a card. */
+const renderCourseCard = (host: AcademyHost, course: AcademyCourseSummary, named: string, see: (course: AcademyCourseSummary, origin: Element) => void): TemplateResult =>
+  html`<li>
+    <button type="button" class="card course-card-button" part=${named} data-course=${course.id} @click=${(event: Event) => see(course, event.currentTarget as Element)}>
+      <span class="article-title" lang=${course.language}>${course.title}</span> <span class="article-summary" lang=${course.language}>${course.description}</span>
+      <span class="row-about">${aboutCourse(host, course)} ${course.givesCertificate ? html`<span class="gives">${award('')}${host.t('academy.withCertificate')}</span>` : nothing} ${renderLanguage(host, course.language)}</span>
+    </button>
+  </li>`;
+
+/** The courses that are not finished but `except`, a card for each, with the way to all of them when they are too many. Parts `other-courses`, `course-button` and `all-courses`. */
+function renderOthers(host: AcademyHost, courses: Academy['courses'], except: string | undefined, { seeCourse, seeCourses }: Pick<HomeWays, 'seeCourse' | 'seeCourses'>, title: AcademyKey = 'academy.otherCourses'): TemplateResult | typeof nothing {
+  const others = courses.filter(({ id, finishedAt }) => finishedAt === null && id !== except);
   if (others.length === 0) return nothing;
   return html`<section class="home-part" part="other-courses" aria-labelledby="others-title">
     <div class="home-title">
-      <h3 id="others-title">${host.t('academy.otherCourses')}</h3>
+      <h3 id="others-title">${host.t(title)}</h3>
       ${others.length > OTHERS_SHOWN ? html`<button type="button" class="quiet" part="all-courses" @click=${seeCourses}>${host.t('academy.allCourses', { count: String(courses.length) })}</button>` : nothing}
     </div>
     <ul class="course-cards">
-      ${others.slice(0, OTHERS_SHOWN).map(
-        (course) =>
-          html`<li>
-            <button type="button" class="card course-card-button" part="course-button" data-course=${course.id} @click=${(event: Event) => seeCourse(course, event.currentTarget as Element)}>
-              <span class="article-title" lang=${course.language}>${course.title}</span> <span class="article-summary" lang=${course.language}>${course.description}</span>
-              <span class="row-about">${aboutCourse(host, course)} ${course.givesCertificate ? html`<span class="gives">${award('')}${host.t('academy.withCertificate')}</span>` : nothing} ${renderLanguage(host, course.language)}</span>
-            </button>
-          </li>`,
-      )}
+      ${others.slice(0, OTHERS_SHOWN).map((course) => renderCourseCard(host, course, 'course-button', seeCourse))}
     </ul>
   </section>`;
+}
+
+/** What the page of a finished course shows, and where it leads. */
+export interface Finish {
+  readonly crumbs: TemplateResult;
+  /** The path it was opened from, and what follows it there: its next course, or how the path ends. */
+  readonly path: { readonly note: TemplateResult; readonly next: AcademyCourseSummary | undefined; readonly goOn: () => void; readonly end: TemplateResult | typeof nothing } | undefined;
+  /** None when it gives none. */
+  readonly certificate: { readonly sheet: TemplateResult | typeof nothing; readonly isReady: boolean; readonly see: (origin: Element) => void } | undefined;
+  readonly courses: Academy['courses'];
+}
+
+/**
+ * The page of a finished course: that it is, over the ink, with its certificate; then what to go on with, which is the next course of its path or any other. Parts `course-finish`, `see-certificate`,
+ * `certificate-sheet`, `next-course` and those of the other courses.
+ */
+export function renderFinish(host: AcademyHost, course: AcademyCourse, { crumbs, path, certificate, courses }: Finish, ways: Pick<HomeWays, 'seeCourse' | 'seeCourses'>): TemplateResult {
+  const next = path?.next;
+  return html`<div class="page" part="page">
+    <section class="cover-finish" part="course-finish" aria-labelledby="finish-title">
+      <div class="finish-about">
+        ${crumbs}
+        <h2 id="finish-title" tabindex="-1">${withTitle(host, 'academy.finishedTitle', 'course', course.title, course.language)}</h2>
+        ${path === undefined ? nothing : path.note}
+        ${certificate === undefined
+          ? nothing
+          : html`${certificate.isReady ? html`<p>${host.t('academy.certificateReady')}</p>` : nothing}
+              <button type="button" class="action" part="see-certificate" @click=${(event: Event) => certificate.see(event.currentTarget as Element)}>${host.t('academy.seeCertificate')}</button>`}
+      </div>
+      ${certificate === undefined || certificate.sheet === nothing ? nothing : html`<div class="finish-sheet" @click=${(event: Event) => certificate.see(event.currentTarget as Element)}>${certificate.sheet}</div>`}
+    </section>
+    <div class="cover-main" part="cover-main">
+      ${next !== undefined
+        ? html`<section class="home-part" aria-labelledby="next-title">
+            <h3 id="next-title">${host.t('academy.nextPathCourse')}</h3>
+            <ul class="course-cards">
+              ${renderCourseCard(host, next, 'next-course', () => path?.goOn())}
+            </ul>
+          </section>`
+        : html`${path === undefined || path.end === nothing ? nothing : html`<div class="finish-path">${path.end}</div>`} ${renderOthers(host, courses, course.id, ways, 'academy.anotherCourse')}`}
+    </div>
+  </div>`;
 }
 
 /** A page of the menu: what it is and its search, what there is, each on its own ground. Parts `page`, `cover-head` and `cover-main`. */
@@ -1038,4 +1205,4 @@ export const renderCoverFoot = (note: TemplateResult | typeof nothing): Template
 
 /** The home beside the cover, which already has the course to go on with: what there is by topic, the other courses and the finished ones. */
 export const renderCoverHome = (host: AcademyHost, { courses, current, sections }: Academy, ways: HomeWays): TemplateResult =>
-  html`${renderTopics(host, sections, ways.seeTopic, 'academy.browseTopics')} ${renderOthers(host, courses, current, ways)} ${renderFinished(host, courses, ways)}`;
+  html`${renderTopics(host, sections, ways.seeTopic, 'academy.browseTopics')} ${renderOthers(host, courses, current?.id, ways)} ${renderFinished(host, courses, ways)}`;

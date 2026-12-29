@@ -89,6 +89,10 @@ export const academyEs = {
     startStep: 'Empezar con «{title}»',
     continueStep: 'Seguir con «{title}»',
     otherCourses: 'Otros cursos',
+    /** The page of a finished course, there. */
+    finishedTitle: 'Terminaste «{course}»',
+    certificateReady: 'Tu certificado está listo: lo encuentras cuando quieras en «Mis certificados».',
+    anotherCourse: 'Sigue con otro curso',
     browseTopics: 'Busca por tema',
     /** Over the next step of the customer: the course it is in, whether they are in the middle of it or not. */
     startWith: 'Empieza con {course}',
@@ -349,6 +353,9 @@ export const academyEn: typeof academyEs = {
     startStep: 'Start with “{title}”',
     continueStep: 'Continue with “{title}”',
     otherCourses: 'Other courses',
+    finishedTitle: 'You finished “{course}”',
+    certificateReady: 'Your certificate is ready: find it any time in “My certificates”.',
+    anotherCourse: 'Go on with another course',
     browseTopics: 'Browse by topic',
     startWith: 'Start with {course}',
     goOnWith: 'Continue with {course}',

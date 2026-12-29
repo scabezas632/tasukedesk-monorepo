@@ -33,7 +33,8 @@ import { examStyles, renderExam } from './academy-exam-page.js';
 import { crumbStyles, renderCrumbs } from './academy-crumbs.js';
 import type { Crumbs } from './academy-crumbs.js';
 import type { OpenExam } from './academy-exam.js';
-import { COVER, coverStyles, renderCoverAbout, renderCoverBrand, renderCoverExam, renderCoverFoot, renderCoverHome, renderCoverMenu, renderCoverPage, renderCoverCourse, renderCoverSlot } from './academy-cover.js';
+import { COVER, coverStyles, renderCoverAbout, renderCoverBrand, renderCoverExam, renderCoverFinished, renderCoverFoot, renderCoverHome, renderCoverMenu, renderCoverPage, renderCoverCourse, renderCoverSlot, renderFinish } from './academy-cover.js';
+import type { CoverWays, Finish } from './academy-cover.js';
 import { homeStyles, renderHome } from './academy-home.js';
 import { menuStyles, renderMenu, renderMenuBar } from './academy-menu.js';
 import type { AcademyMenu, MenuPage } from './academy-menu.js';
@@ -43,7 +44,7 @@ import type { Read } from './academy-read.js';
 import { answeredOf, foundTitle, renderFound, renderSearch, searchStyles } from './academy-search.js';
 import type { Answered, Found } from './academy-search.js';
 import { renderTopic, topicProgress, topicStyles } from './academy-topic.js';
-import { isPathStarted, receivesOfPath, renderAboutCourse, renderAboutPath, renderPathSteps, renderPathWalk, renderReceives, renderSteps, renderWalk, walkStyles } from './academy-walk.js';
+import { isPathStarted, receivesOfPath, renderAboutCourse, renderAboutPath, renderPathSteps, renderPathWalk, renderReceives, renderSheetOf, renderSteps, renderWalk, walkStyles } from './academy-walk.js';
 import type { PathWays, Receiver, WalkWays } from './academy-walk.js';
 import { ArticleReader } from './article-reader.js';
 import type { ArticleReadDetail, ArticleToRead, OpenArticle } from './article-reader.js';
@@ -657,7 +658,10 @@ export class TasukeAcademy extends TasukeElement {
     const content = await this.courseRead.of(readCourse(api, course.id, this.readingLanguage));
     if (content === undefined || (content.kind !== 'ready' && this.course?.content.kind === 'ready')) return;
     const named = content.kind === 'ready' ? { title: content.value.title, language: content.value.language } : {};
+    const held = this.shadowRoot?.activeElement;
     this.course = { ...course, ...named, content };
+    await this.updateComplete;
+    if (held?.isConnected === false) this.renderRoot.querySelector('h2')?.focus(); // a finished course has its title in the page, and one still being read in the cover
   }
 
   /** Asks for it again, after a failure. */
@@ -990,6 +994,7 @@ export class TasukeAcademy extends TasukeElement {
     const [{ course: open }, { open: exam }] = [this, this.exams];
     if (kind === 'exam' && exam?.asking === true && exam.content.kind === 'ready') return renderCoverExam(this, this.exams, exam, exam.content.value, () => this.closeExam());
     const opened = open?.content.kind === 'ready' ? open.content.value : undefined;
+    if (opened !== undefined && opened.finishedAt !== null && kind === 'course') return renderCoverFinished(this, { course: opened, unfolded: this.unfolded, section: this.section }, this.coverWays(opened, true));
     if (open !== undefined && kind === 'course') {
       const about = opened === undefined ? undefined : { ...opened, size: renderAboutCourse(this, opened), progress: isStarted(opened) || opened.finishedAt !== null ? renderProgress(this, { ...opened, articleCount: opened.articles.length, givesCertificate: false }) : undefined };
       return renderCoverAbout(this, this.named(open), about, opened === undefined ? nothing : this.renderReceives(opened));
@@ -1001,32 +1006,40 @@ export class TasukeAcademy extends TasukeElement {
     return renderCoverCourse(
       this,
       { course, at: opened === undefined ? undefined : step === -1 ? course.articles.length : step, unfolded: this.unfolded, section: this.section },
-      {
-        goOn: (origin) => {
-          this.closePath(); // the course of the cover is not opened from the path under it
-          this.goOn(course, origin);
-        },
-        see: (origin) => {
-          if (opened === undefined) this.closePath();
-          this.seeWhole(course, origin);
-        },
-        open: (article, origin) => {
-          if (opened === undefined) this.closePath();
-          if (opened === undefined) this.openCourse(course, origin, { kind: 'ready', value: course });
-          this.exams.close();
-          this.certificates.close();
-          this.openArticle(article, origin);
-        },
-        take: (origin) => {
-          if (opened === undefined) this.closePath();
-          if (opened === undefined) this.openCourse(course, origin, { kind: 'ready', value: course });
-          this.certificates.close();
-          this.openCourseExam(course, origin);
-        },
-        unfold: () => (this.unfolded = !this.unfolded),
-        show: (section) => (this.section = { open: section }),
-      },
+      this.coverWays(course, opened !== undefined),
     );
+  }
+
+  /** `isOpen`: the course is the one on screen; the one the cover shows over any other page is not opened from the path under it. */
+  private coverWays(course: AcademyCourse, isOpen: boolean): CoverWays {
+    const enter = (origin: Element): void => {
+      if (isOpen) return;
+      this.closePath();
+      this.openCourse(course, origin, { kind: 'ready', value: course });
+    };
+    return {
+      goOn: (origin) => {
+        this.closePath();
+        this.goOn(course, origin);
+      },
+      see: (origin) => {
+        if (!isOpen) this.closePath();
+        this.seeWhole(course, origin);
+      },
+      open: (article, origin) => {
+        enter(origin);
+        this.exams.close();
+        this.certificates.close();
+        this.openArticle(article, origin);
+      },
+      take: (origin) => {
+        enter(origin);
+        this.certificates.close();
+        this.openCourseExam(course, origin);
+      },
+      unfold: () => (this.unfolded = !this.unfolded),
+      show: (section) => (this.section = { open: section }),
+    };
   }
 
   private renderCoverPath(path: OpenPath): TemplateResult {
@@ -1249,9 +1262,10 @@ export class TasukeAcademy extends TasukeElement {
     const crumbs = renderCrumbs(this, { home: () => this.goHome(), place, current: this.named(course) });
     const of = path === undefined ? nothing : html`<p class="note" part="learning-path-note">${withTitle(this, 'academy.learningPathPart', 'path', path.title, path.language)}</p>`;
     const onward = content.kind === 'ready' ? this.renderOnwardInPath(content.value, 'action') : nothing;
+    if (this.isCover && content.kind === 'ready' && content.value.finishedAt !== null) return html`${this.renderFinish(content.value, crumbs, of)} ${renderCoverFoot(this.renderNote())}`;
     if (this.isCover) {
       return html`<div class="view walk-view">
-        ${crumbs} ${of} ${onward}
+        ${crumbs} ${of}
         ${content.kind === 'ready' ? renderSteps(this, content.value, this.walkWays(content.value)) : renderUnread(this, content, () => this.retryCourse(course))}
         </div>
         ${renderCoverFoot(this.renderNote())}`;
@@ -1262,6 +1276,20 @@ export class TasukeAcademy extends TasukeElement {
         ? renderWalk(this, content.value, this.receiverOf(content.value), this.renderNote(), this.walkWays(content.value), onward)
         : html`${this.renderNote()} ${renderUnread(this, content, () => this.retryCourse(course))}`}
     </div>`;
+  }
+
+  private renderFinish(course: AcademyCourse, crumbs: TemplateResult, note: TemplateResult | typeof nothing): TemplateResult {
+    const onward = this.onwardInPath(course);
+    const path: Finish['path'] = note === nothing ? undefined : { note, next: onward?.next, goOn: () => this.goOnInPath(course), end: this.renderOnwardInPath(course, 'action') };
+    const isAnnulled = this.earned.some(({ id, annulledAt }) => id === course.id && annulledAt !== null);
+    const certificate: Finish['certificate'] = course.givesCertificate ? { sheet: isAnnulled ? nothing : renderSheetOf(this, course, this.receiverOf(course)), isReady: !isAnnulled, see: this.walkWays(course).certificate } : undefined;
+    return renderFinish(this, course, { crumbs, path, certificate, courses: this.home.kind === 'ready' ? this.home.value.courses : [] }, {
+      seeCourse: (other, origin) => {
+        this.closePath();
+        this.openCourse(other, origin);
+      },
+      seeCourses: () => this.goTo(COURSES),
+    });
   }
 
   /** The title of a course, which may come in another language than the page. */
