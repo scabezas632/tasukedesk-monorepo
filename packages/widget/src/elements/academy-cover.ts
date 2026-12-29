@@ -154,7 +154,7 @@ export const coverStyles = css`
   .cover-body.whole slot {
     display: contents;
   }
-  .cover-body :is(.progress, .course-about, .article-mark) {
+  .cover-body :is(.progress, .course-about, .article-mark, .audience) {
     color: inherit;
   }
   .cover-body .progress {
@@ -503,11 +503,11 @@ export function renderCoverCourse(host: AcademyHost, { course, at }: CoverCourse
   </section>`;
 }
 
-/** What a course or a path is about, while its page is open under it or beside it: its title is that of the page. `receives` is the certificate it gives. */
-export const renderCoverAbout = (host: AcademyHost, title: TemplateResult, about: { readonly description: string; readonly language: string; readonly progress: TemplateResult } | undefined, receives: TemplateResult | typeof nothing): TemplateResult =>
+/** What a course or a path is about, while its page is open under it or beside it: its title is that of the page. `size` is what it has and takes; `progress`, how far the customer is once they started. `receives` is the certificate it gives. */
+export const renderCoverAbout = (host: AcademyHost, title: TemplateResult, about: { readonly description: string; readonly language: string; readonly size: TemplateResult; readonly progress: TemplateResult | undefined } | undefined, receives: TemplateResult | typeof nothing): TemplateResult =>
   html`<section class="cover-body" part="cover">
     <h2 tabindex="-1">${title}</h2>
-    ${about === undefined ? nothing : html`<p class="course-about" part="course-description" lang=${about.language}>${about.description}</p> ${renderLanguage(host, about.language)} <p class="progress" part="cover-progress">${about.progress}</p> ${receives}`}
+    ${about === undefined ? nothing : html`<p class="course-about" part="course-description" lang=${about.language}>${about.description}</p> ${renderLanguage(host, about.language)} ${about.size} ${about.progress === undefined ? nothing : html`<p class="progress" part="cover-progress">${about.progress}</p>`} ${receives}`}
   </section>`;
 
 /** Without a course to go on with the cover is of the page around the academy, which knows how it welcomes. */

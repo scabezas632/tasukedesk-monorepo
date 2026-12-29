@@ -1,7 +1,7 @@
 import type { AcademyArticle, AcademySection, AcademyTopic } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import { countOf, renderLanguage, renderMark } from './academy-courses.js';
+import { countOf, renderLanguage, renderLength, renderMark } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
 
 export const topicStyles = css`
@@ -100,7 +100,7 @@ export const topicStyles = css`
 /** What opens an article, from its row. */
 export type OpenRow = (article: AcademyArticle, row: Element) => void;
 
-/** Articles by their title, one below the other, with what `more` says of each under it, and at the end that it is in another language and what became of it. Part `article-button`. */
+/** Articles by their title, one below the other, with what `more` says of each under it, and at the end that it is in another language, how long it takes and what became of it. Parts `article-button` and `article-length`. */
 export function renderTitles<T extends AcademyArticle>(host: AcademyHost, articles: readonly T[], open: OpenRow, more?: (article: T) => TemplateResult): TemplateResult {
   return html`<ul>
     ${articles.map(
@@ -108,7 +108,7 @@ export function renderTitles<T extends AcademyArticle>(host: AcademyHost, articl
         html`<li>
           <button type="button" class="title-row" part="article-button" data-article=${article.id} @click=${(event: Event) => open(article, event.currentTarget as Element)}>
             <span class="title-text"><span class="article-title" lang=${article.language}>${article.title}</span> ${more?.(article) ?? nothing}</span>
-            <span class="title-marks">${renderLanguage(host, article.language)} ${renderMark(host, article)}</span>
+            <span class="title-marks">${renderLanguage(host, article.language)} ${renderLength(host, article)} ${renderMark(host, article)}</span>
           </button>
         </li>`,
     )}

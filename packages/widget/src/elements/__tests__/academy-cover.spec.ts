@@ -9,11 +9,13 @@ const DAY = '2027-01-03T15:00:00.000Z';
 const articleId = (place: number) => id(`1e${String(place).padStart(2, '0')}`);
 /** `count` articles, of which the first `done` are completed. */
 const articles = (count: number, done: number) =>
-  Array.from({ length: count }, (_, index) => ({ id: articleId(index + 1), title: `Artículo ${index + 1}`, summary: 'Los pasos.', language: 'es', completion: index < done ? { completedAt: DAY, updated: false } : null }));
+  Array.from({ length: count }, (_, index) => ({ id: articleId(index + 1), title: `Artículo ${index + 1}`, summary: 'Los pasos.', language: 'es', minutes: 2, completion: index < done ? { completedAt: DAY, updated: false } : null }));
 const walk = (count = 3, done = 1, overrides: object = {}) => ({
   id: FIRST_STEPS,
   title: 'Primeros pasos',
   description: 'Lo que conviene saber el primer día.',
+  audience: null,
+  minutes: 6,
   language: 'es',
   completedCount: done,
   finishedAt: null as string | null,
@@ -135,7 +137,7 @@ describe('<tasuke-academy layout="cover">', () => {
   it('never says that what was skipped is completed', async () => {
     const element = await academy(home(walk(20, 0)));
     await click(element, step(element, 'más'));
-    await click(element, parts(element, 'article-button').find((row) => text(row) === 'Artículo 15'));
+    await click(element, parts(element, 'article-button').find((row) => text(row.querySelector('.article-title')) === 'Artículo 15'));
     expect(current(element)).toBe('15 Artículo 15');
     expect(steps(element)[0]).toBe('14 más');
   });
@@ -156,7 +158,7 @@ describe('<tasuke-academy layout="cover">', () => {
     const element = await academy();
     const others = part(element, 'other-courses');
     expect(text(others?.querySelector('h3'))).toBe('Otros cursos');
-    expect([...(others?.querySelectorAll('button') ?? [])].map(text)).toEqual(['Seguridad en la obra 4 artículos y un examen']);
+    expect([...(others?.querySelectorAll('button') ?? [])].map(text)).toEqual(['Seguridad en la obra 4 artículos y un examen · unos 6 minutos']);
     expect(parts(element, 'note').map(text)).toEqual(['El equipo de soporte puede ver qué artículos abres y si te sirvieron.']);
     await click(element, others?.querySelector('button'));
     await settle(element);

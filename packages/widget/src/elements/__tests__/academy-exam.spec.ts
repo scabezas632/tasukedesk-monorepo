@@ -14,7 +14,7 @@ const DAY = '2027-01-03T15:00:00.000Z';
 const read = { completedAt: DAY, updated: false };
 const offer = { questionCount: 3, passMark: 80, passedAt: null as string | null };
 const passedOffer = { ...offer, passedAt: DAY };
-const offered = (articleId = KEY, title = 'Cambiar la clave', completion: object | null = null) => ({ id: articleId, title, summary: 'Los pasos para cambiarla.', language: 'es', completion });
+const offered = (articleId = KEY, title = 'Cambiar la clave', completion: object | null = null) => ({ id: articleId, title, summary: 'Los pasos para cambiarla.', language: 'es', minutes: 2, completion });
 const article = (overrides: object = {}) => ({ ...offered(), text: 'Abre tu perfil.', number: 4, exam: offer, videos: [], ...overrides });
 const home = (overrides: object = {}) => ({ name: 'Academia Obralia', courses: [], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 2 }], learningPaths: [], certificateCount: 0, companyProgress: false, ...overrides });
 const topic = (...articles: readonly object[]) => ({ id: ACCESS, label: 'Acceso', topics: [], articles });
@@ -682,11 +682,13 @@ describe('<tasuke-academy>: the exam', () => {
   });
 
   describe('of a course', () => {
-    const summary = (overrides: object = {}) => ({ id: COURSE, title: 'Primeros pasos', description: 'El primer día.', articleCount: 2, completedCount: 0, finishedAt: null, exam: offer, ...overrides });
+    const summary = (overrides: object = {}) => ({ id: COURSE, title: 'Primeros pasos', description: 'El primer día.', audience: null, minutes: 6, articleCount: 2, completedCount: 0, finishedAt: null, exam: offer, ...overrides });
     const course = (completions: ReadonlyArray<object | null>, overrides: object = {}) => ({
       id: COURSE,
       title: 'Primeros pasos',
       description: 'El primer día.',
+      audience: null,
+      minutes: 6,
       completedCount: completions.filter((completion) => completion !== null).length,
       finishedAt: null,
       exam: offer,
@@ -714,8 +716,8 @@ describe('<tasuke-academy>: the exam', () => {
     it('is counted with its articles, and is the last of its steps', async () => {
       const { element } = await opened();
       expect([...(part(element, 'course-articles')?.querySelectorAll('ol > li') ?? [])].map(text)).toEqual([
-        '1 Lo que sigue Cambiar la clave Los pasos para cambiarla. Iniciar',
-        '2 Invitar a alguien',
+        '1 Lo que sigue Cambiar la clave Los pasos para cambiarla. 2 min Iniciar',
+        '2 Invitar a alguien 2 min',
         '3 Examen 3 preguntas, se aprueba con 3',
       ]);
       expect(text(part(element, 'course-continue'))).toBe('Iniciar');

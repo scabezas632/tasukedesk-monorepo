@@ -11,10 +11,10 @@ const read = { completedAt: DAY, updated: false };
 const PEOPLE = '/v1/me/company-progress/people';
 const SUBJECTS = '/v1/me/company-progress/subjects';
 
-const course = (courseId: string, title: string, overrides: object = {}) => ({ id: courseId, title, description: `De qué trata ${title}.`, language: 'es', completedCount: 0, articleCount: 2, finishedAt: null as string | null, exam: null, givesCertificate: false, ...overrides });
+const course = (courseId: string, title: string, overrides: object = {}) => ({ id: courseId, title, description: `De qué trata ${title}.`, audience: null, minutes: 6, language: 'es', completedCount: 0, articleCount: 2, finishedAt: null as string | null, exam: null, givesCertificate: false, ...overrides });
 const COURSES = [course(FIRST, 'Primeros pasos', { completedCount: 2, finishedAt: DAY }), course(SECOND, 'Presupuestos', { completedCount: 1 }), course(THIRD, 'Cierre de obra')];
 const look = { design: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } }, brand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' } };
-const summary = (overrides: object = {}) => ({ id: PATH, title: 'Ser jefe de obra', description: 'Tres cursos en orden.', language: 'es', courseCount: 3, completedCount: 1, finishedAt: null as string | null, givesCertificate: false, ...overrides });
+const summary = (overrides: object = {}) => ({ id: PATH, title: 'Ser jefe de obra', description: 'Tres cursos en orden.', minutes: 6, language: 'es', courseCount: 3, completedCount: 1, finishedAt: null as string | null, givesCertificate: false, ...overrides });
 const path = (overrides: object = {}) => ({ ...summary(), certificateLook: null, courses: COURSES, ...overrides });
 const home = (overrides: object = {}) => ({ name: 'Academia Obralia', courses: COURSES, current: null, sections: [], learningPaths: [summary()], certificateCount: 0, companyProgress: false, ...overrides });
 
@@ -23,7 +23,7 @@ const walk = (done: number, finishedAt: string | null = null) => ({
   ...course(SECOND, 'Presupuestos', { completedCount: done, finishedAt }),
   certificateLook: null,
   sections: [],
-  articles: [ONE, TWO].map((articleId, index) => ({ id: articleId, title: `Artículo ${index + 1}`, summary: 'Los pasos.', language: 'es', completion: index < done ? read : null })),
+  articles: [ONE, TWO].map((articleId, index) => ({ id: articleId, title: `Artículo ${index + 1}`, summary: 'Los pasos.', language: 'es', minutes: 2, completion: index < done ? read : null })),
 });
 
 /** ADR-0177 §3 and §4: paths of courses, as the customer reads them. */
@@ -42,7 +42,7 @@ describe('<tasuke-academy>: the paths of courses', () => {
       [`GET /v1/me/courses/${THIRD}`]: respond.json({ ...walk(0), id: THIRD, title: 'Cierre de obra' }),
       ...Object.fromEntries(
         [ONE, TWO].flatMap((articleId, index) => [
-          [`GET /v1/me/articles/${articleId}`, respond.json({ id: articleId, title: `Artículo ${index + 1}`, summary: 'Los pasos.', language: 'es', completion: null, text: 'Abre tu perfil.', number: 1, exam: null, givesCertificate: false, videos: [] })],
+          [`GET /v1/me/articles/${articleId}`, respond.json({ id: articleId, title: `Artículo ${index + 1}`, summary: 'Los pasos.', language: 'es', minutes: 2, completion: null, text: 'Abre tu perfil.', number: 1, exam: null, givesCertificate: false, videos: [] })],
           [`PUT /v1/me/articles/${articleId}/reading`, () => new Response(null, { status: 204 })],
           [`PUT /v1/me/articles/${articleId}/completion`, respond.json(read)],
         ]),
@@ -92,7 +92,7 @@ describe('<tasuke-academy>: the paths of courses', () => {
     const rows = parts(element, 'learning-path-button');
     expect(rows.map((row) => text(row.querySelector('.article-title')))).toEqual(['Ser jefe de obra', 'New here', 'Hecha']);
     expect(text(rows[0]?.querySelector('.article-summary'))).toBe('Tres cursos en orden.');
-    expect(rows.map((row) => text(row.querySelector('.progress')))).toEqual(['1 de 3 cursos', '3 cursos En inglés', expect.stringMatching(/^Completada el /)]);
+    expect(rows.map((row) => text(row.querySelector('.progress')))).toEqual(['1 de 3 cursos', '3 cursos · unos 6 minutos En inglés', expect.stringMatching(/^Completada el /)]);
     expect(rows[0]?.querySelector('progress')?.getAttribute('max')).toBe('3');
     expect(rows[2]?.querySelector('.progress svg')).not.toBeNull();
   });
@@ -110,7 +110,7 @@ describe('<tasuke-academy>: the paths of courses', () => {
     expect(text(next)).toContain('1 de 2 artículos');
     expect(text(part(element, 'learning-path-continue'))).toBe('Seguir');
     expect([done, after].map((stage) => text(stage?.querySelector('[part~="learning-path-course"] .article-title')))).toEqual(['Primeros pasos', 'Cierre de obra']);
-    expect(text(after?.querySelector('.progress'))).toBe('2 artículos');
+    expect(text(after?.querySelector('.progress'))).toBe('2 artículos · unos 6 minutos');
     expect(part(element, 'course-receives')).toBeNull();
   });
 
@@ -167,7 +167,7 @@ describe('<tasuke-academy>: the paths of courses', () => {
   });
 
   it('goes on from an article of a finished course to the next course of the path', async () => {
-    const completed = { id: ONE, title: 'Artículo 1', summary: 'Los pasos.', language: 'es', completion: read, text: 'Abre tu perfil.', number: 1, exam: null, givesCertificate: false, videos: [] };
+    const completed = { id: ONE, title: 'Artículo 1', summary: 'Los pasos.', language: 'es', minutes: 2, completion: read, text: 'Abre tu perfil.', number: 1, exam: null, givesCertificate: false, videos: [] };
     const { element } = await walking({ [`GET /v1/me/courses/${SECOND}`]: respond.json(walk(2, DAY)), [`GET /v1/me/articles/${ONE}`]: respond.json(completed) });
     await click(element, part(element, 'article-button'));
     expect(text(part(element, 'read-next'))).toBe('Siguiente curso');

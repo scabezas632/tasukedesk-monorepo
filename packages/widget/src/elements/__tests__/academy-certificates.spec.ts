@@ -11,11 +11,11 @@ const DAY = '2027-01-03T15:00:00.000Z';
 const read = { completedAt: DAY, updated: false };
 const passedOffer = { questionCount: 1, passMark: 80, passedAt: DAY as string | null };
 const dueOffer = { ...passedOffer, passedAt: null };
-const offered = (articleId = KEY, title = 'Cambiar la clave', completion: object | null = null) => ({ id: articleId, title, summary: 'Los pasos para cambiarla.', language: 'es', completion });
+const offered = (articleId = KEY, title = 'Cambiar la clave', completion: object | null = null) => ({ id: articleId, title, summary: 'Los pasos para cambiarla.', language: 'es', minutes: 2, completion });
 const article = (overrides: object = {}) => ({ ...offered(KEY, 'Cambiar la clave', read), text: 'Abre tu perfil.', number: 4, exam: passedOffer, givesCertificate: true, videos: [], ...overrides });
 const design = { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } };
 const brand = { logo: null as string | null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' };
-const walked = { id: COURSE, title: 'Primeros pasos', description: 'Lo que hay que saber.', completedCount: 2, finishedAt: DAY, exam: null, givesCertificate: true };
+const walked = { id: COURSE, title: 'Primeros pasos', description: 'Lo que hay que saber.', audience: null, minutes: 6, completedCount: 2, finishedAt: DAY, exam: null, givesCertificate: true };
 const summary = (overrides: object = {}) => ({ ...walked, articleCount: 2, ...overrides });
 const course = (overrides: object = {}) => ({ ...walked, certificateLook: { design, brand }, sections: [], articles: [offered(KEY, 'Cambiar la clave', read), offered(INVITE, 'Invitar a alguien', read)], ...overrides });
 const home = (overrides: object = {}) => ({ name: 'Academia Obralia', courses: [summary()], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 1 }], learningPaths: [], certificateCount: 2, companyProgress: false, ...overrides });
@@ -516,7 +516,7 @@ describe('<tasuke-academy>: the certificates', () => {
       expect(part(element, 'see-certificate')).toBeNull();
       await click(element, part(element, 'back'));
       await click(element, parts(element, 'menu-item')[1]);
-      expect(parts(element, 'course-button').map((button) => text(button.querySelector('.progress')))).toEqual(['2 artículos Con certificado', '2 artículos']);
+      expect(parts(element, 'course-button').map((button) => text(button.querySelector('.progress')))).toEqual(['2 artículos · unos 6 minutos Con certificado', '2 artículos · unos 6 minutos']);
     });
 
     it('is what a finished course leads to', async () => {

@@ -8,13 +8,15 @@ const [KEY, INVITE, EXPORT, ACCESS, FIRST_STEPS] = [id('1e01'), id('1e02'), id('
 /** Noon in Santiago, so it is the same day wherever the tests run. */
 const DAY = '2027-01-03T15:00:00.000Z';
 const read = { completedAt: DAY, updated: false };
-const offered = (articleId: string, title: string, completion: object | null = null, language = 'es') => ({ id: articleId, title, summary: 'Los pasos para lograrlo.', language, completion });
+const offered = (articleId: string, title: string, completion: object | null = null, language = 'es') => ({ id: articleId, title, summary: 'Los pasos para lograrlo.', language, minutes: 2, completion });
 const [due, passed] = [{ questionCount: 2, passMark: 80, passedAt: null as string | null }, { questionCount: 2, passMark: 80, passedAt: DAY as string | null }];
 const three = (done = 0) => [offered(EXPORT, 'Exportar a Excel', done > 0 ? read : null), offered(KEY, 'Cambiar la clave', done > 1 ? read : null), offered(INVITE, 'Invite someone', done > 2 ? read : null, 'en')];
 const walk = (articles: ReadonlyArray<{ readonly completion: object | null }> = three(1), overrides: object = {}) => ({
   id: FIRST_STEPS,
   title: 'Primeros pasos',
   description: 'Lo que conviene saber el primer día.',
+  audience: null,
+  minutes: 6,
   completedCount: articles.filter(({ completion }) => completion !== null).length,
   finishedAt: null as string | null,
   exam: null as object | null,

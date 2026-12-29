@@ -6,8 +6,8 @@ import type { StubbedCall } from './support.js';
 
 const id = (last: string) => `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b${last}`;
 const [KEY, ACCESS, COURSE] = [id('1e01'), id('2a01'), id('3a01')];
-const offered = { id: KEY, title: 'Cambiar la clave', summary: 'Los pasos para cambiarla.', language: 'es', completion: null };
-const course = { id: COURSE, title: 'Primeros pasos', description: 'Lo del primer día.', articleCount: 3, completedCount: 0, finishedAt: null, exam: null, givesCertificate: false };
+const offered = { id: KEY, title: 'Cambiar la clave', summary: 'Los pasos para cambiarla.', language: 'es', minutes: 2, completion: null };
+const course = { id: COURSE, title: 'Primeros pasos', description: 'Lo del primer día.', audience: null, minutes: 6, articleCount: 3, completedCount: 0, finishedAt: null, exam: null, givesCertificate: false };
 const home = (overrides: object = {}) => ({
   name: 'Academia Obralia',
   courses: [course, { ...course, id: id('3a02') }],

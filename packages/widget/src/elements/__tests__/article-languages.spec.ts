@@ -8,7 +8,7 @@ import type { StubbedCall } from './support.js';
 
 const id = (last: string) => `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b${last}`;
 const [KEY, OTHER, ACCESS, COURSE] = [id('1e01'), id('1e02'), id('2a01'), id('3a01')];
-const listed = (articleId: string, title: string, language = 'es') => ({ id: articleId, title, summary: `Sobre ${title}.`, language, completion: null });
+const listed = (articleId: string, title: string, language = 'es') => ({ id: articleId, title, summary: `Sobre ${title}.`, language, minutes: 2, completion: null });
 const inSpanish = { ...listed(KEY, 'Recuperar la clave'), text: 'Abre tu perfil.', number: 4, languages: ['es', 'en'], exam: null, givesCertificate: false, videos: [], section: { id: ACCESS, label: 'Acceso' } };
 const inEnglish = { ...inSpanish, title: 'Recover your password', language: 'en', text: 'Open your profile.', number: 6 };
 const byLanguage = (es: unknown, en: unknown) => (call: StubbedCall) => respond.json(call.path.includes('language=en') ? en : es);
@@ -166,7 +166,7 @@ describe('an article of the academy in several languages', () => {
     stubApi(routes());
     const element = await mount<TasukeAcademy>('tasuke-academy');
     await click(element, part(element, 'topic-button'));
-    expect(parts(element, 'article-button').map(text)).toEqual(['Recuperar la clave', 'Invite someone En inglés']);
+    expect(parts(element, 'article-button').map(text)).toEqual(['Recuperar la clave 2 min', 'Invite someone En inglés 2 min']);
     expect(parts(element, 'article-language-mark').map((mark) => mark.querySelector('svg.flag')?.getAttribute('aria-hidden'))).toEqual(['true']);
   });
 });
@@ -222,6 +222,8 @@ describe('a course and an exam in another language', () => {
     id: COURSE,
     title: 'Primeros pasos',
     description: 'Lo del primer día.',
+    audience: null,
+    minutes: 6,
     language: 'es',
     completedCount: 0,
     finishedAt: null,
@@ -231,7 +233,7 @@ describe('a course and an exam in another language', () => {
     sections: [],
     articles: [listed(KEY, 'Recover your password', 'en')],
   };
-  const summary = { id: COURSE, title: walk.title, description: walk.description, language: 'es', articleCount: 1, completedCount: 0, finishedAt: null, exam: walk.exam, givesCertificate: false };
+  const summary = { id: COURSE, title: walk.title, description: walk.description, audience: null, minutes: 6, language: 'es', articleCount: 1, completedCount: 0, finishedAt: null, exam: walk.exam, givesCertificate: false };
   const exam = (language: string, text_: string) => ({
     id: COURSE,
     kind: 'COURSE',

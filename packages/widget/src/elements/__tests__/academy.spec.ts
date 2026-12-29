@@ -10,7 +10,7 @@ const [ACCESS, BILLING, PASSWORDS, TWO_STEPS, INVOICES] = [id('2a01'), id('2a02'
 const [FIRST_STEPS, INVOICING, TEAM] = [id('3a01'), id('3a02'), id('3a03')];
 /** Noon in Santiago, so it is the same day wherever the tests run. */
 const read = { completedAt: '2027-01-03T15:00:00.000Z', updated: false };
-const offered = (articleId = KEY, title = 'Cambiar la clave', language = 'es', completion: object | null = null) => ({ id: articleId, title, summary: 'Los pasos para cambiarla.', language, completion });
+const offered = (articleId = KEY, title = 'Cambiar la clave', language = 'es', completion: object | null = null) => ({ id: articleId, title, summary: 'Los pasos para cambiarla.', language, minutes: 2, completion });
 const article = { ...offered(), text: `Abre **tu perfil**.\n\n![Pantalla de perfil](attachment:${IMAGE})`, number: 4, exam: null };
 /** What the search gives of an article: the piece of it that says the words, with them marked. */
 const found = (item: object = offered(), ...excerpt: ReadonlyArray<{ readonly text: string; readonly found: boolean }>) => ({ ...item, excerpt: excerpt.length === 0 ? [{ text: 'Los pasos para cambiarla.', found: false }] : excerpt });
@@ -169,7 +169,7 @@ describe('<tasuke-academy>', () => {
       expect(paths(api.calls)).toEqual(['/v1/me/academy', `/v1/me/academy/sections/${ACCESS}`]);
       // What is in none of its subtopics is «General». A topic inside a subtopic goes in its card, which counts it.
       expect(headings(element)).toEqual(['H2 Acceso', 'H3 General', 'H3 Claves', 'H3 Seguridad', 'H4 Verificación en dos pasos']);
-      expect(parts(element, 'topic').map(text)).toEqual(['General 1 Invite someone En inglés', 'Claves 1 Cambiar la clave', 'Seguridad 1 Verificación en dos pasos Activarla']);
+      expect(parts(element, 'topic').map(text)).toEqual(['General 1 Invite someone En inglés 2 min', 'Claves 1 Cambiar la clave 2 min', 'Seguridad 1 Verificación en dos pasos Activarla 2 min']);
       expect(parts(element, 'article-button').map((button) => button.dataset['article'])).toEqual([INVITE, KEY, EXPORT]);
       expect(parts(element, 'topic').map((card) => card.getAttribute('aria-labelledby'))).toEqual(['topic-general', `topic-${PASSWORDS}`, `topic-${BILLING}`]);
       expect(focused(element)).toBe(shadow(element).querySelector('h2'));
@@ -180,7 +180,7 @@ describe('<tasuke-academy>', () => {
     it('is one card without a name when it has no subtopics', async () => {
       const { element } = await opened({ [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json({ ...section, topics: [] }) });
       expect(headings(element)).toEqual(['H2 Acceso']);
-      expect(parts(element, 'topic').map((card) => [card.getAttribute('aria-label'), text(card)])).toEqual([['Acceso', 'Invite someone En inglés']]);
+      expect(parts(element, 'topic').map((card) => [card.getAttribute('aria-label'), text(card)])).toEqual([['Acceso', 'Invite someone En inglés 2 min']]);
     });
 
     it.each([
@@ -204,10 +204,10 @@ describe('<tasuke-academy>', () => {
       const articles = [offered(INVITE, 'Invite someone', 'en', read), offered(KEY, 'Cambiar la clave', 'es', { ...read, updated: true })];
       const answer = { [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json({ ...section, articles, topics: [] }) };
       const { element } = await opened(answer);
-      expect(parts(element, 'article-button').map(text)).toEqual(['Invite someone En inglés Completado', 'Cambiar la clave Actualizado desde que lo leíste']);
+      expect(parts(element, 'article-button').map(text)).toEqual(['Invite someone En inglés 2 min Completado', 'Cambiar la clave 2 min Actualizado desde que lo leíste']);
       expect(parts(element, 'article-button').map((button) => [button.getAttribute('lang'), button.querySelector('[lang]')?.getAttribute('lang')])).toEqual([[null, 'en'], [null, 'es']]);
       const english = await opened(answer, { lang: 'en' });
-      expect(parts(english.element, 'article-button').map(text)).toEqual(['Invite someone Completed', 'Cambiar la clave In Spanish Updated since you read it']);
+      expect(parts(english.element, 'article-button').map(text)).toEqual(['Invite someone 2 min Completed', 'Cambiar la clave In Spanish 2 min Updated since you read it']);
     });
 
     it('is named while it loads, and says when it is gone or could not be read', async () => {
@@ -289,7 +289,7 @@ describe('<tasuke-academy>', () => {
       const item = found(offered(INVITE, 'Invite someone', 'en', read), { text: 'Use the ', found: false }, { text: 'e-mail', found: true }, { text: ' they were invited with.', found: false });
       const { element } = await academy({ 'POST /v1/me/article-search': respond.json({ items: [item] }) });
       await search(element, 'e-mail');
-      expect(text(row(element, INVITE))).toBe('Invite someone Use the e-mail they were invited with. En inglés Completado');
+      expect(text(row(element, INVITE))).toBe('Invite someone Use the e-mail they were invited with. En inglés 2 min Completado');
       const excerpt = part(element, 'excerpt');
       expect([excerpt?.getAttribute('lang'), [...(excerpt?.querySelectorAll('strong') ?? [])].map(text)]).toEqual(['en', ['e-mail']]);
     });
@@ -517,7 +517,7 @@ describe('<tasuke-academy>', () => {
       await click(element, part(element, 'complete'));
       await click(element, part(element, 'back'));
       expect(['/v1/me/academy', `/v1/me/academy/sections/${ACCESS}`].map((of) => paths(api.calls).filter((path) => path === of).length)).toEqual([2, 2]);
-      expect(text(row(element, KEY))).toBe('Cambiar la clave Completado');
+      expect(text(row(element, KEY))).toBe('Cambiar la clave 2 min Completado');
       expect(text(part(element, 'about'))).toBe('2 artículos, 1 completado');
       expect(focused(element)).toBe(row(element, KEY));
     });
@@ -619,12 +619,14 @@ describe('<tasuke-academy>', () => {
   });
 
   describe('courses (ADR-0170 §5)', () => {
-    const summary = (courseId = FIRST_STEPS, overrides: object = {}) => ({ id: courseId, title: 'Primeros pasos', description: 'Lo que conviene saber el primer día.', articleCount: 3, completedCount: 1, finishedAt: null, exam: null, ...overrides });
+    const summary = (courseId = FIRST_STEPS, overrides: object = {}) => ({ id: courseId, title: 'Primeros pasos', description: 'Lo que conviene saber el primer día.', audience: null, minutes: 6, articleCount: 3, completedCount: 1, finishedAt: null, exam: null, ...overrides });
     const withCourses = (...items: object[]) => respond.json(home({ courses: items }));
     const course = (completions: ReadonlyArray<object | null> = [read, null, null], overrides: object = {}) => ({
       id: FIRST_STEPS,
       title: 'Primeros pasos',
       description: 'Lo que conviene saber el primer día.',
+      audience: null,
+      minutes: 6,
       completedCount: completions.filter((completion) => completion !== null).length,
       finishedAt: null,
       exam: null,
@@ -662,9 +664,9 @@ describe('<tasuke-academy>', () => {
       expect(paths(api.calls)).toEqual(['/v1/me/academy']);
       expect(parts(element, 'course-button').map(text)).toEqual([
         'Primeros pasos Lo que conviene saber el primer día. 1 de 3 artículos',
-        'Facturación al día Lo que conviene saber el primer día. 3 artículos',
+        'Facturación al día Lo que conviene saber el primer día. 3 artículos · unos 6 minutos',
         'Tu equipo Lo que conviene saber el primer día. Completado el 3 ene 2027',
-        'Un solo paso Lo que conviene saber el primer día. 1 artículo',
+        'Un solo paso Lo que conviene saber el primer día. 1 artículo · unos 6 minutos',
       ]);
       const [bar, ...others] = parts(element, 'progress') as HTMLProgressElement[];
       expect([bar?.value, bar?.max, bar?.getAttribute('aria-hidden')]).toEqual([1, 3, 'true']); // the words say it
@@ -695,9 +697,9 @@ describe('<tasuke-academy>', () => {
       expect(part(element, 'note')).not.toBeNull();
       const list = part(element, 'course-articles')?.querySelector('ol');
       expect([...(list?.querySelectorAll('li') ?? [])].map(text)).toEqual([
-        'Exportar a Excel Completado',
-        'Cambiar la clave Actualizado desde que lo leíste', // still completed: a check in place of its number
-        '3 Lo que sigue Invite someone Los pasos para cambiarla. En inglés Seguir',
+        'Exportar a Excel 2 min Completado',
+        'Cambiar la clave 2 min Actualizado desde que lo leíste', // still completed: a check in place of its number
+        '3 Lo que sigue Invite someone Los pasos para cambiarla. 2 min En inglés Seguir',
       ]);
       expect([...(list?.querySelectorAll('.stage-mark') ?? [])].every((mark) => mark.getAttribute('aria-hidden') === 'true')).toBe(true); // the list numbers them for whoever hears it
       expect(parts(element, 'article-button').map((button) => button.getAttribute('lang'))).toEqual(['es', 'es']);

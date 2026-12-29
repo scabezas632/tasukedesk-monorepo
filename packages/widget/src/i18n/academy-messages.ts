@@ -25,6 +25,13 @@ export const academyEs = {
     /** How many a topic or a course has. */
     oneArticle: '1 artículo',
     manyArticles: '{count} artículos',
+    /** ADR-0178 §1: how long something takes. It is an estimate, and says so. */
+    oneMinute: '1\u00a0minuto',
+    manyMinutes: 'unos {count}\u00a0minutos',
+    aboutHours: 'cerca de {time}',
+    /** The same in a row, where it is one of several. */
+    hours: '{count}\u00a0h',
+    minutes: '{count}\u00a0min',
     oneCompleted: '1 completado',
     manyCompleted: '{count} completados',
     topicProgress: '{articles}, {completed}',
@@ -281,6 +288,11 @@ export const academyEn: typeof academyEs = {
     everywhere: 'In the whole academy',
     oneArticle: '1 article',
     manyArticles: '{count} articles',
+    oneMinute: '1\u00a0minute',
+    manyMinutes: 'about {count}\u00a0minutes',
+    aboutHours: 'about {time}',
+    hours: '{count}\u00a0h',
+    minutes: '{count}\u00a0min',
     oneCompleted: '1 completed',
     manyCompleted: '{count} completed',
     topicProgress: '{articles}, {completed}',

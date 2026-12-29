@@ -37,19 +37,19 @@ import { COVER, coverStyles, renderCoverAbout, renderCoverBrand, renderCoverFoot
 import { homeStyles, renderHome } from './academy-home.js';
 import { menuStyles, renderMenu, renderMenuBar } from './academy-menu.js';
 import type { AcademyMenu, MenuPage } from './academy-menu.js';
-import { inPlace, isDue, nextOf, courseStyles, renderLanguage, renderCourses, renderLearningPaths, renderPathProgress, renderProgress, withTitle } from './academy-courses.js';
+import { inPlace, isDue, isStarted, nextOf, courseStyles, renderLanguage, renderCourses, renderLearningPaths, renderPathProgress, renderProgress, timeOf, withTitle } from './academy-courses.js';
 import { isGone, LatestRead, LOADING, renderUnread, settled } from './academy-read.js';
 import type { Read } from './academy-read.js';
 import { answeredOf, foundTitle, renderFound, renderSearch, searchStyles } from './academy-search.js';
 import type { Answered, Found } from './academy-search.js';
 import { renderTopic, topicProgress, topicStyles } from './academy-topic.js';
-import { receivesOfPath, renderPathSteps, renderPathWalk, renderReceives, renderSteps, renderWalk, walkStyles } from './academy-walk.js';
+import { isPathStarted, receivesOfPath, renderAboutCourse, renderAboutPath, renderPathSteps, renderPathWalk, renderReceives, renderSteps, renderWalk, walkStyles } from './academy-walk.js';
 import type { PathWays, Receiver, WalkWays } from './academy-walk.js';
 import { ArticleReader } from './article-reader.js';
 import type { ArticleReadDetail, ArticleToRead, OpenArticle } from './article-reader.js';
 import { articleStyles, renderArticleCard } from './article-view.js';
 import { sheetStyles } from './certificate-sheet.js';
-import { award, building, check, chevron, house, info, route, steps } from './icons.js';
+import { award, building, check, chevron, clock, house, info, route, steps } from './icons.js';
 import { markdownStyles } from './message-body.js';
 import { askAgain, renderState } from './state-view.js';
 import { TasukeElement } from './tasuke-element.js';
@@ -143,7 +143,7 @@ const withContent = <K extends OpenToRead['kind'], T>(list: OpenList<K, T>, cont
  * say every change. The words the customer searches for go to the search alone, and what they answer in an exam to its correction: never into an address, an attribute or an event. Nor does
  * their name, which their certificates carry, or that of anybody of their company.
  *
- * Parts: those of `renderTextSize` (ADR-0175), over every page, `page`, `header`, `about`, `courses`, `course-button`, `progress`, `back`, `article-button`, `note`, `updated`, `step-count`, `closing`, those of `renderArticleCard`, `article-question`,
+ * Parts: those of `renderTextSize` (ADR-0175), over every page, `page`, `header`, `about`, `courses`, `course-button`, `progress`, `back`, `article-button`, `note`, `updated`, `step-count`, `article-length`, `closing`, those of `renderArticleCard`, `article-question`,
  * `article-resolved`, `article-unresolved`, `thanks`, `completion`, `completed`, `complete`, `complete-note`, `complete-error`, `read-bar`, `read-actions`, `read-next`, `see-certificate`, `next`,
  * `course-done`, `to-course`, `certificates`, `certificate-item`, `certificate-state`, `certificate-button`, `share-certificate`, those of the crumbs (`academy-crumbs.ts`), of a path (`learning-path-note`, `next-course`, `to-path` and those of `academy-walk.ts`), of a course (`academy-walk.ts`), of an article (`academy-article.ts`), those of the menu (`academy-menu.ts`, with `my-certificates` and `company-progress` for two of its items), of the search
  * (`academy-search.ts`), of the two sheets of a certificate (`certificate-sheet.ts`), of the home (`academy-home.ts`), of a topic (`academy-topic.ts`), of an exam (`academy-exam.ts` and `academy-exam-page.ts`), of a certificate (`academy-certificates.ts`) and of the progress of the
@@ -983,7 +983,7 @@ export class TasukeAcademy extends TasukeElement {
     const { course: open } = this;
     const opened = open?.content.kind === 'ready' ? open.content.value : undefined;
     if (open !== undefined && kind === 'course') {
-      const about = opened === undefined ? undefined : { ...opened, progress: renderProgress(this, { ...opened, articleCount: opened.articles.length, givesCertificate: false }) };
+      const about = opened === undefined ? undefined : { ...opened, size: renderAboutCourse(this, opened), progress: isStarted(opened) || opened.finishedAt !== null ? renderProgress(this, { ...opened, articleCount: opened.articles.length, givesCertificate: false }) : undefined };
       return renderCoverAbout(this, this.named(open), about, opened === undefined ? nothing : this.renderReceives(opened));
     }
     if (this.learningPath !== undefined && kind === 'path') return this.renderCoverPath(this.learningPath);
@@ -1021,7 +1021,7 @@ export class TasukeAcademy extends TasukeElement {
 
   private renderCoverPath(path: OpenPath): TemplateResult {
     const value = path.content.kind === 'ready' ? path.content.value : undefined;
-    const about = value === undefined ? undefined : { ...value, progress: renderPathProgress(this, { ...value, givesCertificate: false }) };
+    const about = value === undefined ? undefined : { ...value, size: renderAboutPath(this, value), progress: isPathStarted(value) ? renderPathProgress(this, { ...value, givesCertificate: false }) : undefined };
     const receives = value === undefined ? nothing : receivesOfPath(this, value, this.receiverOf(value), this.pathWays(value).certificate);
     return renderCoverAbout(this, this.named(path), about, receives === nothing ? nothing : html`<div class="course-receives" part="course-receives">${receives}</div>`);
   }
@@ -1293,14 +1293,17 @@ export class TasukeAcademy extends TasukeElement {
     const walk = this.walkOf(article.id);
     const current = walk === undefined ? html`<span lang=${article.language ?? nothing}>${article.title ?? this.t('articles.view')}</span>` : this.t('academy.step', { step: String(walk.at + 1) });
     const steps = walk === undefined ? 0 : walk.course.articles.length + (walk.course.exam === null ? 0 : 1);
-    const number = article.body.kind === 'ready' ? article.body.number : undefined;
+    const { number, minutes } = article.body.kind === 'ready' ? article.body : {};
     const aside = walk === undefined ? this.renderOthers(article.id) : this.isCover ? nothing : this.renderSide(walk.course, article.id);
     return html`<div class="reading-page">
       <div class="view article-view reading ${aside === nothing ? '' : 'with-aside'}">
         <div class="reading-main">
           <div class="reading-head">
             <div>${renderCrumbs(this, { home: () => this.goHome(), place: this.placeOf(), current })} ${this.renderNote()}</div>
-            ${walk === undefined ? nothing : html`<p class="step-count" part="step-count">${this.t('academy.stepOf', { step: String(walk.at + 1), count: String(steps) })}</p>`}
+            <div class="reading-about">
+              ${walk === undefined ? nothing : html`<p class="step-count" part="step-count">${this.t('academy.stepOf', { step: String(walk.at + 1), count: String(steps) })}</p>`}
+              ${minutes === undefined ? nothing : html`<p class="length" part="article-length">${clock('')}${timeOf(this, minutes)}</p>`}
+            </div>
           </div>
           ${this.reader.completion?.updated === true ? html`<p class="updated" part="updated">${info('')}${this.t('academy.updated')}</p>` : nothing}
           ${renderArticleCard(this, this.reader, article)}

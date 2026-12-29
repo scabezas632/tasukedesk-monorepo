@@ -33,6 +33,23 @@ export const articlePageStyles = css`
     justify-content: space-between;
     gap: var(--_space-1) var(--_space-4);
   }
+  .reading-about {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--_space-1) var(--_space-3);
+  }
+  .reading-about .length {
+    display: flex;
+    align-items: center;
+    gap: var(--_space-1);
+    font-size: 0.875rem;
+  }
+  .reading-about .length svg {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+  }
   .step-count {
     color: var(--_muted);
     font-size: 0.875rem;

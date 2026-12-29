@@ -118,7 +118,7 @@ test.describe('the video of an article', () => {
 
   test('stops when the panel of the launcher closes', async ({ page, host }) => {
     await serveArticles(page);
-    await page.route('**/v1/me/articles/*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...UPLOAD, completion: null, number: 1, videos: [DEMO_VIDEO] }) }));
+    await page.route('**/v1/me/articles/*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...UPLOAD, minutes: 1, completion: null, number: 1, videos: [DEMO_VIDEO] }) }));
     await serveVideo(page, {});
     await host.open();
     await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();

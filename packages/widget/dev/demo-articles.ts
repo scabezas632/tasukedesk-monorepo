@@ -61,6 +61,8 @@ export interface DemoCourse {
   readonly id: string;
   readonly title: string;
   readonly description: string;
+  /** Who it is for (ADR-0178 §2); left out in one that does not say it. */
+  readonly audience?: string;
   readonly articles: readonly string[];
   /** Its sections (ADR-0177 §2), which cover `articles` in their order; left out in a course without them. */
   readonly sections?: ReadonlyArray<{ readonly title: string; readonly articles: readonly string[] }>;
@@ -69,7 +71,7 @@ export interface DemoCourse {
 }
 
 export const DEMO_COURSES: readonly DemoCourse[] = [
-  { id: id('f001'), title: 'Primeros pasos en la obra', description: 'Instala la aplicación y registra tu primer día, también sin señal.', articles: ['e006', 'e001', 'e007', 'e004'], certificate: true, sections: [
+  { id: id('f001'), title: 'Primeros pasos en la obra', description: 'Instala la aplicación y registra tu primer día, también sin señal.', audience: 'Para quien registra el día a día en terreno', articles: ['e006', 'e001', 'e007', 'e004'], certificate: true, sections: [
     { title: 'Antes de empezar', articles: ['e006'] },
     { title: 'Tu primer día', articles: ['e001', 'e007'] },
     { title: 'Cuando no hay señal', articles: ['e004'] },

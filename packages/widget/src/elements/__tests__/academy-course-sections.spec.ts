@@ -10,13 +10,15 @@ const read = { completedAt: DAY, updated: false };
 const articleId = (place: number) => id(`1e0${place}`);
 /** Five articles, of which the first `done` are completed. */
 const articles = (done: number) =>
-  Array.from({ length: 5 }, (_, index) => ({ id: articleId(index + 1), title: `Artículo ${index + 1}`, summary: 'Los pasos.', language: 'es', completion: index < done ? read : null }));
-const section = (title: string, places: readonly number[], done: number, language = 'es') => ({ title, language, articleIds: places.map(articleId), completedCount: done });
+  Array.from({ length: 5 }, (_, index) => ({ id: articleId(index + 1), title: `Artículo ${index + 1}`, summary: 'Los pasos.', language: 'es', minutes: 2, completion: index < done ? read : null }));
+const section = (title: string, places: readonly number[], done: number, language = 'es') => ({ title, language, articleIds: places.map(articleId), minutes: places.length * 2, completedCount: done });
 const SECTIONS = [section('Lo básico', [1, 2], 2), section('Daily work', [3, 4], 1, 'en'), section('Al cerrar', [5], 0)];
 const walk = (done = 3, sections: readonly object[] = SECTIONS) => ({
   id: COURSE,
   title: 'Primeros pasos',
   description: 'Lo que conviene saber el primer día.',
+  audience: null,
+  minutes: 6,
   language: 'es',
   completedCount: done,
   finishedAt: null,

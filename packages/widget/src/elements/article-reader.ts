@@ -25,9 +25,9 @@ export interface OpenArticle extends ArticleToRead {
     | { readonly kind: 'error'; readonly reason: MessageKey }
     /**
      * `number`: the publication this is. `document` is missing for a text that does not parse (the API refuses one, so it never should): its words are shown as they are.
-     * `videos`: how long each one is.
+     * `minutes`: how long all of it takes (ADR-0178). `videos`: how long each one is.
      */
-    | { readonly kind: 'ready'; readonly number: number; readonly text: string; readonly document: ArticleDocument | undefined; readonly videos: readonly ArticleVideoLength[] };
+    | { readonly kind: 'ready'; readonly number: number; readonly minutes: number; readonly text: string; readonly document: ArticleDocument | undefined; readonly videos: readonly ArticleVideoLength[] };
 }
 
 interface ReaderHost extends ReactiveControllerHost {
@@ -221,10 +221,10 @@ export class ArticleReader implements ReactiveController {
 
   /** What was read, on screen. An API before this one says neither its section nor its languages. */
   private put(api: WidgetApi, article: OpenArticle, read: CustomerArticle): void {
-    const { title, language, languages, text, number, completion, exam, givesCertificate, videos, section } = read;
+    const { title, language, languages, text, number, minutes, completion, exam, givesCertificate, videos, section } = read;
     const parsed = parseArticleMarkdown(text);
     Object.assign(this, { completion, exam, givesCertificate, section: section ?? null });
-    const next: OpenArticle = { id: article.id, title, language, languages: languages ?? [language], body: { kind: 'ready', number, text, document: parsed.ok ? parsed.document : undefined, videos } };
+    const next: OpenArticle = { id: article.id, title, language, languages: languages ?? [language], body: { kind: 'ready', number, minutes, text, document: parsed.ok ? parsed.document : undefined, videos } };
     this.show(next);
     this.videos = this.videosOf(api, next);
     this.loadImages();

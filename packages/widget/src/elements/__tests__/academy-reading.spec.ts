@@ -8,7 +8,7 @@ const [KEY, INVITE, EXPORT, OFFLINE, LEDGER, FIFTH] = [id('1e01'), id('1e02'), i
 const [ACCESS, PASSWORDS] = [id('2a01'), id('2a02')];
 const FIRST_STEPS = id('3a01');
 const read = { completedAt: '2027-01-03T15:00:00.000Z', updated: false };
-const offered = (articleId: string, title: string, completion: object | null = null) => ({ id: articleId, title, summary: `Sobre ${title.toLowerCase()}.`, language: 'es', completion });
+const offered = (articleId: string, title: string, completion: object | null = null) => ({ id: articleId, title, summary: `Sobre ${title.toLowerCase()}.`, language: 'es', minutes: 2, completion });
 const article = (articleId: string, title: string, overrides: object = {}) => ({ ...offered(articleId, title), text: 'Abre tu perfil.', number: 4, exam: null, givesCertificate: false, videos: [], section: { id: ACCESS, label: 'Acceso' }, ...overrides });
 const home = (overrides: Record<string, unknown> = {}) => ({ name: 'Academia Obralia', courses: [], current: null, sections: [{ id: ACCESS, label: 'Acceso', articleCount: 6 }], learningPaths: [], certificateCount: 0, companyProgress: false, ...overrides });
 const exam = { questionCount: 4, passMark: 70, passedAt: null };
@@ -16,6 +16,8 @@ const course = (completions: ReadonlyArray<object | null> = [read, null, null], 
   id: FIRST_STEPS,
   title: 'Primeros pasos',
   description: 'Lo que conviene saber el primer día.',
+  audience: null,
+  minutes: 6,
   completedCount: completions.filter((completion) => completion !== null).length,
   finishedAt: null,
   exam: null,
@@ -26,7 +28,7 @@ const course = (completions: ReadonlyArray<object | null> = [read, null, null], 
   articles: [offered(EXPORT, 'Instalar', completions[0]), offered(KEY, 'Recuperar', completions[1]), offered(INVITE, 'Sin conexión', completions[2])],
   ...overrides,
 });
-const summary = (walk: ReturnType<typeof course>) => ({ id: walk.id, title: walk.title, description: walk.description, articleCount: walk.articles.length, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: walk.exam, givesCertificate: walk.givesCertificate });
+const summary = (walk: ReturnType<typeof course>) => ({ id: walk.id, title: walk.title, description: walk.description, audience: null, minutes: 6, articleCount: walk.articles.length, completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: walk.exam, givesCertificate: walk.givesCertificate });
 const section = {
   id: ACCESS,
   label: 'Acceso',
@@ -221,9 +223,9 @@ describe('<tasuke-academy> reading', () => {
       const { element } = await walking(course([read, null, null], { exam, givesCertificate: true }));
       expect(crumbs(element)).toEqual(['Academia', 'Primeros pasos']);
       expect([...(part(element, 'course-articles')?.querySelectorAll('ol > li') ?? [])].map(text)).toEqual([
-        'Instalar Completado',
-        '2 Lo que sigue Recuperar Sobre recuperar. Seguir',
-        '3 Sin conexión',
+        'Instalar 2 min Completado',
+        '2 Lo que sigue Recuperar Sobre recuperar. 2 min Seguir',
+        '3 Sin conexión 2 min',
         '4 Examen 4 preguntas, se aprueba con 3',
         'Tu certificado Al terminar',
       ]);

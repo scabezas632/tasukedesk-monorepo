@@ -22,9 +22,15 @@ interface Section {
 const NUMBER = 1;
 /** What a customer completed: the day, by article. */
 type Progress = ReadonlyMap<string, ArticleCompletion>;
+/** About what the API works out (ADR-0178 §1): 200 words a minute, and the video. */
+const minutesOf = ({ text }: DemoArticle): number => Math.max(1, Math.round((text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) / 200 + (text.includes(DEMO_VIDEO.id) ? DEMO_VIDEO.duration / 60 : 0)));
+const totalOf = (items: ReadonlyArray<{ readonly minutes: number }>): number => items.reduce((total, { minutes }) => total + minutes, 0);
 const offers =
   (progress: Progress) =>
-  ({ id, title, summary, language }: DemoArticle): AcademyArticle => ({ id, title, summary, language, completion: progress.get(id) ?? null });
+  (article: DemoArticle): AcademyArticle => {
+    const { id, title, summary, language } = article;
+    return { id, title, summary, language, minutes: minutesOf(article), completion: progress.get(id) ?? null };
+  };
 const plain = (text: string): string => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
 const summaryOf = ({ articles, ...course }: AcademyCourse): AcademyCourseSummary => ({ ...course, articleCount: articles.length });
@@ -33,14 +39,14 @@ const summaryOf = ({ articles, ...course }: AcademyCourse): AcademyCourseSummary
 const pathSummaryOf = ({ id, title, description, certificate }: DemoLearningPath, courses: readonly AcademyCourseSummary[]): AcademyLearningPathSummary => {
   const days = courses.flatMap(({ finishedAt }) => finishedAt ?? []);
   const finishedAt = days.length === courses.length ? (days.sort().at(-1) ?? null) : null;
-  return { id, title, description, language: 'es', courseCount: courses.length, completedCount: days.length, finishedAt, givesCertificate: certificate };
+  return { id, title, description, language: 'es', courseCount: courses.length, minutes: totalOf(courses), completedCount: days.length, finishedAt, givesCertificate: certificate };
 };
 
 /** The sections of a course as the customer reads them (ADR-0177 §2): those with something to read, and how much of each they did. */
 const sectionsOf = ({ sections = [] }: DemoCourse, articles: readonly AcademyArticle[]): AcademyCourse['sections'] =>
   sections.flatMap(({ title, articles: ends }) => {
     const inside = articles.filter(({ id }) => ends.some((end) => id.endsWith(end)));
-    return inside.length === 0 ? [] : [{ title, language: 'es', articleIds: inside.map(({ id }) => id), completedCount: inside.filter(({ completion }) => completion !== null).length }];
+    return inside.length === 0 ? [] : [{ title, language: 'es', articleIds: inside.map(({ id }) => id), minutes: totalOf(inside), completedCount: inside.filter(({ completion }) => completion !== null).length }];
   });
 
 /** Its summary, or the line of its text that has one of the words when nothing else does, with them told apart. The real one also cuts a long line and knows the forms of a word (`article-excerpt.ts`). */
@@ -115,7 +121,7 @@ export class FakeAcademy {
     const articles = course.articles.flatMap((last) => this.articles.filter((article) => article.id.endsWith(last))).map(offers(this.progressOf(customer)));
     const [days, exam] = [articles.flatMap(({ completion }) => completion?.completedAt ?? []), this.exams.offered(customer, id)];
     const finished = days.length === articles.length && exam?.passedAt !== null;
-    return { id, title: course.title, description: course.description, language: 'es', completedCount: days.length, finishedAt: finished ? ([...days, exam?.passedAt ?? ''].sort().at(-1) ?? null) : null, exam, givesCertificate: course.certificate, certificateLook: course.certificate ? DEFAULT_LOOK : null, articles, sections: sectionsOf(course, articles) };
+    return { id, title: course.title, description: course.description, audience: course.audience ?? null, language: 'es', minutes: totalOf(articles), completedCount: days.length, finishedAt: finished ? ([...days, exam?.passedAt ?? ''].sort().at(-1) ?? null) : null, exam, givesCertificate: course.certificate, certificateLook: course.certificate ? DEFAULT_LOOK : null, articles, sections: sectionsOf(course, articles) };
   }
 
   exam(customer: string, id: string, now: Date): CustomerExam | undefined {

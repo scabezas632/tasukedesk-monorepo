@@ -9,7 +9,7 @@ const id = (last: string) => `0198f0c1-7b2e-7c3a-9d41-5a6e2f8b${last}`;
 const [ANA, BRUNO, CARLA, DANTE, KEY, INVITE, COURSE] = [id('9a01'), id('9a02'), id('9a03'), id('9a04'), id('1e01'), id('1e02'), id('3a01')];
 /** Noon in Santiago, so it is the same day wherever the tests run. */
 const [DAY, BEFORE] = ['2027-01-03T15:00:00.000Z', '2026-12-30T15:00:00.000Z'];
-const article = { id: KEY, title: 'Cambiar la clave', summary: 'Los pasos para cambiarla.', language: 'es', completion: null };
+const article = { id: KEY, title: 'Cambiar la clave', summary: 'Los pasos para cambiarla.', language: 'es', minutes: 2, completion: null };
 const section = { id: id('2a01'), label: 'Acceso', articleCount: 1 };
 const home = (overrides: object = {}) => ({ name: 'Academia Obralia', courses: [], current: null, sections: [section], learningPaths: [], certificateCount: 0, companyProgress: true, ...overrides });
 
