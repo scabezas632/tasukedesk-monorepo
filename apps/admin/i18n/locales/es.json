@@ -9824,6 +9824,7 @@
           "REQUIRED": "No queda ninguna línea escrita.",
           "TOO_MANY": "Son demasiadas líneas: hasta {lines}.",
           "TOO_LONG": "Es demasiado texto: hasta {characters} caracteres por línea.",
+          "TOO_MUCH": "Es demasiado texto: hasta {total} caracteres entre todas las líneas.",
           "INVALID": "Hay líneas con tiempos que no se entienden: revisa el archivo.",
           "AFTER_THE_VIDEO": "Siguen después del final del video: revisa que sean de este.",
           "CAPTIONS_NOT_FOUND": "Esos subtítulos ya no están: vuelve a subirlos."

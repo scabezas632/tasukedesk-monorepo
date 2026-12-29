@@ -3,7 +3,7 @@ import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue';
 import type { ArticleCaptionsHead, ArticleLanguage, CaptionCue, ShownArticleVideo } from '@tasuke/sdk';
 import { useCaptionGeneration } from '../../composables/useCaptionGeneration';
-import { MAX_CAPTION_CUES, MAX_CAPTION_CUE_TEXT, captionsProblem, readCaptionsFile } from '../../utils/article-captions';
+import { MAX_CAPTIONS_TEXT, MAX_CAPTION_CUES, MAX_CAPTION_CUE_TEXT, captionsProblem, readCaptionsFile } from '../../utils/article-captions';
 import type { ArticleActions, ArticleRefusal } from '../../utils/articles';
 import { problemCode, problemMessageKey } from '../../utils/problem';
 import { pushToast } from '../../utils/toasts';
@@ -33,7 +33,7 @@ const props = defineProps<{
   error?: string | undefined;
 }>();
 const emit = defineEmits<{ change: [captions: ArticleCaptionsHead | null] }>();
-const { t, te } = useI18n();
+const { t, te, n } = useI18n();
 
 const root = useTemplateRef<ComponentPublicInstance>('root');
 const current = computed(() => (props.captions?.videoId === props.video.id ? props.captions : undefined));
@@ -66,7 +66,7 @@ async function ask(change: typeof generate): Promise<void> {
 
 function said({ code, reason }: ArticleRefusal): string {
   const key = `dojo.article.captions.reasons.${reason ?? ''}`;
-  return reason !== undefined && te(key) ? t(key, { lines: MAX_CAPTION_CUES, characters: MAX_CAPTION_CUE_TEXT }) : t(problemMessageKey(code, (name) => te(name)));
+  return reason !== undefined && te(key) ? t(key, { lines: MAX_CAPTION_CUES, characters: MAX_CAPTION_CUE_TEXT, total: n(MAX_CAPTIONS_TEXT) }) : t(problemMessageKey(code, (name) => te(name)));
 }
 /** They are in the draft: what the service wrote has nothing left to wait for. */
 function put(captions: ArticleCaptionsHead, done: 'added' | 'corrected'): void {

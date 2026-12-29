@@ -5,12 +5,17 @@ const TIME = String.raw`(?:(\d{1,3}):)?(\d{1,2}):(\d{1,2})[.,](\d{1,3})`;
 const TIMING = new RegExp(String.raw`^\s?${TIME}\s{0,9}-->\s{0,9}${TIME}(?:\s|$)`);
 /** The marks of both formats: who speaks, the styles, the second of a word, and the positions other programs write in a `.srt`. Anything else that has these signs is what the line says. */
 const MARKS = /<\/?(?:[bciuv]|font|lang|rt|ruby|s)(?:[.\s][^<>]*)?>|<[\d:.]{1,16}>|\{\\[^{}]*\}/gi;
-const IN_WORDS: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', nbsp: ' ', lrm: '', rlm: '' };
+const IN_WORDS: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', lrm: '', rlm: '' };
+const NAMED = /&(?:#(\d{1,7})|#x([\da-f]{1,6})|(amp|lt|gt|quot|apos|nbsp|lrm|rlm));/gi;
+
+/** The character of a number, unless no text has it: a control one, half of another, or none at all. */
+const characterOf = (code: number): string | undefined => (code < 32 || (code >= 0xd800 && code <= 0xdfff) || code > 0x10ffff ? undefined : String.fromCodePoint(code));
 
 const wordsOf = (line: string): string =>
   line
     .replaceAll(MARKS, '')
-    .replaceAll(/&(amp|lt|gt|nbsp|lrm|rlm);/g, (_, name: string) => IN_WORDS[name] ?? '')
+    .replaceAll(NAMED, (whole: string, decimal?: string, hex?: string, name?: string) =>
+      name === undefined ? (characterOf(decimal === undefined ? parseInt(hex ?? '', 16) : Number(decimal)) ?? whole) : (IN_WORDS[name.toLowerCase()] ?? whole))
     .trim();
 
 const msOf = ([hours = '0', minutes = '0', seconds = '0', fraction = '0']: readonly (string | undefined)[]): number =>
@@ -31,6 +36,7 @@ export function parseCaptions(file: string): CaptionCue[] {
   for (const line of file.replace(/^\uFEFF/, '').split(/\r\n|\r|\n/)) {
     const times = TIMING.exec(line);
     if (times !== null) {
+      if (/^\d+$/.test(open?.words.at(-1) ?? '')) open?.words.pop(); // without an empty line before it, the number of this one
       close();
       open = { start: msOf(times.slice(1, 5)), end: msOf(times.slice(5, 9)), words: [] };
     } else if (line.trim() === '') close();

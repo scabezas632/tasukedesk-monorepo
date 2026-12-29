@@ -22,6 +22,6 @@ describe('the file of subtitles an agent uploads (ADR-0179 §5)', () => {
 
   it('says what would be refused before it is sent', () => {
     const many = (count: number, text = 'a') => Array.from({ length: count }, () => ({ ...CUE, text }));
-    expect([[], many(1200), many(1201), many(1, 'ñ'.repeat(500)), many(1, 'ñ'.repeat(501)), many(1, '😀'.repeat(500))].map(captionsProblem)).toEqual(['UNREADABLE', undefined, 'TOO_MANY', undefined, 'TOO_LONG', undefined]);
+    expect([[], many(1200), many(1201), many(1, 'ñ'.repeat(500)), many(1, 'ñ'.repeat(501)), many(1, '😀'.repeat(500)), many(80, 'ñ'.repeat(500)), many(81, 'ñ'.repeat(500))].map(captionsProblem)).toEqual(['UNREADABLE', undefined, 'TOO_MANY', undefined, 'TOO_LONG', undefined, undefined, 'TOO_MUCH']);
   });
 });

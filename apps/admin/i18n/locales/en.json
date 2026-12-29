@@ -9824,6 +9824,7 @@
           "REQUIRED": "There is no line left with text.",
           "TOO_MANY": "There are too many lines: up to {lines}.",
           "TOO_LONG": "There is too much text: up to {characters} characters a line.",
+          "TOO_MUCH": "There is too much text: up to {total} characters in all the lines.",
           "INVALID": "Some lines have times that make no sense: check the file.",
           "AFTER_THE_VIDEO": "They go on after the end of the video: check that they are of this one.",
           "CAPTIONS_NOT_FOUND": "Those subtitles are gone: upload them again."

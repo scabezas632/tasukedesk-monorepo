@@ -44,6 +44,16 @@ describe('the subtitles of a file (ADR-0179 §5)', () => {
     expect(parseCaptions(file('WEBVTT', '', '00:01.000 --> 00:02.000', 'a &lt;b&gt; &amp;lt; c&nbsp;d&lrm;'))).toEqual([{ start: 1000, end: 2000, text: 'a <b> &lt; c d' }]);
   });
 
+  it('reads those a .srt writes with their number, and leaves alone the numbers that are none', () => {
+    const srt = file('1', '00:00:01,000 --> 00:00:02,000', '&#39;Uno&#39; &quot;dos&quot; it&apos;s &#x1F600; &#0;&#99999999;&#xD800; &#39 &otra;');
+    expect(parseCaptions(srt).map(({ text }) => text)).toEqual([`'Uno' "dos" it's 😀 &#0;&#99999999;&#xD800; &#39 &otra;`]);
+  });
+
+  it('reads a .srt without empty lines between its lines: their numbers are not what they say', () => {
+    const srt = file('1', '00:00:01,000 --> 00:00:02,000', 'Uno', '2', '00:00:03,000 --> 00:00:04,000', 'Hay', '15', '3', '00:00:05,000 --> 00:00:06,000', '2026', '', '4', '00:00:07,000 --> 00:00:08,000', '2027');
+    expect(parseCaptions(srt).map(({ text }) => text)).toEqual(['Uno', 'Hay\n15', '2026', '2027']);
+  });
+
   it('leaves out a line that says nothing or lasts nothing, and puts the others in the order of the video', () => {
     const srt = file('1', '00:00:05,000 --> 00:00:06,000', 'Dos', '', '2', '00:00:01,000 --> 00:00:02,000', 'Uno', '', '3', '00:00:07,000 --> 00:00:07,000', 'Nada', '', '4', '00:00:08,000 --> 00:00:09,000', '<i></i>', '');
     expect(parseCaptions(srt).map(({ text }) => text)).toEqual(['Uno', 'Dos']);
