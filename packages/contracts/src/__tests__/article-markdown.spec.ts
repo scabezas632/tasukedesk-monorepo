@@ -200,6 +200,10 @@ describe('the markdown of an article (ADR-0170 §1)', () => {
     expect(toArticlePlainText(parsed(`# T\n\n| a | **b** |\n| - | - |\n| c | |\n\n> [!NOTE]\n> [d](https://example.test) ![e](attachment:${IMAGE})`))).toBe('T\n\na · b\nc\n\nd e');
   });
 
+  it('leaves the words of its images out for who counts what is read (ADR-0178 §1)', () => {
+    expect(toArticlePlainText(parsed(`a ![b c](attachment:${IMAGE}) d\n\n| e |\n| - |\n| ![f](attachment:${IMAGE}) |`), { images: false }).match(/\w+/g)).toEqual(['a', 'd', 'e']);
+  });
+
   it('reads the longest text allowed in little time, whatever it is made of', { timeout: 30_000 }, () => {
     for (const piece of ['| a |\n| - |\n', '> [!NOTE]\n> a\n\n', '```\n', '|', '> \n', '![', '![\\', `![x](video:${VIDEO})\n`, '![x](video:']) {
       // The time of the processor, not of the clock: next to the suites of the other packages, as in the CI, the clock counts the waiting too.

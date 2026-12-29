@@ -22,6 +22,10 @@ describe('the length of an article', () => {
     expect(readingOf(text).words).toBe(12);
   });
 
+  it('does not count the words of an image, which are for who cannot see it', () => {
+    expect(readingOf(`Abre el menú.\n\n![Una captura del menú abierto](attachment:${VIDEO})`).words).toBe(3);
+  });
+
   it('adds what its videos last before it rounds, each once however many times it is shown', () => {
     const video = `![Un video](video:${VIDEO})`;
     const reading = readingOf(`${words(100)}\n\n${video}\n\n${video}`);

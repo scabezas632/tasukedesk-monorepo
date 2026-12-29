@@ -10,11 +10,11 @@ export interface ArticleReading {
   readonly videoIds: readonly string[];
 }
 
-/** One that does not parse has nothing to count: a list is not left without all the others for it. */
+/** The words of an image are for who cannot see it. A text that does not parse has nothing to count: a list is not left without all the others for it. */
 export function readingOf(text: string): ArticleReading {
   const parsed = parseArticleMarkdown(text);
   if (!parsed.ok) return { words: 0, videoIds: [] };
-  return { words: toArticlePlainText(parsed.document).match(/[\p{L}\p{N}\p{M}]+/gu)?.length ?? 0, videoIds: articleVideosOf(parsed.document) };
+  return { words: toArticlePlainText(parsed.document, { images: false }).match(/[\p{L}\p{N}\p{M}]+/gu)?.length ?? 0, videoIds: articleVideosOf(parsed.document) };
 }
 
 /** Whole minutes, never less than one. `durations`: how long each video lasts, in seconds; one that is gone lasts nothing. */

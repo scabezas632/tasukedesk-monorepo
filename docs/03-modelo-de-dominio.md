@@ -1180,7 +1180,8 @@ rutas están en [04](04-casos-de-uso.md).
     muestra, y no hace falta para que el curso se lea traducido. Quien guarda sin mencionarla la deja como está.
   - **Duración (`minutes`, ADR-0178 §1).** Es la suma de sus artículos publicados. La de un artículo son las palabras de su texto,
     a 200 por minuto, más lo que duran sus videos, y nunca menos de un minuto. No se guarda: se calcula de lo publicado, en el
-    idioma en que se lee. El examen no cuenta. Una sección y una ruta suman del mismo modo.
+    idioma en que se lee. El examen y las imágenes no cuentan. Una sección y una ruta suman
+    del mismo modo.
   - **Secciones (`CourseSection`, ADR-0177 §2).** Opcionales, de un solo nivel. Cada una es un título, que puede estar también
     en el otro idioma, y una lista de artículos; no tiene id. Si las hay, cada artículo está en una sola y la lista del curso es
     la de las secciones una tras otra; una sección puede estar vacía mientras se escribe. El avance, el examen y el cierre leen
