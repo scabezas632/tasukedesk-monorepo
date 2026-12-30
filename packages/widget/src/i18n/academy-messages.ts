@@ -115,6 +115,8 @@ export const academyEs = {
     previousStep: 'Anterior',
     /** ADR-0181: beside the video of an article, in a portal, and the button that gives the article the whole page or folds it back. */
     videoSays: 'Lo que dice el video',
+    expandVideo: 'Expandir video',
+    reduceVideo: 'Reducir video',
     widen: 'Ampliar',
     narrow: 'Reducir',
     complete: 'Marcar como leído',
@@ -382,6 +384,8 @@ export const academyEn: typeof academyEs = {
     next: 'Next:',
     previousStep: 'Previous',
     videoSays: 'What the video says',
+    expandVideo: 'Expand video',
+    reduceVideo: 'Reduce video',
     widen: 'Expand',
     narrow: 'Reduce',
     complete: 'Mark as read',

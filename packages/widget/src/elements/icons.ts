@@ -34,6 +34,9 @@ export const subtitles = (className: string): TemplateResult => icon(className, 
 export const gear = (className: string): TemplateResult => icon(className, svg`<path d="M8.6 4.58L8.72 2.36L11.28 2.36L11.4 4.58L12.84 5.17L14.5 3.69L16.31 5.5L14.83 7.16L15.42 8.6L17.64 8.72L17.64 11.28L15.42 11.4L14.83 12.84L16.31 14.5L14.5 16.31L12.84 14.83L11.4 15.42L11.28 17.64L8.72 17.64L8.6 15.42L7.16 14.83L5.5 16.31L3.69 14.5L5.17 12.84L4.58 11.4L2.36 11.28L2.36 8.72L4.58 8.6L5.17 7.16L3.69 5.5L5.5 3.69L7.16 5.17z" /><circle cx="10" cy="10" r="2.4" />`);
 export const fullScreen = (className: string): TemplateResult => icon(className, svg`<path d="M3.5 7.25V3.5h3.75M12.75 3.5h3.75v3.75M16.5 12.75v3.75h-3.75M7.25 16.5H3.5v-3.75" />`);
 export const leaveFullScreen = (className: string): TemplateResult => icon(className, svg`<path d="M7.25 3.5v3.75H3.5M16.5 7.25h-3.75V3.5M12.75 16.5v-3.75h3.75M3.5 12.75h3.75v3.75" />`);
+/** The video takes the place of what is beside it, or gives it back: to the sides, where the ones of the full screen go to the corners. */
+export const expandSides = (className: string): TemplateResult => icon(className, svg`<path d="M6.25 6.25L2.5 10l3.75 3.75M13.75 6.25L17.5 10l-3.75 3.75M2.5 10h15" />`);
+export const reduceSides = (className: string): TemplateResult => icon(className, svg`<path d="M4 6.25L7.75 10L4 13.75M16 6.25L12.25 10L16 13.75M1.75 10h6M18.25 10h-6" />`);
 export const stop = (className: string): TemplateResult => icon(className, svg`<rect x="5" y="5" width="10" height="10" rx="1.75" fill="currentColor" />`);
 const microphonePaths = svg`<rect x="7.5" y="2.5" width="5" height="9" rx="2.5" /><path d="M4.75 9.25a5.25 5.25 0 0 0 10.5 0M10 14.5v3M7.5 17.5h5" />`;
 export const microphone = (className: string): TemplateResult => icon(className, microphonePaths);

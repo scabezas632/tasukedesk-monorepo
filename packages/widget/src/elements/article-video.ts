@@ -33,6 +33,11 @@ export function playableVideo(options: ArticleVideoPlayerOptions): PlayableVideo
     follow: (element) => {
       if (element === undefined) return;
       const [line, list] = [element as HTMLElement, element.parentElement as HTMLElement];
+      // Out of the page nobody can have taken it elsewhere: it is followed again as soon as it is back.
+      if (list.clientHeight === 0) {
+        last = undefined;
+        return;
+      }
       if ((last?.parentElement !== list || isInSight(last, list)) && !isInSight(line, list)) list.scrollTop = line.offsetTop - list.clientHeight / 4;
       last = line;
     },
@@ -149,16 +154,22 @@ export interface VideoAbout {
   readonly cover: string | undefined;
 }
 
-/** What is drawn beside the video, once there is something. */
-export type BesideVideo = (video: PlayableVideo) => TemplateResult | typeof nothing;
+/** What is drawn beside the video, and the button of its bar that gives the video that place. */
+export interface BesideVideo {
+  readonly content: TemplateResult;
+  readonly key: TemplateResult;
+  /** The video has the place of both. */
+  readonly expanded: boolean;
+}
 
 /** The video of the open article. Parts `article-video`, `article-video-play`, `article-video-error`, `article-video-player`, `article-video-audio-error`, `article-video-subtitles-error` and those of its controls (`video-controls.ts`). */
-export function renderArticleVideo(element: TasukeElement, video: PlayableVideo, about: VideoAbout, beside?: BesideVideo): TemplateResult {
+export function renderArticleVideo(element: TasukeElement, video: PlayableVideo, about: VideoAbout, besideOf?: (video: PlayableVideo) => BesideVideo | undefined): TemplateResult {
   const { player } = video;
+  const beside = besideOf?.(video);
   return html`<div class="article-video" part="article-video">
-    <div class="video-stage">
-      <div>${player.state === 'READY' ? renderPlayer(element, about, player, video) : renderButton(element, about, player)}</div>
-      ${beside?.(video) ?? nothing}
+    <div class=${classMap({ 'video-stage': true, expanded: beside?.expanded === true })}>
+      <div>${player.state === 'READY' ? renderPlayer(element, about, player, video, beside?.key) : renderButton(element, about, player)}</div>
+      ${beside?.content ?? nothing}
     </div>
   </div>`;
 }
@@ -178,7 +189,7 @@ function renderButton(element: TasukeElement, { duration, cover }: VideoAbout, p
 }
 
 /** The picture with its controls over it (ADR-0179 §6), and what could not be changed under it. */
-function renderPlayer(element: TasukeElement, { title, cover }: VideoAbout, player: ArticleVideoPlayer, { attach, hold }: PlayableVideo): TemplateResult {
+function renderPlayer(element: TasukeElement, { title, cover }: VideoAbout, player: ArticleVideoPlayer, { attach, hold }: PlayableVideo, more: TemplateResult | undefined): TemplateResult {
   const { controls } = player;
   const failed = (part: string, message: MessageKey) => html`<p class="field-error" part=${part} role="alert" lang=${element.language}>${element.t(message)}</p>`;
   return html`<div class=${classMap({ 'video-box': true, seen: controls.shown, full: controls.full })} ${ref(hold)} @keydown=${(event: KeyboardEvent) => pressVideoKey(element, player, event)}>
@@ -189,7 +200,7 @@ function renderPlayer(element: TasukeElement, { title, cover }: VideoAbout, play
         @pointerleave=${({ pointerType }: PointerEvent) => controls.left(pointerType)}
       >
         <video part="article-video-player" playsinline tabindex="0" poster=${cover ?? nothing} aria-label=${title} @click=${() => controls.pressed()} ${ref(attach)}></video>
-        ${renderVideoControls(element, player)}
+        ${renderVideoControls(element, player, more)}
       </div>
       ${renderVideoMenu(element, player)}
     </div>

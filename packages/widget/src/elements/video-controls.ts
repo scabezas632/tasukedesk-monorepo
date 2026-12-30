@@ -335,14 +335,16 @@ function wordsOf(element: TasukeElement, option: VideoOption): string {
 
 const boxOf = (event: Event): HTMLElement => (event.currentTarget as HTMLElement).closest<HTMLElement>('.video-box') as HTMLElement;
 
-/** What is over the picture: the bar, the subtitles over its shade, and that it waits. Parts `article-video-controls`, `-time`, `-toggle`, `-mute`, `-volume`, `-clock`, `-subtitles-toggle`, `-settings` and `-full-screen`. */
-export function renderVideoControls(element: TasukeElement, player: ArticleVideoPlayer): TemplateResult {
+/** A button of the bar. */
+export const renderVideoKey = (part: string, label: string, icon: TemplateResult, press: (event: Event) => void): TemplateResult =>
+  html`<button type="button" class="video-key" part=${part} aria-label=${label} title=${label} @click=${press}>${icon}</button>`;
+
+/** What is over the picture: the bar, the subtitles over its shade, and that it waits. `more`: a button of whoever shows the video, before the one of the full screen. Parts `article-video-controls`, `-time`, `-toggle`, `-mute`, `-volume`, `-clock`, `-subtitles-toggle`, `-settings` and `-full-screen`. */
+export function renderVideoControls(element: TasukeElement, player: ArticleVideoPlayer, more?: TemplateResult): TemplateResult {
   const { controls, captions, paused, length } = player;
   const time = Math.min(player.time, length);
   const [now, all] = [formatClock(Math.floor(time)), formatClock(Math.floor(length))];
   const loud = controls.muted ? 0 : controls.volume;
-  const key = (part: string, label: string, icon: TemplateResult, press: (event: Event) => void) =>
-    html`<button type="button" class="video-key" part=${part} aria-label=${label} title=${label} @click=${press}>${icon}</button>`;
   return html`<div
       class="video-bar"
       part="article-video-controls"
@@ -364,8 +366,8 @@ export function renderVideoControls(element: TasukeElement, player: ArticleVideo
         @input=${(event: Event) => player.seek(Number((event.target as HTMLInputElement).value))}
       />
       <div class="video-row">
-        ${key('article-video-toggle', element.t(paused ? 'articles.playVideo' : 'articles.pauseVideo'), paused ? play('') : pause(''), () => player.toggle())}
-        ${key('article-video-mute', element.t(loud === 0 ? 'articles.unmute' : 'articles.mute'), loud === 0 ? muted('') : volume(''), () => controls.toggleMuted())}
+        ${renderVideoKey('article-video-toggle', element.t(paused ? 'articles.playVideo' : 'articles.pauseVideo'), paused ? play('') : pause(''), () => player.toggle())}
+        ${renderVideoKey('article-video-mute', element.t(loud === 0 ? 'articles.unmute' : 'articles.mute'), loud === 0 ? muted('') : volume(''), () => controls.toggleMuted())}
         <input
           type="range"
           class="video-volume"
@@ -404,8 +406,9 @@ export function renderVideoControls(element: TasukeElement, player: ArticleVideo
         >
           ${gear('')}
         </button>
+        ${more ?? nothing}
         ${controls.canFill
-          ? key('article-video-full-screen', element.t(controls.full ? 'articles.leaveFullScreen' : 'articles.fullScreen'), controls.full ? leaveFullScreen('') : fullScreen(''), () => controls.toggleFull())
+          ? renderVideoKey('article-video-full-screen', element.t(controls.full ? 'articles.leaveFullScreen' : 'articles.fullScreen'), controls.full ? leaveFullScreen('') : fullScreen(''), () => controls.toggleFull())
           : nothing}
       </div>
     </div>

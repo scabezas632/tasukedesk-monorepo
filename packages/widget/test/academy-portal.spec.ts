@@ -201,6 +201,50 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await expect(part(academy, 'cover-steps')).toBeVisible();
   });
 
+  test('gives the video the place of what it says, with the course still beside it, and keeps it so @critical', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const academy = await portal(page);
+    await openUpload(academy);
+    const [frame, foot] = [academy.locator('.video-frame'), part(academy, 'read-actions')];
+    const [script, expand, bar] = [part(academy, 'article-video-script'), part(academy, 'article-video-expand'), part(academy, 'article-video-controls')];
+    const { width } = await boxOf(frame);
+    await part(academy, 'article-video-play').click();
+    await expect(expand).toHaveAccessibleName(copy('academy.expandVideo'));
+    await expand.press('Enter');
+    await expect(script).toBeHidden();
+    await expect(expand).toBeFocused();
+    await expect(expand).toHaveAccessibleName(copy('academy.reduceVideo'));
+    await expect(part(academy, 'cover-steps')).toBeVisible();
+    expect((await boxOf(frame)).width).toBeGreaterThan(width * 1.3);
+    // Its controls are over the foot of the page, wherever the page was.
+    const inSight = async (): Promise<boolean> => {
+      const [keys, end] = [await boxOf(bar), await boxOf(foot)];
+      return keys.y > 0 && keys.y + keys.height <= end.y;
+    };
+    await expect.poll(inSight).toBe(true);
+    await expectNoSidewaysScroll(page);
+
+    // The next time too, and with a foot as tall as the largest text makes it.
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.evaluate(() => localStorage.setItem('tasuke.widget.text-size', '150'));
+    await page.reload();
+    await expect(academy.locator('h2').first()).toBeVisible();
+    await openUpload(academy);
+    await expect(script).toBeAttached();
+    await expect(script).toBeHidden();
+    await part(academy, 'article-video-play').click();
+    await expect.poll(inSight).toBe(true);
+    await expand.press('Enter');
+    await expect(script).toBeVisible();
+    await expand.press('Enter');
+    await expect(script).toBeHidden();
+    await expect.poll(inSight).toBe(true);
+
+    await page.setViewportSize(phone);
+    await expect(script).toBeVisible();
+    await expect(expand).toBeHidden();
+  });
+
   test('writes what a video says under it on a phone, in a list that moves on its own', async ({ page }) => {
     await page.setViewportSize(phone);
     const academy = await portal(page);

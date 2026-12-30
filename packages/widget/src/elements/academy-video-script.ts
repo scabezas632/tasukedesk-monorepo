@@ -1,10 +1,12 @@
-import { css, html, nothing } from 'lit';
-import type { TemplateResult } from 'lit';
+import { css, html, nothing, unsafeCSS } from 'lit';
 import { ref } from 'lit/directives/ref.js';
 import { formatClock } from '../format/clock.js';
+import { BOTTOM_BAR_PROPERTY } from './academy-bar.js';
 import type { AcademyHost } from './academy-courses.js';
 import { WIDE } from './academy-menu.js';
-import type { PlayableVideo } from './article-video.js';
+import type { BesideVideo, PlayableVideo } from './article-video.js';
+import { expandSides, reduceSides } from './icons.js';
+import { renderVideoKey } from './video-controls.js';
 
 /** How much room the video needs beside its lines: measured in its text, which the customer may have made larger. */
 const BESIDE_VIDEO = css`stage (width >= 46em)`;
@@ -95,8 +97,23 @@ export const videoScriptStyles = css`
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
+  /* Only what is beside the video gives it its place, and nothing is when it fills the screen. */
+  [part~='article-video-expand'] {
+    display: none;
+  }
   @container ${BESIDE_VIDEO} {
-    .video-stage:has(> .video-script) {
+    .video-box:not(.full) [part~='article-video-expand'] {
+      display: grid;
+    }
+    /* As large as the window lets it be with its controls over the foot of the page, which goes with the reader. */
+    .cover-page .video-stage.expanded {
+      --_widest: calc(80dvh * 16 / 9);
+      scroll-margin-block-end: calc(var(${unsafeCSS(BOTTOM_BAR_PROPERTY)}, 0px) + var(--_space-4));
+    }
+    .video-stage.expanded > .video-script {
+      display: none;
+    }
+    .video-stage:not(.expanded):has(> .video-script) {
       display: grid;
       grid-template-columns: minmax(0, var(--_widest)) minmax(clamp(17em, 31cqi, 24em), 1fr);
     }
@@ -129,15 +146,53 @@ function walkLines(event: KeyboardEvent): void {
   lines[Math.min(lines.length - 1, Math.max(0, to))]?.focus();
 }
 
+/** Of the browser and not of a product: it is how this person watches. */
+const EXPANDED = 'tasuke.academy.video-expanded';
+
+/** Whether the customer left the video in the place of what it says. */
+export function isVideoExpanded(): boolean {
+  try {
+    return globalThis.localStorage.getItem(EXPANDED) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function keepVideoExpanded(expanded: boolean): void {
+  try {
+    globalThis.localStorage.setItem(EXPANDED, String(expanded));
+  } catch {
+    // Private browsing or a full storage: it stays so for this visit.
+  }
+}
+
+/** Whether the video has the place of what it says, and what changes it. */
+export interface VideoRoom {
+  readonly expanded: boolean;
+  /** Answers once it is drawn. */
+  readonly toggle: () => Promise<unknown>;
+}
+
+/** The whole video is left in sight, with its controls, and in the list the line that is said. */
+async function changeRoom({ follow }: PlayableVideo, { toggle }: VideoRoom, button: Element): Promise<void> {
+  const stage = button.closest('.video-stage');
+  await toggle();
+  follow(stage?.querySelector('.video-line[aria-current]')?.parentElement ?? undefined);
+  stage?.scrollIntoView?.({ block: 'nearest' });
+}
+
 /**
- * All that the video says, beside it (ADR-0181): a press on a line plays it from there, and the one that is said is marked. Nothing where the video has no subtitles, or they did not arrive.
- * Parts `article-video-script` and `article-video-line`.
+ * All that the video says, beside it (ADR-0181): a press on a line plays it from there, and the one that is said is marked. A button of the bar gives its place to the video. Nothing where the
+ * video has no subtitles, or they did not arrive. Parts `article-video-script`, `article-video-line` and `article-video-expand`.
  */
-export function renderVideoScript(host: AcademyHost, { player, follow }: PlayableVideo): TemplateResult | typeof nothing {
+export function renderVideoScript(host: AcademyHost, video: PlayableVideo, room: VideoRoom): BesideVideo | undefined {
+  const { player, follow } = video;
   const { script, lineNow } = player.captions;
-  if (script === undefined || script.lines.length === 0) return nothing;
+  if (script === undefined || script.lines.length === 0) return undefined;
   const now = player.state === 'READY' ? lineNow : undefined;
-  return html`<section class="video-script" part="article-video-script" lang=${host.language} aria-labelledby="video-script-title">
+  const { expanded } = room;
+  const key = renderVideoKey('article-video-expand', host.t(expanded ? 'academy.reduceVideo' : 'academy.expandVideo'), expanded ? reduceSides('') : expandSides(''), (event) => void changeRoom(video, room, event.currentTarget as Element));
+  const content = html`<section class="video-script" part="article-video-script" lang=${host.language} aria-labelledby="video-script-title">
     <h3 id="video-script-title">${host.t('academy.videoSays')}</h3>
     <ol lang=${script.language} @keydown=${walkLines}>
       ${script.lines.map(
@@ -150,4 +205,5 @@ export function renderVideoScript(host: AcademyHost, { player, follow }: Playabl
       )}
     </ol>
   </section>`;
+  return { content, key, expanded };
 }

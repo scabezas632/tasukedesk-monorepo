@@ -5,7 +5,7 @@ import { animatedImageStyles, renderMotionButton } from './animated-image.js';
 import type { ArticleReader, OpenArticle } from './article-reader.js';
 import { languageStyles, renderFlag, renderLanguageSelector } from './article-languages.js';
 import { articleVideoStyles, renderArticleVideo } from './article-video.js';
-import type { BesideVideo } from './article-video.js';
+import type { BesideVideo, PlayableVideo } from './article-video.js';
 import type { MessageKey } from '../i18n/messages.js';
 import type { MarkdownInline } from '@tasuke/sdk';
 import { book, bulb, chevron, down, info, pencil, up, warning } from './icons.js';
@@ -458,7 +458,7 @@ export function renderArticle(element: TasukeElement, reader: ArticleReader, wri
 /** What whoever shows an article adds to it: something said under its summary, and what goes beside its video. */
 export interface ArticleExtras {
   readonly note?: TemplateResult;
-  readonly beside?: BesideVideo;
+  readonly beside?: (video: PlayableVideo) => BesideVideo | undefined;
 }
 
 /**
@@ -508,7 +508,7 @@ const filesOf = (element: TasukeElement, reader: ArticleReader): BodyFiles => ({
   imageLabel: (alt) => element.t('thread.image', { alt }),
 });
 
-const renderVideo = (element: TasukeElement, reader: ArticleReader, title: string, about: CustomerArticleVideo | null, beside: BesideVideo | undefined): TemplateResult | typeof nothing =>
+const renderVideo = (element: TasukeElement, reader: ArticleReader, title: string, about: CustomerArticleVideo | null, beside: ArticleExtras['beside']): TemplateResult | typeof nothing =>
   about === null || reader.video === undefined ? nothing : renderArticleVideo(element, reader.video, { title, duration: about.duration, cover: about.coverId === null ? undefined : reader.images.get(about.coverId)?.url }, beside);
 
 function renderBlock(element: TasukeElement, reader: ArticleReader, block: ArticleBlock): TemplateResult {

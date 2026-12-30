@@ -4,6 +4,7 @@
 - Implementación: Completa
 - Fecha: 2026-12-29
 - Decidido por el dueño del producto, 2026-12-29: el título va arriba del video en todos los lugares donde se lee el artículo.
+- Ampliada el 2026-12-30, también por decisión suya: el video puede ocupar el lugar de lo que dice («Expandir video»).
 - Modifica a: [ADR-0179](0179-un-video-por-articulo.md) (§2 y §4: hoy el video va arriba de todo)
 - Relacionada con: [ADR-0176](0176-portal-de-la-academia.md)
 
@@ -24,7 +25,12 @@ el título, así que el video dibujado encima quedaba antes en la pantalla y des
   su momento. Presionar una reproduce el video desde ahí, y la que se está diciendo queda marcada. Está en el idioma de los
   subtítulos activados o, si no hay, en el de quien lee. Se pide al abrir el artículo, para poder leerla antes de ver el video; el
   video se sigue pidiendo solo al reproducirlo. Sin subtítulos no hay lista.
-- **«Ampliar»** pliega el curso que está al costado y deja la página entera al artículo; «Reducir» lo devuelve.
+- **«Expandir video»,** en la barra del video del portal, esconde esa lista y el video ocupa su lugar; «Reducir video» la devuelve.
+  El curso sigue a la vista en su columna. El video crece hasta donde sus controles caben en la ventana, y la página se mueve lo
+  justo para que se vean. El navegador recuerda la elección. El botón está solo cuando la lista va al costado: debajo del video no
+  hay lugar que ganar, así que ahí la lista se ve siempre.
+- **«Ampliar»** pliega el curso que está al costado y deja la página entera al artículo; «Reducir» lo devuelve. Se puede usar
+  junto con «Expandir video».
 - **Lo demás del ADR-0179 sigue igual:** el video es opcional y uno solo, no empieza solo, se ve de borde a borde de la hoja y su
   espacio está reservado.
 

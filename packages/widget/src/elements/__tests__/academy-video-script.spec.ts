@@ -32,6 +32,7 @@ describe('what the video of an article says, in the portal', () => {
     document.body.replaceChildren();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    localStorage.clear();
   });
 
   const reading = async (captions: unknown[] = CAPTIONS, attributes: Record<string, string> = { layout: 'cover' }, routes: Parameters<typeof stubApi>[0] = {}) => {
@@ -138,6 +139,83 @@ describe('what the video of an article says, in the portal', () => {
     expect([text(wide()), cover()]).toEqual(['Reducir', true]);
     await click(element, wide());
     expect(cover()).toBe(false);
+  });
+
+  describe('with the video in its place', () => {
+    const expand = (element: Element) => part(element, 'article-video-expand');
+    const named = (element: Element) => expand(element)?.getAttribute('aria-label');
+    const isAlone = (element: Element) => shadow(element).querySelector('.video-stage')?.classList.contains('expanded');
+    const playing = async (...how: Parameters<typeof reading>) => {
+      const { element } = await reading(...how);
+      await click(element, part(element, 'article-video-play'));
+      player(element)?.dispatchEvent(new Event('loadedmetadata'));
+      await settle(element);
+      return element;
+    };
+
+    it('goes with a button of the bar, which brings it back', async () => {
+      const element = await playing();
+      const button = expand(element);
+      expect([button?.closest('[part=article-video-controls]'), named(element), button?.title, isAlone(element)]).toEqual([part(element, 'article-video-controls'), 'Expandir video', 'Expandir video', false]);
+      button?.focus();
+      await click(element, button);
+      expect([named(element), isAlone(element), shadow(element).activeElement]).toEqual(['Reducir video', true, button]);
+      expect(shadow(element).querySelector('.cover')?.classList.contains('wide')).toBe(false); // the course stays where it is
+      await click(element, button);
+      expect([named(element), isAlone(element)]).toEqual(['Expandir video', false]);
+    });
+
+    it('stays so in the next one the browser opens, before it is played', async () => {
+      const element = await playing();
+      await click(element, expand(element));
+      document.body.replaceChildren();
+      const next = await reading();
+      expect(isAlone(next.element)).toBe(true);
+      document.body.replaceChildren();
+      const back = await playing();
+      await click(back, expand(back));
+      document.body.replaceChildren();
+      expect(isAlone((await reading()).element)).toBe(false);
+    });
+
+    it('works all the same where the browser keeps nothing', async () => {
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('QuotaExceededError');
+      });
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('SecurityError');
+      });
+      const element = await playing();
+      await click(element, expand(element));
+      expect(isAlone(element)).toBe(true);
+    });
+
+    it('has no such button without subtitles, nor inside a product: nothing is beside the video', async () => {
+      const without = await playing([]);
+      expect([expand(without), part(without, 'article-video-settings')]).toEqual([null, expect.anything()]);
+      document.body.replaceChildren();
+      const inside = await playing(CAPTIONS, {});
+      expect([expand(inside), part(inside, 'article-video-settings')]).toEqual([null, expect.anything()]);
+    });
+
+    it('shows the line that is said when it comes back, wherever the list was left', async () => {
+      const element = await playing();
+      const list = script(element)?.querySelector('ol') as HTMLElement;
+      vi.spyOn(list, 'clientHeight', 'get').mockImplementation(() => (isAlone(element) ? 0 : 100));
+      parts(element, 'article-video-line').forEach((one, place) => {
+        vi.spyOn(one.parentElement as HTMLElement, 'offsetTop', 'get').mockImplementation(() => (isAlone(element) ? 0 : place * 200));
+        vi.spyOn(one.parentElement as HTMLElement, 'offsetHeight', 'get').mockImplementation(() => (isAlone(element) ? 0 : 40));
+      });
+      await moves(element, 1);
+      await click(element, expand(element));
+      await moves(element, 66);
+      expect(list.scrollTop).toBe(0);
+      await click(element, expand(element));
+      await settle(element);
+      expect(list.scrollTop).toBe(400 - 100 / 4);
+      await moves(element, 9);
+      expect(list.scrollTop).toBe(200 - 100 / 4); // and goes on following
+    });
   });
 
   it('has no such button inside a product', async () => {

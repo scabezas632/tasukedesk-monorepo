@@ -23,7 +23,7 @@ import { formatDay } from '../format/dates.js';
 import { translateAcademy } from '../i18n/academy-messages.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import { theme } from '../theme/theme.js';
-import { renderVideoScript, videoScriptStyles } from './academy-video-script.js';
+import { isVideoExpanded, keepVideoExpanded, renderVideoScript, videoScriptStyles } from './academy-video-script.js';
 import { articlePageStyles, hasArticle, renderMore, renderCourseCard } from './academy-article.js';
 import { BarLift } from './academy-bar.js';
 import { certificateStyles, CertificateViewer, mayBeShared, renderCertificate, renderCertificateList, renderSeeCertificate } from './academy-certificates.js';
@@ -282,6 +282,7 @@ export class TasukeAcademy extends TasukeElement {
     searchOpen: { state: true },
     unfolded: { state: true },
     wide: { state: true },
+    videoExpanded: { state: true },
     section: { state: true },
     words: { state: true },
     results: { state: true },
@@ -307,6 +308,7 @@ export class TasukeAcademy extends TasukeElement {
   declare private section: { readonly open: number | undefined } | undefined;
   /** In a portal, what is read has the whole page: they folded the cover, which is there again everywhere else. */
   declare private wide: boolean;
+  declare private videoExpanded: boolean;
   /** What the search field says. */
   declare private words: string;
   /** What the words found, which goes over the page; none while there are too few of them to search for. */
@@ -361,6 +363,7 @@ export class TasukeAcademy extends TasukeElement {
     this.searchOpen = false;
     this.unfolded = false;
     this.wide = false;
+    this.videoExpanded = isVideoExpanded();
     this.words = '';
   }
 
@@ -1357,13 +1360,19 @@ export class TasukeAcademy extends TasukeElement {
             </div>
           </div>
           ${this.reader.completion?.updated === true ? html`<p class="updated" part="updated">${info('')}${this.t('academy.updated')}</p>` : nothing}
-          ${renderArticleCard(this, this.reader, article, this.isCover ? { note: this.renderNote(), beside: (video) => renderVideoScript(this, video) } : undefined)}
+          ${renderArticleCard(this, this.reader, article, this.isCover ? { note: this.renderNote(), beside: (video) => renderVideoScript(this, video, { expanded: this.videoExpanded, toggle: () => this.toggleVideo() }) } : undefined)}
           ${number === undefined ? nothing : walk === undefined ? this.renderClosing(article, number) : this.renderStepEnd(article, walk.course)}
         </div>
         ${aside}
       </div>
       ${number === undefined || walk === undefined ? nothing : this.renderBar(article, number, walk)}
     </div>`;
+  }
+
+  private toggleVideo(): Promise<boolean> {
+    this.videoExpanded = !this.videoExpanded;
+    keepVideoExpanded(this.videoExpanded);
+    return this.updateComplete;
   }
 
   private renderSide(course: AcademyCourse, articleId: string): TemplateResult {
