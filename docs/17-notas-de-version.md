@@ -12,6 +12,50 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.49.0 — 2026-12-30
+
+Publicada desde la etiqueta `v0.49.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de esta sección.
+
+La academia y la marca se adaptan mejor al rubro de cada empresa: hay 108 dibujos para los cursos, el portal puede tener su propio
+color de encabezado, y Tasu, la mascota, tiene una versión para empresas de construcción. Sin migraciones ni variables nuevas. El
+contrato de `/v1` es compatible.
+
+### Qué trae
+
+- **Galería de imágenes de los cursos por categorías** ([ADR-0184](adr/0184-galeria-de-imagenes-de-los-cursos-por-categorias.md)).
+  Pasa de 12 dibujos a 108, en nueve categorías: General, Construcción, Salud, Educación, Transporte, Comercio, Industria,
+  Tecnología y Finanzas. Cada dibujo se puede elegir con fondo oscuro o claro. Ningún curso cambia de imagen con la actualización.
+- **Color propio del encabezado en el portal** ([ADR-0183](adr/0183-color-propio-del-encabezado-del-portal.md)). Es opcional: sin él,
+  el portal sigue usando el de la marca. No cambia el botón de ayuda ni las demás páginas.
+- **Tasu por categoría de empresa** ([ADR-0185](adr/0185-tasu-por-categoria-de-empresa.md)). En «Marca», la organización o un producto
+  elige entre General, el de siempre, y Construcción, con casco y herramientas de obra.
+  - Los clientes lo ven en el widget y en la academia. El equipo ve en el panel el de la organización.
+  - Quien no elige nada ve al de siempre.
+
+### Actualizar desde 0.48.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones ni variables nuevas. Respaldar antes.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API).
+- **Páginas abiertas:** quien tenga abiertos el panel, la academia o el widget tiene que recargar para ver los cambios. El navegador
+  puede guardar el archivo anterior hasta cinco minutos.
+- **Los archivos del widget y de la academia** de esta versión son `<api-url>/v1/widget/0.49.0/tasuke-widget.js` y
+  `<api-url>/v1/widget/0.49.0/tasuke-academy.js` (con SRI, cambiar la dirección y el `integrity`).
+- **Si una página limita sus imágenes** (`img-src`), tiene que permitir las de la API para mostrar al Tasu de Construcción. Quien ya
+  ve ahí el logo de su marca no tiene que cambiar nada. Si no las permite, se ve el de siempre.
+- **Desde 0.47.0 o antes:** vale además lo de [«Actualizar desde 0.47.0»](#actualizar-desde-0470).
+
+**Volver a 0.48.0:** arranca sin restaurar el respaldo. El portal vuelve al color de la marca y Tasu es el de siempre. Un curso con un
+dibujo de las categorías nuevas muestra el automático, y para guardar cambios en él hay que elegir otra imagen. Lo elegido queda
+guardado y vuelve al actualizar otra vez, salvo la imagen de los cursos que se editen mientras tanto.
+
+### Limitaciones conocidas (0.49.0)
+
+- Tasu tiene por ahora dos categorías. Las otras siete de la galería de cursos no tienen todavía el suyo.
+- «Marca» compara el destacado con el encabezado de la marca. Si el portal tiene un color propio, conviene mirar su vista previa.
+- Siguen las [limitaciones de 0.48.0](#limitaciones-conocidas-0480).
+
 ## 0.48.0 — 2026-12-29
 
 Publicada desde la etiqueta `v0.48.0` (commit `69aff9c9`). Las referencias de las imágenes y del chart están en

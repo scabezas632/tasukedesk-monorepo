@@ -8,6 +8,33 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.49.0',
+    date: '2026-12-30',
+    changes: [
+      {
+        title: { es: 'Más imágenes para tus cursos, por categoría', en: 'More images for your courses, by category' },
+        text: {
+          es: 'En el curso de Dojo, «Cambiar imagen» muestra ahora 108 dibujos en nueve categorías, como Construcción, Salud o Finanzas. Cada uno se puede elegir con fondo oscuro o claro. Los cursos que ya tienes conservan su imagen.',
+          en: 'In the course in Dojo, “Change image” now shows 108 drawings in nine categories, such as Construction, Health or Finance. Each one can be chosen on a dark or a light background. The courses you already have keep their image.',
+        },
+      },
+      {
+        title: { es: 'El portal puede tener su propio color de encabezado', en: 'The portal can have its own header colour' },
+        text: {
+          es: 'Si no eliges nada, el portal de la academia sigue usando el de tu marca. Para darle otro, cámbialo en la configuración del portal, en Dojo: el botón de ayuda y las demás páginas no cambian.',
+          en: 'If you choose nothing, the academy portal still uses the one of your brand. To give it another, change it in the settings of the portal, in Dojo: the help button and the other pages do not change.',
+        },
+      },
+      {
+        title: { es: 'Tasu se viste según tu empresa', en: 'Tasu dresses for your company' },
+        text: {
+          es: 'En «Marca» puedes elegir a Tasu con casco y herramientas de obra, o dejar al de siempre. Tus clientes lo ven en el widget y en la academia, y tu equipo ve en este panel el de la organización.',
+          en: 'In “Brand” you can choose Tasu with a hard hat and building tools, or leave the usual one. Your customers see it in the widget and the academy, and your team sees the one of the organization in this panel.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.48.0',
     date: '2026-12-29',
     changes: [
