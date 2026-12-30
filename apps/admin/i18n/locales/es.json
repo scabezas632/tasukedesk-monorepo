@@ -4460,7 +4460,7 @@
         "thread": "Consulta",
         "solved": "Resuelta",
         "summary": "Vista previa de la pantalla {view} en tema {theme} y modo {variant}: encabezado {header} con tinta {headerInk}, acento {accent}, esquinas de {radius} px.",
-        "tasuShown": "Tasu se muestra.",
+        "tasuShown": "Tasu se muestra, en la categoría {category}.",
         "tasuHidden": "Tasu no se muestra.",
         "sealShown": "El sello 済 se muestra.",
         "sealHidden": "El sello 済 no se muestra; el estado dice «Resuelto».",
@@ -4893,6 +4893,21 @@
       "logoPurpose": "Aparece en el encabezado del widget, de la encuesta y del formulario, y en los certificados.",
       "colorsPurpose": "Cada par se comprueba al guardar: 4,5:1 para el texto y 3:1 para los bordes y el destacado.",
       "warnings": "Algunos colores no llegan al contraste recomendado, y el widget y las páginas pueden leerse con dificultad. Se guardan igual; junto a cada uno está el color sugerido.",
+      "tasu": {
+        "title": "Tasu",
+        "purpose": "La mascota que ven tus clientes en el widget y en la academia cuando no hay nada que mostrar o algo falla.",
+        "categoryLabel": "Categoría",
+        "category": {
+          "general": {
+            "label": "General",
+            "hint": "Con su ropa de siempre."
+          },
+          "construction": {
+            "label": "Construcción",
+            "hint": "Con casco, chaleco y herramientas de obra."
+          }
+        }
+      },
       "preview": {
         "purpose": "Así se verá la marca, con los cambios sin guardar.",
         "surfaces": "Dónde se ve",
@@ -5027,7 +5042,8 @@
     },
     "orgBrand": {
       "title": "Marca",
-      "description": "El logotipo, los colores y las esquinas que heredan las páginas de estado y, en todos los productos, el widget y las páginas públicas. Cada producto puede personalizar los suyos en su propia página «Marca»."
+      "description": "El logotipo, los colores y las esquinas que heredan las páginas de estado y, en todos los productos, el widget y las páginas públicas. Cada producto puede personalizar los suyos en su propia página «Marca».",
+      "tasuPurpose": "La mascota que ven tus clientes en el widget y en la academia cuando no hay nada que mostrar o algo falla, y tu equipo en este panel."
     }
   },
   "platform": {

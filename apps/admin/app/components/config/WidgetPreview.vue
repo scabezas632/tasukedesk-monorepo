@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { ResolvedWidgetAppearance } from '@tasuke/sdk';
+import type { WidgetView } from '../../utils/widget-appearance';
 import UiTabs from '../ui/UiTabs.vue';
 import UiTasu from '../ui/UiTasu.vue';
 
@@ -10,7 +11,7 @@ import UiTasu from '../ui/UiTasu.vue';
  * the variant (case cards or chat bubbles; in chat no mark sits beside Support's bubbles, a user decision of 2026-11-12). The header's mark follows the widget
  * (ADR-0107 point 21): the product's logo, else the Tasuke mark (the widget's speech-bubble icon, `packages/widget/src/elements/icons.ts`) beside the product's
  * name while the brand layer is on, else the name alone. Tasu shows in «Vacío» (the widget's empty home) and the seal 済 on the case of «Resuelta», each while
- * the brand layer and its switch are on; turning a switch opens the view where its piece lives, so the change shows at once. The drawing is decorative, inert and
+ * the brand layer and its switch are on; turning a switch opens the view where its piece lives, so the change shows at once, and who draws it may open one (`view`). The drawing is decorative, inert and
  * hidden from assistive technology; a sentence says what it shows. Only the tabs are controls.
  */
 const props = withDefaults(defineProps<{ appearance: ResolvedWidgetAppearance; theme: 'light' | 'dark'; logoUrl: string | null; productName: string; brand?: boolean }>(), { brand: true });
@@ -18,8 +19,7 @@ const props = withDefaults(defineProps<{ appearance: ResolvedWidgetAppearance; t
 const SPEECH = 'M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H9l-4 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5z';
 const { t } = useI18n();
 const VIEWS = ['home', 'empty', 'thread', 'solved'] as const;
-type View = (typeof VIEWS)[number];
-const view = ref<View>('home');
+const view = defineModel<WidgetView>('view', { default: 'home' });
 const tabs = computed(() => VIEWS.map((id) => ({ id, label: t(`config.widget.preview.${id}`) })));
 const colors = computed(() => props.appearance.colors[props.theme]);
 /** The brand layer's pieces, as the widget decides them: the layer on, and the product's switch on. */
@@ -67,7 +67,7 @@ const style = computed(() => ({
 const sample = (key: string): string => t(`config.widget.preview.sample.${key}`);
 /** In the views that hold a piece of the brand layer, whether it shows. */
 const brandNote = computed((): string | undefined => {
-  if (view.value === 'empty') return t(tasuShown.value ? 'config.widget.preview.tasuShown' : 'config.widget.preview.tasuHidden');
+  if (view.value === 'empty') return tasuShown.value ? t('config.widget.preview.tasuShown', { category: t(`config.brand.tasu.category.${props.appearance.tasuCategory}.label`) }) : t('config.widget.preview.tasuHidden');
   if (view.value === 'solved') return t(sealShown.value ? 'config.widget.preview.sealShown' : 'config.widget.preview.sealHidden');
   return undefined;
 });
@@ -196,6 +196,7 @@ const selectView = (id: string): void => {
             v-if="tasuShown"
             class="w-empty__tasu"
             pose="inbox-zero"
+            :category="appearance.tasuCategory"
             height="4.5rem"
             data-part="preview-tasu"
           />

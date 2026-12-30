@@ -1,4 +1,4 @@
-import { CourseDrawing, CourseDrawingVariant, MAX_MARKDOWN_MESSAGE_BODY, TagColor } from '@tasuke/sdk';
+import { CourseDrawing, CourseDrawingVariant, MAX_MARKDOWN_MESSAGE_BODY, TagColor, TasuCategory } from '@tasuke/sdk';
 import { z } from 'zod';
 import type { ZodError } from 'zod';
 import { MAX_ACTION_LIMIT_PER_HOUR, MIN_ACTION_LIMIT_PER_HOUR } from '../../shared/utils/mcp-action-limit';
@@ -457,8 +457,11 @@ const widgetColors = z.object(colorRoles).partial().strict();
 /** ADR-0182 §1: only a brand has the highlight, which only the portal of the academy uses. */
 const brandColors = z.object({ ...colorRoles, highlight: widgetColor }).partial().strict();
 const brandShape = { colors: z.object({ light: widgetColors, dark: widgetColors }).partial().strict(), radius: z.number().int().min(0).max(24) };
-/** ADR-0163 §1: the brand of a product or of the organization: colours and radius; its logos have their own routes, and what belongs to a surface is refused. */
-export const brandBody = z.object({ ...brandShape, colors: z.object({ light: brandColors, dark: brandColors }).partial().strict() }).partial().strict();
+/** ADR-0163 §1: the brand of a product or of the organization: colours, radius and the category of Tasu (ADR-0185 §1); its logos have their own routes, and what belongs to a surface is refused. */
+export const brandBody = z
+  .object({ ...brandShape, colors: z.object({ light: brandColors, dark: brandColors }).partial().strict(), tasuCategory: z.enum(TasuCategory) })
+  .partial()
+  .strict();
 /**
  * ADR-0107 §17, §22: one level's own widget options, as the API takes them for a product or the organization; an option left out inherits (a product's from the
  * organization, the organization's from the Tasuke defaults; `null` is not "inherit": refused).

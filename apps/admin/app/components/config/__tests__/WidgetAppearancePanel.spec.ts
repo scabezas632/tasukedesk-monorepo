@@ -135,11 +135,11 @@ describe('the widget appearance panel', () => {
     expect(wrapper.get('[data-part="colors-reset"]').text()).toBe(t('config.widget.colors.resetToBrand'));
   });
 
-  it('edits only the logos, the colours and the radius of a brand, and previews every surface that wears it (ADR-0163 §4)', async () => {
+  it('edits only the logos, the colours, the radius and the Tasu of a brand, and previews every surface that wears it (ADR-0163 §4)', async () => {
     const save = vi.fn(() => Promise.resolve(viewOf({ radius: 8 })));
     const wrapper = mountPanel('organization', viewOf({ radius: 4 }), { save });
     await wrapper.setProps({ kind: 'brand', level: 'organization' });
-    expect(wrapper.findAll('[data-card]').map((card) => card.attributes('data-card'))).toEqual(['brand', 'colors', 'shape']);
+    expect(wrapper.findAll('[data-card]').map((card) => card.attributes('data-card'))).toEqual(['brand', 'colors', 'shape', 'tasu']);
     expect(wrapper.find('[data-option="theme"]').exists()).toBe(false);
     await wrapper.get('[data-part="widget-preview"] select').setValue('survey');
     expect(wrapper.get('[data-part="page-drawing"]').attributes('data-page')).toBe('survey');
@@ -190,6 +190,49 @@ describe('the widget appearance panel', () => {
     saveButton(wrapper).click();
     await flushPromises();
     expect(save).toHaveBeenCalledExactlyOnceWith({ colors: { light: Object.fromEntries(WIDGET_COLOR_ROLES.map((role) => [role, resolved.colors.light[role]])) } });
+  });
+
+  it('offers the category of Tasu only in a brand, draws each one, and shows the chosen one where the widget has nothing to list (ADR-0185 §1)', async () => {
+    const save = vi.fn(() => Promise.resolve(viewOf({})));
+    const wrapper = mountPanel('organization', viewOf({}), { save });
+    const option = () => wrapper.find('[data-option="tasuCategory"]');
+    expect(option().exists()).toBe(false);
+    await wrapper.setProps({ kind: 'publicPages' });
+    expect(option().exists()).toBe(false);
+    await wrapper.setProps({ kind: 'brand', level: 'organization' });
+    expect(option().get('[data-part="inherited-value"]').text()).toBe(t('config.brand.tasu.category.general.label'));
+
+    await option().get('[data-part="customize"]').trigger('click');
+    const cards = option().findAll('[data-part="option-card"]');
+    expect(cards.map((card) => card.get('.option__label').text())).toEqual([t('config.brand.tasu.category.general.label'), t('config.brand.tasu.category.construction.label')]);
+    const pictures = (card: (typeof cards)[number]) => card.findAll('[data-part="tasu"]').map((picture) => picture.attributes('src'));
+    expect(pictures(cards[0]!)).toEqual(['/brand/tasu-inbox-zero.webp', '/brand/tasu-searching.webp', '/brand/tasu-fixing.webp']);
+    expect(pictures(cards[1]!)).toEqual(['/brand/tasu-inbox-zero-construction.webp', '/brand/tasu-searching-construction.webp', '/brand/tasu-fixing-construction.webp']);
+
+    await wrapper.get('[data-part="widget-preview"] select').setValue('academy');
+    await option().get('input[value="construction"]').setValue(true);
+    expect(wrapper.get('[data-part="widget-preview"] select').element).toHaveProperty('value', 'widget');
+    expect(wrapper.get('[data-part="preview-drawing"]').attributes('data-view')).toBe('empty');
+    expect(wrapper.get('[data-part="preview-tasu"]').attributes('src')).toBe('/brand/tasu-inbox-zero-construction.webp');
+    saveButton(wrapper).click();
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith({ tasuCategory: 'construction' });
+  });
+
+  it('shows in a product the category it takes from the brand of the organization, and lets it go back to General (ADR-0185 §1)', async () => {
+    const save = vi.fn(() => Promise.resolve(viewOf({})));
+    const organizationBrand = { tasuCategory: 'construction' } as const;
+    const resolved = resolveWidgetAppearance({ product: {}, organization: {}, organizationBrand });
+    const wrapper = mountPanel('product:a', { ...viewOf({}), organizationBrand, resolved }, { save });
+    await wrapper.setProps({ kind: 'brand' });
+    const option = () => wrapper.get('[data-option="tasuCategory"]');
+    expect(option().get('[data-part="inherited-value"]').text()).toBe(t('config.brand.tasu.category.construction.label'));
+    expect(option().get('[data-part="inherit-source"]').text()).toContain(t('config.widget.inherit.organizationBrand'));
+    await option().get('[data-part="customize"]').trigger('click');
+    await option().get('input[value="general"]').setValue(true);
+    saveButton(wrapper).click();
+    await flushPromises();
+    expect(save).toHaveBeenCalledWith({ tasuCategory: 'general' });
   });
 
   it('draws the cover of the academy in the ink of its header while the brand has no highlight, in the theme of the open tab (ADR-0182 §1)', async () => {

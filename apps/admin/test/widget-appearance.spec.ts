@@ -84,3 +84,25 @@ test.describe('the «Widget» page of a product', () => {
     await expect(page.locator('[data-part="widget-contrast-warnings"]')).toHaveCount(0);
   });
 });
+
+/** ADR-0185: the category of Tasu, on the product's own «Marca» page. The organization's, which the whole panel wears, is of the unit tests: every test here shares that organization. */
+test('a product chooses the category of Tasu, sees it before saving, and keeps it after a reload', async ({ page }) => {
+  const world = await seedWorkspace();
+  await signIn(page, world.agent);
+  await page.goto('/product/brand');
+  const label = message('config.brand.tasu.categoryLabel');
+  const option = page.locator('[data-option="tasuCategory"]');
+  await expect(option).toContainText(message('config.brand.tasu.category.general.label'));
+  await option.getByRole('button', { name: message('config.widget.inherit.customizeOf', { label }) }).click();
+  const construction = option.getByRole('group', { name: label }).getByRole('radio', { name: message('config.brand.tasu.category.construction.label') });
+  await construction.check();
+  const drawn = page.locator('[data-part="preview-tasu"]');
+  await expect(drawn).toHaveAttribute('src', '/brand/tasu-inbox-zero-construction.webp');
+  await expect.poll(() => drawn.evaluate((image: HTMLImageElement) => image.naturalWidth), 'its picture is there').toBeGreaterThan(0);
+
+  await save(page).click();
+  await expect(page.getByRole('status').filter({ hasText: message('config.brand.saved') })).toBeVisible();
+  await page.reload();
+  await expect(construction).toBeChecked();
+  expect((await world.asAgent.productBrandShow(world.productId)).options).toEqual({ tasuCategory: 'construction' });
+});

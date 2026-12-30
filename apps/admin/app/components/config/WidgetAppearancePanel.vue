@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { BRAND_COLOR_ROLES, WIDGET_COLOR_ROLES } from '@tasuke/sdk';
 import type { BrandColorRole, WidgetPalette } from '@tasuke/sdk';
 import { problemCode, problemMessageKey } from '../../utils/problem';
+import { TASU_CATEGORIES } from '../../utils/tasu';
 import { pushToast } from '../../utils/toasts';
 import {
   WIDGET_COLOR_KEYS,
@@ -39,6 +40,7 @@ import type {
   WidgetDraftValue,
   WidgetFieldProblem,
   WidgetOptionKey,
+  WidgetView,
 } from '../../utils/widget-appearance';
 import UiButton from '../ui/UiButton.vue';
 import UiColorField from '../ui/UiColorField.vue';
@@ -48,6 +50,7 @@ import UiOptionCards from '../ui/UiOptionCards.vue';
 import UiSelect from '../ui/UiSelect.vue';
 import UiSwitch from '../ui/UiSwitch.vue';
 import UiTabs from '../ui/UiTabs.vue';
+import UiTasu from '../ui/UiTasu.vue';
 import BrandPreview from './BrandPreview.vue';
 import ConfigCard from './ConfigCard.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
@@ -117,6 +120,8 @@ const preview = computed(() => resolvedPreview(draft.value, current.value));
 const pages = computed(() => resolvedPages(draft.value, current.value));
 /** What wears the brand in its preview: the cover of the academy as soon as its highlight changes, which nothing else shows (ADR-0182 §1). */
 const surface = ref<BrandSurface>('widget');
+/** The screen of the widget in the preview of a brand: the one with Tasu as soon as its category changes (ADR-0185 §1). */
+const widgetView = ref<WidgetView>('home');
 /** The language of the texts being written, which the preview of the public pages speaks. */
 const language = ref<PageLanguage>('es');
 const dirty = computed(() => isDraftDirty(draft.value, current.value));
@@ -165,6 +170,9 @@ function set<K extends WidgetOptionKey>(key: K, value: WidgetDraftValue<K>): voi
 }
 function show(key: WidgetOptionKey): void {
   if (key.endsWith('.highlight')) surface.value = 'academy';
+  if (key !== 'tasuCategory') return;
+  surface.value = 'widget';
+  widgetView.value = 'empty';
 }
 /** A choice of the cards of the public pages, whose controls only offer the values of their option. */
 const setPage = (key: PageOptionKey | 'theme', value: string): void => set(key, value);
@@ -202,6 +210,7 @@ const piecesState = computed(() => cardState(['font', 'tasu', 'seal']));
 const colorsState = computed(() => cardState(WIDGET_COLOR_KEYS));
 const shapeState = computed(() => cardState(['radius']));
 const modeState = computed(() => cardState(['variant', 'theme']));
+const tasuState = computed(() => cardState(['tasuCategory']));
 
 // The colours of the open tab.
 const colorKey = (role: BrandColorRole): WidgetColorKey => `colors.${colorTab.value}.${role}`;
@@ -244,6 +253,9 @@ const radiusError = computed(() => (invalid.value.radius !== undefined || proble
 const fontOptions = computed(() => (['brand', 'host'] as const).map((value) => ({ value, label: t(`config.widget.shape.fontOption.${value}.label`), hint: t(`config.widget.shape.fontOption.${value}.hint`) })));
 const variantOptions = computed(() => (['case', 'chat'] as const).map((value) => ({ value, label: t(`config.widget.mode.variantOption.${value}.label`), hint: t(`config.widget.mode.variantOption.${value}.hint`) })));
 const themeOptions = computed(() => (['light', 'dark', 'auto'] as const).map((value) => ({ value, label: t(`config.widget.mode.themeOption.${value}`) })));
+const tasuOptions = computed(() => TASU_CATEGORIES.map((value) => ({ value, label: t(`config.brand.tasu.category.${value}.label`), hint: t(`config.brand.tasu.category.${value}.hint`) })));
+/** What a customer sees of Tasu, which is what tells one category from another. */
+const TASU_SHOWN = ['inbox-zero', 'searching', 'fixing'] as const;
 const shown = (value: boolean): string => t(value ? 'config.widget.brand.shown' : 'config.widget.brand.hidden');
 
 /** The ground a logo is shown on: the header's, or the card's when the pages have no band. */
@@ -684,6 +696,48 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
           </WidgetOption>
         </ConfigCard>
       </div>
+
+      <div
+        v-if="isBrand"
+        data-card="tasu"
+      >
+        <ConfigCard
+          :title="t('config.brand.tasu.title')"
+          :purpose="t(level === 'organization' ? 'config.orgBrand.tasuPurpose' : 'config.brand.tasu.purpose')"
+          :state="tasuState"
+        >
+          <WidgetOption
+            :level="level ?? 'product'"
+            option-key="tasuCategory"
+            :label="t('config.brand.tasu.categoryLabel')"
+            :state="stateOf('tasuCategory')"
+            :source="sourceOf('tasuCategory')"
+            :value="t(`config.brand.tasu.category.${valueOf('tasuCategory')}.label`)"
+            @customize="customize('tasuCategory')"
+            @inherit="inherit('tasuCategory')"
+          >
+            <UiOptionCards
+              name="brand-tasu-category"
+              :legend="t('config.brand.tasu.categoryLabel')"
+              :options="tasuOptions"
+              :model-value="valueOf('tasuCategory')"
+              @update:model-value="(value) => set('tasuCategory', value)"
+            >
+              <template #preview="{ option }">
+                <span class="wpanel__tasu">
+                  <UiTasu
+                    v-for="pose in TASU_SHOWN"
+                    :key="pose"
+                    :pose="pose"
+                    :category="option.value"
+                    height="4.5rem"
+                  />
+                </span>
+              </template>
+            </UiOptionCards>
+          </WidgetOption>
+        </ConfigCard>
+      </div>
     </div>
 
     <aside class="wpanel__preview">
@@ -695,6 +749,7 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
           <BrandPreview
             v-if="isBrand"
             v-model:surface="surface"
+            v-model:widget-view="widgetView"
             :appearance="preview"
             :theme="colorTab"
             :logo-url="logoSrc(colorTab)"
@@ -819,6 +874,15 @@ const warnedPairs = (warnings: readonly { readonly theme: string; readonly pair:
   align-self: flex-end;
   background: var(--color-action-text);
   border-color: var(--color-action-text);
+}
+
+/* The pictures of a category side by side, over the same ground as the card of the widget they show in. */
+.wpanel__tasu {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--color-surface);
 }
 
 /* A radius is two digits at most: its field is as wide as a short number, not the card. The label and hint above keep the card's width. */

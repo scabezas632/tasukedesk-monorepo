@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import AuthFrame from '../components/auth/AuthFrame.vue';
 import UiButton from '../components/ui/UiButton.vue';
 import UiNotice from '../components/ui/UiNotice.vue';
-import type { TasuPose } from '../components/ui/UiTasu.vue';
+import type { TasuPose } from '../utils/tasu';
 import { PROVIDER_SLUG } from '../../shared/utils/agent-invitation-bounds';
 import { LOGIN_ERROR_CODES, SESSION_ENDED } from '../../shared/utils/login-error-codes';
 import { ACCOUNT_CHOOSER, displayedLoginReference, loginReferenceOf, offersAccountChooser } from '../../shared/utils/login-reference';

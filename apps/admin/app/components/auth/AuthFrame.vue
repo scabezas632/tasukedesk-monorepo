@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import BrandLockup from '../shell/BrandLockup.vue';
 import ThemeSelect from '../shell/ThemeSelect.vue';
 import UiTasu from '../ui/UiTasu.vue';
-import type { TasuPose } from '../ui/UiTasu.vue';
+import type { TasuPose } from '../../utils/tasu';
 import { useThemePreference } from '../../composables/useThemePreference';
 import { coverDate } from './cover-date';
 import type { CoverDate } from './cover-date';

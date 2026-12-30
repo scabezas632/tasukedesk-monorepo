@@ -18,6 +18,7 @@ import type {
   PublicPageTextLevel,
   ResolvedPublicPages,
   ResolvedWidgetAppearance,
+  TasuCategory,
   WidgetAppearanceLevel,
   WidgetAppearanceOptions,
   WidgetContrastWarning,
@@ -37,8 +38,8 @@ import type { ProblemFieldError } from './problem';
  */
 
 /** One level's own options, of the widget, of a brand or of the public pages: each page only ever holds those of what it edits. */
-export type AppearanceLevel = Omit<WidgetAppearanceLevel & PublicPageLevel, 'colors'> & Pick<BrandLevel, 'colors'>;
-export type AppearanceOptions = Omit<WidgetAppearanceOptions & PublicPageOptions, 'colors'> & Pick<BrandOptions, 'colors'>;
+export type AppearanceLevel = Omit<WidgetAppearanceLevel & PublicPageLevel, 'colors'> & Pick<BrandLevel, 'colors' | 'tasuCategory'>;
+export type AppearanceOptions = Omit<WidgetAppearanceOptions & PublicPageOptions, 'colors'> & Pick<BrandOptions, 'colors' | 'tasuCategory'>;
 
 /**
  * A view as the page state reads it: one level's own options, the level above it, the result and the pairs of that result below their contrast. The product's
@@ -118,10 +119,13 @@ export function latestWidgetRetry(workspace: () => Promise<unknown>, view: () =>
 /** What wears the brand in its preview, one at a time. */
 export const BRAND_SURFACES = ['widget', 'survey', 'form', 'academy'] as const;
 export type BrandSurface = (typeof BRAND_SURFACES)[number];
+/** A screen of the widget in its preview. */
+export type WidgetView = 'home' | 'empty' | 'thread' | 'solved';
 
 /** A colour of one theme, keyed as the contrast warnings name it (`colors.light.accent`). The highlight (ADR-0182 §1) is only of a brand: the other levels never hold it. */
 export type WidgetColorKey = `colors.${WidgetPalette}.${BrandColorRole}`;
-export const WIDGET_SCALAR_KEYS = ['theme', 'variant', 'font', 'radius', 'tasu', 'seal'] as const;
+/** The category of Tasu (ADR-0185 §1) is only of a brand too: the other levels never hold it. */
+export const WIDGET_SCALAR_KEYS = ['theme', 'variant', 'font', 'radius', 'tasu', 'seal', 'tasuCategory'] as const;
 export type WidgetScalarKey = (typeof WIDGET_SCALAR_KEYS)[number];
 /** ADR-0163 §5: what only the public pages have. */
 const PAGE_SCALAR_KEYS = ['header', 'background', 'rating'] as const;
@@ -150,6 +154,7 @@ interface ScalarDraftValues {
   readonly radius: string;
   readonly tasu: boolean;
   readonly seal: boolean;
+  readonly tasuCategory: TasuCategory;
 }
 interface PageDraftValues {
   readonly header: PublicPageHeader;
@@ -318,6 +323,7 @@ function levelOf(draft: WidgetAppearanceDraft): AppearanceOptions {
     ...(radius === undefined ? {} : { radius }),
     ...(draft.tasu === undefined ? {} : { tasu: draft.tasu }),
     ...(draft.seal === undefined ? {} : { seal: draft.seal }),
+    ...(draft.tasuCategory === undefined ? {} : { tasuCategory: draft.tasuCategory }),
     ...(Object.keys(colors).length === 0 ? {} : { colors }),
     ...(draft.header === undefined ? {} : { header: draft.header }),
     ...(draft.background === undefined ? {} : { background: draft.background }),

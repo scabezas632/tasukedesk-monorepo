@@ -5,6 +5,7 @@ import { resolvePublicPages, resolveWidgetAppearance } from '@tasuke/sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Component } from 'vue';
 import { ref } from 'vue';
+import { usePanelTasu } from '../../composables/usePanelTasu';
 import { i18n } from '../../test-support/setup';
 import OrganizationBrandPage from '../platform/brand.vue';
 import OrganizationPublicPagesPage from '../platform/public-pages.vue';
@@ -78,6 +79,30 @@ describe.each([
     await flushPromises();
     expect(api).toHaveBeenCalledWith(route, { method: 'PUT', body: { rating: 'faces' } });
     wrapper.unmount();
+  });
+});
+
+describe('the Tasu of the panel after its brand is saved (ADR-0185 §3)', () => {
+  afterEach(() => usePanelTasu().wear('general'));
+  const save = async (page: Component): Promise<void> => {
+    const saved = resolveWidgetAppearance({ product: {}, organization: {}, productBrand: { tasuCategory: 'construction' } });
+    stub(true, { ...VIEW, resolved: { ...VIEW.resolved, tasuCategory: saved.tasuCategory } });
+    const wrapper = await mountPage(page);
+    expect(usePanelTasu().category.value).toBe('general');
+    await wrapper.get('[data-option="radius"] input').setValue('8');
+    [...document.querySelectorAll('button')].find((button) => button.textContent?.includes(t('config.widget.save')))?.click();
+    await flushPromises();
+    wrapper.unmount();
+  };
+
+  it('is the one of the organization at once', async () => {
+    await save(OrganizationBrandPage);
+    expect(usePanelTasu().category.value).toBe('construction');
+  });
+
+  it('is never the one of a product, which only its customers see', async () => {
+    await save(ProductBrandPage);
+    expect(usePanelTasu().category.value).toBe('general');
   });
 });
 

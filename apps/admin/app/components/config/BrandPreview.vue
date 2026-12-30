@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import type { ResolvedPublicPages, ResolvedWidgetAppearance } from '@tasuke/sdk';
 import { DEFAULT_PUBLIC_PAGES } from '@tasuke/sdk';
 import { BRAND_SURFACES } from '../../utils/widget-appearance';
-import type { BrandSurface } from '../../utils/widget-appearance';
+import type { BrandSurface, WidgetView } from '../../utils/widget-appearance';
 import UiSelect from '../ui/UiSelect.vue';
 import AcademyCoverPreview from './AcademyCoverPreview.vue';
 import PublicPagePreview from './PublicPagePreview.vue';
@@ -15,6 +15,8 @@ const { t, locale } = useI18n();
 /** The pages in this brand and in nothing else: their own options are on «Páginas públicas». */
 const pages = computed((): ResolvedPublicPages => ({ ...DEFAULT_PUBLIC_PAGES, colors: props.appearance.colors, radius: props.appearance.radius, logo: props.appearance.logo }));
 const surface = defineModel<BrandSurface>('surface', { default: 'widget' });
+/** The screen of the widget, kept while another surface shows. */
+const widgetView = defineModel<WidgetView>('widgetView', { default: 'home' });
 const options = computed(() => BRAND_SURFACES.map((value) => ({ value, label: t(`config.brand.preview.surface.${value}`) })));
 const select = (value: string): void => {
   surface.value = BRAND_SURFACES.find((known) => known === value) ?? 'widget';
@@ -32,6 +34,7 @@ const select = (value: string): void => {
     />
     <WidgetPreview
       v-if="surface === 'widget'"
+      v-model:view="widgetView"
       :appearance="appearance"
       :theme="theme"
       :logo-url="logoUrl"

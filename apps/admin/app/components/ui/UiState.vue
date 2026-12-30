@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { problemMessageKey } from '../../utils/problem';
 import UiTasu from './UiTasu.vue';
-import type { TasuPose } from './UiTasu.vue';
+import type { TasuPose } from '../../utils/tasu';
 
 /**
  * Loading, empty and error in one voice. An error is always a sentence chosen by its API code (never `title` or `detail`), on the red error ground with its edge, never the color alone. A page-level state can

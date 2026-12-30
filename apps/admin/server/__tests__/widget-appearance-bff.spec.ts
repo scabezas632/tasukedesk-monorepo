@@ -295,14 +295,14 @@ describe.each([
     api.stub('GET', upstream, { status: 200, body: BRAND_VIEW });
     api.stub('PUT', upstream, { status: 200, body: BRAND_VIEW });
     expect(await (await send(jar, route)).json()).toEqual(BRAND_VIEW);
-    const body = { radius: 4, colors: { dark: { accent: '#A5B4FC', highlight: '#FFC53D' } } };
+    const body = { radius: 4, colors: { dark: { accent: '#A5B4FC', highlight: '#FFC53D' } }, tasuCategory: 'construction' };
     expect(await (await mutate(jar, 'PUT', route, body)).json()).toEqual(BRAND_VIEW);
     expect(callTo('PUT', upstream)?.body).toEqual(body);
     expect(callTo('PUT', upstream)?.headers.authorization).toMatch(/^Bearer /);
   });
 
   it('refuses what belongs to a surface, and a logo in the options, without asking the API', async () => {
-    for (const body of [{ theme: 'dark' }, { font: 'host' }, { logo: { light: 'abc' } }, { radius: 30 }]) expect((await mutate(jar, 'PUT', route, body)).status).toBe(422);
+    for (const body of [{ theme: 'dark' }, { font: 'host' }, { logo: { light: 'abc' } }, { radius: 30 }, { tasuCategory: 'space' }]) expect((await mutate(jar, 'PUT', route, body)).status).toBe(422);
     expect(api.calls).toHaveLength(0);
   });
 

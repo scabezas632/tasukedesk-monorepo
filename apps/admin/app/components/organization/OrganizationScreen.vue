@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import AuthFrame from '../auth/AuthFrame.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiInput from '../ui/UiInput.vue';
-import type { TasuPose } from '../ui/UiTasu.vue';
+import type { TasuPose } from '../../utils/tasu';
 import { organizationLoginUrl } from '../../utils/organization';
 import type { PanelScreen } from '../../utils/organization';
 

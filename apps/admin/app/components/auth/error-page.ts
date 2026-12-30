@@ -1,4 +1,4 @@
-import type { TasuPose } from '../ui/UiTasu.vue';
+import type { TasuPose } from '../../utils/tasu';
 
 /** The way out of the error page: to the inbox for whoever has a session in this browser, to the sign-in for anybody else. */
 export interface ErrorPageExit {

@@ -75,7 +75,7 @@ export { CUSTOMER_ATTACHMENT_RULES, customerAttachmentExtensionOf } from './cust
 export type { FieldProblem, TasukeApiErrorInit } from './errors.js';
 export { GROUP_KEY_HEADER, PRODUCT_KEY_HEADER } from './http/client-context.js';
 export type { TasukeAuth, TasukeClientOptions } from './http/client-context.js';
-export { CourseDrawing, CourseDrawingVariant, TagColor } from './generated/models.js';
+export { CourseDrawing, CourseDrawingVariant, TagColor, TasuCategory } from './generated/models.js';
 export type * from './generated/models.js';
 export { BRAND_COLOR_ROLES, DEFAULT_WIDGET_APPEARANCE, MAX_WIDGET_RADIUS, MIN_WIDGET_RADIUS, WIDGET_COLOR_ROLES, WIDGET_PALETTES, firstHighlight, resolveWidgetAppearance } from './widget-appearance.js';
 export type { BrandColorRole, WidgetAppearanceLevels, WidgetColorRole, WidgetPalette } from './widget-appearance.js';

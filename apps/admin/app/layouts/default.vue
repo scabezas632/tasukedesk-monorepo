@@ -5,6 +5,7 @@ import UiIcon from '../components/ui/UiIcon.vue';
 import ShellAlerts from '../components/shell/ShellAlerts.vue';
 import FirstStepsCard from '../components/installation/FirstStepsCard.vue';
 import { followAgentPreferences } from '../composables/useAgentPreferences';
+import { followOrganizationTasu } from '../composables/usePanelTasu';
 import { trackAgent } from '../utils/agent-data';
 import { escalationRailEntries, helpDeskTeams, queueTeams } from '../utils/escalations';
 import { redirectToLogin } from '../utils/login-redirect';
@@ -32,6 +33,7 @@ const { data: versionInfo } = useFetch<{ version: string }>('/api/version', { ke
 const version = computed(() => versionInfo.value?.version);
 const { fetch: refreshSession } = useUserSession();
 const { me, products, agent, productList, productId, navigation, view, selectProduct } = useWorkspace();
+followOrganizationTasu(agent);
 // ADR-0170 §8: Desk and Dojo, each with its menu and its products over the same product in use; Shirase has a menu and no product (ADR-0173 §1). The configuration that others share with Desk is read in the one that was open.
 const { applications, application, detour, remember } = usePanelApplication();
 remember();

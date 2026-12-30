@@ -4,7 +4,7 @@ import AuthFrame from '../components/auth/AuthFrame.vue';
 import UiButton from '../components/ui/UiButton.vue';
 import UiInput from '../components/ui/UiInput.vue';
 import UiNotice from '../components/ui/UiNotice.vue';
-import type { TasuPose } from '../components/ui/UiTasu.vue';
+import type { TasuPose } from '../utils/tasu';
 import { providerWeight } from '../utils/provider-weight';
 import { withRetryAfter } from '../utils/retry-sentence';
 

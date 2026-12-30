@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import type { StatusCategory } from '@tasuke/sdk';
 import UiButton from '../ui/UiButton.vue';
 import UiTasu from '../ui/UiTasu.vue';
-import type { TasuPose } from '../ui/UiTasu.vue';
+import { TASU_CATEGORIES, TASU_POSES } from '../../utils/tasu';
 import UiState from '../ui/UiState.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import AuthFrame from '../auth/AuthFrame.vue';
@@ -29,7 +29,6 @@ const bands: ReadonlyArray<{ priority: Priority; minutes: number }> = [
 ];
 const reasons = ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const;
 const categories: readonly StatusCategory[] = ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'];
-const poses: readonly TasuPose[] = ['hello', 'inbox-zero', 'searching', 'fixing', 'at-work', 'resting', 'avatar'];
 // The seal that is stamped again on demand: a click moves it to the next category, which is what a transition does in the ticket.
 const stamped = ref(0);
 const stampedCategory = (): StatusCategory => categories[stamped.value % categories.length]!;
@@ -127,13 +126,19 @@ const stampedCategory = (): StatusCategory => categories[stamped.value % categor
   </DesignSection>
 
   <DesignSection id="domain-tasu">
-    <DesignRow>
+    <DesignRow
+      v-for="category in TASU_CATEGORIES"
+      :key="category"
+    >
       <DesignSpecimen
-        v-for="pose in poses"
+        v-for="pose in TASU_POSES"
         :key="pose"
-        :caption="t(`design.tasu.${pose}`)"
+        :caption="`${t(`config.brand.tasu.category.${category}.label`)} · ${t(`design.tasu.${pose}`)}`"
       >
-        <UiTasu :pose="pose" />
+        <UiTasu
+          :pose="pose"
+          :category="category"
+        />
       </DesignSpecimen>
     </DesignRow>
   </DesignSection>

@@ -101,3 +101,44 @@ test('screenshots of the product «Marca» page with a highlight', async ({ page
   await page.screenshot({ path: `${directory}admin-brand-highlight-field.png` });
   await picture(page, 'admin-brand-highlight-warning');
 });
+
+/**
+ * Pictures of the category of Tasu (ADR-0185): the card of «Marca» on a desktop, in dark and on a phone, and the panel that wears the one of the organization,
+ * after the sign-in and before it. The organization goes back to what it was, for whatever runs after.
+ */
+test('screenshots of the category of Tasu', async ({ page }) => {
+  const admin = await platformAdminClient();
+  const world = await seedWorkspace();
+  await admin.agentsMarkPlatformAdmin(world.agent.id);
+  await signIn(page, world.agent);
+  const option = page.locator('[data-option="tasuCategory"]');
+  const label = message('config.brand.tasu.categoryLabel');
+  try {
+    await page.goto('/platform/brand');
+    await option.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${directory}admin-brand-tasu-inherited.png` });
+    await option.getByRole('button', { name: message('config.widget.inherit.customizeOf', { label }) }).click();
+    await option.getByRole('radio', { name: message('config.brand.tasu.category.construction.label') }).check();
+    await option.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${directory}admin-brand-tasu.png` });
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await page.screenshot({ path: `${directory}admin-brand-tasu-dark.png`, animations: 'disabled' });
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await option.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${directory}admin-brand-tasu-mobile.png`, animations: 'disabled' });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.getByRole('button', { name: message('config.widget.save') }).click();
+    await expect(page.getByRole('status').filter({ hasText: message('config.brand.saved') })).toBeVisible();
+
+    await page.goto('/inbox?q=XXX-1');
+    await expect(page.locator('[data-part="tasu"]').first()).toHaveAttribute('src', /-construction\.webp$/);
+    await page.screenshot({ path: `${directory}admin-tasu-worn.png` });
+    await page.context().clearCookies();
+    await page.goto('/login');
+    await expect(page.locator('[data-part="tasu"]').first()).toHaveAttribute('src', /-construction\.webp$/);
+    await page.screenshot({ path: `${directory}admin-tasu-login.png` });
+  } finally {
+    await admin.organizationBrandConfigure({});
+  }
+});

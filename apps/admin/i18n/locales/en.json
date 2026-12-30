@@ -4460,7 +4460,7 @@
         "thread": "Request",
         "solved": "Solved",
         "summary": "Preview of the {view} screen in the {theme} theme and {variant} mode: header {header} with ink {headerInk}, accent {accent}, corners of {radius} px.",
-        "tasuShown": "Tasu shows.",
+        "tasuShown": "Tasu shows, in the {category} category.",
         "tasuHidden": "Tasu does not show.",
         "sealShown": "The 済 seal shows.",
         "sealHidden": "The 済 seal does not show; the status says “Solved”.",
@@ -4893,6 +4893,21 @@
       "logoPurpose": "Shown in the header of the widget, the survey and the form, and on the certificates.",
       "colorsPurpose": "Each pair is checked on save: 4.5:1 for text and 3:1 for edges and the highlight.",
       "warnings": "Some colours are below the recommended contrast, so the widget and the pages may be hard to read. They are saved anyway; the suggested colour is beside each one.",
+      "tasu": {
+        "title": "Tasu",
+        "purpose": "The mascot your customers see in the widget and the academy when there is nothing to show or something fails.",
+        "categoryLabel": "Category",
+        "category": {
+          "general": {
+            "label": "General",
+            "hint": "In the usual clothes."
+          },
+          "construction": {
+            "label": "Construction",
+            "hint": "With a hard hat, a vest and building tools."
+          }
+        }
+      },
       "preview": {
         "purpose": "How the brand will look, with the unsaved changes.",
         "surfaces": "Where it shows",
@@ -5027,7 +5042,8 @@
     },
     "orgBrand": {
       "title": "Brand",
-      "description": "The logo, colours and corners that the status pages and, for every product, the widget and the public pages inherit. Each product can customize its own on its own Brand page."
+      "description": "The logo, colours and corners that the status pages and, for every product, the widget and the public pages inherit. Each product can customize its own on its own Brand page.",
+      "tasuPurpose": "The mascot your customers see in the widget and the academy when there is nothing to show or something fails, and your team sees in this panel."
     }
   },
   "platform": {

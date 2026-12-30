@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import type { OrganizationBrand, OrganizationPublicPages, OrganizationWidgetAppearance } from '@tasuke/sdk';
 import ConfigPage from './ConfigPage.vue';
 import WidgetAppearancePanel from './WidgetAppearancePanel.vue';
+import { usePanelTasu } from '../../composables/usePanelTasu';
 import { platformScreenState } from '../../utils/platform-screen';
 import { problemCode } from '../../utils/problem';
 import { brandView, latestWidgetRetry, organizationWidgetView, publicPagesView } from '../../utils/widget-appearance';
@@ -20,6 +21,7 @@ import type { SectionId } from '../../utils/navigation';
 const props = defineProps<{ kind: 'brand' | 'publicPages' | 'widget'; section?: SectionId }>();
 const { t } = useI18n();
 const api = useApi();
+const { wear } = usePanelTasu();
 
 const ROUTE = `/api/installation/${{ brand: 'brand', publicPages: 'public-pages', widget: 'widget-appearance' }[props.kind]}`;
 const copy = `config.${{ brand: 'orgBrand', publicPages: 'orgPublicPages', widget: 'orgWidget' }[props.kind]}`;
@@ -60,7 +62,12 @@ watch(
   { flush: 'sync' },
 );
 
-const save = (body: AppearanceOptions): Promise<WidgetAppearanceView> => read(ROUTE, { method: 'PUT', body });
+/** The panel wears the Tasu of the organization (ADR-0185 §3): the one just saved shows at once, without reading who the agent is again. */
+async function save(body: AppearanceOptions): Promise<WidgetAppearanceView> {
+  const saved = await read(ROUTE, { method: 'PUT', body });
+  if (props.kind === 'brand') wear(saved.resolved.tasuCategory);
+  return saved;
+}
 function uploadLogo(theme: 'light' | 'dark', file: File): Promise<WidgetAppearanceView> {
   const form = new FormData();
   form.append('file', file, file.name);

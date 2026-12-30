@@ -43,8 +43,8 @@ describe('the draft of the product widget page (ADR-0107 §22)', () => {
     expect(widgetDraftOf(VIEW)).toEqual({ radius: '4', tasu: false, 'colors.light.accent': '#0f766e' });
   });
 
-  it('lists every option a page edits: six scalars, and per theme seven colours and the highlight of a brand', () => {
-    expect(WIDGET_OPTION_KEYS).toHaveLength(6 + 16);
+  it('lists every option a page edits: seven scalars with the category of Tasu, which is only of a brand, and per theme seven colours and the highlight of a brand', () => {
+    expect(WIDGET_OPTION_KEYS).toHaveLength(7 + 16);
     expect(WIDGET_OPTION_KEYS).toContain('colors.dark.headerInk');
     expect(WIDGET_OPTION_KEYS).not.toContain('logo');
   });
@@ -265,8 +265,8 @@ describe('the brand under the options of the widget (ADR-0163 §3)', () => {
   });
 
   it('reads a brand as the same page state: the organization\'s brand above a product\'s, and nothing of a surface saved', () => {
-    const { colors, radius, logo } = resolveWidgetAppearance({ product: { radius: 3 }, organization: { colors: { light: { accent: '#0f766e' } } } });
-    const state = brandView({ options: { radius: 3 }, organization: { colors: { light: { accent: '#0f766e' } } }, resolved: { colors, radius, logo }, contrastWarnings: [] });
+    const { colors, radius, logo, tasuCategory } = resolveWidgetAppearance({ product: { radius: 3 }, organization: { colors: { light: { accent: '#0f766e' } } } });
+    const state = brandView({ options: { radius: 3 }, organization: { colors: { light: { accent: '#0f766e' } } }, resolved: { colors, radius, logo, tasuCategory }, contrastWarnings: [] });
     expect([inheritedSource(state, 'colors.light.accent'), inheritedSource(state, 'radius')]).toEqual(['organizationBrand', 'default']);
     expect(resolvedPreview(widgetDraftOf(state), state)).toEqual(state.resolved);
     expect(saveBodyOf(setOption(widgetDraftOf(state), 'colors.dark.accent', '#A5B4FC'))).toEqual({ ok: true, body: { radius: 3, colors: { dark: { accent: '#a5b4fc' } } } });
@@ -435,4 +435,24 @@ describe('the latest retry of the widget pages', () => {
     expect(settle.mock.calls).toEqual([[undefined], [undefined]]);
   });
 
+});
+
+describe('the category of Tasu of a brand (ADR-0185 §1)', () => {
+  const brandOf = (options: ProductBrand['options'], organization: ProductBrand['organization'] = {}) =>
+    brandView({ options, organization, resolved: resolveWidgetAppearance({ product: options, organization: {}, organizationBrand: organization }), contrastWarnings: [] });
+
+  it('is General while no level chose one, and says which level did', () => {
+    expect([optionValue({}, brandOf({}), 'tasuCategory'), inheritedSource(brandOf({}), 'tasuCategory')]).toEqual(['general', 'default']);
+    const inherited = brandOf({}, { tasuCategory: 'construction' });
+    expect([optionValue({}, inherited, 'tasuCategory'), inheritedSource(inherited, 'tasuCategory')]).toEqual(['construction', 'organizationBrand']);
+  });
+
+  it('is customized, previewed and saved as any other option, General over the one of the organization too', () => {
+    const view = brandOf({ tasuCategory: 'construction' }, { tasuCategory: 'construction' });
+    expect(widgetDraftOf(view)).toEqual({ tasuCategory: 'construction' });
+    const draft = setOption(widgetDraftOf(view), 'tasuCategory', 'general');
+    expect(resolvedPreview(draft, view).tasuCategory).toBe('general');
+    expect(saveBodyOf(draft)).toEqual({ ok: true, body: { tasuCategory: 'general' } });
+    expect(saveBodyOf(inheritOption(draft, 'tasuCategory'))).toEqual({ ok: true, body: {} });
+  });
 });
