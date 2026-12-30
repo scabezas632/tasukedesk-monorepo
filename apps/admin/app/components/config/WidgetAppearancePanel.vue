@@ -188,7 +188,7 @@ const roles = computed((): readonly BrandColorRole[] => (isBrand.value ? BRAND_C
 /** «Personalizar colores»: every colour of the open tab becomes the product's own, at the value the preview shows. Offered while one of them still inherits: a highlight that nobody chose has none to give. */
 const tabInherits = computed(() => roles.value.some((role) => stateOf(colorKey(role)) === 'inherited' && valueOf(colorKey(role)) !== ''));
 function customizeTab(): void {
-  draft.value = customizePalette(draft.value, colorTab.value, current.value);
+  draft.value = customizePalette(draft.value, colorTab.value, current.value, roles.value);
 }
 
 /**

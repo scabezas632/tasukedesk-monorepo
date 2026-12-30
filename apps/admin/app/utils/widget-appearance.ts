@@ -244,10 +244,11 @@ export function customizeOption(draft: WidgetAppearanceDraft, key: WidgetOptionK
 /**
  * «Personalizar colores»: every colour of one theme joins the draft at the value the preview shows now, all read from the same preview, so a derived header or
  * edge keeps the value it showed and nothing on screen changes. Custom colours and the other theme stay as they are, and so does a highlight that no level has.
+ * `roles`: those the page edits; the highlight of the brand is in what a widget resolves to, but only a brand takes it (ADR-0182 §1).
  */
-export function customizePalette(draft: WidgetAppearanceDraft, palette: WidgetPalette, view: WidgetAppearanceView): WidgetAppearanceDraft {
+export function customizePalette(draft: WidgetAppearanceDraft, palette: WidgetPalette, view: WidgetAppearanceView, roles: readonly BrandColorRole[]): WidgetAppearanceDraft {
   const shown = resolvedPreview(draft, view).colors[palette];
-  return BRAND_COLOR_ROLES.reduce<WidgetAppearanceDraft>((next, role) => {
+  return roles.reduce<WidgetAppearanceDraft>((next, role) => {
     const key: WidgetColorKey = `colors.${palette}.${role}`;
     const value = shown[role];
     return next[key] === undefined && value !== undefined ? setOption(next, key, value) : next;

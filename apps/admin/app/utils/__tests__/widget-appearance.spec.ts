@@ -1,5 +1,5 @@
 import type { ProductBrand, ProductPublicPages, ProductWidgetAppearance } from '@tasuke/sdk';
-import { DEFAULT_PUBLIC_PAGES, resolvePublicPages, resolveWidgetAppearance } from '@tasuke/sdk';
+import { BRAND_COLOR_ROLES, DEFAULT_PUBLIC_PAGES, WIDGET_COLOR_ROLES, resolvePublicPages, resolveWidgetAppearance } from '@tasuke/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import {
   brandView,
@@ -76,7 +76,7 @@ describe('the draft of the product widget page (ADR-0107 §22)', () => {
 
   it('customizes every colour of one theme at once, from the values the preview shows, keeping the custom ones and the other theme', () => {
     const draft = setOption(widgetDraftOf(VIEW), 'colors.light.surface', '#fafafa');
-    const all = customizePalette(draft, 'light', VIEW);
+    const all = customizePalette(draft, 'light', VIEW, WIDGET_COLOR_ROLES);
     const preview = resolvedPreview(draft, VIEW).colors.light;
     expect(all['colors.light.accent']).toBe('#0f766e');
     expect(all['colors.light.ink']).toBe('#000000');
@@ -296,8 +296,8 @@ describe('the highlight of a brand (ADR-0182 §1)', () => {
   });
 
   it('is left out when every colour of a theme is customized and nobody chose one', () => {
-    expect(customizePalette({}, 'light', brandOf({}))).not.toHaveProperty(['colors.light.highlight']);
-    expect(customizePalette({}, 'light', brandOf({}, { colors: { light: { highlight: '#00c2a8' } } }))).toMatchObject({ 'colors.light.highlight': '#00c2a8' });
+    expect(customizePalette({}, 'light', brandOf({}), BRAND_COLOR_ROLES)).not.toHaveProperty(['colors.light.highlight']);
+    expect(customizePalette({}, 'light', brandOf({}, { colors: { light: { highlight: '#00c2a8' } } }), BRAND_COLOR_ROLES)).toMatchObject({ 'colors.light.highlight': '#00c2a8' });
   });
 });
 

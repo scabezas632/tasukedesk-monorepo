@@ -2,7 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import type { ProductWidgetAppearance } from '@tasuke/sdk';
-import { resolvePublicPages, resolveWidgetAppearance } from '@tasuke/sdk';
+import { WIDGET_COLOR_ROLES, resolvePublicPages, resolveWidgetAppearance } from '@tasuke/sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { i18n } from '../../../test-support/setup';
 import { PUBLIC_PAGE_SAMPLE } from '../../../utils/public-page-sample';
@@ -178,6 +178,18 @@ describe('the widget appearance panel', () => {
     saveButton(wrapper).click();
     await flushPromises();
     expect(save).toHaveBeenCalledWith({ colors: { light: { highlight: '#ffc53d' } } });
+  });
+
+  it.each(['widget', 'publicPages'] as const)('leaves the highlight of the brand out of the colours it customizes in %s, which has no such option (ADR-0182 §1)', async (kind) => {
+    const save = vi.fn(() => Promise.resolve(viewOf({})));
+    const brand = { colors: { light: { highlight: '#ffc53d' } } };
+    const resolved = resolveWidgetAppearance({ product: {}, organization: {}, productBrand: brand });
+    const wrapper = mountPanel('product:a', { ...viewOf({}), brand, resolved }, { save });
+    await wrapper.setProps({ kind });
+    await wrapper.get('[data-part="colors-customize"]').trigger('click');
+    saveButton(wrapper).click();
+    await flushPromises();
+    expect(save).toHaveBeenCalledExactlyOnceWith({ colors: { light: Object.fromEntries(WIDGET_COLOR_ROLES.map((role) => [role, resolved.colors.light[role]])) } });
   });
 
   it('draws the cover of the academy in the ink of its header while the brand has no highlight, in the theme of the open tab (ADR-0182 §1)', async () => {

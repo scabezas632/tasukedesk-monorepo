@@ -138,10 +138,17 @@ describe('the courses of a product (ADR-0170 §5)', () => {
     expect((await see(shown).expect(200)).headers).toMatchObject({ 'content-type': 'image/webp', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=31536000, immutable' });
     for (const imageId of [past, UNKNOWN, 'nada']) expect(w.problem(await see(imageId).expect(404)).code).toBe('ARTICLE_IMAGE_NOT_FOUND');
     await see(shown, await w.customer({}, w.productB, 'B')).expect(404);
+    const group = await w.group();
+    await w.groupAlias(group, w.productA, 'Mi cuenta');
+    const member = await w.groupCustomer(group);
+    await see(shown, member).expect(200);
     expect((await change(5, { image: { kind: 'UPLOADED', imageId: UNKNOWN } }).expect(422)).body).toMatchObject({ code: 'INVALID_COURSE', field: 'image', reason: 'IMAGE_NOT_FOUND' });
     await change(5, { image: { kind: 'DRAWING', drawing: 'WHALE' } }).expect(422);
     await change(5, { image: null }).expect(200);
     expect(await told()).toEqual([null, null, null]);
+    await change(6, { image: { kind: 'UPLOADED', imageId: shown } }).expect(200);
+    await saved(`${COURSES}/${id}/archive`, { expectedVersion: 7 });
+    for (const who of [customer, member]) await see(shown, who).expect(404);
   });
 
   it('takes sections, keeps them for whoever does not name them, and tells the customer how much of each they did (ADR-0177 §2)', async () => {
