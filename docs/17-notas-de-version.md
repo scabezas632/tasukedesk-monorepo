@@ -12,6 +12,67 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.48.0 — 2026-12-29
+
+El portal de la academia tiene un diseño nuevo, con más contraste y sus partes mejor separadas. Cada curso tiene una imagen, la marca
+puede llevar un color de destacado, y el video de un artículo tiene sus propios controles. Sin migraciones ni variables nuevas. El
+contrato de `/v1` solo agrega, con [dos valores nuevos en un aviso](#cambios-que-rompen-0480).
+
+### Qué trae
+
+- **Portal de la academia, rediseñado** ([ADR-0176](adr/0176-portal-de-la-academia.md)). Solo cambia el portal: la academia dentro de
+  un producto conserva su diseño.
+  - **Las secciones se distinguen por su fondo,** y en el teléfono los pasos del curso empiezan plegados.
+  - **«Cursos» separa** los que están en curso, los que faltan empezar y los terminados. Las paradas de una ruta son tarjetas.
+  - **Al terminar un curso** hay una página que lo dice y propone con cuál seguir.
+  - Desde un artículo se puede volver al anterior, y un examen muestra la lista de sus preguntas.
+- **Imagen de los cursos** ([ADR-0182](adr/0182-color-de-destacado-e-imagen-de-los-cursos.md)). Cada curso tiene un dibujo desde el
+  primer día, sin hacer nada. En Dojo se puede elegir otro de los doce, subir una imagen (JPG, PNG o WebP de hasta 5 MB) o volver al
+  automático. Se ve en el portal.
+- **Color de destacado, opcional** (ADR-0182). «Marca» suma un color que en el portal señala dónde seguir: el botón, el avance y el
+  paso actual. «Marca» avisa si se distingue poco. Sin él, el portal usa los colores de siempre.
+- **Controles propios del video** ([ADR-0179](adr/0179-un-video-por-articulo.md)). La calidad, los subtítulos, el audio y la velocidad
+  se eligen en un engranaje sobre la imagen, también a pantalla completa. Son iguales en el widget, la academia y Dojo.
+- **El título va arriba del video** ([ADR-0181](adr/0181-titulo-sobre-el-video-del-articulo.md)), en todos los lugares donde se lee un
+  artículo. En el portal, lo que dice el video se lee a su lado: presionar una línea lo reproduce desde ahí.
+
+### Cambios que rompen (0.48.0)
+
+No se quita ni se renombra nada, pero hay valores nuevos donde antes la lista era cerrada:
+
+- **Los avisos de contraste** de la marca, el widget y las páginas públicas (`contrastWarnings[].pair`) pueden valer
+  `highlight/headerBackground` y `highlightInk/highlight`, y `field` puede terminar en `highlight`. Quien tenga la lista cerrada tiene
+  que agregarlos.
+
+Lo demás es aditivo: `colors.light.highlight` y `colors.dark.highlight` en la marca, `image` en un curso, y una operación para que
+el cliente lea la imagen que se subió.
+
+En el widget y la academia, `article-video-quality`, `article-video-subtitles` y `article-video-audio` son ahora líneas del menú del
+engranaje y ya no listas desplegables: revisar los estilos propios que usen esos `::part`.
+
+### Actualizar desde 0.47.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones ni variables nuevas. Respaldar antes.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API).
+- **Páginas abiertas:** quien tenga abiertos el panel, la academia o el widget tiene que recargar para ver los cambios. El navegador
+  puede guardar el archivo anterior hasta cinco minutos.
+- **Los archivos del widget y de la academia** de esta versión son `<api-url>/v1/widget/0.48.0/tasuke-widget.js` y
+  `<api-url>/v1/widget/0.48.0/tasuke-academy.js` (con SRI, cambiar la dirección y el `integrity`).
+- **Desde 0.46.0 o antes:** vale además lo de [«Actualizar desde 0.46.0»](#actualizar-desde-0460).
+
+**Volver a 0.47.0:** arranca sin restaurar el respaldo, y no muestra ni el destacado ni las imágenes de los cursos. **Las imágenes
+subidas para un curso se borran a los siete días,** porque esa versión no sabe que se usan: guardar una copia. El destacado y los
+dibujos elegidos se conservan.
+
+### Limitaciones conocidas (0.48.0)
+
+- Con más de doce cursos los dibujos se repiten, y antes también puede pasar. Se resuelve eligiendo otro.
+- Un producto que hereda un destacado puede cambiarlo, pero no quitarlo.
+- En un iPhone, a pantalla completa se ve el reproductor de Apple, sin el engranaje: la calidad y el audio se eligen antes.
+- Siguen las [limitaciones de 0.47.0](#limitaciones-conocidas-0470).
+
 ## 0.47.0 — 2026-12-29
 
 Publicada desde la etiqueta `v0.47.0` (commit `d3316558`). Las referencias de las imágenes y del chart están en

@@ -8,6 +8,47 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.48.0',
+    date: '2026-12-29',
+    changes: [
+      {
+        title: { es: 'El portal de la academia se ve distinto', en: 'The academy portal looks different' },
+        text: {
+          es: 'Si tu organización tiene el portal, sus secciones ahora se distinguen mejor y en el teléfono los pasos del curso empiezan plegados. «Cursos» separa los que están en curso, los que faltan empezar y los terminados, y al terminar uno tu cliente ve con cuál seguir.',
+          en: 'If your organization has the portal, its sections are now easier to tell apart, and on a phone the steps of the course start folded. “Courses” separates the ones in progress, to begin and finished, and when your customer finishes one they see which to go on with.',
+        },
+      },
+      {
+        title: { es: 'Cada curso tiene su imagen', en: 'Every course has its image' },
+        text: {
+          es: 'En el portal, cada curso ya muestra un dibujo, sin que hagas nada. Si prefieres otro, en el curso de Dojo puedes elegir entre doce, subir una imagen tuya o volver al automático.',
+          en: 'In the portal, every course already shows a drawing, without you doing anything. If you prefer another one, in the course in Dojo you can choose among twelve, upload an image of yours or go back to the automatic one.',
+        },
+      },
+      {
+        title: { es: 'Un color de destacado en «Marca»', en: 'A highlight colour in “Brand”' },
+        text: {
+          es: 'Es opcional. En el portal de la academia señala dónde seguir: el botón, el avance y el paso actual. Si se distingue poco del encabezado, «Marca» te avisa y te propone otro.',
+          en: 'It is optional. In the academy portal it marks where to go on: the button, the progress and the current step. If it is hard to tell from the header, “Brand” warns you and suggests another.',
+        },
+      },
+      {
+        title: { es: 'El video tiene su propio engranaje', en: 'The video has its own gear' },
+        text: {
+          es: 'La calidad, los subtítulos, el audio y la velocidad se eligen sobre la imagen, también a pantalla completa. En Dojo ves los mismos controles que tu cliente.',
+          en: 'Quality, subtitles, audio and speed are chosen over the picture, also in full screen. In Dojo you see the same controls as your customer.',
+        },
+      },
+      {
+        title: { es: 'El título va arriba del video', en: 'The title goes above the video' },
+        text: {
+          es: 'Un artículo se lee ahora en este orden: título, resumen, video y texto. En el portal, además, tu cliente puede leer lo que dice el video a su lado y presionar una línea para ir a ese momento.',
+          en: 'An article now reads in this order: title, summary, video and text. In the portal, your customer can also read what the video says beside it, and press a line to go to that moment.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.47.0',
     date: '2026-12-29',
     changes: [
