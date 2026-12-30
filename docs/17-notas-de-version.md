@@ -37,7 +37,8 @@ contrato de `/v1` es compatible.
 Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
 [Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones ni variables nuevas. Respaldar antes.
 
-- **Actualización progresiva:** sirve (`rolling`, sin detener la API).
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). El color del portal, el Tasu de Construcción y los dibujos
+  nuevos se eligen cuando termina: la 0.48.0 no los conoce.
 - **Páginas abiertas:** quien tenga abiertos el panel, la academia o el widget tiene que recargar para ver los cambios. El navegador
   puede guardar el archivo anterior hasta cinco minutos.
 - **Los archivos del widget y de la academia** de esta versión son `<api-url>/v1/widget/0.49.0/tasuke-widget.js` y
