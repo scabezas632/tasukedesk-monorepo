@@ -1,4 +1,4 @@
-import { COURSE_PICTURE_SIZE, drawingOfCourse, pictureOfDrawing } from '@tasuke/sdk';
+import { COURSE_PICTURE_SIZE, pictureOfCourse } from '@tasuke/sdk';
 import type { AcademyCourseSummary } from '@tasuke/sdk';
 import { css, html, nothing, svg } from 'lit';
 import type { TemplateResult } from 'lit';
@@ -22,7 +22,7 @@ export const coursePictureStyles = css`
 export function renderCoursePicture(host: Pick<AcademyHost, 'courseImages'>, course: Pick<AcademyCourseSummary, 'id' | 'image'>): TemplateResult {
   const uploaded = host.courseImages.of(course);
   if (uploaded) return html`<img class="course-picture" src=${uploaded} alt="" />`;
-  const { ground, shapes } = pictureOfDrawing(drawingOfCourse(course));
+  const { ground, shapes } = pictureOfCourse(course);
   return html`<svg class="course-picture" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
     <rect width=${width} height=${height} fill=${ground} />
     ${uploaded === undefined ? nothing : shapes.map(({ d, fill = 'none', stroke, width: line }) => svg`<path d=${d} fill=${fill} stroke=${stroke ?? nothing} stroke-width=${line ?? nothing} stroke-linecap="round" stroke-linejoin="round" />`)}

@@ -404,6 +404,14 @@ describe('<tasuke-academy layout="cover">', () => {
       expect(pictures(part(await seeCourses(home(null, { courses: chosen })), 'courses'))).toEqual(COURSE_DRAWINGS.map((drawing) => pictureOfDrawing(drawing).ground));
     });
 
+    it('has it in the colours that were chosen with it (ADR-0184)', async () => {
+      const crane = { kind: 'DRAWING', drawing: 'CONSTRUCTION_CRANE' } as const;
+      const chosen = [crane, { ...crane, variant: 'FIRST' }, { ...crane, variant: 'SECOND' }].map((image, at) => summary(`3c0${at}`, `Curso ${at}`, { image }));
+      const [first, second] = (['FIRST', 'SECOND'] as const).map((variant) => pictureOfDrawing('CONSTRUCTION_CRANE', variant).ground);
+      expect(first).not.toBe(second);
+      expect(pictures(part(await seeCourses(home(null, { courses: chosen })), 'courses'))).toEqual([first, first, second]);
+    });
+
     it('has no title over a group that has none', async () => {
       expect(groups(await seeCourses(home(null, { courses: courses.slice(1, 2) }))).map(([title]) => title)).toEqual(['Por empezar']);
     });
