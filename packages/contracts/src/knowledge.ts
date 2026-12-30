@@ -430,12 +430,35 @@ const completion = articleCompletionSchema.nullable();
 const minutes = z.int().min(1);
 /** ADR-0178 §2: who a course is for, in one line and in the language of its title. It only informs. `null` when it does not say it in that language. */
 const audience = z.string().nullable();
-/** ADR-0182 §3: the drawings of the gallery, which `@tasuke/sdk` draws. More may come. */
-export const courseDrawingSchema = z.enum(['TEAM', 'DOCUMENT', 'CALCULATION', 'CALENDAR', 'PHONE', 'CHART', 'PURCHASE', 'INVOICE', 'DELIVERY', 'SECURITY', 'SETTINGS', 'CONVERSATION']).meta({ id: 'CourseDrawing' });
+/** ADR-0182 §3, ADR-0184: the drawings of the gallery, which `@tasuke/sdk` draws and puts in categories. More may come. */
+export const courseDrawingSchema = z
+  .enum([
+    'TEAM', 'DOCUMENT', 'CALCULATION', 'CALENDAR', 'PHONE', 'CHART', 'PURCHASE', 'INVOICE', 'DELIVERY', 'SECURITY', 'SETTINGS', 'CONVERSATION',
+    'CONSTRUCTION_CRANE', 'CONSTRUCTION_HARD_HAT', 'CONSTRUCTION_BRICKS', 'CONSTRUCTION_BLUEPRINT', 'CONSTRUCTION_EXCAVATOR', 'CONSTRUCTION_MIXER', 'CONSTRUCTION_TOOLS',
+    'CONSTRUCTION_BUILDING', 'CONSTRUCTION_SCAFFOLD', 'CONSTRUCTION_CONE', 'CONSTRUCTION_TAPE', 'CONSTRUCTION_PAINT',
+    'HEALTH_HEART', 'HEALTH_FIRST_AID', 'HEALTH_STETHOSCOPE', 'HEALTH_MEDICINE', 'HEALTH_VACCINE', 'HEALTH_TOOTH', 'HEALTH_HOSPITAL', 'HEALTH_AMBULANCE', 'HEALTH_MICROSCOPE',
+    'HEALTH_THERMOMETER', 'HEALTH_RECORD', 'HEALTH_NUTRITION',
+    'EDUCATION_GRADUATION', 'EDUCATION_BOOKS', 'EDUCATION_BLACKBOARD', 'EDUCATION_PENCIL', 'EDUCATION_BACKPACK', 'EDUCATION_GLOBE', 'EDUCATION_IDEA', 'EDUCATION_SCIENCE',
+    'EDUCATION_DIPLOMA', 'EDUCATION_NOTEBOOK', 'EDUCATION_SCHOOL', 'EDUCATION_ART',
+    'TRANSPORT_TRUCK', 'TRANSPORT_BUS', 'TRANSPORT_TRAIN', 'TRANSPORT_AIRPLANE', 'TRANSPORT_SHIP', 'TRANSPORT_CAR', 'TRANSPORT_BICYCLE', 'TRANSPORT_TRAFFIC_LIGHT',
+    'TRANSPORT_ROUTE', 'TRANSPORT_CONTAINERS', 'TRANSPORT_ROAD', 'TRANSPORT_FUEL',
+    'COMMERCE_SHOP', 'COMMERCE_BAG', 'COMMERCE_PRICE_TAG', 'COMMERCE_CASH_REGISTER', 'COMMERCE_GIFT', 'COMMERCE_BARCODE', 'COMMERCE_SHELF', 'COMMERCE_MEGAPHONE', 'COMMERCE_PARCEL',
+    'COMMERCE_SUPPORT', 'COMMERCE_RATING', 'COMMERCE_ONLINE_STORE',
+    'INDUSTRY_FACTORY', 'INDUSTRY_ROBOT_ARM', 'INDUSTRY_CONVEYOR', 'INDUSTRY_GAUGE', 'INDUSTRY_PIPES', 'INDUSTRY_WAREHOUSE', 'INDUSTRY_FORKLIFT', 'INDUSTRY_PROTECTION',
+    'INDUSTRY_BARRELS', 'INDUSTRY_POWER', 'INDUSTRY_QUALITY', 'INDUSTRY_FASTENERS',
+    'TECHNOLOGY_LAPTOP', 'TECHNOLOGY_SERVER', 'TECHNOLOGY_CLOUD', 'TECHNOLOGY_CODE', 'TECHNOLOGY_CHIP', 'TECHNOLOGY_NETWORK', 'TECHNOLOGY_DATABASE', 'TECHNOLOGY_ROBOT',
+    'TECHNOLOGY_PASSWORD', 'TECHNOLOGY_PRINTER', 'TECHNOLOGY_APPS', 'TECHNOLOGY_CAMERA',
+    'FINANCE_COINS', 'FINANCE_CARD', 'FINANCE_WALLET', 'FINANCE_SAFE', 'FINANCE_BANK', 'FINANCE_SAVINGS', 'FINANCE_GROWTH', 'FINANCE_BUDGET', 'FINANCE_BILLS', 'FINANCE_CONTRACT',
+    'FINANCE_EXCHANGE', 'FINANCE_BALANCE',
+  ])
+  .meta({ id: 'CourseDrawing' });
 export type CourseDrawing = z.infer<typeof courseDrawingSchema>;
-/** ADR-0182 §2: the image of a course, the same in every language and only an ornament: a drawing of the gallery, or one that was uploaded as those of the articles of its product. */
+/** ADR-0184: which of its two sets of colours a drawing is in. */
+export const courseDrawingVariantSchema = z.enum(['FIRST', 'SECOND']).meta({ id: 'CourseDrawingVariant' });
+export type CourseDrawingVariant = z.infer<typeof courseDrawingVariantSchema>;
+/** ADR-0182 §2: the image of a course, the same in every language and only an ornament: a drawing of the gallery, or one that was uploaded as those of the articles of its product. A drawing sent without `variant` is in the first; the API always says it. */
 export const courseImageSchema = z
-  .discriminatedUnion('kind', [z.strictObject({ kind: z.literal('DRAWING'), drawing: courseDrawingSchema }), z.strictObject({ kind: z.literal('UPLOADED'), imageId: id })])
+  .discriminatedUnion('kind', [z.strictObject({ kind: z.literal('DRAWING'), drawing: courseDrawingSchema, variant: courseDrawingVariantSchema.optional() }), z.strictObject({ kind: z.literal('UPLOADED'), imageId: id })])
   .meta({ id: 'CourseImage' });
 export type CourseImage = z.infer<typeof courseImageSchema>;
 /** `null` while nobody chose one: the course then has the drawing that `automaticDrawing` of `@tasuke/sdk` says. */

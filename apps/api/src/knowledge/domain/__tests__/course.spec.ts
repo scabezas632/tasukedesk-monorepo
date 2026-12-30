@@ -21,7 +21,7 @@ import {
   MAX_COURSE_TITLE,
 } from '../course.js';
 import type { CourseContent, CourseSection, WrittenCourseContent } from '../course.js';
-import { COURSE_DRAWINGS } from '../course-image.js';
+import { COURSE_DRAWINGS, COURSE_DRAWING_VARIANTS } from '../course-image.js';
 import type { CourseImage } from '../course-image.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
@@ -89,14 +89,26 @@ describe('Course', () => {
 
   /** ADR-0182 §2: one for every language. Without one, whoever shows the course draws the automatic one. */
   describe('its image', () => {
-    const chart = { kind: 'DRAWING', drawing: 'CHART' } as const;
+    const chart = { kind: 'DRAWING', drawing: 'CHART', variant: 'FIRST' } as const;
     const uploaded = { kind: 'UPLOADED', imageId: id('f1') } as const;
 
     it('is nothing until somebody chooses it: one of the drawings, or one they uploaded', () => {
       expect(created().toSnapshot().content.image).toBeNull();
       expect(expectOk(Course.create({ productId: PRODUCT, content: { title: 'x', description: '', articleIds: [], certificate: false } }, ctx())).toSnapshot().content.image).toBeNull();
-      for (const drawing of COURSE_DRAWINGS) expect(created({ image: { kind: 'DRAWING', drawing } }).toSnapshot().content.image).toEqual({ kind: 'DRAWING', drawing });
+      for (const drawing of COURSE_DRAWINGS)
+        for (const variant of COURSE_DRAWING_VARIANTS) expect(created({ image: { kind: 'DRAWING', drawing, variant } }).toSnapshot().content.image).toEqual({ kind: 'DRAWING', drawing, variant });
       expect(created({ image: { kind: 'UPLOADED', imageId: id('f1').toUpperCase() } }).toSnapshot().content.image).toEqual(uploaded);
+    });
+
+    it('has the first colours of a drawing for who does not say which (ADR-0184)', () => {
+      const course = expectOk(Course.create({ productId: PRODUCT, content: { title: 'x', description: '', articleIds: [], certificate: false, image: { kind: 'DRAWING', drawing: 'CHART' } } }, ctx()));
+      expect(course.toSnapshot().content.image).toEqual(chart);
+    });
+
+    it('is another with other colours', () => {
+      const course = published();
+      for (const image of [chart, { ...chart, variant: 'SECOND' }, { ...chart, variant: 'SECOND' }] as const) expectOk(course.change(content({ image }), ctx()));
+      expect([course.toSnapshot().content.image, typesOf(course)]).toEqual([{ ...chart, variant: 'SECOND' }, [COURSE_UPDATED, COURSE_UPDATED]]);
     });
 
     it('is a change like any other, seen at once in a published course, and taken away with nothing', () => {
@@ -114,6 +126,7 @@ describe('Course', () => {
 
     it.each([
       ['a drawing there is not', { kind: 'DRAWING', drawing: 'WHALE' }],
+      ['one in colours it does not have', { kind: 'DRAWING', drawing: 'CHART', variant: 'THIRD' }],
       ['one that is not an id', { kind: 'UPLOADED', imageId: 'nada' }],
     ])('is never %s', (_, image) => {
       expect(expectErr(Course.create({ productId: PRODUCT, content: content({ image: image as CourseImage }) }, ctx()), InvalidCourseError)).toMatchObject({ field: 'image', reason: 'INVALID' });

@@ -56,4 +56,15 @@ describe('the Mongo store of the courses', () => {
     await docs.collection.updateOne({}, { $unset: { audience: 1, 'translations.$[].audience': 1 } });
     expect((await courses.findById(course.id)).unwrap().toSnapshot().content).toMatchObject({ audience: '', translations: [{ language: 'en', audience: '' }] });
   });
+
+  it('reads a drawing that was chosen before it had two variants in the first (ADR-0184)', async () => {
+    const actor = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } as const;
+    const ctx = contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(new Date('2026-12-28T12:00:00.000Z')), new FakeIdGenerator()).create({ actor }));
+    const image = { kind: 'DRAWING', drawing: 'CHART', variant: 'SECOND' } as const;
+    const course = expectOk(Course.create({ productId: '00000000-0000-7000-8000-0000000000aa', content: { title: 'Primeros pasos', description: 'Para empezar.', articleIds: [], certificate: false, image } }, ctx));
+    expectOk(await courses.save(course));
+    expect((await courses.findById(course.id)).unwrap().toSnapshot().content.image).toEqual(image);
+    await docs.collection.updateOne({}, { $unset: { 'image.variant': 1 } });
+    expect((await courses.findById(course.id)).unwrap().toSnapshot().content.image).toEqual({ ...image, variant: 'FIRST' });
+  });
 });

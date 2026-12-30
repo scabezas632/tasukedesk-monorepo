@@ -161,9 +161,9 @@ describe('the courses of a product', () => {
       expectOk(await change(courseId, 1, naming(second)));
       expect([await usedAt(first), await usedAt(second)]).toEqual([clock.now(), clock.now()]);
       clock.advance({ minutes: 1 });
-      expectOk(await change(courseId, 2, { image: { kind: 'DRAWING', drawing: 'TEAM' } }));
+      expectOk(await change(courseId, 2, { image: { kind: 'DRAWING', drawing: 'TEAM', variant: 'FIRST' } }));
       expect(await usedAt(second)).toEqual(clock.now());
-      expect((await stored(courseId)).content.image).toEqual({ kind: 'DRAWING', drawing: 'TEAM' });
+      expect((await stored(courseId)).content.image).toEqual({ kind: 'DRAWING', drawing: 'TEAM', variant: 'FIRST' });
     });
 
     it('lets go of one that is no longer there', async () => {

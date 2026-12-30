@@ -129,7 +129,7 @@ describe('the courses of a product (ADR-0170 §5)', () => {
     const change = (expectedVersion: number, extra: object = {}) => w.as(w.http.put(`${COURSES}/${id}`), editor).send({ expectedVersion, ...content, ...extra });
     const told = async () => [(await courseOf(customer, id)).image, (await coursesOf(customer))[0]?.image, courseSchema.strict().parse((await get(`${COURSES}/${id}`, editor).expect(200)).body).image];
     const see = (imageId: string, who = customer) => get(`/v1/me/courses/${id}/images/${imageId}`, who);
-    expect(await told()).toEqual(Array(3).fill({ kind: 'DRAWING', drawing: 'CHART' }));
+    expect(await told()).toEqual(Array(3).fill({ kind: 'DRAWING', drawing: 'CHART', variant: 'FIRST' }));
     await see(shown).expect(404);
     await change(2, { image: { kind: 'UPLOADED', imageId: past } }).expect(200);
     await change(3, { image: { kind: 'UPLOADED', imageId: shown } }).expect(200);
@@ -143,11 +143,13 @@ describe('the courses of a product (ADR-0170 §5)', () => {
     const member = await w.groupCustomer(group);
     await see(shown, member).expect(200);
     expect((await change(5, { image: { kind: 'UPLOADED', imageId: UNKNOWN } }).expect(422)).body).toMatchObject({ code: 'INVALID_COURSE', field: 'image', reason: 'IMAGE_NOT_FOUND' });
-    await change(5, { image: { kind: 'DRAWING', drawing: 'WHALE' } }).expect(422);
-    await change(5, { image: null }).expect(200);
+    for (const image of [{ kind: 'DRAWING', drawing: 'WHALE' }, { kind: 'DRAWING', drawing: 'CHART', variant: 'THIRD' }]) await change(5, { image }).expect(422);
+    await change(5, { image: { kind: 'DRAWING', drawing: 'CONSTRUCTION_CRANE', variant: 'SECOND' } }).expect(200);
+    expect(await told()).toEqual(Array(3).fill({ kind: 'DRAWING', drawing: 'CONSTRUCTION_CRANE', variant: 'SECOND' }));
+    await change(6, { image: null }).expect(200);
     expect(await told()).toEqual([null, null, null]);
-    await change(6, { image: { kind: 'UPLOADED', imageId: shown } }).expect(200);
-    await saved(`${COURSES}/${id}/archive`, { expectedVersion: 7 });
+    await change(7, { image: { kind: 'UPLOADED', imageId: shown } }).expect(200);
+    await saved(`${COURSES}/${id}/archive`, { expectedVersion: 8 });
     for (const who of [customer, member]) await see(shown, who).expect(404);
   });
 

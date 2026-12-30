@@ -308,7 +308,7 @@ describe('the courses of a customer', () => {
   /** ADR-0182 §2: the same in every language. */
   it('show the image that was chosen for them, in the academy and opened', async () => {
     const courseId = await course('Primeros pasos', [await article('Entrar')]);
-    for (const image of [{ kind: 'DRAWING', drawing: 'PHONE' }, { kind: 'UPLOADED', imageId: courseId }] as const) {
+    for (const image of [{ kind: 'DRAWING', drawing: 'PHONE', variant: 'FIRST' }, { kind: 'UPLOADED', imageId: courseId }] as const) {
       const found = (await courses.findById(courseId)).unwrap();
       expectOk(found.change({ ...found.toSnapshot().content, image, translations: [{ language: 'en', title: 'First steps', description: 'To begin' }] }, ctx()));
       expectOk(await courses.save(found));
@@ -341,7 +341,7 @@ describe('the courses of a customer', () => {
     it('is not found by anybody else, nor once it is not that of the course', async () => {
       const enter = await article('Entrar');
       const image = { kind: 'UPLOADED', imageId: SHOWN } as const;
-      const [own, drawn, plain] = [await showing(await course('Uno', [enter]), image), await showing(await course('Dos', [enter]), { kind: 'DRAWING', drawing: 'TEAM' }), await course('Tres', [enter])];
+      const [own, drawn, plain] = [await showing(await course('Uno', [enter]), image), await showing(await course('Dos', [enter]), { kind: 'DRAWING', drawing: 'TEAM', variant: 'SECOND' }), await course('Tres', [enter])];
       const foreign = await showing(await course('Otro', [await article('Ajeno', FOREIGN)], FOREIGN), image);
       const archived = await showing(await course('Viejo', [enter]), image);
       const found = (await courses.findById(archived)).unwrap();

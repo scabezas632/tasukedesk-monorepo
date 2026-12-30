@@ -17,7 +17,7 @@ const agentToDoc = (agentId: string | null): Binary | null => (agentId === null 
 const agentOf = (value: Binary | null): string | null => (value === null ? null : fromBinary(value));
 const imageOf = (image: CourseDoc['image']): CourseImage | null => {
   if (image === undefined || image === null) return null;
-  return image.kind === 'DRAWING' ? { kind: image.kind, drawing: image.drawing } : { kind: image.kind, imageId: fromBinary(image.imageId) };
+  return image.kind === 'DRAWING' ? { kind: image.kind, drawing: image.drawing, variant: image.variant ?? 'FIRST' } : { kind: image.kind, imageId: fromBinary(image.imageId) };
 };
 const imageToDoc = (image: CourseImage | null): NonNullable<CourseDoc['image']> | null => (image?.kind === 'UPLOADED' ? { kind: image.kind, imageId: toBinary(image.imageId) } : image);
 const contentOf = ({ title, description, audience = '', articleIds, certificate, language = ARTICLE_LANGUAGES[0], translations = [], sections = [], image }: Pick<CourseDoc, keyof CourseContent>): CourseContent => ({

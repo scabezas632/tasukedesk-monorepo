@@ -9,7 +9,7 @@ import type { ArticleLanguage } from './article.js';
 import { parseIds, parseTitle, parseTranslations, sameIds, sameSet, sameWords } from './catalogue-content.js';
 import type { TranslatedWords } from './catalogue-content.js';
 import { parseCourseImage, sameCourseImage } from './course-image.js';
-import type { CourseImage } from './course-image.js';
+import type { AskedCourseImage, CourseImage } from './course-image.js';
 import { InvalidCourseError, CourseArchivedError, CourseNotArchivedError } from './course.errors.js';
 import type { CourseField, CourseFieldReason } from './course.errors.js';
 import { parseLine } from './text-line.js';
@@ -77,7 +77,7 @@ export type WrittenCourseContent = WrittenAudience<Omit<CourseContent, 'language
   readonly language?: ArticleLanguage | undefined;
   readonly translations?: readonly WrittenAudience<CourseTranslation>[] | undefined;
   readonly sections?: readonly CourseSection[] | undefined;
-  readonly image?: CourseImage | null | undefined;
+  readonly image?: AskedCourseImage | null | undefined;
 };
 
 export interface CourseSnapshot {

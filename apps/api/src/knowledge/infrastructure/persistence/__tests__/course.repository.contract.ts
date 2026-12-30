@@ -64,7 +64,7 @@ export function courseRepositoryContract(make: () => Promise<CourseWorld>): void
   });
 
   it('stores its image, a drawing or one that was uploaded, and tells of it with the published ones (ADR-0182 §2)', async () => {
-    for (const image of [{ kind: 'DRAWING', drawing: 'CALENDAR' }, { kind: 'UPLOADED', imageId: KEYS }] as const) {
+    for (const image of [{ kind: 'DRAWING', drawing: 'CALENDAR', variant: 'FIRST' }, { kind: 'DRAWING', drawing: 'HEALTH_HEART', variant: 'SECOND' }, { kind: 'UPLOADED', imageId: KEYS }] as const) {
       const courseId = await stored({ image }, publish);
       expect((await load(courseId)).toSnapshot().content).toEqual(content({ image }));
       expect(await world.courses.listPublished([PRODUCT])).toContainEqual({ id: courseId, productId: PRODUCT, ...content({ image }) });
@@ -73,7 +73,7 @@ export function courseRepositoryContract(make: () => Promise<CourseWorld>): void
 
   it('forgets the image that was taken away, or that another took the place of', async () => {
     const courseId = await stored({ image: { kind: 'UPLOADED', imageId: KEYS } });
-    for (const image of [{ kind: 'DRAWING', drawing: 'TEAM' }, null] as const) {
+    for (const image of [{ kind: 'DRAWING', drawing: 'TEAM', variant: 'SECOND' }, null] as const) {
       const course = await load(courseId);
       expectOk(course.change(content({ image }), ctx()));
       expectOk(await world.courses.save(course));
