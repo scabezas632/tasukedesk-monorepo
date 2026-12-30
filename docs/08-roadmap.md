@@ -239,6 +239,8 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   ([ADR-0182](adr/0182-color-de-destacado-e-imagen-de-los-cursos.md), completo), que se elige en una galería
   por categorías ([ADR-0184](adr/0184-galeria-de-imagenes-de-los-cursos-por-categorias.md), completo). El portal puede tener su propio color de encabezado
   ([ADR-0183](adr/0183-color-propio-del-encabezado-del-portal.md), completo).
+- Tasu por categoría de empresa ([ADR-0185](adr/0185-tasu-por-categoria-de-empresa.md)): se elige en «Marca»; están General y
+  Construcción, y las otras siete esperan sus imágenes.
 - Un video por artículo ([ADR-0179](adr/0179-un-video-por-articulo.md), completo): va entre el resumen y el texto
   ([ADR-0181](adr/0181-titulo-sobre-el-video-del-articulo.md)), con su portada, y cada
   idioma puede tener sus subtítulos y su audio. Generar los subtítulos con Amazon Transcribe es opcional y falta probarlo con una

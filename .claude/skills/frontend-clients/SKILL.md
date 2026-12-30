@@ -225,6 +225,9 @@ clients are thin.
   (`kind`), framed by `ProductAppearance` / `OrganizationAppearance`, over one draft (`utils/widget-appearance.ts`). Previews resolve with the SDK's
   `resolveWidgetAppearance` and `resolvePublicPages` and their brand levels, never by hand. The API draws the real public pages, with no script:
   when their HTML or fixed words change, change `PublicPagePreview.vue` and `utils/public-page-sample.ts` too.
+- Tasu (ADR-0185): a page names the pose of `UiTasu` and never its category, which is the organization's (`usePanelTasu`); a preview of a brand passes `category`. In the
+  widget and the academy, `tasuImage` of `state-view.ts` draws it: General is embedded, the others come from the API, and General shows when one does not arrive. A new
+  category follows the steps in ADR-0185: its images, `tools/brand/tasu-copies.py`, its name in the contract, the API and the panel.
 - «Cambios recientes» (`/changelog`, opened by the version at the foot of the rail): the releases live in
   `app/changelog/releases.ts` (`{ version, date, changes: [{ title: { es, en }, text: { es, en } }] }`, newest first), baked into
   the image. Every release adds its entry in plain words (no API, migrations or configuration), with the day of its heading in

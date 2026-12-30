@@ -61,6 +61,10 @@ La imagen de la API trae en `/app/widget` el archivo del widget (`tasuke-widget.
 Compose y el chart no cambian. La API los lee una vez al arrancar: si falta uno, arranca igual, las dos rutas de ese
 archivo responden 404 `WIDGET_BUNDLE_NOT_FOUND` y `doctor` lo avisa.
 
+La misma carpeta trae en `tasu/<categoría>/` las imágenes de Tasu de cada categoría
+([ADR-0185](../adr/0185-tasu-por-categoria-de-empresa.md)), que la API sirve en `/v1/widget/tasu/`. Si falta una, la API lo dice en su
+registro al arrancar (`widget_tasu_image_missing`) y el widget muestra al Tasu de siempre.
+
 - **`WIDGET_BUNDLE_DIR`** cambia la carpeta (por defecto `/app/widget`). Solo hace falta fuera de la imagen: al correr
   la API con `pnpm --filter api dev`, construya el widget (`pnpm turbo run build --filter @tasuke/widget`) y ponga
   `WIDGET_BUNDLE_DIR=../../packages/widget/dist/served` en `apps/api/.env`; sin eso las rutas responden 404.

@@ -544,7 +544,8 @@ comunicar", búsqueda e historial, actividad del ticket (ADR-0067), estadística
 **Quién llama** (`GetMe`, `GET /v1/me`, slice 8a): ruta nueva, así que su respuesta distingue por `kind` sin envolver nada que
 ya existía (ADR-0016). Un agente (token de Tasuke) recibe `AGENT` con su nombre, si está activo, la marca de plataforma, su rol
 en cada producto y los ids de sus equipos; todo lo que Tasuke tiene para **esa** petición (regla de oro 9), nunca leído del
-token, por lo que un rol otorgado o un equipo nuevo se ven en la siguiente llamada con el mismo token. Un cliente (token de su
+token, por lo que un rol otorgado o un equipo nuevo se ven en la siguiente llamada con el mismo token. Con su organización va la categoría
+de Tasu que usa el panel (`tenant.tasuCategory`, [ADR-0185](adr/0185-tasu-por-categoria-de-empresa.md) §3). Un cliente (token de su
 producto y `product-key`) recibe `CONTACT` con su nombre y el producto de su token, y nada más: sin correo ni empresa. El
 encabezado presente decide el guard: `product-key` es del cliente; un token de agente con `product-key`, o uno de cliente sin
 él, es 401, y una API key (que va en `X-API-Key`) también (no es una persona). Si el JWKS del producto no responde, 503 como en

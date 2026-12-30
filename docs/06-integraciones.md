@@ -509,8 +509,8 @@ mismo origen que el producto pone en `api-url` ([ADR-0113](adr/0113-distribuir-e
 - Las dos son públicas (sin token ni `product-key`), responden `Access-Control-Allow-Origin: *` y se entregan con brotli
   o gzip si el navegador lo acepta. El archivo servido no trae mapa de fuentes; el mapa se adjunta a la Release.
 - **CSP de la página:** `script-src` con el origen de la API (el archivo), `connect-src` con el mismo origen (las
-  llamadas), `img-src` con el origen público de la API (los logos) y `img-src data: blob:` (el arte de Tasu y las
-  imágenes de una respuesta). Si los artículos llevan videos, también `media-src` con la dirección de su almacén
+  llamadas), `img-src` con el origen público de la API (los logos, y Tasu si la marca eligió una categoría) y
+  `img-src data: blob:` (el Tasu que trae el widget y las imágenes de una respuesta). Si los artículos llevan videos, también `media-src` con la dirección de su almacén
   ([13](13-instalacion/03-configuracion.md#videos-de-los-artículos)).
 
 Los elementos son:
@@ -697,7 +697,9 @@ Los elementos son:
   mantener su acento con al menos 4.5:1 contra el blanco. Sin variables se ve con
   los colores y el radio de Tasuke y con la tipografía de la página que lo inserta: el widget no carga fuentes de interfaz,
   así que sin `--tasuke-font` hereda la de la página (los títulos usan `--tasuke-font-heading`, si no `--tasuke-font`). La capa de marca (Tasu en estados vacíos y de error, el sello de resuelto) se apaga con
-  `brand="off"`.
+  `brand="off"`. Cómo va vestido Tasu se elige en «Marca», en el panel, y no en la página: el widget trae al de siempre y pide los demás a la API
+  (`GET /v1/widget/tasu/:category/:file`, pública; [ADR-0185](adr/0185-tasu-por-categoria-de-empresa.md)). Si una de esas imágenes no llega, muestra
+  al de siempre.
 - **Idioma de la interfaz:** `lang="en"` o `en-*` es inglés, y cualquier otro valor, español. Sin `lang` sigue al primer idioma
   del navegador (ADR-0172 §2). Hasta la versión 0.40.0 era siempre español, y `lang="es"` lo conserva.
 - **Orígenes (ADR-0044):** el producto lista en su configuración los orígenes de las páginas que pueden usar el widget; la

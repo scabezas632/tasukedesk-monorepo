@@ -172,7 +172,7 @@ Identity works in three layers:
 
 1. **Structure:** ink on surface over a `ground`, white cards in two depths, one accent. It takes on the product through twelve public custom properties, the product's appearance configured in the admin panel, and `::part`.
 2. **Type:** the bundled Tasuke Sans face by default. The host can write in its own face (`font="host"` or `--tasuke-font`).
-3. **Brand layer:** the header mark, Tasu in empty and error states, and the solved seal. `brand="off"` removes all of the Tasuke layer; `tasu` and `seal` remove one piece each. The product's own logo is not part of the Tasuke layer and stays.
+3. **Brand layer:** the header mark, Tasu in empty and error states, dressed for the category the brand chose (ADR-0185), and the solved seal. `brand="off"` removes all of the Tasuke layer; `tasu` and `seal` remove one piece each. The product's own logo is not part of the Tasuke layer and stays.
 
 Every colour, font and radius is written in `src/theme/theme.ts`. The colour test (`src/theme/__tests__/colors.spec.ts`) fails on a colour literal anywhere else. The product's appearance enters through `src/theme/appearance-sheet.ts`, which writes only private `--_product-*` names.
 
@@ -361,7 +361,7 @@ In the views with Back the mark gives way to the title: under 23.5em of header (
 - **CSP:**
   - `connect-src` for the API origin (as before);
   - **`img-src` for the API's public origin, new: the logos load from it**;
-  - `img-src data: blob:` as before, for Tasu's art and inline images.
+  - `img-src data: blob:` as before, for the Tasu the widget carries and inline images. The Tasu of another category (ADR-0185) loads from the API, as the logos do; where the page does not allow it, the one the widget carries shows.
   - The fonts are added from bytes in the bundle, not fetched.
   - Nothing for `style-src`. What an element is given as it is drawn (a row of a grid, a size, a colour of the brand) goes in with `ownStyles` (`src/elements/own-styles.ts`), never in a `style` attribute, which a page that forbids inline styles ignores.
 
