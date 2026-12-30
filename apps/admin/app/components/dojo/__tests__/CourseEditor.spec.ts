@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ArticleListItem, Course } from '@tasuke/sdk';
+import { automaticDrawing, pictureOfDrawing } from '@tasuke/sdk';
+import type { ArticleListItem, Course, CourseDrawing } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import { besideAnswer, noExam } from '../../../test-support/exam';
 import type { CourseActions } from '../../../utils/courses';
@@ -12,7 +13,7 @@ const copy = es.dojo.course;
 const ANA = { agentId: 'a1', displayName: 'Ana' };
 const article = (id: string, title: string, status: ArticleListItem['status'] = 'PUBLISHED'): ArticleListItem => ({ id, title, status, topicIds: [], language: 'es', hasDraft: false, publishedAt: null, minutes: status === 'PUBLISHED' ? 3 : null, updatedAt: '', updatedBy: null, review: null, translations: [] });
 const ARTICLES = [article('x1', 'Entrar'), article('x2', 'Tu perfil'), article('x3', 'Cobros', 'DRAFT'), article('x4', 'Vieja', 'ARCHIVED')];
-const course = (overrides: Partial<Course> = {}): Course => ({ id: 'r1', productId: 'p1', status: 'DRAFT', title: 'Primeros pasos', description: 'Para empezar', audience: '', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [], version: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, ...overrides });
+const course = (overrides: Partial<Course> = {}): Course => ({ id: 'r1', productId: 'p1', status: 'DRAFT', title: 'Primeros pasos', description: 'Para empezar', audience: '', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [], image: null, version: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: ANA, ...overrides });
 
 let calls: { [K in keyof CourseActions]: ReturnType<typeof vi.fn<CourseActions[K]>> };
 /** What the cards beside the course read by themselves: who completed it, and its exam. */
@@ -26,6 +27,7 @@ beforeEach(() => {
     create: vi.fn(() => Promise.resolve({ ok: true as const, id: 'r9', version: 1 })),
     save: vi.fn(() => Promise.resolve({ ok: true as const, version: 4 })),
     change: vi.fn(() => Promise.resolve({ ok: true as const, version: 5 })),
+    uploadImage: vi.fn(() => Promise.resolve({ ok: true as const, id: 'i9' })),
   };
   vi.stubGlobal('useApi', () => api);
 });
@@ -82,7 +84,7 @@ describe('building a new course (ADR-0170 §5)', () => {
     await field(wrapper, 'course-title').setValue('Primeros pasos');
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
-    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: '', audience: '', articleIds: [], certificate: false, language: 'es', translations: [], sections: [] });
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: '', audience: '', articleIds: [], certificate: false, language: 'es', translations: [], sections: [], image: null });
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
     expect(wrapper.emitted('created')).toEqual([['r9']]);
   });
@@ -98,7 +100,7 @@ describe('building a new course (ADR-0170 §5)', () => {
     await add(wrapper, 'Cobros');
     await add(wrapper, 'Entrar');
     await press(wrapper, 'course-publish');
-    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: 'Para empezar', audience: '', articleIds: ['x3', 'x1'], certificate: false, language: 'es', translations: [], sections: [] });
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Primeros pasos', description: 'Para empezar', audience: '', articleIds: ['x3', 'x1'], certificate: false, language: 'es', translations: [], sections: [], image: null });
     expect(calls.change).toHaveBeenCalledExactlyOnceWith('r9', 'publish', 1);
     expect(wrapper.emitted('created')).toEqual([['r9']]);
   });
@@ -128,7 +130,7 @@ describe('the certificate of whoever completes it (ADR-0170 §7)', () => {
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     expect(calls.save).not.toHaveBeenCalled();
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', audience: '', articleIds: ['x1', 'x2'], certificate: true, language: 'es', translations: [], sections: [] });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', audience: '', articleIds: ['x1', 'x2'], certificate: true, image: null, language: 'es', translations: [], sections: [] });
   });
 
   it('says that nobody gets one while the academy has no name', async () => {
@@ -153,7 +155,7 @@ describe('the articles of a course, in their order', () => {
     expect(wrapper.get('button[aria-label="Subir «Cobros»"]').attributes('disabled')).toBeDefined();
     expect(wrapper.get('button[aria-label="Bajar «Tu perfil»"]').attributes('disabled')).toBeDefined();
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', audience: '', articleIds: ['x3', 'x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [] });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', audience: '', articleIds: ['x3', 'x1', 'x2'], certificate: false, image: null, language: 'es', translations: [], sections: [] });
   });
 
   it('removes one without losing the focus, and offers it again', async () => {
@@ -300,7 +302,7 @@ describe('a course as it goes', () => {
     expect(calls.save).not.toHaveBeenCalled();
     await field(wrapper, 'course-description').setValue('Otra');
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primeros pasos', description: 'Otra', audience: '', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [] });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primeros pasos', description: 'Otra', audience: '', articleIds: ['x1', 'x2'], certificate: false, image: null, language: 'es', translations: [], sections: [] });
     expect(wrapper.get('[data-part="course-save-state"]').text()).toBe(copy.savedLive);
   });
 
@@ -308,7 +310,7 @@ describe('a course as it goes', () => {
     const wrapper = await make(course());
     await field(wrapper, 'course-title').setValue('Otro título');
     await press(wrapper, 'course-publish');
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Otro título', description: 'Para empezar', audience: '', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [] });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 3, { title: 'Otro título', description: 'Para empezar', audience: '', articleIds: ['x1', 'x2'], certificate: false, image: null, language: 'es', translations: [], sections: [] });
     expect(calls.change).toHaveBeenCalledExactlyOnceWith('r1', 'publish', 4);
   });
 
@@ -326,7 +328,7 @@ describe('a course as it goes', () => {
     expect(wrapper.get('[data-part="course-status"]').text()).toBe(es.dojo.courses.status.PUBLISHED);
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
-    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primer día', description: 'Para empezar', audience: '', articleIds: ['x2'], certificate: false, language: 'es', translations: [], sections: [] });
+    expect(calls.save).toHaveBeenCalledExactlyOnceWith('r1', 5, { title: 'Primer día', description: 'Para empezar', audience: '', articleIds: ['x2'], certificate: false, image: null, language: 'es', translations: [], sections: [] });
   });
 
   it('asks before archiving, and says that the customers stop seeing it and their progress stays', async () => {
@@ -390,7 +392,7 @@ describe('two people in one course', () => {
     expect(notice.get('details').text()).toContain(copy.conflict.certificate);
     expect(field(wrapper, 'course-title').element.value).toBe('El mío');
     await press(wrapper, 'course-keep-mine');
-    expect(calls.save).toHaveBeenLastCalledWith('r1', 9, { title: 'El mío', description: 'Para empezar', audience: '', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [] });
+    expect(calls.save).toHaveBeenLastCalledWith('r1', 9, { title: 'El mío', description: 'Para empezar', audience: '', articleIds: ['x1', 'x2'], certificate: false, image: null, language: 'es', translations: [], sections: [] });
     expect(has(wrapper, 'course-conflict')).toBe(false);
   });
 
@@ -615,7 +617,7 @@ describe('a course in another language', () => {
     expect([tab(wrapper, 'English').text(), wrapper.get('[data-part="course-translation-note"]').text()]).toEqual(['English', expect.stringContaining('ve este título y esta descripción')]);
     expect([preview(wrapper).includes('First steps'), order(wrapper)]).toEqual([true, ['Entrar', 'Tu perfil']]);
     await submit(wrapper);
-    expect(calls.save).toHaveBeenLastCalledWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', audience: '', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [english], sections: [] });
+    expect(calls.save).toHaveBeenLastCalledWith('r1', 3, { title: 'Primeros pasos', description: 'Para empezar', audience: '', articleIds: ['x1', 'x2'], certificate: false, image: null, language: 'es', translations: [english], sections: [] });
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
     await go(wrapper, 'Español');
     expect([field(wrapper, 'course-title').element.value, preview(wrapper).includes('Primeros pasos')]).toEqual(['Primeros pasos', true]);
@@ -626,7 +628,7 @@ describe('a course in another language', () => {
     await go(wrapper, 'English');
     await field(wrapper, 'course-title').setValue('First steps');
     await submit(wrapper);
-    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'First steps', description: '', audience: '', articleIds: [], certificate: false, language: 'en', translations: [], sections: [] });
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'First steps', description: '', audience: '', articleIds: [], certificate: false, image: null, language: 'en', translations: [], sections: [] });
   });
 
   it('takes the agent to the language of what is wrong', async () => {
@@ -816,5 +818,129 @@ describe('the sections of a course (ADR-0177 §2)', () => {
     expect(wrapper.findAll('[data-part="course-section-title"]').map((title) => title.text())).toEqual(['Uno', 'Dos', 'Tres']);
     expect(sections(wrapper)[0]!.find('textarea').exists()).toBe(false);
     for (const part of ['course-section-add', 'course-section-up', 'course-section-down', 'course-section-remove', 'course-insert']) expect(has(wrapper, part)).toBe(false);
+  });
+});
+
+/** ADR-0182 §2: a drawing of the gallery, an image that is uploaded, or the automatic drawing. */
+describe('the image of a course', () => {
+  const words = copy.image;
+  const groundOf = (drawing: CourseDrawing) => pictureOfDrawing(drawing).ground;
+  /** What is drawn at a place: the address of an image, the ground of a drawing, or nothing yet. */
+  const drawn = (wrapper: W, part: string): string | undefined => {
+    const place = wrapper.get(`[data-part="${part}"]`);
+    return place.find('img').exists() ? place.get('img').attributes('src') : place.find('rect').exists() ? place.get('rect').attributes('fill') : undefined;
+  };
+  const both = (wrapper: W) => [drawn(wrapper, 'course-image-now'), drawn(wrapper, 'preview-picture')];
+  const says = (wrapper: W): string => wrapper.get('[data-part="course-image-is"]').text();
+  const pick = async (wrapper: W, file: File): Promise<void> => {
+    const input = wrapper.get<HTMLInputElement>('[data-part="course-image"] input[type="file"]');
+    Object.defineProperty(input.element, 'files', { value: [file], configurable: true });
+    await input.trigger('change');
+    await flushPromises();
+  };
+  const png = new File(['x'], 'obra.png', { type: 'image/png' });
+
+  it('is the automatic drawing while nobody chooses, the one the customers see', async () => {
+    const wrapper = await make(course());
+    expect(both(wrapper)).toEqual(Array(2).fill(groundOf(automaticDrawing('r1'))));
+    expect(says(wrapper)).toBe(words.automatic);
+    expect(has(wrapper, 'course-image-gallery')).toBe(false);
+  });
+
+  it('is not known for a course that is not saved yet, and says so', async () => {
+    const wrapper = await make();
+    expect(both(wrapper)).toEqual([undefined, undefined]);
+    expect(says(wrapper)).toBe(words.automaticLater);
+  });
+
+  it('is chosen among the twelve drawings, seen at once in the card, and saved with the rest', async () => {
+    const wrapper = await make(course());
+    await press(wrapper, 'course-image-change');
+    expect(wrapper.get('[data-part="course-image-change"]').attributes('aria-expanded')).toBe('true');
+    const options = wrapper.findAll<HTMLInputElement>('[data-part="course-image-gallery"] input[type="radio"]');
+    expect(options.map((option) => [option.element.value, option.element.checked])).toEqual(Object.keys(words.drawings).map((drawing) => [drawing, false]));
+    await options[2]!.setValue();
+    expect(both(wrapper)).toEqual(Array(2).fill(groundOf('CALCULATION')));
+    expect(says(wrapper)).toBe(words.drawing.replace('{name}', words.drawings.CALCULATION));
+    expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
+    await submit(wrapper);
+    expect(calls.save.mock.calls[0]![2]).toMatchObject({ image: { kind: 'DRAWING', drawing: 'CALCULATION' } });
+  });
+
+  it('goes back to the automatic drawing, and keeps the focus on what opens it', async () => {
+    const wrapper = await make(course({ image: { kind: 'DRAWING', drawing: 'TEAM' } }));
+    expect(both(wrapper)).toEqual(Array(2).fill(groundOf('TEAM')));
+    await press(wrapper, 'course-image-change');
+    await press(wrapper, 'course-image-automatic');
+    expect(both(wrapper)).toEqual(Array(2).fill(groundOf(automaticDrawing('r1'))));
+    expect(has(wrapper, 'course-image-automatic')).toBe(false);
+    expect(document.activeElement).toBe(wrapper.get('[data-part="course-image-change"]').element);
+    await submit(wrapper);
+    expect(calls.save.mock.calls[0]![2]).toMatchObject({ image: null });
+  });
+
+  it('is uploaded to the product of the course, and seen before it is saved', async () => {
+    const wrapper = await make(course());
+    await press(wrapper, 'course-image-change');
+    await pick(wrapper, png);
+    expect(calls.uploadImage).toHaveBeenCalledExactlyOnceWith('p1', png);
+    expect(both(wrapper)).toEqual(Array(2).fill('/api/knowledge/products/p1/images/i9'));
+    expect(says(wrapper)).toBe(words.uploaded);
+    await submit(wrapper);
+    expect(calls.save.mock.calls[0]![2]).toMatchObject({ image: { kind: 'UPLOADED', imageId: 'i9' } });
+  });
+
+  it('says why a file cannot be used, and leaves the image as it was', async () => {
+    const wrapper = await make(course({ image: { kind: 'DRAWING', drawing: 'TEAM' } }));
+    await press(wrapper, 'course-image-change');
+    for (const [code, said] of [['UNSUPPORTED_ARTICLE_IMAGE_TYPE', words.unsupported], ['ARTICLE_IMAGE_TOO_LARGE', es.errors.ARTICLE_IMAGE_TOO_LARGE]] as const) {
+      calls.uploadImage.mockResolvedValueOnce({ ok: false, code });
+      await pick(wrapper, png);
+      expect(wrapper.get('[data-part="course-image-error"]').text()).toBe(said);
+      expect(drawn(wrapper, 'course-image-now')).toBe(groundOf('TEAM'));
+    }
+    await pick(wrapper, png);
+    expect(has(wrapper, 'course-image-error')).toBe(false);
+  });
+
+  it('is the one chosen last, when a drawing is chosen while a file goes up', async () => {
+    let arrive: (outcome: { ok: true; id: string }) => void = () => undefined;
+    calls.uploadImage.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+    const wrapper = await make(course());
+    await press(wrapper, 'course-image-change');
+    await pick(wrapper, png);
+    await wrapper.findAll('[data-part="course-image-gallery"] input[type="radio"]')[0]!.setValue();
+    arrive({ ok: true, id: 'i9' });
+    await flushPromises();
+    expect(drawn(wrapper, 'course-image-now')).toBe(groundOf('TEAM'));
+  });
+
+  it('has the automatic drawing when the uploaded one cannot be shown', async () => {
+    const wrapper = await make(course({ image: { kind: 'UPLOADED', imageId: 'i1' } }));
+    await wrapper.get('[data-part="preview-picture"] img').trigger('error');
+    expect(both(wrapper)).toEqual(['/api/knowledge/products/p1/images/i1', groundOf(automaticDrawing('r1'))]);
+  });
+
+  it('says beside it what the API refuses of it', async () => {
+    calls.save.mockResolvedValue({ ok: false, code: 'INVALID_COURSE', field: 'image', reason: 'IMAGE_NOT_FOUND' });
+    const wrapper = await make(course({ image: { kind: 'UPLOADED', imageId: 'i1' } }));
+    await field(wrapper, 'course-title').setValue('Otro');
+    await submit(wrapper);
+    expect(wrapper.get('[data-part="course-image-error"]').text()).toBe(copy.imageReasons.IMAGE_NOT_FOUND);
+  });
+
+  it('says what somebody else chose meanwhile', async () => {
+    calls.save.mockResolvedValue({ ok: false, code: 'CONCURRENT_MODIFICATION' });
+    calls.read.mockResolvedValue(course({ version: 9, image: { kind: 'DRAWING', drawing: 'PHONE' } }));
+    const wrapper = await make(course());
+    await field(wrapper, 'course-title').setValue('Otro');
+    await submit(wrapper);
+    expect(wrapper.get('[data-part="course-saved-image"]').text()).toBe(words.drawing.replace('{name}', words.drawings.PHONE));
+  });
+
+  it('is only seen while the course is archived', async () => {
+    const wrapper = await make(course({ status: 'ARCHIVED', image: { kind: 'DRAWING', drawing: 'TEAM' } }));
+    expect(both(wrapper)).toEqual(Array(2).fill(groundOf('TEAM')));
+    expect(has(wrapper, 'course-image-change')).toBe(false);
   });
 });

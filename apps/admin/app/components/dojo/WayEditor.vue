@@ -45,7 +45,7 @@ const props = defineProps<{
 const emit = defineEmits<{ created: [id: string]; changed: [item: Item]; dirty: [dirty: boolean]; outdated: []; current: [item: Item | undefined] }>();
 // Said here rather than inferred from the template, which would be inferring from itself.
 defineSlots<{
-  way(props: { form: Form; patch: (next: Partial<Form>) => void; language: ArticleLanguage; checked: boolean; error: string | undefined; archived: boolean; save: () => Promise<void> }): unknown;
+  way(props: { form: Form; patch: (next: Partial<Form>) => void; language: ArticleLanguage; checked: boolean; error: string | undefined; errorOf: (field: string) => string | undefined; archived: boolean; save: () => Promise<void> }): unknown;
   saved(props: { item: Item }): unknown;
   preview(props: { form: Form; words: WaySays; language: ArticleLanguage }): unknown;
 }>();
@@ -575,6 +575,7 @@ const saveState = computed(() => {
             :language="language"
             :checked="Object.keys(localErrors).length > 0"
             :error="listError"
+            :error-of="fieldError"
             :archived="archived"
             :save="save"
           />

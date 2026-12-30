@@ -1,5 +1,6 @@
-import type { ArticleLanguage, Course, CourseListItem } from '@tasuke/sdk';
-import type { FormOutcome, FormRefusal, KnowledgeApi } from './articles';
+import type { ArticleLanguage, Course, CourseImage, CourseListItem } from '@tasuke/sdk';
+import { uploadArticleImage } from './articles';
+import type { ArticleOutcome, FormOutcome, FormRefusal, KnowledgeApi } from './articles';
 import { sectionTitleIn } from './course-sections';
 import type { CourseSectionForm } from './course-sections';
 import { characterCount } from './product-config';
@@ -15,6 +16,8 @@ export const MAX_COURSE_DESCRIPTION = MAX_WAY_DESCRIPTION;
 export const MAX_COURSE_AUDIENCE = 120;
 export const MAX_COURSE_ARTICLES = 50;
 export const MAX_COURSE_SECTIONS = 20;
+/** ADR-0182 §2: those of an article, without the ones that move. */
+export const COURSE_IMAGE_TYPES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp'];
 
 export interface CourseForm {
   title: string;
@@ -27,6 +30,8 @@ export interface CourseForm {
   sections: CourseSectionForm[];
   /** Whether finishing it gives a certificate (ADR-0170 §7). */
   certificate: boolean;
+  /** ADR-0182 §2: a drawing of the gallery or an image that was uploaded; `null` for its automatic drawing. */
+  image: CourseImage | null;
   /** That of its words, and what they say in the other one (ADR-0172 §5). */
   language: ArticleLanguage;
   translations: Array<CourseWords & { language: ArticleLanguage }>;
@@ -35,16 +40,17 @@ export interface CourseWords extends Words {
   audience: string;
 }
 export type CourseFormField = Exclude<keyof CourseForm, 'certificate' | 'language'>;
-const COURSE_FORM_FIELDS: readonly CourseFormField[] = ['title', 'description', 'audience', 'articleIds', 'translations', 'sections'];
+const COURSE_FORM_FIELDS: readonly CourseFormField[] = ['title', 'description', 'audience', 'articleIds', 'translations', 'sections', 'image'];
 
-export const emptyCourseForm = (): CourseForm => ({ title: '', description: '', audience: '', articleIds: [], sections: [], certificate: false, language: 'es', translations: [] });
-export const courseForm = ({ title, description, audience, articleIds, sections, certificate, language, translations }: Pick<Course, keyof CourseForm>): CourseForm => ({
+export const emptyCourseForm = (): CourseForm => ({ title: '', description: '', audience: '', articleIds: [], sections: [], certificate: false, image: null, language: 'es', translations: [] });
+export const courseForm = ({ title, description, audience, articleIds, sections, certificate, image, language, translations }: Pick<Course, keyof CourseForm>): CourseForm => ({
   title,
   description,
   audience,
   articleIds: [...articleIds],
   sections: sections.map((section) => ({ title: section.title, translations: section.translations.map((translation) => ({ language: translation.language, title: translation.title })), articleIds: [...section.articleIds] })),
   certificate,
+  image,
   language,
   translations: translations.map((translation) => ({ language: translation.language, title: translation.title, description: translation.description, audience: translation.audience })),
 });
@@ -86,8 +92,15 @@ const sameSections = (a: CourseForm, b: CourseForm): boolean =>
       return one === two || (one.trim() === '' && two.trim() === '');
     });
   });
+/** What a chosen image is, in words. */
+export const courseImageText = (image: CourseImage, t: (key: string, values?: Record<string, unknown>) => string): string =>
+  image.kind === 'UPLOADED' ? t('dojo.course.image.uploaded') : t('dojo.course.image.drawing', { name: t(`dojo.course.image.drawings.${image.drawing}`) });
+const sameImage = (a: CourseImage | null, b: CourseImage | null): boolean => {
+  if (a?.kind === 'DRAWING') return b?.kind === 'DRAWING' && a.drawing === b.drawing;
+  return a?.kind === 'UPLOADED' ? b?.kind === 'UPLOADED' && a.imageId === b.imageId : b === null;
+};
 export const sameCourseForm = (a: CourseForm, b: CourseForm): boolean =>
-  sameWords(a, b) && sameAudience(a, b) && a.certificate === b.certificate && sameIds(a.articleIds, b.articleIds) && sameSections(a, b);
+  sameWords(a, b) && sameAudience(a, b) && a.certificate === b.certificate && sameImage(a.image, b.image) && sameIds(a.articleIds, b.articleIds) && sameSections(a, b);
 
 /** A reason of the API (`REQUIRED`, `TOO_LONG`), found here first so that the agent need not wait for it. */
 export type CourseFormErrors = Partial<Record<CourseFormField, 'REQUIRED' | 'TOO_LONG'>>;
@@ -115,6 +128,12 @@ export type CourseRefusal = FormRefusal<CourseFormField>;
 export type CourseOutcome<T extends object = { readonly version: number }> = FormOutcome<T, CourseFormField>;
 export type CourseChange = WayChange;
 
-export type CourseActions = WayActions<CourseForm, Course, CourseFormField>;
+export interface CourseActions extends WayActions<CourseForm, Course, CourseFormField> {
+  /** An image for the courses of the product, kept with those of its articles. */
+  uploadImage(productId: string, file: File): Promise<ArticleOutcome<{ readonly id: string }>>;
+}
 /** The courses through the BFF. */
-export const courseActions = (api: KnowledgeApi): CourseActions => wayActions(api, '/api/knowledge/courses', COURSE_FORM_FIELDS);
+export const courseActions = (api: KnowledgeApi): CourseActions => ({
+  ...wayActions<CourseForm, Course, CourseFormField>(api, '/api/knowledge/courses', COURSE_FORM_FIELDS),
+  uploadImage: (productId, file) => uploadArticleImage(api, productId, file, COURSE_IMAGE_TYPES),
+});

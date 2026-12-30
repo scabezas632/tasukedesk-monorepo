@@ -149,6 +149,15 @@ const captionGenerationUrl = (productId: string, videoId: string): string => `${
 /** Where what some subtitles of a video say is read. */
 export const articleCaptionsUrl = (productId: string, videoId: string, captionsId: string): string => `${articleVideoUrl(productId, videoId)}/captions/${encodeURIComponent(captionsId)}`;
 
+/** An image for the articles of the product, or for its courses; what the API would refuse by its size or type is refused before it travels. */
+export async function uploadArticleImage(api: KnowledgeApi, productId: string, file: File, types: readonly string[] = ARTICLE_IMAGE_TYPES): Promise<ArticleOutcome<{ readonly id: string }>> {
+  if (!types.includes(file.type)) return { ok: false, code: 'UNSUPPORTED_ARTICLE_IMAGE_TYPE' };
+  if (file.size > MAX_ARTICLE_IMAGE_BYTES) return { ok: false, code: 'ARTICLE_IMAGE_TOO_LARGE' };
+  const body = new FormData();
+  body.append('file', file, 'image'); // the name of the file stays here: the API has no use for it
+  return attemptChange(api(`/api/knowledge/products/${encodeURIComponent(productId)}/images`, { method: 'POST', body }), ARTICLE_FORM_FIELDS);
+}
+
 /** What changes the state of an article, publishing it apart: that has its own mark. */
 export type ArticleChange = 'archive' | 'restore' | 'discard-draft';
 export type KnowledgeApi = (url: string, options?: { method: string; body?: unknown }) => Promise<unknown>;
@@ -197,14 +206,7 @@ export function articleActions(api: KnowledgeApi) {
     completedBy: async (id: string): Promise<number> => ((await api(`${urlOf(id)}/completions?limit=1`)) as CompleterList).total,
     /** Who may be in charge of an article of the product. */
     authors: async (productId: string): Promise<ArticlePerson[]> => ((await api(`/api/knowledge/products/${encodeURIComponent(productId)}/authors`)) as KnowledgeAuthorList).items,
-    /** An image for the articles of the product; what the API would refuse by its size or type is refused before it travels. */
-    uploadImage: async (productId: string, file: File): Promise<ArticleOutcome<{ readonly id: string }>> => {
-      if (!ARTICLE_IMAGE_TYPES.includes(file.type)) return { ok: false, code: 'UNSUPPORTED_ARTICLE_IMAGE_TYPE' };
-      if (file.size > MAX_ARTICLE_IMAGE_BYTES) return { ok: false, code: 'ARTICLE_IMAGE_TOO_LARGE' };
-      const body = new FormData();
-      body.append('file', file, 'image'); // the name of the file stays here: the API has no use for it
-      return attempt(api(`/api/knowledge/products/${encodeURIComponent(productId)}/images`, { method: 'POST', body }));
-    },
+    uploadImage: (productId: string, file: File) => uploadArticleImage(api, productId, file),
     /** The versions of one, each with an address it is read at for a while. */
     watchVideo: async (productId: string, videoId: string): Promise<ArticleVideo> => (await api(articleVideoUrl(productId, videoId))) as ArticleVideo,
     /** ADR-0170 §1: a video for the articles of the product goes straight to where the installation keeps them: it is announced, each version asks where it goes, and at the end the API looks at what arrived. */

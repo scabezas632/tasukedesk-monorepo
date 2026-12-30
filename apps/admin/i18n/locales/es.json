@@ -9965,6 +9965,34 @@
       "descriptionHint": "Una o dos frases que digan qué se aprende. El cliente las lee antes de empezar.",
       "audience": "Para quién es",
       "audienceHint": "Para quién es, si ayuda a elegir. Por ejemplo: «Para quien administra la cuenta».",
+      "image": {
+        "title": "Imagen",
+        "hint": "Se ve en la tarjeta del curso, en el portal de la academia.",
+        "automatic": "Dibujo automático",
+        "automaticLater": "Tendrá un dibujo automático cuando lo guardes.",
+        "drawing": "Dibujo «{name}»",
+        "uploaded": "Imagen subida",
+        "change": "Cambiar imagen",
+        "gallery": "Elige un dibujo",
+        "upload": "Subir una imagen",
+        "uploadHint": "JPG, PNG o WebP de hasta 5 MB. Se recorta a 16:9. Es la misma en todos los idiomas, así que conviene que no tenga texto.",
+        "backToAutomatic": "Volver al dibujo automático",
+        "unsupported": "La imagen tiene que ser JPG, PNG o WebP.",
+        "drawings": {
+          "TEAM": "Equipo",
+          "DOCUMENT": "Documento",
+          "CALCULATION": "Cálculo",
+          "CALENDAR": "Calendario",
+          "PHONE": "Teléfono",
+          "CHART": "Gráfico",
+          "PURCHASE": "Compra",
+          "INVOICE": "Factura",
+          "DELIVERY": "Entrega",
+          "SECURITY": "Seguridad",
+          "SETTINGS": "Configuración",
+          "CONVERSATION": "Conversación"
+        }
+      },
       "articles": "Artículos",
       "noArticles": "El curso aún no tiene artículos.",
       "notSeen": "Los clientes no lo ven",
@@ -9999,6 +10027,10 @@
         "NONE_PUBLISHED": "Los clientes no ven ninguno de estos artículos: agrega uno publicado, o publica uno de estos.",
         "TOO_LONG": "Un curso tiene como máximo {max} artículos.",
         "INVALID": "Uno de los artículos ya no se puede usar: quítalo."
+      },
+      "imageReasons": {
+        "IMAGE_NOT_FOUND": "Esa imagen ya no está: súbela de nuevo o elige un dibujo.",
+        "INVALID": "No se puede usar esa imagen: elige otra."
       },
       "archiveDialog": {
         "title": "Archivar «{title}»",

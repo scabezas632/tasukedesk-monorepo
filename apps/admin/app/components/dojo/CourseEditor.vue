@@ -3,10 +3,12 @@ import { computed, shallowRef } from 'vue';
 import type { ArticleListItem, Course, Topic } from '@tasuke/sdk';
 import { useDojoExam } from '../../composables/useDojoExam';
 import { sectionTitleIn } from '../../utils/course-sections';
-import { emptyCourseForm, inItsLanguage, MAX_COURSE_ARTICLES, MAX_COURSE_SECTIONS, courseForm, courseFormErrors, courseTranslationState, courseWordsIn, sameCourseForm, withCourseWords } from '../../utils/courses';
+import { emptyCourseForm, inItsLanguage, MAX_COURSE_ARTICLES, MAX_COURSE_SECTIONS, courseForm, courseFormErrors, courseImageText, courseTranslationState, courseWordsIn, sameCourseForm, withCourseWords } from '../../utils/courses';
 import type { CourseActions, CourseForm } from '../../utils/courses';
 import type { WayKind } from './way-kind';
 import CourseArticles from './CourseArticles.vue';
+import CourseImageField from './CourseImageField.vue';
+import CoursePicture from './CoursePicture.vue';
 import CoursePreview from './CoursePreview.vue';
 import CourseCertificateStep from './CourseCertificateStep.vue';
 import CourseExamStep from './CourseExamStep.vue';
@@ -14,7 +16,7 @@ import WayEditor from './WayEditor.vue';
 
 /**
  * ADR-0170 §5, §9: a course, over `WayEditor`: its articles, divided or not into sections (ADR-0177 §2), its exam and its certificate. Its title, its description and who it is for (ADR-0178 §2) are said once in each
- * language, over the same articles (ADR-0172 §5). `adding`: it opens ready to choose an article.
+ * language, over the same articles (ADR-0172 §5), and its image (ADR-0182 §2) is one for all of them. `adding`: it opens ready to choose an article.
  */
 const props = defineProps<{
   course?: Course | undefined;
@@ -58,6 +60,7 @@ const kind: WayKind<CourseForm, Course> = {
   otherTranslated: titlesTranslated,
   invalidTranslation: (form) => `dojo.course.translation.${form.sections.length > 0 ? 'invalidSections' : 'invalid'}`,
   reason: (field, reason) => {
+    if (field === 'image') return { key: `dojo.course.imageReasons.${reason}`, max: 0 };
     if (field === 'sections') return { key: `dojo.course.sectionsReasons.${reason}`, max: MAX_COURSE_SECTIONS };
     return { key: `${field === 'articleIds' ? 'dojo.course.articlesReasons' : 'dojo.article.reasons'}.${reason}`, max: MAX_COURSE_ARTICLES };
   },
@@ -93,7 +96,16 @@ const titleOf = computed(() => new Map(props.articles.map((article) => [article.
     @outdated="emit('outdated')"
     @current="current = $event"
   >
-    <template #way="{ form, patch, language, checked, error, archived, save }">
+    <template #way="{ form, patch, language, checked, error, errorOf, archived, save }">
+      <CourseImageField
+        :model-value="form.image"
+        :course-id="current?.id"
+        :product-id="productId"
+        :readonly="archived"
+        :error="errorOf('image')"
+        :actions="actions"
+        @update:model-value="patch({ image: $event })"
+      />
       <CourseArticles
         :model-value="{ articleIds: form.articleIds, sections: form.sections }"
         :articles="articles"
@@ -121,6 +133,13 @@ const titleOf = computed(() => new Map(props.articles.map((article) => [article.
       />
     </template>
     <template #saved="{ item }">
+      <p
+        v-if="item.image"
+        class="cfg-muted"
+        data-part="course-saved-image"
+      >
+        {{ courseImageText(item.image, t) }}
+      </p>
       <template
         v-for="(part, at) in item.sections.length > 0 ? item.sections : [{ title: '', articleIds: item.articleIds }]"
         :key="at"
@@ -151,7 +170,15 @@ const titleOf = computed(() => new Map(props.articles.map((article) => [article.
         :sections="seenSections(form, language)"
         :exam="exam.exam.value?.enabled === true && exam.count.value > 0"
         :certificate="form.certificate && academyName !== null"
-      />
+      >
+        <template #picture>
+          <CoursePicture
+            :course-id="current?.id"
+            :product-id="productId"
+            :image="form.image"
+          />
+        </template>
+      </CoursePreview>
     </template>
   </WayEditor>
 </template>

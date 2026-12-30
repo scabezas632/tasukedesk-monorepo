@@ -5,8 +5,8 @@ import { listedSteps } from '../ways';
 import type { KnowledgeApi } from '../articles';
 import type { CourseForm } from '../courses';
 
-const form = (overrides: Partial<CourseForm> = {}): CourseForm => ({ title: 'Primeros pasos', description: 'Para empezar', audience: '', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [], ...overrides });
-const course = (id: string, overrides: Partial<CourseListItem> = {}): CourseListItem => ({ id, title: id, status: 'PUBLISHED', languages: ['es'], articleIds: ['x1'], certificate: false, exam: null, finishers: 0, minutes: 3, updatedAt: '', updatedBy: null, ...overrides });
+const form = (overrides: Partial<CourseForm> = {}): CourseForm => ({ title: 'Primeros pasos', description: 'Para empezar', audience: '', articleIds: ['x1', 'x2'], certificate: false, language: 'es', translations: [], sections: [], image: null, ...overrides });
+const course = (id: string, overrides: Partial<CourseListItem> = {}): CourseListItem => ({ id, title: id, status: 'PUBLISHED', languages: ['es'], articleIds: ['x1'], certificate: false, exam: null, finishers: 0, minutes: 3, image: null, updatedAt: '', updatedBy: null, ...overrides });
 
 describe('the form of a course (ADR-0170 §5)', () => {
   it('needs a title to be saved, and a description and an article for the customers to see it', () => {
@@ -24,7 +24,7 @@ describe('the form of a course (ADR-0170 §5)', () => {
 
   it('is another one with its articles in another order, or once it gives a certificate', () => {
     expect(sameCourseForm(form(), form())).toBe(true);
-    for (const change of [{ title: 'x' }, { description: 'x' }, { articleIds: ['x2', 'x1'] }, { articleIds: ['x1'] }, { certificate: true }]) expect(sameCourseForm(form(), form(change))).toBe(false);
+    for (const change of [{ title: 'x' }, { description: 'x' }, { articleIds: ['x2', 'x1'] }, { articleIds: ['x1'] }, { certificate: true }, { image: { kind: 'DRAWING' as const, drawing: 'TEAM' as const } }]) expect(sameCourseForm(form(), form(change))).toBe(false);
   });
 });
 
@@ -118,6 +118,18 @@ describe('the calls of a course', () => {
     const actions = courseActions(() => Promise.reject(Object.assign(new Error('x'), { data: { data: { code: 'INVALID_COURSE', field: 'articleIds', reason: 'NONE_PUBLISHED' } } })));
     expect(await actions.change('r1', 'publish', 1)).toEqual({ ok: false, code: 'INVALID_COURSE', field: 'articleIds', reason: 'NONE_PUBLISHED' });
     await expect(actions.read('r1')).rejects.toThrow();
+  });
+
+  it('uploads an image for one as those of the articles, but never one that moves (ADR-0182 §2)', async () => {
+    const api = vi.fn<KnowledgeApi>(() => Promise.resolve({ id: 'i1' }));
+    const actions = courseActions(api);
+    const file = (type: string, size = 1) => new File([new Uint8Array(size)], 'obra', { type });
+    for (const type of ['image/png', 'image/jpeg', 'image/webp']) expect(await actions.uploadImage('p/1', file(type))).toEqual({ ok: true, id: 'i1' });
+    expect(api).toHaveBeenLastCalledWith('/api/knowledge/products/p%2F1/images', { method: 'POST', body: expect.any(FormData) as FormData });
+    api.mockClear();
+    for (const type of ['image/gif', 'image/svg+xml', 'application/pdf']) expect(await actions.uploadImage('p1', file(type))).toEqual({ ok: false, code: 'UNSUPPORTED_ARTICLE_IMAGE_TYPE' });
+    expect(await actions.uploadImage('p1', file('image/png', 5 * 1024 * 1024 + 1))).toEqual({ ok: false, code: 'ARTICLE_IMAGE_TOO_LARGE' });
+    expect(api).not.toHaveBeenCalled();
   });
 });
 

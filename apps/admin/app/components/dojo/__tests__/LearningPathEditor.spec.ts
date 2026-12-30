@@ -7,7 +7,7 @@ import type { LearningPathActions } from '../../../utils/learning-paths';
 import LearningPathEditor from '../LearningPathEditor.vue';
 
 const copy = es.dojo.path;
-const course = (id: string, title: string, status: CourseListItem['status'] = 'PUBLISHED'): CourseListItem => ({ id, title, status, languages: ['es'], articleIds: [], certificate: false, exam: null, finishers: 0, minutes: status === 'PUBLISHED' ? title.length - 2 : null, updatedAt: '', updatedBy: null });
+const course = (id: string, title: string, status: CourseListItem['status'] = 'PUBLISHED'): CourseListItem => ({ id, title, status, languages: ['es'], articleIds: [], certificate: false, image: null, exam: null, finishers: 0, minutes: status === 'PUBLISHED' ? title.length - 2 : null, updatedAt: '', updatedBy: null });
 const COURSES = [course('c1', 'Entrar'), course('c2', 'Tu perfil'), course('c3', 'Cobros', 'DRAFT'), course('c4', 'Vieja', 'ARCHIVED')];
 const path = (overrides: Partial<LearningPath> = {}): LearningPath => ({ id: 'l1', productId: 'p1', status: 'DRAFT', title: 'Para administrar', description: 'En orden', courseIds: ['c1', 'c2'], certificate: false, language: 'es', translations: [], version: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, ...overrides });
 

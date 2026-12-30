@@ -9,6 +9,7 @@ import UiIcon from '../ui/UiIcon.vue';
  * they are asked for one; `certificate`: whether they get one. `language`: that of the title and the description.
  * `of`: a path shows its courses the same way, and its certificate at the end (ADR-0177 §3).
  * `audience`: who the course is for. How long each article takes, and all of them, is said as the academy does (ADR-0178); the exam is not counted.
+ * Slot `picture`: the image of the course (ADR-0182 §2), over its words, as its card has it.
  * `sections`: when the course has them, those with something to read, each with its title and the language it comes in (ADR-0177 §2).
  */
 interface Seen {
@@ -58,6 +59,12 @@ const summary = computed(() => {
       />{{ t(`dojo.${of}.preview.title`) }}
     </h2>
     <div class="preview__card">
+      <div
+        v-if="$slots.picture"
+        data-part="preview-picture"
+      >
+        <slot name="picture" />
+      </div>
       <div class="preview__head">
         <p
           class="preview__title"

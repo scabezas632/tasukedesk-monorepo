@@ -9965,6 +9965,34 @@
       "descriptionHint": "One or two sentences that say what is learned. Customers read them before they start.",
       "audience": "Who it is for",
       "audienceHint": "Who it is for, if it helps to choose. For example: “For whoever manages the account”.",
+      "image": {
+        "title": "Image",
+        "hint": "It is on the card of the course, in the portal of the academy.",
+        "automatic": "Automatic drawing",
+        "automaticLater": "It gets an automatic drawing when you save it.",
+        "drawing": "Drawing “{name}”",
+        "uploaded": "Uploaded image",
+        "change": "Change image",
+        "gallery": "Choose a drawing",
+        "upload": "Upload an image",
+        "uploadHint": "JPG, PNG or WebP up to 5 MB. It is cropped to 16:9. It is the same in every language, so it is better without text.",
+        "backToAutomatic": "Back to the automatic drawing",
+        "unsupported": "The image has to be JPG, PNG or WebP.",
+        "drawings": {
+          "TEAM": "Team",
+          "DOCUMENT": "Document",
+          "CALCULATION": "Calculation",
+          "CALENDAR": "Calendar",
+          "PHONE": "Phone",
+          "CHART": "Chart",
+          "PURCHASE": "Purchase",
+          "INVOICE": "Invoice",
+          "DELIVERY": "Delivery",
+          "SECURITY": "Security",
+          "SETTINGS": "Settings",
+          "CONVERSATION": "Conversation"
+        }
+      },
       "articles": "Articles",
       "noArticles": "The course has no articles yet.",
       "notSeen": "Customers do not see it",
@@ -9999,6 +10027,10 @@
         "NONE_PUBLISHED": "Customers see none of these articles: add a published one, or publish one of these.",
         "TOO_LONG": "A course has at most {max} articles.",
         "INVALID": "One of the articles can no longer be used: remove it."
+      },
+      "imageReasons": {
+        "IMAGE_NOT_FOUND": "That image is no longer there: upload it again or choose a drawing.",
+        "INVALID": "That image cannot be used: choose another."
       },
       "archiveDialog": {
         "title": "Archive “{title}”",

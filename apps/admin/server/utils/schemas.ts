@@ -1,4 +1,4 @@
-import { MAX_MARKDOWN_MESSAGE_BODY, TagColor } from '@tasuke/sdk';
+import { CourseDrawing, MAX_MARKDOWN_MESSAGE_BODY, TagColor } from '@tasuke/sdk';
 import { z } from 'zod';
 import type { ZodError } from 'zod';
 import { MAX_ACTION_LIMIT_PER_HOUR, MIN_ACTION_LIMIT_PER_HOUR } from '../../shared/utils/mcp-action-limit';
@@ -620,7 +620,9 @@ const courseSection = z.object({ title: z.string().max(480), translations: z.arr
 const wayTranslation = z.object({ language: z.enum(['es', 'en']), title: z.string().max(480), description: z.string().max(1200) }).strict();
 // ADR-0178 §2: who it is for. A path does not say it.
 const courseAudience = z.string().max(480).optional();
-const courseContent = z.object({ sections: z.array(courseSection).max(20).optional(), title: z.string().max(480), description: z.string().max(1200), audience: courseAudience, articleIds: z.array(uuid).max(50), certificate: z.boolean(), language: z.enum(['es', 'en']).optional(), translations: z.array(wayTranslation.extend({ audience: courseAudience }).strict()).max(2).optional() });
+/** ADR-0182 §2: a drawing of the gallery, or an image that was uploaded. */
+const courseImage = z.discriminatedUnion('kind', [z.object({ kind: z.literal('DRAWING'), drawing: z.enum(CourseDrawing) }).strict(), z.object({ kind: z.literal('UPLOADED'), imageId: uuid }).strict()]);
+const courseContent = z.object({ sections: z.array(courseSection).max(20).optional(), title: z.string().max(480), description: z.string().max(1200), audience: courseAudience, articleIds: z.array(uuid).max(50), certificate: z.boolean(), image: courseImage.nullable().optional(), language: z.enum(['es', 'en']).optional(), translations: z.array(wayTranslation.extend({ audience: courseAudience }).strict()).max(2).optional() });
 export const createCourseBody = courseContent.extend({ productId: uuid }).strict();
 export const saveCourseBody = courseContent.extend(changeArticleBody.shape).strict();
 /** Publishes, archives or restores it, at the version the agent read. */

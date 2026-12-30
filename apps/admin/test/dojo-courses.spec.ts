@@ -4,6 +4,7 @@ import { customerOf } from './support/customer';
 import { dojoPersonOf } from './support/dojo';
 import { message } from './support/messages';
 import { picture } from './support/pictures';
+import { png } from './support/png';
 import { seedWorkspace, signIn } from './support/seed';
 import type { Workspace } from './support/seed';
 
@@ -154,6 +155,47 @@ test('the list reads each course as a way, and the editor adds an article where 
   await expect(page.getByRole('heading', { level: 1, name: message('dojo.courses.add') })).toBeAttached();
   await expect(part(page, 'certificate')).toBeVisible();
   await picture(page, 'dojo-course-new');
+});
+
+test('the editor chooses the image of a course, a drawing or one of their own, and its customers get it @critical', async ({ page }) => {
+  test.setTimeout(120_000);
+  const world = await seedWorkspace();
+  const { id, version } = await world.asAgent.coursesCreate({ productId: world.productId, title: 'Primeros pasos', description: 'Lo que conviene saber el primer día.', articleIds: [await written(world, 'Crear tu cuenta')], certificate: false });
+  await world.asAgent.coursesPublish(id, { expectedVersion: version });
+  const customer = await customerOf(world, 'Ana Rojas');
+  const told = async () => (await customer.customerAcademyCourse(id)).image;
+  const save = async () => {
+    await press(page, 'dojo.course.save');
+    await expect(part(page, 'course-save-state')).toHaveText(message('dojo.course.savedLive'));
+  };
+  await signIn(page, world.agent);
+  await page.goto(`/dojo/courses/${id}`);
+  await expect(part(page, 'course-image-is')).toHaveText(message('dojo.course.image.automatic'));
+  await part(page, 'course-image-change').press('Enter');
+  await page.getByRole('radio', { name: message('dojo.course.image.drawings.CHART'), exact: true }).check();
+  await expect(part(page, 'course-image-is')).toHaveText(message('dojo.course.image.drawing', { name: message('dojo.course.image.drawings.CHART') }));
+  await picture(page, 'dojo-course-image');
+  await save();
+  expect(await told()).toEqual({ kind: 'DRAWING', drawing: 'CHART' });
+
+  await part(page, 'course-image').locator('input[type="file"]').setInputFiles({ name: 'obra.png', mimeType: 'image/png', buffer: png(320, 480, [180, 83, 9]) });
+  await expect(part(page, 'course-image-is')).toHaveText(message('dojo.course.image.uploaded'));
+  for (const place of ['course-image-now', 'preview-picture']) {
+    const shown = part(page, place).locator('img');
+    await expect(shown).toHaveJSProperty('naturalWidth', 320);
+    const { width, height } = (await shown.boundingBox())!;
+    expect(width / height).toBeCloseTo(16 / 9, 1);
+  }
+  await picture(page, 'dojo-course-image-uploaded');
+  await save();
+  const image = await told();
+  if (image?.kind !== 'UPLOADED') throw new Error('The course has no uploaded image');
+  expect((await customer.customerAcademyCourseImage(id, image.imageId)).type).toBe('image/webp');
+
+  await part(page, 'course-image-automatic').press('Enter');
+  await expect(part(page, 'course-image-change')).toBeFocused();
+  await save();
+  expect(await told()).toBeNull();
 });
 
 test('whoever completed an article is told that it changed only when the editor says that it matters @critical', async ({ page }) => {

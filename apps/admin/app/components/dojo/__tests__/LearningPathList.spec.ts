@@ -6,7 +6,7 @@ import es from '../../../../i18n/locales/es.json';
 import LearningPathList from '../LearningPathList.vue';
 
 /** ADR-0177 §3: the paths of a product, each with its courses as steps. */
-const course = (id: string, title: string, status: CourseListItem['status'] = 'PUBLISHED'): CourseListItem => ({ id, title, status, languages: ['es'], articleIds: [], certificate: false, exam: null, finishers: 0, minutes: 3, updatedAt: '', updatedBy: null });
+const course = (id: string, title: string, status: CourseListItem['status'] = 'PUBLISHED'): CourseListItem => ({ id, title, status, languages: ['es'], articleIds: [], certificate: false, image: null, exam: null, finishers: 0, minutes: 3, updatedAt: '', updatedBy: null });
 const COURSES = [course('c1', 'Primeros pasos'), course('c2', 'Cobros', 'DRAFT')];
 const path = (overrides: Partial<LearningPathListItem> = {}): LearningPathListItem => ({ id: 'l1', status: 'PUBLISHED', title: 'Para administrar', languages: ['es'], courseIds: ['c1', 'c2'], certificate: false, finishers: 3, updatedAt: '', updatedBy: null, ...overrides });
 

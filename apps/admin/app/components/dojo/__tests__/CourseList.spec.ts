@@ -10,7 +10,7 @@ const NuxtLink = { props: ['to'], template: '<a :href="String(to)"><slot /></a>'
 const article = (id: string, title: string, status: ArticleListItem['status'] = 'PUBLISHED'): ArticleListItem => ({ id, title, status, topicIds: [], language: 'es', hasDraft: false, minutes: 3, publishedAt: null, updatedAt: '', updatedBy: null, review: null, translations: [] });
 const ARTICLES = [article('x1', 'Entrar'), article('x2', 'Tu perfil'), article('x3', 'Cobros', 'DRAFT'), article('x4', 'Claves'), article('x5', 'Equipos'), article('x6', 'Facturas'), article('x7', 'Obras'), article('x8', 'Planos')];
 const course = (id: string, title: string, overrides: Partial<CourseListItem> = {}): CourseListItem => ({
-  id, title, status: 'PUBLISHED', languages: ['es'], articleIds: ['x1', 'x2'], certificate: false, exam: null, finishers: 3, minutes: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, ...overrides,
+  id, title, status: 'PUBLISHED', languages: ['es'], articleIds: ['x1', 'x2'], certificate: false, image: null, exam: null, finishers: 3, minutes: 3, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, ...overrides,
 });
 
 function make(courses: CourseListItem[], query = '') {
