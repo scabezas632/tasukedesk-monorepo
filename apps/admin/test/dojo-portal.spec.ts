@@ -17,6 +17,8 @@ const drawn = (page: Page) => page.frameLocator('iframe');
 test.use(portalBrowser);
 
 /** A domain is of one portal at a time: a try that failed leaves it free for the next one, and the port of its sites too. */
+/** `#0f766e`, as a browser says it. */
+const HEADER = 'rgb(15, 118, 110)';
 const undo: Array<() => Promise<unknown>> = [];
 test.afterEach(async () => {
   for (const step of undo.splice(0)) await step();
@@ -69,6 +71,11 @@ test('the administrator sets the portal up with its preview, turns it on, and a 
     await expect(drawn(page).getByRole('heading', { name: 'Make the most of it' })).toBeVisible();
     await expect(drawn(page).getByRole('button', { name: 'Sign in with Obra Pro' })).toBeVisible();
     await button(page, words('preview.desktop')).click();
+    // ADR-0183: its own colour of the header, which the customer sees below on both sides of the way in.
+    const header = page.locator('[data-option="headerColor"]');
+    await header.locator('[data-part="customize"]').click();
+    await header.locator('[data-part="color-text"]').fill('#0f766e');
+    await expect(drawn(page).locator('.art')).toHaveCSS('background-color', HEADER);
   });
 
   await test.step('leaving asks; without the identity of the customers it is saved, not turned on', async () => {
@@ -105,8 +112,11 @@ test('the administrator sets the portal up with its preview, turns it on, and a 
     const visitor = await context.newPage();
     await visitor.goto(urls.portal);
     await expect(visitor.getByRole('heading', { name: 'Make the most of it' })).toBeVisible();
+    await expect(visitor.locator('.art')).toHaveCSS('background-color', HEADER);
     await visitor.getByRole('button', { name: 'Sign in with Obra Pro' }).click();
     await expect(visitor.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    // On a wide screen the academy paints the side of its cover as one, down to the end of the page.
+    await expect.poll(() => visitor.locator('tasuke-academy .cover').evaluate((cover) => getComputedStyle(cover, '::before').backgroundColor)).toBe(HEADER);
     await expect(visitor).toHaveURL(`${urls.portal}/`);
     await shot(visitor, 'portal-signed-in');
     await visitor.getByRole('button', { name: /^Acceso/ }).click();
@@ -147,7 +157,7 @@ test('a group has a portal of its own, in its tab', async ({ page }) => {
   const header = page.locator('[data-option="headerColor"]');
   await header.locator('[data-part="customize"]').click();
   await header.locator('[data-part="color-text"]').fill('#0f766e');
-  await expect(drawn(page).locator('.art')).toHaveCSS('background-color', 'rgb(15, 118, 110)');
+  await expect(drawn(page).locator('.art')).toHaveCSS('background-color', HEADER);
   await picture(page, 'portal-group');
   await button(page, message('config.widget.save')).click();
   await expect(page.getByText(words('saved'))).toBeVisible();
