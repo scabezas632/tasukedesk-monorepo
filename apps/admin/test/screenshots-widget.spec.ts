@@ -111,6 +111,7 @@ test('screenshots of the category of Tasu', async ({ page }) => {
   const world = await seedWorkspace();
   await admin.agentsMarkPlatformAdmin(world.agent.id);
   await signIn(page, world.agent);
+  const { options: before } = await admin.organizationBrandRead();
   const option = page.locator('[data-option="tasuCategory"]');
   const label = message('config.brand.tasu.categoryLabel');
   try {
@@ -139,6 +140,6 @@ test('screenshots of the category of Tasu', async ({ page }) => {
     await expect(page.locator('[data-part="tasu"]').first()).toHaveAttribute('src', /-construction\.webp$/);
     await page.screenshot({ path: `${directory}admin-tasu-login.png` });
   } finally {
-    await admin.organizationBrandConfigure({});
+    await admin.organizationBrandConfigure(before);
   }
 });

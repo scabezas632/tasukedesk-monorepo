@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { ResolvedWidgetAppearance } from '@tasuke/sdk';
+import { WIDGET_VIEWS } from '../../utils/widget-appearance';
 import type { WidgetView } from '../../utils/widget-appearance';
 import UiTabs from '../ui/UiTabs.vue';
 import UiTasu from '../ui/UiTasu.vue';
@@ -18,9 +19,8 @@ const props = withDefaults(defineProps<{ appearance: ResolvedWidgetAppearance; t
 /** The widget's `speech` icon, the same path on its 20 grid: the Tasuke mark of the header. */
 const SPEECH = 'M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H9l-4 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5z';
 const { t } = useI18n();
-const VIEWS = ['home', 'empty', 'thread', 'solved'] as const;
 const view = defineModel<WidgetView>('view', { default: 'home' });
-const tabs = computed(() => VIEWS.map((id) => ({ id, label: t(`config.widget.preview.${id}`) })));
+const tabs = computed(() => WIDGET_VIEWS.map((id) => ({ id, label: t(`config.widget.preview.${id}`) })));
 const colors = computed(() => props.appearance.colors[props.theme]);
 /** The brand layer's pieces, as the widget decides them: the layer on, and the product's switch on. */
 const tasuShown = computed(() => props.brand && props.appearance.tasu);
@@ -84,7 +84,7 @@ const summary = computed(() => {
   return brandNote.value === undefined ? drawing : `${drawing} ${brandNote.value}`;
 });
 const selectView = (id: string): void => {
-  view.value = VIEWS.find((known) => known === id) ?? 'home';
+  view.value = WIDGET_VIEWS.find((known) => known === id) ?? 'home';
 };
 </script>
 
