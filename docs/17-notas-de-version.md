@@ -12,6 +12,42 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.50.0 — 2026-12-30
+
+Publicada desde la etiqueta `v0.50.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de esta sección.
+
+En el portal de la academia, el video puede ocupar el lugar de lo que dice. En el panel, «Cambios recientes» agrupa los cambios de cada
+versión por aplicación. Sin migraciones ni variables nuevas. El contrato de `/v1` no cambia.
+
+### Qué trae
+
+- **«Expandir video» en el portal de la academia** ([ADR-0181](adr/0181-titulo-sobre-el-video-del-articulo.md)). Un botón en la barra
+  del video esconde «Lo que dice el video» y el video ocupa su lugar; «Reducir video» devuelve la lista.
+  - El curso sigue a la vista en su columna. Se puede usar junto con «Ampliar», que pliega el curso.
+  - El navegador recuerda la elección para los próximos videos.
+  - El botón está solo cuando la lista va al costado del video. En pantallas angostas va debajo y se ve siempre.
+- **«Cambios recientes» por aplicación.** Dentro de cada versión, los cambios van bajo Desk, Dojo o Shirase. Los que son de todo el
+  panel, o de más de una aplicación, van en «General». El aviso de una versión nueva los agrupa igual. Las versiones anteriores
+  también quedan agrupadas.
+
+### Actualizar desde 0.49.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones ni variables nuevas. Respaldar antes.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API).
+- **Páginas abiertas:** quien tenga abiertos el panel o la academia tiene que recargar para ver los cambios. El navegador puede
+  guardar el archivo anterior hasta cinco minutos.
+- **Los archivos del widget y de la academia** de esta versión son `<api-url>/v1/widget/0.50.0/tasuke-widget.js` y
+  `<api-url>/v1/widget/0.50.0/tasuke-academy.js` (con SRI, cambiar la dirección y el `integrity`).
+- **Desde 0.48.0 o antes:** vale además lo de [«Actualizar desde 0.48.0»](#actualizar-desde-0480).
+
+**Volver a 0.49.0:** arranca sin restaurar el respaldo. La lista vuelve a verse siempre al costado del video.
+
+### Limitaciones conocidas (0.50.0)
+
+- Siguen las [limitaciones de 0.49.0](#limitaciones-conocidas-0490).
+
 ## 0.49.0 — 2026-12-30
 
 Publicada desde la etiqueta `v0.49.0` (commit `2ccc11e0`). Las referencias de las imágenes y del chart están en

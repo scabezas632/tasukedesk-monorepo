@@ -9,6 +9,28 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.50.0',
+    date: '2026-12-30',
+    changes: [
+      {
+        area: 'dojo',
+        title: { es: 'El video de la academia se puede expandir', en: 'The video of the academy can be expanded' },
+        text: {
+          es: 'En el portal, la barra del video tiene un botón nuevo, «Expandir video»: esconde lo que dice el video y le da ese lugar. «Reducir video» lo devuelve. El curso sigue a la vista, y el navegador recuerda la elección.',
+          en: 'In the portal, the bar of the video has a new button, “Expand video”: it hides what the video says and gives the video that place. “Reduce video” brings it back. The course stays in sight, and the browser remembers the choice.',
+        },
+      },
+      {
+        area: 'general',
+        title: { es: 'Los cambios recientes, por aplicación', en: 'Recent changes, by application' },
+        text: {
+          es: 'En esta página, los cambios de cada versión se agrupan ahora en Desk, Dojo y Shirase. Los que son de todo el panel, o de más de una aplicación, están en «General».',
+          en: 'On this page, the changes of each version are now grouped into Desk, Dojo and Shirase. The ones of the whole panel, or of more than one application, are in “General”.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.49.0',
     date: '2026-12-30',
     changes: [
