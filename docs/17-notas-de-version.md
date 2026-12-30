@@ -14,6 +14,9 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.48.0 — 2026-12-29
 
+Publicada desde la etiqueta `v0.48.0` (commit `69aff9c9`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
 El portal de la academia tiene un diseño nuevo, con más contraste y sus partes mejor separadas. Cada curso tiene una imagen, la marca
 puede llevar un color de destacado, y el video de un artículo tiene sus propios controles. Sin migraciones ni variables nuevas. El
 contrato de `/v1` solo agrega, con [dos valores nuevos en un aviso](#cambios-que-rompen-0480).
@@ -72,6 +75,15 @@ dibujos elegidos se conservan.
 - Un producto que hereda un destacado puede cambiarlo, pero no quitarlo.
 - En un iPhone, a pantalla completa se ve el reproductor de Apple, sin el engranaje: la calidad y el audio se eligen antes.
 - Siguen las [limitaciones de 0.47.0](#limitaciones-conocidas-0470).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.48.0` (`sha256:2e7807e0cd16c0a2ffc27e98b175e8dff31d04d009bd43eb04e642f1234e3b0f`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.48.0` (`sha256:5a9216531adbc8abd9d8ccdd0dd25932c1e833d17bf5a2ac6f6b9f16158bd965`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.48.0` (`sha256:72902e9009fa3aefbe113d6224ad9337bdd1f4903c1bb02db00d67504c654d50`) |
+| Archivos del widget y de la academia | `tasuke-widget.js` y `tasuke-academy.js`, cada uno con su `.sha384` y su `.map`, adjuntos a la GitHub Release `v0.48.0` |
 
 ## 0.47.0 — 2026-12-29
 
