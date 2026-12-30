@@ -94,9 +94,9 @@ const sameSections = (a: CourseForm, b: CourseForm): boolean =>
   });
 /** What a chosen image is, in words. */
 export const courseImageText = (image: CourseImage, t: (key: string, values?: Record<string, unknown>) => string): string =>
-  image.kind === 'UPLOADED' ? t('dojo.course.image.uploaded') : t('dojo.course.image.drawing', { name: t(`dojo.course.image.drawings.${image.drawing}`) });
+  image.kind === 'UPLOADED' ? t('dojo.course.image.uploaded') : t(image.variant === 'SECOND' ? 'dojo.course.image.drawingSecond' : 'dojo.course.image.drawing', { name: t(`dojo.course.image.drawings.${image.drawing}`) });
 const sameImage = (a: CourseImage | null, b: CourseImage | null): boolean => {
-  if (a?.kind === 'DRAWING') return b?.kind === 'DRAWING' && a.drawing === b.drawing;
+  if (a?.kind === 'DRAWING') return b?.kind === 'DRAWING' && a.drawing === b.drawing && (a.variant ?? 'FIRST') === (b.variant ?? 'FIRST');
   return a?.kind === 'UPLOADED' ? b?.kind === 'UPLOADED' && a.imageId === b.imageId : b === null;
 };
 export const sameCourseForm = (a: CourseForm, b: CourseForm): boolean =>

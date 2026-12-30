@@ -209,8 +209,10 @@ clients are thin.
 - What a language has of its own under that video (ADR-0179 §5 to §7): its audio is another video with the same picture (`pictureOf`), which `utils/article-videos.ts`
   sends too; its subtitles are read, checked and corrected with `utils/article-captions.ts`. Subtitles that are kept never change: a correction is other subtitles,
   that the draft names. «Generar» shows only when `captionGenerator` of `GET /v1/knowledge/products` is true, and `useCaptionGeneration` asks for them and waits.
-- The image of a course (ADR-0182 §2): the twelve drawings and which one a course without an image has (`drawingOfCourse`) are the SDK's `course-drawings`,
+- The image of a course (ADR-0182 §2, ADR-0184): the drawings, their categories and what a course shows (`pictureOfCourse`) are the SDK's `course-drawings`,
   which `CoursePicture.vue` and the widget's `course-picture.ts` each draw. A drawing added later never joins the automatic ones, so no course changes its own.
+  A new one is an entry of its category in `packages/sdk/src/course-gallery/`, written with the colours of its family (a fixed one only for what has it in life, as a traffic light), so that both
+  variants come from it; its name joins the domain, the contract and the words of the panel (tests tie the four), and never changes once released.
   A route that answers a file joins `BINARY_OPERATIONS` of the SDK, or it is read as text.
 - The highlight (ADR-0182 §1) is a colour only of the brand and only for the portal: `AcademyCoverPreview.vue` draws the cover of the widget's `academy-cover.ts`:
   change both.

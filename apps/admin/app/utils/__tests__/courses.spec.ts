@@ -26,6 +26,12 @@ describe('the form of a course (ADR-0170 §5)', () => {
     expect(sameCourseForm(form(), form())).toBe(true);
     for (const change of [{ title: 'x' }, { description: 'x' }, { articleIds: ['x2', 'x1'] }, { articleIds: ['x1'] }, { certificate: true }, { image: { kind: 'DRAWING' as const, drawing: 'TEAM' as const } }]) expect(sameCourseForm(form(), form(change))).toBe(false);
   });
+
+  it('is another one with the same drawing in other colours (ADR-0184)', () => {
+    const team = { kind: 'DRAWING', drawing: 'TEAM' } as const;
+    expect(sameCourseForm(form({ image: team }), form({ image: { ...team, variant: 'FIRST' } }))).toBe(true);
+    expect(sameCourseForm(form({ image: { ...team, variant: 'FIRST' } }), form({ image: { ...team, variant: 'SECOND' } }))).toBe(false);
+  });
 });
 
 /** ADR-0172 §5: a course has a title and a description in each language, and one order of articles. */

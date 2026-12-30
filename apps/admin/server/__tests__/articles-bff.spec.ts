@@ -303,14 +303,14 @@ describe('the courses of Dojo (ADR-0170 §5)', () => {
 
   it('passes on the image of a course, or that it has none, which a path does not say (ADR-0182 §2)', async () => {
     api.stub('PUT', `/v1/knowledge/courses/${COURSE}`, { status: 200, body: { version: 2 } });
-    for (const image of [{ kind: 'DRAWING', drawing: 'TEAM' }, { kind: 'UPLOADED', imageId: ARTICLE }, null]) {
+    for (const image of [{ kind: 'DRAWING', drawing: 'TEAM' }, { kind: 'DRAWING', drawing: 'CONSTRUCTION_CRANE', variant: 'SECOND' }, { kind: 'UPLOADED', imageId: ARTICLE }, null]) {
       const body = { ...course, image, expectedVersion: 1 };
       api.clearCalls();
       expect((await mutate(jar, 'PUT', `/api/knowledge/courses/${COURSE}`, body)).status).toBe(200);
       expect(callTo('PUT', `/v1/knowledge/courses/${COURSE}`)?.body).toEqual(body);
     }
     api.clearCalls();
-    for (const image of ['TEAM', { kind: 'DRAWING' }, { kind: 'UPLOADED', imageId: 'https://example.com/a.png' }, { kind: 'DRAWING', drawing: 'TEAM', imageId: ARTICLE }]) {
+    for (const image of ['TEAM', { kind: 'DRAWING' }, { kind: 'DRAWING', drawing: 'TEAM', variant: 'THIRD' }, { kind: 'UPLOADED', imageId: 'https://example.com/a.png' }, { kind: 'DRAWING', drawing: 'TEAM', imageId: ARTICLE }]) {
       expect((await mutate(jar, 'PUT', `/api/knowledge/courses/${COURSE}`, { ...course, image, expectedVersion: 1 })).status).toBe(422);
     }
     const path = { title: 'Para administrar', description: 'En orden', courseIds: [COURSE], certificate: false, expectedVersion: 1 };

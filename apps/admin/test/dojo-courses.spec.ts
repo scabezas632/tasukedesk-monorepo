@@ -176,7 +176,16 @@ test('the editor chooses the image of a course, a drawing or one of their own, a
   await expect(part(page, 'course-image-is')).toHaveText(message('dojo.course.image.drawing', { name: message('dojo.course.image.drawings.CHART') }));
   await picture(page, 'dojo-course-image');
   await save();
-  expect(await told()).toEqual({ kind: 'DRAWING', drawing: 'CHART' });
+  expect(await told()).toEqual({ kind: 'DRAWING', drawing: 'CHART', variant: 'FIRST' });
+
+  // Another category, whose drawings come in two sets of colours (ADR-0184).
+  const crane = message('dojo.course.image.drawings.CONSTRUCTION_CRANE');
+  await part(page, 'course-image-category').locator('select').selectOption('CONSTRUCTION');
+  await page.getByRole('radio', { name: message('dojo.course.image.second', { name: crane }), exact: true }).check();
+  await expect(part(page, 'course-image-is')).toHaveText(message('dojo.course.image.drawingSecond', { name: crane }));
+  await picture(page, 'dojo-course-image-category');
+  await save();
+  expect(await told()).toEqual({ kind: 'DRAWING', drawing: 'CONSTRUCTION_CRANE', variant: 'SECOND' });
 
   await part(page, 'course-image').locator('input[type="file"]').setInputFiles({ name: 'obra.png', mimeType: 'image/png', buffer: png(320, 480, [180, 83, 9]) });
   await expect(part(page, 'course-image-is')).toHaveText(message('dojo.course.image.uploaded'));

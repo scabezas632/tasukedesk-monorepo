@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { automaticDrawing, pictureOfDrawing } from '@tasuke/sdk';
-import type { ArticleListItem, Course, CourseDrawing } from '@tasuke/sdk';
+import { COURSE_DRAWINGS, COURSE_GALLERY, automaticDrawing, pictureOfDrawing } from '@tasuke/sdk';
+import type { ArticleListItem, Course, CourseDrawing, CourseDrawingVariant } from '@tasuke/sdk';
+import en from '../../../../i18n/locales/en.json';
 import es from '../../../../i18n/locales/es.json';
 import { besideAnswer, noExam } from '../../../test-support/exam';
 import type { CourseActions } from '../../../utils/courses';
@@ -824,7 +825,9 @@ describe('the sections of a course (ADR-0177 §2)', () => {
 /** ADR-0182 §2: a drawing of the gallery, an image that is uploaded, or the automatic drawing. */
 describe('the image of a course', () => {
   const words = copy.image;
-  const groundOf = (drawing: CourseDrawing) => pictureOfDrawing(drawing).ground;
+  const groundOf = (drawing: CourseDrawing, variant?: CourseDrawingVariant) => pictureOfDrawing(drawing, variant).ground;
+  const gallery = (wrapper: W) => wrapper.findAll<HTMLInputElement>('[data-part="course-image-gallery"] input[type="radio"]');
+  const category = (wrapper: W) => wrapper.get<HTMLSelectElement>('[data-part="course-image-category"] select');
   /** What is drawn at a place: the address of an image, the ground of a drawing, or nothing yet. */
   const drawn = (wrapper: W, part: string): string | undefined => {
     const place = wrapper.get(`[data-part="${part}"]`);
@@ -853,18 +856,52 @@ describe('the image of a course', () => {
     expect(says(wrapper)).toBe(words.automaticLater);
   });
 
-  it('is chosen among the twelve drawings, seen at once in the card, and saved with the rest', async () => {
+  it('is chosen among the drawings of a category, seen at once in the card, and saved with the rest (ADR-0184)', async () => {
     const wrapper = await make(course());
     await press(wrapper, 'course-image-change');
     expect(wrapper.get('[data-part="course-image-change"]').attributes('aria-expanded')).toBe('true');
-    const options = wrapper.findAll<HTMLInputElement>('[data-part="course-image-gallery"] input[type="radio"]');
-    expect(options.map((option) => [option.element.value, option.element.checked])).toEqual(Object.keys(words.drawings).map((drawing) => [drawing, false]));
-    await options[2]!.setValue();
-    expect(both(wrapper)).toEqual(Array(2).fill(groundOf('CALCULATION')));
-    expect(says(wrapper)).toBe(words.drawing.replace('{name}', words.drawings.CALCULATION));
+    expect(category(wrapper).findAll('option').map((option) => [option.element.value, option.text()])).toEqual(Object.entries(words.categories));
+    for (const { category: of, drawings } of COURSE_GALLERY) {
+      await category(wrapper).setValue(of);
+      // Each in its two variants, one beside the other, which are heard apart.
+      expect(gallery(wrapper).map((option) => [option.attributes('aria-label'), option.element.checked])).toEqual(
+        drawings.flatMap((drawing) => [[words.drawings[drawing], false], [words.second.replace('{name}', words.drawings[drawing]), false]]),
+      );
+      expect(wrapper.findAll('[data-part="course-image-gallery"] rect').map((rect) => rect.attributes('fill'))).toEqual(drawings.flatMap((drawing) => [groundOf(drawing, 'FIRST'), groundOf(drawing, 'SECOND')]));
+    }
+    await category(wrapper).setValue('CONSTRUCTION');
+    await gallery(wrapper)[0]!.setValue();
+    expect(both(wrapper)).toEqual(Array(2).fill(groundOf('CONSTRUCTION_CRANE')));
+    expect(says(wrapper)).toBe(words.drawing.replace('{name}', words.drawings.CONSTRUCTION_CRANE));
+    await gallery(wrapper)[1]!.setValue();
+    expect(gallery(wrapper).filter((option) => option.element.checked)).toHaveLength(1);
+    expect(both(wrapper)).toEqual(Array(2).fill(groundOf('CONSTRUCTION_CRANE', 'SECOND')));
+    expect(says(wrapper)).toBe(words.drawingSecond.replace('{name}', words.drawings.CONSTRUCTION_CRANE));
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
-    expect(calls.save.mock.calls[0]![2]).toMatchObject({ image: { kind: 'DRAWING', drawing: 'CALCULATION' } });
+    expect(calls.save.mock.calls[0]![2]).toMatchObject({ image: { kind: 'DRAWING', drawing: 'CONSTRUCTION_CRANE', variant: 'SECOND' } });
+  });
+
+  it('opens on the category of the drawing it has, and on the first one without a drawing', async () => {
+    const chosen = await make(course({ image: { kind: 'DRAWING', drawing: 'HEALTH_TOOTH', variant: 'SECOND' } }));
+    await press(chosen, 'course-image-change');
+    expect(category(chosen).element.value).toBe('HEALTH');
+    expect(gallery(chosen).filter((option) => option.element.checked).map((option) => option.attributes('aria-label'))).toEqual([words.second.replace('{name}', words.drawings.HEALTH_TOOTH)]);
+    const automatic = await make(course());
+    await press(automatic, 'course-image-change');
+    expect(category(automatic).element.value).toBe('GENERAL');
+  });
+
+  it('takes a drawing that does not say its variant as the first', async () => {
+    const wrapper = await make(course({ image: { kind: 'DRAWING', drawing: 'TEAM' } }));
+    await press(wrapper, 'course-image-change');
+    expect(gallery(wrapper).map((option) => option.element.checked)).toEqual([true, ...Array<boolean>(23).fill(false)]);
+  });
+
+  it.each([['es', es], ['en', en]])('has a name in %s for each drawing, unlike the others of its category', (_language, { dojo }) => {
+    const names: Readonly<Record<string, string>> = dojo.course.image.drawings;
+    expect(Object.keys(names)).toEqual([...COURSE_DRAWINGS]);
+    for (const { drawings } of COURSE_GALLERY) expect(new Set(drawings.map((drawing) => names[drawing])).size).toBe(12);
   });
 
   it('goes back to the automatic drawing, and keeps the focus on what opens it', async () => {
@@ -909,7 +946,7 @@ describe('the image of a course', () => {
     const wrapper = await make(course());
     await press(wrapper, 'course-image-change');
     await pick(wrapper, png);
-    await wrapper.findAll('[data-part="course-image-gallery"] input[type="radio"]')[0]!.setValue();
+    await gallery(wrapper)[0]!.setValue();
     arrive({ ok: true, id: 'i9' });
     await flushPromises();
     expect(drawn(wrapper, 'course-image-now')).toBe(groundOf('TEAM'));

@@ -1188,7 +1188,8 @@ rutas están en [04](04-casos-de-uso.md).
   - **Para quién es (`audience`, ADR-0178 §2).** Una línea opcional, en cada idioma. Solo informa. En un idioma en que falta no se
     muestra, y no hace falta para que el curso se lea traducido. Quien guarda sin mencionarla la deja como está.
   - **Imagen (`CourseImage`, ADR-0182 §2).** Una por curso, la misma en todos los idiomas: un dibujo de la galería (`DRAWING`, con su
-    nombre) o una imagen subida del producto (`UPLOADED`, con su id). `null` es el dibujo automático, que no se guarda: lo decide
+    nombre y una de sus dos variantes de color, `FIRST` o `SECOND`; [ADR-0184](adr/0184-galeria-de-imagenes-de-los-cursos-por-categorias.md))
+    o una imagen subida del producto (`UPLOADED`, con su id). Las categorías de la galería no son del curso. `null` es el dibujo automático, que no se guarda: lo decide
     `@tasuke/sdk` con el id del curso, y ahí están también los dibujos. Quien guarda sin mencionarla la deja como está. Mientras
     un curso la nombra, aunque sea un borrador o esté archivado, una imagen subida no se borra.
   - **Duración (`minutes`, ADR-0178 §1).** Es la suma de sus artículos publicados. La de un artículo son las palabras de su texto,

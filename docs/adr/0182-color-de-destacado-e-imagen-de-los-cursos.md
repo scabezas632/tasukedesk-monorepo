@@ -12,6 +12,7 @@
 - Modifica a: [ADR-0163](0163-marca-y-paginas-publicas.md) (§1: un color más en la marca),
   [ADR-0170](0170-academia-para-clientes.md) (§5: lo que tiene un curso) y
   [ADR-0176](0176-portal-de-la-academia.md) (§3: cómo se ve el portal)
+- Modificada por: [ADR-0184](0184-galeria-de-imagenes-de-los-cursos-por-categorias.md) (§3: más dibujos, por categorías y en dos variantes)
 - Relacionada con: [ADR-0119](0119-contraste-del-widget-como-recomendacion.md) (avisos de contraste) y
   [ADR-0177](0177-cursos-secciones-y-rutas-de-cursos.md) (rutas)
 

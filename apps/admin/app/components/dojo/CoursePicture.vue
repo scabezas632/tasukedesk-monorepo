@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { COURSE_PICTURE_SIZE, drawingOfCourse, pictureOfDrawing } from '@tasuke/sdk';
+import { COURSE_PICTURE_SIZE, pictureOfCourse } from '@tasuke/sdk';
 import type { CourseImage } from '@tasuke/sdk';
 import { articleImageUrl } from '../../utils/articles';
 import UiIcon from '../ui/UiIcon.vue';
@@ -14,7 +14,7 @@ const props = defineProps<{ courseId?: string | undefined; productId: string; im
 const uploaded = computed(() => (props.image?.kind === 'UPLOADED' ? articleImageUrl(props.productId, props.image.imageId) : undefined));
 const failed = ref(false);
 watch(uploaded, () => (failed.value = false));
-const drawn = computed(() => (props.courseId === undefined && props.image?.kind !== 'DRAWING' ? undefined : pictureOfDrawing(drawingOfCourse({ id: props.courseId ?? '', image: props.image }))));
+const drawn = computed(() => (props.courseId === undefined && props.image?.kind !== 'DRAWING' ? undefined : pictureOfCourse({ id: props.courseId ?? '', image: props.image })));
 </script>
 
 <template>

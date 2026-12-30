@@ -236,7 +236,8 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   certificado de una ruta es opcional. Un curso dice cuánto dura y para quién es
   ([ADR-0178](adr/0178-duracion-de-los-cursos-y-para-quien-son.md), completo).
 - Color de destacado en «Marca» e imagen de cada curso en el portal de la academia
-  ([ADR-0182](adr/0182-color-de-destacado-e-imagen-de-los-cursos.md), completo). El portal puede tener su propio color de encabezado
+  ([ADR-0182](adr/0182-color-de-destacado-e-imagen-de-los-cursos.md), completo), que se elige en una galería
+  por categorías ([ADR-0184](adr/0184-galeria-de-imagenes-de-los-cursos-por-categorias.md), completo). El portal puede tener su propio color de encabezado
   ([ADR-0183](adr/0183-color-propio-del-encabezado-del-portal.md), completo).
 - Un video por artículo ([ADR-0179](adr/0179-un-video-por-articulo.md), completo): va entre el resumen y el texto
   ([ADR-0181](adr/0181-titulo-sobre-el-video-del-articulo.md)), con su portada, y cada

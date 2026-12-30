@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, useTemplateRef } from 'vue';
-import { COURSE_DRAWINGS } from '@tasuke/sdk';
-import type { CourseDrawing, CourseImage } from '@tasuke/sdk';
+import { COURSE_DRAWING_VARIANTS, COURSE_GALLERY } from '@tasuke/sdk';
+import type { CourseDrawing, CourseDrawingCategory, CourseDrawingVariant, CourseImage } from '@tasuke/sdk';
 import { COURSE_IMAGE_TYPES, courseImageText } from '../../utils/courses';
 import type { CourseActions } from '../../utils/courses';
 import { problemMessageKey } from '../../utils/problem';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import UiSelect from '../ui/UiSelect.vue';
 import CoursePicture from './CoursePicture.vue';
 
 /**
  * ADR-0182 §2: the image of a course: a drawing of the gallery, one that is uploaded, or its automatic drawing (`null`). What it has is always in sight, and the ways to change it open under it. It is saved with the
- * rest; a file goes up as soon as it is picked, and a choice made meanwhile is the one that stays. `error`: what the API refused of it.
+ * rest; a file goes up as soon as it is picked, and a choice made meanwhile is the one that stays. `error`: what the API refused of it. The gallery shows one category at a time, each drawing in its two variants
+ * of colour (ADR-0184), and opens on the category of the drawing it has.
  */
 const image = defineModel<CourseImage | null>({ required: true });
 const props = defineProps<{ courseId?: string | undefined; productId: string; readonly?: boolean; error?: string | undefined; actions: Pick<CourseActions, 'uploadImage'> }>();
@@ -25,7 +27,15 @@ const open = ref(false);
 const uploading = ref(false);
 const failure = ref<string>();
 const problem = computed(() => failure.value ?? props.error);
-const chosen = computed(() => (image.value?.kind === 'DRAWING' ? image.value.drawing : undefined));
+const isChosen = (drawing: CourseDrawing, variant: CourseDrawingVariant): boolean => image.value?.kind === 'DRAWING' && image.value.drawing === drawing && (image.value.variant ?? 'FIRST') === variant;
+const category = ref<CourseDrawingCategory>('GENERAL');
+const categories = computed(() => COURSE_GALLERY.map((of) => ({ value: of.category, label: t(`dojo.course.image.categories.${of.category}`) })));
+const drawings = computed(() => COURSE_GALLERY.find((of) => of.category === category.value)?.drawings ?? []);
+function toggle(): void {
+  open.value = !open.value;
+  const { value } = image;
+  if (open.value && value?.kind === 'DRAWING') category.value = COURSE_GALLERY.find((of) => of.drawings.includes(value.drawing))?.category ?? category.value;
+}
 const says = computed(() => {
   if (image.value !== null) return courseImageText(image.value, t);
   return t(props.courseId === undefined ? 'dojo.course.image.automaticLater' : 'dojo.course.image.automatic');
@@ -38,7 +48,6 @@ function choose(next: CourseImage | null): void {
   failure.value = undefined;
   image.value = next;
 }
-const draw = (drawing: CourseDrawing): void => choose({ kind: 'DRAWING', drawing });
 /** The button that was pressed is gone with the choice it takes away: the focus goes to the one that opens this. */
 function backToAutomatic(): void {
   choose(null);
@@ -98,7 +107,7 @@ async function picked(event: Event): Promise<void> {
         data-part="course-image-change"
         :aria-expanded="open ? 'true' : 'false'"
         :aria-controls="`${id}-ways`"
-        @click="open = !open"
+        @click="toggle"
       >
         {{ t('dojo.course.image.change') }}
         <UiIcon
@@ -122,32 +131,57 @@ async function picked(event: Event): Promise<void> {
       :id="`${id}-ways`"
       class="image__ways"
     >
+      <UiSelect
+        class="image__category"
+        :label="t('dojo.course.image.category')"
+        :model-value="category"
+        :options="categories"
+        data-part="course-image-category"
+        @update:model-value="category = $event as CourseDrawingCategory"
+      />
       <fieldset
         class="gallery"
         data-part="course-image-gallery"
       >
         <legend>{{ t('dojo.course.image.gallery') }}</legend>
-        <label
-          v-for="drawing in COURSE_DRAWINGS"
+        <div
+          v-for="drawing in drawings"
           :key="drawing"
           class="drawing"
-          :data-selected="drawing === chosen ? 'true' : 'false'"
         >
-          <CoursePicture
-            :product-id="productId"
-            :image="{ kind: 'DRAWING', drawing }"
-          />
-          <span class="drawing__name">
+          <label
+            v-for="variant in COURSE_DRAWING_VARIANTS"
+            :key="variant"
+            class="variant"
+            :data-selected="isChosen(drawing, variant) ? 'true' : 'false'"
+          >
+            <CoursePicture
+              :product-id="productId"
+              :image="{ kind: 'DRAWING', drawing, variant }"
+            />
             <input
               type="radio"
               :name="`${id}-drawing`"
-              :value="drawing"
-              :checked="drawing === chosen"
-              @change="draw(drawing)"
+              :value="`${drawing} ${variant}`"
+              :checked="isChosen(drawing, variant)"
+              :aria-label="variant === 'SECOND' ? t('dojo.course.image.second', { name: t(`dojo.course.image.drawings.${drawing}`) }) : t(`dojo.course.image.drawings.${drawing}`)"
+              @change="choose({ kind: 'DRAWING', drawing, variant })"
             >
-            {{ t(`dojo.course.image.drawings.${drawing}`) }}
-          </span>
-        </label>
+            <span
+              v-if="isChosen(drawing, variant)"
+              class="variant__mark"
+            >
+              <UiIcon
+                name="check"
+                :size="16"
+              />
+            </span>
+          </label>
+          <span
+            class="drawing__name"
+            aria-hidden="true"
+          >{{ t(`dojo.course.image.drawings.${drawing}`) }}</span>
+        </div>
       </fieldset>
       <div class="image__upload">
         <input
@@ -247,8 +281,8 @@ async function picked(event: Event): Promise<void> {
 
 .gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-4) var(--space-3);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -262,60 +296,84 @@ async function picked(event: Event): Promise<void> {
   font-weight: 600;
 }
 
-/* As an option card: flat, its edge says that it can be chosen, and the 2 px one which one is. */
+/* A drawing in its two variants, under its one name. */
 .drawing {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-2);
+  align-content: start;
+  min-width: 0;
+}
+
+.drawing__name {
+  grid-column: 1 / -1;
+  min-width: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+/* As an option card: flat, its edge says that it can be chosen, and the 2 px one which one is. */
+.variant {
   position: relative;
   display: grid;
+  min-height: var(--tap);
   overflow: hidden;
-  font-size: var(--text-sm);
   border: 1px solid var(--color-line-strong);
   border-radius: var(--radius-md);
   cursor: pointer;
 }
 
-.drawing:hover {
-  background: var(--color-surface-sunken);
+.variant:hover {
+  border-color: var(--color-ink-muted);
 }
 
-.drawing[data-selected='true'] {
-  font-weight: 700;
+.variant[data-selected='true'] {
   border-color: var(--color-action-text);
 }
 
 /* Over the picture, which would cover a shadow inside the card. */
-.drawing[data-selected='true']::after {
+.variant[data-selected='true']::after {
   position: absolute;
   inset: 0;
   content: '';
-  border: 1px solid var(--color-action-text);
+  border: 2px solid var(--color-action-text);
   border-radius: calc(var(--radius-md) - 1px);
   pointer-events: none;
 }
 
-.drawing:has(input:focus-visible) {
+.variant:has(input:focus-visible) {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
 
-.drawing__name {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  min-width: 0;
-  min-height: var(--tap);
-  padding-inline: var(--space-2);
-  overflow-wrap: anywhere;
-}
-
-.drawing input {
-  flex: none;
-  width: 1.125rem;
-  height: 1.125rem;
+/* The whole picture is what is pressed: the button of the choice covers it unseen, and the chosen one has a mark on a ground of its own. */
+.variant input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 
-.drawing input:focus-visible {
-  outline: none;
+.variant__mark {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--color-action-ink);
+  background: var(--color-action);
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.image__category {
+  max-width: 18rem;
 }
 
 .image__upload {
