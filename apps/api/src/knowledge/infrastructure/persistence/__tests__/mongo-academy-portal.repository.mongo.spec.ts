@@ -47,6 +47,17 @@ describe('the Mongo portals of the academy', () => {
     }),
   );
 
+  it('reads one kept before a header could have a colour of its own (ADR-0183)', async () => {
+    await Promise.all([docs.deleteMany({}), outbox.deleteMany({})]);
+    const owner: AcademyPortalOwner = { productId: '00000000-0000-7000-8000-0000000000aa' };
+    const context = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+    const portal = await portals.of(owner);
+    expectOk(portal.change({ language: 'en' }, context, { domains: [], identified: true }));
+    expectOk(await portals.save(portal));
+    await docs.collection.updateMany({}, { $unset: { headerColor: '' } });
+    expect((await portals.of(owner)).values).toMatchObject({ language: 'en', headerColor: null });
+  });
+
   it('turns on only one of two that ask for a domain at once', async () => {
     await Promise.all([docs.deleteMany({}), outbox.deleteMany({})]);
     const owners: AcademyPortalOwner[] = [{ productId: '00000000-0000-7000-8000-0000000000aa' }, { groupId: '00000000-0000-7000-8000-0000000000ba' }];

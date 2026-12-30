@@ -181,6 +181,13 @@ describe('the limits of the article contracts are the limits of the domain', () 
     expect(portal.AcademyPortal.initial({ groupId: productId }).change(changes, ctx, { domains: [], identified: true }).isOk()).toBe(accepted);
   });
 
+  it('takes the colour of the header of a portal as the domain does (ADR-0183)', () => {
+    for (const [headerColor, accepted] of [['#1e3a8a', true], ['#1E3A8A', true], [null, true], ['#fff', false], ['blue', false], ['', false]] as const) {
+      expect([headerColor, changeGroupAcademyPortalRequestSchema.safeParse({ headerColor }).success]).toEqual([headerColor, accepted]);
+      expect([headerColor, portal.AcademyPortal.initial({ groupId: productId }).change({ headerColor }, ctx, { domains: [], identified: true }).isOk()]).toEqual([headerColor, accepted]);
+    }
+  });
+
   it('names an article in the address of the academy as the academy reads it (ADR-0170 §8)', async () => {
     const element = await readFile(new URL('../../../packages/widget/src/elements/academy.ts', import.meta.url), 'utf8');
     expect(element).toContain(`const ARTICLE_PARAMETER = '${ARTICLE_PARAMETER}';`);

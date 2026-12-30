@@ -4313,7 +4313,8 @@
         "useDefaultOf": "Usar el valor de Tasuke: {label}",
         "custom": "Personalizado para este producto",
         "brand": "De la marca del producto",
-        "organizationBrand": "De la marca de la organización"
+        "organizationBrand": "De la marca de la organización",
+        "anyBrand": "De la marca"
       },
       "brand": {
         "title": "Logotipo",
@@ -10556,6 +10557,12 @@
         "removeLink": "Quitar",
         "removeLinkOf": "Quitar el enlace {number}"
       },
+      "header": {
+        "title": "Color del encabezado",
+        "purpose": "El del encabezado y el panel lateral del portal. No cambia el widget ni las demás páginas.",
+        "color": "Fondo del encabezado",
+        "colorHint": "El texto de encima va en blanco o en oscuro, el que mejor se lea."
+      },
       "preview": {
         "title": "Vista previa",
         "purpose": "La bienvenida con los cambios sin guardar.",
@@ -10564,8 +10571,8 @@
         "phone": "Teléfono",
         "summary": "La bienvenida del portal como se ve en: {device}.",
         "failed": "No se pudo actualizar la vista previa.",
-        "look": "El logotipo, los colores y los bordes son los de las páginas públicas.",
-        "lookOfGroup": "El logotipo, los colores y los bordes son los del widget del grupo.",
+        "look": "El logotipo, los bordes y los demás colores son los de las páginas públicas.",
+        "lookOfGroup": "El logotipo, los bordes y los demás colores son los del widget del grupo.",
         "changeLook": "Cambiarlos"
       },
       "turnOn": {

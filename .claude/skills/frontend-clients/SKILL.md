@@ -190,6 +190,7 @@ clients are thin.
 - The portal of the academy (ADR-0176) is set up in `PortalPanel.vue` (`components/dojo/portal/`), the same for a product (`/dojo/settings/portal`) and for a
   group (its tab in `/platform/product-groups`). `utils/academy-portal.ts` holds the form, its checks and what is missing to turn it on; the API is the one
   that says so in the end (`ACADEMY_PORTAL_NOT_READY`, `missing`). A form with its preview beside it takes the frame from `BesidePreview.vue`.
+  Its look is of its owner, except the background of its header (`headerColor`, ADR-0183): the page hands that one to the academy as `--tasuke-header-bg`, never the widget.
 - Articles of Dojo (ADR-0170 §1): `utils/articles.ts` holds the form, its checks and the calls (`articleActions`); `components/dojo/ArticleEditor.vue` owns
   the article from the moment it opens. Every change sends the `version` it read; on `CONCURRENT_MODIFICATION` it reads the latest and keeps what was typed
   beside it, never over it. Who else is editing is a notice renewed every 20 s, never a lock. Topics come from `useDojoTopics`, not from the Desk directory.

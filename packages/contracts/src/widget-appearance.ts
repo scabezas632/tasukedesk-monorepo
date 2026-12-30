@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** ADR-0107 §15: `#rrggbb` only; the API stores it in lower case. */
-const hexColorInput = z.string().regex(/^#[0-9a-fA-F]{6}$/).toLowerCase();
+export const hexColorInput = z.string().regex(/^#[0-9a-fA-F]{6}$/).toLowerCase();
 /** A colour as the API answers it: `#rrggbb`, lower case. */
 export const hexColor = z.string().regex(/^#[0-9a-f]{6}$/);
 

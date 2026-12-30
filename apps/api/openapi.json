@@ -492,8 +492,17 @@
             },
             "type": "array"
           },
+          "headerColor": {
+            "nullable": true,
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
+          },
           "identified": {
             "type": "boolean"
+          },
+          "inheritedHeaderColor": {
+            "pattern": "^#[0-9a-f]{6}$",
+            "type": "string"
           },
           "language": {
             "$ref": "#/components/schemas/AcademyPortalLanguage"
@@ -537,6 +546,8 @@
           "language",
           "welcome",
           "links",
+          "headerColor",
+          "inheritedHeaderColor",
           "identified",
           "domains"
         ],
@@ -7580,6 +7591,11 @@
             "nullable": true,
             "type": "string"
           },
+          "headerColor": {
+            "nullable": true,
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
           "language": {
             "allOf": [
               {
@@ -7826,6 +7842,11 @@
           "domain": {
             "maxLength": 253,
             "nullable": true,
+            "type": "string"
+          },
+          "headerColor": {
+            "nullable": true,
+            "pattern": "^#[0-9a-fA-F]{6}$",
             "type": "string"
           },
           "language": {
@@ -19511,6 +19532,11 @@
             "nullable": true,
             "type": "string"
           },
+          "headerColor": {
+            "nullable": true,
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
           "links": {
             "items": {
               "additionalProperties": false,
@@ -19612,6 +19638,11 @@
           "accountName": {
             "maxLength": 160,
             "nullable": true,
+            "type": "string"
+          },
+          "headerColor": {
+            "nullable": true,
+            "pattern": "^#[0-9a-fA-F]{6}$",
             "type": "string"
           },
           "links": {

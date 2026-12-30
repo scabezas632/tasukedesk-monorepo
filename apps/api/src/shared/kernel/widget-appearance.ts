@@ -238,11 +238,14 @@ type Levels = { readonly product: BrandedOptions; readonly organization: Branded
 
 const WHITE = color('#ffffff');
 
-/** ADR-0182 §1: what is written on the highlight is not chosen: the ink or white, whichever reads best. In a dark theme the ink is light, and the dark one is the surface. */
-function highlightInkOf(highlight: HexColor, ink: HexColor, surface: HexColor): HexColor {
+/** What is written on a colour when nobody chooses it (ADR-0182 §1, ADR-0183): the ink or white, whichever reads best. In a dark theme the ink is light, and the dark one is the surface. */
+function inkOver(background: HexColor, { ink, surface }: Pick<ResolvedWidgetColors, 'ink' | 'surface'>): HexColor {
   const dark = relativeLuminance(ink) < relativeLuminance(surface) ? ink : surface;
-  return contrastRatio(dark, highlight) >= contrastRatio(WHITE, highlight) ? dark : WHITE;
+  return contrastRatio(dark, background) >= contrastRatio(WHITE, background) ? dark : WHITE;
 }
+
+/** ADR-0183: the same colours, with a header of its own and what reads best on it. */
+export const withHeader = (colors: ResolvedWidgetColors, headerBackground: HexColor): ResolvedWidgetColors => ({ ...colors, headerBackground, headerInk: inkOver(headerBackground, colors) });
 
 function resolveColors(palette: WidgetPalette, { product, organization }: Levels): ResolvedWidgetColors {
   const own = product.colors?.[palette] ?? {};
@@ -262,7 +265,7 @@ function resolveColors(palette: WidgetPalette, { product, organization }: Levels
     edge: pick('edge') ?? mix(ink, surface, EDGE_INK_WEIGHT),
     headerBackground: pick('headerBackground') ?? accent,
     headerInk: pick('headerInk') ?? accentInk,
-    ...(highlight === undefined ? {} : { highlight, highlightInk: highlightInkOf(highlight, ink, surface) }),
+    ...(highlight === undefined ? {} : { highlight, highlightInk: inkOver(highlight, { ink, surface }) }),
   };
 }
 

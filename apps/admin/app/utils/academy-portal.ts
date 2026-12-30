@@ -33,10 +33,12 @@ export interface PortalDraft {
   readonly title: AcademyPortalText;
   readonly text: AcademyPortalText;
   readonly links: readonly PortalLinkDraft[];
+  /** ADR-0183: what is written in its field; `null` has that of the brand. */
+  readonly headerColor: string | null;
 }
 
 export type PortalProblem = 'REQUIRED' | 'INVALID' | 'TOO_LONG';
-export type PortalField = 'name' | 'domain' | 'accountName' | 'signInUrl' | `title.${PortalLocale}` | `text.${PortalLocale}` | `links.${number}.label.${PortalLocale}` | `links.${number}.url`;
+export type PortalField = 'name' | 'domain' | 'accountName' | 'signInUrl' | 'headerColor' | `title.${PortalLocale}` | `text.${PortalLocale}` | `links.${number}.label.${PortalLocale}` | `links.${number}.url`;
 export type PortalErrors = Partial<Record<PortalField, PortalProblem>>;
 export type PortalChanges = ChangeGroupAcademyPortalRequest;
 
@@ -47,7 +49,7 @@ export const portalPath = ({ productId, groupId }: PortalOwner): string =>
 export const portalWrittenIn = (language: PortalLanguage): readonly PortalLocale[] => (language === 'browser' ? ['es', 'en'] : [language]);
 
 /** One that the installation no longer has is no domain: nothing answers there, and another has to be chosen. */
-export const portalDraftOf = ({ name, domain, url, accountName, signInUrl, language, welcome, links }: AcademyPortal): PortalDraft => ({
+export const portalDraftOf = ({ name, domain, url, accountName, signInUrl, language, welcome, links, headerColor }: AcademyPortal): PortalDraft => ({
   name: name ?? '',
   domain: url === null ? '' : (domain ?? ''),
   accountName: accountName ?? '',
@@ -56,6 +58,7 @@ export const portalDraftOf = ({ name, domain, url, accountName, signInUrl, langu
   title: { ...welcome.title },
   text: { ...welcome.text },
   links: links.map(({ label, url: to }, id) => ({ id, label: { ...label }, url: to })),
+  headerColor,
 });
 
 /** As the API keeps it: trimmed and in one Unicode form. */
@@ -63,7 +66,11 @@ const clean = (text: string): string => text.trim().normalize('NFC');
 const orNull = (text: string): string | null => clean(text) || null;
 const both = ({ es, en }: AcademyPortalText, each: (text: string) => string = clean): AcademyPortalText => ({ es: each(es), en: each(en) });
 
-const requestOf = ({ name, domain, accountName, signInUrl, language, title, text, links }: PortalDraft) =>
+/** `#rrggbb`, in lower case as the API keeps it. */
+const colorOf = (text: string): string => clean(text).toLowerCase();
+const isColor = (text: string): boolean => /^#[0-9a-f]{6}$/.test(colorOf(text));
+
+const requestOf = ({ name, domain, accountName, signInUrl, language, title, text, links, headerColor }: PortalDraft) =>
   ({
     name: orNull(name),
     domain: orNull(domain),
@@ -72,6 +79,7 @@ const requestOf = ({ name, domain, accountName, signInUrl, language, title, text
     language,
     welcome: { title: both(title), text: both(text) },
     links: links.map(({ label, url }) => ({ label: both(label), url: clean(url) })),
+    headerColor: headerColor === null ? null : colorOf(headerColor),
   }) satisfies PortalChanges;
 
 /** What `PATCH` takes: only what is not as it is saved. Nothing is not saved while it is empty. */
@@ -101,6 +109,7 @@ export function portalErrors(draft: PortalDraft, on: boolean, lost = false): Por
   measure('name', draft.name, MAX_ACADEMY_NAME);
   measure('accountName', draft.accountName, MAX_PORTAL_ACCOUNT_NAME);
   address('signInUrl', draft.signInUrl, on);
+  if (draft.headerColor !== null && !isColor(draft.headerColor)) errors.headerColor = 'INVALID';
   for (const locale of ['es', 'en'] as const) {
     measure(`title.${locale}`, draft.title[locale], MAX_PORTAL_TITLE);
     measure(`text.${locale}`, draft.text[locale], MAX_PORTAL_TEXT);
@@ -117,7 +126,7 @@ export function portalErrors(draft: PortalDraft, on: boolean, lost = false): Por
 /** A link of the preview leads nowhere: its own address may not be whole yet, and nobody presses it. */
 const NOWHERE = 'https://example.com/';
 
-/** What the preview is asked with, which the API always takes: a text too long is cut, and a link without words is left out. */
+/** What the preview is asked with, which the API always takes: a text too long is cut, and a link without words or a colour that is not whole yet is left out. */
 export function portalPreviewOf(draft: PortalDraft, locale: PortalLocale, ofGroup: boolean): PreviewGroupAcademyPortalRequest {
   const cut = (max: number) => (text: string): string => [...clean(text)].slice(0, max).join('').trim();
   return {
@@ -126,5 +135,6 @@ export function portalPreviewOf(draft: PortalDraft, locale: PortalLocale, ofGrou
     accountName: cut(MAX_PORTAL_ACCOUNT_NAME)(draft.accountName) || null,
     welcome: { title: both(draft.title, cut(MAX_PORTAL_TITLE)), text: both(draft.text, cut(MAX_PORTAL_TEXT)) },
     links: draft.links.map(({ label }) => ({ label: both(label, cut(MAX_PORTAL_LINK_LABEL)), url: NOWHERE })).filter(({ label }) => label.es !== '' || label.en !== ''),
+    ...(draft.headerColor === null ? { headerColor: null } : isColor(draft.headerColor) ? { headerColor: colorOf(draft.headerColor) } : {}),
   };
 }

@@ -12,6 +12,7 @@ import {
   sameWidgetAppearance,
   WidgetContrastPair,
   WidgetLogoRef,
+  withHeader,
 } from '../widget-appearance.js';
 
 const options = (input: unknown): WidgetAppearanceOptions => parseWidgetAppearance(input).unwrap();
@@ -297,5 +298,12 @@ describe('widget appearance (ADR-0107 §15, §19–22)', () => {
       expect(widgetAppearanceOptionsSchema.parse(input)).toEqual(options(input));
       expect(Object.keys(widgetAppearanceOptionsSchema.parse(input))).toEqual(Object.keys(options(input)));
     });
+  });
+
+  it('gives a header a colour of its own, writes on it in what reads best, and leaves the rest (ADR-0183)', () => {
+    const { light, dark } = DEFAULT_WIDGET_APPEARANCE.colors;
+    const over = (colors: typeof light, header: string) => withHeader(colors, parseHexColor(header).unwrap());
+    expect(over(light, '#1e3a8a')).toEqual({ ...light, headerBackground: '#1e3a8a', headerInk: '#ffffff' });
+    expect([over(light, '#ffc53d').headerInk, over(dark, '#1e3a8a').headerInk, over(dark, '#ffc53d').headerInk]).toEqual([light.ink, '#ffffff', dark.surface]);
   });
 });

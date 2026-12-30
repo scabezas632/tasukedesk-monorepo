@@ -4313,7 +4313,8 @@
         "useDefaultOf": "Use the Tasuke value: {label}",
         "custom": "Customized for this product",
         "brand": "From the product's brand",
-        "organizationBrand": "From the organization's brand"
+        "organizationBrand": "From the organization's brand",
+        "anyBrand": "From the brand"
       },
       "brand": {
         "title": "Logo",
@@ -10556,6 +10557,12 @@
         "removeLink": "Remove",
         "removeLinkOf": "Remove link {number}"
       },
+      "header": {
+        "title": "Header colour",
+        "purpose": "That of the header and the side panel of the portal. It changes neither the widget nor the other pages.",
+        "color": "Header background",
+        "colorHint": "The text on it is white or dark, whichever reads best."
+      },
       "preview": {
         "title": "Preview",
         "purpose": "The welcome with your unsaved changes.",
@@ -10564,8 +10571,8 @@
         "phone": "Phone",
         "summary": "The welcome of the portal as seen on: {device}.",
         "failed": "The preview could not be updated.",
-        "look": "The logo, colours and corners are those of the public pages.",
-        "lookOfGroup": "The logo, colours and corners are those of the group's widget.",
+        "look": "The logo, corners and other colours are those of the public pages.",
+        "lookOfGroup": "The logo, corners and other colours are those of the group's widget.",
         "changeLook": "Change them"
       },
       "turnOn": {

@@ -17,7 +17,7 @@ const ctx = (now = NOW) => new DefaultDomainContextFactory(new FakeClock(now), n
 /** What the installation has for it, and that its owner says how it signs its customers. */
 const READY: AcademyPortalSetting = { domains: ['academia.example.com', 'academy.example.org'], identified: true };
 const COMPLETE = { domain: 'academia.example.com', accountName: 'iBuilder', signInUrl: 'https://app.example.com/academia/entrar' } as const;
-const OFF = { on: false, name: null, domain: null, accountName: null, signInUrl: null, language: 'es', welcome: { title: { es: '', en: '' }, text: { es: '', en: '' } }, links: [] };
+const OFF = { on: false, name: null, domain: null, accountName: null, signInUrl: null, language: 'es', welcome: { title: { es: '', en: '' }, text: { es: '', en: '' } }, links: [], headerColor: null };
 
 const ofProduct = () => AcademyPortal.initial({ productId: PRODUCT });
 const ofGroup = () => AcademyPortal.initial({ groupId: GROUP });
@@ -138,6 +138,20 @@ describe('the portal of an academy', () => {
     expect(refused({ links: [link('Inicio'), link(' ')] })).toEqual(['links.1.label.es', 'REQUIRED']);
     expect(refused({ links: [link('Inicio', '', ' ')] })).toEqual(['links.0.url', 'REQUIRED']);
     expect(refused({ links: [link('Inicio', 'x'.repeat(41))] })).toEqual(['links.0.label.en', 'TOO_LONG']);
+  });
+
+  it('has a colour of its own for its header, or that of the brand (ADR-0183)', () => {
+    const portal = changed(ofProduct(), { headerColor: '#1E3A8A' });
+    expect(portal.values.headerColor).toBe('#1e3a8a');
+    expect(portal.pullEvents().map(({ payload }) => payload)).toEqual([{ productId: PRODUCT, keys: ['headerColor'], on: false }]);
+    changed(portal, { headerColor: '#1e3a8A', language: 'es' });
+    changed(portal, {});
+    expect([portal.values.headerColor, portal.pullEvents()]).toEqual(['#1e3a8a', []]);
+    expect(changed(portal, { headerColor: null }).values.headerColor).toBeNull();
+  });
+
+  it.each(['', 'blue', '#fff', '#1e3a8a80', '1e3a8a', '#1e3a8a;}body{display:none'])('takes no colour but a whole one: «%s»', (headerColor) => {
+    expect(refused({ headerColor })).toEqual(['headerColor', 'INVALID']);
   });
 
   it('records one event that names what changed and whether it is on, and never an address nor a text', () => {

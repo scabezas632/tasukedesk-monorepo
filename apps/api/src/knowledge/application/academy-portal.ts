@@ -4,6 +4,7 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import type { ProductAdministrationNotAllowedError } from '../../shared/kernel/product-access.errors.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { WidgetTheme } from '../../shared/kernel/widget-appearance.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { AcademyPortalNotFoundError } from '../domain/academy-portal.errors.js';
 import type { AcademyPortalDomainTakenError, AcademyPortalNotReadyError, InvalidAcademyPortalError } from '../domain/academy-portal.errors.js';
@@ -12,6 +13,7 @@ import type { AcademyPortalRepository } from '../domain/academy-portal.repositor
 import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.repository.js';
 import { academyPortalTitleOf } from './academy-portal-title.js';
 import type { AcademyPortalPolicy } from './academy-portal.policy.js';
+import type { AcademyPortalLooks } from './ports/academy-portal-looks.js';
 import type { AcademyPortalOwnerFacts, AcademyPortalOwners } from './ports/academy-portal-owners.js';
 
 /** A domain that the installation has for the portals (ADR-0176 §2). */
@@ -30,6 +32,8 @@ export interface AcademyPortalView extends AcademyPortalValues {
   /** Where it is, or would be once it is on; `null` without a domain, or with one that the installation no longer has. */
   readonly url: string | null;
   readonly identified: boolean;
+  /** ADR-0183: what its header is without a colour of its own, in the theme that is seen first. */
+  readonly inheritedHeaderColor: string;
   /** `taken`: another portal is on there. */
   /** `returnUrl`: where the page of the product would hand the customer back there (§4), for who writes that page. */
   readonly domains: readonly (AcademyPortalDomain & { readonly returnUrl: string; readonly taken: boolean })[];
@@ -55,13 +59,13 @@ export async function ownerFor({ owners, policy }: Pick<Deps, 'owners' | 'policy
 
 /** ADR-0176 §3: the portal of a product or of a group as it is now, for who administers it. */
 export class GetAcademyPortal {
-  constructor(private readonly deps: Deps & { readonly settings: Pick<KnowledgeSettingsRepository, 'of'> }) {}
+  constructor(private readonly deps: Deps & { readonly settings: Pick<KnowledgeSettingsRepository, 'of'>; readonly looks: AcademyPortalLooks }) {}
 
   async execute({ actor, owner: named }: { readonly actor: ActorRef; readonly owner: AcademyPortalOwner }): Promise<Result<AcademyPortalView, ProductAdministrationNotAllowedError | AcademyPortalNotFoundError>> {
     const owner = canonicalOwner(named);
     const facts = await ownerFor(this.deps, actor, owner);
     if (facts.isErr()) return Err(facts.unwrapErr());
-    const [portal, taken] = await Promise.all([this.deps.portals.of(owner), this.deps.portals.takenDomains()]);
+    const [portal, taken, { theme, colors }] = await Promise.all([this.deps.portals.of(owner), this.deps.portals.takenDomains(), this.deps.looks.lookOf(owner)]);
     const { name, identified } = facts.unwrap();
     const { values } = portal;
     return Ok({
@@ -69,6 +73,7 @@ export class GetAcademyPortal {
       title: (await academyPortalTitleOf(this.deps.settings, owner, values.name)) ?? name,
       url: this.deps.domains.find((domain) => domain.name === values.domain)?.url ?? null,
       identified,
+      inheritedHeaderColor: (theme === WidgetTheme.DARK ? colors.dark : colors.light).headerBackground,
       domains: this.deps.domains.map((domain) => ({ ...domain, returnUrl: `${domain.url}${PORTAL_RETURN_PATH}`, taken: (taken.get(domain.name) ?? portal.id) !== portal.id })),
     });
   }

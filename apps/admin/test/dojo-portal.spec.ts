@@ -144,9 +144,14 @@ test('a group has a portal of its own, in its tab', async ({ page }) => {
   await field(page, 'portal-account').fill('Obra Pro');
   await expect(drawn(page).getByRole('heading', { name: 'Academia del grupo' })).toBeVisible();
   await expect(drawn(page).getByRole('button', { name: 'Entrar con Obra Pro' })).toBeVisible();
+  const header = page.locator('[data-option="headerColor"]');
+  await header.locator('[data-part="customize"]').click();
+  await header.locator('[data-part="color-text"]').fill('#0f766e');
+  await expect(drawn(page).locator('.art')).toHaveCSS('background-color', 'rgb(15, 118, 110)');
   await picture(page, 'portal-group');
   await button(page, message('config.widget.save')).click();
   await expect(page.getByText(words('saved'))).toBeVisible();
   await page.reload();
   await expect(field(page, 'portal-name')).toHaveValue('Academia del grupo');
+  await expect(header.locator('[data-part="color-text"]')).toHaveValue('#0f766e');
 });

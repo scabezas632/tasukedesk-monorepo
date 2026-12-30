@@ -4,12 +4,14 @@ import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-m
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { parseHexColor } from '../../../shared/kernel/color-contrast.js';
 import { ProductAdministrationNotAllowedError } from '../../../shared/kernel/product-access.errors.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
 import { Some } from '../../../shared/kernel/result.js';
+import { withHeader } from '../../../shared/kernel/widget-appearance.js';
 import { InvalidAcademyPortalError } from '../../domain/academy-portal.errors.js';
 import { AcademyPortal } from '../../domain/academy-portal.js';
-import type { AcademyPortalOwner, AcademyPortalValues } from '../../domain/academy-portal.js';
+import type { AcademyPortalChanges, AcademyPortalOwner, AcademyPortalValues } from '../../domain/academy-portal.js';
 import { KnowledgeSettings } from '../../domain/knowledge-settings.js';
 import { AcademyPortalPolicy } from '../academy-portal.policy.js';
 import { PreviewAcademyPortal, ShowAcademyPortal } from '../show-academy-portal.js';
@@ -20,6 +22,7 @@ const VALUES: AcademyPortalValues = {
   on: true, name: null, domain: DOMAIN, accountName: 'iBuilder', signInUrl: 'https://app.example.com/entrar', language: 'es',
   welcome: { title: { es: 'Bienvenido', en: 'Welcome' }, text: { es: 'Aprende a usar iBuilder', en: '' } },
   links: [{ label: { es: 'Ayuda', en: 'Help' }, url: 'https://www.example.com/ayuda' }, { label: { es: '', en: 'Contact' }, url: 'https://www.example.com/contacto' }],
+  headerColor: null,
 };
 
 /** ADR-0176 §3: what anybody sees at the domain of a portal, before entering too. */
@@ -58,7 +61,7 @@ describe('the page of a portal', () => {
       owner: { productId: PRODUCT }, url: `https://${DOMAIN}`, locale: 'es', title: 'iBuilder Obras', accountName: 'iBuilder',
       welcome: { title: 'Bienvenido', text: 'Aprende a usar iBuilder' },
       links: [{ label: 'Ayuda', url: 'https://www.example.com/ayuda' }, { label: 'Contact', url: 'https://www.example.com/contacto' }],
-      appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE,
+      appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, ownHeader: false,
     });
     expect(asked).toEqual([[{ productId: PRODUCT }, `https://${DOMAIN}`]]);
   });
@@ -84,6 +87,15 @@ describe('the page of a portal', () => {
     expect([shown.locale, [shown.welcome.title, shown.welcome.text]]).toEqual([locale, welcome]);
   });
 
+  it('has a header of its own colour when it was given one, in both themes, and the rest as its owner has it (ADR-0183)', async () => {
+    const header = parseHexColor('#1e3a8a').unwrap();
+    await keep({ headerColor: header });
+    const { light, dark } = DEFAULT_PUBLIC_PAGE_APPEARANCE.colors;
+    const own = { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, colors: { light: withHeader(light, header), dark: withHeader(dark, header) } };
+    const { appearance, ownHeader } = await page();
+    expect([appearance, ownHeader]).toEqual([own, true]);
+  });
+
   it('is nothing in a domain without a portal on, in one that the installation no longer has, nor for a product that was turned off', async () => {
     const at = async (domain: string) => (await show.execute({ domain })).isNone();
     expect(await at(DOMAIN)).toBe(true);
@@ -98,7 +110,7 @@ describe('the page of a portal', () => {
 
   describe('before it is on', () => {
     const boss: Extract<ActorRef, { type: 'AGENT' }> = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: GROUP, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [], knowledgeMemberships: [] };
-    const see = (changes: Partial<AcademyPortalValues> = {}, actor = boss, locale: 'es' | 'en' = 'es') => preview.execute({ actor, owner: { productId: PRODUCT }, locale, changes });
+    const see = (changes: AcademyPortalChanges = {}, actor = boss, locale: 'es' | 'en' = 'es') => preview.execute({ actor, owner: { productId: PRODUCT }, locale, changes });
 
     it('is what is being written over what was kept, and keeps nothing', async () => {
       await keep({ on: false, accountName: null });
@@ -108,6 +120,17 @@ describe('the page of a portal', () => {
       expect(asked).toEqual([[{ productId: PRODUCT }]]); // with the logos of the installation: nothing answers in its domain yet
       expect((await portals.of({ productId: PRODUCT })).values.welcome).toEqual(VALUES.welcome);
       expect(portals.outbox).toEqual([]);
+    });
+
+    it('is in the colour being chosen for its header, and in that of its owner once it is taken away', async () => {
+      await keep({ headerColor: parseHexColor('#0f766e').unwrap() });
+      const headerWith = async (changes: AcademyPortalChanges) => {
+        const { appearance, ownHeader } = expectOk(await see(changes));
+        return [appearance.colors.light.headerBackground, ownHeader];
+      };
+      expect([await headerWith({}), await headerWith({ headerColor: '#1e3a8a' }), await headerWith({ headerColor: null })]).toEqual([
+        ['#0f766e', true], ['#1e3a8a', true], [DEFAULT_PUBLIC_PAGE_APPEARANCE.colors.light.headerBackground, false],
+      ]);
     });
 
     it('needs nothing kept, and is in the language asked for', async () => {

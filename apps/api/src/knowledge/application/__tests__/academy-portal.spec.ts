@@ -8,6 +8,8 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ProductAdministrationNotAllowedError } from '../../../shared/kernel/product-access.errors.js';
+import { DEFAULT_PUBLIC_PAGE_APPEARANCE as LOOK } from '../../../shared/kernel/public-page-appearance.js';
+import type { PublicPageAppearance } from '../../../shared/kernel/public-page-appearance.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import { AcademyPortalDomainTakenError, AcademyPortalNotFoundError, AcademyPortalNotReadyError, InvalidAcademyPortalError } from '../../domain/academy-portal.errors.js';
 import type { AcademyPortalChanges, AcademyPortalOwner } from '../../domain/academy-portal.js';
@@ -30,6 +32,7 @@ describe('the portal of an academy', () => {
   let portals: InMemoryAcademyPortalRepository;
   let settings: InMemoryKnowledgeSettingsRepository;
   let identified: boolean;
+  let look: PublicPageAppearance;
   let change: (actor: ActorRef, owner: AcademyPortalOwner, changes: AcademyPortalChanges) => ReturnType<ChangeAcademyPortal['execute']>;
   let read: (actor: ActorRef, owner: AcademyPortalOwner) => ReturnType<GetAcademyPortal['execute']>;
 
@@ -37,11 +40,13 @@ describe('the portal of an academy', () => {
     portals = new InMemoryAcademyPortalRepository();
     settings = new InMemoryKnowledgeSettingsRepository();
     identified = true;
+    look = LOOK;
+    const looks = { lookOf: () => Promise.resolve(look) };
     const owners = {
       find: ({ productId, groupId }: AcademyPortalOwner) => Promise.resolve(productId === PRODUCT ? Some({ name: 'iBuilder Obras', identified, active: true }) : groupId === GROUP ? Some({ name: 'iBuilder', identified, active: true }) : None),
     };
     const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
-    const deps = { portals, settings, owners, policy: new AcademyPortalPolicy(), domains: DOMAINS, contexts };
+    const deps = { portals, settings, owners, looks, policy: new AcademyPortalPolicy(), domains: DOMAINS, contexts };
     const [changing, reading] = [new ChangeAcademyPortal(deps), new GetAcademyPortal(deps)];
     change = (actor, owner, changes) => changing.execute({ actor, owner, changes });
     read = (actor, owner) => reading.execute({ actor, owner });
@@ -58,6 +63,8 @@ describe('the portal of an academy', () => {
       language: 'es',
       welcome: { title: { es: '', en: '' }, text: { es: '', en: '' } },
       links: [],
+      headerColor: null,
+      inheritedHeaderColor: LOOK.colors.light.headerBackground,
       title: 'iBuilder Obras',
       url: null,
       identified: true,
@@ -73,6 +80,17 @@ describe('the portal of an academy', () => {
     expectOk(await settings.save(named));
     expectOk(await change(boss, OF_GROUP, { name: 'Academia iBuilder' }));
     expect([(await view(admin, OF_PRODUCT)).title, (await view(boss, OF_GROUP)).title]).toEqual(['Academia Obras', 'Academia iBuilder']);
+  });
+
+  it('says the colour its header has, and the one it would have without it, in the theme it is seen in (ADR-0183)', async () => {
+    const { light, dark } = LOOK.colors;
+    look = { ...LOOK, colors: { light: { ...light, headerBackground: '#2494ff' as typeof light.headerBackground }, dark: { ...dark, headerBackground: '#0b1f4d' as typeof dark.headerBackground } } };
+    expectOk(await change(boss, OF_GROUP, { headerColor: '#1e3a8a' }));
+    expect(await view(boss, OF_GROUP)).toMatchObject({ headerColor: '#1e3a8a', inheritedHeaderColor: '#2494ff' });
+    look = { ...look, theme: 'auto' };
+    expect((await view(boss, OF_GROUP)).inheritedHeaderColor).toBe('#2494ff');
+    look = { ...look, theme: 'dark' };
+    expect((await view(boss, OF_GROUP)).inheritedHeaderColor).toBe('#0b1f4d');
   });
 
   it('is turned on by who administers the product, at the address it says', async () => {
@@ -96,7 +114,7 @@ describe('the portal of an academy', () => {
 
   it('has no address while the installation does not have its domain', async () => {
     expectOk(await change(admin, OF_PRODUCT, { ...COMPLETE, on: true }));
-    const reading = new GetAcademyPortal({ portals, settings, owners: { find: () => Promise.resolve(Some({ name: 'iBuilder', identified, active: true })) }, policy: new AcademyPortalPolicy(), domains: [] });
+    const reading = new GetAcademyPortal({ portals, settings, owners: { find: () => Promise.resolve(Some({ name: 'iBuilder', identified, active: true })) }, looks: { lookOf: () => Promise.resolve(LOOK) }, policy: new AcademyPortalPolicy(), domains: [] });
     expect(expectOk(await reading.execute({ actor: admin, owner: OF_PRODUCT }))).toMatchObject({ on: true, domain: 'academia.example.com', url: null, domains: [] });
   });
 

@@ -47,8 +47,8 @@ describe('the portals of the academy through the app', () => {
     await identify(`/v1/products/${w.productA}`, 'https://portal.example.com', boss);
     const welcome = { title: { es: 'Bienvenido', en: '' }, text: { es: 'Aprende a usar iBuilder', en: '' } };
     const links = [{ label: { es: 'Ayuda', en: 'Help' }, url: 'https://www.example.com/ayuda' }];
-    await change(ofProduct(), boss, { ...COMPLETE, on: true, language: 'browser', welcome, links }).expect(204);
-    expect(await read(ofProduct(), boss)).toMatchObject({ ...COMPLETE, on: true, url: `https://${ACADEMY}`, identified: true, language: 'browser', welcome, links });
+    await change(ofProduct(), boss, { ...COMPLETE, on: true, language: 'browser', welcome, links, headerColor: '#1E3A8A' }).expect(204);
+    expect(await read(ofProduct(), boss)).toMatchObject({ ...COMPLETE, on: true, url: `https://${ACADEMY}`, identified: true, language: 'browser', welcome, links, headerColor: '#1e3a8a', inheritedHeaderColor: expect.stringMatching(/^#[0-9a-f]{6}$/) as unknown });
 
     const preview = (body: object, headers = boss) => w.http.post(`${ofProduct()}/preview`).set(headers).send(body);
     const seen = await preview({ locale: 'en', accountName: 'Otra cuenta', links: [] }).expect(200).expect('Content-Type', 'text/html; charset=utf-8').expect('Cache-Control', 'no-store');
@@ -61,6 +61,7 @@ describe('the portals of the academy through the app', () => {
     const home = () => w.http.get('/').set('Host', ACADEMY);
     const shown = await home().expect(200).expect('Content-Type', 'text/html; charset=utf-8');
     expect(shown.text).toMatch(/<h1>Bienvenido<\/h1>[\s\S]*Aprende a usar iBuilder[\s\S]*Entrar con iBuilder/); // the browser says no language: it is in Spanish
+    expect(shown.text).toContain('--header: #1e3a8a;');
     expect((await home().set('Accept-Language', 'en')).text).toMatch(/Sign in with iBuilder[\s\S]*<a href="https:\/\/www\.example\.com\/ayuda">Help<\/a>/);
     await w.http.get('/').set('Host', CUSTOMERS).expect(404).expect('Content-Type', 'text/html; charset=utf-8'); // the portal took the other domain
     await w.http.post(`/v1/products/${w.productA}/deactivate`).set(world.owner).expect(204);

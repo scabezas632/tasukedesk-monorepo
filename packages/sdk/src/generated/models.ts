@@ -382,7 +382,14 @@ export interface AcademyPortal {
   /** @nullable */
   domain: string | null;
   domains: AcademyPortalDomain[];
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-f]{6}$
+     */
+  headerColor: string | null;
   identified: boolean;
+  /** @pattern ^#[0-9a-f]{6}$ */
+  inheritedHeaderColor: string;
   language: AcademyPortalLanguage;
   links: AcademyPortalLink[];
   /** @nullable */
@@ -4143,6 +4150,11 @@ export interface ChangeAcademyPortalRequest {
      * @nullable
      */
   domain?: string | null;
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-fA-F]{6}$
+     */
+  headerColor?: string | null;
   language?: AcademyPortalLanguage;
   /** @maxItems 3 */
   links?: ChangeAcademyPortalRequestLinksItem[];
@@ -4272,6 +4284,11 @@ export interface ChangeGroupAcademyPortalRequest {
      * @nullable
      */
   domain?: string | null;
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-fA-F]{6}$
+     */
+  headerColor?: string | null;
   language?: AcademyPortalLanguage;
   /** @maxItems 3 */
   links?: ChangeGroupAcademyPortalRequestLinksItem[];
@@ -10394,6 +10411,11 @@ export interface PreviewAcademyPortalRequest {
      * @nullable
      */
   accountName?: string | null;
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-fA-F]{6}$
+     */
+  headerColor?: string | null;
   /** @maxItems 3 */
   links?: PreviewAcademyPortalRequestLinksItem[];
   locale: PreviewAcademyPortalRequestLocale;
@@ -10446,6 +10468,11 @@ export interface PreviewGroupAcademyPortalRequest {
      * @nullable
      */
   accountName?: string | null;
+  /**
+     * @nullable
+     * @pattern ^#[0-9a-fA-F]{6}$
+     */
+  headerColor?: string | null;
   /** @maxItems 3 */
   links?: PreviewGroupAcademyPortalRequestLinksItem[];
   locale: PreviewGroupAcademyPortalRequestLocale;

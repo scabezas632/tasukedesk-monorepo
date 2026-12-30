@@ -2,7 +2,7 @@ import { DomainError } from '../../shared/kernel/domain-error.js';
 
 type Language = 'es' | 'en';
 /** The fields of a portal as the API calls them; a link is named by its place in the header. */
-export type AcademyPortalField = 'name' | 'domain' | 'accountName' | 'signInUrl' | `welcome.${'title' | 'text'}.${Language}` | 'links' | `links.${number}.label.${Language}` | `links.${number}.url`;
+export type AcademyPortalField = 'name' | 'domain' | 'accountName' | 'signInUrl' | 'headerColor' | `welcome.${'title' | 'text'}.${Language}` | 'links' | `links.${number}.label.${Language}` | `links.${number}.url`;
 
 /** ADR-0176 §3: what somebody decides of a portal breaks a rule. Names the field and a fixed reason, never what was written. */
 export class InvalidAcademyPortalError extends DomainError {

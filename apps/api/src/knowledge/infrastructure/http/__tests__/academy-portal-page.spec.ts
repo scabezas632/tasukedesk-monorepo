@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../../shared/kernel/public-page-appearance.js';
 import type { PublicPageAppearance } from '../../../../shared/kernel/public-page-appearance.js';
-import { contrastRatio, mix, relativeLuminance } from '../../../../shared/kernel/color-contrast.js';
+import { contrastRatio, mix, parseHexColor, relativeLuminance } from '../../../../shared/kernel/color-contrast.js';
 import type { HexColor } from '../../../../shared/kernel/color-contrast.js';
+import { withHeader } from '../../../../shared/kernel/widget-appearance.js';
 import type { AcademyPortalPage } from '../../../application/show-academy-portal.js';
 import { academyPortalHeaders, renderAcademyPortal, renderFailedAcademyPortal } from '../academy-portal-page.js';
 import type { AcademyPortalVisitor } from '../academy-portal-page.js';
@@ -12,7 +13,7 @@ import type { AcademyPortalVisitor } from '../academy-portal-page.js';
 const [PRODUCT, GROUP, ARTICLE] = ['aa', 'ba', 'f1'].map((end) => `00000000-0000-7000-8000-0000000000${end}`) as [string, string, string];
 const LOGO = 'https://academia.example.com/v1/widget/logos/p/sun';
 const page = (over: Partial<AcademyPortalPage> = {}, look: Partial<PublicPageAppearance> = {}): AcademyPortalPage => ({
-  owner: { productId: PRODUCT }, url: 'https://academia.example.com', locale: 'es', title: 'Academia iBuilder', accountName: 'iBuilder', welcome: { title: '', text: '' }, links: [],
+  owner: { productId: PRODUCT }, url: 'https://academia.example.com', locale: 'es', title: 'Academia iBuilder', accountName: 'iBuilder', welcome: { title: '', text: '' }, links: [], ownHeader: false,
   appearance: { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, ...look }, ...over,
 });
 const outside = (over: Partial<Extract<AcademyPortalVisitor, { signedIn: false }>> = {}): AcademyPortalVisitor => ({ signedIn: false, refused: false, articleId: undefined, ...over });
@@ -125,6 +126,15 @@ describe('the page of a portal', () => {
       const drawing = /<svg class="drawing"[\s\S]*?<\/svg>/.exec(html({ light, dark }, visitor))?.[0] ?? '';
       expect([...drawing.matchAll(/var\(--(highlight|on-highlight|trail)\)/g)].map(([, name]) => name)).toEqual(['trail', 'highlight', 'on-highlight']);
     }
+  });
+
+  it('hands the academy the colour of its header only when it has one of its own (ADR-0183)', () => {
+    const header = parseHexColor('#1e3a8a').unwrap();
+    const { light, dark } = DEFAULT_PUBLIC_PAGE_APPEARANCE.colors;
+    const own = renderAcademyPortal(page({ ownHeader: true }, { colors: { light: withHeader(light, header), dark } }), INSIDE);
+    expect(own).toContain('--header: #1e3a8a; --header-ink: #ffffff;');
+    expect(own).toContain('tasuke-academy { --tasuke-header-bg: var(--header); --tasuke-header-ink: var(--header-ink); }');
+    expect(renderAcademyPortal(page(), INSIDE)).not.toContain('--tasuke-header');
   });
 
   it('escapes every text of the administrator', () => {

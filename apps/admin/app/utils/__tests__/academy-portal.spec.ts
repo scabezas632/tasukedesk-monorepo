@@ -6,7 +6,7 @@ import type { PortalDraft } from '../academy-portal';
 const DOMAIN = 'academia.example.com';
 const NOTHING = { es: '', en: '' };
 const OFF: AcademyPortal = {
-  on: false, name: null, title: 'Obra Pro', domain: null, url: null, accountName: null, signInUrl: null, language: 'es', welcome: { title: NOTHING, text: NOTHING }, links: [], identified: true,
+  on: false, name: null, title: 'Obra Pro', domain: null, url: null, accountName: null, signInUrl: null, language: 'es', welcome: { title: NOTHING, text: NOTHING }, links: [], headerColor: null, inheritedHeaderColor: '#2494ff', identified: true,
   domains: [{ name: DOMAIN, url: `https://${DOMAIN}`, returnUrl: `https://${DOMAIN}/sign-in/return`, taken: false }],
 };
 const ON: AcademyPortal = { ...OFF, on: true, domain: DOMAIN, url: `https://${DOMAIN}`, accountName: 'Obra Pro', signInUrl: 'https://app.example.com/entrar' };
@@ -30,6 +30,13 @@ describe('the draft of a portal', () => {
     expect(portalChangesOf(draft({ name: ' Academia ', domain: '' }), ON)).toEqual({ name: 'Academia', domain: null });
     expect(portalChangesOf(draft({ language: 'browser', text: { es: ' Hola ', en: '' } }), ON)).toEqual({ language: 'browser', welcome: { title: NOTHING, text: { es: 'Hola', en: '' } } });
     expect(portalChangesOf(draft({ links: [link(' Ayuda ', ' https://example.com/ayuda ')] }), ON)).toEqual({ links: [{ label: { es: 'Ayuda', en: '' }, url: 'https://example.com/ayuda' }] });
+  });
+
+  it('sends the colour of its header as the API keeps it, and nothing to have that of the brand again (ADR-0183)', () => {
+    const own = { ...ON, headerColor: '#1e3a8a' };
+    expect(portalChangesOf(draft({ headerColor: ' #1E3A8A ' }), ON)).toEqual({ headerColor: '#1e3a8a' });
+    expect(portalChangesOf(draft({ headerColor: '#1E3A8A' }, own), own)).toEqual({});
+    expect(portalChangesOf(draft({ headerColor: null }, own), own)).toEqual({ headerColor: null });
   });
 
   it('has no domain when the installation no longer has the one it kept, which is not a change', () => {
@@ -63,6 +70,16 @@ describe('the draft of a portal', () => {
     });
   });
 
+  it.each(['', '#1e3', 'azul'])('says that «%s» is no colour, and leaves it out of the preview', (headerColor) => {
+    expect(portalErrors(draft({ headerColor }), false)).toEqual({ headerColor: 'INVALID' });
+    expect(portalPreviewOf(draft({ headerColor }), 'es', false)).not.toHaveProperty('headerColor');
+  });
+
+  it('is drawn with the colour of its header, or with that of the brand', () => {
+    expect(portalPreviewOf(draft({ headerColor: '#1E3A8A' }), 'es', false)).toMatchObject({ headerColor: '#1e3a8a' });
+    expect(portalPreviewOf(draft(), 'es', false)).toMatchObject({ headerColor: null });
+  });
+
   it('asks for the text of a link in the language that is written, and is content with the other', () => {
     expect(portalErrors(draft({ language: 'en', links: [link('', 'https://example.com')] }), false)).toEqual({ 'links.0.label.en': 'REQUIRED' });
     expect(portalErrors(draft({ language: 'en', links: [link('Ayuda', 'https://example.com')] }), false)).toEqual({});
@@ -71,7 +88,7 @@ describe('the draft of a portal', () => {
   it('is always drawn: what could not be saved yet is cut, left out or given a place that nobody opens', () => {
     const typed = draft({ accountName: 'x'.repeat(50), title: { es: ' Bienvenido ', en: '' }, links: [link('Ayuda', 'http'), link(' ', 'https://example.com')] });
     expect(portalPreviewOf(typed, 'es', false)).toEqual({
-      locale: 'es', accountName: 'x'.repeat(MAX_PORTAL_ACCOUNT_NAME), welcome: { title: { es: 'Bienvenido', en: '' }, text: NOTHING }, links: [{ label: { es: 'Ayuda', en: '' }, url: 'https://example.com/' }],
+      locale: 'es', accountName: 'x'.repeat(MAX_PORTAL_ACCOUNT_NAME), welcome: { title: { es: 'Bienvenido', en: '' }, text: NOTHING }, links: [{ label: { es: 'Ayuda', en: '' }, url: 'https://example.com/' }], headerColor: null,
     });
     expect(portalPreviewOf(draft({ name: ' Academia ', accountName: '' }), 'en', true)).toMatchObject({ locale: 'en', name: 'Academia', accountName: null });
   });

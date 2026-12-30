@@ -7,10 +7,10 @@ import UiButton from '../ui/UiButton.vue';
  * One option of the product «Widget» page and its inheritance (ADR-0107 §22). Inherited, it is one quiet line under its label: the value, where it comes from
  * («Heredado de la organización» or «Valor de Tasuke») and a quiet «Personalizar» named after the option; the `problem` slot says a refusal of the API about it
  * there too. Customized, it shows the control of the caller (the default slot) and a quiet «Volver a heredar». The focus follows the change, to the control or
- * back to «Personalizar». On the organization's page (`level="organization"`) an option its brand does not set has nothing above it, so its way back reads «Usar el valor de Tasuke».
+ * back to «Personalizar». `anyBrand` is of who reads only the value, and not which level sets it. On the organization's page (`level="organization"`) an option its brand does not set has nothing above it, so its way back reads «Usar el valor de Tasuke».
  */
 const props = withDefaults(
-  defineProps<{ optionKey: string; label: string; state: 'inherited' | 'custom'; source: WidgetInheritSource; value: string; swatch?: string; level?: 'product' | 'organization' }>(),
+  defineProps<{ optionKey: string; label: string; state: 'inherited' | 'custom'; source: WidgetInheritSource | 'anyBrand'; value: string; swatch?: string; level?: 'product' | 'organization' }>(),
   { swatch: undefined, level: 'product' },
 );
 const emit = defineEmits<{ customize: []; inherit: [] }>();

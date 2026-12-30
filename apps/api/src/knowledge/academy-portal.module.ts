@@ -63,9 +63,9 @@ class AcademyPortalHandlerRegistration implements OnModuleInit {
     },
     {
       provide: GetAcademyPortal,
-      useFactory: (portals: AcademyPortalRepository, settings: KnowledgeSettingsRepository, owners: AcademyPortalOwners, policy: AcademyPortalPolicy, domains: readonly AcademyPortalDomain[]) =>
-        new GetAcademyPortal({ portals, settings, owners, policy, domains }),
-      inject: [ACADEMY_PORTAL_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, ACADEMY_PORTAL_OWNERS, AcademyPortalPolicy, ACADEMY_PORTAL_DOMAINS],
+      useFactory: (portals: AcademyPortalRepository, settings: KnowledgeSettingsRepository, owners: AcademyPortalOwners, looks: AcademyPortalLooks, policy: AcademyPortalPolicy, domains: readonly AcademyPortalDomain[]) =>
+        new GetAcademyPortal({ portals, settings, owners, looks, policy, domains }),
+      inject: [ACADEMY_PORTAL_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, ACADEMY_PORTAL_OWNERS, ACADEMY_PORTAL_LOOKS, AcademyPortalPolicy, ACADEMY_PORTAL_DOMAINS],
     },
     {
       provide: ChangeAcademyPortal,

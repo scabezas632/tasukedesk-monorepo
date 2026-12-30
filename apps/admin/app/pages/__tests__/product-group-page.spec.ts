@@ -34,7 +34,7 @@ const appearance = { options: {}, organization: {}, resolved: resolveWidgetAppea
 const PORTAL = `/api/knowledge/product-groups/${GROUP}/portal`;
 const text = { es: '', en: '' };
 const portal = {
-  on: false, name: null, title: 'Suite', domain: null, url: null, accountName: null, signInUrl: null, language: 'es', welcome: { title: text, text }, links: [], identified: false,
+  on: false, name: null, title: 'Suite', domain: null, url: null, accountName: null, signInUrl: null, language: 'es', welcome: { title: text, text }, links: [], headerColor: null, inheritedHeaderColor: '#2494ff', identified: false,
   domains: [{ name: 'academia.example.com', url: 'https://academia.example.com', returnUrl: 'https://academia.example.com/sign-in/return', taken: false }],
 };
 

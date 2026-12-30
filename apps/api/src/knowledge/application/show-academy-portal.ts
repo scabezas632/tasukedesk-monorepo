@@ -5,6 +5,7 @@ import { publicPageLocaleOf } from '../../shared/kernel/public-page-locale.js';
 import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
 import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
+import { withHeader } from '../../shared/kernel/widget-appearance.js';
 import { AcademyPortalLanguage } from '../domain/academy-portal.js';
 import type { AcademyPortalNotFoundError, InvalidAcademyPortalError } from '../domain/academy-portal.errors.js';
 import type { AcademyPortalChanges, AcademyPortalOwner, AcademyPortalValues, PortalText } from '../domain/academy-portal.js';
@@ -30,6 +31,8 @@ export interface AcademyPortalPage {
   readonly welcome: { readonly title: string; readonly text: string };
   readonly links: readonly { readonly label: string; readonly url: string }[];
   readonly appearance: PublicPageAppearance;
+  /** ADR-0183: its header has a colour that its owner's does not, which `appearance` has already. */
+  readonly ownHeader: boolean;
 }
 
 const languageOf = (chosen: AcademyPortalValues['language'], acceptLanguage: string | undefined): CustomerLanguage =>
@@ -41,6 +44,12 @@ const writtenIn = ({ welcome, links }: AcademyPortalValues, locale: CustomerLang
   welcome: { title: textIn(welcome.title, locale), text: textIn(welcome.text, locale) },
   links: links.map(({ label, url }) => ({ label: textIn(label, locale), url })),
 });
+
+/** ADR-0183: the look of its owner, with the header in the colour of the portal when it has one. */
+const wearing = (look: PublicPageAppearance, { headerColor }: AcademyPortalValues): Pick<AcademyPortalPage, 'appearance' | 'ownHeader'> =>
+  headerColor === null
+    ? { appearance: look, ownHeader: false }
+    : { appearance: { ...look, colors: { light: withHeader(look.colors.light, headerColor), dark: withHeader(look.colors.dark, headerColor) } }, ownHeader: true };
 
 interface Deps {
   readonly portals: Pick<AcademyPortalRepository, 'atDomain'>;
@@ -60,10 +69,10 @@ export class ShowAcademyPortal {
     const found = await portals.atDomain(domain);
     if (url === undefined || found.isNone()) return None;
     const { owner, values } = found.unwrap();
-    const [facts, title, appearance] = await Promise.all([owners.find(owner), academyPortalTitleOf(settings, owner, values.name), looks.lookOf(owner, url)]);
+    const [facts, title, look] = await Promise.all([owners.find(owner), academyPortalTitleOf(settings, owner, values.name), looks.lookOf(owner, url)]);
     if (facts.isNone() || !facts.unwrap().active || values.accountName === null) return None;
     const { accountName } = values;
-    return Some({ owner, url, title: title ?? facts.unwrap().name, accountName, appearance, ...writtenIn(values, languageOf(values.language, acceptLanguage)) });
+    return Some({ owner, url, title: title ?? facts.unwrap().name, accountName, ...wearing(look, values), ...writtenIn(values, languageOf(values.language, acceptLanguage)) });
   }
 }
 
@@ -90,7 +99,7 @@ export class PreviewAcademyPortal {
     const written = (await this.deps.portals.of(owner)).valuesWith(changes);
     if (written.isErr()) return Err(written.unwrapErr());
     const [values, { name }] = [written.unwrap(), facts.unwrap()];
-    const [title, appearance] = await Promise.all([academyPortalTitleOf(this.deps.settings, owner, values.name), this.deps.looks.lookOf(owner)]);
-    return Ok({ owner, url: '', title: title ?? name, accountName: values.accountName ?? name, appearance, ...writtenIn(values, locale) });
+    const [title, look] = await Promise.all([academyPortalTitleOf(this.deps.settings, owner, values.name), this.deps.looks.lookOf(owner)]);
+    return Ok({ owner, url: '', title: title ?? name, accountName: values.accountName ?? name, ...wearing(look, values), ...writtenIn(values, locale) });
   }
 }

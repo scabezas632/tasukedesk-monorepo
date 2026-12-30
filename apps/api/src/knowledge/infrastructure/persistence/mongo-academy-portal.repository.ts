@@ -17,7 +17,7 @@ const idOf = (owner: AcademyPortalOwner): string => owner.productId ?? owner.gro
 /** Field by field, so that what the database hands back is what the domain wrote, in its order. */
 const textOf = ({ es, en }: PortalText): PortalText => ({ es, en });
 
-function toDomain({ _id, version, owner, enabled, onSince, name, domain, accountName, signInUrl, language, welcome, links, updatedAt, updatedBy }: AcademyPortalDoc): AcademyPortal {
+function toDomain({ _id, version, owner, enabled, onSince, name, domain, accountName, signInUrl, language, welcome, links, headerColor = null, updatedAt, updatedBy }: AcademyPortalDoc): AcademyPortal {
   const id = fromBinary(_id);
   return AcademyPortal.fromSnapshot({
     owner: owner === 'PRODUCT' ? { productId: id } : { groupId: id },
@@ -31,6 +31,7 @@ function toDomain({ _id, version, owner, enabled, onSince, name, domain, account
     language,
     welcome: { title: textOf(welcome.title), text: textOf(welcome.text) },
     links: links.map(({ label, url }) => ({ label: textOf(label), url })),
+    headerColor,
     updatedAt,
     updatedBy: updatedBy === null ? null : fromBinary(updatedBy),
   });
@@ -61,7 +62,7 @@ export class MongoAcademyPortalRepository implements AcademyPortalRepository {
   }
 
   async save(portal: AcademyPortal): Promise<Result<void, ConcurrencyError | AcademyPortalDomainTakenError>> {
-    const { owner, on, onSince, name, domain, accountName, signInUrl, language, welcome, links, updatedAt, updatedBy } = portal.toSnapshot();
+    const { owner, on, onSince, name, domain, accountName, signInUrl, language, welcome, links, headerColor, updatedAt, updatedBy } = portal.toSnapshot();
     if (updatedAt === null) throw new Error('Nobody changed this portal: there is nothing to keep');
     try {
       return await this.writer.saveAggregate(this.portals, portal, {
@@ -71,7 +72,7 @@ export class MongoAcademyPortalRepository implements AcademyPortalRepository {
           owner: owner.productId === undefined ? 'GROUP' : 'PRODUCT',
           enabled: on,
           onSince,
-          name, domain, accountName, signInUrl, language, welcome, links,
+          name, domain, accountName, signInUrl, language, welcome, links, headerColor,
           updatedAt,
           updatedBy: updatedBy === null ? null : toBinary(updatedBy),
         },

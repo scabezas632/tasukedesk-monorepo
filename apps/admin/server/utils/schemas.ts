@@ -564,6 +564,7 @@ const portalShown = {
   accountName: z.string().max(160).nullable().optional(),
   welcome: z.object({ title: portalText(100), text: portalText(500) }).strict().optional(),
   links: z.array(z.object({ label: portalText(40), url: z.string().max(2000) }).strict()).max(3).optional(),
+  headerColor: widgetColor.nullable().optional(),
 };
 const portalName = { name: z.string().max(320).nullable().optional() };
 export const academyPortalBody = z

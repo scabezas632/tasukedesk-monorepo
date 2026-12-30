@@ -1374,8 +1374,9 @@ rutas están en [04](04-casos-de-uso.md).
   falta un dominio de la instalación (`ACADEMY_PUBLIC_URLS` o la dirección para clientes), el nombre de la cuenta, la dirección
   de ingreso y la identidad de los clientes de ese producto o grupo. En un dominio hay un solo portal encendido. Mientras está
   encendido, no se pueden vaciar esos datos. El de un producto se llama como su academia; el de un grupo tiene su propio nombre.
-  Lo administra quien administra el producto, o el administrador de la organización si es de un grupo. Se borra con su producto
-  o con su grupo. Registra `knowledge.academy-portal-changed`: de quién es, qué cambió (`keys`) y si quedó encendido, nunca un
+  Lo administra quien administra el producto, o el administrador de la organización si es de un grupo. Su encabezado usa el color
+  de la marca, salvo que tenga uno propio (`headerColor`, [ADR-0183](adr/0183-color-propio-del-encabezado-del-portal.md)), que
+  solo cambia el portal. Se borra con su producto o con su grupo. Registra `knowledge.academy-portal-changed`: de quién es, qué cambió (`keys`) y si quedó encendido, nunca un
   texto, una dirección ni un dominio.
   - **La visita** va de «Entrar con …» a la vuelta del producto. Dura 15 minutos y termina solo en el navegador que la empezó: su
     número viaja al producto (`nonce`) y vuelve firmado. No se guarda; está en una cookie. El token de la vuelta sirve una vez.

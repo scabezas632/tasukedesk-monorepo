@@ -70,6 +70,9 @@ const leadOf = ({ ink, surface }: PublicPageColors) =>
 const highlightOf = ({ header, 'header-ink': ink }: PublicPageColors, { highlight, highlightInk }: ResolvedWidgetColors) =>
   highlight === undefined || highlightInk === undefined ? { highlight: ink, 'on-highlight': header, trail: mix(ink, header, 0.6) } : { highlight, 'on-highlight': highlightInk, trail: highlight };
 
+/** ADR-0183: the academy takes its colours from its owner, as its widget does; from the page, only the header that is of the portal alone. */
+const OWN_HEADER = '\n    tasuke-academy { --tasuke-header-bg: var(--header); --tasuke-header-ink: var(--header-ink); }';
+
 /** Who opened it: somebody with a session, or somebody who has to enter, maybe again because it did not work. */
 export type AcademyPortalVisitor = { readonly signedIn: true } | { readonly signedIn: false; readonly refused: boolean; readonly articleId: string | undefined };
 
@@ -81,7 +84,7 @@ export function renderAcademyPortal(page: AcademyPortalPage, visitor: AcademyPor
   const { locale, title, appearance } = page;
   // Both have a part in the colour of the brand already: what is read beside it is on the surface.
   const look = appearance.background === PublicPageBackground.BRAND ? { ...appearance, background: PublicPageBackground.SURFACE } : appearance;
-  const [main, styles] = visitor.signedIn ? [academyOf(page), ACADEMY_PORTAL_STYLES] : [welcomeOf(page, visitor), BRAND_FONT_FACE + ACADEMY_PORTAL_STYLES];
+  const [main, styles] = visitor.signedIn ? [academyOf(page), ACADEMY_PORTAL_STYLES + (page.ownHeader ? OWN_HEADER : '')] : [welcomeOf(page, visitor), BRAND_FONT_FACE + ACADEMY_PORTAL_STYLES];
   return renderPublicPage({ locale, title, productName: '', appearance: look, open: true, styles, colors: (colors, chosen) => ({ ...leadOf(colors), ...highlightOf(colors, chosen) }) }, main);
 }
 

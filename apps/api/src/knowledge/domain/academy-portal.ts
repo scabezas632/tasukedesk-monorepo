@@ -1,4 +1,6 @@
 import { AggregateRoot } from '../../shared/kernel/aggregate-root.js';
+import { parseHexColor } from '../../shared/kernel/color-contrast.js';
+import type { HexColor } from '../../shared/kernel/color-contrast.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -53,10 +55,14 @@ export interface AcademyPortalValues {
   /** For who has not signed in yet. Plain text, never HTML. */
   readonly welcome: { readonly title: PortalText; readonly text: PortalText };
   readonly links: readonly AcademyPortalLink[];
+  /** ADR-0183: the background of its header, in both themes; `null` for that of the brand. */
+  readonly headerColor: HexColor | null;
 }
 
 /** Those that change; the others stay as they are. The welcome and the links are replaced whole. */
-export type AcademyPortalChanges = { readonly [Setting in keyof AcademyPortalValues]?: AcademyPortalValues[Setting] | undefined };
+export type AcademyPortalChanges = { readonly [Setting in Exclude<keyof AcademyPortalValues, 'headerColor'>]?: AcademyPortalValues[Setting] | undefined } & {
+  readonly headerColor?: string | null | undefined;
+};
 
 /** What a portal does not decide: the domains the installation has for portals, and whether its owner says how it signs its customers. */
 export interface AcademyPortalSetting {
@@ -75,7 +81,7 @@ export interface AcademyPortalSnapshot extends AcademyPortalValues {
 }
 
 const NO_TEXT: PortalText = { es: '', en: '' };
-const KEYS = ['on', 'name', 'domain', 'accountName', 'signInUrl', 'language', 'welcome', 'links'] as const satisfies readonly (keyof AcademyPortalValues)[];
+const KEYS = ['on', 'name', 'domain', 'accountName', 'signInUrl', 'language', 'welcome', 'links', 'headerColor'] as const satisfies readonly (keyof AcademyPortalValues)[];
 
 /** Everything that Unicode says starts another line. */
 const LINE_BREAKS = /\r\n|[\n\v\f\r\u0085\u2028\u2029]/g;
@@ -99,6 +105,12 @@ function textOf(raw: PortalText, max: number, field: (language: 'es' | 'en') => 
 /** One line, or nothing when it is left blank. */
 function lineOf(raw: string | null, max: number, field: AcademyPortalField): Result<string | null, Refusal> {
   return parseLine(raw ?? '', max).map((line) => (line === '' ? null : line)).mapErr((reason) => new InvalidAcademyPortalError(field, reason));
+}
+
+function colorOf(raw: string | null): Result<HexColor | null, Refusal> {
+  if (raw === null) return Ok(null);
+  const color = parseHexColor(raw);
+  return color.isSome() ? Ok(color.unwrap()) : Err(new InvalidAcademyPortalError('headerColor', 'INVALID'));
 }
 
 function welcomeOf({ title, text }: AcademyPortalValues['welcome']): Result<AcademyPortalValues['welcome'], Refusal> {
@@ -151,6 +163,7 @@ export class AcademyPortal extends AggregateRoot<string> {
       language: AcademyPortalLanguage.ES,
       welcome: { title: NO_TEXT, text: NO_TEXT },
       links: [],
+      headerColor: null,
       updatedAt: null,
       updatedBy: null,
     });
@@ -165,8 +178,8 @@ export class AcademyPortal extends AggregateRoot<string> {
   }
 
   get values(): AcademyPortalValues {
-    const { on, name, domain, accountName, signInUrl, language, welcome, links } = this.state;
-    return { on, name, domain, accountName, signInUrl, language, welcome, links };
+    const { on, name, domain, accountName, signInUrl, language, welcome, links, headerColor } = this.state;
+    return { on, name, domain, accountName, signInUrl, language, welcome, links, headerColor };
   }
 
   /** All or nothing. Records nothing when it stays as it was; the event says which settings changed, and never an address, a name nor a text. */
@@ -205,7 +218,11 @@ export class AcademyPortal extends AggregateRoot<string> {
     if (welcome.isErr()) return Err(welcome.unwrapErr());
     const links = linksOf(changes.links ?? this.state.links);
     if (links.isErr()) return Err(links.unwrapErr());
-    return Ok({ on, name: name.unwrap(), domain, accountName: accountName.unwrap(), signInUrl: signInUrl.unwrap(), language, welcome: welcome.unwrap(), links: links.unwrap() });
+    const headerColor = colorOf(changes.headerColor === undefined ? this.state.headerColor : changes.headerColor);
+    if (headerColor.isErr()) return Err(headerColor.unwrapErr());
+    return Ok({
+      on, name: name.unwrap(), domain, accountName: accountName.unwrap(), signInUrl: signInUrl.unwrap(), language, welcome: welcome.unwrap(), links: links.unwrap(), headerColor: headerColor.unwrap(),
+    });
   }
 
   /** What only the installation and its owner decide is asked when it is turned on: one that is on can still be changed after they took it away. */

@@ -46,7 +46,7 @@ describe.each(OWNERS)('the portal of %s', (owner) => {
   });
 
   it('is changed with only what is sent, and says why it could not be', async () => {
-    const body = { on: true, domain: 'academia.example.com', accountName: 'iBuilder', signInUrl: 'https://app.example.com/entrar', language: 'browser', welcome: { title: text, text }, links: [{ label: text, url: 'https://example.com' }] };
+    const body = { on: true, domain: 'academia.example.com', accountName: 'iBuilder', signInUrl: 'https://app.example.com/entrar', language: 'browser', welcome: { title: text, text }, links: [{ label: text, url: 'https://example.com' }], headerColor: '#1e3a8a' };
     api.stub('PATCH', path, { status: 204 });
     expect((await mutate(jar, 'PATCH', route, body)).status).toBe(204);
     expect(callTo('PATCH', path)?.body).toEqual(body);
@@ -57,7 +57,7 @@ describe.each(OWNERS)('the portal of %s', (owner) => {
 
   it('is drawn with what is being written, as a document that runs nothing', async () => {
     api.stub('POST', `${path}/preview`, { status: 200, body: '<!doctype html><h1>Bienvenido</h1>', contentType: 'text/html; charset=utf-8' });
-    const body = { locale: 'es', accountName: null, welcome: { title: text, text }, links: [] };
+    const body = { locale: 'es', accountName: null, welcome: { title: text, text }, links: [], headerColor: null };
     const answer = await mutate(jar, 'POST', `${route}/preview`, body);
     expect([answer.status, await answer.text()]).toEqual([200, '<!doctype html><h1>Bienvenido</h1>']);
     expect(callTo('POST', `${path}/preview`)?.body).toEqual(body);
@@ -66,7 +66,7 @@ describe.each(OWNERS)('the portal of %s', (owner) => {
   });
 
   it('refuses what is not the shape of a request, before asking the API', async () => {
-    for (const body of [{ on: 'yes' }, { language: 'fr' }, { welcome: { title: 'Hola' } }, { links: [{ url: 'https://example.com' }] }, { other: true }]) expect((await mutate(jar, 'PATCH', route, body)).status).toBe(422);
+    for (const body of [{ on: 'yes' }, { language: 'fr' }, { welcome: { title: 'Hola' } }, { links: [{ url: 'https://example.com' }] }, { headerColor: 'blue' }, { other: true }]) expect((await mutate(jar, 'PATCH', route, body)).status).toBe(422);
     for (const body of [{}, { locale: 'browser' }, { locale: 'es', on: true }]) expect((await mutate(jar, 'POST', `${route}/preview`, body)).status).toBe(422);
     expect((await send(jar, route.replace(ID, 'nope'))).status).toBe(422);
     expect(api.calls).toEqual([]);

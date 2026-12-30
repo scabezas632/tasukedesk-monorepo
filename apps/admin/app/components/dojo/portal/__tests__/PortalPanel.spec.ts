@@ -11,7 +11,7 @@ const [DOMAIN, OTHER] = ['academia.example.com', 'aprende.example.com'];
 const NOTHING = { es: '', en: '' };
 const domainOf = (name: string, taken = false) => ({ name, url: `https://${name}`, returnUrl: `https://${name}/sign-in/return`, taken });
 const OFF: AcademyPortal = {
-  on: false, name: null, title: 'Academia Obra Pro', domain: null, url: null, accountName: null, signInUrl: null, language: 'es', welcome: { title: NOTHING, text: NOTHING }, links: [], identified: true,
+  on: false, name: null, title: 'Academia Obra Pro', domain: null, url: null, accountName: null, signInUrl: null, language: 'es', welcome: { title: NOTHING, text: NOTHING }, links: [], headerColor: null, inheritedHeaderColor: '#2494ff', identified: true,
   domains: [domainOf(DOMAIN), domainOf(OTHER, true)],
 };
 const READY: Partial<AcademyPortal> = { domain: DOMAIN, url: `https://${DOMAIN}`, accountName: 'Obra Pro', signInUrl: 'https://app.example.com/entrar' };
@@ -68,7 +68,7 @@ describe('the portal of an academy', () => {
   it('opens on what is saved, with nothing to save, and draws it', async () => {
     wrapper = render(READY);
     await flushPromises();
-    expect(wrapper.findAll('section h2').map((heading) => heading.text())).toEqual([words.state.title, words.entry.title, words.welcome.title, words.preview.title]);
+    expect(wrapper.findAll('section h2').map((heading) => heading.text())).toEqual([words.state.title, words.entry.title, words.welcome.title, words.header.title, words.preview.title]);
     expect([part('portal-unsaved').exists(), wrapper.get<HTMLButtonElement>('[data-part="portal-save"]').element.disabled]).toEqual([false, true]);
     expect([field('portal-domain').element.value, field('portal-account').element.value, field('portal-sign-in').element.value]).toEqual([DOMAIN, 'Obra Pro', 'https://app.example.com/entrar']);
     expect(wrapper.get('iframe').attributes('srcdoc')).toBe('<h1>1</h1>');
@@ -274,6 +274,40 @@ describe('the portal of an academy', () => {
     expect(drawn.at(-1)).toMatchObject({ name: 'Academia' });
     await press('portal-save');
     expect(sent[0]).toMatchObject({ owner: { groupId: 'g1' }, changes: { name: 'Academia' } });
+  });
+
+  describe('the colour of its header (ADR-0183)', () => {
+    const option = () => wrapper.get('[data-option="headerColor"]');
+    const typed = () => wrapper.get<HTMLInputElement>('[data-option="headerColor"] [data-part="color-text"]');
+
+    it('is that of the brand until somebody chooses another, which the preview follows', async () => {
+      wrapper = render(READY);
+      expect([option().attributes('data-state'), option().text()]).toEqual(['inherited', expect.stringContaining('#2494ff · De la marca')]);
+      await press('customize');
+      expect([typed().element.value, document.activeElement]).toEqual(['#2494ff', typed().element]);
+      await typed().setValue('#1E3A8A');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(drawn.at(-1)).toMatchObject({ headerColor: '#1e3a8a' });
+      await press('portal-save');
+      expect(sent.map(({ changes }) => changes)).toEqual([{ headerColor: '#1e3a8a' }]);
+    });
+
+    it('goes back to that of the brand', async () => {
+      wrapper = render({ ...READY, headerColor: '#1e3a8a' });
+      expect(typed().element.value).toBe('#1e3a8a');
+      await press('inherit');
+      expect(option().text()).toContain('#2494ff');
+      await press('portal-save');
+      expect(sent.map(({ changes }) => changes)).toEqual([{ headerColor: null }]);
+    });
+
+    it('is not saved while it is no colour', async () => {
+      wrapper = render({ ...READY, headerColor: '#1e3a8a' });
+      await typed().setValue('azul');
+      await press('portal-save');
+      expect([sent, document.activeElement]).toEqual([[], typed().element]);
+      expect(option().get('[data-part="error"]').text()).toBe(es.common.colorField.invalid);
+    });
   });
 
   it('leads to its look only who may change it', () => {

@@ -53,12 +53,19 @@ export function academyPortalContract(make: () => Promise<AcademyPortalWorld>): 
       language: 'browser',
       welcome: { title: { es: 'Aprende', en: 'Learn' }, text: { es: 'Una\ndos', en: '' } },
       links: [{ label: { es: 'Inicio', en: '' }, url: 'https://example.com/' }],
+      headerColor: '#1e3a8a',
     } as const;
     await kept(GROUP, decided);
     expect((await world.portals.of(GROUP)).toSnapshot()).toEqual({ owner: GROUP, version: 1, ...decided, onSince: NOW, updatedAt: NOW, updatedBy: ANA });
     expect((await world.portals.of(PRODUCT)).toSnapshot()).toMatchObject({ owner: PRODUCT, version: 0, on: false, onSince: null });
     expect(await inTenant(OTHER_TENANT_ID, async () => (await world.portals.of(GROUP)).version)).toBe(0);
-    expect(await world.events()).toEqual([{ type: ACADEMY_PORTAL_CHANGED, payload: { ...GROUP, keys: ['on', 'name', 'domain', 'accountName', 'signInUrl', 'language', 'welcome', 'links'], on: true } }]);
+    expect(await world.events()).toEqual([{ type: ACADEMY_PORTAL_CHANGED, payload: { ...GROUP, keys: ['on', 'name', 'domain', 'accountName', 'signInUrl', 'language', 'welcome', 'links', 'headerColor'], on: true } }]);
+  });
+
+  it('forgets the colour of the header that was taken away (ADR-0183)', async () => {
+    await kept(PRODUCT, { headerColor: '#1e3a8a' });
+    await kept(PRODUCT, { headerColor: null });
+    expect((await world.portals.of(PRODUCT)).values.headerColor).toBeNull();
   });
 
   it('finds an owner by any spelling of its id, and nothing for what is no id', async () => {

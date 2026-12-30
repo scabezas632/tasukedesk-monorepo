@@ -13,6 +13,7 @@ import UiButton from '../../ui/UiButton.vue';
 import UiNotice from '../../ui/UiNotice.vue';
 import BesidePreview from '../BesidePreview.vue';
 import PortalEntryCard from './PortalEntryCard.vue';
+import PortalHeaderCard from './PortalHeaderCard.vue';
 import PortalPreview from './PortalPreview.vue';
 import PortalStateCard from './PortalStateCard.vue';
 import type { PortalNeed } from './PortalStateCard.vue';
@@ -64,7 +65,7 @@ const maximum = (field: string): number => {
 };
 const wordsOf = (field: string, problem: PortalProblem): string => {
   if (problem === 'TOO_LONG') return t('dojo.portal.errors.tooLong', { max: maximum(field) });
-  if (problem === 'INVALID') return t('dojo.portal.errors.address');
+  if (problem === 'INVALID') return t(field === 'headerColor' ? 'common.colorField.invalid' : 'dojo.portal.errors.address');
   if (field.startsWith('links.')) return t(field.endsWith('.url') ? 'dojo.portal.errors.linkUrl' : 'dojo.portal.errors.linkLabel');
   return t(`dojo.portal.errors.${field}`);
 };
@@ -184,6 +185,12 @@ const chosenUrl = computed(() => props.portal.domains.find(({ name }) => name ==
         :named="owner.productId === undefined ? undefined : { title: portal.title, to: nameTo }"
         @change="change"
         @update:locale="opened = $event"
+      />
+      <PortalHeaderCard
+        :draft="draft"
+        :inherited="portal.inheritedHeaderColor"
+        :error="errors.headerColor"
+        @change="change"
       />
       <template #preview>
         <PortalPreview

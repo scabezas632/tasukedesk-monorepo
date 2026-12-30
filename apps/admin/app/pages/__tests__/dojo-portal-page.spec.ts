@@ -10,7 +10,7 @@ import PortalPage from '../dojo/settings/portal.vue';
 const HELP: KnowledgeProduct = { id: 'p1', name: 'Obra Pro', active: true, access: 'ADMIN', academyName: 'Academia Obra Pro' };
 const NOTHING = { es: '', en: '' };
 const portalOf = (accountName: string | null = null): AcademyPortal => ({
-  on: false, name: null, title: 'Academia Obra Pro', domain: null, url: null, accountName, signInUrl: null, language: 'es', welcome: { title: NOTHING, text: NOTHING }, links: [], identified: false,
+  on: false, name: null, title: 'Academia Obra Pro', domain: null, url: null, accountName, signInUrl: null, language: 'es', welcome: { title: NOTHING, text: NOTHING }, links: [], headerColor: null, inheritedHeaderColor: '#2494ff', identified: false,
   domains: [{ name: 'academia.example.com', url: 'https://academia.example.com', returnUrl: 'https://academia.example.com/sign-in/return', taken: false }],
 });
 const PORTAL = '/api/knowledge/products/p1/portal';

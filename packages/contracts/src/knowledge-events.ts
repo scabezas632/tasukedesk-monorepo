@@ -68,7 +68,7 @@ export const knowledgeEventSchemas = {
     .strictObject({
       productId: id.optional(),
       groupId: id.optional(),
-      keys: z.array(z.enum(['on', 'name', 'domain', 'accountName', 'signInUrl', 'language', 'welcome', 'links'])).min(1),
+      keys: z.array(z.enum(['on', 'name', 'domain', 'accountName', 'signInUrl', 'language', 'welcome', 'links', 'headerColor'])).min(1),
       on: z.boolean(),
     })
     .refine(({ productId, groupId }) => (productId === undefined) !== (groupId === undefined)),
