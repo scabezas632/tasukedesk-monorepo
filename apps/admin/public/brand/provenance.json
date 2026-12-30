@@ -10,6 +10,7 @@
     "brand/tasu-at-work.webp": "docs/brand/tasu-at-work.png, cropped, 560 px",
     "brand/tasu-resting.webp": "docs/brand/tasu-resting.png, cropped, 560 px",
     "brand/tasu-avatar.webp": "docs/brand/tasu-avatar.png, cropped, 160 px",
+    "brand/tasu-<pose>-construction.webp": "docs/brand/tasu-<pose>-construction.png, the seven poses in the category Construction (ADR-0185): the same steps, by tools/brand/tasu-copies.py, 2026-12-30",
     "brand/logo-mark-on-dark.webp": "docs/brand/logo-mark-on-dark.png, cropped, 144 px wide",
     "brand/logo-mark.webp": "docs/brand/logo-mark.png, cropped, 320 px wide",
     "brand/logo-lockup.webp": "docs/brand/logo-lockup.png, cropped, 960 px wide (light backgrounds only)",
