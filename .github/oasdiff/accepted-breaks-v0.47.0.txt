@@ -1,0 +1,81 @@
+# Breaking changes of /v1 accepted against the v0.47.0 release (ADR-0016).
+# Applied by the openapi-compatibility job of ci.yml only when the comparison base is the v0.47.0 tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
+#
+# ADR-0182 section 1: the highlight colour of a brand has two contrast pairs of its own, so the warnings of a brand,
+# a widget and the public pages may name them.
+# Accepted by the product owner on 2026-12-29.
+GET /v1/installation/brand added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/installation/brand added the new `highlight/headerBackground` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/installation/brand added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/installation/brand added the new `highlightInk/highlight` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/brand added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/brand added the new `highlight/headerBackground` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/brand added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/brand added the new `highlightInk/highlight` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/installation/brand/logos/{theme} added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/installation/brand/logos/{theme} added the new `highlight/headerBackground` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/installation/brand/logos/{theme} added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/installation/brand/logos/{theme} added the new `highlightInk/highlight` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/brand/logos/{theme} added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/brand/logos/{theme} added the new `highlight/headerBackground` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/brand/logos/{theme} added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/brand/logos/{theme} added the new `highlightInk/highlight` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/installation/public-pages added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/installation/public-pages added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/public-pages added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/public-pages added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/installation/public-pages/logos/{theme} added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/installation/public-pages/logos/{theme} added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/public-pages/logos/{theme} added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/public-pages/logos/{theme} added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/installation/widget-appearance added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/installation/widget-appearance added the new `highlight/headerBackground` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/installation/widget-appearance added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/installation/widget-appearance added the new `highlightInk/highlight` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/widget-appearance added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/widget-appearance added the new `highlight/headerBackground` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/widget-appearance added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/widget-appearance added the new `highlightInk/highlight` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/installation/widget-appearance/logos/{theme} added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/installation/widget-appearance/logos/{theme} added the new `highlight/headerBackground` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/installation/widget-appearance/logos/{theme} added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/installation/widget-appearance/logos/{theme} added the new `highlightInk/highlight` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/widget-appearance/logos/{theme} added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/widget-appearance/logos/{theme} added the new `highlight/headerBackground` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/widget-appearance/logos/{theme} added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/installation/widget-appearance/logos/{theme} added the new `highlightInk/highlight` enum value to the `productContrastWarnings/items/contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/product-groups/{groupId}/widget-appearance added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/product-groups/{groupId}/widget-appearance added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/product-groups/{groupId}/widget-appearance added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/product-groups/{groupId}/widget-appearance added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/product-groups/{groupId}/widget-appearance/logos/{theme} added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/product-groups/{groupId}/widget-appearance/logos/{theme} added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/product-groups/{groupId}/widget-appearance/logos/{theme} added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/product-groups/{groupId}/widget-appearance/logos/{theme} added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/products/{productId}/brand added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/products/{productId}/brand added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/products/{productId}/brand added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/products/{productId}/brand added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/products/{productId}/brand/logos/{theme} added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/products/{productId}/brand/logos/{theme} added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/products/{productId}/brand/logos/{theme} added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/products/{productId}/brand/logos/{theme} added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/products/{productId}/public-pages added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/products/{productId}/public-pages added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/products/{productId}/public-pages added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/products/{productId}/public-pages added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/products/{productId}/public-pages/logos/{theme} added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/products/{productId}/public-pages/logos/{theme} added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/products/{productId}/public-pages/logos/{theme} added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/products/{productId}/public-pages/logos/{theme} added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/products/{productId}/widget-appearance added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+GET /v1/products/{productId}/widget-appearance added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/products/{productId}/widget-appearance added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/products/{productId}/widget-appearance added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/products/{productId}/widget-appearance/logos/{theme} added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+DELETE /v1/products/{productId}/widget-appearance/logos/{theme} added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/products/{productId}/widget-appearance/logos/{theme} added the new `highlight/headerBackground` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
+PUT /v1/products/{productId}/widget-appearance/logos/{theme} added the new `highlightInk/highlight` enum value to the `contrastWarnings/items/pair` response property for the response status `200`
