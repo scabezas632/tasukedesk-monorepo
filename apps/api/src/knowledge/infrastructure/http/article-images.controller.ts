@@ -35,7 +35,7 @@ export class ArticleImagesController {
    * `ARTICLE_IMAGE_TOO_LARGE`, cut while it streams), PNG, JPEG, WebP or GIF by its bytes (415 `UNSUPPORTED_ARTICLE_IMAGE_TYPE`, SVG included); 422 `INVALID_ARTICLE_IMAGE` without a file or
    * for one that cannot be read (`UNREADABLE`), that has too many pixels, those of all its frames together (`TOO_MANY_PIXELS`), or that is a PNG that moves (`ANIMATED`). It is kept upright
    * as WebP without metadata, at most 2000 px on its longer side: the size answered is the kept one. A GIF or a WebP that moves goes on moving, without an end and at most 1400 px on its
-   * longer side: whoever shows it offers to pause it. An image no article names for a week is deleted.
+   * longer side: whoever shows it offers to pause it. An image that no article names and no course shows for a week is deleted.
    */
   @Post(':productId/images')
   @UseInterceptors(ArticleImageUploadInterceptor)

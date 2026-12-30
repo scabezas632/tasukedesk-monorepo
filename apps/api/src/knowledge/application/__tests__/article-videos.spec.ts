@@ -6,6 +6,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryArticleCaptionsRepository, InMemoryArticleImageRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleVideoStore } from '../../../../test/fakes/in-memory-article-video.store.js';
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -43,6 +44,7 @@ const showing = (id: string, coverId: string | null = null): ShownVideo => ({ id
 describe('the videos of the articles (ADR-0170 §1)', () => {
   let articles: InMemoryArticleRepository;
   let versions: InMemoryArticleVersionRepository;
+  let courses: InMemoryCourseRepository;
   let videos: InMemoryArticleVideoRepository;
   let images: InMemoryArticleImageRepository;
   let store: InMemoryArticleVideoStore;
@@ -53,6 +55,7 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
   const policy = new KnowledgeAccessPolicy();
 
   beforeEach(() => {
+    courses = new InMemoryCourseRepository();
     clock = new FakeClock(NOW);
     [articles, versions, videos, store, logger] = [new InMemoryArticleRepository(), new InMemoryArticleVersionRepository(), new InMemoryArticleVideoRepository(), new InMemoryArticleVideoStore(clock), new FakeAppLogger()];
     images = new InMemoryArticleImageRepository();
@@ -269,7 +272,7 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
   });
 
   describe('the sweep of those nobody names', () => {
-    const sweep = () => new SweepUnusedArticleFiles({ kind: 'video', files: videos, articles, versions, store, clock, logger }).execute(TEST_TENANT_ID);
+    const sweep = () => new SweepUnusedArticleFiles({ kind: 'video', files: videos, articles, versions, courses, store, clock, logger }).execute(TEST_TENANT_ID);
     const kept = (): string[] => videos.all().map((video) => video.id).sort();
 
     it('deletes, after a week, one that no article names and one that never arrived whole, with every version', async () => {
@@ -310,7 +313,7 @@ describe('the videos of the articles (ADR-0170 §1)', () => {
     it('leaves everything as it is while the installation has no store for them, and looks again the next day', async () => {
       const id = await ready();
       passDays(8);
-      const without = new SweepUnusedArticleFiles({ kind: 'video', files: videos, articles, versions, store: undefined, clock, logger });
+      const without = new SweepUnusedArticleFiles({ kind: 'video', files: videos, articles, versions, courses, store: undefined, clock, logger });
       expect(await without.execute(TEST_TENANT_ID)).toEqual({ kind: 'RESCHEDULED', runAt: new Date(clock.now().getTime() + DAY) });
       expect(videos.all()).toMatchObject([{ id, removedAt: null }]);
       expect([logger.infos, logger.warnings]).toEqual([[], []]);

@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -14,15 +15,18 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { Ok } from '../../../shared/kernel/result.js';
+import { ArticleImageNotFoundError } from '../../domain/article-image.errors.js';
 import { ArticleNotFoundError } from '../../domain/article.errors.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
 import { Article } from '../../domain/article.js';
 import { certificateBrandOf } from '../../domain/certificate-brand.js';
 import { Exam } from '../../domain/exam.js';
 import { CourseNotFoundError } from '../../domain/course.errors.js';
+import type { CourseImage } from '../../domain/course-image.js';
 import { Course } from '../../domain/course.js';
 import { GetAcademy, GetAcademySection } from '../customer-academy.js';
-import { CompleteArticle, GetCustomerCourse, SettleCourses } from '../customer-courses.js';
+import { CompleteArticle, GetCustomerCourse, ReadCustomerCourseImage, SettleCourses } from '../customer-courses.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
 const [HELP, BILLING, FOREIGN, GROUP, EDITH, ANA, BETO] = [id('aa'), id('ab'), id('ac'), id('b1'), id('e0'), id('e1'), id('e2')];
@@ -44,6 +48,9 @@ describe('the courses of a customer', () => {
   let page: GetCustomerCourse;
   let complete: CompleteArticle;
   let settle: SettleCourses;
+  let picture: ReadCustomerCourseImage;
+  /** The images whose bytes were asked for. */
+  let opened: string[];
   /** Who each product got to know by what they completed. */
   let known: string[];
   let readers: { markKnownIn: (contactId: string, productId: string) => Promise<void> };
@@ -65,6 +72,16 @@ describe('the courses of a customer', () => {
     page = new GetCustomerCourse(deps);
     complete = new CompleteArticle({ ...deps, readers });
     settle = new SettleCourses(deps);
+    opened = [];
+    picture = new ReadCustomerCourseImage({
+      ...deps,
+      images: {
+        open: (tenantId, productId, imageId) => {
+          opened.push(`${tenantId}/${productId}/${imageId}`);
+          return Promise.resolve(Ok({ size: 1, content: Readable.from([Uint8Array.of(1)]) }));
+        },
+      },
+    });
   });
 
   const article = async (title: string, productId = HELP, text = 't'): Promise<string> => {
@@ -125,10 +142,10 @@ describe('the courses of a customer', () => {
       const [finished, untouched, half, other] = [await course('Básico', [enter]), await course('Zonas', [invite]), await course('Primeros pasos', [enter, keys]), await course('ábaco', [keys])];
       await completed(enter);
       expect((await academy.execute({ actor: customer() })).courses).toEqual([
-        { id: half, title: 'Primeros pasos', description: 'Sobre Primeros pasos', audience: null, language: 'es', articleCount: 2, minutes: 2, completedCount: 1, finishedAt: null, exam: null, givesCertificate: false },
+        { id: half, title: 'Primeros pasos', description: 'Sobre Primeros pasos', audience: null, image: null, language: 'es', articleCount: 2, minutes: 2, completedCount: 1, finishedAt: null, exam: null, givesCertificate: false },
         expect.objectContaining({ id: other, completedCount: 0, finishedAt: null }),
         expect.objectContaining({ id: untouched, completedCount: 0, finishedAt: null }),
-        { id: finished, title: 'Básico', description: 'Sobre Básico', audience: null, language: 'es', articleCount: 1, minutes: 1, completedCount: 1, finishedAt: at(0), exam: null, givesCertificate: false },
+        { id: finished, title: 'Básico', description: 'Sobre Básico', audience: null, image: null, language: 'es', articleCount: 1, minutes: 1, completedCount: 1, finishedAt: at(0), exam: null, givesCertificate: false },
       ]);
     });
 
@@ -288,6 +305,59 @@ describe('the courses of a customer', () => {
     });
   });
 
+  /** ADR-0182 §2: the same in every language. */
+  it('show the image that was chosen for them, in the academy and opened', async () => {
+    const courseId = await course('Primeros pasos', [await article('Entrar')]);
+    for (const image of [{ kind: 'DRAWING', drawing: 'PHONE' }, { kind: 'UPLOADED', imageId: courseId }] as const) {
+      const found = (await courses.findById(courseId)).unwrap();
+      expectOk(found.change({ ...found.toSnapshot().content, image, translations: [{ language: 'en', title: 'First steps', description: 'To begin' }] }, ctx()));
+      expectOk(await courses.save(found));
+      for (const language of ['es', 'en'] as const) {
+        const view = await academy.execute({ actor: customer(), language });
+        const opened = expectOk(await page.execute({ actor: customer(), courseId, language }));
+        expect([view.courses[0]?.image, view.current?.image, opened.image]).toEqual([image, image, image]);
+      }
+    }
+  });
+
+  describe('the image that was uploaded for one', () => {
+    const [SHOWN, PAST] = [id('f1'), id('f2')];
+    const showing = async (courseId: string, image: CourseImage | null): Promise<string> => {
+      const found = (await courses.findById(courseId)).unwrap();
+      expectOk(found.change({ ...found.toSnapshot().content, image }, ctx()));
+      expectOk(await courses.save(found));
+      return courseId;
+    };
+    const see = (courseId: string, imageId = SHOWN, actor: ActorRef = customer()) => picture.execute({ actor, courseId, imageId });
+
+    it('is read by who reads the course', async () => {
+      const own = await showing(await course('Primeros pasos', [await article('Entrar')]), { kind: 'UPLOADED', imageId: SHOWN });
+      const other = await showing(await course('Facturas', [await article('Facturar', BILLING)], BILLING), { kind: 'UPLOADED', imageId: SHOWN });
+      expectOk(await see(own.toUpperCase(), SHOWN.toUpperCase()));
+      expectOk(await see(other, SHOWN, ofGroup));
+      expect(opened).toEqual([`${TEST_TENANT_ID}/${HELP}/${SHOWN}`, `${TEST_TENANT_ID}/${BILLING}/${SHOWN}`]);
+    });
+
+    it('is not found by anybody else, nor once it is not that of the course', async () => {
+      const enter = await article('Entrar');
+      const image = { kind: 'UPLOADED', imageId: SHOWN } as const;
+      const [own, drawn, plain] = [await showing(await course('Uno', [enter]), image), await showing(await course('Dos', [enter]), { kind: 'DRAWING', drawing: 'TEAM' }), await course('Tres', [enter])];
+      const foreign = await showing(await course('Otro', [await article('Ajeno', FOREIGN)], FOREIGN), image);
+      const archived = await showing(await course('Viejo', [enter]), image);
+      const found = (await courses.findById(archived)).unwrap();
+      expectOk(found.archive(ctx()));
+      expectOk(await courses.save(found));
+      const gone = await article('Retirado');
+      const empty = await showing(await course('Vacío', [gone]), image);
+      await change(gone, (written) => expectOk(written.archive(ctx())));
+      for (const [courseId, imageId] of [[own, PAST], [own, 'nada'], [drawn, SHOWN], [plain, SHOWN], [foreign, SHOWN], [archived, SHOWN], [empty, SHOWN], [SHOWN, SHOWN], ['nada', SHOWN]] as const) {
+        expectErr(await see(courseId, imageId), ArticleImageNotFoundError);
+      }
+      expectErr(await see(own, SHOWN, agent), ArticleImageNotFoundError);
+      expect(opened).toEqual([]);
+    });
+  });
+
   describe('opened', () => {
     it('are their articles in order, with what the customer completed', async () => {
       const [enter, keys] = [await article('Entrar'), await article('Claves')];
@@ -298,6 +368,7 @@ describe('the courses of a customer', () => {
         title: 'Primeros pasos',
         description: 'Sobre Primeros pasos',
         audience: null,
+        image: null,
         language: 'es',
         minutes: 2,
         completedCount: 1,

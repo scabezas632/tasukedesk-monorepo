@@ -10,11 +10,17 @@ import { ARTICLE_LANGUAGES } from '../../domain/article.js';
 import type { CourseRepository, PublishedCourse } from '../../domain/course.repository.js';
 import { Course, CourseStatus } from '../../domain/course.js';
 import type { CourseContent, CourseSnapshot } from '../../domain/course.js';
+import type { CourseImage } from '../../domain/course-image.js';
 import type { CourseDoc } from './course.schema.js';
 
 const agentToDoc = (agentId: string | null): Binary | null => (agentId === null ? null : toBinary(agentId));
 const agentOf = (value: Binary | null): string | null => (value === null ? null : fromBinary(value));
-const contentOf = ({ title, description, audience = '', articleIds, certificate, language = ARTICLE_LANGUAGES[0], translations = [], sections = [] }: Pick<CourseDoc, keyof CourseContent>): CourseContent => ({
+const imageOf = (image: CourseDoc['image']): CourseImage | null => {
+  if (image === undefined || image === null) return null;
+  return image.kind === 'DRAWING' ? { kind: image.kind, drawing: image.drawing } : { kind: image.kind, imageId: fromBinary(image.imageId) };
+};
+const imageToDoc = (image: CourseImage | null): NonNullable<CourseDoc['image']> | null => (image?.kind === 'UPLOADED' ? { kind: image.kind, imageId: toBinary(image.imageId) } : image);
+const contentOf = ({ title, description, audience = '', articleIds, certificate, language = ARTICLE_LANGUAGES[0], translations = [], sections = [], image }: Pick<CourseDoc, keyof CourseContent>): CourseContent => ({
   title,
   description,
   audience,
@@ -23,6 +29,7 @@ const contentOf = ({ title, description, audience = '', articleIds, certificate,
   language,
   translations: translations.map((translation) => ({ language: translation.language, title: translation.title, description: translation.description, audience: translation.audience ?? '' })),
   sections: sections.map((section) => ({ title: section.title, translations: section.translations.map(({ language: of, title: said }) => ({ language: of, title: said })), articleIds: section.articleIds.map(fromBinary) })),
+  image: imageOf(image),
 });
 
 const snapshotOf = (doc: CourseDoc): CourseSnapshot => ({
@@ -49,6 +56,7 @@ const toDocument = ({ content, ...s }: CourseSnapshot): Omit<CourseDoc, 'version
   language: content.language,
   translations: content.translations.map((translation) => ({ ...translation })),
   sections: content.sections.map((section) => ({ title: section.title, translations: section.translations.map((translation) => ({ ...translation })), articleIds: section.articleIds.map(toBinary) })),
+  image: imageToDoc(content.image),
   createdAt: s.createdAt,
   createdBy: agentToDoc(s.createdBy),
   updatedAt: s.updatedAt,

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { addArticleCaptionsRequestSchema, annulCertificateRequestSchema, answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeGroupAcademyPortalRequestSchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, createCourseRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ANNULMENT_REASON, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_CAPTION_CUE_TEXT, MAX_CAPTION_CUES, MAX_CAPTIONS_TEXT, MAX_ATTEMPTS_PER_DAY, MAX_CERTIFICATE_TITLE, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_COURSE_ARTICLES, MAX_COURSE_AUDIENCE, MAX_COURSE_DESCRIPTION, MAX_COURSE_SECTIONS, MAX_COURSE_TITLE, MAX_PATH_COURSES, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SIGNATURE_NAME, MAX_SIGNATURE_ROLE, MAX_SUGGESTED_ARTICLES, MAX_PORTAL_ACCOUNT_NAME, MAX_PORTAL_LINK_LABEL, MAX_PORTAL_LINKS, MAX_PORTAL_URL, MAX_PORTAL_WELCOME_TEXT, MAX_PORTAL_WELCOME_TITLE, MIN_QUESTION_OPTIONS, certificateFrameSchema, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
+import { addArticleCaptionsRequestSchema, annulCertificateRequestSchema, answerExamRequestSchema, articleLanguageSchema, articlePlaceSchema, articleStatusSchema, articleVideoQualitySchema, changeGroupAcademyPortalRequestSchema, changeKnowledgeSettingsRequestSchema, createArticleRequestSchema, courseDrawingSchema, createCourseRequestSchema, examKindSchema, MAX_ACADEMY_NAME, MAX_ACADEMY_URL, MAX_ANNULMENT_REASON, MAX_ARTICLE_IMAGE_BYTES, MAX_ARTICLE_IMAGES, MAX_ARTICLE_SUMMARY, MAX_ARTICLE_TEXT, MAX_ARTICLE_TITLE, MAX_ARTICLE_TOPICS, MAX_ARTICLE_VIDEO_BYTES, MAX_ARTICLE_VIDEO_SECONDS, MAX_CAPTION_CUE_TEXT, MAX_CAPTION_CUES, MAX_CAPTIONS_TEXT, MAX_ATTEMPTS_PER_DAY, MAX_CERTIFICATE_TITLE, MAX_EXAM_QUESTIONS, MAX_OPTION_TEXT, MAX_COURSE_ARTICLES, MAX_COURSE_AUDIENCE, MAX_COURSE_DESCRIPTION, MAX_COURSE_SECTIONS, MAX_COURSE_TITLE, MAX_PATH_COURSES, MAX_QUESTION_OPTIONS, MAX_QUESTION_TEXT, MAX_SIGNATURE_NAME, MAX_SIGNATURE_ROLE, MAX_SUGGESTED_ARTICLES, MAX_PORTAL_ACCOUNT_NAME, MAX_PORTAL_LINK_LABEL, MAX_PORTAL_LINKS, MAX_PORTAL_URL, MAX_PORTAL_WELCOME_TEXT, MAX_PORTAL_WELCOME_TITLE, MIN_QUESTION_OPTIONS, certificateFrameSchema, questionKindSchema, saveExamRequestSchema } from '@tasuke/contracts';
 import type { SaveExamRequest } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import * as portal from '../src/knowledge/domain/academy-portal.js';
@@ -16,6 +16,7 @@ import * as certificates from '../src/knowledge/domain/certificate.js';
 import * as exams from '../src/knowledge/domain/exam.js';
 import type { ExamKind, QuestionKind } from '../src/knowledge/domain/exam.js';
 import * as settings from '../src/knowledge/domain/knowledge-settings.js';
+import { COURSE_DRAWINGS } from '../src/knowledge/domain/course-image.js';
 import * as courses from '../src/knowledge/domain/course.js';
 import * as learningPaths from '../src/knowledge/domain/learning-path.js';
 import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
@@ -42,6 +43,7 @@ describe('the limits of the article contracts are the limits of the domain', () 
     expect(articleStatusSchema.options).toEqual(['DRAFT', 'PUBLISHED', 'ARCHIVED'] satisfies domain.ArticleStatus[]);
     expect(articleStatusSchema.options).toEqual(Object.values(courses.CourseStatus));
     expect([MAX_COURSE_TITLE, MAX_COURSE_DESCRIPTION, MAX_COURSE_AUDIENCE, MAX_COURSE_ARTICLES, MAX_COURSE_SECTIONS]).toEqual([courses.MAX_COURSE_TITLE, courses.MAX_COURSE_DESCRIPTION, courses.MAX_COURSE_AUDIENCE, courses.MAX_COURSE_ARTICLES, courses.MAX_COURSE_SECTIONS]);
+    expect(courseDrawingSchema.options).toEqual([...COURSE_DRAWINGS]);
     expect(MAX_PATH_COURSES).toBe(learningPaths.MAX_PATH_COURSES);
     expect([MAX_EXAM_QUESTIONS, MAX_QUESTION_TEXT, MIN_QUESTION_OPTIONS, MAX_QUESTION_OPTIONS, MAX_OPTION_TEXT, MAX_ATTEMPTS_PER_DAY]).toEqual([
       exams.MAX_EXAM_QUESTIONS, exams.MAX_QUESTION_TEXT, exams.MIN_QUESTION_OPTIONS, exams.MAX_QUESTION_OPTIONS, exams.MAX_OPTION_TEXT, exams.MAX_ATTEMPTS_PER_DAY,

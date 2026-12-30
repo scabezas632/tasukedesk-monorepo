@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryArticleImageRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleRepository } from '../../../../test/fakes/in-memory-article.repository.js';
 import { InMemoryCertificateRepository } from '../../../../test/fakes/in-memory-certificate.repository.js';
 import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
@@ -15,6 +16,7 @@ import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-conte
 import { ConcurrencyError, InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { ArticleNotAllowedError, ArticleNotFoundError } from '../../domain/article.errors.js';
 import { Article } from '../../domain/article.js';
+import { newArticleFile } from '../../domain/article-file.js';
 import { Certificate } from '../../domain/certificate.js';
 import type { CertificateKind } from '../../domain/certificate.js';
 import { Exam } from '../../domain/exam.js';
@@ -42,6 +44,7 @@ describe('the courses of a product', () => {
   let progress: InMemoryLearningProgressStore;
   let certificates: InMemoryCertificateRepository;
   let exams: InMemoryExamRepository;
+  let images: InMemoryArticleImageRepository;
   let clock: FakeClock;
   let deps: CourseWritingDeps;
   let ids: FakeIdGenerator;
@@ -52,10 +55,10 @@ describe('the courses of a product', () => {
 
   beforeEach(() => {
     [articles, courses, progress, certificates] = [new InMemoryArticleRepository(), new InMemoryCourseRepository(), new InMemoryLearningProgressStore(), new InMemoryCertificateRepository()];
-    exams = new InMemoryExamRepository();
+    [exams, images] = [new InMemoryExamRepository(), new InMemoryArticleImageRepository()];
     [clock, ids] = [new FakeClock(new Date('2027-01-03T12:00:00.000Z')), new FakeIdGenerator()];
     const products = { findMany: (wanted: readonly string[]) => Promise.resolve([PRODUCT, OTHER_PRODUCT].filter((product) => wanted.includes(product)).map((product) => ({ id: product, name: product, active: true }))) };
-    deps = { articles, courses, products, policy, unitOfWork: new InMemoryUnitOfWork(), contexts: contexts() };
+    deps = { articles, courses, images, products, policy, unitOfWork: new InMemoryUnitOfWork(), contexts: contexts() };
   });
 
   const article = async (status: 'DRAFT' | 'PUBLISHED' | 'ARCHIVED' = 'PUBLISHED', productId = PRODUCT, text = 't'): Promise<string> => {
@@ -66,7 +69,7 @@ describe('the courses of a product', () => {
     expectOk(await articles.save(written));
     return written.id;
   };
-  const content = (articleIds: readonly string[] = [], overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Para empezar.', audience: '', articleIds, certificate: false, language: 'es', translations: [], sections: [], ...overrides });
+  const content = (articleIds: readonly string[] = [], overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Para empezar.', audience: '', articleIds, certificate: false, language: 'es', translations: [], sections: [], image: null, ...overrides });
   const create = async (articleIds: readonly string[] = [], overrides: Partial<CourseContent> = {}): Promise<string> => expectOk(await new CreateCourse(deps).execute({ actor: editor, productId: PRODUCT, content: content(articleIds, overrides) })).courseId;
   const published = async (articleIds: readonly string[], overrides: Partial<CourseContent> = {}): Promise<string> => {
     const courseId = await create(articleIds, overrides);
@@ -128,6 +131,50 @@ describe('the courses of a product', () => {
     });
   });
 
+  /** ADR-0182 §2. */
+  describe('its image, when it is an uploaded one', () => {
+    const uploaded = async (productId = PRODUCT): Promise<string> => {
+      const file = { ...newArticleFile(productId, contexts().create({ actor: editor })), width: 1600, height: 900, size: 3 };
+      await images.add(file);
+      return file.id;
+    };
+    const naming = (imageId: string): Partial<CourseContent> => ({ image: { kind: 'UPLOADED', imageId } });
+    const change = (courseId: string, expectedVersion: number, overrides: Partial<CourseContent>) => new ChangeCourse(deps).execute({ actor: editor, courseId, expectedVersion, content: content([], overrides) });
+    const usedAt = async (imageId: string) => (await images.find(PRODUCT, imageId)).unwrap().usedAt;
+
+    it('is one of the images of its product, and nothing is written otherwise', async () => {
+      const courseId = await create();
+      for (const imageId of [await uploaded(OTHER_PRODUCT), GHOST]) {
+        const made = await new CreateCourse(deps).execute({ actor: editor, productId: PRODUCT, content: content([], naming(imageId)) });
+        for (const refused of [made, await change(courseId, 1, naming(imageId))]) expect(expectErr(refused, InvalidCourseError)).toMatchObject({ field: 'image', reason: 'IMAGE_NOT_FOUND' });
+      }
+      expect([(await stored(courseId)).content.image, courses.outbox.map(({ type }) => type)]).toEqual([null, [COURSE_CREATED]]);
+    });
+
+    it('is marked as used when it is chosen, and when another takes its place, so that who regrets it still has it a while', async () => {
+      const [first, second] = [await uploaded(), await uploaded()];
+      const begun = clock.now();
+      clock.advance({ minutes: 1 });
+      const courseId = await create([], naming(first));
+      expect([await usedAt(first), await usedAt(second)]).toEqual([clock.now(), begun]);
+      clock.advance({ minutes: 1 });
+      expectOk(await change(courseId, 1, naming(second)));
+      expect([await usedAt(first), await usedAt(second)]).toEqual([clock.now(), clock.now()]);
+      clock.advance({ minutes: 1 });
+      expectOk(await change(courseId, 2, { image: { kind: 'DRAWING', drawing: 'TEAM' } }));
+      expect(await usedAt(second)).toEqual(clock.now());
+      expect((await stored(courseId)).content.image).toEqual({ kind: 'DRAWING', drawing: 'TEAM' });
+    });
+
+    it('lets go of one that is no longer there', async () => {
+      const gone = await uploaded();
+      const courseId = await create([], naming(gone));
+      await images.delete(gone);
+      expectOk(await change(courseId, 1, { image: null }));
+      expect((await stored(courseId)).content.image).toBeNull();
+    });
+  });
+
   it('needs a product that exists, and keeps a bounded number of them', async () => {
     expect(expectErr(await new CreateCourse(deps).execute({ actor: dojo('EDITOR', GHOST), productId: GHOST, content: content() }), InvalidCourseError)).toMatchObject({ field: 'productId', reason: 'INVALID' });
     for (let n = 0; n < MAX_COURSES; n += 1) await create();
@@ -161,11 +208,11 @@ describe('the courses of a product', () => {
       await progress.finish({ productId: PRODUCT, courseId: first, articleIds: [keys], at: clock.now() });
       const by = { agentId: EDITH, displayName: 'Edith Paz' };
       expect(expectOk(await new ListCourses(reading()).execute({ actor: editor, productId: PRODUCT.toUpperCase() }))).toEqual([
-        { id: second, status: 'DRAFT', title: 'Otra', languages: ['es'], articleIds: [], minutes: null, certificate: false, exam: null, finishers: 0, updatedAt: clock.now(), updatedBy: by },
-        { id: first, status: 'PUBLISHED', title: 'Primeros pasos', languages: ['es', 'en'], articleIds: [keys], minutes: 1, certificate: false, exam: null, finishers: 2, updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by },
+        { id: second, status: 'DRAFT', title: 'Otra', languages: ['es'], articleIds: [], minutes: null, certificate: false, image: null, exam: null, finishers: 0, updatedAt: clock.now(), updatedBy: by },
+        { id: first, status: 'PUBLISHED', title: 'Primeros pasos', languages: ['es', 'en'], articleIds: [keys], minutes: 1, certificate: false, image: null, exam: null, finishers: 2, updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by },
       ]);
       expect(expectOk(await new GetCourse(reading()).execute({ actor: editor, courseId: first.toUpperCase() }))).toEqual({
-        id: first, productId: PRODUCT, version: 2, status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar.', audience: '', articleIds: [keys], certificate: false, language: 'es', translations: [english], sections: [], updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by,
+        id: first, productId: PRODUCT, version: 2, status: 'PUBLISHED', title: 'Primeros pasos', description: 'Para empezar.', audience: '', articleIds: [keys], certificate: false, language: 'es', translations: [english], sections: [], image: null, updatedAt: new Date('2027-01-03T12:00:00.000Z'), updatedBy: by,
       });
     });
   });

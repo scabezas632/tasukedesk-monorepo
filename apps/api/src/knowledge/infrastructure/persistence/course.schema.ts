@@ -3,6 +3,7 @@ import type { VersionedDoc } from '../../../shared/infrastructure/persistence/ag
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { ARTICLE_LANGUAGES } from '../../domain/article.js';
 import type { ArticleLanguage } from '../../domain/article.js';
+import type { CourseDrawing } from '../../domain/course-image.js';
 import { CourseStatus } from '../../domain/course.js';
 import type { CourseSection, CourseTranslation } from '../../domain/course.js';
 
@@ -27,6 +28,8 @@ export interface CourseDoc extends VersionedDoc {
   audience?: string;
   /** ADR-0177 §2; absent from a course written before it could have them. */
   sections?: { title: string; translations: CourseSection['translations']; articleIds: Binary[] }[];
+  /** ADR-0182 §2; `null` while nobody chose one, and absent from a course written before it could have one. */
+  image?: { kind: 'DRAWING'; drawing: CourseDrawing } | { kind: 'UPLOADED'; imageId: Binary } | null;
   createdAt: Date;
   createdBy: Binary | null;
   updatedAt: Date;
@@ -46,6 +49,9 @@ const section = new Schema(
   { _id: false },
 );
 
+// Which drawings there are is the domain's to say: one that a later version added is read, not refused.
+const image = new Schema({ kind: { type: String, enum: ['DRAWING', 'UPLOADED'], required: true }, drawing: { type: String }, imageId: { type: Schema.Types.UUID } }, { _id: false });
+
 export const CourseSchema = new Schema<CourseDoc>(
   {
     _id: uuid,
@@ -61,6 +67,7 @@ export const CourseSchema = new Schema<CourseDoc>(
     language,
     translations: { type: [translation], default: [] },
     sections: { type: [section], default: [] },
+    image: { type: image, default: null },
     createdAt: { type: Date, required: true },
     createdBy: agent,
     updatedAt: { type: Date, required: true },

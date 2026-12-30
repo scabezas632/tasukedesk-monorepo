@@ -1,4 +1,5 @@
-import { academyCourseSchema, academySchema, academySectionSchema, articleCompletionSchema, articleSavedSchema, completerListSchema, customerArticleSchema, foundArticleListSchema, courseCreatedSchema, courseListSchema, courseSavedSchema, courseSchema, readerDataListSchema } from '@tasuke/contracts';
+import { academyCourseSchema, academySchema, academySectionSchema, articleCompletionSchema, articleImageSchema, articleSavedSchema, completerListSchema, customerArticleSchema, foundArticleListSchema, courseCreatedSchema, courseListSchema, courseSavedSchema, courseSchema, readerDataListSchema } from '@tasuke/contracts';
+import sharp from 'sharp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
 import { fromBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
@@ -43,7 +44,7 @@ describe('the courses of a product (ADR-0170 §5)', () => {
     expect(w.problem(await w.as(w.http.put(`${COURSES}/${id}`), editor).send({ expectedVersion: version, ...content }).expect(409)).code).toBe('CONCURRENT_MODIFICATION');
     const shown = await saved(`${COURSES}/${id}/publish`, { expectedVersion: changed });
 
-    const summary = { id, title: 'Primeros pasos', description: 'Para empezar', audience: null, language: 'es', articleCount: 2, minutes: 2, completedCount: 0, finishedAt: null, exam: null, givesCertificate: false };
+    const summary = { id, title: 'Primeros pasos', description: 'Para empezar', audience: null, image: null, language: 'es', articleCount: 2, minutes: 2, completedCount: 0, finishedAt: null, exam: null, givesCertificate: false };
     expect(await coursesOf(customer)).toEqual([summary]);
     expect((await courseOf(customer, id)).articles.map((article) => [article.title, article.completion])).toEqual([['Cambiar la clave', null], ['Entrar', null]]);
 
@@ -74,7 +75,7 @@ describe('the courses of a product (ADR-0170 §5)', () => {
     expect(await coursesOf(customer)).toEqual([]);
     await askCourse(customer, id).expect(404);
     expect(courseListSchema.strict().parse((await get(`${COURSES}?productId=${w.productA}`, editor).expect(200)).body).items).toEqual([
-      { id, status: 'ARCHIVED', title: 'Primeros pasos', languages: ['es'], articleIds: [keys, later, enter], minutes: 3, certificate: false, exam: null, finishers: 1, updatedAt: expect.any(String) as unknown, updatedBy: { agentId: expect.any(String) as unknown, displayName: 'Edith Editor' } },
+      { id, status: 'ARCHIVED', title: 'Primeros pasos', languages: ['es'], articleIds: [keys, later, enter], minutes: 3, certificate: false, image: null, exam: null, finishers: 1, updatedAt: expect.any(String) as unknown, updatedBy: { agentId: expect.any(String) as unknown, displayName: 'Edith Editor' } },
     ]);
   });
 
@@ -116,6 +117,31 @@ describe('the courses of a product (ADR-0170 §5)', () => {
     expect((await change(4, { audience: 'Uno\nDos' }).expect(422)).body).toMatchObject({ code: 'INVALID_COURSE', field: 'audience', reason: 'INVALID' });
     await change(4, { audience: '' }).expect(200);
     expect(courseSchema.strict().parse((await get(`${COURSES}/${id}`, editor).expect(200)).body)).toMatchObject({ audience: '', translations: [{ ...english, audience: 'For site crews' }] });
+  });
+
+  it('shows the image that was chosen for it, a drawing or one that was uploaded, and keeps it for whoever does not name it (ADR-0182 §2)', async () => {
+    const bytes = await sharp({ create: { width: 32, height: 18, channels: 3, background: '#3355aa' } }).png().toBuffer();
+    const upload = async () => articleImageSchema.parse((await w.as(w.http.post(`/v1/knowledge/products/${w.productA}/images`), editor).attach('file', bytes, 'a.png').expect(201)).body).id;
+    const [enter, shown, past] = [await published({ title: 'Entrar' }), await upload(), await upload()];
+    const id = await publishedCourse([enter], { image: { kind: 'DRAWING', drawing: 'CHART' } });
+    const customer = await w.customer();
+    const content = { title: 'Primeros pasos', description: 'Para empezar', articleIds: [enter], certificate: false };
+    const change = (expectedVersion: number, extra: object = {}) => w.as(w.http.put(`${COURSES}/${id}`), editor).send({ expectedVersion, ...content, ...extra });
+    const told = async () => [(await courseOf(customer, id)).image, (await coursesOf(customer))[0]?.image, courseSchema.strict().parse((await get(`${COURSES}/${id}`, editor).expect(200)).body).image];
+    const see = (imageId: string, who = customer) => get(`/v1/me/courses/${id}/images/${imageId}`, who);
+    expect(await told()).toEqual(Array(3).fill({ kind: 'DRAWING', drawing: 'CHART' }));
+    await see(shown).expect(404);
+    await change(2, { image: { kind: 'UPLOADED', imageId: past } }).expect(200);
+    await change(3, { image: { kind: 'UPLOADED', imageId: shown } }).expect(200);
+    await change(4, { title: 'Otro título' }).expect(200);
+    expect(await told()).toEqual(Array(3).fill({ kind: 'UPLOADED', imageId: shown }));
+    expect((await see(shown).expect(200)).headers).toMatchObject({ 'content-type': 'image/webp', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=31536000, immutable' });
+    for (const imageId of [past, UNKNOWN, 'nada']) expect(w.problem(await see(imageId).expect(404)).code).toBe('ARTICLE_IMAGE_NOT_FOUND');
+    await see(shown, await w.customer({}, w.productB, 'B')).expect(404);
+    expect((await change(5, { image: { kind: 'UPLOADED', imageId: UNKNOWN } }).expect(422)).body).toMatchObject({ code: 'INVALID_COURSE', field: 'image', reason: 'IMAGE_NOT_FOUND' });
+    await change(5, { image: { kind: 'DRAWING', drawing: 'WHALE' } }).expect(422);
+    await change(5, { image: null }).expect(200);
+    expect(await told()).toEqual([null, null, null]);
   });
 
   it('takes sections, keeps them for whoever does not name them, and tells the customer how much of each they did (ADR-0177 §2)', async () => {

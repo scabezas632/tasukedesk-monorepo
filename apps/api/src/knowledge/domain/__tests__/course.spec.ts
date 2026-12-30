@@ -21,6 +21,8 @@ import {
   MAX_COURSE_TITLE,
 } from '../course.js';
 import type { CourseContent, CourseSection, WrittenCourseContent } from '../course.js';
+import { COURSE_DRAWINGS } from '../course-image.js';
+import type { CourseImage } from '../course-image.js';
 
 const id = (suffix: string): string => `00000000-0000-7000-8000-0000000000${suffix}`;
 const [PRODUCT, ANA, LUIS, ENTER, KEYS, INVITE] = [id('aa'), id('e1'), id('e2'), id('a1'), id('a2'), id('a3')];
@@ -30,7 +32,7 @@ const clock = new FakeClock(new Date('2026-12-25T12:00:00.000Z'));
 const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
 const ctx = (agentId = ANA) => contexts.create({ actor: agent(agentId), correlationId: 'corr-1' });
 
-const content = (overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Lo que hace falta para empezar.', audience: '', articleIds: [ENTER, KEYS], certificate: false, language: 'es', translations: [], sections: [], ...overrides });
+const content = (overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Lo que hace falta para empezar.', audience: '', articleIds: [ENTER, KEYS], certificate: false, language: 'es', translations: [], sections: [], image: null, ...overrides });
 const english = { language: 'en', title: 'First steps', description: 'All it takes to begin.', audience: '' } as const;
 const created = (overrides: Partial<CourseContent> = {}): Course => {
   const course = expectOk(Course.create({ productId: PRODUCT, content: content(overrides) }, ctx()));
@@ -82,6 +84,39 @@ describe('Course', () => {
       ['one that is too long in another language', { translations: [{ ...english, audience: 'x'.repeat(MAX_COURSE_AUDIENCE + 1) }] }, 'translations', 'TOO_LONG'],
     ])('refuses %s', (_name, overrides, field, reason) => {
       expect(expectErr(Course.create({ productId: PRODUCT, content: content(overrides) }, ctx()), InvalidCourseError)).toMatchObject({ field, reason });
+    });
+  });
+
+  /** ADR-0182 §2: one for every language. Without one, whoever shows the course draws the automatic one. */
+  describe('its image', () => {
+    const chart = { kind: 'DRAWING', drawing: 'CHART' } as const;
+    const uploaded = { kind: 'UPLOADED', imageId: id('f1') } as const;
+
+    it('is nothing until somebody chooses it: one of the drawings, or one they uploaded', () => {
+      expect(created().toSnapshot().content.image).toBeNull();
+      expect(expectOk(Course.create({ productId: PRODUCT, content: { title: 'x', description: '', articleIds: [], certificate: false } }, ctx())).toSnapshot().content.image).toBeNull();
+      for (const drawing of COURSE_DRAWINGS) expect(created({ image: { kind: 'DRAWING', drawing } }).toSnapshot().content.image).toEqual({ kind: 'DRAWING', drawing });
+      expect(created({ image: { kind: 'UPLOADED', imageId: id('f1').toUpperCase() } }).toSnapshot().content.image).toEqual(uploaded);
+    });
+
+    it('is a change like any other, seen at once in a published course, and taken away with nothing', () => {
+      const course = published();
+      for (const image of [chart, { ...chart }, uploaded, { ...uploaded }, { kind: 'UPLOADED', imageId: id('f2') }, null, null] as const) expectOk(course.change(content({ image }), ctx(LUIS)));
+      expect([course.toSnapshot().content.image, typesOf(course)]).toEqual([null, [COURSE_UPDATED, COURSE_UPDATED, COURSE_UPDATED, COURSE_UPDATED]]);
+      expect(course.toSnapshot().updatedBy).toBe(LUIS);
+    });
+
+    it('stays as it was for who does not know of it', () => {
+      const course = created({ image: uploaded });
+      expectOk(course.change({ ...content({ title: 'Otro' }), image: undefined }, ctx()));
+      expect(course.toSnapshot().content).toEqual(content({ title: 'Otro', image: uploaded }));
+    });
+
+    it.each([
+      ['a drawing there is not', { kind: 'DRAWING', drawing: 'WHALE' }],
+      ['one that is not an id', { kind: 'UPLOADED', imageId: 'nada' }],
+    ])('is never %s', (_, image) => {
+      expect(expectErr(Course.create({ productId: PRODUCT, content: content({ image: image as CourseImage }) }, ctx()), InvalidCourseError)).toMatchObject({ field: 'image', reason: 'INVALID' });
     });
   });
 

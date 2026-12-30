@@ -5,8 +5,10 @@ import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { ArticleImageRepository } from '../domain/article-image.repository.js';
 import { ArticleNotAllowedError } from '../domain/article.errors.js';
 import type { ArticleRepository } from '../domain/article.repository.js';
+import { uploadedImageOf } from '../domain/course-image.js';
 import { InvalidCourseError, CourseLimitReachedError, CourseNotFoundError } from '../domain/course.errors.js';
 import type { CourseArchivedError, CourseNotArchivedError } from '../domain/course.errors.js';
 import type { CourseRepository } from '../domain/course.repository.js';
@@ -18,6 +20,7 @@ import type { KnowledgeProductDirectory } from './ports/knowledge-product.direct
 export interface CourseWritingDeps {
   readonly courses: CourseRepository;
   readonly articles: Pick<ArticleRepository, 'listByProduct'>;
+  readonly images: Pick<ArticleImageRepository, 'use'>;
   /** Whether the product exists in the organization: a role naming a product is not proof of it. */
   readonly products: KnowledgeProductDirectory;
   readonly policy: KnowledgeAccessPolicy;
@@ -72,6 +75,17 @@ async function checkArticles(deps: CourseWritingDeps, course: Course, before: re
   return course.isPublished && !course.articleIds.some((id) => statuses.get(id) === 'PUBLISHED') ? Err(new InvalidCourseError('articleIds', 'NONE_PUBLISHED')) : Ok(undefined);
 }
 
+/**
+ * ADR-0182 §2: an uploaded image that a course takes is one of its product, and is marked as used in the unit of work that saves it, so the sweep of the unused ones and the save never both win.
+ * The one it had `before` is marked too: it stays for a while, for whoever puts it back. The one it keeps is not asked for again.
+ */
+async function takeImage(deps: CourseWritingDeps, course: Course, before: string | undefined, at: Date): Promise<Result<void, InvalidCourseError>> {
+  const named = uploadedImageOf(course.image);
+  if (named === before) return Ok(undefined);
+  const missing = await deps.images.use(course.productId, [named, before].filter((id) => id !== undefined), at);
+  return named !== undefined && missing.includes(named) ? Err(new InvalidCourseError('image', 'IMAGE_NOT_FOUND')) : Ok(undefined);
+}
+
 /** ADR-0170 §5, §9: a new course of a product, by one of its editors. Nobody else sees it until it is published. */
 export class CreateCourse {
   constructor(private readonly deps: CourseWritingDeps) {}
@@ -79,7 +93,8 @@ export class CreateCourse {
   async execute(command: CreateCourseCommand): Promise<Result<CourseSaved & { readonly courseId: string }, CreateCourseError>> {
     const productId = canonicalUuid(command.productId) ?? command.productId;
     if (!this.deps.policy.allows(command.actor, productId, 'EDITOR')) return Err(new ArticleNotAllowedError());
-    const created = Course.create({ productId, content: command.content }, this.deps.contexts.create({ actor: command.actor, correlationId: command.correlationId }));
+    const ctx = this.deps.contexts.create({ actor: command.actor, correlationId: command.correlationId });
+    const created = Course.create({ productId, content: command.content }, ctx);
     if (created.isErr()) return created;
     const course = created.unwrap();
     return this.deps.unitOfWork.run(async (): Promise<Result<CourseSaved & { readonly courseId: string }, CreateCourseError>> => {
@@ -87,6 +102,8 @@ export class CreateCourse {
       if ((await this.deps.courses.countByProduct(productId)) >= MAX_COURSES) return Err(new CourseLimitReachedError(MAX_COURSES));
       const checked = await checkArticles(this.deps, course, []);
       if (checked.isErr()) return checked;
+      const taken = await takeImage(this.deps, course, undefined, ctx.now);
+      if (taken.isErr()) return taken;
       const saved = await this.deps.courses.save(course);
       return saved.isErr() ? saved : Ok({ courseId: course.id, version: course.version + 1 });
     });
@@ -108,12 +125,14 @@ abstract class CourseChange<C extends CourseCommand, E> {
       if (loaded.isErr()) return loaded;
       const course = loaded.unwrap();
       if (course.version !== command.expectedVersion) return Err(new ConcurrencyError('Course', course.id));
-      const before = course.articleIds;
+      const [before, image] = [course.articleIds, uploadedImageOf(course.image)];
       const decided = this.decide(course, command, ctx);
       if (decided.isErr()) return decided;
       if (course.peekEvents().length === 0) return Ok({ version: course.version });
       const checked = this.checksArticles ? await checkArticles(this.deps, course, before) : Ok(undefined);
       if (checked.isErr()) return checked;
+      const taken = await takeImage(this.deps, course, image, ctx.now);
+      if (taken.isErr()) return taken;
       const written = await this.deps.courses.save(course);
       return written.isErr() ? written : Ok({ version: course.version + 1 });
     });

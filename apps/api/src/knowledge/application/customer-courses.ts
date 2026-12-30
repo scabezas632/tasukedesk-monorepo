@@ -3,6 +3,8 @@ import type { Clock } from '../../shared/kernel/clock.js';
 import type { IdGenerator } from '../../shared/kernel/id-generator.js';
 import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { ArticleImageNotFoundError } from '../domain/article-image.errors.js';
 import { ArticleNotFoundError } from '../domain/article.errors.js';
 import type { ArticleRepository, SuggestableArticle } from '../domain/article.repository.js';
 import type { Article, ArticleLanguage } from '../domain/article.js';
@@ -13,11 +15,14 @@ import type { KnowledgeSettingsRepository } from '../domain/knowledge-settings.r
 import { CourseNotFoundError } from '../domain/course.errors.js';
 import type { CourseRepository, PublishedCourse } from '../domain/course.repository.js';
 import type { Course, CourseContent } from '../domain/course.js';
+import { uploadedImageOf } from '../domain/course-image.js';
+import type { CourseImage } from '../domain/course-image.js';
 import { completionOf, NO_PROGRESS, takesThePlace, walkOf } from '../domain/learning-progress.js';
 import type { CompletionState, LearningProgress, CourseWalk } from '../domain/learning-progress.js';
 import { courseToldIn, readIn } from '../domain/reading-language.js';
 import type { ToldSection } from '../domain/reading-language.js';
 import { byTitle } from '../domain/topic-shelves.js';
+import type { ReadArticleImage } from './article-images.js';
 import { totalMinutes } from './article-lengths.js';
 import type { ArticleLengths, MinutesOfArticle } from './article-lengths.js';
 import { offerOf, readableBy } from './customer-articles.js';
@@ -28,6 +33,7 @@ import { pathEndingsOf } from './learning-path-settling.js';
 import type { PathEndingDeps } from './learning-path-settling.js';
 import { askedExamOf, offerOfExam } from './offered-exam.js';
 import type { OfferedExam } from './offered-exam.js';
+import type { ArticleImageContent } from './ports/article-images.js';
 import type { KnowledgeAppearanceDirectory } from './ports/knowledge-appearance.directory.js';
 import type { KnowledgeCustomerSource } from './ports/knowledge-customer.source.js';
 import type { KnowledgeReaderDirectory } from './ports/knowledge-reader.directory.js';
@@ -70,6 +76,8 @@ export interface OfferedCourse extends Omit<CourseWalk, 'articles'> {
   readonly description: string;
   /** Who it is for, in the same language as the title (ADR-0178 §2); `null` when it does not say it. */
   readonly audience: string | null;
+  /** The one that was chosen for it, in any language; `null` for the automatic drawing (ADR-0182 §2). */
+  readonly image: CourseImage | null;
   /** The one those two are in: the original when the course does not say them in that of the customer (ADR-0172 §5). */
   readonly language: ArticleLanguage;
   readonly articleCount: number;
@@ -100,8 +108,8 @@ export function offeredCourses({ courses, articles, exams, names, minutesOf }: P
       const exam = exams.get(course.id);
       const walk = walkOf({ ...course, asksForExam: exam !== undefined }, readable, progress);
       if (walk === null) return [];
-      const { id, title, description, audience, language, certificate, productId } = course;
-      const offered = { id, title, description, audience: audience || null, language, minutes: totalMinutes(walk.articles, minutesOf), completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: certificate && names.has(productId) };
+      const { id, title, description, audience, image, language, certificate, productId } = course;
+      const offered = { id, title, description, audience: audience || null, image, language, minutes: totalMinutes(walk.articles, minutesOf), completedCount: walk.completedCount, finishedAt: walk.finishedAt, exam: offerOfExam(exam, progress), givesCertificate: certificate && names.has(productId) };
       return [{ offered, productId, read: walk.articles, sections: sectionsWalked(course.sections, walk, progress, minutesOf) }];
     })
     .sort((a, b) => stageOf(a.offered) - stageOf(b.offered) || byTitle(a.offered, b.offered));
@@ -167,7 +175,7 @@ export class GetCustomerCourse {
     const found = await readableCourse(this.deps, actor, courseId, language);
     if (found.isNone()) return Err(new CourseNotFoundError());
     const { course: { id, productId }, content, readable } = found.unwrap();
-    const { title, description, audience, articleIds, certificate, sections } = content;
+    const { title, description, audience, image, articleIds, certificate, sections } = content;
     const [exam, progress, gives, minutesOf] = await Promise.all([
       askedExamOf(this.deps.exams, id),
       progressOf(this.deps.progress, actor, [productId]),
@@ -180,6 +188,7 @@ export class GetCustomerCourse {
     return Ok({
       id, title, description, certificateLook,
       audience: audience || null,
+      image,
       language: content.language,
       minutes: totalMinutes(walk.articles, minutesOf),
       completedCount: walk.completedCount,
@@ -189,6 +198,19 @@ export class GetCustomerCourse {
       articles: walk.articles.map(inAcademy(progress, minutesOf)),
       sections: sectionsWalked(sections, walk, progress, minutesOf),
     });
+  }
+}
+
+/** ADR-0182 §2: the image that was uploaded for a course the customer reads, while it is the one the course has. */
+export class ReadCustomerCourseImage {
+  constructor(private readonly deps: Pick<CustomerCoursesDeps, 'articles' | 'courses' | 'customers'> & { readonly images: Pick<ReadArticleImage, 'open'> }) {}
+
+  async execute({ actor, courseId, imageId }: { readonly actor: ActorRef; readonly courseId: string; readonly imageId: string }): Promise<Result<ArticleImageContent, ArticleImageNotFoundError>> {
+    const found = await readableCourse(this.deps, actor, courseId);
+    if (found.isNone()) return Err(new ArticleImageNotFoundError());
+    const { productId, image } = found.unwrap().course;
+    const shown = uploadedImageOf(image);
+    return shown !== undefined && shown === canonicalUuid(imageId) ? this.deps.images.open(actor.tenantId, productId, shown) : Err(new ArticleImageNotFoundError());
   }
 }
 

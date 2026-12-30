@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { COURSE_DRAWINGS, COURSE_PICTURE_SIZE, automaticDrawing, pictureOfDrawing } from '../index.js';
+import type { CourseImage } from '../generated/models.js';
+import { CourseDrawing } from '../generated/models.js';
+import { COURSE_DRAWINGS, COURSE_PICTURE_SIZE, automaticDrawing, drawingOfCourse, pictureOfDrawing } from '../index.js';
 
 const idOf = (index: number): string => `0198f0c1-7b2e-7c3a-9d41-${index.toString(16).padStart(12, '0')}`;
 
@@ -8,6 +10,19 @@ describe('the drawings of the courses (ADR-0182 §3)', () => {
     expect(COURSE_DRAWINGS).toEqual(['TEAM', 'DOCUMENT', 'CALCULATION', 'CALENDAR', 'PHONE', 'CHART', 'PURCHASE', 'INVOICE', 'DELIVERY', 'SECURITY', 'SETTINGS', 'CONVERSATION']);
     expect(new Set(COURSE_DRAWINGS.map((drawing) => pictureOfDrawing(drawing).ground)).size).toBe(12);
     expect(COURSE_PICTURE_SIZE.width / COURSE_PICTURE_SIZE.height).toBeCloseTo(16 / 9);
+  });
+
+  it('are the ones the API takes, no more and no less', () => {
+    expect([...COURSE_DRAWINGS].sort()).toEqual(Object.values(CourseDrawing).sort());
+  });
+
+  it('are what a course shows: the one that was chosen, or the automatic one', () => {
+    const id = idOf(1);
+    const other = COURSE_DRAWINGS.find((drawing) => drawing !== automaticDrawing(id)) ?? 'TEAM';
+    expect(drawingOfCourse({ id, image: { kind: 'DRAWING', drawing: other } })).toBe(other);
+    const later = { kind: 'DRAWING', drawing: 'WHALE' } as unknown as CourseImage;
+    // An uploaded one that does not load, nobody's choice, an API that does not say it yet, and a drawing of a later version.
+    for (const image of [{ kind: 'UPLOADED', imageId: id } as const, null, undefined, later]) expect(drawingOfCourse({ id, image })).toBe(automaticDrawing(id));
   });
 
   it.each(COURSE_DRAWINGS)('%s has only colours of its own, in shapes that are filled or drawn', (drawing) => {

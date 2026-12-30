@@ -35,7 +35,7 @@ export function courseRepositoryContract(make: () => Promise<CourseWorld>): void
     await world.reset();
   });
 
-  const content = (overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Para empezar.', audience: '', articleIds: [KEYS, ENTER], certificate: true, language: 'es', translations: [], sections: [], ...overrides });
+  const content = (overrides: Partial<CourseContent> = {}): CourseContent => ({ title: 'Primeros pasos', description: 'Para empezar.', audience: '', articleIds: [KEYS, ENTER], certificate: true, language: 'es', translations: [], sections: [], image: null, ...overrides });
   const stored = async (overrides: Partial<CourseContent> = {}, change?: (course: Course) => void, productId = PRODUCT): Promise<string> => {
     const course = expectOk(Course.create({ productId, content: content(overrides) }, ctx()));
     change?.(course);
@@ -61,6 +61,24 @@ export function courseRepositoryContract(make: () => Promise<CourseWorld>): void
     const courseId = await stored(languages, publish);
     expect((await load(courseId)).toSnapshot().content).toEqual(content(languages));
     expect(await world.courses.listPublished([PRODUCT])).toEqual([{ id: courseId, productId: PRODUCT, ...content(languages) }]);
+  });
+
+  it('stores its image, a drawing or one that was uploaded, and tells of it with the published ones (ADR-0182 §2)', async () => {
+    for (const image of [{ kind: 'DRAWING', drawing: 'CALENDAR' }, { kind: 'UPLOADED', imageId: KEYS }] as const) {
+      const courseId = await stored({ image }, publish);
+      expect((await load(courseId)).toSnapshot().content).toEqual(content({ image }));
+      expect(await world.courses.listPublished([PRODUCT])).toContainEqual({ id: courseId, productId: PRODUCT, ...content({ image }) });
+    }
+  });
+
+  it('forgets the image that was taken away, or that another took the place of', async () => {
+    const courseId = await stored({ image: { kind: 'UPLOADED', imageId: KEYS } });
+    for (const image of [{ kind: 'DRAWING', drawing: 'TEAM' }, null] as const) {
+      const course = await load(courseId);
+      expectOk(course.change(content({ image }), ctx()));
+      expectOk(await world.courses.save(course));
+      expect((await load(courseId)).toSnapshot().content).toEqual(content({ image }));
+    }
   });
 
   it('stores its sections in order, with what each says in other languages, and tells of them with the published ones (ADR-0177 §2)', async () => {

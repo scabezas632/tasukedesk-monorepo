@@ -7,6 +7,7 @@ import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-cu
 import { InMemoryArticleCaptionsRepository, InMemoryArticleImageRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleVideoStore } from '../../../../test/fakes/in-memory-article-video.store.js';
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
@@ -44,6 +45,7 @@ describe('the video of an article heard in another language (ADR-0179 §6)', () 
   const customers = new FakeKnowledgeCustomers({ productIds: [PRODUCT], aliases: [] });
   let articles: InMemoryArticleRepository;
   let versions: InMemoryArticleVersionRepository;
+  let courses: InMemoryCourseRepository;
   let videos: InMemoryArticleVideoRepository;
   let store: InMemoryArticleVideoStore;
   let clock: FakeClock;
@@ -59,6 +61,7 @@ describe('the video of an article heard in another language (ADR-0179 §6)', () 
   };
 
   beforeEach(async () => {
+    courses = new InMemoryCourseRepository();
     clock = new FakeClock(NOW);
     [articles, versions, videos, store] = [new InMemoryArticleRepository(), new InMemoryArticleVersionRepository(), new InMemoryArticleVideoRepository(), new InMemoryArticleVideoStore(clock)];
     writing = {
@@ -141,7 +144,7 @@ describe('the video of an article heard in another language (ADR-0179 §6)', () 
     expectOk(await saveEnglish(articleId, { audioId: now }));
     await publishEnglish(articleId);
     clock.advance({ minutes: 8 * 24 * 60 });
-    await new SweepUnusedArticleFiles({ kind: 'video', files: videos, articles, versions, store, clock, logger: new FakeAppLogger() }).execute(TEST_TENANT_ID);
+    await new SweepUnusedArticleFiles({ kind: 'video', files: videos, articles, versions, courses, store, clock, logger: new FakeAppLogger() }).execute(TEST_TENANT_ID);
     expect(videos.all().map(({ id }) => id).sort()).toEqual([picture, before, now].sort());
     expect(videos.all().map(({ id }) => id)).not.toContain(unnamed);
   });

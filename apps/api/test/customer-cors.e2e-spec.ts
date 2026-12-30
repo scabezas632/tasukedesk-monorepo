@@ -46,6 +46,7 @@ describe('CORS of the customer routes (ADR-0044)', () => {
       ['/v1/me/articles/01a', 'GET'],
       ['/v1/me/articles/01a/reading', 'PUT'],
       ['/v1/me/articles/01a/images/01b', 'GET'],
+      ['/v1/me/courses/01a/images/01b', 'GET'],
       ['/v1/me/articles/01a/videos/01b', 'GET'],
       // ADR-0107 §18: the appearance the widget reads by its product-key before anyone signs in, revalidated with If-None-Match.
       ['/v1/widget/appearance', 'GET'],

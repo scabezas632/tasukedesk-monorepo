@@ -6,6 +6,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeKnowledgeCustomers } from '../../../../test/fakes/fake-knowledge-customers.js';
 import { InMemoryArticleCaptionsRepository, InMemoryArticleImageRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryExamRepository } from '../../../../test/fakes/in-memory-exam.repository.js';
 import { InMemoryKnowledgeSettingsRepository } from '../../../../test/fakes/in-memory-knowledge-settings.repository.js';
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
@@ -47,6 +48,7 @@ const foreigner: ActorRef = { ...customer, productId: OTHER_PRODUCT };
 describe('the subtitles of the videos of the articles (ADR-0179 §5)', () => {
   let articles: InMemoryArticleRepository;
   let versions: InMemoryArticleVersionRepository;
+  let courses: InMemoryCourseRepository;
   let videos: InMemoryArticleVideoRepository;
   let captions: InMemoryArticleCaptionsRepository;
   let scheduler: InMemoryScheduler;
@@ -63,6 +65,7 @@ describe('the subtitles of the videos of the articles (ADR-0179 §5)', () => {
   };
 
   beforeEach(async () => {
+    courses = new InMemoryCourseRepository();
     clock = new FakeClock(NOW);
     [articles, versions, videos, captions] = [new InMemoryArticleRepository(), new InMemoryArticleVersionRepository(), new InMemoryArticleVideoRepository(), new InMemoryArticleCaptionsRepository()];
     const ids = new FakeIdGenerator();
@@ -214,7 +217,7 @@ describe('the subtitles of the videos of the articles (ADR-0179 §5)', () => {
     await publish(articleId);
     passDays(8);
     const logger = new FakeAppLogger();
-    await new SweepUnusedArticleFiles({ kind: 'captions', files: captions, articles, versions, store: NO_BYTES, clock, logger }).execute(TEST_TENANT_ID);
+    await new SweepUnusedArticleFiles({ kind: 'captions', files: captions, articles, versions, courses, store: NO_BYTES, clock, logger }).execute(TEST_TENANT_ID);
     expect(captions.all().map(({ id }) => id).sort()).toEqual([before, now, translated].sort());
     expect(captions.all().map(({ id }) => id)).not.toContain(unnamed);
     expect(logger.infos.map(({ event }) => event)).toEqual(['unused_article_captions_swept']);

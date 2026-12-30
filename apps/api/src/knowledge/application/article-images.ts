@@ -97,7 +97,8 @@ export class ReadArticleImage {
     return (await this.deps.articles.publishesFile(productId, 'image', imageId)) ? this.open(tenantId, productId, imageId) : Err(new ArticleImageNotFoundError());
   }
 
-  private async open(tenantId: TenantId, productId: string, imageId: string): Promise<Result<ArticleImageContent, ArticleImageNotFoundError>> {
+  /** Any image of the product. It asks nothing about who reads either: the caller has checked that they read what shows it. */
+  async open(tenantId: TenantId, productId: string, imageId: string): Promise<Result<ArticleImageContent, ArticleImageNotFoundError>> {
     const image = await this.deps.images.find(productId, imageId);
     if (image.isNone()) return Err(new ArticleImageNotFoundError());
     const { id } = image.unwrap();

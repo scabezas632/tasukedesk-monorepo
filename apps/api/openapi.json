@@ -151,6 +151,14 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "image": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CourseImage"
+              }
+            ],
+            "nullable": true
+          },
           "language": {
             "enum": [
               "es",
@@ -178,6 +186,7 @@
           "title",
           "description",
           "audience",
+          "image",
           "language",
           "minutes",
           "completedCount",
@@ -274,6 +283,14 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "image": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CourseImage"
+              }
+            ],
+            "nullable": true
+          },
           "language": {
             "enum": [
               "es",
@@ -295,6 +312,7 @@
           "title",
           "description",
           "audience",
+          "image",
           "language",
           "articleCount",
           "minutes",
@@ -10351,6 +10369,14 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "image": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CourseImage"
+              }
+            ],
+            "nullable": true
+          },
           "language": {
             "enum": [
               "es",
@@ -10418,6 +10444,7 @@
           "language",
           "translations",
           "sections",
+          "image",
           "updatedAt",
           "updatedBy"
         ],
@@ -10442,6 +10469,67 @@
           "version"
         ],
         "type": "object"
+      },
+      "CourseDrawing": {
+        "enum": [
+          "TEAM",
+          "DOCUMENT",
+          "CALCULATION",
+          "CALENDAR",
+          "PHONE",
+          "CHART",
+          "PURCHASE",
+          "INVOICE",
+          "DELIVERY",
+          "SECURITY",
+          "SETTINGS",
+          "CONVERSATION"
+        ],
+        "type": "string"
+      },
+      "CourseImage": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "drawing": {
+                "$ref": "#/components/schemas/CourseDrawing"
+              },
+              "kind": {
+                "enum": [
+                  "DRAWING"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "drawing"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "imageId": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "UPLOADED"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "imageId"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "CourseList": {
         "additionalProperties": false,
@@ -10497,6 +10585,14 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "image": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CourseImage"
+              }
+            ],
+            "nullable": true
+          },
           "languages": {
             "items": {
               "enum": [
@@ -10546,6 +10642,7 @@
           "articleIds",
           "minutes",
           "certificate",
+          "image",
           "exam",
           "finishers",
           "updatedAt",
@@ -11048,6 +11145,14 @@
           "description": {
             "maxLength": 1200,
             "type": "string"
+          },
+          "image": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CourseImage"
+              }
+            ],
+            "nullable": true
           },
           "language": {
             "enum": [
@@ -23639,6 +23744,14 @@
             "maximum": 9007199254740991,
             "minimum": 1,
             "type": "integer"
+          },
+          "image": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CourseImage"
+              }
+            ],
+            "nullable": true
           },
           "language": {
             "enum": [
@@ -58787,6 +58900,109 @@
               }
             },
             "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "tags": [
+          "CustomerAcademy"
+        ]
+      }
+    },
+    "/v1/me/courses/{id}/images/{imageId}": {
+      "get": {
+        "operationId": "customerAcademyCourseImage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "imageId",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The image, as WebP"
           },
           "401": {
             "content": {

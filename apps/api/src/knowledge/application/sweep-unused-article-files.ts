@@ -6,6 +6,8 @@ import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import type { ArticleFile, ArticleFileKind } from '../domain/article-file.js';
 import type { ArticleFileRepository } from '../domain/article-file.repository.js';
 import type { ArticleRepository, ArticleVersionRepository } from '../domain/article.repository.js';
+import { uploadedImageOf } from '../domain/course-image.js';
+import type { CourseRepository } from '../domain/course.repository.js';
 
 /** The scheduler task that deletes the files of a kind no article names (ADR-0170 §1). Its payload is empty: it works on the tenant it runs in. */
 export const SWEEP_UNUSED_FILES_TASKS = { image: 'knowledge.sweep-unused-images', video: 'knowledge.sweep-unused-videos', captions: 'knowledge.sweep-unused-captions' } as const satisfies Record<ArticleFileKind, string>;
@@ -36,7 +38,7 @@ export const NO_BYTES: ArticleFileBytes = { delete: () => Promise.resolve() };
 const FILES_OF = { image: 'images', video: 'videos', captions: 'captions' } as const satisfies Record<ArticleFileKind, string>;
 
 /**
- * ADR-0170 §1: deletes the files of a kind that no draft, no published article and no kept version has named for a week, in the tenant of the run. One that is still named is marked as used
+ * ADR-0170 §1: deletes the files of a kind that no draft, no published article, no kept version and no course (ADR-0182 §2) has named for a week, in the tenant of the run. One that is still named is marked as used
  * now, so the next runs look at others. One that is not is marked as being deleted, unless a save took it meanwhile, and only then loses its bytes and its row, in that order: one the store
  * fails to delete keeps the mark, no article takes it, and the next run, a day later, tries again. It stops none of the others.
  */
@@ -47,6 +49,7 @@ export class SweepUnusedArticleFiles {
       readonly files: ArticleFileRepository<ArticleFile>;
       readonly articles: Pick<ArticleRepository, 'filesNamed'>;
       readonly versions: Pick<ArticleVersionRepository, 'filesNamed'>;
+      readonly courses: Pick<CourseRepository, 'listByProduct'>;
       /** Not there while the installation keeps no files of the kind: nothing is deleted, and the rows wait for it. */
       readonly store: ArticleFileBytes | undefined;
       readonly clock: Clock;
@@ -88,7 +91,13 @@ export class SweepUnusedArticleFiles {
   private async namedOf(productId: string, files: readonly ArticleFile[]): Promise<ReadonlySet<string>> {
     const { kind, articles, versions } = this.deps;
     const ids = files.map((file) => file.id);
-    return new Set([...(await articles.filesNamed(productId, kind, ids)), ...(await versions.filesNamed(productId, kind, ids))]);
+    return new Set([...(await articles.filesNamed(productId, kind, ids)), ...(await versions.filesNamed(productId, kind, ids)), ...(kind === 'image' ? await this.shownByCourses(productId, ids) : [])]);
+  }
+
+  /** By a draft or an archived one too: it may come back. */
+  private async shownByCourses(productId: string, ids: readonly string[]): Promise<readonly string[]> {
+    const shown = new Set((await this.deps.courses.listByProduct(productId)).map(({ content }) => uploadedImageOf(content.image)));
+    return ids.filter((id) => shown.has(id));
   }
 
   /** Whether it is gone. */

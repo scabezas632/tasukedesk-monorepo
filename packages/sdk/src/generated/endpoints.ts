@@ -8479,6 +8479,29 @@ export const customerAcademyCourse = async (id: string,
 
 
 
+export const getCustomerAcademyCourseImageUrl = (id: string,
+    imageId: string,) => {
+
+
+
+
+  return `/v1/me/courses/${encodeURIComponent(String(id))}/images/${encodeURIComponent(String(imageId))}`
+}
+
+export const customerAcademyCourseImage = async (id: string,
+    imageId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getCustomerAcademyCourseImageUrl(id,imageId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getMyEscalationsListUrl = (params?: MyEscalationsListParams,) => {
   const normalizedParams = new URLSearchParams();
 

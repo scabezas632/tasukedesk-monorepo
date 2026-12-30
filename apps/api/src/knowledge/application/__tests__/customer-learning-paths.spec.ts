@@ -130,7 +130,7 @@ describe('the paths of a customer', () => {
     await archiveArticle(gone);
     await changeCourse(draft, (found) => expectOk(found.archive(ctx())));
     expect(await walked(whole)).toEqual([['Dos', 'Uno'], 0, null]);
-    expect((await opened(whole)).courses[0]).toEqual({ id: second, title: 'Dos', description: 'Sobre Dos', audience: null, language: 'es', articleCount: 1, minutes: 1, completedCount: 0, finishedAt: null, exam: null, givesCertificate: false });
+    expect((await opened(whole)).courses[0]).toEqual({ id: second, title: 'Dos', description: 'Sobre Dos', audience: null, image: null, language: 'es', articleCount: 1, minutes: 1, completedCount: 0, finishedAt: null, exam: null, givesCertificate: false });
     expect((await academy.execute({ actor: customer() })).learningPaths.map((one) => one.id)).toEqual([whole]);
     for (const learningPathId of [nothing, unpublished, GROUP, 'nada']) expectErr(await page.execute({ actor: customer(), learningPathId }), LearningPathNotFoundError);
     expectErr(await page.execute({ actor: agent, learningPathId: whole }), LearningPathNotFoundError);

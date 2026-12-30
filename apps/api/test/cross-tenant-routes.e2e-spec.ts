@@ -106,7 +106,7 @@ const articleOf = (tenant: Tenant) => ({ id: tenant.articleId, title: `Canary Ar
 /** The same article in its academy, which its customer did not complete, and the course it is in (ADR-0170 §5). */
 /** A minute and a half of video and a few words (ADR-0178 §1). */
 const academyArticleOf = (tenant: Tenant) => ({ ...articleOf(tenant), minutes: 2, completion: null });
-const walkOf = (tenant: Tenant) => ({ id: tenant.courseId, language: 'es', title: `Canary Course ${tenant.label}`, description: `Canary course description of ${tenant.label}`, audience: null, minutes: 2, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null }, givesCertificate: true });
+const walkOf = (tenant: Tenant) => ({ id: tenant.courseId, language: 'es', title: `Canary Course ${tenant.label}`, description: `Canary course description of ${tenant.label}`, audience: null, image: null, minutes: 2, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null }, givesCertificate: true });
 const courseOf = (tenant: Tenant) => ({ ...walkOf(tenant), articleCount: 1 });
 /** The look of a certificate where nobody chose one, nor a brand. */
 const PLAIN_LOOK = { design: { header: 'band', frame: 'classic', medal: true, title: { es: 'Certificado', en: 'Certificate' } }, brand: { logo: null, header: '#1e3a8a', headerInk: '#ffffff', accent: '#1e3a8a', ink: '#111827', soft: '#585d68' } };
@@ -491,6 +491,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/me/courses/{id}': (_, b) => [
     probe('customer', 'GET', `/v1/me/courses/${b.courseId}`, NOT_FOUND),
     probe('groupCustomer', 'GET', `/v1/me/courses/${b.courseId}`, NOT_FOUND),
+  ],
+  'GET /v1/me/courses/{id}/images/{imageId}': (_, b) => [
+    probe('customer', 'GET', `/v1/me/courses/${b.courseId}/images/${b.articleImageId}`, NOT_FOUND),
+    probe('groupCustomer', 'GET', `/v1/me/courses/${b.courseId}/images/${b.articleImageId}`, NOT_FOUND),
   ],
   'GET /v1/me/learning-paths/{id}': (_, b) => [
     probe('customer', 'GET', `/v1/me/learning-paths/${b.learningPathId}`, NOT_FOUND),

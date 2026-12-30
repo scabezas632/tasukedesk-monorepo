@@ -6,6 +6,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryArticleCaptionsRepository, InMemoryArticleImageRepository, InMemoryArticleVideoRepository } from '../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleImageStore } from '../../../../test/fakes/in-memory-article-image.store.js';
 import { InMemoryArticleRepository, InMemoryArticleVersionRepository } from '../../../../test/fakes/in-memory-article.repository.js';
+import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-course.repository.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
@@ -16,6 +17,7 @@ import { Err, Ok } from '../../../shared/kernel/result.js';
 import { ArticleImageNotFoundError, InvalidArticleImageError } from '../../domain/article-image.errors.js';
 import { ArticleNotAllowedError, InvalidArticleError } from '../../domain/article.errors.js';
 import type { ArticleContent } from '../../domain/article.js';
+import { Course } from '../../domain/course.js';
 import { ReadArticleImage, UploadArticleImage } from '../article-images.js';
 import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, SaveArticleDraft } from '../article-writing.js';
 import type { ArticleWritingDeps } from '../article-writing.js';
@@ -45,6 +47,7 @@ const showing = (...ids: string[]): string => ids.map((id) => `![Foto](attachmen
 describe('the images of the articles (ADR-0170 §1)', () => {
   let articles: InMemoryArticleRepository;
   let versions: InMemoryArticleVersionRepository;
+  let courses: InMemoryCourseRepository;
   let images: InMemoryArticleImageRepository;
   let store: InMemoryArticleImageStore;
   let scheduler: InMemoryScheduler;
@@ -54,6 +57,7 @@ describe('the images of the articles (ADR-0170 §1)', () => {
   const policy = new KnowledgeAccessPolicy();
 
   beforeEach(() => {
+    courses = new InMemoryCourseRepository();
     [articles, versions, images, store] = [new InMemoryArticleRepository(), new InMemoryArticleVersionRepository(), new InMemoryArticleImageRepository(), new InMemoryArticleImageStore()];
     const ids = new FakeIdGenerator();
     scheduler = new InMemoryScheduler(ids);
@@ -226,7 +230,7 @@ describe('the images of the articles (ADR-0170 §1)', () => {
   });
 
   describe('the sweep of those nobody names', () => {
-    const sweep = () => new SweepUnusedArticleFiles({ kind: 'image', files: images, articles, versions, store, clock, logger }).execute(TEST_TENANT_ID);
+    const sweep = () => new SweepUnusedArticleFiles({ kind: 'image', files: images, articles, versions, courses, store, clock, logger }).execute(TEST_TENANT_ID);
     const kept = (): string[] => images.all().map((image) => image.id).sort();
 
     it('deletes an image seven days after it was last used, its bytes and its row, and looks again a day later', async () => {
@@ -253,6 +257,21 @@ describe('the images of the articles (ADR-0170 §1)', () => {
       await sweep();
       expect(kept()).toEqual([drafted, published, archived, kept1].sort());
       expect(store.keys()).not.toContain(`${TEST_TENANT_ID}/${unused}`);
+    });
+
+    it('never deletes the one a course shows, whatever its state (ADR-0182 §2)', async () => {
+      const [drafted, archived, dropped] = [await uploaded(), await uploaded(), await uploaded()];
+      const course = async (imageId: string, change?: (course: Course) => void): Promise<void> => {
+        const made = expectOk(Course.create({ productId: PRODUCT, content: { title: 'Uno', description: '', articleIds: [], certificate: false, image: { kind: 'UPLOADED', imageId } } }, writing.contexts.create({ actor: editor })));
+        change?.(made);
+        expectOk(await courses.save(made));
+      };
+      await course(drafted);
+      await course(archived, (made) => expectOk(made.archive(writing.contexts.create({ actor: editor }))));
+      await course(dropped, (made) => expectOk(made.change({ title: 'Uno', description: '', articleIds: [], certificate: false, image: null }, writing.contexts.create({ actor: editor }))));
+      passDays(8);
+      await sweep();
+      expect(kept()).toEqual([drafted, archived].sort());
     });
 
     it('gives an image a while more from the last time it was seen in use, so dropping it can be undone', async () => {

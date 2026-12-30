@@ -1,3 +1,5 @@
+import type { CourseDrawing, CourseImage } from './generated/models.js';
+
 /**
  * ADR-0182 §2, §3: the drawings of the courses of an academy, which the portal shows and Dojo offers. They are Tasuke's own, 16:9, each with its colours in every theme. They are data and not
  * markup, so whoever draws them writes no HTML; and functions, so a bundle that draws none (the help button's) carries none.
@@ -21,7 +23,7 @@ export const COURSE_PICTURE_SIZE = { width: 320, height: 180 } as const;
 
 /** The first twelve, and the only ones a course may get by itself: one added later is only chosen by hand, so no course changes its drawing with a new version. */
 const AUTOMATIC = ['TEAM', 'DOCUMENT', 'CALCULATION', 'CALENDAR', 'PHONE', 'CHART', 'PURCHASE', 'INVOICE', 'DELIVERY', 'SECURITY', 'SETTINGS', 'CONVERSATION'] as const;
-export type CourseDrawing = (typeof AUTOMATIC)[number];
+/** Those of the gallery, in the order they are offered: what the API takes, which a test ties to this list. */
 export const COURSE_DRAWINGS: readonly CourseDrawing[] = AUTOMATIC;
 
 const INK = '#111827';
@@ -171,3 +173,7 @@ export function automaticDrawing(courseId: string): CourseDrawing {
   for (const character of courseId.toLowerCase()) hash = Math.imul(hash ^ character.charCodeAt(0), 0x01000193) >>> 0;
   return AUTOMATIC[hash % AUTOMATIC.length] ?? AUTOMATIC[0];
 }
+
+/** What is drawn of a course: the drawing that was chosen for it, or the automatic one. That is also what a course has while its uploaded image cannot be shown, or when it has a drawing this version does not know. */
+export const drawingOfCourse = ({ id, image }: { readonly id: string; readonly image?: CourseImage | null | undefined }): CourseDrawing =>
+  image?.kind === 'DRAWING' && COURSE_DRAWINGS.includes(image.drawing) ? image.drawing : automaticDrawing(id);

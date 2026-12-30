@@ -430,6 +430,16 @@ const completion = articleCompletionSchema.nullable();
 const minutes = z.int().min(1);
 /** ADR-0178 §2: who a course is for, in one line and in the language of its title. It only informs. `null` when it does not say it in that language. */
 const audience = z.string().nullable();
+/** ADR-0182 §3: the drawings of the gallery, which `@tasuke/sdk` draws. More may come. */
+export const courseDrawingSchema = z.enum(['TEAM', 'DOCUMENT', 'CALCULATION', 'CALENDAR', 'PHONE', 'CHART', 'PURCHASE', 'INVOICE', 'DELIVERY', 'SECURITY', 'SETTINGS', 'CONVERSATION']).meta({ id: 'CourseDrawing' });
+export type CourseDrawing = z.infer<typeof courseDrawingSchema>;
+/** ADR-0182 §2: the image of a course, the same in every language and only an ornament: a drawing of the gallery, or one that was uploaded as those of the articles of its product. */
+export const courseImageSchema = z
+  .discriminatedUnion('kind', [z.strictObject({ kind: z.literal('DRAWING'), drawing: courseDrawingSchema }), z.strictObject({ kind: z.literal('UPLOADED'), imageId: id })])
+  .meta({ id: 'CourseImage' });
+export type CourseImage = z.infer<typeof courseImageSchema>;
+/** `null` while nobody chose one: the course then has the drawing that `automaticDrawing` of `@tasuke/sdk` says. */
+const courseImage = courseImageSchema.nullable();
 
 /** What a customer sees of an article in the academy and in its search, before opening it. */
 export const academyArticleSchema = offeredArticleSchema.extend({ minutes, completion }).meta({ id: 'AcademyArticle' });
@@ -457,7 +467,7 @@ const givesCertificate = z.boolean();
 /** `language`: the one the title and the description of a course come in, the original when it does not say them in that of the customer (ADR-0172 §5). How far the customer is in a course: it counts the articles they read now, `articleCount`. `exam`: the one it ends with. `finishedAt` is for good, also when an article or an exam is added later. */
 const walked = { completedCount: z.int().min(0), finishedAt: instant.nullable(), exam, givesCertificate };
 const articleCount = wholeFromOne;
-export const academyCourseSummarySchema = z.object({ id, title: z.string(), description: z.string(), audience, language: articleLanguageSchema, articleCount, minutes, ...walked }).meta({ id: 'AcademyCourseSummary' });
+export const academyCourseSummarySchema = z.object({ id, title: z.string(), description: z.string(), audience, image: courseImage, language: articleLanguageSchema, articleCount, minutes, ...walked }).meta({ id: 'AcademyCourseSummary' });
 export type AcademyCourseSummary = z.infer<typeof academyCourseSummarySchema>;
 /** ADR-0177 §3: a path of courses before opening it: how many courses the customer sees in it, how many of them they finished, and the day they finished it, which is for good. */
 const walkedPath = { id, title: z.string(), description: z.string(), language: articleLanguageSchema, courseCount: wholeFromOne, minutes, completedCount: z.int().min(0), finishedAt: instant.nullable(), givesCertificate };
@@ -474,7 +484,7 @@ const academyCourseSectionSchema = z.object({ title: z.string(), language: artic
 
 /** `GET /v1/me/courses/:id` (ADR-0170 §5): a course as the customer goes through it. The order of its articles guides them and blocks nothing. `certificateLook` (§7): how the one it gives looks; `null` when it gives none. */
 export const academyCourseSchema = z
-  .object({ id, title: z.string(), description: z.string(), audience, language: articleLanguageSchema, minutes, ...walked, certificateLook: certificateLookSchema.nullable(), articles: z.array(academyArticleSchema).min(1), sections: z.array(academyCourseSectionSchema) })
+  .object({ id, title: z.string(), description: z.string(), audience, image: courseImage, language: articleLanguageSchema, minutes, ...walked, certificateLook: certificateLookSchema.nullable(), articles: z.array(academyArticleSchema).min(1), sections: z.array(academyCourseSectionSchema) })
   .meta({ id: 'AcademyCourse' });
 export type AcademyCourse = z.infer<typeof academyCourseSchema>;
 
@@ -808,8 +818,8 @@ export const MAX_COURSE_SECTIONS = 20;
  * What an editor puts together (ADR-0170 §5): `articleIds` in the order the customers are guided through them, each once. The wire takes a coarse length: the domain counts characters and names
  * the field it refuses. A draft needs a title only; publishing needs a description and an article the customers read now. `certificate`: whoever finishes it is given one (§7), once the academy
  * has a name. `language`: that of the title and the description, Spanish in a new one, and `translations` what they say in others, all of them: a customer is told of the course in one that is whole
- * (ADR-0172 §5). `audience` (ADR-0178 §2): who it is for, in a line that may be empty, and in each translation too. `sections` (ADR-0177 §2): none, or all of `articleIds` split among them in their order, each with its title in other languages; an empty list takes them away. Audience, languages
- * and sections left out stay as they are, but a course with sections whose `articleIds` change needs them. STRICT.
+ * (ADR-0172 §5). `audience` (ADR-0178 §2): who it is for, in a line that may be empty, and in each translation too. `sections` (ADR-0177 §2): none, or all of `articleIds` split among them in their order, each with its title in other languages; an empty list takes them away. `image` (ADR-0182 §2):
+ * the one it is shown with, `null` for the automatic drawing. Audience, languages, sections and image left out stay as they are, but a course with sections whose `articleIds` change needs them. STRICT.
  */
 const writtenCourseSectionSchema = z.strictObject({
   title: z.string().max(4 * MAX_COURSE_TITLE),
@@ -827,6 +837,7 @@ const courseContentSchema = z.strictObject({
   language: articleLanguageSchema.optional(),
   translations: z.array(z.strictObject({ language: articleLanguageSchema, title: z.string().max(4 * MAX_COURSE_TITLE), description: z.string().max(4 * MAX_COURSE_DESCRIPTION), audience: writtenAudience })).max(articleLanguageSchema.options.length).optional(),
   sections: z.array(writtenCourseSectionSchema).max(MAX_COURSE_SECTIONS).optional(),
+  image: courseImage.optional(),
 });
 
 /** `POST /v1/knowledge/courses`: a new draft of a product. */
@@ -850,7 +861,7 @@ export type ListCoursesQuery = z.infer<typeof listCoursesQuerySchema>;
 
 /** One row of `GET /v1/knowledge/courses`. Its states are those of an article. `finishers`: how many people finished it. `exam`: only while it is on. `languages`: those the customers are told of it in, the one of the title first. `minutes`: what the articles the customers read of it take, in their original language; `null` when they read none. */
 export const courseListItemSchema = z
-  .object({ id, status: articleStatusSchema, title: z.string(), languages: z.array(articleLanguageSchema), articleIds: z.array(id), minutes: minutes.nullable(), certificate: z.boolean(), exam: z.object({ questionCount: z.int().min(0) }).nullable(), finishers: tally, updatedAt: instant, updatedBy: articlePersonSchema.nullable() })
+  .object({ id, status: articleStatusSchema, title: z.string(), languages: z.array(articleLanguageSchema), articleIds: z.array(id), minutes: minutes.nullable(), certificate: z.boolean(), image: courseImage, exam: z.object({ questionCount: z.int().min(0) }).nullable(), finishers: tally, updatedAt: instant, updatedBy: articlePersonSchema.nullable() })
   .meta({ id: 'CourseListItem' });
 export type CourseListItem = z.infer<typeof courseListItemSchema>;
 /** The courses of a product, the last changed first. A product keeps at most 100, so there are no pages. */
@@ -872,6 +883,7 @@ export const courseSchema = z
     language: articleLanguageSchema,
     translations: z.array(z.object({ language: articleLanguageSchema, title: z.string(), description: z.string(), audience: z.string() }).meta({ id: 'CourseTranslation' })),
     sections: z.array(z.object({ title: z.string(), translations: z.array(z.object({ language: articleLanguageSchema, title: z.string() }).meta({ id: 'CourseSectionTranslation' })), articleIds: z.array(id) }).meta({ id: 'CourseSection' })),
+    image: courseImage,
     updatedAt: instant,
     updatedBy: articlePersonSchema.nullable(),
   })

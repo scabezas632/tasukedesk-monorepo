@@ -8,6 +8,8 @@ import { ARTICLE_LANGUAGES } from './article.js';
 import type { ArticleLanguage } from './article.js';
 import { parseIds, parseTitle, parseTranslations, sameIds, sameSet, sameWords } from './catalogue-content.js';
 import type { TranslatedWords } from './catalogue-content.js';
+import { parseCourseImage, sameCourseImage } from './course-image.js';
+import type { CourseImage } from './course-image.js';
 import { InvalidCourseError, CourseArchivedError, CourseNotArchivedError } from './course.errors.js';
 import type { CourseField, CourseFieldReason } from './course.errors.js';
 import { parseLine } from './text-line.js';
@@ -65,14 +67,17 @@ export interface CourseContent {
   readonly translations: readonly CourseTranslation[];
   /** None, or all the articles split among them: `articleIds` is theirs one after another (ADR-0177 §2). */
   readonly sections: readonly CourseSection[];
+  /** ADR-0182 §2: the same in every language; `null` while nobody chose one, and then whoever shows the course draws the automatic one. */
+  readonly image: CourseImage | null;
 }
 
 type WrittenAudience<T> = Omit<T, 'audience'> & { readonly audience?: string | undefined };
-/** As an editor sends it: who it is for, the languages and the sections, left out by who does not know of them, stay as they are. */
-export type WrittenCourseContent = WrittenAudience<Omit<CourseContent, 'language' | 'translations' | 'sections'>> & {
+/** As an editor sends it: who it is for, the languages, the sections and the image, left out by who does not know of them, stay as they are. */
+export type WrittenCourseContent = WrittenAudience<Omit<CourseContent, 'language' | 'translations' | 'sections' | 'image'>> & {
   readonly language?: ArticleLanguage | undefined;
   readonly translations?: readonly WrittenAudience<CourseTranslation>[] | undefined;
   readonly sections?: readonly CourseSection[] | undefined;
+  readonly image?: CourseImage | null | undefined;
 };
 
 export interface CourseSnapshot {
@@ -129,7 +134,9 @@ function parseContent({ language = ARTICLE_LANGUAGES[0], translations: others = 
   if (translations.isErr()) return translations;
   const sections = parseSections(parts, language, articleIds.unwrap());
   if (sections.isErr()) return sections;
-  return Ok({ title: title.unwrap(), description: description.unwrap(), audience: audience.unwrap(), articleIds: articleIds.unwrap(), certificate: content.certificate, language, translations: translations.unwrap(), sections: sections.unwrap() });
+  const image = parseCourseImage(content.image ?? null);
+  if (image.isErr()) return invalid('image', image.unwrapErr());
+  return Ok({ title: title.unwrap(), description: description.unwrap(), audience: audience.unwrap(), articleIds: articleIds.unwrap(), certificate: content.certificate, language, translations: translations.unwrap(), sections: sections.unwrap(), image: image.unwrap() });
 }
 
 /** What the customers need of it. */
@@ -144,6 +151,7 @@ const sameCourseWords = (a: CourseTranslation, b: CourseTranslation): boolean =>
 const sameContent = (a: CourseContent, b: CourseContent): boolean =>
   sameCourseWords(a, b) &&
   a.certificate === b.certificate &&
+  sameCourseImage(a.image, b.image) &&
   sameIds(a.articleIds, b.articleIds) &&
   sameSet(a.translations, b.translations, sameCourseWords) &&
   a.sections.length === b.sections.length &&
@@ -193,6 +201,10 @@ export class Course extends AggregateRoot<string> {
     return this.state.content.language;
   }
 
+  get image(): CourseImage | null {
+    return this.state.content.image;
+  }
+
   get articleIds(): readonly string[] {
     return [...this.state.content.articleIds];
   }
@@ -200,7 +212,7 @@ export class Course extends AggregateRoot<string> {
   /** Replaces the whole content. Changes nothing, and records nothing, when it is what was already there. */
   change(next: WrittenCourseContent, ctx: DomainContext): Result<void, InvalidCourseError | CourseArchivedError> {
     if (this.state.status === CourseStatus.ARCHIVED) return Err(new CourseArchivedError());
-    const { language, audience, translations, sections, articleIds } = this.state.content;
+    const { language, audience, translations, sections, articleIds, image } = this.state.content;
     if (next.sections === undefined && sections.length > 0) {
       const listed = parseArticleIds(next.articleIds);
       if (listed.isErr()) return listed;
@@ -214,6 +226,7 @@ export class Course extends AggregateRoot<string> {
       audience: next.audience ?? saidIn(original),
       translations: next.translations?.map((translation) => ({ ...translation, audience: translation.audience ?? saidIn(translation.language) })) ?? translations,
       sections: next.sections ?? sections,
+      image: next.image === undefined ? image : next.image,
     });
     if (parsed.isErr()) return parsed;
     const content = parsed.unwrap();

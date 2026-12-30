@@ -1,4 +1,6 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import type { StreamableFile } from '@nestjs/common';
+import { ApiResponse } from '@nestjs/swagger';
 import { academyCourseSchema, academyLearningPathSchema, academySchema, academySectionSchema, articleLanguageQuerySchema, foundArticleListSchema, searchArticlesRequestSchema } from '@tasuke/contracts';
 import type { Academy, AcademyCourse, AcademyLearningPath, AcademySection, ArticleLanguageQuery, FoundArticleList, SearchArticlesRequest } from '@tasuke/contracts';
 import { z } from 'zod';
@@ -9,12 +11,17 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { PortalAddress } from '../../../shared/infrastructure/http/portal-address.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { GetAcademy, GetAcademySection, SearchArticles } from '../../application/customer-academy.js';
-import { GetCustomerCourse } from '../../application/customer-courses.js';
+import { GetCustomerCourse, ReadCustomerCourseImage } from '../../application/customer-courses.js';
 import { GetCustomerLearningPath } from '../../application/customer-learning-paths.js';
+import { ARTICLE_IMAGE_CONTENT_TYPE } from '../../application/ports/article-images.js';
+import { articleImageResponse } from './article-image.response.js';
+import type { HeaderSink } from './article-image.response.js';
 import { academyArticle, academyArticles, academyCourse, academyCourseSummary, academyLearningPath, academyLearningPathSummary } from './completion.views.js';
 
 const placePath = z.object({ id: z.string().min(1).max(100) });
 type PlacePath = z.infer<typeof placePath>;
+const courseImagePath = placePath.extend({ imageId: z.string().min(1).max(100) });
+type CourseImagePath = z.infer<typeof courseImagePath>;
 
 /** The academy as a customer goes through it (ADR-0170 §2, §8), under `/v1/me`: what is published in their product, or in any product of their group, in the `language` they read or else in the original one (ADR-0172 §2). It asks nothing of the suggestions. */
 @Controller({ path: 'me', version: '1' })
@@ -26,6 +33,7 @@ export class CustomerAcademyController {
     private readonly getSection: GetAcademySection,
     private readonly searchArticles: SearchArticles,
     private readonly getCourse: GetCustomerCourse,
+    private readonly readImage: ReadCustomerCourseImage,
     private readonly getLearningPath: GetCustomerLearningPath,
   ) {}
 
@@ -62,6 +70,14 @@ export class CustomerAcademyController {
   @ApiProblems(401, 403, 404, 422, 500, 503)
   async course(@Param({ schema: placePath }) path: PlacePath, @Query({ schema: articleLanguageQuerySchema }) { language }: ArticleLanguageQuery, @CurrentContact() actor: ContactActor, @PortalAddress() portal: string | undefined): Promise<AcademyCourse> {
     return academyCourse(orProblem(await this.getCourse.execute({ actor, courseId: path.id, language })), portal);
+  }
+
+  /** The image that was uploaded for a course the customer reads (ADR-0182 §2), as WebP, while it is the one the course has. Anything else is the same 404 `ARTICLE_IMAGE_NOT_FOUND`: who shows the course draws its automatic one. */
+  @Get('courses/:id/images/:imageId')
+  @ApiResponse({ status: 200, description: 'The image, as WebP', content: { [ARTICLE_IMAGE_CONTENT_TYPE]: { schema: { type: 'string', format: 'binary' } } } })
+  @ApiProblems(401, 403, 404, 422, 500, 503)
+  async courseImage(@Param({ schema: courseImagePath }) path: CourseImagePath, @CurrentContact() actor: ContactActor, @Res({ passthrough: true }) response: HeaderSink): Promise<StreamableFile> {
+    return articleImageResponse(orProblem(await this.readImage.execute({ actor, courseId: path.id, imageId: path.imageId })), response);
   }
 
   /** A path of courses (ADR-0177 §3): the courses the customer sees in it, in its order, and how far they are. 404 `LEARNING_PATH_NOT_FOUND` for any other, one with no course to take now included. */

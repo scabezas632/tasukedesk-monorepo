@@ -60,7 +60,7 @@ import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate, Shar
 import type { CustomerCertificatesDeps } from './application/customer-certificates.js';
 import { AnswerExam, GetCustomerExam } from './application/customer-exams.js';
 import type { AnswerExamDeps } from './application/customer-exams.js';
-import { CompleteArticle, GetCustomerCourse, SettleCourses } from './application/customer-courses.js';
+import { CompleteArticle, GetCustomerCourse, ReadCustomerCourseImage, SettleCourses } from './application/customer-courses.js';
 import { GetExam, ListExamPassers, SaveExam } from './application/exam-editing.js';
 import { GetCertificatePage } from './application/get-certificate-page.js';
 import { KnowledgeAccessPolicy } from './application/knowledge-access.policy.js';
@@ -318,9 +318,9 @@ const followingCompany = <T>(useCase: Type<T> & (new (deps: CompanyProgressDeps)
 
 const arranging = <T>(useCase: Type<T> & (new (deps: CourseWritingDeps) => T)): FactoryProvider<T> => ({
   provide: useCase,
-  useFactory: (courses: CourseRepository, articles: ArticleRepository, products: KnowledgeProductDirectory, policy: KnowledgeAccessPolicy, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
-    new useCase({ courses, articles, products, policy, unitOfWork, contexts }),
-  inject: [COURSE_REPOSITORY, ARTICLE_REPOSITORY, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+  useFactory: (courses: CourseRepository, articles: ArticleRepository, images: ArticleImageRepository, products: KnowledgeProductDirectory, policy: KnowledgeAccessPolicy, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+    new useCase({ courses, articles, images, products, policy, unitOfWork, contexts }),
+  inject: [COURSE_REPOSITORY, ARTICLE_REPOSITORY, ARTICLE_IMAGE_REPOSITORY, KNOWLEDGE_PRODUCT_DIRECTORY, KnowledgeAccessPolicy, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
 });
 
 const arrangingPaths = <T>(useCase: Type<T> & (new (deps: LearningPathWritingDeps) => T)): FactoryProvider<T> => ({
@@ -487,16 +487,17 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
         captions: ArticleCaptionsRepository,
         articles: ArticleRepository,
         versions: ArticleVersionRepository,
+        courses: CourseRepository,
         clock: Clock,
       ): Record<ArticleFileKind, SweepUnusedArticleFiles> => {
-        const shared = { articles, versions, clock, logger: new NestAppLogger(SweepUnusedArticleFiles.name) };
+        const shared = { articles, versions, courses, clock, logger: new NestAppLogger(SweepUnusedArticleFiles.name) };
         return {
           image: new SweepUnusedArticleFiles({ ...shared, kind: 'image', files: images, store: imageStore }),
           video: new SweepUnusedArticleFiles({ ...shared, kind: 'video', files: videos, store: videoStore.isSome() ? videoStore.unwrap() : undefined }),
           captions: new SweepUnusedArticleFiles({ ...shared, kind: 'captions', files: captions, store: NO_BYTES }),
         };
       },
-      inject: [ARTICLE_IMAGE_REPOSITORY, ARTICLE_IMAGE_STORE, ARTICLE_VIDEO_REPOSITORY, ARTICLE_VIDEO_STORE, ARTICLE_CAPTIONS_REPOSITORY, ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, CLOCK],
+      inject: [ARTICLE_IMAGE_REPOSITORY, ARTICLE_IMAGE_STORE, ARTICLE_VIDEO_REPOSITORY, ARTICLE_VIDEO_STORE, ARTICLE_CAPTIONS_REPOSITORY, ARTICLE_REPOSITORY, ARTICLE_VERSION_REPOSITORY, COURSE_REPOSITORY, CLOCK],
     },
     {
       provide: GetKnowledgeSettings,
@@ -648,6 +649,11 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
       useFactory: (articles: ArticleRepository, courses: CourseRepository, exams: ExamRepository, settings: KnowledgeSettingsRepository, progress: LearningProgressStore, customers: KnowledgeCustomerSource, appearances: KnowledgeAppearanceDirectory, lengths: ArticleLengths) =>
         new GetCustomerCourse({ articles, courses, exams, settings, progress, customers, appearances, lengths }),
       inject: [ARTICLE_REPOSITORY, COURSE_REPOSITORY, EXAM_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, LEARNING_PROGRESS_STORE, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_APPEARANCE_DIRECTORY, ArticleLengths],
+    },
+    {
+      provide: ReadCustomerCourseImage,
+      useFactory: (articles: ArticleRepository, courses: CourseRepository, customers: KnowledgeCustomerSource, images: ReadArticleImage) => new ReadCustomerCourseImage({ articles, courses, customers, images }),
+      inject: [ARTICLE_REPOSITORY, COURSE_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, ReadArticleImage],
     },
     {
       provide: CompleteArticle,

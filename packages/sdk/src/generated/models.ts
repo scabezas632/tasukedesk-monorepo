@@ -22,6 +22,33 @@ export interface OfferedExam {
   questionCount: number;
 }
 
+export type CourseDrawing = typeof CourseDrawing[keyof typeof CourseDrawing];
+
+
+export const CourseDrawing = {
+  TEAM: 'TEAM',
+  DOCUMENT: 'DOCUMENT',
+  CALCULATION: 'CALCULATION',
+  CALENDAR: 'CALENDAR',
+  PHONE: 'PHONE',
+  CHART: 'CHART',
+  PURCHASE: 'PURCHASE',
+  INVOICE: 'INVOICE',
+  DELIVERY: 'DELIVERY',
+  SECURITY: 'SECURITY',
+  SETTINGS: 'SETTINGS',
+  CONVERSATION: 'CONVERSATION',
+} as const;
+
+export type CourseImage = {
+  drawing: CourseDrawing;
+  kind: 'DRAWING';
+} | {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  imageId: string;
+  kind: 'UPLOADED';
+};
+
 export type AcademyCourseSummaryLanguage = typeof AcademyCourseSummaryLanguage[keyof typeof AcademyCourseSummaryLanguage];
 
 
@@ -53,6 +80,7 @@ export interface AcademyCourseSummary {
   givesCertificate: boolean;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
+  image: CourseImage | null;
   language: AcademyCourseSummaryLanguage;
   /**
      * @minimum 1
@@ -197,6 +225,7 @@ export interface AcademyCourse {
   givesCertificate: boolean;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
+  image: CourseImage | null;
   language: AcademyCourseLanguage;
   /**
      * @minimum 1
@@ -5551,6 +5580,7 @@ export interface Course {
   description: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
+  image: CourseImage | null;
   language: CourseLanguage;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
@@ -5619,6 +5649,7 @@ export interface CourseListItem {
   finishers: number;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
+  image: CourseImage | null;
   languages: CourseListItemLanguagesItem[];
   /**
      * @minimum 1
@@ -5888,6 +5919,7 @@ export interface CreateCourseRequest {
   certificate: boolean;
   /** @maxLength 1200 */
   description: string;
+  image?: CourseImage | null;
   language?: CreateCourseRequestLanguage;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
@@ -12090,6 +12122,7 @@ export interface SaveCourseRequest {
      * @maximum 9007199254740991
      */
   expectedVersion: number;
+  image?: CourseImage | null;
   language?: SaveCourseRequestLanguage;
   /** @maxItems 20 */
   sections?: SaveCourseRequestSectionsItem[];

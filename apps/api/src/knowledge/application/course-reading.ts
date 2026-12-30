@@ -13,6 +13,7 @@ import type { ExamRepository } from '../domain/exam.repository.js';
 import type { CourseNotFoundError } from '../domain/course.errors.js';
 import type { CourseRepository } from '../domain/course.repository.js';
 import type { CourseContent, CourseStatus } from '../domain/course.js';
+import type { CourseImage } from '../domain/course-image.js';
 import { languagesOfCourse } from '../domain/reading-language.js';
 import { totalMinutes } from './article-lengths.js';
 import type { ArticleLengths } from './article-lengths.js';
@@ -41,6 +42,8 @@ export interface CourseListItem {
   readonly minutes: number | null;
   /** Whether finishing it gives a certificate (§7). */
   readonly certificate: boolean;
+  /** The one that was chosen for it (ADR-0182 §2). */
+  readonly image: CourseImage | null;
   /** Its exam, only while it is on (§6). */
   readonly exam: { readonly questionCount: number } | null;
   /** How many people finished it. */
@@ -76,10 +79,10 @@ export class ListCourses {
     const readable = new Set(published.map((article) => article.id));
     return Ok(
       rows.map(({ id, status, content, updatedAt, updatedBy }) => {
-        const { title, articleIds, certificate } = content;
+        const { title, articleIds, certificate, image } = content;
         const [exam, read] = [asked.get(id), articleIds.filter((articleId) => readable.has(articleId))];
         const minutes = read.length === 0 ? null : totalMinutes(read, (articleId) => minutesOf({ id: articleId }));
-        return { id, status, title, languages: languagesOfCourse(content), articleIds, minutes, certificate, exam: exam === undefined ? null : { questionCount: exam.questionCount }, finishers: finishers.get(id) ?? 0, updatedAt, updatedBy: personOf(updatedBy) };
+        return { id, status, title, languages: languagesOfCourse(content), articleIds, minutes, certificate, image, exam: exam === undefined ? null : { questionCount: exam.questionCount }, finishers: finishers.get(id) ?? 0, updatedAt, updatedBy: personOf(updatedBy) };
       }),
     );
   }
