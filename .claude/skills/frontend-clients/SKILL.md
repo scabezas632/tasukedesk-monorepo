@@ -208,6 +208,11 @@ clients are thin.
 - What a language has of its own under that video (ADR-0179 §5 to §7): its audio is another video with the same picture (`pictureOf`), which `utils/article-videos.ts`
   sends too; its subtitles are read, checked and corrected with `utils/article-captions.ts`. Subtitles that are kept never change: a correction is other subtitles,
   that the draft names. «Generar» shows only when `captionGenerator` of `GET /v1/knowledge/products` is true, and `useCaptionGeneration` asks for them and waits.
+- The image of a course (ADR-0182 §2): the twelve drawings and which one a course without an image has (`drawingOfCourse`) are the SDK's `course-drawings`,
+  which `CoursePicture.vue` and the widget's `course-picture.ts` each draw. A drawing added later never joins the automatic ones, so no course changes its own.
+  A route that answers a file joins `BINARY_OPERATIONS` of the SDK, or it is read as text.
+- The highlight (ADR-0182 §1) is a colour only of the brand and only for the portal: `AcademyCoverPreview.vue` draws the cover of the widget's `academy-cover.ts`:
+  change both.
 - Images of an article that move (ADR-0179 §9): the SDK's `isAnimatedWebp` says which ones do; the panel (`ArticleImage.vue`) and the widget
   (`elements/animated-image.ts`) each draw the first frame and the button that pauses it. A button inside a node of the editor needs the `stopEvent` of
   `utils/article-extensions.ts`: without it, a press on its icon selects the node, and the next key takes it away.

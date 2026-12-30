@@ -1,14 +1,15 @@
 # ADR-0182: Color de destacado e imagen de los cursos en el portal de la academia
 
-- Estado: Propuesta
-- Implementación: Pendiente (el ADR no está aceptado)
+- Estado: Aceptada (2026-12-29)
+- Implementación: Completa (2026-12-29, etapas 1 y 2)
 - Fecha: 2026-12-29
 - Decidido por el dueño del producto, 2026-12-29:
   - El color de destacado es opcional y va en «Marca».
   - La imagen de un curso se elige de una galería o se sube.
   - Un curso sin imagen elegida usa un «dibujo automático, lo generas tu (claude)». Se leyó así: Claude dibuja la galería
     dentro del proyecto, y Tasuke le asigna a cada curso uno de esos dibujos. No se genera una imagen con IA por cada curso.
-- Modificaría a: [ADR-0163](0163-marca-y-paginas-publicas.md) (§1: un color más en la marca),
+  - Aceptó el ADR completo ese mismo día, con esa lectura.
+- Modifica a: [ADR-0163](0163-marca-y-paginas-publicas.md) (§1: un color más en la marca),
   [ADR-0170](0170-academia-para-clientes.md) (§5: lo que tiene un curso) y
   [ADR-0176](0176-portal-de-la-academia.md) (§3: cómo se ve el portal)
 - Relacionada con: [ADR-0119](0119-contraste-del-widget-como-recomendacion.md) (avisos de contraste) y

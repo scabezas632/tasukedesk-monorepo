@@ -19,6 +19,8 @@
     un token propio de Tasuke Desk para esa sesión)
   - [ADR-0044](0044-origenes-permitidos-del-widget.md) (el dominio de un portal encendido cuenta como origen permitido)
   - [ADR-0163](0163-marca-y-paginas-publicas.md) (el portal es una superficie más de la marca)
+- Modificada por: [ADR-0182](0182-color-de-destacado-e-imagen-de-los-cursos.md) (§3: el portal usa el color de destacado de la marca, y sus
+  cursos se ven con su imagen)
 - Modificaría la regla de oro 1 al aceptarse la etapa 3 (§7)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (traspaso firmado de un solo uso, para agentes),
   [ADR-0030](0030-workspace-multi-tenant.md) (dominios propios en el servicio alojado),

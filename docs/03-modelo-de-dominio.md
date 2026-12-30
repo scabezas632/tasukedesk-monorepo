@@ -17,7 +17,7 @@
 | Contacto / Empresa | contacts | Solicitante y su empresa |
 | Catálogo de campos | products | `CustomFieldCatalog`: los campos personalizados de un producto, un documento por producto con control de versión; las reglas por tema viven en el `TopicTree` ([ADR-0118](adr/0118-campos-personalizados-del-ticket.md)) |
 | Catálogo de campos de la organización | products | `OrganizationCustomFieldCatalog`: los campos comunes a los productos de una organización, un documento por organización con control de versión; cada producto los adopta en su `CustomFieldCatalog` ([ADR-0120](adr/0120-catalogo-de-campos-de-la-organizacion.md)) |
-| Marca | products, installation | `Brand`: el logotipo, los colores y el radio de un producto o de la organización, que heredan el widget y las páginas públicas; cada superficie puede reemplazar los suyos ([ADR-0163](adr/0163-marca-y-paginas-publicas.md)) |
+| Marca | products, installation | `Brand`: el logotipo, los colores y el radio de un producto o de la organización, que heredan el widget y las páginas públicas; cada superficie puede reemplazar los suyos ([ADR-0163](adr/0163-marca-y-paginas-publicas.md)). El color de destacado (`highlight`) es opcional, solo lo usa el portal de la academia y ninguna superficie lo reemplaza ([ADR-0182](adr/0182-color-de-destacado-e-imagen-de-los-cursos.md) §1) |
 | Páginas públicas | products, installation | La encuesta de satisfacción y el formulario de los campos que faltan, que el cliente abre desde un correo: su encabezado, fondo, tema, calificación y textos en español y en inglés (`PublicPageOptions`) son de un producto o de la organización y se heredan opción por opción (ADR-0163 §5) |
 | Grupo de productos | products | `ProductGroup`: varios productos de la organización detrás de un solo widget, con su propia identidad de cliente, su apariencia y sus alias ordenados ([ADR-0116](adr/0116-grupos-de-productos-en-el-widget.md)) |
 | Respuesta rápida | canned-responses | Texto con campos permitidos y adjuntos opcionales que el agente inserta en un compositor, sin enviar nada. Siempre de un producto, con alcance de producto, de equipo o personal; filtrable por tema ([ADR-0080](adr/0080-respuestas-rapidas-por-producto.md)) |
@@ -1187,6 +1187,10 @@ rutas están en [04](04-casos-de-uso.md).
     cliente le llegan traducidos solo si están los dos; si no, en el original.
   - **Para quién es (`audience`, ADR-0178 §2).** Una línea opcional, en cada idioma. Solo informa. En un idioma en que falta no se
     muestra, y no hace falta para que el curso se lea traducido. Quien guarda sin mencionarla la deja como está.
+  - **Imagen (`CourseImage`, ADR-0182 §2).** Una por curso, la misma en todos los idiomas: un dibujo de la galería (`DRAWING`, con su
+    nombre) o una imagen subida del producto (`UPLOADED`, con su id). `null` es el dibujo automático, que no se guarda: lo decide
+    `@tasuke/sdk` con el id del curso, y ahí están también los dibujos. Quien guarda sin mencionarla la deja como está. Mientras
+    un curso la nombra, aunque sea un borrador o esté archivado, una imagen subida no se borra.
   - **Duración (`minutes`, ADR-0178 §1).** Es la suma de sus artículos publicados. La de un artículo son las palabras de su texto,
     a 200 por minuto, más lo que duran sus videos, y nunca menos de un minuto. No se guarda: se calcula de lo publicado, en el
     idioma en que se lee. El examen y las imágenes no cuentan. Una sección y una ruta suman
