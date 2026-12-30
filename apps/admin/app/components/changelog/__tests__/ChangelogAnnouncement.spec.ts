@@ -9,8 +9,8 @@ const RELEASE: ChangelogRelease = {
   date: '2026-12-10',
   announce: true,
   changes: [
-    { title: { es: 'Cambios recientes', en: 'Recent changes' }, text: { es: 'El número de versión los abre.', en: 'The version number opens them.' } },
-    { title: { es: 'Seguir contactos', en: 'Follow contacts' }, text: { es: 'La campana te avisa.', en: 'The bell tells you.' } },
+    { area: 'general', title: { es: 'Cambios recientes', en: 'Recent changes' }, text: { es: 'El número de versión los abre.', en: 'The version number opens them.' } },
+    { area: 'desk', title: { es: 'Seguir contactos', en: 'Follow contacts' }, text: { es: 'La campana te avisa.', en: 'The bell tells you.' } },
   ],
 };
 
@@ -26,9 +26,13 @@ describe('the announcement of a highlighted release', () => {
     const dialog = wrapper.get('dialog');
     expect((dialog.element as HTMLDialogElement).open).toBe(true);
     expect(dialog.get('h2').text()).toBe('Novedades de la versión 0.24.0');
-    expect(wrapper.findAll('[data-part="change-title"]').map((title) => title.text())).toEqual(['Cambios recientes', 'Seguir contactos']);
-    expect(wrapper.findAll('[data-part="change-text"]').map((text) => text.text())).toEqual(['El número de versión los abre.', 'La campana te avisa.']);
+    expect(wrapper.findAll('[data-part="change-title"]').map((title) => title.text())).toEqual(['Seguir contactos', 'Cambios recientes']);
+    expect(wrapper.findAll('[data-part="change-text"]').map((text) => text.text())).toEqual(['La campana te avisa.', 'El número de versión los abre.']);
     expect(mountAnnouncement({ locale: 'en' }).findAll('[data-part="change-title"]').map((title) => title.text())).toContain('Follow contacts');
+  });
+
+  it('groups them by application, as the page does', () => {
+    expect(mountAnnouncement().findAll('[data-part="area"] h3').map((name) => name.text())).toEqual(['Desk', 'General']);
   });
 
   it('is closed when there is no release to announce', () => {

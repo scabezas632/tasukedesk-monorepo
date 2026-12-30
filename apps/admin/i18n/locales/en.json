@@ -7743,6 +7743,7 @@
     "releases": "Versions",
     "version": "Version {version}",
     "installed": "Installed version",
+    "general": "General",
     "announcement": {
       "title": "What's new in version {version}",
       "all": "See all changes",

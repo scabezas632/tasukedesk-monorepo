@@ -5,7 +5,7 @@ import { hasUnseenRelease, laterRelease, readSeenRelease, releaseToAnnounce, see
 const release = (version: string, announce = false): ChangelogRelease => ({
   version,
   date: '2026-12-04',
-  changes: [{ title: { es: 'Cambio', en: 'Change' }, text: { es: 'Texto.', en: 'Text.' } }],
+  changes: [{ area: 'desk', title: { es: 'Cambio', en: 'Change' }, text: { es: 'Texto.', en: 'Text.' } }],
   ...(announce ? { announce: true } : {}),
 });
 

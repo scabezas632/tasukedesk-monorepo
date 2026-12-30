@@ -60,7 +60,8 @@ hayan pasado sobre ese mismo commit («Integración continua»), y, si pasan, pu
   Ese número abre «Cambios recientes» (`/changelog`).
 - **«Cambios recientes» en el panel:** cada versión suma su entrada en `apps/admin/app/changelog/releases.ts`, en el
   mismo cambio que sus [notas de versión](17-notas-de-version.md) y con el mismo día: lo que cambia para quien usa el
-  panel, en palabras simples, en español y en inglés. Lo técnico (API, migraciones, configuración, chart) queda solo en
+  panel, en palabras simples, en español y en inglés. Cada cambio dice en `area` a qué aplicación pertenece (`desk`,
+  `dojo` o `shirase`), o `general` si es de todo el panel o de más de una, y la página los agrupa así. Lo técnico (API, migraciones, configuración, chart) queda solo en
   las notas. Una prueba del panel falla mientras una versión de las notas no tenga su entrada. Mientras un agente no
   abra la página después de una versión nueva, la versión del riel muestra «Nuevo». Una versión que vale la pena
   contar a todos lleva `announce: true`: el panel abre sus cambios en un diálogo una vez por agente al cargar

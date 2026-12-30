@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { textIn } from '../../utils/changelog';
 import type { ChangelogRelease } from '../../utils/changelog';
 import { formatDate } from '../../utils/format';
+import ChangelogChanges from './ChangelogChanges.vue';
 
 /**
- * The releases of «Cambios recientes», in the order given (newest first): each one under its version and the day it was released, with its changes as a short title and a
- * sentence in the language of the panel. The installed version (`installed`, the one at the foot of the rail) carries «Versión instalada»; a build of a commit matches no release
+ * The releases of «Cambios recientes», in the order given (newest first): each one under its version and the day it was released, with its changes grouped by
+ * application (`ChangelogChanges`). The installed version (`installed`, the one at the foot of the rail) carries «Versión instalada»; a build of a commit matches no release
  * and marks none. The day is a calendar day, not an instant: it is read in UTC so it never moves with the agent's zone.
  */
 defineProps<{ releases: readonly ChangelogRelease[]; locale: string; installed?: string | undefined }>();
@@ -38,27 +38,10 @@ const { t } = useI18n();
           :datetime="release.date"
         >{{ formatDate(release.date, locale, 'UTC') }}</time>
       </header>
-      <ul class="changelog__changes">
-        <li
-          v-for="change in release.changes"
-          :key="change.title.es"
-          class="changelog__change"
-          data-part="change"
-        >
-          <p
-            class="changelog__title"
-            data-part="change-title"
-          >
-            {{ textIn(change.title, locale) }}
-          </p>
-          <p
-            class="changelog__text"
-            data-part="change-text"
-          >
-            {{ textIn(change.text, locale) }}
-          </p>
-        </li>
-      </ul>
+      <ChangelogChanges
+        :changes="release.changes"
+        :locale="locale"
+      />
     </li>
   </ol>
 </template>
@@ -109,29 +92,5 @@ const { t } = useI18n();
   margin-inline-start: auto;
   color: var(--color-ink-muted);
   font-size: var(--text-sm);
-}
-
-.changelog__changes {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.changelog__change {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.changelog__title {
-  margin: 0;
-  font-weight: 600;
-}
-
-.changelog__text {
-  margin: 0;
-  color: var(--color-ink-muted);
-  line-height: var(--leading-body);
 }
 </style>

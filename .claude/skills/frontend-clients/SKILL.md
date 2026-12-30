@@ -229,8 +229,9 @@ clients are thin.
   widget and the academy, `tasuImage` of `state-view.ts` draws it: General is embedded, the others come from the API, and General shows when one does not arrive. A new
   category follows the steps in ADR-0185: its images, `tools/brand/tasu-copies.py`, its name in the contract, the API and the panel.
 - «Cambios recientes» (`/changelog`, opened by the version at the foot of the rail): the releases live in
-  `app/changelog/releases.ts` (`{ version, date, changes: [{ title: { es, en }, text: { es, en } }] }`, newest first), baked into
-  the image. Every release adds its entry in plain words (no API, migrations or configuration), with the day of its heading in
+  `app/changelog/releases.ts` (`{ version, date, changes: [{ area, title: { es, en }, text: { es, en } }] }`, newest first), baked into
+  the image. `ChangelogChanges` groups the changes of a release by `area`: `desk` (the tickets and all they need: widget, survey, integrations), `dojo`, `shirase`, or
+  `general` (the whole panel, or more than one application: brand, people, profile). Every release adds its entry in plain words (no API, migrations or configuration), with the day of its heading in
   docs/17; `app/changelog/__tests__/releases.spec.ts` fails while a version of docs/17 is missing. `useChangelogNotice` keeps the newest
   release each agent has seen (`tasuke.changelog.seen.<agentId>`): «Nuevo» at the rail's version while the newest one is unseen, and the
   layout's `ChangelogAnnouncement` dialog for the newest release marked `announce: true` (once per agent; an agent who has seen none gets it

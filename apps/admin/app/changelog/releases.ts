@@ -2,7 +2,8 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 /**
  * «Cambios recientes»: what each version brought, in plain words for the people who use the panel, newest first. It travels inside the panel's image, so the page always shows
- * the changes of the version it belongs to. Every release adds its entry on top, in Spanish and in English, with the day of its release notes (docs/16, docs/17); a test
+ * the changes of the version it belongs to. Every release adds its entry on top, in Spanish and in English, with the day of its release notes (docs/16, docs/17), and each
+ * change names its `area`: the application it belongs to, or `general` when it is of the whole panel or of more than one. A test
  * fails while a version of the release notes is missing here. The technical side of a release (API, migrations, configuration) stays in the release notes.
  */
 
@@ -12,6 +13,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-30',
     changes: [
       {
+        area: 'dojo',
         title: { es: 'Más imágenes para tus cursos, por categoría', en: 'More images for your courses, by category' },
         text: {
           es: 'En el curso de Dojo, «Cambiar imagen» muestra ahora 108 dibujos en nueve categorías, como Construcción, Salud o Finanzas. Cada uno se puede elegir con fondo oscuro o claro. Los cursos que ya tienes conservan su imagen.',
@@ -19,6 +21,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'El portal puede tener su propio color de encabezado', en: 'The portal can have its own header colour' },
         text: {
           es: 'Si no eliges nada, el portal de la academia sigue usando el de tu marca. Para darle otro, cámbialo en la configuración del portal, en Dojo: el botón de ayuda y las demás páginas no cambian.',
@@ -26,6 +29,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'general',
         title: { es: 'Tasu se viste según tu empresa', en: 'Tasu dresses for your company' },
         text: {
           es: 'En «Marca» puedes elegir a Tasu con casco y herramientas de obra, o dejar al de siempre. Tus clientes lo ven en el widget y en la academia, y tu equipo ve en este panel el de la organización.',
@@ -39,6 +43,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-29',
     changes: [
       {
+        area: 'dojo',
         title: { es: 'El portal de la academia se ve distinto', en: 'The academy portal looks different' },
         text: {
           es: 'Si tu organización tiene el portal, sus secciones ahora se distinguen mejor y en el teléfono los pasos del curso empiezan plegados. «Cursos» separa los que están en curso, los que faltan empezar y los terminados, y al terminar uno tu cliente ve con cuál seguir.',
@@ -46,6 +51,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'Cada curso tiene su imagen', en: 'Every course has its image' },
         text: {
           es: 'En el portal, cada curso ya muestra un dibujo, sin que hagas nada. Si prefieres otro, en el curso de Dojo puedes elegir entre doce, subir una imagen tuya o volver al automático.',
@@ -53,6 +59,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'Un color de destacado en «Marca»', en: 'A highlight colour in “Brand”' },
         text: {
           es: 'Es opcional. En el portal de la academia señala dónde seguir: el botón, el avance y el paso actual. Si se distingue poco del encabezado, «Marca» te avisa y te propone otro.',
@@ -60,6 +67,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'El video tiene su propio engranaje', en: 'The video has its own gear' },
         text: {
           es: 'La calidad, los subtítulos, el audio y la velocidad se eligen sobre la imagen, también a pantalla completa. En Dojo ves los mismos controles que tu cliente.',
@@ -67,6 +75,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'El título va arriba del video', en: 'The title goes above the video' },
         text: {
           es: 'Un artículo se lee ahora en este orden: título, resumen, video y texto. En el portal, además, tu cliente puede leer lo que dice el video a su lado y presionar una línea para ir a ese momento.',
@@ -80,6 +89,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-29',
     changes: [
       {
+        area: 'dojo',
         title: { es: 'Cada artículo lleva su video arriba de todo', en: 'Every article has its video at the top' },
         text: {
           es: 'En Dojo, «Agrega un video» está ahora arriba del texto, y ahí mismo lo ve tu cliente, con su portada. Un artículo lleva un solo video, el mismo en todos los idiomas. Mientras se convierte puedes seguir escribiendo.',
@@ -87,6 +97,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'Subtítulos y audio en cada idioma', en: 'Subtitles and audio in each language' },
         text: {
           es: 'Puedes subir los subtítulos de un video en un archivo, corregirlos línea por línea y descargarlos. También puedes subir solo el audio en otro idioma, sin grabar otro video. Tu cliente elige qué escucha y qué lee.',
@@ -94,6 +105,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'GIF en los artículos', en: 'GIFs in the articles' },
         text: {
           es: 'Para mostrar un paso corto, agrega un GIF en el texto como cualquier imagen. Se puede pausar, y a quien pidió menos movimiento en su equipo se le muestra quieto.',
@@ -101,6 +113,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'Qué es un artículo, un curso y una ruta', en: 'What an article, a course and a path are' },
         text: {
           es: 'Las tres páginas de Dojo lo explican en una línea, para saber por dónde empezar.',
@@ -108,6 +121,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Excel antiguos, si tu organización los acepta', en: 'Old Excel files, if your organization takes them' },
         text: {
           es: 'Un archivo .xls puede entrar en los tickets si no tiene macros ni contraseña. Si los tiene, se rechaza y se explica cómo enviarlo. Lo activa quien administra la instalación.',
@@ -121,6 +135,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-29',
     changes: [
       {
+        area: 'dojo',
         title: { es: 'La academia ahora tiene cursos, con secciones', en: 'The academy now has courses, with sections' },
         text: {
           es: 'Lo que en Dojo se llamaba «Rutas» ahora se llama «Cursos», y tus clientes leen el mismo nombre. Con «Agregar sección» puedes dividir un curso largo en partes con título, y el cliente ve cuánto lleva de cada una. Un curso corto puede seguir sin secciones.',
@@ -128,6 +143,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'Rutas para juntar varios cursos', en: 'Paths to bring several courses together' },
         text: {
           es: '«Rutas» es ahora una lista ordenada de cursos, por ejemplo todo lo que necesita quien recién empieza. Un curso puede estar en varias rutas, y completarlo una vez cuenta en todas. Si quieres, la ruta da su propio certificado. En la academia aparecen solo cuando publicas una.',
@@ -135,6 +151,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'Cuánto dura un curso y para quién es', en: 'How long a course takes and who it is for' },
         text: {
           es: 'Antes de empezar, tus clientes ven cuánto dura cada artículo, curso y ruta. Se calcula solo, con el texto y los videos. En cada curso puedes escribir además «Para quién es», una línea que ayuda a elegir.',
@@ -148,6 +165,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-28',
     changes: [
       {
+        area: 'dojo',
         title: { es: 'Tu academia, en su propio sitio', en: 'Your academy, in a site of its own' },
         text: {
           es: 'En Dojo, «Portal de la academia» le da a la academia de un producto, o de un grupo, una dirección propia con tu marca. Tus clientes entran con la cuenta que ya tienen y encuentran el mismo avance y los mismos certificados. Viene apagado: lo configura el administrador, que lo ve en una vista previa antes de encenderlo. Necesita un dominio y una página en tu producto.',
@@ -155,6 +173,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'shirase',
         title: { es: 'Qué enlace cambia al dar una dirección de estado', en: 'Which link changes when you give a status address' },
         text: {
           es: 'Si le das a una página de estado la dirección que otra dejó de mostrar, el panel te dice antes de guardar qué página abre hoy ese enlace.',
@@ -162,6 +181,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'shirase',
         title: { es: 'New Relic, con la indicación completa', en: 'New Relic, with the whole instruction' },
         text: {
           es: 'Para recibir los servicios con el nombre de cada entidad, todas las alertas tienen que tener una. Shirase ahora lo dice al conectar.',
@@ -175,6 +195,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-28',
     changes: [
       {
+        area: 'general',
         title: { es: 'Tus clientes eligen el tamaño del texto', en: 'Your customers choose the size of the text' },
         text: {
           es: 'En el widget, el botón «Aa» de la cabecera deja agrandar o achicar el texto, hasta un 150 %. En la academia, los botones están arriba en cada página. Cambia solo el texto de la ayuda, no el del producto, y el navegador recuerda la elección.',
@@ -182,6 +203,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'shirase',
         title: { es: 'La configuración de la organización, también en Shirase', en: 'The settings of the organization, in Shirase too' },
         text: {
           es: 'Si administras la organización, el menú de Shirase tiene ahora los productos y sus grupos, la marca, las páginas públicas, las personas y el acceso. Son las mismas páginas de Desk, sin salir de Shirase.',
@@ -189,6 +211,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'shirase',
         title: { es: 'Direcciones de estado que ya nadie usa', en: 'Status addresses that nobody uses any more' },
         text: {
           es: 'Una página de estado ya no rechaza una dirección que ninguna otra muestra. Y si otra sí la usa, el panel te dice cuál.',
@@ -196,6 +219,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'shirase',
         title: { es: 'New Relic avisa con un nombre que reconoces', en: 'New Relic tells you with a name you recognize' },
         text: {
           es: 'El texto que Shirase te da para New Relic nombra ahora la política de alertas, que siempre está. Si ya lo tenías conectado, lo anterior sigue funcionando.',
@@ -209,6 +233,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-28',
     changes: [
       {
+        area: 'shirase',
         title: { es: 'Una página de estado para tus clientes', en: 'A status page for your customers' },
         text: {
           es: 'En Shirase, «Página de estado» tiene una por sistema y una general. Quien tenga el enlace ve, sin iniciar sesión, cómo está cada componente, los incidentes abiertos, las mantenciones por venir y los últimos 90 días. Vienen apagadas: las enciende el administrador de la organización, y antes el panel le muestra qué se hace público. Un comunicado para algunas empresas nunca sale ahí.',
@@ -216,6 +241,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'shirase',
         title: { es: 'Los últimos 90 días, como prefieras', en: 'The last 90 days, as you prefer' },
         text: {
           es: 'Una página puede contarlos con una lista por mes o con una barra por día para cada componente. Lo elige el administrador de la organización, y el panel recomienda la barra cuando hay una herramienta de monitoreo conectada.',
@@ -223,6 +249,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'shirase',
         title: { es: 'Una dirección fácil de recordar', en: 'An address that is easy to remember' },
         text: {
           es: 'Cada página termina en un nombre corto que se puede cambiar, y los enlaces anteriores llevan al nuevo. También puede tener su propio dominio, como status.tuempresa.com, si quien opera la instalación lo agrega.',
@@ -230,6 +257,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'shirase',
         title: { es: 'Sabes quién lo leerá antes de publicar', en: 'Know who will read it before you publish' },
         text: {
           es: 'El diálogo para publicar un comunicado nombra también las páginas de estado que lo mostrarán, y «Componentes» dice qué se ve en una. Si abres a todas las empresas uno que era para algunas, el panel te avisa que cualquiera podrá leerlo.',
@@ -243,6 +271,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-27',
     changes: [
       {
+        area: 'shirase',
         title: { es: 'Tu monitoreo prepara el aviso', en: 'Your monitoring prepares the notice' },
         text: {
           es: 'En Shirase, el administrador de la organización puede conectar New Relic, Datadog, Grafana, Alertmanager u otra herramienta. Cuando algo falla, el incidente espera en «Por revisar» con sus componentes y un texto listo para corregir. Tú dices si está «Con problemas» o «Caído» y decides si se publica: una alerta nunca publica ni cierra nada.',
@@ -250,6 +279,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'shirase',
         title: { es: 'Entérate apenas llega una alerta', en: 'Know as soon as an alert arrives' },
         text: {
           es: 'Quien publica recibe un aviso con sonido en el panel, estés en Desk, Dojo o Shirase, y también en la campana. Si activaste los mensajes directos de Slack, te llega ahí. En el teléfono, ese borrador se revisa en una sola pantalla.',
@@ -257,6 +287,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'shirase',
         title: { es: 'Una falla, un solo incidente', en: 'One failure, a single incident' },
         text: {
           es: 'Las alertas que siguen se suman al incidente abierto. Si una trae otro componente, la página lo sugiere y tú lo agregas o lo ignoras. Y si la misma falla llegó como varios borradores, puedes juntarlos en uno o sumarlos a un incidente publicado.',
@@ -264,6 +295,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'shirase',
         title: { es: 'Cuando todo se recupera', en: 'When everything recovers' },
         text: {
           es: 'Un incidente publicado te sugiere pasar a «En observación» cuando se recuperan todas sus alertas. Un borrador que nadie publicó se descarta solo al día siguiente. Todo borrador descartado queda guardado en «Descartados», con quién lo hizo y cuándo.',
@@ -271,6 +303,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'general',
         title: { es: 'Los textos largos ya no tapan un botón', en: 'Long texts no longer cover a button' },
         text: {
           es: 'En una lista donde se eligen varias opciones, como la de la encuesta de satisfacción, un texto largo quedaba escrito sobre lo que tenía al lado. Ahora se corta donde termina la lista.',
@@ -284,6 +317,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-27',
     changes: [
       {
+        area: 'shirase',
         title: { es: 'Tasuke Shirase: avisa antes de que te escriban', en: 'Tasuke Shirase: tell customers before they write' },
         text: {
           es: 'El menú suma una tercera aplicación, Shirase. Ahí se publican los incidentes y las mantenciones, y los clientes los ven en la ayuda, antes de abrir un ticket. Cada uno ve solo lo que afecta a su sistema, y un comunicado puede ser solo para algunas empresas. Quien tiene un rol en Desk, salvo Lector, puede escribir borradores. Para publicar hace falta el rol Publicador, que da el administrador de la organización.',
@@ -291,6 +325,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'shirase',
         title: { es: 'A cuántas personas les pasa lo mismo', en: 'How many people it happens to' },
         text: {
           es: 'Ante un incidente, un cliente puede decir «Me pasa lo mismo» sin abrir un ticket. Shirase muestra cuántas personas lo dijeron, y la mesa de ayuda puede ver quiénes son.',
@@ -298,6 +333,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'shirase',
         title: { es: 'Los tickets de un incidente, juntos', en: 'The tickets of an incident, together' },
         text: {
           es: 'Vincula un ticket a un comunicado desde el ticket, o varios a la vez desde el comunicado. Los que el cliente abre por ese problema ya llegan vinculados. Después puedes responder a todos con una sola respuesta, también cuando el incidente se resuelve.',
@@ -305,6 +341,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'Artículos, rutas y exámenes en español y en inglés', en: 'Articles, learning paths and exams in Spanish and in English' },
         text: {
           es: 'En Dojo, un artículo puede estar en los dos idiomas, y cada uno se publica por separado. Si cambia el original, la traducción queda «Por actualizar» hasta que alguien la corrija o marque «Sigue al día». El cliente elige en qué idioma leer, y lo que completa en uno vale para el otro.',
@@ -312,6 +349,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'La configuración compartida, también en Dojo', en: 'The shared settings, in Dojo too' },
         text: {
           es: 'Los temas, la marca, la identidad de clientes, los productos, las personas y el acceso están ahora en los dos menús, para quien ya los administraba en Desk. Ya no hace falta salir de Dojo para preparar una academia.',
@@ -319,6 +357,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'Encuentra un tema al lado de los artículos', en: 'Find a topic beside the articles' },
         text: {
           es: 'En Dojo, los temas al lado de los artículos son un árbol que se pliega, con un buscador cuando hay muchos. Y al buscar un artículo, aparece una sola vez aunque esté en varios temas.',
@@ -326,6 +365,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'general',
         title: { es: 'Los nombres largos se leen completos', en: 'Long names can be read in full' },
         text: {
           es: 'Al elegir temas o etiquetas en una lista larga, un nombre de varios renglones quedaba escrito sobre el siguiente. Ahora cada uno ocupa su lugar.',
@@ -339,6 +379,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-26',
     changes: [
       {
+        area: 'dojo',
         title: { es: 'Tasuke Dojo, la academia para tus clientes', en: 'Tasuke Dojo, the academy for your customers' },
         text: {
           es: 'El menú tiene un selector nuevo, Desk y Dojo. En Dojo el equipo escribe artículos para los clientes, con imágenes y videos, y los ordena en rutas que pueden terminar en un examen y un certificado. Quien tiene un rol en un producto puede leer lo publicado. Para escribir hace falta ser Autor, y para publicar, Editor: esos roles los da el administrador de la organización.',
@@ -346,6 +387,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'Artículos sugeridos antes de abrir un ticket', en: 'Articles suggested before a ticket is opened' },
         text: {
           es: 'Mientras un cliente escribe su consulta en el widget, puede ver hasta tres artículos que quizás la resuelvan. Siempre puede enviarla igual. Viene apagado: lo enciende el administrador del producto en la Configuración de Dojo.',
@@ -353,6 +395,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Qué leyó el cliente, junto a su ticket', en: 'What the customer read, next to their ticket' },
         text: {
           es: 'El ticket muestra los artículos que el cliente abrió en las 24 horas anteriores y si dijo que le sirvieron, para no recomendarle lo mismo. Su ficha en Contactos muestra los últimos que abrió. Y con «Insertar artículo» puedes enlazar uno en tu respuesta, cuando el producto tiene una página para su academia.',
@@ -360,6 +403,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'La academia dentro de tu producto', en: 'The academy inside your product' },
         text: {
           es: 'Un producto puede tener una página con todos sus artículos, un buscador y las rutas, donde cada cliente ve su avance y sus certificados. Si el administrador lo enciende, quien sigue la capacitación de una empresa ve también qué completó su gente. La página la agrega quien desarrolla el producto.',
@@ -367,6 +411,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'dojo',
         title: { es: 'Certificados con la marca de tu producto', en: 'Certificates with the brand of your product' },
         text: {
           es: 'Quien aprueba un examen o completa una ruta puede recibir un certificado con el logotipo y los colores del producto. El administrador elige su diseño en la Configuración de Dojo: el encabezado, el marco, la medalla, el título y la firma. Si la persona lo hace público, lleva un código QR para comprobar que es auténtico.',
@@ -374,6 +419,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Las bandejas cargan más al bajar', en: 'Queues load more as you scroll' },
         text: {
           es: 'La bandeja, las derivaciones, el triage y cada columna del kanban ya no tienen un botón para ver más: lo que sigue aparece solo mientras bajas. Y la lista ya no se acorta cuando se actualiza.',
@@ -381,6 +427,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'general',
         title: { es: '«Agentes» ahora es «Personas»', en: '“Agents” is now “People”' },
         text: {
           es: 'El administrador de la organización ve ahí todos los roles de cada persona, los de Desk y los de Dojo, y la busca por nombre, aplicación o producto. Quien solo tiene un rol en Dojo nunca ve un ticket.',
@@ -394,6 +441,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-24',
     changes: [
       {
+        area: 'desk',
         title: { es: 'El historial del correo, como conversación', en: 'The history of an e-mail, as a conversation' },
         text: {
           es: 'Cuando un correo trae una cadena anterior, el ticket la muestra en «Historial del correo», mensaje por mensaje, con quién escribió y cuándo. Ya no hace falta descargar un archivo para leerla. Los autores y las fechas vienen del texto del correo, sin verificar.',
@@ -401,6 +449,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Más imágenes, y en su lugar', en: 'More images, and in their place' },
         text: {
           es: 'Se aceptan las imágenes cuyo nombre dice otro formato, como las que pega Outlook, y también BMP, TIFF y AVIF. Las imágenes pegadas en un correo de Outlook se ven en su lugar del mensaje. Vale para los correos y archivos que lleguen desde ahora.',
@@ -408,6 +457,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'La pausa en espera interna alcanza a los tickets abiertos', en: 'The on-hold pause reaches open tickets' },
         text: {
           es: 'Al activar «Pausar en espera interna» en el SLA de un producto, los tickets abiertos recuperan el tiempo que ya pasaron en espera, por ejemplo mientras estaban derivados. Si tu producto ya la tenía activada, un administrador tiene que desactivarla y volver a activarla una vez.',
@@ -421,6 +471,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-24',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Lo que se resuelve por tema, en otros sistemas', en: 'What is resolved by topic in other systems' },
         text: {
           es: 'Con una clave de API que tenga «Leer métricas», otro sistema de tu empresa puede leer cuántos tickets se resolvieron cada día por tema, cuántos cumplieron el SLA y cuánto tiempo pasaron en cada estado. También puede contar solo los que tengan ciertas etiquetas. Solo recibe conteos y nombres de temas, nunca el contenido de un ticket.',
@@ -434,6 +485,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-23',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Los indicadores de soporte, en otros sistemas', en: 'Support indicators in other systems' },
         text: {
           es: 'Con una clave de API que tenga «Leer métricas», otro sistema de tu empresa puede leer cada día los tickets creados, los pendientes, la satisfacción y cuánto se resuelve a tiempo en la mesa de ayuda, en las derivaciones y en las solicitudes internas. Solo recibe conteos, nunca el contenido de un ticket.',
@@ -447,6 +499,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-22',
     changes: [
       {
+        area: 'general',
         title: { es: 'Una sola marca para todo lo que ve el cliente', en: 'One brand for everything the customer sees' },
         text: {
           es: 'El logotipo, los colores y el radio de los bordes se cargan una vez en «Marca», una entrada nueva del menú, y los usan el widget, la encuesta de satisfacción y el formulario de datos. Cada producto hereda la marca de la organización y puede tener la suya.',
@@ -454,6 +507,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'La encuesta y el formulario, a tu manera', en: 'The survey and the form, your way' },
         text: {
           es: 'La encuesta de satisfacción y el formulario de datos tienen un diseño nuevo. En «Páginas públicas», junto a «Marca», se eligen el encabezado, el fondo, la calificación con caras o números y los textos en español y en inglés, con una vista previa.',
@@ -461,6 +515,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'El cliente puede corregir lo que envió', en: 'Customers can correct what they sent' },
         text: {
           es: 'Desde el mismo enlace del formulario, el cliente agrega archivos o usa «Reemplazar» en lo que ya respondió, si nadie lo cambió después, y ve hasta cuándo puede hacerlo. El historial del ticket dice qué completó, qué reemplazó y dónde agregó archivos, y un archivo reemplazado sigue en el ticket.',
@@ -468,6 +523,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Archivos más grandes y de Microsoft Project', en: 'Larger files, and Microsoft Project ones' },
         text: {
           es: 'Si está activado en tu instalación, los clientes pueden enviar archivos de más de 10 MB y archivos de Microsoft Project por correo, por el widget y por el formulario. Además, el widget ya acepta los mismos tipos de archivo que el resto de Tasuke Desk.',
@@ -481,6 +537,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-21',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Las derivaciones, como la bandeja', en: 'Escalations that look like the inbox' },
         text: {
           es: '«Derivaciones» y «Mis derivaciones» abren en «Abiertas» y tienen una pestaña por estado. «Vencidas» y «En riesgo» muestran las derivaciones que apuran, y «Asignadas a mí» deja solo las tuyas. Cada fila muestra el SLA, el estado, el equipo y el responsable, y quien puede tomar una derivación lo hace en un clic.',
@@ -488,6 +545,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Ordenar por cualquier columna', en: 'Sort by any column' },
         text: {
           es: 'En la bandeja y en las derivaciones, la cabecera de cada columna ordena la lista, también la de un campo personalizado: un clic ordena, otro invierte y un tercero vuelve al orden habitual. En el tablero y en el teléfono, lo mismo está en «Orden».',
@@ -495,6 +553,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'El ticket ampliado conserva su número', en: 'An expanded ticket keeps its number' },
         text: {
           es: 'Al ampliar un ticket, su sello, su número y su asunto quedan al principio de la barra de arriba. Además, las columnas de los campos personalizados de la bandeja vuelven a alinearse con su cabecera.',
@@ -508,6 +567,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-21',
     changes: [
       {
+        area: 'desk',
         title: { es: 'La bandeja, más fácil de leer', en: 'An inbox that is easier to read' },
         text: {
           es: 'La bandeja abre en «Activos» y tiene una pestaña por estado con su cantidad: los tickets resueltos y cerrados están en sus pestañas. Cada dato tiene un lugar fijo, los filtros van en una sola línea con «Vencidos» y «En riesgo» a la vista, y «Asignarme» toma un ticket en un clic. En el kanban, una columna vacía ocupa una franja angosta donde se puede soltar una tarjeta. Las columnas y la densidad están en «Vista».',
@@ -515,6 +575,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Resuelto es verde', en: 'Solved is green' },
         text: {
           es: 'El sello de un ticket resuelto pasa a verde, para que el rojo signifique solo urgente, vencido o fallido. Las notas internas y los avisos ya no se parecen, y una respuesta enviada lleva una marca distinta de la que no pudo salir.',
@@ -522,6 +583,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'El número y el sello, siempre a la vista', en: 'The number and the seal, always in sight' },
         text: {
           es: 'Al desplazar un ticket largo, su número y el sello de su estado quedan en la barra de arriba. Los campos usan todo el ancho y las etiquetas ocupan una línea.',
@@ -529,6 +591,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Cambiar de producto sin mezclar tickets', en: 'Switching products without mixing tickets' },
         text: {
           es: 'Al elegir otro producto, el ticket o la derivación que estaba abierta se cierra y se ve la lista del producto elegido, sin los filtros que eran del anterior. Cada pestaña del navegador conserva su producto.',
@@ -542,6 +605,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-18',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Correcciones y mejoras', en: 'Fixes and improvements' },
         text: {
           es: 'La barra de arriba del ticket, con «Derivar», «Más acciones», «Ampliar» o «Reducir», las flechas y el cierre, se queda fija mientras se desplaza el ticket, así esos botones están siempre a mano.',
@@ -555,6 +619,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-17',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Se ve quién escribe cada mensaje', en: 'See who wrote each message' },
         text: {
           es: 'En la conversación del ticket, lo que escribe el cliente va a la izquierda y lo que responde la mesa de ayuda, a la derecha, cada mensaje con la marca de quien lo escribió. Arriba de cada mensaje se leen el nombre, el lado («Cliente», «Solicitante» o «Mesa de ayuda») y la hora. Las solicitudes internas siguen la misma idea. «Enviada» aparece unos segundos cuando sale una respuesta y después se va.',
@@ -562,6 +627,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Tasu y el sello en la vista previa del widget', en: 'Tasu and the seal in the widget preview' },
         text: {
           es: 'La vista previa del widget suma «Vacío» y «Resuelta», para ver a Tasu y el sello 済 tal como los verán los clientes. Al cambiar uno de esos interruptores, la vista previa muestra dónde aparece.',
@@ -575,6 +641,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-17',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Adjuntos en los asistentes de IA', en: 'Attachments in AI assistants' },
         text: {
           es: 'Un asistente de IA puede leer y descargar los adjuntos de los mensajes que ya puede leer: ve las imágenes y los archivos de texto, y baja cualquier archivo con un enlace que sirve una sola vez. En los archivos de texto se reemplaza el correo del cliente. Está apagado por defecto: la organización lo habilita por cliente en «Asistentes de IA» y por producto con su interruptor «Adjuntos». Cada adjunto obtenido queda en el historial del ticket, como «vía Claude».',
@@ -588,6 +655,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-16',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Modificar tickets desde los asistentes de IA', en: 'Change tickets from AI assistants' },
         text: {
           es: 'Además de responder, un asistente de IA puede cambiar el estado (nunca a cerrado), el tema, el asignado, la prioridad, las etiquetas y los campos de un ticket, dejar notas internas, derivar a otro equipo y crear el issue de Linear, en nombre del agente. Está apagado por defecto: la organización lo habilita por cliente en «Asistentes de IA» y por producto con sus interruptores, y puede fijar cuántas modificaciones hace cada agente por hora. Lo que hizo un asistente lleva su nombre, como «vía Claude», en el historial y en las notas.',
@@ -595,6 +663,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Aviso cuando termina el ticket de origen', en: 'A notice when the origin ticket ends' },
         text: {
           es: 'Una solicitud interna muestra cuándo se resolvió, se cerró o se descartó el ticket que la originó, y su asignado recibe un aviso. Una automatización puede correr en ese momento, por ejemplo para resolver la solicitud y dejar una nota.',
@@ -602,6 +671,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Tema y etiquetas en las derivaciones', en: 'Topic and tags in escalations' },
         text: {
           es: 'La tabla y el kanban de las derivaciones muestran, debajo del asunto, el tema y las etiquetas del ticket.',
@@ -609,6 +679,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Sin espacio en blanco en «Probar con un ticket»', en: 'No blank gap in “Try it on a ticket”' },
         text: {
           es: 'Al probar una regla, los selectores como «Derivado a» o «Solicitud a» ya no dejan un espacio en blanco grande encima de «Número de ticket».',
@@ -622,6 +693,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-16',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Responder a los clientes desde los asistentes de IA', en: 'Reply to customers from AI assistants' },
         text: {
           es: 'Un asistente de IA como Claude, ChatGPT o Cursor puede responder a un ticket en nombre del agente. Está apagado por defecto: la organización lo habilita por cliente en «Asistentes de IA» y por producto con «Responder desde asistentes de IA», y puede fijar cuántas respuestas por hora envía cada agente. Cada respuesta sale 60 segundos después, se puede deshacer en el panel y se ve «vía» el asistente que la escribió.',
@@ -629,6 +701,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Un producto a la vez en «Asistentes de IA»', en: 'One product at a time in “AI assistants”' },
         text: {
           es: 'El catálogo tiene un selector «Producto» y muestra el contenido y las acciones de un producto a la vez. «Todos los productos» cambia un interruptor en cada producto de una vez; los productos que se creen después empiezan apagados.',
@@ -636,6 +709,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Una página «Formulario» más clara', en: 'A clearer “Form” page' },
         text: {
           es: 'Cada campo ocupa una línea con su detalle desplegable, los temas forman un árbol que se pliega, y el formulario, el contexto y los archivados van en pestañas. La sugerencia de pedir por correo los campos que faltan aparece solo en el tema elegido.',
@@ -649,6 +723,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-15',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Automatizaciones al abrir una solicitud interna', en: 'Automations when an internal request is opened' },
         text: {
           es: 'Una automatización puede correr cuando, desde un ticket, se abre una solicitud interna a otro producto, y preguntar a qué producto fue: por ejemplo, agregar la etiqueta «Tecnología» cuando se le pide algo a TI. Además, cada opción de «¿Cuándo se ejecuta?» explica cuándo corre.',
@@ -656,6 +731,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Un botón de envío más compacto', en: 'A more compact send button' },
         text: {
           es: 'Al responder un ticket, el botón dice «Enviar» con un ícono y ya no ocupa toda la barra del editor. La sección de Linear del ticket tiene el mismo margen que las demás.',
@@ -669,6 +745,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-15',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Las respuestas por correo de los agentes llegan al ticket', en: 'Agents’ e-mail replies reach the ticket' },
         text: {
           es: 'Cuando un agente responde desde su correo en el hilo de un ticket, su respuesta queda en el ticket aunque no trabaje en esa mesa: como respuesta, con «Enviada desde su correo», si el cliente la recibió, o como nota interna si no.',
@@ -682,6 +759,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-15',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Reglas para cuando un ticket llega a un equipo', en: 'Rules for when a ticket reaches a team' },
         text: {
           es: 'Una automatización puede correr cada vez que un ticket se deriva a un equipo y preguntar a cuál llegó, por ejemplo para agregar la etiqueta «Tecnología» a los tickets que se derivan a TI. Funciona al derivar, al vincular un ticket a una derivación y al redirigirla.',
@@ -695,6 +773,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-14',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Pedir los campos que faltan por correo', en: 'Ask for missing fields by e-mail' },
         text: {
           es: 'Cuando a un ticket de correo le faltan campos obligatorios, «Pedir al cliente» prepara una respuesta con un enlace a una página donde el cliente los completa y sube sus archivos. Una automatización también puede pedirlos sola: «Formulario» te sugiere cuál crear.',
@@ -702,6 +781,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Automatizaciones más claras', en: 'Clearer automations' },
         text: {
           es: 'La lista explica cada regla en una frase y dice cuándo se aplicó por última vez. El editor va por pasos, ofrece plantillas y te avisa antes de perder cambios sin guardar.',
@@ -709,6 +789,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Probar una regla con un ticket', en: 'Try a rule on a ticket' },
         text: {
           es: 'Antes de encender una regla, «Probar con un ticket» te dice si se aplicaría, qué condición falla y qué haría, sin cambiar el ticket. El historial de cada regla muestra en qué ticket se aplicó y qué cambió.',
@@ -716,6 +797,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Reglas que cambian a un estado específico', en: 'Rules that set a specific status' },
         text: {
           es: 'Una automatización puede llevar el ticket al estado que elijas, y no solo a una categoría. El panel te avisa si el flujo no permite ese cambio.',
@@ -723,6 +805,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'El cliente original en las solicitudes internas', en: 'The original customer in internal requests' },
         text: {
           es: 'Una solicitud interna muestra el nombre y la empresa del cliente del ticket original, en la cabecera y en la bandeja. Quien la abrió aparece en «Solicitada por».',
@@ -730,6 +813,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Paneles laterales a tu medida', en: 'Side panels at your size' },
         text: {
           es: 'Arrastra el borde del ticket abierto junto a la lista para darle más o menos espacio. También funciona en la columna del ticket ampliado y en la pizarra del flujo, y tu navegador recuerda el ancho.',
@@ -743,6 +827,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-12',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Campo de archivo en el formulario', en: 'File field in the form' },
         text: {
           es: 'El formulario del ticket puede pedirle al cliente archivos, como una foto o una factura, con un campo de tipo «Archivo». Los archivos se ven en la sección «Campos» del ticket, y con «Elegir de la conversación» puedes asignar al campo un archivo que el cliente ya mandó.',
@@ -750,6 +835,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Quién responde un correo en copia', en: 'Who answers an e-mail in copy' },
         text: {
           es: 'Cuando una persona en copia responde el correo del cliente, la conversación muestra su nombre, y no el del cliente que abrió el ticket.',
@@ -763,6 +849,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-11',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Pasar los tickets a la versión vigente del flujo', en: 'Move tickets to the current workflow version' },
         text: {
           es: 'Al publicar una versión del flujo, el administrador del producto puede pasar a ella los tickets que siguen en versiones anteriores, eligiendo a qué estado va cada ticket cuyo estado ya no tiene salida. La historia de cada ticket lo registra.',
@@ -770,6 +857,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Fechas en un calendario', en: 'Dates on a calendar' },
         text: {
           es: 'Las fechas de la bandeja y de los informes «Informe de satisfacción» y «Tiempo en estado» se eligen en un calendario. Si dejas el período sin fin, en la bandeja vale desde ese día en adelante y en los informes hasta hoy.',
@@ -777,6 +865,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Enlaces que el cliente puede abrir', en: 'Links the customer can open' },
         text: {
           es: 'Si copias un mensaje del panel y lo pegas en una respuesta, sus enlaces le llegan al cliente directos, sin pasar por la página de redirección del panel, que el cliente no puede abrir.',
@@ -790,6 +879,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-07',
     changes: [
       {
+        area: 'general',
         title: { es: 'Cambios recientes', en: 'Recent changes' },
         text: {
           es: 'Al tocar el número de la versión, al pie de la barra lateral, ves qué trajo cada versión del panel, explicado en palabras simples. Cuando hay una versión nueva que aún no viste, el número muestra «Nuevo».',
@@ -797,6 +887,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'general',
         title: { es: 'Conexión más segura', en: 'Safer connection' },
         text: {
           es: 'El panel le pide al navegador que siempre se conecte de forma segura. No cambia nada en tu forma de trabajar.',
@@ -810,6 +901,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-04',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Seguir contactos y empresas', en: 'Follow contacts and companies' },
         text: {
           es: 'En la ficha de un contacto o de una empresa, el botón «Seguir» te avisa en la campana cuando abren un ticket nuevo o cuando un ticket pasa a esa empresa. Los encuentras en «Mis suscripciones», en tu perfil.',
@@ -817,6 +909,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Avisos por mensaje directo de Slack', en: 'Notices by Slack direct message' },
         text: {
           es: 'En tu perfil puedes elegir qué avisos te llegan también por mensaje directo de Slack, cuando la organización lo tiene activado.',
@@ -824,6 +917,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Personas en copia en tickets de correo', en: 'People in copy on e-mail tickets' },
         text: {
           es: 'La mesa de ayuda puede agregar y quitar personas en copia de un ticket de correo, al responder o desde el encabezado del ticket.',
@@ -831,6 +925,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Fecha de creación del ticket', en: 'Ticket creation date' },
         text: { es: 'El encabezado del ticket muestra cuándo se creó.', en: 'The ticket header shows when it was created.' },
       },
@@ -841,6 +936,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-03',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Tablas de los correos en columnas', en: 'E-mail tables in columns' },
         text: {
           es: 'Cuando un correo trae una tabla de datos, por ejemplo pegada desde Excel, ahora se ve ordenada en columnas y, si es muy ancha, puedes desplazarla hacia los lados. Aplica a los correos que lleguen desde ahora.',
@@ -848,6 +944,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Descripción del ticket en el hilo de Slack', en: 'Ticket description in the Slack thread' },
         text: {
           es: 'El hilo de un ticket en Slack empieza ahora con el primer mensaje del cliente, para entender el caso sin abrir el panel.',
@@ -855,6 +952,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Formato del tiempo del SLA', en: 'SLA time format' },
         text: {
           es: 'En tu perfil, la preferencia «Tiempo del SLA» elige si los indicadores de SLA muestran el tiempo restante, la fecha y hora, un formato automático o ambos.',
@@ -862,6 +960,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Responder a quien pidió una solicitud interna', en: 'Reply to the person who made an internal request' },
         text: {
           es: 'En un ticket abierto como solicitud interna, el botón de responder dice «Responder a» y el nombre del producto, en lugar de «Responder al cliente», y nombra a la persona que lo verá.',
@@ -875,6 +974,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-03',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Tiempo para tomar opcional por equipo', en: 'Optional time to take, per team' },
         text: {
           es: 'En «Configuración → SLA → General», los administradores del producto pueden apagar «Medir el tiempo para tomar» en los equipos que reparten las derivaciones con «Asignar». Esas derivaciones solo muestran el reloj de resolver.',
@@ -888,6 +988,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-02',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Medir la primera respuesta, por producto', en: 'Measure the first response, per product' },
         text: {
           es: 'En «Configuración → SLA», los administradores del producto pueden apagar «Medir la primera respuesta» para productos que no responden al cliente por un canal público. Los tickets solo muestran el reloj de resolución.',
@@ -895,6 +996,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Filtro «Asignada a» en las derivaciones', en: '“Assigned to” filter on escalations' },
         text: {
           es: 'La cola de derivaciones tiene el filtro «Asignada a», con la opción para ver solo las tuyas. Quien tiene cola de derivaciones pero no es de una mesa de ayuda ve «Mis derivaciones» en el menú.',
@@ -902,6 +1004,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Tu nombre primero en los selectores', en: 'Your name first in the pickers' },
         text: {
           es: 'En los controles para asignar y en los filtros de personas, tu nombre aparece primero y después el resto, por orden alfabético.',
@@ -915,6 +1018,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-02',
     changes: [
       {
+        area: 'general',
         title: { es: 'Tokens de acceso personal', en: 'Personal access tokens' },
         text: {
           es: 'Si el administrador de la organización lo activa, puedes crear tus propios tokens en «Mi perfil» para conectar scripts o herramientas con tus mismos permisos. Eliges cuánto duran y puedes revocarlos cuando quieras.',
@@ -922,6 +1026,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Más asistentes de IA', en: 'More AI assistants' },
         text: {
           es: 'En «Asistentes de IA», los administradores de la organización pueden habilitar ChatGPT, Cursor y Gemini, y también una opción para Claude Desktop cuando la organización no permite conectores propios. Todos empiezan apagados.',
@@ -935,6 +1040,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-01',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Derivaciones en tabla o kanban', en: 'Escalations as a table or kanban' },
         text: {
           es: '«Derivaciones» y «Mis derivaciones» tienen el selector «Tabla / Kanban», como la bandeja. En el kanban puedes arrastrar una derivación entre columnas para tomarla, responderla o resolverla.',
@@ -942,6 +1048,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Asignar una derivación ya no la toma', en: 'Assigning an escalation no longer takes it' },
         text: {
           es: 'Una derivación asignada queda «Pendiente» y pasa a «En curso» solo cuando alguien la toma, así el tiempo para tomar mide cuándo alguien se hizo cargo de verdad. Cualquier integrante del equipo puede tomarla, y «Soltar» quita la asignación.',
@@ -949,6 +1056,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Filtros por fecha en los tickets', en: 'Date filters on tickets' },
         text: {
           es: 'La bandeja permite filtrar los tickets por fecha de creación y por fecha de resolución.',
@@ -956,6 +1064,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Archivos de las solicitudes a otros productos', en: 'Files from requests to other products' },
         text: {
           es: 'En el ticket de origen, la pestaña de una solicitud muestra los archivos de la conversación del otro producto: las imágenes a la vista y el resto para descargar.',
@@ -969,6 +1078,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-01',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Correcciones y mejoras', en: 'Fixes and improvements' },
         text: {
           es: 'Los campos personalizados ya aparecen en el widget cuando está incrustado en la página de un producto. Antes, un campo obligatorio podía impedir crear el ticket.',
@@ -982,6 +1092,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-01',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Pantalla «Formulario» más cómoda', en: 'A more comfortable form screen' },
         text: {
           es: 'Cada columna conserva su altura, la lista de temas y la vista previa se quedan a la vista al desplazar, y con más de diez temas aparece un cuadro «Buscar tema».',
@@ -995,6 +1106,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-01',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Búsqueda en listas largas del widget', en: 'Search in long widget lists' },
         text: {
           es: 'Un campo de selección con más de 10 opciones muestra un cuadro donde el cliente escribe y la lista se filtra, sin importar mayúsculas ni acentos.',
@@ -1008,6 +1120,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-12-01',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Contexto copiado en las solicitudes internas', en: 'Context copied into internal requests' },
         text: {
           es: 'Al abrir una solicitud a otro producto se copia la conversación pública del ticket, sus adjuntos y las notas internas que marques. El diálogo te explica qué se copia, para que el otro equipo no tenga que preguntar de nuevo.',
@@ -1015,6 +1128,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Estado del ticket según las solicitudes', en: 'Ticket status follows its requests' },
         text: {
           es: 'El ticket de origen pasa solo a «En revisión interna» mientras hay solicitudes abiertas, a «Información solicitada» cuando otro equipo espera una respuesta de la mesa de ayuda, y a «Pendiente de comunicar» o «En progreso» al cerrarse la última.',
@@ -1022,6 +1136,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Quién está en copia de un ticket de correo', en: 'Who is in copy on an e-mail ticket' },
         text: {
           es: 'El encabezado de un ticket de correo muestra la fila «En copia» con las personas que recibían el hilo, y el compositor muestra «Para» y «Cc» antes de escribir. Solo la mesa de ayuda del producto ve quiénes son.',
@@ -1035,6 +1150,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-11-30',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Campos de la organización', en: 'Organization fields' },
         text: {
           es: 'Los administradores de la organización definen campos una sola vez en «Campos de la organización», y cada producto elige cuáles usar desde «Formulario». También se pueden filtrar en la bandeja sin elegir producto.',
@@ -1042,6 +1158,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Rol «Lector»', en: '“Viewer” role' },
         text: {
           es: 'El administrador de la organización puede dar a una persona el rol «Lector» en un producto: ve los tickets y su conversación, pero no responde ni cambia nada. Es útil para quien solo necesita consultar.',
@@ -1049,6 +1166,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Contenido de los tickets en los asistentes de IA', en: 'Ticket content in AI assistants' },
         text: {
           es: 'Los administradores deciden qué contenido pueden leer los asistentes de IA (conversación, notas internas, derivaciones, etiquetas y campos), por asistente y por producto. Todo empieza apagado.',
@@ -1056,6 +1174,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Sincronización con Linear', en: 'Linear sync' },
         text: {
           es: 'El administrador de la organización conecta Linear y cada producto elige su equipo. Los tickets nuevos crean un issue, los comentarios y los estados se sincronizan, y en un ticket anterior puedes usar «Crear issue en Linear».',
@@ -1063,6 +1182,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Capturas y grabaciones de pantalla en el widget', en: 'Screenshots and screen recordings in the widget' },
         text: {
           es: 'Tus clientes pueden capturar la pantalla o grabarla hasta 60 segundos, con su voz si quieren, y adjuntarla a la consulta. Los videos se reproducen en la conversación.',
@@ -1076,6 +1196,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-11-21',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Campos personalizados en los tickets', en: 'Custom fields on tickets' },
         text: {
           es: 'Cada producto puede tener hasta 20 campos propios (texto, número, fecha, casilla, lista o selección múltiple), que administra desde «Formulario». Cada tema decide si un campo se oculta, es opcional u obligatorio.',
@@ -1083,6 +1204,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Campos en el widget y en el ticket', en: 'Fields in the widget and on the ticket' },
         text: {
           es: 'El cliente completa los campos al crear su consulta y puede editarlos mientras siga abierta. En el ticket, la sección «Campos» muestra los valores, marca los obligatorios que faltan y el historial registra cada cambio.',
@@ -1090,6 +1212,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Contexto de la página en el ticket', en: 'Page context on the ticket' },
         text: {
           es: 'Los tickets creados desde el widget muestran, solo a los agentes, desde qué página se crearon, el navegador, el tamaño de la ventana y el idioma.',
@@ -1097,6 +1220,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Filtros y automatizaciones con campos', en: 'Filters and automations with fields' },
         text: {
           es: 'La bandeja filtra y muestra columnas por los campos del producto. Las automatizaciones pueden usarlos como condición, reaccionar cuando se modifican y llevarlos en sus mensajes.',
@@ -1104,6 +1228,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Avisos de contraste del widget', en: 'Widget contrast warnings' },
         text: {
           es: 'Al personalizar los colores del widget ya no se rechaza el guardado por contraste: el panel muestra un aviso con el color sugerido y puedes decidir si lo usas.',
@@ -1117,6 +1242,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-11-20',
     changes: [
       {
+        area: 'desk',
         title: { es: 'El cliente cambia el tamaño del widget', en: 'Customers can resize the widget' },
         text: {
           es: 'El panel del widget tiene una manija en la esquina para cambiar su ancho y alto, con mouse, dedo o teclado. El navegador recuerda el tamaño elegido.',
@@ -1124,6 +1250,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Conversaciones que se actualizan solas', en: 'Conversations that refresh by themselves' },
         text: {
           es: 'El ticket abierto en el panel se actualiza cada 10 segundos, así un mensaje nuevo del cliente aparece sin recargar y sin perder tu borrador. Lo mismo ocurre en el widget con las respuestas de la mesa de ayuda.',
@@ -1131,6 +1258,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Enlaces con texto en los mensajes', en: 'Links with text in messages' },
         text: {
           es: 'En los correos, los enlaces se muestran con su texto en lugar de la dirección larga al lado, cuando el texto y la dirección coinciden.',
@@ -1138,6 +1266,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'El widget carga más rápido', en: 'The widget loads faster' },
         text: {
           es: 'El inicio del widget aparece enseguida, con un esqueleto de carga, y si falla una actualización las consultas siguen a la vista con la opción de reintentar. Además, el widget ya puede subir adjuntos desde la página de un producto.',
@@ -1151,6 +1280,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-11-18',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Tiempo en cada estado', en: 'Time in each status' },
         text: {
           es: 'El ticket muestra su recorrido de estados y cuánto estuvo en cada uno, en horas hábiles. La nueva sección «Informes» tiene la página «Tiempo en estado», con el promedio por categoría en el periodo que elijas.',
@@ -1158,6 +1288,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'general',
         title: { es: 'Desactivar y eliminar productos', en: 'Deactivate and delete products' },
         text: {
           es: 'En «Organización › Productos», el administrador de la organización puede desactivar un producto, reactivarlo o eliminarlo para siempre si no tiene tickets. Un producto inactivo no recibe tickets nuevos.',
@@ -1165,6 +1296,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Eliminar temas', en: 'Delete topics' },
         text: {
           es: 'Los administradores del producto pueden eliminar un tema que no tiene tickets ni subtemas. El diálogo avisa qué se verá afectado antes de confirmar.',
@@ -1172,6 +1304,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Un solo widget para varios productos', en: 'One widget for several products' },
         text: {
           es: 'En «Organización › Grupos», el administrador de la organización reúne varios productos en un solo widget. El cliente elige un alias y su ticket llega al producto correcto, sin ver los productos.',
@@ -1185,6 +1318,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-11-15',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Mover un ticket a otro producto', en: 'Move a ticket to another product' },
         text: {
           es: 'En «Más acciones», «Mover a otro producto» pasa el ticket a otra mesa de ayuda con su conversación, y quedan enlazados. También puedes dividir un mensaje hacia otro producto.',
@@ -1192,6 +1326,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Avisos al mover o dividir', en: 'Notices when moving or splitting' },
         text: {
           es: 'Cada producto trae dos reglas listas, «Aviso al mover» y «Aviso al dividir», que avisan al cliente por correo desde el producto nuevo y se pueden editar en Automatizaciones.',
@@ -1205,6 +1340,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-11-14',
     changes: [
       {
+        area: 'general',
         title: { es: 'Correcciones y mejoras', en: 'Fixes and improvements' },
         text: {
           es: 'Mejoras internas de estabilidad y seguridad.',
@@ -1218,6 +1354,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-11-13',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Solicitudes a otros productos', en: 'Requests to other products' },
         text: {
           es: 'Desde un ticket, «Abrir solicitud a otro producto» pide ayuda a un servicio como Tecnología, que trabaja en su propio producto. La conversación se organiza en pestañas, y tú recibes avisos cuando responden o resuelven.',
@@ -1225,6 +1362,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Un widget nuevo para tus clientes', en: 'A new widget for your customers' },
         text: {
           es: 'Cada consulta es una tarjeta con su número y su estado, el inicio muestra primero lo que espera respuesta, y hay una variante de chat. Los colores, el logotipo y las esquinas se personalizan por producto o por organización.',
@@ -1232,6 +1370,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Adjuntos desde el widget', en: 'Attachments from the widget' },
         text: {
           es: 'Los clientes pueden adjuntar archivos al crear una consulta y al responder, con los mismos límites que los adjuntos del correo.',
@@ -1239,6 +1378,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Enlaces y canal del ticket', en: 'Links and ticket channel' },
         text: {
           es: 'Las direcciones web en los mensajes ahora son enlaces, que se abren en una pestaña nueva tras un aviso de salida. El encabezado del ticket muestra su canal (widget, correo o API) y la bandeja tiene el filtro «Canal».',
@@ -1246,6 +1386,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'general',
         title: { es: 'Versión del panel a la vista', en: 'Panel version in view' },
         text: {
           es: 'El pie de la barra lateral muestra la versión del panel. El idioma y el tema se eligen en «Mi perfil › Preferencias».',
@@ -1259,6 +1400,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-11-10',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Correcciones y mejoras', en: 'Fixes and improvements' },
         text: {
           es: 'Los tickets importados desde Zendesk ahora traen también sus archivos adjuntos.',
@@ -1272,6 +1414,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-11-09',
     changes: [
       {
+        area: 'general',
         title: { es: 'Correcciones y mejoras', en: 'Fixes and improvements' },
         text: {
           es: 'Mejoras internas de estabilidad y seguridad.',
@@ -1285,6 +1428,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-11-09',
     changes: [
       {
+        area: 'general',
         title: { es: 'Mi perfil', en: 'My profile' },
         text: {
           es: 'Desde tu nombre, al pie de la barra lateral, abres «Mi perfil»: sube tu imagen, vincula otras cuentas y elige tu tema, idioma, zona horaria y qué avisos te suenan. Todas las fechas del panel siguen tu zona horaria.',
@@ -1292,6 +1436,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Asistentes de IA', en: 'AI assistants' },
         text: {
           es: 'Los administradores de la organización habilitan Slackbot y Claude en «Asistentes de IA» para consultar la mesa de ayuda, solo lectura y con tus permisos. Tus conexiones se ven y se revocan en «IAs conectadas», en tu perfil.',
@@ -1299,6 +1444,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'general',
         title: { es: 'Inicio de sesión más claro', en: 'A clearer sign-in' },
         text: {
           es: 'Las pantallas de ingreso, invitación y configuración inicial dicen cómo están, explican a quién pedir ayuda si algo falla, y hay una página de error propia. Al cerrar sesión, la pantalla dice «Cerraste sesión».',
@@ -1306,6 +1452,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Redactor más ordenado y tema oscuro renovado', en: 'A tidier editor and a refreshed dark theme' },
         text: {
           es: 'Las herramientas del redactor van en una sola barra, los archivos del borrador son fichas dentro del redactor, y el tema oscuro usa fondos y textos cálidos, más cómodos de leer.',
@@ -1319,6 +1466,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-11-05',
     changes: [
       {
+        area: 'general',
         title: { es: 'Tema claro, oscuro o del sistema', en: 'Light, dark or system theme' },
         text: {
           es: 'Cada agente elige «Sistema», «Claro» u «Oscuro» para el panel. El widget también acepta un tema claro, oscuro o automático.',
@@ -1326,6 +1474,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Bandeja y barra lateral más estables', en: 'A steadier inbox and sidebar' },
         text: {
           es: 'La bandeja conserva su forma mientras carga, la casilla de cada fila tiene su propio lugar, y el pie de la barra lateral con la salida queda siempre a la vista. La pestaña del navegador nombra la cola que estás viendo.',
@@ -1333,6 +1482,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Ticket más fácil de leer', en: 'A ticket that is easier to read' },
         text: {
           es: 'Responder y dejar una nota quedan al pie del ticket, las derivaciones son filas que se abren con su recuento, y el selector «Conversación / Historial / Todo» está sobre la actividad. La insignia de SLA lleva colores propios y un reloj.',
@@ -1340,6 +1490,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Pizarra del flujo y configuración más claras', en: 'Clearer workflow canvas and settings' },
         text: {
           es: 'La pizarra del flujo muestra cuántos cambios faltan publicar, los estados con su nombre entero y controles de tamaño fijo. La página de SLA y las automatizaciones indican con una etiqueta si están encendidas.',
@@ -1347,6 +1498,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Importación desde Zendesk más clara', en: 'A clearer Zendesk import' },
         text: {
           es: 'Cada paso de la importación dice cómo está («Hecho», «Disponible», «En curso», «Falló»), y las marcas de Zendesk se asignan en una tabla antes de guardar el mapeo.',
@@ -1360,6 +1512,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-11-02',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Importar solo los tickets recientes', en: 'Import only recent tickets' },
         text: {
           es: 'Al importar desde Zendesk puedes elegir una fecha y traer solo los tickets creados desde entonces. El avance explica por qué algunos tickets quedan fuera.',
@@ -1367,6 +1520,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Pantalla de Automatizaciones', en: 'Automations screen' },
         text: {
           es: 'Cada producto tiene una pantalla para ordenar, encender y apagar sus reglas, con reglas por tiempo que se revisan cada hora. El acuse de recibo y el aviso al derivar pasan a ser reglas que puedes editar.',
@@ -1374,6 +1528,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Pizarra para editar el flujo', en: 'A canvas to edit the workflow' },
         text: {
           es: 'En «Flujo» del producto puedes editar los estados como una pizarra, moviendo cada recuadro y ajustando las flechas, además de la lista de siempre.',
@@ -1381,6 +1536,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Respuestas con formato', en: 'Formatted replies' },
         text: {
           es: 'Al responder o dejar una nota hay un editor con títulos, negrita, listas y enlaces. El correo sale con formato, el widget lo muestra, y la firma del producto admite hasta 3 imágenes. Al deshacer, los archivos vuelven al borrador.',
@@ -1388,6 +1544,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Etiquetas en tickets y empresas', en: 'Tags on tickets and companies' },
         text: {
           es: 'Los administradores del producto crean un catálogo de etiquetas, y cualquier agente puede etiquetar tickets y empresas. La bandeja las muestra y filtra, y son solo internas: el cliente nunca las ve.',
@@ -1401,6 +1558,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-10-25',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Cambiarse desde Zendesk', en: 'Moving over from Zendesk' },
         text: {
           es: 'El administrador de la organización puede importar sus tickets de Zendesk desde el panel, con vista previa y avance. El ticket muestra «Zendesk #12345» y la búsqueda lo encuentra por ese número.',
@@ -1408,6 +1566,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Buscar tickets por lo que dicen', en: 'Search tickets by what they say' },
         text: {
           es: 'El buscador de la bandeja busca en el asunto, en un extracto del mensaje y en el número del ticket.',
@@ -1415,6 +1574,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Acciones en la bandeja', en: 'Inbox actions' },
         text: {
           es: 'Puedes marcar varios tickets y aplicarles una acción a la vez. Cada ticket tiene un menú con «Abrir», «Abrir en otra pestaña» y «Copiar URL», y el estado y la persona asignada se cambian desde la misma fila.',
@@ -1422,6 +1582,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Respuestas rápidas', en: 'Quick replies' },
         text: {
           es: 'Cada producto guarda textos para no escribir lo mismo una y otra vez, con adjuntos incluidos. Se insertan al redactar una respuesta o una nota, nunca se envían solos.',
@@ -1429,6 +1590,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Reglas de automatización', en: 'Automation rules' },
         text: {
           es: 'Los administradores del producto crean reglas que cambian la persona asignada, la prioridad, el tema o el estado cuando pasa algo en un ticket. El historial dice qué regla actuó.',
@@ -1436,6 +1598,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Derivaciones más ordenadas', en: 'More orderly escalations' },
         text: {
           es: 'La tarjeta de la derivación se ordena por quién la tiene, y las solicitudes de información, notas y redirecciones van juntas en un solo hilo, como una conversación.',
@@ -1449,6 +1612,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-10-21',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Tickets relacionados', en: 'Related tickets' },
         text: {
           es: 'En «Más acciones» › «Relacionar con otro ticket» enlazas tickets del mismo producto, y puedes enviar una misma respuesta a todos los relacionados con un solo «Deshacer». Al derivar, los relacionados se vinculan a la derivación.',
@@ -1456,6 +1620,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Correos más limpios', en: 'Cleaner e-mails' },
         text: {
           es: 'Del correo que llega se quitan enlaces y teléfonos repetidos, y la firma del cliente se pliega tras «Firma». Por defecto, tus respuestas por correo ya no citan el mensaje anterior.',
@@ -1463,6 +1628,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Retención de adjuntos', en: 'Attachment retention' },
         text: {
           es: 'El administrador de la organización elige cuántos días se conservan los adjuntos. Pasado ese plazo, un adjunto pierde su contenido y deja de poder descargarse.',
@@ -1470,6 +1636,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'general',
         title: { es: 'Vuelves a la página que pediste', en: 'You return to the page you asked for' },
         text: {
           es: 'Si abres un enlace al panel sin sesión, después de ingresar llegas a esa misma página.',
@@ -1483,6 +1650,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-10-19',
     changes: [
       {
+        area: 'general',
         title: { es: 'Invitar a vincular la cuenta de un agente', en: 'Invite an agent to link their account' },
         text: {
           es: 'En la lista de agentes, el administrador de la organización elige «Invitar a vincular su cuenta» y copia un enlace de un solo uso, válido 72 horas. La persona lo abre, entra con su cuenta y queda vinculada.',
@@ -1490,6 +1658,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Agentes que abren tickets por correo', en: 'Agents who open tickets by e-mail' },
         text: {
           es: 'Si un agente abre un ticket escribiendo a la casilla de soporte, sus respuestas en ese hilo entran como mensajes suyos y no como notas internas.',
@@ -1503,6 +1672,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-10-19',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Derivaciones con notas y colas', en: 'Escalations with notes and queues' },
         text: {
           es: 'La mesa de ayuda y el equipo destino pueden escribir notas en la derivación. Cada equipo tiene su cola, la mesa de ayuda tiene «Mis derivaciones», y un ticket puede vincularse a una derivación abierta del mismo producto.',
@@ -1510,6 +1680,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'SLA con calendario laboral', en: 'SLA with a business calendar' },
         text: {
           es: 'Cada producto define su horario semanal y feriados, y mide la primera respuesta y la resolución con metas por política de SLA, por empresa y por nivel de derivación. Los relojes se pausan mientras se espera al cliente.',
@@ -1517,6 +1688,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Trabajo desde Slack', en: 'Working from Slack' },
         text: {
           es: 'Lo que escribes en el hilo de un ticket en Slack queda como nota interna, y puedes trabajar las derivaciones desde el hilo del equipo.',
@@ -1524,6 +1696,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Campana de avisos y ticket ampliado', en: 'Notification bell and expanded ticket' },
         text: {
           es: 'La campana reúne tus avisos personales (ticket asignado, mensaje del cliente, derivaciones y SLA). «Ampliar» abre el ticket a pantalla ancha en dos columnas.',
@@ -1531,6 +1704,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'general',
         title: { es: 'Renombrar y reactivar', en: 'Rename and reactivate' },
         text: {
           es: 'Se pueden renombrar productos y equipos, y reactivar a un agente desactivado, que vuelve con sus accesos.',
@@ -1544,6 +1718,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
     date: '2026-10-13',
     changes: [
       {
+        area: 'desk',
         title: { es: 'Tickets desde tu correo de soporte', en: 'Tickets from your support mailbox' },
         text: {
           es: 'Primera versión del panel: conecta la casilla de soporte de Gmail o Google Workspace y cada correo se convierte en un ticket, con su hilo ordenado. Puedes probarlo en modo solo lectura sin enviar nada a los clientes.',
@@ -1551,6 +1726,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Responder con tiempo para deshacer', en: 'Reply with time to undo' },
         text: {
           es: 'Las respuestas al cliente tienen una ventana para deshacer, reintentos si algo falla, un nombre de remitente y una firma configurables, y un acuse de recibo opcional.',
@@ -1558,6 +1734,7 @@ export const RELEASES: readonly ChangelogRelease[] = [
         },
       },
       {
+        area: 'desk',
         title: { es: 'Adjuntos y triage', en: 'Attachments and triage' },
         text: {
           es: 'Los adjuntos entran y salen con validación y descarga solo con permisos. La bandeja de triage permite a los agentes agregar notas, descartar lo que no es soporte o asignar un producto.',

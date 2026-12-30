@@ -8,8 +8,8 @@ import ChangelogPage from '../changelog.vue';
 
 vi.mock('../../changelog/releases', () => ({
   RELEASES: [
-    { version: '0.22.0', date: '2026-12-04', changes: [{ title: { es: 'Seguir contactos', en: 'Follow contacts' }, text: { es: 'La campana te avisa.', en: 'The bell tells you.' } }] },
-    { version: '0.21.0', date: '2026-12-03', changes: [{ title: { es: 'Tablas en correos', en: 'Tables in e-mails' }, text: { es: 'Se leen en columnas.', en: 'They read in columns.' } }] },
+    { version: '0.22.0', date: '2026-12-04', changes: [{ area: 'desk', title: { es: 'Seguir contactos', en: 'Follow contacts' }, text: { es: 'La campana te avisa.', en: 'The bell tells you.' } }] },
+    { version: '0.21.0', date: '2026-12-03', changes: [{ area: 'desk', title: { es: 'Tablas en correos', en: 'Tables in e-mails' }, text: { es: 'Se leen en columnas.', en: 'They read in columns.' } }] },
   ],
 }));
 

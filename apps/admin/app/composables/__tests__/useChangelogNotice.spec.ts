@@ -7,7 +7,7 @@ import { forgetChangelogNotice, useChangelogNotice } from '../useChangelogNotice
 const release = (version: string, announce = false): ChangelogRelease => ({
   version,
   date: '2026-12-04',
-  changes: [{ title: { es: 'Cambio', en: 'Change' }, text: { es: 'Texto.', en: 'Text.' } }],
+  changes: [{ area: 'desk', title: { es: 'Cambio', en: 'Change' }, text: { es: 'Texto.', en: 'Text.' } }],
   ...(announce ? { announce: true } : {}),
 });
 const RELEASES = [release('0.24.1'), release('0.24.0', true), release('0.23.0')];

@@ -1,11 +1,18 @@
+import { APPLICATIONS } from './applications';
+import type { ApplicationId } from './applications';
+
+/** What a change is of: one application of the panel, or `general`, the whole panel or more than one application (the brand, the people, the profile of the agent). */
+export type ChangelogArea = ApplicationId | 'general';
+
 /** A text of «Cambios recientes» in each language of the panel: Spanish first and English beside it, so a release never ships in one language only. */
 export interface ChangelogText {
   readonly es: string;
   readonly en: string;
 }
 
-/** One change of a release, in plain words for the people who use the panel: a short title and one or two sentences on what they can do now. */
+/** One change of a release, in plain words for the people who use the panel: what it is of, a short title and one or two sentences on what they can do now. */
 export interface ChangelogChange {
+  readonly area: ChangelogArea;
   readonly title: ChangelogText;
   readonly text: ChangelogText;
 }
@@ -23,6 +30,12 @@ export interface ChangelogRelease {
 
 /** A text in the agent's language; a language the changelog is not written in reads the Spanish one, the panel's first language. */
 export const textIn = (text: ChangelogText, locale: string): string => (locale === 'en' ? text.en : text.es);
+
+/** The changes of a release by what they are of: the applications in the order of the panel, then `general`. An area with no change is left out, and each one keeps the order given. */
+export const changesByArea = (changes: readonly ChangelogChange[]): ReadonlyArray<{ readonly area: ChangelogArea; readonly changes: readonly ChangelogChange[] }> =>
+  [...APPLICATIONS, 'general' as const]
+    .map((area) => ({ area, changes: changes.filter((change) => change.area === area) }))
+    .filter((group) => group.changes.length > 0);
 
 const parts = (version: string): readonly number[] => version.split('.').map(Number);
 
