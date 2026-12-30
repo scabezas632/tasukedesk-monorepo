@@ -14,7 +14,8 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.49.0 — 2026-12-30
 
-Publicada desde la etiqueta `v0.49.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de esta sección.
+Publicada desde la etiqueta `v0.49.0` (commit `2ccc11e0`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
 
 La academia y la marca se adaptan mejor al rubro de cada empresa: hay 108 dibujos para los cursos, el portal puede tener su propio
 color de encabezado, y Tasu, la mascota, tiene una versión para empresas de construcción. Sin migraciones ni variables nuevas. El
@@ -56,6 +57,15 @@ guardado y vuelve al actualizar otra vez, salvo la imagen de los cursos que se e
 - Tasu tiene por ahora dos categorías. Las otras siete de la galería de cursos no tienen todavía el suyo.
 - «Marca» compara el destacado con el encabezado de la marca. Si el portal tiene un color propio, conviene mirar su vista previa.
 - Siguen las [limitaciones de 0.48.0](#limitaciones-conocidas-0480).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.49.0` (`sha256:096d9dc7858cb96a4c1c39e165986ad16fb3d9d5336b6324ec024e1be9a8a37c`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.49.0` (`sha256:e9066f276355922a047c224b92090419e26271c6db4ce5b8101f8c48256b9acf`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.49.0` (`sha256:4c3c964015758761f3c070395624e60955a34cc822e39c67ad02eb607a5cea59`) |
+| Archivos del widget y de la academia | `tasuke-widget.js` y `tasuke-academy.js`, cada uno con su `.sha384` y su `.map`, adjuntos a la GitHub Release `v0.49.0` |
 
 ## 0.48.0 — 2026-12-29
 
