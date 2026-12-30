@@ -115,6 +115,10 @@ export function latestWidgetRetry(workspace: () => Promise<unknown>, view: () =>
   };
 }
 
+/** What wears the brand in its preview, one at a time. */
+export const BRAND_SURFACES = ['widget', 'survey', 'form', 'academy'] as const;
+export type BrandSurface = (typeof BRAND_SURFACES)[number];
+
 /** A colour of one theme, keyed as the contrast warnings name it (`colors.light.accent`). The highlight (ADR-0182 §1) is only of a brand: the other levels never hold it. */
 export type WidgetColorKey = `colors.${WidgetPalette}.${BrandColorRole}`;
 export const WIDGET_SCALAR_KEYS = ['theme', 'variant', 'font', 'radius', 'tasu', 'seal'] as const;

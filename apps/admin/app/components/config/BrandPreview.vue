@@ -1,12 +1,9 @@
-<script lang="ts">
-export const BRAND_SURFACES = ['widget', 'survey', 'form', 'academy'] as const;
-export type BrandSurface = (typeof BRAND_SURFACES)[number];
-</script>
-
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ResolvedPublicPages, ResolvedWidgetAppearance } from '@tasuke/sdk';
 import { DEFAULT_PUBLIC_PAGES } from '@tasuke/sdk';
+import { BRAND_SURFACES } from '../../utils/widget-appearance';
+import type { BrandSurface } from '../../utils/widget-appearance';
 import UiSelect from '../ui/UiSelect.vue';
 import AcademyCoverPreview from './AcademyCoverPreview.vue';
 import PublicPagePreview from './PublicPagePreview.vue';

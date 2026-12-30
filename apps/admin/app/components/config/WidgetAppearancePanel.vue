@@ -27,6 +27,7 @@ import {
 } from '../../utils/widget-appearance';
 import type {
   AppearanceOptions,
+  BrandSurface,
   PageLanguage,
   PageOptionKey,
   PageTextKey,
@@ -48,7 +49,6 @@ import UiSelect from '../ui/UiSelect.vue';
 import UiSwitch from '../ui/UiSwitch.vue';
 import UiTabs from '../ui/UiTabs.vue';
 import BrandPreview from './BrandPreview.vue';
-import type { BrandSurface } from './BrandPreview.vue';
 import ConfigCard from './ConfigCard.vue';
 import ConfigPageAction from './ConfigPageAction.vue';
 import PublicPageCards from './PublicPageCards.vue';

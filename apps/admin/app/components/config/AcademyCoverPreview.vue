@@ -15,6 +15,8 @@ const style = computed(() => ({
   '--c-header-ink': colors.value.headerInk,
   '--c-highlight': colors.value.highlight ?? colors.value.headerInk,
   '--c-on-highlight': colors.value.highlightInk ?? colors.value.headerBackground,
+  // The ground of the step they are in, darker under a light ink and lighter under a dark one, as the portal works it out (`--_header-current` in `packages/widget/src/theme/theme.ts`).
+  '--c-current': 'color-mix(in srgb, oklch(from var(--c-header-ink) calc((0.6 - l) * 1000) 0 0) 26%, var(--c-header))',
   '--c-radius': `${props.appearance.radius}px`,
 }));
 const summary = computed(() =>
@@ -113,7 +115,7 @@ const CURRENT = 2;
 
 .cover__step--current {
   font-weight: 800;
-  background: color-mix(in srgb, oklch(from var(--c-header-ink) calc((0.6 - l) * 1000) 0 0) 26%, var(--c-header));
+  background: var(--c-current);
 }
 
 .cover__mark {
