@@ -1,6 +1,8 @@
 import { LitElement } from 'lit';
 import type { CSSResultGroup, CSSResultOrNative, PropertyDeclarations, PropertyValues } from 'lit';
 import type { ArticleLanguage, WidgetFont, WidgetVariant } from '@tasuke/sdk';
+import { TASU_ART, TASU_FILES } from '../brand/tasu-art.js';
+import type { TasuPose } from '../brand/tasu-art.js';
 import { readAppearance, watchAppearance } from '../api/appearance.js';
 import type { WidgetAppearance } from '../api/appearance.js';
 import { widgetApiFor } from '../api/widget-api.js';
@@ -148,6 +150,13 @@ export abstract class TasukeElement extends LitElement {
   /** Tasu in the empty and error states: the brand layer on, and `tasu` (or, without it, the product) not off. */
   get tasuOn(): boolean {
     return this.brandOn && (switchOf(this.tasu) ?? this.appearance?.tasu ?? true);
+  }
+
+  /** Where the image of Tasu for a moment is (ADR-0185 §4): the widget carries those of General, and the API serves those of the category the brand chose. */
+  tasuImage(pose: TasuPose): string {
+    const category = this.appearance?.tasuCategory ?? 'general';
+    const apiUrl = this.apiUrl?.trim().replace(/\/+$/, '');
+    return category === 'general' || !apiUrl ? TASU_ART[pose] : `${apiUrl}/v1/widget/tasu/${category}/${TASU_FILES[pose]}.webp`;
   }
 
   /** The seal of a solved request: the brand layer on, and `seal` (or, without it, the product) not off. */

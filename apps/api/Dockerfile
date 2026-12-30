@@ -50,6 +50,8 @@ COPY --from=build /repo/apps/api/dist ./dist
 # Read once at start; no map is served.
 COPY --from=build /repo/packages/widget/dist/served/tasuke-widget.js /repo/packages/widget/dist/served/tasuke-widget.js.gz /repo/packages/widget/dist/served/tasuke-widget.js.br \
     /repo/packages/widget/dist/served/tasuke-academy.js /repo/packages/widget/dist/served/tasuke-academy.js.gz /repo/packages/widget/dist/served/tasuke-academy.js.br ./widget/
+# ADR-0185 §4: the images of Tasu of each category, served at /v1/widget/tasu/<category>/<pose>.webp.
+COPY --from=build /repo/packages/widget/dist/served/tasu ./widget/tasu
 COPY --chmod=755 <<'EOF' /usr/local/bin/tasuke-entrypoint
 #!/bin/sh
 # Starts the role named by the first argument or by TASUKE_ROLE (default `api`). Any other command runs as given.

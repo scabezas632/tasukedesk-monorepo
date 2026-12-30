@@ -8,9 +8,9 @@ export type AppearanceSource = WidgetKey & { readonly apiUrl: string };
 /**
  * The appearance as the widget keeps it: the SDK's `PublicWidgetAppearance`, with the product's name (ADR-0107 point 21: the text of the logo, and the header's
  * fallback) read as optional. The current API always sends it, but an older API, or a copy kept in browser storage before it did, leaves it out, and the
- * widget then falls back as if the product had no name.
+ * widget then falls back as if the product had no name. So with the category of Tasu (ADR-0185 §4), as a text: a later API may answer one that this widget has not heard of.
  */
-export type WidgetAppearance = Omit<PublicWidgetAppearance, 'productName'> & { readonly productName?: string };
+export type WidgetAppearance = Omit<PublicWidgetAppearance, 'productName' | 'tasuCategory'> & { readonly productName?: string; readonly tasuCategory?: string };
 
 type Listener = (appearance: WidgetAppearance) => void;
 
@@ -33,6 +33,8 @@ const VARIANTS = ['case', 'chat'] as const;
 const FONTS = ['brand', 'host'] as const;
 /** A product name longer than this is not one the API sends: it caps `productName` at 1 to 100 characters, counted as code points. */
 const MAX_PRODUCT_NAME = 100;
+/** The category is part of the address of its images. */
+const TASU_CATEGORY = /^[a-z](?:[a-z-]{0,38}[a-z])?$/;
 
 const entries = new Map<string, Entry>();
 
@@ -70,8 +72,8 @@ function logoOf(value: unknown): string | null | undefined {
 
 /**
  * A resolved appearance as `GET /v1/widget/appearance` answers it, checked field by field, or `undefined`. Its colours and radius are written into a style
- * sheet, so nothing that is not a six-digit hex colour or a whole radius of 0–24 gets through; unknown fields are dropped. `productName` is optional: one that
- * is not a line of text is left out, and the rest of the appearance still applies.
+ * sheet, so nothing that is not a six-digit hex colour or a whole radius of 0–24 gets through; unknown fields are dropped. `productName` and `tasuCategory` are
+ * optional: one that is not a line of text, or a plain name, is left out, and the rest of the appearance still applies.
  */
 export function parseAppearance(value: unknown): WidgetAppearance | undefined {
   if (!isRecord(value) || !isRecord(value['colors']) || !isRecord(value['logo'])) return undefined;
@@ -84,7 +86,8 @@ export function parseAppearance(value: unknown): WidgetAppearance | undefined {
   if (typeof radius !== 'number' || !Number.isInteger(radius) || radius < 0 || radius > 24) return undefined;
   if (!oneOf(FONTS, font) || !oneOf(VARIANTS, variant) || !oneOf(THEMES, theme) || typeof tasu !== 'boolean' || typeof seal !== 'boolean') return undefined;
   const productName = productNameOf(value['productName']);
-  return { colors: { light, dark }, font, logo: { light: lightLogo, dark: darkLogo }, radius, seal, tasu, theme, variant, ...(productName === undefined ? {} : { productName }) };
+  const { tasuCategory } = value;
+  return { colors: { light, dark }, font, logo: { light: lightLogo, dark: darkLogo }, radius, seal, tasu, theme, variant, ...(productName !== undefined && { productName }), ...(typeof tasuCategory === 'string' && TASU_CATEGORY.test(tasuCategory) && { tasuCategory }) };
 }
 
 function productNameOf(value: unknown): string | undefined {

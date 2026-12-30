@@ -13,9 +13,10 @@ export type StateView<Key extends string = MessageKey> =
   | { readonly kind: 'empty'; readonly titleKey: Key; readonly textKey: Key; readonly pose?: TasuPose }
   | { readonly kind: 'error'; readonly textKey: Key; readonly retry?: (() => void) | undefined; readonly pose?: TasuPose };
 
-/** The element a state is drawn in: its texts, and whether Tasu shows. */
+/** The element a state is drawn in: its texts, whether Tasu shows and where its image is. */
 interface StateHost<Key extends string> {
   readonly tasuOn: boolean;
+  tasuImage(pose: TasuPose): string;
   t(key: Key | MessageKey): string;
 }
 
@@ -23,6 +24,12 @@ const poseOf = (view: Exclude<StateView<string>, { kind: 'loading' }>): TasuPose
   if (view.pose !== undefined) return view.pose;
   if (view.kind === 'empty') return 'inboxZero';
   return view.textKey === 'errors.TICKET_NOT_FOUND' ? 'searching' : 'fixing';
+};
+
+/** An image that does not load gives its place to the one the widget carries: Tasu is General rather than a hole (ADR-0185 §4). */
+const showOwn = (pose: TasuPose) => ({ currentTarget }: Event): void => {
+  const image = currentTarget as HTMLImageElement;
+  if (image.src !== TASU_ART[pose]) image.src = TASU_ART[pose];
 };
 
 const bones = (shape: SkeletonShape): TemplateResult => {
@@ -51,7 +58,7 @@ export function renderState<Key extends string = MessageKey>(element: StateHost<
     </div>`;
   }
   const pose = element.tasuOn ? poseOf(view) : undefined;
-  const art = pose === undefined ? nothing : html`<img part="tasu" class="tasu" src=${TASU_ART[pose]} alt="" width="96" height="96" />`;
+  const art = pose === undefined ? nothing : html`<img part="tasu" class="tasu" src=${element.tasuImage(pose)} alt="" width="96" height="96" @error=${showOwn(pose)} />`;
   if (view.kind === 'empty') {
     return html`<div class="state" part="state">
       ${art}

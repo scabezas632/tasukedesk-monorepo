@@ -16623,6 +16623,29 @@ export const publicWidgetLogoRead = async (productId: string,
 
 
 
+export const getTasuImageReadUrl = (category: string,
+    file: string,) => {
+
+
+
+
+  return `/v1/widget/tasu/${encodeURIComponent(String(category))}/${encodeURIComponent(String(file))}`
+}
+
+export const tasuImageRead = async (category: string,
+    file: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getTasuImageReadUrl(category,file),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getWidgetBundleAcademyUrl = () => {
 
 

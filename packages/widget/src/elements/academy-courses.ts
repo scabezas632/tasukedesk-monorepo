@@ -1,6 +1,7 @@
 import type { AcademyArticle, AcademyCourse, AcademyCourseSummary, AcademyLearningPathSummary, OfferedExam } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
+import type { TasuPose } from '../brand/tasu-art.js';
 import { formatDay } from '../format/dates.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import type { Locale } from '../i18n/messages.js';
@@ -14,6 +15,7 @@ export interface AcademyHost extends Pick<HTMLElement, 'shadowRoot'> {
   /** What the customer reads in, which the marks compare with (ADR-0172 §2). */
   readonly readingLanguage: string;
   readonly tasuOn: boolean;
+  tasuImage(pose: TasuPose): string;
   readonly courseImages: CourseImages;
   t(key: AcademyKey, params?: Readonly<Record<string, string>>): string;
 }

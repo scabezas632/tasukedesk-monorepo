@@ -585,6 +585,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   // ADR-0107 §21: public by the product in the course; a reference that is not the product's current logo is the same 404, B's product included.
   'GET /v1/widget/logos/{productId}/{ref}': (_, b) => [probe('anonymous', 'GET', `/v1/widget/logos/${b.productId}/${'a'.repeat(32)}-${'b'.repeat(16)}`, NOT_FOUND)],
   // ADR-0113: the same file for every page, of no tenant; the test app carries no bundle, so both URLs are the one 404.
+  'GET /v1/widget/tasu/{category}/{file}': () => [probe('anonymous', 'GET', '/v1/widget/tasu/construction/searching.webp', NOT_FOUND), probe('attacker', 'GET', '/v1/widget/tasu/construction/searching.webp', NOT_FOUND)],
   'GET /v1/widget/tasuke-widget.js': () => [probe('anonymous', 'GET', '/v1/widget/tasuke-widget.js', NOT_FOUND), probe('attacker', 'GET', '/v1/widget/tasuke-widget.js', NOT_FOUND)],
   'GET /v1/widget/{version}/tasuke-widget.js': () => [probe('anonymous', 'GET', '/v1/widget/0.10.0/tasuke-widget.js', NOT_FOUND)],
   'GET /v1/widget/tasuke-academy.js': () => [probe('anonymous', 'GET', '/v1/widget/tasuke-academy.js', NOT_FOUND), probe('attacker', 'GET', '/v1/widget/tasuke-academy.js', NOT_FOUND)],

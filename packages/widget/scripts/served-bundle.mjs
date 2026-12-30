@@ -3,7 +3,7 @@
 // integrity value (<file>.sha384, `sha384-<base64>`, attached to the GitHub Release with the file and the map,
 // §4). Run after scripts/bundle.mjs; the package's `build` does both. The API image copies dist/served/ (apps/api/Dockerfile).
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
@@ -35,4 +35,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     writeFileSync(new URL(`${file}.br`, out), brotli);
     writeFileSync(new URL(`${file}.sha384`, out), `${sri}\n`);
   }
+  // The images of Tasu that no bundle carries, by category (ADR-0185 §4).
+  cpSync(new URL('../src/brand/tasu/', import.meta.url), new URL('tasu/', out), { recursive: true });
 }

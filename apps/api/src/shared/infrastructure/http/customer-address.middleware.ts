@@ -9,7 +9,7 @@ const LOGO = /^\/v1\/widget\/logos\//;
 const PORTAL_ROUTE = '/v1/public/academy';
 const PORTAL = /^\/(?:sign-in(?:\/(?:return|finish))?|sign-out|token)?$/;
 /** What the portal loads and `<tasuke-academy>` asks for: never a ticket, nor the suggestions that go beside the request form. */
-const ACADEMY = [LOGO, /^\/v1\/widget\/(?:appearance|(?:[^/]+\/)?tasuke-academy\.js)$/, /^\/v1\/me\/(?:academy|courses|learning-paths|article-search|articles|exams|certificates|company-progress)(?:\/|$)/];
+const ACADEMY = [LOGO, /^\/v1\/widget\/(?:appearance|(?:[^/]+\/)?tasuke-academy\.js|tasu\/[^/]+\/[^/]+)$/, /^\/v1\/me\/(?:academy|courses|learning-paths|article-search|articles|exams|certificates|company-progress)(?:\/|$)/];
 /** What answers there: those pages, and the logo they show. */
 const PUBLIC = [PAGE, LOGO];
 /** What a domain for the status pages has besides the logo: itself, and one ending. */

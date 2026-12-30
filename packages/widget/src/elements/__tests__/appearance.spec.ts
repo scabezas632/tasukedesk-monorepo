@@ -6,6 +6,7 @@ import '../ticket-thread.js';
 import type { TasukeLauncher } from '../launcher.js';
 import type { TasukeTicketThread } from '../ticket-thread.js';
 import { resetAppearances } from '../../api/appearance.js';
+import { TASU_ART } from '../../brand/tasu-art.js';
 import { appearanceCssOf } from '../../theme/appearance-sheet.js';
 import { anAppearance, ids, mount, paletteOf, respond, settle, shadow, stubApi, text, ticketView } from './support.js';
 
@@ -62,6 +63,31 @@ describe('the product appearance in an element (ADR-0107 points 18 and 19)', () 
     const element = await mount('tasuke-my-tickets');
     expect(appearanceCssOf(shadow(element))).toBeUndefined();
     expect(shadow(element).querySelector('img[part~="tasu"]')).not.toBeNull();
+  });
+});
+
+describe('the category of Tasu (ADR-0185 §4)', () => {
+  const tasuOf = (element: HTMLElement) => shadow(element).querySelector<HTMLImageElement>('img[part~="tasu"]')!;
+  const withCategory = (tasuCategory?: string) => stubApi({ ...noTickets, 'GET /v1/widget/appearance': respond.json(anAppearance(tasuCategory === undefined ? {} : { tasuCategory })) });
+
+  it('asks the API for the image of the category the brand chose', async () => {
+    withCategory('construction');
+    expect(tasuOf(await mount('tasuke-my-tickets')).src).toBe('https://desk.example.test/v1/widget/tasu/construction/inbox-zero.webp');
+  });
+
+  it.each([undefined, 'general'])('shows the image it carries for %s, without asking for anything', async (category) => {
+    withCategory(category);
+    expect(tasuOf(await mount('tasuke-my-tickets')).src).toBe(TASU_ART.inboxZero);
+  });
+
+  it('puts the one it carries in the place of an image that does not load, and tries nothing else after it', async () => {
+    withCategory('construction');
+    const tasu = tasuOf(await mount('tasuke-my-tickets'));
+    tasu.dispatchEvent(new Event('error'));
+    expect(tasu.src).toBe(TASU_ART.inboxZero);
+    const write = vi.spyOn(tasu, 'src', 'set');
+    tasu.dispatchEvent(new Event('error')); // a page whose policy refuses `data:` images too
+    expect(write).not.toHaveBeenCalled();
   });
 });
 

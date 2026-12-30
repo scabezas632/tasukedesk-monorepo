@@ -358,7 +358,7 @@ what the customer wrote or who they are.
 ### Product appearance
 
 Each product (or, by inheritance, the organization) sets its widget appearance in the admin panel: colours for light and
-dark, radius, font, variant, theme, Tasu, seal and a logo per theme (ADR-0107). The widget reads it on start with
+dark, radius, font, variant, theme, Tasu and its category (ADR-0185), seal and a logo per theme (ADR-0107). The widget reads it on start with
 `GET /v1/widget/appearance`, using `api-url` and `product-key` (or `group-key`) and no customer token, so it can paint before sign-in. It keeps
 the last appearance per product in `localStorage` and paints it at once, then revalidates once per page with its `ETag`. A
 failed read keeps the copy it has, or the Tasuke defaults.
@@ -468,7 +468,8 @@ A page with a CSP allows:
 
 - `script-src` for the API origin, where the bundles are served (`/v1/widget/tasuke-widget.js`, `/v1/widget/tasuke-academy.js`);
 - `connect-src` for the API origin;
-- `img-src` for the API's public origin, where the product's logos are served (`/v1/widget/logos/…`);
+- `img-src` for the API's public origin, where the product's logos are served (`/v1/widget/logos/…`), and for the origin of `api-url`, where the
+  images of Tasu of a category are (`/v1/widget/tasu/…`, ADR-0185; without it the widget shows the Tasu it carries);
 - `img-src data: blob:` for Tasu's art and the inline images of a reply or of an article;
 - `media-src blob:` for the videos the customer plays, from the draft or from a request (ADR-0123 §5);
 - `media-src` for the store of the installation when an article shows a video, which the browser takes straight from there (for example

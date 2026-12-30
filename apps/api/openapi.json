@@ -84954,6 +84954,76 @@
         ]
       }
     },
+    "/v1/widget/tasu/{category}/{file}": {
+      "get": {
+        "operationId": "tasuImageRead",
+        "parameters": [
+          {
+            "description": "A category of Tasu other than `general`, for example `construction`",
+            "in": "path",
+            "name": "category",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`inbox-zero.webp`, `fixing.webp` or `searching.webp`",
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The ETag of the image the browser holds: a 304 without a body while it is still current",
+            "in": "header",
+            "name": "If-None-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The image, as WebP, with its ETag. 304 without a body when If-None-Match names it"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "TasuImage"
+        ]
+      }
+    },
     "/v1/widget/tasuke-academy.js": {
       "get": {
         "operationId": "widgetBundleAcademy",

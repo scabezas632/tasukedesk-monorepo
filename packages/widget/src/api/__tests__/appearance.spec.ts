@@ -239,6 +239,11 @@ describe('parseAppearance', () => {
     for (const bad of [{ highlight: '#ffc53d' }, { highlightInk: '#111827' }, { ...chosen, highlight: 'red; background: url(x)' }, { ...chosen, highlightInk: null }]) expect(light(bad)).toEqual(anAppearance());
   });
 
+  it('takes the category of Tasu, one it has never heard of included, and leaves out what cannot be part of an address (ADR-0185 §4)', () => {
+    for (const tasuCategory of ['general', 'construction', 'real-estate']) expect(parseAppearance({ ...anAppearance(), tasuCategory })?.tasuCategory).toBe(tasuCategory);
+    for (const tasuCategory of ['../logos', 'a/b', 'Construction', '', 'x'.repeat(41), null, 4]) expect(parseAppearance({ ...anAppearance(), tasuCategory })).toEqual(anAppearance());
+  });
+
   it('accepts absolute https logos', () => {
     const logo = { light: 'https://desk.example.test/v1/widget/logos/p/abc', dark: null };
     expect(parseAppearance(anAppearance({ logo }))?.logo).toEqual(logo);

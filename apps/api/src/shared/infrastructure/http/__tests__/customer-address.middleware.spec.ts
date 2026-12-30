@@ -10,7 +10,7 @@ const ACADEMY_ROUTES = ['me/academy', 'me/academy/sections/:id', 'me/courses/:id
 
 @Controller({ version: '1' })
 class SomeRoutes {
-  @Get(['public/certificates/:code', 'public/status/:organization/:slug', 'widget/logos/:owner/:ref', 'widget/tasuke-widget.js', 'widget/tasuke-academy.js', 'widget/:version/tasuke-academy.js', 'widget/appearance', 'public/field-requests/:token', 'tickets', 'me/tickets', 'me/article-suggestions', ...ACADEMY_ROUTES])
+  @Get(['public/certificates/:code', 'public/status/:organization/:slug', 'widget/logos/:owner/:ref', 'widget/tasuke-widget.js', 'widget/tasuke-academy.js', 'widget/:version/tasuke-academy.js', 'widget/tasu/:category/:file', 'widget/appearance', 'public/field-requests/:token', 'tickets', 'me/tickets', 'me/article-suggestions', ...ACADEMY_ROUTES])
   answer(): string {
     return 'answered';
   }
@@ -142,7 +142,7 @@ describe('the address for the customers', () => {
       expect((await ask(path, `${host.toUpperCase()}:8443`).expect(200)).text).toBe(`${route} of ${host}`);
     });
 
-    it.each(['/v1/widget/logos/p/sun', '/v1/widget/appearance', '/v1/widget/tasuke-academy.js', '/v1/widget/0.45.0/tasuke-academy.js', ...ACADEMY_ROUTES.map((route) => `/v1/${route.replaceAll(/:\w+/g, 'x')}`)])('serves %s', async (path) => {
+    it.each(['/v1/widget/logos/p/sun', '/v1/widget/tasu/construction/searching.webp', '/v1/widget/appearance', '/v1/widget/tasuke-academy.js', '/v1/widget/0.45.0/tasuke-academy.js', ...ACADEMY_ROUTES.map((route) => `/v1/${route.replaceAll(/:\w+/g, 'x')}`)])('serves %s', async (path) => {
       expect((await ask(path, host).expect(200)).text).toBe('answered');
     });
 

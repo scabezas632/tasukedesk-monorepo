@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -184,6 +184,50 @@ describe("the academy's bundle: GET /v1/widget/tasuke-academy.js and /v1/widget/
   it('answers 404 WIDGET_BUNDLE_NOT_FOUND for another version, and for the widget file this directory lacks', async () => {
     expectNotFound(await raw(app, 'GET', '/v1/widget/0.9.1/tasuke-academy.js'));
     expectNotFound(await raw(app, 'GET', '/v1/widget/tasuke-widget.js'));
+  });
+});
+
+/** ADR-0185 §4: the images of Tasu of a category, for a widget that carries only those of General. */
+describe('the images of Tasu: GET /v1/widget/tasu/{category}/{pose}.webp', () => {
+  const IMAGE = Buffer.from('RIFF\u0010\u0000\u0000\u0000WEBPVP8 tasu');
+  const ETAG = `"${createHash('sha256').update(IMAGE).digest('base64url')}"`;
+  const PATH = '/v1/widget/tasu/construction/searching.webp';
+  let directory: string;
+  let app: TestApp;
+
+  beforeAll(async () => {
+    directory = mkdtempSync(join(tmpdir(), 'tasuke-widget-e2e-'));
+    mkdirSync(join(directory, 'tasu/construction'), { recursive: true });
+    writeFileSync(join(directory, 'tasu/construction/searching.webp'), IMAGE);
+    app = await createTestApp({ widgetBundle: { directory } });
+    await app.app.listen(0, '127.0.0.1');
+  });
+
+  afterAll(async () => {
+    await app.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it('serves one to any page, cached for a day, and 304 while the ETag is current', async () => {
+    const res = await raw(app, 'GET', PATH, { Origin: PAGE });
+    expect(res.status).toBe(200);
+    expect(res.body.equals(IMAGE)).toBe(true);
+    expect(res.headers).toMatchObject({
+      'content-type': 'image/webp',
+      'content-length': String(IMAGE.length),
+      'cache-control': 'public, max-age=86400',
+      etag: ETAG,
+      'access-control-allow-origin': '*',
+      'cross-origin-resource-policy': 'cross-origin',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'",
+    });
+    const again = await raw(app, 'GET', PATH, { 'If-None-Match': ETAG });
+    expect([again.status, again.body.length]).toEqual([304, 0]);
+  });
+
+  it.each(['construction/fixing.webp', 'general/searching.webp', 'space/searching.webp', 'construction/searching.png', 'construction/..%2F..%2Ftasuke-widget.js', 'construction/constructor.webp'])('answers 404 for %s', async (path) => {
+    expectNotFound(await raw(app, 'GET', `/v1/widget/tasu/${path}`));
   });
 });
 

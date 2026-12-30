@@ -6,3 +6,10 @@ export const TASU_ART = {
 } as const;
 
 export type TasuPose = keyof typeof TASU_ART;
+
+/** The name of each one in the folder of a category, which the API serves (ADR-0185 §4). */
+export const TASU_FILES = {
+  inboxZero: 'inbox-zero',
+  fixing: 'fixing',
+  searching: 'searching',
+} as const satisfies Record<TasuPose, string>;

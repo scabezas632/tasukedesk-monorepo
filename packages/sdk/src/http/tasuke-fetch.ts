@@ -76,8 +76,8 @@ const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path:
   // `productGroupWidgetLogosRead`, `organizationWidgetAppearanceReadLogo`); ADR-0163 §4: a logo of the brand (`productBrandReadLogo`, `organizationBrandReadLogo`)
   // or of the public pages (`productPublicPagesReadLogo`, `organizationPublicPagesReadLogo`).
   { method: 'GET', path: /^\/v1\/(?:products\/[^/?#]+|product-groups\/[^/?#]+|installation)\/(?:widget-appearance|brand|public-pages)\/logos\/[^/?#]+(?:\?.*)?$/ },
-  // The same logo at its public address (`publicWidgetLogoRead`), which a page shows without asking the SDK.
-  { method: 'GET', path: /^\/v1\/widget\/logos\/[^/?#]+\/[^/?#]+(?:\?.*)?$/ },
+  // The same logo at its public address (`publicWidgetLogoRead`), which a page shows without asking the SDK; ADR-0185 §4: an image of Tasu (`tasuImageRead`), the same way.
+  { method: 'GET', path: /^\/v1\/widget\/(?:logos|tasu)\/[^/?#]+\/[^/?#]+(?:\?.*)?$/ },
   // ADR-0170 §1: an image of an article of Dojo (`articleImagesRead`).
   { method: 'GET', path: /^\/v1\/knowledge\/products\/[^/?#]+\/images\/[^/?#]+(?:\?.*)?$/ },
   // ADR-0170 §4: the same image, for the customer who reads the article (`customerArticlesImage`); ADR-0182 §2: the one of a course they read (`customerAcademyCourseImage`).

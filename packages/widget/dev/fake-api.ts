@@ -186,9 +186,9 @@ export function demoBulletin(name: FakeBulletin, now: Date): CustomerBulletin {
 
 /**
  * The public appearance the fake answers: the SDK's, with `productName` (ADR-0107 point 21: the text of the logo) optional. The current API always sends the
- * name, but the widget also reads an older API that does not, so the fake answers with or without it: the defaults leave it out, `withProductName` adds it.
+ * name, but the widget also reads an older API that does not, so the fake answers with or without it: the defaults leave it out, `withProductName` adds it. So with the category of Tasu (ADR-0185).
  */
-export type FakeAppearance = Omit<PublicWidgetAppearance, 'productName'> & { readonly productName?: string };
+export type FakeAppearance = Omit<PublicWidgetAppearance, 'productName' | 'tasuCategory'> & { readonly productName?: string; readonly tasuCategory?: string };
 
 /** The fictional product of the demo and the tests. */
 export const PRODUCT_NAME = 'Obralia';

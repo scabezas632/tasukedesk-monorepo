@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { copy, expect, test } from './support/fixtures.ts';
 import type { WidgetHost } from './support/fixtures.ts';
 
@@ -144,6 +145,31 @@ test.describe('styling the widget from the host', () => {
     await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
     await expect(host.panel.getByText(copy('myTickets.emptyTitle'))).toBeVisible();
     await expect(host.panel.locator('img')).toHaveCount(0);
+  });
+
+  test('Tasu is the one of the category the brand chose, and the one the widget carries when its image does not load (ADR-0185)', async ({ host }) => {
+    const { page } = host;
+    await page.route('**/v1/widget/appearance', async (route) => {
+      const response = await route.fetch();
+      if (response.status() === 304) return route.fulfill({ response }); // the page keeps the one it has
+      return route.fulfill({ response, json: { ...((await response.json()) as object), tasuCategory: 'construction' } });
+    });
+    const tasu = host.panel.locator('img[part~="tasu"]');
+    const open = async () => {
+      await host.open();
+      await host.launcher.getByRole('button', { name: copy('launcher.open') }).click();
+      await expect(tasu).toBeVisible();
+    };
+    await page.route('**/v1/widget/tasu/construction/inbox-zero.webp', (route) => route.fulfill({ path: fileURLToPath(new URL('../src/brand/tasu/construction/inbox-zero.webp', import.meta.url)) }));
+    await open();
+    await expect(tasu).toHaveAttribute('src', /\/v1\/widget\/tasu\/construction\/inbox-zero\.webp$/);
+    await expect(tasu).toHaveJSProperty('naturalHeight', 240);
+
+    await page.route('**/v1/widget/tasu/**', (route) => route.abort());
+    await open();
+    await expect(tasu).toHaveAttribute('src', /^data:image\/webp/);
+    await expect(tasu).toHaveJSProperty('complete', true);
+    expect(await tasu.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   });
 
   test('host styles do not leak in, and the widget\'s do not leak out', async ({ host }) => {
