@@ -96,6 +96,10 @@ import { CompleteOidcSignIn } from './application/complete-oidc-sign-in.js';
 import { TENANT_REPOSITORY } from '../tenancy/tenancy.tokens.js';
 import type { TenantRepository } from '../tenancy/domain/tenant.repository.js';
 import { TenantProfileDirectory } from './infrastructure/tenant-profile.directory.js';
+import { InstallationOrganizationTasu } from './infrastructure/organization-tasu.reader.js';
+import type { WidgetAppearanceSettings } from '../installation/application/ports/widget-appearance-settings.js';
+import { WIDGET_APPEARANCE_SETTINGS } from '../installation/installation.tokens.js';
+import { WidgetAppearanceSettingsModule } from '../installation/widget-appearance-settings.module.js';
 import { IdentityAgentNoticeProfiles } from './infrastructure/agent-notice-profiles.js';
 import { TicketAgentDirectory } from './infrastructure/ticket-agent.directory.js';
 import { BULLETIN_AGENT_NAMES, BULLETIN_PUBLISHERS } from '../bulletins/bulletins.tokens.js';
@@ -169,7 +173,7 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, ...ROLE_GRANTS, LinkA
  * `AgentStoreModule` (re-exported here) so that products can ask about agents without a module cycle.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, IntegrationSettingsModule, ProductErasureModule, ContactsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(apiPublicUrlConfig), ConfigModule.forFeature(signInOptionsRateLimitConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, IntegrationSettingsModule, ProductErasureModule, ContactsModule, WidgetAppearanceSettingsModule, ConfigModule.forFeature(bootstrapAdminConfig), ConfigModule.forFeature(agentAuthConfig), ConfigModule.forFeature(exchangeRateLimitConfig), ConfigModule.forFeature(agentSessionConfig), ConfigModule.forFeature(apiPublicUrlConfig), ConfigModule.forFeature(signInOptionsRateLimitConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(attachmentsConfig)],
   controllers: [AuthController, AgentsController, AgentAvatarsController, ProductAgentsController, ApiKeysController, PersonalAccessTokensController, PersonalAccessTokensOwnController, MeController, ProfileController, IdentityProvidersController, InstallationController],
   providers: [
     { provide: AGENT_BY_IDENTITY_QUERY, useExisting: AGENT_REPOSITORY },
@@ -275,8 +279,9 @@ const ADMINISTRATION_USE_CASES = [...AGENT_ONLY_USE_CASES, ...ROLE_GRANTS, LinkA
     { provide: CONTACT_PROFILE_READER, useExisting: CONTACT_PROFILE_DIRECTORY },
     {
       provide: GetMe,
-      useFactory: (agents: AgentRepository, contacts: ContactProfileReader, tenants: TenantRepository) => new GetMe(agents, contacts, new TenantProfileDirectory(tenants)),
-      inject: [AGENT_REPOSITORY, CONTACT_PROFILE_READER, TENANT_REPOSITORY],
+      useFactory: (agents: AgentRepository, contacts: ContactProfileReader, tenants: TenantRepository, settings: WidgetAppearanceSettings) =>
+        new GetMe(agents, contacts, new TenantProfileDirectory(tenants), new InstallationOrganizationTasu(settings)),
+      inject: [AGENT_REPOSITORY, CONTACT_PROFILE_READER, TENANT_REPOSITORY, WIDGET_APPEARANCE_SETTINGS],
     },
     // The guards `CallerGuard` chooses between: Nest builds a guard named in `@UseGuards` in the module of its controller, and the one that chooses injects the two.
     AgentAuthGuard,

@@ -14,6 +14,7 @@ const APPEARANCE: PublicWidgetAppearance = {
   seal: true,
   theme: 'light',
   logo: { light: null, dark: null },
+  tasuCategory: 'general',
   productName: 'Billing',
 };
 const ETAG = '"abc123"';

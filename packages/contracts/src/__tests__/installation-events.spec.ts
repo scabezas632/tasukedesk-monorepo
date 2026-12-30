@@ -10,7 +10,7 @@ describe('installationEventSchemas (outbox payload contracts, ADR-0021, ADR-0070
 
   it('names the options of the brand that changed, never their values (ADR-0163 §4)', () => {
     const schema = installationEventSchemas['installation.brand-configured'];
-    expect([schema.safeParse({ options: ['colors', 'radius'] }).success, schema.safeParse({ options: [] }).success, schema.safeParse({ options: ['theme'] }).success]).toEqual([true, false, false]);
+    expect([schema.safeParse({ options: ['colors', 'radius', 'tasuCategory'] }).success, schema.safeParse({ options: [] }).success, schema.safeParse({ options: ['theme'] }).success]).toEqual([true, false, false]);
     expect(schema.safeParse({ options: ['radius'], radius: 4 }).success).toBe(false);
   });
 

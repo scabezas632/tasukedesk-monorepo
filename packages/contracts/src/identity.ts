@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
+import { tasuCategorySchema } from './widget-appearance.js';
 
 const id = z.uuid();
 /** The roles of a product, from the least to the most privileged (`ProductRole`); VIEWER is the read-only one (ADR-0121). */
@@ -277,6 +278,8 @@ export const meTenantSchema = z
     /** The subdomain label of the organization's panel (ADR-0030 §7). */
     slug: z.string(),
     name: z.string(),
+    /** ADR-0185 §3: the Tasu its panel shows. Always answered; optional in the schema only so that clients written before it keep compiling. */
+    tasuCategory: tasuCategorySchema.optional(),
   })
   .meta({ id: 'MeTenant' });
 export type MeTenant = z.infer<typeof meTenantSchema>;

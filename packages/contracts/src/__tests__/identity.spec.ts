@@ -350,6 +350,9 @@ describe('meSchema (GET /v1/me: who is calling, told by kind)', () => {
     expect(meSchema.safeParse(withoutTenant).success).toBe(false);
     expect(meSchema.safeParse({ ...agent, tenant: { ...tenant, id: 'acme' } }).success).toBe(false);
     expect(meSchema.parse({ ...contact, tenant })).toEqual(contact);
+    // ADR-0185 §3: the Tasu of the organization, which its panel shows
+    const inConstruction = { ...agent, tenant: { ...tenant, tasuCategory: 'construction' } };
+    expect(meSchema.parse(inConstruction)).toEqual(inConstruction);
     expect(z.globalRegistry.get(meTenantSchema)?.id).toBe('MeTenant');
   });
 

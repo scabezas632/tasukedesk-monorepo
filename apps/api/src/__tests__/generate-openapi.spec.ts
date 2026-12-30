@@ -4,7 +4,7 @@ import { generateOpenApi } from '../generate-openapi.js';
 // Each case builds the whole application to read its document: about a second alone, more than the 5 s default on a loaded machine.
 /** The PUT bodies of the look: the widget's, the brand's and the public pages' (ADR-0163). */
 const APPEARANCE_BODY = { name: 'WidgetAppearanceOptions', options: ['colors', 'font', 'logo', 'radius', 'seal', 'tasu', 'theme', 'variant'] };
-const BRAND_BODY = { name: 'BrandOptions', options: ['colors', 'logo', 'radius'] };
+const BRAND_BODY = { name: 'BrandOptions', options: ['colors', 'logo', 'radius', 'tasuCategory'] };
 const PAGES_BODY = { name: 'PublicPageOptions', options: ['background', 'colors', 'header', 'logo', 'radius', 'rating', 'texts', 'theme'] };
 
 describe('generateOpenApi', { timeout: 60_000 }, () => {
@@ -273,8 +273,8 @@ describe('generateOpenApi', { timeout: 60_000 }, () => {
       // ADR-0116 §9: a customer of a group's widget is a third shape, with the group of their token in place of a product.
       expect((components.schemas['Me'] as { oneOf: unknown[]; discriminator?: unknown }).oneOf).toEqual([{ $ref: '#/components/schemas/AgentMe' }, { $ref: '#/components/schemas/ContactMe' }, { $ref: '#/components/schemas/GroupContactMe' }]);
       expect(Object.keys((components.schemas['AgentMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['active', 'avatar', 'bulletinPublisher', 'displayName', 'id', 'kind', 'knowledgeMemberships', 'memberships', 'platformAdmin', 'preferences', 'teamIds', 'tenant']); // ADR-0102 §8: avatar, preferences
-      // Q7 (ADR-0030): the organization of an agent, never of a customer.
-      expect(Object.keys((components.schemas['MeTenant'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['id', 'name', 'slug']);
+      // Q7 (ADR-0030): the organization of an agent, never of a customer; ADR-0185 §3: with the Tasu its panel wears.
+      expect(Object.keys((components.schemas['MeTenant'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['id', 'name', 'slug', 'tasuCategory']);
       expect(Object.keys((components.schemas['ContactMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['displayName', 'id', 'kind', 'productId']);
       expect(Object.keys((components.schemas['GroupContactMe'] as { properties: Record<string, unknown> }).properties).sort()).toEqual(['displayName', 'groupId', 'id', 'kind']);
     });

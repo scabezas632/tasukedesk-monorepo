@@ -26,6 +26,7 @@ const resolved = {
   seal: true,
   theme: 'light',
   logo: { light: null, dark: null },
+  tasuCategory: 'general',
 };
 
 describe('widget appearance (ADR-0107 §15, §22)', () => {
@@ -114,8 +115,8 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
       expect(organizationWidgetAppearanceSchema.safeParse({ options: level, brand: {}, resolved, contrastWarnings: [] }).success).toBe(false);
     });
 
-    it('reads the brand of a product and of the organization: colours, radius and logos only (ADR-0163 §1)', () => {
-      const brand = { colors: resolved.colors, radius: resolved.radius, logo: resolved.logo };
+    it('reads the brand of a product and of the organization: colours, radius, logos and the category of Tasu only (ADR-0163 §1, ADR-0185)', () => {
+      const brand = { colors: resolved.colors, radius: resolved.radius, logo: resolved.logo, tasuCategory: 'construction' };
       const view = { options: level, organization: {}, resolved: brand, contrastWarnings: [warning] };
       expect(productBrandSchema.parse(view)).toEqual(view);
       expect(productBrandSchema.safeParse({ ...view, options: { theme: 'dark' } }).success).toBe(false);
@@ -134,6 +135,16 @@ describe('widget appearance (ADR-0107 §15, §22)', () => {
       expect(resolvedWidgetAppearanceSchema.parse(highlighted)).toEqual(highlighted);
       const pairs = ['highlight/headerBackground', 'highlightInk/highlight'].map((pair) => ({ ...warning, pair, field: 'colors.dark.highlight' }));
       expect(widgetContrastWarningsSchema.parse(pairs)).toEqual(pairs);
+    });
+
+    it('has the category of Tasu only in the brand, one of the known ones, decided in what it resolves to (ADR-0185 §1)', () => {
+      const chosen = { tasuCategory: 'construction' };
+      expect(brandOptionsSchema.parse(chosen)).toEqual(chosen);
+      expect(brandLevelSchema.parse(chosen)).toEqual(chosen);
+      expect(brandOptionsSchema.parse({ tasuCategory: 'general' })).toEqual({ tasuCategory: 'general' }); // a product may go back to it over its organization
+      for (const schema of [brandOptionsSchema, brandLevelSchema]) expect(schema.safeParse({ tasuCategory: 'space' }).success).toBe(false);
+      for (const schema of [widgetAppearanceOptionsSchema, widgetAppearanceLevelSchema, publicPageOptionsSchema, publicPageLevelSchema]) expect(schema.safeParse(chosen).success).toBe(false);
+      expect(resolvedWidgetAppearanceSchema.safeParse({ ...resolved, tasuCategory: undefined }).success).toBe(false);
     });
 
     it('keeps a level as stored: lower-case colours only and no unknown option', () => {

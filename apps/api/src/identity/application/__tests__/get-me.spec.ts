@@ -33,6 +33,7 @@ class FakeContactProfiles implements ContactProfileReader {
 
 describe('GetMe (GET /v1/me: who is calling)', () => {
   let tenantsAsked: string[] = [];
+  let tasuAsked = 0;
   /** The tenancy context answers what an agent reads of its organization (Q7): its id, slug and name. One tenant exists here. */
   const tenants: TenantProfileReader = {
     profileOf: (tenantId: string) => (tenantsAsked.push(tenantId), Promise.resolve(tenantId === TEST_TENANT_ID ? Some({ id: TEST_TENANT_ID, slug: 'default', name: 'Default organization' }) : None)),
@@ -46,7 +47,8 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
     repository = new InMemoryAgentRepository();
     profiles = new FakeContactProfiles(new Map([[CONTACT, 'Jane Doe']]));
     tenantsAsked = [];
-    me = new GetMe(repository, profiles, tenants);
+    tasuAsked = 0;
+    me = new GetMe(repository, profiles, tenants, { category: () => (tasuAsked++, Promise.resolve('construction')) });
     ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
   });
   const stored = async (options: { active?: boolean } = {}): Promise<string> => {
@@ -75,7 +77,7 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
         knowledgeMemberships: [{ productId: OTHER_PRODUCT, role: 'AUTHOR' }],
         bulletinPublisher: false,
         teamIds: [TEAM],
-        tenant: { id: TEST_TENANT_ID, slug: 'default', name: 'Default organization' }, // Q7: the organization of the actor, for agents only
+        tenant: { id: TEST_TENANT_ID, slug: 'default', name: 'Default organization', tasuCategory: 'construction' }, // Q7: the organization of the actor, for agents only, with its Tasu (ADR-0185 §3)
         avatar: null, // ADR-0102 §8
         preferences: DEFAULT_AGENT_PREFERENCES,
       });
@@ -109,7 +111,7 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
 
     it('says who they are (their own name) and the product of their token, and nothing else: no company, no scope, no e-mail', async () => {
       expect(expectOk(await me.execute({ actor: asContact() }))).toEqual({ kind: 'CONTACT', id: CONTACT, displayName: 'Jane Doe', productId: PRODUCT });
-      expect(tenantsAsked).toEqual([]); // Q7: never the organization of a customer
+      expect([tenantsAsked, tasuAsked]).toEqual([[], 0]); // Q7: never the organization of a customer
     });
 
     it('is the generic authentication failure for a contact that does not exist', async () => {

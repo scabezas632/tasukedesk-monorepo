@@ -102,7 +102,7 @@ describe('MongoProductRepository', () => {
     expectOk(await repository.save(product));
     const raw = await products.collection.findOne({});
     expect((raw?._id as unknown as { sub_type: number }).sub_type).toBe(4); // Binary subtype 4: UUID, never text (ADR-0018)
-    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'brand', 'brandHighlight', 'customerIdentity', 'escalationNotice', 'mcpActions', 'mcpContent', 'name', 'prefix', 'publicPages', 'receivesInternalRequests', 'replySettings', 'satisfactionSurvey', 'signatureFiles', 'sla', 'slaPolicies', 'slaTimeline', 'tenantId', 'timeInStatusReport', 'version', 'widget']); // the configuration of the customer token verification, of the replies, of the notices, of the CSAT survey, of the SLA, of the time in status report, of the widget appearance, of the internal requests and of the MCP content and action switches is not personal data
+    expect(Object.keys(raw ?? {}).sort()).toEqual(['_id', 'acknowledgement', 'active', 'brand', 'brandHighlight', 'brandTasuCategory', 'customerIdentity', 'escalationNotice', 'mcpActions', 'mcpContent', 'name', 'prefix', 'publicPages', 'receivesInternalRequests', 'replySettings', 'satisfactionSurvey', 'signatureFiles', 'sla', 'slaPolicies', 'slaTimeline', 'tenantId', 'timeInStatusReport', 'version', 'widget']); // the configuration of the customer token verification, of the replies, of the notices, of the CSAT survey, of the SLA, of the time in status report, of the widget appearance, of the internal requests and of the MCP content and action switches is not personal data
     expect(raw?.['customerIdentity']).toBeNull();
     // ADR-0060: the ids of the SLA policies are BSON UUIDs too.
     const policies = raw?.['slaPolicies'] as { defaultPolicyId: { sub_type: number }; policies: { id: { sub_type: number }; name: string }[] };
@@ -286,6 +286,32 @@ describe('MongoProductRepository', () => {
     expectOk(reloaded.configureBrand({ colors: { light: { accent: '#0f766e' } } }, system()));
     expectOk(await repository.save(reloaded));
     expect((await products.collection.findOne({}))?.['brandHighlight']).toBeNull();
+  });
+
+  it('keeps the category of Tasu beside the brand too, and forgets it when it is no longer chosen (ADR-0185 §1)', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    expectOk(product.configureBrand({ tasuCategory: 'construction' }, system()));
+    expectOk(await repository.save(product));
+    const raw = await products.collection.findOne({});
+    expect([raw?.['brand'] ?? {}, raw?.['brandTasuCategory']]).toEqual([{}, 'construction']);
+    const reloaded = (await repository.findById(product.id)).unwrap();
+    expect(reloaded.brand).toEqual({ tasuCategory: 'construction' });
+    expectOk(reloaded.configureBrand({}, system()));
+    expectOk(await repository.save(reloaded));
+    expect((await products.collection.findOne({}))?.['brandTasuCategory']).toBeNull();
+    expect((await repository.findById(product.id)).unwrap().brand).toEqual({});
+  });
+
+  it('forgets what the brand had when only the category of Tasu is left in it (ADR-0185 §1)', async () => {
+    await reset();
+    const product = aProduct('IBU');
+    expectOk(product.configureBrand({ radius: 4 }, system()));
+    expectOk(await repository.save(product));
+    const reloaded = (await repository.findById(product.id)).unwrap();
+    expectOk(reloaded.configureBrand({ tasuCategory: 'construction' }, system()));
+    expectOk(await repository.save(reloaded));
+    expect((await repository.findById(product.id)).unwrap().brand).toEqual({ tasuCategory: 'construction' });
   });
 
   it('never writes the appearance of before the brand, which earlier versions read, and names its logos as kept (ADR-0163, migration)', async () => {

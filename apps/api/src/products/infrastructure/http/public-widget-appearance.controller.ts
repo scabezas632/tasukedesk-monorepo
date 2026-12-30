@@ -31,6 +31,7 @@ const toPublic = ({ ownerId, name, resolved }: PublicWidgetAppearanceView, urls:
   seal: resolved.seal,
   theme: resolved.theme,
   logo: { light: urls.urlOf(ownerId, resolved.logo.light), dark: urls.urlOf(ownerId, resolved.logo.dark) },
+  tasuCategory: resolved.tasuCategory,
   productName: name,
 });
 

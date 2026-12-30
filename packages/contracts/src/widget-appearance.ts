@@ -18,6 +18,10 @@ export type WidgetVariant = z.infer<typeof widgetVariantSchema>;
 export const widgetThemeSchema = z.enum(['light', 'dark', 'auto']).meta({ id: 'WidgetTheme' });
 export type WidgetTheme = z.infer<typeof widgetThemeSchema>;
 
+/** ADR-0185 §1: which company Tasu, the mascot, is dressed for; `general` is the one of always. */
+export const tasuCategorySchema = z.enum(['general', 'construction']).meta({ id: 'TasuCategory' });
+export type TasuCategory = z.infer<typeof tasuCategorySchema>;
+
 export const MAX_WIDGET_RADIUS = 24;
 const radius = z.number().int().min(0).max(MAX_WIDGET_RADIUS);
 
@@ -85,6 +89,7 @@ export const resolvedWidgetAppearanceSchema = z
     seal: z.boolean(),
     theme: widgetThemeSchema,
     logo: z.object({ light: widgetLogoRef.nullable(), dark: widgetLogoRef.nullable() }),
+    tasuCategory: tasuCategorySchema,
   })
   .meta({ id: 'ResolvedWidgetAppearance' });
 export type ResolvedWidgetAppearance = z.infer<typeof resolvedWidgetAppearanceSchema>;
@@ -107,6 +112,7 @@ export const publicWidgetAppearanceSchema = z
     logo: z
       .object({ light: z.url({ protocol: /^https?$/ }).nullable(), dark: z.url({ protocol: /^https?$/ }).nullable() })
       .meta({ description: 'The absolute public URL of the logo for each theme (a missing dark logo is the light one), or null when there is none.' }),
+    tasuCategory: tasuCategorySchema,
     // The domain's bound (`MAX_NAME` in apps/api/src/products/domain/product.ts): 1 to 100 characters counted in code points. Zod 4 `.min()`/`.max()` count
     // code points too, so a name of 100 emoji passes both. Contracts cannot import the API, so the two numbers are kept equal by hand, pinned by a test.
     productName: z
@@ -140,7 +146,7 @@ export type WidgetAppearanceLevel = z.infer<typeof widgetAppearanceLevelSchema>;
 
 /**
  * ADR-0163 §1: one level of the brand, the body that replaces the organization's or a product's: the colours and the radius of a widget appearance, with the same
- * formats, and the highlight (ADR-0182 §1). STRICT. A left-out field inherits. The `logo` group is accepted, so a page can send back what it read, and ignored: logos change only through
+ * formats, with the highlight (ADR-0182 §1) and the category of Tasu (ADR-0185 §1), which no surface replaces. STRICT. A left-out field inherits. The `logo` group is accepted, so a page can send back what it read, and ignored: logos change only through
  * `.../brand/logos/{theme}`.
  */
 export const brandOptionsSchema = z
@@ -148,6 +154,7 @@ export const brandOptionsSchema = z
     colors: z.strictObject({ light: brandColorOptionsSchema.optional(), dark: brandColorOptionsSchema.optional() }).optional(),
     radius: radius.optional(),
     logo: z.strictObject({ light: widgetLogoRef.optional(), dark: widgetLogoRef.optional() }).optional(),
+    tasuCategory: tasuCategorySchema.optional(),
   })
   .transform((parsed): typeof parsed => {
     const { colors, logo, ...options } = parsed;
@@ -160,12 +167,12 @@ export type BrandOptions = z.infer<typeof brandOptionsSchema>;
 /** ADR-0163 §1: one level of the brand as the API keeps it, already normalised: an option left out is not set at this level and inherits. */
 const brandColorsLevel = z.strictObject({ ...colorsLevelShape, highlight: hexColor.optional() });
 export const brandLevelSchema = z
-  .strictObject({ ...widgetAppearanceLevelSchema.pick({ radius: true, logo: true }).shape, colors: z.strictObject({ light: brandColorsLevel.optional(), dark: brandColorsLevel.optional() }).optional() })
+  .strictObject({ ...widgetAppearanceLevelSchema.pick({ radius: true, logo: true }).shape, colors: z.strictObject({ light: brandColorsLevel.optional(), dark: brandColorsLevel.optional() }).optional(), tasuCategory: tasuCategorySchema.optional() })
   .meta({ id: 'BrandLevel' });
 export type BrandLevel = z.infer<typeof brandLevelSchema>;
 
 /** ADR-0163 §3: the brand with every option decided. */
-export const resolvedBrandSchema = z.object(resolvedWidgetAppearanceSchema.pick({ colors: true, radius: true, logo: true }).shape).meta({ id: 'ResolvedBrand' });
+export const resolvedBrandSchema = z.object(resolvedWidgetAppearanceSchema.pick({ colors: true, radius: true, logo: true, tasuCategory: true }).shape).meta({ id: 'ResolvedBrand' });
 export type ResolvedBrand = z.infer<typeof resolvedBrandSchema>;
 
 /** ADR-0107 §20, ADR-0119: the pairs checked on read and on save, foreground on background. */
@@ -264,4 +271,4 @@ export const organizationBrandSchema = z
 export type OrganizationBrand = z.infer<typeof organizationBrandSchema>;
 
 /** ADR-0163 §4: which options of the brand changed, for the audit trail: never their values. */
-export const brandOptionSchema = z.enum(['colors', 'radius', 'logo']);
+export const brandOptionSchema = z.enum(['colors', 'radius', 'logo', 'tasuCategory']);

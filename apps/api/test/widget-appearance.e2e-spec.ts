@@ -1,7 +1,8 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { organizationBrandSchema, organizationPublicPagesSchema, productBrandSchema, productPublicPagesSchema,
+import { meSchema, organizationBrandSchema, organizationPublicPagesSchema, productBrandSchema, productPublicPagesSchema,
   organizationWidgetAppearanceSchema,
   problemDetailsSchema,
+  publicWidgetAppearanceSchema,
   productWidgetAppearanceSchema,
   productGroupWidgetAppearanceSchema,
   validationProblemDetailsSchema,
@@ -130,6 +131,24 @@ describe('the widget appearance: /v1/installation/widget-appearance and /v1/prod
     await http.put(`/v1/products/${productId}/public-pages`).set(productAdmin).send({ texts: { es: { formTitle: 'a'.repeat(121) } } }).expect(422);
     const events = await connection().collection('outbox').find({ type: { $in: ['installation.brand-configured', 'products.brand-configured'] } }).sort({ _id: 1 }).toArray();
     expect(events.map((event): unknown => event['payload'])).toEqual([{ options: ['colors', 'radius'] }, { productId, options: ['radius'] }]);
+  });
+
+  it('shows the Tasu of the brand in the widget, and that of the organization in its panel (ADR-0185)', async () => {
+    const organization = async () => {
+      const me = meSchema.parse((await http.get('/v1/me').set(member).expect(200)).body);
+      return me.kind === 'AGENT' ? me.tenant.tasuCategory : undefined;
+    };
+    const seen = async () => [
+      publicWidgetAppearanceSchema.parse((await http.get('/v1/widget/appearance').set({ 'product-key': productId }).expect(200)).body).tasuCategory,
+      await organization(),
+    ];
+    expect(await seen()).toEqual(['general', 'general']);
+    await http.put('/v1/installation/brand').set(admin).send({ tasuCategory: 'construction' }).expect(200);
+    expect(await seen()).toEqual(['construction', 'construction']);
+    const own = productBrandSchema.parse((await http.put(`/v1/products/${productId}/brand`).set(productAdmin).send({ tasuCategory: 'general' }).expect(200)).body);
+    expect([own.options, own.organization, own.resolved.tasuCategory]).toEqual([{ tasuCategory: 'general' }, { tasuCategory: 'construction' }, 'general']);
+    expect(await seen()).toEqual(['general', 'construction']);
+    await http.put(`/v1/products/${productId}/brand`).set(productAdmin).send({ tasuCategory: 'space' }).expect(422);
   });
 
   it('refuses the organization level to a product administrator (403) and the product level to a member (403)', async () => {

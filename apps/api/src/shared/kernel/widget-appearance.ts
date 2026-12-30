@@ -27,6 +27,10 @@ export const WidgetTheme = { LIGHT: 'light', DARK: 'dark', AUTO: 'auto' } as con
 export type WidgetTheme = (typeof WidgetTheme)[keyof typeof WidgetTheme];
 
 /** The two palettes every appearance carries: colours and logos exist once per palette. */
+/** ADR-0185 §1: which company Tasu, the mascot, is dressed for. Another one is its name here and its images (`tools/brand/tasu-copies.py`). */
+export const TasuCategory = { GENERAL: 'general', CONSTRUCTION: 'construction' } as const;
+export type TasuCategory = (typeof TasuCategory)[keyof typeof TasuCategory];
+
 export const WidgetPalette = { LIGHT: 'light', DARK: 'dark' } as const;
 export type WidgetPalette = (typeof WidgetPalette)[keyof typeof WidgetPalette];
 const PALETTES: readonly WidgetPalette[] = Object.values(WidgetPalette);
@@ -53,15 +57,18 @@ export interface WidgetAppearanceOptions {
   readonly logo?: { readonly [P in WidgetPalette]?: WidgetLogoRef };
 }
 
-/** ADR-0163 §1: the options of the look that belong to the company. The widget and the public pages take them from the brand, and each may replace them. */
-export const BRAND_OPTIONS = ['colors', 'radius', 'logo'] as const;
+/** ADR-0163 §1: the options of the brand that the widget and the public pages take from it, and each may replace. */
+const SHARED_BRAND_OPTIONS = ['colors', 'radius', 'logo'] as const;
+export type SharedBrandOption = (typeof SHARED_BRAND_OPTIONS)[number];
+/** The options of the look that belong to the company: those, and the category of Tasu, which no surface replaces (ADR-0185 §1). */
+export const BRAND_OPTIONS = [...SHARED_BRAND_OPTIONS, 'tasuCategory'] as const;
 export type BrandOption = (typeof BRAND_OPTIONS)[number];
 /** The colours of the brand: those that the widget and the public pages may replace, and the one only the portal of the academy uses (ADR-0182 §1). */
 const BRAND_COLOR_ROLES = [...WIDGET_COLOR_ROLES, 'highlight'] as const;
 type BrandColorRole = (typeof BRAND_COLOR_ROLES)[number];
 export type BrandColorOptions = { readonly [R in BrandColorRole]?: HexColor };
 /** One level of the brand (organization or product). A field left out inherits. */
-export type BrandOptions = Omit<Pick<WidgetAppearanceOptions, BrandOption>, 'colors'> & { readonly colors?: { readonly [P in WidgetPalette]?: BrandColorOptions } };
+export type BrandOptions = Omit<Pick<WidgetAppearanceOptions, SharedBrandOption>, 'colors'> & { readonly colors?: { readonly [P in WidgetPalette]?: BrandColorOptions }; readonly tasuCategory?: TasuCategory };
 /** The brand with every option decided. */
 export type ResolvedBrand = Pick<ResolvedWidgetAppearance, BrandOption>;
 
@@ -75,6 +82,7 @@ export interface ResolvedWidgetAppearance {
   readonly seal: boolean;
   readonly theme: WidgetTheme;
   readonly logo: { readonly [P in WidgetPalette]: WidgetLogoRef | null };
+  readonly tasuCategory: TasuCategory;
 }
 
 export type WidgetAppearanceProblemReason =
@@ -166,10 +174,10 @@ export function parseWidgetAppearance(input: unknown): Result<WidgetAppearanceOp
   return parseLevel(input, 'appearance', OPTION_PARSERS);
 }
 
-/** ADR-0163 §1: one level of the brand, with the formats and limits of the widget appearance and the highlight (ADR-0182 §1); an option of a surface (font, theme...) is refused. */
+/** ADR-0163 §1: one level of the brand, with the formats and limits of the widget appearance, the highlight (ADR-0182 §1) and the category of Tasu (ADR-0185 §1); an option of a surface (font, theme...) is refused. */
 export function parseBrand(input: unknown): Result<BrandOptions, WidgetAppearanceProblem> {
   const { radius, logo } = OPTION_PARSERS;
-  return parseLevel<BrandOptions>(input, 'brand', { colors: (value, field) => parseGroup(value, field, PALETTES, parseBrandColors), radius, logo });
+  return parseLevel<BrandOptions>(input, 'brand', { colors: (value, field) => parseGroup(value, field, PALETTES, parseBrandColors), radius, logo, tasuCategory: parseOneOf(TasuCategory, 'INVALID_OPTION') });
 }
 
 /** One level of a look, called `name` in a problem: only the options that have a parser, each parsed by its own. An option its parser leaves empty sets nothing. */
@@ -211,6 +219,7 @@ const DEFAULT_OPTIONS = {
   tasu: true,
   seal: true,
   theme: WidgetTheme.LIGHT,
+  tasuCategory: TasuCategory.GENERAL,
 } as const;
 
 /** The levels a surface of a product resolves from (ADR-0163 §3). A group has no brand: its own options take the place of `product`. */
@@ -221,7 +230,7 @@ export interface AppearanceLevels {
   readonly organizationBrand?: BrandOptions;
 }
 
-type BrandedOptions = Omit<WidgetAppearanceOptions, 'colors'> & Pick<BrandOptions, 'colors'>;
+type BrandedOptions = Omit<WidgetAppearanceOptions, 'colors'> & Pick<BrandOptions, 'colors' | 'tasuCategory'>;
 
 /** A surface over the brand of its own level: option by option, and within the colours and the logos entry by entry. */
 export function overBrand(surface: WidgetAppearanceOptions, brandOptions: BrandOptions = {}): BrandedOptions {
@@ -287,13 +296,14 @@ export function resolveWidgetAppearance(appearance: AppearanceLevels): ResolvedW
     seal: product.seal ?? organization.seal ?? DEFAULT_OPTIONS.seal,
     theme: product.theme ?? organization.theme ?? DEFAULT_OPTIONS.theme,
     logo: { light: lightLogo, dark: product.logo?.dark ?? organization.logo?.dark ?? lightLogo },
+    tasuCategory: product.tasuCategory ?? organization.tasuCategory ?? DEFAULT_OPTIONS.tasuCategory,
   };
 }
 
 /** ADR-0163 §3: the brand of a product over the organization's over the Tasuke default; with `product` empty, the organization's own. */
 export function resolveBrand({ product, organization }: { readonly product: BrandOptions; readonly organization: BrandOptions }): ResolvedBrand {
-  const { colors, radius, logo } = resolveWidgetAppearance({ product, organization });
-  return { colors, radius, logo };
+  const { colors, radius, logo, tasuCategory } = resolveWidgetAppearance({ product: {}, productBrand: product, organization: {}, organizationBrand: organization });
+  return { colors, radius, logo, tasuCategory };
 }
 
 /** ADR-0163: an appearance saved before the brand existed, as the brand and the options of the widget it becomes. Together they resolve to the same look. */

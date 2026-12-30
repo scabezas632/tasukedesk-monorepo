@@ -32,7 +32,7 @@ const valid = {
   'products.escalation-notice-configured': { productId: ID },
   'products.satisfaction-survey-configured': { productId: ID },
   'products.widget-appearance-configured': { productId: ID },
-  'products.brand-configured': { productId: ID, options: ['colors', 'logo'] },
+  'products.brand-configured': { productId: ID, options: ['colors', 'logo', 'tasuCategory'] },
   'products.public-pages-configured': { productId: ID, options: ['header', 'texts'] },
   'products.internal-requests-configured': { productId: ID },
   'products.mcp-actions-configured': { productId: ID, reply: true },

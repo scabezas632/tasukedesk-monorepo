@@ -1253,11 +1253,20 @@ export interface AgentPreferences {
   timeZone: string | null;
 }
 
+export type TasuCategory = typeof TasuCategory[keyof typeof TasuCategory];
+
+
+export const TasuCategory = {
+  general: 'general',
+  construction: 'construction',
+} as const;
+
 export interface MeTenant {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   name: string;
   slug: string;
+  tasuCategory?: TasuCategory;
 }
 
 export interface AgentMe {
@@ -3482,6 +3491,7 @@ export interface BrandLevel {
      * @maximum 24
      */
   radius?: number;
+  tasuCategory?: TasuCategory;
 }
 
 export type BrandOptionsColors = {
@@ -3504,6 +3514,7 @@ export interface BrandOptions {
      * @maximum 24
      */
   radius?: number;
+  tasuCategory?: TasuCategory;
 }
 
 export type BulkCustomFieldAdoptionResultProductsItem = {
@@ -9981,6 +9992,7 @@ export interface ResolvedBrand {
      * @maximum 24
      */
   radius: number;
+  tasuCategory: TasuCategory;
 }
 
 export interface OrganizationBrand {
@@ -10378,6 +10390,7 @@ export interface ResolvedWidgetAppearance {
   radius: number;
   seal: boolean;
   tasu: boolean;
+  tasuCategory: TasuCategory;
   theme: WidgetTheme;
   variant: WidgetVariant;
 }
@@ -11372,6 +11385,7 @@ export interface PublicWidgetAppearance {
   radius: number;
   seal: boolean;
   tasu: boolean;
+  tasuCategory: TasuCategory;
   theme: WidgetTheme;
   variant: WidgetVariant;
 }

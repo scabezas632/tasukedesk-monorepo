@@ -5914,6 +5914,13 @@
             "maximum": 24,
             "minimum": 0,
             "type": "integer"
+          },
+          "tasuCategory": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TasuCategory"
+              }
+            ]
           }
         },
         "type": "object"
@@ -5959,6 +5966,13 @@
             "maximum": 24,
             "minimum": 0,
             "type": "integer"
+          },
+          "tasuCategory": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TasuCategory"
+              }
+            ]
           }
         },
         "type": "object"
@@ -17836,6 +17850,13 @@
           },
           "slug": {
             "type": "string"
+          },
+          "tasuCategory": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TasuCategory"
+              }
+            ]
           }
         },
         "required": [
@@ -21753,6 +21774,9 @@
           "tasu": {
             "type": "boolean"
           },
+          "tasuCategory": {
+            "$ref": "#/components/schemas/TasuCategory"
+          },
           "theme": {
             "$ref": "#/components/schemas/WidgetTheme"
           },
@@ -21769,6 +21793,7 @@
           "seal",
           "theme",
           "logo",
+          "tasuCategory",
           "productName"
         ],
         "type": "object"
@@ -23179,12 +23204,16 @@
             "maximum": 24,
             "minimum": 0,
             "type": "integer"
+          },
+          "tasuCategory": {
+            "$ref": "#/components/schemas/TasuCategory"
           }
         },
         "required": [
           "colors",
           "radius",
-          "logo"
+          "logo",
+          "tasuCategory"
         ],
         "type": "object"
       },
@@ -23364,6 +23393,9 @@
           "tasu": {
             "type": "boolean"
           },
+          "tasuCategory": {
+            "$ref": "#/components/schemas/TasuCategory"
+          },
           "theme": {
             "$ref": "#/components/schemas/WidgetTheme"
           },
@@ -23379,7 +23411,8 @@
           "tasu",
           "seal",
           "theme",
-          "logo"
+          "logo",
+          "tasuCategory"
         ],
         "type": "object"
       },
@@ -26699,6 +26732,13 @@
           "items"
         ],
         "type": "object"
+      },
+      "TasuCategory": {
+        "enum": [
+          "general",
+          "construction"
+        ],
+        "type": "string"
       },
       "Team": {
         "additionalProperties": false,

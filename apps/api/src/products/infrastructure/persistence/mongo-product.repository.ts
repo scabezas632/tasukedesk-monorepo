@@ -24,7 +24,7 @@ import type { TimeInStatusReportSettings } from '../../../shared/kernel/time-in-
 import type { SatisfactionSurveySettings } from '../../../shared/kernel/satisfaction-survey-settings.js';
 import { isProductRole, isWorkingProductRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { logosOf, parseWidgetAppearance } from '../../../shared/kernel/widget-appearance.js';
-import { brandOf, splitHighlight } from '../../../shared/infrastructure/persistence/brand-highlight.js';
+import { splitStoredBrand, storedBrandOf } from '../../../shared/infrastructure/persistence/stored-brand.js';
 import { publicPagesDocOf, publicPagesOf } from '../../../shared/infrastructure/persistence/public-pages.schema.js';
 import type { BrandOptions, WidgetAppearanceOptions } from '../../../shared/kernel/widget-appearance.js';
 
@@ -86,18 +86,20 @@ const widgetAppearanceOf = (doc: WidgetAppearanceDoc | null | undefined): Widget
   return parsed.unwrap();
 };
 
-/** ADR-0163 §1, ADR-0182 §1: a brand and its highlight, which are stored apart. */
-const storedBrandOf = ({ brand, brandHighlight }: Pick<ProductDoc, 'brand' | 'brandHighlight'>): BrandOptions | null => {
-  if ((brand === null || brand === undefined) && (brandHighlight === null || brandHighlight === undefined)) return null;
-  const parsed = brandOf(brand ?? {}, brandHighlight);
+type BrandDocs = Pick<ProductDoc, 'brand' | 'brandHighlight' | 'brandTasuCategory'>;
+
+/** ADR-0163 §1: a brand and what is stored beside it (`BesideBrandDocs`). */
+const brandOf = ({ brand, brandHighlight, brandTasuCategory }: BrandDocs): BrandOptions | null => {
+  if ([brand, brandHighlight, brandTasuCategory].every((stored) => stored === null || stored === undefined)) return null;
+  const parsed = storedBrandOf(brand ?? {}, { highlight: brandHighlight, tasuCategory: brandTasuCategory });
   if (parsed.isErr()) throw new Error('The product has a corrupt brand');
   return parsed.unwrap();
 };
 
-const brandDocsOf = (options: BrandOptions | null): Required<Pick<ProductDoc, 'brand' | 'brandHighlight'>> => {
-  if (options === null) return { brand: null, brandHighlight: null };
-  const { brand, highlight } = splitHighlight<WidgetAppearanceDoc>(options);
-  return { brand, brandHighlight: highlight };
+const brandDocsOf = (options: BrandOptions | null): Required<BrandDocs> => {
+  if (options === null) return { brand: null, brandHighlight: null, brandTasuCategory: null };
+  const { brand, highlight, tasuCategory } = splitStoredBrand<WidgetAppearanceDoc>(options);
+  return { brand, brandHighlight: highlight, brandTasuCategory: tasuCategory };
 };
 
 /** The parsed options as plain nested values: colours as `#rrggbb` text, logos as their reference text. */
@@ -145,7 +147,7 @@ export class MongoProductRepository implements ProductRepository {
       escalationNotice: doc.escalationNotice === null || doc.escalationNotice === undefined ? null : { enabled: doc.escalationNotice.enabled, template: doc.escalationNotice.template ?? null },
       satisfactionSurvey: doc.satisfactionSurvey === null || doc.satisfactionSurvey === undefined ? null : satisfactionSurveyOf(doc.satisfactionSurvey),
       widgetAppearance: widgetAppearanceOf(doc.widget),
-      brand: storedBrandOf(doc),
+      brand: brandOf(doc),
       publicPages: doc.publicPages === null || doc.publicPages === undefined ? null : publicPagesOf(doc.publicPages),
       retainedLogos: logosOf(widgetAppearanceOf(doc.widgetAppearance) ?? {}),
       receivesInternalRequests: doc.receivesInternalRequests ?? false, // stored before ADR-0110: off

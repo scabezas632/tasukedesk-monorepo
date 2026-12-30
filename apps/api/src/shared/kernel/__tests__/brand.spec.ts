@@ -26,6 +26,32 @@ describe('the brand (ADR-0163 §1)', () => {
   });
 });
 
+describe('the category of Tasu (ADR-0185)', () => {
+  const [construction, general] = [brand({ tasuCategory: 'construction' }), brand({ tasuCategory: 'general' })];
+
+  it('is one of the known ones, and its change is named', () => {
+    expect(construction).toEqual({ tasuCategory: 'construction' });
+    for (const tasuCategory of ['space', 'Construction', '', null, true]) expect(parseBrand({ tasuCategory }).unwrapErr()).toEqual({ field: 'tasuCategory', reason: 'INVALID_OPTION' });
+    expect(changedBrandOptions({}, construction)).toEqual(['tasuCategory']);
+  });
+
+  it.each([
+    ['nobody chose one', {}, {}, 'general'],
+    ['the organization chose it', {}, construction, 'construction'],
+    ['the product chose another one than its organization', general, construction, 'general'],
+    ['only the product chose it', construction, {}, 'construction'],
+  ])('is decided when %s', (_, productBrand, organizationBrand, expected) => {
+    expect(resolveWidgetAppearance({ product: {}, productBrand, organization: {}, organizationBrand }).tasuCategory).toBe(expected);
+    expect(resolveBrand({ product: productBrand, organization: organizationBrand }).tasuCategory).toBe(expected);
+  });
+
+  it('belongs to the brand: a widget and the public pages neither set it nor show it', () => {
+    expect(parseWidgetAppearance({ tasuCategory: 'construction' }).isErr()).toBe(true);
+    expect(parsePublicPageOptions({ tasuCategory: 'construction' }).isErr()).toBe(true);
+    expect(resolvePublicPages({ product: {}, organization: {}, organizationBrand: construction })).not.toHaveProperty('tasuCategory');
+  });
+});
+
 describe('what value wins (ADR-0163 §3)', () => {
   const at = { product: widget({ radius: 1 }), productBrand: brand({ radius: 2 }), organization: widget({ radius: 3 }), organizationBrand: brand({ radius: 4 }) };
 
@@ -55,7 +81,7 @@ describe('what value wins (ADR-0163 §3)', () => {
   });
 
   it('resolves the brand alone, without what a surface replaced', () => {
-    expect(resolveBrand({ product: at.productBrand, organization: at.organizationBrand })).toEqual({ colors: DEFAULT_WIDGET_APPEARANCE.colors, radius: 2, logo: { light: null, dark: null } });
+    expect(resolveBrand({ product: at.productBrand, organization: at.organizationBrand })).toEqual({ colors: DEFAULT_WIDGET_APPEARANCE.colors, radius: 2, logo: { light: null, dark: null }, tasuCategory: 'general' });
   });
 });
 

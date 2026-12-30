@@ -75,6 +75,18 @@ describe('MongoWidgetAppearanceSettings', () => {
     expect((await model.collection.findOne({}))?.['brand']).toMatchObject({ options: { colors: { light: { accent: '#0f766e' } }, radius: 4 }, highlight: { light: '#ffc53d', dark: '#ffb020' } });
   });
 
+  it('keeps the category of Tasu beside the options of the brand too, and forgets it when it is no longer chosen (ADR-0185 §1)', async () => {
+    await reset();
+    await inTenant(TEST_TENANT_ID, async () => {
+      await store.configureBrand({ options: parseBrand({ radius: 4, tasuCategory: 'construction' }).unwrap(), configuredAt: AT, configuredBy: ADMIN });
+      expect((await store.brand())?.options).toEqual({ radius: 4, tasuCategory: 'construction' });
+      const stored = (await model.collection.findOne({}))?.['brand'] as Record<string, unknown>;
+      expect([stored['options'], stored['tasuCategory']]).toEqual([{ radius: 4 }, 'construction']);
+      await store.configureBrand({ options: parseBrand({ radius: 4 }).unwrap(), configuredAt: AT, configuredBy: ADMIN });
+      expect((await store.brand())?.options).toEqual({ radius: 4 });
+    });
+  });
+
   it('never writes the appearance of before the brand, which earlier versions read, and names its logos as kept (ADR-0163, migration)', async () => {
     await reset();
     await inTenant(TEST_TENANT_ID, async () => {

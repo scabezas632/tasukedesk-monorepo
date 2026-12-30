@@ -13,7 +13,7 @@ const TASUKE = {
   tasu: true,
   seal: true,
   theme: 'light',
-  logo: { light: null, dark: null },
+  logo: { light: null, dark: null }, tasuCategory: 'general',
 };
 
 describe('resolving the widget appearance as the API does (ADR-0107 §22)', () => {
@@ -106,6 +106,16 @@ describe('the highlight of the brand (ADR-0182 §1)', () => {
   it('is that of the product before that of the organization', () => {
     const { light } = resolveWidgetAppearance({ product: {}, productBrand: { colors: { light: { highlight: '#00c2a8' } } }, organization: {}, organizationBrand: { colors: { light: { highlight: '#ffc53d' } } } }).colors;
     expect(light.highlight).toBe('#00c2a8');
+  });
+});
+
+describe('the category of Tasu (ADR-0185 §1)', () => {
+  it.each([
+    ['General when nobody chose one', {}, {}, 'general'],
+    ['the one of the organization', {}, { tasuCategory: 'construction' }, 'construction'],
+    ['the one of the product before that', { tasuCategory: 'general' }, { tasuCategory: 'construction' }, 'general'],
+  ] as const)('is %s', (_, productBrand, organizationBrand, expected) => {
+    expect(resolveWidgetAppearance({ product: {}, productBrand, organization: {}, organizationBrand }).tasuCategory).toBe(expected);
   });
 });
 

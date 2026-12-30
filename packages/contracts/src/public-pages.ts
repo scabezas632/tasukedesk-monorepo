@@ -56,7 +56,7 @@ export type PublicPageLevel = z.infer<typeof publicPageLevelSchema>;
 /** ADR-0163 §3: the public pages with every option decided. */
 export const resolvedPublicPagesSchema = z
   .object({
-    ...resolvedBrandSchema.shape,
+    ...resolvedBrandSchema.omit({ tasuCategory: true }).shape, // no page shows Tasu (ADR-0185 §2)
     theme: widgetThemeSchema,
     header: publicPageHeaderSchema,
     background: publicPageBackgroundSchema,

@@ -28,7 +28,7 @@ export interface WidgetAppearanceLevels {
   readonly organizationBrand?: BrandLevel;
 }
 
-type BrandedLevel = Omit<WidgetAppearanceLevel, 'colors'> & Pick<BrandLevel, 'colors'>;
+type BrandedLevel = Omit<WidgetAppearanceLevel, 'colors'> & Pick<BrandLevel, 'colors' | 'tasuCategory'>;
 
 /** One level: what the surface sets for itself over the brand of the same level, colour by colour and logo by logo. */
 function overBrand(surface: WidgetAppearanceLevel, brand: BrandLevel = {}): BrandedLevel {
@@ -51,7 +51,7 @@ const BASE_PALETTES: Readonly<Record<WidgetPalette, BaseColors>> = {
 /** The widget's default edge: `color-mix(in srgb, ink 51%, surface)`. */
 const EDGE_INK_WEIGHT = 0.51;
 
-const DEFAULT_OPTIONS = { radius: 10, font: 'brand', variant: 'case', tasu: true, seal: true, theme: 'light' } as const;
+const DEFAULT_OPTIONS = { radius: 10, font: 'brand', variant: 'case', tasu: true, seal: true, theme: 'light', tasuCategory: 'general' } as const;
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
@@ -136,6 +136,7 @@ export function resolveWidgetAppearance(levels: WidgetAppearanceLevels): Resolve
     seal: product.seal ?? organization.seal ?? DEFAULT_OPTIONS.seal,
     theme: product.theme ?? organization.theme ?? DEFAULT_OPTIONS.theme,
     logo: { light: lightLogo, dark: product.logo?.dark ?? organization.logo?.dark ?? lightLogo },
+    tasuCategory: product.tasuCategory ?? organization.tasuCategory ?? DEFAULT_OPTIONS.tasuCategory,
   };
 }
 

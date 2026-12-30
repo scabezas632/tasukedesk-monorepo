@@ -1,5 +1,6 @@
 import { isGroupContact, isTenantAdmin } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef, KnowledgeMembership, ProductMembership } from '../../shared/kernel/actor-ref.js';
+import type { TasuCategory } from '../../shared/kernel/widget-appearance.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { AuthenticationFailedError } from '../domain/identity.errors.js';
@@ -7,6 +8,7 @@ import type { AgentAvatar } from '../domain/agent-avatar.js';
 import type { AgentPreferences } from '../domain/agent-preferences.js';
 import type { AgentRepository } from '../domain/agent.repository.js';
 import type { ContactProfileReader } from './ports/contact-profile.reader.js';
+import type { OrganizationTasuReader } from './ports/organization-tasu.reader.js';
 import type { TenantProfile, TenantProfileReader } from './ports/tenant-profile.reader.js';
 
 export interface GetMeQuery {
@@ -27,8 +29,8 @@ export type Me =
       /** ADR-0173 §9: the role Publicador of Shirase. */
       readonly bulletinPublisher: boolean;
       readonly teamIds: readonly string[];
-      /** Q7 of ADR-0030: the organization of the agent. A customer is never told it. */
-      readonly tenant: TenantProfile;
+      /** Q7 of ADR-0030: the organization of the agent, with the Tasu of its panel (ADR-0185 §3). A customer is never told it. */
+      readonly tenant: TenantProfile & { readonly tasuCategory: TasuCategory };
       /** ADR-0102 §8: the agent's own image (`null`: the initials) and preferences, so the panel paints with them from the first request. */
       readonly avatar: AgentAvatar | null;
       readonly preferences: AgentPreferences;
@@ -52,6 +54,7 @@ export class GetMe {
     private readonly agents: Pick<AgentRepository, 'findById'>,
     private readonly contacts: ContactProfileReader,
     private readonly tenants: TenantProfileReader,
+    private readonly tasu: OrganizationTasuReader,
   ) {}
 
   async execute(query: GetMeQuery): Promise<Result<Me, GetMeError>> {
@@ -73,7 +76,7 @@ export class GetMe {
           knowledgeMemberships: actor.knowledgeMemberships ?? [],
           bulletinPublisher: actor.bulletinPublisher === true,
           teamIds: actor.teamIds,
-          tenant: tenant.unwrap(),
+          tenant: { ...tenant.unwrap(), tasuCategory: await this.tasu.category() },
           avatar: agent.avatar,
           preferences: agent.preferences,
         });
