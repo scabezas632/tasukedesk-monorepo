@@ -1,4 +1,4 @@
-import { DEMO_ARTICLES, DEMO_COURSES, DEMO_EXAMS } from '../dev/demo-articles.ts';
+import { DEMO_ARTICLES, DEMO_COURSES, DEMO_EXAMS, DEMO_PICTURE } from '../dev/demo-articles.ts';
 import type { DemoExam } from '../dev/demo-articles.ts';
 import { DEFAULT_APPEARANCE } from '../dev/fake-api.ts';
 import { expectNoSidewaysScroll, goTo, newcomer, openAcademy, part, phone, smallTargets, titled } from './support/academy.ts';
@@ -78,6 +78,31 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await expect(mark).toHaveCSS('border-top-color', 'rgb(17, 24, 39)');
     const inside = await openAcademy(page, '', newcomer());
     expect(await inside.locator('.action').evaluateAll((all) => all.map((one) => getComputedStyle(one).backgroundColor))).not.toContain('rgb(255, 197, 61)');
+  });
+
+  test('shows the image that was uploaded for a course in the place of its drawing, which stays when it does not come (ADR-0182 §2)', async ({ page }) => {
+    const [course, imageId] = [DEMO_COURSES[1]?.id ?? '', '0198f0c1-7b2e-7c3a-9d41-5a6e2f8bf0f0'];
+    await page.route(/\/v1\/me\/academy(\?|$)/, async (route) => {
+      const response = await route.fetch();
+      const home = (await response.json()) as { courses: { id: string }[] };
+      await route.fulfill({ response, json: { ...home, courses: home.courses.map((one) => (one.id === course ? { ...one, image: { kind: 'UPLOADED', imageId } } : one)) } });
+    });
+    const picture = async (academy: Locator) => {
+      await goTo(academy, copy('academy.courses'));
+      return part(academy, 'course-button').filter({ hasText: BUDGETS }).locator('.course-picture');
+    };
+    await page.route(`**/v1/me/courses/${course}/images/${imageId}`, (route) => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: DEMO_PICTURE }));
+    const shown = await picture(await portal(page));
+    await expect(shown).toHaveJSProperty('tagName', 'IMG');
+    await expect(shown).toHaveJSProperty('complete', true);
+    expect(await shown.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+    const { width, height } = await boxOf(shown);
+    expect(width / height).toBeCloseTo(16 / 9, 1); // whatever the image measures
+
+    await page.route(`**/v1/me/courses/${course}/images/${imageId}`, (route) => route.fulfill({ status: 404, contentType: 'application/problem+json', body: '{"status":404,"code":"ARTICLE_IMAGE_NOT_FOUND"}' }));
+    const drawn = await picture(await portal(page));
+    await expect(drawn.locator('path').first()).toBeVisible();
+    await expect(drawn).toHaveJSProperty('tagName', 'svg');
   });
 
   test('has the picture of each course whole over its words, and beside them in the stops of a path, on a phone too (ADR-0182 §2)', async ({ page }) => {

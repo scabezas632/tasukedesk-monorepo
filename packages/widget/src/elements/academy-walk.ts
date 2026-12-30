@@ -342,13 +342,13 @@ export function renderPathSteps(host: AcademyHost, path: AcademyLearningPath, wa
         const label = isStarted(course) ? 'academy.courseContinue' : 'academy.courseStart';
         const onward = onwards('learning-path-continue', host.t(label), undefined, (origin) => ways.open(course, origin));
         const open = (className?: string) => openStep(host, course.title, course.description, course.language, onward, false, about, className);
-        return step(mark, isWhole ? html`<div class="card pictured">${renderCoursePicture(course)} ${open('step-open')}</div>` : open(), 'current');
+        return step(mark, isWhole ? html`<div class="card pictured">${renderCoursePicture(host, course)} ${open('step-open')}</div>` : open(), 'current');
       }
       return step(
         mark,
         html`<button type="button" class=${isWhole ? 'card row stop' : 'card row'} part="learning-path-course" data-course=${course.id} @click=${(event: Event) => ways.open(course, event.currentTarget as Element)}>
           ${isWhole
-            ? html`${renderCoursePicture(course)}
+            ? html`${renderCoursePicture(host, course)}
                 <span class="course-words">${title} <span class="article-summary" lang=${course.language}>${course.description}</span> ${renderLanguage(host, course.language)} ${progress}</span>`
             : html`${title} ${renderLanguage(host, course.language)} ${progress}`}
         </button>`,

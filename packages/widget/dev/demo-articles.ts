@@ -1,4 +1,4 @@
-import type { ArticleCaptions, AskedQuestion, OfferedArticle, OfferedCaptions, ShownArticleVideo } from '@tasuke/sdk';
+import type { ArticleCaptions, AskedQuestion, CourseImage, OfferedArticle, OfferedCaptions, ShownArticleVideo } from '@tasuke/sdk';
 
 /** A published article of the fictional product. Its images are not said apart: every one its text names is `DEMO_PICTURE`. */
 export interface DemoArticle extends OfferedArticle {
@@ -81,6 +81,8 @@ export interface DemoCourse {
   readonly sections?: ReadonlyArray<{ readonly title: string; readonly articles: readonly string[] }>;
   /** Whether finishing it gives a certificate (§7). */
   readonly certificate: boolean;
+  /** The image that was chosen for it (ADR-0182 §2); left out in one with the automatic drawing. */
+  readonly image?: CourseImage;
 }
 
 export const DEMO_COURSES: readonly DemoCourse[] = [
@@ -89,7 +91,7 @@ export const DEMO_COURSES: readonly DemoCourse[] = [
     { title: 'Tu primer día', articles: ['e001', 'e007'] },
     { title: 'Cuando no hay señal', articles: ['e004'] },
   ] },
-  { id: id('f002'), title: 'Presupuestos de principio a fin', description: 'Desde la plantilla hasta el archivo que recibe tu cliente.', articles: ['e010', 'e011'], certificate: true },
+  { id: id('f002'), title: 'Presupuestos de principio a fin', description: 'Desde la plantilla hasta el archivo que recibe tu cliente.', articles: ['e010', 'e011'], certificate: true, image: { kind: 'DRAWING', drawing: 'CALCULATION' } },
 ];
 
 /** A path of courses (ADR-0177 §3), by the last four digits of the id of each. */

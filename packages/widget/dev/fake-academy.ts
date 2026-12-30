@@ -121,7 +121,7 @@ export class FakeAcademy {
     const articles = course.articles.flatMap((last) => this.articles.filter((article) => article.id.endsWith(last))).map(offers(this.progressOf(customer)));
     const [days, exam] = [articles.flatMap(({ completion }) => completion?.completedAt ?? []), this.exams.offered(customer, id)];
     const finished = days.length === articles.length && exam?.passedAt !== null;
-    return { id, title: course.title, description: course.description, audience: course.audience ?? null, language: 'es', minutes: totalOf(articles), completedCount: days.length, finishedAt: finished ? ([...days, exam?.passedAt ?? ''].sort().at(-1) ?? null) : null, exam, givesCertificate: course.certificate, certificateLook: course.certificate ? DEFAULT_LOOK : null, articles, sections: sectionsOf(course, articles) };
+    return { id, title: course.title, description: course.description, audience: course.audience ?? null, image: course.image ?? null, language: 'es', minutes: totalOf(articles), completedCount: days.length, finishedAt: finished ? ([...days, exam?.passedAt ?? ''].sort().at(-1) ?? null) : null, exam, givesCertificate: course.certificate, certificateLook: course.certificate ? DEFAULT_LOOK : null, articles, sections: sectionsOf(course, articles) };
   }
 
   exam(customer: string, id: string, now: Date): CustomerExam | undefined {

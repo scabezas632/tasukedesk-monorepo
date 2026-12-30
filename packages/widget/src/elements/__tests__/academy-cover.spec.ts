@@ -1,4 +1,4 @@
-import { automaticDrawing, pictureOfDrawing } from '@tasuke/sdk';
+import { COURSE_DRAWINGS, automaticDrawing, pictureOfDrawing } from '@tasuke/sdk';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../academy.js';
 import type { TasukeAcademy } from '../academy.js';
@@ -397,6 +397,11 @@ describe('<tasuke-academy layout="cover">', () => {
       expect(pictures(part(await seeCourses(), 'courses'))).toEqual(courses.map(groundOf));
       const [renamed] = [summary('3b02', 'Otro nombre', { description: 'Otra cosa.', articleCount: 9 })];
       expect(pictures(part(await seeCourses(home(null, { courses: [renamed] })), 'courses'))).toEqual([groundOf(courses[1]!)]);
+    });
+
+    it('has the drawing that was chosen for a course in the place of its own (ADR-0182 §2)', async () => {
+      const chosen = COURSE_DRAWINGS.map((drawing, at) => summary(`3c${String(at).padStart(2, '0')}`, `Curso ${at}`, { image: { kind: 'DRAWING', drawing } }));
+      expect(pictures(part(await seeCourses(home(null, { courses: chosen })), 'courses'))).toEqual(COURSE_DRAWINGS.map((drawing) => pictureOfDrawing(drawing).ground));
     });
 
     it('has no title over a group that has none', async () => {

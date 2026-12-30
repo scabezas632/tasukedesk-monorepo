@@ -30,6 +30,7 @@ import { certificateStyles, CertificateViewer, mayBeShared, renderCertificate, r
 import type { OpenCertificate } from './academy-certificates.js';
 import { companyStyles, firstOf, PersonViewer, renderCompanyHead, renderCompanyPeople, renderCompanySubjects, seeMore, startOf, SubjectViewer } from './academy-company.js';
 import type { CompanyWay, OpenRow, Paged, Unread } from './academy-company.js';
+import { CourseImages } from './course-images.js';
 import { aboutExam, ExamTaker, renderExamOffer } from './academy-exam.js';
 import { examStyles, renderExam } from './academy-exam-page.js';
 import { crumbStyles, renderCrumbs } from './academy-crumbs.js';
@@ -317,6 +318,7 @@ export class TasukeAcademy extends TasukeElement {
   declare private more: { readonly articleId: string; readonly language: string; readonly content: Read<AcademySection> } | undefined;
 
   private readonly moreRead = new LatestRead();
+  readonly courseImages = new CourseImages(this);
   private readonly reader = new ArticleReader(this, 'ACADEMY');
   private readonly exams = new ExamTaker(this, (exam) => this.examPassed(exam));
   private readonly certificates = new CertificateViewer(this);

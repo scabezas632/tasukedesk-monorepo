@@ -1316,7 +1316,7 @@ export const renderCoverMenu = (name: string, pages: readonly MenuPage[], open: 
 const renderCourseCard = (host: AcademyHost, course: AcademyCourseSummary, named: string, see: (course: AcademyCourseSummary, origin: Element) => void): TemplateResult =>
   html`<li>
     <button type="button" class="card course-card-button" part=${named} data-course=${course.id} @click=${(event: Event) => see(course, event.currentTarget as Element)}>
-      ${renderCoursePicture(course)}
+      ${renderCoursePicture(host, course)}
       <span class="course-words">
         <span class="article-title" lang=${course.language}>${course.title}</span> <span class="article-summary" lang=${course.language}>${course.description}</span>
         <span class="row-about">${aboutCourse(host, course)} ${course.givesCertificate ? html`<span class="gives">${award('')}${host.t('academy.withCertificate')}</span>` : nothing} ${renderLanguage(host, course.language)}</span>
@@ -1328,7 +1328,7 @@ const renderCourseCard = (host: AcademyHost, course: AcademyCourseSummary, named
 const renderListedCourse = (host: AcademyHost, course: AcademyCourseSummary, isWide: boolean, see: (course: AcademyCourseSummary, origin: Element) => void): TemplateResult =>
   html`<li>
     <button type="button" class="card course-card-button" part="course-button" data-course=${course.id} @click=${(event: Event) => see(course, event.currentTarget as Element)}>
-      ${renderCoursePicture(course)}
+      ${renderCoursePicture(host, course)}
       <span class="course-words">
         <span class="article-title" lang=${course.language}>${course.title}</span> <span class="article-summary" lang=${course.language}>${course.description}</span> ${renderAudience(course)}
         <span class=${isWide ? 'progress' : 'progress row-about'}>${renderProgress(host, course)} ${renderLanguage(host, course.language)}</span>

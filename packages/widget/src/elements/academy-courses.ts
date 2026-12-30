@@ -5,14 +5,16 @@ import { formatDay } from '../format/dates.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import type { Locale } from '../i18n/messages.js';
 import { renderFlag } from './article-languages.js';
+import type { CourseImages } from './course-images.js';
 import { award, check, chevron, info } from './icons.js';
 
-/** The element these are drawn in: its texts, its language, whether Tasu shows, and what is drawn now. */
+/** The element these are drawn in: its texts, its language, whether Tasu shows, the images of its courses, and what is drawn now. */
 export interface AcademyHost extends Pick<HTMLElement, 'shadowRoot'> {
   readonly language: Locale;
   /** What the customer reads in, which the marks compare with (ADR-0172 §2). */
   readonly readingLanguage: string;
   readonly tasuOn: boolean;
+  readonly courseImages: CourseImages;
   t(key: AcademyKey, params?: Readonly<Record<string, string>>): string;
 }
 

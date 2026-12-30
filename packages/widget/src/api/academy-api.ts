@@ -31,6 +31,9 @@ export const readSection = (api: WidgetApi, sectionId: string, language?: Articl
 /** A course, with the articles the customer goes through and how far they are (ADR-0170 §5). */
 export const readCourse = (api: WidgetApi, courseId: string, language?: ArticleLanguage): Promise<AcademyCourse> => api.request((client) => client.customerAcademyCourse(courseId, inLanguage(language)));
 
+/** The bytes of the image that was uploaded for a course (ADR-0182 §2). Like those of an article, the route asks for the token. */
+export const readCourseImage = (api: WidgetApi, courseId: string, imageId: string): Promise<Blob> => api.request((client) => client.customerAcademyCourseImage(courseId, imageId));
+
 /** A path, with the summaries of its courses in order (ADR-0177 §4). */
 export const readLearningPath = (api: WidgetApi, pathId: string, language?: ArticleLanguage): Promise<AcademyLearningPath> => api.request((client) => client.customerAcademyLearningPath(pathId, inLanguage(language)));
 
