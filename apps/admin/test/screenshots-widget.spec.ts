@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { platformAdminClient } from './support/admin-api';
 import { message } from './support/messages';
+import { picture } from './support/pictures';
 import { openFromRail } from './support/rail';
 import { seedWorkspace, signIn } from './support/seed';
 
@@ -80,4 +81,23 @@ test.describe('screenshots of the organization «Apariencia del widget» page', 
       await page.screenshot({ path: `${directory}${name}-breaks.png`, fullPage: true });
     });
   }
+});
+
+/** Pictures of «Marca» with the highlight of the academy (ADR-0182 §1): the cover it marks, and the warning of one that is hard to see over the header. */
+test('screenshots of the product «Marca» page with a highlight', async ({ page }) => {
+  const world = await seedWorkspace();
+  await signIn(page, world.agent);
+  await page.goto('/product/brand');
+  const option = page.locator('[data-option="colors.light.highlight"]');
+  const label = message('config.widget.colors.role.highlight.label');
+  await expect(option).toContainText(message('config.widget.colors.role.highlight.none'));
+  await option.getByRole('button', { name: message('config.widget.inherit.customizeOf', { label }) }).click();
+  await expect(page.locator('[data-part="academy-drawing"]')).toBeVisible();
+  await picture(page, 'admin-brand-highlight');
+  await option.getByLabel(label, { exact: true }).fill('#334155');
+  await page.getByRole('button', { name: message('config.widget.save') }).click();
+  await expect(page.locator('[data-part="widget-contrast-warnings"]')).toBeVisible();
+  await option.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${directory}admin-brand-highlight-field.png` });
+  await picture(page, 'admin-brand-highlight-warning');
 });
