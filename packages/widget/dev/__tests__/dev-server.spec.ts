@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { createClient, TasukeApiError } from '@tasuke/sdk';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   answerExam,
   completeArticle,
@@ -287,6 +287,9 @@ describe('the fake customer API', () => {
     await expect(openCertificate(ana, course.id)).rejects.toMatchObject({ status: 404, code: 'CERTIFICATE_NOT_FOUND' });
 
     for (const { id } of (await readCourse(ana, course.id)).articles) await completeArticle(ana, id, 1);
+    // The latest is listed first, so the exam is passed at a later millisecond than the course was finished.
+    const finishedAt = Date.now();
+    await vi.waitUntil(() => Date.now() > finishedAt, { interval: 1 });
     expect((await answerExam(ana, exam.of, { number: 1, attempt: 1, answers: rightAnswers(exam) })).hasCertificate).toBe(true);
     expect((await readAcademy(ana)).certificateCount).toBe(2);
     expect((await readCertificates(ana)).items).toMatchObject([{ id: exam.of, kind: 'ARTICLE', academyName: DEMO_ACADEMY, examNumber: 1, annulledAt: null }, { id: course.id, kind: 'COURSE', title: course.title, examNumber: null, earnedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
