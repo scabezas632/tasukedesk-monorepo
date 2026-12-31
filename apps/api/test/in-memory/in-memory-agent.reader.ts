@@ -11,6 +11,7 @@ const rowOf = (s: AgentSnapshot): AgentRow => ({
   active: s.active,
   tenantAdmin: s.tenantAdmin,
   bulletinPublisher: s.bulletinPublisher,
+  privacyOfficer: s.privacyOfficer,
   memberships: s.memberships.map((m) => ({ productId: m.productId, role: m.role })),
   knowledgeMemberships: s.knowledgeMemberships.map((m) => ({ productId: m.productId, role: m.role })),
   identities: s.identities.map((i) => ({ provider: i.provider })), // the subject and the e-mail are not part of what is read

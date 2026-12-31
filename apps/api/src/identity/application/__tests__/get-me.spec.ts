@@ -76,11 +76,18 @@ describe('GetMe (GET /v1/me: who is calling)', () => {
         memberships: [{ productId: PRODUCT, role: 'SUPERVISOR' }],
         knowledgeMemberships: [{ productId: OTHER_PRODUCT, role: 'AUTHOR' }],
         bulletinPublisher: false,
+        privacyOfficer: false,
         teamIds: [TEAM],
         tenant: { id: TEST_TENANT_ID, slug: 'default', name: 'Default organization', tasuCategory: 'construction' }, // Q7: the organization of the actor, for agents only, with its Tasu (ADR-0185 §3)
         avatar: null, // ADR-0102 §8
         preferences: DEFAULT_AGENT_PREFERENCES,
       });
+    });
+
+    it('says that they attend the requests about personal data when the actor does (ADR-0191 §2)', async () => {
+      const id = await stored();
+      const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: id, tenantAdmin: false, memberships: [], teamIds: [], privacyOfficer: true };
+      expect(expectOk(await me.execute({ actor }))).toMatchObject({ privacyOfficer: true, bulletinPublisher: false, memberships: [] });
     });
 
     it('says that they hold the role Publicador when the actor does, with no product role at all (ADR-0173 §9)', async () => {

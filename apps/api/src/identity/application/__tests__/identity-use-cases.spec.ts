@@ -37,6 +37,7 @@ import { RegisterAgent } from '../register-agent.js';
 import { RevokeKnowledgeRole } from '../revoke-knowledge-role.js';
 import { RevokeProductRole } from '../revoke-product-role.js';
 import { SetBulletinPublisher } from '../set-bulletin-publisher.js';
+import { SetPrivacyOfficer } from '../set-privacy-officer.js';
 import { SetTenantAdmin } from '../set-tenant-admin.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -64,6 +65,7 @@ describe('identity use cases', () => {
       grantKnowledge: new GrantKnowledgeRole(repo, products, args[1], args[2], args[3]),
       revokeKnowledge: new RevokeKnowledgeRole(...args),
       setPublisher: new SetBulletinPublisher(...args),
+      setPrivacyOfficer: new SetPrivacyOfficer(...args),
       setAdmin: new SetTenantAdmin(...args, providers),
       deactivate: new DeactivateAgent(...args, sessions, providers, invitations, recorded, new InMemoryPersonalAccessTokenRepository()),
       reactivate: new ReactivateAgent(...args, { discard: () => Promise.resolve() }), // the image bytes: agent-profile-use-cases.spec.ts
@@ -267,6 +269,38 @@ describe('identity use cases', () => {
       expectErr(await uses.grantKnowledge.execute({ actor: self, agentId: id, productId: PRODUCT, role: 'EDITOR' }), SelfAdministrationNotAllowedError);
       expectErr(await uses.revokeKnowledge.execute({ actor: self, agentId: id, productId: PRODUCT }), SelfAdministrationNotAllowedError);
       expect(agents.outbox).toHaveLength(before);
+    });
+  });
+
+  describe('SetPrivacyOfficer (ADR-0191 §2)', () => {
+    const officer = async (id: string) => (await agents.findById(id)).unwrap().toSnapshot().privacyOfficer;
+
+    it('grants and revokes the permission, idempotently, each change with its event stamped with the admin', async () => {
+      const id = await registerAgent();
+      for (const privacyOfficer of [true, true]) expectOk(await uses.setPrivacyOfficer.execute({ actor: admin, agentId: id.toUpperCase(), privacyOfficer }));
+      expect(await officer(id)).toBe(true);
+      for (const privacyOfficer of [false, false]) expectOk(await uses.setPrivacyOfficer.execute({ actor: admin, agentId: id, privacyOfficer }));
+      expect(await officer(id)).toBe(false);
+      expect(eventTypes().slice(1)).toEqual(['identity.privacy-officer-granted', 'identity.privacy-officer-revoked']);
+      expect(agents.outbox[1]).toMatchObject({ aggregateId: id, actor: { type: 'AGENT', id: 'admin-1' } });
+    });
+
+    it('is the organization administrator\'s to give, never a PRODUCT_ADMIN\'s, a privacy officer\'s nor one\'s own, however the id is spelled', async () => {
+      const id = await registerAgent('Root');
+      const before = agents.outbox.length;
+      const other: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: 'pa', tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }], teamIds: [], privacyOfficer: true };
+      const self: ActorRef = { ...(admin as Extract<ActorRef, { type: 'AGENT' }>), agentId: id };
+      for (const privacyOfficer of [true, false]) {
+        expectErr(await uses.setPrivacyOfficer.execute({ actor: other, agentId: id, privacyOfficer }), InsufficientRoleError);
+        expectErr(await uses.setPrivacyOfficer.execute({ actor: self, agentId: ` ${id.toUpperCase()} `, privacyOfficer }), SelfAdministrationNotAllowedError);
+      }
+      expect(agents.outbox).toHaveLength(before);
+    });
+
+    it('needs an agent that exists', async () => {
+      const id = await registerAgent();
+      expectErr(await uses.setPrivacyOfficer.execute({ actor: admin, agentId: 'ada@example.test', privacyOfficer: true }), AgentNotFoundError);
+      expect(await officer(id)).toBe(false);
     });
   });
 

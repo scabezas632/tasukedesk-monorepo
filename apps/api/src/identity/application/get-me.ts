@@ -28,6 +28,8 @@ export type Me =
       readonly knowledgeMemberships: readonly KnowledgeMembership[];
       /** ADR-0173 §9: the role Publicador of Shirase. */
       readonly bulletinPublisher: boolean;
+      /** ADR-0191 §2: the permission «Responsable de privacidad». */
+      readonly privacyOfficer: boolean;
       readonly teamIds: readonly string[];
       /** Q7 of ADR-0030: the organization of the agent, with the Tasu of its panel (ADR-0185 §3). A customer is never told it. */
       readonly tenant: TenantProfile & { readonly tasuCategory: TasuCategory };
@@ -75,6 +77,7 @@ export class GetMe {
           memberships: actor.memberships,
           knowledgeMemberships: actor.knowledgeMemberships ?? [],
           bulletinPublisher: actor.bulletinPublisher === true,
+          privacyOfficer: actor.privacyOfficer === true,
           teamIds: actor.teamIds,
           tenant: { ...tenant.unwrap(), tasuCategory: await this.tasu.category() },
           avatar: agent.avatar,

@@ -256,6 +256,14 @@ describe('the personal access token events (ADR-0131 §7)', () => {
 });
 
 // ADR-0170 §9: the Dojo roles have events of their own: `identity.product-role-*` makes the products context take the agent out of its teams.
+describe('identity.privacy-officer-* («Responsable de privacidad», ADR-0191 §2)', () => {
+  it.each(['identity.privacy-officer-granted', 'identity.privacy-officer-revoked'] as const)('%s carries the agent and nothing else', (type) => {
+    expect(identityEventSchemas[type].parse({ agentId: AGENT })).toEqual({ agentId: AGENT });
+    expect(identityEventSchemas[type].safeParse({ agentId: AGENT, displayName: 'Ada' }).success).toBe(false);
+    expect(identityEventSchemas[type].safeParse({}).success).toBe(false);
+  });
+});
+
 describe('identity.bulletin-publisher-* (the role Publicador, ADR-0173 §9)', () => {
   it.each(['identity.bulletin-publisher-granted', 'identity.bulletin-publisher-revoked'] as const)('%s carries the agent and nothing else', (type) => {
     expect(identityEventSchemas[type].parse({ agentId: AGENT })).toEqual({ agentId: AGENT });

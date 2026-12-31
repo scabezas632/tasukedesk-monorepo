@@ -32,6 +32,7 @@ import { RegisterAgent } from '../../application/register-agent.js';
 import { RevokeKnowledgeRole } from '../../application/revoke-knowledge-role.js';
 import { RevokeProductRole } from '../../application/revoke-product-role.js';
 import { SetBulletinPublisher } from '../../application/set-bulletin-publisher.js';
+import { SetPrivacyOfficer } from '../../application/set-privacy-officer.js';
 import { SetTenantAdmin } from '../../application/set-tenant-admin.js';
 import { AgentAuthGuard, CurrentActor } from './agent-auth.guard.js';
 import { avatarWireOf } from './agent-avatar.wire.js';
@@ -76,6 +77,7 @@ export class AgentsController {
     private readonly grantPersonKnowledgeRole: GrantKnowledgeRole,
     private readonly revokePersonKnowledgeRole: RevokeKnowledgeRole,
     private readonly setBulletinPublisher: SetBulletinPublisher,
+    private readonly setPrivacyOfficer: SetPrivacyOfficer,
     private readonly setTenantAdmin: SetTenantAdmin,
     private readonly deactivateAgent: DeactivateAgent,
     private readonly reactivateAgent: ReactivateAgent,
@@ -248,6 +250,27 @@ export class AgentsController {
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async revokeBulletinPublisher(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.setBulletinPublisher.execute({ actor, agentId: path.id, bulletinPublisher: false }));
+  }
+
+  /**
+   * ADR-0191 §2: the agent is «Responsable de privacidad»: it attends the requests about personal data of the whole organization, and opens no inbox nor ticket by it.
+   * Idempotent. Tenant admins only, never on oneself (403).
+   */
+  @Put(':id/privacy-officer')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The agent attends the requests about personal data' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async grantPrivacyOfficer(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.setPrivacyOfficer.execute({ actor, agentId: path.id, privacyOfficer: true }));
+  }
+
+  /** ADR-0191 §2: the agent does not attend those requests any more. Idempotent: 204 whether it held the permission or not. Same rules as the grant. */
+  @Delete(':id/privacy-officer')
+  @UseGuards(AgentAuthGuard)
+  @ApiNoContent({ description: 'The agent does not attend the requests about personal data' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async revokePrivacyOfficer(@Param({ schema: agentPath }) path: AgentPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.setPrivacyOfficer.execute({ actor, agentId: path.id, privacyOfficer: false }));
   }
 
   /**

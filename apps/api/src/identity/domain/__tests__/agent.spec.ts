@@ -33,7 +33,7 @@ describe('Agent', () => {
     it('starts active, without identities, memberships or platform admin, and records one event without personal data', () => {
       const agent = expectOk(Agent.register({ displayName: ' Ada ', email: 'Ada@Example.test' }, ctx));
       expect(agent.toSnapshot()).toEqual({
-        id: agent.id, version: 0, displayName: 'Ada', email: 'ada@example.test', active: true, tenantAdmin: false, identities: [], memberships: [], knowledgeMemberships: [], bulletinPublisher: false,
+        id: agent.id, version: 0, displayName: 'Ada', email: 'ada@example.test', active: true, tenantAdmin: false, identities: [], memberships: [], knowledgeMemberships: [], bulletinPublisher: false, privacyOfficer: false,
         avatar: null, preferences: DEFAULT_AGENT_PREFERENCES,
       });
       expect(events(agent)).toEqual([['identity.agent-registered', { agentId: agent.id, platformAdmin: false }]]);
@@ -153,6 +153,29 @@ describe('Agent', () => {
       const before: Partial<ReturnType<Agent['toSnapshot']>> = { ...registered().toSnapshot() };
       delete before.knowledgeMemberships;
       expect(Agent.fromSnapshot(before as ReturnType<Agent['toSnapshot']>).toSnapshot().knowledgeMemberships).toEqual([]);
+    });
+  });
+
+  describe('the permission «Responsable de privacidad» (ADR-0191 §2)', () => {
+    it('is granted and revoked, each with its event, and repeating either changes and records nothing', () => {
+      const agent = registered();
+      expectOk(agent.grantPrivacyOfficer(ctx));
+      expectOk(agent.grantPrivacyOfficer(ctx));
+      expect(agent.toSnapshot().privacyOfficer).toBe(true);
+      expectOk(agent.revokePrivacyOfficer(ctx));
+      expectOk(agent.revokePrivacyOfficer(ctx));
+      expect(agent.toSnapshot().privacyOfficer).toBe(false);
+      expect(events(agent)).toEqual([
+        ['identity.privacy-officer-granted', { agentId: agent.id }],
+        ['identity.privacy-officer-revoked', { agentId: agent.id }],
+      ]);
+    });
+
+    it('is not held by the administrator of the organization, nor by an agent stored before it existed', () => {
+      expect(expectOk(Agent.register({ displayName: 'Root', tenantAdmin: true }, ctx)).toSnapshot().privacyOfficer).toBe(false);
+      const before: Partial<ReturnType<Agent['toSnapshot']>> = { ...registered().toSnapshot() };
+      delete before.privacyOfficer;
+      expect(Agent.fromSnapshot(before as ReturnType<Agent['toSnapshot']>).toSnapshot().privacyOfficer).toBe(false);
     });
   });
 

@@ -328,6 +328,38 @@ describe('agent administration through the app: POST /v1/agents and POST /v1/age
     });
   });
 
+  describe('the permission «Responsable de privacidad» (ADR-0191 §2)', () => {
+    const grant = (who: Headers, id: string) => w.as(w.http.put(`/v1/agents/${id}/privacy-officer`), who);
+    const revoke = (who: Headers, id: string) => w.as(w.http.delete(`/v1/agents/${id}/privacy-officer`), who);
+    const holds = async (id: string): Promise<boolean> => ((await w.as(w.http.get(`/v1/agents/${id}`), owner).expect(200)).body as { privacyOfficer: boolean }).privacyOfficer;
+
+    it('is granted and revoked, idempotently, audited with the ids and the acting admin, and said by /v1/me', async () => {
+      await grant(owner, w.ada).expect(204);
+      await grant(owner, w.ada).expect(204);
+      expect(await holds(w.ada)).toBe(true);
+      expect((await w.as(w.http.get('/v1/me'), w.agent(w.ada)).expect(200)).body).toMatchObject({ privacyOfficer: true });
+      await revoke(owner, w.ada).expect(204);
+      await revoke(owner, w.ada).expect(204);
+      expect(await holds(w.ada)).toBe(false);
+      await w.dispatcher.drain();
+      const entries = (await w.audit.listByAggregate('Agent', w.ada)).filter((e) => e.eventType.startsWith('identity.privacy-officer'));
+      expect(entries.map((e) => [e.eventType, e.facts, e.actor])).toEqual([
+        ['identity.privacy-officer-granted', { agentId: w.ada }, { type: 'AGENT', id: w.root }],
+        ['identity.privacy-officer-revoked', { agentId: w.ada }, { type: 'AGENT', id: w.root }],
+      ]);
+    });
+
+    it('is the organization administrator\'s to give, never on oneself', async () => {
+      for (const who of await outsiders()) {
+        expect(w.problem(await grant(who, w.grace).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+        expect(w.problem(await revoke(who, w.grace).expect(403)).code).toBe('INSUFFICIENT_ROLE');
+      }
+      expect(w.problem(await grant(owner, w.root).expect(403)).code).toBe('SELF_ADMINISTRATION_NOT_ALLOWED');
+      expect(await holds(w.grace)).toBe(false);
+      await w.http.put(`/v1/agents/${w.ada}/privacy-officer`).expect(401);
+    });
+  });
+
   describe('the role Publicador (ADR-0173 §9)', () => {
     const grant = (who: Headers, id: string) => w.as(w.http.put(`/v1/agents/${id}/bulletin-publisher`), who);
     const revoke = (who: Headers, id: string) => w.as(w.http.delete(`/v1/agents/${id}/bulletin-publisher`), who);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actorSummary, hasAtLeast, isGroupContact, isProductRole, isScope, isTenantAdmin, isWorkingProductRole, knowledgeRoleIn, mayPublishBulletins, roleIn, SCOPES, WORKING_PRODUCT_ROLES } from '../actor-ref.js';
+import { actorSummary, hasAtLeast, isGroupContact, isPrivacyOfficer, isProductRole, isScope, isTenantAdmin, isWorkingProductRole, knowledgeRoleIn, mayPublishBulletins, roleIn, SCOPES, WORKING_PRODUCT_ROLES } from '../actor-ref.js';
 import type { ActorRef, ProductRole } from '../actor-ref.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -104,6 +104,21 @@ describe('isTenantAdmin (ADR-0030: the administrator of the organization)', () =
       { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'scheduler' },
     ];
     for (const actor of others) expect(isTenantAdmin(actor)).toBe(false);
+  });
+});
+
+describe('isPrivacyOfficer (ADR-0191 §2: «Responsable de privacidad» of the organization)', () => {
+  const agent = (over: Partial<AgentActor>): AgentActor => ({ ...anAgent([]), ...over });
+
+  it('is who holds the permission, and nobody by another role', () => {
+    expect(isPrivacyOfficer(agent({ privacyOfficer: true }))).toBe(true);
+    expect(isPrivacyOfficer(agent({ privacyOfficer: false }))).toBe(false);
+    expect(isPrivacyOfficer(agent({ tenantAdmin: true, bulletinPublisher: true, memberships: [{ productId: 'p-1', role: 'PRODUCT_ADMIN' }] }))).toBe(false);
+  });
+
+  it('opens nothing else', () => {
+    const officer = agent({ privacyOfficer: true });
+    expect([isTenantAdmin(officer), mayPublishBulletins(officer), roleIn(officer, 'p-1').isSome()]).toEqual([false, false, false]);
   });
 });
 

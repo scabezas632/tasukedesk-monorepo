@@ -38,18 +38,21 @@ export interface AgentSnapshot {
   knowledgeMemberships: KnowledgeMembership[];
   /** ADR-0173 §9: the role «Publicador» of Shirase, of the organization. */
   bulletinPublisher: boolean;
+  /** ADR-0191 §2: the permission «Responsable de privacidad», of the organization. */
+  privacyOfficer: boolean;
   /** ADR-0102 §2: the version of the agent's own image, `null` for the initials. The bytes are in `AgentAvatarStore`. */
   avatar: AgentAvatar | null;
   /** ADR-0102 §5, §6: never in an event (only the keys that changed). */
   preferences: AgentPreferences;
 }
 
-/** A snapshot as a store may hold it: documents written before ADR-0102 have no avatar and no preferences, before ADR-0170 no Dojo roles, and before ADR-0173 no role Publicador: they read as the defaults. */
-export type StoredAgentSnapshot = Omit<AgentSnapshot, 'avatar' | 'preferences' | 'knowledgeMemberships' | 'bulletinPublisher'> & {
+/** A snapshot as a store may hold it: documents written before ADR-0102 have no avatar and no preferences, before ADR-0170 no Dojo roles, before ADR-0173 no role Publicador, and before ADR-0191 no privacy permission: they read as the defaults. */
+export type StoredAgentSnapshot = Omit<AgentSnapshot, 'avatar' | 'preferences' | 'knowledgeMemberships' | 'bulletinPublisher' | 'privacyOfficer'> & {
   avatar?: AgentAvatar | null | undefined;
   preferences?: unknown;
   knowledgeMemberships?: KnowledgeMembership[] | undefined;
   bulletinPublisher?: boolean | undefined;
+  privacyOfficer?: boolean | undefined;
 };
 
 /** Who renamed the agent (ADR-0102 §3): a TENANT_ADMIN (§3.3) or a sign-in through a trusted provider (§3.2). */
@@ -81,6 +84,9 @@ export const KNOWLEDGE_ROLE_REVOKED = 'identity.knowledge-role-revoked';
 // ADR-0173 §9: the role Publicador is of the organization, so its events name no product.
 export const BULLETIN_PUBLISHER_GRANTED = 'identity.bulletin-publisher-granted';
 export const BULLETIN_PUBLISHER_REVOKED = 'identity.bulletin-publisher-revoked';
+// ADR-0191 §2: of the organization too.
+export const PRIVACY_OFFICER_GRANTED = 'identity.privacy-officer-granted';
+export const PRIVACY_OFFICER_REVOKED = 'identity.privacy-officer-revoked';
 export const TENANT_ADMIN_GRANTED = 'identity.platform-admin-granted';
 export const TENANT_ADMIN_REVOKED = 'identity.platform-admin-revoked';
 export const AGENT_DEACTIVATED = 'identity.agent-deactivated';
@@ -151,7 +157,7 @@ export class Agent extends AggregateRoot<string> {
     if (email !== null && (!EMAIL.test(email) || email.length > MAX_TEXT)) return Err(new InvalidAgentDataError('email'));
     const tenantAdmin = input.tenantAdmin === true;
     const agent = new Agent({
-      id: ctx.nextId(), version: 0, displayName, email, active: true, tenantAdmin, identities: [], memberships: [], knowledgeMemberships: [], bulletinPublisher: false, avatar: null, preferences: DEFAULT_AGENT_PREFERENCES,
+      id: ctx.nextId(), version: 0, displayName, email, active: true, tenantAdmin, identities: [], memberships: [], knowledgeMemberships: [], bulletinPublisher: false, privacyOfficer: false, avatar: null, preferences: DEFAULT_AGENT_PREFERENCES,
     });
     agent.emit(AGENT_REGISTERED, { platformAdmin: tenantAdmin }, ctx); // the published payload key keeps its name (ADR-0030)
     return Ok(agent);
@@ -182,6 +188,7 @@ export class Agent extends AggregateRoot<string> {
       memberships: [...snapshot.memberships],
       knowledgeMemberships: [...(snapshot.knowledgeMemberships ?? [])],
       bulletinPublisher: snapshot.bulletinPublisher ?? false,
+      privacyOfficer: snapshot.privacyOfficer ?? false,
       avatar: snapshot.avatar ?? null,
       preferences: restorePreferences(snapshot.preferences),
     });
@@ -348,6 +355,15 @@ export class Agent extends AggregateRoot<string> {
     return this.setFlag('bulletinPublisher', false, BULLETIN_PUBLISHER_REVOKED, ctx);
   }
 
+  /** ADR-0191 §2: idempotent, like every other role. The administrator of the organization does not hold it by being it. */
+  grantPrivacyOfficer(ctx: DomainContext): Result<void, never> {
+    return this.setFlag('privacyOfficer', true, PRIVACY_OFFICER_GRANTED, ctx);
+  }
+
+  revokePrivacyOfficer(ctx: DomainContext): Result<void, never> {
+    return this.setFlag('privacyOfficer', false, PRIVACY_OFFICER_REVOKED, ctx);
+  }
+
   grantTenantAdmin(ctx: DomainContext): Result<void, never> {
     return this.setFlag('tenantAdmin', true, TENANT_ADMIN_GRANTED, ctx);
   }
@@ -377,7 +393,7 @@ export class Agent extends AggregateRoot<string> {
   }
 
   /** Idempotent: setting a flag to its current value changes nothing and records nothing. */
-  private setFlag(flag: 'tenantAdmin' | 'active' | 'bulletinPublisher', value: boolean, type: string, ctx: DomainContext): Result<void, never> {
+  private setFlag(flag: 'tenantAdmin' | 'active' | 'bulletinPublisher' | 'privacyOfficer', value: boolean, type: string, ctx: DomainContext): Result<void, never> {
     if (this.state[flag] === value) return Ok(undefined);
     this.state = { ...this.state, [flag]: value };
     this.emit(type, {}, ctx);

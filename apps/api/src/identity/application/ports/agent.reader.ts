@@ -14,6 +14,8 @@ export interface AgentRow {
   readonly tenantAdmin: boolean;
   /** ADR-0173 §9: the role Publicador of Shirase. */
   readonly bulletinPublisher: boolean;
+  /** ADR-0191 §2: the permission «Responsable de privacidad». */
+  readonly privacyOfficer: boolean;
   readonly memberships: readonly ProductMembership[];
   /** ADR-0170 §9: their role in Dojo in each product. */
   readonly knowledgeMemberships: readonly KnowledgeMembership[];

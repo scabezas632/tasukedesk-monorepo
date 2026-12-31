@@ -417,6 +417,12 @@ describe('searchAgentsRequestSchema', () => {
   });
 });
 
+describe('the privacy permission on the wire (ADR-0191 §2)', () => {
+  it('is told of an agent', () => {
+    expect(agentSchema.parse({ ...anAgent, privacyOfficer: true }).privacyOfficer).toBe(true);
+  });
+});
+
 describe('the role Publicador on the wire (ADR-0173 §9)', () => {
   it('is told of an agent and of who is calling, and what a client wrote before it still reads', () => {
     expect(agentSchema.parse({ ...anAgent, bulletinPublisher: true }).bulletinPublisher).toBe(true);

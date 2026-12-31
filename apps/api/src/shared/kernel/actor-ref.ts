@@ -99,6 +99,11 @@ export type ActorRef =
        * held. Read it with `mayPublishBulletins`; no policy of Desk or Dojo looks at it.
        */
       readonly bulletinPublisher?: boolean;
+      /**
+       * ADR-0191 §2: the permission «Responsable de privacidad», of the organization. It opens the requests about personal data and nothing else: no inbox, no ticket.
+       * Absent: not held, whoever administers the organization included. Read it with `isPrivacyOfficer`.
+       */
+      readonly privacyOfficer?: boolean;
       readonly teamIds: readonly string[];
       /**
        * ADR-0131 §1: present only when the agent came through a personal access token (then `tenantAdmin` is always false). Absent for the panel session and the token
@@ -172,6 +177,11 @@ export function isGroupContact(actor: ProductContactRef | GroupContactRef): acto
 /** ADR-0030: whether the actor is the administrator of its organization. Only an agent can be; the mark adds no product role (ADR-0017). */
 export function isTenantAdmin(actor: ActorRef): boolean {
   return actor.type === 'AGENT' && actor.tenantAdmin;
+}
+
+/** ADR-0191 §2: whether the actor attends the requests about personal data. Administering the organization does not include it. */
+export function isPrivacyOfficer(actor: ActorRef): boolean {
+  return actor.type === 'AGENT' && actor.privacyOfficer === true;
 }
 
 /** ADR-0173 §9: whether the actor may publish bulletins: it holds the role «Publicador», or administers the organization. */

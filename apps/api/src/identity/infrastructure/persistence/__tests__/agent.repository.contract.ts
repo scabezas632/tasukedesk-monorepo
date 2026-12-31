@@ -56,6 +56,20 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expect((await world.query.findActive('google', 's-dojo')).unwrap()).toMatchObject({ memberships: [], knowledgeMemberships: [{ productId: PRODUCT, role: 'AUTHOR' }] });
     });
 
+    it('persists and reloads the privacy permission and gives it to the guards, and its withdrawal (ADR-0191 §2)', async () => {
+      const agent = anAgent();
+      expectOk(agent.linkIdentity({ provider: 'google', subject: 's-privacy' }, ctx));
+      expectOk(agent.grantPrivacyOfficer(ctx));
+      expectOk(await world.repository.save(agent));
+      const loaded = await stored(agent);
+      expect(loaded.toSnapshot().privacyOfficer).toBe(true);
+      expect((await world.query.findActive('google', 's-privacy')).unwrap().privacyOfficer).toBe(true);
+      expectOk(loaded.revokePrivacyOfficer(ctx));
+      expectOk(await world.repository.save(loaded));
+      expect((await stored(agent)).toSnapshot().privacyOfficer).toBe(false);
+      expect((await world.query.findActive('google', 's-privacy')).unwrap().privacyOfficer).toBe(false);
+    });
+
     it('persists and reloads the role Publicador and gives it to the guards, and its withdrawal (ADR-0173 §9)', async () => {
       const agent = anAgent();
       expectOk(agent.linkIdentity({ provider: 'google', subject: 's-shirase' }, ctx));
@@ -169,7 +183,7 @@ export function agentRepositoryContract(make: () => Promise<AgentRepositoryWorld
       expectOk(agent.grantProductRole(PRODUCT, 'AGENT', ctx));
       await world.repository.save(agent);
       const access = (await world.query.findActive('google', 'a')).unwrap();
-      expect(access).toEqual({ agentId: agent.id, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], knowledgeMemberships: [], bulletinPublisher: false });
+      expect(access).toEqual({ agentId: agent.id, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], knowledgeMemberships: [], bulletinPublisher: false, privacyOfficer: false });
       expect((await world.query.findActive('google', 'other')).isNone()).toBe(true);
       expect((await world.query.findActive('product-bridge', 'a')).isNone()).toBe(true);
 

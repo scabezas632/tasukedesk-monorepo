@@ -54,6 +54,9 @@ export const identityEventSchemas = {
   /** ADR-0173 §9: the role «Publicador» of Shirase, of the organization. */
   'identity.bulletin-publisher-granted': z.strictObject({ agentId }),
   'identity.bulletin-publisher-revoked': z.strictObject({ agentId }),
+  /** ADR-0191 §2: the permission «Responsable de privacidad», of the organization. */
+  'identity.privacy-officer-granted': z.strictObject({ agentId }),
+  'identity.privacy-officer-revoked': z.strictObject({ agentId }),
   'identity.platform-admin-granted': z.strictObject({ agentId }),
   'identity.platform-admin-revoked': z.strictObject({ agentId }),
   'identity.agent-deactivated': z.strictObject({ agentId }),

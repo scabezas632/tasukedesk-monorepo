@@ -18,6 +18,9 @@ export const ADMINISTRATION_ACTIONS = [
   // ADR-0173 §9: the role Publicador of Shirase, of the organization.
   'GRANT_BULLETIN_PUBLISHER',
   'REVOKE_BULLETIN_PUBLISHER',
+  // ADR-0191 §2: the permission «Responsable de privacidad», of the organization.
+  'GRANT_PRIVACY_OFFICER',
+  'REVOKE_PRIVACY_OFFICER',
   'SET_TENANT_ADMIN',
   'DEACTIVATE_AGENT',
   'REACTIVATE_AGENT',
@@ -35,6 +38,8 @@ const NO_SELF_ACTIONS: ReadonlySet<AdministrationAction> = new Set([
   'REVOKE_KNOWLEDGE_ROLE',
   'GRANT_BULLETIN_PUBLISHER',
   'REVOKE_BULLETIN_PUBLISHER',
+  'GRANT_PRIVACY_OFFICER',
+  'REVOKE_PRIVACY_OFFICER',
   'SET_TENANT_ADMIN',
   'DEACTIVATE_AGENT',
   'REACTIVATE_AGENT',

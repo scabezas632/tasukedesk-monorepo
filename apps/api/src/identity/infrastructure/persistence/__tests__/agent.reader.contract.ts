@@ -186,9 +186,9 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
     it('says who the agent is, the platform mark, the role in each product and the providers, and nothing personal', async () => {
       const id = await seed('Ada Lovelace', { tenantAdmin: true, roles: [[PRODUCT_A, 'SUPERVISOR']], identities: [['google', SECRET_SUBJECT], ['product-bridge', 'u-9']] });
       const [row] = await world.reader.page({ limit: 1 });
-      expect(row).toEqual({ id, displayName: 'Ada Lovelace', active: true, tenantAdmin: true, bulletinPublisher: false, memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], knowledgeMemberships: [], identities: [{ provider: 'google' }, { provider: 'product-bridge' }], avatar: null });
+      expect(row).toEqual({ id, displayName: 'Ada Lovelace', active: true, tenantAdmin: true, bulletinPublisher: false, privacyOfficer: false, memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], knowledgeMemberships: [], identities: [{ provider: 'google' }, { provider: 'product-bridge' }], avatar: null });
       expect(JSON.stringify(row)).not.toMatch(new RegExp(`${SECRET_EMAIL}|${SECRET_SUBJECT}|u-9`));
-      expect(Object.keys(row ?? {}).sort()).toEqual(['active', 'avatar', 'bulletinPublisher', 'displayName', 'id', 'identities', 'knowledgeMemberships', 'memberships', 'tenantAdmin']);
+      expect(Object.keys(row ?? {}).sort()).toEqual(['active', 'avatar', 'bulletinPublisher', 'displayName', 'id', 'identities', 'knowledgeMemberships', 'memberships', 'privacyOfficer', 'tenantAdmin']);
     });
 
     // ADR-0102 §8: the lists that name an agent show its image, by the avatar the agent holds (version and the storage id of its bytes).

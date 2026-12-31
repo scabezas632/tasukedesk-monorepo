@@ -55,6 +55,18 @@ describe('ActorRefAssembler', () => {
     expect((await assembler.forActiveAccess({ ...access, bulletinPublisher: true }, TEST_TENANT_ID)).unwrap().bulletinPublisher).toBe(true);
   });
 
+  it('carries the privacy permission only when held, and never for a personal access token (ADR-0191 §2)', async () => {
+    const agent = anAgent();
+    const assembler = new ActorRefAssembler(new FixedTeams([]));
+    const access = { agentId: agent.id, tenantAdmin: true, memberships: [] };
+    expect((await assembler.forAgent(agent, TEST_TENANT_ID)).unwrap()).not.toHaveProperty('privacyOfficer');
+    expect((await assembler.forActiveAccess({ ...access, privacyOfficer: false }, TEST_TENANT_ID)).unwrap()).not.toHaveProperty('privacyOfficer');
+    expectOk(agent.grantPrivacyOfficer(ctx));
+    expect((await assembler.forAgent(agent, TEST_TENANT_ID)).unwrap().privacyOfficer).toBe(true);
+    expect((await assembler.forActiveAccess({ ...access, privacyOfficer: true }, TEST_TENANT_ID)).unwrap().privacyOfficer).toBe(true);
+    expect((await assembler.forPersonalAccessToken(agent, TEST_TENANT_ID)).unwrap()).not.toHaveProperty('privacyOfficer');
+  });
+
   it('never gives the role Publicador to a personal access token (ADR-0173 §9, ADR-0131 §1)', async () => {
     const agent = anAgent();
     expectOk(agent.grantBulletinPublisher(ctx));
