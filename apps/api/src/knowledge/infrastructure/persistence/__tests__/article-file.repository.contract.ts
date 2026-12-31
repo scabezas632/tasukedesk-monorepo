@@ -146,6 +146,9 @@ export function articleCaptionsRepositoryContract(make: () => Promise<ArticleCap
     const asked = [mine.id.toUpperCase(), theirs.id, going.id, randomUUID(), 'nada'];
     expect(await captions.heads(PRODUCT.toUpperCase(), asked)).toEqual([{ id: mine.id, videoId: VIDEO, lines: 2 }]);
     expect(await captions.heads(PRODUCT, [])).toEqual([]);
+    expect(await captions.read(PRODUCT.toUpperCase(), asked)).toEqual([mine]);
+    expect(await captions.read(PRODUCT, [])).toEqual([]);
+    expect(await inTenant(OTHER_TENANT_ID, () => captions.read(PRODUCT, asked))).toEqual([]);
     expect(await inTenant(OTHER_TENANT_ID, () => captions.heads(PRODUCT, asked))).toEqual([]);
   });
 }

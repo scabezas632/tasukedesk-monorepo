@@ -10,7 +10,7 @@ describe('the words of the articles kept in memory', () => {
     const numbers = new Map(Object.keys(texts).map((id) => [id, 1]));
     const publishedContents = (_product: string, ids: readonly string[]) => {
       reads.push(ids);
-      return Promise.resolve(ids.map((id) => ({ id, number: numbers.get(id) ?? 1, language: 'es' as const, content: { title: texts[id] ?? '', summary: '', text: '' } })));
+      return Promise.resolve(ids.map((id) => ({ id, number: numbers.get(id) ?? 1, language: 'es' as const, content: { title: texts[id] ?? '', summary: '', text: '', captionsId: null } })));
     };
     return { reads, numbers, publishedContents, heads: (...ids: string[]) => ids.map((id) => ({ id, number: 1, language: 'es' as const, title: '', summary: '', translations: [] })) };
   };
@@ -40,7 +40,7 @@ describe('the words of the articles kept in memory', () => {
     const reads: string[] = [];
     const says: Record<number, string> = { 1: 'hola mundo', 2: 'green world', 3: 'green again' };
     let english = 2;
-    const text = (number: number, language: 'es' | 'en') => ({ id: 'a', number, language, content: { title: says[number] ?? '', summary: '', text: '' } });
+    const text = (number: number, language: 'es' | 'en') => ({ id: 'a', number, language, content: { title: says[number] ?? '', summary: '', text: '', captionsId: null } });
     const publishedContents = (_product: string, ids: readonly string[]) => (reads.push(...ids), Promise.resolve([text(1, 'es'), text(english, 'en')]));
     const heads = () => [{ id: 'a', number: 1, language: 'es' as const, title: '', summary: '', translations: [{ language: 'en' as const, number: english, mattersSince: 0, title: '', summary: '' }] }];
     const index = new ArticleTermIndex({ publishedContents });

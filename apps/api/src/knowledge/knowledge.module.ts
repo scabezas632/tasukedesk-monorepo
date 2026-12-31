@@ -46,6 +46,7 @@ import { ArchiveArticle, CreateArticle, DiscardArticleDraft, PublishArticle, Res
 import type { ArticleWritingDeps } from './application/article-writing.js';
 import { ArticleLengths } from './application/article-lengths.js';
 import { ArticleTermIndex } from './application/article-term-index.js';
+import { SpokenWordIndex } from './application/spoken-word-index.js';
 import { AddArticleCaptions, ReadArticleCaptions } from './application/article-captions.js';
 import { AddressArticleVideoUpload, CompleteArticleVideo, StartArticleVideo, WatchArticleVideo } from './application/article-videos.js';
 import type { ArticleVideoDeps } from './application/article-videos.js';
@@ -53,7 +54,7 @@ import { DiscardCaptionGeneration, GenerateArticleCaptions, ReadCaptionGeneratio
 import { AnnulCertificate } from './application/certificate-annulment.js';
 import { GetCompanyPerson, GetCompanySubject, ListCompanyPeople, ListCompanySubjects } from './application/company-progress.js';
 import type { CompanyProgressDeps } from './application/company-progress.js';
-import { GetAcademy, GetAcademySection, SearchArticles } from './application/customer-academy.js';
+import { GetAcademy, GetAcademySection, SearchAcademy } from './application/customer-academy.js';
 import type { AcademyDeps } from './application/customer-academy.js';
 import { GetCustomerArticle, ReadCustomerArticleCaptions, ReadCustomerArticleImage, SuggestArticles, WatchCustomerArticleVideo } from './application/customer-articles.js';
 import { CorrectCertificateName, ListCustomerCertificates, OpenCertificate, ShareCertificate } from './application/customer-certificates.js';
@@ -523,11 +524,23 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     ...[GetAcademy, GetAcademySection].map((useCase) => browsing<unknown>(useCase)),
     ...[ListCompanyPeople, GetCompanyPerson, ListCompanySubjects, GetCompanySubject].map((useCase) => followingCompany<unknown>(useCase)),
-    { provide: ARTICLE_SEARCH, useFactory: (articles: ArticleRepository, terms: ArticleTermIndex): ArticleSearch => new MemoryArticleSearch(articles, terms), inject: [ARTICLE_REPOSITORY, ArticleTermIndex] },
+    { provide: SpokenWordIndex, useFactory: (captions: ArticleCaptionsRepository) => new SpokenWordIndex(captions), inject: [ARTICLE_CAPTIONS_REPOSITORY] },
+    { provide: ARTICLE_SEARCH, useFactory: (articles: ArticleRepository, terms: ArticleTermIndex, spoken: SpokenWordIndex): ArticleSearch => new MemoryArticleSearch(articles, terms, spoken), inject: [ARTICLE_REPOSITORY, ArticleTermIndex, SpokenWordIndex] },
     {
-      provide: SearchArticles,
-      useFactory: (customers: KnowledgeCustomerSource, progress: LearningProgressStore, search: ArticleSearch, lengths: ArticleLengths, clock: Clock) => new SearchArticles({ customers, progress, search, lengths, clock }),
-      inject: [KNOWLEDGE_CUSTOMER_SOURCE, LEARNING_PROGRESS_STORE, ARTICLE_SEARCH, ArticleLengths, CLOCK],
+      provide: SearchAcademy,
+      useFactory: (
+        articles: ArticleRepository,
+        settings: KnowledgeSettingsRepository,
+        customers: KnowledgeCustomerSource,
+        topics: KnowledgeTopicDirectory,
+        courses: CourseRepository,
+        exams: ExamRepository,
+        progress: LearningProgressStore,
+        search: ArticleSearch,
+        lengths: ArticleLengths,
+        clock: Clock,
+      ) => new SearchAcademy({ articles, settings, customers, topics, courses, exams, progress, search, lengths, clock }),
+      inject: [ARTICLE_REPOSITORY, KNOWLEDGE_SETTINGS_REPOSITORY, KNOWLEDGE_CUSTOMER_SOURCE, KNOWLEDGE_TOPIC_DIRECTORY, COURSE_REPOSITORY, EXAM_REPOSITORY, LEARNING_PROGRESS_STORE, ARTICLE_SEARCH, ArticleLengths, CLOCK],
     },
     {
       provide: ListArticleLinks,

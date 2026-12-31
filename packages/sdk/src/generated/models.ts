@@ -379,12 +379,29 @@ export interface AcademyLearningPathSummary {
   title: string;
 }
 
+export type NamedArticleLanguage = typeof NamedArticleLanguage[keyof typeof NamedArticleLanguage];
+
+
+export const NamedArticleLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface NamedArticle {
+  hasVideo: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  language: NamedArticleLanguage;
+  title: string;
+}
+
 export interface AcademySectionSummary {
   /**
      * @minimum 1
      * @maximum 9007199254740991
      */
   articleCount: number;
+  first: NamedArticle[];
   id: string;
   /** @nullable */
   label: string | null;
@@ -5810,6 +5827,17 @@ export interface CourseSaved {
   version: number;
 }
 
+export interface CourseStep {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  courseId: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  number: number;
+  title: string;
+}
+
 export type CreateApiKeyRequestScopesItem = typeof CreateApiKeyRequestScopesItem[keyof typeof CreateApiKeyRequestScopesItem];
 
 
@@ -8274,6 +8302,15 @@ export const FoundArticleLanguage = {
   en: 'en',
 } as const;
 
+export interface SpokenMoment {
+  excerpt: ExcerptPiece[];
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  seconds: number;
+}
+
 export interface FoundArticle {
   completion: ArticleCompletion | null;
   excerpt: ExcerptPiece[];
@@ -8286,11 +8323,63 @@ export interface FoundArticle {
      * @maximum 9007199254740991
      */
   minutes: number;
+  moment: SpokenMoment | null;
+  step: CourseStep | null;
   summary: string;
+  title: string;
+  /** @nullable */
+  topic: string | null;
+}
+
+export type FoundCourseLanguage = typeof FoundCourseLanguage[keyof typeof FoundCourseLanguage];
+
+
+export const FoundCourseLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type FoundCourseMarked = {
+  description: ExcerptPiece[];
+  title: ExcerptPiece[];
+};
+
+export interface FoundCourse {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  articleCount: number;
+  /** @nullable */
+  audience: string | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  completedCount: number;
+  description: string;
+  exam: OfferedExam | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  finishedAt: string | null;
+  givesCertificate: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  image: CourseImage | null;
+  language: FoundCourseLanguage;
+  marked: FoundCourseMarked;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  minutes: number;
   title: string;
 }
 
 export interface FoundArticleList {
+  courses: FoundCourse[];
   items: FoundArticle[];
 }
 

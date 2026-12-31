@@ -100,6 +100,18 @@ export function articleTermsOf({ title, summary, text }: Pick<ArticleContent, 't
   return terms;
 }
 
+/** The words of what its video says (ADR-0187), each worth as little as one that comes late in a text: whoever speaks says more than what the article is about. */
+export function spokenTermsOf(lines: ReadonlyArray<{ readonly text: string }>): ArticleTerms {
+  const terms = new Map<string, number>();
+  for (const { text } of lines) {
+    for (const word of wordsOf(text)) {
+      if (terms.size === MAX_ARTICLE_TERMS) return terms;
+      terms.set(word, TermWeight.LATE);
+    }
+  }
+  return terms;
+}
+
 /** What the word counts for among those that tell what the article is about; nothing when it only comes late. */
 export const leadingWeight = (terms: ArticleTerms | undefined, term: string): number => {
   const weight = terms?.get(term) ?? 0;

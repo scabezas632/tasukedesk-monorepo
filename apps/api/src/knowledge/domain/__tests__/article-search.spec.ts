@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_FOUND_ARTICLES, searchArticles } from '../article-search.js';
-import { articleTermsOf, MAX_LEADING_TERMS } from '../article-terms.js';
+import { articleTermsOf, MAX_LEADING_TERMS, spokenTermsOf } from '../article-terms.js';
 import type { SuggestableArticle } from '../article.repository.js';
 
 const NOW = new Date('2026-12-24T12:00:00.000Z');
 
 interface Written extends Partial<Pick<SuggestableArticle, 'title' | 'summary' | 'language' | 'reviewOn'>> {
   readonly text?: string;
+  /** What its video says. */
+  readonly spoken?: string;
   /** What it says in English, being in Spanish. */
   readonly english?: { readonly title: string; readonly summary?: string; readonly text?: string };
 }
@@ -24,13 +26,24 @@ describe('the search of the academy', () => {
         ...translations.map((one) => [`${id}/${one.language}`, articleTermsOf({ ...one, text: written[id]?.english?.text ?? '' })] as const),
       ]),
     );
-    return (text: string, language?: 'es' | 'en') => searchArticles({ articles, text, articleTerms: (id, of) => terms.get(`${id}/${of}`), language, at: NOW }).map(({ article }) => article.id);
+    const spokenTerms = (id: string, of: string) => {
+      const spoken = of === (written[id]?.language ?? 'es') ? written[id]?.spoken : undefined;
+      return spoken === undefined ? undefined : spokenTermsOf([{ text: spoken }]);
+    };
+    return (text: string, language?: 'es' | 'en') => searchArticles({ articles, text, articleTerms: (id, of) => terms.get(`${id}/${of}`), spokenTerms, language, at: NOW }).map(({ article }) => article.id);
   };
 
   it('finds what says it in the title, the summary or anywhere in the text, in that order', () => {
     const start = Array.from({ length: MAX_LEADING_TERMS }, (_, i) => `palabra${i}`).join(' ');
     const find = shelf({ late: { text: `${start} y el certificado` }, text: { text: 'Pide un certificado' }, summary: { summary: 'Los certificados' }, title: { title: 'Certificado' }, other: { title: 'Otra cosa', text: 'Nada' } });
     expect(find('certificados')).toEqual(['title', 'summary', 'text', 'late']);
+  });
+
+  it('finds what only its video says, after what is written, and its half-written words too', () => {
+    const find = shelf({ spoken: { title: 'Subir un archivo', spoken: 'Elige un plano o un presupuesto' }, text: { text: 'El presupuesto se aprueba' }, other: { title: 'Bodega' } });
+    expect(find('presupuesto')).toEqual(['text', 'spoken']);
+    expect(find('presup')).toEqual(['text', 'spoken']);
+    expect(find('archivo presupuesto')[0]).toBe('spoken'); // half of it is in its title, and the other half in its video
   });
 
   it('puts first what says more of the words, and leaves out what says less than half of them', () => {

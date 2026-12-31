@@ -20,7 +20,7 @@ describe('how long the articles take', () => {
     ];
     const publishedContents = (productId: string, ids: readonly string[]) => {
       reads.push(`${productId === HELP ? 'help' : 'billing'}: ${ids.join()}`);
-      return Promise.resolve(texts.filter((one) => one.productId === productId && ids.includes(one.id)).map(({ id, number, language, text }) => ({ id, number, language, content: { title: '', summary: '', text } })));
+      return Promise.resolve(texts.filter((one) => one.productId === productId && ids.includes(one.id)).map(({ id, number, language, text }) => ({ id, number, language, content: { title: '', summary: '', text, captionsId: null } })));
     };
     const ready = (productId: string, ids: readonly string[]) => Promise.resolve(productId === HELP ? ids.map((id) => ({ id, duration: 180 }) as never) : []);
     const article = (id: string, others: readonly { language: ArticleLanguage; number: number }[] = [], video: SuggestableArticle['video'] = null) =>

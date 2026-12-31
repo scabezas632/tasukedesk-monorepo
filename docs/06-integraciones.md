@@ -619,7 +619,8 @@ Los elementos son:
     «Ayuda» de la misma página sube sobre ella. La academia pide el tema del artículo con el artículo mismo
     (`section`, o `null` si la academia no lo ofrece en ningún tema), para decir dónde está y ofrecer otros del mismo.
   - **El buscador** manda lo que el cliente escribe en el cuerpo de `POST /v1/me/article-search`. Sirve solo para comparar:
-    no se guarda ni se registra, y tampoco aparece en la dirección de la página ni en un evento de la academia.
+    no se guarda ni se registra, y tampoco aparece en la dirección de la página ni en un evento de la academia. Compara también con
+    lo que dicen los videos ([ADR-0187](adr/0187-cursos-y-videos-en-el-buscador-de-la-academia.md)).
   - **Qué se registra:** cada artículo abierto y la respuesta a «¿Te sirvió?», con `PUT /v1/me/articles/:id/reading` y
     `place: "ACADEMY"`. La academia lo dice al pie de su menú y arriba de cada artículo, porque un enlace puede abrir uno
     directamente: «El equipo de soporte puede ver qué artículos abres y si te sirvieron.».

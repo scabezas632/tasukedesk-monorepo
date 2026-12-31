@@ -10,7 +10,7 @@ import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decora
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { PortalAddress } from '../../../shared/infrastructure/http/portal-address.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
-import { GetAcademy, GetAcademySection, SearchArticles } from '../../application/customer-academy.js';
+import { GetAcademy, GetAcademySection, SearchAcademy } from '../../application/customer-academy.js';
 import { GetCustomerCourse, ReadCustomerCourseImage } from '../../application/customer-courses.js';
 import { GetCustomerLearningPath } from '../../application/customer-learning-paths.js';
 import { ARTICLE_IMAGE_CONTENT_TYPE } from '../../application/ports/article-images.js';
@@ -31,7 +31,7 @@ export class CustomerAcademyController {
   constructor(
     private readonly getAcademy: GetAcademy,
     private readonly getSection: GetAcademySection,
-    private readonly searchArticles: SearchArticles,
+    private readonly searchAcademy: SearchAcademy,
     private readonly getCourse: GetCustomerCourse,
     private readonly readImage: ReadCustomerCourseImage,
     private readonly getLearningPath: GetCustomerLearningPath,
@@ -51,7 +51,7 @@ export class CustomerAcademyController {
       courses: courses.map(academyCourseSummary),
       learningPaths: learningPaths.map(academyLearningPathSummary),
       current: current === null ? null : academyCourse(current, portal),
-      sections: [...sections],
+      sections: sections.map(({ first, ...section }) => ({ ...section, first: [...first] })),
     };
   }
 
@@ -89,15 +89,24 @@ export class CustomerAcademyController {
   }
 
   /**
-   * At most twenty published articles that say what the customer looks for, the ones that say the most of it first, each with a piece of it that says so. The last word may be half written. It
-   * changes nothing. What they write travels in the body: it is neither kept, nor logged, nor searched for in the database.
+   * At most twenty published articles that say what the customer looks for, the ones that say the most of it first, each with a piece of it that says so and, when it is its video that does,
+   * the moment. And at most three courses that say it of themselves (ADR-0187). The last word may be half written. It changes nothing. What they write travels in the body: it is neither kept, nor logged, nor searched for in the database.
    */
   @Post('article-search')
   @HttpCode(200)
   @ApiOk(foundArticleListSchema)
   @ApiProblems(400, 401, 403, 422, 500, 503)
   async search(@Body({ schema: searchArticlesRequestSchema }) { q, language }: SearchArticlesRequest, @CurrentContact() actor: ContactActor): Promise<FoundArticleList> {
-    const found = await this.searchArticles.execute({ actor, text: q, language });
-    return { items: found.map(({ excerpt, ...article }) => ({ ...academyArticle(article), excerpt: [...excerpt] })) };
+    const { courses, articles } = await this.searchAcademy.execute({ actor, text: q, language });
+    return {
+      items: articles.map(({ excerpt, moment, topic, step, ...article }) => ({
+        ...academyArticle(article),
+        excerpt: [...excerpt],
+        moment: moment === null ? null : { ...moment, excerpt: [...moment.excerpt] },
+        topic,
+        step,
+      })),
+      courses: courses.map(({ marked, ...course }) => ({ ...academyCourseSummary(course), marked: { title: [...marked.title], description: [...marked.description] } })),
+    };
   }
 }

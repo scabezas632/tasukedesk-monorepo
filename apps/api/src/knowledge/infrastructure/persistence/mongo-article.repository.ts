@@ -7,7 +7,7 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { ArticleFileKind } from '../../domain/article-file.js';
-import type { ArticleHead, ArticleListRow, ArticleRepository, ArticleVersion, ArticleVersionRepository, PublishedText, SuggestableArticle } from '../../domain/article.repository.js';
+import type { ArticleHead, ArticleListRow, ArticleRepository, ArticleVersion, ArticleVersionRepository, SuggestableArticle } from '../../domain/article.repository.js';
 import type { ArticleTranslation, TranslationContent } from '../../domain/article-translation.js';
 import { Article, articleFileIdsOf } from '../../domain/article.js';
 import type { ArticleContent, ArticleSnapshot, PublishedArticle } from '../../domain/article.js';
@@ -28,7 +28,7 @@ const binaryOrNull = (id: string | null): Binary | null => (id === null ? null :
 /** Which files of the video are those of the language of these words. */
 const watchedOf = ({ captionsId, audioId }: ArticleWordsDoc): Pick<ArticleContent, 'captionsId' | 'audioId'> => ({ captionsId: idOrNull(captionsId), audioId: idOrNull(audioId) });
 const contentOf = (doc: ArticleContentDoc): ArticleContent => ({ ...headOf(doc), text: doc.text, ...watchedOf(doc) });
-const textOf = ({ title, summary, text }: ArticleWordsDoc): PublishedText['content'] => ({ title, summary, text });
+const textOf = ({ title, summary, text }: ArticleWordsDoc): Pick<TranslationContent, 'title' | 'summary' | 'text'> => ({ title, summary, text });
 const wordsOf = (doc: ArticleWordsDoc): TranslationContent => ({ ...textOf(doc), ...watchedOf(doc) });
 const wordsToDoc = (content: TranslationContent & Partial<Pick<ArticleContent, 'video'>>): ArticleWordsDoc => {
   const { image, video } = articleFileIdsOf(content);
@@ -193,7 +193,7 @@ export class MongoArticleRepository implements ArticleRepository {
     return docs.flatMap(({ _id, published, translations = [] }) => {
       if (published === null) return [];
       const every = [{ language: published.content.language, published }, ...translations];
-      return every.flatMap(({ language, published: text }) => (text === null ? [] : [{ id: fromBinary(_id), number: text.number, language, content: textOf(text.content) }]));
+      return every.flatMap(({ language, published: text }) => (text === null ? [] : [{ id: fromBinary(_id), number: text.number, language, content: { ...textOf(text.content), captionsId: idOrNull(text.content.captionsId) } }]));
     });
   }
 

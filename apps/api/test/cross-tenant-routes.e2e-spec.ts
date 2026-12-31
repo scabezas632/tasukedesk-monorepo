@@ -105,7 +105,9 @@ const AROUND_NOW = `from=${new Date(Date.now() - DAY_MS).toISOString()}&to=${new
 const articleOf = (tenant: Tenant) => ({ id: tenant.articleId, title: `Canary Article ${tenant.label}`, summary: `Canary article summary of ${tenant.label}`, language: 'es' });
 /** The same article in its academy, which its customer did not complete, and the course it is in (ADR-0170 §5). */
 /** A minute and a half of video and a few words (ADR-0178 §1). */
-const academyArticleOf = (tenant: Tenant) => ({ ...articleOf(tenant), minutes: 2, hasVideo: false, completion: null });
+const academyArticleOf = (tenant: Tenant) => ({ ...articleOf(tenant), minutes: 2, hasVideo: true, completion: null });
+/** The same as the home of the academy names it under its topic (ADR-0187). */
+const namedOf = ({ articleId, label }: Tenant) => ({ id: articleId, title: `Canary Article ${label}`, language: 'es', hasVideo: true });
 const walkOf = (tenant: Tenant) => ({ id: tenant.courseId, language: 'es', title: `Canary Course ${tenant.label}`, description: `Canary course description of ${tenant.label}`, audience: null, image: null, minutes: 2, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null }, givesCertificate: true });
 const courseOf = (tenant: Tenant) => ({ ...walkOf(tenant), articleCount: 1 });
 /** The look of a certificate where nobody chose one, nor a brand. */
@@ -115,7 +117,17 @@ const pathOf = (tenant: Tenant) => ({ id: tenant.learningPathId, language: 'es',
 /** That course whole, which is the one its customer goes on with. */
 const currentOf = (tenant: Tenant) => ({ ...walkOf(tenant), certificateLook: PLAIN_LOOK, articles: [academyArticleOf(tenant)], sections: [] });
 /** The article as the search finds it for `canary`, which its summary says. */
-const foundOf = (tenant: Tenant) => ({ ...academyArticleOf(tenant), excerpt: [{ text: 'Canary', found: true }, { text: ` article summary of ${tenant.label}`, found: false }] });
+const canary = (rest: string) => [{ text: 'Canary', found: true }, { text: ` ${rest}`, found: false }];
+/** What a search says of where that article is: the topic or the alias it is found under, and its step in the course. */
+const placeOf = (tenant: Tenant, topic: string) => ({ topic, step: { courseId: tenant.courseId, title: `Canary Course ${tenant.label}`, number: 1 } });
+const foundOf = (tenant: Tenant, topic: string) => ({ ...academyArticleOf(tenant), excerpt: canary(`article summary of ${tenant.label}`), moment: null, ...placeOf(tenant, topic) });
+const foundCourseOf = (tenant: Tenant) => ({ ...courseOf(tenant), marked: { title: canary(`Course ${tenant.label}`), description: canary(`course description of ${tenant.label}`) } });
+/** Only its video says this word (ADR-0187). */
+const heardOf = (tenant: Tenant, topic: string) => ({
+  ...foundOf(tenant, topic),
+  excerpt: [{ text: `Canary article summary of ${tenant.label}`, found: false }],
+  moment: { seconds: 0, excerpt: [{ text: 'Canary ', found: false }, { text: 'caption', found: true }, { text: ` of ${tenant.label}`, found: false }] },
+});
 const NO_INDICATORS = { suggestsArticles: false, totals: { shown: 0, opened: 0, resolved: 0, unresolved: 0, tickets: 0, academy: { opened: 0, resolved: 0, unresolved: 0 } }, items: [] };
 
 const SATISFACTION_SURVEY_PUT = {
@@ -477,16 +489,17 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/me/bulletins/{bulletinId}/affected': (_, b) => (['customer', 'groupCustomer'] as const).map((who) => probe(who, 'PUT', `/v1/me/bulletins/${b.bulletinId}/affected`, NOT_FOUND)),
   // ADR-0170 §2, §4: a customer goes through, searches, is offered and reads the articles of their own product; B's, which say the same words, are not there, whatever they name.
   'GET /v1/me/academy': (a) => [
-    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, courses: [courseOf(a)], current: currentOf(a), learningPaths: [pathOf(a)], sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1 }], certificateCount: 0, companyProgress: true }),
-    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, courses: [courseOf(a)], current: currentOf(a), learningPaths: [pathOf(a)], sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1 }], certificateCount: 0, companyProgress: true }),
+    answering(probe('customer', 'GET', '/v1/me/academy', 200), { name: `Canary academy ${a.label}`, courses: [courseOf(a)], current: currentOf(a), learningPaths: [pathOf(a)], sections: [{ id: a.topicId, label: `Canary Topic ${a.label}`, articleCount: 1, first: [namedOf(a)] }], certificateCount: 0, companyProgress: true }),
+    answering(probe('groupCustomer', 'GET', '/v1/me/academy', 200), { name: null, courses: [courseOf(a)], current: currentOf(a), learningPaths: [pathOf(a)], sections: [{ id: a.aliasId, label: `Canary Alias ${a.label}`, articleCount: 1, first: [namedOf(a)] }], certificateCount: 0, companyProgress: true }),
   ],
   'GET /v1/me/academy/sections/{id}': (_, b) => [
     probe('customer', 'GET', `/v1/me/academy/sections/${b.topicId}`, NOT_FOUND),
     probe('groupCustomer', 'GET', `/v1/me/academy/sections/${b.aliasId}`, NOT_FOUND),
   ],
   'POST /v1/me/article-search': (a) => [
-    answering(probe('customer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [foundOf(a)] }),
-    answering(probe('groupCustomer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [foundOf(a)] }),
+    answering(probe('customer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [foundOf(a, `Canary Topic ${a.label}`)], courses: [foundCourseOf(a)] }),
+    answering(probe('customer', 'POST', '/v1/me/article-search', 200, { q: 'caption' }), { items: [heardOf(a, `Canary Topic ${a.label}`)], courses: [] }),
+    answering(probe('groupCustomer', 'POST', '/v1/me/article-search', 200, { q: 'canary' }), { items: [foundOf(a, `Canary Alias ${a.label}`)], courses: [foundCourseOf(a)] }),
   ],
   'GET /v1/me/courses/{id}': (_, b) => [
     probe('customer', 'GET', `/v1/me/courses/${b.courseId}`, NOT_FOUND),

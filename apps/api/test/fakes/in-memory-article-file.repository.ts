@@ -77,8 +77,12 @@ export class InMemoryArticleCaptionsRepository extends InMemoryArticleFileReposi
   }
 
   async heads(productId: string, ids: readonly string[]): Promise<readonly CaptionsHead[]> {
+    return (await this.read(productId, ids)).map(({ id, videoId, cues }) => ({ id, videoId, lines: cues.length }));
+  }
+
+  async read(productId: string, ids: readonly string[]): Promise<readonly ArticleCaptions[]> {
     const found = await Promise.all([...new Set(ids)].map((id) => this.find(productId, id)));
-    return found.flatMap((captions) => (captions.isSome() ? [captions.unwrap()] : [])).map(({ id, videoId, cues }) => ({ id, videoId, lines: cues.length }));
+    return found.flatMap((captions) => (captions.isSome() ? [captions.unwrap()] : []));
   }
 }
 

@@ -1,11 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { InMemoryArticleCaptionsRepository } from '../../../../../test/fakes/in-memory-article-file.repository.js';
 import { InMemoryArticleRepository } from '../../../../../test/fakes/in-memory-article.repository.js';
 import { expectOk } from '../../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
 import { ArticleTermIndex } from '../../../application/article-term-index.js';
+import { SpokenWordIndex } from '../../../application/spoken-word-index.js';
 import { Article } from '../../../domain/article.js';
 import { MemoryArticleSearch } from '../memory-article.search.js';
 
@@ -14,6 +16,7 @@ const [HELP, BILLING, FOREIGN, EDITH] = ['aa', 'ab', 'ac', 'e0'].map((suffix) =>
 /** ADR-0170 §8, §11: the academy's search over the words the process keeps. How it ranks is `domain/article-search`. */
 describe('MemoryArticleSearch', () => {
   let articles: InMemoryArticleRepository;
+  let captions: InMemoryArticleCaptionsRepository;
   let search: MemoryArticleSearch;
   const [ids, clock] = [new FakeIdGenerator(), new FakeClock(new Date('2026-12-24T12:00:00.000Z'))];
   const ctx = () => new DefaultDomainContextFactory(clock, ids).create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: EDITH, tenantAdmin: false, memberships: [], teamIds: [] } });
@@ -28,7 +31,8 @@ describe('MemoryArticleSearch', () => {
 
   beforeEach(() => {
     articles = new InMemoryArticleRepository();
-    search = new MemoryArticleSearch(articles, new ArticleTermIndex(articles));
+    captions = new InMemoryArticleCaptionsRepository();
+    search = new MemoryArticleSearch(articles, new ArticleTermIndex(articles), new SpokenWordIndex(captions));
   });
 
   it('finds what a product publishes, by what its text says', async () => {
@@ -109,6 +113,39 @@ describe('MemoryArticleSearch', () => {
       expect(articles.textsRead).toEqual([]);
       await quote('correo');
       expect(articles.textsRead).toEqual([said]);
+    });
+  });
+
+  describe('in what the videos say (ADR-0187)', () => {
+    const [VIDEO, OTHER_VIDEO, SPOKEN] = ['c1', 'c2', 'c3'].map((suffix) => `00000000-0000-7000-8000-0000000000${suffix}`) as [string, string, string];
+    /** An article with a video, whose subtitles are of that video unless said otherwise. */
+    const watched = async (title: string, said: string, videoId = VIDEO): Promise<void> => {
+      const at = clock.now();
+      await captions.add({ id: SPOKEN, productId: HELP, videoId, cues: [{ start: 0, end: 4000, text: 'Abre la obra.' }, { start: 4250, end: 9000, text: said }], createdAt: at, createdBy: null, usedAt: at, removedAt: null });
+      const article = expectOk(Article.create({ productId: HELP, content: { title, summary: `Sobre ${title}`, text: 'Los pasos.', topicIds: [], language: 'es', video: { id: VIDEO, coverId: null }, captionsId: SPOKEN } }, ctx()));
+      expectOk(article.publish(ctx()));
+      expectOk(await articles.save(article));
+    };
+    const moments = async (text: string) =>
+      (await search.quote({ productIds: [HELP], text, language: 'es', at: clock.now() })).map(({ article, moment }) => [article.title, moment === null ? null : [moment.seconds, moment.excerpt.map((piece) => (piece.found ? `[${piece.text}]` : piece.text)).join('')]]);
+
+    it('finds an article by what its video says, and tells when it says it', async () => {
+      await watched('Subir un archivo', 'Un plano o un presupuesto.');
+      await published('Aprobar un presupuesto');
+      expect(await moments('presupuesto')).toEqual([['Aprobar un presupuesto', null], ['Subir un archivo', [4, 'Un plano o un [presupuesto].']]]);
+    });
+
+    it('takes no notice of the subtitles of a video it had before', async () => {
+      await watched('Subir un archivo', 'Un plano o un presupuesto.', OTHER_VIDEO);
+      expect(await moments('presupuesto')).toEqual([]);
+    });
+
+    it('reads the subtitles once', async () => {
+      await watched('Subir un archivo', 'Un plano o un presupuesto.');
+      const read = vi.spyOn(captions, 'read');
+      await moments('presupuesto');
+      await moments('plano');
+      expect(read).toHaveBeenCalledTimes(1);
     });
   });
 });

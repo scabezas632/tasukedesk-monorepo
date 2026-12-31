@@ -1,4 +1,4 @@
-import type { ExcerptPiece } from '../../domain/article-excerpt.js';
+import type { ExcerptPiece, SpokenMoment } from '../../domain/article-excerpt.js';
 import type { SuggestableArticle } from '../../domain/article.repository.js';
 import type { ArticleLanguage } from '../../domain/article.js';
 
@@ -17,6 +17,8 @@ export interface QuotedArticle {
   readonly article: SuggestableArticle;
   /** Its summary, or a piece of its text. */
   readonly excerpt: readonly ExcerptPiece[];
+  /** When its video says what its title and its summary do not (ADR-0187); `null` when it does not. */
+  readonly moment: SpokenMoment | null;
 }
 
 /** ADR-0170 §11: the search of the academy, behind a port of its own so that an engine may take its place. */

@@ -21,4 +21,9 @@ export class MongoArticleCaptionsRepository extends MongoArticleFileRepository<A
     const docs = await this.files.find(theirs, { projection: { videoId: 1, lines: 1 } });
     return docs.map((doc) => ({ id: fromBinary(doc._id), videoId: fromBinary(doc.videoId), lines: doc.lines }));
   }
+
+  async read(productId: string, ids: readonly string[]): Promise<readonly ArticleCaptions[]> {
+    const theirs = this.usableOf(productId, ids);
+    return theirs === undefined ? [] : (await this.files.find(theirs)).map((doc) => this.toFile(doc));
+  }
 }

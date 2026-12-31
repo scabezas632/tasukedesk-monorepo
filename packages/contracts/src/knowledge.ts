@@ -470,12 +470,18 @@ export type AcademyArticle = z.infer<typeof academyArticleSchema>;
 /** A piece of what is quoted of an article, in plain text and in order. `found`: it is a word that was looked for. */
 export const excerptPieceSchema = z.object({ text: z.string(), found: z.boolean() }).meta({ id: 'ExcerptPiece' });
 export type ExcerptPiece = z.infer<typeof excerptPieceSchema>;
-/** An article that the search of the academy found. `excerpt`: its summary, or the piece of its text that says what the summary does not, cut when it is long. */
-export const foundArticleSchema = academyArticleSchema.extend({ excerpt: z.array(excerptPieceSchema) }).meta({ id: 'FoundArticle' });
+const excerpt = z.array(excerptPieceSchema);
+/** When a video says what was looked for (ADR-0187): the whole seconds from its start, and what it says then. */
+export const spokenMomentSchema = z.object({ seconds: z.int().min(0), excerpt }).meta({ id: 'SpokenMoment' });
+/** Which step of a course an article is, counting from 1 what the customer can read of it now. */
+export const courseStepSchema = z.object({ courseId: id, title: z.string(), number: z.int().min(1) }).meta({ id: 'CourseStep' });
+/**
+ * An article that the search of the academy found. `excerpt`: its summary, or the piece of its text that says what the summary does not, cut when it is long. `moment`: when its video says what
+ * neither its title nor its summary do; `null` when it does not. `topic`: the name it is found under in the academy; `null` when nothing leads to it. `step`: its place in the course the customer
+ * goes on with, or else in another; `null` in none.
+ */
+export const foundArticleSchema = academyArticleSchema.extend({ excerpt, moment: spokenMomentSchema.nullable(), topic: z.string().nullable(), step: courseStepSchema.nullable() }).meta({ id: 'FoundArticle' });
 export type FoundArticle = z.infer<typeof foundArticleSchema>;
-/** At most twenty, the best first. */
-export const foundArticleListSchema = z.object({ items: z.array(foundArticleSchema) }).meta({ id: 'FoundArticleList' });
-export type FoundArticleList = z.infer<typeof foundArticleListSchema>;
 
 const wholeFromOne = z.int().min(1);
 /** ADR-0170 §6: an exam before the customer opens it, at `GET /v1/me/exams/:id` under the id of its article or its course. `passMark`: which part of it has to be right, in percent. `passedAt`: when they passed it, for good. */
@@ -492,6 +498,12 @@ const walked = { completedCount: z.int().min(0), finishedAt: instant.nullable(),
 const articleCount = wholeFromOne;
 export const academyCourseSummarySchema = z.object({ id, title: z.string(), description: z.string(), audience, image: courseImage, language: articleLanguageSchema, articleCount, minutes, ...walked }).meta({ id: 'AcademyCourseSummary' });
 export type AcademyCourseSummary = z.infer<typeof academyCourseSummarySchema>;
+/** A course that the search of the academy found (ADR-0187). `marked`: its title and its description, whole, with what was looked for told apart. */
+export const foundCourseSchema = academyCourseSummarySchema.extend({ marked: z.object({ title: excerpt, description: excerpt }) }).meta({ id: 'FoundCourse' });
+export type FoundCourse = z.infer<typeof foundCourseSchema>;
+/** `items`: at most twenty articles, the best first. `courses`: at most three, the best first too. */
+export const foundArticleListSchema = z.object({ items: z.array(foundArticleSchema), courses: z.array(foundCourseSchema) }).meta({ id: 'FoundArticleList' });
+export type FoundArticleList = z.infer<typeof foundArticleListSchema>;
 /** ADR-0177 §3: a path of courses before opening it: how many courses the customer sees in it, how many of them they finished, and the day they finished it, which is for good. */
 const walkedPath = { id, title: z.string(), description: z.string(), language: articleLanguageSchema, courseCount: wholeFromOne, minutes, completedCount: z.int().min(0), finishedAt: instant.nullable(), givesCertificate };
 export const academyLearningPathSummarySchema = z.object(walkedPath).meta({ id: 'AcademyLearningPathSummary' });
@@ -524,7 +536,7 @@ export const academySchema = z
     courses: z.array(academyCourseSummarySchema),
     current: academyCourseSchema.nullable(),
     learningPaths: z.array(academyLearningPathSummarySchema),
-    sections: z.array(z.object({ id: z.string(), label: z.string().nullable(), articleCount }).meta({ id: 'AcademySectionSummary' })),
+    sections: z.array(z.object({ id: z.string(), label: z.string().nullable(), articleCount, first: z.array(academyArticleSchema.pick({ id: true, title: true, language: true, hasVideo: true }).meta({ id: 'NamedArticle' })) }).meta({ id: 'AcademySectionSummary' })),
     certificateCount: z.int().min(0),
     companyProgress: z.boolean(),
   })

@@ -42,7 +42,8 @@ export interface SuggestableArticle extends ArticleHead {
 /** A text the customers read, in one of the languages of its article. No two of an article have the same number. */
 export interface PublishedText extends Pick<SuggestableArticle, 'id' | 'number'> {
   readonly language: ArticleLanguage;
-  readonly content: Pick<TranslationContent, 'title' | 'summary' | 'text'>;
+  /** `captionsId`: the subtitles in this language, which may be of a video the article had before (ADR-0179 §5). */
+  readonly content: Pick<TranslationContent, 'title' | 'summary' | 'text' | 'captionsId'>;
 }
 
 /** The `articles` collection (ADR-0170 §1), in the organization of the context. */

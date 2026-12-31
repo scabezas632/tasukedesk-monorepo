@@ -161,7 +161,7 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     });
     const other = await stored({ title: 'De otro' }, (article) => expectOk(article.publish(ctx())), OTHER_PRODUCT);
     expect(await world.articles.listPublished(PRODUCT.toUpperCase())).toEqual([{ id, number: 1, mattersSince: 0, title: 'Uno', summary: 'Los pasos.', topicIds: [TOPIC], language: 'es', video, publishedAt: clock.now(), reviewOn: '2027-06-24', translations: [] }]);
-    expect(await world.articles.publishedContents(PRODUCT, [id.toUpperCase(), draft, archived, other, 'nada'])).toEqual([{ id, number: 1, language: 'es', content: { title: 'Uno', summary: 'Los pasos.', text: '# Pasos' } }]);
+    expect(await world.articles.publishedContents(PRODUCT, [id.toUpperCase(), draft, archived, other, 'nada'])).toEqual([{ id, number: 1, language: 'es', content: { title: 'Uno', summary: 'Los pasos.', text: '# Pasos', captionsId: null } }]);
     expect(await world.articles.publishedContents(PRODUCT, [])).toEqual([]);
     expect(await world.articles.listPublished('nada')).toEqual([]);
     await inTenant(OTHER_TENANT_ID, async () => {
@@ -235,6 +235,15 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
   /** ADR-0172: what an article says in another language, stored beside the original. */
   describe('the translations of an article', () => {
     const english = { title: 'Change the password', summary: 'The steps.', text: `![One](attachment:${SHOWN})` };
+    it('tells which subtitles each published text has, which are what its video says in that language (ADR-0187)', async () => {
+      const id = await stored({ ...asVideo(SHOWN), captionsId: KEPT }, (article) => {
+        expectOk(article.publish(ctx()));
+        expectOk(article.saveTranslation('en', { ...english, captionsId: PENDING }, ctx()));
+        expectOk(article.publishTranslation('en', { original: 1 }, ctx()));
+      });
+      expect((await world.articles.publishedContents(PRODUCT, [id])).map(({ language, content: { captionsId } }) => [language, captionsId])).toEqual([['es', KEPT], ['en', PENDING]]);
+    });
+
     it('may have the video heard in that language, which is a video its readers watch (ADR-0179 §6)', async () => {
       const [audio, pending] = [KEPT, PENDING];
       const id = await stored(asVideo(SHOWN), (article) => {
@@ -279,8 +288,8 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
       expect(await world.articles.listPublished(PRODUCT)).toMatchObject([{ id, number: 1, language: 'es', translations: [{ language: 'en', number: 2, mattersSince: 0, title: english.title, summary: english.summary }] }]);
       expect((await world.articles.listPublished(PRODUCT))[0]?.translations[0]).not.toHaveProperty('text');
       expect(await world.articles.publishedContents(PRODUCT, [id])).toEqual([
-        { id, number: 1, language: 'es', content: { title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos' } },
-        { id, number: 2, language: 'en', content: english },
+        { id, number: 1, language: 'es', content: { title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', captionsId: null } },
+        { id, number: 2, language: 'en', content: { title: english.title, summary: english.summary, text: english.text, captionsId: null } },
       ]);
     });
 

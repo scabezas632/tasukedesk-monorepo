@@ -86,7 +86,7 @@ export class InMemoryArticleRepository implements ArticleRepository {
       this.of(productId).flatMap(({ id, published, translations }) => {
         if (published === null || !asked.has(id)) return [];
         const every = [{ language: published.content.language, published }, ...translations];
-        return every.flatMap(({ language, published: text }) => (text === null ? [] : [{ id, number: text.number, language, content: { title: text.content.title, summary: text.content.summary, text: text.content.text } }]));
+        return every.flatMap(({ language, published: text }) => (text === null ? [] : [{ id, number: text.number, language, content: { title: text.content.title, summary: text.content.summary, text: text.content.text, captionsId: text.content.captionsId } }]));
       }),
     );
   }

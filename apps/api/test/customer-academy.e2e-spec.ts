@@ -32,13 +32,14 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
     await topic('Vacío');
     const customer = await w.customer();
     const offered = (id: string, title: string) => ({ id, title, summary: 'Los pasos', language: 'es', minutes: 1, hasVideo: false, completion: null });
+    const named = (id: string, title: string) => ({ id, title, language: 'es', hasVideo: false });
     expect(await academy(customer)).toEqual({
       name: null,
       courses: [],
       current: null,
       sections: [
-        { id: topicId, label: 'Acceso', articleCount: 2 },
-        { id: 'other', label: null, articleCount: 1 },
+        { id: topicId, label: 'Acceso', articleCount: 2, first: [named(change, 'Cambiar la clave'), named(enter, 'Entrar')] },
+        { id: 'other', label: null, articleCount: 1, first: [named(loose, 'Suelto')] },
       ],
       learningPaths: [],
       certificateCount: 0,
@@ -103,7 +104,7 @@ describe('the academy of a customer (ADR-0170 §2, §8)', () => {
     const guide = await published({ title: 'Primeros pasos', topicIds: [learn.topicId] });
     await published(); // of a topic no alias leads to
     const customer = await w.groupCustomer(group);
-    expect(await academy(customer)).toEqual({ name: null, courses: [], current: null, learningPaths: [], sections: [{ id: learn.aliasId, label: 'Quiero aprender', articleCount: 1 }], certificateCount: 0, companyProgress: false });
+    expect(await academy(customer)).toEqual({ name: null, courses: [], current: null, learningPaths: [], sections: [{ id: learn.aliasId, label: 'Quiero aprender', articleCount: 1, first: [{ id: guide, title: 'Primeros pasos', language: 'es', hasVideo: false }] }], certificateCount: 0, companyProgress: false });
     expect(await section(customer, learn.aliasId)).toMatchObject({ label: 'Quiero aprender', articles: [{ id: guide }], topics: [] });
     expect((await w.as(w.http.get(`/v1/me/articles/${guide}`), customer).expect(200)).body.section).toEqual({ id: learn.aliasId, label: 'Quiero aprender' });
     await askSection(customer, learn.topicId).expect(404);
