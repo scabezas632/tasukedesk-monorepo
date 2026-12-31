@@ -38,7 +38,7 @@ const context = (text: string): SlackBlock => ({ type: 'context', elements: [{ t
 /**
  * ADR-0140 §4, S6: a notice as a direct message, like a row of the Slack Home (ADR-0074 §6) and in the agent's language. The kind has the words of the panel's bell. A
  * notice of a ticket adds its number, subject (already with the customer's exact e-mail replaced, ADR-0070 §6), contact, company and product, and the link to the ticket
- * in the panel; an SLA notice the clock and its due time; an automation notice its rule's name and text; the one of a maintenance or of a draft, the link to its bulletin. It writes the
+ * in the panel; an SLA notice the clock and its due time; an automation notice its rule's name and text; the one of a maintenance or of a draft, the link to its bulletin, and the one of a request about personal data, the link to it. It writes the
  * facts it is given and nothing else: never a message text, an internal note, an escalation step, a custom field value, nor the customer's e-mail or phone (golden rules 2
  * and 7). Pure: no I/O.
  */
@@ -66,9 +66,10 @@ export function composeDirectMessage(input: DirectMessageInput): ComposedDirectM
 }
 
 /** Where the panel shows what the notice is about; a notice about the agent has nothing to open. */
-function pathOf({ ticketId, productId, maintenance, incident }: DirectMessageNotice): string | undefined {
+function pathOf({ ticketId, productId, maintenance, incident, personalData }: DirectMessageNotice): string | undefined {
   const bulletin = maintenance ?? incident;
   if (bulletin !== null) return `/shirase/bulletins/${encodeURIComponent(bulletin.bulletinId)}`;
+  if (personalData !== null) return `/platform/privacy/${encodeURIComponent(personalData.requestId)}`;
   return ticketId === null ? undefined : inProduct(`/inbox/${encodeURIComponent(ticketId)}`, productId);
 }
 

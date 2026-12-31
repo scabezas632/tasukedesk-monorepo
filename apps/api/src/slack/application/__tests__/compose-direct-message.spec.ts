@@ -6,7 +6,7 @@ import type { DirectMessageNotice } from '../ports/notice-for-direct-message.js'
 const TICKET_ID = '00000000-0000-7000-8000-0000000000c1';
 const PRODUCT_ID = '00000000-0000-7000-8000-0000000000d1';
 const notice = (over: Partial<DirectMessageNotice> = {}): DirectMessageNotice => ({
-  id: 'n1', kind: 'TICKET_ASSIGNED', ticketId: TICKET_ID, ticketNumber: 'IBU-1042', productId: PRODUCT_ID, slaClock: null, slaDueAt: null, automation: null, subscription: null, maintenance: null, incident: null, ...over,
+  id: 'n1', kind: 'TICKET_ASSIGNED', ticketId: TICKET_ID, ticketNumber: 'IBU-1042', productId: PRODUCT_ID, slaClock: null, slaDueAt: null, automation: null, subscription: null, maintenance: null, incident: null, personalData: null, ...over,
 });
 const ticket: DirectMessageTicket = { number: 'IBU-1042', productName: 'Billing', subject: 'Invoice <b>missing</b> & late', excerptAsSubject: false, contactName: 'Ada Lovelace', companyName: 'ACME Ltda.' };
 const input = (over: Partial<DirectMessageInput> = {}): DirectMessageInput => ({ notice: notice(), ticket, locale: 'es', panelUrl: 'https://desk.example.com', ...over });
@@ -121,6 +121,15 @@ describe('composeDirectMessage', () => {
     expect(message.text).toBe(expected);
     expect(message.blocks).toHaveLength(2);
     expect(message.blocks[1]).toMatchObject({ elements: [{ text: { text: open }, url: `https://desk.example.com/shirase/bulletins/${incident.bulletinId}` }] });
+  });
+
+  // ADR-0191: which request it is stays in the panel, and so does who asked.
+  it.each(['PERSONAL_DATA_REQUEST_DUE', 'PERSONAL_DATA_ERASURE'])('opens the request of a %s notice in «Privacidad»', (kind) => {
+    const personalData = { requestId: '00000000-0000-7000-8000-0000000000c1' };
+    const message = composeDirectMessage(input({ notice: notice({ kind, ticketId: null, ticketNumber: null, productId: null, personalData }), ticket: undefined, locale: 'es' }));
+    expect(message.blocks).toHaveLength(2);
+    expect(message.blocks[1]).toMatchObject({ elements: [{ url: `https://desk.example.com/platform/privacy/${personalData.requestId}` }] });
+    expect(texts(message.blocks)).not.toContain('PRI-');
   });
 
   it('never carries message text, notes, field values, or the e-mail and phone of the customer, whatever the digest and the notice hold', () => {

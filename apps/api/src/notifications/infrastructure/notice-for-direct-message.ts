@@ -22,6 +22,7 @@ export class NotificationsNoticeForDirectMessage implements NoticesForDirectMess
     const found = await this.notifications.findOf(recipientId, noticeId);
     if (found.isNone()) return undefined;
     const notice = found.unwrap();
+    const request = notice.personalDataRequest ?? notice.personalDataErasure;
     return {
       id: notice.id,
       kind: notice.kind,
@@ -37,6 +38,7 @@ export class NotificationsNoticeForDirectMessage implements NoticesForDirectMess
           : { target: notice.subscription.target, targetId: notice.subscription.targetId, reason: notice.subscription.reason, current: await this.stillHas(notice.ticketId, notice.subscription) },
       maintenance: notice.maintenance == null ? null : { bulletinId: notice.maintenance.bulletinId, moment: notice.maintenance.moment },
       incident: notice.incident == null ? null : { bulletinId: notice.incident.bulletinId },
+      personalData: request == null ? null : { requestId: request.requestId },
     };
   }
 

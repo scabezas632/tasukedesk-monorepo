@@ -191,6 +191,11 @@ describe('the notice of a request about personal data that is about to be due', 
     expect(bellText(itemOf(due), t, language())).toBe('Request PRI-12 about personal data is due on Apr 9, 2027');
   });
 
+  it('opens the request, as the notice of its erasure does', () => {
+    expect(accountPathOf(due)).toBe('/platform/privacy/r1');
+    expect(accountPathOf(account({ kind: 'PERSONAL_DATA_ERASURE', rename: null, personalDataErasure: { requestId: 'r2', number: 'PRI-12', outcome: 'STOPPED' } }))).toBe('/platform/privacy/r2');
+  });
+
   it('has words of its own when the API does not say which one', () => {
     expect(bellText(itemOf(account({ kind: 'PERSONAL_DATA_REQUEST_DUE', rename: null })), t, language())).toBe('Una solicitud sobre datos personales está por vencer');
   });

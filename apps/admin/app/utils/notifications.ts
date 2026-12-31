@@ -4,6 +4,7 @@ import { bulletinPath, timeToday } from './bulletins';
 import { bounceReasonKey } from './delivery';
 import { formatDate, formatDateTime } from './format';
 import { ticketPath } from './ticket-links';
+import { requestPath } from './privacy-requests';
 import { satisfactionRatingLabel } from './satisfaction-rating';
 
 /** The translate function of vue-i18n, as much of it as the bell uses. */
@@ -93,10 +94,15 @@ const INTERNAL_REQUEST_KINDS: ReadonlySet<string> = new Set(['INTERNAL_REQUEST_R
 export const ticketPathOf = (notice: Pick<AgentNotification, 'ticketId' | 'kind'>): string =>
   ticketPath(notice.ticketId, { escalations: ESCALATION_KINDS.has(notice.kind), internalRequests: INTERNAL_REQUEST_KINDS.has(notice.kind) });
 
-/** Where a notice without a ticket takes the agent: a maintenance or a possible incident, to its bulletin in Shirase; what changed of the agent, to their profile. */
-export function accountPathOf({ maintenance, incident }: Pick<AccountNotice, 'maintenance' | 'incident'>): string {
+/**
+ * Where a notice without a ticket takes the agent: a maintenance or a possible incident, to its bulletin in Shirase; a request about personal data or its erasure, to the request; what
+ * changed of the agent, to their profile.
+ */
+export function accountPathOf({ maintenance, incident, personalDataRequest, personalDataErasure }: Pick<AccountNotice, 'maintenance' | 'incident' | 'personalDataRequest' | 'personalDataErasure'>): string {
   const bulletin = maintenance ?? incident;
-  return bulletin === undefined ? '/profile' : bulletinPath(bulletin.bulletinId);
+  if (bulletin !== undefined) return bulletinPath(bulletin.bulletinId);
+  const request = personalDataRequest ?? personalDataErasure;
+  return request === undefined ? '/profile' : requestPath(request.requestId);
 }
 
 /** Whether the unread count grew from a count the bell already knew: only news is announced, never the first read of a page load. */

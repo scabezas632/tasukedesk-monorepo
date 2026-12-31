@@ -38,7 +38,7 @@ describe('NotificationsNoticeForDirectMessage', () => {
 
   it('reads the notice of its recipient reduced to the facts a message may carry', async () => {
     expect(await adapter.noticeOf(ADA, NOTICE)).toEqual({
-      id: NOTICE, kind: 'AUTOMATION_NOTICE', ticketId: TICKET, ticketNumber: 'IBU-1', productId: PRODUCT, slaClock: null, slaDueAt: null, automation: { ruleName: 'VIP', text: 'Call them' }, subscription: null, maintenance: null, incident: null,
+      id: NOTICE, kind: 'AUTOMATION_NOTICE', ticketId: TICKET, ticketNumber: 'IBU-1', productId: PRODUCT, slaClock: null, slaDueAt: null, automation: { ruleName: 'VIP', text: 'Call them' }, subscription: null, maintenance: null, incident: null, personalData: null,
     });
   });
 
@@ -57,6 +57,17 @@ describe('NotificationsNoticeForDirectMessage', () => {
     const read = await adapter.noticeOf(ADA, id(0x404));
     expect(read).toMatchObject({ kind: 'INCIDENT_DRAFTED', ticketId: null, maintenance: null, incident: { bulletinId: id(0x401) } });
     expect(JSON.stringify(read)).not.toMatch(/Ingreso|iBuilder/);
+  });
+
+  // Golden rule 7: Slack is told which request to open, never its number, its deadline nor how its erasure goes.
+  it.each([
+    [NotificationKind.PERSONAL_DATA_REQUEST_DUE, { personalDataRequest: { requestId: id(0x501), number: 'PRI-12', dueOn: '2027-04-09' } }],
+    [NotificationKind.PERSONAL_DATA_ERASURE, { personalDataErasure: { requestId: id(0x501), number: 'PRI-12', outcome: 'STOPPED' } }],
+  ] as const)('says which request a %s notice is about, and nothing else of it', async (kind, facts) => {
+    await notifications.add(AgentNotification.create({ id: id(0x502), recipientId: ADA, kind, ticketId: null, ticketNumber: null, productId: null, slaClock: null, bounceCode: null, ...facts, sourceEventId: id(0x503) }, NOW));
+    const read = await adapter.noticeOf(ADA, id(0x502));
+    expect(read).toMatchObject({ kind, ticketId: null, maintenance: null, incident: null, personalData: { requestId: id(0x501) } });
+    expect(JSON.stringify(read)).not.toMatch(/PRI-12|2027-04-09|STOPPED/);
   });
 
   it('says when the customer clock of an SLA notice is due, from the ticket now', async () => {

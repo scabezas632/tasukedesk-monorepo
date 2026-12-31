@@ -27,6 +27,8 @@ export interface DirectMessageNotice {
   readonly maintenance: { readonly bulletinId: string; readonly moment: 'START' | 'END' } | null;
   /** The draft of an `INCIDENT_DRAFTED` notice (ADR-0173 §6). */
   readonly incident: { readonly bulletinId: string } | null;
+  /** The request of a `PERSONAL_DATA_REQUEST_DUE` or `PERSONAL_DATA_ERASURE` notice (ADR-0191), to open it: never its number, its deadline nor how its erasure goes. */
+  readonly personalData: { readonly requestId: string } | null;
 }
 
 /**
