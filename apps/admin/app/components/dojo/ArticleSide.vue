@@ -59,6 +59,7 @@ const select = (id: string): void => emit('update:modelValue', props.tabs.find((
 .about__panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content; /* or the tabs, which scroll sideways, lose their height once what is under them is taller than the window */
   align-content: start;
   min-width: 0;
 }
