@@ -1,7 +1,7 @@
 # ADR-0187: El buscador de la academia encuentra cursos y lo que dicen los videos
 
 - Estado: Aceptada (2026-12-31)
-- Implementación: Parcial (la API está completa; falta mostrarlo en el portal)
+- Implementación: Completa
 - Fecha: 2026-12-31
 - Decidido por el dueño del producto, 2026-12-31, al aprobar el rediseño del portal
 - Modifica a: [ADR-0170](0170-academia-para-clientes.md) (§8: el buscador encuentra también cursos y lo que dice un video)
@@ -30,6 +30,8 @@ El buscador leía solo el título, el resumen y el texto de los artículos. Qued
 - **Cada artículo dice dónde está:** su tema, o el alias en un grupo, y qué paso es de un curso. Si está en varios cursos, se dice el que la
   persona tiene en marcha.
 - **El inicio de la academia nombra los tres primeros artículos de cada tema**, por título, además de cuántos hay.
+- **El portal muestra todo eso; la academia dentro de un producto, solo el momento del video.** En las dos, abrir un artículo que se encontró por
+  su video lo empieza en ese segundo.
 - **Lo que dicen los videos cuenta solo en el buscador.** Las sugerencias antes de un ticket siguen leyendo solo lo escrito.
 
 ## Privacidad

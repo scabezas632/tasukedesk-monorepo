@@ -5,10 +5,9 @@ import type { AcademyHost } from './academy-courses.js';
 import { renderTopics } from './academy-home.js';
 import type { HomeWays } from './academy-home.js';
 import { WIDE } from './academy-menu.js';
-import { renderExcerpt } from './academy-search.js';
+import { renderFoundArticles } from './academy-found.js';
+import type { OpenFound } from './academy-found.js';
 import type { Found } from './academy-search.js';
-import { renderTitles } from './academy-topic.js';
-import type { OpenRow } from './academy-topic.js';
 import { renderTasu } from './state-view.js';
 
 /** A search of a portal that finds nothing (ADR-0186): what each of its words finds, the topics, and the ways out of the page around. */
@@ -133,18 +132,20 @@ export async function lookApart(words: string, look: (word: string) => Promise<r
 export const renderNothingHead = (host: AcademyHost, head: TemplateResult): TemplateResult => html`<div class="none-head">${renderTasu(host, 'searching')} ${head}</div>`;
 
 export interface NothingFoundWays {
-  readonly open: OpenRow;
+  readonly open: OpenFound;
   readonly seeTopic: HomeWays['seeTopic'];
+  /** The course the customer goes on with. */
+  readonly mine: string | undefined;
   /** The page around has somewhere else to go. */
   readonly elsewhere: boolean;
 }
 
 /** Where to go on from there. Parts `results` for each word, `topics` and `elsewhere`, which has the slot of that name. */
-export function renderNothingFound(host: AcademyHost, apart: readonly Found[], sections: Academy['sections'], { open, seeTopic, elsewhere }: NothingFoundWays): TemplateResult {
+export function renderNothingFound(host: AcademyHost, apart: readonly Found[], sections: Academy['sections'], { open, seeTopic, mine, elsewhere }: NothingFoundWays): TemplateResult {
   return html`${apart.map(
       ({ words, items }, place) => html`<section class="home-part" aria-labelledby=${`apart-${place}`}>
         <h3 id=${`apart-${place}`}>${host.t('academy.oneWord', { word: words })}</h3>
-        <div class="card titles" part="results">${renderTitles(host, items, open, renderExcerpt)}</div>
+        ${renderFoundArticles(host, items, open, mine)}
       </section>`,
     )}
     <div class="none-ways">

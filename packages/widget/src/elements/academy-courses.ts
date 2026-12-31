@@ -10,6 +10,9 @@ import { renderFlag } from './article-languages.js';
 import type { CourseImages } from './course-images.js';
 import { award, check, checklist, chevron, film, info, page } from './icons.js';
 
+/** Something that is written: as it is, or in pieces, some of them marked. */
+export type Words = string | ReadonlyArray<TemplateResult | string>;
+
 /** The element these are drawn in: its texts, its language, whether Tasu shows, the images of its courses, and what is drawn now. */
 export interface AcademyHost extends Pick<HTMLElement, 'shadowRoot'> {
   readonly language: Locale;
@@ -251,8 +254,8 @@ export function renderLanguage(host: AcademyHost, language: string | undefined):
 }
 
 /** The academy's words around a title that may come in another language, which keeps its own `lang`. `slot` is the placeholder the title fills. */
-export function withTitle(host: AcademyHost, key: AcademyKey, slot: string, title: string, language: string | undefined): TemplateResult {
-  const [before, after = ''] = host.t(key, { [slot]: '\u0000' }).split('\u0000');
+export function withTitle(host: AcademyHost, key: AcademyKey, slot: string, title: Words, language: string | undefined, more: Readonly<Record<string, string>> = {}): TemplateResult {
+  const [before, after = ''] = host.t(key, { ...more, [slot]: '\u0000' }).split('\u0000');
   return html`${before}<span lang=${language ?? nothing}>${title}</span>${after}`;
 }
 

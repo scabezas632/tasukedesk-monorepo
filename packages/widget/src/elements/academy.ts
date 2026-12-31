@@ -10,6 +10,7 @@ import type {
   CompanyPersonList,
   CompanySubjectList,
   CustomerExam,
+  FoundArticle,
   OfferedCertificateList,
   OfferedExam,
 } from '@tasuke/sdk';
@@ -17,7 +18,7 @@ import { css, html, nothing } from 'lit';
 import type { PropertyValues, TemplateResult } from 'lit';
 import { cache } from 'lit/directives/cache.js';
 import { classMap } from 'lit/directives/class-map.js';
-import { completeArticle, readAcademy, readCertificates, readCompanyPeople, readCompanySubjects, readCourse, readLearningPath, readSection, searchArticles } from '../api/academy-api.js';
+import { completeArticle, readAcademy, readCertificates, readCompanyPeople, readCompanySubjects, readCourse, readLearningPath, readSection, searchAcademy } from '../api/academy-api.js';
 import type { WidgetApi } from '../api/widget-api.js';
 import { formatDay } from '../format/dates.js';
 import { translateAcademy } from '../i18n/academy-messages.js';
@@ -51,13 +52,16 @@ import { inPlace, isDue, nextOf, courseStyles, renderLanguage, renderLength, ren
 import { isGone, LatestRead, LOADING, renderUnread, settled } from './academy-read.js';
 import type { Read } from './academy-read.js';
 import { ELSEWHERE, lookApart, nothingFoundStyles, renderNothingFound, renderNothingHead } from './academy-nothing-found.js';
+import { foundStyles, renderCoverFound } from './academy-found.js';
+import type { FoundWays } from './academy-found.js';
 import { answeredOf, foundTitle, renderFound, renderSearch, searchStyles } from './academy-search.js';
+import { TOPICS_TITLE, topicCardStyles } from './academy-topic-cards.js';
 import type { Answered, Found } from './academy-search.js';
 import { renderTopic, topicProgress, topicStyles } from './academy-topic.js';
 import { receivesOfPath, renderPathSteps, renderPathWalk, renderReceives, renderSheetOf, renderWalk, walkStyles } from './academy-walk.js';
 import type { PathWays, Receiver, WalkWays } from './academy-walk.js';
 import { ArticleReader } from './article-reader.js';
-import type { ArticleReadDetail, ArticleToRead, OpenArticle } from './article-reader.js';
+import type { ArticleReadDetail, ArticleToOpen, ArticleToRead, OpenArticle } from './article-reader.js';
 import { articleStyles, renderArticleCard } from './article-view.js';
 import { sheetStyles } from './certificate-sheet.js';
 import { award, back, building, check, chevron, clock, house, info, route, steps } from './icons.js';
@@ -163,7 +167,7 @@ interface Walk {
  * Parts: those of `renderTextSize` (ADR-0175), over every page, `page`, those of a lesson of a portal (`academy-lesson.ts`) and of what is beside its video (`academy-video-script.ts`), `header`, `about`, `courses`, `course-button`, `progress`, `back`, `article-button`, `note`, `updated`, `step-count`, `article-length`, `closing`, those of `renderArticleCard`, `article-question`,
  * `article-resolved`, `article-unresolved`, `thanks`, `completion`, `completed`, `complete`, `complete-note`, `complete-error`, `read-bar`, `read-actions`, `read-previous`, `read-next`, `see-certificate`, `next`,
  * `course-done`, `to-course`, `certificates`, `certificate-item`, `certificate-state`, `certificate-button`, `share-certificate`, those of the crumbs (`academy-crumbs.ts`), of a path (`learning-path-note`, `next-course`, `to-path` and those of `academy-walk.ts`), of a course (`academy-walk.ts`), of an article (`academy-article.ts`), those of the menu (`academy-menu.ts`, with `my-certificates` and `company-progress` for two of its items), of the search
- * (`academy-search.ts`), of the two sheets of a certificate (`certificate-sheet.ts`), of the home (`academy-home.ts`), of a topic (`academy-topic.ts`), of an exam (`academy-exam.ts` and `academy-exam-page.ts`), of a certificate (`academy-certificates.ts`) and of the progress of the
+ * (`academy-search.ts`), of the two sheets of a certificate (`certificate-sheet.ts`), of what a portal finds (`academy-found.ts`), of the home (`academy-home.ts`, and `academy-topic-cards.ts` in a portal), of a topic (`academy-topic.ts`), of an exam (`academy-exam.ts` and `academy-exam-page.ts`), of a certificate (`academy-certificates.ts`) and of the progress of the
  * company (`academy-company.ts`), `state`, `skeleton`, `tasu`.
  */
 export class TasukeAcademy extends TasukeElement {
@@ -178,6 +182,8 @@ export class TasukeAcademy extends TasukeElement {
     menuStyles,
     searchStyles,
     nothingFoundStyles,
+    foundStyles,
+    topicCardStyles,
     homeStyles,
     topicStyles,
     crumbStyles,
@@ -354,7 +360,7 @@ export class TasukeAcademy extends TasukeElement {
   /** Those of the last read of «Mis certificados», which say the name in the one of a course. */
   private earned: OfferedCertificateList['items'] = [];
   /** The article last pressed: it opens under its title before it is read. */
-  private pressed: ArticleToRead | undefined;
+  private pressed: ArticleToOpen | undefined;
   private readonly homeRead = new LatestRead();
   private readonly listRead = new LatestRead();
   private readonly courseRead = new LatestRead();
@@ -463,6 +469,7 @@ export class TasukeAcademy extends TasukeElement {
     if (this.api === undefined || articleId === this.reader.open?.id) return;
     if (articleId === undefined) this.reader.close();
     else this.reader.read(this.pressed?.id === articleId ? this.pressed : { id: articleId });
+    this.pressed = undefined;
   }
 
   /** Reads the topic of an article that is read outside a course, unless the page under it has it already. */
@@ -777,7 +784,7 @@ export class TasukeAcademy extends TasukeElement {
     if (held?.isConnected === false) this.renderRoot.querySelector('h2')?.focus();
   }
 
-  private openArticle(article: ArticleToRead, origin?: Element): void {
+  private openArticle(article: ArticleToOpen, origin?: Element): void {
     this.stepsOpen = false;
     this.origins.set('article', origin ?? null);
     this.moved = true;
@@ -990,8 +997,14 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private look(api: WidgetApi, words: string): Promise<Read<Found> | undefined> {
-    const find = (each: string) => searchArticles(api, each, this.readingLanguage);
-    return this.searchRead.of(find(words).then(async (items): Promise<Found> => (this.isCover && items.length === 0 ? { words, items, apart: await lookApart(words, find) } : { words, items })));
+    const find = (each: string) => searchAcademy(api, each, this.readingLanguage);
+    const answer = async (): Promise<Found> => {
+      const { items, courses = [] } = await find(words); // an API before ADR-0187 looks for no courses
+      if (!this.isCover) return { words, items };
+      if (items.length + courses.length > 0) return { words, items, courses };
+      return { words, items, apart: await lookApart(words, async (word) => (await find(word)).items) };
+    };
+    return this.searchRead.of(answer());
   }
 
   private submit(): void {
@@ -1122,13 +1135,11 @@ export class TasukeAcademy extends TasukeElement {
       found === undefined
         ? this.renderContent(home)
         : found.kind === 'ready' && found.value.apart !== undefined
-        ? renderNothingFound(this, found.value.apart, home.sections, {
-            open: (article, row) => this.openArticle(article, row),
-            seeTopic: (section) => this.goTo(topicOf(section)),
-            elsewhere: this.querySelector(`[slot="${ELSEWHERE}"]`) !== null,
-          })
+        ? renderNothingFound(this, found.value.apart, home.sections, { ...this.foundWays(home), seeTopic: (section) => this.goTo(topicOf(section)), elsewhere: this.hasElsewhere })
+        : found.kind === 'ready' && found.value.courses !== undefined
+        ? renderCoverFound(this, found.value, this.foundWays(home))
         : renderFound(this, found, {
-            open: (article, row) => this.openArticle(article, row),
+            open: (article, row) => this.openFound(article, row),
             retry: () => {
               this.focusField();
               void this.search();
@@ -1148,6 +1159,33 @@ export class TasukeAcademy extends TasukeElement {
       ${renderMenu(this, this.menuOf(home, found === undefined), this.menuOpen)}
       <div class="page" part="page">${top} ${content}</div>
     </div>`;
+  }
+
+  /** The page around has somewhere else to go. */
+  private get hasElsewhere(): boolean {
+    return this.querySelector(`[slot="${ELSEWHERE}"]`) !== null;
+  }
+
+  private foundWays({ current, sections }: Academy): FoundWays {
+    return {
+      open: (article, row) => this.openFound(article, row),
+      seeCourse: (course, origin) => this.openCourse(course, origin),
+      seeTopics: sections.length === 0 ? undefined : () => void this.seeTopics(),
+      mine: current?.id,
+      elsewhere: this.hasElsewhere ? html`<slot name=${ELSEWHERE}></slot>` : nothing,
+    };
+  }
+
+  /** An article that was found: where its video says what was looked for, it starts there. */
+  private openFound({ moment, ...article }: FoundArticle, row: Element): void {
+    this.openArticle(moment ? { ...article, startsAt: moment.seconds } : article, row);
+  }
+
+  /** From what was found to what there is by topic, in the home. */
+  private async seeTopics(): Promise<void> {
+    this.goHome();
+    await this.updateComplete;
+    this.renderRoot.querySelector<HTMLElement>(`#${TOPICS_TITLE}`)?.focus();
   }
 
   /** The page of the menu that what is open is in: a path, a course, or the page it was opened from. */
@@ -1209,6 +1247,7 @@ export class TasukeAcademy extends TasukeElement {
   private renderFoundHead(found: Answered): TemplateResult | typeof nothing {
     if (found.kind === 'error') return nothing;
     if (found.value.apart !== undefined) return renderNothingHead(this, this.renderHead(foundTitle(this, found.value), this.renderAbout(this.t('academy.noneLooked'))));
+    if (found.value.courses !== undefined) return html`<div class="found-head">${this.renderHead(foundTitle(this, found.value))}</div>`;
     if (found.value.items.length === 0) return nothing;
     return this.renderHead(foundTitle(this, found.value), this.renderAbout(this.t('academy.everywhere')));
   }
@@ -1240,6 +1279,7 @@ export class TasukeAcademy extends TasukeElement {
       if (isEmpty(home)) return this.renderEmpty();
       const render = this.isCover ? renderCoverHome : renderHome;
       return render(this, home, {
+        open: (article, origin) => this.openArticle(article, origin),
         goOn: (course, origin) => this.goOn(course, origin),
         seeTopic: (section) => this.goTo(topicOf(section)),
         seeCourse: (course, origin) => this.openCourse(course, origin),

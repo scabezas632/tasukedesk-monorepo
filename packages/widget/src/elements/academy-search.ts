@@ -1,13 +1,14 @@
-import type { FoundArticle } from '@tasuke/sdk';
+import type { FoundArticle, FoundCourse } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import { WIDE } from './academy-menu.js';
 import type { AcademyHost } from './academy-courses.js';
+import { renderExcerpt } from './academy-found.js';
+import type { OpenFound } from './academy-found.js';
 import type { Read } from './academy-read.js';
 import { renderTitles } from './academy-topic.js';
-import type { OpenRow } from './academy-topic.js';
 import { close, magnifier } from './icons.js';
 import { renderState } from './state-view.js';
 
@@ -103,6 +104,8 @@ export const searchStyles = css`
 export interface Found {
   readonly words: string;
   readonly items: readonly FoundArticle[];
+  /** In a portal (ADR-0187): the courses that have the words. */
+  readonly courses?: readonly FoundCourse[];
   /** In a portal, when it found nothing: what each word finds by itself. */
   readonly apart?: readonly Found[];
 }
@@ -127,9 +130,14 @@ export interface SearchField {
   readonly clear: () => void;
 }
 
-/** «2 artículos con «correo»», or that there are none, which a portal says with the words too. */
-export function foundTitle(host: AcademyHost, { words, items, apart }: Found): string {
-  if (items.length === 0) return apart === undefined ? host.t('academy.noneTitle') : host.t('academy.noneWith', { words });
+/** «2 artículos con «correo»», or that there are none. A portal counts the courses with them, and says with the words that there is nothing too. */
+export function foundTitle(host: AcademyHost, { words, items, courses, apart }: Found): string {
+  if (apart !== undefined) return host.t('academy.noneWith', { words });
+  if (courses !== undefined) {
+    const count = courses.length + items.length;
+    return count === 1 ? host.t('academy.foundResult', { words }) : host.t('academy.foundResults', { count: String(count), words });
+  }
+  if (items.length === 0) return host.t('academy.noneTitle');
   return items.length === 1 ? host.t('academy.foundOne', { words }) : host.t('academy.foundMany', { count: String(items.length), words });
 }
 
@@ -167,16 +175,12 @@ export function renderSearch(host: AcademyHost, { words, results, open, aside, h
   </form>`;
 }
 
-/** The piece of an article that says what was looked for. Part `excerpt`. */
-export const renderExcerpt = ({ excerpt, language }: FoundArticle): TemplateResult =>
-  html`<span class="excerpt" part="excerpt" lang=${language}>${excerpt.map(({ text, found }) => (found ? html`<strong>${text}</strong>` : text))}</span>`;
-
 /** What was found, in place of the page. Parts `results` and `excerpt`, or `state`. */
-export function renderFound(host: AcademyHost, results: Answered, { open, retry }: { readonly open: OpenRow; readonly retry: () => void }): TemplateResult {
+export function renderFound(host: AcademyHost, results: Answered, { open, retry }: { readonly open: OpenFound; readonly retry: () => void }): TemplateResult {
   if (results.kind === 'error') return renderState<AcademyKey>(host, { kind: 'error', textKey: results.reason, retry });
   const { items } = results.value;
   if (items.length === 0) return renderState<AcademyKey>(host, { kind: 'empty', titleKey: 'academy.noneTitle', textKey: 'academy.noneText', pose: 'searching' });
   return html`<section class="card titles" part="results" aria-label=${foundTitle(host, results.value)}>
-    ${renderTitles(host, items, open, renderExcerpt)}
+    ${renderTitles(host, items, open, (article) => renderExcerpt(host, article))}
   </section>`;
 }

@@ -65,7 +65,7 @@ describe('a search that finds nothing', () => {
   it('says so with the words, and looks for each of them apart', async () => {
     const { element, looked, input } = await search('conciliación bancaria', { bancaria: [found(BANK, 'bancaria')] });
     expect(titles(element)).toEqual(['H2 No hay nada con «conciliación bancaria»', 'H3 Con una sola palabra: «bancaria»', 'H3 Por tema']);
-    expect(text(part(element, 'about'))).toBe('Buscamos en todos los artículos. Puedes seguir por uno de estos caminos.');
+    expect(text(part(element, 'about'))).toBe('Se buscó en cursos, artículos y videos. Puedes seguir por uno de estos caminos.');
     expect(text(part(element, 'found'))).toBe('No hay nada con «conciliación bancaria»');
     expect(parts(element, 'article-button').map((row) => text(row))).toEqual(['Cambiar la cuenta Dónde está la bancaria Lectura, 2 min']);
     expect(looked()).toEqual(['conciliación bancaria', 'conciliación', 'bancaria']);
@@ -82,7 +82,7 @@ describe('a search that finds nothing', () => {
     expect((await search('grúa', {})).looked()).toEqual(['grúa']);
     document.body.replaceChildren();
     const { element, looked } = await search('cuenta bancaria', { 'cuenta bancaria': [found(BANK, 'cuenta')] });
-    expect([looked(), titles(element)[0]]).toEqual([['cuenta bancaria'], 'H2 1 artículo con «cuenta bancaria»']);
+    expect([looked(), titles(element)[0]]).toEqual([['cuenta bancaria'], 'H2 1 resultado con «cuenta bancaria»']);
   });
 
   it('leaves out a word that could not be looked for', async () => {

@@ -190,6 +190,31 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await expect(part(academy, 'certificate')).toBeVisible();
   });
 
+  test('finds courses, articles with where they are, and the moment a video says it, which starts there (ADR-0187)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const academy = await portal(page);
+    await part(academy, 'search-field').fill('presupuesto');
+    await expect(titled(academy, copy('academy.foundResults', { count: '4', words: 'presupuesto' }))).toBeVisible();
+    await expect(academy.getByRole('heading', { level: 3 })).toHaveText([copy('academy.foundCourse'), copy('academy.foundArticles')]);
+    await expect(part(academy, 'found-courses').locator('mark')).toHaveText('Presupuestos');
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expectNoSidewaysScroll(page);
+      await expect(part(academy, 'article-button').first()).toBeInViewport();
+    }
+    const said = part(academy, 'article-button').last();
+    await expect(said).toContainText('0:04');
+    await said.press('Enter');
+    const video = academy.locator('video');
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThanOrEqual(4);
+    await part(academy, 'back').first().press('Enter');
+    await expect(said).toBeFocused();
+    await part(academy, 'see-topics').press('Enter');
+    await expect(academy.getByRole('heading', { level: 3, name: copy('academy.answersByTopic') })).toBeFocused();
+    await part(academy, 'topic-article').first().press('Enter');
+    await expect(academy.getByRole('heading', { level: 2 })).toBeFocused();
+  });
+
   test('leads somewhere else when a search finds nothing', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const academy = await portal(page);

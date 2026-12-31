@@ -2,14 +2,16 @@ import type { Academy, AcademyCourse, AcademyCourseSummary, CustomerExam } from 
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { renderFinishedDay, sayCourseSteps, sayOnwards } from './academy-course-page.js';
-import { renderFinished, renderTopics } from './academy-home.js';
+import { renderFinished } from './academy-home.js';
 import type { HomeWays } from './academy-home.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import { ROOMY, WIDE } from './academy-menu.js';
 import type { MenuPage } from './academy-menu.js';
 import { aboutCourse, isStarted, nextOf, renderAudience, renderLanguage, renderProgress, sizeOfCourse, withTitle } from './academy-courses.js';
-import type { AcademyHost } from './academy-courses.js';
+import type { AcademyHost, Words } from './academy-courses.js';
 import { sayTerms } from './academy-exam-page.js';
+import { renderTopicCards } from './academy-topic-cards.js';
+import type { TopicCardWays } from './academy-topic-cards.js';
 import type { ExamTaker, OpenExam } from './academy-exam.js';
 import { coursePictureStyles, renderCoursePicture } from './course-picture.js';
 import { award, back as goBack, check, chevron, more } from './icons.js';
@@ -987,15 +989,29 @@ export const renderCoverMenu = (name: string, pages: readonly MenuPage[], open: 
     <div class="cover-tools">${textSize}<slot name="actions"></slot></div>
   </div>`;
 
+/** What a card says of its course: as a search found it, and at its end what pressing it does. */
+interface CardWords {
+  readonly title: Words;
+  readonly description: Words;
+  readonly end: TemplateResult | typeof nothing;
+}
+
 /** A course to open, as a card. */
-const renderCourseCard = (host: AcademyHost, course: AcademyCourseSummary, named: string, see: (course: AcademyCourseSummary, origin: Element) => void): TemplateResult =>
+export const renderCourseCard = (
+  host: AcademyHost,
+  course: AcademyCourseSummary,
+  named: string,
+  see: (course: AcademyCourseSummary, origin: Element) => void,
+  { title, description, end }: CardWords = { title: course.title, description: course.description, end: nothing },
+): TemplateResult =>
   html`<li>
     <button type="button" class="card course-card-button" part=${named} data-course=${course.id} @click=${(event: Event) => see(course, event.currentTarget as Element)}>
       ${renderCoursePicture(host, course)}
       <span class="course-words">
-        <span class="article-title" lang=${course.language}>${course.title}</span> <span class="article-summary" lang=${course.language}>${course.description}</span>
+        <span class="article-title" lang=${course.language}>${title}</span> <span class="article-summary" lang=${course.language}>${description}</span>
         <span class="row-about">${aboutCourse(host, course)} ${course.givesCertificate ? html`<span class="gives">${award('')}${host.t('academy.withCertificate')}</span>` : nothing} ${renderLanguage(host, course.language)}</span>
       </span>
+      ${end}
     </button>
   </li>`;
 
@@ -1112,5 +1128,5 @@ export const renderCoverWaiting = (state: TemplateResult): TemplateResult =>
 export const renderCoverFoot = (note: TemplateResult | typeof nothing): TemplateResult => html`<div class="cover-foot" part="cover-foot">${note}<slot name="links"></slot></div>`;
 
 /** The home under its band, which already has the course to go on with: what there is by topic, the other courses and the finished ones. */
-export const renderCoverHome = (host: AcademyHost, { courses, current, sections }: Academy, ways: HomeWays): TemplateResult =>
-  html`${renderTopics(host, sections, ways.seeTopic, 'academy.browseTopics')} ${renderOthers(host, courses, current?.id, ways)} ${renderFinished(host, courses, ways)}`;
+export const renderCoverHome = (host: AcademyHost, { courses, current, sections }: Academy, ways: HomeWays & TopicCardWays): TemplateResult =>
+  html`${renderTopicCards(host, sections, ways)} ${renderOthers(host, courses, current?.id, ways)} ${renderFinished(host, courses, ways)}`;

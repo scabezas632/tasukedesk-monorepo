@@ -16,7 +16,7 @@ import {
   readCourse,
   readLearningPath,
   readSection,
-  searchArticles,
+  searchAcademy,
   shareCertificate,
 } from '../../src/api/academy-api.ts';
 import { WidgetApi } from '../../src/api/widget-api.ts';
@@ -193,18 +193,30 @@ describe('the fake customer API', () => {
 
   it('finds articles by their words, gives one with its image, and takes what the customer says of it', async () => {
     const ana = apiAs('ana');
-    const [found] = await searchArticles(ana, 'aplicacion SESIÓN', 'es');
+    const { items: [found] } = await searchAcademy(ana, 'aplicacion SESIÓN', 'es');
     const { id, text } = await ana.article(found?.id ?? '');
     expect(text).toContain(`attachment:${DEMO_IMAGE}`);
     expect((await ana.articleImage(id, DEMO_IMAGE)).type).toBe('image/svg+xml');
     await expect(ana.recordArticleReading(id, 'ACADEMY', true)).resolves.toBeUndefined();
     await expect(ana.article('0198f0c1-7b2e-7c3a-9d41-5a6e2f8b1f01')).rejects.toMatchObject({ status: 404, code: 'ARTICLE_NOT_FOUND' });
-    expect(await searchArticles(ana, 'nada de esto', 'es')).toEqual([]);
+    expect(await searchAcademy(ana, 'nada de esto', 'es')).toEqual({ items: [], courses: [] });
+  });
+
+  it('finds courses and what the video says, with where each article is, and names the first articles of each topic (ADR-0187)', async () => {
+    const ana = apiAs('ana');
+    const { items, courses } = await searchAcademy(ana, 'presupuesto', 'es');
+    expect(courses.map(({ title, articleCount, marked }) => [title, articleCount, marked.title[0]])).toEqual([['Presupuestos de principio a fin', 2, { text: 'Presupuestos', found: true }]]);
+    expect(items.map(({ title, topic, step, moment }) => [title, topic, step?.title, step?.number, moment?.seconds])).toEqual([
+      ['Crear un presupuesto desde una plantilla', 'Presupuestos', 'Presupuestos de principio a fin', 1, undefined],
+      ['Exportar un presupuesto a Excel sin perder los decimales', 'Presupuestos', 'Presupuestos de principio a fin', 2, undefined],
+      ['Subir el libro de obra desde el celular', 'Aplicación móvil', 'Primeros pasos en la obra', 4, 4],
+    ]);
+    expect((await readAcademy(ana)).sections.map(({ first }) => first.map(({ hasVideo }) => hasVideo))).toEqual([[false, false, false], [false, false], [false, false], [false]]);
   });
 
   it('says which video an article has, its subtitles and the languages it is heard in, and gives its versions with addresses of the store', async () => {
     const ana = apiAs('ana');
-    const [found] = await searchArticles(ana, 'subir libro', 'es');
+    const { items: [found] } = await searchAcademy(ana, 'subir libro', 'es');
     const { id, video, videos } = await ana.article(found?.id ?? '');
     const offered = DEMO_CAPTIONS.map(({ language, id: captionsId }) => ({ language, id: captionsId }));
     expect([video, videos]).toEqual([{ ...DEMO_VIDEO, captions: offered, audios: [DEMO_AUDIO] }, [{ id: DEMO_VIDEO.id, duration: 12 }]]);

@@ -12,7 +12,7 @@ import type {
   CompanySubjectList,
   CustomerCertificate,
   CustomerExam,
-  FoundArticle,
+  FoundArticleList,
   OfferedCertificateList,
 } from '@tasuke/sdk';
 import type { WidgetApi } from './widget-api.js';
@@ -75,6 +75,5 @@ export const readCompanySubjects = (api: WidgetApi, language?: ArticleLanguage):
 export const readCompanySubject = (api: WidgetApi, id: string, cursor?: string, language?: ArticleLanguage): Promise<CompanySubject> =>
   api.request((client) => client.customerCompanyProgressSubject(id, { ...peopleAfter(cursor), ...inLanguage(language) }));
 
-/** The articles that have the words, the best first, each with the piece of it that says them. The words go in the body: the API neither keeps nor logs them. */
-export const searchArticles = async (api: WidgetApi, words: string, language: ArticleLanguage): Promise<readonly FoundArticle[]> =>
-  (await api.request((client) => client.customerAcademySearch({ q: words, language }))).items;
+/** The courses and the articles that have the words, the best first, each with the piece of it that says them. The words go in the body: the API neither keeps nor logs them. */
+export const searchAcademy = (api: WidgetApi, words: string, language: ArticleLanguage): Promise<FoundArticleList> => api.request((client) => client.customerAcademySearch({ q: words, language }));

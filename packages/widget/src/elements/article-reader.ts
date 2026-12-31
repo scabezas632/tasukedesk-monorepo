@@ -17,6 +17,8 @@ export interface ArticleReadDetail {
 
 /** What is known of an article before it is read: all of it when it was offered, its id alone when the page names it. */
 export type ArticleToRead = Pick<OfferedArticle, 'id'> & Partial<Pick<OfferedArticle, 'title' | 'language'>>;
+/** The same, with the second its video starts at when what opened it said one (ADR-0187). */
+export type ArticleToOpen = ArticleToRead & { readonly startsAt?: number };
 
 /** The article open, in place of what offered it. */
 export interface OpenArticle extends ArticleToRead {
@@ -78,6 +80,8 @@ export class ArticleReader implements ReactiveController {
   images: ReadonlyMap<string, ShownImage> = new Map();
   /** Those of them that move and are still now. */
   private paused: ReadonlySet<string> = new Set();
+  /** The second the video of what is being read starts at by itself, once. */
+  private startsAt: number | undefined;
   /** What plays the video of the open article, if it has one. */
   video: PlayableVideo | undefined;
 
@@ -109,7 +113,8 @@ export class ArticleReader implements ReactiveController {
     this.releaseImages();
   }
 
-  read(article: ArticleToRead): void {
+  read(article: ArticleToOpen): void {
+    this.startsAt = article.startsAt;
     this.begin(article);
     void this.load();
   }
@@ -266,6 +271,8 @@ export class ArticleReader implements ReactiveController {
     if (video) this.video ??= this.playable(api, article.id, video.id);
     this.video?.player.suit();
     if (this.host.writesVideos === true) this.video?.player.captions.write();
+    if (this.startsAt !== undefined) void this.video?.player.playFrom(this.startsAt);
+    this.startsAt = undefined;
     this.loadImages();
   }
 

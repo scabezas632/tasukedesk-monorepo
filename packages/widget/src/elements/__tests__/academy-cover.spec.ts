@@ -288,13 +288,41 @@ describe('<tasuke-academy layout="cover">', () => {
     const element = await academy();
     const [head, main, foot] = ['cover-head', 'cover-main', 'cover-foot'].map((name) => part(element, name));
     expect([text(head?.querySelector('h2')), head?.querySelector('[part~="search"]') !== null]).toEqual(['¿Qué necesitas resolver?', true]);
-    expect([...(main?.querySelectorAll('h3') ?? [])].map(text)).toEqual(['Busca por tema', 'Otros cursos']);
+    expect([...(main?.querySelectorAll('h3') ?? [])].map(text)).toEqual(['Respuestas por tema', 'Otros cursos']);
     expect([text(foot?.querySelector('[part~="note"]')), foot?.querySelector('slot')?.name]).toEqual(['El equipo de soporte puede ver qué artículos abres y si te sirvieron.', 'links']);
     for (const page of [part(element, 'cover-course'), item(element, 'Cursos')]) {
       await click(element, page);
       expect(parts(element, 'cover-foot')).toHaveLength(1);
     }
     expect(part(await academy(home(walk()), {}), 'cover-head')).toBeNull(); // inside a product nothing changes
+  });
+
+  it('names in the home the first articles of each topic, which open from there', async () => {
+    const named = (last: string, title: string, hasVideo = false, language = 'es') => ({ id: id(last), title, language, hasVideo });
+    const first = [named('1e01', 'Entrar'), named('1e02', 'Recuperar la clave', true), named('1e03', 'Sign in', false, 'en')];
+    const sections = [
+      { id: ACCESS, label: 'Acceso', articleCount: 7, first },
+      { id: 'other', label: null, articleCount: 1, first: [named('1e04', 'Suelto')] },
+    ];
+    const reads = { ...articles(1, 0)[0], text: 'Pasos.', number: 1, exam: null, givesCertificate: false, videos: [], video: null };
+    const element = await academy(home(walk(), { sections }), { layout: 'cover' }, { [`GET /v1/me/articles/${id('1e02')}`]: respond.json({ ...reads, id: id('1e02'), title: 'Recuperar la clave' }), [`PUT /v1/me/articles/${id('1e02')}/reading`]: () => new Response(null, { status: 204 }) });
+    const cards = [...(part(element, 'topics')?.children ?? [])];
+    expect(cards.map((card) => [text(card.querySelector('h4')), [...card.querySelectorAll('[part~="topic-article"]')].map(text), text(card.querySelector('[part~="topic-button"]'))])).toEqual([
+      ['Acceso', ['Lectura: Entrar', 'Video: Recuperar la clave', 'Lectura: Sign in En inglés'], 'Ver los 7 artículos'],
+      ['Otros artículos', ['Lectura: Suelto'], ''], // all it has is there
+    ]);
+    const pressed = parts(element, 'topic-article')[1];
+    await click(element, pressed);
+    await settle(element);
+    expect(text(focused(element))).toBe('Recuperar la clave');
+    element.articleId = undefined;
+    await settle(element);
+    expect(focused(element)).toBe(pressed);
+  });
+
+  it('says how many a topic has when an API before this one names none', async () => {
+    const element = await academy();
+    expect([parts(element, 'topic-article'), text(part(element, 'topic-button'))]).toEqual([[], '7 artículos']);
   });
 
   it('says of each article of a topic whether it is read or watched', async () => {

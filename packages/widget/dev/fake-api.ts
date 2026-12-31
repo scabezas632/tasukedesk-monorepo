@@ -659,7 +659,7 @@ export class FakeApi {
     if (route === 'POST /v1/me/article-search') {
       const { q } = record(await readJson(request));
       if (typeof q !== 'string' || q.trim() === '' || q.length > 200) throw new Problem(422, 'VALIDATION_FAILED', [{ pointer: '#/q', detail: 'Invalid text' }]);
-      return send(response, 200, this.academy.search(customer, q));
+      return send(response, 200, this.academy.search(customer, q, ...browse));
     }
     if (!(match = /^(?:GET|PUT) \/v1\/me\/articles\/([^/]+)(?:\/(images\/[^/]+|videos\/[^/]+|captions\/[^/]+|reading|completion))?$/.exec(route))) throw new Problem(404, 'NOT_FOUND');
     const article = this.academy.read(customer, decodeURIComponent(match[1] ?? ''), ...browse);

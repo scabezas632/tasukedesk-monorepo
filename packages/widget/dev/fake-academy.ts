@@ -2,7 +2,7 @@
 // (`apps/api/src/knowledge/application/customer-academy.ts` and `customer-courses.ts`): sections by first-level topic, or by alias for a group, only with something to read, and what no
 // topic leads to; courses with how far each customer is, in memory until the server stops, the exams (`fake-exams.ts`), the certificates (`fake-certificates.ts`), the paths of courses (`customer-learning-paths.ts`) and the people of the company
 // (`fake-company.ts`).
-import type { Academy, AcademyArticle, AcademyCourse, AcademyCourseSummary, AcademyLearningPath, AcademyLearningPathSummary, AcademySection, AcademyTopic, AnswerExamRequest, ArticleCompletion, ArticleVideo, CustomerAlias, CustomerArticle, CustomerCertificate, CustomerExam, CustomerTopic, ExcerptPiece, FoundArticleList, OfferedCertificateList } from '@tasuke/sdk';
+import type { Academy, AcademyArticle, AcademyCourse, AcademyCourseSummary, AcademyLearningPath, AcademyLearningPathSummary, AcademySection, AcademyTopic, AnswerExamRequest, ArticleCompletion, ArticleVideo, CustomerAlias, CustomerArticle, CustomerCertificate, CustomerExam, CustomerTopic, ExcerptPiece, FoundArticle, FoundArticleList, OfferedCertificateList } from '@tasuke/sdk';
 import { DEMO_AUDIO, DEMO_CAPTIONS, DEMO_VIDEO } from './demo-articles.ts';
 import type { DemoArticle, DemoExam, DemoCourse, DemoLearningPath } from './demo-articles.ts';
 import type { DemoPerson } from './demo-people.ts';
@@ -32,6 +32,10 @@ const offers =
     return { id, title, summary, language, minutes: minutesOf(article), hasVideo: article.video !== null, completion: progress.get(id) ?? null };
   };
 const plain = (text: string): string => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+/** What the one video says, in the language its articles are in. */
+const spoken = DEMO_CAPTIONS.find(({ language }) => language === 'es')?.cues ?? [];
+/** How many articles of each topic the home names (ADR-0187). */
+const NAMED = 3;
 
 const summaryOf = ({ articles, ...course }: AcademyCourse): AcademyCourseSummary => ({ ...course, articleCount: articles.length });
 
@@ -49,14 +53,27 @@ const sectionsOf = ({ sections = [] }: DemoCourse, articles: readonly AcademyArt
     return inside.length === 0 ? [] : [{ title, language: 'es', articleIds: inside.map(({ id }) => id), minutes: totalOf(inside), completedCount: inside.filter(({ completion }) => completion !== null).length }];
   });
 
+/** Something written, with the words looked for told apart. */
+const markedIn = (written: string, words: readonly string[]): ExcerptPiece[] =>
+  written
+    .split(/([\p{L}\p{N}\p{M}]+)/u)
+    .filter((piece) => piece !== '')
+    .map((piece) => ({ text: piece, found: words.some((word) => plain(piece).includes(word)) }));
+
+/** When the video says a word that the article has nowhere in writing (ADR-0187). */
+function momentOf({ title, summary, text, video }: DemoArticle, words: readonly string[]): FoundArticle['moment'] {
+  const onlySpoken = words.filter((word) => !plain(`${title} ${summary} ${text}`).includes(word));
+  const cue = video === null ? undefined : spoken.find((one) => onlySpoken.some((word) => plain(one.text).includes(word)));
+  return cue === undefined ? null : { seconds: Math.floor(cue.start / 1000), excerpt: markedIn(cue.text.replace('\n', ' '), words) };
+}
+
 /** Its summary, or the line of its text that has one of the words when nothing else does, with them told apart. The real one also cuts a long line and knows the forms of a word (`article-excerpt.ts`). */
 function excerptOf({ title, summary, text }: DemoArticle, words: readonly string[]): ExcerptPiece[] {
   const has = (line: string, word: string): boolean => plain(line).includes(word);
   const onlyInText = words.filter((word) => !has(`${title} ${summary}`, word));
   const line = text.split('\n').find((one) => !one.startsWith('![') && onlyInText.some((word) => has(one, word))) ?? summary;
   const said = line.startsWith('|') ? line.split('|').map((cell) => cell.trim()).filter((cell) => cell !== '').join(' · ') : line.replace(/^[-#>\d.\s]+/, '');
-  const pieces = said.replaceAll('**', '').split(/([\p{L}\p{N}\p{M}]+)/u);
-  return pieces.filter((piece) => piece !== '').map((piece) => ({ text: piece, found: words.some((word) => has(piece, word)) }));
+  return markedIn(said.replaceAll('**', ''), words);
 }
 
 export class FakeAcademy {
@@ -90,7 +107,7 @@ export class FakeAcademy {
       name: aliases === undefined ? this.name : null,
       courses: courses.map(summaryOf),
       current: courses.find(({ finishedAt }) => finishedAt === null) ?? null,
-      sections: this.sections(topics, aliases).map((section) => ({ id: section.id, label: section.label, articleCount: this.under(section).length })),
+      sections: this.sections(topics, aliases).map((section) => ({ id: section.id, label: section.label, articleCount: this.under(section).length, first: this.under(section).slice(0, NAMED).map(offers(new Map())).map(({ id, title, language, hasVideo }) => ({ id, title, language, hasVideo })) })),
       learningPaths: this.pathsOf(customer),
       certificateCount: this.earnedBy(customer).length,
       companyProgress: followsCompany,
@@ -216,11 +233,31 @@ export class FakeAcademy {
     return { id, label: section.label, articles: (root === undefined ? this.loose : this.directlyIn(root)).map(offer), topics: inside } satisfies AcademySection;
   }
 
-  search(customer: string, q: string): FoundArticleList {
+  search(customer: string, q: string, topics: readonly CustomerTopic[] = [], aliases?: readonly CustomerAlias[]): FoundArticleList {
     const offer = offers(this.progressOf(customer));
     const words = plain(q).split(/\s+/).filter((word) => word.length > 1);
-    const found = this.articles.filter(({ title, summary, text }) => words.every((word) => plain(`${title} ${summary} ${text}`).includes(word)));
-    return { items: found.slice(0, 20).map((article) => ({ ...offer(article), excerpt: excerptOf(article, words) })) } satisfies FoundArticleList;
+    const has = (...written: readonly string[]): boolean => words.every((word) => plain(written.join(' ')).includes(word));
+    const courses = this.courses.flatMap(({ id }) => this.course(customer, id) ?? []);
+    const current = courses.find(({ finishedAt }) => finishedAt === null);
+    const stepOf = (id: string): FoundArticle['step'] => {
+      const course = [...(current === undefined ? [] : [current]), ...courses].find(({ articles }) => articles.some((article) => article.id === id));
+      return course === undefined ? null : { courseId: course.id, title: course.title, number: course.articles.findIndex((article) => article.id === id) + 1 };
+    };
+    const written = this.articles.filter(({ title, summary, text }) => has(title, summary, text));
+    const said = this.articles.filter((article) => !written.includes(article) && article.video !== null && has(article.title, article.summary, article.text, ...spoken.map(({ text }) => text)));
+    return {
+      items: [...written, ...said].slice(0, 20).map((article) => ({
+        ...offer(article),
+        excerpt: excerptOf(article, words),
+        moment: momentOf(article, words),
+        topic: this.sections(topics, aliases).find((section) => this.under(section).includes(article))?.label ?? null,
+        step: stepOf(article.id),
+      })),
+      courses: courses
+        .filter(({ title, description, audience, sections }) => has(title, description, audience ?? '', ...sections.map((section) => section.title)))
+        .slice(0, 3)
+        .map((course) => ({ ...summaryOf(course), marked: { title: markedIn(course.title, words), description: markedIn(course.description, words) } })),
+    } satisfies FoundArticleList;
   }
 
   read(customer: string, id: string, topics: readonly CustomerTopic[] = [], aliases?: readonly CustomerAlias[]): CustomerArticle | undefined {

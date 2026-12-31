@@ -101,7 +101,7 @@ export const topicStyles = css`
 export type OpenRow = (article: AcademyArticle, row: Element) => void;
 
 /** Articles by their title, one below the other, with what `more` says of each under it, and at the end that it is in another language, how long it takes and what became of it. Parts `article-button` and `article-length`. */
-export function renderTitles<T extends AcademyArticle>(host: AcademyHost, articles: readonly T[], open: OpenRow, more?: (article: T) => TemplateResult): TemplateResult {
+export function renderTitles<T extends AcademyArticle>(host: AcademyHost, articles: readonly T[], open: (article: T, row: Element) => void, more?: (article: T) => TemplateResult): TemplateResult {
   return html`<ul>
     ${articles.map(
       (article) =>
