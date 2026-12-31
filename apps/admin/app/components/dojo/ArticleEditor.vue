@@ -29,6 +29,7 @@ import UiStateTag from '../ui/UiStateTag.vue';
 import ArticleBody from './ArticleBody.vue';
 import ArticleFacts from './ArticleFacts.vue';
 import ArticlePlaces from './ArticlePlaces.vue';
+import ArticleScreenFields from './ArticleScreenFields.vue';
 import ArticleSheet from './ArticleSheet.vue';
 import ArticleSide from './ArticleSide.vue';
 import ArticleTopics from './ArticleTopics.vue';
@@ -276,32 +277,44 @@ function checks(publishing: boolean): boolean {
 }
 /** Brings into sight what holds the first wrong field, and takes the agent to it. */
 function showWrong(fields: readonly string[]): void {
-  if (fields.some((wrong) => wrong !== 'topicIds')) view.value = 'write';
+  if (fields.some((wrong) => wrong !== 'topicIds' && !wrong.startsWith('screen.'))) view.value = 'write';
   else if (fields.length > 0) {
     tab.value = 'details';
     if (narrow.value) view.value = 'details';
   }
-  void nextTick(() => root.value?.querySelector<HTMLElement>(`[data-language="${shownLanguage.value}"] [aria-invalid="true"], [data-language="${shownLanguage.value}"][data-invalid="true"], [data-part="article-video-card"][data-invalid="true"], [data-part="editor-side"] [data-invalid="true"]`)?.focus());
+  void nextTick(() => root.value?.querySelector<HTMLElement>(`[data-language="${shownLanguage.value}"] [aria-invalid="true"], [data-language="${shownLanguage.value}"][data-invalid="true"], [data-part="article-video-card"][data-invalid="true"], [data-part="editor-side"] [data-invalid="true"], [data-part="editor-side"] [aria-invalid="true"]`)?.focus());
 }
 const said = (code: string): string => t(problemMessageKey(code, (key) => te(key)));
+/** ADR-0189: each half of a screen says what is wrong with it. */
+const screenReasons = (field: ArticleFormField): string | undefined => (field === 'screen.name' ? 'screen.reasons.name' : field === 'screen.url' ? 'screen.reasons.url' : undefined);
 function fieldError(field: ArticleFormField): string | undefined {
   const reason = localErrors.value[field] ?? (refusal.value?.field === field ? refusal.value.reason : undefined);
   if (field === 'text' && tooLong.value && reason === undefined && Object.keys(localErrors.value).length > 0) return t('dojo.article.reasons.TOO_LONG');
   if (reason === undefined) return refusal.value?.field === field ? said(refusal.value.code) : undefined;
-  const own = field === 'topicIds' ? 'topicsReasons' : field === 'video' ? 'videoReasons' : field === 'captions' ? 'captions.reasons' : undefined;
+  const own = field === 'topicIds' ? 'topicsReasons' : field === 'video' ? 'videoReasons' : field === 'captions' ? 'captions.reasons' : screenReasons(field);
   const key = own !== undefined ? `dojo.article.${own}.${reason}` : bodyReasonKey(reason, 'dojo.article.reasons', (candidate) => te(candidate));
   return key !== undefined && te(key) ? t(key, { max: MAX_ARTICLE_TOPICS }) : said(refusal.value?.code ?? 'INVALID_ARTICLE');
 }
 const originalErrors = computed(() => ({ title: fieldError('title'), summary: fieldError('summary'), text: fieldError('text') }));
-function translationError(field: 'title' | 'summary' | 'text' | 'captions' | 'audio'): string | undefined {
+function translationError(field: 'title' | 'summary' | 'text' | 'captions' | 'audio' | 'screen.name' | 'screen.url'): string | undefined {
   const { errors, refusal: refused, tooLong: over } = translation;
   const reason = errors.value[field] ?? (refused.value?.field === field ? refused.value.reason : undefined);
   if (field === 'text' && over.value && reason === undefined && Object.keys(errors.value).length > 0) return t('dojo.article.reasons.TOO_LONG');
   if (reason === undefined) return refused.value?.field === field ? said(refused.value.code) : undefined;
-  const key = field === 'captions' || field === 'audio' ? `dojo.article.${field}.reasons.${reason}` : bodyReasonKey(reason, 'dojo.article.reasons', (candidate) => te(candidate));
+  const own = field === 'captions' || field === 'audio' ? `${field}.reasons` : screenReasons(field);
+  const key = own !== undefined ? `dojo.article.${own}.${reason}` : bodyReasonKey(reason, 'dojo.article.reasons', (candidate) => te(candidate));
   return key !== undefined && te(key) ? t(key) : said(refused.value?.code ?? 'INVALID_ARTICLE');
 }
 const translationErrors = computed(() => ({ title: translationError('title'), summary: translationError('summary'), text: translationError('text') }));
+/** ADR-0189: the screen that the language on screen names, and what is wrong with it. */
+const screen = computed({
+  get: () => (translating.value ? translation.form.value : form.value).screen,
+  set: (value) => void ((translating.value ? translation.form.value : form.value).screen = value),
+});
+const screenErrors = computed(() => {
+  const errorOf = translating.value ? translationError : fieldError;
+  return { name: errorOf('screen.name'), url: errorOf('screen.url') };
+});
 const formError = computed(() => {
   const errors = translating.value ? translation.errors.value : localErrors.value;
   const refused = translating.value ? translation.refusal.value : refusal.value;
@@ -1208,6 +1221,11 @@ const publishLabel = computed(() => (named.value === undefined ? t('dojo.article
                 :topics="topics"
                 :product-name="productName"
                 :error="fieldError('topicIds')"
+              />
+              <ArticleScreenFields
+                v-model="screen"
+                :language="current?.translations.length ? shownLanguage : undefined"
+                :errors="screenErrors"
               />
               <div>
                 <UiSelect

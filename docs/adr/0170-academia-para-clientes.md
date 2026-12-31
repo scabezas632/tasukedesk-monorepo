@@ -17,8 +17,9 @@
   [ADR-0179](0179-un-video-por-articulo.md) (§1: un solo video por artículo, fuera del texto, con subtítulos y audio por idioma),
   [ADR-0182](0182-color-de-destacado-e-imagen-de-los-cursos.md) (§5: un curso tiene además una imagen),
   [ADR-0187](0187-cursos-y-videos-en-el-buscador-de-la-academia.md) (§8: el buscador encuentra también cursos y lo que dice un video),
-  [ADR-0186](0186-portal-sin-columna-lateral.md) (§8: en el portal, los certificados están en «Mi avance») y
-  [ADR-0188](0188-direccion-propia-de-cada-pagina-de-la-academia.md) (§8: cada página de la academia tiene su dirección)
+  [ADR-0186](0186-portal-sin-columna-lateral.md) (§8: en el portal, los certificados están en «Mi avance»),
+  [ADR-0188](0188-direccion-propia-de-cada-pagina-de-la-academia.md) (§8: cada página de la academia tiene su dirección) y
+  [ADR-0189](0189-de-un-articulo-a-la-pantalla-que-explica.md) (§1: un artículo puede llevar la pantalla que explica)
 - Fecha: 2026-12-24
 - Decidido por el dueño del producto, 2026-12-24:
   - Tasuke Desk tendrá una academia para clientes, hecha desde cero. La documentación interna sigue en Notion.

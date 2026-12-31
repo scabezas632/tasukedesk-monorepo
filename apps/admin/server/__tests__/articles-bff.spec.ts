@@ -195,6 +195,21 @@ describe('the articles of Dojo (ADR-0170 §1)', () => {
     }
   });
 
+  it('sends the screen that each language names, and nothing of it when the page says nothing (ADR-0189)', async () => {
+    const screen = { name: 'Documentos', url: 'https://app.example.test' };
+    for (const [route, translated] of [['draft', false], ['translations/en/draft', true]] as const) {
+      api.stub('PUT', `/v1/knowledge/articles/${ARTICLE}/${route}`, { status: 200, body: { version: 2 } });
+      const { title, summary, text } = content;
+      const written = translated ? { title, summary, text } : content;
+      for (const more of [{ screen }, { screen: null }, {}]) {
+        const body = { ...written, ...more, expectedVersion: 1 };
+        expect((await mutate(jar, 'PUT', `/api/knowledge/articles/${ARTICLE}/${route}`, body)).status).toBe(200);
+        expect(api.calls.at(-1)?.body).toEqual(body);
+      }
+      for (const wrong of [{ name: 'Documentos' }, { ...screen, other: 1 }]) expect((await mutate(jar, 'PUT', `/api/knowledge/articles/${ARTICLE}/${route}`, { ...written, screen: wrong, expectedVersion: 1 })).status).toBe(422);
+    }
+  });
+
   it('sends which sound the video has in a translation, and never in the original (ADR-0179 §6)', async () => {
     const route = `/articles/${ARTICLE}/translations/en/draft`;
     api.stub('PUT', `/v1/knowledge${route}`, { status: 200, body: { version: 2 } });

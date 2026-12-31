@@ -18,6 +18,8 @@ export interface ArticleWordsDoc {
   captionsId?: Binary | null;
   /** §6: the video heard in this language, which `videoIds` has too. Absent in the same way. */
   audioId?: Binary | null;
+  /** ADR-0189: the screen that it explains. Absent in the same way. */
+  screen?: { name: string; url: string } | null;
 }
 
 export interface ArticleContentDoc extends ArticleWordsDoc {
@@ -93,6 +95,7 @@ const uuid = { type: Schema.Types.UUID, required: true } as const;
 const agent = { type: Schema.Types.UUID, default: null } as const;
 
 const number = { type: Number, required: true } as const;
+const ScreenSchema = new Schema({ name: { type: String, required: true }, url: { type: String, required: true } }, { _id: false, id: false });
 const words = {
   title: { type: String, required: true },
   summary: { type: String, default: '' }, // a draft may be left half written
@@ -101,6 +104,7 @@ const words = {
   videoIds: { type: [{ type: Schema.Types.UUID }], default: [] },
   captionsId: { type: Schema.Types.UUID, default: null },
   audioId: { type: Schema.Types.UUID, default: null },
+  screen: { type: ScreenSchema, default: null },
 };
 const VideoSchema = new Schema({ id: { type: Schema.Types.UUID, required: true }, coverId: { type: Schema.Types.UUID, default: null } }, { _id: false, id: false });
 const ContentSchema = new Schema<ArticleContentDoc>(

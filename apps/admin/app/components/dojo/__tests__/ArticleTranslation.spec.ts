@@ -15,8 +15,8 @@ import ArticleEditor from '../ArticleEditor.vue';
 const copy = es.dojo.article;
 const TOPICS: Topic[] = [{ id: 't1', productId: 'p1', name: 'Cuenta', parentTopicId: null, depth: 1, archived: false }];
 const ANA = { agentId: 'a1', displayName: 'Ana' };
-const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Entra a tu perfil.', topicIds: ['t1'], language: 'es', video: null, videos: [], captions: null, audio: null, ...overrides });
-const translated = (overrides: Partial<ArticleTranslationContent> = {}): ArticleTranslationContent => ({ title: 'Change the password', summary: 'The steps', text: 'Open your profile.', videos: [], captions: null, audio: null, ...overrides });
+const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Entra a tu perfil.', topicIds: ['t1'], language: 'es', video: null, videos: [], captions: null, audio: null, screen: null, ...overrides });
+const translated = (overrides: Partial<ArticleTranslationContent> = {}): ArticleTranslationContent => ({ title: 'Change the password', summary: 'The steps', text: 'Open your profile.', videos: [], captions: null, audio: null, screen: null, ...overrides });
 const publication = (number: number, what: ArticleTranslationContent) => ({ number, content: what, publishedAt: '2026-12-20T12:00:00.000Z', publishedBy: ANA });
 const en = (overrides: Partial<ArticleTranslation> = {}): ArticleTranslation => ({ language: 'en', draft: translated(), published: null, outdated: false, ...overrides });
 const article = (overrides: Partial<Article> = {}): Article => ({
@@ -134,7 +134,7 @@ describe('going from one language to the other (ADR-0172 §1)', () => {
     expect(field(wrapper, 'en', 'article-title').element.value).toBe('Change it');
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
-    expect(calls.saveTranslation).toHaveBeenCalledExactlyOnceWith('x1', 'en', 3, { title: 'Change it', summary: '', text: 'Open your bank.', captions: null, audio: null });
+    expect(calls.saveTranslation).toHaveBeenCalledExactlyOnceWith('x1', 'en', 3, { title: 'Change it', summary: '', text: 'Open your bank.', captions: null, audio: null, screen: null });
     expect(calls.saveDraft).not.toHaveBeenCalled();
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]); // the original is still to be saved
   });
@@ -148,7 +148,7 @@ describe('going from one language to the other (ADR-0172 §1)', () => {
     expect(field(wrapper, 'en', 'article-title').element.value).toBe('Sin guardar');
     expect(wrapper.find('[data-part="article-copy-original"]').exists()).toBe(false);
     await submit(wrapper);
-    expect(calls.saveTranslation).toHaveBeenCalledExactlyOnceWith('x1', 'en', 3, { title: 'Sin guardar', summary: 'Los pasos', text: 'Entra a tu perfil.', captions: null, audio: null });
+    expect(calls.saveTranslation).toHaveBeenCalledExactlyOnceWith('x1', 'en', 3, { title: 'Sin guardar', summary: 'Los pasos', text: 'Entra a tu perfil.', captions: null, audio: null, screen: null });
   });
 
   it('gives each language the subtitles of the video, saved with its text (ADR-0179 §5)', async () => {

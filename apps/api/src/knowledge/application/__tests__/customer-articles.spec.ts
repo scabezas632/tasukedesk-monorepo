@@ -184,7 +184,7 @@ describe('the articles of a customer', () => {
 
     it('says what is published, and nothing of who wrote it', async () => {
       const id = await published();
-      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', languages: ['es'], number: 1, minutes: 1, completion: null, exam: null, givesCertificate: false, video: null, section: { id: ACCESS, label: 'Acceso' } });
+      expect(expectOk(await read(id.toUpperCase()))).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos.', text: 'Abre **tu perfil**.', language: 'es', languages: ['es'], number: 1, minutes: 1, completion: null, exam: null, givesCertificate: false, video: null, screen: null, section: { id: ACCESS, label: 'Acceso' } });
     });
 
     it('is in the language they read, says which others there are, and is the original without the one they ask for (ADR-0172 §2, §3)', async () => {
@@ -195,6 +195,22 @@ describe('the articles of a customer', () => {
       for (const language of ['es', undefined] as const) expect(expectOk(await read(id, customer, language))).toMatchObject({ title: 'Cambiar la clave', language: 'es', languages: ['es', 'en'], number: 1 });
       await change(id, (article) => expectOk(article.withdrawTranslation('en', ctx())));
       expect(expectOk(await read(id, customer, 'en'))).toMatchObject({ language: 'es', languages: ['es'] });
+    });
+
+    it('leads to the screen it explains, as the language they read names it (ADR-0189)', async () => {
+      const [es, en] = [{ name: 'Documentos', url: 'https://app.example.test/es' }, { name: 'Documents', url: 'https://app.example.test/en' }];
+      const id = await published();
+      await translate(id);
+      await change(id, (article) => {
+        expectOk(article.saveDraft({ ...(article.published?.content as ArticleContent), screen: es }, ctx()));
+        expectOk(article.publish(ctx()));
+      });
+      expect([expectOk(await read(id)).screen, expectOk(await read(id, customer, 'en')).screen]).toEqual([es, null]);
+      await change(id, (article) => {
+        expectOk(article.saveTranslation('en', { title: 'Change the password', summary: 'The steps.', text: 'Open **your profile**.', screen: en }, ctx()));
+        expectOk(article.publishTranslation('en', { original: 2 }, ctx()));
+      });
+      expect(expectOk(await read(id, customer, 'en')).screen).toEqual(en);
     });
 
     it('shows its video with how long it lasts, the same in every language (ADR-0179 §1), and how long all of it takes (ADR-0178 §1)', async () => {

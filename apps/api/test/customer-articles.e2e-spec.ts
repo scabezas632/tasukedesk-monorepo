@@ -80,11 +80,12 @@ describe('the articles suggested in the widget (ADR-0170 §4)', () => {
   it('opens an article with what is published, and the images it shows', async () => {
     const upload = async () => articleImageSchema.parse((await w.as(w.http.post(`/v1/knowledge/products/${w.productA}/images`), editor).attach('file', await sharp({ create: { width: 40, height: 20, channels: 3, background: '#3355aa' } }).png().toBuffer(), 'a.png').expect(201)).body).id;
     const [shown, pending] = [await upload(), await upload()];
-    const id = await published({ text: `Mira:\n\n![Pantalla](attachment:${shown})` });
+    const screen = { name: 'Perfil', url: 'https://app.example.test/profile' };
+    const id = await published({ text: `Mira:\n\n![Pantalla](attachment:${shown})`, screen });
     await w.as(w.http.put(`/v1/knowledge/articles/${id}/draft`), editor).send({ title: 'Sin publicar', summary: 's', text: `![Otra](attachment:${pending})`, topicIds: [topicId], language: 'es', expectedVersion: 2 }).expect(200);
     const customer = await w.customer();
     const { body } = await w.as(w.http.get(`/v1/me/articles/${id}`), customer).expect(200);
-    expect(customerArticleSchema.strict().parse(body)).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos', text: `Mira:\n\n![Pantalla](attachment:${shown})`, language: 'es', languages: ['es'], number: 1, minutes: 1, completion: null, exam: null, givesCertificate: false, video: null, videos: [], section: { id: topicId, label: 'Acceso' } });
+    expect(customerArticleSchema.strict().parse(body)).toEqual({ id, title: 'Cambiar la clave', summary: 'Los pasos', text: `Mira:\n\n![Pantalla](attachment:${shown})`, language: 'es', languages: ['es'], number: 1, minutes: 1, completion: null, exam: null, givesCertificate: false, screen, video: null, videos: [], section: { id: topicId, label: 'Acceso' } });
 
     const imageOf = (articleId: string, imageId: string) => w.as(w.http.get(`/v1/me/articles/${articleId}/images/${imageId}`), customer);
     const image = await imageOf(id, shown).expect(200);

@@ -24,6 +24,7 @@ import {
   MAX_ARTICLE_TITLE,
   MAX_ARTICLE_TOPICS,
 } from '../article.js';
+import { MAX_SCREEN_NAME, MAX_SCREEN_URL } from '../article-screen.js';
 import { reviewStateOf } from '../article-review.js';
 import type { ArticleDraft } from '../article.js';
 
@@ -54,6 +55,7 @@ const content = (overrides: Partial<ArticleDraft> = {}) => ({
   video: null,
   captionsId: null,
   audioId: null,
+  screen: null,
   ...overrides,
 });
 const created = (overrides: Partial<ArticleDraft> = {}): Article => {
@@ -136,6 +138,35 @@ describe('Article', () => {
     });
   });
 
+  describe('the screen it explains (ADR-0189)', () => {
+    const DOCUMENTS = { name: 'Documentos', url: 'https://app.example.test/documents' };
+    const screenOf = (article: Article) => article.toSnapshot().draft?.screen;
+
+    it('is a name and a whole address, tidied, and there is none unless it is said', () => {
+      expect(screenOf(created({ screen: { name: '  Documentos ', url: ' HTTPS://App.Example.test/documents ' } }))).toEqual(DOCUMENTS);
+      expect([undefined, null, { name: ' ', url: '' }].map((screen) => screenOf(created({ screen })))).toEqual([null, null, null]);
+    });
+
+    it('stays as it was for whoever saves without saying anything of it, and null takes it away', () => {
+      const article = created({ screen: DOCUMENTS });
+      expectOk(article.saveDraft(content({ screen: undefined }), ctx()));
+      expectOk(article.saveDraft(content({ screen: { ...DOCUMENTS } }), ctx()));
+      expect([screenOf(article), typesOf(article)]).toEqual([DOCUMENTS, []]);
+      for (const change of [{ ...DOCUMENTS, name: 'Archivos' }, { ...DOCUMENTS, url: 'https://app.example.test/files' }, null]) {
+        expectOk(article.saveDraft(content({ screen: change }), ctx()));
+        expect([screenOf(article), typesOf(article)]).toEqual([change, [ARTICLE_UPDATED]]);
+      }
+    });
+
+    it('is of the draft until it is published, as the text is', () => {
+      const article = published({ screen: DOCUMENTS });
+      expectOk(article.saveDraft(content({ screen: null }), ctx()));
+      expect([article.published?.content.screen, screenOf(article)]).toEqual([DOCUMENTS, null]);
+      expectOk(article.publish(ctx()));
+      expect(article.published?.content.screen).toBeNull();
+    });
+  });
+
   describe('create', () => {
     it('starts as a draft nobody but its authors sees, and records who wrote it', () => {
       const article = expectOk(Article.create({ productId: PRODUCT, content: content() }, ctx()));
@@ -146,7 +177,7 @@ describe('Article', () => {
     });
 
     it('keeps an unfinished draft: only the title is needed to save it', () => {
-      expect(created({ summary: ' ', text: '', topicIds: [] }).toSnapshot().draft).toEqual({ title: 'Cómo cambiar la clave', summary: '', text: '', topicIds: [], language: 'es', video: null, captionsId: null, audioId: null });
+      expect(created({ summary: ' ', text: '', topicIds: [] }).toSnapshot().draft).toEqual({ title: 'Cómo cambiar la clave', summary: '', text: '', topicIds: [], language: 'es', video: null, captionsId: null, audioId: null, screen: null });
     });
 
     it('trims the title and the summary, and names each topic once', () => {
@@ -169,6 +200,13 @@ describe('Article', () => {
       ['a video that is not an id', { video: { id: 'Hola', coverId: null } }, 'video', 'INVALID'],
       ['a cover that is not an id', { video: { id: VIDEO_A, coverId: 'Hola' } }, 'video', 'INVALID'],
       ['subtitles that are not an id', { captionsId: 'Hola' }, 'captions', 'INVALID'],
+      ['a screen without its address', { screen: { name: 'Hola', url: '' } }, 'screen.url', 'REQUIRED'],
+      ['a screen without its name', { screen: { name: ' ', url: 'https://example.test/Hola' } }, 'screen.name', 'REQUIRED'],
+      ['a screen whose name is too long', { screen: { name: 'a'.repeat(MAX_SCREEN_NAME + 1), url: 'https://example.test' } }, 'screen.name', 'TOO_LONG'],
+      ['a screen whose address is too long', { screen: { name: 'Uno', url: `https://example.test/${'a'.repeat(MAX_SCREEN_URL)}` } }, 'screen.url', 'TOO_LONG'],
+      ['a screen that runs something', { screen: { name: 'Uno', url: 'javascript:alert("Hola")' } }, 'screen.url', 'INVALID'],
+      ['a screen without encryption', { screen: { name: 'Uno', url: 'http://example.test/Hola' } }, 'screen.url', 'INVALID'],
+      ['a screen with a password in its address', { screen: { name: 'Uno', url: 'https://ana:Hola@example.test' } }, 'screen.url', 'INVALID'],
       ['a topic that is not an id', { topicIds: ['clave'] }, 'topicIds', 'INVALID'],
       ['too many topics', { topicIds: Array.from({ length: MAX_ARTICLE_TOPICS + 1 }, (_, i) => `00000000-0000-7000-8000-${String(i).padStart(12, '0')}`) }, 'topicIds', 'TOO_LONG'],
       ['a language it does not know', { language: 'xx' as 'es' }, 'language', 'INVALID'],

@@ -2308,6 +2308,11 @@ export const ArticleContentLanguage = {
   en: 'en',
 } as const;
 
+export interface ArticleScreen {
+  name: string;
+  url: string;
+}
+
 export interface ShownArticleVideo {
   /**
      * @nullable
@@ -2337,6 +2342,7 @@ export interface ArticleContent {
   audio: ArticleAudioHead | null;
   captions: ArticleCaptionsHead | null;
   language: ArticleContentLanguage;
+  screen: ArticleScreen | null;
   summary: string;
   text: string;
   title: string;
@@ -2402,6 +2408,7 @@ export interface ArticleReview {
 export interface ArticleTranslationContent {
   audio: ArticleAudioHead | null;
   captions: ArticleCaptionsHead | null;
+  screen: ArticleScreen | null;
   summary: string;
   text: string;
   title: string;
@@ -5875,6 +5882,13 @@ export const CreateArticleRequestLanguage = {
   en: 'en',
 } as const;
 
+export interface WrittenArticleScreen {
+  /** @maxLength 160 */
+  name: string;
+  /** @maxLength 2000 */
+  url: string;
+}
+
 export interface CreateArticleRequest {
   /**
      * @nullable
@@ -5884,6 +5898,7 @@ export interface CreateArticleRequest {
   language: CreateArticleRequestLanguage;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   productId: string;
+  screen?: WrittenArticleScreen | null;
   /** @maxLength 1200 */
   summary: string;
   /** @maxLength 100000 */
@@ -7069,6 +7084,7 @@ export interface CustomerArticle {
      * @maximum 9007199254740991
      */
   number: number;
+  screen: ArticleScreen | null;
   section: AcademyPlace | null;
   summary: string;
   text: string;
@@ -12194,6 +12210,7 @@ export interface SaveArticleDraftRequest {
      */
   expectedVersion: number;
   language: SaveArticleDraftRequestLanguage;
+  screen?: WrittenArticleScreen | null;
   /** @maxLength 1200 */
   summary: string;
   /** @maxLength 100000 */
@@ -12224,6 +12241,7 @@ export interface SaveArticleTranslationRequest {
      * @maximum 9007199254740991
      */
   expectedVersion: number;
+  screen?: WrittenArticleScreen | null;
   /** @maxLength 1200 */
   summary: string;
   /** @maxLength 100000 */

@@ -4,7 +4,7 @@ import { articleAccessAllows } from '../article-access';
 import { articleActions, articleForm, articleFormErrors, articleVideoUrl, emptyArticleForm, reviewDays, sameArticleForm, sameTranslationForm, sameWriting, translationForm, writtenContent } from '../articles';
 import type { ArticleForm, KnowledgeApi } from '../articles';
 
-const form = (overrides: Partial<ArticleForm> = {}): ArticleForm => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Texto', topicIds: ['t1'], language: 'es', video: null, captions: null, ...overrides });
+const form = (overrides: Partial<ArticleForm> = {}): ArticleForm => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Texto', topicIds: ['t1'], language: 'es', video: null, captions: null, screen: null, ...overrides });
 const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ ...form(), language: 'es', videos: [], audio: null, ...overrides });
 const VIDEO = { id: 'v1', duration: 90, coverId: 'i1' };
 const CAPTIONS = { id: 'c1', videoId: 'v1', lines: 42 };
@@ -24,6 +24,20 @@ describe('the form of an article (ADR-0170 §1)', () => {
     expect(articleFormErrors(form({ title: '😀'.repeat(120) }), { publishing: false, hasTopics: true })).toEqual({});
     expect(articleFormErrors(form({ title: 'x'.repeat(121), summary: 'x'.repeat(301) }), { publishing: true, hasTopics: true })).toEqual({ title: 'TOO_LONG', summary: 'TOO_LONG' });
     expect([50_000, 50_001].map((size) => articleFormErrors(form({ text: 'x'.repeat(size) }), { publishing: true, hasTopics: true }))).toEqual([{}, { text: 'TOO_LONG' }]); // the transcript of half an hour fits
+  });
+
+  it('takes a screen with its name and an address that opens safely, or none (ADR-0189)', () => {
+    const wrong = (name: string, url: string) => articleFormErrors(form({ screen: { name, url } }), { publishing: false, hasTopics: true });
+    expect([wrong('Documentos', 'https://app.example.test/documents'), wrong(' ', '')]).toEqual([{}, {}]);
+    expect([wrong('Documentos', ' '), wrong('', 'https://app.example.test')]).toEqual([{ 'screen.url': 'REQUIRED' }, { 'screen.name': 'REQUIRED' }]);
+    for (const url of ['app.example.test', 'http://app.example.test', 'javascript:alert(1)', 'https://ana:clave@app.example.test']) expect(wrong('Documentos', url)).toEqual({ 'screen.url': 'INVALID' });
+    expect(wrong('x'.repeat(41), `https://app.example.test/${'x'.repeat(500)}`)).toEqual({ 'screen.name': 'TOO_LONG', 'screen.url': 'TOO_LONG' });
+  });
+
+  it('changed when its screen did, in any language', () => {
+    const [one, other] = [{ name: 'Documentos', url: 'https://app.example.test' }, { name: 'Archivos', url: 'https://app.example.test' }];
+    expect([[one, { ...one }], [one, other], [one, null], [null, null]].map(([a, b]) => sameArticleForm(form({ screen: a ?? null }), form({ screen: b ?? null })))).toEqual([true, false, false, true]);
+    expect([[one, { ...one }], [one, other]].map(([a, b]) => sameTranslationForm({ ...translationForm(), screen: a ?? null }, { ...translationForm(), screen: b ?? null }))).toEqual([true, false]);
   });
 
   it('is the same with its topics in another order', () => {
@@ -127,7 +141,7 @@ describe('the calls of an article', () => {
     const api = vi.fn<KnowledgeApi>(() => Promise.resolve({ version: 2 }));
     const actions = articleActions(api);
     const url = '/api/knowledge/articles/x1/translations/en';
-    await actions.saveTranslation('x1', 'en', 1, { title: 'T', summary: 'S', text: 'X', captions: CAPTIONS, audio: { id: 'a1', videoId: 'v1' } });
+    await actions.saveTranslation('x1', 'en', 1, { title: 'T', summary: 'S', text: 'X', captions: CAPTIONS, audio: { id: 'a1', videoId: 'v1' }, screen: { name: 'Documents', url: 'https://app.example.test/documents' } });
     await actions.publishTranslation('x1', 'en', { expectedVersion: 1, original: 4 });
     await actions.publishTranslation('x1', 'en', { expectedVersion: 1, original: 4, changeMatters: true });
     await actions.discardTranslation('x1', 'en', 1);
@@ -136,7 +150,7 @@ describe('the calls of an article', () => {
     await actions.announce('x1', 'en');
     await actions.announce('x1');
     expect(api.mock.calls).toEqual([
-      [`${url}/draft`, { method: 'PUT', body: { title: 'T', summary: 'S', text: 'X', captions: 'c1', audio: 'a1', expectedVersion: 1 } }],
+      [`${url}/draft`, { method: 'PUT', body: { title: 'T', summary: 'S', text: 'X', captions: 'c1', audio: 'a1', screen: { name: 'Documents', url: 'https://app.example.test/documents' }, expectedVersion: 1 } }],
       [`${url}/publish`, { method: 'POST', body: { expectedVersion: 1, original: 4 } }],
       [`${url}/publish`, { method: 'POST', body: { expectedVersion: 1, original: 4, changeMatters: true } }],
       [`${url}/discard-draft`, { method: 'POST', body: { expectedVersion: 1 } }],

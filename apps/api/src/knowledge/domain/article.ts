@@ -9,6 +9,8 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ArticleFileKind } from './article-file.js';
 import { isReviewDay, REVIEW_MONTHS, reviewDayAfter } from './article-review.js';
 import type { ReviewDay } from './article-review.js';
+import { parseScreen } from './article-screen.js';
+import type { ArticleScreen } from './article-screen.js';
 import { copyTranslation, sameTranslation } from './article-translation.js';
 import type { ArticleTranslation, TranslationContent, TranslationDraft } from './article-translation.js';
 import { ArticleArchivedError, ArticleNotArchivedError, ArticleNotPublishedError, ArticleWithoutChangesError, InvalidArticleError } from './article.errors.js';
@@ -73,10 +75,16 @@ export interface ArticleContent {
   readonly captionsId: string | null;
   /** ADR-0179 §6: its video heard in the language of this content, which is another video with the same picture. Always `null` in the original, whose sound is that of the video. As with the subtitles, it may be of a video it had before. */
   readonly audioId: string | null;
+  /** ADR-0189: the screen of the product that it explains, as this language names it. */
+  readonly screen: ArticleScreen | null;
 }
 
-/** What is asked to be saved. Without saying anything of the video, or of its subtitles, they stay as they were. */
-export type ArticleDraft = Omit<ArticleContent, 'video' | 'captionsId' | 'audioId'> & { readonly video?: ShownVideo | null | undefined; readonly captionsId?: string | null | undefined };
+/** What is asked to be saved. Without saying anything of the video, of its subtitles or of the screen, they stay as they were. */
+export type ArticleDraft = Omit<ArticleContent, 'video' | 'captionsId' | 'audioId' | 'screen'> & {
+  readonly video?: ShownVideo | null | undefined;
+  readonly captionsId?: string | null | undefined;
+  readonly screen?: ArticleScreen | null | undefined;
+};
 
 /** A content as the customers read it, or read it once. `number` counts the publications of the article from 1. */
 export interface PublishedArticle {
@@ -170,7 +178,7 @@ export function articleFileIdsOf({ text, video = null, captionsId = null, audioI
 const parseFileId = (asked: string | null | undefined, before: string | null | undefined): string | null | undefined => (asked === undefined ? (before ?? null) : asked === null ? null : canonicalUuid(asked));
 
 /** What is written in one language as a draft is stored, or the first rule it breaks. Only the title is needed: a draft may be left half written. `before`: what that language said. */
-function parseWords(content: TranslationDraft, before: Pick<TranslationContent, 'captionsId' | 'audioId'> | null | undefined): Result<TranslationContent, InvalidArticleError> {
+function parseWords(content: TranslationDraft, before: Pick<TranslationContent, 'captionsId' | 'audioId' | 'screen'> | null | undefined): Result<TranslationContent, InvalidArticleError> {
   const title = parseLine(content.title, MAX_ARTICLE_TITLE);
   if (title.isErr()) return invalid('title', title.unwrapErr());
   if (title.unwrap() === '') return invalid('title', 'REQUIRED');
@@ -182,7 +190,9 @@ function parseWords(content: TranslationDraft, before: Pick<TranslationContent, 
   if (captionsId === undefined) return invalid('captions', 'INVALID');
   const audioId = parseFileId(content.audioId, before?.audioId);
   if (audioId === undefined) return invalid('audio', 'INVALID');
-  return Ok({ title: title.unwrap(), summary: summary.unwrap(), text: text.unwrap(), captionsId, audioId });
+  const screen = content.screen === undefined ? Ok(before?.screen ?? null) : parseScreen(content.screen);
+  if (screen.isErr()) return screen;
+  return Ok({ title: title.unwrap(), summary: summary.unwrap(), text: text.unwrap(), captionsId, audioId, screen: screen.unwrap() });
 }
 
 /** The whole of a draft of the original. `before`: what it said. */

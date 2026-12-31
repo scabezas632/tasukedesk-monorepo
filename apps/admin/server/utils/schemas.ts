@@ -599,7 +599,9 @@ export const articleVersionParams = z.object({ id: uuid, number: z.coerce.number
 export const articleListQuery = z.object({ productId: uuid }).strict();
 /** ADR-0179 §1, §5: the video over the text and its cover, and the subtitles it has in that language; a page from before it says nothing of it, and the API keeps what there was. */
 const articleVideoChoice = z.object({ id: uuid, coverId: uuid.nullable() }).strict().nullable().optional();
-const articleContent = z.object({ title: z.string().max(480), summary: z.string().max(1200), text: z.string().max(100_000), topicIds: z.array(uuid).max(20), language: z.enum(['es', 'en']), video: articleVideoChoice, captions: uuid.nullable().optional() });
+/** ADR-0189: the screen it explains, in the same way. */
+const articleScreen = z.object({ name: z.string().max(160), url: z.string().max(2000) }).strict().nullable().optional();
+const articleContent = z.object({ title: z.string().max(480), summary: z.string().max(1200), text: z.string().max(100_000), topicIds: z.array(uuid).max(20), language: z.enum(['es', 'en']), video: articleVideoChoice, captions: uuid.nullable().optional(), screen: articleScreen });
 export const createArticleBody = articleContent.extend({ productId: uuid }).strict();
 /** `expectedVersion` is the version the agent read: the API refuses to write over a later one. */
 export const changeArticleBody = z.object({ expectedVersion: z.number().int().min(1) }).strict();
@@ -609,7 +611,7 @@ export const publishArticleBody = changeArticleBody.extend({ changeMatters: z.bo
 // ADR-0172 §4: one language of an article; `original` is the publication of the original that was on screen.
 export const articleTranslationParams = articleParams.extend({ language: z.enum(['es', 'en']) });
 export const articleEditingQuery = z.object({ language: z.enum(['es', 'en']).optional() }).strict();
-export const saveArticleTranslationBody = articleContent.pick({ title: true, summary: true, text: true, captions: true }).extend({ audio: uuid.nullable().optional(), ...changeArticleBody.shape }).strict();
+export const saveArticleTranslationBody = articleContent.pick({ title: true, summary: true, text: true, captions: true, screen: true }).extend({ audio: uuid.nullable().optional(), ...changeArticleBody.shape }).strict();
 export const confirmArticleTranslationBody = changeArticleBody.extend({ original: z.number().int().min(1) }).strict();
 export const publishArticleTranslationBody = confirmArticleTranslationBody.extend({ changeMatters: z.boolean().optional() }).strict();
 /** ADR-0170 §9: who completed an article or a course, page by page. */

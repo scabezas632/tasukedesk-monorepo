@@ -38,6 +38,9 @@ export const MAX_ARTICLE_TOPICS = 20;
 /** One image as it is uploaded; the API stores a lighter copy of it. */
 export const MAX_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024;
 export const MAX_ARTICLE_IMAGES = 50;
+/** The screen an article explains (ADR-0189): its name, which goes on a button, and its address. */
+export const MAX_SCREEN_NAME = 40;
+export const MAX_SCREEN_URL = 500;
 /** Half an hour (ADR-0170 §1). */
 export const MAX_ARTICLE_VIDEO_SECONDS = 1800;
 /** One version of a video. */
@@ -51,7 +54,8 @@ export const MAX_CAPTIONS_TEXT = 40_000;
  * What an author writes (ADR-0170 §1). The wire takes a coarse length: the domain counts characters and names the field it refuses. `text` is markdown of the articles' subset
  * (`article-markdown`), whose images are ids of `POST /v1/knowledge/products/:productId/images`. A draft needs a title only; publishing needs the rest. `video` (ADR-0179 §1): the one that is shown
  * above the text, an id of `.../videos`, with an image of the product as its cover if it has one; `null` takes it away, and left out it stays as it was. `captions` (§5): the subtitles of that video
- * in this language, an id of `.../videos/:videoId/captions`, in the same way; those of another video are kept and shown to nobody. STRICT.
+ * in this language, an id of `.../videos/:videoId/captions`, in the same way; those of another video are kept and shown to nobody. `screen` (ADR-0189): the screen of the product that it explains,
+ * with its name in this language and an `https` address, in the same way too. STRICT.
  */
 export const articleContentRequestSchema = z.strictObject({
   title: z.string().max(4 * MAX_ARTICLE_TITLE),
@@ -61,6 +65,7 @@ export const articleContentRequestSchema = z.strictObject({
   language: articleLanguageSchema,
   video: z.strictObject({ id, coverId: id.nullable() }).meta({ id: 'ChosenArticleVideo' }).nullable().optional(),
   captions: id.nullable().optional(),
+  screen: z.strictObject({ name: z.string().max(4 * MAX_SCREEN_NAME), url: z.string().max(4 * MAX_SCREEN_URL) }).meta({ id: 'WrittenArticleScreen' }).nullable().optional(),
 });
 
 /** `POST /v1/knowledge/articles`: a new draft of a product. */
@@ -88,7 +93,7 @@ export type ChangeArticleReviewRequest = z.infer<typeof changeArticleReviewReque
  * ADR-0172 §4: `PUT /v1/knowledge/articles/:id/translations/:language/draft`, what an author writes of the article in another language than its original one; the topics and the video are the article's. The
  * same bounds and rules. `audio` (ADR-0179 §6): that video heard in this language, the id of one that was sent as its `pictureOf`; `null` takes it away, and left out it stays as it was. `expectedVersion` is refused only when that translation changed since: the original may be written at the same time. STRICT.
  */
-export const saveArticleTranslationRequestSchema = articleContentRequestSchema.pick({ title: true, summary: true, text: true, captions: true }).extend({ audio: id.nullable().optional(), expectedVersion }).meta({ id: 'SaveArticleTranslationRequest' });
+export const saveArticleTranslationRequestSchema = articleContentRequestSchema.pick({ title: true, summary: true, text: true, captions: true, screen: true }).extend({ audio: id.nullable().optional(), expectedVersion }).meta({ id: 'SaveArticleTranslationRequest' });
 export type SaveArticleTranslationRequest = z.infer<typeof saveArticleTranslationRequestSchema>;
 
 /** `POST .../translations/:language/confirm`, «Sigue al día». `original`: the number of the publication of the original the caller had in front, so one that came after is not taken as read. */
@@ -161,9 +166,13 @@ export type ArticleCaptionsHead = z.infer<typeof articleCaptionsHeadSchema>;
 export const articleAudioHeadSchema = z.object({ id, videoId: id }).meta({ id: 'ArticleAudioHead' });
 export type ArticleAudioHead = z.infer<typeof articleAudioHeadSchema>;
 
+/** ADR-0189: the screen of the product that an article explains, as the language of the article names it. The academy opens it in another tab. */
+export const articleScreenSchema = z.object({ name: z.string(), url: z.string() }).meta({ id: 'ArticleScreen' });
+export type ArticleScreen = z.infer<typeof articleScreenSchema>;
+
 /** `audio`: only in a version of a translation; the original is heard as its video is. */
 export const articleContentSchema = z
-  .object({ title: z.string(), summary: z.string(), text: z.string(), topicIds: z.array(id), language: articleLanguageSchema, video: shownArticleVideoSchema.nullable(), videos: z.array(articleVideoLengthSchema), captions: articleCaptionsHeadSchema.nullable(), audio: articleAudioHeadSchema.nullable() })
+  .object({ title: z.string(), summary: z.string(), text: z.string(), topicIds: z.array(id), language: articleLanguageSchema, video: shownArticleVideoSchema.nullable(), videos: z.array(articleVideoLengthSchema), captions: articleCaptionsHeadSchema.nullable(), audio: articleAudioHeadSchema.nullable(), screen: articleScreenSchema.nullable() })
   .meta({ id: 'ArticleContent' });
 export type ArticleContent = z.infer<typeof articleContentSchema>;
 
@@ -171,8 +180,8 @@ export type ArticleContent = z.infer<typeof articleContentSchema>;
 export const publishedArticleSchema = z.object({ number: z.int().min(1), content: articleContentSchema, publishedAt: instant, publishedBy: articlePersonSchema.nullable() }).meta({ id: 'PublishedArticle' });
 export type PublishedArticle = z.infer<typeof publishedArticleSchema>;
 
-/** What an article says in another language than its original one. Its video is the original's; its subtitles, and the sound of that video, are its own. */
-export const articleTranslationContentSchema = z.object({ title: z.string(), summary: z.string(), text: z.string(), videos: z.array(articleVideoLengthSchema), captions: articleCaptionsHeadSchema.nullable(), audio: articleAudioHeadSchema.nullable() }).meta({ id: 'ArticleTranslationContent' });
+/** What an article says in another language than its original one. Its video is the original's; its subtitles, the sound of that video and the screen it names are its own. */
+export const articleTranslationContentSchema = z.object({ title: z.string(), summary: z.string(), text: z.string(), videos: z.array(articleVideoLengthSchema), captions: articleCaptionsHeadSchema.nullable(), audio: articleAudioHeadSchema.nullable(), screen: articleScreenSchema.nullable() }).meta({ id: 'ArticleTranslationContent' });
 export type ArticleTranslationContent = z.infer<typeof articleTranslationContentSchema>;
 
 /** ADR-0172 §1: the article in another language, with its own draft and publication; one of the two is always there. `outdated`: as in the list. */
@@ -605,7 +614,7 @@ const academyPlaceSchema = z.object({ id: z.string(), label: z.string().nullable
  * complete. `language`: the one it comes in, and `languages`: those it is published in, the original first (ADR-0172 §2, §3). With an `exam`, passing it is what completes it. `section`: the one of the academy where it is, with the `id` and `label` of `Academy.sections`; `null` when the academy does not offer it there.
  */
 export const customerArticleSchema = z
-  .object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, languages: z.array(articleLanguageSchema), number: z.int().min(1), minutes, completion, exam, givesCertificate, video: customerArticleVideoSchema.nullable(), videos: z.array(articleVideoLengthSchema), section: academyPlaceSchema.nullable() })
+  .object({ id, title: z.string(), summary: z.string(), text: z.string(), language: articleLanguageSchema, languages: z.array(articleLanguageSchema), number: z.int().min(1), minutes, completion, exam, givesCertificate, video: customerArticleVideoSchema.nullable(), videos: z.array(articleVideoLengthSchema), section: academyPlaceSchema.nullable(), screen: articleScreenSchema.nullable() })
   .meta({ id: 'CustomerArticle' });
 export type CustomerArticle = z.infer<typeof customerArticleSchema>;
 

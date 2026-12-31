@@ -25,14 +25,27 @@ const headOf = ({ title, summary, topicIds, language, video = null }: Pick<Artic
 });
 const idOrNull = (id: Binary | null = null): string | null => (id === null ? null : fromBinary(id));
 const binaryOrNull = (id: string | null): Binary | null => (id === null ? null : toBinary(id));
-/** Which files of the video are those of the language of these words. */
-const watchedOf = ({ captionsId, audioId }: ArticleWordsDoc): Pick<ArticleContent, 'captionsId' | 'audioId'> => ({ captionsId: idOrNull(captionsId), audioId: idOrNull(audioId) });
-const contentOf = (doc: ArticleContentDoc): ArticleContent => ({ ...headOf(doc), text: doc.text, ...watchedOf(doc) });
+/** Which files of the video are those of the language of these words, and the screen they explain. */
+const besidesOf = ({ captionsId, audioId, screen = null }: ArticleWordsDoc): Pick<ArticleContent, 'captionsId' | 'audioId' | 'screen'> => ({
+  captionsId: idOrNull(captionsId),
+  audioId: idOrNull(audioId),
+  screen: screen === null ? null : { name: screen.name, url: screen.url },
+});
+const contentOf = (doc: ArticleContentDoc): ArticleContent => ({ ...headOf(doc), text: doc.text, ...besidesOf(doc) });
 const textOf = ({ title, summary, text }: ArticleWordsDoc): Pick<TranslationContent, 'title' | 'summary' | 'text'> => ({ title, summary, text });
-const wordsOf = (doc: ArticleWordsDoc): TranslationContent => ({ ...textOf(doc), ...watchedOf(doc) });
+const wordsOf = (doc: ArticleWordsDoc): TranslationContent => ({ ...textOf(doc), ...besidesOf(doc) });
 const wordsToDoc = (content: TranslationContent & Partial<Pick<ArticleContent, 'video'>>): ArticleWordsDoc => {
   const { image, video } = articleFileIdsOf(content);
-  return { title: content.title, summary: content.summary, text: content.text, imageIds: image.map(toBinary), videoIds: video.map(toBinary), captionsId: binaryOrNull(content.captionsId), audioId: binaryOrNull(content.audioId) };
+  return {
+    title: content.title,
+    summary: content.summary,
+    text: content.text,
+    imageIds: image.map(toBinary),
+    videoIds: video.map(toBinary),
+    captionsId: binaryOrNull(content.captionsId),
+    audioId: binaryOrNull(content.audioId),
+    screen: content.screen === null ? null : { ...content.screen },
+  };
 };
 const contentToDoc = (content: ArticleContent): ArticleContentDoc => ({
   ...wordsToDoc(content),

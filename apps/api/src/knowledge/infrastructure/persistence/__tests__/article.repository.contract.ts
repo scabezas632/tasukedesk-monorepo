@@ -45,7 +45,7 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
     await world.reset();
   });
 
-  const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, captionsId: null, audioId: null, ...overrides });
+  const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, captionsId: null, audioId: null, screen: null, ...overrides });
   const stored = async (overrides: Partial<ArticleContent> = {}, change?: (article: Article) => void, productId = PRODUCT): Promise<string> => {
     const article = expectOk(Article.create({ productId, content: content(overrides) }, ctx()));
     change?.(article);
@@ -242,6 +242,16 @@ export function articleStoreContract(make: () => Promise<ArticleStoreWorld>): vo
         expectOk(article.publishTranslation('en', { original: 1 }, ctx()));
       });
       expect((await world.articles.publishedContents(PRODUCT, [id])).map(({ language, content: { captionsId } }) => [language, captionsId])).toEqual([['es', KEPT], ['en', PENDING]]);
+    });
+
+    it('name the screen they explain, each in its words, and so does each version (ADR-0189)', async () => {
+      const [es, en] = [{ name: 'Documentos', url: 'https://app.example.test/es' }, { name: 'Documents', url: 'https://app.example.test/en' }];
+      const id = await stored({ screen: es }, (article) => {
+        expectOk(article.publish(ctx()));
+        expectOk(article.saveTranslation('en', { ...english, screen: en }, ctx()));
+        expectOk(article.saveDraft(content({ title: 'Otra', screen: null }), ctx()));
+      });
+      expect((await load(id)).toSnapshot()).toMatchObject({ draft: { screen: null }, published: { content: { screen: es } }, translations: [{ draft: { screen: en } }] });
     });
 
     it('may have the video heard in that language, which is a video its readers watch (ADR-0179 §6)', async () => {

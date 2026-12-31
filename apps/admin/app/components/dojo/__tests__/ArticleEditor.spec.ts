@@ -27,7 +27,7 @@ const TOPICS: Topic[] = [
 ];
 const ANA = { agentId: 'a1', displayName: 'Ana' };
 const VIDEO = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
-const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Entra a tu perfil.', topicIds: ['t1'], language: 'es', video: null, videos: [], captions: null, audio: null, ...overrides });
+const content = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos', text: 'Entra a tu perfil.', topicIds: ['t1'], language: 'es', video: null, videos: [], captions: null, audio: null, screen: null, ...overrides });
 /** What the API is asked to keep of a content. */
 const sent = (overrides: Partial<ArticleContent> = {}) => articleForm(content(overrides));
 const published = (overrides: Partial<ArticleContent> = {}): PublishedArticle => ({ number: 1, content: content(overrides), publishedAt: '2026-12-20T12:00:00.000Z', publishedBy: ANA });
@@ -125,6 +125,57 @@ const menu = async (wrapper: W, part: string): Promise<void> => {
   await press(wrapper, part);
 };
 
+describe('the screen it explains (ADR-0189)', () => {
+  const SCREEN = { name: 'Documentos', url: 'https://app.example.test/documents' };
+  const focused = (): string | undefined => document.activeElement?.closest<HTMLElement>('[data-part]')?.dataset['part'];
+
+  it('is saved with the draft, and taken away when both are left blank', async () => {
+    const wrapper = await make({ article: article() });
+    await field(wrapper, 'article-screen-name').setValue(SCREEN.name);
+    await field(wrapper, 'article-screen-url').setValue(SCREEN.url);
+    await submit(wrapper);
+    expect(calls.saveDraft).toHaveBeenLastCalledWith('x1', 3, sent({ screen: SCREEN }));
+    calls.read.mockResolvedValue(article({ version: 4, draft: content({ screen: SCREEN }) }));
+    for (const part of ['article-screen-name', 'article-screen-url']) await field(wrapper, part).setValue('');
+    await submit(wrapper);
+    expect(calls.saveDraft).toHaveBeenLastCalledWith('x1', expect.any(Number), sent({ screen: null }));
+  });
+
+  it('says what is wrong where it is written, and takes the agent to it, on a phone too', async () => {
+    const wrapper = await make({ article: article({ draft: content({ screen: SCREEN }) }) });
+    await narrowed(wrapper);
+    await view(wrapper, 'details');
+    await field(wrapper, 'article-screen-url').setValue('app.example.test');
+    await view(wrapper, 'write');
+    await submit(wrapper);
+    expect(calls.saveDraft).not.toHaveBeenCalled();
+    expect(wrapper.get('[data-part="article-screen"]').text()).toContain(copy.screen.reasons.url.INVALID);
+    expect([wrapper.get('[data-part="article-view-details"]').attributes('aria-pressed'), focused()]).toEqual(['true', 'article-screen-url']);
+  });
+
+  it('shows the refusal of the API beside the field it names', async () => {
+    calls.saveDraft.mockResolvedValue({ ok: false, code: 'INVALID_ARTICLE', field: 'screen.name', reason: 'REQUIRED' });
+    const wrapper = await make({ article: article() });
+    await field(wrapper, 'article-title').setValue('Otra');
+    await submit(wrapper);
+    expect(wrapper.get('[data-part="article-screen-name"]').text()).toContain(copy.screen.reasons.name.REQUIRED);
+  });
+
+  it('is of each language: the one on screen is the one written', async () => {
+    const wrapper = await make({ article: article({ draft: content({ screen: SCREEN }), translations: [{ language: 'en', draft: { title: 'Change it', summary: '', text: '', videos: [], captions: null, audio: null, screen: null }, published: null, outdated: false }] }) });
+    calls.saveTranslation.mockResolvedValue({ ok: true, version: 4 });
+    expect([field(wrapper, 'article-screen-name').element.value, wrapper.get('[data-part="article-screen"] h2').text()]).toEqual(['Documentos', 'Hazlo ahora, en español']);
+    await wrapper.get('[data-part="language-tabs"] [role="tab"][id$="-tab-en"]').trigger('click');
+    await settle();
+    expect([field(wrapper, 'article-screen-name').element.value, wrapper.get('[data-part="article-screen"] h2').text()]).toEqual(['', 'Hazlo ahora, en inglés']);
+    await field(wrapper, 'article-screen-name').setValue('Documents');
+    await field(wrapper, 'article-screen-url').setValue('https://app.example.test/en');
+    await submit(wrapper);
+    expect(calls.saveTranslation).toHaveBeenCalledExactlyOnceWith('x1', 'en', 3, { title: 'Change it', summary: '', text: '', captions: null, audio: null, screen: { name: 'Documents', url: 'https://app.example.test/en' } });
+    expect(calls.saveDraft).not.toHaveBeenCalled();
+  });
+});
+
 describe('writing a new article (ADR-0170 §1)', () => {
   it('saves a draft with only a title, and tells the page where it is', async () => {
     const wrapper = await make();
@@ -136,7 +187,7 @@ describe('writing a new article (ADR-0170 §1)', () => {
     await field(wrapper, 'article-title').setValue('Cambiar la clave');
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([true]);
     await submit(wrapper);
-    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Cambiar la clave', summary: '', text: '', topicIds: [], language: 'es', video: null, captions: null });
+    expect(calls.create).toHaveBeenCalledExactlyOnceWith('p1', { title: 'Cambiar la clave', summary: '', text: '', topicIds: [], language: 'es', video: null, captions: null, screen: null });
     expect(wrapper.emitted('dirty')!.at(-1)).toEqual([false]);
     expect(wrapper.emitted('created')).toEqual([['x9']]);
   });
@@ -751,7 +802,7 @@ describe('the video of the article (ADR-0179 §1, §4)', () => {
   });
 
   describe('heard in the language of its translation (ADR-0179 §6)', () => {
-    const TRANSLATED = { title: 'Change the password', summary: 'The steps', text: 'Open your profile.', captions: null, audio: null };
+    const TRANSLATED = { title: 'Change the password', summary: 'The steps', text: 'Open your profile.', captions: null, audio: null, screen: null };
     const filmed = () =>
       article({
         status: 'PUBLISHED',

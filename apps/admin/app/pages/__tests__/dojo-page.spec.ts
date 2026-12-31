@@ -28,7 +28,7 @@ import SettingsPage from '../dojo/settings/index.vue';
 const ID = '0199a1b2-0000-7000-8000-000000000001';
 const SETTINGS = '/api/knowledge/products/p1/settings';
 const HELP: KnowledgeProduct = { id: 'p1', name: 'Mesa de ayuda', active: true, access: 'EDITOR', academyName: 'Academia' };
-const content = { title: 'Cambiar la clave', summary: 'Los pasos', text: '# Entra', topicIds: ['t1'], language: 'es' as const, video: null, videos: [], captions: null, audio: null };
+const content = { title: 'Cambiar la clave', summary: 'Los pasos', text: '# Entra', topicIds: ['t1'], language: 'es' as const, video: null, videos: [], captions: null, audio: null, screen: null };
 const listed: ArticleListItem = { id: ID, title: content.title, status: 'PUBLISHED', topicIds: ['t1'], language: 'es', hasDraft: false, minutes: 3, publishedAt: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, review: null, translations: [] };
 const article: Article = {
   id: ID, productId: 'p1', status: 'PUBLISHED', version: 2, draft: null, updatedAt: '2026-12-24T12:00:00.000Z', updatedBy: null, review: null,
@@ -265,7 +265,7 @@ describe('the page of an article', () => {
 
   it('is read in either language by whoever only reads, once both are published (ADR-0172 §3)', async () => {
     products.value = [{ ...HELP, access: 'READER' }];
-    const english = { language: 'en' as const, draft: null, outdated: false, published: { number: 2, content: { title: 'Change the password', summary: 'The steps', text: 'Log in', videos: [], captions: null, audio: null }, publishedAt: '2026-12-24T12:00:00.000Z', publishedBy: null } };
+    const english = { language: 'en' as const, draft: null, outdated: false, published: { number: 2, content: { title: 'Change the password', summary: 'The steps', text: 'Log in', videos: [], captions: null, audio: null, screen: null }, publishedAt: '2026-12-24T12:00:00.000Z', publishedBy: null } };
     answers[`/api/knowledge/articles/${ID}`] = { ...article, translations: [english] };
     const wrapper = await open(ArticlePage);
     expect(wrapper.get('.paper__title').text()).toBe('Cambiar la clave');

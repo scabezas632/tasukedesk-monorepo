@@ -70,7 +70,7 @@ type TranslationPath = z.infer<typeof translationPath>;
 
 /** What the request calls `captions` is the id of some. */
 const writtenIn = <T extends { readonly captions?: string | null | undefined }>({ captions, ...content }: T): Omit<T, 'captions'> & { readonly captionsId: string | null | undefined } => ({ ...content, captionsId: captions });
-const contentOf = ({ title, summary, text, topicIds, language, video, videos, captions, audio }: ArticleContent): ArticleContentView => ({ title, summary, text, topicIds: [...topicIds], language, video, videos: [...videos], captions, audio });
+const contentOf = ({ title, summary, text, topicIds, language, video, videos, captions, audio, screen }: ArticleContent): ArticleContentView => ({ title, summary, text, topicIds: [...topicIds], language, video, videos: [...videos], captions, audio, screen });
 const publishedOf = ({ number, content, publishedAt, publishedBy }: PublishedArticleView): PublishedArticle => ({ number, content: contentOf(content), publishedAt: publishedAt.toISOString(), publishedBy });
 const translationOf = ({ language, draft, published, outdated }: ArticleTranslationView): ArticleTranslation => ({
   language,

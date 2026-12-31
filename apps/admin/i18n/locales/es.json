@@ -9896,6 +9896,27 @@
           "stay": "Seguir revisando",
           "discard": "Descartar"
         }
+      },
+      "screen": {
+        "title": "Hazlo ahora",
+        "titleIn": "Hazlo ahora, en {language}",
+        "hint": "En el portal de la academia, el artículo termina con un botón que abre en otra pestaña la pantalla que explica.",
+        "name": "Nombre de la pantalla",
+        "nameHint": "Va en el botón, después de «Abrir». Por ejemplo, «Documentos».",
+        "url": "Dirección de la pantalla",
+        "urlHint": "Empieza con https:// y tiene que servir para todos los clientes: sin datos de una cuenta en particular.",
+        "reasons": {
+          "name": {
+            "REQUIRED": "Escribe el nombre de la pantalla.",
+            "TOO_LONG": "Es demasiado largo: hasta 40 caracteres.",
+            "INVALID": "Tiene que ser una sola línea de texto."
+          },
+          "url": {
+            "REQUIRED": "Escribe la dirección de la pantalla.",
+            "TOO_LONG": "Es demasiado larga: hasta 500 caracteres.",
+            "INVALID": "Tiene que ser una dirección completa que empiece con https://."
+          }
+        }
       }
     },
     "completers": {

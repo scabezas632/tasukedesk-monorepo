@@ -203,6 +203,8 @@ clients are thin.
 - The text of an article is a message's markdown plus tables and callouts (`parseArticleMarkdown` of the SDK). `ArticleText.vue` writes it with the one
   `RichTextEditor`, which takes a surface's own schema, markdown and tools as a `RichTextDialect` (`utils/rich-text-dialect.ts`); `ArticleBody.vue` reads it.
   Both share `assets/css/article-blocks.css`. A new block goes into all of them, never into the editor of the messages.
+- «Hazlo ahora» (ADR-0189) is a field of each language of an article (`form.screen`, `ArticleScreenFields.vue`), like its title. The widget draws it only in the portal
+  (`academy-screen.ts`), and «Como lo ve el cliente» leaves it out.
 - The one video of an article (ADR-0179) is a field of it (`form.video`), never part of its text: `ArticleVideoCard.vue` adds, replaces and removes it on the
   sheet, and `ArticleVideo.vue` shows it wherever an article is read, both between the summary and the text (ADR-0181). The browser converts and sends, the API only signs addresses. `utils/article-video-converter.ts` is the only file that
   names `mediabunny`, and it is imported dynamically once a file is picked; `utils/article-videos.ts` holds the plan of versions, the sending and the states.

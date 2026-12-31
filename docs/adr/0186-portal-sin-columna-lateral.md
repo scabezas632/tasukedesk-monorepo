@@ -58,6 +58,7 @@ Se compararon tres maneras de mostrar los pasos:
   - Los certificados. Primero los que ya tiene y después los que va a entregar un curso en marcha, con cuántos pasos le faltan.
   - Los cursos completados.
   - Al pie dice quién ve lo que se completa. No hay rachas, puntos ni comparaciones con otras personas (ADR-0170 §8).
+- **Un artículo puede terminar en la pantalla que explica,** con «Hazlo ahora» ([ADR-0189](0189-de-un-articulo-a-la-pantalla-que-explica.md)).
 - **«Ampliar» y «Reducir» desaparecen:** plegaban una columna que ya no existe.
 
 ## Consecuencias

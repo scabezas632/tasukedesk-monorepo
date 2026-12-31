@@ -91,7 +91,7 @@ export async function readableBy(deps: Pick<CustomerArticlesDeps, 'articles'> & 
   return found.isSome() && found.unwrap().isPublished && (await deps.customers.reads(actor, found.unwrap().productId)) ? found : None;
 }
 
-export type CustomerArticle = Pick<ArticleContent, 'title' | 'summary' | 'text' | 'language'> & {
+export type CustomerArticle = Pick<ArticleContent, 'title' | 'summary' | 'text' | 'language' | 'screen'> & {
   readonly id: string;
   /** Those it is published in, the original first; `language` is the one of what is told here (ADR-0172 §2, §3). */
   readonly languages: readonly ArticleLanguage[];
@@ -130,7 +130,7 @@ export class GetCustomerArticle {
     const article = found.isSome() ? found.unwrap() : undefined;
     const published = article?.publishedIn(asked) ?? null;
     if (actor.type !== 'CONTACT' || article === undefined || published === null) return Err(new ArticleNotFoundError());
-    const [{ id, productId }, { number, content: { title, summary, text, language, video: shown } }] = [article, published];
+    const [{ id, productId }, { number, content: { title, summary, text, language, video: shown, screen } }] = [article, published];
     const [progress, written, viewOf, captions, audios] = await Promise.all([
       this.deps.progress.of(actor.contactId, [productId]),
       this.deps.exams.findById(id),
@@ -140,7 +140,7 @@ export class GetCustomerArticle {
     ]);
     const [exam, video] = [written.isSome() ? written.unwrap() : undefined, viewOf(shown)];
     return Ok({
-      id, title, summary, text, language, number,
+      id, title, summary, text, language, number, screen,
       languages: article.publishedLanguages,
       completion: completionOf(article.completable, progress),
       exam: offerOfExam(exam?.offer, progress),

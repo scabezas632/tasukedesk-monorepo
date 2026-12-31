@@ -667,7 +667,8 @@ Los elementos son:
     guardó la dirección de la página en Tasuke Dojo. El cliente puede llegar desde un correo sin haber iniciado sesión: la
     página tiene que conservar la dirección completa, con todo lo que empieza con `tasuke-`, después de pedírsela.
   - **También puede estar en un sitio propio,** sin programar una página para ella: el [portal de la
-    academia](#portal-de-la-academia). Un producto puede tener las dos.
+    academia](#portal-de-la-academia). Un producto puede tener las dos. Solo ahí un artículo termina en «Hazlo ahora», que abre en otra
+    pestaña la pantalla del producto que explica ([ADR-0189](adr/0189-de-un-articulo-a-la-pantalla-que-explica.md)).
 - **Opciones y contexto del producto (ADR-0118 §7, §8):** el token del cliente puede traer dos claims opcionales, con
   claves planas también en el token de un grupo:
 

@@ -37,10 +37,12 @@ export const MAX_ARTICLE_TITLE = 120;
 export const MAX_ARTICLE_SUMMARY = 300;
 export const MAX_ARTICLE_TEXT = 50_000;
 export const MAX_ARTICLE_TOPICS = 20;
+export const MAX_SCREEN_NAME = 40;
+export const MAX_SCREEN_URL = 500;
 export const MAX_ARTICLE_IMAGE_BYTES = 5 * 1024 * 1024;
 export const ARTICLE_IMAGE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
-/** ADR-0170 §8: whether a reply may link that page as the academy of the product: a whole `https` address, with no user or password. */
+/** Whether a page may be linked: a whole `https` address, with no user or password. The academy of the product (ADR-0170 §8), and the screen an article explains (ADR-0189). */
 export function isAcademyUrl(text: string): boolean {
   if (!URL.canParse(text)) return false;
   const { protocol, username, password } = new URL(text);
@@ -53,17 +55,17 @@ export const ARTICLE_STATE_MARK: Readonly<Record<ArticleStatus, ConfigState>> = 
 /** What an agent writes of an article, with the video over its text (ADR-0179 §1) and its subtitles in the language of the article (§5); what the API adds for older clients (`videos`) is not, nor the sound of a translation. */
 type WrittenArticle = Omit<ArticleContent, 'videos' | 'audio'>;
 export type ArticleForm = { -readonly [K in keyof WrittenArticle]: WrittenArticle[K] };
-/** What a refusal may name; the sound is of a translation. */
-export type ArticleFormField = keyof ArticleForm | 'audio';
-export const ARTICLE_FORM_FIELDS: readonly ArticleFormField[] = ['title', 'summary', 'text', 'topicIds', 'language', 'video', 'captions', 'audio'];
+/** What a refusal may name; the sound is of a translation, and of a screen it is its name or its address (ADR-0189). */
+export type ArticleFormField = Exclude<keyof ArticleForm, 'screen'> | 'audio' | 'screen.name' | 'screen.url';
+export const ARTICLE_FORM_FIELDS: readonly ArticleFormField[] = ['title', 'summary', 'text', 'topicIds', 'language', 'video', 'captions', 'audio', 'screen.name', 'screen.url'];
 
-export const emptyArticleForm = (language: string): ArticleForm => ({ title: '', summary: '', text: '', topicIds: [], language: language.startsWith('en') ? 'en' : 'es', video: null, captions: null });
+export const emptyArticleForm = (language: string): ArticleForm => ({ title: '', summary: '', text: '', topicIds: [], language: language.startsWith('en') ? 'en' : 'es', video: null, captions: null, screen: null });
 /** What is written of an article: its draft, or what is published when there are no changes. */
 export const writtenContent = (article: Pick<Article, 'draft' | 'published'>): ArticleContent | undefined => article.draft ?? article.published?.content;
-export const articleForm = ({ title, summary, text, topicIds, language, video, captions }: WrittenArticle): ArticleForm => ({ title, summary, text, topicIds: [...topicIds], language, video, captions });
+export const articleForm = ({ title, summary, text, topicIds, language, video, captions, screen }: WrittenArticle): ArticleForm => ({ title, summary, text, topicIds: [...topicIds], language, video, captions, screen });
 
-/** ADR-0172 §1: what each language says of an article, and the subtitles and the sound its video has in it (ADR-0179 §5, §6); its topics and the rest are of the article. */
-type Words = Pick<ArticleForm, 'title' | 'summary' | 'text' | 'captions'>;
+/** ADR-0172 §1: what each language says of an article, the screen it names (ADR-0189), and the subtitles and the sound its video has in it (ADR-0179 §5, §6); its topics and the rest are of the article. */
+type Words = Pick<ArticleForm, 'title' | 'summary' | 'text' | 'captions' | 'screen'>;
 export type TranslationForm = Words & { audio: ArticleAudioHead | null };
 export const translationForm = (content?: Words & { readonly audio?: ArticleAudioHead | null }): TranslationForm => ({
   title: content?.title ?? '',
@@ -71,15 +73,17 @@ export const translationForm = (content?: Words & { readonly audio?: ArticleAudi
   text: content?.text ?? '',
   captions: content?.captions ?? null,
   audio: content?.audio ?? null,
+  screen: content?.screen ?? null,
 });
+const sameScreen = (a: ArticleForm['screen'], b: ArticleForm['screen']): boolean => a?.name === b?.name && a?.url === b?.url;
 export const sameTranslationForm = (a: TranslationForm, b: TranslationForm): boolean =>
-  a.title === b.title && a.summary === b.summary && a.text === b.text && a.captions?.id === b.captions?.id && a.audio?.id === b.audio?.id;
+  a.title === b.title && a.summary === b.summary && a.text === b.text && a.captions?.id === b.captions?.id && a.audio?.id === b.audio?.id && sameScreen(a.screen, b.screen);
 export const translationOf = (article: Pick<Article, 'translations'> | undefined, language: ArticleLanguage): Article['translations'][number] | undefined => article?.translations.find((translation) => translation.language === language);
 
 const sameTopics = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id) => b.includes(id));
 const sameVideo = (a: ArticleForm['video'], b: ArticleForm['video']): boolean => a?.id === b?.id && a?.coverId === b?.coverId;
 export const sameArticleForm = (a: ArticleForm, b: ArticleForm): boolean =>
-  a.title === b.title && a.summary === b.summary && a.text === b.text && a.language === b.language && sameTopics(a.topicIds, b.topicIds) && sameVideo(a.video, b.video) && a.captions?.id === b.captions?.id;
+  a.title === b.title && a.summary === b.summary && a.text === b.text && a.language === b.language && sameTopics(a.topicIds, b.topicIds) && sameVideo(a.video, b.video) && a.captions?.id === b.captions?.id && sameScreen(a.screen, b.screen);
 
 type Written = Pick<Article, 'status' | 'draft' | 'published'>;
 /** Whether nobody wrote, published or archived anything from one read of an article to the other: only who is in charge, or the day of its review, may be another (ADR-0170 §3). */
@@ -100,12 +104,19 @@ export function reviewDays(now: number): { readonly first: string; readonly last
 /** ADR-0170 §3: it is time to look at the article again, or it was. */
 export const needsReview = (review: ArticleReview | null): boolean => review?.state === 'DUE' || review?.state === 'OVERDUE';
 
-/** A reason of the API (`REQUIRED`, `TOO_LONG`), found here first so that the agent need not wait for it. */
-export type ArticleFormErrors = Partial<Record<ArticleFormField, 'REQUIRED' | 'TOO_LONG'>>;
+/** A reason of the API (`REQUIRED`, `TOO_LONG`, `INVALID`), found here first so that the agent need not wait for it. */
+export type ArticleFormErrors = Partial<Record<ArticleFormField, 'REQUIRED' | 'TOO_LONG' | 'INVALID'>>;
 const length = (text: string): number => [...text.trim()].length;
+/** ADR-0189: a screen has a name and an address, or there is none. */
+function screenErrors({ name, url }: NonNullable<ArticleForm['screen']>): ArticleFormErrors {
+  const [named, addressed] = [length(name), length(url)];
+  if (named === 0 && addressed === 0) return {};
+  const ofUrl = addressed === 0 ? 'REQUIRED' : addressed > MAX_SCREEN_URL ? 'TOO_LONG' : isAcademyUrl(url.trim()) ? undefined : 'INVALID';
+  return { ...(named === 0 ? { 'screen.name': 'REQUIRED' } : named > MAX_SCREEN_NAME ? { 'screen.name': 'TOO_LONG' } : {}), ...(ofUrl === undefined ? {} : { 'screen.url': ofUrl }) };
+}
 /** A draft needs a title; publishing needs a summary, a text and, where the product has topics to choose, one of them. */
 export function articleFormErrors(form: ArticleForm, options: { readonly publishing: boolean; readonly hasTopics: boolean }): ArticleFormErrors {
-  const errors: ArticleFormErrors = {};
+  const errors: ArticleFormErrors = form.screen === null ? {} : screenErrors(form.screen);
   if (length(form.title) === 0) errors.title = 'REQUIRED';
   else if (length(form.title) > MAX_ARTICLE_TITLE) errors.title = 'TOO_LONG';
   if (length(form.summary) > MAX_ARTICLE_SUMMARY) errors.summary = 'TOO_LONG';

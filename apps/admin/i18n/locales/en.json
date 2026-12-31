@@ -9896,6 +9896,27 @@
           "stay": "Keep reviewing",
           "discard": "Discard"
         }
+      },
+      "screen": {
+        "title": "Do it now",
+        "titleIn": "Do it now, in {language}",
+        "hint": "In the academy portal, the article ends with a button that opens the screen it explains in another tab.",
+        "name": "Screen name",
+        "nameHint": "It goes in the button, after “Open”. For example, “Documents”.",
+        "url": "Screen address",
+        "urlHint": "It starts with https:// and has to work for every customer: with nothing from one account in particular.",
+        "reasons": {
+          "name": {
+            "REQUIRED": "Write the name of the screen.",
+            "TOO_LONG": "It is too long: up to 40 characters.",
+            "INVALID": "It has to be a single line of text."
+          },
+          "url": {
+            "REQUIRED": "Write the address of the screen.",
+            "TOO_LONG": "It is too long: up to 500 characters.",
+            "INVALID": "It has to be a whole address that starts with https://."
+          }
+        }
       }
     },
     "completers": {

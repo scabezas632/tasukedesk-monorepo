@@ -2995,6 +2995,14 @@
             ],
             "type": "string"
           },
+          "screen": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArticleScreen"
+              }
+            ],
+            "nullable": true
+          },
           "summary": {
             "type": "string"
           },
@@ -3036,7 +3044,8 @@
           "video",
           "videos",
           "captions",
-          "audio"
+          "audio",
+          "screen"
         ],
         "type": "object"
       },
@@ -3530,6 +3539,22 @@
         ],
         "type": "object"
       },
+      "ArticleScreen": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url"
+        ],
+        "type": "object"
+      },
       "ArticleTally": {
         "additionalProperties": false,
         "properties": {
@@ -3629,6 +3654,14 @@
             ],
             "nullable": true
           },
+          "screen": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArticleScreen"
+              }
+            ],
+            "nullable": true
+          },
           "summary": {
             "type": "string"
           },
@@ -3651,7 +3684,8 @@
           "text",
           "videos",
           "captions",
-          "audio"
+          "audio",
+          "screen"
         ],
         "type": "object"
       },
@@ -10985,6 +11019,14 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "type": "string"
           },
+          "screen": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WrittenArticleScreen"
+              }
+            ],
+            "nullable": true
+          },
           "summary": {
             "maxLength": 1200,
             "type": "string"
@@ -12812,6 +12854,14 @@
             "minimum": 1,
             "type": "integer"
           },
+          "screen": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArticleScreen"
+              }
+            ],
+            "nullable": true
+          },
           "section": {
             "allOf": [
               {
@@ -12858,7 +12908,8 @@
           "givesCertificate",
           "video",
           "videos",
-          "section"
+          "section",
+          "screen"
         ],
         "type": "object"
       },
@@ -23856,6 +23907,14 @@
             ],
             "type": "string"
           },
+          "screen": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WrittenArticleScreen"
+              }
+            ],
+            "nullable": true
+          },
           "summary": {
             "maxLength": 1200,
             "type": "string"
@@ -23915,6 +23974,14 @@
             "maximum": 9007199254740991,
             "minimum": 1,
             "type": "integer"
+          },
+          "screen": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WrittenArticleScreen"
+              }
+            ],
+            "nullable": true
           },
           "summary": {
             "maxLength": 1200,
@@ -34504,6 +34571,24 @@
           "number",
           "publishedAt",
           "transitionCount"
+        ],
+        "type": "object"
+      },
+      "WrittenArticleScreen": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 160,
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url"
         ],
         "type": "object"
       },

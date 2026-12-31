@@ -24,8 +24,8 @@ const clock = new FakeClock(new Date('2026-12-26T12:00:00.000Z'));
 const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
 const ctx = (agentId = ANA) => contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [], teamIds: [] }, correlationId: 'corr-1' });
 
-const spanish = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, captionsId: null, audioId: null, ...overrides });
-const english = (overrides: Partial<TranslationContent> = {}): TranslationContent => ({ title: 'Change the password', summary: 'The steps.', text: '# Steps', captionsId: null, audioId: null, ...overrides });
+const spanish = (overrides: Partial<ArticleContent> = {}): ArticleContent => ({ title: 'Cambiar la clave', summary: 'Los pasos.', text: '# Pasos', topicIds: [TOPIC], language: 'es', video: null, captionsId: null, audioId: null, screen: null, ...overrides });
+const english = (overrides: Partial<TranslationContent> = {}): TranslationContent => ({ title: 'Change the password', summary: 'The steps.', text: '# Steps', captionsId: null, audioId: null, screen: null, ...overrides });
 
 const draft = (overrides: Partial<ArticleContent> = {}): Article => {
   const article = expectOk(Article.create({ productId: PRODUCT, content: spanish(overrides) }, ctx()));
@@ -277,6 +277,19 @@ describe('the translations of an article', () => {
     expect([translationOf(article)?.draft?.captionsId, article.pullEvents().map(({ type }) => type)]).toEqual([null, [ARTICLE_TRANSLATION_UPDATED]]);
     expect(expectErr(article.saveTranslation('en', { ...unsaid, audioId: 'Hola' }, ctx()), InvalidArticleError)).toMatchObject({ field: 'audio', reason: 'INVALID' });
     expect(expectErr(article.saveTranslation('en', { ...unsaid, captionsId: 'Hola' }, ctx()), InvalidArticleError)).toMatchObject({ field: 'captions', reason: 'INVALID' });
+  });
+
+  it('names the screen it explains in its own words, which stay when nothing is said of them (ADR-0189)', () => {
+    const [documentos, documents] = [{ name: 'Documentos', url: 'https://app.example.test/es/documents' }, { name: 'Documents', url: 'https://app.example.test/en/documents' }];
+    const unsaid = { title: 'Change the password', summary: 'The steps.', text: '# Steps' };
+    const article = published({ screen: documentos });
+    expectOk(article.saveTranslation('en', unsaid, ctx()));
+    expect(translationOf(article)?.draft?.screen).toBeNull();
+    expectOk(article.saveTranslation('en', { ...unsaid, screen: documents }, ctx()));
+    expectOk(article.saveTranslation('en', { ...unsaid, title: 'Another' }, ctx()));
+    expectOk(article.publishTranslation('en', { original: 1 }, ctx()));
+    expect((['es', 'en'] as const).map((language) => article.publishedIn(language)?.content.screen)).toEqual([documentos, documents]);
+    expect(expectErr(article.saveTranslation('en', { ...unsaid, screen: { name: 'Hola', url: '' } }, ctx()), InvalidArticleError)).toMatchObject({ field: 'screen.url', reason: 'REQUIRED' });
   });
 
   it('names the files of each language apart', () => {
