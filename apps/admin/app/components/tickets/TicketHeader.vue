@@ -13,7 +13,7 @@ import DiscardStamp from './DiscardStamp.vue';
 import TicketBulletinTag from './TicketBulletinTag.vue';
 import TicketLinkMarks from './TicketLinkMarks.vue';
 import { ticketLinkMarks } from '../../utils/ticket-links';
-import { ticketCustomer } from '../../utils/ticket-people';
+import { ticketCustomer, ticketTitle } from '../../utils/ticket-people';
 import PriorityTape from './PriorityTape.vue';
 import StatusSeal from './StatusSeal.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
@@ -60,11 +60,11 @@ const failure = ref<string>();
 const field = useTemplateRef<HTMLInputElement>('field');
 const opener = useTemplateRef<{ $el: HTMLElement }>('opener');
 
-const title = computed(() => props.ticket.subject ?? props.ticket.excerpt);
+const title = computed(() => ticketTitle(props.ticket, t));
 /** What the customer reads as the subject (ADR-0043): their own words, never the rewrite. Shown only when it differs from the title above. */
 const customerSubject = computed(() => props.ticket.originalSubject ?? props.ticket.excerpt);
 /** ADR-0147: on an internal request, the customer it is about; its contact, the agent who opened it, has a row of its own («Solicitada por»). */
-const customer = computed(() => ticketCustomer(props.ticket));
+const customer = computed(() => ticketCustomer(props.ticket, t));
 const company = computed(() => (customer.value.companyId == null ? undefined : cellText(customer.value.companyId, props.lookup.companyName(customer.value.companyId))));
 /**
  * The customer on one line: the name links to their page in the contacts directory (ADR-0057), the company after it to the page of the company, each with its history of tickets. A company
@@ -268,7 +268,7 @@ defineExpose({ settle, settleCopy });
         </UiButton>
       </h2>
       <p
-        v-if="!editing && customerSubject !== title"
+        v-if="!editing && ticket.erasedAt === undefined && customerSubject !== title"
         class="head__customer-subject"
         data-part="customer-subject"
       >
@@ -419,7 +419,7 @@ defineExpose({ settle, settleCopy });
       </ConfigDialog>
       <!-- ADR-0147 §4: it opens the inbox of this product, where the customer of an internal request has no tickets: their page has their history. -->
       <p
-        v-if="!ticket.originCustomer"
+        v-if="!ticket.originCustomer && ticket.erasedAt === undefined"
         class="head__wide"
       >
         <NuxtLink

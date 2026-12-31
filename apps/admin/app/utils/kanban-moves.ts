@@ -10,10 +10,17 @@ import type { WorkflowVersions } from './workflow-versions';
  * What a move needs of a ticket: the ticket, where it is, and the workflow version it lives in (`null` outside a workflow, ADR-0064 §5); its category and its discard, when known,
  * say whether it can move at all.
  */
-export type MovableTicket = Pick<TicketListItem, 'id' | 'number' | 'productId' | 'statusId' | 'workflowVersion'> & Partial<Pick<TicketListItem, 'statusCategory' | 'discard'>>;
+export type MovableTicket = Pick<TicketListItem, 'id' | 'number' | 'productId' | 'statusId' | 'workflowVersion'> & Partial<Pick<TicketListItem, 'statusCategory' | 'discard' | 'erasedAt'>>;
 
-/** Why a ticket does not move whatever its workflow says: a discarded or `CLOSED` ticket never changes status (the API refuses it too). */
-export type StillReason = 'discarded' | 'closed';
+/** Why a ticket does not move whatever its workflow says: a discarded or `CLOSED` ticket, or one whose personal data was erased (ADR-0191 §4), never changes status (the API refuses it too). */
+export type StillReason = 'erased' | 'discarded' | 'closed';
+
+/** Why a ticket takes no change from a list, or `undefined` when it does. */
+export function stillReason(item: Partial<Pick<TicketListItem, 'statusCategory' | 'discard' | 'erasedAt'>>): StillReason | undefined {
+  if (item.erasedAt !== undefined) return 'erased';
+  if (item.discard != null) return 'discarded';
+  return item.statusCategory === 'CLOSED' ? 'closed' : undefined;
+}
 
 /** What the board says aloud after a move: it went through, or the API refused it with a code (and a reason, when it names one). `id` changes every time, so the same words said twice are announced twice. */
 export type MoveAnnouncement =
@@ -53,7 +60,7 @@ export function createKanbanMoves({ workflows, lookup, transition, refresh }: Ka
   const state = reactive<KanbanMovesState>({ moving: {}, failures: {}, versions: {}, announcement: undefined, confirming: undefined });
   let said = 0;
   const keyOf = (item: MovableTicket): string => `${item.productId}:${String(item.workflowVersion)}`;
-  const still = (item: MovableTicket): StillReason | undefined => (item.discard != null ? 'discarded' : item.statusCategory === 'CLOSED' ? 'closed' : undefined);
+  const still = (item: MovableTicket): StillReason | undefined => stillReason(item);
   const movable = (item: MovableTicket): boolean => item.workflowVersion !== null && still(item) === undefined;
 
   /** Reads the workflow versions of the movable cards that are not read or being read yet; one that failed is asked for again. */

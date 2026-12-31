@@ -838,6 +838,12 @@
     "reviewAutomationRules": "Automation rules stopped changing this ticket after too many automatic updates.",
     "reviewAutomationRulesLink": "Review automation rules",
     "surveySuppressed": "This ticket is marked to skip the satisfaction survey.",
+    "erased": {
+      "title": "Data erased",
+      "person": "Erased person",
+      "message": "Text erased",
+      "notice": "This ticket's personal data was erased on {date}, at the person's request. Its figures remain, and the ticket takes no more changes."
+    },
     "addressBounced": "An earlier email to this contact bounced ({reason}, {date}). You can still send the reply.",
     "replyComposer": {
       "heading": "Reply to the customer · the customer will read it",
@@ -2199,6 +2205,7 @@
       "changeStatus": "Change status",
       "changeStatusOf": "Change the status of {number}",
       "still": {
+        "erased": "A ticket whose data was erased does not change status.",
         "discarded": "A discarded ticket does not change status.",
         "closed": "A closed ticket does not change status."
       },
@@ -2251,6 +2258,7 @@
       "me": "Assign to me",
       "loading": "Loading people…",
       "still": {
+        "erased": "A ticket whose data was erased does not change assignee.",
         "discarded": "A discarded ticket does not change assignee.",
         "closed": "A closed ticket does not change assignee."
       },

@@ -57,6 +57,13 @@ const card = (overrides: Partial<TicketListItem> = {}, props: Record<string, unk
 
 // ADR-0064 §6: the card shows the row's data without the status, which the column already says, and no new personal data.
 describe('a card of the kanban board', () => {
+  // ADR-0191 §4: the figures of the ticket stay, and its contact is nobody's.
+  it('says in the place of the subject and of the customer that the data of a ticket was erased', () => {
+    const wrapper = card({ subject: null, excerpt: '', erasedAt: '2026-10-07T08:00:00.000Z', statusCategory: 'SOLVED', contact: { contactId: '00000000-0000-7000-8000-000000000000', displayName: 'Erased person', companyId: null } });
+    expect(wrapper.get('[data-part="excerpt"]').text()).toBe('Datos eliminados');
+    expect(wrapper.get('[data-part="client"]').text()).toBe('Persona eliminada');
+  });
+
   it('leads with the priority tape: the priority and the time since the last message', () => {
     const wrapper = card();
     expect(wrapper.get('[data-part="code"]').text()).toBe('URG');

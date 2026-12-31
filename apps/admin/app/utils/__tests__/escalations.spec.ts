@@ -293,6 +293,7 @@ describe('who is offered to link a ticket (ADR-0066 §1, §2)', () => {
     expect(canLinkTicket({ ...desk, memberships: [] }, ticket)).toBe(false);
     expect(canLinkTicket(desk, { ...ticket, statusCategory: 'SOLVED' })).toBe(false);
     expect(canLinkTicket(desk, { ...ticket, discard: { reason: 'SPAM' } })).toBe(false);
+    expect(canLinkTicket(desk, { ...ticket, erasedAt: '2026-10-08T07:00:00.000Z' })).toBe(false); // ADR-0191 §4
   });
 });
 

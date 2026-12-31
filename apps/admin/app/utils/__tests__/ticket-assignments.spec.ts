@@ -75,6 +75,7 @@ describe('who a ticket of the inbox can be given to', () => {
   it.each([
     ['discarded', ticket({ discard: { reason: 'SPAM', discardedAt: '2026-10-08T08:00:00.000Z' } })],
     ['closed', ticket({ statusCategory: 'CLOSED' })],
+    ['erased', ticket({ statusCategory: 'SOLVED', erasedAt: '2026-10-08T08:00:00.000Z' })], // ADR-0191 §4
   ])('is nobody when the ticket is %s, and no assignment is asked for', async (why, item) => {
     const { assignments, assign } = setup();
     expect(assignments.still(item)).toBe(why);

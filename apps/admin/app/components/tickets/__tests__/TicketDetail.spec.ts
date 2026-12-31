@@ -17,7 +17,7 @@ import TicketWideDock from '../TicketWideDock.vue';
 import TicketFields from '../TicketFields.vue';
 import { createLookup } from '../../../utils/directory';
 import { fieldOf, textOf, write } from './editor-helpers';
-import { NOW, lookup, stubWorkspace, ticket } from './fixtures';
+import { erasedTicket, NOW, lookup, stubWorkspace, ticket } from './fixtures';
 import { bulletin as bulletinRead, summary as bulletinSummary } from '../../shirase/__tests__/bulletin-fixtures';
 import { dependency } from '../../internal-requests/__tests__/fixtures';
 
@@ -872,6 +872,23 @@ describe('what the ticket says under its header', () => {
     expect(fact.classes()).toContain('notice--fact');
     expect(fact.text()).toBe(es.tickets.surveySuppressed);
     suppressed.unmount();
+  });
+
+  // ADR-0191 §4: an empty conversation would read as a failure, so the ticket says what happened, and offers no change the API would refuse.
+  it('says when the personal data of a ticket was erased, in its notice and in each message, and offers nothing on it', async () => {
+    changedOnServer = { tk1: { ...erasedTicket(), id: 'tk1', number: 'IBU-1' } };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    const notice = wrapper.get('[data-part="erased"]');
+    expect(notice.classes()).toContain('notice--fact');
+    expect(notice.text()).toContain('7 oct 2026');
+    const thread = wrapper.get('[data-part="activity"]');
+    expect(thread.text()).not.toContain('Erased person');
+    expect(thread.text()).toContain('Persona eliminada');
+    expect(thread.findAll('[data-part="body"]').map((body) => body.text())).toEqual(['Texto eliminado', 'Texto eliminado', 'Texto eliminado']);
+    expect(wrapper.find('[data-part="compose-foot"]').exists()).toBe(false);
+    expect(wrapper.find('a[href*="00000000-0000-7000-8000-000000000000"]').exists()).toBe(false);
+    wrapper.unmount();
   });
 
   // ADR-0118 §10: «Contexto», read-only, in the side column; a ticket without it shows nothing.

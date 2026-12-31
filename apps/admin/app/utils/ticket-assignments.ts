@@ -2,13 +2,14 @@ import { reactive } from 'vue';
 import type { AgentMe, TicketListItem } from '@tasuke/sdk';
 import { UNKNOWN } from './directory';
 import type { Lookup } from './directory';
+import { stillReason } from './kanban-moves';
 import type { StillReason } from './kanban-moves';
 import { problemCode, problemMessageKey } from './problem';
 import { assignTargets } from './ticket-capabilities';
 import { listAvatarOf } from './agent-avatar';
 
 /** What an assignment needs of a ticket of the list: who has it, the facts that say whether it can change, and the status it shows in (a board reads that column again). */
-export type AssignableTicket = Pick<TicketListItem, 'id' | 'number' | 'productId' | 'ownerTeamId' | 'assigneeId' | 'statusId' | 'statusCategory' | 'discard'>;
+export type AssignableTicket = Pick<TicketListItem, 'id' | 'number' | 'productId' | 'ownerTeamId' | 'assigneeId' | 'statusId' | 'statusCategory' | 'discard' | 'erasedAt'>;
 
 /**
  * One line of an assignee picker: the viewer («Asignarme»), another agent of the product, or nobody («Sin asignar»). `current` marks who has the ticket now; `disabled` is a current
@@ -67,7 +68,7 @@ const factsOf = (item: AssignableTicket) => ({ productId: item.productId, ownerT
 export function createTicketAssignments({ me, lookup, assign, refresh }: TicketAssignmentsDeps) {
   const state = reactive<TicketAssignmentsState>({ assigning: {}, failures: {}, announcement: undefined });
   let said = 0;
-  const still = (item: AssignableTicket): StillReason | undefined => (item.discard != null ? 'discarded' : item.statusCategory === 'CLOSED' ? 'closed' : undefined);
+  const still = (item: AssignableTicket): StillReason | undefined => stillReason(item);
 
   /**
    * The lines of the picker of a ticket: «Asignarme», the others by name, «Sin asignar»; none for a ticket that takes no change. `undefined` while the signed-in agent is not read: who

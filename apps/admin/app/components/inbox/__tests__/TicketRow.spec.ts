@@ -65,7 +65,18 @@ const NuxtLink = { props: ['to'], template: '<a :href="to"><slot /></a>' };
 const row = (overrides: Partial<TicketListItem> = {}, props: Record<string, unknown> = {}) =>
   mount(TicketRow, { props: { item: item(overrides), lookup, now: NOW, selected: false, to: '/inbox/tk1', ...props }, global: { stubs: { NuxtLink } }, attachTo: document.createElement('tbody') });
 
+// What the API answers of a ticket whose personal data was erased (ADR-0191 §4): the figures stay, and its contact is nobody's.
+const ERASED = { subject: null, excerpt: '', erasedAt: '2026-10-07T08:00:00.000Z', statusCategory: 'SOLVED', contact: { contactId: '00000000-0000-7000-8000-000000000000', displayName: 'Erased person', companyId: null } } as const;
+
 describe('a row of the inbox', () => {
+  it('says in the place of the subject and of the customer that the data of a ticket was erased', () => {
+    const wrapper = row(ERASED);
+    expect(wrapper.get('[data-part="excerpt"]').text()).toBe('Datos eliminados');
+    expect(wrapper.get('[data-part="client"]').text()).toBe('Persona eliminada');
+    expect(wrapper.get('[data-part="client"]').attributes('title')).toBe('Persona eliminada');
+    expect(wrapper.get('[data-part="number"]').text()).toBe('IBU-1042');
+  });
+
   it('wears the priority tape first: priority code and time since the last message', () => {
     const wrapper = row();
     expect(wrapper.get('[data-part="code"]').text()).toBe('URG');

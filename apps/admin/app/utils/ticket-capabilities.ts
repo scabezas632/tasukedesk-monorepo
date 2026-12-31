@@ -22,9 +22,11 @@ export interface TicketFacts {
   readonly assigneeAccess?: true;
   /** Present (true) when the agent reads the ticket and writes nothing of it, a VIEWER of its product (ADR-0121 §5): the panel offers no change at all. */
   readonly readOnlyAccess?: true;
+  /** Present when the personal data of the ticket was erased (ADR-0191 §4): only its figures are left, and the API refuses every change of it. */
+  readonly erasedAt?: string;
 }
 
-/** Every capability off: what a read-only ticket offers (ADR-0121). */
+/** Every capability off: what a read-only ticket offers (ADR-0121), and an erased one (ADR-0191). */
 const NOTHING = {
   subject: false,
   triage: false,
@@ -50,7 +52,7 @@ const NOTHING = {
  */
 export function capabilitiesOf(me: AgentMe, ticket: TicketFacts) {
   // ADR-0121 §3, §5: a ticket the API marks read-only offers nothing, whatever else the view or the agent's memberships say; attachments are still downloaded.
-  if (ticket.readOnlyAccess === true) return NOTHING;
+  if (ticket.readOnlyAccess === true || ticket.erasedAt !== undefined) return NOTHING;
   const discarded = ticket.discard !== null;
   const open = !discarded && ticket.statusCategory !== 'CLOSED';
   // ADR-0055 §6 and ADR-0063 §1: through an escalation, or as an agent of the product, the ticket is read; the owner team and a supervisor work it (`viewerOf` of the API).

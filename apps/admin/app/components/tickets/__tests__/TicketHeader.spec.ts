@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setDisplayTimeZone } from '../../../utils/format';
 import { slaBadge } from '../../../utils/sla-badge';
 import TicketHeader from '../TicketHeader.vue';
-import { NOW, lookup, ticket } from './fixtures';
+import { NOW, erasedTicket, lookup, ticket } from './fixtures';
 
 // The real badge, except where a test needs one the contract does not give today (a paused clock with a due moment).
 vi.mock('../../../utils/sla-badge', async (importOriginal) => {
@@ -58,6 +58,17 @@ describe('the customer of the ticket', () => {
   it('puts nothing but the id of the contact in the address of the link', () => {
     const link = header().get('[data-part="contact-link"]');
     expect(link.attributes('href')).not.toMatch(/@|Jane/);
+  });
+});
+
+// ADR-0191 §4: every erased ticket has the same contact, so a link by its id would lead to the tickets of others.
+describe('a ticket whose personal data was erased', () => {
+  it('says so in the place of the subject and of the customer, and links to nobody', () => {
+    const wrapper = header({ ...erasedTicket() }, { canEdit: false });
+    expect(wrapper.get('h2').text()).toBe('Datos eliminados');
+    expect(wrapper.get('[data-part="contact"]').text()).toBe('Persona eliminada');
+    expect(wrapper.find('[data-part="customer-subject"]').exists()).toBe(false);
+    expect(wrapper.findAll('a')).toHaveLength(0);
   });
 });
 

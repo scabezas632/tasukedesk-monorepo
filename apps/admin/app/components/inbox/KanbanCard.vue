@@ -7,7 +7,7 @@ import type { MenuHandle } from '../../utils/context-menu';
 import type { Lookup } from '../../utils/directory';
 import type { KanbanMoves } from '../../utils/kanban-moves';
 import type { TicketAssignments } from '../../utils/ticket-assignments';
-import { ticketCompany, ticketCompanyTagIds, ticketCustomer } from '../../utils/ticket-people';
+import { ticketCompany, ticketCompanyTagIds, ticketCustomer, ticketTitle } from '../../utils/ticket-people';
 import QueueCard from '../queue/QueueCard.vue';
 import SlaBadge from '../sla/SlaBadge.vue';
 import TicketAssignee from './TicketAssignee.vue';
@@ -47,8 +47,9 @@ const props = withDefaults(
   { moving: false, moves: undefined, assignments: undefined, checkable: false, checked: false, checkLocked: false },
 );
 defineEmits<{ check: [range: boolean] }>();
+const { t } = useI18n();
 
-const customer = computed(() => ticketCustomer(props.item));
+const customer = computed(() => ticketCustomer(props.item, t));
 const company = computed(() => ticketCompany(props.item, props.lookup));
 /** «Constructora Andes · Jane Customer», whole, for whoever sees it cut. */
 const clientText = computed(() => (company.value === undefined ? customer.value.displayName : `${company.value} · ${customer.value.displayName}`));
@@ -69,7 +70,7 @@ const triggers = contextMenuTriggers((point, back) => void ticketMenu.value?.ope
     :priority="item.priority"
     :waiting-since="item.lastMessageAt"
     :subject="item.subject"
-    :excerpt="item.excerpt"
+    :excerpt="ticketTitle(item, t)"
     :selected="selected"
     :moving="moving"
     @contextmenu="triggers.contextmenu"

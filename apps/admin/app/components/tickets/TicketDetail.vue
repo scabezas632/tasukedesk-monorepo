@@ -8,9 +8,11 @@ import { useProductCalendarZone } from '../../composables/useProductCalendarZone
 import { administersProduct, worksInProduct } from '../../utils/navigation';
 import { PRODUCT_PARAMETER } from '../../utils/product-address';
 import { problemCode, problemCustomFieldErrors } from '../../utils/problem';
+import { formatDate } from '../../utils/format';
 import { swipeDirection } from '../../utils/swipe';
 import type { Point } from '../../utils/swipe';
 import { capabilitiesOf, assignTargets as targetsOf } from '../../utils/ticket-capabilities';
+import { ticketTitle } from '../../utils/ticket-people';
 import { changeErrorKey, createTicketDetailStore } from '../../utils/ticket-detail-store';
 import type { ReplyExtras } from '../../utils/ticket-detail-store';
 import { pushToast } from '../../utils/toasts';
@@ -65,7 +67,7 @@ import CommonReplyDialog from './CommonReplyDialog.vue';
 import { canRelateTickets } from '../../utils/ticket-relations';
 import { canMoveTicket, moveNoteChoices } from '../../utils/ticket-move';
 import { useMoveDestinations } from '../../composables/useMoveDestinations';
-import type { MoveTicketToProductRequest, SplitTicketRequest } from '@tasuke/sdk';
+import type { AgentTicketView, MoveTicketToProductRequest, SplitTicketRequest } from '@tasuke/sdk';
 import MoveToProductDialog from './MoveToProductDialog.vue';
 import SplitMessageDialog from './SplitMessageDialog.vue';
 import { asksDependencyConfirmation, canOpenInternalRequest, openDependencyLines, openerName } from '../../utils/internal-requests';
@@ -94,7 +96,7 @@ const props = withDefaults(
  * `opened` says the product of the ticket once it is read, once per ticket opened: `lookup` is the directory of the product in use, so the page makes that product the ticket's.
  */
 const emit = defineEmits<{ changed: []; opened: [productId: string]; navigate: [direction: 'next' | 'previous']; back: []; expand: [full: boolean]; 'update:conversationHash': [hash: string] }>();
-const { t, te } = useI18n();
+const { t, te, locale } = useI18n();
 const api = useApi();
 
 /** The message to split and the ticket it was asked for: a confirmation only counts for the ticket it was opened on. */
@@ -578,6 +580,12 @@ const escalationChanged = (): void => {
   emit('changed');
 };
 const capabilities = computed(() => (ticket.value === undefined ? undefined : capabilitiesOf(props.me, ticket.value)));
+/** ADR-0191 §4: who wrote and what they said were erased with the person; the messages keep their place, their side and their time. */
+const contactName = computed(() => (ticket.value?.erasedAt === undefined ? (ticket.value?.contact.displayName ?? '') : t('tickets.erased.person')));
+const thread = computed<AgentTicketView['messages']>(() => {
+  const { messages = [], erasedAt } = ticket.value ?? {};
+  return erasedAt === undefined ? messages : messages.map((message) => (message.body === '' ? { ...message, body: t('tickets.erased.message') } : message));
+});
 /**
  * ADR-0118 §10: the custom field catalog of the ticket's product, which names the values of «Campos» and says which ones its topic asks for. A change goes through the BFF;
  * the ticket and its history are read again, and a refusal comes back to the section with the keys it names.
@@ -796,7 +804,7 @@ const onTouchEnd = (event: TouchEvent): void => {
         class="detail__spacer"
         :column="sideId"
         :number="ticket.number"
-        :subject="ticket.subject ?? ticket.excerpt"
+        :subject="ticketTitle(ticket, t)"
         :category="ticket.statusCategory"
         :status-name="statusName"
       />
@@ -897,7 +905,7 @@ const onTouchEnd = (event: TouchEvent): void => {
       v-if="docks && ticket && capabilities && store.state.status === 'ready'"
       :key="`dock-${ticketId}`"
       :number="ticket.number"
-      :subject="ticket.subject ?? ticket.excerpt"
+      :subject="ticketTitle(ticket, t)"
       :category="ticket.statusCategory"
       :status-name="statusName"
       @riding="(value) => (riding = value)"
@@ -989,6 +997,14 @@ const onTouchEnd = (event: TouchEvent): void => {
         {{ t('inbox.stale') }}
       </UiNotice>
       <UiNotice
+        v-if="ticket.erasedAt"
+        tone="fact"
+        flush
+        data-part="erased"
+      >
+        {{ t('tickets.erased.notice', { date: formatDate(ticket.erasedAt, locale) }) }}
+      </UiNotice>
+      <UiNotice
         v-if="ticket.mailboxReadOnly"
         tone="warning"
         flush
@@ -1069,7 +1085,7 @@ const onTouchEnd = (event: TouchEvent): void => {
       <!-- ADR-0124 §2, §8: the ticket's Linear issue and the one a move detached; «Crear issue en Linear» only for an agent who works the ticket (never a VIEWER). -->
       <TicketLinearIssue
         :ticket-id="ticket.id"
-        :can-create="worksInProduct(me, ticket.productId ?? undefined)"
+        :can-create="ticket.erasedAt === undefined && worksInProduct(me, ticket.productId ?? undefined)"
         :revision="`${ticket.productId ?? ''}|${ticket.statusId}|${ticket.discard ? 'discarded' : ''}`"
       />
       <!-- ADR-0170 §4: what the customer read before they wrote; nothing for a ticket without readings. -->
@@ -1139,7 +1155,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           :view="activityView"
           :lookup="lookup"
           :contact-id="ticket.contact.contactId"
-          :contact-name="ticket.contact.displayName"
+          :contact-name="contactName"
           :revision="activityRevision"
           :automation-rule-name="automationRuleName"
           :custom-field-label="customFieldLabel"
@@ -1149,8 +1165,8 @@ const onTouchEnd = (event: TouchEvent): void => {
             <TicketMessages
               :ticket-id="ticket.id"
               :product-id="ticket.productId"
-              :messages="ticket.messages"
-              :contact-name="ticket.contact.displayName"
+              :messages="thread"
+              :contact-name="contactName"
               :lookup="lookup"
               :can-split="capabilities.split"
               :splitting="store.state.busy ? splitting : undefined"

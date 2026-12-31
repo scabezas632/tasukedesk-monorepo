@@ -243,7 +243,8 @@ export function linkCandidates(
 }
 
 /** Whether the panel offers to link the ticket to an open escalation (ADR-0066 §1, §2): to its help desk, on a ticket that takes escalations. The API decides. */
-export function canLinkTicket(me: AgentMe, ticket: { readonly productId: string; readonly ownerTeamId: string; readonly discard: unknown; readonly statusCategory: string }): boolean {
+export function canLinkTicket(me: AgentMe, ticket: { readonly productId: string; readonly ownerTeamId: string; readonly discard: unknown; readonly statusCategory: string; readonly erasedAt?: string }): boolean {
+  if (ticket.erasedAt !== undefined) return false; // ADR-0191 §4
   return me.memberships.some((membership) => membership.productId === ticket.productId) && me.teamIds.includes(ticket.ownerTeamId) && notEscalatableReason(ticket) === undefined;
 }
 

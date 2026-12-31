@@ -5,7 +5,7 @@ import type { RouteLocationRaw } from 'vue-router';
 import { contextMenuTriggers } from '../../utils/context-menu';
 import type { MenuHandle } from '../../utils/context-menu';
 import { formatDate, formatDateTime, formatShortDate } from '../../utils/format';
-import { ticketCompany, ticketCompanyTagIds, ticketCustomer } from '../../utils/ticket-people';
+import { ticketCompany, ticketCompanyTagIds, ticketCustomer, ticketTitle } from '../../utils/ticket-people';
 import { restoreDeadline, waitSince } from '../../utils/triage';
 import { UNKNOWN } from '../../utils/directory';
 import type { Lookup } from '../../utils/directory';
@@ -72,7 +72,7 @@ const { t, locale } = useI18n();
 
 const status = computed(() => props.lookup.status(props.item.statusId));
 const statusName = computed(() => status.value?.name ?? (props.statusFallback === 'category' ? categoryText.value : UNKNOWN));
-const customer = computed(() => ticketCustomer(props.item));
+const customer = computed(() => ticketCustomer(props.item, t));
 const company = computed(() => ticketCompany(props.item, props.lookup));
 /** `hideCompany` is for the page of the company of the ticket's contact, which is not the one of the customer an internal request is about (ADR-0147). */
 const showCompany = computed(() => company.value !== undefined && (!props.hideCompany || props.item.originCustomer !== undefined));
@@ -135,7 +135,7 @@ const rowListeners = computed(() =>
     :priority="item.priority"
     :waiting-since="item.lastMessageAt"
     :subject="item.subject"
-    :excerpt="item.excerpt"
+    :excerpt="ticketTitle(item, t)"
     :class="{ 'row--menu': menu }"
     v-on="rowListeners"
   >

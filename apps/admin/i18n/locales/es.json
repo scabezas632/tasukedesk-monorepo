@@ -838,6 +838,12 @@
     "reviewAutomationRules": "Las reglas de automatización dejaron de cambiar este ticket tras demasiadas actualizaciones automáticas.",
     "reviewAutomationRulesLink": "Revisar reglas de automatización",
     "surveySuppressed": "Este ticket está marcado para no recibir encuesta de satisfacción.",
+    "erased": {
+      "title": "Datos eliminados",
+      "person": "Persona eliminada",
+      "message": "Texto eliminado",
+      "notice": "Los datos personales de este ticket se eliminaron el {date}, a pedido de la persona. Quedan sus datos estadísticos, y el ticket ya no admite cambios."
+    },
     "addressBounced": "Un correo anterior a este contacto rebotó ({reason}, {date}). Puedes enviar la respuesta igualmente.",
     "replyComposer": {
       "heading": "Responder al cliente · lo verá el cliente",
@@ -2199,6 +2205,7 @@
       "changeStatus": "Cambiar estado",
       "changeStatusOf": "Cambiar el estado de {number}",
       "still": {
+        "erased": "Un ticket con los datos eliminados no cambia de estado.",
         "discarded": "Un ticket descartado no cambia de estado.",
         "closed": "Un ticket cerrado no cambia de estado."
       },
@@ -2251,6 +2258,7 @@
       "me": "Asignarme",
       "loading": "Cargando personas…",
       "still": {
+        "erased": "Un ticket con los datos eliminados no cambia de asignado.",
         "discarded": "Un ticket descartado no cambia de asignado.",
         "closed": "Un ticket cerrado no cambia de asignado."
       },

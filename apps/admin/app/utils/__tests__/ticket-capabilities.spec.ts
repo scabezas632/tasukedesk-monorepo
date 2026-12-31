@@ -33,6 +33,17 @@ describe('what the panel offers on a ticket', () => {
     expect(capabilitiesOf(me(), ticket({ statusCategory: 'CLOSED' }))).toMatchObject({ subject: false, triage: false, note: false, split: false, transition: false });
   });
 
+  // ADR-0191 §4: the API refuses every change of it, the tags, the company and the restore included.
+  it('offers nothing on a ticket whose personal data was erased, whoever looks', () => {
+    const admin = me({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] });
+    const discard = { reason: 'SPAM', discardedAt: '2026-10-01T00:00:00.000Z' };
+    for (const state of [{}, { statusCategory: 'SOLVED' }, { statusCategory: 'NEW', discard }]) {
+      const offered = capabilitiesOf(admin, ticket({ ...state, erasedAt: '2026-10-08T07:00:00.000Z' }));
+      expect(Object.values(offered).filter(Boolean)).toEqual([]);
+    }
+    expect(assignTargets(admin, ticket({ erasedAt: '2026-10-08T07:00:00.000Z' }), createLookup({ agents: [{ id: 'me', displayName: 'Ada', active: true }] } as never))).toEqual([]);
+  });
+
   it('offers the reply to the customer to the owner team only, never on a closed or discarded ticket (golden rule 1)', () => {
     expect(capabilitiesOf(me(), ticket()).reply).toBe(true);
     expect(capabilitiesOf({ ...me(), teamIds: [] }, ticket()).reply).toBe(false);

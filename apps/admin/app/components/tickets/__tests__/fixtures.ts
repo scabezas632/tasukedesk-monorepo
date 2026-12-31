@@ -70,3 +70,16 @@ export const ticket = (overrides: Partial<AgentTicketView> = {}): AgentTicketVie
   ],
   ...overrides,
 });
+
+/** What the API answers of a ticket whose personal data was erased (ADR-0191 §4): its figures stay, its messages are empty and its contact is nobody's. */
+export const erasedTicket = (overrides: Partial<AgentTicketView> = {}): AgentTicketView =>
+  ticket({
+    subject: null,
+    originalSubject: null,
+    excerpt: '',
+    statusCategory: 'SOLVED',
+    erasedAt: '2026-10-07T15:00:00.000Z',
+    contact: { contactId: '00000000-0000-7000-8000-000000000000', displayName: 'Erased person', companyId: null },
+    messages: ticket().messages.map((message) => ({ ...message, body: '' })),
+    ...overrides,
+  });
