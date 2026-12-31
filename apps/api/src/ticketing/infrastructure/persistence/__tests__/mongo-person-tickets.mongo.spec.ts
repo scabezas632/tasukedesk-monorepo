@@ -98,6 +98,13 @@ describe('MongoPersonTickets', () => {
     expect(numbers(await tickets.openedBy([ANA])).sort()).toEqual(['IBU-1', 'IBU-2', 'IBU-3', 'IBU-4', 'IBU-5', 'IBU-6', 'IBU-9']);
   });
 
+  it('leaves out the ones that were already erased, and follows what was made from them', async () => {
+    const kept = await ticket(1, ANA);
+    const erased = await ticket(2, EVA, { ...from('SPLIT', kept), erasedAt: new Date('2027-01-20T00:00:00.000Z') });
+    await ticket(3, EVA, from('FOLLOW_UP', erased));
+    expect(numbers(await tickets.openedBy([ANA]))).toEqual(['IBU-3', 'IBU-1']);
+  });
+
   it('finds the tickets of somebody else where they wrote, or where an address of theirs is or was in copy', async () => {
     const [theirs, wrote, participant, waiting, added, removed, delivered, quiet] = [await ticket(1, ANA), await ticket(2, EVA), await ticket(3, EVA), await ticket(4, EVA), await ticket(5, EVA), await ticket(6, EVA), await ticket(7, EVA), await ticket(8, EVA)];
     await message(theirs, { type: 'CONTACT', id: ANA });

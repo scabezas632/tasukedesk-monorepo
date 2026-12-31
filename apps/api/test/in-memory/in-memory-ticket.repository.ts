@@ -91,7 +91,7 @@ export class InMemoryTicketRepository implements TicketRepository, TicketSplitsR
   countBelowWorkflowVersionByStatus(productId: string, version: number): Promise<readonly TicketsInStatus[]> {
     const counts = new Map<string, number>();
     for (const row of this.rows.values()) {
-      if (row.productId !== canonicalUuid(productId) || row.state.type !== TicketStateType.PRODUCT || row.state.statusCategory === StatusCategory.CLOSED || row.state.workflowVersion >= version) continue;
+      if (row.productId !== canonicalUuid(productId) || row.state.type !== TicketStateType.PRODUCT || row.state.statusCategory === StatusCategory.CLOSED || row.state.workflowVersion >= version || row.erasedAt instanceof Date) continue;
       counts.set(row.state.statusId, (counts.get(row.state.statusId) ?? 0) + 1);
     }
     return Promise.resolve([...counts].map(([statusId, count]) => ({ statusId, count })));
@@ -100,7 +100,7 @@ export class InMemoryTicketRepository implements TicketRepository, TicketSplitsR
   private belowWorkflowVersion(productId: string, version: number): WorkflowVersionPosition[] {
     const product = canonicalUuid(productId);
     return this.rows.values().flatMap((row) =>
-      row.productId === product && row.state.type === TicketStateType.PRODUCT && row.state.statusCategory !== StatusCategory.CLOSED && row.state.workflowVersion < version ? [{ id: row.id, workflowVersion: row.state.workflowVersion }] : [],
+      row.productId === product && row.state.type === TicketStateType.PRODUCT && row.state.statusCategory !== StatusCategory.CLOSED && row.state.workflowVersion < version && !(row.erasedAt instanceof Date) ? [{ id: row.id, workflowVersion: row.state.workflowVersion }] : [],
     );
   }
 
@@ -173,7 +173,7 @@ export class InMemoryTicketRepository implements TicketRepository, TicketSplitsR
     const entered = [...this.rows.values()]
       .flatMap((r) => {
         const { state } = r;
-        if (r.productId !== productId || state.type !== TicketStateType.PRODUCT || state.statusCategory === StatusCategory.CLOSED) return [];
+        if (r.productId !== productId || state.type !== TicketStateType.PRODUCT || state.statusCategory === StatusCategory.CLOSED || r.erasedAt instanceof Date) return [];
         if ((query.statusCategory !== null && state.statusCategory !== query.statusCategory) || (query.statusId !== null && state.statusId !== query.statusId)) return [];
         return r.statusChangedAt.getTime() < query.enteredBefore.getTime() ? [{ id: r.id, statusChangedAt: new Date(r.statusChangedAt) }] : [];
       })

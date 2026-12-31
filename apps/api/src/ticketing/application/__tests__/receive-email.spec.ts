@@ -16,6 +16,7 @@ import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
+import { ERASED_PERSON } from '../../../shared/kernel/erased-person.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
@@ -844,6 +845,17 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
         it('quarantines it for a DISCARDED ticket', async () => {
           const first = await opened();
           await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(first.ticketId)), state: { type: 'DISCARDED', reason: 'NOT_SUPPORT', discardedAt: clock.now(), previous: { statusId: NEW_STATUS, statusCategory: 'NEW', workflowVersion: 1 } } }));
+          asAda();
+          expect((await receive.execute(fromAda(first, { participants: ['jane@example.org'] }))).isErr()).toBe(true);
+          expect(await messages.findByTicket(first.ticketId)).toHaveLength(1);
+        });
+
+        it('quarantines it for a ticket whose person was erased, and opens another for whoever had opened it (ADR-0191 §4)', async () => {
+          const first = await opened();
+          const erased = Ticket.fromSnapshot({ ...(await ticketOf(first.ticketId)), contactId: ERASED_PERSON.id, contact: { displayName: ERASED_PERSON.displayName, email: ERASED_PERSON.email, companyId: null }, erasedAt: clock.now() });
+          await tickets.save(erased);
+          const again = expectOk(await receive.execute(email({ references: [first.command.messageId] })));
+          expect(again).toMatchObject({ kind: 'OPENED' });
           asAda();
           expect((await receive.execute(fromAda(first, { participants: ['jane@example.org'] }))).isErr()).toBe(true);
           expect(await messages.findByTicket(first.ticketId)).toHaveLength(1);

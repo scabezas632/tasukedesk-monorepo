@@ -240,11 +240,12 @@ export class TicketNotReopenableError extends DomainError {
 
 /**
  * Only a discarded ticket is restored (`NOT_DISCARDED`), and only within 30 days of the discard (`WINDOW_EXPIRED`, ADR-0024). A ticket moved to another product
- * never is (`MOVED`, ADR-0095 §3): its case lives on in the ticket it became, and there are never two live tickets for one case.
+ * never is (`MOVED`, ADR-0095 §3): its case lives on in the ticket it became, and there are never two live tickets for one case. Nor is one whose person was erased
+ * (`ERASED`, ADR-0191 §4): it has nothing left to attend.
  */
 export class TicketNotRestorableError extends DomainError {
   readonly code = 'TICKET_NOT_RESTORABLE';
-  constructor(readonly reason: 'NOT_DISCARDED' | 'WINDOW_EXPIRED' | 'DISCARDED_FROM_TRIAGE' | 'MOVED') {
+  constructor(readonly reason: 'NOT_DISCARDED' | 'WINDOW_EXPIRED' | 'DISCARDED_FROM_TRIAGE' | 'MOVED' | 'ERASED') {
     super(`The ticket cannot be restored: ${reason}`, { problemField: { reason } });
   }
 }
@@ -485,11 +486,11 @@ export class RequesterConflictError extends DomainError {
 /**
  * The state the ticket is in does not allow the change: a CLOSED ticket is immutable (docs/03; a customer who writes to one
  * will get a follow-up ticket, which is not built yet), a DISCARDED one takes no replies, transitions or escalations
- * (ADR-0024) and a ticket in triage has no owner team to assign anybody from.
+ * (ADR-0024), a ticket in triage has no owner team to assign anybody from, and one whose person was erased keeps only its figures (`ERASED`, ADR-0191 §4).
  */
 export class TicketNotModifiableError extends DomainError {
   readonly code = 'TICKET_NOT_MODIFIABLE';
-  constructor(readonly reason: 'CLOSED' | 'DISCARDED' | 'PENDING_TRIAGE') {
+  constructor(readonly reason: 'CLOSED' | 'DISCARDED' | 'PENDING_TRIAGE' | 'ERASED') {
     super(`The ticket cannot be changed: ${reason}`);
   }
 }

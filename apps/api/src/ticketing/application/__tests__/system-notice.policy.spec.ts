@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ERASED_PERSON } from '../../../shared/kernel/erased-person.js';
 import { isSystemAddress, systemNoticeRefusal } from '../system-notice.policy.js';
 import type { SystemNoticeFacts } from '../system-notice.policy.js';
 
@@ -84,6 +85,10 @@ describe('the addresses a system notice never answers (ADR-0050 §4.3)', () => {
     'mailer-daemon@example.org', 'MAILER-DAEMON@example.org', 'postmaster@example.org', 'bounce@example.org', 'bounces+abc@example.org', 'noreply-billing@example.org',
   ])('%s is a system address', (address) => {
     expect(isSystemAddress(address)).toBe(true);
+  });
+
+  it('never writes to the person whose data was erased (ADR-0191 §4)', () => {
+    expect(isSystemAddress(ERASED_PERSON.email)).toBe(true);
   });
 
   it.each(['jane@example.org', 'noreplyjane@example.org', 'reply@example.org', 'postmasters-club@example.org', 'not-an-address'])('%s is a person', (address) => {

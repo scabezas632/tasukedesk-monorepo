@@ -630,6 +630,24 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findEnteredStatusBefore({ productId: PRODUCT, enteredBefore, statusCategory: null, statusId: null }, 10))).toEqual([]);
     });
 
+    // ADR-0191 §4: it keeps its status for the reports, and nothing that walks the tickets in work finds it.
+    it('keeps when the person of a ticket was erased, and no rule by time nor new version of the workflow finds it', async () => {
+      const solved = aTicket();
+      expectOk(solved.transitionTo({ statusId: NEXT_STATUS, statusCategory: StatusCategory.SOLVED }, ctx));
+      const other = aTicket();
+      expectOk(other.transitionTo({ statusId: NEXT_STATUS, statusCategory: StatusCategory.SOLVED }, ctx));
+      const erased = Ticket.fromSnapshot({ ...solved.toSnapshot(), erasedAt: new Date('2027-01-09T12:00:00.000Z') });
+      expectOk(await world.repository.save(erased));
+      expectOk(await world.repository.save(other));
+      expect((await stored(erased)).toSnapshot().erasedAt).toEqual(new Date('2027-01-09T12:00:00.000Z'));
+      expect((await stored(other)).erased).toBe(false);
+
+      const enteredBefore = new Date(ctx.now.getTime() + 60_000);
+      expect((await world.repository.findEnteredStatusBefore({ productId: PRODUCT, enteredBefore, statusCategory: null, statusId: null }, 10)).map(({ id }) => id)).toEqual([other.id]);
+      expect((await world.repository.findPositionsBelowWorkflowVersion(PRODUCT, 9, 10)).map(({ id }) => id)).toEqual([other.id]);
+      expect(await world.repository.countBelowWorkflowVersionByStatus(PRODUCT, 9)).toEqual([{ statusId: NEXT_STATUS, count: 1 }]);
+    });
+
     it('saves a ticket that was discarded with why, when and where it was, then one that was restored, each with its event', async () => {
       const ticket = aTicket({ topicId: TOPIC });
       expectOk(await world.repository.save(ticket));

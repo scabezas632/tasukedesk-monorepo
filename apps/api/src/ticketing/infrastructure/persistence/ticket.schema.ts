@@ -138,6 +138,11 @@ export interface TicketDoc extends VersionedDoc {
   companyTagIds?: Binary[];
   /** ADR-0091 §4: bumped by every write of `companyTagIds`, so that each one modifies the document even when the set is the same (`MongoTicketCompanyTagsStore`). */
   companyTagsRevision?: number;
+  /**
+   * ADR-0191 §4: when the data of its person was erased: its `pii`, its contact, its company and its fields are gone and its figures stay. Absent on every other ticket, with no
+   * migration.
+   */
+  erasedAt?: Date | null;
 }
 
 /** One SLA clock of a ticket, as `SlaClockSnapshot` (ADR-0058). */
@@ -374,6 +379,7 @@ export const TicketSchema = new Schema<TicketDoc>(
     escalationWindow: { type: new Schema({ anyResolved: { type: Boolean, required: true } }, { _id: false }), required: false, default: null },
     companyTagIds: { type: [{ type: Schema.Types.UUID }], required: false, default: undefined },
     companyTagsRevision: { type: Number, required: false },
+    erasedAt: { type: Date, required: false },
   },
   { collection: TICKETS_COLLECTION, versionKey: false, timestamps: false },
 );

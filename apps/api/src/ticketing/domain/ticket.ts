@@ -143,6 +143,11 @@ export interface TicketSnapshot {
    * window open at the deploy is learnt at its next change). Flags only.
    */
   escalationWindow?: TicketEscalationWindow | null;
+  /**
+   * ADR-0191 §4: when the data of its person was erased. Its texts, its files and its contact are gone and its figures stay; it takes no change any more, whatever its
+   * status. Absent (or `null`) for every other ticket, with no migration.
+   */
+  erasedAt?: Date | null;
 }
 
 /** ADR-0125 §2: an open escalation window. `anyResolved`: an escalation of the window was resolved, or a dependency of it ended SOLVED or CLOSED. */
@@ -826,6 +831,11 @@ export class Ticket extends AggregateRoot<string> {
     return new Ticket(copy(snapshot));
   }
 
+  /** ADR-0191 §4: the data of its person was erased, so only its figures are left. */
+  get erased(): boolean {
+    return this.state.erasedAt instanceof Date;
+  }
+
   /** ADR-0116 §8: the group and the alias the ticket entered through, with the label it stored; `null` for a ticket that did not enter through a group. */
   get entry(): TicketEntry | null {
     const { groupId, aliasId, aliasLabel } = this.state;
@@ -901,6 +911,7 @@ export class Ticket extends AggregateRoot<string> {
    */
   refreshImport(input: ImportRefreshInput, ctx: DomainContext): Result<boolean, InvalidTicketDataError | TicketNotModifiableError> {
     if (this.state.importedFrom === undefined) return invalid('importedFrom');
+    if (this.erased) return Err(new TicketNotModifiableError('ERASED'));
     const current = this.state.state;
     if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotModifiableError('DISCARDED'));
     if (current.type !== TicketStateType.PRODUCT) return Err(new TicketNotModifiableError('PENDING_TRIAGE'));
@@ -1109,6 +1120,7 @@ export class Ticket extends AggregateRoot<string> {
     if (!isIds(change.add) || !isIds(change.remove)) return invalid('tagIds');
     const [add, remove] = [new Set(change.add), new Set(change.remove)];
     if ([...add].some((id) => remove.has(id))) return invalid('tagIds');
+    if (this.erased) return Err(new TicketNotModifiableError('ERASED'));
     const productId = this.state.productId;
     if (productId === null) return Err(new TicketNotModifiableError('PENDING_TRIAGE')); // no product, so no catalog
     const current = this.state.tagIds;
@@ -1361,6 +1373,7 @@ export class Ticket extends AggregateRoot<string> {
    * first, because the workflow it evaluates is the one of this version and from this status.
    */
   placeInWorkflow(): Result<ProductPlace, TicketNotModifiableError> {
+    if (this.erased) return Err(new TicketNotModifiableError('ERASED'));
     const current = this.state.state;
     if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotModifiableError('DISCARDED'));
     if (current.type === TicketStateType.PENDING_TRIAGE) return Err(new TicketNotModifiableError('PENDING_TRIAGE'));
@@ -1465,6 +1478,7 @@ export class Ticket extends AggregateRoot<string> {
    * expired, whatever its old status or its product have become. Answers where it was discarded from, which is what choosing the place needs.
    */
   restorable(ctx: DomainContext): Result<DiscardInfo & { readonly previous: ProductPlace }, TicketNotRestorableError> {
+    if (this.erased) return Err(new TicketNotRestorableError('ERASED'));
     const info = this.discardInfo();
     if (info === undefined) return Err(new TicketNotRestorableError('NOT_DISCARDED'));
     if (info.reason === DiscardReason.MOVED) return Err(new TicketNotRestorableError('MOVED')); // ADR-0095 §3: never two live tickets for one case
@@ -1743,7 +1757,8 @@ export class Ticket extends AggregateRoot<string> {
     return Ok(true);
   }
 
-  private blockedBy(category: StatusCategory | undefined): 'CLOSED' | 'DISCARDED' | undefined {
+  private blockedBy(category: StatusCategory | undefined): 'CLOSED' | 'DISCARDED' | 'ERASED' | undefined {
+    if (this.erased) return 'ERASED';
     const { type } = this.state.state;
     if (type === TicketStateType.DISCARDED) return 'DISCARDED';
     if (type === TicketStateType.PENDING_TRIAGE) return undefined; // no status, so no category
@@ -1780,6 +1795,7 @@ function copy(snapshot: TicketSnapshot): TicketSnapshot {
     statusChangedAt: new Date(snapshot.statusChangedAt),
     // A snapshot of before ADR-0072 has no field: no start known.
     retentionStartsAt: copyInstant(snapshot.retentionStartsAt ?? null),
+    ...(snapshot.erasedAt instanceof Date ? { erasedAt: new Date(snapshot.erasedAt) } : {}),
     solvedAt: copyInstant(snapshot.solvedAt ?? null), // a snapshot of before ADR-0107 §15 has no field: none known
     sla: copyTicketSla(snapshot.sla ?? null),
     resolutionCycle: snapshot.resolutionCycle ?? 0,

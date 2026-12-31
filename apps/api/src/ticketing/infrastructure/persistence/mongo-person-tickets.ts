@@ -20,13 +20,14 @@ export interface PersonTicketCollections {
   readonly dependencies: TenantScopedCollection<TicketDependencyDoc>;
 }
 
-const PROJECTION = { number: 1, 'pii.subject': 1, createdAt: 1, state: 1, statusCategory: 1 } as const;
+const PROJECTION = { number: 1, 'pii.subject': 1, createdAt: 1, state: 1, statusCategory: 1, erasedAt: 1 } as const;
 const DONE: ReadonlySet<string | null> = new Set([StatusCategory.SOLVED, StatusCategory.CLOSED]);
 /** The kinds of origin that repeat what the other ticket says. Asked one by one: each has a partial index of its own. */
 const REPEATS = [TicketOriginKind.FOLLOW_UP, TicketOriginKind.SPLIT, TicketOriginKind.MOVE] as const;
 
-const isOpen = ({ state, statusCategory }: TicketDoc): boolean => state === TicketStateType.PENDING_TRIAGE || (state === TicketStateType.PRODUCT && !DONE.has(statusCategory));
-const ticketOf = (doc: TicketDoc): PersonTicket => ({ id: fromBinary(doc._id), number: doc.number, subject: doc.pii?.subject ?? null, openedAt: doc.createdAt, open: isOpen(doc) });
+/** Somebody still has to attend it: not solved, closed nor discarded. */
+export const isOpenTicket = ({ state, statusCategory }: Pick<TicketDoc, 'state' | 'statusCategory'>): boolean => state === TicketStateType.PENDING_TRIAGE || (state === TicketStateType.PRODUCT && !DONE.has(statusCategory));
+const ticketOf = (doc: TicketDoc): PersonTicket => ({ id: fromBinary(doc._id), number: doc.number, subject: doc.pii?.subject ?? null, openedAt: doc.createdAt, open: isOpenTicket(doc) });
 
 /**
  * Implements the privacy port `PersonTickets` (ADR-0191 §4). `takenPartIn` walks every message and e-mail thread of the organization, because nobody else asks for the tickets by an
@@ -48,7 +49,7 @@ export class MongoPersonTickets implements PersonTickets {
       for (const doc of latest) found.set(fromBinary(doc._id), doc);
       latest = (await this.repeating(latest.map(({ _id }) => _id))).filter(({ _id }) => !found.has(fromBinary(_id)));
     }
-    return [...found.values()].map(ticketOf).sort((a, b) => b.openedAt.getTime() - a.openedAt.getTime());
+    return [...found.values()].filter(({ erasedAt }) => !(erasedAt instanceof Date)).map(ticketOf).sort((a, b) => b.openedAt.getTime() - a.openedAt.getTime());
   }
 
   async takenPartIn({ contactIds, addresses }: PersonMarks, except: readonly string[]): Promise<readonly TicketReference[]> {
