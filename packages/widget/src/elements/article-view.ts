@@ -455,8 +455,9 @@ export function renderArticle(element: TasukeElement, reader: ArticleReader, wri
   </div>`;
 }
 
-/** What whoever shows an article adds to it: something said under its summary, and what goes beside its video. */
+/** What whoever shows an article adds to it: something said beside its title (`nothing` until it is known) or under its summary, and what goes beside its video. */
 export interface ArticleExtras {
+  readonly about?: TemplateResult | typeof nothing;
   readonly note?: TemplateResult;
   readonly beside?: (video: PlayableVideo) => BesideVideo | undefined;
 }
@@ -465,10 +466,10 @@ export interface ArticleExtras {
  * An article: its title, once known, its versions or its mark, its summary, its video (ADR-0181) and its words, or why they are not here. Parts `article`, those of the selector
  * (`article-languages.ts`), `article-language-mark`, `article-summary`, those of the video (`article-video.ts`), `article-body`, `article-table` and `article-callout`.
  */
-export function renderArticleCard(element: TasukeElement, reader: ArticleReader, { title, language, languages, body }: OpenArticle, { note, beside }: ArticleExtras = {}): TemplateResult {
+export function renderArticleCard(element: TasukeElement, reader: ArticleReader, { title, language, languages, body }: OpenArticle, { about, note, beside }: ArticleExtras = {}): TemplateResult {
   const named = title !== undefined;
   return html`<article class="card" part="article" lang=${language ?? nothing} aria-labelledby=${named ? 'article-title' : nothing} aria-label=${named ? nothing : element.t('articles.view')}>
-    ${named ? html`<h2 id="article-title" tabindex="-1">${title}</h2>` : nothing}
+    ${named ? (about === undefined ? html`<h2 id="article-title" tabindex="-1">${title}</h2>` : html`<header class="article-heading"><h2 id="article-title" tabindex="-1">${title}</h2> ${about}</header>`) : nothing}
     ${body.kind === 'ready' ? renderLanguages(element, reader, language, languages) : nothing}
     ${body.kind === 'ready'
       ? html`${body.summary ? html`<p class="article-lead" part="article-summary">${body.summary}</p>` : nothing} ${note ?? nothing} ${renderVideo(element, reader, title ?? '', body.video, beside)}

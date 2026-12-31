@@ -23,7 +23,10 @@ import { formatDay } from '../format/dates.js';
 import { translateAcademy } from '../i18n/academy-messages.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import { theme } from '../theme/theme.js';
-import { isVideoExpanded, keepVideoExpanded, renderVideoScript, videoScriptStyles } from './academy-video-script.js';
+import { isVideoExpanded, keepVideoExpanded, renderBesideVideo, videoScriptStyles } from './academy-video-script.js';
+import type { VideoTab } from './academy-video-script.js';
+import { lessonStyles, renderCourseContent, renderCourseStrip } from './academy-lesson.js';
+import type { ContentWays } from './academy-lesson.js';
 import { articlePageStyles, hasArticle, renderMore, renderCourseCard } from './academy-article.js';
 import { BarLift } from './academy-bar.js';
 import { certificateStyles, CertificateViewer, mayBeShared, renderCertificate, renderCertificateList, renderSeeCertificate } from './academy-certificates.js';
@@ -136,6 +139,12 @@ const isEmpty = ({ courses, sections }: Academy): boolean => courses.length + se
 /** `list` with what was read of it; nothing when the answer is no longer for it. */
 const withContent = <K extends OpenToRead['kind'], T>(list: OpenList<K, T>, content: Read<T> | undefined): OpenList<K, T> | undefined => (content === undefined ? undefined : { ...list, content });
 
+/** An article as a step of the course it was opened from, by its place in it. */
+interface Walk {
+  readonly course: AcademyCourse;
+  readonly at: number;
+}
+
 /**
  * The academy of a product, or of a group of them (ADR-0170 §8), in a page of the product. Its menu stays while the customer goes from a page to another: the home, with the step they go on with
  * by its name, its courses with how far they are in each (§5), its paths of courses (ADR-0177 §4), its published articles by topic (a first-level one, or an alias of the group), «Mis certificados» (§7) and, for whoever follows the
@@ -147,7 +156,7 @@ const withContent = <K extends OpenToRead['kind'], T>(list: OpenList<K, T>, cont
  * say every change. The words the customer searches for go to the search alone, and what they answer in an exam to its correction: never into an address, an attribute or an event. Nor does
  * their name, which their certificates carry, or that of anybody of their company.
  *
- * Parts: those of `renderTextSize` (ADR-0175), over every page, `page`, `widen` (in a portal, over an article), those of `renderVideoScript`, `header`, `about`, `courses`, `course-button`, `progress`, `back`, `article-button`, `note`, `updated`, `step-count`, `article-length`, `closing`, those of `renderArticleCard`, `article-question`,
+ * Parts: those of `renderTextSize` (ADR-0175), over every page, `page`, those of a lesson of a portal (`academy-lesson.ts`) and of what is beside its video (`academy-video-script.ts`), `header`, `about`, `courses`, `course-button`, `progress`, `back`, `article-button`, `note`, `updated`, `step-count`, `article-length`, `closing`, those of `renderArticleCard`, `article-question`,
  * `article-resolved`, `article-unresolved`, `thanks`, `completion`, `completed`, `complete`, `complete-note`, `complete-error`, `read-bar`, `read-actions`, `read-previous`, `read-next`, `see-certificate`, `next`,
  * `course-done`, `to-course`, `certificates`, `certificate-item`, `certificate-state`, `certificate-button`, `share-certificate`, those of the crumbs (`academy-crumbs.ts`), of a path (`learning-path-note`, `next-course`, `to-path` and those of `academy-walk.ts`), of a course (`academy-walk.ts`), of an article (`academy-article.ts`), those of the menu (`academy-menu.ts`, with `my-certificates` and `company-progress` for two of its items), of the search
  * (`academy-search.ts`), of the two sheets of a certificate (`certificate-sheet.ts`), of the home (`academy-home.ts`), of a topic (`academy-topic.ts`), of an exam (`academy-exam.ts` and `academy-exam-page.ts`), of a certificate (`academy-certificates.ts`) and of the progress of the
@@ -173,6 +182,7 @@ export class TasukeAcademy extends TasukeElement {
     textSizeStyles,
     coverStyles,
     videoScriptStyles,
+    lessonStyles,
     css`
       .tools {
         padding: var(--_space-4) var(--_space-4) 0;
@@ -281,7 +291,8 @@ export class TasukeAcademy extends TasukeElement {
     menuOpen: { state: true },
     searchOpen: { state: true },
     unfolded: { state: true },
-    wide: { state: true },
+    folds: { state: true },
+    videoTab: { state: true },
     videoExpanded: { state: true },
     section: { state: true },
     words: { state: true },
@@ -306,8 +317,9 @@ export class TasukeAcademy extends TasukeElement {
   /** What they opened of the course in the cover of a portal, until they go somewhere else: its steps, where the page is narrow, and one of its sections. */
   declare private unfolded: boolean;
   declare private section: { readonly open: number | undefined } | undefined;
-  /** In a portal, what is read has the whole page: they folded the cover, which is there again everywhere else. */
-  declare private wide: boolean;
+  /** In a lesson of a portal (ADR-0186), until they go to another one: the sections of its course they opened or closed, and what the panel beside its video shows. */
+  declare private folds: ReadonlyMap<number, boolean>;
+  declare private videoTab: VideoTab;
   declare private videoExpanded: boolean;
   /** What the search field says. */
   declare private words: string;
@@ -362,7 +374,8 @@ export class TasukeAcademy extends TasukeElement {
     this.menuOpen = false;
     this.searchOpen = false;
     this.unfolded = false;
-    this.wide = false;
+    this.folds = new Map();
+    this.videoTab = 'content';
     this.videoExpanded = isVideoExpanded();
     this.words = '';
   }
@@ -396,7 +409,7 @@ export class TasukeAcademy extends TasukeElement {
     // So is a certificate over what it was opened from.
     if (this.certificates.open !== undefined && !isSame(this.below, this.under)) this.certificates.close();
     this.followTopic();
-    if (this.place !== undefined && !isSame(this.place, this.whereabouts)) [this.unfolded, this.section] = [false, undefined];
+    if (this.place !== undefined && !isSame(this.place, this.whereabouts)) [this.unfolded, this.section, this.folds, this.videoTab] = [false, undefined, new Map(), 'content'];
   }
 
   protected override updated(changed: PropertyValues<this>): void {
@@ -464,7 +477,7 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   /** The open course, when the article is one of its steps. */
-  private walkOf(articleId: string): { readonly course: AcademyCourse; readonly at: number } | undefined {
+  private walkOf(articleId: string): Walk | undefined {
     if (this.course?.content.kind !== 'ready') return undefined;
     const course = this.course.content.value;
     const at = course.articles.findIndex(({ id }) => id === articleId);
@@ -1000,8 +1013,8 @@ export class TasukeAcademy extends TasukeElement {
     const home = this.home.kind === 'ready' ? this.home.value : undefined;
     const { name, first, last } = home === undefined ? { name: this.t('academy.title'), first: [], last: [] } : this.menuOf(home, (kind === 'home' || kind === 'list') && answeredOf(this.results) === undefined);
     const over = kind === 'course' || kind === 'path' || (kind === 'home' && this.results === undefined);
-    return html`<div class=${classMap({ cover: true, first: over, wide: this.wide && kind === 'article' })} @keydown=${(event: KeyboardEvent) => this.leaveMenu(event)}>
-      ${renderCoverBrand(this, this.menuOpen, () => this.toggleMenu())} ${renderCoverMenu(name, [...first, ...last], this.menuOpen, renderTextSize(this))} ${this.renderCoverBody(kind, home)}
+    return html`<div class=${classMap({ cover: true, first: over, reading: kind === 'article' })} @keydown=${(event: KeyboardEvent) => this.leaveMenu(event)}>
+      ${renderCoverBrand(this, this.menuOpen, () => this.toggleMenu())} ${renderCoverMenu(name, [...first, ...last], this.menuOpen, renderTextSize(this))} ${kind === 'article' ? nothing : this.renderCoverBody(kind, home)}
       <div class="cover-page">${cache(this.renderView())}</div>
     </div>`;
   }
@@ -1347,26 +1360,65 @@ export class TasukeAcademy extends TasukeElement {
     const current = walk === undefined ? html`<span lang=${article.language ?? nothing}>${article.title ?? this.t('articles.view')}</span>` : this.t('academy.step', { step: String(walk.at + 1) });
     const steps = walk === undefined ? 0 : walk.course.articles.length + (walk.course.exam === null ? 0 : 1);
     const { number, minutes } = article.body.kind === 'ready' ? article.body : {};
-    const aside = walk === undefined ? this.renderOthers(article.id) : this.isCover ? nothing : this.renderSide(walk.course, article.id);
+    if (this.isCover) return this.renderCoverArticle(article, walk);
+    const aside = walk === undefined ? this.renderOthers(article.id) : this.renderSide(walk.course, article.id);
     return html`<div class="reading-page">
       <div class="view article-view reading ${aside === nothing ? '' : 'with-aside'}">
         <div class="reading-main">
           <div class="reading-head">
-            <div>${renderCrumbs(this, { home: () => this.goHome(), place: this.placeOf(), current })} ${this.isCover ? nothing : this.renderNote()}</div>
+            <div>${renderCrumbs(this, { home: () => this.goHome(), place: this.placeOf(), current })} ${this.renderNote()}</div>
             <div class="reading-about">
               ${walk === undefined ? nothing : html`<p class="step-count" part="step-count">${this.t('academy.stepOf', { step: String(walk.at + 1), count: String(steps) })}</p>`}
               ${minutes === undefined ? nothing : html`<p class="length" part="article-length">${clock('')}${timeOf(this, minutes)}</p>`}
-              ${this.isCover ? html`<button type="button" class="secondary widen" part="widen" @click=${() => (this.wide = !this.wide)}>${this.t(this.wide ? 'academy.narrow' : 'academy.widen')}</button>` : nothing}
             </div>
           </div>
           ${this.reader.completion?.updated === true ? html`<p class="updated" part="updated">${info('')}${this.t('academy.updated')}</p>` : nothing}
-          ${renderArticleCard(this, this.reader, article, this.isCover ? { note: this.renderNote(), beside: (video) => renderVideoScript(this, video, { expanded: this.videoExpanded, toggle: () => this.toggleVideo() }) } : undefined)}
+          ${renderArticleCard(this, this.reader, article)}
           ${number === undefined ? nothing : walk === undefined ? this.renderClosing(article, number) : this.renderStepEnd(article, walk.course)}
         </div>
         ${aside}
       </div>
       ${number === undefined || walk === undefined ? nothing : this.renderBar(article, number, walk)}
     </div>`;
+  }
+
+  /** ADR-0186: in a portal the course is over its article, and its content beside the video, or beside the words where there is none. Outside a course, the others of its topic are. */
+  private renderCoverArticle(article: OpenArticle, walk: Walk | undefined): TemplateResult {
+    const { number, minutes, video } = article.body.kind === 'ready' ? article.body : {};
+    const [hasVideo, isRead] = [video !== undefined && video !== null, number !== undefined];
+    const content = walk === undefined ? undefined : (titled: boolean) => renderCourseContent(this, { ...walk, folds: this.folds }, this.contentWays(walk.course), titled);
+    const beside = content === undefined ? undefined : { content, tab: this.videoTab, choose: (tab: VideoTab) => this.chooseTab(tab) };
+    const aside = content === undefined ? this.renderOthers(article.id) : hasVideo || !isRead ? nothing : html`<aside class="reading-aside">${content(true)}</aside>`;
+    return html`<div class="reading-page">
+      ${walk === undefined ? nothing : renderCourseStrip(this, walk.course, walk.at, () => this.closeArticle())}
+      <div class=${classMap({ view: true, 'article-view': true, reading: true, 'with-aside': aside !== nothing, 'with-video': hasVideo })}>
+        <div class="reading-main">
+          ${walk === undefined ? renderCrumbs(this, { home: () => this.goHome(), place: this.placeOf(), current: html`<span lang=${article.language ?? nothing}>${article.title ?? this.t('articles.view')}</span>` }) : nothing}
+          ${this.reader.completion?.updated === true ? html`<p class="updated" part="updated">${info('')}${this.t('academy.updated')}</p>` : nothing}
+          ${renderArticleCard(this, this.reader, article, {
+            about: minutes === undefined ? nothing : html`<p class="length" part="article-length">${clock('')}${timeOf(this, minutes)}</p>`,
+            note: this.renderNote(),
+            beside: (played) => renderBesideVideo(this, played, { expanded: this.videoExpanded, toggle: () => this.toggleVideo() }, beside),
+          })}
+          ${number === undefined ? nothing : walk === undefined ? this.renderClosing(article, number) : this.renderStepEnd(article, walk.course)}
+        </div>
+        ${aside}
+      </div>
+      ${number === undefined || walk === undefined ? nothing : this.renderBar(article, number, walk)}
+    </div>`;
+  }
+
+  private contentWays(course: AcademyCourse): ContentWays {
+    return {
+      open: (article, origin) => this.openArticle(article, origin),
+      take: (origin) => this.openCourseExam(course, origin),
+      fold: (section, open) => (this.folds = new Map(this.folds).set(section, open)),
+    };
+  }
+
+  private chooseTab(tab: VideoTab): Promise<boolean> {
+    this.videoTab = tab;
+    return this.updateComplete;
   }
 
   private toggleVideo(): Promise<boolean> {

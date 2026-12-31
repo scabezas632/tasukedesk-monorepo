@@ -124,23 +124,6 @@ describe('what the video of an article says, in the portal', () => {
     expect([text(script(element)?.querySelector('h3')), said(element), script(element)?.querySelector('ol')?.getAttribute('lang')]).toEqual(['What the video says', ['0:00 Let’s upload the site log.'], 'en']);
   });
 
-  it('may have the whole page, without the course beside it, while something is read', async () => {
-    const { element } = await reading();
-    const wide = () => part(element, 'widen');
-    const cover = () => shadow(element).querySelector('.cover')?.classList.contains('wide');
-    expect([text(wide()), cover()]).toEqual(['Ampliar', false]);
-    await click(element, wide());
-    expect([text(wide()), cover()]).toEqual(['Reducir', true]);
-    element.articleId = undefined;
-    await settle(element);
-    expect([wide(), cover()]).toEqual([null, false]); // every other page has its cover
-    element.articleId = ARTICLE;
-    await settle(element);
-    expect([text(wide()), cover()]).toEqual(['Reducir', true]);
-    await click(element, wide());
-    expect(cover()).toBe(false);
-  });
-
   describe('with the video in its place', () => {
     const expand = (element: Element) => part(element, 'article-video-expand');
     const named = (element: Element) => expand(element)?.getAttribute('aria-label');
@@ -160,7 +143,6 @@ describe('what the video of an article says, in the portal', () => {
       button?.focus();
       await click(element, button);
       expect([named(element), isAlone(element), shadow(element).activeElement]).toEqual(['Reducir video', true, button]);
-      expect(shadow(element).querySelector('.cover')?.classList.contains('wide')).toBe(false); // the course stays where it is
       await click(element, button);
       expect([named(element), isAlone(element)]).toEqual(['Expandir video', false]);
     });
@@ -216,10 +198,5 @@ describe('what the video of an article says, in the portal', () => {
       await moves(element, 9);
       expect(list.scrollTop).toBe(200 - 100 / 4); // and goes on following
     });
-  });
-
-  it('has no such button inside a product', async () => {
-    const { element } = await reading(CAPTIONS, {});
-    expect(part(element, 'widen')).toBeNull();
   });
 });

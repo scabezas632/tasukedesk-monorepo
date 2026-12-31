@@ -178,43 +178,49 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await expect(part(academy, 'certificate')).toBeVisible();
   });
 
-  test('writes what a video says beside it, plays the line that is pressed, and gives it the whole page @critical', async ({ page }) => {
+  test('has the course over a lesson and its content beside the video, and what it says in the other tab @critical', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const academy = await portal(page);
     await openUpload(academy);
-    const [frame, script, line, widen] = [academy.locator('.video-frame'), part(academy, 'article-video-script'), part(academy, 'article-video-line').nth(1), part(academy, 'widen')];
+    const [frame, content, script, line] = [academy.locator('.video-frame'), part(academy, 'course-content'), part(academy, 'article-video-script'), part(academy, 'article-video-line').nth(1)];
+    const [courseTab, scriptTab] = [academy.getByRole('tab', { name: copy('academy.courseContent') }), academy.getByRole('tab', { name: copy('academy.videoSays') })];
+    await expect(part(academy, 'course-strip')).toContainText(FIRST_STEPS);
+    await expect(courseTab).toHaveAttribute('aria-selected', 'true');
+    await expect(content.locator('[aria-current="step"]')).toContainText(UPLOAD);
+    const [picture, side] = [await boxOf(frame), await boxOf(academy.locator('.video-side'))];
+    expect(side.x).toBeGreaterThanOrEqual(picture.x + picture.width - 1);
+    expect(Math.abs(side.height - picture.height)).toBeLessThanOrEqual(1);
+    await expectNoSidewaysScroll(page);
+
+    await courseTab.press('ArrowRight');
+    await expect(scriptTab).toBeFocused();
+    await expect(content).toBeHidden();
     await expect(script).toBeVisible();
-    const [picture, words] = [await boxOf(frame), await boxOf(script)];
-    expect(words.x).toBeGreaterThanOrEqual(picture.x + picture.width - 1);
-    expect(Math.abs(words.height - picture.height)).toBeLessThanOrEqual(1);
     await line.press('Enter');
     await expect(line).toHaveAttribute('aria-current', 'true');
     expect(await academy.locator('video').evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0);
 
-    await widen.press('Enter');
-    await expect(part(academy, 'cover-steps')).toBeHidden();
-    await expect(widen).toBeFocused();
-    await expect(widen).toHaveText(copy('academy.narrow'));
-    expect((await boxOf(frame)).width).toBeGreaterThan(picture.width);
-    await expectNoSidewaysScroll(page);
-    await widen.press('Enter');
-    await expect(part(academy, 'cover-steps')).toBeVisible();
+    // The strip stays while the page moves, and its name is the way back to the course.
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(part(academy, 'course-strip')).toBeInViewport({ ratio: 1 });
+    await part(academy, 'back').press('Enter');
+    await expect(titled(academy, FIRST_STEPS)).toBeVisible();
   });
 
-  test('gives the video the place of what it says, with the course still beside it, and keeps it so @critical', async ({ page }) => {
+  test('gives the video the place of what is beside it, and keeps it so @critical', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const academy = await portal(page);
     await openUpload(academy);
     const [frame, foot] = [academy.locator('.video-frame'), part(academy, 'read-actions')];
-    const [script, expand, bar] = [part(academy, 'article-video-script'), part(academy, 'article-video-expand'), part(academy, 'article-video-controls')];
+    const [side, expand, bar] = [academy.locator('.video-side'), part(academy, 'article-video-expand'), part(academy, 'article-video-controls')];
     const { width } = await boxOf(frame);
     await part(academy, 'article-video-play').click();
     await expect(expand).toHaveAccessibleName(copy('academy.expandVideo'));
     await expand.press('Enter');
-    await expect(script).toBeHidden();
+    await expect(side).toBeHidden();
     await expect(expand).toBeFocused();
     await expect(expand).toHaveAccessibleName(copy('academy.reduceVideo'));
-    await expect(part(academy, 'cover-steps')).toBeVisible();
+    await expect(part(academy, 'course-strip')).toBeVisible();
     expect((await boxOf(frame)).width).toBeGreaterThan(width * 1.3);
     // Its controls are over the foot of the page, wherever the page was.
     const inSight = async (): Promise<boolean> => {
@@ -230,29 +236,28 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await page.reload();
     await expect(academy.locator('h2').first()).toBeVisible();
     await openUpload(academy);
-    await expect(script).toBeAttached();
-    await expect(script).toBeHidden();
+    await expect(side).toBeAttached();
+    await expect(side).toBeHidden();
     await part(academy, 'article-video-play').click();
     await expect.poll(inSight).toBe(true);
     await expand.press('Enter');
-    await expect(script).toBeVisible();
+    await expect(side).toBeVisible();
     await expand.press('Enter');
-    await expect(script).toBeHidden();
+    await expect(side).toBeHidden();
     await expect.poll(inSight).toBe(true);
 
     await page.setViewportSize(phone);
-    await expect(script).toBeVisible();
+    await expect(side).toBeVisible();
     await expect(expand).toBeHidden();
   });
 
-  test('writes what a video says under it on a phone, in a list that moves on its own', async ({ page }) => {
+  test('has the content of the course under the video on a phone, in a list that moves on its own', async ({ page }) => {
     await page.setViewportSize(phone);
     const academy = await portal(page);
     await openUpload(academy);
-    const [picture, words] = [await boxOf(academy.locator('.video-frame')), await boxOf(part(academy, 'article-video-script'))];
+    const [picture, words] = [await boxOf(academy.locator('.video-frame')), await boxOf(academy.locator('.video-side'))];
     expect(words.y).toBeGreaterThanOrEqual(picture.y + picture.height - 1);
     expect(words.height).toBeLessThan(phone.height / 2);
-    await expect(part(academy, 'widen')).toBeHidden();
     await expectNoSidewaysScroll(page);
     expect(await smallTargets(academy, 'button')).toEqual([]);
   });

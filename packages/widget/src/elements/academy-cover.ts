@@ -620,6 +620,30 @@ export const coverStyles = css`
     line-height: 1.08;
     letter-spacing: -0.035em;
   }
+  /* How long it takes is over the title of what is read, and at the end of its line over a video, which starts sooner. */
+  .article-heading {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: var(--_space-2);
+  }
+  .article-heading .length {
+    display: flex;
+    align-items: center;
+    gap: var(--_space-1);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+  .article-heading .length svg {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+  .with-video .article-heading {
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--_space-1) var(--_space-5);
+  }
   .cover-page .search input {
     min-height: 3.75rem;
     border: 2px solid var(--_ink);
@@ -637,14 +661,18 @@ export const coverStyles = css`
   .cover-page article.card > :not(.article-lead, .article-video, .article-body) {
     max-width: 46rem;
   }
-  /* Only beside the cover is there something to fold. */
-  .widen {
-    display: none;
+  .cover-page .with-video article.card > .article-heading {
+    max-width: none;
   }
   @container ${WIDE} {
-    .cover-page .cover-head .head h2,
-    .cover-page .view.article-view.reading h2 {
+    .cover-page .cover-head .head h2 {
       font-size: 3rem;
+    }
+    .cover-page .view.article-view.reading:not(.with-video) h2 {
+      font-size: 2.5rem;
+    }
+    .cover-page .view.article-view.with-video {
+      padding-block-start: var(--_space-4);
     }
   }
   .cover-page .home-part h3 {
@@ -975,28 +1003,22 @@ export const coverStyles = css`
     .cover-page {
       grid-area: 2 / 2;
     }
-    /* Folded, only the brand keeps its colour, beside the menu. */
-    .cover.wide {
+    /* ADR-0186: over what is read, only the brand keeps its colour, beside the menu. */
+    .cover.reading {
       grid-template-columns: auto minmax(0, 1fr);
     }
-    .cover.wide::before {
+    .cover.reading::before {
       grid-area: 1 / 1;
     }
-    .cover.wide .cover-brand {
+    .cover.reading .cover-brand {
       padding-block: var(--_space-3);
     }
-    .cover.wide .cover-body {
-      display: none;
-    }
-    .cover.wide .cover-page {
+    .cover.reading .cover-page {
       grid-area: 2 / 1 / auto / span 2;
     }
   }
   /* The questions are in the cover: over the one on screen, a band with where it is; under its buttons, who sees what, as the foot of every page. */
   @container ${WITH_COVER} {
-    .widen {
-      display: inline-flex;
-    }
     .cover-page .reading-head {
       flex-wrap: nowrap;
     }

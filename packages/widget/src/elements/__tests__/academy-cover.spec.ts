@@ -121,16 +121,11 @@ describe('<tasuke-academy layout="cover">', () => {
     expect(items(element)[0]).toBe('Inicio*');
   });
 
-  it('keeps the course in sight while an article of it is read, and opens any other step', async () => {
+  it('goes on with the course from the home, and leaves the cover for what is read (ADR-0186)', async () => {
     const element = await academy();
     await click(element, part(element, 'next-step-button'));
-    expect(part(element, 'course-card')).toBeNull(); // the cover has it
-    expect(part(element, 'next-step-button')).toBeNull(); // the foot of the article goes on
-    expect(current(element)).toBe('2 Artículo 2');
-    await click(element, step(element, 'Artículo 3'));
-    expect(element.articleId).toBe(articleId(3));
-    expect(current(element)).toBe('3 Artículo 3');
-    expect(steps(element)[1]).toBe('2 Artículo 2');
+    expect(element.articleId).toBe(articleId(2));
+    expect([part(element, 'cover'), part(element, 'next-step-button')]).toEqual([null, null]); // the foot of the article goes on
   });
 
   it('counts together the steps of a long course that are far from the customer, and leads to all of them', async () => {
@@ -139,14 +134,6 @@ describe('<tasuke-academy layout="cover">', () => {
     await click(element, step(element, '6 más'));
     expect(text(focused(element))).toBe('Primeros pasos');
     expect(parts(element, 'article-button')).toHaveLength(19); // the next one is open, with its own button
-  });
-
-  it('never says that what was skipped is completed', async () => {
-    const element = await academy(home(walk(20, 0)));
-    await click(element, step(element, 'más'));
-    await click(element, parts(element, 'article-button').find((row) => text(row.querySelector('.article-title')) === 'Artículo 15'));
-    expect(current(element)).toBe('15 Artículo 15');
-    expect(steps(element)[0]).toBe('14 más');
   });
 
   it('puts what the course is about in the cover while its page is open, once', async () => {
@@ -174,62 +161,9 @@ describe('<tasuke-academy layout="cover">', () => {
     expect(state()).toEqual(['false', true]);
   });
 
-  it('has nothing to unfold beside an article, whose cover is only there with room for its steps, nor with a single step', async () => {
-    const element = await academy();
-    await click(element, step(element, 'Artículo 2'));
-    expect([part(element, 'steps-button'), part(element, 'cover-steps')?.classList.contains('folded')]).toEqual([null, false]);
+  it('has nothing to unfold with a single step', async () => {
     const single = await academy(home(walk(1, 0, { exam: null })));
     expect([part(single, 'steps-button'), part(single, 'cover-steps')?.classList.contains('folded')]).toEqual([null, false]);
-  });
-
-  describe('beside an article of a course with sections', () => {
-    const sections = [
-      { title: 'Antes de empezar', language: 'es', articleIds: [articleId(1), articleId(2)], minutes: 4, completedCount: 2 },
-      { title: 'Tu primer día', language: 'es', articleIds: [articleId(3), articleId(4)], minutes: 4, completedCount: 1 },
-      { title: 'Al cerrar', language: 'es', articleIds: [articleId(5)], minutes: 2, completedCount: 0 },
-    ];
-    const course = walk(5, 3, { sections });
-    const button = (element: Element, title: string) => parts(element, 'cover-section-button').find((candidate) => text(candidate).includes(title)) as HTMLElement;
-    const open = (element: Element) => parts(element, 'cover-section-button').filter((candidate) => candidate.getAttribute('aria-expanded') === 'true').map(text);
-    const at = async (words: string, answer = home(course)) => {
-      const element = await academy(answer);
-      await click(element, step(element, words));
-      return element;
-    };
-
-    it('lists the sections, with how many of each are completed, and the steps of the one it is in', async () => {
-      const element = await at('Artículo 4');
-      expect(parts(element, 'cover-section-button').map(text)).toEqual([
-        'Antes de empezar 2 de 2 Artículos completados: 2 de 2',
-        'Tu primer día 1 de 2 Artículos completados: 1 de 2',
-        'Al cerrar 0 de 1 Artículos completados: 0 de 1',
-      ]);
-      expect(open(element)).toEqual(['Tu primer día 1 de 2 Artículos completados: 1 de 2']);
-      expect(steps(element)).toEqual(['Artículo 3 Completado', '4 Artículo 4']); // they keep their numbers in the course
-      expect(current(element)).toBe('4 Artículo 4');
-      expect(parts(element, 'cover-end').map(text)).toEqual(['6 Examen', 'Certificado Al terminar']);
-      expect([part(element, 'cover')?.querySelector('progress')?.value, text(part(element, 'cover-progress'))]).toEqual([3, '3 de 5 artículos']);
-    });
-
-    it('opens one section at a time, and starts again with that of the step they go to', async () => {
-      const element = await at('Artículo 4');
-      await click(element, button(element, 'Al cerrar'));
-      expect(open(element)).toEqual(['Al cerrar 0 de 1 Artículos completados: 0 de 1']);
-      expect(steps(element)).toEqual(['5 Artículo 5']);
-      await click(element, button(element, 'Al cerrar'));
-      expect([open(element), part(element, 'cover-steps')]).toEqual([[], null]);
-      await click(element, button(element, 'Antes de empezar'));
-      await click(element, step(element, 'Artículo 1'));
-      expect(text(shadow(element).querySelector('h2'))).toBe('Artículo 1');
-      expect([open(element).length, steps(element)]).toEqual([1, ['1 Artículo 1', 'Artículo 2 Completado']]);
-    });
-
-    it('leaves the home and a course without sections with the steps near them', async () => {
-      const element = await academy(home(course));
-      expect([part(element, 'cover-section-button'), steps(element).length]).toEqual([null, 7]);
-      const plain = await at('Artículo 2', home(walk()));
-      expect([part(plain, 'cover-section-button'), current(plain)]).toEqual([null, '2 Artículo 2']);
-    });
   });
 
   /** Finished, its page says so and what to go on with; its steps are in the cover. */
