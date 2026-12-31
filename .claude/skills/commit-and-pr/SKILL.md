@@ -31,7 +31,7 @@ tooling (changelog, commitlint), so consistency matters more than personal style
 
 **Scopes** (use the bounded context or package):
 `ticketing`, `escalations`, `products`, `contacts`, `identity`, `audit`, `canned-responses`, `automations`,
-`analytics`, `knowledge`, `bulletins`, `scheduling`, `shared`, `slack`, `email`, `linear`, `messaging`,
+`analytics`, `knowledge`, `bulletins`, `privacy`, `scheduling`, `shared`, `slack`, `email`, `linear`, `messaging`,
 `sdk`, `widget`, `admin`, `contracts`, `infra`, `docs`, `deps`.
 
 **Subject:** imperative mood ("add", not "added"/"adds"), lowercase start, no trailing

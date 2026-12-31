@@ -2,7 +2,8 @@
 
 - Estado: Aceptada
 - Implementación: Completa
-- Modificada por: [ADR-0031](0031-perfiles-de-instalacion.md) (el despachador en proceso es el adaptador del perfil liviano)
+- Modificada por: [ADR-0031](0031-perfiles-de-instalacion.md) (el despachador en proceso es el adaptador del perfil liviano),
+  [ADR-0191](0191-derechos-sobre-los-datos-personales.md) (la retención de los eventos y de la auditoría)
 - Complementada por: [ADR-0067](0067-actividad-del-ticket-conversacion-e-historial.md) (la línea de tiempo del ticket es
   el historial de su área «Actividad», con su propia proyección), [ADR-0075](0075-registro-idempotente-de-hechos-en-el-outbox.md)
   (un hecho registrado con clave de deduplicación se escribe una sola vez)

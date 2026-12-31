@@ -95,10 +95,11 @@
 
 - **Minimización hacia terceros:** Slack, Linear y notificaciones internas no reciben
   correo ni teléfono del cliente.
-- **Retención y anonimización** configurable por producto para tickets cerrados.
+- **Retención y anonimización** configurable por producto para tickets cerrados. Todavía no existe; la decide
+  [ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) (Aceptada, en curso), con el reglamento europeo (RGPD) como base.
 - Diseñar desde el inicio considerando la Ley 21.719 de protección de datos personales
-  (vigente desde diciembre de 2026): finalidad, minimización, derechos de los titulares
-  (acceso, rectificación, supresión) y registro de terceros que procesan datos.
+  (rige desde el 15 de octubre de 2027: la Ley 21.855 la postergó desde el 1 de diciembre de 2026): finalidad,
+  minimización, derechos de los titulares (acceso, rectificación, supresión) y registro de terceros que procesan datos.
 - Adjuntos en almacenamiento privado, descargados solo a través de la API (y del BFF del panel) con la misma
   autorización que el mensaje, nunca con URLs públicas ni prefirmadas; escaneo antivirus opcional detrás de un puerto
   ([ADR-0049](adr/0049-adjuntos.md)).

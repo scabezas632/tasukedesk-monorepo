@@ -260,7 +260,8 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
 - Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket
   y en un informe por producto, por categoría y estado, en tiempo de reloj y en horas hábiles; acceso con un ajuste
   propio de rol mínimo.
-- Retención y anonimización, incluida la retención del outbox y de la auditoría (ADR-0021). La retención de los
+- Retención y anonimización, incluida la retención del outbox y de la auditoría (ADR-0021): la decide
+  [ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) (Aceptada, en curso). La retención de los
   adjuntos (contenido y nombre) ya no espera a esta fase: la cubre
   [ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md).
 - Notificaciones con los últimos mensajes relevantes.

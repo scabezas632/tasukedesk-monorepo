@@ -8,7 +8,8 @@
   se vincula cuando su dominio se agrega a una empresa),
   [ADR-0116](0116-grupos-de-productos-en-el-widget.md) («Clave del widget y emisor por producto»: un emisor pertenece a un producto
   **o** a un grupo; el contacto se resuelve también por `(groupId, sub)`),
-  [ADR-0170](0170-academia-para-clientes.md) (§10: un producto también conoce a quien abrió uno de sus artículos)
+  [ADR-0170](0170-academia-para-clientes.md) (§10: un producto también conoce a quien abrió uno de sus artículos),
+  [ADR-0191](0191-derechos-sobre-los-datos-personales.md) (el anonimizador pasa a ser un borrado: el contacto se elimina)
 - Fecha: 2026-10-04
 
 ## Contexto
