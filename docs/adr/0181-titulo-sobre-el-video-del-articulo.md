@@ -6,6 +6,7 @@
 - Decidido por el dueño del producto, 2026-12-29: el título va arriba del video en todos los lugares donde se lee el artículo.
 - Ampliada el 2026-12-30, también por decisión suya: el video puede ocupar el lugar de lo que dice («Expandir video»).
 - Modifica a: [ADR-0179](0179-un-video-por-articulo.md) (§2 y §4: hoy el video va arriba de todo)
+- Modificada por: [ADR-0186](0186-portal-sin-columna-lateral.md) (el panel junto al video suma el contenido del curso, y «Ampliar» deja de existir)
 - Relacionada con: [ADR-0176](0176-portal-de-la-academia.md)
 
 **En resumen:** el orden de un artículo pasa a ser **título, resumen, video y texto**.
