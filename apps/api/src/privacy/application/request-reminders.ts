@@ -36,7 +36,7 @@ export interface RemindOfRequestCommand {
 export interface RemindOfRequestDeps {
   readonly requests: Pick<PersonalDataRequestRepository, 'findById'>;
   readonly officers: PrivacyOfficers;
-  readonly notifier: PrivacyNotifier;
+  readonly notifier: Pick<PrivacyNotifier, 'remind'>;
 }
 
 /** Tells every officer that a request is about to be due. It says nothing of one that closed, nor of a deadline it no longer has. */

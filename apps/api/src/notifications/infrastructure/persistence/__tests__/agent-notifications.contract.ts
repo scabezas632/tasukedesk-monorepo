@@ -141,6 +141,16 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     expect(await store.accountPage({ recipientId: ADA, limit: 10 })).toEqual([{ id: id(46), kind: 'MAINTENANCE_DUE', rename: null, avatarRemoval: null, maintenance, createdAt: AT, readAt: null }]);
   });
 
+  // ADR-0191 §4: nor has the news of an erasure.
+  it('keeps the erasure of a PERSONAL_DATA_ERASURE notice and lists it with the account notices, outside the bell', async () => {
+    const personalDataErasure = { requestId: id(48), number: 'PRI-12', outcome: 'FINISHED' } as const;
+    const news = AgentNotification.create({ id: id(49), recipientId: ADA, kind: 'PERSONAL_DATA_ERASURE', ticketId: null, ticketNumber: null, productId: null, slaClock: null, bounceCode: null, personalDataErasure, sourceEventId: event(49) }, AT);
+    await store.add(news);
+    expect((await store.findOf(ADA, id(49))).unwrap()).toMatchObject({ kind: 'PERSONAL_DATA_ERASURE', personalDataErasure });
+    expect(await store.page({ recipientId: ADA, limit: 10 })).toEqual([]);
+    expect(await store.accountPage({ recipientId: ADA, limit: 10 })).toEqual([{ id: id(49), kind: 'PERSONAL_DATA_ERASURE', rename: null, avatarRemoval: null, personalDataErasure, createdAt: AT, readAt: null }]);
+  });
+
   // ADR-0191 §1: nor has the reminder of a request.
   it('keeps the request of a PERSONAL_DATA_REQUEST_DUE notice and lists it with the account notices, outside the bell', async () => {
     const personalDataRequest = { requestId: id(48), number: 'PRI-12', dueOn: '2027-04-09' };

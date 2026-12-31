@@ -41,6 +41,8 @@ export interface AgentNotificationDoc {
   incident?: { bulletinId: Binary; components: NoticeNames; groups: NoticeNames; since: Date } | null;
   /** ADR-0191 §1: the request of a `PERSONAL_DATA_REQUEST_DUE` notice, its number and its deadline; never who asked. Absent or null otherwise. */
   personalDataRequest?: { requestId: Binary; number: string; dueOn: string } | null;
+  /** ADR-0191 §4: the request of a `PERSONAL_DATA_ERASURE` notice, its number and how its erasure is (a closed set); never whose it is. Absent or null otherwise. */
+  personalDataErasure?: { requestId: Binary; number: string; outcome: string } | null;
   sourceEventId: Binary;
   createdAt: Date;
   readAt: Date | null;
@@ -70,6 +72,7 @@ export const AgentNotificationSchema = new Schema<AgentNotificationDoc>(
     maintenance: { type: Schema.Types.Mixed, required: false, default: null },
     incident: { type: Schema.Types.Mixed, required: false, default: null },
     personalDataRequest: { type: Schema.Types.Mixed, required: false, default: null },
+    personalDataErasure: { type: Schema.Types.Mixed, required: false, default: null },
     sourceEventId: { type: Schema.Types.UUID, required: true },
     createdAt: { type: Date, required: true },
     readAt: { type: Date, default: null },

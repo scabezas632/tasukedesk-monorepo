@@ -58,6 +58,8 @@ export const NotificationKind = {
   INCIDENT_DRAFTED: 'INCIDENT_DRAFTED',
   /** ADR-0191 §1: a request about personal data is about to be due. It has no ticket. `personalDataRequest` says which and when. */
   PERSONAL_DATA_REQUEST_DUE: 'PERSONAL_DATA_REQUEST_DUE',
+  /** ADR-0191 §4: an erasure did not start, stopped or finished, and somebody has to go on. It has no ticket. `personalDataErasure` says which. */
+  PERSONAL_DATA_ERASURE: 'PERSONAL_DATA_ERASURE',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 
@@ -90,7 +92,7 @@ export interface NewAgentNotification {
   readonly id: string;
   readonly recipientId: string;
   readonly kind: NotificationKind;
-  /** The ticket the notice is about; `null` only for an account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`, `PERSONAL_DATA_REQUEST_DUE`), with `ticketNumber` and `productId`. */
+  /** The ticket the notice is about; `null` only for an account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`, `PERSONAL_DATA_REQUEST_DUE`, `PERSONAL_DATA_ERASURE`), with `ticketNumber` and `productId`. */
   readonly ticketId: string | null;
   /** The human number of the ticket (`IBU-1042`, ADR-0018): what the bell shows. Not personal data. */
   readonly ticketNumber: string | null;
@@ -129,6 +131,8 @@ export interface NewAgentNotification {
   readonly incident?: IncidentNoticeFacts | null;
   /** ADR-0191 §1: the request of a `PERSONAL_DATA_REQUEST_DUE` notice. Absent for every other kind. */
   readonly personalDataRequest?: PersonalDataRequestNoticeFacts | null;
+  /** ADR-0191 §4: the erasure of a `PERSONAL_DATA_ERASURE` notice. Absent for every other kind. */
+  readonly personalDataErasure?: PersonalDataErasureNoticeFacts | null;
 }
 
 /** A few names, and how many more there are. */
@@ -152,6 +156,17 @@ export interface PersonalDataRequestNoticeFacts {
   readonly number: string;
   /** `YYYY-MM-DD`. */
   readonly dueOn: string;
+}
+
+/** How an erasure is, a closed set MIRRORED from the notice of the privacy context: it did not start, it stopped, or it finished. */
+export const PersonalDataErasureNoticeOutcome = { BLOCKED: 'BLOCKED', STOPPED: 'STOPPED', FINISHED: 'FINISHED' } as const;
+export type PersonalDataErasureNoticeOutcome = (typeof PersonalDataErasureNoticeOutcome)[keyof typeof PersonalDataErasureNoticeOutcome];
+
+/** ADR-0191 §4: the request whose erasure needs somebody. Never whose it is. */
+export interface PersonalDataErasureNoticeFacts {
+  readonly requestId: string;
+  readonly number: string;
+  readonly outcome: PersonalDataErasureNoticeOutcome;
 }
 
 /** ADR-0173 §2: whether a maintenance had to begin or to end. */

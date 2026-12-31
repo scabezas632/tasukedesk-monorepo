@@ -93,6 +93,15 @@ describe('MAINTENANCE_DUE notices (ADR-0173 §2)', () => {
   });
 });
 
+describe('PERSONAL_DATA_ERASURE notices (ADR-0191 §4)', () => {
+  it('say which erasure needs somebody and why, and nothing about the person', () => {
+    const personalDataErasure = { requestId: ID, number: 'PRI-12', outcome: 'STOPPED' };
+    const notice = { id: ID, createdAt: '2027-04-02T12:00:00.000Z', readAt: null, kind: 'PERSONAL_DATA_ERASURE', personalDataErasure };
+    expect(accountNoticeSchema.parse({ ...notice, personalDataErasure: { ...personalDataErasure, email: 'ana@example.test' } })).toEqual(notice);
+    expect(accountNoticeSchema.safeParse({ ...notice, personalDataErasure: { ...personalDataErasure, outcome: 'LOST' } }).success).toBe(false);
+  });
+});
+
 describe('PERSONAL_DATA_REQUEST_DUE notices (ADR-0191 §1)', () => {
   it('say which request is due and when, and nothing about the person', () => {
     const personalDataRequest = { requestId: ID, number: 'PRI-12', dueOn: '2027-04-09' };

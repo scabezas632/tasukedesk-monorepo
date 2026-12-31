@@ -17,7 +17,7 @@ type NoticePath = z.infer<typeof noticePath>;
 const written = ({ names, more }: NoticeNames) => ({ names: [...names], more });
 
 /**
- * ADR-0102 §3.6: the notices without a ticket of the agent who asks (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, and `MAINTENANCE_DUE` and `INCIDENT_DRAFTED` of ADR-0173, and `PERSONAL_DATA_REQUEST_DUE` of ADR-0191), under `/v1/me`.
+ * ADR-0102 §3.6: the notices without a ticket of the agent who asks (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, and `MAINTENANCE_DUE` and `INCIDENT_DRAFTED` of ADR-0173, and `PERSONAL_DATA_REQUEST_DUE` and `PERSONAL_DATA_ERASURE` of ADR-0191), under `/v1/me`.
  * Additive next to `/v1/me/notifications`, whose ticket fields are required: the panel's bell merges both. The agent guard authenticates and builds the actor, the use
  * cases decide (golden rule 9): an agent only ever reads and marks their own. Customers, API keys and no credentials are a 401.
  */

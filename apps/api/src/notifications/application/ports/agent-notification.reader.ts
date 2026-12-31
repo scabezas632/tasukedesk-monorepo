@@ -1,5 +1,5 @@
 import type { SatisfactionScale } from '../../../shared/kernel/satisfaction-scale.js';
-import type { AutomationNoticeFacts, AvatarRemovalNoticeFacts, IncidentNoticeFacts, MaintenanceNoticeFacts, NotificationBounceCode, NotificationKind, NotificationSlaClock, OriginEndedNoticeFacts, PersonalDataRequestNoticeFacts, RenameNoticeFacts, SubscriptionNoticeFacts } from '../../domain/agent-notification.js';
+import type { AutomationNoticeFacts, AvatarRemovalNoticeFacts, IncidentNoticeFacts, MaintenanceNoticeFacts, NotificationBounceCode, NotificationKind, NotificationSlaClock, OriginEndedNoticeFacts, PersonalDataErasureNoticeFacts, PersonalDataRequestNoticeFacts, RenameNoticeFacts, SubscriptionNoticeFacts } from '../../domain/agent-notification.js';
 
 /** A notice as the bell lists it. */
 export interface AgentNotificationRow {
@@ -26,7 +26,7 @@ export interface AgentNotificationRow {
   readonly readAt: Date | null;
 }
 
-/** A notice with no ticket (`AGENT_RENAMED` and `AGENT_AVATAR_REMOVED`, ADR-0102 §3.6, §2.10; `MAINTENANCE_DUE` and `INCIDENT_DRAFTED`, ADR-0173 §2, §6; `PERSONAL_DATA_REQUEST_DUE`, ADR-0191 §1), as `GET /v1/me/account-notices` lists it. */
+/** A notice with no ticket (`AGENT_RENAMED` and `AGENT_AVATAR_REMOVED`, ADR-0102 §3.6, §2.10; `MAINTENANCE_DUE` and `INCIDENT_DRAFTED`, ADR-0173 §2, §6; `PERSONAL_DATA_REQUEST_DUE` and `PERSONAL_DATA_ERASURE`, ADR-0191 §1, §4), as `GET /v1/me/account-notices` lists it. */
 export interface AccountNoticeRow {
   readonly id: string;
   readonly kind: NotificationKind;
@@ -40,6 +40,8 @@ export interface AccountNoticeRow {
   readonly incident?: IncidentNoticeFacts;
   /** The request of a `PERSONAL_DATA_REQUEST_DUE` notice; absent for every other kind. */
   readonly personalDataRequest?: PersonalDataRequestNoticeFacts;
+  /** The erasure of a `PERSONAL_DATA_ERASURE` notice; absent for every other kind. */
+  readonly personalDataErasure?: PersonalDataErasureNoticeFacts;
   readonly createdAt: Date;
   readonly readAt: Date | null;
 }
