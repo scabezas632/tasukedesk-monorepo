@@ -112,6 +112,15 @@ function askPlatformAdmin(row: AgentRow): void {
     action: { kind: 'agent.platformAdmin', agentId: row.id, platformAdmin: !row.platformAdmin },
   });
 }
+function askPrivacyOfficer(row: AgentRow): void {
+  const prefix = row.privacyOfficer ? 'unmarkPrivacy' : 'markPrivacy';
+  confirm({
+    title: t(`platform.agents.${prefix}Title`, { name: row.name }),
+    text: t(`platform.agents.${prefix}Text`),
+    submitLabel: t(`platform.agents.${prefix}Submit`),
+    action: { kind: 'agent.privacyOfficer', agentId: row.id, privacyOfficer: !row.privacyOfficer },
+  });
+}
 function askDeactivate(row: AgentRow): void {
   confirm({ title: t('platform.agents.deactivateTitle', { name: row.name }), text: t('platform.agents.deactivateText'), submitLabel: t('platform.agents.deactivateSubmit'), action: { kind: 'agent.deactivate', agentId: row.id } });
 }
@@ -137,6 +146,7 @@ const ACTS: Readonly<Record<PersonAct, (row: AgentRow) => void>> = {
   invite: (row) => (inviting.value = row),
   revokeInvitation: askRevokeInvitation,
   platformAdmin: askPlatformAdmin,
+  privacyOfficer: askPrivacyOfficer,
   removeAvatar: (row) => (removingAvatar.value = row),
   deactivate: askDeactivate,
   reactivate: askReactivate,

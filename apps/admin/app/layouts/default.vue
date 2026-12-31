@@ -15,7 +15,7 @@ import SectionNav from '../components/shell/SectionNav.vue';
 import { followProducts } from '../composables/useDojo';
 import { PANEL_APPLICATION, staysInProduct } from '../utils/applications';
 import { mayPublish } from '../utils/bulletins';
-import { currentSection, SECTION_ROW_SHOWN, sharedSections } from '../utils/navigation';
+import { currentSection, onlyPrivacy, SECTION_ROW_SHOWN, sharedSections } from '../utils/navigation';
 import type { ProductRef } from '../utils/navigation';
 import ApplicationSwitcher from '../components/shell/ApplicationSwitcher.vue';
 import NotificationBellContainer from '../components/shell/NotificationBellContainer.vue';
@@ -178,6 +178,7 @@ function openChangelog(): void {
     >
       <AppRail
         :application="application"
+        :tickets="agent === undefined || !onlyPrivacy(agent)"
         :applications="compact ? [] : applications"
         :kept-product="keptProduct"
         :dojo-access="dojo.product.value?.access"

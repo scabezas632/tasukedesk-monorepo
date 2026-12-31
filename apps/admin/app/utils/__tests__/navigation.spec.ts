@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentPage, currentSection, dojoEntries, entitledEntries, holdsPath, navigationSections, pickProduct, searchProducts, SECTIONS, sharedSections, sharedWith, VIEWS, worksInProduct } from '../navigation';
+import { currentPage, currentSection, dojoEntries, entitledEntries, holdsPath, navigationSections, onlyPrivacy, pickProduct, searchProducts, SECTIONS, sharedSections, sharedWith, VIEWS, worksInProduct } from '../navigation';
 import type { NavSection } from '../navigation';
 import type { AgentMe } from '@tasuke/sdk';
 
@@ -175,6 +175,20 @@ describe('the entries a role is entitled to', () => {
     expect(entitledEntries(me(), P1, { installation: true }).platform).toEqual([]);
   });
 
+  // ADR-0191 §2: a permission of its own. Who administers the organization gives it, and does not have it for that.
+  it('give «Privacidad» only to who attends the personal data requests', () => {
+    const privacy = { id: 'privacy', labelKey: 'shell.platform.privacy', to: '/platform/privacy' };
+    expect(entitledEntries(me({ privacyOfficer: true }), P1).platform).toEqual([privacy]);
+    expect(entitledEntries(me({ privacyOfficer: true, platformAdmin: true }), P1, { installation: true }).platform.at(-1)).toEqual(privacy);
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).not.toContain('privacy');
+    expect(navigationSections(me({ privacyOfficer: true, memberships: [] }), undefined).platform).toEqual([{ id: 'privacy', labelKey: 'shell.platform.privacy', to: '/platform/privacy', pages: [privacy] }]);
+  });
+
+  it('leave the queue of tickets out for who only attends the personal data requests', () => {
+    expect(onlyPrivacy(me({ privacyOfficer: true, memberships: [] }))).toBe(true);
+    for (const other of [{ memberships: [] }, { privacyOfficer: true, platformAdmin: true, memberships: [] }, { privacyOfficer: true, memberships: [{ productId: P1, role: 'VIEWER' }] }]) expect(onlyPrivacy(me(other as Partial<AgentMe>))).toBe(false);
+  });
+
   // ADR-0072 §5: «Retención de datos» of a self-hosted installation, saved by the organization admin and read by the admin of any product.
   it('give the «Retención de datos» page to the organization admin and to a product admin of any product, on a self-hosted installation only', () => {
     expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform.at(-1)).toEqual({ id: 'retention', labelKey: 'shell.platform.retention', to: '/platform/retention' });
@@ -347,7 +361,7 @@ describe('the sections of the navigation', () => {
   });
 
   it('place every page a role may get in exactly one section, so the rail never loses a screen', () => {
-    const entitled = entitledEntries(everything, P1, { installation: true });
+    const entitled = entitledEntries({ ...everything, privacyOfficer: true }, P1, { installation: true });
     const placed = [...SECTIONS.product, ...SECTIONS.platform].flatMap((section) => [...section.entries]);
     expect([...placed, 'search'].sort()).toEqual([...entitled.product, ...entitled.platform].map((item) => item.id).sort());
     expect(new Set(placed).size).toBe(placed.length);

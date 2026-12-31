@@ -1896,7 +1896,8 @@
       },
       "aiAssistants": "AI assistants",
       "linearConnection": "Linear",
-      "retention": "Data retention"
+      "retention": "Data retention",
+      "privacy": "Privacy"
     },
     "work": {
       "search": "Ticket search"
@@ -2026,6 +2027,7 @@
     "menu": "Menu",
     "logoutFailed": "Signing out failed. You are still signed in; try again.",
     "brand": "Tasuke Desk, go to the inbox",
+    "privacyBrand": "Tasuke Desk, go to Privacy",
     "escalations": {
       "link": "Escalations",
       "mine": "My escalations"
@@ -5118,6 +5120,8 @@
       "roleRevoked": "Role removed.",
       "platformAdminMarked": "They are now an organization administrator.",
       "platformAdminUnmarked": "They are no longer an organization administrator.",
+      "privacyOfficerMarked": "They are a privacy officer now.",
+      "privacyOfficerUnmarked": "They are not a privacy officer any more.",
       "agentDeactivated": "Person deactivated.",
       "keyRevoked": "Key revoked.",
       "roleChanged": "Role changed.",
@@ -5469,6 +5473,16 @@
       "unmarkTitle": "Remove organization administration from {name}?",
       "unmarkText": "They will no longer administer people, API keys and companies. Their roles in products do not change.",
       "unmarkSubmit": "Remove administration",
+      "makePrivacyOfficer": "Make privacy officer",
+      "makePrivacyOfficerOf": "Make {name} a privacy officer",
+      "removePrivacyOfficer": "Remove as privacy officer",
+      "removePrivacyOfficerOf": "Remove {name} as a privacy officer",
+      "markPrivacyTitle": "Make {name} a privacy officer?",
+      "markPrivacyText": "They will see “Privacy”, where the requests of people about their data are attended, and will be able to erase the data of a person. It gives no access to the inbox nor to the tickets.",
+      "markPrivacySubmit": "Make officer",
+      "unmarkPrivacyTitle": "Remove {name} as a privacy officer?",
+      "unmarkPrivacyText": "They will not see “Privacy” nor the requests any more. The ones they attended keep their name.",
+      "unmarkPrivacySubmit": "Remove officer",
       "deactivate": "Deactivate",
       "deactivateOf": "Deactivate {name}",
       "deactivateTitle": "Deactivate {name}?",
@@ -5511,6 +5525,7 @@
       "facts": {
         "you": "you",
         "platformAdmin": "administers the organization",
+        "privacyOfficer": "privacy officer",
         "inactive": "deactivated",
         "noAccess": "cannot sign in yet",
         "invited": "invitation sent, expires {date}"

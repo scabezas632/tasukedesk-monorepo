@@ -208,7 +208,7 @@ describe('the actions of a row', () => {
     expect(trigger(wrapper, 'Barbara').attributes('aria-label')).toBe('Más acciones de Barbara');
     expect(panel(wrapper, 'Barbara').exists()).toBe(false); // closed until it is opened
     await trigger(wrapper, 'Barbara').trigger('click');
-    expect(panel(wrapper, 'Barbara').findAll('button').map((b) => b.attributes('data-part'))).toEqual(['link-identity', 'invite', 'toggle-platform-admin', 'deactivate']);
+    expect(panel(wrapper, 'Barbara').findAll('button').map((b) => b.attributes('data-part'))).toEqual(['link-identity', 'invite', 'toggle-platform-admin', 'toggle-privacy-officer', 'deactivate']);
     wrapper.unmount();
   });
 
@@ -216,7 +216,7 @@ describe('the actions of a row', () => {
     const { wrapper } = make({ list: [agent({ id: 'me', displayName: 'Ada Admin' }), agent({ id: 'a4', displayName: 'Dora' })] });
     expect(inline(wrapper, 'Dora')).toEqual(['invite']);
     await trigger(wrapper, 'Dora').trigger('click');
-    expect(panel(wrapper, 'Dora').findAll('button').map((b) => b.attributes('data-part'))).toEqual(['link-identity', 'grant-role', 'toggle-platform-admin', 'deactivate']);
+    expect(panel(wrapper, 'Dora').findAll('button').map((b) => b.attributes('data-part'))).toEqual(['link-identity', 'grant-role', 'toggle-platform-admin', 'toggle-privacy-officer', 'deactivate']);
     wrapper.unmount();
   });
 
@@ -756,6 +756,33 @@ describe('linking an identity', () => {
 
 /** Opens the "more actions" menu of an agent's row: the platform mark and the deactivation are in it, out of the page until it is open. */
 const openMore = async (wrapper: W, name: string): Promise<void> => void (await row(wrapper, name).get('[data-part="menu-trigger"]').trigger('click'));
+
+// ADR-0191 §2: a permission of the organization, which opens «Privacidad» and no ticket.
+describe('who attends the personal data requests', () => {
+  it('is named after asking, which says what the permission gives and what it does not', async () => {
+    const { wrapper, submit } = make();
+    await openMore(wrapper, 'Barbara');
+    expect(row(wrapper, 'Barbara').get('[data-part="toggle-privacy-officer"]').text()).toBe('Hacer responsable de privacidad');
+    await press(row(wrapper, 'Barbara'), 'toggle-privacy-officer');
+    const dialog = dialogOf(wrapper, '¿Hacer a Barbara responsable de privacidad?');
+    expect(dialog.text()).toContain('No le da acceso a la bandeja ni a los tickets.');
+    expect(submit).not.toHaveBeenCalled();
+    await submitForm(dialog);
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.privacyOfficer', agentId: 'a2', privacyOfficer: true });
+    wrapper.unmount();
+  });
+
+  it('is said under their name, and stops being it the same way', async () => {
+    const { wrapper, submit } = make({ list: [agent({ id: 'me', displayName: 'Ada Admin' }), agent({ id: 'a2', displayName: 'Barbara', privacyOfficer: true })] });
+    expect(facts(wrapper, 'Barbara').text()).toContain('Responsable de privacidad');
+    await openMore(wrapper, 'Barbara');
+    expect(row(wrapper, 'Barbara').get('[data-part="toggle-privacy-officer"]').attributes('aria-label')).toBe('Quitar a Barbara la responsabilidad de privacidad');
+    await press(row(wrapper, 'Barbara'), 'toggle-privacy-officer');
+    await submitForm(dialogOf(wrapper, '¿Quitar a Barbara la responsabilidad de privacidad?'));
+    expect(submit).toHaveBeenCalledWith({ kind: 'agent.privacyOfficer', agentId: 'a2', privacyOfficer: false });
+    wrapper.unmount();
+  });
+});
 
 describe('the platform mark', () => {
   it('asks before making someone a platform administrator, and then does', async () => {

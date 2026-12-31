@@ -71,6 +71,8 @@ export interface AgentRow {
   readonly avatar: string | undefined;
   readonly active: boolean;
   readonly platformAdmin: boolean;
+  /** ADR-0191 §2: they attend the personal data requests of the organization. */
+  readonly privacyOfficer: boolean;
   readonly isMe: boolean;
   /** Whether the panel offers to change this agent's roles, platform mark and activity: never one's own account (the API refuses it too), never a deactivated agent. */
   readonly canAdminister: boolean;
@@ -84,7 +86,7 @@ export interface AgentRow {
 }
 
 /** What a person can be asked to do in the row of someone, besides changing or removing one of their roles. */
-export type PersonAct = 'grant' | 'link' | 'invite' | 'revokeInvitation' | 'platformAdmin' | 'removeAvatar' | 'deactivate' | 'reactivate';
+export type PersonAct = 'grant' | 'link' | 'invite' | 'revokeInvitation' | 'platformAdmin' | 'privacyOfficer' | 'removeAvatar' | 'deactivate' | 'reactivate';
 
 const byName = (a: string, b: string): number => a.localeCompare(b);
 
@@ -113,6 +115,7 @@ export function agentRows(agents: readonly Agent[], products: readonly ProductCh
       avatar: listAvatarOf(agent),
       active: agent.active,
       platformAdmin: agent.platformAdmin,
+      privacyOfficer: agent.privacyOfficer === true,
       isMe,
       canAdminister: !isMe && agent.active,
       canReactivate: !isMe && !agent.active,

@@ -12,6 +12,8 @@ const owner = me({ platformAdmin: true });
 const ownerWriter = me({ platformAdmin: true, knowledgeMemberships: [{ productId: 'p1', role: 'EDITOR' }] });
 const newcomer = me({});
 const publisher = me({ bulletinPublisher: true });
+const officer = me({ privacyOfficer: true });
+const officerWriter = me({ privacyOfficer: true, knowledgeMemberships: [{ productId: 'p1', role: 'AUTHOR' }] });
 const publisherWriter = me({ bulletinPublisher: true, knowledgeMemberships: [{ productId: 'p1', role: 'AUTHOR' }] });
 
 // ADR-0170 §8, §9: with a role in Desk an agent sees both applications; with only a role in Dojo, never Desk.
@@ -28,6 +30,10 @@ describe('the applications of an agent', () => {
     ['only the role Publicador', publisher, ['shirase']],
     ['the role Publicador and a role in Dojo', publisherWriter, ['dojo', 'shirase']],
     ['no role yet', newcomer, ['desk']],
+    // ADR-0191 §2: «Privacidad» is a page of Desk, so the permission opens it there whatever else the agent has.
+    ['only the personal data requests', officer, ['desk']],
+    ['the personal data requests and a role in Dojo', officerWriter, ['desk', 'dojo']],
+    ['the personal data requests and the role Publicador', me({ privacyOfficer: true, bulletinPublisher: true }), ['desk', 'shirase']],
   ])('with %s', (_, agent, expected) => {
     expect(applicationsOf(agent)).toEqual(expected);
   });
@@ -120,6 +126,11 @@ describe('where an agent goes', () => {
     expect(landingPath(undefined)).toBe('/inbox');
     expect(landingPath(publisher)).toBe('/shirase/bulletins');
     expect(landingPath(publisherWriter)).toBe('/dojo');
+    // The queue of tickets is not for who only attends the personal data requests.
+    expect(landingPath(officer)).toBe('/platform/privacy');
+    expect(landingPath(officerWriter)).toBe('/platform/privacy');
+    expect(landingPath(me({ privacyOfficer: true, memberships: desk.memberships }))).toBe('/inbox');
+    expect(landingPath(me({ privacyOfficer: true, platformAdmin: true }))).toBe('/inbox');
   });
 });
 

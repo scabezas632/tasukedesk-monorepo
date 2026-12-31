@@ -11,6 +11,7 @@ import ApplicationSwitcher from './ApplicationSwitcher.vue';
 import ProductSwitcher from './ProductSwitcher.vue';
 import UiAgentMark from '../ui/UiAgentMark.vue';
 import { agentHueOf } from '../../utils/agent-hue';
+import { PRIVACY_HOME } from '../../utils/applications';
 import type { ApplicationId } from '../../utils/applications';
 import { initialsOf } from '../../utils/select-marks';
 
@@ -24,6 +25,7 @@ import { initialsOf } from '../../utils/select-marks';
  * the sections of the product and the organization that both applications use. The product and the foot are the same in both; who has the two changes between them with the brand, and
  * `keptProduct` is the product they would stay in. `dojoAccess` is what the agent may do in the product in use there: it decides which pages of Dojo they see.
  * ADR-0173 §9: Shirase has its own pages (`shiraseEntries`), under them the sections of the organization that it uses too, and no product, so nothing takes the place of the product selector.
+ * `tickets` is false for who only attends the personal data requests (ADR-0191 §2): no product and nothing of the queue, and the brand leads to their page.
  * The foot holds the agent's name (their profile), the sign-out and the version; the language and the theme are set only in the agent's preferences, at /profile (ADR-0102 §1.1, amended 2026-11-13).
  * The foot stays in view: with the height for it the navigation scrolls on its own above the foot; with little height or heavy zoom everything scrolls together (DESIGN.md, Navigation).
  * `agentId` gives the agent's mark in the foot the tone of their id (ADR-0102 §2.6); without it the mark keeps the neutral tone.
@@ -31,9 +33,10 @@ import { initialsOf } from '../../utils/select-marks';
  * It opens «Cambios recientes» (`/changelog`), what each version brought in plain words; `versionNews` adds «Nuevo» while there is a release the agent has not seen there.
  */
 const props = withDefaults(
-  defineProps<{ application?: ApplicationId; applications?: readonly ApplicationId[]; dojoAccess?: ArticleAccess | undefined; keptProduct?: string | undefined; products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsTo?: string; myEscalationsActive?: boolean; version?: string | undefined; versionNews?: boolean; publishes?: boolean }>(),
+  defineProps<{ application?: ApplicationId; tickets?: boolean; applications?: readonly ApplicationId[]; dojoAccess?: ArticleAccess | undefined; keptProduct?: string | undefined; products: readonly ProductRef[]; productId: string; view: View | undefined; agentName: string; agentAvatar?: string | undefined; agentId?: string | undefined; navigation: SectionNavigation; currentPath?: string; triage?: TriageSummary | null; triageActive?: boolean; escalations?: boolean; escalationsActive?: boolean; myEscalations?: boolean; myEscalationsTo?: string; myEscalationsActive?: boolean; version?: string | undefined; versionNews?: boolean; publishes?: boolean }>(),
   {
     application: 'desk',
+    tickets: true,
     applications: () => [],
     dojoAccess: undefined,
     keptProduct: undefined,
@@ -74,6 +77,7 @@ const BRAND: Record<ApplicationId, { to: string; labelKey: string }> = {
   dojo: { to: '/dojo', labelKey: 'shell.dojo.brand' },
   shirase: { to: '/shirase/bulletins', labelKey: 'shirase.nav.brand' },
 };
+const brand = computed(() => (props.application === 'desk' && !props.tickets ? { to: PRIVACY_HOME, labelKey: 'shell.privacyBrand' } : BRAND[props.application]));
 const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassigned: 'unassigned', discarded: 'trash' };
 </script>
 
@@ -87,8 +91,8 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
       >
         <NuxtLink
           class="rail__brand"
-          :to="BRAND[application].to"
-          :aria-label="t(BRAND[application].labelKey)"
+          :to="brand.to"
+          :aria-label="t(brand.labelKey)"
         >
           <img
             src="/brand/logo-mark-on-dark.webp"
@@ -103,7 +107,7 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
     </div>
     <!-- Dojo names only its own products: while they are being read there is nothing to name yet. -->
     <ProductSwitcher
-      v-if="application === 'desk' || (application === 'dojo' && products.length > 0)"
+      v-if="(application === 'desk' && tickets) || (application === 'dojo' && products.length > 0)"
       :products="products"
       :current="productId"
       @select="$emit('select-product', $event)"
@@ -151,7 +155,7 @@ const ICONS: Record<View, IconName> = { inbox: 'inbox', assigned: 'user', unassi
         </li>
       </ul>
       <ul
-        v-else
+        v-else-if="tickets"
         class="rail__list"
       >
         <li

@@ -1896,7 +1896,8 @@
       },
       "aiAssistants": "Asistentes de IA",
       "linearConnection": "Linear",
-      "retention": "Retención de datos"
+      "retention": "Retención de datos",
+      "privacy": "Privacidad"
     },
     "work": {
       "search": "Búsqueda de tickets"
@@ -2026,6 +2027,7 @@
     "menu": "Menú",
     "logoutFailed": "No se pudo cerrar la sesión. Sigues con la sesión iniciada; inténtalo de nuevo.",
     "brand": "Tasuke Desk, ir a la bandeja",
+    "privacyBrand": "Tasuke Desk, ir a Privacidad",
     "escalations": {
       "link": "Derivaciones",
       "mine": "Mis derivaciones"
@@ -5118,6 +5120,8 @@
       "roleRevoked": "Rol quitado.",
       "platformAdminMarked": "Ahora es administrador de la organización.",
       "platformAdminUnmarked": "Ya no es administrador de la organización.",
+      "privacyOfficerMarked": "Ahora es responsable de privacidad.",
+      "privacyOfficerUnmarked": "Ya no es responsable de privacidad.",
       "agentDeactivated": "Persona desactivada.",
       "keyRevoked": "Clave revocada.",
       "roleChanged": "Rol cambiado.",
@@ -5469,6 +5473,16 @@
       "unmarkTitle": "¿Quitar la administración de la organización a {name}?",
       "unmarkText": "Dejará de poder administrar personas, claves de API y empresas. Sus roles en productos no cambian.",
       "unmarkSubmit": "Quitar administración",
+      "makePrivacyOfficer": "Hacer responsable de privacidad",
+      "makePrivacyOfficerOf": "Hacer a {name} responsable de privacidad",
+      "removePrivacyOfficer": "Quitar responsabilidad de privacidad",
+      "removePrivacyOfficerOf": "Quitar a {name} la responsabilidad de privacidad",
+      "markPrivacyTitle": "¿Hacer a {name} responsable de privacidad?",
+      "markPrivacyText": "Verá «Privacidad», donde se atienden las solicitudes de las personas sobre sus datos, y podrá borrar los datos de una persona. No le da acceso a la bandeja ni a los tickets.",
+      "markPrivacySubmit": "Hacer responsable",
+      "unmarkPrivacyTitle": "¿Quitar a {name} la responsabilidad de privacidad?",
+      "unmarkPrivacyText": "Dejará de ver «Privacidad» y las solicitudes. Las que atendió conservan su nombre.",
+      "unmarkPrivacySubmit": "Quitar responsabilidad",
       "deactivate": "Desactivar",
       "deactivateOf": "Desactivar a {name}",
       "deactivateTitle": "¿Desactivar a {name}?",
@@ -5511,6 +5525,7 @@
       "facts": {
         "you": "tú",
         "platformAdmin": "administra la organización",
+        "privacyOfficer": "responsable de privacidad",
         "inactive": "desactivado",
         "noAccess": "todavía no puede entrar",
         "invited": "invitación enviada, vence el {date}"

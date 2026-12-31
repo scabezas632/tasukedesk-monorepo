@@ -21,7 +21,7 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform areas that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'brand', 'publicPages', 'widget', 'companies', 'contacts', 'products', 'productGroups', 'organizationBrand', 'organizationPublicPages', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'personalAccessTokens', 'identityProviders', 'mailboxes', 'installation', 'retention', 'zendeskImport', 'search', 'aiAssistants', 'linear', 'linearConnection']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'brand', 'publicPages', 'widget', 'companies', 'contacts', 'products', 'productGroups', 'organizationBrand', 'organizationPublicPages', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'personalAccessTokens', 'identityProviders', 'mailboxes', 'installation', 'retention', 'privacy', 'zendeskImport', 'search', 'aiAssistants', 'linear', 'linearConnection']);
 
 /** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5) and a «Retención de datos» page (ADR-0072 §5). */
 export interface NavigationOptions {
@@ -55,6 +55,9 @@ export const administersProduct = (me: AgentMe, productId: string | undefined): 
 
 /** Whether the agent has the PRODUCT_ADMIN role in some product, whichever. */
 export const administersAnyProduct = (me: AgentMe): boolean => me.memberships.some((membership) => membership.role === 'PRODUCT_ADMIN');
+
+/** ADR-0191 §2: whether the personal data requests are all the agent has in Desk. The permission gives no ticket, so nothing of the queue is theirs. */
+export const onlyPrivacy = (me: AgentMe): boolean => me.privacyOfficer === true && !me.platformAdmin && me.memberships.length === 0;
 
 /** Whether the agent has a role in this product, whichever. */
 export const memberOfProduct = (me: AgentMe, productId: string | undefined): boolean => productId !== undefined && me.memberships.some((membership) => membership.productId === productId);
@@ -113,6 +116,8 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
       ...(me.platformAdmin ? items('platform', ['products', 'productGroups', 'organizationBrand', 'organizationPublicPages', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'personalAccessTokens', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', 'linearConnection', ...(options.installation === true ? ['installation'] : [])]) : []),
       // ADR-0072 §5: the organization's attachment retention, saved by its administrator and read by the admin of any product (who never changes it).
       ...(options.installation === true && (me.platformAdmin || administersAnyProduct(me)) ? items('platform', ['retention']) : []),
+      // ADR-0191 §2: the personal data requests, for who attends them. Whoever administers the organization names them, and does not see them for that.
+      ...(me.privacyOfficer === true ? items('platform', ['privacy']) : []),
     ],
     directory: [
       ...(readsCompanies ? [{ id: 'companies', labelKey: 'shell.directory.companies', to: '/companies' }] : []),
@@ -148,6 +153,7 @@ export const SECTIONS = {
     { id: 'integrations', labelKey: 'shell.platform.sections.integrations', entries: ['installation', 'mailboxes', 'aiAssistants', 'linearConnection'] },
     { id: 'migration', labelKey: 'shell.platform.sections.migration', entries: ['zendeskImport'] },
     { id: 'retention', labelKey: 'shell.platform.retention', entries: ['retention'] },
+    { id: 'privacy', labelKey: 'shell.platform.privacy', entries: ['privacy'] },
   ],
 } as const;
 export type SectionId = (typeof SECTIONS)[keyof typeof SECTIONS][number]['id'];

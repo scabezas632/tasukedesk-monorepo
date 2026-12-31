@@ -60,6 +60,7 @@ export type ConfigAction =
   | { readonly kind: 'agent.grantPublisher'; readonly agentId: string }
   | { readonly kind: 'agent.revokePublisher'; readonly agentId: string }
   | { readonly kind: 'agent.platformAdmin'; readonly agentId: string; readonly platformAdmin: boolean }
+  | { readonly kind: 'agent.privacyOfficer'; readonly agentId: string; readonly privacyOfficer: boolean }
   | { readonly kind: 'agent.deactivate'; readonly agentId: string }
   | { readonly kind: 'agent.revokeInvitation'; readonly agentId: string }
   | { readonly kind: 'agent.reactivate'; readonly agentId: string }
@@ -248,6 +249,12 @@ export function requestOf(action: ConfigAction): ConfigRequest {
       return { method: 'PUT', url: `/api/agents/${id(action.agentId)}/bulletin-publisher`, successKey: 'platform.toast.roleGranted' };
     case 'agent.revokePublisher':
       return { method: 'DELETE', url: `/api/agents/${id(action.agentId)}/bulletin-publisher`, successKey: 'platform.toast.roleRevoked' };
+    case 'agent.privacyOfficer':
+      return {
+        method: action.privacyOfficer ? 'PUT' : 'DELETE',
+        url: `/api/agents/${id(action.agentId)}/privacy-officer`,
+        successKey: action.privacyOfficer ? 'platform.toast.privacyOfficerMarked' : 'platform.toast.privacyOfficerUnmarked',
+      };
     case 'agent.platformAdmin':
       return {
         method: action.platformAdmin ? 'PUT' : 'DELETE',

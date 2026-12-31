@@ -107,6 +107,14 @@ const needsInvitation = computed(() => props.row.providers.length === 0 && props
             >
               {{ t(row.platformAdmin ? 'platform.agents.removePlatformAdmin' : 'platform.agents.makePlatformAdmin') }}
             </UiButton>
+            <UiButton
+              variant="quiet"
+              data-part="toggle-privacy-officer"
+              :aria-label="t(row.privacyOfficer ? 'platform.agents.removePrivacyOfficerOf' : 'platform.agents.makePrivacyOfficerOf', { name: row.name })"
+              @click="choose(() => emit('act', 'privacyOfficer'))"
+            >
+              {{ t(row.privacyOfficer ? 'platform.agents.removePrivacyOfficer' : 'platform.agents.makePrivacyOfficer') }}
+            </UiButton>
             <div
               class="more__danger"
               data-part="danger-zone"

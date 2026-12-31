@@ -25,6 +25,7 @@ function factsOf(row: AgentRow): Array<{ readonly part: string; readonly text: s
   const facts = [
     row.isMe ? { part: 'you', text: t('platform.agents.facts.you') } : undefined,
     row.platformAdmin ? { part: 'platform-admin', text: t('platform.agents.facts.platformAdmin') } : undefined,
+    row.privacyOfficer ? { part: 'privacy-officer', text: t('platform.agents.facts.privacyOfficer') } : undefined,
     row.active ? undefined : { part: 'inactive', text: t('platform.agents.facts.inactive') },
     row.active && row.providers.length === 0 && row.invitationExpiresAt === undefined ? { part: 'no-access', text: t('platform.agents.facts.noAccess') } : undefined,
     row.invitationExpiresAt === undefined ? undefined : { part: 'invitation', text: t('platform.agents.facts.invited', { date: formatDate(row.invitationExpiresAt, locale.value) }) },

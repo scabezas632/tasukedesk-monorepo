@@ -22,6 +22,15 @@ describe('the rail', () => {
     expect(links.map((a) => a.attributes('href'))).toEqual(['/inbox', '/assigned', '/unassigned', '/discarded']);
   });
 
+  // ADR-0191 §2: who only attends the personal data requests has no ticket to see, so the rail names none.
+  it('has nothing of the tickets for who only attends the personal data requests', () => {
+    const privacy = section('privacy', 'shell.platform.privacy', [page('privacy', 'shell.platform.privacy', '/platform/privacy')]);
+    const wrapper = mountRail({ ...base, view: undefined, products: [], productId: '', tickets: false, navigation: { ...empty, platform: [privacy] } });
+    expect(wrapper.findAll('nav a').map((a) => [a.text(), a.attributes('href')])).toEqual([['Privacidad', '/platform/privacy']]);
+    expect(wrapper.findComponent({ name: 'ProductSwitcher' }).exists()).toBe(false);
+    expect([wrapper.get('.rail__brand').attributes('href'), wrapper.get('.rail__brand').attributes('aria-label')]).toEqual(['/platform/privacy', 'Tasuke Desk, ir a Privacidad']);
+  });
+
   it('marks the current view for assistive technology', () => {
     const wrapper = mountRail({ ...base, view: 'unassigned' });
     const current = wrapper.findAll('nav a[aria-current="page"]');
