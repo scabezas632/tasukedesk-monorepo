@@ -5,6 +5,7 @@ import { IdentityModule } from '../identity/identity.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import type { Scheduler } from '../shared/application/scheduler.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
 import { SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
@@ -96,7 +97,7 @@ const plans = <T>(type: Type<T> & (new (deps: ErasurePlanningDeps) => T)): Facto
     },
     {
       provide: RunErasure,
-      useFactory: (planning: ErasurePlanningDeps, holders: PersonalDataHolders, officers: PrivacyOfficers, notifier: PrivacyNotifier) => new RunErasure({ ...planning, holders, officers, notifier }),
+      useFactory: (planning: ErasurePlanningDeps, holders: PersonalDataHolders, officers: PrivacyOfficers, notifier: PrivacyNotifier) => new RunErasure({ ...planning, holders, officers, notifier, logger: new NestAppLogger(RunErasure.name) }),
       inject: [ERASURE_PLANNING_DEPS, PERSONAL_DATA_HOLDERS, PRIVACY_OFFICERS, PRIVACY_NOTIFIER],
     },
     PrivacyTaskRegistration,

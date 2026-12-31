@@ -1,3 +1,4 @@
+import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
@@ -38,6 +39,7 @@ export interface ErasureRunningDeps extends ErasurePlanningDeps {
   readonly holders: PersonalDataHolders;
   readonly officers: PrivacyOfficers;
   readonly notifier: PrivacyNotifier;
+  readonly logger: AppLogger;
 }
 
 type ConfirmRefusal = RequestRefusal | ErasurePlanRefusal | InvalidPersonalDataRequestError | PersonalDataErasureBlockedError | PersonalDataPersonNotMarkedError | PersonalDataIdentityNotCheckedError;
@@ -91,6 +93,9 @@ export class RetryErasure {
   }
 }
 
+/** What a log line may say of a failure: its message could name the person. */
+const nameOf = (failure: unknown): string => (failure instanceof Error ? failure.name : 'unknown');
+
 /** A context answered that it still has something of the person. Its message says which and how much, never of whom. */
 export class ErasureIncompleteError extends Error {
   constructor(context: ErasingContext, remaining: number) {
@@ -124,12 +129,16 @@ export class RunErasure {
       const target = await this.begin(command, actor);
       if (target !== undefined) await this.carryOut(command, actor, target);
     } catch (error) {
-      if (command.lastAttempt) await this.tell(command, 'STOPPED');
+      // Why it stopped is what has to be known: not that the notice did not go out either. The reminders of the request keep coming until it is answered.
+      if (command.lastAttempt) await this.tell(command, 'STOPPED').catch((failure: unknown) => this.deps.logger.error('erasure_notice_not_sent', { requestId: command.requestId, reason: nameOf(failure) }));
       throw error;
     }
   }
 
-  /** What there is to erase now; `undefined` when there is nothing to do: it was cancelled, it is finished, or a ticket was opened again. */
+  /**
+   * What there is to erase now; `undefined` when there is nothing to do: it was cancelled, it is finished, or a ticket was opened again before it started. One opened after that
+   * stops it: nobody erases a ticket that is being attended, and the officers have to know that there is one more.
+   */
   private async begin(command: RunErasureCommand, actor: ActorRef): Promise<ErasureTarget | undefined> {
     for (let tries = 1; ; tries += 1) {
       const request = await this.due(command);
@@ -146,7 +155,9 @@ export class RunErasure {
         inCopy: scope.inCopy.map(({ id }) => id),
         texts: scope.mentions.filter(({ erased }) => erased).map(({ messageId }) => messageId),
       };
-      const blocked = run.startedAt === null && scope.tickets.some(({ open }) => open);
+      const open = scope.tickets.filter((ticket) => ticket.open).length;
+      if (run.startedAt !== null && open > 0) return this.incomplete(command, actor, 'ticketing', open);
+      const blocked = open > 0;
       if (blocked) request.blockErasure(ctx);
       else if (run.startedAt === null) request.startErasure(found, ctx);
       else request.widenErasure(found, ctx);
@@ -169,21 +180,23 @@ export class RunErasure {
         await holder.erase(target);
         left = await holder.remaining(target);
       } catch (error) {
-        await write((request, ctx) => request.failStep(context, null, ctx));
+        await write((request, ctx) => request.failStep(context, null, ctx)).catch((failure: unknown) =>
+          this.deps.logger.error('erasure_step_not_written', { requestId: command.requestId, context, reason: nameOf(failure) }),
+        );
         throw error;
       }
-      if (left > 0) return this.incomplete(write, context, left);
+      if (left > 0) return this.incomplete(command, actor, context, left);
       await write((request, ctx) => request.completeStep(context, ctx));
     }
     for (const context of ERASING_CONTEXTS) {
       const left = await this.deps.holders.of(context).remaining(target);
-      if (left > 0) return this.incomplete(write, context, left);
+      if (left > 0) return this.incomplete(command, actor, context, left);
     }
     await write((request, ctx) => request.finishErasure(ctx), 'FINISHED');
   }
 
-  private async incomplete(write: (change: (request: PersonalDataRequest, ctx: DomainContext) => void) => Promise<void>, context: ErasingContext, left: number): Promise<never> {
-    await write((request, ctx) => request.failStep(context, left, ctx));
+  private async incomplete(command: RunErasureCommand, actor: ActorRef, context: ErasingContext, left: number): Promise<never> {
+    await this.write(command, actor, (request, ctx) => request.failStep(context, left, ctx));
     throw new ErasureIncompleteError(context, left);
   }
 

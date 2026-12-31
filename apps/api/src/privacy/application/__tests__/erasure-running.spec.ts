@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryPersonalDataRequestStore } from '../../../../test/in-memory/in-memory-personal-data-request.store.js';
@@ -18,7 +19,7 @@ import {
   PersonalDataErasureStartedError,
   PersonalDataNotAllowedError,
 } from '../../domain/privacy.errors.js';
-import { KeepTicket, MarkPerson } from '../erasure-planning.js';
+import { EraseText, KeepTicket, MarkPerson } from '../erasure-planning.js';
 import { PreviewErasure } from '../erasure-preview.js';
 import { CancelErasure, ConfirmErasure, ERASE_PERSON_TASK, RetryErasure, RunErasure } from '../erasure-running.js';
 import type { ErasureRunningDeps } from '../erasure-running.js';
@@ -64,6 +65,7 @@ describe('carrying out an erasure', () => {
   let broken: ErasingContext | undefined;
   let onErase: ((context: ErasingContext) => Promise<void>) | undefined;
   let notices: ErasureNotice[];
+  let logger: FakeAppLogger;
   let requestId: string;
 
   beforeEach(async () => {
@@ -72,6 +74,7 @@ describe('carrying out an erasure', () => {
     store = new InMemoryPersonalDataRequestStore();
     scheduler = new InMemoryScheduler(ids);
     desk = new Desk();
+    logger = new FakeAppLogger();
     left = new Map(ERASING_CONTEXTS.map((context) => [context, 1]));
     [told, notices, broken, onErase] = [[], [], undefined, undefined];
     const holders = new PersonalDataHolders();
@@ -92,7 +95,7 @@ describe('carrying out an erasure', () => {
     deps = {
       requests: store, tickets: { findByNumber: () => Promise.resolve(None) }, policy: new PrivacyPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, ids), scheduler,
       people: { byEmail: () => Promise.resolve([]), byName: () => Promise.resolve([]), byIds: () => Promise.resolve(desk.contactKnown ? [ANA] : []) },
-      personTickets: desk, external: new ExternalCopySources(), holders, officers: { officerIds: () => Promise.resolve([ADA, GRACE]) },
+      personTickets: desk, external: new ExternalCopySources(), holders, logger, officers: { officerIds: () => Promise.resolve([ADA, GRACE]) },
       notifier: { remind: () => Promise.resolve(), tellErasure: (notice) => Promise.resolve(void notices.push(notice)) },
     };
     requestId = (await new OpenPersonalDataRequest(deps).execute({ actor: officer, kind: 'ERASURE', name: 'Ana Rojas', email: 'ana@example.test', askedOn: '2027-03-08', identityCheck: 'OTHER' })).unwrap().requestId;
@@ -167,15 +170,15 @@ describe('carrying out an erasure', () => {
     });
 
     it('leaves out the ticket that is kept, and erases the text that was chosen', async () => {
-      const { erasure } = await read();
-      expect(erasure?.texts).toEqual([]);
       (await cancel()).unwrap();
+      (await new EraseText(deps).execute({ actor: officer, requestId, messageId: NOTE })).unwrap();
       (await new KeepTicket(deps).execute({ actor: officer, requestId, ticketId: SECOND.id, reason: 'LEGAL_CLAIMS' })).unwrap();
       (await confirm()).unwrap();
       const startsAt = new Date(clock.now().getTime() + 24 * 60 * 60_000).toISOString();
       clock.advance({ minutes: 24 * 60 });
       await run(false, startsAt);
-      expect(told[0]?.target).toMatchObject({ erased: [FIRST.id], kept: [SECOND.id] });
+      expect(told[0]?.target).toMatchObject({ erased: [FIRST.id], kept: [SECOND.id], texts: [NOTE] });
+      expect((await read()).run?.counts).toEqual({ tickets: 1, inCopy: 1, texts: 1 });
     });
 
     it('does nothing said again, nor for a request that does not exist', async () => {
@@ -249,6 +252,36 @@ describe('carrying out an erasure', () => {
       expect(told[0]?.target.erased).toEqual([SECOND.id, FIRST.id, LATE.id]);
       expect((await read()).run?.counts).toEqual({ tickets: 3, inCopy: 1, texts: 0 });
       expect((await read()).run?.finishedAt).toEqual(clock.now());
+    });
+
+    it('erases nothing more while they have a ticket open again, and goes on once it is solved', async () => {
+      broken = 'satisfaction';
+      await expect(run()).rejects.toThrow('The store is away');
+      [broken, told] = [undefined, []];
+      desk.hers = [{ ...LATE, open: true }];
+      await expect(run(true)).rejects.toThrow('ticketing still holds 1');
+      expect(told).toEqual([]);
+      expect((await read()).run).toMatchObject({ counts: { tickets: 2 }, steps: [{ state: 'FAILED', remaining: 1 }, { state: 'DONE' }, { state: 'FAILED' }, {}, {}, {}] });
+      expect(notices).toMatchObject([{ outcome: 'STOPPED' }]);
+
+      desk.hers = [LATE];
+      await run();
+      expect(told[0]?.target.erased).toEqual([SECOND.id, FIRST.id, LATE.id]);
+      expect((await read()).run?.finishedAt).toEqual(clock.now());
+    });
+
+    it('says why it broke, although neither that nor the notice can be written', async () => {
+      deps = { ...deps, notifier: { ...deps.notifier, tellErasure: () => Promise.reject(new Error('No notices')) } };
+      onErase = (context) => {
+        if (context !== 'contacts') return Promise.resolve();
+        store.save = () => Promise.reject(new Error('No writes'));
+        return Promise.reject(new Error('The store is away'));
+      };
+      await expect(run(true)).rejects.toThrow('The store is away');
+      expect(logger.errors).toEqual([
+        { event: 'erasure_step_not_written', fields: { requestId, context: 'contacts', reason: 'Error' } },
+        { event: 'erasure_notice_not_sent', fields: { requestId, reason: 'Error' } },
+      ]);
     });
 
     it('keeps its results although the request changes meanwhile', async () => {
