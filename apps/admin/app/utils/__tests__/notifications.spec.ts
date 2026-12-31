@@ -174,6 +174,28 @@ describe('the notice of a maintenance', () => {
   });
 });
 
+// ADR-0191 §1: the bell reminds who is responsible for privacy, and never says who asked.
+describe('the notice of a request about personal data that is about to be due', () => {
+  const t = (key: string, params?: Record<string, unknown>) => i18n.global.t(key, params ?? {});
+  const due: AccountNotice = { id: 'a5', kind: 'PERSONAL_DATA_REQUEST_DUE', personalDataRequest: { requestId: 'r1', number: 'PRI-12', dueOn: '2027-04-09' }, createdAt: '2027-04-02T12:00:00.000Z', readAt: null };
+  const itemOf = (from: AccountNotice) => accountBellItems([from], { name: 'Ada', providers: [] })[0]!;
+  afterEach(() => {
+    setDisplayTimeZone(undefined);
+    setLocale('es');
+  });
+
+  it('says which one and its last day, the same wherever the agent is', () => {
+    setDisplayTimeZone('Pacific/Pago_Pago');
+    expect(bellText(itemOf(due), t, language())).toBe('La solicitud PRI-12 sobre datos personales vence el 9 abr 2027');
+    setLocale('en');
+    expect(bellText(itemOf(due), t, language())).toBe('Request PRI-12 about personal data is due on Apr 9, 2027');
+  });
+
+  it('has words of its own when the API does not say which one', () => {
+    expect(bellText(itemOf(account({ kind: 'PERSONAL_DATA_REQUEST_DUE', rename: null })), t, language())).toBe('Una solicitud sobre datos personales está por vencer');
+  });
+});
+
 // ADR-0173 §6: an alert left a draft that no customer sees yet, and the bell tells who publishes.
 describe('the notice of a possible incident', () => {
   const t = (key: string, params?: Record<string, unknown>, choice?: number) => i18n.global.t(key, params ?? {}, choice ?? 1);

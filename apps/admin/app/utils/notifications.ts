@@ -2,7 +2,7 @@ import type { AccountNotice, AccountNoticeIncident, AgentNotification, Notificat
 import { fewWords } from './bulletin-alerts';
 import { bulletinPath, timeToday } from './bulletins';
 import { bounceReasonKey } from './delivery';
-import { formatDateTime } from './format';
+import { formatDate, formatDateTime } from './format';
 import { ticketPath } from './ticket-links';
 import { satisfactionRatingLabel } from './satisfaction-rating';
 
@@ -38,6 +38,8 @@ export interface BellItem {
   readonly maintenance?: { readonly title: string; readonly moment: string };
   /** ADR-0173 §6: the components, the groups and the beginning of an `INCIDENT_DRAFTED` notice, the draft that an alert left; absent for every other kind. */
   readonly incident?: Omit<AccountNoticeIncident, 'bulletinId'>;
+  /** ADR-0191 §1: the number and the last day of the request of a `PERSONAL_DATA_REQUEST_DUE` notice; absent for every other kind. Never who asked. */
+  readonly personalDataRequest?: { readonly number: string; readonly dueOn: string };
   /** ADR-0140 §2: why a `SUBSCRIPTION_TICKET` notice came (a ticket OPENED or LINKED) and the name of what the agent follows, `null` when they can no longer read it; absent for every other kind. */
   readonly subscription?: { readonly reason: string; readonly name: string | null };
 }
@@ -118,6 +120,7 @@ export function accountBellItems(notices: readonly AccountNotice[], context: { r
       ...(notice.avatarRemoval == null ? {} : { avatarRemoval: { reason: notice.avatarRemoval.reason } }),
       ...(notice.maintenance === undefined ? {} : { maintenance: { title: notice.maintenance.title, moment: notice.maintenance.moment } }),
       ...(notice.incident === undefined ? {} : { incident: { components: notice.incident.components, groups: notice.incident.groups, since: notice.incident.since } }),
+      ...(notice.personalDataRequest === undefined ? {} : { personalDataRequest: { number: notice.personalDataRequest.number, dueOn: notice.personalDataRequest.dueOn } }),
     };
   });
 }
@@ -178,6 +181,7 @@ const KNOWN = new Set([
   'SUBSCRIPTION_TICKET',
   'MAINTENANCE_DUE',
   'INCIDENT_DRAFTED',
+  'PERSONAL_DATA_REQUEST_DUE',
 ]);
 /** The reasons of a `SUBSCRIPTION_TICKET` notice (ADR-0140 §2), each with words of its own when the bell knows the name of what is followed. */
 const SUBSCRIPTION_REASONS: ReadonlySet<string> = new Set(['OPENED', 'LINKED']);
@@ -194,8 +198,8 @@ const SLA_CLOCKS: Readonly<Record<string, ReadonlySet<string>>> = {
 };
 /**
  * The words of a notice in the bell and in its pop-up, from i18n (`shell.notifications.*`). An SLA notice names its target (`slaClock`), a bounce notice its reason
- * (`bounceCode`), a low rating its label, a rename the agent's name now, the removal of the agent's image its reason, a maintenance its title and a possible incident
- * its components, when the bell knows them; otherwise the words of its kind alone.
+ * (`bounceCode`), a low rating its label, a rename the agent's name now, the removal of the agent's image its reason, a maintenance its title, a possible incident
+ * its components and a request about personal data its last day, when the bell knows them; otherwise the words of its kind alone.
  */
 export function bellText(item: BellItem, t: Translate, locale: string): string {
   const params = { number: item.ticketNumber };
@@ -213,6 +217,11 @@ export function bellText(item: BellItem, t: Translate, locale: string): string {
     if (components.names.length === 0) return t('shell.notifications.incident.noComponent');
     const said = { components: fewWords(components, { t, locale }), groups: fewWords(groups, { t, locale }) };
     return t(`shell.notifications.incident.${groups.names.length === 0 ? 'in' : 'inGroups'}`, said);
+  }
+  // ADR-0191 §1: its last day is a day of the calendar, the same wherever the agent is.
+  if (item.personalDataRequest !== undefined) {
+    const { number, dueOn } = item.personalDataRequest;
+    return t('shell.notifications.personalDataRequest', { number, date: formatDate(dueOn, locale, 'UTC') });
   }
   // ADR-0140 §2: a ticket of what the agent follows says the contact's or company's name, while the agent can still read it.
   if (item.kind === 'SUBSCRIPTION_TICKET' && item.subscription?.name != null && SUBSCRIPTION_REASONS.has(item.subscription.reason)) {

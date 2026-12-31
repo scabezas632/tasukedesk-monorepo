@@ -4,7 +4,7 @@ import type { AccountNotice, AccountNoticeList, UnreadNotificationCount } from '
 const PAGE_SIZE = 20;
 
 /**
- * ADR-0102 §3.6: the agent's notices that name no ticket (`AGENT_RENAMED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`) and so live apart from the ticket notices (`GET /v1/me/account-notices`).
+ * ADR-0102 §3.6: the agent's notices that name no ticket (`AGENT_RENAMED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`, `PERSONAL_DATA_REQUEST_DUE`) and so live apart from the ticket notices (`GET /v1/me/account-notices`).
  * The bell merges both: its badge adds this count, its list these notices. The count is one keyed read shared by whoever shows it; the list is read when the bell opens.
  */
 export function useAccountNotices() {
