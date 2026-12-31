@@ -10540,6 +10540,52 @@ return tasukeFetch<void>(getPersonalDataRequestsExtendUrl(id),
 
 
 
+export const getErasurePlansPendingOutsideUrl = (id: string,
+    destination: 'SLACK' | 'LINEAR' | 'GMAIL',) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/external-copies/${encodeURIComponent(String(destination))}`
+}
+
+export const erasurePlansPendingOutside = async (id: string,
+    destination: 'SLACK' | 'LINEAR' | 'GMAIL', options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getErasurePlansPendingOutsideUrl(id,destination),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getErasurePlansErasedOutsideUrl = (id: string,
+    destination: 'SLACK' | 'LINEAR' | 'GMAIL',) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/external-copies/${encodeURIComponent(String(destination))}`
+}
+
+export const erasurePlansErasedOutside = async (id: string,
+    destination: 'SLACK' | 'LINEAR' | 'GMAIL', options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getErasurePlansErasedOutsideUrl(id,destination),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
 export const getPersonalDataRequestsIdentityCheckUrl = (id: string,) => {
 
 

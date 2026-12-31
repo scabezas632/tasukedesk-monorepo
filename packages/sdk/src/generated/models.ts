@@ -7885,6 +7885,48 @@ export type ErasureRunCounts = {
   tickets: number;
 } | null;
 
+export type ErasureRunExternalItemCopiesItem = {
+  /** @nullable */
+  place: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId: string;
+  ticketNumber: string;
+  /** @nullable */
+  url: string | null;
+};
+
+export type ErasureRunExternalItemDestination = typeof ErasureRunExternalItemDestination[keyof typeof ErasureRunExternalItemDestination];
+
+
+export const ErasureRunExternalItemDestination = {
+  SLACK: 'SLACK',
+  LINEAR: 'LINEAR',
+  GMAIL: 'GMAIL',
+} as const;
+
+export interface PrivacyAttendant {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  agentId: string;
+  /** @nullable */
+  displayName: string | null;
+}
+
+export type ErasureRunExternalItem = {
+  copies: ErasureRunExternalItemCopiesItem[];
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  count: number;
+  destination: ErasureRunExternalItemDestination;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  doneAt: string | null;
+  doneBy: PrivacyAttendant | null;
+};
+
 export type ErasureRunStepsItemContext = typeof ErasureRunStepsItemContext[keyof typeof ErasureRunStepsItemContext];
 
 
@@ -7922,19 +7964,13 @@ export type ErasureRunStepsItem = {
   state: ErasureRunStepsItemState;
 };
 
-export interface PrivacyAttendant {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  agentId: string;
-  /** @nullable */
-  displayName: string | null;
-}
-
 export interface ErasureRun {
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
   confirmedAt: string;
   confirmedBy: PrivacyAttendant;
   /** @nullable */
   counts: ErasureRunCounts;
+  external: ErasureRunExternalItem[];
   /**
      * @nullable
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
