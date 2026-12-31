@@ -26,7 +26,7 @@ describe('the contracts of the requests about personal data (ADR-0191)', () => {
 
   it.each(Object.keys(privacyEventSchemas) as (keyof typeof privacyEventSchemas)[])('never lets %s say who asked', (type) => {
     const reasons: Partial<Record<typeof type, string>> = { 'privacy.request-extended': 'COMPLEX', 'privacy.request-ticket-kept': 'LEGAL_DUTY' };
-    const facts = { requestId: REQUEST, number: 'PRI-1', kind: 'ERASURE', ticketId: REQUEST, identityCheck: 'OTHER', contacts: 2, addresses: 0, reason: reasons[type] ?? 'WITHDRAWN' };
+    const facts = { requestId: REQUEST, number: 'PRI-1', kind: 'ERASURE', ticketId: REQUEST, messageId: REQUEST, identityCheck: 'OTHER', contacts: 2, addresses: 0, reason: reasons[type] ?? 'WITHDRAWN' };
     const declared = Object.fromEntries(Object.entries(facts).filter(([key]) => key in privacyEventSchemas[type].shape));
     expect(privacyEventSchemas[type].safeParse(declared).success).toBe(true);
     for (const leak of [{ email: 'ana@example.test' }, { name: 'Ana' }, { person: { email: 'ana@example.test' } }]) {

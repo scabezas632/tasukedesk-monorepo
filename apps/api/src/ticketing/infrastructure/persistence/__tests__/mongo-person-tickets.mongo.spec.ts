@@ -62,7 +62,7 @@ describe('MongoPersonTickets', () => {
   const from = (kind: string, ticketId: string) => ({ origin: { kind, ticketId: toBinary(ticketId), messageId: kind === 'SPLIT' ? toBinary(idOf('b', 1)) : null } });
   const message = (ticketId: string, author: { readonly type: string; readonly id?: string }, pii: Record<string, unknown> = {}): Promise<void> => {
     next += 1;
-    return insert('messages', { _id: toBinary(idOf('b', next)), ticketId: toBinary(ticketId), author: author.id === undefined ? { type: author.type } : { type: author.type, id: toBinary(author.id) }, pii: { body: 'Hi', ...pii } });
+    return insert('messages', { _id: toBinary(idOf('b', next)), ticketId: toBinary(ticketId), author: author.id === undefined ? { type: author.type } : { type: author.type, id: toBinary(author.id) }, visibility: 'PUBLIC', createdAt: new Date(Date.UTC(2027, 0, 1, 0, next)), pii: { body: 'Hi', ...pii } });
   };
   const numbers = (rows: readonly { readonly number: string }[]): string[] => rows.map((row) => row.number);
 
@@ -123,6 +123,22 @@ describe('MongoPersonTickets', () => {
     expect([...found].sort((a, b) => a.number.localeCompare(b.number))).toEqual([2, 3, 4, 5, 6, 7].map((n) => ({ id: idOf('a', n), number: `IBU-${n}` })));
     expect(numbers(await tickets.takenPartIn({ contactIds: [ANA], addresses: [] }, [theirs, wrote]))).toEqual([]);
     expect(await tickets.takenPartIn({ contactIds: [], addresses: [] }, [])).toEqual([]);
+  });
+
+  it('lists what others wrote that names the person, the newest first, with what is around', async () => {
+    const [one, other] = [await ticket(1, EVA), await ticket(2, EVA)];
+    await message(one, { type: 'AGENT', id: TEAM }, { body: 'Ana called' });
+    await message(one, { type: 'CONTACT', id: EVA }, { body: 'Ana sits next to me' });
+    await message(one, { type: 'CONTACT', id: ANA }, { body: 'I am Ana' }); // hers: it is erased anyway
+    await message(one, { type: 'IMPORTED' }, { body: 'Ana, from Zendesk' });
+    await message(one, { type: 'AGENT', id: TEAM }, { body: 'Nobody here' });
+    await message(other, { type: 'AGENT', id: TEAM }, { body: 'Ana again' });
+    const find = (text: string): string | undefined => (text.includes('Ana') ? `<${text}>` : undefined);
+    const found = await tickets.mentionsIn([one], [ANA], find);
+    expect(found.map(({ around }) => around)).toEqual(['<Ana, from Zendesk>', '<Ana sits next to me>', '<Ana called>']);
+    expect(found[2]).toEqual({ messageId: expect.any(String), ticketId: one, ticketNumber: 'IBU-1', writtenAt: expect.any(Date), internal: false, around: '<Ana called>' });
+    expect(await tickets.mentionsIn([], [ANA], find)).toEqual([]);
+    expect(await inTenant(OTHER_TENANT_ID, () => tickets.mentionsIn([one], [ANA], find))).toEqual([]);
   });
 
   it('counts what the tickets hold: every message, whoever wrote it, and the files that are still there', async () => {

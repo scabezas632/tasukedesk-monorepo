@@ -15,6 +15,8 @@ export interface ErasureTarget extends PersonMarks {
   readonly inCopy: readonly string[];
   /** The ones the officer left out: nobody touches them. */
   readonly kept: readonly string[];
+  /** The messages in `inCopy` that others wrote and that lose their text too. */
+  readonly texts: readonly string[];
   readonly at: Date;
 }
 

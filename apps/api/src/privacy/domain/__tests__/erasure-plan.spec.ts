@@ -12,6 +12,7 @@ import { InvalidPersonalDataRequestError, PersonalDataRequestClosedError, Person
 const ADA = '019a0000-0000-7000-8000-0000000000f1';
 const [ANA, ANA_AT_HOME] = ['019a0000-0000-7000-8000-0000000000c1', '019a0000-0000-7000-8000-0000000000c2'];
 const [TICKET, OTHER_TICKET] = ['019a0000-0000-7000-8000-0000000000a1', '019a0000-0000-7000-8000-0000000000a2'];
+const TEXT = '019a0000-0000-7000-8000-0000000000d1';
 const NOW = new Date('2027-03-10T15:00:00.000Z');
 const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [], teamIds: [], privacyOfficer: true };
 const ctx = new DefaultDomainContextFactory(new FakeClock(NOW), new FakeIdGenerator()).create({ actor });
@@ -25,14 +26,14 @@ const facts = (request: PersonalDataRequest) => request.pullEvents().map(({ type
 
 describe('what an erasure takes (ADR-0191 §1, §4)', () => {
   it('starts with nobody marked, and only an erasure has a plan', () => {
-    expect(open().toSnapshot().erasure).toEqual({ contactIds: [], addresses: [], kept: [] });
+    expect(open().toSnapshot().erasure).toEqual({ contactIds: [], addresses: [], kept: [], texts: [] });
     expect(open('ACCESS').toSnapshot().erasure).toBeNull();
   });
 
   it('keeps which contacts and which addresses are theirs, each once, and says only how many in its event', () => {
     const request = open();
     request.mark({ contactIds: [ANA_AT_HOME, ANA, ANA], addresses: [' Ana.Rojas@Example.test ', 'ana.rojas@example.test'] }, ctx).unwrap();
-    expect(request.toSnapshot().erasure).toEqual({ contactIds: [ANA, ANA_AT_HOME], addresses: ['ana.rojas@example.test'], kept: [] });
+    expect(request.toSnapshot().erasure).toEqual({ contactIds: [ANA, ANA_AT_HOME], addresses: ['ana.rojas@example.test'], kept: [], texts: [] });
     expect(facts(request)).toEqual([{ type: 'privacy.request-person-marked', payload: { requestId: request.id, contacts: 2, addresses: 1 } }]);
     request.mark({ contactIds: [ANA, ANA_AT_HOME], addresses: ['ana.rojas@example.test'] }, ctx).unwrap(); // the same again
     expect(request.hasChanges).toBe(false);
@@ -73,6 +74,22 @@ describe('what an erasure takes (ADR-0191 §1, §4)', () => {
     ]);
   });
 
+  it('takes a text of somebody else that names them, one by one, and leaves it again', () => {
+    const request = open();
+    request.eraseText(TEXT, ctx).unwrap();
+    request.eraseText(TEXT, ctx).unwrap(); // the same again
+    expect(request.toSnapshot().erasure?.texts).toEqual([TEXT]);
+    request.leaveText(TEXT, ctx).unwrap();
+    request.leaveText(TEXT, ctx).unwrap();
+    expect(request.toSnapshot().erasure?.texts).toEqual([]);
+    expect(facts(request)).toEqual([
+      { type: 'privacy.request-text-chosen', payload: { requestId: request.id, messageId: TEXT } },
+      { type: 'privacy.request-text-not-chosen', payload: { requestId: request.id, messageId: TEXT } },
+    ]);
+    const access = open('ACCESS');
+    for (const refused of [access.eraseText(TEXT, ctx), access.leaveText(TEXT, ctx)]) expect(refused.unwrapErr()).toBeInstanceOf(PersonalDataRequestNotErasureError);
+  });
+
   it('is only for an erasure that is open', () => {
     const marks = { contactIds: [ANA], addresses: [] };
     const access = open('ACCESS');
@@ -86,7 +103,8 @@ describe('what an erasure takes (ADR-0191 §1, §4)', () => {
     const request = open();
     request.mark({ contactIds: [ANA], addresses: ['ana.rojas@example.test'] }, ctx).unwrap();
     request.keep(TICKET, 'LEGAL_DUTY', ctx).unwrap();
+    request.eraseText(TEXT, ctx).unwrap();
     request.reject('WITHDRAWN', ctx).unwrap();
-    expect(request.toSnapshot()).toMatchObject({ person: null, erasure: { contactIds: [], addresses: [], kept: [{ ticketId: TICKET, reason: 'LEGAL_DUTY' }] } });
+    expect(request.toSnapshot()).toMatchObject({ person: null, erasure: { contactIds: [], addresses: [], texts: [], kept: [{ ticketId: TICKET, reason: 'LEGAL_DUTY' }] } });
   });
 });

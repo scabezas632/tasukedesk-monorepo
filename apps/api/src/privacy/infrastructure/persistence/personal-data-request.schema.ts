@@ -22,7 +22,7 @@ export interface PersonalDataRequestDoc extends VersionedDoc {
   ticket: { id: Binary; number: string } | null;
   extension: { reason: ExtensionReason; at: Date; by: Binary } | null;
   /** `null` for what is not an erasure. `contactIds`: who the person is, forgotten when it closes. */
-  erasure: { contactIds: Binary[]; kept: Array<{ ticketId: Binary; reason: KeepReason; at: Date; by: Binary }> } | null;
+  erasure: { contactIds: Binary[]; kept: Array<{ ticketId: Binary; reason: KeepReason; at: Date; by: Binary }>; texts: Binary[] } | null;
   /** Whether it has an outcome, on its own so that the lists have an index. */
   closed: boolean;
   outcome: { result: RequestOutcome['result']; reason: RejectionReason | null; at: Date; by: Binary } | null;
@@ -37,7 +37,7 @@ const person = new Schema({ name: { type: String, default: null }, email: text, 
 const ticket = new Schema({ id, number: text }, { _id: false });
 const extension = new Schema({ reason: { type: String, required: true, enum: EXTENSION_REASONS }, at: date, by: id }, { _id: false });
 const kept = new Schema({ ticketId: id, reason: { type: String, required: true, enum: KEEP_REASONS }, at: date, by: id }, { _id: false });
-const erasure = new Schema({ contactIds: { type: [Schema.Types.UUID], default: [] }, kept: { type: [kept], default: [] } }, { _id: false });
+const erasure = new Schema({ contactIds: { type: [Schema.Types.UUID], default: [] }, kept: { type: [kept], default: [] }, texts: { type: [Schema.Types.UUID], default: [] } }, { _id: false });
 const outcome = new Schema(
   { result: { type: String, required: true, enum: ['ANSWERED', 'REJECTED'] }, reason: { type: String, enum: [...REJECTION_REASONS, null], default: null }, at: date, by: id },
   { _id: false },

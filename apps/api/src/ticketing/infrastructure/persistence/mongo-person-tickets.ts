@@ -1,11 +1,11 @@
-import type { PersonTicket, PersonTickets, TicketReference } from '../../../privacy/application/ports/person-tickets.js';
+import type { Mention, PersonTicket, PersonTickets, TicketReference } from '../../../privacy/application/ports/person-tickets.js';
 import type { PersonMarks } from '../../../privacy/domain/erasure-plan.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { AttachmentState } from '../../domain/attachment.js';
-import { TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
+import { MessageVisibility, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
 import type { AttachmentDoc } from './attachment.schema.js';
 import type { EmailConversationDoc } from './email-conversation.schema.js';
 import type { MessageDoc } from './message.schema.js';
@@ -66,6 +66,23 @@ export class MongoPersonTickets implements PersonTickets {
     if (ids.length === 0) return [];
     const docs = await this.stored.tickets.driver.find({ _id: { $in: ids.map(toBinary) } }, { projection: { number: 1 }, sort: { _id: -1 } });
     return docs.map(({ _id, number }) => ({ id: fromBinary(_id), number }));
+  }
+
+  async mentionsIn(ticketIds: readonly string[], contactIds: readonly string[], find: (text: string) => string | undefined): Promise<readonly Mention[]> {
+    if (ticketIds.length === 0) return [];
+    const _id = { $in: ticketIds.map(toBinary) };
+    const tickets = await this.stored.tickets.driver.find({ _id }, { projection: { number: 1 } });
+    const numbers = new Map(tickets.map((ticket) => [fromBinary(ticket._id), ticket.number]));
+    const theirs = new Set(contactIds);
+    const found: Mention[] = [];
+    await this.stored.messages.driver.each({ ticketId: _id }, { projection: { ticketId: 1, author: 1, visibility: 1, createdAt: 1, 'pii.body': 1 }, sort: { createdAt: -1, _id: -1 } }, (doc) => {
+      if (doc.author.type === 'CONTACT' && doc.author.id !== undefined && theirs.has(fromBinary(doc.author.id))) return;
+      const around = find(doc.pii.body);
+      if (around === undefined) return;
+      const ticketId = fromBinary(doc.ticketId);
+      found.push({ messageId: fromBinary(doc._id), ticketId, ticketNumber: numbers.get(ticketId) ?? '', writtenAt: doc.createdAt, internal: doc.visibility === MessageVisibility.INTERNAL, around });
+    });
+    return found;
   }
 
   async contentOf(ticketIds: readonly string[]): Promise<{ readonly messages: number; readonly files: number }> {

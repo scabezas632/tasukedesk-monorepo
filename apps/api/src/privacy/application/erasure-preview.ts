@@ -9,7 +9,7 @@ import type { ErasureScopeDeps } from './erasure-scope.js';
 import { loadRequest } from './load-request.js';
 import type { ExternalCopySources, ExternalDestination } from './ports/external-copies.js';
 import type { KnownContact } from './ports/person-directory.js';
-import type { PersonTicket, TicketReference } from './ports/person-tickets.js';
+import type { Mention, PersonTicket, TicketReference } from './ports/person-tickets.js';
 import type { PrivacyPolicy } from './privacy.policy.js';
 
 export interface ErasurePreviewDeps extends ErasureScopeDeps {
@@ -26,12 +26,18 @@ export interface ErasurePreview {
   readonly tickets: ReadonlyArray<PersonTicket & { readonly kept: KeepReason | null }>;
   /** The tickets of somebody else they took part in: those lose the address and what the person wrote. */
   readonly inCopy: readonly TicketReference[];
+  /** What others wrote in those that names the person. `erased`: the officer chose to erase it too. The chosen ones first. */
+  readonly mentions: ReadonlyArray<Mention & { readonly erased: boolean }>;
+  /** There are more mentions than these. */
+  readonly moreMentions: boolean;
   /** Of the tickets that are erased. */
   readonly counts: { readonly tickets: number; readonly messages: number; readonly files: number };
   readonly external: ReadonlyArray<{ readonly destination: ExternalDestination; readonly copies: number }>;
   /** One of the tickets is still open, kept or not: it has to be solved or closed first. */
   readonly blocked: boolean;
 }
+
+const MAX_MENTIONS = 200;
 
 /** ADR-0191 §4: what an erasure would take, before anybody confirms it. It changes nothing. */
 export class PreviewErasure {
@@ -47,18 +53,21 @@ export class PreviewErasure {
     const plan = loaded.unwrap().planToChange();
     if (plan.isErr()) return plan;
     const { addresses, kept } = plan.unwrap();
-    const scope = await erasureScopeOf(this.deps, plan.unwrap());
+    const scope = await erasureScopeOf(this.deps, plan.unwrap(), loaded.unwrap().toSnapshot().person?.name ?? null);
     const reached = [...scope.erased, ...scope.inCopy].map(({ id }) => id);
     const [content, copies] = await Promise.all([
       personTickets.contentOf(scope.erased.map(({ id }) => id)),
       Promise.all(external.all().map(async (source) => ({ destination: source.destination, copies: (await source.copiesOf(reached)).length }))),
     ]);
+    const mentions = [...scope.mentions.filter(({ erased }) => erased), ...scope.mentions.filter(({ erased }) => !erased)];
     const reasons = new Map(kept.map(({ ticketId, reason }) => [ticketId, reason]));
     return Ok({
       contacts: scope.contacts,
       copyAddresses: addresses,
       tickets: scope.tickets.map((ticket) => ({ ...ticket, kept: reasons.get(ticket.id) ?? null })),
       inCopy: scope.inCopy,
+      mentions: mentions.slice(0, MAX_MENTIONS),
+      moreMentions: mentions.length > MAX_MENTIONS,
       counts: { tickets: scope.erased.length, ...content },
       external: copies,
       blocked: scope.tickets.some(({ open }) => open),

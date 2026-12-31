@@ -115,7 +115,7 @@ describe('TicketingPersonalDataHolder', () => {
     return id;
   };
   const bytesOf = async (id: string): Promise<boolean> => (await store.open({ tenantId: TEST_TENANT_ID, attachmentId: id })).isSome();
-  const target = (over: Partial<ErasureTarget>): ErasureTarget => ({ contactIds: [ANA], addresses: ['ana@acme.test'], erased: [], inCopy: [], kept: [], at: AT, ...over });
+  const target = (over: Partial<ErasureTarget>): ErasureTarget => ({ contactIds: [ANA], addresses: ['ana@acme.test'], erased: [], inCopy: [], kept: [], texts: [], at: AT, ...over });
   const erasedAuthor = (doc: Record<string, unknown>): string => fromBinary((doc.author as { id: never }).id);
 
   describe('a ticket they opened', () => {
@@ -252,6 +252,30 @@ describe('TicketingPersonalDataHolder', () => {
       expect(await row('tickets', id)).toMatchObject({ version: 4, pii: { subject: 'Printer', excerpt: '' } });
       expect(await everything()).not.toMatch(HERS);
     });
+  });
+
+  it('empties the texts of others that the officer chose, whoever wrote them, and leaves their files', async () => {
+    const id = await ticket(1, EVA, { statusCategory: 'OPEN', pii: { subject: 'Printer', originalSubject: null, excerpt: 'Ana Perez has it', systemContext: null, customFieldTexts: [] }, customFields: [] });
+    const first = await message(id, { type: 'CONTACT', id: EVA }, 'Ana Perez has it', { email: { messageId: '<4@other>', senderAuthenticated: true, quoteStart: 9, truncated: false, signatureStart: 12 } });
+    const note = await message(id, { type: 'AGENT', id: AGENT }, 'Ask Ana Perez', { visibility: 'INTERNAL', createdAt: day(2), bodyFormat: 'MARKDOWN', pii: { body: 'Ask Ana Perez', markdown: 'Ask **Ana Perez**' } });
+    const other = await message(id, { type: 'AGENT', id: AGENT }, 'Hello Eva', { createdAt: day(3) });
+    const attached = await file(id, first, { pii: { filename: 'printer.pdf' } });
+    const chosen = target({ inCopy: [id], texts: [first, note] });
+    expect(await holder.remaining(chosen)).toBe(2);
+
+    await holder.erase(chosen);
+
+    expect(await row('messages', first)).toMatchObject({ version: 2, pii: { body: '' }, email: { messageId: '<4@other>', quoteStart: null } }); // the same mail does not come in again
+    expect(await everything()).not.toMatch(HERS);
+    expect(erasedAuthor(await row('messages', first))).toBe(EVA); // it is still hers, without a word
+    expect(await row('messages', note)).toMatchObject({ version: 2, pii: { body: '' } });
+    expect(await row('messages', other)).toMatchObject({ version: 1, pii: { body: 'Hello Eva' } });
+    expect(await row('tickets', id)).toMatchObject({ version: 4, pii: { subject: 'Printer', excerpt: '' } });
+    expect(await bytesOf(attached)).toBe(true);
+    expect(await holder.remaining(chosen)).toBe(0);
+    await holder.erase(chosen);
+    expect(await row('tickets', id)).toMatchObject({ version: 4 });
+    expect(await row('messages', first)).toMatchObject({ version: 2 });
   });
 
   it('erases the files they were about to send', async () => {

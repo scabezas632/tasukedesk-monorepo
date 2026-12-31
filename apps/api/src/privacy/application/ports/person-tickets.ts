@@ -12,6 +12,18 @@ export interface PersonTicket {
 
 export type TicketReference = Pick<PersonTicket, 'id' | 'number'>;
 
+/** A message that somebody else wrote and that names the person. */
+export interface Mention {
+  readonly messageId: string;
+  readonly ticketId: string;
+  readonly ticketNumber: string;
+  readonly writtenAt: Date;
+  /** An internal note. */
+  readonly internal: boolean;
+  /** The part of the text that names them. */
+  readonly around: string;
+}
+
 /** Implemented by the ticketing context: the tickets of a person (ADR-0191 §4). Only the officer reads it. */
 export interface PersonTickets {
   /** How many each contact opened. One without any is left out. */
@@ -20,6 +32,8 @@ export interface PersonTickets {
   openedBy(contactIds: readonly string[]): Promise<readonly PersonTicket[]>;
   /** The tickets of somebody else, not in `except`, where they wrote or one of their addresses is or was in copy. */
   takenPartIn(marks: PersonMarks, except: readonly string[]): Promise<readonly TicketReference[]>;
+  /** The messages of those tickets, not written by any of the contacts, where `find` finds the person: it answers what is around, or nothing. The newest first. */
+  mentionsIn(ticketIds: readonly string[], contactIds: readonly string[], find: (text: string) => string | undefined): Promise<readonly Mention[]>;
   /** What those tickets hold, of whoever wrote it. */
   contentOf(ticketIds: readonly string[]): Promise<{ readonly messages: number; readonly files: number }>;
 }

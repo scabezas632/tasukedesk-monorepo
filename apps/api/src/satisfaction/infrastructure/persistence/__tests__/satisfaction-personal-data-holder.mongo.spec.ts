@@ -42,7 +42,7 @@ describe('SatisfactionPersonalDataHolder', () => {
     return id;
   };
   const stored = async (id: string): Promise<SatisfactionSurveyDoc> => (await model.collection.findOne({ _id: toBinary(id) } as never)) as unknown as SatisfactionSurveyDoc;
-  const target = (over: Partial<ErasureTarget>): ErasureTarget => ({ contactIds: [ANA], addresses: [], erased: [], inCopy: [], kept: [], at, ...over });
+  const target = (over: Partial<ErasureTarget>): ErasureTarget => ({ contactIds: [ANA], addresses: [], erased: [], inCopy: [], kept: [], texts: [], at, ...over });
 
   it('keeps the rating without the comment nor the person, and takes no other answer', async () => {
     const ids = [await survey(HERS, ANA), await survey(COPY, EVA), await survey(OTHERS, ANA, { pii: { comment: null } })];

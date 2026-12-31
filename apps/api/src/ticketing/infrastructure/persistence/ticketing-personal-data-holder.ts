@@ -34,6 +34,10 @@ const EMPTIED = {
   $unset: { bodyFormat: 1, email: 1, externalId: 1, knownMessageIds: 1 },
   $inc: { version: 1 },
 } as const;
+/** What goes with the text of a message that stays somebody else's. */
+const TEXT_DETAILS = { bodyFormat: 1, 'pii.markdown': 1, 'pii.links': 1, 'pii.tables': 1 } as const;
+/** The places an e-mail marks in its text, which is not there any more. */
+const TEXT_PLACES = { $set: { 'email.quoteStart': null }, $unset: { 'email.signatureStart': 1, 'email.inlineImages': 1, 'email.quotedMessages': 1 } } as const;
 const EMPTIED_TICKET = {
   contactId: NOBODY,
   contact: { companyId: null, pii: { displayName: ERASED_PERSON.displayName, email: ERASED_PERSON.email } },
@@ -70,18 +74,19 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
     await this.deleteFiles({ ticketId: null, uploaderType: AttachmentUploaderType.CONTACT, uploadedBy: { $in: target.contactIds.map(toBinary) } });
   }
 
-  async remaining({ contactIds, addresses, erased, kept }: ErasureTarget): Promise<number> {
+  async remaining({ contactIds, addresses, erased, kept, texts: chosen }: ErasureTarget): Promise<number> {
     const { tickets, messages, attachments } = this.deps;
     const ids = { $in: erased.map(toBinary) };
-    const [opened, whole, texts, files, pending, elsewhere] = await Promise.all([
+    const [opened, whole, texts, files, pending, named, elsewhere] = await Promise.all([
       tickets.driver.countDocuments({ contactId: { $in: contactIds.map(toBinary) }, _id: { $nin: kept.map(toBinary) } }),
       tickets.driver.countDocuments({ _id: ids, erasedAt: null, contactId: { $nin: contactIds.map(toBinary) } }), // a copy of theirs with another contact
       messages.driver.countDocuments({ ticketId: ids, 'pii.body': { $ne: '' } }),
       attachments.driver.countDocuments({ ticketId: ids }),
       attachments.driver.countDocuments({ ticketId: null, uploaderType: AttachmentUploaderType.CONTACT, uploadedBy: { $in: contactIds.map(toBinary) } }),
+      messages.driver.countDocuments({ _id: { $in: chosen.map(toBinary) }, 'pii.body': { $ne: '' } }),
       this.tickets.takenPartIn({ contactIds, addresses }, [...kept, ...erased]),
     ]);
-    return opened + whole + texts + files + pending + elsewhere.length;
+    return opened + whole + texts + files + pending + named + elsewhere.length;
   }
 
   /** `false` when it is not there or somebody has it open again: then nothing of it is touched, and `remaining` counts it. */
@@ -111,18 +116,22 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
     return done.unwrap();
   }
 
-  /** Somebody else's ticket: what the person wrote in it and their addresses. */
-  private async takeOut(ticketId: Binary, { contactIds, addresses }: ErasureTarget): Promise<void> {
+  /** Somebody else's ticket: what the person wrote in it, their addresses, and the texts of others that the officer chose. */
+  private async takeOut(ticketId: Binary, { contactIds, addresses, texts }: ErasureTarget): Promise<void> {
     const { tickets, messages, conversations, activity } = this.deps;
     const theirs = { ticketId, 'author.type': 'CONTACT', 'author.id': { $in: contactIds.map(toBinary) } };
     const written = await messages.driver.find(theirs, { projection: { _id: 1 } });
     const messageIds = { $in: written.map(({ _id }) => _id) };
     await this.deleteFiles({ ticketId, messageId: messageIds }); // first: once it is emptied, the message is nobody's and its files would not be found
     const inCopy = { $in: [...addresses] };
+    const chosen = { ticketId, _id: { $in: texts.map(toBinary) }, 'pii.body': { $ne: '' } };
     await this.deps.unitOfWork.run(async () => {
-      const [first] = await messages.find({ ticketId, visibility: MessageVisibility.PUBLIC }, { projection: { author: 1 }, sort: { createdAt: 1, _id: 1 }, limit: 1 });
+      const [first] = await messages.find({ ticketId, visibility: MessageVisibility.PUBLIC }, { projection: { author: 1, 'pii.body': 1 }, sort: { createdAt: 1, _id: 1 }, limit: 1 });
       const excerptIsTheirs = first?.author.type === 'CONTACT' && first.author.id !== undefined && contactIds.includes(fromBinary(first.author.id));
-      if (excerptIsTheirs) await tickets.updateOne({ _id: ticketId }, { $set: { 'pii.excerpt': '' }, $inc: { version: 1 } });
+      const excerptIsChosen = first !== undefined && first.pii.body !== '' && texts.includes(fromBinary(first._id));
+      if (excerptIsTheirs || excerptIsChosen) await tickets.updateOne({ _id: ticketId }, { $set: { 'pii.excerpt': '' }, $inc: { version: 1 } });
+      await messages.updateMany({ ...chosen, 'email.messageId': { $type: 'string' } }, TEXT_PLACES);
+      await messages.updateMany(chosen, { $set: { 'pii.body': '' }, $unset: TEXT_DETAILS, $inc: { version: 1 } });
       await messages.updateMany(theirs, { ...EMPTIED, $set: { ...EMPTIED.$set, 'author.id': NOBODY } });
       for (const path of COPIES) await messages.updateMany({ ticketId, [path]: inCopy }, { $pull: { [path]: inCopy }, $inc: { version: 1 } });
       for (const path of TAKING_PART) await conversations.updateMany({ _id: ticketId, [path]: inCopy }, { $pull: { [path]: inCopy }, $inc: { version: 1 } });

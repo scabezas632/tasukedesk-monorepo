@@ -87,7 +87,7 @@ export interface NewPersonalDataRequest {
 }
 
 export type ErasurePlanRefusal = PersonalDataRequestClosedError | PersonalDataRequestNotErasureError;
-type RequestFact = 'opened' | 'identity-checked' | 'extended' | 'person-marked' | 'ticket-kept' | 'ticket-not-kept' | 'answered' | 'rejected';
+type RequestFact = 'opened' | 'identity-checked' | 'extended' | 'person-marked' | 'ticket-kept' | 'ticket-not-kept' | 'text-chosen' | 'text-not-chosen' | 'answered' | 'rejected';
 
 function personOf({ name, email }: RequestPerson): Result<RequestPerson, InvalidPersonalDataRequestError> {
   const address = addressOf(email);
@@ -215,6 +215,27 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     if (kept.length === plan.unwrap().kept.length) return Ok(undefined);
     this.state = { ...this.state, erasure: { ...plan.unwrap(), kept } };
     this.emit('ticket-not-kept', { ticketId }, ctx);
+    return Ok(undefined);
+  }
+
+  /** A message of somebody else that names the person is erased too. */
+  eraseText(messageId: string, ctx: DomainContext): Result<void, ErasurePlanRefusal> {
+    const plan = this.planToChange();
+    if (plan.isErr()) return plan;
+    const { texts } = plan.unwrap();
+    if (texts.includes(messageId)) return Ok(undefined);
+    this.state = { ...this.state, erasure: { ...plan.unwrap(), texts: [...texts, messageId] } };
+    this.emit('text-chosen', { messageId }, ctx);
+    return Ok(undefined);
+  }
+
+  leaveText(messageId: string, ctx: DomainContext): Result<void, ErasurePlanRefusal> {
+    const plan = this.planToChange();
+    if (plan.isErr()) return plan;
+    const { texts } = plan.unwrap();
+    if (!texts.includes(messageId)) return Ok(undefined);
+    this.state = { ...this.state, erasure: { ...plan.unwrap(), texts: texts.filter((text) => text !== messageId) } };
+    this.emit('text-not-chosen', { messageId }, ctx);
     return Ok(undefined);
   }
 

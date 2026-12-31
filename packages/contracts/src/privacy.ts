@@ -121,7 +121,8 @@ export type ExternalDestination = z.infer<typeof externalDestinationSchema>;
 
 /**
  * What an erasure would take. `tickets`: those of the person and the ones that repeat them, the newest first; `kept` says why one is left out. `inCopy`: the tickets of somebody
- * else they took part in, which lose their address and what they wrote. `counts` are of the tickets that are erased. `blocked`: one of `tickets` is still open.
+ * else they took part in, which lose their address and what they wrote. `mentions`: what others wrote in those that names the person, which stays unless it is `erased`; the
+ * chosen ones first, and `moreMentions` when not all of them fit. `counts` are of the tickets that are erased. `blocked`: one of `tickets` is still open.
  */
 export const erasurePreviewSchema = z
   .object({
@@ -129,6 +130,8 @@ export const erasurePreviewSchema = z
     copyAddresses: z.array(z.string()),
     tickets: z.array(z.object({ id, number: z.string(), subject: z.string().nullable(), openedAt: instant, open: z.boolean(), kept: keepTicketReasonSchema.nullable() })),
     inCopy: z.array(z.object({ id, number: z.string() })),
+    mentions: z.array(z.object({ messageId: id, ticketId: id, ticketNumber: z.string(), writtenAt: instant, internal: z.boolean(), around: z.string(), erased: z.boolean() })),
+    moreMentions: z.boolean(),
     counts: z.object({ tickets: z.int(), messages: z.int(), files: z.int() }),
     external: z.array(z.object({ destination: externalDestinationSchema, copies: z.int() })),
     blocked: z.boolean(),

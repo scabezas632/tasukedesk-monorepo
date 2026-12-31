@@ -23,9 +23,11 @@ export interface PersonMarks {
 /** ADR-0191 §1, §4: who the person is among what we keep, and what is left out of the erasure, ticket by ticket. */
 export interface ErasurePlan extends PersonMarks {
   readonly kept: readonly KeptTicket[];
+  /** The messages of somebody else, in a ticket of somebody else, that name the person and are erased too: the officer chose each one. */
+  readonly texts: readonly string[];
 }
 
-export const NOBODY_MARKED: ErasurePlan = Object.freeze({ contactIds: [], addresses: [], kept: [] });
+export const NOBODY_MARKED: ErasurePlan = Object.freeze({ contactIds: [], addresses: [], kept: [], texts: [] });
 /** Of each kind. */
 export const MAX_MARKS = 50;
 const MAX_ADDRESS = 254;

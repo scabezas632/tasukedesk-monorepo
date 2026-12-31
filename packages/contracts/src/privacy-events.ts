@@ -22,6 +22,9 @@ export const privacyEventSchemas = {
   /** One ticket is left out of an erasure, or it is not any more. */
   'privacy.request-ticket-kept': z.strictObject({ requestId: id, ticketId: id, reason: z.enum(['LEGAL_DUTY', 'LEGAL_CLAIMS']) }),
   'privacy.request-ticket-not-kept': z.strictObject({ requestId: id, ticketId: id }),
+  /** A message of somebody else, which names the person, is erased too, or it is not any more. */
+  'privacy.request-text-chosen': z.strictObject({ requestId: id, messageId: id }),
+  'privacy.request-text-not-chosen': z.strictObject({ requestId: id, messageId: id }),
   'privacy.request-answered': facts,
   'privacy.request-rejected': z.strictObject({
     requestId: id,

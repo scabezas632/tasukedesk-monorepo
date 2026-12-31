@@ -15,7 +15,7 @@ import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import type { TicketRepository } from '../ticketing/domain/ticket.repository.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
-import { KeepTicket, MarkPerson, StopKeepingTicket } from './application/erasure-planning.js';
+import { EraseText, KeepTicket, LeaveText, MarkPerson, StopKeepingTicket } from './application/erasure-planning.js';
 import type { ErasurePlanningDeps } from './application/erasure-planning.js';
 import { PreviewErasure } from './application/erasure-preview.js';
 import { FindPerson } from './application/person-search.js';
@@ -93,7 +93,7 @@ const plans = <T>(type: Type<T> & (new (deps: ErasurePlanningDeps) => T)): Facto
     },
     PrivacyTaskRegistration,
     ...[OpenPersonalDataRequest, CheckRequesterIdentity, ExtendPersonalDataRequest, AnswerPersonalDataRequest, RejectPersonalDataRequest].map((type) => writes<unknown>(type)),
-    ...[FindPerson, MarkPerson, KeepTicket, StopKeepingTicket, PreviewErasure].map((type) => plans<unknown>(type)),
+    ...[FindPerson, MarkPerson, KeepTicket, StopKeepingTicket, EraseText, LeaveText, PreviewErasure].map((type) => plans<unknown>(type)),
     ...[ListPersonalDataRequests, GetPersonalDataRequest].map((type) => reads<unknown>(type)),
   ],
 })

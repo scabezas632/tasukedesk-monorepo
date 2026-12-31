@@ -4,6 +4,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { KeepReason } from '../domain/erasure-plan.js';
 import { InvalidPersonalDataRequestError } from '../domain/privacy.errors.js';
 import type { ErasurePlanRefusal } from '../domain/personal-data-request.js';
+import { erasureScopeOf } from './erasure-scope.js';
 import { changeRequest } from './personal-data-request-writing.js';
 import type { PersonalDataRequestWritingDeps, RequestCommand, RequestRefusal } from './personal-data-request-writing.js';
 import type { ExternalCopySources } from './ports/external-copies.js';
@@ -55,5 +56,31 @@ export class StopKeepingTicket {
 
   execute(command: TicketCommand): Promise<Result<void, PlanRefusal>> {
     return changeRequest(this.deps, command, (request, ctx) => request.stopKeeping(canonicalUuid(command.ticketId) ?? command.ticketId, ctx));
+  }
+}
+
+type TextCommand = RequestCommand & { readonly messageId: string };
+
+/** ADR-0191 §4: a message that somebody else wrote is erased too, because it names the person. Only one of those the preview lists. */
+export class EraseText {
+  constructor(private readonly deps: ErasurePlanningDeps) {}
+
+  execute(command: TextCommand): Promise<Result<void, PlanRefusal>> {
+    return changeRequest(this.deps, command, async (request, ctx): Promise<Result<void, ErasurePlanRefusal | InvalidPersonalDataRequestError>> => {
+      const plan = request.planToChange();
+      if (plan.isErr()) return plan;
+      const messageId = canonicalUuid(command.messageId);
+      const { mentions } = await erasureScopeOf(this.deps, plan.unwrap(), request.toSnapshot().person?.name ?? null);
+      if (messageId === undefined || !mentions.some((mention) => mention.messageId === messageId)) return Err(new InvalidPersonalDataRequestError('messageId'));
+      return request.eraseText(messageId, ctx);
+    });
+  }
+}
+
+export class LeaveText {
+  constructor(private readonly deps: ErasurePlanningDeps) {}
+
+  execute(command: TextCommand): Promise<Result<void, PlanRefusal>> {
+    return changeRequest(this.deps, command, (request, ctx) => request.leaveText(canonicalUuid(command.messageId) ?? command.messageId, ctx));
   }
 }

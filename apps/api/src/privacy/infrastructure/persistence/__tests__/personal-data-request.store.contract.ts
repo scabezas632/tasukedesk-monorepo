@@ -55,11 +55,12 @@ export function personalDataRequestStoreContract(make: () => Promise<PersonalDat
     const request = aRequest({ kind: 'ERASURE' });
     request.mark({ contactIds: [ADA, UNKNOWN], addresses: ['ana.rojas@example.test'] }, ctx()).unwrap();
     request.keep(UNKNOWN, 'LEGAL_CLAIMS', ctx()).unwrap();
+    request.eraseText(ADA, ctx()).unwrap();
     const read = await saved(h, request);
     expect(read.toSnapshot()).toEqual({ ...request.toSnapshot(), version: 1 });
     read.reject('WITHDRAWN', ctx()).unwrap();
     const closed = await saved(h, read);
-    expect(closed.toSnapshot().erasure).toEqual({ contactIds: [], addresses: [], kept: request.toSnapshot().erasure?.kept });
+    expect(closed.toSnapshot().erasure).toEqual({ contactIds: [], addresses: [], texts: [], kept: request.toSnapshot().erasure?.kept });
   });
 
   it('counts them one by one in each organization', async () => {

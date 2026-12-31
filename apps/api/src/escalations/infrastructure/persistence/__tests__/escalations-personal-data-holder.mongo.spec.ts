@@ -55,7 +55,7 @@ describe('EscalationsPersonalDataHolder', () => {
   };
   const stored = async (id: string): Promise<EscalationDoc> => (await model.collection.findOne({ _id: toBinary(id) } as never)) as unknown as EscalationDoc;
   const everything = async (): Promise<string> => JSON.stringify(await model.collection.find({}).toArray());
-  const target = (over: Partial<ErasureTarget>): ErasureTarget => ({ contactIds: [ANA], addresses: [], erased: [], inCopy: [], kept: [], at, ...over });
+  const target = (over: Partial<ErasureTarget>): ErasureTarget => ({ contactIds: [ANA], addresses: [], erased: [], inCopy: [], kept: [], texts: [], at, ...over });
 
   it('empties the one opened for a ticket of the person, and keeps who did it, when and how it ended', async () => {
     const id = await escalation([windowOf(HERS, ANA)]);

@@ -16,7 +16,7 @@ import {
 } from '../../domain/privacy.errors.js';
 import type { PersonMarks } from '../../domain/erasure-plan.js';
 import type { RequestKind } from '../../domain/personal-data-request.js';
-import { KeepTicket, MarkPerson, StopKeepingTicket } from '../erasure-planning.js';
+import { EraseText, KeepTicket, LeaveText, MarkPerson, StopKeepingTicket } from '../erasure-planning.js';
 import type { ErasurePlanningDeps } from '../erasure-planning.js';
 import { PreviewErasure } from '../erasure-preview.js';
 import { FindPerson } from '../person-search.js';
@@ -30,6 +30,7 @@ import { PrivacyPolicy } from '../privacy.policy.js';
 
 const ADA = '019a0000-0000-7000-8000-0000000000f1';
 const UNKNOWN = '019a0000-0000-7000-8000-0000000000e1';
+const NOTE = '019a0000-0000-7000-8000-0000000003b1';
 const officer: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [], teamIds: [], privacyOfficer: true };
 const admin: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: true, memberships: [], teamIds: [] };
 
@@ -56,6 +57,20 @@ class FakePersonTickets implements PersonTickets {
     const others = new Map(addresses.flatMap((address) => this.inCopy.get(address) ?? []).map((t) => [t.id, { id: t.id, number: t.number }]));
     return Promise.resolve([...others.values()].filter((t) => !except.includes(t.id)));
   }
+  /** What an agent and Eva wrote in Eva's ticket. */
+  readonly texts = [
+    { messageId: '019a0000-0000-7000-8000-0000000003b1', text: 'Ana Rojas called', internal: true },
+    { messageId: '019a0000-0000-7000-8000-0000000003b2', text: 'Write to copy.only@example.test', internal: false },
+    { messageId: '019a0000-0000-7000-8000-0000000003b3', text: 'Nothing about them', internal: false },
+  ];
+  mentionsIn(ticketIds: readonly string[], _: readonly string[], find: (text: string) => string | undefined) {
+    if (!ticketIds.includes(OF_EVA.id)) return Promise.resolve([]);
+    const found = this.texts.flatMap(({ messageId, text, internal }) => {
+      const around = find(text);
+      return around === undefined ? [] : [{ messageId, ticketId: OF_EVA.id, ticketNumber: OF_EVA.number, writtenAt: new Date('2027-02-01T10:00:00.000Z'), internal, around }];
+    });
+    return Promise.resolve(found);
+  }
   contentOf(ticketIds: readonly string[]) {
     return Promise.resolve({ messages: ticketIds.length * 3, files: ticketIds.length });
   }
@@ -79,13 +94,14 @@ describe('who the person is and what an erasure would take (ADR-0191 §1, §4)',
   let store: InMemoryPersonalDataRequestStore;
   let writing: ErasurePlanningDeps;
   let searching: PersonSearchDeps;
+  let personTickets: FakePersonTickets;
 
   beforeEach(() => {
     store = new InMemoryPersonalDataRequestStore();
     const external = new ExternalCopySources();
     external.register(new FakeCopies('LINEAR', [{ ticketId: STILL_OPEN.id }]));
     external.register(new FakeCopies('SLACK', [SOLVED.id, OF_EVA.id, UNKNOWN].map((ticketId) => ({ ticketId }))));
-    const personTickets = new FakePersonTickets();
+    personTickets = new FakePersonTickets();
     searching = { requests: store, policy: new PrivacyPolicy(), people, personTickets };
     writing = {
       ...searching,
@@ -105,11 +121,13 @@ describe('who the person is and what an erasure would take (ADR-0191 §1, §4)',
     new MarkPerson(writing).execute({ actor, requestId, contactIds: [], copyAddresses: [], ...marks });
   const keep = (requestId: string, ticketId: string, actor = officer) => new KeepTicket(writing).execute({ actor, requestId, ticketId, reason: 'LEGAL_DUTY' });
   const stopKeeping = (requestId: string, ticketId: string, actor = officer) => new StopKeepingTicket(writing).execute({ actor, requestId, ticketId });
+  const eraseText = (requestId: string, messageId: string, actor = officer) => new EraseText(writing).execute({ actor, requestId, messageId });
+  const leaveText = (requestId: string, messageId: string, actor = officer) => new LeaveText(writing).execute({ actor, requestId, messageId });
   const preview = (requestId: string, actor = officer) => new PreviewErasure(writing).execute({ actor, requestId });
 
   it('is closed to whoever is not the officer', async () => {
     const id = await open();
-    const refused = [await find(id, undefined, admin), await mark(id, { contactIds: [ANA.contactId] }, admin), await keep(id, SOLVED.id, admin), await stopKeeping(id, SOLVED.id, admin), await preview(id, admin)];
+    const refused = [await find(id, undefined, admin), await mark(id, { contactIds: [ANA.contactId] }, admin), await keep(id, SOLVED.id, admin), await stopKeeping(id, SOLVED.id, admin), await preview(id, admin), await eraseText(id, NOTE, admin), await leaveText(id, NOTE, admin)];
     for (const result of refused) expect(result.unwrapErr()).toBeInstanceOf(PersonalDataNotAllowedError);
     expect(store.outbox).toHaveLength(1);
   });
@@ -155,7 +173,32 @@ describe('who the person is and what an erasure would take (ADR-0191 §1, §4)',
       counts: { tickets: 3, messages: 9, files: 3 },
       external: [{ destination: 'SLACK', copies: 2 }, { destination: 'LINEAR', copies: 1 }],
       blocked: true, // IBU-2 is still open
+      mentions: [
+        { messageId: NOTE, ticketId: OF_EVA.id, ticketNumber: 'IBU-4', writtenAt: new Date('2027-02-01T10:00:00.000Z'), internal: true, around: 'Ana Rojas called', erased: false },
+        expect.objectContaining({ around: 'Write to copy.only@example.test', erased: false }),
+      ],
+      moreMentions: false,
     });
+  });
+
+  it('takes also the texts of others that the officer chose, and only one that names the person', async () => {
+    const id = await open();
+    await mark(id, { contactIds: [ANA.contactId] });
+    expect((await eraseText(id, NOTE.toUpperCase())).isOk()).toBe(true);
+    expect((await preview(id)).unwrap().mentions.map(({ messageId, erased }) => [messageId, erased])).toEqual([[NOTE, true]]);
+    for (const messageId of ['019a0000-0000-7000-8000-0000000003b3', UNKNOWN, 'not-an-id']) expect((await eraseText(id, messageId)).unwrapErr()).toMatchObject({ code: 'INVALID_PERSONAL_DATA_REQUEST', field: 'messageId' });
+    await leaveText(id, NOTE);
+    expect((await preview(id)).unwrap().mentions.map(({ erased }) => erased)).toEqual([false]);
+  });
+
+  it('shows the first mentions when there are too many, the chosen ones among them', async () => {
+    const id = await open();
+    await mark(id, { contactIds: [ANA.contactId] });
+    const last = '019a0000-0000-7000-8000-000000004249';
+    personTickets.texts.splice(0, 3, ...Array.from({ length: 250 }, (_, i) => ({ messageId: `019a0000-0000-7000-8000-000000004${String(i).padStart(3, '0')}`, text: 'Ana Rojas', internal: false })));
+    await eraseText(id, last);
+    const { mentions, moreMentions } = (await preview(id)).unwrap();
+    expect([mentions.length, moreMentions, mentions[0]?.messageId]).toEqual([200, true, last]);
   });
 
   it('leaves out of the counts what is kept, but an open ticket blocks it all the same', async () => {
@@ -178,7 +221,7 @@ describe('who the person is and what an erasure would take (ADR-0191 §1, §4)',
   });
 
   it('takes nothing while nobody is marked', async () => {
-    expect((await preview(await open())).unwrap()).toEqual({ contacts: [], copyAddresses: [], tickets: [], inCopy: [], counts: { tickets: 0, messages: 0, files: 0 }, external: [{ destination: 'SLACK', copies: 0 }, { destination: 'LINEAR', copies: 0 }], blocked: false });
+    expect((await preview(await open())).unwrap()).toEqual({ contacts: [], copyAddresses: [], tickets: [], inCopy: [], counts: { tickets: 0, messages: 0, files: 0 }, mentions: [], moreMentions: false, external: [{ destination: 'SLACK', copies: 0 }, { destination: 'LINEAR', copies: 0 }], blocked: false });
   });
 
   it('is only for an erasure that is open', async () => {

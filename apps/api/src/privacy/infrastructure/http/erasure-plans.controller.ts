@@ -8,7 +8,7 @@ import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
-import { KeepTicket, MarkPerson, StopKeepingTicket } from '../../application/erasure-planning.js';
+import { EraseText, KeepTicket, LeaveText, MarkPerson, StopKeepingTicket } from '../../application/erasure-planning.js';
 import { PreviewErasure } from '../../application/erasure-preview.js';
 import { FindPerson } from '../../application/person-search.js';
 
@@ -17,6 +17,8 @@ const requestPath = z.object({ id: anId });
 type RequestPath = z.infer<typeof requestPath>;
 const ticketPath = z.object({ id: anId, ticketId: anId });
 type TicketPath = z.infer<typeof ticketPath>;
+const messagePath = z.object({ id: anId, messageId: anId });
+type MessagePath = z.infer<typeof messagePath>;
 
 /**
  * What an erasure would take, before anybody confirms it (ADR-0191 §1, §4). Only the «Responsable de privacidad» gets in; the use case decides (golden rule 9). Its answers name
@@ -30,6 +32,8 @@ export class ErasurePlansController {
     private readonly markPerson: MarkPerson,
     private readonly keepTicket: KeepTicket,
     private readonly stopKeepingTicket: StopKeepingTicket,
+    private readonly eraseText: EraseText,
+    private readonly leaveText: LeaveText,
     private readonly previewErasure: PreviewErasure,
   ) {}
 
@@ -58,12 +62,14 @@ export class ErasurePlansController {
   @ApiOk(erasurePreviewSchema)
   @ApiProblems(401, 403, 404, 409, 500)
   async preview(@Param({ schema: requestPath }) path: RequestPath, @CurrentActor() actor: AgentActorRef): Promise<ErasurePreview> {
-    const { contacts, copyAddresses, tickets, inCopy, external, counts, blocked } = orProblem(await this.previewErasure.execute({ actor, requestId: path.id }));
+    const { contacts, copyAddresses, tickets, inCopy, mentions, moreMentions, external, counts, blocked } = orProblem(await this.previewErasure.execute({ actor, requestId: path.id }));
     return {
       contacts: [...contacts],
       copyAddresses: [...copyAddresses],
       tickets: tickets.map((ticket) => ({ ...ticket, openedAt: ticket.openedAt.toISOString() })),
       inCopy: [...inCopy],
+      mentions: mentions.map((mention) => ({ ...mention, writtenAt: mention.writtenAt.toISOString() })),
+      moreMentions,
       counts,
       external: [...external],
       blocked,
@@ -84,5 +90,21 @@ export class ErasurePlansController {
   @ApiProblems(401, 403, 404, 409, 500)
   async stopKeeping(@Param({ schema: ticketPath }) path: TicketPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.stopKeepingTicket.execute({ actor, requestId: path.id, ticketId: path.ticketId }));
+  }
+
+  /** Erases also a message that somebody else wrote. 422 for one the preview does not list. */
+  @Put(':id/chosen-texts/:messageId')
+  @ApiNoContent({ description: 'The text is erased with the rest' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async chooseText(@Param({ schema: messagePath }) path: MessagePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.eraseText.execute({ actor, requestId: path.id, messageId: path.messageId }));
+  }
+
+  /** The text stays. Asking it twice changes nothing. */
+  @Delete(':id/chosen-texts/:messageId')
+  @ApiNoContent({ description: 'The text stays' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  async leave(@Param({ schema: messagePath }) path: MessagePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.leaveText.execute({ actor, requestId: path.id, messageId: path.messageId }));
   }
 }

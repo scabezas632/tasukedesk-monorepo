@@ -54,7 +54,7 @@ describe('ContactsPersonalDataHolder', () => {
   const contact = (id: string, email: string) => models.contacts.collection.insertOne({ _id: toBinary(id), tenantId, version: 1, companyId: null, identities: [{ productId: toBinary(idOf(6)), externalUserId: email }], affectedBy: [{ bulletinId: toBinary(idOf(7)), at }], pii: { email, displayName: email, nameTokens: [], emailDomain: email.split('@')[1] } } as never);
   const session = (n: number, contactId: string) => models.sessions.collection.insertOne({ _id: toBinary(idOf(n)), tenantId, secretHash: `s${n}`, contactId: toBinary(contactId), expiresAt: later } as never);
   const returned = (token: string, email: string) => models.returns.collection.insertOne({ _id: token, tenantId, codeHash: `c-${token}`, taken: false, customer: { externalUserId: 'u1', email, displayName: 'Ana', companyScope: false }, purgeAt: later } as never);
-  const target = (over: Partial<ErasureTarget> = {}): ErasureTarget => ({ contactIds: [ANA], addresses: ['ana@own-domain.test', 'copy@acme.test'], erased: [], inCopy: [], kept: [], at, ...over });
+  const target = (over: Partial<ErasureTarget> = {}): ErasureTarget => ({ contactIds: [ANA], addresses: ['ana@own-domain.test', 'copy@acme.test'], erased: [], inCopy: [], kept: [], texts: [], at, ...over });
 
   it('deletes the contact and what lets somebody in as the person, and nobody else', async () => {
     await contact(ANA, 'ana@own-domain.test');
