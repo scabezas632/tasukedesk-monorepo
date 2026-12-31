@@ -279,6 +279,13 @@ describe('<tasuke-academy> reading', () => {
       expect(lift()).toBe('');
     });
 
+    it('says how tall it is to the page of the article, so that a video leaves it room wherever the page is (ADR-0186)', async () => {
+      boxes(200); // the end of the page: nothing floats over it, and it is as tall as before
+      const { element } = await stepping();
+      expect(shadow(element).querySelector<HTMLElement>('.reading-page')?.style.getPropertyValue('--_foot')).toBe('80px');
+      expect(lift()).toBe('');
+    });
+
     it('is told nothing while the button has room under it, as at the end of a short article', async () => {
       boxes(72); // the button and the space under it
       await stepping();

@@ -2,6 +2,8 @@ import type { ReactiveController, ReactiveControllerHost } from 'lit';
 
 /** What the launcher adds to how far it is from the foot of the window: the one thing of the page the academy writes. */
 export const BOTTOM_BAR_PROPERTY = '--_tasuke-bottom-bar';
+/** How tall the foot of an article is, wherever the page is: what its video leaves free under it. Of the page of the article, and of nothing else. */
+export const FOOT_PROPERTY = '--_foot';
 /** What the launcher takes of the foot of the window, its button and the space under it: a bar nearer than this is under it. */
 const REACH_PX = 72;
 
@@ -21,6 +23,7 @@ export class BarLift implements ReactiveController {
     // Where the academy is narrow the foot has no box of its own: only its button sticks.
     let box = bar.getBoundingClientRect();
     if (box.height === 0) box = bar.querySelector('.read-actions')?.getBoundingClientRect() ?? box;
+    if (box.height > 0) bar.closest<HTMLElement>('.reading-page')?.style.setProperty(FOOT_PROPERTY, `${Math.ceil(box.height)}px`);
     // Where the academy is wide the buttons of an exam are in the card of the question, wherever that is.
     const sticks = !bar.matches('.exam-moves') || getComputedStyle(bar).position === 'sticky';
     const under = window.innerHeight - box.bottom;

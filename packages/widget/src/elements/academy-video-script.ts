@@ -2,7 +2,7 @@ import { css, html, nothing, unsafeCSS } from 'lit';
 import type { TemplateResult } from 'lit';
 import { ref } from 'lit/directives/ref.js';
 import { formatClock } from '../format/clock.js';
-import { BOTTOM_BAR_PROPERTY } from './academy-bar.js';
+import { BOTTOM_BAR_PROPERTY, FOOT_PROPERTY } from './academy-bar.js';
 import type { AcademyHost } from './academy-courses.js';
 import { WIDE } from './academy-menu.js';
 import type { BesideVideo, PlayableVideo } from './article-video.js';
@@ -155,10 +155,10 @@ export const videoScriptStyles = css`
     .video-box:not(.full) [part~='article-video-expand'] {
       display: grid;
     }
-    /* As large as the window lets it be with its controls over the foot of the page, which goes with the reader. */
+    /* As large as the window lets it be between the line of its course and the foot of the page, which grows with the text: its controls are never under it. */
     .cover-page .video-stage.expanded {
-      --_widest: calc(80dvh * 16 / 9);
-      scroll-margin-block-end: calc(var(${unsafeCSS(BOTTOM_BAR_PROPERTY)}, 0px) + var(--_space-4));
+      --_widest: calc(min(80dvh, 100dvh - 5rem - var(${unsafeCSS(FOOT_PROPERTY)}, 4.5rem) - var(--_space-2)) * 16 / 9);
+      scroll-margin-block: 5rem calc(var(${unsafeCSS(BOTTOM_BAR_PROPERTY)}, 0px) + var(--_space-4));
     }
     .video-stage.expanded > .video-side {
       display: none;
