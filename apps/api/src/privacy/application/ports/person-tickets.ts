@@ -1,4 +1,5 @@
 import type { PersonMarks } from '../../domain/erasure-plan.js';
+import type { ErasureReach } from '../../domain/erasure-run.js';
 
 export interface PersonTicket {
   readonly id: string;
@@ -24,6 +25,14 @@ export interface Mention {
   readonly around: string;
 }
 
+/** What is outside and would bring back what is erased (ADR-0191 §8). */
+export interface ErasureTraces {
+  /** The ids the tickets had in the help desk they were imported from. */
+  readonly imports: readonly string[];
+  /** The `Message-ID` of each e-mail. */
+  readonly mails: readonly string[];
+}
+
 /** Implemented by the ticketing context: the tickets of a person (ADR-0191 §4). Only the officer reads it. */
 export interface PersonTickets {
   /** How many each contact opened. One without any is left out. */
@@ -36,4 +45,8 @@ export interface PersonTickets {
   mentionsIn(ticketIds: readonly string[], contactIds: readonly string[], find: (text: string) => string | undefined): Promise<readonly Mention[]>;
   /** What those tickets hold, of whoever wrote it. */
   contentOf(ticketIds: readonly string[]): Promise<{ readonly messages: number; readonly files: number }>;
+  /** Of the tickets that are erased whole, and of what those contacts wrote in the others. Empty once it is erased: whoever needs it asks before. */
+  tracesOf(reach: Pick<ErasureReach, 'contactIds' | 'erased' | 'inCopy'>): Promise<ErasureTraces>;
+  /** Every address in copy of those tickets, of whoever it is. */
+  addressesIn(ticketIds: readonly string[]): Promise<readonly string[]>;
 }

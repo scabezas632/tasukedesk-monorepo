@@ -25,6 +25,7 @@ import { GetPersonalDataRequest, ListPersonalDataRequests } from './application/
 import type { PersonalDataRequestReadingDeps } from './application/personal-data-request-reading.js';
 import { AnswerPersonalDataRequest, CheckRequesterIdentity, ExtendPersonalDataRequest, OpenPersonalDataRequest, RejectPersonalDataRequest } from './application/personal-data-request-writing.js';
 import type { PersonalDataRequestWritingDeps } from './application/personal-data-request-writing.js';
+import type { ErasureRegister } from './application/ports/erasure-register.js';
 import type { ExternalCopySources } from './application/ports/external-copies.js';
 import type { PersonDirectory } from './application/ports/person-directory.js';
 import type { PersonTickets } from './application/ports/person-tickets.js';
@@ -37,6 +38,7 @@ import type { RequestTicketDirectory } from './application/ports/request-ticket.
 import { PrivacyPolicy } from './application/privacy.policy.js';
 import { RemindOfRequest } from './application/request-reminders.js';
 import type { PersonalDataRequestRepository } from './domain/personal-data-request.repository.js';
+import { ErasureRegisterModule } from './erasure-register.module.js';
 import { ExternalCopiesModule } from './external-copies.module.js';
 import { ErasurePlansController } from './infrastructure/http/erasure-plans.controller.js';
 import { PersonalDataRequestsController } from './infrastructure/http/personal-data-requests.controller.js';
@@ -44,7 +46,7 @@ import { PrivacyTaskRegistration } from './infrastructure/scheduling/privacy-tas
 import { RepositoryRequestTicketDirectory } from './infrastructure/ticketing/repository-request-ticket.directory.js';
 import { PersonalDataHoldersModule } from './personal-data-holders.module.js';
 import { PrivacyStoreModule } from './privacy-store.module.js';
-import { ERASURE_PLANNING_DEPS, EXTERNAL_COPY_SOURCES, PERSON_DIRECTORY, PERSON_TICKETS, PERSONAL_DATA_HOLDERS, PERSONAL_DATA_REQUEST_STORE, PRIVACY_AGENT_NAMES, PRIVACY_NOTIFIER, PRIVACY_OFFICERS, PRIVACY_READING_DEPS, PRIVACY_WRITING_DEPS, REQUEST_TICKET_DIRECTORY } from './privacy.tokens.js';
+import { ERASURE_PLANNING_DEPS, ERASURE_REGISTER, EXTERNAL_COPY_SOURCES, PERSON_DIRECTORY, PERSON_TICKETS, PERSONAL_DATA_HOLDERS, PERSONAL_DATA_REQUEST_STORE, PRIVACY_AGENT_NAMES, PRIVACY_NOTIFIER, PRIVACY_OFFICERS, PRIVACY_READING_DEPS, PRIVACY_WRITING_DEPS, REQUEST_TICKET_DIRECTORY } from './privacy.tokens.js';
 
 const writes = <T>(type: Type<T> & (new (deps: PersonalDataRequestWritingDeps) => T)): FactoryProvider<T> => ({
   provide: type,
@@ -64,7 +66,7 @@ const plans = <T>(type: Type<T> & (new (deps: ErasurePlanningDeps) => T)): Facto
 
 /** The rights over personal data (ADR-0191), «Privacidad» in the panel: Nest wiring only. */
 @Module({
-  imports: [SharedModule, MongoModule, SchedulingModule, PrivacyStoreModule, ExternalCopiesModule, PersonalDataHoldersModule, IdentityModule, NotificationsModule, ContactsModule, TicketStoreModule],
+  imports: [SharedModule, MongoModule, SchedulingModule, PrivacyStoreModule, ExternalCopiesModule, PersonalDataHoldersModule, ErasureRegisterModule, IdentityModule, NotificationsModule, ContactsModule, TicketStoreModule],
   controllers: [PersonalDataRequestsController, ErasurePlansController],
   providers: [
     { provide: REQUEST_TICKET_DIRECTORY, useFactory: (tickets: TicketRepository) => new RepositoryRequestTicketDirectory(tickets), inject: [TICKET_REPOSITORY] },
@@ -97,8 +99,8 @@ const plans = <T>(type: Type<T> & (new (deps: ErasurePlanningDeps) => T)): Facto
     },
     {
       provide: RunErasure,
-      useFactory: (planning: ErasurePlanningDeps, holders: PersonalDataHolders, officers: PrivacyOfficers, notifier: PrivacyNotifier) => new RunErasure({ ...planning, holders, officers, notifier, logger: new NestAppLogger(RunErasure.name) }),
-      inject: [ERASURE_PLANNING_DEPS, PERSONAL_DATA_HOLDERS, PRIVACY_OFFICERS, PRIVACY_NOTIFIER],
+      useFactory: (planning: ErasurePlanningDeps, holders: PersonalDataHolders, register: ErasureRegister, officers: PrivacyOfficers, notifier: PrivacyNotifier) => new RunErasure({ ...planning, holders, register, officers, notifier, logger: new NestAppLogger(RunErasure.name) }),
+      inject: [ERASURE_PLANNING_DEPS, PERSONAL_DATA_HOLDERS, ERASURE_REGISTER, PRIVACY_OFFICERS, PRIVACY_NOTIFIER],
     },
     PrivacyTaskRegistration,
     ...[OpenPersonalDataRequest, CheckRequesterIdentity, ExtendPersonalDataRequest, AnswerPersonalDataRequest, RejectPersonalDataRequest].map((type) => writes<unknown>(type)),

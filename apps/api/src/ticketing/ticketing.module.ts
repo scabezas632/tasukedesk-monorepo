@@ -1,6 +1,8 @@
 import { NOOP_METRICS } from '../shared/application/metrics.js';
 import { CustomerLanguage } from '../shared/kernel/reply-settings.js';
 import { externalCopyRegistration, ExternalCopiesModule } from '../privacy/external-copies.module.js';
+import { ErasureRegisterModule } from '../privacy/erasure-register.module.js';
+import { ERASURE_REGISTER } from '../privacy/privacy.tokens.js';
 import { PersonalDataHoldersModule } from '../privacy/personal-data-holders.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
 import { commonReplyProductEraser } from './infrastructure/persistence/common-reply-product-eraser.js';
@@ -87,6 +89,7 @@ import type { ProductExistenceDirectory } from './application/ports/product-exis
 import type { TicketGroupMembershipDirectory } from './application/ports/ticket-group-membership.directory.js';
 import type { TicketAliasDirectory } from './application/ports/ticket-alias.directory.js';
 import { MyAliasesController } from './infrastructure/http/my-aliases.controller.js';
+import type { ErasedRecords } from './application/ports/erased-records.js';
 import type { ProductMailboxDirectory } from './application/ports/product-mailbox.directory.js';
 import { SwitchableReplyChannel } from './infrastructure/delivery/switchable-reply-channel.js';
 import { ReplyDeliveredHandler } from './infrastructure/delivery/reply-delivered.handler.js';
@@ -432,7 +435,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
  * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ProductErasureModule, PersonalDataHoldersModule, ExternalCopiesModule, ContactsModule, IdentityModule, BulletinsModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig), ConfigModule.forFeature(secretSealingConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ProductErasureModule, PersonalDataHoldersModule, ExternalCopiesModule, ErasureRegisterModule, ContactsModule, IdentityModule, BulletinsModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig), ConfigModule.forFeature(secretSealingConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [TicketsController, MyTicketsController, MyAliasesController, MyAttachmentsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, InternalRequestsController, CommonRepliesController, TicketBulkActionsController, TicketSearchEngineController, TicketMigrationsController, PublicFieldRequestController],
   providers: [
     // ADR-0115 §3: a deleted product takes its common replies with it (none without tickets).
@@ -1427,15 +1430,16 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
         sla: TicketSlaKeeper,
         scheduler: Scheduler,
         activity: ProductActivityDirectory,
+        erased: ErasedRecords,
       ) =>
         new ReceiveEmail({
-          tickets, messages, conversations, intake, activity, numbers, contacts, internalSenders, addCustomerMessage, recordAgentEmail, unitOfWork, contexts, logger: new NestAppLogger(ReceiveEmail.name), sla,
+          tickets, messages, conversations, intake, activity, numbers, contacts, internalSenders, addCustomerMessage, recordAgentEmail, unitOfWork, contexts, logger: new NestAppLogger(ReceiveEmail.name), sla, erased,
           files: { attachments, store, scanner, scheduler, limits: config.limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes] },
         }),
       inject: [
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, TICKET_INTAKE_DIRECTORY, TICKET_NUMBER_SEQUENCE, TICKET_CONTACT_DIRECTORY, TICKET_INTERNAL_SENDER_DIRECTORY,
         AddCustomerMessage, RecordAgentEmail, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, attachmentsConfig.KEY, TicketSlaKeeper, SCHEDULER,
-        TICKET_PRODUCT_ACTIVITY_DIRECTORY,
+        TICKET_PRODUCT_ACTIVITY_DIRECTORY, ERASURE_REGISTER,
       ],
     },
     // ADR-0080 §5: the ticket a quick reply composer writes on, for the canned-responses context.

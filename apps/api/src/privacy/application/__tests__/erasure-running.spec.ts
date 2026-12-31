@@ -26,6 +26,7 @@ import { CancelErasure, ConfirmErasure, ERASE_PERSON_TASK, RetryErasure, RunEras
 import type { ErasureRunningDeps } from '../erasure-running.js';
 import { AnswerPersonalDataRequest, ExtendPersonalDataRequest, OpenPersonalDataRequest } from '../personal-data-request-writing.js';
 import { ExternalCopySources } from '../ports/external-copies.js';
+import type { ErasureNote } from '../ports/erasure-register.js';
 import type { PersonTicket, PersonTickets } from '../ports/person-tickets.js';
 import { PersonalDataHolders } from '../ports/personal-data-holder.js';
 import type { ErasureTarget } from '../ports/personal-data-holder.js';
@@ -51,6 +52,8 @@ class Desk implements PersonTickets {
   takenPartIn = (_: PersonMarks, except: readonly string[]) => Promise.resolve(this.copies.filter(({ id }) => !except.includes(id)).map(({ id, number }) => ({ id, number })));
   mentionsIn = () => Promise.resolve([{ messageId: NOTE, ticketId: OF_EVA.id, ticketNumber: OF_EVA.number, writtenAt: new Date('2027-01-05T10:00:00.000Z'), internal: true, around: 'Ana Rojas called' }]);
   contentOf = () => Promise.resolve({ messages: 0, files: 0 });
+  tracesOf = () => Promise.resolve(this.hers.length === 0 ? { imports: [], mails: [] } : { imports: ['zendesk:7'], mails: ['m1@acme.test'] });
+  addressesIn = () => Promise.resolve([]);
 }
 
 /** ADR-0191 §4: from the confirmation of the officer to the last look for the person. */
@@ -66,6 +69,8 @@ describe('carrying out an erasure', () => {
   let broken: ErasingContext | undefined;
   let onErase: ((context: ErasingContext) => Promise<void>) | undefined;
   let notices: ErasureNotice[];
+  let noted: ErasureNote[];
+  let registerAway: boolean;
   let logger: FakeAppLogger;
   let requestId: string;
 
@@ -77,7 +82,7 @@ describe('carrying out an erasure', () => {
     desk = new Desk();
     logger = new FakeAppLogger();
     left = new Map(ERASING_CONTEXTS.map((context) => [context, 1]));
-    [told, notices, broken, onErase] = [[], [], undefined, undefined];
+    [told, notices, noted, broken, onErase, registerAway] = [[], [], [], undefined, undefined, false];
     const holders = new PersonalDataHolders();
     for (const context of ERASING_CONTEXTS) {
       holders.register({
@@ -97,6 +102,7 @@ describe('carrying out an erasure', () => {
       requests: store, tickets: { findByNumber: () => Promise.resolve(None) }, policy: new PrivacyPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, ids), scheduler,
       people: { byEmail: () => Promise.resolve([]), byName: () => Promise.resolve([]), byIds: () => Promise.resolve(desk.contactKnown ? [ANA] : []) },
       personTickets: desk, external: new ExternalCopySources(), holders, logger, officers: { officerIds: () => Promise.resolve([ADA, GRACE]) },
+      register: { note: (erasure) => (registerAway ? Promise.reject(new Error('The store of files is away')) : Promise.resolve(void noted.push(erasure))) },
       notifier: { remind: () => Promise.resolve(), tellErasure: (notice) => Promise.resolve(void notices.push(notice)) },
     };
     requestId = (await new OpenPersonalDataRequest(deps).execute({ actor: officer, kind: 'ERASURE', name: 'Ana Rojas', email: 'ana@example.test', askedOn: '2027-03-08', identityCheck: 'OTHER' })).unwrap().requestId;
@@ -283,6 +289,27 @@ describe('carrying out an erasure', () => {
         { event: 'erasure_step_not_written', fields: { requestId, context: 'contacts', reason: 'Error' } },
         { event: 'erasure_notice_not_sent', fields: { requestId, reason: 'Error' } },
       ]);
+    });
+
+    it('writes in the register what it is going to erase, before it erases anything', async () => {
+      onErase = () => (noted.length === 1 ? Promise.resolve() : Promise.reject(new Error('Nothing was written down')));
+      await run();
+      expect(noted).toEqual([
+        {
+          requestId, at: clock.now(), contactIds: [ANA.contactId], addresses: ['ana@example.test', 'ana@home.test'], erased: [SECOND.id, FIRST.id], inCopy: [OF_EVA.id], kept: [], texts: [],
+          traces: { imports: ['zendesk:7'], mails: ['m1@acme.test'] },
+        },
+      ]);
+    });
+
+    it('erases nothing while the register cannot be written', async () => {
+      registerAway = true;
+      await expect(run(true)).rejects.toThrow('The store of files is away');
+      expect([told, notices.map(({ outcome }) => outcome)]).toEqual([[], ['STOPPED']]);
+      registerAway = false;
+      (await retry()).unwrap();
+      await run();
+      expect((await read()).run?.finishedAt).toEqual(clock.now());
     });
 
     it('keeps where each ticket is copied outside before anything is erased, and is not answered until somebody erased it there', async () => {

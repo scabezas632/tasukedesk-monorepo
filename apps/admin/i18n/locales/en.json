@@ -7510,7 +7510,8 @@
         "unknown_status": "Unknown status",
         "unmapped_brand": "Unmapped brand",
         "created_before_start": "Created before the start date",
-        "gone": "No longer in Zendesk"
+        "gone": "No longer in Zendesk",
+        "erased": "Data erased at the person's request"
       },
       "lastProgress": "Last progress: {date}",
       "polling": "Refreshes every few seconds.",

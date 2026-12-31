@@ -74,6 +74,8 @@ class FakePersonTickets implements PersonTickets {
   contentOf(ticketIds: readonly string[]) {
     return Promise.resolve({ messages: ticketIds.length * 3, files: ticketIds.length });
   }
+  tracesOf = () => Promise.resolve({ imports: [], mails: [] });
+  addressesIn = () => Promise.resolve([]);
 }
 const copyOf = (ticketId: string): FoundCopy => ({ ticketId, place: null, url: null });
 

@@ -11,6 +11,7 @@ import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 import { IMPORT_REASON } from '../../application/import-historical-ticket.js';
 import type {
   ImportHistoricalTicketCommand,
+  ImportLeftOut,
   ImportHistoricalTicketError,
   ImportHistoricalTicketOutcome,
   ImportHistoricalTicketPreview,
@@ -285,7 +286,7 @@ export class ZendeskImportRunBatch {
       case 'rejected':
         return { outcome: 'rejected', reason: done.reason, ...(done.field === undefined ? {} : { field: done.field }) };
       case 'left_out':
-        return { outcome: 'left_out', reason: 'not_open' satisfies ZendeskSkipReason };
+        return leftOutOf(done);
     }
   }
 
@@ -303,7 +304,7 @@ export class ZendeskImportRunBatch {
       case 'rejected':
         return { outcome: 'rejected', reason: seen.reason, ...(seen.field === undefined ? {} : { field: seen.field }) };
       case 'left_out':
-        return { outcome: 'left_out', reason: 'not_open' satisfies ZendeskSkipReason };
+        return leftOutOf(seen);
     }
   }
 
@@ -402,3 +403,6 @@ export class ZendeskImportRunBatch {
     return this.deps.contexts.create({ actor, correlationId: input.runId });
   }
 }
+
+/** Left out by the import itself: its person was erased here (ADR-0191 §8), or it is not open there and was never imported. */
+const leftOutOf = ({ reason }: ImportLeftOut): ZendeskImportItemResult => ({ outcome: 'left_out', reason: reason === 'erased' ? reason : ('not_open' satisfies ZendeskSkipReason) });

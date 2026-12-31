@@ -145,7 +145,7 @@ describe('ResyncImportedTicket on the Mongo store (ADR-0106 §3)', () => {
       },
     };
     const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2026-11-09T12:00:00.000Z')), ids);
-    imports = new ImportHistoricalTicket(ticketRepository, messageRepository, new InMemoryTicketNumberSequence(), intake, productTeams, new FakeTeamDirectory(), statuses, new FakeContactDirectory(ids), new FakeImportAgentDirectory(), mailboxes, new MongoEmailConversationRepository(scoped(conversationDocs)), files, source, new FakeOpenEscalationsReader(), runner, contexts, new FakeAppLogger());
+    imports = new ImportHistoricalTicket(ticketRepository, messageRepository, new InMemoryTicketNumberSequence(), intake, productTeams, new FakeTeamDirectory(), statuses, new FakeContactDirectory(ids), new FakeImportAgentDirectory(), mailboxes, new MongoEmailConversationRepository(scoped(conversationDocs)), files, source, new FakeOpenEscalationsReader(), runner, contexts, new FakeAppLogger(), { hasImport: () => Promise.resolve(false) });
     resync = new ResyncImportedTicket({ tickets: ticketRepository, messages: messageRepository, files, attachmentSource: source, unitOfWork: runner, contexts });
   });
   afterAll(async () => {

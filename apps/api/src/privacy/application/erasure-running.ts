@@ -25,6 +25,7 @@ import type { ErasureScope } from './erasure-scope.js';
 import { loadRequest } from './load-request.js';
 import { changeRequest } from './personal-data-request-writing.js';
 import type { PersonalDataRequestWritingDeps, RequestCommand, RequestRefusal } from './personal-data-request-writing.js';
+import type { ErasureRegister } from './ports/erasure-register.js';
 import type { ErasureTarget, PersonalDataHolders } from './ports/personal-data-holder.js';
 import type { PrivacyOfficers } from './ports/privacy-officers.js';
 import type { ErasureNotice, PrivacyNotifier } from './ports/privacy.notifier.js';
@@ -41,6 +42,7 @@ const WRITE_TRIES = 5;
 
 export interface ErasureRunningDeps extends ErasurePlanningDeps {
   readonly holders: PersonalDataHolders;
+  readonly register: Pick<ErasureRegister, 'note'>;
   readonly officers: PrivacyOfficers;
   readonly notifier: PrivacyNotifier;
   readonly logger: AppLogger;
@@ -142,7 +144,9 @@ export class RunErasure {
     const actor: ActorRef = { type: 'SYSTEM', tenantId: command.tenantId, reason: 'personal-data-erasure' };
     try {
       const target = await this.begin(command, actor);
-      if (target !== undefined) await this.carryOut(command, actor, target);
+      if (target === undefined) return;
+      await this.note(command, target);
+      await this.carryOut(command, actor, target);
     } catch (error) {
       // Why it stopped is what has to be known: not that the notice did not go out either. The reminders of the request keep coming until it is answered.
       if (command.lastAttempt) await this.tell(command, 'STOPPED').catch((failure: unknown) => this.deps.logger.error('erasure_notice_not_sent', { requestId: command.requestId, reason: nameOf(failure) }));
@@ -196,6 +200,12 @@ export class RunErasure {
       copies: (await source.copiesOf([...numbers.keys()])).map((copy) => ({ ...copy, ticketNumber: numbers.get(copy.ticketId) ?? '' })),
     }));
     return Promise.all(found);
+  }
+
+  /** Before anything is erased, and again each time: without it, a restored backup would bring the person back and nobody would know (ADR-0191 §8). */
+  private async note({ requestId }: RunErasureCommand, { contactIds, addresses, erased, inCopy, kept, texts, at }: ErasureTarget): Promise<void> {
+    const traces = await this.deps.personTickets.tracesOf({ contactIds, erased, inCopy });
+    await this.deps.register.note({ requestId, contactIds, addresses, erased, inCopy, kept, texts, at, traces });
   }
 
   private async carryOut(command: RunErasureCommand, actor: ActorRef, target: ErasureTarget): Promise<void> {

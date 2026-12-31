@@ -155,7 +155,7 @@ describe('ResyncImportedTicket (ADR-0106 §2-§7)', () => {
     clock = new FakeClock(IMPORTED_AT);
     const files = { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits: LIMITS, allowedTypes: DEFAULT_ATTACHMENT_TYPES, scheduler };
     const contexts = new DefaultDomainContextFactory(clock, ids);
-    imports = new ImportHistoricalTicket(tickets, messages, new InMemoryTicketNumberSequence(), intake, productTeams, new FakeTeamDirectory(), statuses, new FakeContactDirectory(ids), agents, mailboxes, new InMemoryEmailConversationRepository(), files, source, new FakeOpenEscalationsReader(), unitOfWork, contexts, new FakeAppLogger());
+    imports = new ImportHistoricalTicket(tickets, messages, new InMemoryTicketNumberSequence(), intake, productTeams, new FakeTeamDirectory(), statuses, new FakeContactDirectory(ids), agents, mailboxes, new InMemoryEmailConversationRepository(), files, source, new FakeOpenEscalationsReader(), unitOfWork, contexts, new FakeAppLogger(), { hasImport: () => Promise.resolve(false) });
     resync = new ResyncImportedTicket({ tickets, messages, files, attachmentSource: source, unitOfWork, contexts });
   });
 

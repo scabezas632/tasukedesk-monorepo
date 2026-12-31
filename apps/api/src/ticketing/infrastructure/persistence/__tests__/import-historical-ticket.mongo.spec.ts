@@ -137,6 +137,7 @@ describe('ImportHistoricalTicket on the Mongo store (ADR-0078 §2)', () => {
       runner,
       new DefaultDomainContextFactory(clock, ids),
       new FakeAppLogger(),
+      { hasImport: () => Promise.resolve(false) },
     );
   });
   afterAll(async () => {

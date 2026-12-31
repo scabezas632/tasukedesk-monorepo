@@ -23,6 +23,7 @@ import { InvalidMessageDataError, InvalidMessageMarkdownError, InvalidTicketData
 import type { RequesterConflictError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
 import { IMPORTED_UPLOADER, ImportFiles, importedBodyOf, importedExcerptSourceOf } from './import-files.js';
 import type { KeptImportFile, SkippedImportAttachment, StoredImportFiles } from './import-files.js';
+import type { ErasedRecords } from './ports/erased-records.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
 import type { ImportAttachmentSource } from './ports/import-attachment.source.js';
 import type { ImportAgentDirectory } from './ports/import-agent.directory.js';
@@ -57,10 +58,13 @@ export type ImportRejectionReason = 'requester_without_email' | 'unknown_product
  */
 export type ImportSkipReason = 'answered_in_tasuke' | 'not_modifiable' | 'unchanged' | 'open_escalations';
 
-/** A record handed over only to refresh a ticket imported before (`onlyIfImported`) when none was: nothing is checked, created or written. */
+/**
+ * A record nothing is done with, not even checked: one handed over only to refresh a ticket imported before (`onlyIfImported`) when none was, or one whose person was erased here
+ * (ADR-0191 §8), which would bring them back.
+ */
 export interface ImportLeftOut {
   readonly outcome: 'left_out';
-  readonly reason: 'not_imported';
+  readonly reason: 'not_imported' | 'erased';
 }
 
 /**
@@ -159,6 +163,7 @@ export class ImportHistoricalTicket {
     private readonly unitOfWork: UnitOfWork,
     private readonly contexts: DomainContextFactory,
     private readonly logger: AppLogger,
+    private readonly erased: Pick<ErasedRecords, 'hasImport'>,
   ) {
     this.importFiles = new ImportFiles(files, attachmentSource, unitOfWork);
   }
@@ -166,7 +171,8 @@ export class ImportHistoricalTicket {
   async execute(command: ImportHistoricalTicketCommand): Promise<ImportResult> {
     const { actor, record } = command;
     if (actor.type !== 'SYSTEM' || actor.reason !== IMPORT_REASON) return Err(new OpenTicketNotAllowedError());
-    if (record.onlyIfImported === true && !(await this.wasImported(record))) return Ok(NOT_IMPORTED);
+    const leftOut = await this.leftOut(record);
+    if (leftOut !== undefined) return Ok(leftOut);
     const target = await this.check(record);
     if ('outcome' in target) return this.rejected(target.externalId, target.outcome.reason, target.outcome.field);
     const earlier = await this.tickets.findByExternalId({ productId: target.product.productId, source: TicketSource.EMAIL, externalId: target.externalId });
@@ -182,7 +188,8 @@ export class ImportHistoricalTicket {
   async preview(command: ImportHistoricalTicketCommand): Promise<Result<ImportHistoricalTicketPreview, OpenTicketNotAllowedError>> {
     const { actor, record } = command;
     if (actor.type !== 'SYSTEM' || actor.reason !== IMPORT_REASON) return Err(new OpenTicketNotAllowedError());
-    if (record.onlyIfImported === true && !(await this.wasImported(record))) return Ok(NOT_IMPORTED);
+    const leftOut = await this.leftOut(record);
+    if (leftOut !== undefined) return Ok(leftOut);
     const target = await this.check(record);
     if ('outcome' in target) return Ok(target.outcome);
     const earlier = await this.tickets.findByExternalId({ productId: target.product.productId, source: TicketSource.EMAIL, externalId: target.externalId });
@@ -200,6 +207,12 @@ export class ImportHistoricalTicket {
     }
     if (!changed.unwrap()) return skipped('unchanged');
     return Ok({ outcome: 'would_update', ticketId: ticket.id, number: ticket.number, comments: fresh.length });
+  }
+
+  private async leftOut(record: ImportedTicketRecord): Promise<ImportLeftOut | undefined> {
+    const externalId = importedExternalId(record.system, record.sourceId);
+    if (externalId !== undefined && (await this.erased.hasImport(externalId))) return ERASED;
+    return record.onlyIfImported === true && !(await this.wasImported(record)) ? NOT_IMPORTED : undefined;
   }
 
   /**
@@ -483,6 +496,7 @@ export class ImportHistoricalTicket {
 }
 
 const NOT_IMPORTED: ImportLeftOut = Object.freeze({ outcome: 'left_out', reason: 'not_imported' });
+const ERASED: ImportLeftOut = Object.freeze({ outcome: 'left_out', reason: 'erased' });
 
 /** What `execute` checked before choosing between creating and refreshing. */
 interface ImportTarget {

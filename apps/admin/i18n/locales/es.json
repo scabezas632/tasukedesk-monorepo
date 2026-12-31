@@ -7510,7 +7510,8 @@
         "unknown_status": "Estado desconocido",
         "unmapped_brand": "Marca sin mapear",
         "created_before_start": "Creado antes de la fecha de inicio",
-        "gone": "Ya no existe en Zendesk"
+        "gone": "Ya no existe en Zendesk",
+        "erased": "Datos eliminados a pedido de la persona"
       },
       "lastProgress": "Último avance: {date}",
       "polling": "Se actualiza cada pocos segundos.",

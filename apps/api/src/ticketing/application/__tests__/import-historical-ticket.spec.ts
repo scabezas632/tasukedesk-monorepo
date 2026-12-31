@@ -186,8 +186,10 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
     unitOfWork = new InMemoryUnitOfWork();
     escalations = new FakeOpenEscalationsReader();
     const files = { attachments, store, scanner: { scan: (content: Uint8Array) => scanner.scan(content) }, limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, AttachmentType.XLS], scheduler };
-    useCase = new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, escalations, unitOfWork, new DefaultDomainContextFactory(clock, ids), logger);
+    useCase = new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, escalations, unitOfWork, new DefaultDomainContextFactory(clock, ids), logger, { hasImport: (externalId) => Promise.resolve(erasedImports.has(externalId)) });
+    erasedImports.clear();
   });
+  const erasedImports = new Set<string>();
 
   const run = (override: Partial<ImportedTicketRecord> = {}, actor: ActorRef = importer) => useCase.execute({ actor, record: record(override), correlationId: 'import-run-1' });
   const ticketOf = async (ticketId: string) => (await tickets.findById(ticketId)).unwrap().toSnapshot();
@@ -527,6 +529,15 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
       contacts.resolveCalls.length = 0;
       return outcome;
     };
+
+    it.each([[{}], [{ onlyIfImported: true }]])('leaves out one whose person was erased here, new or to refresh, and the dry run says the same (ADR-0191 §8)', async (override) => {
+      source.files.set('f1', PNG);
+      const again = { ...override, comments: [comment('1', { attachments: [file('f1')] })] };
+      erasedImports.add(`zendesk:${record().sourceId}`);
+      expect(expectOk(await useCase.preview({ actor: importer, record: record(again) }))).toEqual({ outcome: 'left_out', reason: 'erased' });
+      expect(expectOk(await run(again))).toEqual({ outcome: 'left_out', reason: 'erased' });
+      expect([tickets.outbox, contacts.resolveCalls, source.asked]).toEqual([[], [], []]);
+    });
 
     it('leaves out one that was never imported: nothing is created, resolved, downloaded or numbered, and the dry run says the same', async () => {
       source.files.set('f1', PNG);

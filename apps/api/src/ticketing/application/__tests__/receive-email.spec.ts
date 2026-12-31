@@ -114,8 +114,11 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       tickets, messages, conversations, intake, activity, numbers, contacts, internalSenders: senders, addCustomerMessage, recordAgentEmail, unitOfWork, contexts, logger,
       files: { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, AttachmentType.XLS], scheduler },
       sla: slaKeeper(slaTerms),
+      erased: { hasEmail: (messageId) => Promise.resolve(erasedMails.has(messageId)) },
     });
+    erasedMails.clear();
   });
+  const erasedMails = new Set<string>();
 
   const email = (overrides: Partial<ReceiveEmailCommand> = {}): ReceiveEmailCommand => ({
     tenantId: TEST_TENANT_ID,
@@ -344,6 +347,13 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       expect(again).toEqual({ kind: 'DUPLICATE' });
       expect(await tickets.findByNumber('TRI-1')).toEqual(None);
       expect(tickets.outbox).toHaveLength(1);
+    });
+
+    it('does not come back once its person was erased (ADR-0191 §8)', async () => {
+      const command = email({ messageId: 'erased@mail.example.org' });
+      erasedMails.add(command.messageId);
+      expect(expectOk(await receive.execute(command))).toEqual({ kind: 'DUPLICATE' });
+      expect([tickets.outbox, attachments.snapshots()]).toEqual([[], []]);
     });
   });
 

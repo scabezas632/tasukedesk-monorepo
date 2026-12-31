@@ -25,6 +25,7 @@ import { EmailAlreadyReceivedError, InvalidTicketDataError } from '../domain/tic
 import type { InvalidMessageDataError, RequesterConflictError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
 import type { AddCustomerMessage, AddCustomerMessageError, ReceivedFiles } from './add-customer-message.js';
 import { expireTaskOf } from './attachment-expiry.js';
+import type { ErasedRecords } from './ports/erased-records.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
 import type { InternalSenderDirectory } from './ports/internal-sender.directory.js';
@@ -133,6 +134,8 @@ export interface ReceiveEmailDeps {
   readonly files: InboundFileHandling;
   /** The customer's SLA clocks (ADR-0058): a ticket opened in a product gets them when its SLA is on. */
   readonly sla: TicketSlaKeeper;
+  /** ADR-0191 §8: what was erased, so that it does not come back. */
+  readonly erased: Pick<ErasedRecords, 'hasEmail'>;
 }
 
 /** The prefix of the tickets that have no product yet (ADR-0018). */
@@ -176,6 +179,7 @@ export class ReceiveEmail {
     const { messages, logger } = this.deps;
     const ctx = this.deps.contexts.create({ actor: { type: 'SYSTEM', tenantId: command.tenantId, reason: 'email-intake' }, correlationId: command.correlationId });
     if ((await messages.findByEmailMessageId([command.messageId])).isSome()) return Ok({ kind: 'DUPLICATE' });
+    if (await this.deps.erased.hasEmail(command.messageId)) return Ok({ kind: 'DUPLICATE' }); // it was received, and erased with its person: the mailbox still has it
 
     const { kept, rejected } = await this.storeFiles(command, ctx);
     const keptIds = kept.map((file) => file.id);

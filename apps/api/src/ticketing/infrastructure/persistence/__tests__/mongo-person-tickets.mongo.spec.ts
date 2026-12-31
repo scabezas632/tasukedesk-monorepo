@@ -60,9 +60,9 @@ describe('MongoPersonTickets', () => {
     return id;
   };
   const from = (kind: string, ticketId: string) => ({ origin: { kind, ticketId: toBinary(ticketId), messageId: kind === 'SPLIT' ? toBinary(idOf('b', 1)) : null } });
-  const message = (ticketId: string, author: { readonly type: string; readonly id?: string }, pii: Record<string, unknown> = {}): Promise<void> => {
+  const message = (ticketId: string, author: { readonly type: string; readonly id?: string }, pii: Record<string, unknown> = {}, over: Record<string, unknown> = {}): Promise<void> => {
     next += 1;
-    return insert('messages', { _id: toBinary(idOf('b', next)), ticketId: toBinary(ticketId), author: author.id === undefined ? { type: author.type } : { type: author.type, id: toBinary(author.id) }, visibility: 'PUBLIC', createdAt: new Date(Date.UTC(2027, 0, 1, 0, next)), pii: { body: 'Hi', ...pii } });
+    return insert('messages', { _id: toBinary(idOf('b', next)), ticketId: toBinary(ticketId), author: author.id === undefined ? { type: author.type } : { type: author.type, id: toBinary(author.id) }, visibility: 'PUBLIC', createdAt: new Date(Date.UTC(2027, 0, 1, 0, next)), pii: { body: 'Hi', ...pii }, ...over });
   };
   const numbers = (rows: readonly { readonly number: string }[]): string[] => rows.map((row) => row.number);
 
@@ -149,6 +149,28 @@ describe('MongoPersonTickets', () => {
     for (const [n, state] of ['LINKED', 'LINKED', 'EXPIRED', 'PENDING'].entries()) await insert('attachments', { _id: toBinary(idOf('f', n)), ticketId: toBinary(one), state, uploadedAt: new Date() });
     expect(await tickets.contentOf([one])).toEqual({ messages: 2, files: 2 });
     expect(await tickets.contentOf([])).toEqual({ messages: 0, files: 0 });
+  });
+
+  it('says what would bring them back: the ids of the import, and each e-mail of theirs', async () => {
+    const [hers, native, ofEva] = [await ticket(1, ANA, { externalId: 'zendesk:7', importedFrom: 'ZENDESK' }), await ticket(2, ANA, { externalId: 'chosen by the product' }), await ticket(3, EVA, { externalId: 'zendesk:8', importedFrom: 'ZENDESK' })];
+    await message(hers, { type: 'CONTACT', id: ANA }, {}, { email: { messageId: 'm1' } });
+    await message(hers, { type: 'AGENT', id: TEAM }, {}, { email: { messageId: 'm2' }, knownMessageIds: ['m3', 'm4'] });
+    await message(native, { type: 'CONTACT', id: ANA });
+    await message(ofEva, { type: 'CONTACT', id: EVA }, {}, { email: { messageId: 'of Eva' } });
+    await message(ofEva, { type: 'CONTACT', id: ANA }, {}, { email: { messageId: 'm5' } });
+    const { imports, mails } = await tickets.tracesOf({ contactIds: [ANA], erased: [hers, native], inCopy: [ofEva] });
+    expect([imports, [...mails].sort()]).toEqual([['zendesk:7'], ['m1', 'm2', 'm3', 'm4', 'm5']]);
+    expect(await tickets.tracesOf({ contactIds: [], erased: [], inCopy: [ofEva] })).toEqual({ imports: [], mails: [] });
+    await inTenant(OTHER_TENANT_ID, async () => expect(await tickets.tracesOf({ contactIds: [ANA], erased: [hers], inCopy: [ofEva] })).toEqual({ imports: [], mails: [] }));
+  });
+
+  it('says every address in copy of some tickets, once', async () => {
+    const [one, other] = [await ticket(1, EVA), await ticket(2, EVA)];
+    await message(one, { type: 'AGENT', id: TEAM }, { copyAdd: ['a@x.test'], copyRemove: ['b@x.test'], deliveredCc: ['a@x.test', 'c@x.test'] });
+    await insert('email_conversations', { _id: toBinary(one), pii: { participants: ['c@x.test', 'd@x.test'], awaitingFirstReply: ['e@x.test'] } });
+    await insert('email_conversations', { _id: toBinary(other), pii: { participants: ['z@x.test'] } });
+    expect([...(await tickets.addressesIn([one]))].sort()).toEqual(['a@x.test', 'b@x.test', 'c@x.test', 'd@x.test', 'e@x.test']);
+    expect(await tickets.addressesIn([])).toEqual([]);
   });
 
   it('never reads another tenant (ADR-0030)', async () => {

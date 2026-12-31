@@ -1,5 +1,6 @@
-import type { Mention, PersonTicket, PersonTickets, TicketReference } from '../../../privacy/application/ports/person-tickets.js';
+import type { ErasureTraces, Mention, PersonTicket, PersonTickets, TicketReference } from '../../../privacy/application/ports/person-tickets.js';
 import type { PersonMarks } from '../../../privacy/domain/erasure-plan.js';
+import type { ErasureReach } from '../../../privacy/domain/erasure-run.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
@@ -90,6 +91,25 @@ export class MongoPersonTickets implements PersonTickets {
     const ticketId = { $in: ticketIds.map(toBinary) };
     const [messages, files] = await Promise.all([this.stored.messages.driver.countDocuments({ ticketId }), this.stored.attachments.driver.countDocuments({ state: AttachmentState.LINKED, ticketId })]);
     return { messages, files };
+  }
+
+  async tracesOf({ contactIds, erased, inCopy }: Pick<ErasureReach, 'contactIds' | 'erased' | 'inCopy'>): Promise<ErasureTraces> {
+    const whole = { $in: erased.map(toBinary) };
+    const written = { ticketId: { $in: inCopy.map(toBinary) }, 'author.type': 'CONTACT', 'author.id': { $in: contactIds.map(toBinary) } };
+    const imported = await this.stored.tickets.driver.find({ _id: whole, importedFrom: { $type: 'string' }, externalId: { $type: 'string' } }, { projection: { externalId: 1 } });
+    const messages = await this.stored.messages.driver.find({ $or: [{ ticketId: whole }, written] }, { projection: { 'email.messageId': 1, knownMessageIds: 1 } });
+    const mails = messages.flatMap(({ email, knownMessageIds }) => [...(typeof email?.messageId === 'string' ? [email.messageId] : []), ...(knownMessageIds ?? [])]);
+    return { imports: imported.map(({ externalId }) => externalId as string), mails: [...new Set(mails)] };
+  }
+
+  async addressesIn(ticketIds: readonly string[]): Promise<readonly string[]> {
+    if (ticketIds.length === 0) return [];
+    const ids = { $in: ticketIds.map(toBinary) };
+    const messages = await this.stored.messages.driver.find({ ticketId: ids }, { projection: { 'pii.copyAdd': 1, 'pii.copyRemove': 1, 'pii.deliveredCc': 1 } });
+    const threads = await this.stored.conversations.driver.find({ _id: ids }, { projection: { 'pii.participants': 1, 'pii.awaitingFirstReply': 1 } });
+    const inMessages = messages.flatMap(({ pii }) => [pii?.copyAdd, pii?.copyRemove, pii?.deliveredCc]);
+    const inThreads = threads.flatMap(({ pii }) => [pii.participants, pii.awaitingFirstReply]);
+    return [...new Set([...inMessages, ...inThreads].flatMap((addresses) => addresses ?? []))];
   }
 
   /** The tickets that were made from any of these: split, moved or following it, and the internal requests somebody opened from it. */

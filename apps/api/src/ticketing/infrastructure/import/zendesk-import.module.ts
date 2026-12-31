@@ -1,4 +1,6 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
+import { ErasureRegisterModule } from '../../../privacy/erasure-register.module.js';
+import { ERASURE_REGISTER } from '../../../privacy/privacy.tokens.js';
 import { ProductErasureModule, productEraserRegistration } from '../../../products/product-erasure.module.js';
 import { ZendeskImportProductEraser } from './zendesk-import-product-eraser.js';
 import type { OnModuleInit } from '@nestjs/common';
@@ -57,6 +59,7 @@ import type { TicketRepository } from '../../domain/ticket.repository.js';
 import { ImportHistoricalTicket } from '../../application/import-historical-ticket.js';
 import type { AttachmentRepository } from '../../domain/attachment.repository.js';
 import type { AttachmentStore } from '../../application/ports/attachment.store.js';
+import type { ErasedRecords } from '../../application/ports/erased-records.js';
 import type { ImportAttachmentSource } from '../../application/ports/import-attachment.source.js';
 import type { MalwareScanner } from '../../application/ports/malware.scanner.js';
 import type { OpenEscalationsReader } from '../../application/ports/open-escalations.reader.js';
@@ -304,7 +307,7 @@ class ZendeskImportRunRegistration implements OnModuleInit {
  * (ADR-0079 §4): their repositories, the connection of each organization and the handler of `ticketing.zendesk-import-run`.
  */
 @Module({
-  imports: [MongoModule, SharedModule, EventingModule, SchedulingModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ProductErasureModule, ContactsModule, TicketStoreModule, TicketingModule, EmailModule, ConfigModule.forFeature(attachmentsConfig)],
+  imports: [MongoModule, SharedModule, EventingModule, SchedulingModule, SecretSealingModule, TenancyModule, AgentStoreModule, ProductsModule, ProductErasureModule, ContactsModule, TicketStoreModule, TicketingModule, ErasureRegisterModule, EmailModule, ConfigModule.forFeature(attachmentsConfig)],
   providers: [
     // ADR-0115 §3: the import setup forgets the brands mapped to a deleted product.
     productEraserRegistration('ticketing.zendesk-import', (tenants: TenantContext, setups: Model<ZendeskImportSetupDoc>) => new ZendeskImportProductEraser(new TenantScopedCollection(setups, tenants)), [TENANT_CONTEXT, ZENDESK_IMPORT_SETUP_MODEL]),
@@ -396,13 +399,14 @@ class ZendeskImportRunRegistration implements OnModuleInit {
         items: ZendeskImportItemRepository,
         itemModel: Model<ZendeskImportItemDoc>,
         ticketModel: Model<TicketDoc>,
+        erased: ErasedRecords,
       ): ZendeskImportServices => {
         const agents = new IdentityImportAgentDirectory(new TenantScopedCollection(agentModel, tenantContext));
         const productTeams = new ProductsImportTeamDirectory(teamRepository);
         const mailboxes = new SupportMailboxImportDirectory(mailboxRepository);
         const files = { attachments, store, scanner, scheduler, limits: config.limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes] };
         const importerFor = (source: ImportAttachmentSource): HistoricalTicketImporter =>
-          new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, escalations, unitOfWork, contexts, new NestAppLogger(ImportHistoricalTicket.name));
+          new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, escalations, unitOfWork, contexts, new NestAppLogger(ImportHistoricalTicket.name), erased);
         return {
           clock,
           importerFor,
@@ -436,7 +440,7 @@ class ZendeskImportRunRegistration implements OnModuleInit {
         TICKET_REPOSITORY, MESSAGE_REPOSITORY, TICKET_NUMBER_SEQUENCE, TICKET_INTAKE_DIRECTORY, TEAM_REPOSITORY, TICKET_TEAM_DIRECTORY, TICKET_STATUS_DIRECTORY, TICKET_CONTACT_DIRECTORY, AGENT_MODEL,
         SUPPORT_MAILBOX_REPOSITORY, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, SCHEDULER, attachmentsConfig.KEY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY,
         TENANT_CONTEXT, TENANT_REPOSITORY, CLOCK, OPEN_ESCALATIONS_READER, ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZENDESK_IMPORT_ITEM_MODEL,
-        TICKET_MODEL,
+        TICKET_MODEL, ERASURE_REGISTER,
       ],
     },
   ],
