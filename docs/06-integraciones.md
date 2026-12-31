@@ -632,7 +632,7 @@ Los elementos son:
     un evento de la academia no dice qué respondió el cliente. La academia le avisa que el equipo del producto y su empresa
     pueden ver qué aprobó, y que solo el equipo ve cuántos intentos hizo.
   - **Los certificados** que da un artículo, un curso o una ruta, si un editor lo pidió, están en «Mis certificados»
-    (`GET /v1/me/certificates`). Llevan el nombre que manda el claim `name` del token del cliente. Si estaba mal, se corrige en el
+    (`GET /v1/me/certificates`), y en el portal, en «Mi avance». Llevan el nombre que manda el claim `name` del token del cliente. Si estaba mal, se corrige en el
     producto: cuando el token trae el nuevo, la academia le ofrece actualizarlo. Con un correo en `name` no se emite ninguno.
     Cada elemento de la lista trae `name` (o `null`), `logo`, `design` (encabezado, marco, medalla y título), `signature` y
     `publicLink`; al abrir uno, la respuesta trae además `qr`

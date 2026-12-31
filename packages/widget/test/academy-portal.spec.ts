@@ -190,6 +190,25 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await expect(part(academy, 'certificate')).toBeVisible();
   });
 
+  test('has in «Mi avance» the courses in progress, their paths and their certificates (ADR-0186)', async ({ page }) => {
+    const academy = await portal(page);
+    await goTo(academy, copy('academy.myProgress'));
+    await expect(academy.getByText(copy('academy.nothingBegunTitle'))).toBeVisible();
+    await openCourse(academy, BUDGETS);
+    await part(academy, 'article-button').first().press('Enter');
+    await expect(titled(academy, FIRST)).toBeFocused();
+    await onwards(academy).press('Enter');
+    await expect(titled(academy, SECOND)).toBeFocused();
+    await goTo(academy, copy('academy.myProgress'));
+    await expect(part(academy, 'course-in-progress')).toHaveCount(1);
+    await expect(part(academy, 'certificate-item')).toContainText(copy('academy.oneStepLeft'));
+    await expect(part(academy, 'path-in-progress').first()).toContainText(BUDGETS);
+    await page.setViewportSize(phone);
+    await expectNoSidewaysScroll(page);
+    await part(academy, 'course-in-progress').getByRole('button', { name: copy('academy.courseContinue') }).press('Enter');
+    await expect(titled(academy, SECOND)).toBeFocused();
+  });
+
   test('has an address for each page, which a reload and the buttons of the browser follow (ADR-0188) @critical', async ({ page }) => {
     const academy = await openAcademy(page, '&layout=cover&addresses=1', newcomer());
     await openCourse(academy, BUDGETS);

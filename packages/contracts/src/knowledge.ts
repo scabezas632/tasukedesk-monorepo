@@ -506,7 +506,8 @@ export const foundArticleListSchema = z.object({ items: z.array(foundArticleSche
 export type FoundArticleList = z.infer<typeof foundArticleListSchema>;
 /** ADR-0177 §3: a path of courses before opening it: how many courses the customer sees in it, how many of them they finished, and the day they finished it, which is for good. */
 const walkedPath = { id, title: z.string(), description: z.string(), language: articleLanguageSchema, courseCount: wholeFromOne, minutes, completedCount: z.int().min(0), finishedAt: instant.nullable(), givesCertificate };
-export const academyLearningPathSummarySchema = z.object(walkedPath).meta({ id: 'AcademyLearningPathSummary' });
+/** `courseIds`: those courses, in the order of the path; each one is in `courses` of the academy. */
+export const academyLearningPathSummarySchema = z.object({ ...walkedPath, courseIds: z.array(id).min(1) }).meta({ id: 'AcademyLearningPathSummary' });
 export type AcademyLearningPathSummary = z.infer<typeof academyLearningPathSummarySchema>;
 /** `GET /v1/me/learning-paths/:id`: a path whole, with its courses in its order. `certificateLook`: how the certificate it gives looks; `null` when it gives none. */
 export const academyLearningPathSchema = z

@@ -5,10 +5,9 @@
 - Fecha: 2026-12-31
 - Decidido por el dueño del producto, 2026-12-31: el portal deja la columna del curso. El contenido del curso va en el panel que está
   al lado del video, y es lo que se ve primero.
-- Modifica a: [ADR-0176](0176-portal-de-la-academia.md) (§3: la portada ya no queda al costado de cada página) y
+- Modifica a: [ADR-0170](0170-academia-para-clientes.md) (§8: en el portal, «Mis certificados» es parte de «Mi avance»), [ADR-0176](0176-portal-de-la-academia.md) (§3: la portada ya no queda al costado de cada página) y
   [ADR-0181](0181-titulo-sobre-el-video-del-articulo.md) (el panel junto al video suma el contenido del curso, y «Ampliar» deja de existir)
-- Relacionada con: [ADR-0170](0170-academia-para-clientes.md) (el orden guía y no bloquea),
-  [ADR-0177](0177-cursos-secciones-y-rutas-de-cursos.md) (cursos con secciones)
+- Relacionada con: [ADR-0177](0177-cursos-secciones-y-rutas-de-cursos.md) (cursos con secciones)
 
 **En resumen:** la parte de color del portal pasa del costado a la parte de arriba. En una lección, los pasos del curso están al lado
 del video, o al lado del texto si no hay video.
@@ -52,6 +51,13 @@ Se compararon tres maneras de mostrar los pasos:
   publicado, y el video, solo si un curso tiene uno. Nunca dice cuáles ni cuántos, porque la lee cualquiera.
   - El botón para entrar usa el color de la marca, o el más parecido donde su texto se lee con un contraste de 4,5:1.
   - En un teléfono, el botón va antes que la lista.
+- **«Mi avance» junta lo que cada persona tiene,** en lugar de «Mis certificados». Está en el menú desde que hay un curso, una ruta o un
+  certificado, y muestra, en este orden:
+  - Los cursos en marcha, cada uno con su avance y «Seguir», que abre el paso que sigue.
+  - Las rutas empezadas, con sus cursos y cómo va cada uno. La API entrega qué cursos tiene cada ruta (`courseIds`).
+  - Los certificados. Primero los que ya tiene y después los que va a entregar un curso en marcha, con cuántos pasos le faltan.
+  - Los cursos completados.
+  - Al pie dice quién ve lo que se completa. No hay rachas, puntos ni comparaciones con otras personas (ADR-0170 §8).
 - **«Ampliar» y «Reducir» desaparecen:** plegaban una columna que ya no existe.
 
 ## Consecuencias

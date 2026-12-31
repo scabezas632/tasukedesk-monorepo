@@ -23,7 +23,7 @@ import type { ArticleLengths } from './article-lengths.js';
 import { inAcademy, minutesIn, offeredCourses, progressOf } from './customer-courses.js';
 import type { AcademyArticle, CustomerCourseView, OfferedCourse } from './customer-courses.js';
 import { offeredLearningPaths } from './customer-learning-paths.js';
-import type { OfferedLearningPath } from './customer-learning-paths.js';
+import type { ListedLearningPath } from './customer-learning-paths.js';
 import { certificateLookOf } from './given-certificate.js';
 import type { ArticleSearch, QuotedArticle } from './ports/article-search.js';
 import type { KnowledgeAppearanceDirectory } from './ports/knowledge-appearance.directory.js';
@@ -56,7 +56,7 @@ export interface AcademyView {
   /** The one of them they go on with, whole; `null` when none is left. */
   readonly current: CustomerCourseView | null;
   /** Their paths of courses, of every product they read (ADR-0177 §3). */
-  readonly learningPaths: readonly OfferedLearningPath[];
+  readonly learningPaths: readonly ListedLearningPath[];
   readonly sections: ReadonlyArray<{
     readonly id: string;
     readonly label: string | null;
@@ -103,7 +103,7 @@ export class GetAcademy {
       name: productId === undefined ? null : (names.get(productId) ?? null),
       courses: offered.courses,
       current,
-      learningPaths: offeredLearningPaths(paths, offered.courses, names, progress).map((path) => path.offered),
+      learningPaths: offeredLearningPaths(paths, offered.courses, names, progress).map((path) => ({ ...path.offered, courseIds: path.courses.map(({ id }) => id) })),
       sections: sectionsOf(libraries, academy).map(({ id, label, shelves }) => {
         const inside = articlesOn(shelves);
         const first = inside.slice(0, MAX_NAMED_ARTICLES).map(({ id: articleId, title, language: of, video }) => ({ id: articleId, title, language: of, hasVideo: video !== null }));

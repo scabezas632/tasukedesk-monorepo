@@ -214,7 +214,7 @@ export const renderSeeCertificate = (host: AcademyHost, weight: 'action' | 'seco
   html`<button type="button" class=${weight} part="see-certificate" @click=${(event: Event) => see(event.currentTarget as Element)}>${host.t(key)}</button>`;
 
 /** The day something was earned, which the API says as it was where the product is: it is not moved to where it is read. */
-const dayOf = (host: AcademyHost, earnedOn: string): string => formatDay(earnedOn, host.language, 'UTC');
+export const dayOf = (host: AcademyHost, earnedOn: string): string => formatDay(earnedOn, host.language, 'UTC');
 
 export interface CertificateWays {
   readonly see: (id: string, title: string, origin: Element) => void;
@@ -260,7 +260,7 @@ function renderItem(host: AcademyHost, item: OfferedCertificate, severalAcademie
 }
 
 /** Whether it is public, when there is that to decide, or since when it is not valid. */
-function renderStateOf(host: AcademyHost, { publicLink, annulledAt }: OfferedCertificate): TemplateResult | typeof nothing {
+export function renderStateOf(host: AcademyHost, { publicLink, annulledAt }: OfferedCertificate): TemplateResult | typeof nothing {
   const state = (icon: TemplateResult, text: string): TemplateResult => html`<p class="certificate-state" part="certificate-state">${icon}${text}</p>`;
   if (annulledAt !== null) return state(info(''), host.t('academy.annulledOn', { date: formatDay(annulledAt, host.language) }));
   if (publicLink === null) return nothing;

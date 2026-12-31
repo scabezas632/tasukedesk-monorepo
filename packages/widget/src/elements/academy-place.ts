@@ -1,5 +1,5 @@
-/** The pages of the menu that a place names; a topic is one too, by its id. */
-export type AcademyMenuPage = 'courses' | 'paths' | 'certificates' | 'company';
+/** The pages of the menu that a place names; a topic is one too, by its id. `progress` is of a portal, where it has what `certificates` has inside a product: each one takes the name of the other. */
+export type AcademyMenuPage = 'courses' | 'paths' | 'progress' | 'certificates' | 'company';
 
 /**
  * Where the customer is (ADR-0188): each thing that is open, by its id, from the page of the menu up; nothing is the home. A page keeps it in its address, each name after `tasuke-`, and gives it
@@ -16,7 +16,7 @@ export interface AcademyPlace {
   readonly certificate?: string;
 }
 
-const PAGES: readonly string[] = ['courses', 'paths', 'certificates', 'company'] satisfies readonly AcademyMenuPage[];
+const PAGES: readonly string[] = ['courses', 'paths', 'progress', 'certificates', 'company'] satisfies readonly AcademyMenuPage[];
 /** The topic of what has none, in the API. */
 const LOOSE = 'other';
 const ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;

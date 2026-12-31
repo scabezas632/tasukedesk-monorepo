@@ -71,7 +71,7 @@ describe('the portal on a phone', () => {
   describe('under its pages', () => {
     it('has the pages of the menu, each with its icon and its name, and the one on screen is marked', async () => {
       const element = await academy();
-      expect(tabs(element)).toEqual(['Inicio*page', 'Cursos', 'Rutas', 'Mis certificados', 'Tu empresa']);
+      expect(tabs(element)).toEqual(['Inicio*page', 'Cursos', 'Rutas', 'Mi avance', 'Tu empresa']);
       expect(parts(element, 'page-tab').every((one) => one.querySelector('svg[aria-hidden="true"]') !== null)).toBe(true);
       expect(part(element, 'page-tabs')?.getAttribute('aria-label')).toBe('Academia Obralia');
     });

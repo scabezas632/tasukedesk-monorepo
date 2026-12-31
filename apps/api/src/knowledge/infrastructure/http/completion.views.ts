@@ -2,7 +2,7 @@ import type { AcademyArticle as AcademyArticleView, AcademyCourse, AcademyCourse
 import { atPortal } from '../../../shared/infrastructure/http/portal-address.js';
 import type { IssuedCertificate } from '../../application/certificate-annulment.js';
 import type { AcademyArticle, CustomerCourseView, OfferedCourse } from '../../application/customer-courses.js';
-import type { CustomerLearningPathView, OfferedLearningPath } from '../../application/customer-learning-paths.js';
+import type { CustomerLearningPathView, ListedLearningPath, OfferedLearningPath } from '../../application/customer-learning-paths.js';
 import type { CertificateLook } from '../../application/given-certificate.js';
 import type { CompleterPage } from '../../application/course-reading.js';
 import type { OfferedExam } from '../../application/offered-exam.js';
@@ -22,10 +22,12 @@ export const certificateLook = ({ design, brand }: CertificateLook, portal?: str
 
 export const academyCourseSummary = ({ finishedAt, exam, ...course }: OfferedCourse): AcademyCourseSummary => ({ ...course, finishedAt: finishedAt?.toISOString() ?? null, exam: offeredExamOrNull(exam) });
 
-export const academyLearningPathSummary = ({ finishedAt, ...path }: OfferedLearningPath): AcademyLearningPathSummary => ({ ...path, finishedAt: finishedAt?.toISOString() ?? null });
+const walkedPath = <T extends OfferedLearningPath>({ finishedAt, ...path }: T) => ({ ...path, finishedAt: finishedAt?.toISOString() ?? null });
+
+export const academyLearningPathSummary = ({ courseIds, ...path }: ListedLearningPath): AcademyLearningPathSummary => ({ ...walkedPath(path), courseIds: [...courseIds] });
 
 export const academyLearningPath = ({ courses, certificateLook: look, ...path }: CustomerLearningPathView, portal?: string): AcademyLearningPath => ({
-  ...academyLearningPathSummary(path),
+  ...walkedPath(path),
   certificateLook: look === null ? null : certificateLook(look, portal),
   courses: courses.map(academyCourseSummary),
 });

@@ -40,7 +40,7 @@ const NAMED = 3;
 const summaryOf = ({ articles, ...course }: AcademyCourse): AcademyCourseSummary => ({ ...course, articleCount: articles.length });
 
 /** A path is finished when all its courses are (ADR-0177 §3). */
-const pathSummaryOf = ({ id, title, description, certificate }: DemoLearningPath, courses: readonly AcademyCourseSummary[]): AcademyLearningPathSummary => {
+const pathSummaryOf = ({ id, title, description, certificate }: DemoLearningPath, courses: readonly AcademyCourseSummary[]): Omit<AcademyLearningPathSummary, 'courseIds'> => {
   const days = courses.flatMap(({ finishedAt }) => finishedAt ?? []);
   const finishedAt = days.length === courses.length ? (days.sort().at(-1) ?? null) : null;
   return { id, title, description, language: 'es', courseCount: courses.length, minutes: totalOf(courses), completedCount: days.length, finishedAt, givesCertificate: certificate };
@@ -125,7 +125,12 @@ export class FakeAcademy {
   /** Those in the middle first, the finished ones last. */
   private pathsOf(customer: string): AcademyLearningPathSummary[] {
     const rank = ({ completedCount, finishedAt }: AcademyLearningPathSummary): number => (finishedAt !== null ? 2 : completedCount > 0 ? 0 : 1);
-    return this.paths.map((path) => pathSummaryOf(path, this.coursesIn(customer, path))).sort((a, b) => rank(a) - rank(b));
+    return this.paths
+      .map((path) => {
+        const courses = this.coursesIn(customer, path);
+        return { ...pathSummaryOf(path, courses), courseIds: courses.map(({ id }) => id) };
+      })
+      .sort((a, b) => rank(a) - rank(b));
   }
 
   private coursesIn(customer: string, { courses }: DemoLearningPath): AcademyCourseSummary[] {

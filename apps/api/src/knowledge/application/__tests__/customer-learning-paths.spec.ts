@@ -113,9 +113,9 @@ describe('the paths of a customer', () => {
     await completed(enter);
     const view = await academy.execute({ actor: customer() });
     expect(view.learningPaths).toEqual([
-      { id: half, title: 'C', description: 'Sobre C', language: 'es', courseCount: 2, minutes: 2, completedCount: 1, finishedAt: null, givesCertificate: false },
-      expect.objectContaining({ id: untouched, completedCount: 0 }),
-      { id: done, title: 'A', description: 'Sobre A', language: 'es', courseCount: 1, minutes: 1, completedCount: 1, finishedAt: at(0), givesCertificate: false },
+      { id: half, title: 'C', description: 'Sobre C', language: 'es', courseCount: 2, minutes: 2, completedCount: 1, finishedAt: null, givesCertificate: false, courseIds: [one, two] },
+      expect.objectContaining({ id: untouched, completedCount: 0, courseIds: [three] }),
+      { id: done, title: 'A', description: 'Sobre A', language: 'es', courseCount: 1, minutes: 1, completedCount: 1, finishedAt: at(0), givesCertificate: false, courseIds: [one] },
     ]);
     expect((await academy.execute({ actor: ofGroup })).learningPaths.map((one) => one.id)).toEqual([half, untouched, theirs, done]);
     expect(view.current?.id).toBe((await academy.execute({ actor: customer() })).courses.find(({ finishedAt }) => finishedAt === null)?.id);

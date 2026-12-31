@@ -5,7 +5,7 @@ import { PLACE_PARAMETERS } from '../../domain/academy-page.js';
 /** The page of the academy that an address asks for (ADR-0188): the name and the value of each thing that is open, from the page of the menu up. */
 export type PortalPlace = ReadonlyArray<readonly [name: string, value: string]>;
 
-export const MENU_PAGES = ['courses', 'paths', 'certificates', 'company'] as const;
+export const MENU_PAGES = ['courses', 'paths', 'progress', 'certificates', 'company'] as const;
 
 /** What each may say. */
 const valueOf = (name: (typeof PLACE_PARAMETERS)[number], value: string): string | undefined => {

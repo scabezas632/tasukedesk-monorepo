@@ -33,6 +33,11 @@ export interface OfferedLearningPath {
   readonly givesCertificate: boolean;
 }
 
+/** One of those the academy lists: which of its courses are in it, in the order of the path, for «Mi avance» of a portal (ADR-0186). */
+export interface ListedLearningPath extends OfferedLearningPath {
+  readonly courseIds: readonly string[];
+}
+
 export interface CustomerLearningPathView extends OfferedLearningPath {
   /** How the certificate it gives looks; `null` when it gives none. */
   readonly certificateLook: CertificateLook | null;

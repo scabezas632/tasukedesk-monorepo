@@ -47,7 +47,7 @@ describe('the paths of courses of a product (ADR-0177 §3)', () => {
     await saved(`${PATHS}/${id}/publish`, { expectedVersion: version });
     const customer = await w.customer();
     const walked = async () => academyLearningPathSchema.strict().parse((await get(`/v1/me/learning-paths/${id}`, customer).expect(200)).body);
-    expect(academySchema.strict().parse((await get('/v1/me/academy', customer).expect(200)).body).learningPaths).toMatchObject([{ id, courseCount: 2, completedCount: 0, finishedAt: null }]);
+    expect(academySchema.strict().parse((await get('/v1/me/academy', customer).expect(200)).body).learningPaths).toMatchObject([{ id, courseCount: 2, completedCount: 0, finishedAt: null, courseIds: [first, second] }]);
     const complete = async (articleId: string) => articleCompletionSchema.parse((await w.as(w.http.put(`/v1/me/articles/${articleId}/completion`), customer).send({ number: 1 }).expect(200)).body);
     for (const course of (await walked()).courses) await complete((await w.as(w.http.get(`/v1/me/courses/${course.id}`), customer).expect(200)).body.articles[0].id as string);
     expect(await walked()).toMatchObject({ completedCount: 2, finishedAt: expect.any(String) as unknown });

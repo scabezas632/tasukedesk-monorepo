@@ -12,7 +12,7 @@ const COURSE_SUMMARY = {
   id: COURSE, title: 'Primeros pasos', description: 'Para empezar.', audience: null, image: null, minutes: 4, language: 'es', completedCount: 1, articleCount: 2, finishedAt: null, exam: null, givesCertificate: false, certificateLook: null,
 };
 const WHOLE = { ...COURSE_SUMMARY, sections: [], articles: STEPS };
-const PATH_SUMMARY = { id: PATH, title: 'Ser jefe de obra', description: 'En orden.', minutes: 4, language: 'es', courseCount: 1, completedCount: 0, finishedAt: null, givesCertificate: false };
+const PATH_SUMMARY = { id: PATH, title: 'Ser jefe de obra', description: 'En orden.', minutes: 4, language: 'es', courseCount: 1, completedCount: 0, finishedAt: null, givesCertificate: false, courseIds: [COURSE] };
 const SECTION = { id: TOPIC, label: 'Presupuestos', articles: [article(LOOSE, 'Crear un presupuesto')], topics: [] };
 const reading = (one: ReturnType<typeof article>, section: object | null = null) => ({ ...one, text: 'Abre tu perfil.', number: 1, languages: ['es'], exam: null, givesCertificate: false, videos: [], video: null, section });
 
@@ -112,7 +112,7 @@ describe('the place of an academy', () => {
   it.each([
     ['courses', 'Cursos'],
     ['paths', 'Rutas'],
-    ['certificates', 'Mis certificados'],
+    ['progress', 'Mi avance'],
     ['company', 'Avance de tu empresa'],
   ])('opens a page of the menu from the address: %s', async (page, name) => {
     const { element } = await academy({ at: `?tasuke-page=${page}` });

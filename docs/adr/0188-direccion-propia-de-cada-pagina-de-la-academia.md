@@ -23,7 +23,8 @@ Solo un artículo tenía dirección. Un curso, una ruta, un tema o un certificad
 ## Decisión
 
 - **La dirección dice todo lo que está abierto**, de la página del menú hacia arriba, con un nombre para cada cosa:
-  - `tasuke-page`: una página del menú (`courses`, `paths`, `certificates` o `company`).
+  - `tasuke-page`: una página del menú (`courses`, `paths`, `progress`, `certificates` o `company`). «Mi avance» del portal es `progress`, y «Mis
+    certificados» de un producto es `certificates`; cada academia abre la suya con cualquiera de las dos.
   - `tasuke-topic`, `tasuke-path`, `tasuke-course` y `tasuke-article`: un tema, una ruta, un curso y un artículo, por su id.
   - `tasuke-certificate`: el certificado abierto, por el id del artículo, el curso o la ruta que lo entrega.
 - **Los enlaces de antes siguen valiendo.** `?tasuke-article=<id>` abre ese artículo, como siempre.

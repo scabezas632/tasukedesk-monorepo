@@ -118,12 +118,12 @@ describe('<tasuke-academy layout="cover">', () => {
 
   it('leads to its pages from any of them, also over an open article, without the topics that the home lists', async () => {
     const element = await academy();
-    expect(items(element)).toEqual(['Inicio*', 'Cursos 2', 'Mis certificados 1']);
+    expect(items(element)).toEqual(['Inicio*', 'Cursos 2', 'Mi avance']);
     await click(element, part(element, 'next-step-button'));
-    expect(items(element)).toEqual(['Inicio', 'Cursos 2*', 'Mis certificados 1']); // a lesson is of its course
+    expect(items(element)).toEqual(['Inicio', 'Cursos 2*', 'Mi avance']); // a lesson is of its course
     await click(element, item(element, 'Cursos'));
     expect(element.articleId).toBeUndefined();
-    expect(items(element)).toEqual(['Inicio', 'Cursos 2*', 'Mis certificados 1']);
+    expect(items(element)).toEqual(['Inicio', 'Cursos 2*', 'Mi avance']);
     expect(text(focused(element))).toBe('Cursos');
     await click(element, item(element, 'Inicio'));
     expect(items(element)[0]).toBe('Inicio*');
@@ -243,7 +243,7 @@ describe('<tasuke-academy layout="cover">', () => {
       expect([...shadow(element).querySelectorAll('h2')].map(text)).toEqual(['Terminaste «Primeros pasos»']);
       expect(text(focused(element))).toBe('Terminaste «Primeros pasos»');
       const finish = part(element, 'course-finish');
-      expect(text(finish)).toContain('Tu certificado está listo: lo encuentras cuando quieras en «Mis certificados».');
+      expect(text(finish)).toContain('Tu certificado está listo: lo encuentras cuando quieras en «Mi avance».');
       expect(finish?.querySelector('[part~="certificate-sheet"]')).not.toBeNull();
       expect(text(part(element, 'other-courses')?.querySelector('h3'))).toBe('Sigue con otro curso');
       expect(parts(element, 'course-button').map((button) => button.dataset['course'])).toEqual([SAFETY]);
@@ -374,7 +374,7 @@ describe('<tasuke-academy layout="cover">', () => {
 
     it('says first the ones they are in the middle of, then those to begin and those they finished, each in a card', async () => {
       expect(groups(await seeCourses())).toEqual([
-        ['En curso', 'En marcha Lo que conviene saber el primer día. Para jefes de obra. 2 de 4 pasos'],
+        ['En marcha', 'En marcha Lo que conviene saber el primer día. Para jefes de obra. 2 de 4 pasos'],
         ['Por empezar', 'Nuevo Lo que conviene saber el primer día. Para todos. 4 artículos · unos 6 minutos Con certificado', 'Budgets Lo que conviene saber el primer día. 4 artículos · unos 6 minutos En inglés'],
         ['Cursos que completaste', 'Terminado Lo que conviene saber el primer día. Completado el 3 ene 2027'],
       ]);
