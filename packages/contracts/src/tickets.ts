@@ -682,6 +682,11 @@ export const agentTicketViewSchema = z
      * `statusCategory` and `workflowVersion` above are the ones it had when it was discarded.
      */
     discard: z.object({ reason: discardReason, discardedAt: instant }).nullable(),
+    /**
+     * ADR-0191 §4: when the data of its person was erased. What is left are its figures: `contact` is nobody's, `subject` is `null`, the messages are empty and the ticket takes no change.
+     * Absent for any other ticket.
+     */
+    erasedAt: instant.optional(),
     /** ADR-0035, ADR-0095 §5, §10: where the ticket came from, for a follow-up, a split or a move; absent for a ticket born on its own. Agents only. */
     origin: ticketOriginLinkSchema.optional(),
     /** ADR-0095 §5: of a ticket discarded as `MOVED`, the ticket the move opened in the other product («Movido a IBU-1042»); absent otherwise. */
@@ -1185,6 +1190,8 @@ export const ticketListItemSchema = z
     companyTagIds: z.array(id).max(50),
     /** ADR-0118 §10: the ticket's values of the fields asked as columns (`customFieldColumn`), in the ticket's order; absent when no column was asked. Agents only. */
     customFields: z.array(ticketCustomFieldValueSchema).optional(),
+    /** ADR-0191 §4: as in the agent view: when the data of its person was erased; absent for any other ticket. */
+    erasedAt: instant.optional(),
   })
   .meta({ id: 'TicketListItem' });
 export type TicketListItem = z.infer<typeof ticketListItemSchema>;

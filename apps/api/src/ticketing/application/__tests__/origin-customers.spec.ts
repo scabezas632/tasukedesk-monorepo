@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
+import { ERASED_PERSON } from '../../../shared/kernel/erased-person.js';
 import { MAX_ORIGIN_STEPS, OriginCustomers } from '../origin-customers.js';
 import type { OriginTicket, OriginTicketReader } from '../ports/origin-ticket.reader.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
@@ -42,6 +43,13 @@ describe('OriginCustomers (ADR-0147: the customer an internal request is about)'
     const customerOf = await customersOf(reader).viewerFor(agentOf(TI), [{ id: 'second', source: 'INTERNAL' }, { id: 'other', source: 'INTERNAL' }]);
     expect([customerOf('second')?.displayName, customerOf('other')?.displayName]).toEqual(['Jane Doe', 'Jane Doe']);
     expect(reader.asked).toEqual([['second', 'other'], ['first']]);
+  });
+
+  // ADR-0191 §4: the request keeps the agent who opened it as its contact, and there is no customer to name any more.
+  it('names nobody when the data of that customer was erased', async () => {
+    const erased: OriginTicket = { ...customerTicket('origin'), contact: { contactId: ERASED_PERSON.id, displayName: ERASED_PERSON.displayName, companyId: null } };
+    const customerOf = await customersOf(new FakeOriginTickets({ request: erased })).viewerFor(agentOf(TI, IMP), [{ id: 'request', source: 'INTERNAL' }]);
+    expect(customerOf('request')).toBeUndefined();
   });
 
   it('asks nothing for tickets that are not internal requests, and names nobody for them', async () => {

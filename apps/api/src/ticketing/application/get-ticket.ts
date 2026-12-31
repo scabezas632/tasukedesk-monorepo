@@ -147,6 +147,8 @@ export interface AgentTicketView extends Partial<ImportedSource> {
   readonly excerpt: string;
   /** Why and when the ticket was discarded (ADR-0024), `null` when it was not. Of a discarded ticket the status above is the one it had. */
   readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
+  /** ADR-0191 §4: when the data of its person was erased: what is left are its figures. Absent for any other ticket. */
+  readonly erasedAt?: Date;
   /** ADR-0035, ADR-0095 §5, §10: where the ticket came from (a follow-up, a split, a move); absent for a ticket born on its own or whose origin is not found. */
   readonly origin?: TicketLinkView & { readonly kind: TicketOriginKind };
   /** ADR-0095 §5: of a ticket discarded as MOVED, the ticket the move opened in the other product («Movido a IBU-1042»). */
@@ -534,6 +536,7 @@ export class GetTicket {
       discard: snapshot.state.type === 'DISCARDED' ? { reason: snapshot.state.reason, discardedAt: snapshot.state.discardedAt } : null,
       ...(origin === undefined || snapshot.origin === null ? {} : { origin: { kind: snapshot.origin.kind, ...origin } }),
       ...(movedTo === undefined ? {} : { movedTo }),
+      ...(snapshot.erasedAt instanceof Date ? { erasedAt: snapshot.erasedAt } : {}),
       satisfactionSurveySuppressed: snapshot.satisfactionSurveySuppressed,
       tagIds: snapshot.tagIds,
       bulletinId: snapshot.bulletinId,

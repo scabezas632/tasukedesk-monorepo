@@ -711,6 +711,16 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     expect(Object.keys(view.messages[0] ?? {})).not.toContain('writtenByAgentId');
   });
 
+  // ADR-0191 §4: the figures of an erased ticket stay, and the agent reads why there is nothing else.
+  it('tells the agent when the data of the person of a ticket was erased', async () => {
+    const erasedAt = new Date('2027-01-09T12:00:00.000Z');
+    const snapshot = (await tickets.findById(ticketId)).unwrap().toSnapshot();
+    const erased = Ticket.fromSnapshot({ ...snapshot, id: ids.next(), number: 'IBU-2001', externalId: null, erasedAt, version: 0 });
+    expectOk(await tickets.save(erased));
+    expect(expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId: erased.id }))).toMatchObject({ viewer: 'AGENT', erasedAt });
+    expect(expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).not.toHaveProperty('erasedAt');
+  });
+
   // ADR-0078 §5: an imported ticket shows the agent where it came from and the number it had there («Zendesk #12345»); the customer reads nothing of it.
   describe('an imported ticket', () => {
     /** A copy of the ticket as the import keeps one; `asImport: false` is a ticket a product opened with a key that only looks like one. */

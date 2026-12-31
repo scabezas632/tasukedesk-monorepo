@@ -282,6 +282,7 @@ export const rowOf = (doc: TicketDoc, columns?: readonly string[]): TicketListRo
     tagIds: (doc.tagIds ?? []).map(fromBinary),
     companyTagIds: (doc.companyTagIds ?? []).map(fromBinary),
     ...(columns === undefined ? {} : { customFields: columnValuesOf(doc, columns) ?? [] }),
+    ...(doc.erasedAt instanceof Date ? { erasedAt: doc.erasedAt } : {}), // ADR-0191 §4
   };
 };
 

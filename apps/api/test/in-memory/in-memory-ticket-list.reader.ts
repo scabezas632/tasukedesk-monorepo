@@ -55,6 +55,7 @@ const rowOf = (snapshot: TicketSnapshot, companyTagIds: readonly string[], colum
     companyTagIds: [...companyTagIds], // ADR-0091 §4: the read field, kept beside the ticket
     // ADR-0118 §10: the values of the columns asked for only, like the store
     ...(columns === undefined ? {} : { customFields: snapshot.customFields.filter((v) => columns.includes(v.fieldId)).map((v) => ({ ...v })) }),
+    ...(snapshot.erasedAt instanceof Date ? { erasedAt: new Date(snapshot.erasedAt) } : {}),
   };
 };
 

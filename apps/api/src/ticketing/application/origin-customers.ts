@@ -1,4 +1,5 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { ERASED_PERSON } from '../../shared/kernel/erased-person.js';
 import { TicketSource } from '../domain/ticket-vocabulary.js';
 import type { OriginTicket, OriginTicketReader } from './ports/origin-ticket.reader.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
@@ -27,7 +28,7 @@ export class OriginCustomers {
     private readonly access: TicketAccessPolicy,
   ) {}
 
-  /** The customer of each of these tickets, by ticket id; `undefined` for one that is no internal request, or whose customer is not found. Asks nothing without requests. */
+  /** The customer of each of these tickets, by ticket id; `undefined` for one that is no internal request, or whose customer is not found or was erased (ADR-0191 §4). Asks nothing without requests. */
   async viewerFor(actor: ActorRef, tickets: ReadonlyArray<{ readonly id: string; readonly source: TicketSource }>): Promise<(ticketId: string) => OriginCustomerView | undefined> {
     const found = new Map<string, OriginTicket>();
     /** Where each request is up its chain: the ticket whose origin is asked next. */
@@ -48,6 +49,7 @@ export class OriginCustomers {
       const origin = found.get(ticketId);
       if (origin === undefined) return undefined;
       const { contactId, displayName, companyId } = origin.contact;
+      if (contactId === ERASED_PERSON.id) return undefined;
       return { displayName, companyId, contactId: origin.productId !== null && readable.has(origin.productId) ? contactId : null };
     };
   }

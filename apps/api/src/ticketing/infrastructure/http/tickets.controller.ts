@@ -102,7 +102,7 @@ const emailToWire = ({ quotedMessages, ...email }: NonNullable<AgentTicketView['
 });
 
 /** A row of the list or of a search (ADR-0082 §5: the same item) on the wire: its instants as ISO text. */
-const rowToWire = ({ sla, customFields, ...row }: TicketListItem): WireTicketList['items'][number] => ({
+const rowToWire = ({ sla, customFields, erasedAt, ...row }: TicketListItem): WireTicketList['items'][number] => ({
   ...row,
   ...slaToWire(sla),
   createdAt: iso(row.createdAt),
@@ -111,6 +111,7 @@ const rowToWire = ({ sla, customFields, ...row }: TicketListItem): WireTicketLis
   tagIds: [...row.tagIds], // ADR-0091 §4: the ticket's own tags and, apart, its company's
   companyTagIds: [...row.companyTagIds],
   ...(customFields === undefined ? {} : { customFields: customFieldValuesToWire(customFields) }), // ADR-0118 §10: the columns asked for
+  ...(erasedAt === undefined ? {} : { erasedAt: iso(erasedAt) }),
 });
 
 /**
@@ -122,7 +123,7 @@ function toWire(view: TicketView): WireTicketView {
     const { solvedAt, ...rest } = view;
     return { ...rest, ...(solvedAt === undefined ? {} : { solvedAt: iso(solvedAt) }), createdAt: iso(view.createdAt), customFields: customerCustomFieldValuesToWire(view.customFields), editableCustomFields: (view.editableCustomFields ?? []).map((f) => ({ ...f, options: f.options.map((o) => ({ ...o })) })), messages: view.messages.map((m) => ({ ...m, createdAt: iso(m.createdAt), attachments: m.attachments.map(attachmentToWire) })) };
   }
-  const { sla, fieldAttachments, ...rest } = view;
+  const { sla, fieldAttachments, erasedAt, ...rest } = view;
   return {
     ...rest,
     ...slaDetailToWire(sla),
@@ -136,6 +137,7 @@ function toWire(view: TicketView): WireTicketView {
     customFields: customFieldValuesToWire(view.customFields), // ADR-0118 §3: every value; the customer branch carries only the ones visible to them
     ...(fieldAttachments === undefined ? {} : { fieldAttachments: fieldAttachments.map(attachmentToWire) }), // ADR-0143 §4: the files in no message, for the activity; absent when there are none
     discard: view.discard === null ? null : { reason: view.discard.reason, discardedAt: iso(view.discard.discardedAt) },
+    ...(erasedAt === undefined ? {} : { erasedAt: iso(erasedAt) }),
     messages: view.messages.map((m) => ({
       ...m,
       createdAt: iso(m.createdAt),

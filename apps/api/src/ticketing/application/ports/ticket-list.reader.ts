@@ -213,6 +213,8 @@ export interface TicketListRow extends Partial<ImportedSource> {
   readonly companyTagIds: readonly string[];
   /** ADR-0118 §10: the ticket's values of the fields asked as columns (`customFieldColumns`), in the ticket's order; absent when no column was asked. */
   readonly customFields?: readonly TicketCustomFieldValue[];
+  /** ADR-0191 §4: when the data of its person was erased: what is left are its figures. Absent for any other ticket. */
+  readonly erasedAt?: Date;
 }
 
 /**

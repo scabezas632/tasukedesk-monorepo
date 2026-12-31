@@ -621,6 +621,15 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(rows.find((row) => row.id === opened)).not.toHaveProperty('externalNumber');
       });
 
+      // ADR-0191 §4: what is left of an erased ticket is a row of figures, and the row says why.
+      it('says when the data of the person of a ticket was erased, and nothing of it on any other', async () => {
+        const erasedAt = new Date('2027-01-09T12:00:00.000Z');
+        const [erased, whole] = [await seed({ erasedAt }), await seed()];
+        const rows = await world.reader.page({ scope: teamScopeOf(everyone), limit: 50 });
+        expect(rows.find((row) => row.id === erased)).toMatchObject({ erasedAt });
+        expect(rows.find((row) => row.id === whole)).not.toHaveProperty('erasedAt');
+      });
+
       it('narrows by priority and by topic, and by both, never widening the scope', async () => {
         const [urgent1, urgent2, normal1, normal2] = [
           await seed({ priority: 'URGENT', topicId: TOPIC_1 }),
