@@ -1172,8 +1172,9 @@ export class TasukeAcademy extends TasukeElement {
     const pages = [...first, ...last];
     const { open: article } = this.reader;
     const inLesson = kind === 'exam' ? exam?.asking === true : kind === 'article' && article !== undefined && this.walkOf(article.id) !== undefined;
+    const brand = { name, isThere: this.querySelector(':scope > [slot="brand"]') !== null, home: () => this.leaveTo(undefined), changed: () => this.requestUpdate() };
     return html`<div class=${classMap({ cover: true, joined, 'in-lesson': inLesson })} @keydown=${(event: KeyboardEvent) => this.leaveMenu(event)}>
-      <div class="cover-top">${renderCoverBrand(this, this.menuOpen, () => this.toggleMenu())} ${renderCoverMenu(name, pages, this.menuOpen, renderTextSize(this))}</div>
+      <div class="cover-top">${renderCoverBrand(this, brand, this.menuOpen, () => this.toggleMenu())} ${renderCoverMenu(name, pages, this.menuOpen, renderTextSize(this))}</div>
       ${asks}
       <div class="cover-page">${cache(this.renderView())}</div>
       ${inLesson ? nothing : renderPageTabs(name, pages)}

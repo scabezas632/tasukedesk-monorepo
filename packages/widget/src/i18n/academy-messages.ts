@@ -13,6 +13,7 @@ export const academyEs = {
     /** The size of the text and the way out of a portal, on a phone. */
     options: 'Opciones',
     home: 'Inicio',
+    goHome: '{name}, ir al inicio',
     homeTitle: '¿Qué necesitas resolver?',
     topics: 'Temas',
     /** ADR-0170 §10: said at the foot of the menu, in the home where the menu is folded, and over each article. */
@@ -368,6 +369,7 @@ export const academyEn: typeof academyEs = {
     menu: 'Menu',
     options: 'Options',
     home: 'Home',
+    goHome: '{name}, go to the home page',
     homeTitle: 'What do you need to solve?',
     topics: 'Topics',
     note: 'The support team can see which articles you open and whether they were of use.',

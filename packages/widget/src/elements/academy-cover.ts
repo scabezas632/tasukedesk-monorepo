@@ -55,6 +55,26 @@ export const coverStyles = css`
     display: block;
     min-width: 0;
   }
+  /* The way home lies over the brand, whatever the page put there: its heading stays one. */
+  .cover-home {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: var(--_tap);
+  }
+  .cover-home > button {
+    position: absolute;
+    inset: 0 calc(-1 * var(--_space-1));
+    border: 0;
+    border-radius: var(--_radius-sm);
+    background: none;
+    cursor: pointer;
+  }
+  .cover-home ::slotted(a) {
+    position: relative;
+    z-index: 1;
+  }
   .cover-button {
     display: inline-flex;
     flex: none;
@@ -964,10 +984,21 @@ export function renderCoverExam(host: AcademyHost, taker: ExamTaker, open: OpenE
 /** Without a course to go on with its place is of the page around the academy, which knows how it welcomes. */
 export const renderCoverSlot = (): TemplateResult => html`<div class="cover-own" part="cover"><slot name="cover"></slot></div>`;
 
-/** The brand, and the button that opens what the menu has besides its pages, where those are at the foot (ADR-0186). Parts `cover-brand` and `menu-button`. */
-export const renderCoverBrand = (host: AcademyHost, open: boolean, toggle: () => void): TemplateResult =>
+/** What the brand of the page is told: the name of the academy, whether there is one, and the way to the home. */
+export interface CoverBrand {
+  readonly name: string;
+  readonly isThere: boolean;
+  readonly home: () => void;
+  readonly changed: () => void;
+}
+
+/** The brand, which leads to the home, and the button that opens what the menu has besides its pages, where those are at the foot (ADR-0186). Parts `cover-brand`, `cover-home` and `menu-button`. */
+export const renderCoverBrand = (host: AcademyHost, { name, isThere, home, changed }: CoverBrand, open: boolean, toggle: () => void): TemplateResult =>
   html`<div class="cover-brand" part="cover-brand">
-    <slot name="brand"></slot>
+    <div class="cover-home">
+      <slot name="brand" @slotchange=${changed}></slot>
+      ${isThere ? html`<button type="button" part="cover-home" aria-label=${host.t('academy.goHome', { name })} @click=${home}></button>` : nothing}
+    </div>
     <button type="button" class="cover-button" part="menu-button" aria-expanded=${open ? 'true' : 'false'} aria-controls="menu" @click=${toggle}>${more('')}<span class="label">${host.t('academy.options')}</span></button>
   </div>`;
 

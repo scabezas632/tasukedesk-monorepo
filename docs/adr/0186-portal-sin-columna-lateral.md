@@ -28,8 +28,9 @@ Se compararon tres maneras de mostrar los pasos:
 
 ## Decisión
 
-- **Ninguna página del portal tiene columna lateral.** El menú va arriba, a todo el ancho. El inicio, el curso, la ruta, el curso
-  terminado y el examen tienen su parte de color debajo del menú, y su contenido sigue debajo de ella.
+- **Ninguna página del portal tiene columna lateral.** El menú va arriba, a todo el ancho, y el nombre o el logo de la academia
+  lleva al inicio. El inicio, el curso, la ruta, el curso terminado y el examen tienen su parte de color debajo del menú, y su
+  contenido sigue debajo de ella.
 - **En una lección, el curso es una franja:** su nombre, que lleva a la página del curso, «Paso 2 de 5» y la barra de avance.
 - **Al lado del video hay un panel con dos pestañas.** «Contenido del curso» está abierta al entrar a cada lección. «Lo que dice el
   video» es la segunda.

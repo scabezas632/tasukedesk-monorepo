@@ -326,6 +326,16 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await expect(titled(academy, FIRST_STEPS)).toBeVisible();
   });
 
+  test('goes to the home from the name of the academy, whatever is open', async ({ page }) => {
+    const academy = await portal(page);
+    await openUpload(academy);
+    const brand = part(academy, 'cover-home');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible(); // it is still a heading
+    await brand.click();
+    await expect(titled(academy, copy('academy.homeTitle'))).toBeFocused();
+    await expect(page).not.toHaveURL(/tasuke-/);
+  });
+
   test('leads from a lesson to the screen it explains, in another tab (ADR-0189)', async ({ page, context }) => {
     await context.route('https://example.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Documentos</title>' }));
     const academy = await portal(page);

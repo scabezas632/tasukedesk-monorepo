@@ -116,6 +116,22 @@ describe('<tasuke-academy layout="cover">', () => {
     }
   });
 
+  it('goes to the home from the brand, whatever is open, as «Inicio» does', async () => {
+    const element = await academy();
+    const brand = () => part(element, 'cover-home');
+    expect(brand()).toBeNull(); // the page put none
+    element.insertAdjacentHTML('beforeend', '<h1 slot="brand">Academia Obralia</h1>');
+    await settle(element);
+    expect([brand()?.localName, brand()?.getAttribute('aria-label')]).toEqual(['button', 'Academia Obralia, ir al inicio']);
+    await click(element, part(element, 'next-step-button'));
+    expect(element.articleId).toBeDefined();
+    await click(element, brand());
+    expect([element.articleId, element.place, items(element)[0]]).toEqual([undefined, {}, 'Inicio*']);
+    await click(element, item(element, 'Cursos'));
+    await click(element, brand());
+    expect(element.place).toEqual({});
+  });
+
   it('leads to its pages from any of them, also over an open article, without the topics that the home lists', async () => {
     const element = await academy();
     expect(items(element)).toEqual(['Inicio*', 'Cursos 2', 'Mi avance']);
