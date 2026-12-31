@@ -73,8 +73,8 @@ describe('entering a portal', () => {
   const at = (instant: Date) => {
     clock.advance({ milliseconds: instant.getTime() - clock.now().getTime() });
   };
-  const begin = async (articleId?: string, domain = DOMAIN) => {
-    const begun = expectOk(await new BeginPortalVisit(deps).execute({ domain, articleId }));
+  const begin = async (place?: string, domain = DOMAIN) => {
+    const begun = expectOk(await new BeginPortalVisit(deps).execute({ domain, place }));
     nonce = new URL(begun.location).searchParams.get('nonce') ?? '';
     return begun;
   };
@@ -102,16 +102,25 @@ describe('entering a portal', () => {
     expect(location).not.toContain(visit);
   });
 
-  it('opens a session of 8 hours for the contact of the widget, and the article that was asked for', async () => {
-    const { visit } = await begin(ARTICLE);
+  it('opens a session of 8 hours for the contact of the widget, and the page that was asked for', async () => {
+    const asks = `tasuke-course=${GROUP}&tasuke-article=${ARTICLE}`;
+    const { visit } = await begin(asks);
+    expect(visit).toMatch(/^[\w.=&-]+$/); // it goes whole in a cookie
     const { code } = expectOk(await comeBack());
-    const { secret, expiresAt, articleId } = expectOk(await finish(code, visit));
-    expect([expiresAt, articleId, PORTAL_SESSION_SECONDS]).toEqual([new Date(START.getTime() + 8 * 3_600_000), ARTICLE, 8 * 3600]);
+    const { secret, expiresAt, place } = expectOk(await finish(code, visit));
+    expect([expiresAt, place, PORTAL_SESSION_SECONDS]).toEqual([new Date(START.getTime() + 8 * 3_600_000), asks, 8 * 3600]);
     expect(asked).toEqual([
       { actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'contact-authentication' }, systemUser: { productId: PRODUCT, externalUserId: 'user-1', email: 'ana@example.test', displayName: 'Ana Pérez', companyName: 'Constructora Norte' } },
     ]);
     expect(await customerNow(secret)).toEqual({ contactId: CONTACT, companyScope: true });
     expect(JSON.stringify(store.sessions.values())).not.toMatch(/Ana|ana@|user-1|"secret-/); // neither who they are nor what the cookie holds
+  });
+
+  it.each(['a; Domain=example.com', 'a\r\nSet-Cookie: b=c', 'x'.repeat(401), ''])('begins without a page that a cookie cannot keep: %j', async (place) => {
+    const { visit } = await begin(place);
+    expect(visit.split('.')).toHaveLength(2);
+    const { code } = expectOk(await comeBack());
+    expect(expectOk(await finish(code, visit)).place).toBeNull();
   });
 
   it('is the same with a group, whose customers are its own', async () => {

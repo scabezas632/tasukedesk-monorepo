@@ -269,9 +269,11 @@ test.describe('<tasuke-academy> (ADR-0170 §8)', () => {
     await page.goBack();
     await expect(titled(academy, 'Facturación')).toBeVisible();
     await page.goBack();
+    await expect(titled(academy, 'Aplicación móvil')).toBeVisible(); // a topic has an address too (ADR-0188)
+    await page.goBack();
     await expect(academy.getByRole('heading', { level: 2, name: 'Recuperar el acceso a la aplicación' })).toBeVisible();
     await page.goForward();
-    await expect(titled(academy, 'Facturación')).toBeVisible();
+    await expect(titled(academy, 'Aplicación móvil')).toBeVisible();
   });
 
   test('a link to an article that is gone says so and leads to the rest', async ({ page }) => {

@@ -8,7 +8,7 @@ import { ACADEMY_PORTAL_SCRIPT } from '../academy-portal-page.script.js';
 const [PRODUCT, ARTICLE, OTHER] = ['aa', 'f1', 'f2'].map((end) => `00000000-0000-7000-8000-0000000000${end}`) as [string, string, string];
 const HOME = 'https://academia.example.com/';
 interface Academy {
-  articleId: string | undefined;
+  place: Record<string, string>;
   getToken(): Promise<string>;
 }
 
@@ -39,10 +39,7 @@ describe('the script of a portal', () => {
   const academy = () => window.document.querySelector('tasuke-academy') as unknown as Academy & { dispatchEvent(event: unknown): boolean };
   const text = (selector: string) => window.document.querySelector(selector)?.innerHTML.replace(/<(script|noscript|template)[\s\S]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
   const file = () => window.document.querySelector('script[type="module"]');
-  const go = (articleId: string | undefined) => {
-    academy().articleId = articleId;
-    academy().dispatchEvent(new window.CustomEvent(articleId === undefined ? 'tasuke:article-closed' : 'tasuke:article-opened'));
-  };
+  const go = (place: Record<string, string>) => void academy().dispatchEvent(new window.CustomEvent('tasuke:place-changed', { detail: { place } }));
   beforeEach(() => {
     start();
   });
@@ -70,26 +67,35 @@ describe('the script of a portal', () => {
     expect(text('[data-notice]')).toBe('');
   });
 
-  it('keeps the open article in the address, and opens the one of the address when the browser goes back', () => {
-    go(ARTICLE);
-    go(ARTICLE);
-    go(OTHER);
-    go(undefined);
-    expect(written).toEqual([`${HOME}?tasuke-article=${ARTICLE}`, `${HOME}?tasuke-article=${OTHER}`, HOME]);
-    address.href = `${HOME}?tasuke-article=${ARTICLE}`;
+  it('keeps where the customer is in the address, and goes where the address says when the browser goes back (ADR-0188)', () => {
+    go({ page: 'courses' });
+    go({ page: 'courses', course: OTHER });
+    go({ page: 'courses', course: OTHER });
+    go({ course: OTHER, article: ARTICLE });
+    go({});
+    expect(written).toEqual([`${HOME}?tasuke-page=courses`, `${HOME}?tasuke-page=courses&tasuke-course=${OTHER}`, `${HOME}?tasuke-course=${OTHER}&tasuke-article=${ARTICLE}`, HOME]);
+    address.href = `${HOME}?tasuke-course=${OTHER}&tasuke-article=${ARTICLE}`;
     onBack();
-    expect(academy().articleId).toBe(ARTICLE);
-    academy().dispatchEvent(new window.CustomEvent('tasuke:article-opened'));
-    expect(written).toHaveLength(3); // that one was already in the address
+    expect({ ...academy().place }).toEqual({ course: OTHER, article: ARTICLE });
+    go({ course: OTHER, article: ARTICLE });
+    expect(written).toHaveLength(4); // that one was already in the address
   });
 
-  it('enters again at the article that was open', async () => {
-    start(`${HOME}?tasuke-article=${ARTICLE}`);
+  it('leaves the rest of the address as it is, and writes nothing over the place it already has', () => {
+    start(`${HOME}?tasuke-article=${ARTICLE}&utm=a%20b&tasuke-course=${OTHER}#arriba`);
+    go({ course: OTHER, article: ARTICLE });
+    expect(written).toEqual([]);
+    go({ course: OTHER });
+    expect(written).toEqual([`${HOME}?utm=a+b&tasuke-course=${OTHER}#arriba`]);
+  });
+
+  it('enters again at the page that was open', async () => {
+    start(`${HOME}?tasuke-course=${OTHER}&tasuke-article=${ARTICLE}&tab=2`);
     answers = [{ status: 401 }];
     await expect(academy().getToken()).rejects.toThrow();
     const form = window.document.querySelector('[data-notice] form');
-    form?.dispatchEvent(new window.Event('submit', { bubbles: true }));
-    expect(form?.querySelector('input')?.value).toBe(ARTICLE);
+    for (let press = 0; press < 2; press += 1) form?.dispatchEvent(new window.Event('submit', { bubbles: true }));
+    expect([...(form?.querySelectorAll('input') ?? [])].map(({ type, name, value }) => [type, name, value])).toEqual([['hidden', 'tasuke-course', OTHER], ['hidden', 'tasuke-article', ARTICLE]]);
   });
 
   it('says that the academy could not be opened when its file does not come', () => {

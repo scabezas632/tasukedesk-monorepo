@@ -658,12 +658,14 @@ Los elementos son:
     del almacén de la instalación, con una dirección temporal. Empieza en el idioma de quien lee: con su audio o, si no lo
     tiene, con sus subtítulos. Debajo se eligen el audio, los subtítulos y la calidad, si hay de dónde elegir. «Automática»
     elige la calidad según la conexión y pasa a una más liviana si el video se corta.
-  - **El enlace a un artículo** es la dirección de esa página con `?tasuke-article=<id>`. La academia lo lee al empezar y
-    nunca escribe la dirección: avisa con `tasuke:article-opened` y `tasuke:article-closed`, y la página decide. El README
-    del paquete trae el ejemplo completo.
+  - **El enlace a un artículo** es la dirección de esa página con `?tasuke-article=<id>`. También tienen
+    enlace un curso (`?tasuke-course=<id>`), una ruta, un tema, un certificado y las páginas del menú
+    ([ADR-0188](adr/0188-direccion-propia-de-cada-pagina-de-la-academia.md)). La academia lo lee al empezar y nunca escribe
+    la dirección: avisa con `tasuke:place-changed` en qué lugar está el cliente, y la página decide. El README del paquete
+    trae el ejemplo completo. Lo que el cliente busca no está en ese aviso.
   - **El equipo también arma esos enlaces**, con «Insertar artículo» en una respuesta, cuando el administrador del producto
     guardó la dirección de la página en Tasuke Dojo. El cliente puede llegar desde un correo sin haber iniciado sesión: la
-    página tiene que conservar la dirección completa, con su `?tasuke-article`, después de pedírsela.
+    página tiene que conservar la dirección completa, con todo lo que empieza con `tasuke-`, después de pedírsela.
   - **También puede estar en un sitio propio,** sin programar una página para ella: el [portal de la
     academia](#portal-de-la-academia). Un producto puede tener las dos.
 - **Opciones y contexto del producto (ADR-0118 §7, §8):** el token del cliente puede traer dos claims opcionales, con

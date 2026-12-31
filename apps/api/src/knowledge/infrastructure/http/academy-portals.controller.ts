@@ -105,7 +105,7 @@ export class AcademyPortalsController {
   }
 
   private async preview(actor: AgentActorRef, owner: AcademyPortalOwner, { locale, ...changes }: PreviewGroupAcademyPortalRequest): Promise<string> {
-    return renderAcademyPortal(orProblem(await this.shown.execute({ actor, owner, locale, changes })), { signedIn: false, refused: false, articleId: undefined });
+    return renderAcademyPortal(orProblem(await this.shown.execute({ actor, owner, locale, changes })), { signedIn: false, refused: false });
   }
 
   private async view(actor: AgentActorRef, owner: AcademyPortalOwner): Promise<AcademyPortal> {

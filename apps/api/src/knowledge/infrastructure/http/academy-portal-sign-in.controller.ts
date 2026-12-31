@@ -8,9 +8,8 @@ import { BEARER_CHALLENGE } from '../../../contacts/infrastructure/http/contact-
 import { DomainProblemException } from '../../../shared/infrastructure/http/problem-exceptions.js';
 import { PublicPageHeaders } from '../../../shared/infrastructure/http/public-page-headers.js';
 import { None } from '../../../shared/kernel/result.js';
-import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { AcademyPortalFailureFilter } from './academy-portal-failure.filter.js';
-import { PORTAL_ARTICLE } from './academy-portal-page.js';
+import { portalAddressOf, portalPlaceOf, writtenPlace } from './academy-portal-place.js';
 import { cookieIn, cookieUntil, noCookie, SESSION_COOKIE, VISIT_COOKIE } from './academy-portal.cookies.js';
 import { AcademyPortalAddressGuard, AcademyPortalDomainGuard, AcademyPortalPageGuard, domainOf } from './academy-portal.guards.js';
 import type { AcademyPortalRequest } from './academy-portal.guards.js';
@@ -51,7 +50,7 @@ export class AcademyPortalSignInController {
   @UseGuards(AcademyPortalPageGuard)
   @PublicPageHeaders()
   async signIn(@Req() request: AcademyPortalRequest, @Body() body: unknown, @Res({ passthrough: true }) response: Answer): Promise<string> {
-    const begun = await this.begin.execute({ domain: domainOf(request), articleId: canonicalUuid(textIn(body, PORTAL_ARTICLE, 64) ?? '') });
+    const begun = await this.begin.execute({ domain: domainOf(request), place: writtenPlace(portalPlaceOf(body)) });
     if (begun.isErr()) return this.refused(begun.unwrapErr(), response);
     const { visit, expiresAt, location } = begun.unwrap();
     response.setHeader('Set-Cookie', cookieUntil(VISIT_COOKIE, visit, expiresAt));
@@ -77,9 +76,9 @@ export class AcademyPortalSignInController {
     if (finished.isErr()) return this.refused(finished.unwrapErr(), response);
     const before = cookieIn(cookie, SESSION_COOKIE);
     if (before !== undefined) await this.sessions.end(before);
-    const { secret, expiresAt, articleId } = finished.unwrap();
+    const { secret, expiresAt, place } = finished.unwrap();
     response.setHeader('Set-Cookie', [cookieUntil(SESSION_COOKIE, secret, expiresAt), noCookie(VISIT_COOKIE)]);
-    return goTo(articleId === null ? '/' : `/?${PORTAL_ARTICLE}=${articleId}`, response);
+    return goTo(portalAddressOf(place), response);
   }
 
   /** «Salir»: of the portal, and not of the product. */

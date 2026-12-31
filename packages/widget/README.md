@@ -78,18 +78,23 @@ academy is. The same page may load the widget too.
   const academy = document.querySelector('tasuke-academy');
   academy.getToken = getToken; // the function of the launcher, above
 
-  // Optional: the open article in the address of the page, so it can be shared and the buttons of the browser work.
-  const inAddress = () => new URL(location.href).searchParams.get('tasuke-article') ?? undefined;
-  const goTo = (articleId) => {
-    if (articleId === inAddress()) return;
-    const url = new URL(location.href);
-    if (articleId === undefined) url.searchParams.delete('tasuke-article');
-    else url.searchParams.set('tasuke-article', articleId);
-    history.pushState(null, '', url);
+  // Optional: where the customer is, in the address of the page, so it can be shared and the buttons of the browser work.
+  const KEYS = ['page', 'topic', 'path', 'course', 'article', 'certificate'];
+  const inAddress = () => {
+    const { searchParams } = new URL(location.href);
+    return Object.fromEntries(KEYS.map((key) => [key, searchParams.get(`tasuke-${key}`)]).filter(([, value]) => value));
   };
-  academy.addEventListener('tasuke:article-opened', ({ detail }) => goTo(detail.articleId));
-  academy.addEventListener('tasuke:article-closed', () => goTo(academy.articleId));
-  addEventListener('popstate', () => (academy.articleId = inAddress()));
+  academy.addEventListener('tasuke:place-changed', ({ detail: { place } }) => {
+    const now = inAddress();
+    if (KEYS.every((key) => place[key] === now[key])) return;
+    const url = new URL(location.href);
+    for (const key of KEYS) {
+      url.searchParams.delete(`tasuke-${key}`);
+      if (place[key] !== undefined) url.searchParams.append(`tasuke-${key}`, place[key]);
+    }
+    history.pushState(null, '', url);
+  });
+  addEventListener('popstate', () => (academy.place = inAddress()));
 </script>
 ```
 
@@ -98,11 +103,13 @@ academy is. The same page may load the widget too.
   bundler: `import '@tasuke/widget/academy';`.
 - **What the page provides** is the same as for the widget: `api-url`, `product-key` or `group-key`, `getToken`, and its
   origin among the allowed ones. With `group-key` the academy has a topic per alias of the group.
-- **A link to an article** is the address of that page with `?tasuke-article=<id>`. The element reads it once, when it
-  starts, and never writes the address of the page: a page with a router of its own does it from the two events, as
-  above, or gives each article a route and sets `article-id`. The team puts such links in its replies once the address of
+- **A link to an article** is the address of that page with `?tasuke-article=<id>`, and each other page of the academy has
+  one too (ADR-0188): `tasuke-page` (`courses`, `paths`, `certificates` or `company`), `tasuke-topic`, `tasuke-path`, `tasuke-course` and
+  `tasuke-certificate`, together with what lies under it. The element reads them once, when it starts, and never writes the
+  address of the page: the page does it from `tasuke:place-changed`, as above, or a router of its own gives each place a
+  route and sets `place`. What the customer searches for is never in it. The team puts such links in its replies once the address of
   the page is saved in Tasuke Dojo. A customer may arrive from an e-mail without a session, so a page that asks them to
-  sign in has to come back to the whole address, `?tasuke-article` included.
+  sign in has to come back to the whole address, with everything that starts with `tasuke-`.
 - **What it shows** needs no setting: every published article and course of the product, whether or not the widget suggests
   them. Its name is set in Tasuke Dojo. It is as wide as the space the page gives it and has no background of its own.
 - **Its menu** (the home, the courses, the topics, «Mis certificados» and «Avance de tu empresa», each only when there is
@@ -200,6 +207,7 @@ The standalone elements do not navigate by themselves: the host listens to their
 | `layout` | attribute | `home` on `<tasuke-my-tickets>`, `panel` on `<tasuke-new-ticket>` and `<tasuke-ticket-thread>`: the layouts the launcher uses. `cover` on `<tasuke-academy>`: a whole page (see [The academy](#the-academy)). Absent: the standalone layout. |
 | `ticket-id` | attribute | `<tasuke-ticket-thread>` only: the request shown. After a reply that opened a follow-up it changes to the follow-up. |
 | `article-id` | attribute (property `articleId`) | `<tasuke-academy>` only: the article open. It changes when the customer opens or leaves one; set it to open one, remove it to go back to the list. |
+| `place` | property | `<tasuke-academy>` only (ADR-0188): where the customer is, `{ page?, topic?, path?, course?, article?, certificate? }`, each thing that is open by its id, and `{}` in the home. Set it to take them there; what can be no place is left out. |
 | `source-page` | attribute | `<tasuke-new-ticket>` and `<tasuke-launcher>` only: the page a new request says it was opened from, in place of the real one; see [System context](#system-context). |
 | `field-values` | attribute (JSON object) | `<tasuke-new-ticket>` and `<tasuke-launcher>` only: values that preselect custom fields, by key; see [Values and context from the page](#values-and-context-from-the-page). |
 | `bulletin-id` | attribute | `<tasuke-new-ticket>` only: the incident or maintenance the request is about, ticked in its line when the form opens; see [Service status](#service-status). |
@@ -357,6 +365,7 @@ what the customer wrote or who they are.
 | `tasuke:all-tickets-requested` | `<tasuke-my-tickets layout="home">` («Ver todas tus consultas») | `{}` |
 | `tasuke:home-requested` | `<tasuke-new-ticket>` («Volver al inicio») | `{}` |
 | `tasuke:article-opened` / `tasuke:article-closed` | `<tasuke-new-ticket>` (an article opens over the form, or is left); `<tasuke-academy>` (an article opens, or is left, whoever does it) | `{ articleId }` |
+| `tasuke:place-changed` | `<tasuke-academy>`, when the customer goes to another page of it, whoever takes them | `{ place }`, as the property |
 | `tasuke:reply-sent` | `<tasuke-ticket-thread>` | `{ ticketId, followUp }`: `followUp` is true when the request was closed and the reply opened a new one (ADR-0035) |
 | `tasuke:reply-opened` / `tasuke:reply-closed` | `<tasuke-ticket-thread>` (the reply view of `case`) | `{ ticketId }` |
 

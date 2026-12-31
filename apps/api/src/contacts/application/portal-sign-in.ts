@@ -24,19 +24,21 @@ const failed = (reason: PortalSignInFailureReason): Err<PortalSignInFailedError>
 const after = (now: Date, seconds: number): Date => new Date(now.getTime() + seconds * 1000);
 
 /**
- * A visit, whole in the cookie of the browser that began it: nothing of it is kept here. `secret`, until when, and the article that was asked for. What the product is told, and signs, is the digest of
+ * A visit, whole in the cookie of the browser that began it: nothing of it is kept here. `secret`, until when, and the page that was asked for, as text. What the product is told, and signs, is the digest of
  * the first two and the domain, from which nobody gets them back.
  */
 interface Visit {
   readonly secret: string;
   readonly until: number;
-  readonly articleId: string | null;
+  readonly place: string | null;
 }
-const VISIT = /^([A-Za-z0-9_-]{1,64})\.(\d{10})(?:\.([0-9a-f-]{36}))?$/;
-const written = ({ secret, until, articleId }: Visit): string => [secret, until, ...(articleId === null ? [] : [articleId])].join('.');
+/** What a cookie keeps of a query: neither what ends it nor what starts another. */
+const PLACE = /^[a-z0-9=&-]{1,400}$/;
+const VISIT = /^([A-Za-z0-9_-]{1,64})\.(\d{10})(?:\.([a-z0-9=&-]{1,400}))?$/;
+const written = ({ secret, until, place }: Visit): string => [secret, until, ...(place === null ? [] : [place])].join('.');
 function read(raw: string | undefined): Visit | undefined {
-  const [, secret, until, articleId] = VISIT.exec(raw ?? '') ?? [];
-  return secret === undefined || until === undefined ? undefined : { secret, until: Number(until), articleId: articleId ?? null };
+  const [, secret, until, place] = VISIT.exec(raw ?? '') ?? [];
+  return secret === undefined || until === undefined ? undefined : { secret, until: Number(until), place: place ?? null };
 }
 const nonceOf = (secrets: Pick<PortalSecrets, 'digest'>, domain: string, { secret, until }: Visit): string => secrets.digest(`tasuke-portal-visit ${domain} ${secret} ${until}`);
 
@@ -44,13 +46,13 @@ const nonceOf = (secrets: Pick<PortalSecrets, 'digest'>, domain: string, { secre
 export class BeginPortalVisit {
   constructor(private readonly deps: { readonly portals: CustomerPortals; readonly secrets: PortalSecrets; readonly clock: Clock }) {}
 
-  /** `visit` is for a cookie, and `location` is the page of the product. It is not told where to come back: it knows. */
-  async execute({ domain, articleId }: { readonly domain: string; readonly articleId?: string | undefined }): Promise<Result<{ readonly visit: string; readonly expiresAt: Date; readonly location: string }, PortalSignInFailedError>> {
+  /** `visit` is for a cookie, and `location` is the page of the product. `place`: the query of the page they asked for, which comes back at the end as it was. It is not told where to come back: it knows. */
+  async execute({ domain, place }: { readonly domain: string; readonly place?: string | undefined }): Promise<Result<{ readonly visit: string; readonly expiresAt: Date; readonly location: string }, PortalSignInFailedError>> {
     const { portals, secrets, clock } = this.deps;
     const portal = await portals.onAt(domain);
     if (portal.isNone()) return failed('NO_PORTAL');
     const until = Math.floor(clock.now().getTime() / 1000) + PORTAL_VISIT_SECONDS;
-    const visit: Visit = { secret: secrets.next(), until, articleId: articleId ?? null };
+    const visit: Visit = { secret: secrets.next(), until, place: place !== undefined && PLACE.test(place) ? place : null };
     const location = new URL(portal.unwrap().signInUrl);
     location.searchParams.set('nonce', nonceOf(secrets, domain, visit));
     return Ok({ visit: written(visit), expiresAt: new Date(until * 1000), location: location.href });
@@ -123,7 +125,7 @@ export class FinishPortalVisit {
     readonly domain: string;
     readonly code: string;
     readonly visit: string | undefined;
-  }): Promise<Result<{ readonly secret: string; readonly expiresAt: Date; readonly articleId: string | null }, PortalSignInFailedError>> {
+  }): Promise<Result<{ readonly secret: string; readonly expiresAt: Date; readonly place: string | null }, PortalSignInFailedError>> {
     const { portals, identities, resolver, store, secrets, clock, ids } = this.deps;
     const now = clock.now();
     const portal = await portals.onAt(domain);
@@ -144,6 +146,6 @@ export class FinishPortalVisit {
     const [secret, expiresAt, contact] = [secrets.next(), after(now, PORTAL_SESSION_SECONDS), resolved.unwrap()];
     const followsCompanyId = companyScopeOf(customer, contact) ? contact.companyId : null;
     await store.open({ id: ids.next(), secretHash: secrets.digest(secret), domain, identity: print, ownerId: owner.productId ?? owner.groupId, contactId: contact.contactId, followsCompanyId, openedAt: now, expiresAt });
-    return Ok({ secret, expiresAt, articleId: visit.articleId });
+    return Ok({ secret, expiresAt, place: visit.place });
   }
 }

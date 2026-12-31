@@ -1,11 +1,11 @@
 import { Controller, Get, Inject, NotFoundException, Query, Req, Res, UseFilters, UseGuards } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { PortalSessions } from '../../../contacts/application/portal-sessions.js';
-import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { ShowAcademyPortal } from '../../application/show-academy-portal.js';
 import { ACADEMY_PORTAL_PAGE_HEADERS } from '../../knowledge.tokens.js';
 import { AcademyPortalFailureFilter } from './academy-portal-failure.filter.js';
-import { PORTAL_ARTICLE, renderAcademyPortal } from './academy-portal-page.js';
+import { renderAcademyPortal } from './academy-portal-page.js';
+import { portalPlaceOf } from './academy-portal-place.js';
 import { cookieIn, SESSION_COOKIE } from './academy-portal.cookies.js';
 import { AcademyPortalAddressGuard, AcademyPortalDomainGuard, domainOf } from './academy-portal.guards.js';
 import type { AcademyPortalRequest } from './academy-portal.guards.js';
@@ -34,7 +34,6 @@ export class AcademyPortalPageController {
     if (page.isNone()) throw new NotFoundException();
     for (const [name, value] of Object.entries(this.headers)) response.setHeader(name, value);
     if (signedIn) return renderAcademyPortal(page.unwrap(), { signedIn: true });
-    const article = query[PORTAL_ARTICLE];
-    return renderAcademyPortal(page.unwrap(), { signedIn: false, refused: query['sign-in'] === 'failed', articleId: typeof article === 'string' ? canonicalUuid(article) : undefined });
+    return renderAcademyPortal(page.unwrap(), { signedIn: false, refused: query['sign-in'] === 'failed', place: portalPlaceOf(query) });
   }
 }

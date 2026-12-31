@@ -36,19 +36,24 @@
       }
       if (params.get('theme') === 'dark') document.documentElement.classList.add('theme-night');
 
-      // The recipe of the README: this page keeps the open article in its address, so it can be shared and the buttons of the browser work.
+      // The recipe of the README: this page keeps in its address where the customer is, so it can be shared and the buttons of the browser work.
       const academy = document.querySelector('tasuke-academy');
-      const inAddress = () => new URL(location.href).searchParams.get('tasuke-article') ?? undefined;
-      const goTo = (articleId) => {
-        if (articleId === inAddress()) return;
-        const url = new URL(location.href);
-        if (articleId === undefined) url.searchParams.delete('tasuke-article');
-        else url.searchParams.set('tasuke-article', articleId);
-        history.pushState(null, '', url);
+      const KEYS = ['page', 'topic', 'path', 'course', 'article', 'certificate'];
+      const inAddress = () => {
+        const { searchParams } = new URL(location.href);
+        return Object.fromEntries(KEYS.map((key) => [key, searchParams.get(`tasuke-${key}`)]).filter(([, value]) => value));
       };
-      academy.addEventListener('tasuke:article-opened', ({ detail }) => goTo(detail.articleId));
-      academy.addEventListener('tasuke:article-closed', () => goTo(academy.articleId));
-      addEventListener('popstate', () => (academy.articleId = inAddress()));
+      academy.addEventListener('tasuke:place-changed', ({ detail: { place } }) => {
+        const now = inAddress();
+        if (KEYS.every((key) => place[key] === now[key])) return;
+        const url = new URL(location.href);
+        for (const key of KEYS) {
+          url.searchParams.delete(`tasuke-${key}`);
+          if (place[key] !== undefined) url.searchParams.append(`tasuke-${key}`, place[key]);
+        }
+        history.pushState(null, '', url);
+      });
+      addEventListener('popstate', () => (academy.place = inAddress()));
     </script>
   </body>
 </html>

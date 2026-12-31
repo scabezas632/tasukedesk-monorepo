@@ -13,9 +13,7 @@ import { PORTAL_DRAWING } from './academy-portal-page.drawing.js';
 import { BRAND_FONT_FACE } from './academy-portal-page.font.js';
 import { ACADEMY_PORTAL_SCRIPT, ACADEMY_PORTAL_SCRIPT_SOURCE } from './academy-portal-page.script.js';
 import { ACADEMY_PORTAL_STYLES } from './academy-portal-page.styles.js';
-
-/** The query of a link to an article, the one that `<tasuke-academy>` reads, and the field that takes it through signing in. */
-export const PORTAL_ARTICLE = 'tasuke-article';
+import type { PortalPlace } from './academy-portal-place.js';
 
 type Item = readonly [title: string, text: string];
 
@@ -93,7 +91,7 @@ const goOf = ({ accent, 'accent-ink': ink }: PublicPageColors) => ({ go: closest
 const OWN_HEADER = '\n    tasuke-academy { --tasuke-header-bg: var(--header); --tasuke-header-ink: var(--header-ink); }';
 
 /** Who opened it: somebody with a session, or somebody who has to enter, maybe again because it did not work. */
-export type AcademyPortalVisitor = { readonly signedIn: true } | { readonly signedIn: false; readonly refused: boolean; readonly articleId: string | undefined };
+export type AcademyPortalVisitor = { readonly signedIn: true } | { readonly signedIn: false; readonly refused: boolean; readonly place?: PortalPlace };
 
 /**
  * ADR-0176 §3, §5: the page of a portal. Without a session it is the welcome that the administrator wrote and the button that leads to the product: nobody is sent there without pressing it. With
@@ -156,10 +154,11 @@ function insideOf({ locale, inside: { courses, videos, certificates } }: Academy
   return `<ul class="inside" role="list">${items.map(([paths, [title, text]]) => `<li>${iconOf('of', paths)}<p><strong>${title}</strong> ${text}</p></li>`).join('')}</ul>`;
 }
 
-const signInForm = ({ locale, accountName }: AcademyPortalPage, articleId = ''): string =>
-  `<form method="post" action="/sign-in"><input type="hidden" name="${PORTAL_ARTICLE}" value="${escapeHtml(articleId)}"><button>${escapeHtml(COPY[locale].signIn(accountName))}${iconOf('next', '<path d="M8 5l5 5-5 5"/>')}</button></form>`;
+/** With `data-place`, the page that is open goes in the form: the fields say it here, and the script once the academy is on screen. */
+const signInForm = ({ locale, accountName }: AcademyPortalPage, place: PortalPlace = []): string =>
+  `<form method="post" action="/sign-in" data-place>${place.map(([name, value]) => `<input type="hidden" name="${name}" value="${escapeHtml(value)}">`).join('')}<button>${escapeHtml(COPY[locale].signIn(accountName))}${iconOf('next', '<path d="M8 5l5 5-5 5"/>')}</button></form>`;
 
-function welcomeOf(page: AcademyPortalPage, { refused, articleId }: Extract<AcademyPortalVisitor, { signedIn: false }>): string {
+function welcomeOf(page: AcademyPortalPage, { refused, place }: Extract<AcademyPortalVisitor, { signedIn: false }>): string {
   const { locale, title, welcome } = page;
   const copy = COPY[locale];
   const whose = whoseOf(page, { over: 'surface', named: welcome.title !== '' && welcome.title !== title });
@@ -170,7 +169,7 @@ function welcomeOf(page: AcademyPortalPage, { refused, articleId }: Extract<Acad
       ${welcome.text === '' ? '' : `<p class="words">${escapeHtml(welcome.text)}</p>`}
       ${insideOf(page)}
       ${refused ? `<p class="message alert" role="alert">${escapeHtml(copy.refused)}</p>` : ''}
-      ${signInForm(page, articleId)}
+      ${signInForm(page, place)}
       <p class="account">${escapeHtml(copy.account)}</p>
     </div>
     ${linksOf(page)}
@@ -197,7 +196,7 @@ function academyOf(page: AcademyPortalPage): string {
   </tasuke-academy>
   <noscript><p class="opening">${escapeHtml(copy.noScript)}</p></noscript>
   <template data-ended><div class="ended"><p>${escapeHtml(copy.ended)}</p>${signInForm(page)}</div></template>
-  <template data-failed><section class="card" role="alert"><h1>${escapeHtml(copy.failed)}</h1><p class="words">${escapeHtml(copy.failedText)}</p><form action="/"><input type="hidden" name="${PORTAL_ARTICLE}"><button>${escapeHtml(copy.retry)}</button></form></section></template>
+  <template data-failed><section class="card" role="alert"><h1>${escapeHtml(copy.failed)}</h1><p class="words">${escapeHtml(copy.failedText)}</p><form action="/" data-place><button>${escapeHtml(copy.retry)}</button></form></section></template>
   <script>${ACADEMY_PORTAL_SCRIPT}</script>`;
 }
 

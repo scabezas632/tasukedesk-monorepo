@@ -107,6 +107,7 @@ export const academyEs = {
     sheetAbout: 'Así se verá el certificado que recibes al terminar «{course}».',
     courses: 'Cursos',
     /** ADR-0177 §3: an ordered list of courses, with its own words. */
+    learningPath: 'Ruta',
     learningPaths: 'Rutas',
     learningPathProgress: '{done} de {count} cursos',
     learningPathFinished: 'Completada el {date}',
@@ -424,6 +425,7 @@ export const academyEn: typeof academyEs = {
     finishDate: 'The date you finish',
     sheetAbout: 'This is how the certificate you get on finishing “{course}” will look.',
     courses: 'Courses',
+    learningPath: 'Path',
     learningPaths: 'Paths',
     learningPathProgress: '{done} of {count} courses',
     learningPathFinished: 'Completed on {date}',

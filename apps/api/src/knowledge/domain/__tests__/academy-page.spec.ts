@@ -13,9 +13,10 @@ describe('the page of the academy', () => {
     ['https://app.example.com/ayuda y soporte?vista=a%20b#/academia', 'https://app.example.com/ayuda%20y%20soporte?vista=a%20b#/academia'],
     [`https://app.example.com/academia?tasuke-article=${ARTICLE}`, 'https://app.example.com/academia'],
     [`https://app.example.com/academia?tab=2&tasuke-article=${ARTICLE}#arriba`, 'https://app.example.com/academia?tab=2#arriba'],
+    [`https://app.example.com/academia?tasuke-page=courses&tab=2&tasuke-course=${ARTICLE}&tasuke-article=${ARTICLE}`, 'https://app.example.com/academia?tab=2'],
     ['   ', null],
     [null, null],
-  ])('is kept as a browser writes it, without the article it was copied with: %s', (written, kept) => {
+  ])('is kept as a browser writes it, without what was open when it was copied (ADR-0188): %s', (written, kept) => {
     expect(expectOk(parseAcademyUrl(written))).toBe(kept);
   });
 

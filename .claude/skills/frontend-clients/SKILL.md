@@ -100,6 +100,9 @@ clients are thin.
   domains of the portals, where `customer-address.middleware.ts` gives it its short addresses and lets through what the academy asks for: a new route of
   the academy joins `ACADEMY` there. What the product has to sign, with a page to copy, is in `docs/06-integraciones.md`; `apps/admin/test/dojo-portal.spec.ts`
   runs that very example, so change both when the sign-in changes.
+- Every page of the academy has an address (ADR-0188): the element says where the customer is (`place`, `tasuke:place-changed`) and never writes the address,
+  which is of the page: the portal's script, or the recipe in the README of the widget. A new page of the menu joins `PAGES` in `academy-place.ts` and
+  `MENU_PAGES` in `academy-portal-place.ts`; `test/knowledge-contract-limits.spec.ts` ties the names. What they search for never goes there.
 - The sheet of a certificate is drawn three times, and the three change together: by the API (`certificate-sheet.ts` in
   `apps/api/src/knowledge/infrastructure/http/`), by the academy (`packages/widget/src/elements/certificate-sheet.ts`) and by the preview
   of the panel (`components/dojo/CertificatePreview.vue`, with the words of `utils/certificate-sample.ts`).

@@ -59,6 +59,8 @@ import { TOPICS_TITLE, topicCardStyles } from './academy-topic-cards.js';
 import type { Answered, Found } from './academy-search.js';
 import { renderTopic, topicProgress, topicStyles } from './academy-topic.js';
 import { receivesOfPath, renderPathSteps, renderPathWalk, renderReceives, renderSheetOf, renderWalk, walkStyles } from './academy-walk.js';
+import { checkedPlace, isSamePlace, placeInAddress } from './academy-place.js';
+import type { AcademyMenuPage, AcademyPlace } from './academy-place.js';
 import type { PathWays, Receiver, WalkWays } from './academy-walk.js';
 import { ArticleReader } from './article-reader.js';
 import type { ArticleReadDetail, ArticleToOpen, ArticleToRead, OpenArticle } from './article-reader.js';
@@ -70,14 +72,17 @@ import { askAgain, renderState } from './state-view.js';
 import { TasukeElement } from './tasuke-element.js';
 import { renderTextSize, textSizeStyles } from './text-size-control.js';
 
-/** The parameter of the page's address that opens an article: how a link an agent sends arrives (ADR-0170 §8). */
-const ARTICLE_PARAMETER = 'tasuke-article';
 /** How long the customer stops writing before the words are searched for. */
 const PAUSE_MS = 300;
 /** Fewer letters find anything. */
 const MIN_WORDS = 2;
 /** What says which academy this is; the token only says whose. */
 const ACADEMY = ['apiUrl', 'productKey', 'groupKey'] as const;
+
+/** What `tasuke:place-changed` says. */
+export interface AcademyPlaceDetail {
+  readonly place: AcademyPlace;
+}
 
 /** A page of the menu that is open in place of the home, a topic, «Mis certificados» or «Avance de tu empresa», in one of its two ways: its name is known from there. */
 interface OpenList<K extends 'section' | 'certificates' | CompanyWay, T> {
@@ -300,6 +305,7 @@ export class TasukeAcademy extends TasukeElement {
   static override properties = {
     articleId: { attribute: 'article-id', reflect: true },
     layout: {},
+    place: { attribute: false, noAccessor: true },
     home: { state: true },
     list: { state: true },
     course: { state: true },
@@ -374,7 +380,11 @@ export class TasukeAcademy extends TasukeElement {
   /** The article the page was last told of. */
   private announced: string | undefined;
   /** Where the customer was at the last update. */
-  private place: Place | undefined;
+  private last: Place | undefined;
+  /** Where the page said to go, until the academy can. */
+  private asked: AcademyPlace | undefined;
+  /** The place the page was last told of. */
+  private toldPlace: AcademyPlace = {};
   /** What had the focus before this update, if it was inside the element. */
   private active: Element | null = null;
   /** The customer pressed what moves them: the focus says it only in part, since Safari gives none to a button that is clicked. */
@@ -396,12 +406,29 @@ export class TasukeAcademy extends TasukeElement {
     this.words = '';
   }
 
+  /** Where the customer is (ADR-0188), which the page may keep in its address and set again: `tasuke:place-changed` says it whenever it changes, whoever moves them. */
+  get place(): AcademyPlace {
+    const [{ list, learningPath, course }, article, certificate] = [this, this.reader.open, this.certificates.open];
+    return {
+      ...(list === undefined ? {} : list.kind === 'section' ? { topic: list.id } : { page: isOfCompany(list) ? 'company' : list.kind }),
+      ...(learningPath === undefined ? {} : { path: learningPath.id }),
+      ...(course === undefined ? {} : { course: course.id }),
+      ...(article === undefined ? {} : { article: article.id }),
+      ...(certificate === undefined ? {} : { certificate: certificate.id }),
+    };
+  }
+
+  set place(place: AcademyPlace) {
+    this.asked = checkedPlace(place);
+    this.requestUpdate();
+  }
+
   override t(key: AcademyKey, params?: Readonly<Record<string, string>>): string {
     return translateAcademy(this.language, key, params);
   }
 
   override connectedCallback(): void {
-    if (!this.hasUpdated && !this.articleId) this.articleId = new URLSearchParams(window.location.search).get(ARTICLE_PARAMETER)?.trim() || undefined;
+    if (!this.hasUpdated && !this.articleId) this.place = placeInAddress(window.location.search);
     super.connectedCallback();
   }
 
@@ -419,18 +446,22 @@ export class TasukeAcademy extends TasukeElement {
       if (last !== undefined && ACADEMY.some((name) => changed.has(name)) && !changed.has('articleId')) this.articleId = undefined;
       this.startOver();
     }
+    const asked = this.takeAsked();
+    if (asked !== undefined) this.goToPlace(asked);
     this.followArticle();
+    if (asked?.certificate !== undefined) this.openCertificateOf(asked.certificate);
     // An exam is open over its article or its course: without it under, it is not.
     if (this.exams.open !== undefined && this.exams.open.id !== (this.reader.open ?? this.course)?.id) this.exams.close();
     // So is a certificate over what it was opened from.
     if (this.certificates.open !== undefined && !isSame(this.below, this.under)) this.certificates.close();
     this.followTopic();
-    if (this.place !== undefined && !isSame(this.place, this.whereabouts)) [this.folds, this.videoTab] = [new Map(), 'content'];
+    if (this.last !== undefined && !isSame(this.last, this.whereabouts)) [this.folds, this.videoTab] = [new Map(), 'content'];
   }
 
   protected override updated(changed: PropertyValues<this>): void {
     super.updated(changed);
     this.announceArticle();
+    this.announcePlace();
     this.moveFocus();
   }
 
@@ -463,6 +494,53 @@ export class TasukeAcademy extends TasukeElement {
     void this.loadHome();
   }
 
+  /** Where the page said to go, once there is an academy, unless they are there. */
+  private takeAsked(): AcademyPlace | undefined {
+    const { asked } = this;
+    if (this.api === undefined || asked === undefined) return undefined;
+    this.asked = undefined;
+    return isSamePlace(asked, this.place) ? undefined : asked;
+  }
+
+  /** Opens what a place says, and nothing else, under what is read already: what was open stays as it is. What they searched for stays too under the same page, as when they leave an article. */
+  private goToPlace({ page, topic, path, course, article }: AcademyPlace): void {
+    const last = this.place;
+    this.stepsOpen = false;
+    this.certificates.close();
+    this.exams.close();
+    if (page !== last.page || topic !== last.topic) {
+      this.fold();
+      this.openMenuPage(page, topic);
+    }
+    const { courses, learningPaths } = this.home.kind === 'ready' ? this.home.value : { courses: [], learningPaths: [] };
+    if (path === undefined) this.closePath();
+    else if (path !== last.path) {
+      this.learningPath = { title: this.t('academy.learningPath'), ...learningPaths.find(({ id }) => id === path), id: path, content: LOADING };
+      void this.readPath();
+    }
+    if (course === undefined) this.closeCourse();
+    else if (course !== last.course) {
+      this.course = { title: this.t('academy.foundCourse'), ...courses.find(({ id }) => id === course), id: course, content: LOADING };
+      void this.readCourse();
+    }
+    this.articleId = article;
+  }
+
+  private openMenuPage(page: AcademyMenuPage | undefined, topic: string | undefined): void {
+    if (topic !== undefined) this.loadList(topicOf({ id: topic, label: null }));
+    else if (page === 'certificates') this.loadList(CERTIFICATES);
+    else if (page === 'company') this.loadList(companyBy('people'));
+    else {
+      this.closeList();
+      this.list = page === undefined ? undefined : page === 'courses' ? COURSES : LEARNING_PATHS;
+    }
+  }
+
+  private openCertificateOf(id: string): void {
+    this.under = this.below;
+    this.certificates.see(id, this.t('academy.certificate'));
+  }
+
   /** What `article-id` says is what is open. */
   private followArticle(): void {
     const articleId = this.articleId?.trim() || undefined;
@@ -475,7 +553,7 @@ export class TasukeAcademy extends TasukeElement {
   /** Reads the topic of an article that is read outside a course, unless the page under it has it already. */
   private followTopic(): void {
     const [{ api }, { open, section }] = [this, this.reader];
-    if (api === undefined || open === undefined || section === null || this.walkOf(open.id) !== undefined) {
+    if (api === undefined || open === undefined || section === null || this.isWaitingForCourse || this.walkOf(open.id) !== undefined) {
       this.moreRead.drop();
       this.more = undefined;
     } else if (this.listed(open.id) === undefined && (this.more?.articleId !== open.id || this.more.language !== this.readingLanguage)) {
@@ -501,6 +579,18 @@ export class TasukeAcademy extends TasukeElement {
     return at === -1 ? undefined : { course, at };
   }
 
+  /** An article opened with its course, which has not come yet: what goes around it is not known. */
+  private get isWaitingForCourse(): boolean {
+    return this.reader.open !== undefined && this.course?.content.kind === 'loading';
+  }
+
+  private announcePlace(): void {
+    const { place } = this;
+    if (isSamePlace(place, this.toldPlace)) return;
+    this.toldPlace = place;
+    this.emit<AcademyPlaceDetail>('tasuke:place-changed', { place });
+  }
+
   private announceArticle(): void {
     const [last, articleId] = [this.announced, this.reader.open?.id];
     if (articleId === last) return;
@@ -514,8 +604,8 @@ export class TasukeAcademy extends TasukeElement {
    * was inside the element, and so would be lost, is moved.
    */
   private moveFocus(): void {
-    const [from, to, active, moved, chosen] = [this.place, this.whereabouts, this.active, this.moved, this.chosen];
-    this.place = to;
+    const [from, to, active, moved, chosen] = [this.last, this.whereabouts, this.active, this.moved, this.chosen];
+    this.last = to;
     this.moved = false;
     this.chosen = false;
     if (chosen) return this.renderRoot.querySelector('h2')?.focus();
@@ -1080,7 +1170,7 @@ export class TasukeAcademy extends TasukeElement {
     if (this.api === undefined) return renderState<AcademyKey>(this, { kind: 'error', textKey: this.configError });
     if (this.certificates.open !== undefined) return this.renderCertificate(this.certificates.open);
     if (this.exams.open !== undefined) return this.renderExam(this.exams.open);
-    if (this.reader.open !== undefined) return this.renderArticle(this.reader.open);
+    if (this.reader.open !== undefined) return this.renderArticle(this.isWaitingForCourse ? { ...this.reader.open, body: LOADING } : this.reader.open);
     if (this.course !== undefined) return this.renderCourse(this.course);
     if (this.learningPath !== undefined) return this.renderPath(this.learningPath);
     const { home } = this;
@@ -1227,8 +1317,13 @@ export class TasukeAcademy extends TasukeElement {
     if (list === undefined) return this.t('academy.home');
     if (list.kind === 'courses') return this.t('academy.courses');
     if (list.kind === 'paths') return this.t('academy.learningPaths');
-    if (list.kind === 'section') return list.label ?? this.t('academy.other');
+    if (list.kind === 'section') return this.labelOf(list) ?? this.t('academy.other');
     return this.t(list.kind === 'certificates' ? 'academy.myCertificates' : 'academy.companyProgress');
+  }
+
+  /** One that was opened by its id has the name that the home has for it. */
+  private labelOf({ id, label }: OpenSection): string | null {
+    return label ?? (this.home.kind === 'ready' ? (this.home.value.sections.find((section) => section.id === id)?.label ?? null) : null);
   }
 
   private renderPageHead(searchable: boolean): TemplateResult {

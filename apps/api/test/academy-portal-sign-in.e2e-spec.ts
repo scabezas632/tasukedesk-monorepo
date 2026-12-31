@@ -10,6 +10,7 @@ import type { Headers } from './support/ticketing-world.js';
 const [DOMAIN, SECOND, DESK] = ['academia.example.com', 'aprende.example.com', 'desk.example.com'];
 const SIGN_IN = 'https://app.example.com/entrar';
 const ARTICLE = '00000000-0000-7000-8000-0000000000f1';
+const COURSE = '00000000-0000-7000-8000-0000000000f2';
 /** The one that `w.group()` gives its first group. */
 const GROUP_ISSUER = 'https://auth.portal-1.example.com';
 const OWN_PAGE = { 'Sec-Fetch-Site': 'same-origin' };
@@ -46,8 +47,8 @@ describe('entering a portal of the academy through the app', () => {
       }
       return answer;
     };
-    const press = async (article?: string) => {
-      const answer = await send('post', '/sign-in', OWN_PAGE, article === undefined ? {} : { 'tasuke-article': article });
+    const press = async (place: Record<string, string> = {}) => {
+      const answer = await send('post', '/sign-in', OWN_PAGE, place);
       return { answer, nonce: new URL(answer.headers['location'] ?? '', `https://${host}`).searchParams.get('nonce') ?? '' };
     };
     const finish = (location: string) => send('get', location, { 'Sec-Fetch-Site': 'cross-site' });
@@ -59,9 +60,9 @@ describe('entering a portal of the academy through the app', () => {
     String((await w.customer({ aud: 'tasuke-portal', nonce, jti: `token-${(tokens += 1)}`, ...claims }))['Authorization']).replace('Bearer ', '');
   /** What another site posts brings none of the cookies of the portal (`SameSite=Lax`). */
   const comeBack = (token: string, host = DOMAIN) => w.http.post('/sign-in/return').set({ Host: host, ...OTHER_SITE }).type('form').send({ token });
-  const enter = async (claims: Record<string, unknown> = {}, article?: string) => {
+  const enter = async (claims: Record<string, unknown> = {}, place: Record<string, string> = {}) => {
     const customer = browser();
-    const { nonce } = await customer.press(article);
+    const { nonce } = await customer.press(place);
     const returned = await comeBack(await signed(nonce, claims)).expect(303);
     return { customer, last: await customer.finish(String(returned.headers['location'])) };
   };
@@ -76,7 +77,7 @@ describe('entering a portal of the academy through the app', () => {
     const known = await w.connection.collection('contacts').findOne({});
 
     const customer = browser();
-    const { answer, nonce } = await customer.press(ARTICLE);
+    const { answer, nonce } = await customer.press({ 'tasuke-article': ARTICLE, 'tasuke-course': COURSE, 'tasuke-page': '//evil.example' });
     expect([answer.status, String(answer.headers['location']).split('?')[0]]).toEqual([303, SIGN_IN]);
     expect(answer.headers).toMatchObject({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
 
@@ -84,7 +85,7 @@ describe('entering a portal of the academy through the app', () => {
     expect(returned.headers['location']).toMatch(/^\/sign-in\/finish\?code=[\w-]{43}$/);
     expect(returned.headers['set-cookie']).toBeUndefined(); // nobody is let in there
     const last = await customer.finish(String(returned.headers['location']));
-    expect([last.status, last.headers['location'], [...customer.jar.keys()]]).toEqual([303, `/?tasuke-article=${ARTICLE}`, ['__Host-tasuke-session']]);
+    expect([last.status, last.headers['location'], [...customer.jar.keys()]]).toEqual([303, `/?tasuke-course=${COURSE}&tasuke-article=${ARTICLE}`, ['__Host-tasuke-session']]);
     for (const line of last.headers['set-cookie'] as unknown as string[]) expect(line).toMatch(/; Path=\/; Secure; HttpOnly; SameSite=Lax; /);
 
     const token = await customer.token();

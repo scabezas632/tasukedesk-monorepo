@@ -190,6 +190,28 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await expect(part(academy, 'certificate')).toBeVisible();
   });
 
+  test('has an address for each page, which a reload and the buttons of the browser follow (ADR-0188) @critical', async ({ page }) => {
+    const academy = await openAcademy(page, '&layout=cover&addresses=1', newcomer());
+    await openCourse(academy, BUDGETS);
+    await expect(page).toHaveURL(/tasuke-page=courses&tasuke-course=[\da-f-]{36}$/);
+    await part(academy, 'article-button').filter({ hasText: SECOND }).press('Enter');
+    await expect(titled(academy, SECOND)).toBeFocused();
+    await expect(page).toHaveURL(/tasuke-course=[\da-f-]{36}&tasuke-article=[\da-f-]{36}$/);
+    await page.reload();
+    await expect(titled(academy, SECOND)).toBeVisible();
+    await expect(part(academy, 'course-strip')).toContainText(BUDGETS);
+    await page.goBack();
+    await expect(titled(academy, BUDGETS)).toBeVisible();
+    await page.goBack();
+    await expect(titled(academy, copy('academy.courses'))).toBeVisible();
+    await page.goForward();
+    await expect(titled(academy, BUDGETS)).toBeVisible();
+    await goTo(academy, copy('academy.home'));
+    await part(academy, 'search-field').fill('presupuesto');
+    await expect(part(academy, 'results')).toBeVisible();
+    expect(page.url()).not.toMatch(/tasuke-|presupuesto/);
+  });
+
   test('finds courses, articles with where they are, and the moment a video says it, which starts there (ADR-0187)', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const academy = await portal(page);

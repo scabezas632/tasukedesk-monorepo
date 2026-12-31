@@ -44,6 +44,25 @@
       // ?name=: what the product calls the customer. ?follows=1: they follow the training of their company.
       const who = new URLSearchParams({ customer: params.get('customer') ?? 'nobody', ...(params.has('name') ? { name: params.get('name') } : {}), ...(params.has('follows') ? { follows: '1' } : {}) });
       academy.getToken = async () => (await (await fetch(`/demo/token?${who}`)).json()).token;
+      // ?addresses=1: the page keeps in its address where the customer is, as a portal and the recipe of the README do (ADR-0188).
+      if (params.has('addresses')) {
+        const KEYS = ['page', 'topic', 'path', 'course', 'article', 'certificate'];
+        const inAddress = () => {
+          const { searchParams } = new URL(location.href);
+          return Object.fromEntries(KEYS.map((key) => [key, searchParams.get(`tasuke-${key}`)]).filter(([, value]) => value));
+        };
+        academy.addEventListener('tasuke:place-changed', ({ detail: { place } }) => {
+          const now = inAddress();
+          if (KEYS.every((key) => place[key] === now[key])) return;
+          const url = new URL(location.href);
+          for (const key of KEYS) {
+            url.searchParams.delete(`tasuke-${key}`);
+            if (place[key] !== undefined) url.searchParams.append(`tasuke-${key}`, place[key]);
+          }
+          history.pushState(null, '', url);
+        });
+        addEventListener('popstate', () => (academy.place = inAddress()));
+      }
       // ?widget=1: the page has the launcher too, from its own file.
       if (params.has('widget')) {
         const launcher = document.createElement('tasuke-launcher');

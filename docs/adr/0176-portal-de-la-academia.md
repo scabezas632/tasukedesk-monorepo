@@ -21,7 +21,8 @@
   - [ADR-0163](0163-marca-y-paginas-publicas.md) (el portal es una superficie más de la marca)
 - Modificada por: [ADR-0182](0182-color-de-destacado-e-imagen-de-los-cursos.md) (§3: el portal usa el color de destacado de la marca, y sus
   cursos se ven con su imagen), [ADR-0183](0183-color-propio-del-encabezado-del-portal.md) (§3: el portal puede tener su propio color
-  de encabezado) y [ADR-0186](0186-portal-sin-columna-lateral.md) (§3: la portada va arriba, y ninguna página tiene columna lateral)
+  de encabezado), [ADR-0186](0186-portal-sin-columna-lateral.md) (§3: la portada va arriba, y ninguna página tiene columna lateral) y
+  [ADR-0188](0188-direccion-propia-de-cada-pagina-de-la-academia.md) (§4: al entrar se vuelve a la página que se pidió)
 - Modificaría la regla de oro 1 al aceptarse la etapa 3 (§7)
 - Relacionada con: [ADR-0011](0011-autenticacion.md) (traspaso firmado de un solo uso, para agentes),
   [ADR-0030](0030-workspace-multi-tenant.md) (dominios propios en el servicio alojado),

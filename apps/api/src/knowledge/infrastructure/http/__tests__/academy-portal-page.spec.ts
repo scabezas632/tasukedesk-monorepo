@@ -16,7 +16,7 @@ const page = (over: Partial<AcademyPortalPage> = {}, look: Partial<PublicPageApp
   owner: { productId: PRODUCT }, url: 'https://academia.example.com', locale: 'es', title: 'Academia iBuilder', accountName: 'iBuilder', welcome: { title: '', text: '' }, links: [], ownHeader: false, inside: { courses: false, videos: false, certificates: false },
   appearance: { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, ...look }, ...over,
 });
-const outside = (over: Partial<Extract<AcademyPortalVisitor, { signedIn: false }>> = {}): AcademyPortalVisitor => ({ signedIn: false, refused: false, articleId: undefined, ...over });
+const outside = (over: Partial<Extract<AcademyPortalVisitor, { signedIn: false }>> = {}): AcademyPortalVisitor => ({ signedIn: false, refused: false, ...over });
 const INSIDE: AcademyPortalVisitor = { signedIn: true };
 const bodyOf = (html: string): string => /<body[\s\S]*<\/body>/.exec(html)?.[0] ?? '';
 /** Whose it is, as a visitor sees it. */
@@ -66,9 +66,9 @@ describe('the page of a portal', () => {
     }
   });
 
-  it('takes the article of the link through signing in, and says when it did not work', () => {
-    const html = renderAcademyPortal(page(), outside({ articleId: ARTICLE, refused: true }));
-    expect(html).toContain(`<form method="post" action="/sign-in"><input type="hidden" name="tasuke-article" value="${ARTICLE}"><button>Entrar con iBuilder<svg class="next" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button></form>`);
+  it('takes the page of the link through signing in, and says when it did not work', () => {
+    const html = renderAcademyPortal(page(), outside({ place: [['tasuke-course', GROUP], ['tasuke-article', ARTICLE]], refused: true }));
+    expect(html).toContain(`<form method="post" action="/sign-in" data-place><input type="hidden" name="tasuke-course" value="${GROUP}"><input type="hidden" name="tasuke-article" value="${ARTICLE}"><button>Entrar con iBuilder<svg class="next" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button></form>`);
     expect(html).toContain('<p class="message alert" role="alert">No pudimos completar el ingreso. Vuelve a intentarlo.</p>');
     expect(renderAcademyPortal(page(), outside())).not.toContain('role="alert"');
   });
@@ -80,7 +80,7 @@ describe('the page of a portal', () => {
     expect(html.replace(/<template[\s\S]*?<\/template>/g, '').match(/<h1/g)).toHaveLength(1);
     expect(read(html)).toBe('Academia iBuilder Salir Abriendo la academia…');
     expect(html).toContain('<noscript><p class="opening">Para ver la academia, activa JavaScript en tu navegador.</p></noscript>');
-    expect(/<template data-ended>([\s\S]*?)<\/template>/.exec(html)?.[1]).toMatch(/Tu sesión terminó\. .*action="\/sign-in"/);
+    expect(/<template data-ended>([\s\S]*?)<\/template>/.exec(html)?.[1]).toMatch(/Tu sesión terminó\. .*action="\/sign-in" data-place><button>/);
   });
 
   it('fills what the academy leaves to it: the name, the way out, the links and what is said while there is no path to follow', () => {
@@ -172,7 +172,7 @@ describe('the page of a portal', () => {
   it('escapes every text of the administrator', () => {
     const evil = '"><script>alert(1)</script>';
     const texts = { title: evil, accountName: evil, welcome: { title: evil, text: evil }, links: [{ label: evil, url: `https://example.com/?a=${evil}` }] };
-    for (const visitor of [outside({ articleId: ARTICLE }), INSIDE]) expect(renderAcademyPortal(page(texts), visitor)).not.toContain('<script>alert');
+    for (const visitor of [outside({ place: [['tasuke-article', ARTICLE]] }), INSIDE]) expect(renderAcademyPortal(page(texts), visitor)).not.toContain('<script>alert');
   });
 
   it('says that it could not be opened in nobody\'s look', () => {

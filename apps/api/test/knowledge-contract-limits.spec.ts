@@ -3,7 +3,10 @@ import { addArticleCaptionsRequestSchema, annulCertificateRequestSchema, answerE
 import type { SaveExamRequest } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import * as portal from '../src/knowledge/domain/academy-portal.js';
-import { ARTICLE_PARAMETER, MAX_ACADEMY_URL as MAX_KEPT_ACADEMY_URL } from '../src/knowledge/domain/academy-page.js';
+import { ARTICLE_PARAMETER, MAX_ACADEMY_URL as MAX_KEPT_ACADEMY_URL, PLACE_PARAMETERS } from '../src/knowledge/domain/academy-page.js';
+import { LOOSE_SECTION } from '../src/knowledge/application/academy-sections.js';
+import { ACADEMY_PORTAL_SCRIPT } from '../src/knowledge/infrastructure/http/academy-portal-page.script.js';
+import { MENU_PAGES } from '../src/knowledge/infrastructure/http/academy-portal-place.js';
 import * as captions from '../src/knowledge/domain/article-captions.js';
 import * as images from '../src/knowledge/domain/article-image.js';
 import { ReadingPlace } from '../src/knowledge/domain/article-reading.js';
@@ -189,9 +192,16 @@ describe('the limits of the article contracts are the limits of the domain', () 
     }
   });
 
-  it('names an article in the address of the academy as the academy reads it (ADR-0170 §8)', async () => {
-    const element = await readFile(new URL('../../../packages/widget/src/elements/academy.ts', import.meta.url), 'utf8');
-    expect(element).toContain(`const ARTICLE_PARAMETER = '${ARTICLE_PARAMETER}';`);
+  it('names what is open in the address of the academy as the academy reads it, and the page of a portal writes it (ADR-0170 §8, ADR-0188)', async () => {
+    const place = await readFile(new URL('../../../packages/widget/src/elements/academy-place.ts', import.meta.url), 'utf8');
+    const keysOf = (code: string) => /const KEYS = \[([^\]]+)\]/.exec(code)?.[1]?.split(',').map((key) => key.trim().replaceAll("'", ''));
+    const names = PLACE_PARAMETERS.map((name) => name.replace('tasuke-', ''));
+    expect(keysOf(place)).toEqual(names);
+    expect(keysOf(ACADEMY_PORTAL_SCRIPT)).toEqual(names);
+    expect(place).toContain('asked.get(`tasuke-${key}`)');
+    expect(place).toContain(`const PAGES: readonly string[] = [${MENU_PAGES.map((page) => `'${page}'`).join(', ')}]`);
+    expect(place).toContain(`const LOOSE = '${LOOSE_SECTION}';`);
+    expect(PLACE_PARAMETERS).toContain(ARTICLE_PARAMETER);
   });
 
   it('takes as many topics as the domain, and not one more', () => {

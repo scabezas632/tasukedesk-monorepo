@@ -2,15 +2,19 @@ import { createHash } from 'node:crypto';
 
 /**
  * ADR-0176 §5: the only script of the page of a portal, and only of who is signed in. It gives the academy its short tokens, and the session never reaches it: that is in a cookie no script reads.
- * Once the session ended, the academy stays on screen under the notice that offers to enter again. It keeps the open article in the address, so that a link to it can be shared and the buttons of
- * the browser work: the academy reads the address once and leaves writing it to the page. Its words are in the page, so its text, and its hash with it, never change.
+ * Once the session ended, the academy stays on screen under the notice that offers to enter again. It keeps in the address where the customer is
+ * (ADR-0188), so that a link to it can be shared and the buttons of the browser work: the academy reads the address once and leaves writing it to the page. Entering again, or trying again, goes back there. Its words are in the page, so its text, and its hash with it, never change.
  */
 export const ACADEMY_PORTAL_SCRIPT = `(() => {
-  const PARAMETER = 'tasuke-article';
+  const KEYS = ['page', 'topic', 'path', 'course', 'article', 'certificate'];
+  const nameOf = (key) => 'tasuke-' + key;
   const academy = document.querySelector('tasuke-academy');
   const notice = document.querySelector('[data-notice]');
   const copyOf = (name) => document.querySelector('template[data-' + name + ']').content.cloneNode(true);
-  const inAddress = () => new URL(location.href).searchParams.get(PARAMETER) ?? undefined;
+  const inAddress = () => {
+    const { searchParams } = new URL(location.href);
+    return Object.fromEntries(KEYS.map((key) => [key, searchParams.get(nameOf(key))]).filter(([, value]) => value));
+  };
 
   academy.getToken = async () => {
     const answer = await fetch('/token', { method: 'POST' });
@@ -21,20 +25,27 @@ export const ACADEMY_PORTAL_SCRIPT = `(() => {
     return accessToken;
   };
 
-  const follow = () => {
-    if (academy.articleId === inAddress()) return;
+  academy.addEventListener('tasuke:place-changed', ({ detail: { place } }) => {
+    const now = inAddress();
+    if (KEYS.every((key) => place[key] === now[key])) return;
     const address = new URL(location.href);
-    if (academy.articleId === undefined) address.searchParams.delete(PARAMETER);
-    else address.searchParams.set(PARAMETER, academy.articleId);
+    for (const key of KEYS) {
+      address.searchParams.delete(nameOf(key));
+      if (place[key] !== undefined) address.searchParams.append(nameOf(key), place[key]);
+    }
     history.pushState(null, '', address);
-  };
-  for (const event of ['tasuke:article-opened', 'tasuke:article-closed']) academy.addEventListener(event, follow);
+  });
   addEventListener('popstate', () => {
-    academy.articleId = inAddress();
+    academy.place = inAddress();
   });
   document.addEventListener('submit', ({ target }) => {
-    const article = target.querySelector('input[name="' + PARAMETER + '"]');
-    if (article !== null) article.value = inAddress() ?? '';
+    if (!target.matches('[data-place]')) return;
+    for (const before of target.querySelectorAll('input')) before.remove();
+    for (const [key, value] of Object.entries(inAddress())) {
+      const field = document.createElement('input');
+      Object.assign(field, { type: 'hidden', name: nameOf(key), value });
+      target.append(field);
+    }
   });
 
   const file = document.createElement('script');
