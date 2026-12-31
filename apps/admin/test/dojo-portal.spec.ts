@@ -114,16 +114,17 @@ test('the administrator sets the portal up with its preview, turns it on, and a 
     await expect(visitor.getByRole('heading', { name: 'Make the most of it' })).toBeVisible();
     await expect(visitor.locator('.art')).toHaveCSS('background-color', HEADER);
     await visitor.getByRole('button', { name: 'Sign in with Obra Pro' }).click();
-    await expect(visitor.getByRole('button', { name: 'Sign out' })).toBeVisible();
-    // On a wide screen the academy paints the side of its cover as one, down to the end of the page.
-    await expect.poll(() => visitor.locator('tasuke-academy .cover').evaluate((cover) => getComputedStyle(cover, '::before').backgroundColor)).toBe(HEADER);
+    // The line of the menu is in the colour of the header, and the way out behind the three dots of its corner (ADR-0186).
+    await expect(visitor.locator('tasuke-academy .cover-top')).toHaveCSS('background-color', HEADER);
+    const [options, leave] = [visitor.getByRole('button', { name: 'Options' }), visitor.getByRole('button', { name: 'Sign out' })];
+    await expect(leave).toBeHidden();
     await expect(visitor).toHaveURL(`${urls.portal}/`);
     await shot(visitor, 'portal-signed-in');
-    await visitor.getByRole('button', { name: /^Acceso/ }).click();
-    await visitor.getByRole('button', { name: /^First steps/ }).click();
+    await visitor.getByRole('button', { name: /First steps/ }).click(); // the home names it in its topic
     await expect(visitor.getByText('Open your profile.')).toBeVisible();
     expect(new URL(visitor.url()).searchParams.get('tasuke-article')).toBe(articleId);
-    await visitor.getByRole('button', { name: 'Sign out' }).click();
+    await options.click();
+    await leave.click();
     await expect(visitor.getByRole('button', { name: 'Sign in with Obra Pro' })).toBeVisible();
     await context.close();
   });

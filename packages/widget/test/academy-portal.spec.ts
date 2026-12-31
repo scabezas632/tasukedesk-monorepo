@@ -225,7 +225,7 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await expect(titled(academy, copy('academy.courses'))).toBeVisible();
     await page.goForward();
     await expect(titled(academy, BUDGETS)).toBeVisible();
-    await goTo(academy, copy('academy.home'));
+    await goTo(academy, copy('academy.home'), copy('academy.homeTitle'));
     await part(academy, 'search-field').fill('presupuesto');
     await expect(part(academy, 'results')).toBeVisible();
     expect(page.url()).not.toMatch(/tasuke-|presupuesto/);
@@ -340,7 +340,7 @@ test.describe('<tasuke-academy layout="cover">', () => {
       await expect(card).toBeVisible();
       expect(await smallTargets(academy, 'button')).toEqual([]);
       await expectNoSidewaysScroll(page);
-      await academy.locator('h2').first().click();
+      await page.mouse.click(8, size.height / 2); // beside it: on a phone it covers the question of the page
       await expect(card).toBeHidden();
       await dots.press('Enter');
       await page.keyboard.press('Tab');
