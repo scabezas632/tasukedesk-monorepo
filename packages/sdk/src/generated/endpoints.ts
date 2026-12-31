@@ -180,6 +180,7 @@ import type {
   ConfigureSlackDirectMessagesRequest,
   ConfigureStatusPagesRequest,
   ConfirmArticleTranslationRequest,
+  ConfirmErasureRequest,
   ConnectSlackAppRequest,
   ConnectZendeskRequest,
   Contact,
@@ -10358,6 +10359,52 @@ export const personalDataRequestsAnswer = async (id: string, options?: Parameter
 
 
 
+export const getErasurePlansLeaveUrl = (id: string,
+    messageId: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/chosen-texts/${encodeURIComponent(String(messageId))}`
+}
+
+export const erasurePlansLeave = async (id: string,
+    messageId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getErasurePlansLeaveUrl(id,messageId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getErasurePlansChooseTextUrl = (id: string,
+    messageId: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/chosen-texts/${encodeURIComponent(String(messageId))}`
+}
+
+export const erasurePlansChooseText = async (id: string,
+    messageId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getErasurePlansChooseTextUrl(id,messageId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
 export const getErasurePlansPreviewUrl = (id: string,) => {
 
 
@@ -10372,6 +10419,84 @@ export const erasurePlansPreview = async (id: string, options?: Parameters<typeo
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getErasurePlansCancelUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/erasure/confirmation`
+}
+
+export const erasurePlansCancel = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getErasurePlansCancelUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getErasurePlansConfirmUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/erasure/confirmation`
+}
+
+export const erasurePlansConfirm = async (id: string,
+    confirmErasureRequest: ConfirmErasureRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getErasurePlansConfirmUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(confirmErasureRequest)
+  }
+);}
+
+
+
+export const getErasurePlansRetryUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/erasure/retry`
+}
+
+export const erasurePlansRetry = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getErasurePlansRetryUrl(id),
+  {
+    ...options,
+    method: 'POST'
 
 
   }

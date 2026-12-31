@@ -639,6 +639,22 @@ export type AccountNoticeMaintenance = {
   title: string;
 };
 
+export type AccountNoticePersonalDataErasureOutcome = typeof AccountNoticePersonalDataErasureOutcome[keyof typeof AccountNoticePersonalDataErasureOutcome];
+
+
+export const AccountNoticePersonalDataErasureOutcome = {
+  BLOCKED: 'BLOCKED',
+  STOPPED: 'STOPPED',
+  FINISHED: 'FINISHED',
+} as const;
+
+export type AccountNoticePersonalDataErasure = {
+  number: string;
+  outcome: AccountNoticePersonalDataErasureOutcome;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  requestId: string;
+};
+
 export type AccountNoticePersonalDataRequest = {
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
   dueOn: string;
@@ -685,6 +701,7 @@ export const NotificationKind = {
   MAINTENANCE_DUE: 'MAINTENANCE_DUE',
   INCIDENT_DRAFTED: 'INCIDENT_DRAFTED',
   PERSONAL_DATA_REQUEST_DUE: 'PERSONAL_DATA_REQUEST_DUE',
+  PERSONAL_DATA_ERASURE: 'PERSONAL_DATA_ERASURE',
 } as const;
 
 export interface AccountNotice {
@@ -697,6 +714,7 @@ export interface AccountNotice {
   incident?: AccountNoticeIncident;
   kind: NotificationKind;
   maintenance?: AccountNoticeMaintenance;
+  personalDataErasure?: AccountNoticePersonalDataErasure;
   personalDataRequest?: AccountNoticePersonalDataRequest;
   /**
      * @nullable
@@ -5596,6 +5614,11 @@ export interface ConfirmArticleTranslationRequest {
   original: number;
 }
 
+export interface ConfirmErasureRequest {
+  /** @maxLength 20 */
+  number: string;
+}
+
 export interface ConnectSlackAppRequest {
   /**
      * @minLength 1
@@ -7792,6 +7815,19 @@ export type ErasurePreviewInCopyItem = {
   number: string;
 };
 
+export type ErasurePreviewMentionsItem = {
+  around: string;
+  erased: boolean;
+  internal: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  messageId: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId: string;
+  ticketNumber: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  writtenAt: string;
+};
+
 /**
  * @nullable
  */
@@ -7823,7 +7859,95 @@ export interface ErasurePreview {
   counts: ErasurePreviewCounts;
   external: ErasurePreviewExternalItem[];
   inCopy: ErasurePreviewInCopyItem[];
+  mentions: ErasurePreviewMentionsItem[];
+  moreMentions: boolean;
   tickets: ErasurePreviewTicketsItem[];
+}
+
+/**
+ * @nullable
+ */
+export type ErasureRunCounts = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  inCopy: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  texts: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  tickets: number;
+} | null;
+
+export type ErasureRunStepsItemContext = typeof ErasureRunStepsItemContext[keyof typeof ErasureRunStepsItemContext];
+
+
+export const ErasureRunStepsItemContext = {
+  ticketing: 'ticketing',
+  escalations: 'escalations',
+  satisfaction: 'satisfaction',
+  knowledge: 'knowledge',
+  notifications: 'notifications',
+  contacts: 'contacts',
+} as const;
+
+export type ErasureRunStepsItemState = typeof ErasureRunStepsItemState[keyof typeof ErasureRunStepsItemState];
+
+
+export const ErasureRunStepsItemState = {
+  PENDING: 'PENDING',
+  DONE: 'DONE',
+  FAILED: 'FAILED',
+} as const;
+
+export type ErasureRunStepsItem = {
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  at: string | null;
+  context: ErasureRunStepsItemContext;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  remaining: number | null;
+  state: ErasureRunStepsItemState;
+};
+
+export interface PrivacyAttendant {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  agentId: string;
+  /** @nullable */
+  displayName: string | null;
+}
+
+export interface ErasureRun {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  confirmedAt: string;
+  confirmedBy: PrivacyAttendant;
+  /** @nullable */
+  counts: ErasureRunCounts;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  finishedAt: string | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  startedAt: string | null;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  startsAt: string;
+  steps: ErasureRunStepsItem[];
 }
 
 export interface EscalateTicketRequest {
@@ -10802,13 +10926,6 @@ export const PersonalDataRequestExtensionReason = {
   MANY_REQUESTS: 'MANY_REQUESTS',
 } as const;
 
-export interface PrivacyAttendant {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  agentId: string;
-  /** @nullable */
-  displayName: string | null;
-}
-
 /**
  * @nullable
  */
@@ -10916,6 +11033,7 @@ export interface PersonalDataRequest {
   outcome: PersonalDataRequestOutcome;
   /** @nullable */
   person: PersonalDataRequestPerson;
+  run: ErasureRun | null;
   /** @nullable */
   ticket: PersonalDataRequestTicket;
 }
