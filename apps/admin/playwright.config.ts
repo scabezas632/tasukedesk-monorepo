@@ -11,6 +11,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
+  // Under the 15 min of a CI job, builds included: a job that GitHub cancels loses the output, and this one names the test that hangs. A shard takes up to 9 min.
+  globalTimeout: process.env.CI ? 11 * 60_000 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: urls.admin,
