@@ -20,25 +20,26 @@ export class MemoryArticleSearch implements ArticleSearch {
     private readonly spoken: Pick<SpokenWordIndex, 'find'>,
   ) {}
 
+  /** For the agents, who look in what is written alone: only the academy looks in what the videos say (ADR-0187). */
   async find(query: ArticleSearchText): Promise<readonly SuggestableArticle[]> {
-    return (await this.look(query)).found.map(({ article }) => article);
+    return (await this.look(query, false)).found.map(({ article }) => article);
   }
 
   /** The process keeps the words of the articles, not their texts: it reads the ones it quotes, by their ids alone. */
   async quote(query: ArticleSearchText): Promise<readonly QuotedArticle[]> {
-    const { found, spokenIn } = await this.look(query);
+    const { found, spokenIn } = await this.look(query, true);
     const texts = await this.textsOf(query.productIds, found.filter(({ words }) => words.some(({ onlyInText }) => onlyInText)).map(({ article }) => article));
     return found.map(({ article, words }) => ({ article, excerpt: excerptOf({ summary: article.summary, text: texts.get(article.id), words }), moment: momentOf(spokenIn(article.id, article.language)?.cues ?? [], words) }));
   }
 
-  private async look({ productIds, text, language, at }: ArticleSearchText): Promise<{ readonly found: readonly FoundArticle[]; readonly spokenIn: SpokenIn }> {
+  private async look({ productIds, text, language, at }: ArticleSearchText, inVideos: boolean): Promise<{ readonly found: readonly FoundArticle[]; readonly spokenIn: SpokenIn }> {
     if (lastWordOf(text) === undefined) return { found: [], spokenIn: () => undefined }; // not a word in it
     const shelves = await Promise.all(
       productIds.map(async (productId) => {
         const articles = await this.articles.listPublished(productId);
         const { termsOf, captionsOf } = await this.terms.saidBy(productId, articles);
-        const watched = articles.filter(({ video }) => video !== null);
-        const spoken = await this.spoken.find(productId, watched.flatMap((article) => publishedTextsOf(article).flatMap(({ language: of }) => captionsOf(article.id, of) ?? [])));
+        const watched = inVideos ? articles.filter(({ video }) => video !== null) : [];
+        const spoken = watched.length === 0 ? new Map<string, SpokenText>() : await this.spoken.find(productId, watched.flatMap((article) => publishedTextsOf(article).flatMap(({ language: of }) => captionsOf(article.id, of) ?? [])));
         const videos = new Map(watched.map(({ id, video }) => [id, video?.id]));
         const spokenIn: SpokenIn = (id, of) => {
           const said = spoken.get(captionsOf(id, of) ?? '');

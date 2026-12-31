@@ -140,6 +140,14 @@ describe('MemoryArticleSearch', () => {
       expect(await moments('presupuesto')).toEqual([]);
     });
 
+    it('leaves it out of the list that an agent looks in, and reads no subtitles for it', async () => {
+      await watched('Subir un archivo', 'Un plano o un presupuesto.');
+      await published('Aprobar un presupuesto');
+      const read = vi.spyOn(captions, 'read');
+      expect(await find('presupuesto')).toEqual(['Aprobar un presupuesto']);
+      expect(read).not.toHaveBeenCalled();
+    });
+
     it('reads the subtitles once', async () => {
       await watched('Subir un archivo', 'Un plano o un presupuesto.');
       const read = vi.spyOn(captions, 'read');

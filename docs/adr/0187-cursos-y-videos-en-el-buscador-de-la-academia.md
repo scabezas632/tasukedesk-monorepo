@@ -32,7 +32,8 @@ El buscador leía solo el título, el resumen y el texto de los artículos. Qued
 - **El inicio de la academia nombra los tres primeros artículos de cada tema**, por título, además de cuántos hay.
 - **El portal muestra todo eso; la academia dentro de un producto, solo el momento del video.** En las dos, abrir un artículo que se encontró por
   su video lo empieza en ese segundo.
-- **Lo que dicen los videos cuenta solo en el buscador.** Las sugerencias antes de un ticket siguen leyendo solo lo escrito.
+- **Lo que dicen los videos cuenta solo en el buscador.** Las sugerencias antes de un ticket y la lista de «Insertar artículo»,
+  que usan los agentes, siguen leyendo solo lo escrito.
 
 ## Privacidad
 
