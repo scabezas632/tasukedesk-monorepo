@@ -119,6 +119,7 @@ export const academyEs = {
     stepsCount: '{done} de {count} pasos',
     stepsDone: '{done} de {count} pasos completados',
     courseContent: 'Contenido del curso',
+    inThisArticle: 'En este artículo',
     besideVideo: 'Al lado del video',
     /** ADR-0181: what the video of an article says, in a portal, and the button that gives its place to the video. */
     videoSays: 'Lo que dice el video',
@@ -393,6 +394,7 @@ export const academyEn: typeof academyEs = {
     stepsCount: '{done} of {count} steps',
     stepsDone: '{done} of {count} steps completed',
     courseContent: 'Course content',
+    inThisArticle: 'In this article',
     besideVideo: 'Beside the video',
     videoSays: 'What the video says',
     expandVideo: 'Expand video',

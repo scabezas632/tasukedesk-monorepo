@@ -466,3 +466,12 @@ export const doneColor = () => css`
     --_done: color-mix(in srgb, #228a4c 80%, var(--_ink));
   }
 `;
+
+/** The grounds of a warning and of a tip in an article of a portal (ADR-0186), and the icon of the warning; that of the tip is `--_done`. A function too, for the academy alone. */
+export const calloutColors = () => css`
+  :host {
+    --_warning-tint: color-mix(in srgb, #ffb400 26%, var(--_surface));
+    --_warning-icon: color-mix(in srgb, #c2621a 65%, var(--_ink));
+    --_tip-tint: color-mix(in srgb, #199b41 13%, var(--_surface));
+  }
+`;

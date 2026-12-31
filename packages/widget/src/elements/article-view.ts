@@ -10,7 +10,7 @@ import type { MessageKey } from '../i18n/messages.js';
 import type { MarkdownInline } from '@tasuke/sdk';
 import { book, bulb, chevron, down, info, pencil, up, warning } from './icons.js';
 import { inlines, renderMarkdown } from './message-body.js';
-import type { BodyFiles } from './message-body.js';
+import type { BodyFiles, ShownHeadings } from './message-body.js';
 import { askAgain, renderState } from './state-view.js';
 import type { StateView } from './state-view.js';
 import type { TasukeElement } from './tasuke-element.js';
@@ -460,13 +460,15 @@ export interface ArticleExtras {
   readonly about?: TemplateResult | typeof nothing;
   readonly note?: TemplateResult;
   readonly beside?: (video: PlayableVideo) => BesideVideo | undefined;
+  /** Where its headings go, when they are not drawn at the levels they were written with. */
+  readonly headings?: ShownHeadings | undefined;
 }
 
 /**
  * An article: its title, once known, its versions or its mark, its summary, its video (ADR-0181) and its words, or why they are not here. Parts `article`, those of the selector
  * (`article-languages.ts`), `article-language-mark`, `article-summary`, those of the video (`article-video.ts`), `article-body`, `article-table` and `article-callout`.
  */
-export function renderArticleCard(element: TasukeElement, reader: ArticleReader, { title, language, languages, body }: OpenArticle, { about, note, beside }: ArticleExtras = {}): TemplateResult {
+export function renderArticleCard(element: TasukeElement, reader: ArticleReader, { title, language, languages, body }: OpenArticle, { about, note, beside, headings }: ArticleExtras = {}): TemplateResult {
   const named = title !== undefined;
   return html`<article class="card" part="article" lang=${language ?? nothing} aria-labelledby=${named ? 'article-title' : nothing} aria-label=${named ? nothing : element.t('articles.view')}>
     ${named ? (about === undefined ? html`<h2 id="article-title" tabindex="-1">${title}</h2>` : html`<header class="article-heading"><h2 id="article-title" tabindex="-1">${title}</h2> ${about}</header>`) : nothing}
@@ -474,7 +476,7 @@ export function renderArticleCard(element: TasukeElement, reader: ArticleReader,
     ${body.kind === 'ready'
       ? html`${body.summary ? html`<p class="article-lead" part="article-summary">${body.summary}</p>` : nothing} ${note ?? nothing} ${renderVideo(element, reader, title ?? '', body.video, beside)}
         <div class="article-body markdown" part="article-body">
-          ${body.document === undefined ? html`<p class="plain">${body.text}</p>` : body.document.blocks.map((block) => renderBlock(element, reader, block))}
+          ${body.document === undefined ? html`<p class="plain">${body.text}</p>` : body.document.blocks.map((block) => renderBlock(element, reader, block, headings))}
         </div>`
       : html`<div lang=${element.language}>${renderState(element, body.kind === 'loading' ? body : errorOf(element, body.reason, reader))}</div>`}
   </article>`;
@@ -512,14 +514,15 @@ const filesOf = (element: TasukeElement, reader: ArticleReader): BodyFiles => ({
 const renderVideo = (element: TasukeElement, reader: ArticleReader, title: string, about: CustomerArticleVideo | null, beside: ArticleExtras['beside']): TemplateResult | typeof nothing =>
   about === null || reader.video === undefined ? nothing : renderArticleVideo(element, reader.video, { title, duration: about.duration, cover: about.coverId === null ? undefined : reader.images.get(about.coverId)?.url }, beside);
 
-function renderBlock(element: TasukeElement, reader: ArticleReader, block: ArticleBlock): TemplateResult {
+function renderBlock(element: TasukeElement, reader: ArticleReader, block: ArticleBlock, headings: ShownHeadings | undefined): TemplateResult {
   const files = filesOf(element, reader);
   if (block.type === 'table') return renderTable(element, block, files);
-  if (block.type === 'callout') return renderCallout(element, block, files);
-  return renderMarkdown({ blocks: [block] }, files, 3);
+  if (block.type === 'callout') return renderCallout(element, block, files, headings);
+  return renderMarkdown({ blocks: [block] }, files, headings ?? 3);
 }
 
-const plainOf = (nodes: readonly MarkdownInline[]): string =>
+/** The words of a run, without its marks. */
+export const plainOf = (nodes: readonly MarkdownInline[]): string =>
   nodes.map((node) => ('value' in node ? node.value : 'children' in node ? plainOf(node.children) : 'alt' in node ? node.alt : ' ')).join('');
 
 /** The roles are written out: read by row, its boxes stop being those of a table, and browsers would forget that it is one. */
@@ -541,9 +544,9 @@ function renderTable(element: TasukeElement, table: ArticleTable, files: BodyFil
 
 const CALLOUT_ICON: Readonly<Record<ArticleCalloutKind, (className: string) => TemplateResult>> = { NOTE: info, TIP: bulb, WARNING: warning };
 
-function renderCallout(element: TasukeElement, callout: ArticleCallout, files: BodyFiles): TemplateResult {
-  return html`<div class="article-callout" part="article-callout" role="note">
+function renderCallout(element: TasukeElement, callout: ArticleCallout, files: BodyFiles, headings: ShownHeadings | undefined): TemplateResult {
+  return html`<div class="article-callout" part="article-callout" role="note" data-kind=${callout.kind}>
     <p class="callout-mark" lang=${element.language}>${CALLOUT_ICON[callout.kind]('')}<span>${element.t(`articles.callout.${callout.kind}`)}</span></p>
-    ${renderMarkdown({ blocks: callout.children }, files, 3)}
+    ${renderMarkdown({ blocks: callout.children }, files, headings ?? 3)}
   </div>`;
 }

@@ -114,22 +114,31 @@ export const inlineImageIdsOf = (document: MarkdownDocument): readonly string[] 
 
 /**
  * A body in the closed subset of ADR-0087, drawn with Lit templates only: every text is bound as text, so no HTML of the message is ever interpreted. Headings
- * sit below the letter's own `h3` (`#` is an `h4`, as in the panel), or below the `h2` of an article (`top` 3); a link shows its words and opens in a new tab
- * with no way back to the page.
+ * sit below the letter's own `h3` (`#` is an `h4`, as in the panel), below the `h2` of an article (`top` 3), or where `top` says of each; a link shows its words and
+ * opens in a new tab with no way back to the page.
  */
-export function renderMarkdown(document: MarkdownDocument, files: BodyFiles, top: HeadingLevel = 4): TemplateResult {
+export function renderMarkdown(document: MarkdownDocument, files: BodyFiles, top: HeadingLevel | ShownHeadings = 4): TemplateResult {
   return html`${document.blocks.map((node) => block(node, files, top))}`;
 }
 
 /** The level a `#` is drawn at. */
 export type HeadingLevel = 3 | 4;
 
-function block(node: MarkdownBlock, files: BodyFiles, top: HeadingLevel): TemplateResult {
+/** Where one heading is drawn, what it says, and its name when something leads to it. */
+export interface ShownHeading {
+  readonly level: 3 | 4 | 5;
+  readonly text: string;
+  readonly id?: string;
+}
+
+export type ShownHeadings = ReadonlyMap<MarkdownBlock, ShownHeading>;
+
+function block(node: MarkdownBlock, files: BodyFiles, top: HeadingLevel | ShownHeadings): TemplateResult {
   switch (node.type) {
     case 'paragraph':
       return html`<p>${inlines(node.children, files)}</p>`;
     case 'heading':
-      return heading(top + node.level - 1, inlines(node.children, files));
+      return typeof top === 'number' ? heading(top + node.level - 1, inlines(node.children, files)) : heading(top.get(node)?.level ?? 3, inlines(node.children, files), top.get(node)?.id);
     case 'list':
       return list(node, files);
     case 'quote':
@@ -139,8 +148,8 @@ function block(node: MarkdownBlock, files: BodyFiles, top: HeadingLevel): Templa
   }
 }
 
-function heading(level: number, content: Array<TemplateResult | string>): TemplateResult {
-  if (level === 3) return html`<h3>${content}</h3>`;
+function heading(level: number, content: Array<TemplateResult | string>, id?: string): TemplateResult {
+  if (level === 3) return id === undefined ? html`<h3>${content}</h3>` : html`<h3 id=${id} tabindex="-1">${content}</h3>`;
   if (level === 4) return html`<h4>${content}</h4>`;
   if (level === 5) return html`<h5>${content}</h5>`;
   return html`<h6>${content}</h6>`;

@@ -29,13 +29,17 @@ const article = (last: string, topic: string | null, title: string, summary: str
 
 /** With one of each thing an article can have. */
 const recover = [
-  'La aplicación te pide iniciar sesión otra vez cuando **cambias de teléfono** o pasan 30 días.',
+  'La aplicación te pide iniciar sesión otra vez cuando **cambias de teléfono** o pasan 30 días. Tus registros no se pierden: siguen en la obra y vuelven a aparecer apenas entras.',
   '## Antes de empezar',
   '1. Abre *Perfil › Acerca de* y mira tu versión.\n2. Actualiza si es anterior a la `4.12.0`.',
   `![La pantalla de Perfil](attachment:${DEMO_IMAGE})`,
   '| Rol | Puede invitar | Puede cambiar el correo | Ve las facturas de la empresa |\n| --- | --- | --- | --- |\n| Administrador | Sí | Sí | Sí |\n| Jefe de obra | Sí | No | No |',
+  '## Pide un código nuevo',
+  'En la pantalla de inicio elige **Olvidé mi acceso** y escribe el correo con el que te invitaron. El código llega en menos de un minuto y vale por una hora.',
   '> [!WARNING]\n> Si el correo cambió, pide que te inviten de nuevo.',
   '> [!TIP]\n> Guarda tu clave en el teléfono.',
+  '## Si el código no llega',
+  'Revisa la carpeta de correo no deseado. Si tampoco está ahí, pide a quien administra la obra que confirme tu correo.',
   'Más detalles en [la guía de acceso](https://example.test/guia).',
 ].join('\n\n');
 

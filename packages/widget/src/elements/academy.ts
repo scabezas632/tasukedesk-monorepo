@@ -22,10 +22,11 @@ import type { WidgetApi } from '../api/widget-api.js';
 import { formatDay } from '../format/dates.js';
 import { translateAcademy } from '../i18n/academy-messages.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
-import { doneColor, theme } from '../theme/theme.js';
+import { calloutColors, doneColor, theme } from '../theme/theme.js';
 import { isVideoExpanded, keepVideoExpanded, renderBesideVideo, videoScriptStyles } from './academy-video-script.js';
 import type { VideoTab } from './academy-video-script.js';
 import { lessonStyles, renderCourseContent, renderCourseStrip } from './academy-lesson.js';
+import { outlineOf, outlineStyles, OutlineWatch, renderOutline } from './academy-outline.js';
 import type { ContentWays } from './academy-lesson.js';
 import { articlePageStyles, hasArticle, renderMore, renderCourseCard } from './academy-article.js';
 import { BarLift } from './academy-bar.js';
@@ -184,8 +185,10 @@ export class TasukeAcademy extends TasukeElement {
     coverStyles,
     coursePageStyles,
     doneColor(),
+    calloutColors(),
     videoScriptStyles,
     lessonStyles,
+    outlineStyles,
     css`
       .tools {
         padding: var(--_space-4) var(--_space-4) 0;
@@ -333,6 +336,7 @@ export class TasukeAcademy extends TasukeElement {
   private readonly moreRead = new LatestRead();
   readonly courseImages = new CourseImages(this);
   private readonly reader = new ArticleReader(this, 'ACADEMY');
+  private readonly outline = new OutlineWatch(this);
   private readonly exams = new ExamTaker(this, (exam) => this.examPassed(exam));
   private readonly certificates = new CertificateViewer(this);
   private readonly person = new PersonViewer(this, (content) => void this.refused(content));
@@ -1379,11 +1383,15 @@ export class TasukeAcademy extends TasukeElement {
 
   /** ADR-0186: in a portal the course is over its article, and its content beside the video, or beside the words where there is none. Outside a course, the others of its topic are. */
   private renderCoverArticle(article: OpenArticle, walk: Walk | undefined): TemplateResult {
-    const { number, minutes, video } = article.body.kind === 'ready' ? article.body : {};
+    const { number, minutes, video, document } = article.body.kind === 'ready' ? article.body : {};
+    const headings = document === undefined ? undefined : outlineOf(document);
     const [hasVideo, isRead] = [video !== undefined && video !== null, number !== undefined];
     const content = walk === undefined ? undefined : (titled: boolean) => renderCourseContent(this, { ...walk, folds: this.folds }, this.contentWays(walk.course), titled);
     const beside = content === undefined ? undefined : { content, tab: this.videoTab, choose: (tab: VideoTab) => this.chooseTab(tab) };
-    const aside = content === undefined ? this.renderOthers(article.id) : hasVideo || !isRead ? nothing : html`<aside class="reading-aside">${content(true)}</aside>`;
+    const index = headings === undefined ? nothing : renderOutline(this, article.id, article.language, headings, this.outline);
+    const others = content === undefined ? this.renderOthers(article.id) : nothing;
+    const besides = content === undefined ? [index, others] : hasVideo || !isRead ? [] : [content(true), index];
+    const aside = besides.every((part) => part === nothing) ? nothing : html`<div class="reading-aside">${besides}</div>`;
     return html`<div class="reading-page">
       ${walk === undefined ? nothing : renderCourseStrip(this, walk.course, walk.at, () => this.closeArticle())}
       <div class=${classMap({ view: true, 'article-view': true, reading: true, 'with-aside': aside !== nothing, 'with-video': hasVideo })}>
@@ -1393,6 +1401,7 @@ export class TasukeAcademy extends TasukeElement {
           ${renderArticleCard(this, this.reader, article, {
             about: minutes === undefined ? nothing : html`<p class="length" part="article-length">${clock('')}${timeOf(this, minutes)}</p>`,
             note: this.renderNote(),
+            headings,
             beside: (played) => renderBesideVideo(this, played, { expanded: this.videoExpanded, toggle: () => this.toggleVideo() }, beside),
           })}
           ${number === undefined ? nothing : walk === undefined ? this.renderClosing(article, number) : this.renderStepEnd(article, walk.course)}

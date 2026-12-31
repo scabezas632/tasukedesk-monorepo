@@ -175,7 +175,7 @@ export const articlePageStyles = css`
     background: var(--_ink);
     color: var(--_card);
   }
-  .view.reading > .more-of {
+  .view.reading .more-of {
     gap: 0;
     padding: 0;
     overflow: hidden;

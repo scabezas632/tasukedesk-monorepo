@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { coverStyles } from '../../elements/academy-cover.js';
-import { doneColor, serviceColors, theme } from '../theme.js';
+import { calloutColors, doneColor, serviceColors, theme } from '../theme.js';
 
 type Rgb = readonly [number, number, number];
 
@@ -148,6 +148,21 @@ describe('themes', () => {
     const { ink, surface } = themes[name];
     const [, hue, part] = /^color-mix\(in srgb, (#[0-9a-f]{6}) (\d+)%, var\(--_ink\)\)$/.exec(value(doneColor().cssText, '--_done')) ?? [];
     expect(contrast(mix(rgb(hue as string), ink, Number(part) / 100), surface)).toBeGreaterThanOrEqual(TEXT);
+  });
+
+  // A warning and a tip of an article have a ground of their own in the portal (ADR-0186).
+  it.each(Object.keys(themes) as Array<keyof typeof themes>)('read a warning and a tip of an article in the %s theme, and tell them apart', (name) => {
+    const { ink, surface } = themes[name];
+    const mixed = (sheet: string, token: string, base: Rgb): Rgb => {
+      const [, hue, part] = /^color-mix\(in srgb, (#[0-9a-f]{6}) (\d+)%, var\(--_(?:surface|ink)\)\)$/.exec(value(sheet, token)) ?? [];
+      return mix(rgb(hue as string), base, Number(part) / 100);
+    };
+    const [warning, tip] = ['--_warning-tint', '--_tip-tint'].map((token) => mixed(calloutColors().cssText, token, surface)) as [Rgb, Rgb];
+    for (const [ground, icon] of [[warning, mixed(calloutColors().cssText, '--_warning-icon', ink)], [tip, mixed(doneColor().cssText, '--_done', ink)]] as const) {
+      expect(contrast(ink, ground)).toBeGreaterThanOrEqual(TEXT);
+      expect(contrast(icon, ground)).toBeGreaterThanOrEqual(GRAPHIC);
+    }
+    expect(warning).not.toEqual(tip);
   });
 
   it('keep what leads darker than the page in both themes, with text that is read on it', () => {

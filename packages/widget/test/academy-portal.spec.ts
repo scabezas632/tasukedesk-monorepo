@@ -190,6 +190,27 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await expect(part(academy, 'certificate')).toBeVisible();
   });
 
+  test('has an index of its parts beside a reading, which leads to each one and says where they are', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const academy = await portal(page);
+    await openCourse(academy, FIRST_STEPS);
+    await part(academy, 'article-button').nth(1).press('Enter');
+    const [index, links, parts] = [part(academy, 'outline'), part(academy, 'outline-link'), academy.locator('.article-body h3')];
+    await expect(index).toBeVisible();
+    await expect(links).toHaveText(await parts.allTextContents());
+    await expect(links.first()).toHaveAttribute('aria-current', 'true');
+    const address = page.url();
+    await links.last().press('Enter');
+    await expect(parts.last()).toBeFocused();
+    await expect(parts.last()).toBeInViewport();
+    await expect(index).toBeInViewport();
+    await expect(links.last()).toHaveAttribute('aria-current', 'true');
+    expect(page.url()).toBe(address);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(index).toBeHidden();
+    await expectNoSidewaysScroll(page);
+  });
+
   test('has the course over a lesson and its content beside the video, and what it says in the other tab @critical', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const academy = await portal(page);

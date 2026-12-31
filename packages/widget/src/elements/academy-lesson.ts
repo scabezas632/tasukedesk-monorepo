@@ -31,7 +31,7 @@ export const lessonStyles = css`
     display: inline-flex;
     align-items: center;
     gap: var(--_space-2);
-    min-width: 0;
+    max-width: 100%;
     min-height: var(--_tap);
     padding: 0;
     border: 0;
