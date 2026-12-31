@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest';
+import { expectErr, expectOk } from '../../../../test/support/result.js';
+import { TICKET_PRIORITIES, TICKET_SOURCES } from '../../../ticketing/domain/ticket-vocabulary.js';
+import { cardOf, isAboutAssignees, MAX_REPORT_CARD_TITLE, MAX_REPORT_FILTER_VALUES, REPORT_MEASURES, REPORT_PRIORITIES, REPORT_SOURCES, reportMeasureOf } from '../report-card.js';
+import type { ReportCardInput, ReportDimension, ReportGrouping, ReportValue } from '../report-card.js';
+import { InvalidReportCardError } from '../report-dashboard.errors.js';
+
+const CARD_ID = '00000000-0000-7000-8000-0000000000c1';
+const TOPIC = '00000000-0000-7000-8000-0000000000a1';
+const FIELD = '00000000-0000-7000-8000-0000000000f1';
+const OTHER_FIELD = '00000000-0000-7000-8000-0000000000f2';
+
+const card = (over: Partial<ReportCardInput> = {}): ReportCardInput => ({
+  title: 'Creados por tema',
+  measure: 'TICKETS_CREATED',
+  hours: null,
+  groupings: [{ by: 'TOPIC' }],
+  filters: [],
+  shape: 'BARS',
+  width: 'HALF',
+  ...over,
+});
+
+const refused = (over: Partial<ReportCardInput>): { field: string; reason: string } => {
+  const { field, reason } = expectErr(cardOf(CARD_ID, card(over)), InvalidReportCardError);
+  return { field, reason };
+};
+
+describe('a card of a report dashboard (ADR-0192 §1 to §3)', () => {
+  it('keeps what it measures, how it groups and filters it and how it looks, with a trimmed title', () => {
+    const made = expectOk(cardOf(CARD_ID, card({ title: '  Creados por tema  ', filters: [{ by: 'PRIORITY', values: ['HIGH', 'URGENT'] }] })));
+
+    expect(made).toEqual({ ...card(), id: CARD_ID, filters: [{ by: 'PRIORITY', values: ['HIGH', 'URGENT'] }] });
+  });
+
+  it.each([
+    ['', 'REQUIRED'],
+    ['   ', 'REQUIRED'],
+    ['x'.repeat(MAX_REPORT_CARD_TITLE + 1), 'TOO_LONG'],
+  ])('refuses the title «%s»', (title, reason) => {
+    expect(refused({ title })).toEqual({ field: 'title', reason });
+  });
+
+  const ticketDimensions: ReportGrouping[] = [
+    { by: 'TIME', step: 'WEEK' },
+    { by: 'STATUS' },
+    { by: 'STATUS_CATEGORY' },
+    { by: 'PRIORITY' },
+    { by: 'TOPIC' },
+    { by: 'ASSIGNEE' },
+    { by: 'COMPANY' },
+    { by: 'SOURCE' },
+    { by: 'TAG' },
+    { by: 'CUSTOM_FIELD', fieldId: FIELD },
+  ];
+
+  it.each([
+    ['TICKETS', ticketDimensions, [{ by: 'TEAM' }, { by: 'PRODUCT' }]],
+    ['ESCALATIONS', [{ by: 'TIME', step: 'DAY' }, { by: 'TEAM' }], [{ by: 'TOPIC' }, { by: 'ASSIGNEE' }, { by: 'PRODUCT' }]],
+    ['REQUESTS', [{ by: 'TIME', step: 'MONTH' }, { by: 'PRODUCT' }], [{ by: 'TOPIC' }, { by: 'TEAM' }]],
+  ] as const)('groups the measures of %s only by what they have', (subject, allowed, others) => {
+    const measures = REPORT_MEASURES.filter((measure) => reportMeasureOf(measure).subject === subject);
+    expect(measures.length).toBeGreaterThan(0);
+
+    for (const measure of measures) {
+      const hours = reportMeasureOf(measure).kind === 'DURATION' ? 'ELAPSED' : null;
+      for (const grouping of allowed) expectOk(cardOf(CARD_ID, card({ measure, hours, groupings: [grouping] })));
+      for (const grouping of others) expect(refused({ measure, hours, groupings: [grouping as ReportGrouping] })).toEqual({ field: 'groupings', reason: 'NOT_FOR_MEASURE' });
+    }
+  });
+
+  it('takes up to two groupings that are not the same', () => {
+    expectOk(cardOf(CARD_ID, card({ groupings: [{ by: 'TOPIC' }, { by: 'PRIORITY' }] })));
+    expectOk(cardOf(CARD_ID, card({ groupings: [{ by: 'CUSTOM_FIELD', fieldId: FIELD }, { by: 'CUSTOM_FIELD', fieldId: OTHER_FIELD }] })));
+
+    expect(refused({ groupings: [{ by: 'TOPIC' }, { by: 'PRIORITY' }, { by: 'SOURCE' }] })).toEqual({ field: 'groupings', reason: 'TOO_MANY' });
+    expect(refused({ groupings: [{ by: 'TOPIC' }, { by: 'TOPIC' }] })).toEqual({ field: 'groupings', reason: 'REPEATED' });
+    expect(refused({ groupings: [{ by: 'CUSTOM_FIELD', fieldId: FIELD }, { by: 'CUSTOM_FIELD', fieldId: FIELD.toUpperCase() }] })).toEqual({ field: 'groupings', reason: 'REPEATED' });
+    expect(refused({ groupings: [{ by: 'CUSTOM_FIELD', fieldId: 'project' }] })).toEqual({ field: 'groupings', reason: 'INVALID' });
+  });
+
+  it('puts the time first: a series in time is read along it', () => {
+    expectOk(cardOf(CARD_ID, card({ groupings: [{ by: 'TIME', step: 'WEEK' }, { by: 'PRIORITY' }] })));
+
+    expect(refused({ groupings: [{ by: 'PRIORITY' }, { by: 'TIME', step: 'WEEK' }] })).toEqual({ field: 'groupings', reason: 'TIME_NOT_FIRST' });
+  });
+
+  it.each([
+    ['FIGURE', [], true],
+    ['FIGURE', [{ by: 'TOPIC' }], false],
+    ['BARS', [{ by: 'TOPIC' }], true],
+    ['BARS', [], false],
+    ['LINE', [{ by: 'TIME', step: 'DAY' }], true],
+    ['LINE', [{ by: 'TOPIC' }], false],
+    ['LINE', [], false],
+    ['TABLE', [], true],
+    ['TABLE', [{ by: 'TOPIC' }, { by: 'PRIORITY' }], true],
+  ] as const)('shows as %s what is grouped by %j: %s', (shape, groupings, fits) => {
+    if (fits) expectOk(cardOf(CARD_ID, card({ shape, groupings })));
+    else expect(refused({ shape, groupings })).toEqual({ field: 'shape', reason: 'NOT_FOR_GROUPINGS' });
+  });
+
+  it('asks a time for its hours, and nothing else for them', () => {
+    expectOk(cardOf(CARD_ID, card({ measure: 'RESOLUTION_TIME', hours: 'BUSINESS' })));
+
+    expect(refused({ measure: 'RESOLUTION_TIME', hours: null })).toEqual({ field: 'hours', reason: 'REQUIRED' });
+    expect(refused({ measure: 'TICKETS_CREATED', hours: 'ELAPSED' })).toEqual({ field: 'hours', reason: 'NOT_FOR_MEASURE' });
+  });
+
+  describe('its filters', () => {
+    it.each<[ReportDimension, ReportValue[], string]>([
+      ['TIME', ['WEEK'], 'NOT_FOR_MEASURE'],
+      ['TEAM', [TOPIC], 'NOT_FOR_MEASURE'],
+      ['TOPIC', [], 'REQUIRED'],
+      ['TOPIC', ['billing'], 'INVALID'],
+      ['TOPIC', [TOPIC, TOPIC.toUpperCase()], 'REPEATED'],
+      ['PRIORITY', ['HUGE'], 'INVALID'],
+      ['PRIORITY', [null], 'INVALID'],
+      ['STATUS_CATEGORY', ['DONE'], 'INVALID'],
+      ['SOURCE', ['FAX'], 'INVALID'],
+      ['TAG', Array.from({ length: MAX_REPORT_FILTER_VALUES + 1 }, (_, index) => `00000000-0000-7000-8000-${String(index).padStart(12, '0')}`), 'TOO_MANY'],
+    ])('refuses %s with %j', (by, values, reason) => {
+      expect(refused({ filters: [{ by, values } as never] })).toEqual({ field: 'filters', reason });
+    });
+
+    it('takes «without» for what a ticket may not have, and one filter per dimension', () => {
+      const filters = [
+        { by: 'TOPIC', values: [TOPIC, null] },
+        { by: 'ASSIGNEE', values: [null] },
+        { by: 'CUSTOM_FIELD', fieldId: FIELD, values: ['norte', null] },
+        { by: 'CUSTOM_FIELD', fieldId: OTHER_FIELD, values: ['true'] },
+      ] as const;
+      expect(expectOk(cardOf(CARD_ID, card({ filters }))).filters).toEqual(filters);
+
+      expect(refused({ filters: [{ by: 'TOPIC', values: [TOPIC] }, { by: 'TOPIC', values: [null] }] })).toEqual({ field: 'filters', reason: 'REPEATED' });
+    });
+
+    it('stores ids in one letter case, so that they are found', () => {
+      const made = expectOk(cardOf(CARD_ID, card({ groupings: [{ by: 'CUSTOM_FIELD', fieldId: FIELD.toUpperCase() }], filters: [{ by: 'TOPIC', values: [TOPIC.toUpperCase()] }] })));
+
+      expect(made.groupings).toEqual([{ by: 'CUSTOM_FIELD', fieldId: FIELD }]);
+      expect(made.filters).toEqual([{ by: 'TOPIC', values: [TOPIC] }]);
+    });
+  });
+
+  it('names the priorities and the sources of the tickets, all of them', () => {
+    expect(REPORT_PRIORITIES).toEqual(TICKET_PRIORITIES);
+    expect(REPORT_SOURCES).toEqual(TICKET_SOURCES);
+  });
+
+  it('knows when its figures are about agents, grouped or filtered (ADR-0192 §4)', () => {
+    const about = (over: Partial<ReportCardInput>): boolean => isAboutAssignees(expectOk(cardOf(CARD_ID, card(over))));
+
+    expect(about({})).toBe(false);
+    expect(about({ groupings: [{ by: 'ASSIGNEE' }] })).toBe(true);
+    expect(about({ groupings: [{ by: 'TOPIC' }, { by: 'ASSIGNEE' }] })).toBe(true);
+    expect(about({ filters: [{ by: 'ASSIGNEE', values: [null] }] })).toBe(true);
+  });
+});

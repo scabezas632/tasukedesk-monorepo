@@ -1,0 +1,182 @@
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { STATUS_CATEGORIES } from '../../shared/kernel/status-category.js';
+import { characterCount } from '../../shared/kernel/text.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { InvalidReportCardError } from './report-dashboard.errors.js';
+import type { ReportCardField, ReportCardFieldReason } from './report-dashboard.errors.js';
+
+/** What a measure counts: the tickets of the product, its escalations or its internal requests (ADR-0192 §2). */
+export type ReportSubject = 'TICKETS' | 'ESCALATIONS' | 'REQUESTS';
+
+/**
+ * How the figures of a measure are read: how many (`COUNT`), how many there were at an instant, which never add up from one to the next (`STOCK`), how long, as a
+ * median and an average (`DURATION`), or which part met its target (`RATIO`).
+ */
+export type ReportMeasureKind = 'COUNT' | 'STOCK' | 'DURATION' | 'RATIO';
+
+interface ReportMeasureTraits {
+  readonly subject: ReportSubject;
+  readonly kind: ReportMeasureKind;
+}
+
+const MEASURES = {
+  TICKETS_CREATED: { subject: 'TICKETS', kind: 'COUNT' },
+  TICKETS_RESOLVED: { subject: 'TICKETS', kind: 'COUNT' },
+  TICKETS_REOPENED: { subject: 'TICKETS', kind: 'COUNT' },
+  TICKETS_OPEN: { subject: 'TICKETS', kind: 'STOCK' },
+  FIRST_RESPONSE_TIME: { subject: 'TICKETS', kind: 'DURATION' },
+  RESOLUTION_TIME: { subject: 'TICKETS', kind: 'DURATION' },
+  FIRST_RESPONSE_SLA: { subject: 'TICKETS', kind: 'RATIO' },
+  RESOLUTION_SLA: { subject: 'TICKETS', kind: 'RATIO' },
+  TIME_IN_STATUS: { subject: 'TICKETS', kind: 'DURATION' },
+  ESCALATIONS_OPENED: { subject: 'ESCALATIONS', kind: 'COUNT' },
+  ESCALATIONS_RESOLVED: { subject: 'ESCALATIONS', kind: 'COUNT' },
+  ESCALATIONS_RETURNED: { subject: 'ESCALATIONS', kind: 'COUNT' },
+  ESCALATION_RESOLUTION_TIME: { subject: 'ESCALATIONS', kind: 'DURATION' },
+  REQUESTS_SENT: { subject: 'REQUESTS', kind: 'COUNT' },
+  REQUESTS_RECEIVED: { subject: 'REQUESTS', kind: 'COUNT' },
+  REQUEST_WAITING_TIME: { subject: 'REQUESTS', kind: 'DURATION' },
+} as const satisfies Record<string, ReportMeasureTraits>;
+
+export type ReportMeasure = keyof typeof MEASURES;
+export const REPORT_MEASURES: readonly ReportMeasure[] = Object.freeze(Object.keys(MEASURES) as ReportMeasure[]);
+export const reportMeasureOf = (measure: ReportMeasure): ReportMeasureTraits => MEASURES[measure];
+
+/** The two clocks a time is told in: every hour, or the hours of the product's current calendar. */
+export type ReportHours = 'ELAPSED' | 'BUSINESS';
+export type ReportTimeStep = 'DAY' | 'WEEK' | 'MONTH';
+export type ReportShape = 'FIGURE' | 'BARS' | 'LINE' | 'TABLE';
+export type ReportCardWidth = 'HALF' | 'FULL';
+
+export type ReportDimension = 'TIME' | 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'CUSTOM_FIELD' | 'TEAM' | 'PRODUCT';
+type PlainDimension = Exclude<ReportDimension, 'TIME' | 'CUSTOM_FIELD'>;
+
+export type ReportGrouping = { readonly by: 'TIME'; readonly step: ReportTimeStep } | { readonly by: 'CUSTOM_FIELD'; readonly fieldId: string } | { readonly by: PlainDimension };
+
+/** An id, a member of a closed set or the option of a custom field; null is «without»: a ticket with no topic, no company, no assignee. */
+export type ReportValue = string | null;
+
+/** Only the ones with any of these values. Several filters are all met at once. */
+export type ReportFilter =
+  | { readonly by: 'CUSTOM_FIELD'; readonly fieldId: string; readonly values: readonly ReportValue[] }
+  | { readonly by: PlainDimension; readonly values: readonly ReportValue[] };
+
+/** ADR-0192 §1: one chart of a dashboard. A definition of ids, never a result (§5). */
+export interface ReportCardInput {
+  readonly title: string;
+  readonly measure: ReportMeasure;
+  /** Null unless the measure is a time. */
+  readonly hours: ReportHours | null;
+  readonly groupings: readonly ReportGrouping[];
+  readonly filters: readonly ReportFilter[];
+  readonly shape: ReportShape;
+  readonly width: ReportCardWidth;
+}
+
+export interface ReportCard extends ReportCardInput {
+  readonly id: string;
+}
+
+export const MAX_REPORT_CARD_TITLE = 80;
+export const MAX_REPORT_GROUPINGS = 2;
+/** Not fixed by the ADR: bounds so that a request cannot grow a document without limit. */
+export const MAX_REPORT_FILTERS = 10;
+export const MAX_REPORT_FILTER_VALUES = 50;
+export const MAX_REPORT_OPTION_LENGTH = 200;
+
+const DIMENSIONS: Readonly<Record<ReportSubject, readonly ReportDimension[]>> = {
+  TICKETS: ['TIME', 'STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'CUSTOM_FIELD'],
+  ESCALATIONS: ['TIME', 'TEAM'],
+  REQUESTS: ['TIME', 'PRODUCT'],
+};
+
+/** The values of `ticketing` a filter may name, mirrored here because the domain imports no other context: a test fails when they diverge. */
+export const REPORT_PRIORITIES: readonly string[] = Object.freeze(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
+export const REPORT_SOURCES: readonly string[] = Object.freeze(['WEB', 'EMAIL', 'API', 'INTERNAL']);
+
+const CLOSED_SETS: Partial<Record<ReportDimension, readonly string[]>> = { PRIORITY: REPORT_PRIORITIES, SOURCE: REPORT_SOURCES, STATUS_CATEGORY: STATUS_CATEGORIES };
+/** What a ticket may be without. */
+const OPTIONAL: ReadonlySet<ReportDimension> = new Set(['TOPIC', 'ASSIGNEE', 'COMPANY', 'TAG', 'CUSTOM_FIELD']);
+const SHAPES: Readonly<Record<ReportShape, (groupings: readonly ReportGrouping[]) => boolean>> = {
+  FIGURE: (groupings) => groupings.length === 0,
+  BARS: (groupings) => groupings.length > 0,
+  LINE: (groupings) => groupings[0]?.by === 'TIME',
+  TABLE: () => true,
+};
+
+type Refused = Result<never, InvalidReportCardError>;
+const refuse = (field: ReportCardField, reason: ReportCardFieldReason): Refused => Err(new InvalidReportCardError(field, reason));
+
+/** Two groupings, or two filters, of the same thing: the custom fields are one dimension each. */
+const keyOf = (part: ReportGrouping | ReportFilter): string => (part.by === 'CUSTOM_FIELD' ? `${part.by}:${part.fieldId}` : part.by);
+const hasRepeated = (keys: readonly ReportValue[]): boolean => new Set(keys).size < keys.length;
+
+function groupingsOf(measure: ReportMeasure, groupings: readonly ReportGrouping[]): Result<ReportGrouping[], InvalidReportCardError> {
+  if (groupings.length > MAX_REPORT_GROUPINGS) return refuse('groupings', 'TOO_MANY');
+  const made: ReportGrouping[] = [];
+  for (const grouping of groupings) {
+    if (!DIMENSIONS[reportMeasureOf(measure).subject].includes(grouping.by)) return refuse('groupings', 'NOT_FOR_MEASURE');
+    if (grouping.by !== 'CUSTOM_FIELD') made.push(grouping);
+    else {
+      const fieldId = canonicalUuid(grouping.fieldId);
+      if (fieldId === undefined) return refuse('groupings', 'INVALID');
+      made.push({ by: 'CUSTOM_FIELD', fieldId });
+    }
+  }
+  if (hasRepeated(made.map(keyOf))) return refuse('groupings', 'REPEATED');
+  if (made.slice(1).some(({ by }) => by === 'TIME')) return refuse('groupings', 'TIME_NOT_FIRST');
+  return Ok(made);
+}
+
+/** One value of a filter as it is stored, or undefined when it cannot be one: a member of a closed set, an option of a field, or an id. */
+function filterValueOf(by: ReportDimension, value: ReportValue): ReportValue | undefined {
+  if (value === null) return OPTIONAL.has(by) ? value : undefined;
+  const closed = CLOSED_SETS[by];
+  if (closed !== undefined) return closed.includes(value) ? value : undefined;
+  if (by === 'CUSTOM_FIELD') return value !== '' && characterCount(value) <= MAX_REPORT_OPTION_LENGTH ? value : undefined;
+  return canonicalUuid(value);
+}
+
+function filtersOf(measure: ReportMeasure, filters: readonly ReportFilter[]): Result<ReportFilter[], InvalidReportCardError> {
+  if (filters.length > MAX_REPORT_FILTERS) return refuse('filters', 'TOO_MANY');
+  const made: ReportFilter[] = [];
+  for (const filter of filters) {
+    // The time is the period of the dashboard, never a filter.
+    if ((filter.by as ReportDimension) === 'TIME' || !DIMENSIONS[reportMeasureOf(measure).subject].includes(filter.by)) return refuse('filters', 'NOT_FOR_MEASURE');
+    if (filter.values.length === 0) return refuse('filters', 'REQUIRED');
+    if (filter.values.length > MAX_REPORT_FILTER_VALUES) return refuse('filters', 'TOO_MANY');
+    const values = filter.values.map((value) => filterValueOf(filter.by, value)).filter((value) => value !== undefined);
+    if (values.length < filter.values.length) return refuse('filters', 'INVALID');
+    if (hasRepeated(values)) return refuse('filters', 'REPEATED');
+    if (filter.by !== 'CUSTOM_FIELD') made.push({ by: filter.by, values });
+    else {
+      const fieldId = canonicalUuid(filter.fieldId);
+      if (fieldId === undefined) return refuse('filters', 'INVALID');
+      made.push({ by: 'CUSTOM_FIELD', fieldId, values });
+    }
+  }
+  return hasRepeated(made.map(keyOf)) ? refuse('filters', 'REPEATED') : Ok(made);
+}
+
+/** A card that can be computed and drawn, or the first rule of ADR-0192 it breaks. */
+export function cardOf(id: string, input: ReportCardInput): Result<ReportCard, InvalidReportCardError> {
+  const title = input.title.trim().normalize('NFC');
+  if (title === '') return refuse('title', 'REQUIRED');
+  if (characterCount(title) > MAX_REPORT_CARD_TITLE) return refuse('title', 'TOO_LONG');
+
+  const isTime = reportMeasureOf(input.measure).kind === 'DURATION';
+  if (isTime && input.hours === null) return refuse('hours', 'REQUIRED');
+  if (!isTime && input.hours !== null) return refuse('hours', 'NOT_FOR_MEASURE');
+
+  const groupings = groupingsOf(input.measure, input.groupings);
+  if (groupings.isErr()) return Err(groupings.unwrapErr());
+  const filters = filtersOf(input.measure, input.filters);
+  if (filters.isErr()) return Err(filters.unwrapErr());
+  if (!SHAPES[input.shape](groupings.unwrap())) return refuse('shape', 'NOT_FOR_GROUPINGS');
+
+  return Ok({ id, title, measure: input.measure, hours: input.hours, groupings: groupings.unwrap(), filters: filters.unwrap(), shape: input.shape, width: input.width });
+}
+
+/** ADR-0192 §4: the card tells figures of agents, grouped or filtered by one: only for a SUPERVISOR or above (user decision 2026-10-28, ADR-0089). */
+export const isAboutAssignees = ({ groupings, filters }: Pick<ReportCard, 'groupings' | 'filters'>): boolean => [...groupings, ...filters].some(({ by }) => by === 'ASSIGNEE');
