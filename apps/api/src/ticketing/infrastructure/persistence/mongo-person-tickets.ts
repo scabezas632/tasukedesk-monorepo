@@ -1,0 +1,87 @@
+import type { PersonTicket, PersonTickets, TicketReference } from '../../../privacy/application/ports/person-tickets.js';
+import type { PersonMarks } from '../../../privacy/domain/erasure-plan.js';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
+import { AttachmentState } from '../../domain/attachment.js';
+import { TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
+import type { AttachmentDoc } from './attachment.schema.js';
+import type { EmailConversationDoc } from './email-conversation.schema.js';
+import type { MessageDoc } from './message.schema.js';
+import type { TicketDependencyDoc } from './ticket-dependency.schema.js';
+import type { TicketDoc } from './ticket.schema.js';
+
+export interface PersonTicketCollections {
+  readonly tickets: TenantScopedCollection<TicketDoc>;
+  readonly messages: TenantScopedCollection<MessageDoc>;
+  readonly attachments: TenantScopedCollection<AttachmentDoc>;
+  readonly conversations: TenantScopedCollection<EmailConversationDoc>;
+  readonly dependencies: TenantScopedCollection<TicketDependencyDoc>;
+}
+
+const PROJECTION = { number: 1, 'pii.subject': 1, createdAt: 1, state: 1, statusCategory: 1 } as const;
+const DONE: ReadonlySet<string | null> = new Set([StatusCategory.SOLVED, StatusCategory.CLOSED]);
+/** The kinds of origin that repeat what the other ticket says. Asked one by one: each has a partial index of its own. */
+const REPEATS = [TicketOriginKind.FOLLOW_UP, TicketOriginKind.SPLIT, TicketOriginKind.MOVE] as const;
+
+const isOpen = ({ state, statusCategory }: TicketDoc): boolean => state === TicketStateType.PENDING_TRIAGE || (state === TicketStateType.PRODUCT && !DONE.has(statusCategory));
+const ticketOf = (doc: TicketDoc): PersonTicket => ({ id: fromBinary(doc._id), number: doc.number, subject: doc.pii?.subject ?? null, openedAt: doc.createdAt, open: isOpen(doc) });
+
+/**
+ * Implements the privacy port `PersonTickets` (ADR-0191 §4). `takenPartIn` walks every message and e-mail thread of the organization, because nobody else asks for the tickets by an
+ * address in copy: an officer does it a few times for each person, and an index would cost every message that is written.
+ */
+export class MongoPersonTickets implements PersonTickets {
+  constructor(private readonly stored: PersonTicketCollections) {}
+
+  async countOf(contactIds: readonly string[]): Promise<ReadonlyMap<string, number>> {
+    const rows = await this.stored.tickets.driver.aggregate<{ _id: Binary; tickets: number }>({ contactId: { $in: contactIds.map(toBinary) } }, [{ $group: { _id: '$contactId', tickets: { $sum: 1 } } }]);
+    return new Map(rows.map(({ _id, tickets }) => [fromBinary(_id), tickets]));
+  }
+
+  async openedBy(contactIds: readonly string[]): Promise<readonly PersonTicket[]> {
+    if (contactIds.length === 0) return [];
+    const found = new Map<string, TicketDoc>();
+    let latest = await this.stored.tickets.driver.find({ contactId: { $in: contactIds.map(toBinary) } }, { projection: PROJECTION });
+    while (latest.length > 0) {
+      for (const doc of latest) found.set(fromBinary(doc._id), doc);
+      latest = (await this.repeating(latest.map(({ _id }) => _id))).filter(({ _id }) => !found.has(fromBinary(_id)));
+    }
+    return [...found.values()].map(ticketOf).sort((a, b) => b.openedAt.getTime() - a.openedAt.getTime());
+  }
+
+  async takenPartIn({ contactIds, addresses }: PersonMarks, except: readonly string[]): Promise<readonly TicketReference[]> {
+    const inCopy = { $in: [...addresses] };
+    const wrote = contactIds.length === 0 ? [] : [{ 'author.type': 'CONTACT', 'author.id': { $in: contactIds.map(toBinary) } }];
+    const copied = addresses.length === 0 ? [] : ['pii.copyAdd', 'pii.copyRemove', 'pii.deliveredCc'].map((path) => ({ [path]: inCopy }));
+    const ofMessage = [...wrote, ...copied];
+    const [messages, threads] = await Promise.all([
+      ofMessage.length === 0 ? [] : this.stored.messages.driver.aggregate<{ _id: Binary }>({ $or: ofMessage }, [{ $group: { _id: '$ticketId' } }]),
+      addresses.length === 0 ? [] : this.stored.conversations.driver.find({ $or: [{ 'pii.participants': inCopy }, { 'pii.awaitingFirstReply': inCopy }] }, { projection: { _id: 1 } }),
+    ]);
+    const left = new Set(except);
+    const ids = [...new Set([...messages, ...threads].map(({ _id }) => fromBinary(_id)))].filter((id) => !left.has(id));
+    if (ids.length === 0) return [];
+    const docs = await this.stored.tickets.driver.find({ _id: { $in: ids.map(toBinary) } }, { projection: { number: 1 }, sort: { _id: -1 } });
+    return docs.map(({ _id, number }) => ({ id: fromBinary(_id), number }));
+  }
+
+  async contentOf(ticketIds: readonly string[]): Promise<{ readonly messages: number; readonly files: number }> {
+    if (ticketIds.length === 0) return { messages: 0, files: 0 };
+    const ticketId = { $in: ticketIds.map(toBinary) };
+    const [messages, files] = await Promise.all([this.stored.messages.driver.countDocuments({ ticketId }), this.stored.attachments.driver.countDocuments({ state: AttachmentState.LINKED, ticketId })]);
+    return { messages, files };
+  }
+
+  /** The tickets that were made from any of these: split, moved or following it, and the internal requests somebody opened from it. */
+  private async repeating(ticketIds: readonly Binary[]): Promise<TicketDoc[]> {
+    const from = { $in: [...ticketIds] };
+    const [requests, ...copies] = await Promise.all([
+      this.stored.dependencies.driver.find({ originTicketId: from }, { projection: { dependentTicketId: 1 } }),
+      ...REPEATS.map((kind) => this.stored.tickets.driver.find({ 'origin.kind': kind, 'origin.ticketId': from }, { projection: PROJECTION })),
+    ]);
+    const asked = requests.length === 0 ? [] : await this.stored.tickets.driver.find({ _id: { $in: requests.map(({ dependentTicketId }) => dependentTicketId) } }, { projection: PROJECTION });
+    return [...copies.flat(), ...asked];
+  }
+}

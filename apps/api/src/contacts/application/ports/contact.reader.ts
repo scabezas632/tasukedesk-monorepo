@@ -56,6 +56,11 @@ export interface ContactReader {
    * `MAX_EMAIL_LOOKUP` addresses (the rest are not looked up). Scope is the caller's: it reads by address, for a reader who already holds the addresses.
    */
   findByEmails(emails: readonly string[]): Promise<readonly ContactRow[]>;
+  /**
+   * ADR-0191 §1: the contacts whose name has every word of `name`, or the beginning of one, in whatever product: the newest first, at most `limit`. A name without a letter or a
+   * number finds nobody. Scope is the caller's: only who attends the requests about personal data reads across products.
+   */
+  findByName(name: string, limit: number): Promise<readonly ContactRow[]>;
 }
 
 /** The most addresses `findByEmails` looks up in one call: the participants of one ticket (ADR-0048 §4). */

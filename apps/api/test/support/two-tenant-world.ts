@@ -282,7 +282,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       await http.post('/v1/monitoring/services').set(boss).send({ names: [`canary-service-${label}`], componentIds: [serviceComponentId] }).expect(204);
       const monitoredServiceId = (await http.get('/v1/monitoring/services').set(boss).expect(200)).body.items[0].id as string;
       const personalDataRequestId = await created(
-        http.post('/v1/privacy/requests').set(boss).send({ kind: 'ACCESS', name: `Canary Requester ${label}`, email: `requester@${label.toLowerCase()}-canary.example.com`, askedOn: new Date().toISOString().slice(0, 10) }),
+        http.post('/v1/privacy/requests').set(boss).send({ kind: 'ERASURE', name: `Canary Requester ${label}`, email: `requester@${label.toLowerCase()}-canary.example.com`, askedOn: new Date().toISOString().slice(0, 10) }),
       );
       const bulletinUpdateId = (await http.get(`/v1/bulletins/${bulletinId}`).set(boss).expect(200)).body.updates[0].id as string;
       const groupCustomer = async (): Promise<Headers> => ({ 'group-key': productGroupId, Authorization: `Bearer ${await customerToken(groupIssuer)}` });

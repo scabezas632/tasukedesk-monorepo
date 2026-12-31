@@ -159,6 +159,8 @@ import type { SlackNoteEchoDoc } from './infrastructure/persistence/mongo-slack-
 import type { SlackNoteEchoes, SlackThreadOrder } from './application/ports/slack-threads.js';
 import { MongoSlackThreadOrder, SlackThreadCursorSchema } from './infrastructure/persistence/mongo-slack-thread-order.js';
 import type { SlackThreadCursorDoc } from './infrastructure/persistence/mongo-slack-thread-order.js';
+import { externalCopyRegistration, ExternalCopiesModule } from '../privacy/external-copies.module.js';
+import { SlackExternalCopies } from './infrastructure/persistence/slack-external-copies.js';
 import { INSTALLATION_SLACK_APP, SLACK_CHANNEL_BINDINGS, SLACK_CHANNEL_DIRECTORY, SLACK_CONNECTION_SUPERVISOR, SLACK_ENVELOPE_SINK, SLACK_TEAM_PRODUCTS, SLACK_TOKEN_VERIFIER, SLACK_WEB_CLIENTS } from './slack.tokens.js';
 
 /** ADR-0037: whether the installation has a Slack app connected; without one nothing is scheduled or posted. */
@@ -193,9 +195,11 @@ class SlackHandlerRegistration implements OnModuleInit {
  * installation without them runs without Slack: nothing here is required by any use case of another context.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SchedulingModule, SharedModule, SecretSealingModule, IdentityModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule, EscalationStoreModule, IntegrationSettingsModule, NotificationsModule, SlackAppModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
+  imports: [MongoModule, EventingModule, SchedulingModule, SharedModule, SecretSealingModule, ExternalCopiesModule, IdentityModule, AgentStoreModule, ProductsModule, ContactsModule, TicketStoreModule, TicketingModule, EscalationsModule, EscalationStoreModule, IntegrationSettingsModule, NotificationsModule, SlackAppModule, ConfigModule.forFeature(slackConfig), ConfigModule.forFeature(tenancyConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [SlackAppController, SlackChannelsController, SlackTriageChannelController, SlackDirectMessagesController],
   providers: [
+    // ADR-0191 §7: the threads that say what a ticket says.
+    externalCopyRegistration('slack', (models: TenantModels, tenants: TenantContext) => new SlackExternalCopies(new TenantScopedCollection(models.model<SlackThreadDoc>('SlackThread', SlackThreadSchema), tenants)), [TENANT_MODELS, TENANT_CONTEXT]),
     AgentAuthGuard,
     SingleModeGuard,
     { provide: SLACK_WEB_CLIENTS, useFactory: (config: ConfigType<typeof slackConfig>) => new SlackWebClients({ apiUrl: config.apiUrl, timeoutMs: config.timeoutMs }), inject: [slackConfig.KEY] },

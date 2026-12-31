@@ -1,0 +1,88 @@
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { erasurePreviewSchema, findPersonRequestSchema, foundPersonSchema, keepTicketRequestSchema, markPersonRequestSchema } from '@tasuke/contracts';
+import type { ErasurePreview, FindPersonRequest, FoundPerson, KeepTicketRequest, MarkPersonRequest } from '@tasuke/contracts';
+import { z } from 'zod';
+import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
+import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
+import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
+import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
+import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
+import { KeepTicket, MarkPerson, StopKeepingTicket } from '../../application/erasure-planning.js';
+import { PreviewErasure } from '../../application/erasure-preview.js';
+import { FindPerson } from '../../application/person-search.js';
+
+const anId = z.string().min(1).max(100);
+const requestPath = z.object({ id: anId });
+type RequestPath = z.infer<typeof requestPath>;
+const ticketPath = z.object({ id: anId, ticketId: anId });
+type TicketPath = z.infer<typeof ticketPath>;
+
+/**
+ * What an erasure would take, before anybody confirms it (ADR-0191 §1, §4). Only the «Responsable de privacidad» gets in; the use case decides (golden rule 9). Its answers name
+ * people, so none is cached, a name or an address is never in a path or a query, and nothing in this file logs. Nothing here erases.
+ */
+@Controller({ path: 'privacy/requests', version: '1' })
+@UseGuards(AgentAuthGuard)
+export class ErasurePlansController {
+  constructor(
+    private readonly findPerson: FindPerson,
+    private readonly markPerson: MarkPerson,
+    private readonly keepTicket: KeepTicket,
+    private readonly stopKeepingTicket: StopKeepingTicket,
+    private readonly previewErasure: PreviewErasure,
+  ) {}
+
+  /** The contacts that may be the person, by address and by name. It is a POST so that neither is in an address; it writes nothing. */
+  @Post(':id/person-search')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(foundPersonSchema)
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async find(@Param({ schema: requestPath }) path: RequestPath, @Body({ schema: findPersonRequestSchema }) body: FindPersonRequest, @CurrentActor() actor: AgentActorRef): Promise<FoundPerson> {
+    const { contacts, more, copy } = orProblem(await this.findPerson.execute({ actor, requestId: path.id, text: body.text }));
+    return { contacts: [...contacts], more, copy };
+  }
+
+  /** Who the person is, in place of what was marked before. 409 `PERSONAL_DATA_REQUEST_NOT_ERASURE` for another kind of request, as in every route of a plan. */
+  @Put(':id/person')
+  @ApiNoContent({ description: 'The person is as sent' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async mark(@Param({ schema: requestPath }) path: RequestPath, @Body({ schema: markPersonRequestSchema }) body: MarkPersonRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.markPerson.execute({ actor, requestId: path.id, ...body }));
+  }
+
+  /** What would be erased, counted now: it changes while the tickets do. */
+  @Get(':id/erasure')
+  @Header('Cache-Control', 'no-store')
+  @ApiOk(erasurePreviewSchema)
+  @ApiProblems(401, 403, 404, 409, 500)
+  async preview(@Param({ schema: requestPath }) path: RequestPath, @CurrentActor() actor: AgentActorRef): Promise<ErasurePreview> {
+    const { contacts, copyAddresses, tickets, inCopy, external, counts, blocked } = orProblem(await this.previewErasure.execute({ actor, requestId: path.id }));
+    return {
+      contacts: [...contacts],
+      copyAddresses: [...copyAddresses],
+      tickets: tickets.map((ticket) => ({ ...ticket, openedAt: ticket.openedAt.toISOString() })),
+      inCopy: [...inCopy],
+      counts,
+      external: [...external],
+      blocked,
+    };
+  }
+
+  /** Leaves one ticket out, with the reason of the law. 422 for a ticket the erasure would not take. */
+  @Put(':id/kept-tickets/:ticketId')
+  @ApiNoContent({ description: 'The ticket stays' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async keep(@Param({ schema: ticketPath }) path: TicketPath, @Body({ schema: keepTicketRequestSchema }) body: KeepTicketRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.keepTicket.execute({ actor, requestId: path.id, ticketId: path.ticketId, reason: body.reason }));
+  }
+
+  /** The ticket is erased with the others. Asking it twice changes nothing. */
+  @Delete(':id/kept-tickets/:ticketId')
+  @ApiNoContent({ description: 'The ticket is not left out' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  async stopKeeping(@Param({ schema: ticketPath }) path: TicketPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.stopKeepingTicket.execute({ actor, requestId: path.id, ticketId: path.ticketId }));
+  }
+}

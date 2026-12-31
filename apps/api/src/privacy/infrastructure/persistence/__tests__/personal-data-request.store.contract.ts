@@ -50,6 +50,18 @@ export function personalDataRequestStoreContract(make: () => Promise<PersonalDat
     expect((await h.store.findById(UNKNOWN)).isNone()).toBe(true);
   });
 
+  it('keeps who an erasure says the person is and what it leaves out, and forgets who when it closes', async () => {
+    const h = await fresh();
+    const request = aRequest({ kind: 'ERASURE' });
+    request.mark({ contactIds: [ADA, UNKNOWN], addresses: ['ana.rojas@example.test'] }, ctx()).unwrap();
+    request.keep(UNKNOWN, 'LEGAL_CLAIMS', ctx()).unwrap();
+    const read = await saved(h, request);
+    expect(read.toSnapshot()).toEqual({ ...request.toSnapshot(), version: 1 });
+    read.reject('WITHDRAWN', ctx()).unwrap();
+    const closed = await saved(h, read);
+    expect(closed.toSnapshot().erasure).toEqual({ contactIds: [], addresses: [], kept: request.toSnapshot().erasure?.kept });
+  });
+
   it('counts them one by one in each organization', async () => {
     const h = await fresh();
     expect(await h.store.nextSequence()).toBe(1);

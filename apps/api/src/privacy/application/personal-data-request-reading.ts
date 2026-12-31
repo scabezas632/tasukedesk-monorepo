@@ -4,12 +4,11 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { PersonalDataRequest } from '../domain/personal-data-request.js';
 import type { ExtensionReason, PersonalDataRequestSnapshot, RequestOutcome } from '../domain/personal-data-request.js';
 import type { PersonalDataRequestRepository } from '../domain/personal-data-request.repository.js';
-import { PersonalDataRequestNotFoundError } from '../domain/privacy.errors.js';
-import type { PersonalDataNotAllowedError } from '../domain/privacy.errors.js';
+import type { PersonalDataNotAllowedError, PersonalDataRequestNotFoundError } from '../domain/privacy.errors.js';
+import { loadRequest } from './load-request.js';
 import type { PersonalDataRequestReader } from './ports/personal-data-request.reader.js';
 import type { PrivacyAgentNames } from './ports/privacy-agent-names.js';
 import type { PrivacyPolicy } from './privacy.policy.js';
@@ -80,12 +79,9 @@ export class GetPersonalDataRequest {
   constructor(private readonly deps: PersonalDataRequestReadingDeps) {}
 
   async execute({ actor, requestId }: { readonly actor: ActorRef; readonly requestId: string }): Promise<Result<PersonalDataRequestView, PersonalDataNotAllowedError | PersonalDataRequestNotFoundError>> {
-    const allowed = this.deps.policy.mayAttend(actor);
-    if (allowed.isErr()) return allowed;
-    const id = canonicalUuid(requestId);
-    const found = id === undefined ? undefined : await this.deps.reader.findById(id);
-    if (found === undefined || found.isNone()) return Err(new PersonalDataRequestNotFoundError());
-    const [view] = await viewsOf(this.deps.agents, [found.unwrap().toSnapshot()]);
+    const loaded = await loadRequest({ policy: this.deps.policy, requests: this.deps.reader }, { actor, requestId });
+    if (loaded.isErr()) return loaded;
+    const [view] = await viewsOf(this.deps.agents, [loaded.unwrap().toSnapshot()]);
     return Ok(view!);
   }
 }

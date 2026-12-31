@@ -26,6 +26,7 @@ import type { Clock } from '../shared/kernel/clock.js';
 import { BULLETIN_COMPANIES, BULLETIN_CUSTOMERS, BULLETIN_HELP_DESK } from '../bulletins/bulletins.tokens.js';
 import { agentAuthConfig } from '../identity/infrastructure/config/agent-auth.config.js';
 import { KnowledgeStoreModule } from '../knowledge/knowledge-store.module.js';
+import { PERSON_DIRECTORY } from '../privacy/privacy.tokens.js';
 import { COMPANY_PEOPLE_DIRECTORY, KNOWLEDGE_READER_DIRECTORY, KNOWLEDGE_READER_NAMES } from '../knowledge/knowledge.tokens.js';
 import { ProductsModule } from '../products/products.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
@@ -48,6 +49,7 @@ import type { ContactReader } from './application/ports/contact.reader.js';
 import type { HelpDeskDirectory } from './application/ports/help-desk.directory.js';
 import { MongoContactReader } from './infrastructure/persistence/mongo-contact.reader.js';
 import { ProductsHelpDeskDirectory } from './infrastructure/products-help-desk.directory.js';
+import { ContactsPersonDirectory } from './infrastructure/person-directory.js';
 import { ContactsReaderNames } from './infrastructure/reader-names.js';
 import { ContactsBulletinCompanies } from './infrastructure/bulletin-companies.js';
 import { ContactsBulletinHelpDesk } from './infrastructure/bulletin-help-desk.js';
@@ -316,6 +318,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
     { provide: CONTACT_KNOWN_PRODUCTS, useFactory: (model: Model<ContactDoc>, tenants: TenantContext) => new MongoContactKnownProducts(new TenantScopedCollection(model, tenants)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
     { provide: KNOWLEDGE_READER_DIRECTORY, useExisting: CONTACT_KNOWN_PRODUCTS },
     { provide: KNOWLEDGE_READER_NAMES, useFactory: (contacts: ContactReader, companies: CompanyReader) => new ContactsReaderNames(contacts, companies), inject: [CONTACT_READER, COMPANY_READER] },
+    { provide: PERSON_DIRECTORY, useFactory: (contacts: ContactReader, companies: CompanyReader) => new ContactsPersonDirectory(contacts, companies), inject: [CONTACT_READER, COMPANY_READER] },
     { provide: BULLETIN_COMPANIES, useFactory: (companies: CompanyReader) => new ContactsBulletinCompanies(companies), inject: [COMPANY_READER] },
     { provide: BULLETIN_CUSTOMERS, useFactory: (contacts: Model<ContactDoc>, tenant: TenantContext) => new MongoBulletinCustomers(new TenantScopedCollection(contacts, tenant)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
     { provide: BULLETIN_HELP_DESK, useFactory: (helpDesks: HelpDeskDirectory, policy: ContactReadPolicy) => new ContactsBulletinHelpDesk(helpDesks, policy), inject: [HELP_DESK_DIRECTORY, ContactReadPolicy] },
@@ -381,6 +384,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
     BULLETIN_COMPANIES, // what Shirase injects to tell something to the customers of some companies only (ADR-0173 §2)
     BULLETIN_CUSTOMERS, // and to keep who said «Me pasa lo mismo» (ADR-0173 §4)
     BULLETIN_HELP_DESK, // and to know who may see who they are (ADR-0173 §10)
+    PERSON_DIRECTORY, // what privacy injects to find who asked for their data (ADR-0191 §1)
     COMPANY_PEOPLE_DIRECTORY, // and whoever follows the training of a company who belongs to it (ADR-0170 §10)
   ],
 })

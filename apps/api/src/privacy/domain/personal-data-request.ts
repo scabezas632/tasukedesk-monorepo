@@ -6,11 +6,14 @@ import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { answerDayOf, dayOf, extendedDayOf, isRequestDay } from './deadline.js';
 import type { RequestDay } from './deadline.js';
+import { addressOf, marksOf, NOBODY_MARKED, sameMarks } from './erasure-plan.js';
+import type { ErasurePlan, KeepReason, PersonMarks } from './erasure-plan.js';
 import {
   InvalidPersonalDataRequestError,
   PersonalDataErasureNotDoneError,
   PersonalDataIdentityNotCheckedError,
   PersonalDataRequestClosedError,
+  PersonalDataRequestNotErasureError,
   PersonalDataRequestNotExtendableError,
 } from './privacy.errors.js';
 
@@ -32,8 +35,6 @@ export type RejectionReason = (typeof REJECTION_REASONS)[number];
 
 export const REQUEST_PREFIX = 'PRI';
 const MAX_NAME = 200;
-const MAX_EMAIL = 254;
-const EMAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+$/;
 
 export interface RequestPerson {
   readonly name: string | null;
@@ -68,6 +69,8 @@ export interface PersonalDataRequestSnapshot {
   readonly identityCheck: IdentityCheck | null;
   readonly ticket: RequestTicket | null;
   readonly extension: { readonly reason: ExtensionReason; readonly at: Date; readonly by: string } | null;
+  /** `null` for what is not an erasure. */
+  readonly erasure: ErasurePlan | null;
   readonly outcome: RequestOutcome | null;
   readonly openedBy: string;
   readonly openedAt: Date;
@@ -83,9 +86,12 @@ export interface NewPersonalDataRequest {
   readonly ticket: RequestTicket | null;
 }
 
+export type ErasurePlanRefusal = PersonalDataRequestClosedError | PersonalDataRequestNotErasureError;
+type RequestFact = 'opened' | 'identity-checked' | 'extended' | 'person-marked' | 'ticket-kept' | 'ticket-not-kept' | 'answered' | 'rejected';
+
 function personOf({ name, email }: RequestPerson): Result<RequestPerson, InvalidPersonalDataRequestError> {
-  const address = email.trim().normalize('NFC').toLowerCase();
-  if (address.length > MAX_EMAIL || !EMAIL.test(address)) return Err(new InvalidPersonalDataRequestError('email'));
+  const address = addressOf(email);
+  if (address === undefined) return Err(new InvalidPersonalDataRequestError('email'));
   const text = (name ?? '').trim().normalize('NFC');
   if (characterCount(text) > MAX_NAME) return Err(new InvalidPersonalDataRequestError('name'));
   return Ok({ name: text === '' ? null : text, email: address });
@@ -122,6 +128,7 @@ export class PersonalDataRequest extends AggregateRoot<string> {
       identityCheck,
       ticket,
       extension: null,
+      erasure: kind === 'ERASURE' ? NOBODY_MARKED : null,
       outcome: null,
       openedBy: agentOf(ctx),
       openedAt: ctx.now,
@@ -169,6 +176,48 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
+  /** The plan of an erasure that may still change. */
+  planToChange(): Result<ErasurePlan, ErasurePlanRefusal> {
+    if (this.state.erasure === null) return Err(new PersonalDataRequestNotErasureError());
+    return this.isClosed ? Err(new PersonalDataRequestClosedError()) : Ok(this.state.erasure);
+  }
+
+  /** Who the person is among our contacts, and the addresses of theirs that are only in copy: what was marked before is replaced. */
+  mark(marks: PersonMarks, ctx: DomainContext): Result<void, InvalidPersonalDataRequestError | ErasurePlanRefusal> {
+    const plan = this.planToChange();
+    if (plan.isErr()) return plan;
+    const next = marksOf(marks);
+    if (next.isErr()) return next;
+    const { contactIds, addresses } = next.unwrap();
+    if (sameMarks(plan.unwrap(), next.unwrap())) return Ok(undefined);
+    this.state = { ...this.state, erasure: { ...plan.unwrap(), contactIds, addresses } };
+    this.emit('person-marked', { contacts: contactIds.length, addresses: addresses.length }, ctx);
+    return Ok(undefined);
+  }
+
+  /** Leaves one ticket out of the erasure, never all of them at once. */
+  keep(ticketId: string, reason: KeepReason, ctx: DomainContext): Result<void, ErasurePlanRefusal> {
+    const plan = this.planToChange();
+    if (plan.isErr()) return plan;
+    const { kept } = plan.unwrap();
+    const before = kept.find((ticket) => ticket.ticketId === ticketId);
+    if (before?.reason === reason) return Ok(undefined);
+    const now = { ticketId, reason, at: ctx.now, by: agentOf(ctx) };
+    this.state = { ...this.state, erasure: { ...plan.unwrap(), kept: before === undefined ? [...kept, now] : kept.map((ticket) => (ticket === before ? now : ticket)) } };
+    this.emit('ticket-kept', { ticketId, reason }, ctx);
+    return Ok(undefined);
+  }
+
+  stopKeeping(ticketId: string, ctx: DomainContext): Result<void, ErasurePlanRefusal> {
+    const plan = this.planToChange();
+    if (plan.isErr()) return plan;
+    const kept = plan.unwrap().kept.filter((ticket) => ticket.ticketId !== ticketId);
+    if (kept.length === plan.unwrap().kept.length) return Ok(undefined);
+    this.state = { ...this.state, erasure: { ...plan.unwrap(), kept } };
+    this.emit('ticket-not-kept', { ticketId }, ctx);
+    return Ok(undefined);
+  }
+
   /** It was attended by hand and the person has their answer. An erasure ends by itself, once it is done. */
   answer(ctx: DomainContext): Result<void, PersonalDataRequestClosedError | PersonalDataIdentityNotCheckedError | PersonalDataErasureNotDoneError> {
     if (this.isClosed) return Err(new PersonalDataRequestClosedError());
@@ -194,12 +243,13 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     return this.peekEvents().length > 0;
   }
 
-  /** ADR-0191 §8: what stays is the proof of what was done, without the name nor the address. */
+  /** ADR-0191 §8: what stays is the proof of what was done, without who they were: not the name, nor an address, nor their contacts. */
   private close(result: RequestOutcome['result'], reason: RejectionReason | null, ctx: DomainContext): void {
-    this.state = { ...this.state, person: null, outcome: { result, reason, at: ctx.now, by: agentOf(ctx) } };
+    const erasure = this.state.erasure === null ? null : { ...NOBODY_MARKED, kept: this.state.erasure.kept };
+    this.state = { ...this.state, person: null, erasure, outcome: { result, reason, at: ctx.now, by: agentOf(ctx) } };
   }
 
-  private emit(what: 'opened' | 'identity-checked' | 'extended' | 'answered' | 'rejected', payload: Record<string, unknown>, ctx: DomainContext): void {
+  private emit(what: RequestFact, payload: Record<string, unknown>, ctx: DomainContext): void {
     this.record(eventOf(`privacy.request-${what}`, { type: 'PersonalDataRequest', id: this.id, productId: null }, { requestId: this.id, ...payload }, ctx));
   }
 }

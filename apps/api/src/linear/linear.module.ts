@@ -44,6 +44,8 @@ import { TENANT_REPOSITORY } from '../tenancy/tenancy.tokens.js';
 import type { AttachmentRepository } from '../ticketing/domain/attachment.repository.js';
 import type { MessageRepository } from '../ticketing/domain/message.repository.js';
 import type { TicketRepository } from '../ticketing/domain/ticket.repository.js';
+import { externalCopyRegistration, ExternalCopiesModule } from '../privacy/external-copies.module.js';
+import { LinearExternalCopies } from './infrastructure/persistence/linear-external-copies.js';
 import { StoreTicketTexts } from '../ticketing/infrastructure/store-ticket-texts.js';
 import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
@@ -228,6 +230,7 @@ class LinearHandlerRegistration implements OnModuleInit {
     SchedulingModule,
     SharedModule,
     SecretSealingModule,
+    ExternalCopiesModule,
     IdentityModule,
     ProductsModule,
     ContactsModule,
@@ -317,6 +320,8 @@ class LinearHandlerRegistration implements OnModuleInit {
         new MongoLinearTicketIssueRepository(new TenantScopedCollection(models.model<LinearTicketIssueDoc>('LinearTicketIssue', LinearTicketIssueSchema), tenants), writer),
       inject: [TENANT_MODELS, TENANT_CONTEXT, AGGREGATE_WRITER],
     },
+    // ADR-0191 §7: the issues that say what a ticket says.
+    externalCopyRegistration('linear', (models: TenantModels, tenants: TenantContext) => new LinearExternalCopies(new TenantScopedCollection(models.model<LinearTicketIssueDoc>('LinearTicketIssue', LinearTicketIssueSchema), tenants)), [TENANT_MODELS, TENANT_CONTEXT]),
     { provide: LINEAR_ISSUES, useFactory: (config: ConfigType<typeof linearConfig>) => new LinearGraphqlIssues(config), inject: [linearConfig.KEY] },
     {
       provide: TicketingLinearTicketSource,

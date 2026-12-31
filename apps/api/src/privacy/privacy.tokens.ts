@@ -8,5 +8,12 @@ export const PRIVACY_AGENT_NAMES = Symbol('PrivacyAgentNames');
 export const PRIVACY_OFFICERS = Symbol('PrivacyOfficers');
 /** Bound by `NotificationsModule`: tells the officers that a request is about to be due. */
 export const PRIVACY_NOTIFIER = Symbol('PrivacyNotifier');
+/** Bound by `ContactsModule`: who may be the person of a request. */
+export const PERSON_DIRECTORY = Symbol('PersonDirectory');
+/** Bound by `TicketStoreModule`: the tickets of a person. */
+export const PERSON_TICKETS = Symbol('PersonTickets');
+/** The registry of what each integration copied outside (`ExternalCopiesModule`). */
+export const EXTERNAL_COPY_SOURCES = Symbol('ExternalCopySources');
 export const PRIVACY_WRITING_DEPS = Symbol('PrivacyWritingDeps');
 export const PRIVACY_READING_DEPS = Symbol('PrivacyReadingDeps');
+export const ERASURE_PLANNING_DEPS = Symbol('ErasurePlanningDeps');

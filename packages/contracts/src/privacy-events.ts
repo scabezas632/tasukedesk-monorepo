@@ -17,6 +17,11 @@ export const privacyEventSchemas = {
   }),
   'privacy.request-identity-checked': z.strictObject({ requestId: id, identityCheck: z.enum(['REGISTERED_EMAIL', 'PRODUCT_SIGN_IN', 'OTHER']) }),
   'privacy.request-extended': z.strictObject({ requestId: id, reason: z.enum(['COMPLEX', 'MANY_REQUESTS']) }),
+  /** The officer said who the person is among the contacts: how many, never which. */
+  'privacy.request-person-marked': z.strictObject({ requestId: id, contacts: z.int().min(0), addresses: z.int().min(0) }),
+  /** One ticket is left out of an erasure, or it is not any more. */
+  'privacy.request-ticket-kept': z.strictObject({ requestId: id, ticketId: id, reason: z.enum(['LEGAL_DUTY', 'LEGAL_CLAIMS']) }),
+  'privacy.request-ticket-not-kept': z.strictObject({ requestId: id, ticketId: id }),
   'privacy.request-answered': facts,
   'privacy.request-rejected': z.strictObject({
     requestId: id,

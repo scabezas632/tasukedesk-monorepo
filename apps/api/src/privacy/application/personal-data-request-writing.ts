@@ -5,18 +5,19 @@ import type { DomainContext, DomainContextFactory } from '../../shared/kernel/do
 import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { PersonalDataRequest } from '../domain/personal-data-request.js';
 import type { ExtensionReason, IdentityCheck, RejectionReason, RequestKind, RequestTicket } from '../domain/personal-data-request.js';
 import type { PersonalDataRequestRepository } from '../domain/personal-data-request.repository.js';
-import { InvalidPersonalDataRequestError, PersonalDataRequestNotFoundError } from '../domain/privacy.errors.js';
+import { InvalidPersonalDataRequestError } from '../domain/privacy.errors.js';
 import type {
   PersonalDataErasureNotDoneError,
   PersonalDataIdentityNotCheckedError,
   PersonalDataNotAllowedError,
   PersonalDataRequestClosedError,
   PersonalDataRequestNotExtendableError,
+  PersonalDataRequestNotFoundError,
 } from '../domain/privacy.errors.js';
+import { loadRequest } from './load-request.js';
 import type { RequestTicketDirectory } from './ports/request-ticket.directory.js';
 import type { PrivacyPolicy } from './privacy.policy.js';
 import { planReminders } from './request-reminders.js';
@@ -37,8 +38,8 @@ interface Command {
   readonly actor: ActorRef;
   readonly correlationId?: string | undefined;
 }
-type RequestCommand = Command & { readonly requestId: string };
-type Refusal = PersonalDataNotAllowedError | PersonalDataRequestNotFoundError | ConcurrencyError;
+export type RequestCommand = Command & { readonly requestId: string };
+export type RequestRefusal = PersonalDataNotAllowedError | PersonalDataRequestNotFoundError | ConcurrencyError;
 
 export interface OpenPersonalDataRequestCommand extends Command {
   readonly kind: RequestKind;
@@ -92,23 +93,19 @@ export class OpenPersonalDataRequest {
   }
 }
 
-/** Policy first, store second: the request is loaded, decides, and is saved under its version only when it changed. */
-async function change<E>(
+/** The request is loaded, decides, and is saved under its version only when it changed. */
+export async function changeRequest<E>(
   deps: PersonalDataRequestWritingDeps,
   { actor, requestId, correlationId }: RequestCommand,
-  decide: (request: PersonalDataRequest, ctx: DomainContext) => Result<void, E>,
-): Promise<Result<void, E | Refusal>> {
-  const allowed = deps.policy.mayAttend(actor);
-  if (allowed.isErr()) return allowed;
-  const id = canonicalUuid(requestId);
-  if (id === undefined) return Err(new PersonalDataRequestNotFoundError());
+  decide: (request: PersonalDataRequest, ctx: DomainContext) => Result<void, E> | Promise<Result<void, E>>,
+): Promise<Result<void, E | RequestRefusal>> {
   const ctx = deps.contexts.create({ actor, correlationId });
-  return deps.unitOfWork.run(async (): Promise<Result<void, E | Refusal>> => {
-    const found = await deps.requests.findById(id);
-    if (found.isNone()) return Err(new PersonalDataRequestNotFoundError());
-    const request = found.unwrap();
+  return deps.unitOfWork.run(async (): Promise<Result<void, E | RequestRefusal>> => {
+    const loaded = await loadRequest(deps, { actor, requestId });
+    if (loaded.isErr()) return loaded;
+    const request = loaded.unwrap();
     const { dueOn } = request;
-    const decided = decide(request, ctx);
+    const decided = await decide(request, ctx);
     if (decided.isErr() || !request.hasChanges) return decided;
     const saved = await deps.requests.save(request);
     if (saved.isOk() && request.dueOn !== dueOn) await planReminders(deps.scheduler, request, ctx.now);
@@ -120,8 +117,8 @@ async function change<E>(
 export class CheckRequesterIdentity {
   constructor(private readonly deps: PersonalDataRequestWritingDeps) {}
 
-  execute(command: RequestCommand & { readonly identityCheck: IdentityCheck }): Promise<Result<void, Refusal | PersonalDataRequestClosedError>> {
-    return change(this.deps, command, (request, ctx) => request.checkIdentity(command.identityCheck, ctx));
+  execute(command: RequestCommand & { readonly identityCheck: IdentityCheck }): Promise<Result<void, RequestRefusal | PersonalDataRequestClosedError>> {
+    return changeRequest(this.deps, command, (request, ctx) => request.checkIdentity(command.identityCheck, ctx));
   }
 }
 
@@ -129,8 +126,8 @@ export class CheckRequesterIdentity {
 export class ExtendPersonalDataRequest {
   constructor(private readonly deps: PersonalDataRequestWritingDeps) {}
 
-  execute(command: RequestCommand & { readonly reason: ExtensionReason }): Promise<Result<void, Refusal | PersonalDataRequestClosedError | PersonalDataRequestNotExtendableError>> {
-    return change(this.deps, command, (request, ctx) => request.extend(command.reason, ctx));
+  execute(command: RequestCommand & { readonly reason: ExtensionReason }): Promise<Result<void, RequestRefusal | PersonalDataRequestClosedError | PersonalDataRequestNotExtendableError>> {
+    return changeRequest(this.deps, command, (request, ctx) => request.extend(command.reason, ctx));
   }
 }
 
@@ -138,8 +135,8 @@ export class ExtendPersonalDataRequest {
 export class AnswerPersonalDataRequest {
   constructor(private readonly deps: PersonalDataRequestWritingDeps) {}
 
-  execute(command: RequestCommand): Promise<Result<void, Refusal | PersonalDataRequestClosedError | PersonalDataIdentityNotCheckedError | PersonalDataErasureNotDoneError>> {
-    return change(this.deps, command, (request, ctx) => request.answer(ctx));
+  execute(command: RequestCommand): Promise<Result<void, RequestRefusal | PersonalDataRequestClosedError | PersonalDataIdentityNotCheckedError | PersonalDataErasureNotDoneError>> {
+    return changeRequest(this.deps, command, (request, ctx) => request.answer(ctx));
   }
 }
 
@@ -147,7 +144,7 @@ export class AnswerPersonalDataRequest {
 export class RejectPersonalDataRequest {
   constructor(private readonly deps: PersonalDataRequestWritingDeps) {}
 
-  execute(command: RequestCommand & { readonly reason: RejectionReason }): Promise<Result<void, Refusal | PersonalDataRequestClosedError>> {
-    return change(this.deps, command, (request, ctx) => request.reject(command.reason, ctx));
+  execute(command: RequestCommand & { readonly reason: RejectionReason }): Promise<Result<void, RequestRefusal | PersonalDataRequestClosedError>> {
+    return changeRequest(this.deps, command, (request, ctx) => request.reject(command.reason, ctx));
   }
 }

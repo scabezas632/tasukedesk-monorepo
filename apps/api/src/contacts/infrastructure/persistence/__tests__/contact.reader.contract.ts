@@ -156,6 +156,17 @@ export function contactReaderContract(make: () => Promise<ContactReaderWorld>): 
       expect(await world.reader.findByIds([])).toEqual([]);
     });
 
+    it('finds by every word of a name, or its beginning, in any product and without accents, the newest first and at most as many as asked', async () => {
+      const ana = await seed({ email: 'ana@acme.example.com', name: 'Ana Rojas', tickets: [PRODUCT_A] });
+      const maria = await seed({ email: 'maria@beta.example.com', name: 'Ana María Rójas', tickets: [PRODUCT_B] });
+      await seed({ email: 'bob@acme.example.com', name: 'Bob Rojas' });
+      await inTenant(OTHER_TENANT_ID, () => seed({ email: 'ana@there.example.com', name: 'Ana Rojas' }));
+      const found = async (name: string, limit = 10) => (await world.reader.findByName(name, limit)).map((row) => row.id);
+      expect(await found(' rojas, ANA ')).toEqual([maria, ana]);
+      expect(await found('ana roj', 1)).toEqual([maria]);
+      for (const nobody of ['ana soto', '', ' -.* ']) expect(await found(nobody)).toEqual([]);
+    });
+
     it('names everybody in a company, whatever products know them; a company nobody is in, one of another tenant and text that is not an id name nobody', async () => {
       const ana = await seed({ email: 'ana@acme.example.com', name: 'Ana', company: ACME, tickets: [PRODUCT_A] });
       const bob = await seed({ email: 'bob@acme.example.com', name: 'Bob', company: ACME });

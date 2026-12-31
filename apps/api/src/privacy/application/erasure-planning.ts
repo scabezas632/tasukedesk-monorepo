@@ -1,0 +1,59 @@
+import { Err } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import type { KeepReason } from '../domain/erasure-plan.js';
+import { InvalidPersonalDataRequestError } from '../domain/privacy.errors.js';
+import type { ErasurePlanRefusal } from '../domain/personal-data-request.js';
+import { changeRequest } from './personal-data-request-writing.js';
+import type { PersonalDataRequestWritingDeps, RequestCommand, RequestRefusal } from './personal-data-request-writing.js';
+import type { ExternalCopySources } from './ports/external-copies.js';
+import type { PersonDirectory } from './ports/person-directory.js';
+import type { PersonTickets } from './ports/person-tickets.js';
+
+export interface ErasurePlanningDeps extends PersonalDataRequestWritingDeps {
+  readonly people: PersonDirectory;
+  readonly personTickets: PersonTickets;
+  readonly external: ExternalCopySources;
+}
+
+type PlanRefusal = RequestRefusal | ErasurePlanRefusal | InvalidPersonalDataRequestError;
+
+/** ADR-0191 §1: the officer says which contacts are the person, and which addresses of theirs are only in copy. What was marked before is replaced. */
+export class MarkPerson {
+  constructor(private readonly deps: ErasurePlanningDeps) {}
+
+  execute(command: RequestCommand & { readonly contactIds: readonly string[]; readonly copyAddresses: readonly string[] }): Promise<Result<void, PlanRefusal>> {
+    return changeRequest(this.deps, command, async (request, ctx): Promise<Result<void, ErasurePlanRefusal | InvalidPersonalDataRequestError>> => {
+      const contactIds = [...new Set(command.contactIds.map((id) => canonicalUuid(id) ?? id))];
+      const known = contactIds.length === 0 ? [] : await this.deps.people.byIds(contactIds);
+      if (known.length < contactIds.length) return Err(new InvalidPersonalDataRequestError('contactIds'));
+      return request.mark({ contactIds, addresses: command.copyAddresses }, ctx);
+    });
+  }
+}
+
+type TicketCommand = RequestCommand & { readonly ticketId: string };
+
+/** ADR-0191 §4: one ticket stays, because the law orders to keep it or it is needed for a claim. Only one the erasure would take. */
+export class KeepTicket {
+  constructor(private readonly deps: ErasurePlanningDeps) {}
+
+  execute(command: TicketCommand & { readonly reason: KeepReason }): Promise<Result<void, PlanRefusal>> {
+    return changeRequest(this.deps, command, async (request, ctx): Promise<Result<void, ErasurePlanRefusal | InvalidPersonalDataRequestError>> => {
+      const plan = request.planToChange();
+      if (plan.isErr()) return plan;
+      const ticketId = canonicalUuid(command.ticketId);
+      const theirs = await this.deps.personTickets.openedBy(plan.unwrap().contactIds);
+      if (ticketId === undefined || !theirs.some(({ id }) => id === ticketId)) return Err(new InvalidPersonalDataRequestError('ticketId'));
+      return request.keep(ticketId, command.reason, ctx);
+    });
+  }
+}
+
+export class StopKeepingTicket {
+  constructor(private readonly deps: ErasurePlanningDeps) {}
+
+  execute(command: TicketCommand): Promise<Result<void, PlanRefusal>> {
+    return changeRequest(this.deps, command, (request, ctx) => request.stopKeeping(canonicalUuid(command.ticketId) ?? command.ticketId, ctx));
+  }
+}

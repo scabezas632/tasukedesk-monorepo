@@ -1,4 +1,4 @@
-import { personalDataRequestOpenedSchema, personalDataRequestPageSchema, personalDataRequestSchema } from '@tasuke/contracts';
+import { erasurePreviewSchema, foundPersonSchema, personalDataRequestOpenedSchema, personalDataRequestPageSchema, personalDataRequestSchema } from '@tasuke/contracts';
 import type { PersonalDataRequest } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
@@ -8,7 +8,7 @@ import { configurationWorld } from './support/configuration-world.js';
 import { captureLogs } from './support/log-capture.js';
 import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
-import { admin } from './support/ticketing-world.js';
+import { admin, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, UNKNOWN } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
 /** What people ask about their own data through the real app (ADR-0191 §1, §2). What another organization sees and changes is `cross-tenant-routes`. */
@@ -55,6 +55,42 @@ describe('the requests about personal data through the app: /v1/privacy/requests
     await w.as(w.http.post(`${requests}/${rejected}/rejection`), officer).send({ reason: 'IDENTITY_NOT_PROVEN' }).expect(204);
     const ids = async (query: string) => personalDataRequestPageSchema.parse((await w.as(w.http.get(`${requests}${query}`), officer).expect(200)).body).items.map((item) => item.id);
     expect([await ids(''), await ids('?state=CLOSED')]).toEqual([[kept], [rejected]]);
+  });
+
+  it('finds who asked, marks them, and says what an erasure would take before anybody confirms it', async () => {
+    const ticket = async (): Promise<string> => ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+    const [first, second] = [await ticket(), await ticket()];
+    const id = await open({ kind: 'ERASURE', name: undefined, email: SECRET_EMAIL });
+    const search = async (body: object) => {
+      const answer = await w.as(w.http.post(`${requests}/${id}/person-search`), officer).send(body).expect(200);
+      expect(answer.headers['cache-control']).toBe('no-store');
+      return foundPersonSchema.parse(answer.body);
+    };
+    const { contacts } = await search({});
+    expect(contacts).toMatchObject([{ displayName: SECRET_NAME, email: SECRET_EMAIL, tickets: 2 }]);
+    expect((await search({ text: 'canary, jane' })).contacts).toEqual(contacts);
+    expect((await search({ text: 'nobody' })).contacts).toEqual([]);
+
+    const contactIds = contacts.map(({ contactId }) => contactId);
+    await w.as(w.http.put(`${requests}/${id}/person`), officer).send({ contactIds: [UNKNOWN], copyAddresses: [] }).expect(422);
+    await w.as(w.http.put(`${requests}/${id}/person`), officer).send({ contactIds, copyAddresses: [] }).expect(204);
+    await w.as(w.http.put(`${requests}/${id}/kept-tickets/${UNKNOWN}`), officer).send({ reason: 'LEGAL_DUTY' }).expect(422);
+    await w.as(w.http.put(`${requests}/${id}/kept-tickets/${first}`), officer).send({ reason: 'LEGAL_CLAIMS' }).expect(204);
+    const preview = async () => erasurePreviewSchema.parse((await w.as(w.http.get(`${requests}/${id}/erasure`), officer).expect(200)).body);
+    expect(await preview()).toMatchObject({
+      contacts: [{ email: SECRET_EMAIL }],
+      tickets: [{ id: second, open: true, kept: null }, { id: first, open: true, kept: 'LEGAL_CLAIMS' }],
+      inCopy: [],
+      counts: { tickets: 1, messages: 1, files: 0 },
+      external: [{ destination: 'SLACK', copies: 0 }, { destination: 'LINEAR', copies: 0 }, { destination: 'GMAIL', copies: 0 }],
+      blocked: true,
+    });
+    await w.as(w.http.delete(`${requests}/${id}/kept-tickets/${first}`), officer).expect(204);
+    expect((await preview()).counts).toEqual({ tickets: 2, messages: 2, files: 0 });
+
+    const other = await open();
+    expect(w.problem(await w.as(w.http.get(`${requests}/${other}/erasure`), officer).expect(409)).code).toBe('PERSONAL_DATA_REQUEST_NOT_ERASURE');
+    await w.as(w.http.get(`${requests}/${id}/erasure`), world.owner).expect(403);
   });
 
   it('is closed to everybody else, whoever administers the organization included', async () => {

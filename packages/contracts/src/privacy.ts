@@ -83,3 +83,55 @@ export type PersonalDataRequest = z.infer<typeof personalDataRequestSchema>;
 
 export const personalDataRequestPageSchema = z.object({ items: z.array(personalDataRequestSchema), nextCursor: z.string().nullable() }).meta({ id: 'PersonalDataRequestPage' });
 export type PersonalDataRequestPage = z.infer<typeof personalDataRequestPageSchema>;
+
+/** `text`: another name or another address to look for. Without it, the ones the person gave when they asked. It travels in the body, never in the address of the page. */
+export const findPersonRequestSchema = z.strictObject({ text: z.string().trim().normalize('NFC').min(2).max(254).optional() }).meta({ id: 'FindPersonRequest' });
+export type FindPersonRequest = z.infer<typeof findPersonRequestSchema>;
+
+const knownContact = { contactId: id, displayName: z.string(), email: z.string(), companyName: z.string().nullable() };
+
+/**
+ * Whoever may be the person. `tickets`: how many each contact opened. `more`: the name finds more than the 50 that are listed. `copy`: the address is, or was, in copy of that many
+ * tickets; `null` when none was looked for or it is in none.
+ */
+export const foundPersonSchema = z
+  .object({
+    contacts: z.array(z.object({ ...knownContact, tickets: z.int() })),
+    more: z.boolean(),
+    copy: z.object({ address: z.string(), tickets: z.int() }).nullable(),
+  })
+  .meta({ id: 'FoundPerson' });
+export type FoundPerson = z.infer<typeof foundPersonSchema>;
+
+/** Which contacts are the person, and which addresses of theirs are only in copy. It replaces what was marked before. */
+export const markPersonRequestSchema = z
+  .strictObject({ contactIds: z.array(z.string().max(100)).max(50), copyAddresses: z.array(z.string().trim().min(3).max(254)).max(50) })
+  .meta({ id: 'MarkPersonRequest' });
+export type MarkPersonRequest = z.infer<typeof markPersonRequestSchema>;
+
+/** Why a ticket stays although the person asked to erase it: the law orders to keep it, or it is needed for a claim. */
+export const keepTicketReasonSchema = z.enum(['LEGAL_DUTY', 'LEGAL_CLAIMS']);
+export type KeepTicketReason = z.infer<typeof keepTicketReasonSchema>;
+
+export const keepTicketRequestSchema = z.strictObject({ reason: keepTicketReasonSchema }).meta({ id: 'KeepTicketRequest' });
+export type KeepTicketRequest = z.infer<typeof keepTicketRequestSchema>;
+
+export const externalDestinationSchema = z.enum(['SLACK', 'LINEAR', 'GMAIL']);
+export type ExternalDestination = z.infer<typeof externalDestinationSchema>;
+
+/**
+ * What an erasure would take. `tickets`: those of the person and the ones that repeat them, the newest first; `kept` says why one is left out. `inCopy`: the tickets of somebody
+ * else they took part in, which lose their address and what they wrote. `counts` are of the tickets that are erased. `blocked`: one of `tickets` is still open.
+ */
+export const erasurePreviewSchema = z
+  .object({
+    contacts: z.array(z.object(knownContact)),
+    copyAddresses: z.array(z.string()),
+    tickets: z.array(z.object({ id, number: z.string(), subject: z.string().nullable(), openedAt: instant, open: z.boolean(), kept: keepTicketReasonSchema.nullable() })),
+    inCopy: z.array(z.object({ id, number: z.string() })),
+    counts: z.object({ tickets: z.int(), messages: z.int(), files: z.int() }),
+    external: z.array(z.object({ destination: externalDestinationSchema, copies: z.int() })),
+    blocked: z.boolean(),
+  })
+  .meta({ id: 'ErasurePreview' });
+export type ErasurePreview = z.infer<typeof erasurePreviewSchema>;

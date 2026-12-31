@@ -4,6 +4,7 @@ import {
   PersonalDataIdentityNotCheckedError,
   PersonalDataNotAllowedError,
   PersonalDataRequestClosedError,
+  PersonalDataRequestNotErasureError,
   PersonalDataRequestNotExtendableError,
   PersonalDataRequestNotFoundError,
 } from '../../../privacy/domain/privacy.errors.js';
@@ -943,6 +944,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvalidPersonalDataRequestError, 422, 'Invalid personal data request'],
   [PersonalDataRequestNotFoundError, 404, 'Personal data request not found'],
   [PersonalDataRequestClosedError, 409, 'Personal data request closed'],
+  [PersonalDataRequestNotErasureError, 409, 'Personal data request not an erasure'],
   [PersonalDataRequestNotExtendableError, 409, 'Personal data request not extendable'],
   [PersonalDataIdentityNotCheckedError, 409, 'Personal data identity not checked'],
   [PersonalDataErasureNotDoneError, 409, 'Personal data erasure not done'],

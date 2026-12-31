@@ -1,0 +1,16 @@
+export interface KnownContact {
+  readonly contactId: string;
+  readonly displayName: string;
+  readonly email: string;
+  readonly companyName: string | null;
+}
+
+/** Implemented by the contacts context: who may be the person of a request (ADR-0191 §1), in every product. Only the officer reads it: it carries names and addresses. */
+export interface PersonDirectory {
+  /** The contacts with exactly that address. */
+  byEmail(email: string): Promise<readonly KnownContact[]>;
+  /** The contacts whose name has every word, or the beginning of one, whatever the letter case and the accents: the newest first, at most `limit`. */
+  byName(name: string, limit: number): Promise<readonly KnownContact[]>;
+  /** In any order. One that does not exist, or what is not an id, is left out. */
+  byIds(contactIds: readonly string[]): Promise<readonly KnownContact[]>;
+}

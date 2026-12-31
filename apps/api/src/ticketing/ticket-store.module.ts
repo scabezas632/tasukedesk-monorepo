@@ -18,6 +18,14 @@ import { MongoBulletinTickets } from './infrastructure/persistence/mongo-bulleti
 import { MongoResolutionTicketsReader } from './infrastructure/persistence/mongo-resolution-tickets.reader.js';
 import { MongoSupportTicketCountsReader } from './infrastructure/persistence/mongo-support-ticket-counts.reader.js';
 import { MongoTicketRepository } from './infrastructure/persistence/mongo-ticket.repository.js';
+import { externalCopyRegistration, ExternalCopiesModule } from '../privacy/external-copies.module.js';
+import { PERSON_TICKETS } from '../privacy/privacy.tokens.js';
+import { EmailConversationSchema } from './infrastructure/persistence/email-conversation.schema.js';
+import type { EmailConversationDoc } from './infrastructure/persistence/email-conversation.schema.js';
+import { GmailExternalCopies } from './infrastructure/persistence/gmail-external-copies.js';
+import { MongoPersonTickets } from './infrastructure/persistence/mongo-person-tickets.js';
+import { TicketDependencySchema } from './infrastructure/persistence/ticket-dependency.schema.js';
+import type { TicketDependencyDoc } from './infrastructure/persistence/ticket-dependency.schema.js';
 import { RESOLUTION_TICKETS_READER, SUPPORT_TICKET_COUNTS_READER } from '../analytics/analytics.tokens.js';
 import { BULLETIN_TICKETS } from '../bulletins/bulletins.tokens.js';
 import { TicketSchema } from './infrastructure/persistence/ticket.schema.js';
@@ -44,6 +52,7 @@ import { TICKET_CONTACT_PRESENCE_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET
  */
 /** ADR-0120 §5 «Unificar»: the product fields unified into organization fields, which the ticket repository maps on save. */
 const attachmentsOf = (models: TenantModels): Model<AttachmentDoc> => models.model<AttachmentDoc>('Attachment', AttachmentSchema);
+const conversationsOf = (models: TenantModels): Model<EmailConversationDoc> => models.model<EmailConversationDoc>('EmailConversation', EmailConversationSchema);
 const mergesOf = (models: TenantModels): Model<CustomFieldMergeDoc> => models.model<CustomFieldMergeDoc>('CustomFieldMerge', CustomFieldMergeSchema);
 
 @Injectable()
@@ -62,7 +71,7 @@ class TicketingEventRegistration implements OnModuleInit {
  * shape as `AgentStoreModule`. `ProductsModule` binds its `TeamTicketOwnershipReader` to the reader exported here (ADR-0025).
  */
 @Module({
-  imports: [MongoModule, EventingModule],
+  imports: [MongoModule, EventingModule, ExternalCopiesModule],
   providers: [
     { provide: TICKET_MODEL, useFactory: (models: TenantModels) => models.model<TicketDoc>('Ticket', TicketSchema), inject: [TENANT_MODELS] },
     {
@@ -134,8 +143,23 @@ class TicketingEventRegistration implements OnModuleInit {
       useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new MongoBulletinTickets(new TenantScopedCollection(model, tenants)),
       inject: [TICKET_MODEL, TENANT_CONTEXT],
     },
+    // Implements the privacy port `PersonTickets`: the tickets of somebody who asked to erase their data (ADR-0191 §4).
+    {
+      provide: PERSON_TICKETS,
+      useFactory: (model: Model<TicketDoc>, tenants: TenantContext, models: TenantModels) =>
+        new MongoPersonTickets({
+          tickets: new TenantScopedCollection(model, tenants),
+          messages: new TenantScopedCollection(models.model<MessageDoc>('Message', MessageSchema), tenants),
+          attachments: new TenantScopedCollection(attachmentsOf(models), tenants),
+          conversations: new TenantScopedCollection(conversationsOf(models), tenants),
+          dependencies: new TenantScopedCollection(models.model<TicketDependencyDoc>('TicketDependency', TicketDependencySchema), tenants),
+        }),
+      inject: [TICKET_MODEL, TENANT_CONTEXT, TENANT_MODELS],
+    },
+    // ADR-0191 §7: the mail that stays in the support mailboxes.
+    externalCopyRegistration('gmail', (models: TenantModels, tenants: TenantContext) => new GmailExternalCopies(new TenantScopedCollection(conversationsOf(models), tenants)), [TENANT_MODELS, TENANT_CONTEXT]),
     TicketingEventRegistration,
   ],
-  exports: [BULLETIN_TICKETS, RESOLUTION_TICKETS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, CUSTOM_FIELD_UNIFICATION_TICKETS, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
+  exports: [BULLETIN_TICKETS, PERSON_TICKETS, RESOLUTION_TICKETS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, CUSTOM_FIELD_UNIFICATION_TICKETS, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
 })
 export class TicketStoreModule {}

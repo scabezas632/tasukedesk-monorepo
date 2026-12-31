@@ -1,0 +1,148 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { documentsRead, openTestDatabase } from '../../../../../test/support/mongo.js';
+import type { TestDatabase } from '../../../../../test/support/mongo.js';
+import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { AttachmentSchema } from '../attachment.schema.js';
+import type { AttachmentDoc } from '../attachment.schema.js';
+import { EmailConversationSchema } from '../email-conversation.schema.js';
+import type { EmailConversationDoc } from '../email-conversation.schema.js';
+import { MessageSchema } from '../message.schema.js';
+import type { MessageDoc } from '../message.schema.js';
+import { MongoPersonTickets } from '../mongo-person-tickets.js';
+import { TicketDependencySchema } from '../ticket-dependency.schema.js';
+import type { TicketDependencyDoc } from '../ticket-dependency.schema.js';
+import { TicketSchema } from '../ticket.schema.js';
+import type { TicketDoc } from '../ticket.schema.js';
+
+const idOf = (kind: string, n: number): string => `00000000-0000-7000-8000-${kind}${String(n).padStart(12 - kind.length, '0')}`;
+const [ANA, EVA, TEAM] = [idOf('c', 1), idOf('c', 2), idOf('c', 3)];
+
+/** ADR-0191 §4: the tickets of a person, the ones that repeat them, and the ones of somebody else where they took part. */
+describe('MongoPersonTickets', () => {
+  let db: TestDatabase;
+  let tickets: MongoPersonTickets;
+  let next = 100;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    const models = {
+      tickets: db.connection.model<TicketDoc>('Ticket', TicketSchema),
+      messages: db.connection.model<MessageDoc>('Message', MessageSchema),
+      attachments: db.connection.model<AttachmentDoc>('Attachment', AttachmentSchema),
+      conversations: db.connection.model<EmailConversationDoc>('EmailConversation', EmailConversationSchema),
+      dependencies: db.connection.model<TicketDependencyDoc>('TicketDependency', TicketDependencySchema),
+    };
+    await Promise.all(Object.values(models).map((model) => model.init()));
+    tickets = new MongoPersonTickets({
+      tickets: scoped(models.tickets),
+      messages: scoped(models.messages),
+      attachments: scoped(models.attachments),
+      conversations: scoped(models.conversations),
+      dependencies: scoped(models.dependencies),
+    });
+  });
+  beforeEach(async () => {
+    await Promise.all(['tickets', 'messages', 'attachments', 'email_conversations', 'ticket_dependencies'].map((name) => db.connection.collection(name).deleteMany({})));
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+
+  const insert = async (collection: string, doc: Record<string, unknown>, tenant = TEST_TENANT_ID): Promise<void> => {
+    await db.connection.collection(collection).insertOne({ tenantId: toBinary(tenant), ...doc });
+  };
+  /** As the store keeps it, in the fields that are read. */
+  const ticket = async (n: number, contactId: string, over: Record<string, unknown> = {}, tenant = TEST_TENANT_ID): Promise<string> => {
+    const id = idOf('a', n);
+    const row = { number: `IBU-${n}`, state: 'PRODUCT', statusCategory: 'CLOSED', contactId: toBinary(contactId), createdAt: new Date(Date.UTC(2027, 0, n)), origin: null, pii: { subject: `Subject ${n}`, excerpt: '' } };
+    await insert('tickets', { _id: toBinary(id), ...row, ...over }, tenant);
+    return id;
+  };
+  const from = (kind: string, ticketId: string) => ({ origin: { kind, ticketId: toBinary(ticketId), messageId: kind === 'SPLIT' ? toBinary(idOf('b', 1)) : null } });
+  const message = (ticketId: string, author: { readonly type: string; readonly id?: string }, pii: Record<string, unknown> = {}): Promise<void> => {
+    next += 1;
+    return insert('messages', { _id: toBinary(idOf('b', next)), ticketId: toBinary(ticketId), author: author.id === undefined ? { type: author.type } : { type: author.type, id: toBinary(author.id) }, pii: { body: 'Hi', ...pii } });
+  };
+  const numbers = (rows: readonly { readonly number: string }[]): string[] => rows.map((row) => row.number);
+
+  it('says which tickets a contact opened, the newest first, and which are still open', async () => {
+    await ticket(1, ANA, { pii: { subject: null, excerpt: '' } });
+    await ticket(2, ANA, { statusCategory: 'WAITING_CUSTOMER' });
+    await ticket(3, ANA, { state: 'PENDING_TRIAGE', statusCategory: null });
+    await ticket(4, ANA, { state: 'DISCARDED', statusCategory: null });
+    await ticket(5, ANA, { statusCategory: 'SOLVED' });
+    await ticket(6, EVA);
+    expect(await tickets.openedBy([ANA])).toEqual([
+      { id: idOf('a', 5), number: 'IBU-5', subject: 'Subject 5', openedAt: new Date('2027-01-05T00:00:00.000Z'), open: false },
+      expect.objectContaining({ number: 'IBU-4', open: false }),
+      expect.objectContaining({ number: 'IBU-3', open: true }),
+      expect.objectContaining({ number: 'IBU-2', open: true }),
+      expect.objectContaining({ number: 'IBU-1', open: false, subject: null }),
+    ]);
+    expect(await tickets.countOf([ANA, EVA, TEAM])).toEqual(new Map([[ANA, 5], [EVA, 1]]));
+    expect(await tickets.openedBy([])).toEqual([]);
+  });
+
+  it('follows every ticket that repeats one of theirs, and the ones that repeat those, whoever they are of', async () => {
+    const first = await ticket(1, ANA);
+    const moved = await ticket(2, ANA, from('MOVE', first));
+    await ticket(3, EVA, from('SPLIT', moved));
+    await ticket(4, EVA, from('FOLLOW_UP', moved));
+    const request = await ticket(5, TEAM); // an internal request born from the moved one
+    await insert('ticket_dependencies', { _id: toBinary(idOf('d', 1)), originTicketId: toBinary(moved), dependentTicketId: toBinary(request) });
+    await ticket(6, TEAM, from('FOLLOW_UP', request));
+    await ticket(7, EVA, from('INACTIVE_PRODUCT_REPLY', first)); // what somebody else wrote to a product that is off: it repeats nothing
+    const own = await ticket(8, EVA);
+    await ticket(9, ANA, from('SPLIT', own)); // of hers, from one of Eva's: Eva's stays
+    expect(numbers(await tickets.openedBy([ANA])).sort()).toEqual(['IBU-1', 'IBU-2', 'IBU-3', 'IBU-4', 'IBU-5', 'IBU-6', 'IBU-9']);
+  });
+
+  it('finds the tickets of somebody else where they wrote, or where an address of theirs is or was in copy', async () => {
+    const [theirs, wrote, participant, waiting, added, removed, delivered, quiet] = [await ticket(1, ANA), await ticket(2, EVA), await ticket(3, EVA), await ticket(4, EVA), await ticket(5, EVA), await ticket(6, EVA), await ticket(7, EVA), await ticket(8, EVA)];
+    await message(theirs, { type: 'CONTACT', id: ANA });
+    await message(wrote, { type: 'CONTACT', id: ANA });
+    await message(wrote, { type: 'CONTACT', id: ANA }); // twice in the same one
+    await insert('email_conversations', { _id: toBinary(participant), pii: { participants: ['eva@example.test', 'ana@example.test'] } });
+    await insert('email_conversations', { _id: toBinary(waiting), pii: { participants: [], awaitingFirstReply: ['ana@example.test'] } });
+    await message(added, { type: 'AGENT', id: TEAM }, { copyAdd: ['ana@example.test'] });
+    await message(removed, { type: 'AGENT', id: TEAM }, { copyRemove: ['ana@example.test'] });
+    await message(delivered, { type: 'AGENT', id: TEAM }, { deliveredCc: ['ana@example.test'] });
+    await message(quiet, { type: 'AGENT', id: ANA }); // an id that is not of a contact, and an author without one
+    await message(quiet, { type: 'IMPORTED' }, { authorName: 'Ana' });
+    await insert('email_conversations', { _id: toBinary(quiet), pii: { participants: ['ana.other@example.test'] } });
+
+    const found = await tickets.takenPartIn({ contactIds: [ANA], addresses: ['ana@example.test'] }, [theirs]);
+    expect([...found].sort((a, b) => a.number.localeCompare(b.number))).toEqual([2, 3, 4, 5, 6, 7].map((n) => ({ id: idOf('a', n), number: `IBU-${n}` })));
+    expect(numbers(await tickets.takenPartIn({ contactIds: [ANA], addresses: [] }, [theirs, wrote]))).toEqual([]);
+    expect(await tickets.takenPartIn({ contactIds: [], addresses: [] }, [])).toEqual([]);
+  });
+
+  it('counts what the tickets hold: every message, whoever wrote it, and the files that are still there', async () => {
+    const [one, other] = [await ticket(1, ANA), await ticket(2, EVA)];
+    await message(one, { type: 'CONTACT', id: ANA });
+    await message(one, { type: 'AGENT', id: TEAM });
+    await message(other, { type: 'CONTACT', id: EVA });
+    for (const [n, state] of ['LINKED', 'LINKED', 'EXPIRED', 'PENDING'].entries()) await insert('attachments', { _id: toBinary(idOf('f', n)), ticketId: toBinary(one), state, uploadedAt: new Date() });
+    expect(await tickets.contentOf([one])).toEqual({ messages: 2, files: 2 });
+    expect(await tickets.contentOf([])).toEqual({ messages: 0, files: 0 });
+  });
+
+  it('never reads another tenant (ADR-0030)', async () => {
+    const mine = await ticket(1, ANA);
+    await message(mine, { type: 'CONTACT', id: ANA });
+    await insert('email_conversations', { _id: toBinary(mine), pii: { participants: ['ana@example.test'] } });
+    await inTenant(OTHER_TENANT_ID, async () => {
+      expect(await tickets.openedBy([ANA])).toEqual([]);
+      expect(await tickets.countOf([ANA])).toEqual(new Map());
+      expect(await tickets.takenPartIn({ contactIds: [ANA], addresses: ['ana@example.test'] }, [])).toEqual([]);
+      expect(await tickets.contentOf([mine])).toEqual({ messages: 0, files: 0 });
+    });
+  });
+
+  it('reads only the tickets of the person and their copies, however many there are', async () => {
+    const first = await ticket(1, ANA);
+    for (let n = 2; n < 60; n += 1) await ticket(n, EVA, n === 2 ? from('MOVE', first) : {});
+    expect(await documentsRead(db, 'tickets', () => tickets.openedBy([ANA]))).toBeLessThanOrEqual(3);
+  });
+});

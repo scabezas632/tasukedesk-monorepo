@@ -3,6 +3,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
+import { searchTokens } from '../../application/contact-search.js';
 import { MAX_EMAIL_LOOKUP } from '../../application/ports/contact.reader.js';
 import type { ContactListCriteria, ContactReader, ContactRow, ContactTextMatch } from '../../application/ports/contact.reader.js';
 import { normalizeEmail } from '../../domain/email.js';
@@ -17,12 +18,14 @@ export const CONTACT_LIST_PROJECTION = { 'pii.displayName': 1, 'pii.email': 1, c
 
 type Clause = Record<string, unknown>;
 
+const nameClause = (terms: readonly string[]): Clause => ({ 'pii.nameTokens': { $all: terms.map((term) => new RegExp(literalPrefix(term))) } });
+
 const binaries = (ids: readonly string[]) => ids.map(canonicalUuid).filter((id): id is string => id !== undefined).map(toBinary);
 
 /** The alternatives of a text search, or `undefined` when none can match. Each repeats what lets its index serve it (the partial filter of the address index). */
 function matchClause(match: ContactTextMatch, emailProductIds: readonly string[]): Clause | undefined {
   const alternatives: Clause[] = [];
-  if (match.nameTerms.length > 0) alternatives.push({ 'pii.nameTokens': { $all: match.nameTerms.map((term) => new RegExp(literalPrefix(term))) } });
+  if (match.nameTerms.length > 0) alternatives.push(nameClause(match.nameTerms));
   const companies = binaries(match.companyIds);
   if (companies.length > 0) alternatives.push({ companyId: { $in: companies } });
   const emailProducts = binaries(emailProductIds);
@@ -105,5 +108,10 @@ export class MongoContactReader implements ContactReader {
     if (normalized.length === 0) return [];
     const docs = await this.contacts.driver.find({ 'pii.email': { $in: normalized, $type: 'string' } }, { projection: CONTACT_LIST_PROJECTION, limit: normalized.length });
     return docs.map(rowOf);
+  }
+  async findByName(name: string, limit: number): Promise<readonly ContactRow[]> {
+    const terms = searchTokens(name);
+    if (terms.length === 0) return [];
+    return (await this.contacts.driver.find(nameClause(terms), { projection: CONTACT_LIST_PROJECTION, sort: CONTACT_LIST_SORT, limit })).map(rowOf);
   }
 }

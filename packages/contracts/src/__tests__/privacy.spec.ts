@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listPersonalDataRequestsQuerySchema, openPersonalDataRequestRequestSchema, privacyEventSchemas } from '../index.js';
+import { findPersonRequestSchema, keepTicketRequestSchema, listPersonalDataRequestsQuerySchema, markPersonRequestSchema, openPersonalDataRequestRequestSchema, privacyEventSchemas } from '../index.js';
 
 const REQUEST = '019a0000-0000-7000-8000-0000000000e1';
 
@@ -16,8 +16,17 @@ describe('the contracts of the requests about personal data (ADR-0191)', () => {
     expect(listPersonalDataRequestsQuerySchema.parse({})).toEqual({ state: 'OPEN' });
   });
 
+  it('looks for what they gave unless another text is written, and marks and keeps only from closed lists', () => {
+    expect(findPersonRequestSchema.parse({})).toEqual({});
+    expect(findPersonRequestSchema.safeParse({ text: ' a ' }).success).toBe(false);
+    expect(markPersonRequestSchema.safeParse({ contactIds: [] }).success).toBe(false); // both lists, so that nothing is forgotten by leaving one out
+    expect(markPersonRequestSchema.safeParse({ contactIds: Array.from({ length: 51 }, () => REQUEST), copyAddresses: [] }).success).toBe(false);
+    expect(keepTicketRequestSchema.safeParse({ reason: 'JUST_IN_CASE' }).success).toBe(false);
+  });
+
   it.each(Object.keys(privacyEventSchemas) as (keyof typeof privacyEventSchemas)[])('never lets %s say who asked', (type) => {
-    const facts = { requestId: REQUEST, number: 'PRI-1', kind: 'ERASURE', ticketId: null, identityCheck: 'OTHER', reason: type === 'privacy.request-extended' ? 'COMPLEX' : 'WITHDRAWN' };
+    const reasons: Partial<Record<typeof type, string>> = { 'privacy.request-extended': 'COMPLEX', 'privacy.request-ticket-kept': 'LEGAL_DUTY' };
+    const facts = { requestId: REQUEST, number: 'PRI-1', kind: 'ERASURE', ticketId: REQUEST, identityCheck: 'OTHER', contacts: 2, addresses: 0, reason: reasons[type] ?? 'WITHDRAWN' };
     const declared = Object.fromEntries(Object.entries(facts).filter(([key]) => key in privacyEventSchemas[type].shape));
     expect(privacyEventSchemas[type].safeParse(declared).success).toBe(true);
     for (const leak of [{ email: 'ana@example.test' }, { name: 'Ana' }, { person: { email: 'ana@example.test' } }]) {

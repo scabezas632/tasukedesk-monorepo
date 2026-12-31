@@ -24,6 +24,14 @@ const snapshotOf = (doc: PersonalDataRequestDoc): PersonalDataRequestSnapshot =>
   identityCheck: doc.identityCheck,
   ticket: doc.ticket === null ? null : { id: fromBinary(doc.ticket.id), number: doc.ticket.number },
   extension: doc.extension === null ? null : { reason: doc.extension.reason, at: doc.extension.at, by: fromBinary(doc.extension.by) },
+  erasure:
+    doc.erasure === null
+      ? null
+      : {
+          contactIds: doc.erasure.contactIds.map(fromBinary),
+          addresses: doc.pii?.copyAddresses ?? [],
+          kept: doc.erasure.kept.map(({ ticketId, reason, at, by }) => ({ ticketId: fromBinary(ticketId), reason, at, by: fromBinary(by) })),
+        },
   outcome: doc.outcome === null ? null : { result: doc.outcome.result, reason: doc.outcome.reason, at: doc.outcome.at, by: fromBinary(doc.outcome.by) },
   openedBy: fromBinary(doc.openedBy),
   openedAt: doc.openedAt,
@@ -33,12 +41,13 @@ const documentOf = (s: PersonalDataRequestSnapshot) => ({
   _id: toBinary(s.id),
   sequence: s.sequence,
   kind: s.kind,
-  pii: s.person,
+  pii: s.person === null ? null : { ...s.person, copyAddresses: s.erasure === null ? [] : [...s.erasure.addresses] },
   askedOn: s.askedOn,
   dueOn: s.dueOn,
   identityCheck: s.identityCheck,
   ticket: s.ticket === null ? null : { id: toBinary(s.ticket.id), number: s.ticket.number },
   extension: s.extension === null ? null : { ...s.extension, by: toBinary(s.extension.by) },
+  erasure: s.erasure === null ? null : { contactIds: s.erasure.contactIds.map(toBinary), kept: s.erasure.kept.map((ticket) => ({ ...ticket, ticketId: toBinary(ticket.ticketId), by: toBinary(ticket.by) })) },
   closed: s.outcome !== null,
   outcome: s.outcome === null ? null : { ...s.outcome, by: toBinary(s.outcome.by) },
   openedBy: toBinary(s.openedBy),

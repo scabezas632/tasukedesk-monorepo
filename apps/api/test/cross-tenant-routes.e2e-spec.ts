@@ -1217,6 +1217,20 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/privacy/requests/{id}': (_, b) => [probe('attacker', 'GET', `/v1/privacy/requests/${b.personalDataRequestId}`, NOT_FOUND)],
   'PUT /v1/privacy/requests/{id}/identity-check': (_, b) => [probe('attacker', 'PUT', `/v1/privacy/requests/${b.personalDataRequestId}/identity-check`, NOT_FOUND, { identityCheck: 'OTHER' })],
   'POST /v1/privacy/requests/{id}/extension': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/extension`, NOT_FOUND, { reason: 'COMPLEX' })],
+  'POST /v1/privacy/requests/{id}/person-search': (a, b) => [
+    probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/person-search`, NOT_FOUND, {}),
+    probe('attacker', 'POST', `/v1/privacy/requests/${a.personalDataRequestId}/person-search`, 200, { text: 'Canary' }), // it finds only the people of A
+  ],
+  'PUT /v1/privacy/requests/{id}/person': (a, b) => [
+    probe('attacker', 'PUT', `/v1/privacy/requests/${b.personalDataRequestId}/person`, NOT_FOUND, { contactIds: [], copyAddresses: [] }),
+    probe('attacker', 'PUT', `/v1/privacy/requests/${a.personalDataRequestId}/person`, 422, { contactIds: [b.contactId], copyAddresses: [] }),
+  ],
+  'GET /v1/privacy/requests/{id}/erasure': (_, b) => [probe('attacker', 'GET', `/v1/privacy/requests/${b.personalDataRequestId}/erasure`, NOT_FOUND)],
+  'PUT /v1/privacy/requests/{id}/kept-tickets/{ticketId}': (a, b) => [
+    probe('attacker', 'PUT', `/v1/privacy/requests/${b.personalDataRequestId}/kept-tickets/${b.ticketId}`, NOT_FOUND, { reason: 'LEGAL_DUTY' }),
+    probe('attacker', 'PUT', `/v1/privacy/requests/${a.personalDataRequestId}/kept-tickets/${b.ticketId}`, 422, { reason: 'LEGAL_DUTY' }),
+  ],
+  'DELETE /v1/privacy/requests/{id}/kept-tickets/{ticketId}': (_, b) => [probe('attacker', 'DELETE', `/v1/privacy/requests/${b.personalDataRequestId}/kept-tickets/${b.ticketId}`, NOT_FOUND)],
   'POST /v1/privacy/requests/{id}/answer': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/answer`, NOT_FOUND)],
   'POST /v1/privacy/requests/{id}/rejection': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/rejection`, NOT_FOUND, { reason: 'WITHDRAWN' })],
   // ADR-0173 §6: the connections with the monitoring are the organization's own. B's exists, and is nothing in A.

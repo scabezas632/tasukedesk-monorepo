@@ -60,6 +60,12 @@ export class InMemoryContactReader implements ContactReader, ContactKnownProduct
     return Promise.resolve(this.rows().filter((row) => normalized.has(row.email)));
   }
 
+  findByName(name: string, limit: number): Promise<readonly ContactRow[]> {
+    const terms = searchTokens(name);
+    const found = this.rows().filter((row) => terms.length > 0 && terms.every((term) => searchTokens(row.displayName).some((token) => token.startsWith(term))));
+    return Promise.resolve(found.sort((a, b) => (a.id < b.id ? 1 : -1)).slice(0, limit));
+  }
+
   private matches(row: ContactRow, match: ContactTextMatch, emailProductIds: readonly string[]): boolean {
     const tokens = searchTokens(row.displayName);
     const byName = match.nameTerms.length > 0 && match.nameTerms.every((term) => tokens.some((token) => token.startsWith(term)));

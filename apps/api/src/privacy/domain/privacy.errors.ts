@@ -10,7 +10,7 @@ export class PersonalDataNotAllowedError extends DomainError {
   }
 }
 
-export type PersonalDataRequestField = 'name' | 'email' | 'askedOn' | 'ticketNumber';
+export type PersonalDataRequestField = 'name' | 'email' | 'askedOn' | 'ticketNumber' | 'contactIds' | 'copyAddresses' | 'ticketId';
 
 /** What of a request cannot be: names the field, never the value. */
 export class InvalidPersonalDataRequestError extends DomainError {
@@ -56,5 +56,13 @@ export class PersonalDataErasureNotDoneError extends DomainError {
   readonly code = 'PERSONAL_DATA_ERASURE_NOT_DONE';
   constructor() {
     super('The erasure was not carried out');
+  }
+}
+
+/** ADR-0191 §4: only an erasure says who the person is and what is left out of it. */
+export class PersonalDataRequestNotErasureError extends DomainError {
+  readonly code = 'PERSONAL_DATA_REQUEST_NOT_ERASURE';
+  constructor() {
+    super('The personal data request is not an erasure');
   }
 }
