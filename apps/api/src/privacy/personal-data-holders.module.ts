@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
 import type { InjectionToken, Provider } from '@nestjs/common';
 import { PersonalDataHolders } from './application/ports/personal-data-holder.js';
-import type { ErasingContext, PersonalDataHolder } from './application/ports/personal-data-holder.js';
+import type { PersonalDataHolder } from './application/ports/personal-data-holder.js';
+import type { ErasingContext } from './domain/erasure-run.js';
 import { PERSONAL_DATA_HOLDERS } from './privacy.tokens.js';
 
 /** ADR-0191 §4: the registry of who erases a person from each context. A module of its own, importing nothing, so that each one registers its holder without a cycle. */

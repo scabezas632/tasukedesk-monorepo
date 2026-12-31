@@ -1,4 +1,4 @@
-import type { ErasingContext } from '../../application/ports/personal-data-holder.js';
+import type { ErasingContext } from '../../domain/erasure-run.js';
 
 /**
  * What every collection keeps about people (ADR-0191 §4). A test fails when a collection is missing here, so nobody adds one without deciding how a person is

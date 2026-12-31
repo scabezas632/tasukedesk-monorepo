@@ -1500,7 +1500,10 @@ export { privacyEventSchemas } from './privacy-events.js';
 export type { PrivacyEventType } from './privacy-events.js';
 export {
   checkRequesterIdentityRequestSchema,
+  confirmErasureRequestSchema,
+  erasingContextSchema,
   erasurePreviewSchema,
+  erasureRunSchema,
   extendPersonalDataRequestRequestSchema,
   externalDestinationSchema,
   findPersonRequestSchema,
@@ -1522,7 +1525,10 @@ export {
 } from './privacy.js';
 export type {
   CheckRequesterIdentityRequest,
+  ConfirmErasureRequest,
+  ErasingContext,
   ErasurePreview,
+  ErasureRun,
   ExtendPersonalDataRequestRequest,
   ExternalDestination,
   FindPersonRequest,

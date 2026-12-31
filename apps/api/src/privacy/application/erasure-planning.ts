@@ -1,3 +1,4 @@
+import type { Scheduler } from '../../shared/application/scheduler.js';
 import { Err } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -5,6 +6,7 @@ import type { KeepReason } from '../domain/erasure-plan.js';
 import { InvalidPersonalDataRequestError } from '../domain/privacy.errors.js';
 import type { ErasurePlanRefusal } from '../domain/personal-data-request.js';
 import { erasureScopeOf } from './erasure-scope.js';
+import { loadRequest } from './load-request.js';
 import { changeRequest } from './personal-data-request-writing.js';
 import type { PersonalDataRequestWritingDeps, RequestCommand, RequestRefusal } from './personal-data-request-writing.js';
 import type { ExternalCopySources } from './ports/external-copies.js';
@@ -15,6 +17,7 @@ export interface ErasurePlanningDeps extends PersonalDataRequestWritingDeps {
   readonly people: PersonDirectory;
   readonly personTickets: PersonTickets;
   readonly external: ExternalCopySources;
+  readonly scheduler: Pick<Scheduler, 'schedule' | 'cancelByKey'>;
 }
 
 type PlanRefusal = RequestRefusal | ErasurePlanRefusal | InvalidPersonalDataRequestError;
@@ -65,15 +68,16 @@ type TextCommand = RequestCommand & { readonly messageId: string };
 export class EraseText {
   constructor(private readonly deps: ErasurePlanningDeps) {}
 
-  execute(command: TextCommand): Promise<Result<void, PlanRefusal>> {
-    return changeRequest(this.deps, command, async (request, ctx): Promise<Result<void, ErasurePlanRefusal | InvalidPersonalDataRequestError>> => {
-      const plan = request.planToChange();
-      if (plan.isErr()) return plan;
-      const messageId = canonicalUuid(command.messageId);
-      const { mentions } = await erasureScopeOf(this.deps, plan.unwrap(), request.toSnapshot().person?.name ?? null);
-      if (messageId === undefined || !mentions.some((mention) => mention.messageId === messageId)) return Err(new InvalidPersonalDataRequestError('messageId'));
-      return request.eraseText(messageId, ctx);
-    });
+  /** The mentions are looked for before the unit of work: it goes over every ticket of the organization. */
+  async execute(command: TextCommand): Promise<Result<void, PlanRefusal>> {
+    const loaded = await loadRequest(this.deps, command);
+    if (loaded.isErr()) return loaded;
+    const plan = loaded.unwrap().planToChange();
+    if (plan.isErr()) return plan;
+    const messageId = canonicalUuid(command.messageId);
+    const { mentions } = await erasureScopeOf(this.deps, plan.unwrap(), loaded.unwrap().toSnapshot().person?.name ?? null);
+    if (messageId === undefined || !mentions.some((mention) => mention.messageId === messageId)) return Err(new InvalidPersonalDataRequestError('messageId'));
+    return changeRequest(this.deps, command, (request, ctx) => request.eraseText(messageId, ctx));
   }
 }
 

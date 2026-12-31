@@ -1,22 +1,9 @@
-import type { PersonMarks } from '../../domain/erasure-plan.js';
+import type { ErasingContext, ErasureReach } from '../../domain/erasure-run.js';
 
-/**
- * The contexts that erase a customer from their own collections (ADR-0191 §4), in the order they do it. The tickets go first: one that was opened again stops the
- * erasure before anything else is gone. The contacts go last: until then, the others still find the person by them.
- */
-export const ERASING_CONTEXTS = ['ticketing', 'escalations', 'satisfaction', 'knowledge', 'notifications', 'contacts'] as const;
-export type ErasingContext = (typeof ERASING_CONTEXTS)[number];
-
-/** What one erasure reaches, as it was when it started: once a ticket has no contact, nothing would find it again. */
-export interface ErasureTarget extends PersonMarks {
-  /** Their tickets and the copies of them, which lose every text. */
-  readonly erased: readonly string[];
-  /** The tickets of somebody else, which lose only what the person wrote and their addresses. */
-  readonly inCopy: readonly string[];
+/** What each context is told to erase. */
+export interface ErasureTarget extends ErasureReach {
   /** The ones the officer left out: nobody touches them. */
   readonly kept: readonly string[];
-  /** The messages in `inCopy` that others wrote and that lose their text too. */
-  readonly texts: readonly string[];
   readonly at: Date;
 }
 

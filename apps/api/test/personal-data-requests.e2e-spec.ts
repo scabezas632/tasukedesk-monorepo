@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { configurationWorld } from './support/configuration-world.js';
 import { captureLogs } from './support/log-capture.js';
 import { expectOk } from './support/result.js';
@@ -17,13 +19,17 @@ describe('the requests about personal data through the app: /v1/privacy/requests
   const { w } = world;
   const requests = '/v1/privacy/requests';
   const today = new Date().toISOString().slice(0, 10);
+  let agentId: string;
   let officer: Headers;
+  const signIn = async (): Promise<void> => {
+    officer = { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` };
+  };
 
   beforeEach(async () => {
     await w.connection.collection('personal_data_requests').deleteMany({});
-    const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Privacy Officer' }));
+    ({ agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Privacy Officer' })));
     await w.as(w.http.put(`/v1/agents/${agentId}/privacy-officer`), world.owner).expect(204);
-    officer = { Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` };
+    await signIn();
   });
 
   const open = async (over: object = {}): Promise<string> => {
@@ -91,6 +97,46 @@ describe('the requests about personal data through the app: /v1/privacy/requests
     const other = await open();
     expect(w.problem(await w.as(w.http.get(`${requests}/${other}/erasure`), officer).expect(409)).code).toBe('PERSONAL_DATA_REQUEST_NOT_ERASURE');
     await w.as(w.http.get(`${requests}/${id}/erasure`), world.owner).expect(403);
+  });
+
+  it('erases the person a day after it is confirmed, and nothing says who they were any more', async () => {
+    const customer = await w.customer();
+    const ticketId = ((await w.as(w.http.post('/v1/tickets'), customer).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+    const id = await open({ kind: 'ERASURE', name: SECRET_NAME, email: SECRET_EMAIL, identityCheck: 'REGISTERED_EMAIL' });
+    const { contacts } = foundPersonSchema.parse((await w.as(w.http.post(`${requests}/${id}/person-search`), officer).send({}).expect(200)).body);
+    await w.as(w.http.put(`${requests}/${id}/person`), officer).send({ contactIds: contacts.map(({ contactId }) => contactId), copyAddresses: [] }).expect(204);
+
+    const confirmation = `${requests}/${id}/erasure/confirmation`;
+    const confirm = (status: number, number = 'PRI-1') => w.as(w.http.post(confirmation), officer).send({ number }).expect(status);
+    expect(w.problem(await confirm(409)).code).toBe('PERSONAL_DATA_ERASURE_BLOCKED');
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/discard`), w.agent(w.ada)).send({ reason: 'SPAM' }).expect(200);
+    await confirm(422, 'PRI-9');
+    await w.as(w.http.post(confirmation), world.owner).send({ number: 'PRI-1' }).expect(403);
+    await confirm(204);
+    await w.as(w.http.delete(confirmation), officer).expect(204);
+    expect((await read(id)).run).toBeNull();
+    await confirm(204);
+    expect(await read(id)).toMatchObject({ run: { confirmedBy: { displayName: 'Privacy Officer' }, startedAt: null, counts: null } });
+    expect(w.problem(await w.as(w.http.post(`${requests}/${id}/erasure/retry`), officer).expect(409)).code).toBe('PERSONAL_DATA_ERASURE_NOT_STOPPED');
+
+    const runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
+    await runner.runDue();
+    expect((await read(id)).run?.startedAt).toBeNull(); // not before its time
+    w.clock.advance({ minutes: 24 * 60 });
+    await signIn(); // a day later
+    await runner.runDue();
+    const { run } = await read(id);
+    expect(run).toMatchObject({ counts: { tickets: 1, inCopy: 0, texts: 0 } });
+    expect(run?.steps.map(({ state }) => state)).toEqual(run?.steps.map(() => 'DONE'));
+    expect(run?.finishedAt).not.toBeNull();
+    expect(w.problem(await w.as(w.http.delete(confirmation), officer).expect(409)).code).toBe('PERSONAL_DATA_ERASURE_STARTED');
+    await w.as(w.http.post(`${requests}/${id}/answer`), officer).expect(204);
+
+    for (const { collectionName } of await w.connection.db!.collections()) {
+      const kept = JSON.stringify(await w.connection.collection(collectionName).find({}).toArray());
+      expect(kept, collectionName).not.toMatch(/canary/i);
+    }
+    expect(await w.connection.collection('tickets').countDocuments({})).toBe(1); // the ticket stays, for the statistics
   });
 
   it('is closed to everybody else, whoever administers the organization included', async () => {

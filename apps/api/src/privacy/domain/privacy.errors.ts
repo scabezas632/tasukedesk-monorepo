@@ -10,7 +10,7 @@ export class PersonalDataNotAllowedError extends DomainError {
   }
 }
 
-export type PersonalDataRequestField = 'name' | 'email' | 'askedOn' | 'ticketNumber' | 'contactIds' | 'copyAddresses' | 'ticketId' | 'messageId';
+export type PersonalDataRequestField = 'name' | 'email' | 'askedOn' | 'ticketNumber' | 'contactIds' | 'copyAddresses' | 'ticketId' | 'messageId' | 'number';
 
 /** What of a request cannot be: names the field, never the value. */
 export class InvalidPersonalDataRequestError extends DomainError {
@@ -64,5 +64,45 @@ export class PersonalDataRequestNotErasureError extends DomainError {
   readonly code = 'PERSONAL_DATA_REQUEST_NOT_ERASURE';
   constructor() {
     super('The personal data request is not an erasure');
+  }
+}
+
+/** Nobody can be erased while nobody is marked as the person. */
+export class PersonalDataPersonNotMarkedError extends DomainError {
+  readonly code = 'PERSONAL_DATA_PERSON_NOT_MARKED';
+  constructor() {
+    super('Nobody is marked as the person of the request');
+  }
+}
+
+/** ADR-0191 §4: one of the tickets is open. It has to be solved or closed first. */
+export class PersonalDataErasureBlockedError extends DomainError {
+  readonly code = 'PERSONAL_DATA_ERASURE_BLOCKED';
+  constructor() {
+    super('A ticket of the person is still open');
+  }
+}
+
+/** What was confirmed is what is erased: to change it, the confirmation is cancelled first. */
+export class PersonalDataErasureConfirmedError extends DomainError {
+  readonly code = 'PERSONAL_DATA_ERASURE_CONFIRMED';
+  constructor() {
+    super('The erasure is confirmed: cancel it first');
+  }
+}
+
+/** There is no way back from here. */
+export class PersonalDataErasureStartedError extends DomainError {
+  readonly code = 'PERSONAL_DATA_ERASURE_STARTED';
+  constructor() {
+    super('The erasure already started');
+  }
+}
+
+/** Only an erasure whose time came and that did not finish is tried again. */
+export class PersonalDataErasureNotStoppedError extends DomainError {
+  readonly code = 'PERSONAL_DATA_ERASURE_NOT_STOPPED';
+  constructor() {
+    super('The erasure did not stop');
   }
 }

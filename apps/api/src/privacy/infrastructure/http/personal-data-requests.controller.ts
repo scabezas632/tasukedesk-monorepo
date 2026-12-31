@@ -37,6 +37,17 @@ type RequestPath = z.infer<typeof requestPath>;
 const bodyOf = (view: PersonalDataRequestView): PersonalDataRequest => ({
   ...view,
   extension: view.extension === null ? null : { ...view.extension, at: view.extension.at.toISOString() },
+  run:
+    view.run === null
+      ? null
+      : {
+          ...view.run,
+          confirmedAt: view.run.confirmedAt.toISOString(),
+          startsAt: view.run.startsAt.toISOString(),
+          startedAt: view.run.startedAt?.toISOString() ?? null,
+          finishedAt: view.run.finishedAt?.toISOString() ?? null,
+          steps: view.run.steps.map((step) => ({ ...step, at: step.at?.toISOString() ?? null })),
+        },
   outcome: view.outcome === null ? null : { ...view.outcome, at: view.outcome.at.toISOString() },
   openedAt: view.openedAt.toISOString(),
 });

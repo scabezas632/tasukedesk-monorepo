@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 const id = z.uuid();
 const facts = z.strictObject({ requestId: id });
+const reached = z.strictObject({ requestId: id, tickets: z.int().min(0), inCopy: z.int().min(0), texts: z.int().min(0) });
+const erasingContext = z.enum(['ticketing', 'escalations', 'satisfaction', 'knowledge', 'notifications', 'contacts']);
 
 /**
  * Payload contract of the privacy events (outbox, ADR-0021, ADR-0191 §8). Ids and closed facts only: never the name nor the address of who asked, which a strict object
@@ -25,6 +27,18 @@ export const privacyEventSchemas = {
   /** A message of somebody else, which names the person, is erased too, or it is not any more. */
   'privacy.request-text-chosen': z.strictObject({ requestId: id, messageId: id }),
   'privacy.request-text-not-chosen': z.strictObject({ requestId: id, messageId: id }),
+  /** ADR-0191 §4: an erasure, from its confirmation to its end. `erasure-blocked`: a ticket was opened again, so it did not start. */
+  'privacy.request-erasure-confirmed': z.strictObject({ requestId: id, startsAt: z.iso.datetime() }),
+  'privacy.request-erasure-cancelled': facts,
+  'privacy.request-erasure-blocked': facts,
+  /** How much it goes over, never which. `erasure-widened`: it found more while it ran. */
+  'privacy.request-erasure-started': reached,
+  'privacy.request-erasure-widened': reached,
+  'privacy.request-erasure-step-done': z.strictObject({ requestId: id, context: erasingContext }),
+  /** `remaining`: how many documents still held something of the person; `null` when the step broke. */
+  'privacy.request-erasure-step-failed': z.strictObject({ requestId: id, context: erasingContext, remaining: z.int().min(0).nullable() }),
+  'privacy.request-erasure-retried': facts,
+  'privacy.request-erasure-finished': facts,
   'privacy.request-answered': facts,
   'privacy.request-rejected': z.strictObject({
     requestId: id,

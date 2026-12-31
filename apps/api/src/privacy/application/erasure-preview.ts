@@ -3,7 +3,7 @@ import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { KeepReason } from '../domain/erasure-plan.js';
 import type { PersonalDataRequestRepository } from '../domain/personal-data-request.repository.js';
-import type { PersonalDataNotAllowedError, PersonalDataRequestClosedError, PersonalDataRequestNotErasureError, PersonalDataRequestNotFoundError } from '../domain/privacy.errors.js';
+import type { PersonalDataErasureStartedError, PersonalDataNotAllowedError, PersonalDataRequestClosedError, PersonalDataRequestNotErasureError, PersonalDataRequestNotFoundError } from '../domain/privacy.errors.js';
 import { erasureScopeOf } from './erasure-scope.js';
 import type { ErasureScopeDeps } from './erasure-scope.js';
 import { loadRequest } from './load-request.js';
@@ -39,18 +39,18 @@ export interface ErasurePreview {
 
 const MAX_MENTIONS = 200;
 
-/** ADR-0191 §4: what an erasure would take, before anybody confirms it. It changes nothing. */
+/** ADR-0191 §4: what an erasure would take, until it starts. It changes nothing. */
 export class PreviewErasure {
   constructor(private readonly deps: ErasurePreviewDeps) {}
 
   async execute(query: {
     readonly actor: ActorRef;
     readonly requestId: string;
-  }): Promise<Result<ErasurePreview, PersonalDataNotAllowedError | PersonalDataRequestNotFoundError | PersonalDataRequestClosedError | PersonalDataRequestNotErasureError>> {
+  }): Promise<Result<ErasurePreview, PersonalDataNotAllowedError | PersonalDataRequestNotFoundError | PersonalDataRequestClosedError | PersonalDataRequestNotErasureError | PersonalDataErasureStartedError>> {
     const { external, personTickets } = this.deps;
     const loaded = await loadRequest(this.deps, query);
     if (loaded.isErr()) return loaded;
-    const plan = loaded.unwrap().planToChange();
+    const plan = loaded.unwrap().planToRead();
     if (plan.isErr()) return plan;
     const { addresses, kept } = plan.unwrap();
     const scope = await erasureScopeOf(this.deps, plan.unwrap(), loaded.unwrap().toSnapshot().person?.name ?? null);

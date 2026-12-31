@@ -57,9 +57,35 @@ export type ListPersonalDataRequestsQuery = z.infer<typeof listPersonalDataReque
 export const privacyAttendantSchema = z.object({ agentId: id, displayName: z.string().nullable() }).meta({ id: 'PrivacyAttendant' });
 export type PrivacyAttendant = z.infer<typeof privacyAttendantSchema>;
 
+/** The parts of Tasuke Desk that keep something of a customer, in the order they are erased. */
+export const erasingContextSchema = z.enum(['ticketing', 'escalations', 'satisfaction', 'knowledge', 'notifications', 'contacts']);
+export type ErasingContext = z.infer<typeof erasingContextSchema>;
+
+/**
+ * An erasure that was confirmed. Until `startsAt` it may be cancelled; `startedAt` says there is no way back, and `finishedAt` that every step is done and nothing of the person was
+ * found. `counts`: how much it goes over, `null` until it starts. Of a step, `at` is the last time it was tried and `remaining` how many documents still held something of the
+ * person then, `null` when it was not tried or it broke.
+ */
+export const erasureRunSchema = z
+  .object({
+    confirmedAt: instant,
+    confirmedBy: privacyAttendantSchema,
+    startsAt: instant,
+    startedAt: instant.nullable(),
+    finishedAt: instant.nullable(),
+    counts: z.object({ tickets: z.int(), inCopy: z.int(), texts: z.int() }).nullable(),
+    steps: z.array(z.object({ context: erasingContextSchema, state: z.enum(['PENDING', 'DONE', 'FAILED']), at: instant.nullable(), remaining: z.int().nullable() })),
+  })
+  .meta({ id: 'ErasureRun' });
+export type ErasureRun = z.infer<typeof erasureRunSchema>;
+
+/** `number`: the one of the request, typed by hand. */
+export const confirmErasureRequestSchema = z.strictObject({ number: z.string().trim().max(20) }).meta({ id: 'ConfirmErasureRequest' });
+export type ConfirmErasureRequest = z.infer<typeof confirmErasureRequestSchema>;
+
 /**
  * `person`: who asked, `null` once the request is closed, because only the proof of what was done stays (ADR-0191 §8). `dueOn`: the last day to answer, with its extension if
- * it has one. `outcome`: `null` while it is open.
+ * it has one. `run`: its erasure once it is confirmed, `null` otherwise. `outcome`: `null` while it is open.
  */
 export const personalDataRequestSchema = z
   .object({
@@ -72,6 +98,7 @@ export const personalDataRequestSchema = z
     identityCheck: requesterIdentityCheckSchema.nullable(),
     ticket: z.object({ id, number: z.string() }).nullable(),
     extension: z.object({ reason: personalDataRequestExtensionReasonSchema, at: instant, by: privacyAttendantSchema }).nullable(),
+    run: erasureRunSchema.nullable(),
     outcome: z
       .object({ result: z.enum(['ANSWERED', 'REJECTED']), reason: personalDataRequestRejectionReasonSchema.nullable(), at: instant, by: privacyAttendantSchema })
       .nullable(),

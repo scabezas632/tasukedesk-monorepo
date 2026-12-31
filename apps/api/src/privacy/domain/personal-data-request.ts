@@ -8,10 +8,16 @@ import { answerDayOf, dayOf, extendedDayOf, isRequestDay } from './deadline.js';
 import type { RequestDay } from './deadline.js';
 import { addressOf, marksOf, NOBODY_MARKED, sameMarks } from './erasure-plan.js';
 import type { ErasurePlan, KeepReason, PersonMarks } from './erasure-plan.js';
+import { countsOf, ERASURE_DELAY_MS, NOT_TRIED, sameReach, widened } from './erasure-run.js';
+import type { ErasingContext, ErasureReach, ErasureRun, ErasureStep } from './erasure-run.js';
 import {
   InvalidPersonalDataRequestError,
+  PersonalDataErasureConfirmedError,
   PersonalDataErasureNotDoneError,
+  PersonalDataErasureNotStoppedError,
+  PersonalDataErasureStartedError,
   PersonalDataIdentityNotCheckedError,
+  PersonalDataPersonNotMarkedError,
   PersonalDataRequestClosedError,
   PersonalDataRequestNotErasureError,
   PersonalDataRequestNotExtendableError,
@@ -71,6 +77,8 @@ export interface PersonalDataRequestSnapshot {
   readonly extension: { readonly reason: ExtensionReason; readonly at: Date; readonly by: string } | null;
   /** `null` for what is not an erasure. */
   readonly erasure: ErasurePlan | null;
+  /** The erasure once it is confirmed; `null` until then, and again when it is cancelled. */
+  readonly run: ErasureRun | null;
   readonly outcome: RequestOutcome | null;
   readonly openedBy: string;
   readonly openedAt: Date;
@@ -86,8 +94,10 @@ export interface NewPersonalDataRequest {
   readonly ticket: RequestTicket | null;
 }
 
-export type ErasurePlanRefusal = PersonalDataRequestClosedError | PersonalDataRequestNotErasureError;
-type RequestFact = 'opened' | 'identity-checked' | 'extended' | 'person-marked' | 'ticket-kept' | 'ticket-not-kept' | 'text-chosen' | 'text-not-chosen' | 'answered' | 'rejected';
+export type ErasurePlanRefusal = PersonalDataRequestClosedError | PersonalDataRequestNotErasureError | PersonalDataErasureConfirmedError;
+type RequestFact =
+  | 'opened' | 'identity-checked' | 'extended' | 'person-marked' | 'ticket-kept' | 'ticket-not-kept' | 'text-chosen' | 'text-not-chosen' | 'answered' | 'rejected'
+  | 'erasure-confirmed' | 'erasure-cancelled' | 'erasure-blocked' | 'erasure-started' | 'erasure-widened' | 'erasure-step-done' | 'erasure-step-failed' | 'erasure-retried' | 'erasure-finished';
 
 function personOf({ name, email }: RequestPerson): Result<RequestPerson, InvalidPersonalDataRequestError> {
   const address = addressOf(email);
@@ -129,6 +139,7 @@ export class PersonalDataRequest extends AggregateRoot<string> {
       ticket,
       extension: null,
       erasure: kind === 'ERASURE' ? NOBODY_MARKED : null,
+      run: null,
       outcome: null,
       openedBy: agentOf(ctx),
       openedAt: ctx.now,
@@ -176,10 +187,18 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** The plan of an erasure that may still change. */
+  /** The plan of an erasure that did not start: what it finds is still there. */
+  planToRead(): Result<ErasurePlan, PersonalDataRequestClosedError | PersonalDataRequestNotErasureError | PersonalDataErasureStartedError> {
+    if (this.state.erasure === null) return Err(new PersonalDataRequestNotErasureError());
+    if (this.isClosed) return Err(new PersonalDataRequestClosedError());
+    return this.hasStarted ? Err(new PersonalDataErasureStartedError()) : Ok(this.state.erasure);
+  }
+
+  /** The plan of an erasure that may still change: nobody confirmed it. */
   planToChange(): Result<ErasurePlan, ErasurePlanRefusal> {
     if (this.state.erasure === null) return Err(new PersonalDataRequestNotErasureError());
-    return this.isClosed ? Err(new PersonalDataRequestClosedError()) : Ok(this.state.erasure);
+    if (this.isClosed) return Err(new PersonalDataRequestClosedError());
+    return this.state.run === null ? Ok(this.state.erasure) : Err(new PersonalDataErasureConfirmedError());
   }
 
   /** Who the person is among our contacts, and the addresses of theirs that are only in copy: what was marked before is replaced. */
@@ -239,18 +258,99 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** It was attended by hand and the person has their answer. An erasure ends by itself, once it is done. */
+  /** ADR-0191 §4: `typed` is the number of the request, written by hand. It starts a day later, and until then it may be cancelled. */
+  confirmErasure(typed: string, ctx: DomainContext): Result<void, ErasurePlanRefusal | InvalidPersonalDataRequestError | PersonalDataPersonNotMarkedError | PersonalDataIdentityNotCheckedError> {
+    const plan = this.planToChange();
+    if (plan.isErr()) return plan;
+    if (this.state.identityCheck === null) return Err(new PersonalDataIdentityNotCheckedError());
+    if (plan.unwrap().contactIds.length + plan.unwrap().addresses.length === 0) return Err(new PersonalDataPersonNotMarkedError());
+    if (typed.trim().toUpperCase() !== this.number) return Err(new InvalidPersonalDataRequestError('number'));
+    const startsAt = new Date(ctx.now.getTime() + ERASURE_DELAY_MS);
+    this.state = { ...this.state, run: { confirmedAt: ctx.now, confirmedBy: agentOf(ctx), startsAt, startedAt: null, finishedAt: null, reach: null, counts: null, steps: NOT_TRIED } };
+    this.emit('erasure-confirmed', { startsAt: startsAt.toISOString() }, ctx);
+    return Ok(undefined);
+  }
+
+  cancelErasure(ctx: DomainContext): Result<void, PersonalDataErasureStartedError> {
+    if (this.hasStarted) return Err(new PersonalDataErasureStartedError());
+    if (this.state.run === null) return Ok(undefined);
+    this.state = { ...this.state, run: null };
+    this.emit('erasure-cancelled', {}, ctx);
+    return Ok(undefined);
+  }
+
+  /** Its time came with a ticket of the person open again: nothing was erased, and somebody has to confirm it again. */
+  blockErasure(ctx: DomainContext): void {
+    if (this.state.run === null || this.hasStarted) throw new Error('Only an erasure that waits for its time is blocked');
+    this.state = { ...this.state, run: null };
+    this.emit('erasure-blocked', {}, ctx);
+  }
+
+  /** From here on there is no way back. `reach`: everything it goes over. */
+  startErasure(reach: ErasureReach, ctx: DomainContext): void {
+    const { run } = this.state;
+    if (run === null || this.hasStarted || ctx.now < run.startsAt) throw new Error('The time of this erasure did not come');
+    this.state = { ...this.state, run: { ...run, startedAt: ctx.now, reach, counts: countsOf(reach) } };
+    this.emit('erasure-started', { ...countsOf(reach) }, ctx);
+  }
+
+  /** What is found now is added to what it goes over; when there is more, every context goes again. */
+  widenErasure(found: ErasureReach, ctx: DomainContext): void {
+    const { run, reach } = this.running();
+    const next = widened(reach, found);
+    if (sameReach(reach, next)) return;
+    this.state = { ...this.state, run: { ...run, reach: next, counts: countsOf(next), steps: NOT_TRIED } };
+    this.emit('erasure-widened', { ...countsOf(next) }, ctx);
+  }
+
+  /** The contexts that are not done, in the order they go. */
+  contextsToErase(): readonly ErasingContext[] {
+    return this.running().run.steps.filter(({ state }) => state !== 'DONE').map(({ context }) => context);
+  }
+
+  completeStep(context: ErasingContext, ctx: DomainContext): void {
+    if (this.running().run.steps.some((step) => step.context === context && step.state === 'DONE')) return;
+    this.replaceStep({ context, state: 'DONE', at: ctx.now, remaining: 0 });
+    this.emit('erasure-step-done', { context }, ctx);
+  }
+
+  /** `remaining`: what it still found of the person, `null` when it broke. */
+  failStep(context: ErasingContext, remaining: number | null, ctx: DomainContext): void {
+    this.replaceStep({ context, state: 'FAILED', at: ctx.now, remaining });
+    this.emit('erasure-step-failed', { context, remaining }, ctx);
+  }
+
+  /** Whoever asks for it schedules it: here it is only written down who did. */
+  retryErasure(ctx: DomainContext): Result<void, PersonalDataErasureNotStoppedError> {
+    const { run } = this.state;
+    if (run === null || run.finishedAt !== null || ctx.now < run.startsAt) return Err(new PersonalDataErasureNotStoppedError());
+    this.emit('erasure-retried', {}, ctx);
+    return Ok(undefined);
+  }
+
+  /** Every context is done and the person was looked for again. The request stays open: the officer still has to tell them. */
+  finishErasure(ctx: DomainContext): void {
+    const { run } = this.running();
+    if (run.finishedAt !== null) return;
+    if (this.contextsToErase().length > 0) throw new Error('An erasure with a context left does not finish');
+    this.state = { ...this.state, run: { ...run, finishedAt: ctx.now } };
+    this.emit('erasure-finished', {}, ctx);
+  }
+
+  /** It was attended and the person has their answer. An erasure has to be carried out first. */
   answer(ctx: DomainContext): Result<void, PersonalDataRequestClosedError | PersonalDataIdentityNotCheckedError | PersonalDataErasureNotDoneError> {
     if (this.isClosed) return Err(new PersonalDataRequestClosedError());
-    if (this.state.kind === 'ERASURE') return Err(new PersonalDataErasureNotDoneError());
+    if (this.state.kind === 'ERASURE' && this.state.run?.finishedAt == null) return Err(new PersonalDataErasureNotDoneError());
     if (this.state.identityCheck === null) return Err(new PersonalDataIdentityNotCheckedError());
     this.close('ANSWERED', null, ctx);
     this.emit('answered', {}, ctx);
     return Ok(undefined);
   }
 
-  reject(reason: RejectionReason, ctx: DomainContext): Result<void, PersonalDataRequestClosedError> {
+  /** An erasure that was confirmed is cancelled first; one that started is not rejected any more. */
+  reject(reason: RejectionReason, ctx: DomainContext): Result<void, PersonalDataRequestClosedError | PersonalDataErasureConfirmedError | PersonalDataErasureStartedError> {
     if (this.isClosed) return Err(new PersonalDataRequestClosedError());
+    if (this.state.run !== null) return Err(this.hasStarted ? new PersonalDataErasureStartedError() : new PersonalDataErasureConfirmedError());
     this.close('REJECTED', reason, ctx);
     this.emit('rejected', { reason }, ctx);
     return Ok(undefined);
@@ -264,10 +364,27 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     return this.peekEvents().length > 0;
   }
 
-  /** ADR-0191 §8: what stays is the proof of what was done, without who they were: not the name, nor an address, nor their contacts. */
+  private get hasStarted(): boolean {
+    return this.state.run !== null && this.state.run.startedAt !== null;
+  }
+
+  /** Asked of an erasure that did not start, or whose request closed, it is a bug of the caller. */
+  private running(): { readonly run: ErasureRun; readonly reach: ErasureReach } {
+    const { run } = this.state;
+    if (run === null || run.reach === null) throw new Error('The erasure is not under way');
+    return { run, reach: run.reach };
+  }
+
+  private replaceStep(step: ErasureStep): void {
+    const { run } = this.running();
+    this.state = { ...this.state, run: { ...run, steps: run.steps.map((before) => (before.context === step.context ? step : before)) } };
+  }
+
+  /** ADR-0191 §8: what stays is the proof of what was done, without who they were: not the name, nor an address, nor their contacts, nor which tickets. */
   private close(result: RequestOutcome['result'], reason: RejectionReason | null, ctx: DomainContext): void {
     const erasure = this.state.erasure === null ? null : { ...NOBODY_MARKED, kept: this.state.erasure.kept };
-    this.state = { ...this.state, person: null, erasure, outcome: { result, reason, at: ctx.now, by: agentOf(ctx) } };
+    const run = this.state.run === null ? null : { ...this.state.run, reach: null };
+    this.state = { ...this.state, person: null, erasure, run, outcome: { result, reason, at: ctx.now, by: agentOf(ctx) } };
   }
 
   private emit(what: RequestFact, payload: Record<string, unknown>, ctx: DomainContext): void {

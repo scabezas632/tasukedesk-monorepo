@@ -20,8 +20,10 @@ export interface PersonalDataRequestStoreHarness {
 const ADA = '019a0000-0000-7000-8000-0000000000f1';
 const UNKNOWN = '019a0000-0000-7000-8000-0000000000e1';
 const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, privacyOfficer: true, memberships: [], teamIds: [] };
-const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2027-03-10T15:00:00.000Z')), new FakeIdGenerator());
-const ctx = () => contexts.create({ actor });
+const ids = new FakeIdGenerator();
+const at = (when: string) => () => new DefaultDomainContextFactory(new FakeClock(new Date(when)), ids).create({ actor });
+const ctx = at('2027-03-10T15:00:00.000Z');
+const later = at('2027-03-11T15:00:00.000Z');
 const aRequest = (over: Partial<NewPersonalDataRequest> = {}) =>
   PersonalDataRequest.open({ sequence: 1, kind: 'ACCESS', person: { name: 'Ana Rojas', email: 'ana@example.test' }, askedOn: '2027-03-08', identityCheck: null, ticket: null, ...over }, ctx()).unwrap();
 
@@ -61,6 +63,32 @@ export function personalDataRequestStoreContract(make: () => Promise<PersonalDat
     read.reject('WITHDRAWN', ctx()).unwrap();
     const closed = await saved(h, read);
     expect(closed.toSnapshot().erasure).toEqual({ contactIds: [], addresses: [], texts: [], kept: request.toSnapshot().erasure?.kept });
+  });
+
+  it('keeps an erasure at each moment of it, and what it reached only until the request closes', async () => {
+    const h = await fresh();
+    let request = aRequest({ kind: 'ERASURE', identityCheck: 'OTHER' });
+    let version = 0;
+    const kept = async () => {
+      const read = await saved(h, request);
+      version += 1;
+      expect(read.toSnapshot()).toEqual({ ...request.toSnapshot(), version });
+      request = read;
+    };
+    request.mark({ contactIds: [ADA], addresses: ['ana.rojas@example.test'] }, ctx()).unwrap();
+    request.confirmErasure('PRI-1', ctx()).unwrap();
+    await kept();
+    request.startErasure({ contactIds: [ADA], addresses: ['ana@example.test', 'ana.rojas@example.test'], erased: [UNKNOWN], inCopy: [ADA], texts: [UNKNOWN] }, later());
+    request.completeStep('ticketing', later());
+    request.failStep('escalations', 2, later());
+    request.failStep('satisfaction', null, later());
+    await kept();
+    for (const context of request.contextsToErase()) request.completeStep(context, later());
+    request.finishErasure(later());
+    await kept();
+    request.answer(later()).unwrap();
+    await kept();
+    expect(request.toSnapshot()).toMatchObject({ person: null, run: { reach: null, counts: { tickets: 1, inCopy: 1, texts: 1 } } });
   });
 
   it('counts them one by one in each organization', async () => {

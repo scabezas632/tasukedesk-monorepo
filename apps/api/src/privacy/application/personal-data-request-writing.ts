@@ -10,7 +10,9 @@ import type { ExtensionReason, IdentityCheck, RejectionReason, RequestKind, Requ
 import type { PersonalDataRequestRepository } from '../domain/personal-data-request.repository.js';
 import { InvalidPersonalDataRequestError } from '../domain/privacy.errors.js';
 import type {
+  PersonalDataErasureConfirmedError,
   PersonalDataErasureNotDoneError,
+  PersonalDataErasureStartedError,
   PersonalDataIdentityNotCheckedError,
   PersonalDataNotAllowedError,
   PersonalDataRequestClosedError,
@@ -131,7 +133,7 @@ export class ExtendPersonalDataRequest {
   }
 }
 
-/** It was attended by hand. An erasure is not: it ends by itself, once it is done (ADR-0191 §4). */
+/** It was attended, and the person has their answer. An erasure has to be carried out first (ADR-0191 §4). */
 export class AnswerPersonalDataRequest {
   constructor(private readonly deps: PersonalDataRequestWritingDeps) {}
 
@@ -144,7 +146,7 @@ export class AnswerPersonalDataRequest {
 export class RejectPersonalDataRequest {
   constructor(private readonly deps: PersonalDataRequestWritingDeps) {}
 
-  execute(command: RequestCommand & { readonly reason: RejectionReason }): Promise<Result<void, RequestRefusal | PersonalDataRequestClosedError>> {
+  execute(command: RequestCommand & { readonly reason: RejectionReason }): Promise<Result<void, RequestRefusal | PersonalDataRequestClosedError | PersonalDataErasureConfirmedError | PersonalDataErasureStartedError>> {
     return changeRequest(this.deps, command, (request, ctx) => request.reject(command.reason, ctx));
   }
 }

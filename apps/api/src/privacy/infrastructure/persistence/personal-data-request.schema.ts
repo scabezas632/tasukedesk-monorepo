@@ -3,6 +3,8 @@ import type { VersionedDoc } from '../../../shared/infrastructure/persistence/ag
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { KEEP_REASONS } from '../../domain/erasure-plan.js';
 import type { KeepReason } from '../../domain/erasure-plan.js';
+import { ERASING_CONTEXTS, ERASURE_STEP_STATES } from '../../domain/erasure-run.js';
+import type { ErasingContext, ErasureCounts, ErasureStep } from '../../domain/erasure-run.js';
 import { EXTENSION_REASONS, IDENTITY_CHECKS, REJECTION_REASONS, REQUEST_KINDS } from '../../domain/personal-data-request.js';
 import type { ExtensionReason, IdentityCheck, RejectionReason, RequestKind, RequestOutcome } from '../../domain/personal-data-request.js';
 
@@ -14,8 +16,8 @@ export interface PersonalDataRequestDoc extends VersionedDoc {
   tenantId: Binary;
   sequence: number;
   kind: RequestKind;
-  /** Who asked, and the addresses of theirs that are only in copy: `null` once it is closed. */
-  pii: { name: string | null; email: string; copyAddresses: string[] } | null;
+  /** Who asked, the addresses of theirs that are only in copy, and every address an erasure under way goes over: `null` once it is closed. */
+  pii: { name: string | null; email: string; copyAddresses: string[]; erasedAddresses?: string[] } | null;
   askedOn: string;
   dueOn: string;
   identityCheck: IdentityCheck | null;
@@ -23,6 +25,17 @@ export interface PersonalDataRequestDoc extends VersionedDoc {
   extension: { reason: ExtensionReason; at: Date; by: Binary } | null;
   /** `null` for what is not an erasure. `contactIds`: who the person is, forgotten when it closes. */
   erasure: { contactIds: Binary[]; kept: Array<{ ticketId: Binary; reason: KeepReason; at: Date; by: Binary }>; texts: Binary[] } | null;
+  /** The erasure once it is confirmed. `reach`: what it goes over, `null` until it starts and once the request closes; its addresses are in `pii`. Absent before it existed. */
+  run?: {
+    confirmedAt: Date;
+    confirmedBy: Binary;
+    startsAt: Date;
+    startedAt: Date | null;
+    finishedAt: Date | null;
+    reach: { contactIds: Binary[]; erased: Binary[]; inCopy: Binary[]; texts: Binary[] } | null;
+    counts: ErasureCounts | null;
+    steps: Array<{ context: ErasingContext; state: ErasureStep['state']; at: Date | null; remaining: number | null }>;
+  } | null;
   /** Whether it has an outcome, on its own so that the lists have an index. */
   closed: boolean;
   outcome: { result: RequestOutcome['result']; reason: RejectionReason | null; at: Date; by: Binary } | null;
@@ -33,11 +46,28 @@ export interface PersonalDataRequestDoc extends VersionedDoc {
 const id = { type: Schema.Types.UUID, required: true } as const;
 const text = { type: String, required: true } as const;
 const date = { type: Date, required: true } as const;
-const person = new Schema({ name: { type: String, default: null }, email: text, copyAddresses: { type: [String], default: [] } }, { _id: false });
+const person = new Schema({ name: { type: String, default: null }, email: text, copyAddresses: { type: [String], default: [] }, erasedAddresses: { type: [String], default: undefined } }, { _id: false });
 const ticket = new Schema({ id, number: text }, { _id: false });
 const extension = new Schema({ reason: { type: String, required: true, enum: EXTENSION_REASONS }, at: date, by: id }, { _id: false });
 const kept = new Schema({ ticketId: id, reason: { type: String, required: true, enum: KEEP_REASONS }, at: date, by: id }, { _id: false });
 const erasure = new Schema({ contactIds: { type: [Schema.Types.UUID], default: [] }, kept: { type: [kept], default: [] }, texts: { type: [Schema.Types.UUID], default: [] } }, { _id: false });
+const ids = { type: [Schema.Types.UUID], default: [] };
+const count = { type: Number, required: true } as const;
+const orNull = { type: Date, default: null } as const;
+const step = new Schema({ context: { type: String, required: true, enum: ERASING_CONTEXTS }, state: { type: String, required: true, enum: ERASURE_STEP_STATES }, at: orNull, remaining: { type: Number, default: null } }, { _id: false });
+const run = new Schema(
+  {
+    confirmedAt: date,
+    confirmedBy: id,
+    startsAt: date,
+    startedAt: orNull,
+    finishedAt: orNull,
+    reach: { type: new Schema({ contactIds: ids, erased: ids, inCopy: ids, texts: ids }, { _id: false }), default: null },
+    counts: { type: new Schema({ tickets: count, inCopy: count, texts: count }, { _id: false }), default: null },
+    steps: { type: [step], default: [] },
+  },
+  { _id: false },
+);
 const outcome = new Schema(
   { result: { type: String, required: true, enum: ['ANSWERED', 'REJECTED'] }, reason: { type: String, enum: [...REJECTION_REASONS, null], default: null }, at: date, by: id },
   { _id: false },
@@ -57,6 +87,7 @@ export const PersonalDataRequestSchema = new Schema<PersonalDataRequestDoc>(
     ticket: { type: ticket, default: null },
     extension: { type: extension, default: null },
     erasure: { type: erasure, default: null },
+    run: { type: run, default: null },
     closed: { type: Boolean, required: true },
     outcome: { type: outcome, default: null },
     openedBy: id,

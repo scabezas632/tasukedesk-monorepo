@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DIRECTORY_COLLECTIONS } from '../../../../shared/infrastructure/directory/directory.schema.js';
-import { ERASING_CONTEXTS } from '../../../application/ports/personal-data-holder.js';
+import { ERASING_CONTEXTS } from '../../../domain/erasure-run.js';
 import { PERSONAL_DATA_INVENTORY } from '../personal-data-inventory.js';
 
 const SRC = join(import.meta.dirname, '..', '..', '..', '..');

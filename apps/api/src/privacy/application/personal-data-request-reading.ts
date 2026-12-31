@@ -5,6 +5,7 @@ import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { PersonalDataRequest } from '../domain/personal-data-request.js';
+import type { ErasureRun } from '../domain/erasure-run.js';
 import type { ExtensionReason, PersonalDataRequestSnapshot, RequestOutcome } from '../domain/personal-data-request.js';
 import type { PersonalDataRequestRepository } from '../domain/personal-data-request.repository.js';
 import type { PersonalDataNotAllowedError, PersonalDataRequestNotFoundError } from '../domain/privacy.errors.js';
@@ -28,12 +29,24 @@ export interface AttendedBy {
 export interface PersonalDataRequestView extends Pick<PersonalDataRequestSnapshot, 'id' | 'kind' | 'person' | 'askedOn' | 'dueOn' | 'identityCheck' | 'ticket' | 'openedAt'> {
   readonly number: string;
   readonly extension: { readonly reason: ExtensionReason; readonly at: Date; readonly by: AttendedBy } | null;
+  /** The erasure once it is confirmed: how far it got, never which tickets it goes over. */
+  readonly run: (Omit<ErasureRun, 'confirmedBy' | 'reach'> & { readonly confirmedBy: AttendedBy }) | null;
   readonly outcome: (Omit<RequestOutcome, 'by'> & { readonly by: AttendedBy }) | null;
   readonly openedBy: AttendedBy;
 }
 
+const runOf = ({ confirmedAt, confirmedBy, startsAt, startedAt, finishedAt, counts, steps }: ErasureRun, who: (agentId: string) => AttendedBy): PersonalDataRequestView['run'] => ({
+  confirmedAt,
+  confirmedBy: who(confirmedBy),
+  startsAt,
+  startedAt,
+  finishedAt,
+  counts,
+  steps,
+});
+
 async function viewsOf(agents: PrivacyAgentNames, rows: readonly PersonalDataRequestSnapshot[]): Promise<readonly PersonalDataRequestView[]> {
-  const ids = rows.flatMap((row) => [row.openedBy, row.extension?.by, row.outcome?.by]).filter((id) => id !== undefined);
+  const ids = rows.flatMap((row) => [row.openedBy, row.extension?.by, row.run?.confirmedBy, row.outcome?.by]).filter((id) => id !== undefined);
   const names = ids.length === 0 ? new Map<string, string>() : await agents.displayNamesOf([...new Set(ids)]);
   const who = (agentId: string): AttendedBy => ({ agentId, displayName: names.get(agentId) ?? null });
   return rows.map((row) => ({
@@ -46,6 +59,7 @@ async function viewsOf(agents: PrivacyAgentNames, rows: readonly PersonalDataReq
     identityCheck: row.identityCheck,
     ticket: row.ticket,
     extension: row.extension === null ? null : { ...row.extension, by: who(row.extension.by) },
+    run: row.run === null ? null : runOf(row.run, who),
     outcome: row.outcome === null ? null : { ...row.outcome, by: who(row.outcome.by) },
     openedBy: who(row.openedBy),
     openedAt: row.openedAt,

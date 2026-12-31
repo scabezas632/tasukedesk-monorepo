@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, UseGuards } from '@nestjs/common';
-import { erasurePreviewSchema, findPersonRequestSchema, foundPersonSchema, keepTicketRequestSchema, markPersonRequestSchema } from '@tasuke/contracts';
-import type { ErasurePreview, FindPersonRequest, FoundPerson, KeepTicketRequest, MarkPersonRequest } from '@tasuke/contracts';
+import { confirmErasureRequestSchema, erasurePreviewSchema, findPersonRequestSchema, foundPersonSchema, keepTicketRequestSchema, markPersonRequestSchema } from '@tasuke/contracts';
+import type { ConfirmErasureRequest, ErasurePreview, FindPersonRequest, FoundPerson, KeepTicketRequest, MarkPersonRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -10,6 +10,7 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { EraseText, KeepTicket, LeaveText, MarkPerson, StopKeepingTicket } from '../../application/erasure-planning.js';
 import { PreviewErasure } from '../../application/erasure-preview.js';
+import { CancelErasure, ConfirmErasure, RetryErasure } from '../../application/erasure-running.js';
 import { FindPerson } from '../../application/person-search.js';
 
 const anId = z.string().min(1).max(100);
@@ -21,8 +22,9 @@ const messagePath = z.object({ id: anId, messageId: anId });
 type MessagePath = z.infer<typeof messagePath>;
 
 /**
- * What an erasure would take, before anybody confirms it (ADR-0191 §1, §4). Only the «Responsable de privacidad» gets in; the use case decides (golden rule 9). Its answers name
- * people, so none is cached, a name or an address is never in a path or a query, and nothing in this file logs. Nothing here erases.
+ * What an erasure would take, and its confirmation (ADR-0191 §1, §4). Only the «Responsable de privacidad» gets in; the use case decides (golden rule 9). Its answers name
+ * people, so none is cached, a name or an address is never in a path or a query, and nothing in this file logs. Nothing here erases:
+ * the scheduler does, a day after the confirmation.
  */
 @Controller({ path: 'privacy/requests', version: '1' })
 @UseGuards(AgentAuthGuard)
@@ -35,6 +37,9 @@ export class ErasurePlansController {
     private readonly eraseText: EraseText,
     private readonly leaveText: LeaveText,
     private readonly previewErasure: PreviewErasure,
+    private readonly confirmErasure: ConfirmErasure,
+    private readonly cancelErasure: CancelErasure,
+    private readonly retryErasure: RetryErasure,
   ) {}
 
   /** The contacts that may be the person, by address and by name. It is a POST so that neither is in an address; it writes nothing. */
@@ -106,5 +111,34 @@ export class ErasurePlansController {
   @ApiProblems(401, 403, 404, 409, 500)
   async leave(@Param({ schema: messagePath }) path: MessagePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.leaveText.execute({ actor, requestId: path.id, messageId: path.messageId }));
+  }
+
+  /**
+   * Starts a day later. 409 `PERSONAL_DATA_ERASURE_BLOCKED` while a ticket of the person is open, and 422 when the number is not the one of the request. From here on what it
+   * takes does not change: 409 `PERSONAL_DATA_ERASURE_CONFIRMED`.
+   */
+  @Post(':id/erasure/confirmation')
+  @HttpCode(204)
+  @ApiNoContent({ description: 'The erasure starts in 24 hours' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async confirm(@Param({ schema: requestPath }) path: RequestPath, @Body({ schema: confirmErasureRequestSchema }) body: ConfirmErasureRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.confirmErasure.execute({ actor, requestId: path.id, number: body.number }));
+  }
+
+  /** Until it starts; then 409 `PERSONAL_DATA_ERASURE_STARTED`. Asking it twice changes nothing. */
+  @Delete(':id/erasure/confirmation')
+  @ApiNoContent({ description: 'Nothing will be erased' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  async cancel(@Param({ schema: requestPath }) path: RequestPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.cancelErasure.execute({ actor, requestId: path.id }));
+  }
+
+  /** Goes on with an erasure that stopped, from the step it stopped at. */
+  @Post(':id/erasure/retry')
+  @HttpCode(204)
+  @ApiNoContent({ description: 'It is tried again now' })
+  @ApiProblems(401, 403, 404, 409, 500)
+  async retry(@Param({ schema: requestPath }) path: RequestPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.retryErasure.execute({ actor, requestId: path.id }));
   }
 }

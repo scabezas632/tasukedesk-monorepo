@@ -7,11 +7,30 @@ import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { PersonalDataRequestPage, PersonalDataRequestReader } from '../../application/ports/personal-data-request.reader.js';
 import { PersonalDataRequest } from '../../domain/personal-data-request.js';
+import type { ErasureRun } from '../../domain/erasure-run.js';
 import type { PersonalDataRequestSnapshot } from '../../domain/personal-data-request.js';
 import type { PersonalDataRequestRepository } from '../../domain/personal-data-request.repository.js';
 import type { PersonalDataRequestDoc } from './personal-data-request.schema.js';
 
 const AGGREGATE_TYPE = 'PersonalDataRequest';
+
+const runOf = ({ reach, confirmedBy, counts, steps, ...times }: NonNullable<PersonalDataRequestDoc['run']>, addresses: readonly string[]): ErasureRun => ({
+  confirmedAt: times.confirmedAt,
+  confirmedBy: fromBinary(confirmedBy),
+  startsAt: times.startsAt,
+  startedAt: times.startedAt,
+  finishedAt: times.finishedAt,
+  reach: reach === null ? null : { contactIds: reach.contactIds.map(fromBinary), addresses, erased: reach.erased.map(fromBinary), inCopy: reach.inCopy.map(fromBinary), texts: reach.texts.map(fromBinary) },
+  counts: counts === null ? null : { tickets: counts.tickets, inCopy: counts.inCopy, texts: counts.texts },
+  steps: steps.map(({ context, state, at, remaining }) => ({ context, state, at, remaining })),
+});
+const runDocOf = ({ reach, confirmedBy, counts, steps, ...times }: ErasureRun) => ({
+  ...times,
+  confirmedBy: toBinary(confirmedBy),
+  reach: reach === null ? null : { contactIds: reach.contactIds.map(toBinary), erased: reach.erased.map(toBinary), inCopy: reach.inCopy.map(toBinary), texts: reach.texts.map(toBinary) },
+  counts,
+  steps: [...steps],
+});
 
 const snapshotOf = (doc: PersonalDataRequestDoc): PersonalDataRequestSnapshot => ({
   id: fromBinary(doc._id),
@@ -33,6 +52,7 @@ const snapshotOf = (doc: PersonalDataRequestDoc): PersonalDataRequestSnapshot =>
           kept: doc.erasure.kept.map(({ ticketId, reason, at, by }) => ({ ticketId: fromBinary(ticketId), reason, at, by: fromBinary(by) })),
           texts: doc.erasure.texts.map(fromBinary),
         },
+  run: doc.run == null ? null : runOf(doc.run, doc.pii?.erasedAddresses ?? []),
   outcome: doc.outcome === null ? null : { result: doc.outcome.result, reason: doc.outcome.reason, at: doc.outcome.at, by: fromBinary(doc.outcome.by) },
   openedBy: fromBinary(doc.openedBy),
   openedAt: doc.openedAt,
@@ -42,13 +62,14 @@ const documentOf = (s: PersonalDataRequestSnapshot) => ({
   _id: toBinary(s.id),
   sequence: s.sequence,
   kind: s.kind,
-  pii: s.person === null ? null : { ...s.person, copyAddresses: s.erasure === null ? [] : [...s.erasure.addresses] },
+  pii: s.person === null ? null : { ...s.person, copyAddresses: s.erasure === null ? [] : [...s.erasure.addresses], ...(s.run?.reach == null ? {} : { erasedAddresses: [...s.run.reach.addresses] }) },
   askedOn: s.askedOn,
   dueOn: s.dueOn,
   identityCheck: s.identityCheck,
   ticket: s.ticket === null ? null : { id: toBinary(s.ticket.id), number: s.ticket.number },
   extension: s.extension === null ? null : { ...s.extension, by: toBinary(s.extension.by) },
   erasure: s.erasure === null ? null : { contactIds: s.erasure.contactIds.map(toBinary), kept: s.erasure.kept.map((ticket) => ({ ...ticket, ticketId: toBinary(ticket.ticketId), by: toBinary(ticket.by) })), texts: s.erasure.texts.map(toBinary) },
+  run: s.run === null ? null : runDocOf(s.run),
   closed: s.outcome !== null,
   outcome: s.outcome === null ? null : { ...s.outcome, by: toBinary(s.outcome.by) },
   openedBy: toBinary(s.openedBy),
