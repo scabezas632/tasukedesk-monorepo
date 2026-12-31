@@ -41,7 +41,7 @@ import {
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError } from '../../../../contacts/domain/customer-authentication.errors.js';
 import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../../../../contacts/domain/contact.errors.js';
 import { HelpDeskAlreadyExistsError, MemberNotInProductError, TeamOwnsTicketsError } from '../../../../products/domain/team.errors.js';
-import { InvalidReportCardError, InvalidReportDashboardError, ReportDashboardLimitReachedError, ReportDashboardNotFoundError } from '../../../../analytics/domain/report-dashboard.errors.js';
+import { InvalidReportCardError, InvalidReportDashboardError, ReportCardNotFoundError, ReportDashboardLimitReachedError, ReportDashboardNotFoundError, ReportPeriodTooLargeError } from '../../../../analytics/domain/report-dashboard.errors.js';
 import { CustomerIssuerTakenError, InvalidCustomerIdentityError, ProductAdministrationNotAllowedError, ProductOwnerUnavailableError, ProductPrefixTakenError } from '../../../../products/domain/product.errors.js';
 import { CompanyTagLimitReachedError, CompanyTagNotAvailableError } from '../../../../products/domain/tag.errors.js';
 import { StatusArchiveNotAllowedError, StatusNameTakenError, StatusNotFoundError, StatusReferencedByWorkflowError } from '../../../../products/domain/status.errors.js';
@@ -268,6 +268,8 @@ describe('DOMAIN_ERROR_PROBLEMS', () => {
     [new InvalidReportCardError('groupings', 'REPEATED', 1), 422, 'Invalid report card', 'INVALID_REPORT_CARD'],
     [new InvalidReportDashboardError('minimumRole', 'ABOVE_OWN_ROLE'), 422, 'Invalid report dashboard', 'INVALID_REPORT_DASHBOARD'],
     [new ReportDashboardNotFoundError(), 404, 'Report dashboard not found', 'REPORT_DASHBOARD_NOT_FOUND'],
+    [new ReportCardNotFoundError(), 404, 'Report card not found', 'REPORT_CARD_NOT_FOUND'],
+    [new ReportPeriodTooLargeError(), 422, 'Report period too large', 'REPORT_PERIOD_TOO_LARGE'],
     [new ReportDashboardLimitReachedError(20), 409, 'Report dashboard limit reached', 'REPORT_DASHBOARD_LIMIT_REACHED'],
     [new ProductAdministrationNotAllowedError('PRODUCT_ADMIN'), 403, 'Product administration not allowed', 'PRODUCT_ADMINISTRATION_NOT_ALLOWED'],
     [new StatusArchiveNotAllowedError('SYNC_ROLE'), 409, 'Status archive not allowed', 'STATUS_ARCHIVE_NOT_ALLOWED'],

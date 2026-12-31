@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { expectOk } from '../../../../../test/support/result.js';
+import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { CustomFieldCatalog } from '../../../../products/domain/custom-field-catalog.js';
+import type { AddCustomFieldInput, AdoptableCustomFieldDefinition } from '../../../../products/domain/custom-field-catalog.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { None, Some } from '../../../../shared/kernel/result.js';
+import type { ReportNamedDimension } from '../../../application/ports/report-catalog.reader.js';
+import { RepositoryReportCatalogReader } from '../repository-report-catalog.reader.js';
+
+const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
+const [ONE, TWO] = ['00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-000000000002'];
+const SHARED = '00000000-0000-7000-8000-0000000000f1';
+
+const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+const options = [{ value: 'pro', label: 'Professional' }];
+
+function world() {
+  const fields = expectOk(CustomFieldCatalog.open(PRODUCT));
+  const shared: AdoptableCustomFieldDefinition = { id: SHARED, key: 'region', label: 'Region', help: null, type: 'SELECT', fill: 'MANUAL', source: 'STATIC', trust: null, options: [{ value: 'n', label: 'North' }], archived: false };
+  const names = (kind: string) => (ids: readonly string[]) => Promise.resolve(new Map(ids.filter((one) => one === ONE).map((one) => [one, kind])));
+  const ofProduct = (kind: string) => (productId: string) => Promise.resolve(productId === PRODUCT ? new Map([[ONE, kind]]) : new Map<string, string>());
+  const reader = new RepositoryReportCatalogReader({
+    statuses: { namesOf: ofProduct('status') },
+    catalog: { topicNamesOf: ofProduct('topic'), tagNamesOf: ofProduct('tag') },
+    agents: { displayNamesOf: names('agent') },
+    companies: { namesOf: names('company') },
+    teams: { teamNames: names('team') },
+    products: { namesOf: names('product') },
+    fields: { findByProduct: (productId) => Promise.resolve(productId === PRODUCT ? Some(fields) : None) },
+    organization: { currentDefinitions: () => Promise.resolve([shared]) },
+  });
+  const add = (input: Partial<AddCustomFieldInput> & Pick<AddCustomFieldInput, 'key' | 'type'>) => expectOk(fields.addField({ label: `Label ${input.key}`, ...input }, ctx));
+  return { reader, fields, shared, add };
+}
+
+describe('RepositoryReportCatalogReader (ADR-0192 §3)', () => {
+  it.each<[ReportNamedDimension, string]>([
+    ['STATUS', 'status'],
+    ['TOPIC', 'topic'],
+    ['TAG', 'tag'],
+    ['ASSIGNEE', 'agent'],
+    ['COMPANY', 'company'],
+    ['TEAM', 'team'],
+    ['PRODUCT', 'product'],
+  ])('names what is grouped by %s, and leaves out what does not exist', async (by, name) => {
+    expect(await world().reader.namesOf(PRODUCT, by, [ONE, TWO])).toEqual(new Map([[ONE, name]]));
+  });
+
+  it('answers a field of a list with its options, an archived one included', async () => {
+    const { reader, fields, add } = world();
+    const id = add({ key: 'plan', type: 'SELECT', options });
+    const expected = { name: 'Label plan', type: 'SELECT', options: new Map([['pro', 'Professional']]) };
+    expect(expectSome(await reader.fieldOf(PRODUCT, id))).toEqual(expected);
+    expectOk(fields.archiveField(id, ctx));
+    expect(expectSome(await reader.fieldOf(PRODUCT, id))).toEqual(expected);
+  });
+
+  it('says that the options of a list only the product knows are not known', async () => {
+    const { reader, add } = world();
+    const id = add({ key: 'project', type: 'SELECT', source: 'HOST' });
+    expect(expectSome(await reader.fieldOf(PRODUCT, id))).toEqual({ name: 'Label project', type: 'SELECT', options: null });
+  });
+
+  it('answers a checkbox without options, and a field of the organization with the ones it has', async () => {
+    const { reader, fields, shared, add } = world();
+    expect(expectSome(await reader.fieldOf(PRODUCT, add({ key: 'urgent', type: 'CHECKBOX' })))).toEqual({ name: 'Label urgent', type: 'CHECKBOX', options: new Map() });
+    expectOk(fields.adoptOrganizationField(shared, { defaultRule: 'OPTIONAL' }, ctx));
+    expect(expectSome(await reader.fieldOf(PRODUCT, SHARED))).toEqual({ name: 'Region', type: 'SELECT', options: new Map([['n', 'North']]) });
+  });
+
+  it.each(['TEXT', 'NUMBER', 'DATE', 'FILE'] as const)('answers none for a %s: what a person writes never groups a report', async (type) => {
+    const { reader, add } = world();
+    const id = add({ key: 'free', type, ...(type === 'FILE' ? { maxFiles: 1 } : {}) });
+    expect((await reader.fieldOf(PRODUCT, id)).isNone()).toBe(true);
+  });
+
+  it('answers none for a field the product does not have, or a product without fields', async () => {
+    const { reader } = world();
+    expect((await reader.fieldOf(PRODUCT, SHARED)).isNone()).toBe(true);
+    expect((await reader.fieldOf(ONE, SHARED)).isNone()).toBe(true);
+  });
+});
+
+function expectSome<T>(option: { isSome(): boolean; unwrap(): T }): T {
+  expect(option.isSome()).toBe(true);
+  return option.unwrap();
+}

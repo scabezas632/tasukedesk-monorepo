@@ -50,6 +50,22 @@ export class ReportDashboardNotFoundError extends DomainError {
   }
 }
 
+/** No such card in the dashboard, or one with figures by agent that the caller may not see (a 404 either way, as the dashboard). */
+export class ReportCardNotFoundError extends DomainError {
+  readonly code = 'REPORT_CARD_NOT_FOUND';
+  constructor() {
+    super('No such report card');
+  }
+}
+
+/** The period holds more than one card reads (ADR-0192 §5). A figure is never partial, so it is refused: a shorter period fits, and a filter would not help. */
+export class ReportPeriodTooLargeError extends DomainError {
+  readonly code = 'REPORT_PERIOD_TOO_LARGE';
+  constructor() {
+    super('The period holds too much to report: choose a shorter one', { problemField: { field: 'from' } });
+  }
+}
+
 /** The product already keeps the most dashboards it may. */
 export class ReportDashboardLimitReachedError extends DomainError {
   readonly code = 'REPORT_DASHBOARD_LIMIT_REACHED';

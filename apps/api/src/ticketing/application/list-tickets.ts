@@ -17,6 +17,7 @@ import { assigneeGroupsOf, statusGroupsOf } from './ticket-column-order.js';
 import type { ResolvedTicketFilters } from './ticket-list-filters.js';
 import { slaDueKeyOf } from '../domain/ticket-sla.js';
 import type { TicketListFilterQuery, TicketListFilters } from './ticket-list-filters.js';
+import { ticketListItemsOf } from './ticket-list-items.js';
 import type { TicketSlaReadout, TicketSlaView } from './ticket-sla-readout.js';
 
 type ListCursorWithRank = TicketCursor & { readonly priorityRank?: number; readonly slaDueKey?: Date };
@@ -159,19 +160,8 @@ export class ListTickets {
     const rows = await this.reader.page({ ...filters, sort, ...(after === undefined ? {} : { after }), limit: limit + 1 });
     const shown = rows.slice(0, limit);
     const last = shown[shown.length - 1];
-    const items = await this.itemsOf(query.actor, shown);
+    const items = await ticketListItemsOf({ sla: this.sla, originCustomers: this.originCustomers }, query.actor, shown);
     return Ok({ items, nextCursor: rows.length > limit && last !== undefined ? encodeListCursor({ sort, ...positionOf(sort, last) }) : null });
-  }
-
-  /** The rows of a page as the agent gets them: each with its SLA read now and, on an internal request, who it is about. */
-  private async itemsOf(actor: ActorRef, shown: readonly TicketListRow[]): Promise<TicketListItem[]> {
-    const slaOf = await this.sla.viewerFor(shown.flatMap((row) => (row.sla === null ? [] : [row.productId])));
-    const customerOf = await this.originCustomers?.viewerFor(actor, shown);
-    return shown.map(({ sla, ...row }): TicketListItem => {
-      const view = slaOf(row.productId, sla);
-      const originCustomer = customerOf?.(row.id);
-      return { ...row, ...(view === undefined ? {} : { sla: view }), ...(originCustomer === undefined ? {} : { originCustomer }) };
-    });
   }
 
   /**
@@ -206,7 +196,7 @@ export class ListTickets {
     const rows = await this.reader.page({ ...criteria, columnOrder: order, ...(columnAfter === undefined ? {} : { columnAfter }), limit: limit + 1 });
     const shown = rows.slice(0, limit);
     const last = shown[shown.length - 1];
-    const items = await this.itemsOf(query.actor, shown);
+    const items = await ticketListItemsOf({ sla: this.sla, originCustomers: this.originCustomers }, query.actor, shown);
     const next = rows.length > limit && last !== undefined ? encodeColumnCursor({ sort: request.sort, direction: request.direction, ...(request.fieldId === undefined ? {} : { fieldId: request.fieldId }), id: last.id }) : null;
     return Ok({ items, nextCursor: next });
   }

@@ -24,3 +24,5 @@ export const REPORT_ESCALATIONS_READER = Symbol('ReportEscalationsReader');
 export const REPORT_DASHBOARD_MODEL = Symbol('ReportDashboardModel');
 /** `ReportDashboardRepository`: the report dashboards of each product (ADR-0192). */
 export const REPORT_DASHBOARD_REPOSITORY = Symbol('ReportDashboardRepository');
+/** `ReportCompanyNames`: what the report dashboards ask of the companies, implemented by contacts (ADR-0192 §5). */
+export const REPORT_COMPANY_NAMES = Symbol('ReportCompanyNames');

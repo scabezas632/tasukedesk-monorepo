@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReportGrouping, ReportMeasureKind } from '../../domain/report-card.js';
-import { figuresOfReport, OTHERS } from '../report-figures.js';
+import { figuresOfReport, groupIdOf, OTHERS } from '../report-figures.js';
 import type { ReportFiguresInput } from '../report-figures.js';
 import type { ReportObservation } from '../report-observation.js';
 import { timeSlicesOf } from '../report-time-slices.js';
@@ -166,9 +166,9 @@ describe('the figures of a report card (ADR-0192 §2, §3)', () => {
     ];
     const result = compute(observations, 'COUNT', [{ by: 'TEAM' }], { chartGroups: 1 });
 
-    expect(result.ticketsOf(['a'])).toEqual(['t1', 't2']);
-    expect(result.ticketsOf([OTHERS])).toEqual(['t3', 't4']);
-    expect(result.ticketsOf([])).toEqual(['t1', 't2', 't3', 't4']);
-    expect(result.ticketsOf(['nobody'])).toEqual([]);
+    expect(result.ticketsOf(groupIdOf(['a']))).toEqual(['t1', 't2']);
+    expect(result.ticketsOf(groupIdOf([OTHERS]))).toEqual(['t3', 't4']);
+    expect(result.ticketsOf()).toEqual(['t1', 't2', 't3', 't4']);
+    expect(result.ticketsOf(groupIdOf(['nobody']))).toEqual([]);
   });
 });

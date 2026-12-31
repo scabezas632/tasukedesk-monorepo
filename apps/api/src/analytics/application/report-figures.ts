@@ -49,8 +49,8 @@ export interface ReportFiguresComputed {
   readonly chart: readonly ReportGroup[];
   /** Something is in more than one row, so the rows add up to more than the total. */
   readonly overlaps: boolean;
-  /** The tickets behind a figure: of the group with these keys, or of the total without any. */
-  readonly ticketsOf: (keys: readonly ReportKey[]) => readonly string[];
+  /** The tickets behind a figure: of the group with this id (`groupIdOf`), or of the total without one. */
+  readonly ticketsOf: (groupId?: string) => readonly string[];
 }
 
 interface Group {
@@ -60,6 +60,8 @@ interface Group {
 
 /** A key as text, for a map. An id can never be read as «without» nor as «the rest». */
 const textOf = (keys: readonly ReportKey[]): string => JSON.stringify(keys.map((key) => (key === OTHERS ? 0 : key)));
+/** What a client gives back, unread, to ask for the tickets of a group. */
+export const groupIdOf = textOf;
 
 /** The spans of one subject without what they share. Two that only touch stay apart, so that each one keeps its own whole seconds (ADR-0114 §4). */
 function mergedSpans(spans: readonly ReportSpan[]): ReportSpan[] {
@@ -210,10 +212,9 @@ export function figuresOfReport(input: ReportFiguresInput): ReportFiguresCompute
     groupsLeftOut: Math.max(all.length - input.maxGroups, 0),
     chart: orderOf(joinedGroups.map(measure)),
     overlaps: kind !== 'STOCK' && all.length > 0 && all.reduce((sum, { figures }) => sum + figures.count, 0) > total.count,
-    ticketsOf: (keys) => {
-      if (keys.length === 0) return [...new Set(inTotal.flatMap(({ ticketIds }) => ticketIds))];
-      const text = textOf(keys);
-      const group = [...plainGroups, ...joinedGroups].find((candidate) => textOf(candidate.keys) === text);
+    ticketsOf: (groupId) => {
+      if (groupId === undefined) return [...new Set(inTotal.flatMap(({ ticketIds }) => ticketIds))];
+      const group = [...plainGroups, ...joinedGroups].find(({ keys }) => textOf(keys) === groupId);
       return [...new Set(group?.observations.flatMap(({ ticketIds }) => ticketIds) ?? [])];
     },
   };

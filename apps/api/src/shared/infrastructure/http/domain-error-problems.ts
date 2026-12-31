@@ -146,7 +146,7 @@ import { McpAuthorizationFailedError } from '../../../mcp/domain/mcp-authorizati
 import { InvalidMcpGrantDataError, McpGrantNotFoundError, McpGrantTokenRejectedError } from '../../../mcp/domain/mcp-grant.errors.js';
 import { McpSigningKeyUnavailableError, McpTokenRefusedError, McpTokenServerError } from '../../../mcp/domain/mcp-token.errors.js';
 import { ResolutionTagNotFoundError } from '../../../analytics/application/resolution-indicators.errors.js';
-import { InvalidReportCardError, InvalidReportDashboardError, ReportDashboardLimitReachedError, ReportDashboardNotFoundError } from '../../../analytics/domain/report-dashboard.errors.js';
+import { InvalidReportCardError, InvalidReportDashboardError, ReportCardNotFoundError, ReportDashboardLimitReachedError, ReportDashboardNotFoundError, ReportPeriodTooLargeError } from '../../../analytics/domain/report-dashboard.errors.js';
 import { SupportDayNotFinishedError, SupportDayTooLargeError } from '../../../analytics/application/support-indicators.errors.js';
 import { TimeInStatusPeriodTooLargeError } from '../../../analytics/application/time-in-status.errors.js';
 import {
@@ -805,6 +805,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [InvalidReportCardError, 422, 'Invalid report card'],
   [InvalidReportDashboardError, 422, 'Invalid report dashboard'],
   [ReportDashboardNotFoundError, 404, 'Report dashboard not found'],
+  [ReportCardNotFoundError, 404, 'Report card not found'],
+  [ReportPeriodTooLargeError, 422, 'Report period too large'],
   [ReportDashboardLimitReachedError, 409, 'Report dashboard limit reached'],
   [ResolutionTagNotFoundError, 422, 'Resolution tag not found'],
   // ADR-0076 §3-5: the common reply, its group and the tickets chosen; only the help desk sends it and only its author undoes it.

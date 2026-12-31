@@ -1,0 +1,21 @@
+import type { Option } from '../../../shared/kernel/result.js';
+import type { ReportDimension } from '../../domain/report-card.js';
+
+/** The dimensions whose values are ids of something with a name. The closed sets (a priority, a channel, a category) are named by whoever shows them. */
+export type ReportNamedDimension = Extract<ReportDimension, 'STATUS' | 'TOPIC' | 'TAG' | 'ASSIGNEE' | 'COMPANY' | 'TEAM' | 'PRODUCT'>;
+
+/** A custom field that can group a report (ADR-0192 §3): of a list or a checkbox, never a free text. */
+export interface ReportFieldDefinition {
+  readonly name: string;
+  readonly type: 'SELECT' | 'MULTI_SELECT' | 'CHECKBOX';
+  /** The name of each option of its list; null for a list that only the product knows (ADR-0118 §7: the options it signs are in no catalog). */
+  readonly options: ReadonlyMap<string, string> | null;
+}
+
+/** The names of what a report groups and filters by, answered by the contexts that own them. Never an e-mail nor anything of a customer. */
+export interface ReportCatalogReader {
+  /** The name of each one that exists, archived ones included. A status, a topic and a tag are looked for in the product; one of another product is left out. */
+  namesOf(productId: string, by: ReportNamedDimension, ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /** `None` for a field the product does not have, or one that cannot group. */
+  fieldOf(productId: string, fieldId: string): Promise<Option<ReportFieldDefinition>>;
+}

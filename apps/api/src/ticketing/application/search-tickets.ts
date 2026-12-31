@@ -18,6 +18,7 @@ import type { TicketSearch, TicketSearchCriteria, TicketSearchEngine, TicketSear
 import type { TicketSearchSettings } from './ports/ticket-search-settings.js';
 import { decodeSearchCursor, encodeSearchCursor } from './search-tickets-cursor.js';
 import type { TicketListFilterQuery, TicketListFilters } from './ticket-list-filters.js';
+import { ticketListItemsOf } from './ticket-list-items.js';
 import type { TicketSlaReadout } from './ticket-sla-readout.js';
 
 /** ADR-0082 §5: the most matches a search answers; the engine is asked for one more, to tell a truncated answer. */
@@ -169,13 +170,7 @@ export class SearchTickets {
     const matches = found.ids.slice(0, SEARCH_RESULT_CAP);
     const { limit, offset } = paged.unwrap();
     const rows = await this.deps.reader.rowsByIds(filters, matches.slice(offset, offset + limit));
-    const slaOf = await this.deps.sla.viewerFor(rows.flatMap((row) => (row.sla === null ? [] : [row.productId])));
-    const customerOf = await this.deps.originCustomers?.viewerFor(actor, rows);
-    const items = rows.map(({ sla, ...row }): TicketListItem => {
-      const view = slaOf(row.productId, sla);
-      const originCustomer = customerOf?.(row.id);
-      return { ...row, ...(view === undefined ? {} : { sla: view }), ...(originCustomer === undefined ? {} : { originCustomer }) };
-    });
+    const items = await ticketListItemsOf(this.deps, actor, rows);
     this.report(found, matches.length, truncated, this.deps.clock.now().getTime() - started);
     const next = offset + limit;
     return Ok({ items, ...(next < matches.length ? { nextCursor: encodeSearchCursor(next) } : {}), degraded: found.fallback !== 'none', truncated });
