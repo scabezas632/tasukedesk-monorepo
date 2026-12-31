@@ -526,7 +526,13 @@
     "PERSONAL_DATA_ERASURE_CONFIRMED": "El borrado ya está confirmado. Para cambiar algo, cancélalo primero.",
     "PERSONAL_DATA_ERASURE_STARTED": "El borrado ya comenzó y no se puede cancelar ni cambiar.",
     "PERSONAL_DATA_EXTERNAL_COPIES_PENDING": "Faltan eliminar copias fuera de Tasuke Desk.",
-    "PERSONAL_DATA_ERASURE_NOT_STOPPED": "El borrado no está detenido."
+    "PERSONAL_DATA_ERASURE_NOT_STOPPED": "El borrado no está detenido.",
+    "INVALID_REPORT_CARD": "Una de las tarjetas no se puede calcular así. Revisa qué mide, cómo se agrupa y sus filtros.",
+    "INVALID_REPORT_DASHBOARD": "Revisa el nombre del tablero, sus días y quién lo ve.",
+    "REPORT_DASHBOARD_NOT_FOUND": "Este tablero ya no existe o es para otros roles.",
+    "REPORT_CARD_NOT_FOUND": "Esta tarjeta ya no está en el tablero. Recarga la página.",
+    "REPORT_PERIOD_TOO_LARGE": "Son demasiados datos para calcularlos de una vez. Elige un periodo más corto.",
+    "REPORT_DASHBOARD_LIMIT_REACHED": "El producto ya tiene el máximo de tableros. Elimina uno para crear otro."
   },
   "errorPage": {
     "notFound": {
@@ -7969,7 +7975,7 @@
       },
       "noCards": {
         "title": "Este tablero está vacío",
-        "text": "Un supervisor puede agregarle tarjetas."
+        "text": "Un supervisor puede añadirle tarjetas."
       },
       "gone": {
         "title": "Este tablero no está disponible",
@@ -7978,6 +7984,93 @@
       "notMember": {
         "title": "Necesitas un rol en este producto",
         "text": "Los tableros de {product} son para quienes trabajan en él. Si los necesitas, pide un rol a su administrador."
+      },
+      "editor": {
+        "new": "Nuevo tablero",
+        "edit": "Editar",
+        "editTitle": "Editar tablero",
+        "remove": "Eliminar",
+        "limit": "El producto ya tiene {count} tableros. Elimina uno para crear otro.",
+        "about": "Datos del tablero",
+        "name": "Nombre",
+        "nameRequired": "Escribe un nombre.",
+        "days": "Días que muestra al abrirlo",
+        "daysHint": "Los últimos días, con hoy incluido. Hasta {max}.",
+        "daysInvalid": "Escribe un número entero de 1 a {max}.",
+        "role": "Quién lo ve",
+        "roles": {
+          "VIEWER": "Todo el producto",
+          "AGENT": "Agentes, supervisores y administradores",
+          "SUPERVISOR": "Supervisores y administradores",
+          "PRODUCT_ADMIN": "Solo administradores"
+        },
+        "cards": "Tarjetas",
+        "cardsHint": "En el orden en que se ven. Hasta {max}.",
+        "noCards": "Añade la primera tarjeta: elige qué mide y cómo se agrupa, y mira el resultado antes de guardar.",
+        "add": "Añadir tarjeta",
+        "untitled": "Tarjeta sin título",
+        "open": "Editar {name}",
+        "close": "Cerrar {name}",
+        "up": "Subir {name}",
+        "down": "Bajar {name}",
+        "drop": "Quitar {name}",
+        "moved": "{name}: lugar {place} de {count}.",
+        "cardTitle": "Título",
+        "titleRequired": "Escribe un título para la tarjeta.",
+        "measure": "Qué mide",
+        "subject": {
+          "TICKETS": "Tickets",
+          "ESCALATIONS": "Derivaciones",
+          "REQUESTS": "Solicitudes internas"
+        },
+        "hours": "En qué horas se mide",
+        "first": "Agrupar por",
+        "second": "Y separar por",
+        "noFirst": "Sin agrupar",
+        "noSecond": "Sin separar",
+        "fields": "Campos del formulario",
+        "shape": "Cómo se ve",
+        "shapes": {
+          "FIGURE": "Cifra",
+          "BARS": "Barras",
+          "LINE": "Línea",
+          "TABLE": "Tabla"
+        },
+        "shapeHint": "La cifra es para lo que no se agrupa y la línea para lo que se agrupa por tiempo.",
+        "width": "Ancho",
+        "widths": {
+          "HALF": "Media fila",
+          "FULL": "Fila completa"
+        },
+        "filters": "Filtros",
+        "addFilter": "Añadir un filtro",
+        "chooseFilter": "Elige un dato",
+        "filterRequired": "Elige al menos un valor o quita el filtro.",
+        "dropFilter": "Quitar el filtro {name}",
+        "find": "Buscar en {name}",
+        "notFound": "Nada coincide con la búsqueda.",
+        "agents": "Las cifras por agente son solo para supervisores y administradores: los demás no verán esta tarjeta en el tablero.",
+        "preview": "Vista previa",
+        "previewDays": "Con los datos del último día. | Con los datos de los últimos {count} días.",
+        "previewWaits": "Corrige los días del tablero para ver el resultado.",
+        "previewOf": "{title}, por {by}.",
+        "save": "Guardar tablero",
+        "review": "Revisa lo que está marcado antes de guardar.",
+        "created": "Tablero creado.",
+        "saved": "Tablero guardado.",
+        "removed": "Tablero eliminado.",
+        "conflict": {
+          "title": "Otra persona cambió este tablero mientras lo editabas",
+          "text": "Si guardas ahora, tu versión reemplaza la suya. También puedes cargar la suya y perder tus cambios.",
+          "load": "Cargar su versión"
+        },
+        "removeTitle": "Eliminar «{name}»",
+        "removeText": "El tablero se elimina para todos y no se puede recuperar. Los tickets no cambian.",
+        "removeSubmit": "Eliminar tablero",
+        "notBuilder": {
+          "title": "Los tableros los crean los supervisores",
+          "text": "Para crear o editar tableros de {product} necesitas el rol de supervisor o de administrador."
+        }
       }
     }
   },

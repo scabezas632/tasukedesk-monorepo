@@ -1,28 +1,37 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import type { ReportCard, ReportCardResult, ReportCardTickets, ReportDashboard } from '@tasuke/sdk';
-import ConfigPage from '../../../components/config/ConfigPage.vue';
-import DashboardCard from '../../../components/reports/dashboards/DashboardCard.vue';
-import ReportTicketsPanel from '../../../components/reports/dashboards/ReportTicketsPanel.vue';
-import UiDateRange from '../../../components/ui/UiDateRange.vue';
-import UiResizeHandle from '../../../components/ui/UiResizeHandle.vue';
-import UiState from '../../../components/ui/UiState.vue';
-import { useDashboardPeriod } from '../../../composables/useDashboardPeriod';
-import { createLookup } from '../../../utils/directory';
-import { problemCode } from '../../../utils/problem';
-import { periodText } from '../../../utils/report-results';
-import type { ReportOpened } from '../../../utils/report-results';
+import ConfigDialog from '../../../../components/config/ConfigDialog.vue';
+import ConfigPage from '../../../../components/config/ConfigPage.vue';
+import ConfigPageAction from '../../../../components/config/ConfigPageAction.vue';
+import DashboardCard from '../../../../components/reports/dashboards/DashboardCard.vue';
+import ReportTicketsPanel from '../../../../components/reports/dashboards/ReportTicketsPanel.vue';
+import UiButton from '../../../../components/ui/UiButton.vue';
+import UiDateRange from '../../../../components/ui/UiDateRange.vue';
+import UiMenu from '../../../../components/ui/UiMenu.vue';
+import UiResizeHandle from '../../../../components/ui/UiResizeHandle.vue';
+import UiState from '../../../../components/ui/UiState.vue';
+import { useDashboardPeriod } from '../../../../composables/useDashboardPeriod';
+import { createLookup } from '../../../../utils/directory';
+import { buildsDashboards } from '../../../../utils/navigation';
+import { problemCode } from '../../../../utils/problem';
+import { periodText } from '../../../../utils/report-results';
+import type { ReportOpened } from '../../../../utils/report-results';
+import { pushToast } from '../../../../utils/toasts';
 
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 definePageMeta({ validate: (route) => typeof route.params.id === 'string' && UUID.test(route.params.id) });
 
 /**
  * One report dashboard of a product (ADR-0192): its cards for the days chosen, each one reading its own figures, and beside them the tickets behind the figure that was pressed. The days are in the
- * address, so a link opens the same figures for whoever may see them. A dashboard above the agent's role answers as one that does not exist.
+ * address, so a link opens the same figures for whoever may see them. A dashboard above the agent's role answers as one that does not exist. Who builds them, a supervisor and above, edits and deletes it
+ * from here.
  */
 const { t, locale } = useI18n();
 const route = useRoute();
+const router = useRouter();
 const api = useApi();
+const { agent } = useWorkspace();
 const { productId, productName, directory, state: screenState, code: screenCode, retry } = useConfigScreen({ entitled: 'member' });
 const id = computed(() => String(route.params.id));
 const base = computed(() => `/api/products/${productId.value}/report-dashboards/${id.value}`);
@@ -61,6 +70,28 @@ const fetchTickets = (cursor?: string): Promise<ReportCardTickets> =>
     query: { ...period.value, limit: 25, ...(opened.value?.group === undefined ? {} : { group: opened.value.group }), ...(cursor === undefined ? {} : { cursor }) },
   });
 
+const builds = computed(() => agent.value !== undefined && buildsDashboards(agent.value, productId.value));
+const removing = ref(false);
+const busy = ref(false);
+const refusal = ref('');
+function askToRemove(): void {
+  refusal.value = '';
+  removing.value = true;
+}
+async function remove(): Promise<void> {
+  busy.value = true;
+  try {
+    await api(base.value, { method: 'DELETE' });
+    pushToast({ kind: 'success', message: t('analytics.dashboards.editor.removed') });
+    removing.value = false;
+    await router.push('/product/dashboards');
+  } catch (failure) {
+    refusal.value = problemCode(failure);
+  } finally {
+    busy.value = false;
+  }
+}
+
 const forbidden = computed(() => ({ title: t('analytics.dashboards.notMember.title'), text: t('analytics.dashboards.notMember.text', { product: productName.value }) }));
 const title = computed(() => dashboard.value?.name ?? t('analytics.dashboards.title'));
 useHead({ title });
@@ -88,6 +119,53 @@ useHead({ title });
       class="dash"
       :class="{ 'dash--panel': opened }"
     >
+      <ConfigPageAction v-if="builds">
+        <div class="dash__actions">
+          <UiButton
+            variant="secondary"
+            data-part="edit-dashboard"
+            @click="router.push(`/product/dashboards/${id}/edit`)"
+          >
+            {{ t('analytics.dashboards.editor.edit') }}
+          </UiButton>
+          <UiMenu
+            variant="icon"
+            part="dashboard-menu"
+            haspopup="menu"
+            panel-role="menu"
+            layer
+            focus-on-open
+            :label="t('config.moreActionsOf', { name: dashboard.name })"
+          >
+            <template #trigger>
+              <span aria-hidden="true">⋯</span>
+            </template>
+            <template #default="{ choose }">
+              <div class="menu__items">
+                <UiButton
+                  variant="quiet"
+                  role="menuitem"
+                  data-part="remove-dashboard"
+                  @click="choose(askToRemove)"
+                >
+                  {{ t('analytics.dashboards.editor.remove') }}
+                </UiButton>
+              </div>
+            </template>
+          </UiMenu>
+        </div>
+      </ConfigPageAction>
+      <ConfigDialog
+        :open="removing"
+        :title="t('analytics.dashboards.editor.removeTitle', { name: dashboard.name })"
+        :submit-label="t('analytics.dashboards.editor.removeSubmit')"
+        :busy="busy"
+        :error="refusal"
+        @submit="remove"
+        @close="removing = false"
+      >
+        <p>{{ t('analytics.dashboards.editor.removeText') }}</p>
+      </ConfigDialog>
       <div class="dash__main">
         <UiDateRange
           v-model="range"
@@ -149,6 +227,12 @@ useHead({ title });
   display: grid;
   align-items: start;
   gap: var(--space-5);
+}
+
+.dash__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .dash__main {

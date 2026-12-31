@@ -526,7 +526,13 @@
     "PERSONAL_DATA_ERASURE_CONFIRMED": "The erasure is already confirmed. To change something, cancel it first.",
     "PERSONAL_DATA_ERASURE_STARTED": "The erasure already started and cannot be cancelled or changed.",
     "PERSONAL_DATA_EXTERNAL_COPIES_PENDING": "Some copies outside Tasuke Desk still have to be erased.",
-    "PERSONAL_DATA_ERASURE_NOT_STOPPED": "The erasure is not stopped."
+    "PERSONAL_DATA_ERASURE_NOT_STOPPED": "The erasure is not stopped.",
+    "INVALID_REPORT_CARD": "One of the cards cannot be computed like this. Check what it measures, how it is grouped and its filters.",
+    "INVALID_REPORT_DASHBOARD": "Check the name of the dashboard, its days and who sees it.",
+    "REPORT_DASHBOARD_NOT_FOUND": "This dashboard no longer exists or is for other roles.",
+    "REPORT_CARD_NOT_FOUND": "This card is no longer on the dashboard. Reload the page.",
+    "REPORT_PERIOD_TOO_LARGE": "That is too much data to compute at once. Choose a shorter period.",
+    "REPORT_DASHBOARD_LIMIT_REACHED": "The product already has the most dashboards it can have. Delete one to create another."
   },
   "errorPage": {
     "notFound": {
@@ -7978,6 +7984,93 @@
       "notMember": {
         "title": "You need a role in this product",
         "text": "The dashboards of {product} are for the people who work in it. If you need them, ask its administrator for a role."
+      },
+      "editor": {
+        "new": "New dashboard",
+        "edit": "Edit",
+        "editTitle": "Edit dashboard",
+        "remove": "Delete",
+        "limit": "The product already has {count} dashboards. Delete one to create another.",
+        "about": "Dashboard details",
+        "name": "Name",
+        "nameRequired": "Enter a name.",
+        "days": "Days it shows when opened",
+        "daysHint": "The last days, today included. Up to {max}.",
+        "daysInvalid": "Enter a whole number from 1 to {max}.",
+        "role": "Who sees it",
+        "roles": {
+          "VIEWER": "The whole product",
+          "AGENT": "Agents, supervisors and administrators",
+          "SUPERVISOR": "Supervisors and administrators",
+          "PRODUCT_ADMIN": "Administrators only"
+        },
+        "cards": "Cards",
+        "cardsHint": "In the order they are shown. Up to {max}.",
+        "noCards": "Add the first card: choose what it measures and how it is grouped, and see the result before you save.",
+        "add": "Add card",
+        "untitled": "Untitled card",
+        "open": "Edit {name}",
+        "close": "Close {name}",
+        "up": "Move {name} up",
+        "down": "Move {name} down",
+        "drop": "Remove {name}",
+        "moved": "{name}: place {place} of {count}.",
+        "cardTitle": "Title",
+        "titleRequired": "Enter a title for the card.",
+        "measure": "What it measures",
+        "subject": {
+          "TICKETS": "Tickets",
+          "ESCALATIONS": "Escalations",
+          "REQUESTS": "Internal requests"
+        },
+        "hours": "Which hours count",
+        "first": "Group by",
+        "second": "And split by",
+        "noFirst": "No grouping",
+        "noSecond": "No split",
+        "fields": "Form fields",
+        "shape": "How it looks",
+        "shapes": {
+          "FIGURE": "Figure",
+          "BARS": "Bars",
+          "LINE": "Line",
+          "TABLE": "Table"
+        },
+        "shapeHint": "A figure is for what is not grouped, and a line for what is grouped by time.",
+        "width": "Width",
+        "widths": {
+          "HALF": "Half a row",
+          "FULL": "Full row"
+        },
+        "filters": "Filters",
+        "addFilter": "Add a filter",
+        "chooseFilter": "Choose what to filter by",
+        "filterRequired": "Choose at least one value or remove the filter.",
+        "dropFilter": "Remove the {name} filter",
+        "find": "Search in {name}",
+        "notFound": "Nothing matches the search.",
+        "agents": "Figures by agent are only for supervisors and administrators: nobody else will see this card on the dashboard.",
+        "preview": "Preview",
+        "previewDays": "With the data of the last day. | With the data of the last {count} days.",
+        "previewWaits": "Correct the days of the dashboard to see the result.",
+        "previewOf": "{title}, by {by}.",
+        "save": "Save dashboard",
+        "review": "Check what is marked before you save.",
+        "created": "Dashboard created.",
+        "saved": "Dashboard saved.",
+        "removed": "Dashboard deleted.",
+        "conflict": {
+          "title": "Somebody else changed this dashboard while you were editing it",
+          "text": "If you save now, your version replaces theirs. You can also load theirs and lose your changes.",
+          "load": "Load their version"
+        },
+        "removeTitle": "Delete “{name}”",
+        "removeText": "The dashboard is deleted for everybody and cannot be recovered. The tickets do not change.",
+        "removeSubmit": "Delete dashboard",
+        "notBuilder": {
+          "title": "Supervisors create the dashboards",
+          "text": "To create or edit dashboards of {product} you need the supervisor or the administrator role."
+        }
       }
     }
   },

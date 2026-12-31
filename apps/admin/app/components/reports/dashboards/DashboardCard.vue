@@ -20,9 +20,10 @@ import ReportTimeChart from './ReportTimeChart.vue';
 
 /**
  * One card of a dashboard (ADR-0192): it reads its own figures (`load`, again when `loadKey` changes), so a card that fails or takes long never holds the others, and draws them in the form it was
- * given. Any chart is also a table and a CSV file. While new days are read the figures of the old ones are hidden, never shown under the new dates. `open` asks for the tickets behind a figure.
+ * given. Any chart is also a table and a CSV file. While new days are read the figures of the old ones are hidden, never shown under the new dates. `open` asks for the tickets behind a figure; a
+ * `preview` of a card that is not saved has none to open.
  */
-const props = defineProps<{ card: Omit<ReportCardDefinition, 'filters'> & { readonly filters: readonly unknown[] }; load: () => Promise<ReportCardResult>; loadKey: string }>();
+const props = defineProps<{ card: Omit<ReportCardDefinition, 'filters'> & { readonly filters: readonly unknown[] }; load: () => Promise<ReportCardResult>; loadKey: string; preview?: boolean }>();
 const emit = defineEmits<{ open: [opened: ReportOpened] }>();
 const { t, locale } = useI18n();
 const words = computed(() => ({ t, locale: locale.value }));
@@ -46,14 +47,22 @@ watch(() => props.loadKey, read, { immediate: true });
 const kind = computed(() => kindOf(props.card.measure));
 const summary = computed(() => summaryText(result.value ?? props.card, words.value));
 const figures = computed(() => result.value?.figures ?? undefined);
-const chart = computed<ReportChartModel | undefined>(() => (result.value === undefined ? undefined : chartModel(result.value, words.value)));
-const table = computed(() => (result.value === undefined ? undefined : tableModel(result.value, words.value)));
+/** With nothing behind it, no figure opens anything. */
+const closed = <T extends { readonly count: number } | undefined>(item: T): T => (props.preview && item !== undefined ? { ...item, count: 0 } : item);
+const chart = computed<ReportChartModel | undefined>(() => {
+  const model = result.value === undefined ? undefined : chartModel(result.value, words.value);
+  return model === undefined ? undefined : { ...model, rows: model.rows.map((row) => ({ ...row, marks: row.marks.map(closed) })) };
+});
+const table = computed(() => {
+  const model = result.value === undefined ? undefined : tableModel(result.value, words.value);
+  return model === undefined ? undefined : { ...model, rows: model.rows.map(closed) };
+});
 const tooLarge = computed(() => problemCode(error.value) === 'REPORT_PERIOD_TOO_LARGE');
 const figure = computed(() => {
   const total = figures.value?.total;
   if (total === undefined) return undefined;
   const value = valueOf(kind.value, total);
-  return { text: figureText(kind.value, value, words.value), detail: value === null ? t('analytics.dashboards.noData') : detailText(kind.value, total, words.value), count: total.count };
+  return { text: figureText(kind.value, value, words.value), detail: value === null ? t('analytics.dashboards.noData') : detailText(kind.value, total, words.value), count: props.preview ? 0 : total.count };
 });
 
 const drawsChart = computed(() => props.card.shape === 'BARS' || props.card.shape === 'LINE');
@@ -82,7 +91,10 @@ const openTotal = (): void => emit('open', { about: '', figure: figure.value?.te
 function download(): void {
   if (result.value !== undefined) saveBlob(new Blob([reportCsv(result.value, words.value)], { type: 'text/csv;charset=utf-8' }), reportFileName(props.card.title, result.value));
 }
-const firstGrouping = computed(() => (result.value?.groupings[0] === undefined ? '' : groupingName(result.value.groupings[0], words.value)));
+const chartLabel = computed(() => {
+  const first = result.value?.groupings[0];
+  return t(props.preview ? 'analytics.dashboards.editor.previewOf' : 'analytics.dashboards.chartOf', { title: props.card.title, by: first === undefined ? '' : groupingName(first, words.value) });
+});
 </script>
 
 <template>
@@ -214,13 +226,13 @@ const firstGrouping = computed(() => (result.value?.groupings[0] === undefined ?
           v-if="chart.inTime"
           :model="chart"
           :shape="card.shape === 'LINE' ? 'LINE' : 'BARS'"
-          :label="t('analytics.dashboards.chartOf', { title: card.title, by: firstGrouping })"
+          :label="chartLabel"
           @open="openMark"
         />
         <ReportBars
           v-else
           :model="chart"
-          :label="t('analytics.dashboards.chartOf', { title: card.title, by: firstGrouping })"
+          :label="chartLabel"
           @open="openMark"
         />
       </template>

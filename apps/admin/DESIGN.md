@@ -612,6 +612,7 @@ A card of a dashboard is a raised white card with its title, one muted line that
 - **What is pointed at** says the slice and every series of it in a pop layer; the same comes with the keyboard: one stop per chart, the arrows go through its marks and Enter opens the tickets.
 - **The legend** is there from two series on, over the chart. One series has none: the card's line already says it.
 - **Every chart is also a table** with the same figures, where the first one of each row is a button. The tickets behind a figure open in a panel at the side (`UiResizeHandle`), over the page where there is no room beside it.
+- **The editor (`DashboardEditor`):** a card with the name, the days and who sees it, and then the cards of the dashboard, a row each in their order: its title, what it measures, and «Subir», «Bajar» and «Quitar» as icon buttons that name it. One row is open at a time, with its form (24rem) and, beside it, the result it would show, which stays in sight; under each other when both do not fit. The preview is the same `DashboardCard`, flat, and none of its figures opens tickets. A control offers only what goes with the rest: a shape that does not fit the groupings stays in the list, disabled.
 
 ### Priority Tape (`PriorityTape`), signature
 Flat washi tape with zig-zag ends showing the code plus the time since the last message. The full sentence is in `sr-only`. It sits at the row's leading edge and beside the number in the ticket header. It repaints in place on change and never animates for attention. It is not a control.

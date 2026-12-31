@@ -2,16 +2,19 @@
 import { computed } from 'vue';
 import type { ReportDashboardList } from '@tasuke/sdk';
 import ConfigPage from '../../../components/config/ConfigPage.vue';
+import ConfigPageAction from '../../../components/config/ConfigPageAction.vue';
 import UiButton from '../../../components/ui/UiButton.vue';
 import UiState from '../../../components/ui/UiState.vue';
 import { buildsDashboards } from '../../../utils/navigation';
 import { problemCode } from '../../../utils/problem';
+import { MAX_DASHBOARDS } from '../../../utils/report-draft';
 
 /**
  * «Producto › Tableros» (ADR-0192): the report dashboards of a product that the agent's role reaches. The API leaves out the others, so nobody learns that one exists. Who builds them, a supervisor and
  * above, is also told whom each one is for.
  */
 const { t } = useI18n();
+const router = useRouter();
 const api = useApi();
 const { agent } = useWorkspace();
 const { productId, productName, state, code, retry } = useConfigScreen({ entitled: 'member' });
@@ -38,6 +41,16 @@ useHead({ title: () => t('analytics.dashboards.title') });
     :forbidden="forbidden"
     @retry="retry().then(() => refresh())"
   >
+    <ConfigPageAction v-if="builds && list">
+      <UiButton
+        data-part="new-dashboard"
+        :blocked="list.items.length >= MAX_DASHBOARDS"
+        :blocked-reason="t('analytics.dashboards.editor.limit', { count: MAX_DASHBOARDS })"
+        @click="router.push('/product/dashboards/new')"
+      >
+        {{ t('analytics.dashboards.editor.new') }}
+      </UiButton>
+    </ConfigPageAction>
     <UiState
       v-if="error"
       kind="error"

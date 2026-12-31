@@ -25,6 +25,7 @@ let api: Mock<(url: string, options?: { query?: Query }) => Promise<unknown>>;
 let role: 'PRODUCT_ADMIN' | 'SUPERVISOR' | 'AGENT';
 let route: { params: { id: string }; query: Query };
 let answers: Record<string, unknown>;
+let push: Mock<(to: string) => Promise<void>>;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -39,13 +40,14 @@ beforeEach(() => {
     [`${ONE}/cards/${other.id}/result`]: { ...result, groupings: [{ by: 'COMPANY' }] },
     [`${ONE}/cards/${card.id}/tickets`]: { items: [ticket], nextCursor: null, total: 1 },
   };
+  push = vi.fn(() => Promise.resolve());
   api = vi.fn((url: string) => (answers[url] instanceof Error ? Promise.reject(answers[url]) : Promise.resolve(answers[url])));
   const agent = () => ({ memberships: [{ productId: PRODUCT, role }] });
   Object.assign(globalThis, {
     definePageMeta: () => undefined,
     useHead: () => undefined,
     useRoute: () => route,
-    useRouter: () => ({ replace: ({ query }: { query: Query }) => Promise.resolve(void (route.query = query)) }),
+    useRouter: () => ({ push, replace: ({ query }: { query: Query }) => Promise.resolve(void (route.query = query)) }),
     useApi: () => api,
     useWorkspace: () => ({ agent: ref(agent()) }),
     useConfigScreen: () => ({ productId: ref(PRODUCT), productName: ref('iBuilder'), directory: ref({ defaultNewStatusId: '', statuses: [{ id: 's1', name: 'En análisis', category: 'OPEN', archived: false }], topics: [], teams: [], agents: [], companies: [], tags: [] }), state: ref('ready'), code: ref(undefined), retry: () => Promise.resolve() }),
@@ -66,15 +68,31 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  shown?.unmount();
+  shown = undefined;
   vi.useRealTimers();
   document.body.innerHTML = '';
 });
 
+let shown: { unmount: () => void } | undefined;
 const show = async (page: 'index' | '[id]') => {
-  const component = page === 'index' ? await import('../product/dashboards/index.vue') : await import('../product/dashboards/[id].vue');
+  // One page at a time, as in the panel: two would share the header their actions go to.
+  shown?.unmount();
+  const component = page === 'index' ? await import('../product/dashboards/index.vue') : await import('../product/dashboards/[id]/index.vue');
   const wrapper = mount(component.default, { attachTo: document.body, global: { stubs: { NuxtLink: RouterLinkStub } } });
+  shown = wrapper;
   await flushPromises();
   return wrapper;
+};
+const NEW = '[data-part="new-dashboard"]';
+const EDIT = '[data-part="edit-dashboard"]';
+const MENU = '[data-part="dashboard-menu"]';
+/** The actions of a page are shown in its header, out of the page's own tree. */
+const press = async (selector: string): Promise<boolean> => {
+  const button = document.querySelector<HTMLElement>(selector);
+  button?.click();
+  await flushPromises();
+  return button !== null;
 };
 const asked = (url: string) => api.mock.calls.filter(([called]) => called === url).map(([, options]) => options?.query);
 
@@ -94,6 +112,21 @@ describe('the list of dashboards', () => {
     expect((await show('index')).text()).toContain('Cuando un supervisor de iBuilder comparta uno con tu rol');
     role = 'PRODUCT_ADMIN';
     expect((await show('index')).text()).toContain('Crea uno para seguir los tickets de iBuilder');
+  });
+
+  it('offers a new one to who builds them, until the product has twenty', async () => {
+    await show('index');
+    expect(await press(NEW)).toBe(false);
+    role = 'SUPERVISOR';
+    await show('index');
+    await press(NEW);
+    expect(push).toHaveBeenCalledWith('/product/dashboards/new');
+    push.mockClear();
+    answers[LIST] = { items: Array.from({ length: 20 }, (_, at) => ({ ...stored, id: `d${at}`, cardCount: 1 })) };
+    const full = await show('index');
+    expect(await press(NEW)).toBe(true);
+    expect(push).not.toHaveBeenCalled();
+    expect(full.text()).toContain('El producto ya tiene 20 tableros.');
   });
 });
 
@@ -148,5 +181,32 @@ describe('a dashboard', () => {
     expect((await show('[id]')).text()).toContain('Este tablero no está disponible');
     answers[ONE] = { ...stored, cards: [] };
     expect((await show('[id]')).text()).toContain('Este tablero está vacío');
+  });
+});
+
+describe('who builds a dashboard', () => {
+  it('edits and deletes it from its page, and nobody else is offered to', async () => {
+    await show('[id]');
+    expect(await press(EDIT)).toBe(false);
+    expect(await press(MENU)).toBe(false);
+    role = 'SUPERVISOR';
+    await show('[id]');
+    await press(EDIT);
+    expect(push).toHaveBeenCalledWith(`/product/dashboards/${DASHBOARD}/edit`);
+  });
+
+  it('deletes it only after saying so, and goes back to the list', async () => {
+    role = 'SUPERVISOR';
+    await show('[id]');
+    await press(MENU);
+    document.querySelector<HTMLElement>('[data-part="remove-dashboard"]')?.click();
+    await flushPromises();
+    const deleted = () => api.mock.calls.filter(([, options]) => (options as { method?: string } | undefined)?.method === 'DELETE').map(([url]) => url);
+    expect(document.body.textContent).toContain('El tablero se elimina para todos y no se puede recuperar.');
+    expect(deleted()).toEqual([]);
+    document.querySelector<HTMLFormElement>('form.cfg-form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flushPromises();
+    expect(deleted()).toEqual([ONE]);
+    expect(push).toHaveBeenCalledWith('/product/dashboards');
   });
 });
