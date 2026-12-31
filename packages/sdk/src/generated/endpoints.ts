@@ -208,6 +208,7 @@ import type {
   CreatePersonalAccessTokenRequest,
   CreateProductGroupRequest,
   CreateProductRequest,
+  CreateReportDashboardRequest,
   CreateServiceComponentRequest,
   CreateSlaPolicyRequest,
   CreateTeamRequest,
@@ -378,6 +379,7 @@ import type {
   PostBulletinUpdateRequest,
   PreviewAcademyPortalRequest,
   PreviewGroupAcademyPortalRequest,
+  PreviewReportCardRequest,
   Product,
   ProductAgentList,
   ProductAgentsListParams,
@@ -449,6 +451,14 @@ import type {
   ReplyScheduled,
   ReplySettings,
   ReplyToInternalRequestRequest,
+  ReportCardResult,
+  ReportCardTickets,
+  ReportDashboard,
+  ReportDashboardCreated,
+  ReportDashboardList,
+  ReportDashboardUpdated,
+  ReportDashboardsResultParams,
+  ReportDashboardsTicketsParams,
   RequestCustomFieldUnificationRequest,
   RequestEscalationInformationRequest,
   ResolutionIndicators,
@@ -575,6 +585,7 @@ import type {
   UpdateIdentityProviderRequest,
   UpdateMailboxRequest,
   UpdateProductSlaRequest,
+  UpdateReportDashboardRequest,
   UpdateServiceComponentRequest,
   UpdateSlaPolicyRequest,
   UpdateTimeInStatusReportSettingsRequest,
@@ -13115,6 +13126,251 @@ export const signatureAttachmentsDownload = async (productId: string,
     params?: SignatureAttachmentsDownloadParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
 
   return tasukeFetch<Blob>(getSignatureAttachmentsDownloadUrl(productId,attachmentId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getReportDashboardsListUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/report-dashboards`
+}
+
+export const reportDashboardsList = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ReportDashboardList> => {
+
+  return tasukeFetch<ReportDashboardList>(getReportDashboardsListUrl(productId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getReportDashboardsCreateUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/report-dashboards`
+}
+
+export const reportDashboardsCreate = async (productId: string,
+    createReportDashboardRequest: CreateReportDashboardRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ReportDashboardCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ReportDashboardCreated>(getReportDashboardsCreateUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(createReportDashboardRequest)
+  }
+);}
+
+
+
+export const getReportDashboardsPreviewUrl = (productId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/report-dashboards/preview`
+}
+
+export const reportDashboardsPreview = async (productId: string,
+    previewReportCardRequest: PreviewReportCardRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ReportCardResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ReportCardResult>(getReportDashboardsPreviewUrl(productId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(previewReportCardRequest)
+  }
+);}
+
+
+
+export const getReportDashboardsDeleteUrl = (productId: string,
+    reportDashboardId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/report-dashboards/${encodeURIComponent(String(reportDashboardId))}`
+}
+
+export const reportDashboardsDelete = async (productId: string,
+    reportDashboardId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getReportDashboardsDeleteUrl(productId,reportDashboardId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getReportDashboardsGetUrl = (productId: string,
+    reportDashboardId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/report-dashboards/${encodeURIComponent(String(reportDashboardId))}`
+}
+
+export const reportDashboardsGet = async (productId: string,
+    reportDashboardId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ReportDashboard> => {
+
+  return tasukeFetch<ReportDashboard>(getReportDashboardsGetUrl(productId,reportDashboardId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getReportDashboardsUpdateUrl = (productId: string,
+    reportDashboardId: string,) => {
+
+
+
+
+  return `/v1/products/${encodeURIComponent(String(productId))}/report-dashboards/${encodeURIComponent(String(reportDashboardId))}`
+}
+
+export const reportDashboardsUpdate = async (productId: string,
+    reportDashboardId: string,
+    updateReportDashboardRequest: UpdateReportDashboardRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<ReportDashboardUpdated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<ReportDashboardUpdated>(getReportDashboardsUpdateUrl(productId,reportDashboardId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(updateReportDashboardRequest)
+  }
+);}
+
+
+
+export const getReportDashboardsResultUrl = (productId: string,
+    reportDashboardId: string,
+    cardId: string,
+    params: ReportDashboardsResultParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/report-dashboards/${encodeURIComponent(String(reportDashboardId))}/cards/${encodeURIComponent(String(cardId))}/result?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/report-dashboards/${encodeURIComponent(String(reportDashboardId))}/cards/${encodeURIComponent(String(cardId))}/result`
+}
+
+export const reportDashboardsResult = async (productId: string,
+    reportDashboardId: string,
+    cardId: string,
+    params: ReportDashboardsResultParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ReportCardResult> => {
+
+  return tasukeFetch<ReportCardResult>(getReportDashboardsResultUrl(productId,reportDashboardId,cardId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getReportDashboardsTicketsUrl = (productId: string,
+    reportDashboardId: string,
+    cardId: string,
+    params: ReportDashboardsTicketsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/report-dashboards/${encodeURIComponent(String(reportDashboardId))}/cards/${encodeURIComponent(String(cardId))}/tickets?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/report-dashboards/${encodeURIComponent(String(reportDashboardId))}/cards/${encodeURIComponent(String(cardId))}/tickets`
+}
+
+export const reportDashboardsTickets = async (productId: string,
+    reportDashboardId: string,
+    cardId: string,
+    params: ReportDashboardsTicketsParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<ReportCardTickets> => {
+
+  return tasukeFetch<ReportCardTickets>(getReportDashboardsTicketsUrl(productId,reportDashboardId,cardId,params),
   {
     ...options,
     method: 'GET'

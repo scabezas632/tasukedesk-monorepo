@@ -1,0 +1,68 @@
+import * as contracts from '@tasuke/contracts';
+import { describe, expect, it } from 'vitest';
+import * as card from '../src/analytics/domain/report-card.js';
+import * as dashboard from '../src/analytics/domain/report-dashboard.js';
+import { ProductRole } from '../src/shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../src/shared/kernel/domain-context.js';
+import { FakeClock } from './fakes/fake-clock.js';
+import { FakeIdGenerator } from './fakes/fake-id-generator.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
+
+/** The contracts cannot import the domain, so the sets and the numbers of ADR-0192 are written twice: this ties one to the other. */
+describe('the limits of the report dashboards contracts are the limits of the domain', () => {
+  const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
+  const CARD: card.ReportCardInput = { title: 'Open', measure: 'TICKETS_OPEN', hours: null, groupings: [], filters: [], shape: 'FIGURE', width: 'HALF' };
+  const GENERAL: dashboard.ReportDashboardContent = { name: 'General', periodDays: 30, minimumRole: 'SUPERVISOR', cards: [CARD] };
+  const taken = (content: dashboard.ReportDashboardContent) => [
+    dashboard.ReportDashboard.create('00000000-0000-7000-8000-0000000000aa', content, ctx).isOk(),
+    contracts.createReportDashboardRequestSchema.safeParse(content).success,
+  ];
+
+  it('the same measures, dimensions, roles and numbers', () => {
+    expect(contracts.reportMeasureSchema.options).toEqual(card.REPORT_MEASURES);
+    for (const by of card.REPORT_DIMENSIONS) {
+      const grouping = by === 'TIME' ? { by, step: 'DAY' } : by === 'CUSTOM_FIELD' ? { by, fieldId: '00000000-0000-7000-8000-0000000000f1' } : { by };
+      expect(contracts.reportGroupingSchema.safeParse(grouping).success, by).toBe(true);
+    }
+    for (const minimumRole of Object.values(ProductRole)) expect(taken({ ...GENERAL, minimumRole })).toEqual([true, true]);
+    expect([contracts.MAX_REPORT_DASHBOARDS, contracts.MAX_REPORT_DASHBOARD_CARDS, contracts.MAX_REPORT_PERIOD_DAYS, contracts.MAX_REPORT_GROUPINGS, contracts.MAX_REPORT_FILTERS, contracts.MAX_REPORT_FILTER_VALUES]).toEqual([
+      dashboard.MAX_REPORT_DASHBOARDS, dashboard.MAX_REPORT_DASHBOARD_CARDS, dashboard.MAX_REPORT_PERIOD_DAYS, card.MAX_REPORT_GROUPINGS, card.MAX_REPORT_FILTERS, card.MAX_REPORT_FILTER_VALUES,
+    ]);
+  });
+
+  it.each([
+    ['', false],
+    ['  ', false],
+    ['x'.repeat(80), true],
+    ['x'.repeat(81), false],
+    [`  ${'x'.repeat(80)}\n`, true],
+    [`${'x'.repeat(79)}é`, true],
+  ])('the name and the title %j are taken by both: %s', (text, accepted) => {
+    expect(taken({ ...GENERAL, name: text })).toEqual([accepted, accepted]);
+    expect(taken({ ...GENERAL, cards: [{ ...CARD, title: text }] })).toEqual([accepted, accepted]);
+  });
+
+  it.each([
+    [0, false],
+    [1, true],
+    [366, true],
+    [367, false],
+    [1.5, false],
+  ])('a period of %s days is taken by both: %s', (periodDays, accepted) => {
+    expect(taken({ ...GENERAL, periodDays })).toEqual([accepted, accepted]);
+  });
+
+  it('as many cards, filters, values and characters of an option', () => {
+    const cards = (many: number) => Array.from({ length: many }, () => CARD);
+    expect(taken({ ...GENERAL, cards: cards(12) })).toEqual([true, true]);
+    expect(taken({ ...GENERAL, cards: cards(13) })).toEqual([false, false]);
+    const fieldId = '00000000-0000-7000-8000-0000000000f1';
+    const values = (of: readonly string[]) => ({ ...GENERAL, cards: [{ ...CARD, filters: [{ by: 'CUSTOM_FIELD' as const, fieldId, values: of }] }] });
+    const options = (many: number) => Array.from({ length: many }, (_, index) => `option ${String(index)}`);
+    expect(taken(values(options(50)))).toEqual([true, true]);
+    expect(taken(values(options(51)))).toEqual([false, false]);
+    expect(taken(values(['x'.repeat(200)]))).toEqual([true, true]);
+    expect(taken(values(['x'.repeat(201)]))).toEqual([false, false]);
+    expect(taken(values([]))).toEqual([false, false]);
+  });
+});

@@ -90,6 +90,7 @@ const DIMENSIONS: Readonly<Record<ReportSubject, readonly ReportDimension[]>> = 
   ESCALATIONS: ['TIME', 'TEAM'],
   REQUESTS: ['TIME', 'PRODUCT'],
 };
+export const REPORT_DIMENSIONS: readonly ReportDimension[] = Object.freeze([...new Set(Object.values(DIMENSIONS).flat())]);
 
 /** The values of `ticketing` a filter may name, mirrored here because the domain imports no other context: a test fails when they diverge. */
 export const REPORT_PRIORITIES: readonly string[] = Object.freeze(['LOW', 'NORMAL', 'HIGH', 'URGENT']);

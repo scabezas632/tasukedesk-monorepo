@@ -65,7 +65,7 @@ const TENANT_COLLECTIONS = [
   'agent_notifications', 'company_sla_policies', 'company_tags', 'ticket_relations', 'ticket_dependencies', 'common_replies',
   'zendesk_import_connections', 'zendesk_import_setups', 'zendesk_import_runs', 'zendesk_import_items', 'mcp_signing_key_rings', 'mcp_grants',
   'articles', 'article_versions', 'article_editors', 'article_captions', 'article_images', 'article_videos', 'article_readings', 'article_showings', 'courses', 'learning_paths', 'learning_progress', 'exams', 'exam_attempts', 'certificates',
-  'knowledge_settings', 'academy_portals', 'portal_returns', 'portal_sessions', 'personal_data_requests',
+  'knowledge_settings', 'academy_portals', 'portal_returns', 'portal_sessions', 'personal_data_requests', 'report_dashboards',
 ] as const;
 
 interface TestKey {
@@ -127,6 +127,8 @@ export interface Tenant {
   readonly detachedSignatureAttachmentId: string;
   /** An automation rule of the product (ADR-0085), created by the boss with a canary name and note. */
   readonly automationRuleId: string;
+  readonly reportDashboardId: string;
+  readonly reportCardId: string;
   readonly statusId: string;
   readonly topicId: string;
   /** A product group of the tenant (ADR-0116), with the product as its member and one alias to `topicId`, created by the boss (its TENANT_ADMIN). */
@@ -340,6 +342,11 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
           stopProcessing: false,
         }),
       );
+      const card = { title: `Canary Card ${label}`, measure: 'TICKETS_CREATED', hours: null, groupings: [], filters: [], shape: 'FIGURE', width: 'HALF' };
+      const dashboards = `/v1/products/${ids.productId}/report-dashboards`;
+      const reportDashboardId = await created(http.post(dashboards).set(boss).send({ name: `Canary Dashboard ${label}`, periodDays: 30, minimumRole: 'AGENT', cards: [card] }));
+      const { cards } = (await http.get(`${dashboards}/${reportDashboardId}`).set(boss).expect(200)).body as { cards: { id: string }[] };
+      const reportCardId = cards[0]?.id as string;
       const mailboxId = await created(http.post('/v1/mailboxes').set(boss).send({ address: `canary-${label.toLowerCase()}@mail.example.com`, productId: ids.productId }));
       const connection = dataOf(app, tenantId);
       // A connection attempt of the boss, open (ADR-0048 §2): its state is `state-of-<label>`, so a probe can present it from the other organization.
@@ -383,6 +390,8 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         signatureAttachmentId,
         detachedSignatureAttachmentId,
         automationRuleId,
+        reportDashboardId,
+        reportCardId,
         statusId,
         topicId,
         productGroupId,
@@ -407,7 +416,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
           ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId, tagId,
           relatedTicketId, commonReplyId, articleId, articleImageId, articleVideoId, articleCaptionsId, sendingVideoId, `Canary caption of ${label}`, `Canary Article ${label}`, `Canary article summary of ${label}`, `Canary article text of ${label}`, courseId, `Canary Course ${label}`, learningPathId, `Canary Path ${label}`, `Canary path description of ${label}`, `Canary course description of ${label}`, `Canary question of ${label}`, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
           personalDataRequestId, `Canary Requester ${label}`, `requester@${label.toLowerCase()}-canary.example.com`,
-          `Canary reason ${label}`, `Canary summary ${label}`,
+          `Canary reason ${label}`, `Canary summary ${label}`, reportDashboardId, reportCardId, `Canary Dashboard ${label}`, `Canary Card ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Tag ${label}`, productGroupId, aliasId, `Canary Group ${label}`, `Canary Alias ${label}`, componentGroupId, serviceComponentId, `Canary System ${label}`, `Canary Component ${label}`, bulletinId, bulletinUpdateId, bulletinDraftId, `Canary Sketch ${label}`, `Canary Bulletin ${label}`, `Canary Text ${label}`, monitoring.id, monitoring.key, `Canary Monitoring ${label}`, `Canary Label ${label}`, monitoredServiceId, `canary-service-${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
         ],

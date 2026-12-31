@@ -6349,6 +6349,135 @@ export interface CreateProductRequest {
   timeZone: string;
 }
 
+export type CreateReportDashboardRequestMinimumRole = typeof CreateReportDashboardRequestMinimumRole[keyof typeof CreateReportDashboardRequestMinimumRole];
+
+
+export const CreateReportDashboardRequestMinimumRole = {
+  VIEWER: 'VIEWER',
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
+export type ReportFilter = {
+  by: 'CUSTOM_FIELD';
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+  /**
+     * @minItems 1
+     * @maxItems 50
+     * @items.minLength 1
+     * @items.maxLength 200
+     */
+  values: (string | null)[];
+} | {
+  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'TEAM' | 'PRODUCT';
+  /**
+     * @minItems 1
+     * @maxItems 50
+     * @items.minLength 1
+     * @items.maxLength 200
+     */
+  values: (string | null)[];
+};
+
+export type ReportGrouping = {
+  by: 'TIME';
+  step: 'DAY' | 'WEEK' | 'MONTH';
+} | {
+  by: 'CUSTOM_FIELD';
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+} | {
+  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'TEAM' | 'PRODUCT';
+};
+
+/**
+ * @nullable
+ */
+export type ReportCardInputHours = typeof ReportCardInputHours[keyof typeof ReportCardInputHours] | null;
+
+
+export const ReportCardInputHours = {
+  ELAPSED: 'ELAPSED',
+  BUSINESS: 'BUSINESS',
+} as const;
+
+export type ReportCardInputMeasure = typeof ReportCardInputMeasure[keyof typeof ReportCardInputMeasure];
+
+
+export const ReportCardInputMeasure = {
+  TICKETS_CREATED: 'TICKETS_CREATED',
+  TICKETS_RESOLVED: 'TICKETS_RESOLVED',
+  TICKETS_REOPENED: 'TICKETS_REOPENED',
+  TICKETS_OPEN: 'TICKETS_OPEN',
+  FIRST_RESPONSE_TIME: 'FIRST_RESPONSE_TIME',
+  RESOLUTION_TIME: 'RESOLUTION_TIME',
+  FIRST_RESPONSE_SLA: 'FIRST_RESPONSE_SLA',
+  RESOLUTION_SLA: 'RESOLUTION_SLA',
+  TIME_IN_STATUS: 'TIME_IN_STATUS',
+  ESCALATIONS_OPENED: 'ESCALATIONS_OPENED',
+  ESCALATIONS_RESOLVED: 'ESCALATIONS_RESOLVED',
+  ESCALATIONS_RETURNED: 'ESCALATIONS_RETURNED',
+  ESCALATION_RESOLUTION_TIME: 'ESCALATION_RESOLUTION_TIME',
+  REQUESTS_SENT: 'REQUESTS_SENT',
+  REQUESTS_RECEIVED: 'REQUESTS_RECEIVED',
+  REQUEST_WAITING_TIME: 'REQUEST_WAITING_TIME',
+} as const;
+
+export type ReportCardInputShape = typeof ReportCardInputShape[keyof typeof ReportCardInputShape];
+
+
+export const ReportCardInputShape = {
+  FIGURE: 'FIGURE',
+  BARS: 'BARS',
+  LINE: 'LINE',
+  TABLE: 'TABLE',
+} as const;
+
+export type ReportCardInputWidth = typeof ReportCardInputWidth[keyof typeof ReportCardInputWidth];
+
+
+export const ReportCardInputWidth = {
+  HALF: 'HALF',
+  FULL: 'FULL',
+} as const;
+
+export interface ReportCardInput {
+  /** @maxItems 10 */
+  filters: ReportFilter[];
+  /** @maxItems 2 */
+  groupings: ReportGrouping[];
+  /** @nullable */
+  hours: ReportCardInputHours;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id?: string;
+  measure: ReportCardInputMeasure;
+  shape: ReportCardInputShape;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  title: string;
+  width: ReportCardInputWidth;
+}
+
+export interface CreateReportDashboardRequest {
+  /** @maxItems 12 */
+  cards: ReportCardInput[];
+  minimumRole: CreateReportDashboardRequestMinimumRole;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 366
+     */
+  periodDays: number;
+}
+
 export interface CreateServiceComponentRequest {
   /** @maxLength 300 */
   description?: string;
@@ -11243,6 +11372,82 @@ export interface PreviewGroupAcademyPortalRequest {
   welcome?: PreviewGroupAcademyPortalRequestWelcome;
 }
 
+/**
+ * @nullable
+ */
+export type ReportCardDefinitionHours = typeof ReportCardDefinitionHours[keyof typeof ReportCardDefinitionHours] | null;
+
+
+export const ReportCardDefinitionHours = {
+  ELAPSED: 'ELAPSED',
+  BUSINESS: 'BUSINESS',
+} as const;
+
+export type ReportCardDefinitionMeasure = typeof ReportCardDefinitionMeasure[keyof typeof ReportCardDefinitionMeasure];
+
+
+export const ReportCardDefinitionMeasure = {
+  TICKETS_CREATED: 'TICKETS_CREATED',
+  TICKETS_RESOLVED: 'TICKETS_RESOLVED',
+  TICKETS_REOPENED: 'TICKETS_REOPENED',
+  TICKETS_OPEN: 'TICKETS_OPEN',
+  FIRST_RESPONSE_TIME: 'FIRST_RESPONSE_TIME',
+  RESOLUTION_TIME: 'RESOLUTION_TIME',
+  FIRST_RESPONSE_SLA: 'FIRST_RESPONSE_SLA',
+  RESOLUTION_SLA: 'RESOLUTION_SLA',
+  TIME_IN_STATUS: 'TIME_IN_STATUS',
+  ESCALATIONS_OPENED: 'ESCALATIONS_OPENED',
+  ESCALATIONS_RESOLVED: 'ESCALATIONS_RESOLVED',
+  ESCALATIONS_RETURNED: 'ESCALATIONS_RETURNED',
+  ESCALATION_RESOLUTION_TIME: 'ESCALATION_RESOLUTION_TIME',
+  REQUESTS_SENT: 'REQUESTS_SENT',
+  REQUESTS_RECEIVED: 'REQUESTS_RECEIVED',
+  REQUEST_WAITING_TIME: 'REQUEST_WAITING_TIME',
+} as const;
+
+export type ReportCardDefinitionShape = typeof ReportCardDefinitionShape[keyof typeof ReportCardDefinitionShape];
+
+
+export const ReportCardDefinitionShape = {
+  FIGURE: 'FIGURE',
+  BARS: 'BARS',
+  LINE: 'LINE',
+  TABLE: 'TABLE',
+} as const;
+
+export type ReportCardDefinitionWidth = typeof ReportCardDefinitionWidth[keyof typeof ReportCardDefinitionWidth];
+
+
+export const ReportCardDefinitionWidth = {
+  HALF: 'HALF',
+  FULL: 'FULL',
+} as const;
+
+export interface ReportCardDefinition {
+  /** @maxItems 10 */
+  filters: ReportFilter[];
+  /** @maxItems 2 */
+  groupings: ReportGrouping[];
+  /** @nullable */
+  hours: ReportCardDefinitionHours;
+  measure: ReportCardDefinitionMeasure;
+  shape: ReportCardDefinitionShape;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  title: string;
+  width: ReportCardDefinitionWidth;
+}
+
+export interface PreviewReportCardRequest {
+  card: ReportCardDefinition;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+  from: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+  to: string;
+}
+
 export interface ProblemDetails {
   code?: string;
   detail: string;
@@ -12530,6 +12735,493 @@ export interface ReplyToInternalRequestRequest {
      * @maxLength 20000
      */
   body: string;
+}
+
+/**
+ * @nullable
+ */
+export type ReportCardHours = typeof ReportCardHours[keyof typeof ReportCardHours] | null;
+
+
+export const ReportCardHours = {
+  ELAPSED: 'ELAPSED',
+  BUSINESS: 'BUSINESS',
+} as const;
+
+export type ReportCardMeasure = typeof ReportCardMeasure[keyof typeof ReportCardMeasure];
+
+
+export const ReportCardMeasure = {
+  TICKETS_CREATED: 'TICKETS_CREATED',
+  TICKETS_RESOLVED: 'TICKETS_RESOLVED',
+  TICKETS_REOPENED: 'TICKETS_REOPENED',
+  TICKETS_OPEN: 'TICKETS_OPEN',
+  FIRST_RESPONSE_TIME: 'FIRST_RESPONSE_TIME',
+  RESOLUTION_TIME: 'RESOLUTION_TIME',
+  FIRST_RESPONSE_SLA: 'FIRST_RESPONSE_SLA',
+  RESOLUTION_SLA: 'RESOLUTION_SLA',
+  TIME_IN_STATUS: 'TIME_IN_STATUS',
+  ESCALATIONS_OPENED: 'ESCALATIONS_OPENED',
+  ESCALATIONS_RESOLVED: 'ESCALATIONS_RESOLVED',
+  ESCALATIONS_RETURNED: 'ESCALATIONS_RETURNED',
+  ESCALATION_RESOLUTION_TIME: 'ESCALATION_RESOLUTION_TIME',
+  REQUESTS_SENT: 'REQUESTS_SENT',
+  REQUESTS_RECEIVED: 'REQUESTS_RECEIVED',
+  REQUEST_WAITING_TIME: 'REQUEST_WAITING_TIME',
+} as const;
+
+export type ReportCardShape = typeof ReportCardShape[keyof typeof ReportCardShape];
+
+
+export const ReportCardShape = {
+  FIGURE: 'FIGURE',
+  BARS: 'BARS',
+  LINE: 'LINE',
+  TABLE: 'TABLE',
+} as const;
+
+export type ReportCardWidth = typeof ReportCardWidth[keyof typeof ReportCardWidth];
+
+
+export const ReportCardWidth = {
+  HALF: 'HALF',
+  FULL: 'FULL',
+} as const;
+
+export interface ReportCard {
+  /** @maxItems 10 */
+  filters: ReportFilter[];
+  /** @maxItems 2 */
+  groupings: ReportGrouping[];
+  /** @nullable */
+  hours: ReportCardHours;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  measure: ReportCardMeasure;
+  shape: ReportCardShape;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  title: string;
+  width: ReportCardWidth;
+}
+
+export interface ReportFigures {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  averageSeconds?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  breached?: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  count: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  medianSeconds?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  met?: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     * @nullable
+     */
+  percentage?: number | null;
+}
+
+export type ReportKeyKind = typeof ReportKeyKind[keyof typeof ReportKeyKind];
+
+
+export const ReportKeyKind = {
+  VALUE: 'VALUE',
+  NONE: 'NONE',
+  OTHERS: 'OTHERS',
+} as const;
+
+export interface ReportKey {
+  kind: ReportKeyKind;
+  /** @nullable */
+  name: string | null;
+  /** @nullable */
+  value: string | null;
+}
+
+export interface ReportGroup {
+  figures: ReportFigures;
+  id: string;
+  keys: ReportKey[];
+}
+
+/**
+ * @nullable
+ */
+export type ReportCardResultFigures = {
+  chart: ReportGroup[];
+  groups: ReportGroup[];
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  groupsLeftOut: number;
+  importedLeftOut: boolean;
+  overlaps: boolean;
+  total: ReportFigures;
+} | null;
+
+/**
+ * @nullable
+ */
+export type ReportCardResultHours = typeof ReportCardResultHours[keyof typeof ReportCardResultHours] | null;
+
+
+export const ReportCardResultHours = {
+  ELAPSED: 'ELAPSED',
+  BUSINESS: 'BUSINESS',
+} as const;
+
+export type ReportCardResultMeasure = typeof ReportCardResultMeasure[keyof typeof ReportCardResultMeasure];
+
+
+export const ReportCardResultMeasure = {
+  TICKETS_CREATED: 'TICKETS_CREATED',
+  TICKETS_RESOLVED: 'TICKETS_RESOLVED',
+  TICKETS_REOPENED: 'TICKETS_REOPENED',
+  TICKETS_OPEN: 'TICKETS_OPEN',
+  FIRST_RESPONSE_TIME: 'FIRST_RESPONSE_TIME',
+  RESOLUTION_TIME: 'RESOLUTION_TIME',
+  FIRST_RESPONSE_SLA: 'FIRST_RESPONSE_SLA',
+  RESOLUTION_SLA: 'RESOLUTION_SLA',
+  TIME_IN_STATUS: 'TIME_IN_STATUS',
+  ESCALATIONS_OPENED: 'ESCALATIONS_OPENED',
+  ESCALATIONS_RESOLVED: 'ESCALATIONS_RESOLVED',
+  ESCALATIONS_RETURNED: 'ESCALATIONS_RETURNED',
+  ESCALATION_RESOLUTION_TIME: 'ESCALATION_RESOLUTION_TIME',
+  REQUESTS_SENT: 'REQUESTS_SENT',
+  REQUESTS_RECEIVED: 'REQUESTS_RECEIVED',
+  REQUEST_WAITING_TIME: 'REQUEST_WAITING_TIME',
+} as const;
+
+export type ReportCardResultMissingItemBy = typeof ReportCardResultMissingItemBy[keyof typeof ReportCardResultMissingItemBy];
+
+
+export const ReportCardResultMissingItemBy = {
+  TIME: 'TIME',
+  CUSTOM_FIELD: 'CUSTOM_FIELD',
+  STATUS: 'STATUS',
+  STATUS_CATEGORY: 'STATUS_CATEGORY',
+  PRIORITY: 'PRIORITY',
+  TOPIC: 'TOPIC',
+  ASSIGNEE: 'ASSIGNEE',
+  COMPANY: 'COMPANY',
+  SOURCE: 'SOURCE',
+  TAG: 'TAG',
+  TEAM: 'TEAM',
+  PRODUCT: 'PRODUCT',
+} as const;
+
+export type ReportCardResultMissingItemPart = typeof ReportCardResultMissingItemPart[keyof typeof ReportCardResultMissingItemPart];
+
+
+export const ReportCardResultMissingItemPart = {
+  GROUPING: 'GROUPING',
+  FILTER: 'FILTER',
+} as const;
+
+export type ReportCardResultMissingItem = {
+  by: ReportCardResultMissingItemBy;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId?: string;
+  part: ReportCardResultMissingItemPart;
+};
+
+export type ReportResultGrouping = {
+  by: 'TIME';
+  step: 'DAY' | 'WEEK' | 'MONTH';
+} | {
+  by: 'CUSTOM_FIELD';
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  fieldId: string;
+  name?: string;
+  type?: 'SELECT' | 'MULTI_SELECT' | 'CHECKBOX';
+} | {
+  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'TEAM' | 'PRODUCT';
+};
+
+export interface ReportCardResult {
+  /** @nullable */
+  figures: ReportCardResultFigures;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+  from: string;
+  groupings: ReportResultGrouping[];
+  /** @nullable */
+  hours: ReportCardResultHours;
+  measure: ReportCardResultMeasure;
+  missing: ReportCardResultMissingItem[];
+  timeZone: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+  to: string;
+}
+
+export type TicketListItemDiscardReason = typeof TicketListItemDiscardReason[keyof typeof TicketListItemDiscardReason];
+
+
+export const TicketListItemDiscardReason = {
+  SPAM: 'SPAM',
+  AUTOMATED: 'AUTOMATED',
+  NOT_SUPPORT: 'NOT_SUPPORT',
+  MOVED: 'MOVED',
+} as const;
+
+export type TicketListItemImportedFrom = typeof TicketListItemImportedFrom[keyof typeof TicketListItemImportedFrom];
+
+
+export const TicketListItemImportedFrom = {
+  ZENDESK: 'ZENDESK',
+} as const;
+
+export type TicketListItemPriority = typeof TicketListItemPriority[keyof typeof TicketListItemPriority];
+
+
+export const TicketListItemPriority = {
+  LOW: 'LOW',
+  NORMAL: 'NORMAL',
+  HIGH: 'HIGH',
+  URGENT: 'URGENT',
+} as const;
+
+export interface TicketSla {
+  firstResponse: TicketSlaClock | null;
+  resolution: TicketSlaClock;
+}
+
+export type TicketListItemSource = typeof TicketListItemSource[keyof typeof TicketListItemSource];
+
+
+export const TicketListItemSource = {
+  WEB: 'WEB',
+  EMAIL: 'EMAIL',
+  API: 'API',
+  INTERNAL: 'INTERNAL',
+} as const;
+
+export type TicketListItemStatusCategory = typeof TicketListItemStatusCategory[keyof typeof TicketListItemStatusCategory];
+
+
+export const TicketListItemStatusCategory = {
+  NEW: 'NEW',
+  OPEN: 'OPEN',
+  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
+  ON_HOLD: 'ON_HOLD',
+  SOLVED: 'SOLVED',
+  CLOSED: 'CLOSED',
+} as const;
+
+export type TicketListItemContact = {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  companyId: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  contactId: string;
+  displayName: string;
+};
+
+/**
+ * @nullable
+ */
+export type TicketListItemDiscard = {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  discardedAt: string;
+  reason: TicketListItemDiscardReason;
+} | null;
+
+export interface TicketListItem {
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  assigneeId: string | null;
+  /**
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  companyTagIds: string[];
+  contact: TicketListItemContact;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  customFields?: TicketCustomFieldValue[];
+  /** @nullable */
+  discard: TicketListItemDiscard;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  erasedAt?: string;
+  /** @maxLength 140 */
+  excerpt: string;
+  /** @pattern ^[A-Za-z0-9._-]{1,192}$ */
+  externalNumber?: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  importedFrom?: TicketListItemImportedFrom;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  lastMessageAt: string;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  messageCount: number;
+  number: string;
+  originCustomer?: TicketOriginCustomer;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ownerTeamId: string;
+  priority: TicketListItemPriority;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  sla?: TicketSla;
+  source: TicketListItemSource;
+  statusCategory: TicketListItemStatusCategory;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  statusId: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     * @nullable
+     */
+  subject: string | null;
+  /**
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  tagIds: string[];
+  /**
+     * @nullable
+     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  topicId: string | null;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  workflowVersion: number | null;
+}
+
+export interface ReportCardTickets {
+  items: TicketListItem[];
+  /** @nullable */
+  nextCursor: string | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  total: number;
+}
+
+export type ReportDashboardMinimumRole = typeof ReportDashboardMinimumRole[keyof typeof ReportDashboardMinimumRole];
+
+
+export const ReportDashboardMinimumRole = {
+  VIEWER: 'VIEWER',
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
+export interface ReportDashboard {
+  cards: ReportCard[];
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  minimumRole: ReportDashboardMinimumRole;
+  name: string;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  periodDays: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export interface ReportDashboardCreated {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export type ReportDashboardListItemMinimumRole = typeof ReportDashboardListItemMinimumRole[keyof typeof ReportDashboardListItemMinimumRole];
+
+
+export const ReportDashboardListItemMinimumRole = {
+  VIEWER: 'VIEWER',
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
+export interface ReportDashboardListItem {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  cardCount: number;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  minimumRole: ReportDashboardListItemMinimumRole;
+  name: string;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  periodDays: number;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export interface ReportDashboardList {
+  items: ReportDashboardListItem[];
+}
+
+export interface ReportDashboardUpdated {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  version: number;
 }
 
 export interface RequestCustomFieldUnificationRequest {
@@ -15331,149 +16023,6 @@ export interface TicketHasOpenDependenciesProblem {
   type: string;
 }
 
-export type TicketListItemDiscardReason = typeof TicketListItemDiscardReason[keyof typeof TicketListItemDiscardReason];
-
-
-export const TicketListItemDiscardReason = {
-  SPAM: 'SPAM',
-  AUTOMATED: 'AUTOMATED',
-  NOT_SUPPORT: 'NOT_SUPPORT',
-  MOVED: 'MOVED',
-} as const;
-
-export type TicketListItemImportedFrom = typeof TicketListItemImportedFrom[keyof typeof TicketListItemImportedFrom];
-
-
-export const TicketListItemImportedFrom = {
-  ZENDESK: 'ZENDESK',
-} as const;
-
-export type TicketListItemPriority = typeof TicketListItemPriority[keyof typeof TicketListItemPriority];
-
-
-export const TicketListItemPriority = {
-  LOW: 'LOW',
-  NORMAL: 'NORMAL',
-  HIGH: 'HIGH',
-  URGENT: 'URGENT',
-} as const;
-
-export interface TicketSla {
-  firstResponse: TicketSlaClock | null;
-  resolution: TicketSlaClock;
-}
-
-export type TicketListItemSource = typeof TicketListItemSource[keyof typeof TicketListItemSource];
-
-
-export const TicketListItemSource = {
-  WEB: 'WEB',
-  EMAIL: 'EMAIL',
-  API: 'API',
-  INTERNAL: 'INTERNAL',
-} as const;
-
-export type TicketListItemStatusCategory = typeof TicketListItemStatusCategory[keyof typeof TicketListItemStatusCategory];
-
-
-export const TicketListItemStatusCategory = {
-  NEW: 'NEW',
-  OPEN: 'OPEN',
-  WAITING_CUSTOMER: 'WAITING_CUSTOMER',
-  ON_HOLD: 'ON_HOLD',
-  SOLVED: 'SOLVED',
-  CLOSED: 'CLOSED',
-} as const;
-
-export type TicketListItemContact = {
-  /**
-     * @nullable
-     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-     */
-  companyId: string | null;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  contactId: string;
-  displayName: string;
-};
-
-/**
- * @nullable
- */
-export type TicketListItemDiscard = {
-  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
-  discardedAt: string;
-  reason: TicketListItemDiscardReason;
-} | null;
-
-export interface TicketListItem {
-  /**
-     * @nullable
-     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-     */
-  assigneeId: string | null;
-  /**
-     * @maxItems 50
-     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-     */
-  companyTagIds: string[];
-  contact: TicketListItemContact;
-  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
-  createdAt: string;
-  customFields?: TicketCustomFieldValue[];
-  /** @nullable */
-  discard: TicketListItemDiscard;
-  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
-  erasedAt?: string;
-  /** @maxLength 140 */
-  excerpt: string;
-  /** @pattern ^[A-Za-z0-9._-]{1,192}$ */
-  externalNumber?: string;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  id: string;
-  importedFrom?: TicketListItemImportedFrom;
-  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
-  lastMessageAt: string;
-  /**
-     * @minimum 0
-     * @maximum 9007199254740991
-     */
-  messageCount: number;
-  number: string;
-  originCustomer?: TicketOriginCustomer;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  ownerTeamId: string;
-  priority: TicketListItemPriority;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  productId: string;
-  sla?: TicketSla;
-  source: TicketListItemSource;
-  statusCategory: TicketListItemStatusCategory;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  statusId: string;
-  /**
-     * @minLength 1
-     * @maxLength 200
-     * @nullable
-     */
-  subject: string | null;
-  /**
-     * @maxItems 50
-     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-     */
-  tagIds: string[];
-  /**
-     * @nullable
-     * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-     */
-  topicId: string | null;
-  /**
-     * @minimum 1
-     * @maximum 9007199254740991
-     * @nullable
-     */
-  workflowVersion: number | null;
-}
-
 export interface TicketList {
   items: TicketListItem[];
   /** @nullable */
@@ -16853,6 +17402,37 @@ export interface UpdateProductSlaRequest {
      * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   unmeasuredTakeTeamIds?: string[];
+}
+
+export type UpdateReportDashboardRequestMinimumRole = typeof UpdateReportDashboardRequestMinimumRole[keyof typeof UpdateReportDashboardRequestMinimumRole];
+
+
+export const UpdateReportDashboardRequestMinimumRole = {
+  VIEWER: 'VIEWER',
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
+export interface UpdateReportDashboardRequest {
+  /** @maxItems 12 */
+  cards: ReportCardInput[];
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+  minimumRole: UpdateReportDashboardRequestMinimumRole;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 366
+     */
+  periodDays: number;
 }
 
 export interface UpdateServiceComponentRequest {
@@ -18531,6 +19111,43 @@ export const SignatureAttachmentsDownloadDisposition = {
   attachment: 'attachment',
   inline: 'inline',
 } as const;
+
+export type ReportDashboardsResultParams = {
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+ */
+from: string;
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+ */
+to: string;
+};
+
+export type ReportDashboardsTicketsParams = {
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+ */
+from: string;
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+ */
+to: string;
+/**
+ * @minLength 1
+ * @maxLength 3000
+ */
+group?: string;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
 
 export type ProductsSatisfactionSurveyMetricsParams = {
 /**

@@ -55,6 +55,12 @@ const answering = (p: Probe, body: unknown): Probe => ({ ...p, answers: body });
 /** A bulk action's result for an id that names nothing in A: the same as an id that does not exist anywhere. */
 const notFoundIn = (ticketId: string) => ({ ticketId, outcome: 'REFUSED', code: 'TICKET_NOT_FOUND' });
 const NOT_FOUND = 404;
+const REPORT_DASHBOARD_BODY = {
+  name: 'A dashboard',
+  periodDays: 30,
+  minimumRole: 'SUPERVISOR',
+  cards: [{ title: 'A card', measure: 'TICKETS_CREATED', hours: null, groupings: [], filters: [], shape: 'FIGURE', width: 'HALF' }],
+};
 /** A personal notice stored in B, forged for the attacker of A (its recipient is A's platform admin): only the tenancy keeps it from A. */
 const B_TOMBSTONE_ID = '019a0000-0000-7000-8000-00000000b0c1';
 const B_TOMBSTONE_NAME = 'Canary Deleted Rule B';
@@ -699,6 +705,25 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/products/{productId}/satisfaction-survey/metrics/breakdown': (_, b) => [
     probe('attacker', 'GET', `/v1/products/${b.productId}/satisfaction-survey/metrics/breakdown?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z&dimension=topic`, NOT_FOUND),
   ],
+  // ADR-0192: a forged role in B's product lists none of its dashboards; B's dashboard, its card and its figures are not found, in B's product nor in A's own.
+  'GET /v1/products/{productId}/report-dashboards': (a, b) => [
+    answering(probe('attacker', 'GET', `/v1/products/${b.productId}/report-dashboards`, 200), { items: [] }),
+    answering(probe('attacker', 'GET', `/v1/products/${a.productId}/report-dashboards`, 200), { items: expect.arrayContaining([expect.objectContaining({ id: a.reportDashboardId })]) as unknown }),
+  ],
+  'POST /v1/products/{productId}/report-dashboards': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/report-dashboards`, NOT_FOUND, REPORT_DASHBOARD_BODY)],
+  'POST /v1/products/{productId}/report-dashboards/preview': (_, b) => [
+    probe('attacker', 'POST', `/v1/products/${b.productId}/report-dashboards/preview`, NOT_FOUND, { from: '2026-01-01', to: '2026-01-31', card: REPORT_DASHBOARD_BODY.cards[0] }),
+  ],
+  'GET /v1/products/{productId}/report-dashboards/{reportDashboardId}': (a, b) =>
+    [a, b].map(({ productId }) => probe('attacker', 'GET', `/v1/products/${productId}/report-dashboards/${b.reportDashboardId}`, NOT_FOUND)),
+  'PUT /v1/products/{productId}/report-dashboards/{reportDashboardId}': (a, b) =>
+    [a, b].map(({ productId }) => probe('attacker', 'PUT', `/v1/products/${productId}/report-dashboards/${b.reportDashboardId}`, NOT_FOUND, { ...REPORT_DASHBOARD_BODY, expectedVersion: 1 })),
+  'DELETE /v1/products/{productId}/report-dashboards/{reportDashboardId}': (a, b) =>
+    [a, b].map(({ productId }) => probe('attacker', 'DELETE', `/v1/products/${productId}/report-dashboards/${b.reportDashboardId}`, NOT_FOUND)),
+  'GET /v1/products/{productId}/report-dashboards/{reportDashboardId}/cards/{cardId}/result': (a, b) =>
+    [a, b].map(({ productId }) => probe('attacker', 'GET', `/v1/products/${productId}/report-dashboards/${b.reportDashboardId}/cards/${b.reportCardId}/result?from=2026-01-01&to=2026-01-31`, NOT_FOUND)),
+  'GET /v1/products/{productId}/report-dashboards/{reportDashboardId}/cards/{cardId}/tickets': (a, b) =>
+    [a, b].map(({ productId }) => probe('attacker', 'GET', `/v1/products/${productId}/report-dashboards/${b.reportDashboardId}/cards/${b.reportCardId}/tickets?from=2026-01-01&to=2026-01-31`, NOT_FOUND)),
   // ADR-0114 §6: B's report, its setting and its tickets' time in status are nobody's to read or change from A.
   'GET /v1/products/{productId}/time-in-status-report': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/time-in-status-report`, NOT_FOUND)],
   'PUT /v1/products/{productId}/time-in-status-report': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/time-in-status-report`, NOT_FOUND, { minimumRole: 'AGENT' })],

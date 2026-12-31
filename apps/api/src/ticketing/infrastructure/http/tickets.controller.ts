@@ -101,8 +101,8 @@ const emailToWire = ({ quotedMessages, ...email }: NonNullable<AgentTicketView['
   ...(quotedMessages === undefined ? {} : { quotedMessages: quotedMessages.map((message) => ({ ...message })) }),
 });
 
-/** A row of the list or of a search (ADR-0082 §5: the same item) on the wire: its instants as ISO text. */
-const rowToWire = ({ sla, customFields, erasedAt, ...row }: TicketListItem): WireTicketList['items'][number] => ({
+/** A row of the list, of a search (ADR-0082 §5) or of the tickets behind a figure (ADR-0192 §6), the same item, on the wire: its instants as ISO text. */
+export const ticketListItemToWire = ({ sla, customFields, erasedAt, ...row }: TicketListItem): WireTicketList['items'][number] => ({
   ...row,
   ...slaToWire(sla),
   createdAt: iso(row.createdAt),
@@ -284,7 +284,7 @@ export class TicketsController {
         ...(query.cursor === undefined ? {} : { cursor: query.cursor }),
       }),
     );
-    return { items: page.items.map(rowToWire), nextCursor: page.nextCursor };
+    return { items: page.items.map(ticketListItemToWire), nextCursor: page.nextCursor };
   }
 
   /**
@@ -330,7 +330,7 @@ export class TicketsController {
       }),
     );
     return {
-      items: page.items.map(rowToWire),
+      items: page.items.map(ticketListItemToWire),
       ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
       degraded: page.degraded,
       truncated: page.truncated,

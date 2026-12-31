@@ -1,6 +1,7 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { REPORT_COMPANY_NAMES } from '../analytics/analytics.tokens.js';
 import type { ConfigType } from '@nestjs/config';
 import { contactsEventSchemas, contactsEventSchemasV2 } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
@@ -328,6 +329,8 @@ class ContactsHandlerRegistration implements OnModuleInit {
     { provide: KNOWLEDGE_READER_DIRECTORY, useExisting: CONTACT_KNOWN_PRODUCTS },
     { provide: KNOWLEDGE_READER_NAMES, useFactory: (contacts: ContactReader, companies: CompanyReader) => new ContactsReaderNames(contacts, companies), inject: [CONTACT_READER, COMPANY_READER] },
     { provide: PERSON_DIRECTORY, useFactory: (contacts: ContactReader, companies: CompanyReader) => new ContactsPersonDirectory(contacts, companies), inject: [CONTACT_READER, COMPANY_READER] },
+    // ADR-0192 §5: the names of the companies a report groups by.
+    { provide: REPORT_COMPANY_NAMES, useExisting: COMPANY_READER },
     { provide: BULLETIN_COMPANIES, useFactory: (companies: CompanyReader) => new ContactsBulletinCompanies(companies), inject: [COMPANY_READER] },
     { provide: BULLETIN_CUSTOMERS, useFactory: (contacts: Model<ContactDoc>, tenant: TenantContext) => new MongoBulletinCustomers(new TenantScopedCollection(contacts, tenant)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
     { provide: BULLETIN_HELP_DESK, useFactory: (helpDesks: HelpDeskDirectory, policy: ContactReadPolicy) => new ContactsBulletinHelpDesk(helpDesks, policy), inject: [HELP_DESK_DIRECTORY, ContactReadPolicy] },
@@ -390,6 +393,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
     SUBSCRIBABLE_CUSTOMERS, // what notifications injects to let an agent follow a contact or a company (ADR-0140)
     KNOWLEDGE_READER_DIRECTORY, // what the academy injects so that a product knows who opened its articles (ADR-0170 §10)
     KNOWLEDGE_READER_NAMES, // and to tell its editors who completed them (ADR-0170 §9)
+    REPORT_COMPANY_NAMES, // what the report dashboards inject to name a company (ADR-0192 §5)
     BULLETIN_COMPANIES, // what Shirase injects to tell something to the customers of some companies only (ADR-0173 §2)
     BULLETIN_CUSTOMERS, // and to keep who said «Me pasa lo mismo» (ADR-0173 §4)
     BULLETIN_HELP_DESK, // and to know who may see who they are (ADR-0173 §10)
