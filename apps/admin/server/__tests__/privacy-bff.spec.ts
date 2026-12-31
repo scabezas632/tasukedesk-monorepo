@@ -1,0 +1,108 @@
+import { fileURLToPath } from 'node:url';
+import { setup } from '@nuxt/test-utils/e2e';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { login, mutate, send } from './support/browser';
+import type { Jar } from './support/browser';
+import { startFakeApi } from './support/fake-api';
+import { PANEL_SETUP_TIMEOUT_MS, panelTestEnv } from './support/panel-env';
+
+/** ADR-0191: the routes of the personal data requests. They pass the request through the SDK as the agent; who may see one, and what may be done with it, is the API's to say. */
+const api = await startFakeApi();
+afterAll(() => api.close());
+
+await setup({
+  rootDir: fileURLToPath(new URL('../../', import.meta.url)),
+  server: true,
+  build: true,
+  setupTimeout: PANEL_SETUP_TIMEOUT_MS,
+  env: panelTestEnv({
+    NUXT_TASUKE_API_URL: api.url,
+    NUXT_AGENT_PROVIDERS: JSON.stringify([{ name: 'dev-idp', label: 'Development', ssoUrl: 'http://127.0.0.1:4010/tasuke/sso' }]),
+  }),
+});
+
+const REQUEST = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5b01';
+const TICKET = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5b02';
+const MESSAGE = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5b03';
+const CONTACT = '3d2f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5b04';
+const route = `/api/privacy/requests/${REQUEST}`;
+const upstream = `/v1/privacy/requests/${REQUEST}`;
+const opened = { kind: 'ERASURE', name: 'Ana Rojas', email: 'ana@cliente.test', askedOn: '2027-01-04', identityCheck: 'REGISTERED_EMAIL', ticketNumber: 'IBU-12' };
+
+let jar: Jar;
+beforeEach(async () => {
+  api.reset();
+  jar = await login();
+  api.clearCalls();
+});
+
+const callTo = (method: string, path: string) => api.calls.find((call) => call.method === method && call.path === path);
+
+describe('the personal data requests', () => {
+  it.each([
+    ['/api/privacy/requests', '/v1/privacy/requests', { items: [], nextCursor: null }],
+    ['/api/privacy/requests?state=CLOSED&limit=30&cursor=abc', '/v1/privacy/requests?state=CLOSED&limit=30&cursor=abc', { items: [], nextCursor: null }],
+    [route, upstream, { id: REQUEST, number: 'PRI-12' }],
+    [`${route}/erasure`, `${upstream}/erasure`, { blocked: false }],
+  ])('reads %s as the API says it, and lets nobody keep it', async (path, apiPath, body) => {
+    api.stub('GET', apiPath, { status: 200, body });
+    const response = await send(jar, path);
+    expect(await response.json()).toEqual(body);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('passes on a refusal', async () => {
+    api.stub('GET', '/v1/privacy/requests', { status: 403, code: 'PERSONAL_DATA_NOT_ALLOWED' });
+    const refused = await send(jar, '/api/privacy/requests');
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ data: { code: 'PERSONAL_DATA_NOT_ALLOWED' } });
+  });
+
+  it.each([
+    ['opens one', 'POST', '/api/privacy/requests', '/v1/privacy/requests', opened, 201, { id: REQUEST, number: 'PRI-12' }],
+    ['looks for the person, in the body and never in the address', 'POST', `${route}/person-search`, `${upstream}/person-search`, { text: 'ana@cliente.test' }, 200, { contacts: [], more: false, copy: null }],
+    ['looks for who asked', 'POST', `${route}/person-search`, `${upstream}/person-search`, {}, 200, { contacts: [], more: false, copy: null }],
+    ['says who the person is', 'PUT', `${route}/person`, `${upstream}/person`, { contactIds: [CONTACT], copyAddresses: ['ana@otro.test'] }, 204, undefined],
+    ['writes how the identity was checked', 'PUT', `${route}/identity-check`, `${upstream}/identity-check`, { identityCheck: 'PRODUCT_SIGN_IN' }, 204, undefined],
+    ['extends the deadline', 'POST', `${route}/extension`, `${upstream}/extension`, { reason: 'COMPLEX' }, 204, undefined],
+    ['rejects it', 'POST', `${route}/rejection`, `${upstream}/rejection`, { reason: 'NOT_OURS' }, 204, undefined],
+    ['answers it', 'POST', `${route}/answer`, `${upstream}/answer`, undefined, 204, undefined],
+    ['leaves a ticket out', 'PUT', `${route}/kept-tickets/${TICKET}`, `${upstream}/kept-tickets/${TICKET}`, { reason: 'LEGAL_DUTY' }, 204, undefined],
+    ['takes a ticket in again', 'DELETE', `${route}/kept-tickets/${TICKET}`, `${upstream}/kept-tickets/${TICKET}`, undefined, 204, undefined],
+    ['chooses a text of somebody else', 'PUT', `${route}/chosen-texts/${MESSAGE}`, `${upstream}/chosen-texts/${MESSAGE}`, undefined, 204, undefined],
+    ['leaves that text', 'DELETE', `${route}/chosen-texts/${MESSAGE}`, `${upstream}/chosen-texts/${MESSAGE}`, undefined, 204, undefined],
+    ['confirms the erasure', 'POST', `${route}/erasure/confirmation`, `${upstream}/erasure/confirmation`, { number: 'PRI-12' }, 204, undefined],
+    ['cancels it', 'DELETE', `${route}/erasure/confirmation`, `${upstream}/erasure/confirmation`, undefined, 204, undefined],
+    ['tries it again', 'POST', `${route}/erasure/retry`, `${upstream}/erasure/retry`, undefined, 204, undefined],
+    ['says that a copy outside is erased', 'PUT', `${route}/external-copies/SLACK`, `${upstream}/external-copies/SLACK`, undefined, 204, undefined],
+    ['says that it is not', 'DELETE', `${route}/external-copies/GMAIL`, `${upstream}/external-copies/GMAIL`, undefined, 204, undefined],
+  ] as const)('%s', async (_label, method, path, apiPath, body, status, answer) => {
+    api.stub(method, apiPath, { status, ...(answer === undefined ? {} : { body: answer }) });
+    const response = await mutate(jar, method, path, body);
+    expect(response.status).toBe(status);
+    if (answer !== undefined) expect(await response.json()).toEqual(answer);
+    expect(callTo(method, apiPath)?.body).toEqual(body);
+    expect(callTo(method, apiPath)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it.each([
+    ['a list by a state that does not exist', 'GET', '/api/privacy/requests?state=ALL', undefined],
+    ['a list that names a person in its address', 'GET', '/api/privacy/requests?email=ana@cliente.test', undefined],
+    ['a request that is not an id', 'GET', '/api/privacy/requests/PRI-12', undefined],
+    ['a kind that does not exist', 'POST', '/api/privacy/requests', { ...opened, kind: 'FORGET' }],
+    ['one without an address', 'POST', '/api/privacy/requests', { ...opened, email: '' }],
+    ['a day that is not one', 'POST', '/api/privacy/requests', { ...opened, askedOn: '04-01-2027' }],
+    ['a field nobody knows', 'POST', '/api/privacy/requests', { ...opened, phone: '1' }],
+    ['a search of one letter', 'POST', `${route}/person-search`, { text: 'a' }],
+    ['a mark without its addresses', 'PUT', `${route}/person`, { contactIds: [CONTACT] }],
+    ['a reason to keep that does not exist', 'PUT', `${route}/kept-tickets/${TICKET}`, { reason: 'IMPORTANT' }],
+    ['a ticket that is not an id', 'PUT', `${route}/kept-tickets/IBU-12`, { reason: 'LEGAL_DUTY' }],
+    ['a confirmation without the number', 'POST', `${route}/erasure/confirmation`, {}],
+    ['a destination that does not exist', 'PUT', `${route}/external-copies/NOTION`, undefined],
+  ] as const)('refuses %s before it reaches the API, and does not repeat it', async (_label, method, path, body) => {
+    const response = method === 'GET' ? await send(jar, path) : await mutate(jar, method, path, body);
+    expect(response.status).toBe(422);
+    if (body !== undefined) expect(await response.text()).not.toContain('ana@cliente.test');
+    expect(api.calls).toEqual([]);
+  });
+});
