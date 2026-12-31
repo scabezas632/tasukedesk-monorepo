@@ -4,7 +4,7 @@ import type { ProductRef } from '../../utils/navigation';
 import { productInUse, requestedProduct } from '../../utils/product-address';
 import type { AgentMe } from '@tasuke/sdk';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { readReportMinimumRole, readTimeInStatusMinimumRole, replaceQueryOf, selectProductFromAddress, selectProductFromAddressOnClient, switchProduct } from '../useWorkspace';
+import { readHasDashboards, readReportMinimumRole, readTimeInStatusMinimumRole, replaceQueryOf, selectProductFromAddress, selectProductFromAddressOnClient, switchProduct } from '../useWorkspace';
 
 const PRODUCTS: ProductRef[] = [
   { id: 'p-ibu', name: 'iBuilder', prefix: 'IBU' },
@@ -182,6 +182,25 @@ describe('the least role that sees the time in status report, for the menu (ADR-
   it('leaves it unknown when the setting cannot be read, which offers no entry', async () => {
     const read = vi.fn(() => Promise.reject(new Error('unavailable')));
     expect(await readTimeInStatusMinimumRole(agent([{ productId: P, role: 'AGENT' }]), P, read)).toBeNull();
+  });
+});
+
+describe('whether the product has a report dashboard for the agent (ADR-0192)', () => {
+  const P = 'p-ibu';
+  const agent = (role: AgentMe['memberships'][number]['role'], productId = P) => ({ memberships: [{ productId, role }] }) as unknown as AgentMe;
+
+  it('asks for the dashboards of a member below supervisor, which are the ones for their role', async () => {
+    const read = vi.fn().mockResolvedValueOnce({ items: [{}] }).mockResolvedValueOnce({ items: [] });
+    expect(await readHasDashboards(agent('AGENT'), P, read)).toBe(true);
+    expect(await readHasDashboards(agent('VIEWER'), P, read)).toBe(false);
+    expect(read).toHaveBeenCalledWith(`/api/products/${P}/report-dashboards`);
+  });
+
+  it('asks nothing for who builds them, nor for who has no role in the product, and offers no entry when it cannot be read', async () => {
+    const read = vi.fn(() => Promise.reject(new Error('unavailable')));
+    for (const who of [agent('SUPERVISOR'), agent('PRODUCT_ADMIN'), agent('AGENT', 'p-pay'), undefined]) expect(await readHasDashboards(who, P, read)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+    expect(await readHasDashboards(agent('AGENT'), P, read)).toBeNull();
   });
 });
 

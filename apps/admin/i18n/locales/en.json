@@ -1874,6 +1874,7 @@
       "sla": "SLA",
       "satisfactionSurvey": "Survey",
       "satisfactionReport": "Report",
+      "dashboards": "Dashboards",
       "timeInStatus": "Time in status",
       "identity": "Customer identity",
       "replies": "Reply delivery",
@@ -7835,6 +7836,148 @@
       "empty": {
         "title": "No time measured in this period",
         "text": "No ticket of the product went through a status on these dates. Try another period."
+      }
+    },
+    "dashboards": {
+      "title": "Dashboards",
+      "description": "The charts of the product's tickets, escalations and internal requests, put together the way each team needs them.",
+      "percent": "{value}%",
+      "step": {
+        "DAY": "Day",
+        "WEEK": "Week",
+        "MONTH": "Month"
+      },
+      "dimension": {
+        "TIME": "Time",
+        "STATUS": "Status",
+        "STATUS_CATEGORY": "Status category",
+        "PRIORITY": "Priority",
+        "TOPIC": "Topic",
+        "ASSIGNEE": "Assignee",
+        "COMPANY": "Company",
+        "SOURCE": "Channel",
+        "TAG": "Tag",
+        "CUSTOM_FIELD": "Form field",
+        "TEAM": "Team",
+        "PRODUCT": "Product"
+      },
+      "key": {
+        "others": "Others",
+        "week": "Week of {day}",
+        "yes": "Yes",
+        "no": "No",
+        "notInProduct": "Not in this product",
+        "gone": "No longer exists",
+        "none": {
+          "TIME": "No date",
+          "STATUS": "No status",
+          "STATUS_CATEGORY": "No category",
+          "PRIORITY": "No priority",
+          "TOPIC": "No topic",
+          "ASSIGNEE": "Unassigned",
+          "COMPANY": "No company",
+          "SOURCE": "No channel",
+          "TAG": "No tags",
+          "CUSTOM_FIELD": "No answer",
+          "TEAM": "No team",
+          "PRODUCT": "No product"
+        }
+      },
+      "figure": {
+        "count": "Count",
+        "medianSeconds": "Median",
+        "averageSeconds": "Average",
+        "met": "On time",
+        "breached": "Breached",
+        "percentage": "Percentage"
+      },
+      "detail": {
+        "ratio": "{met} of {count} on time",
+        "duration": "Average {average} · {count} measured"
+      },
+      "table": {
+        "total": "Total"
+      },
+      "csv": {
+        "hours": "{figure} (hours)"
+      },
+      "measure": {
+        "TICKETS_CREATED": "Tickets created",
+        "TICKETS_RESOLVED": "Tickets solved",
+        "TICKETS_REOPENED": "Tickets reopened",
+        "TICKETS_OPEN": "Open tickets",
+        "FIRST_RESPONSE_TIME": "First response time",
+        "RESOLUTION_TIME": "Resolution time",
+        "TIME_IN_STATUS": "Time in status",
+        "FIRST_RESPONSE_SLA": "First response on time",
+        "RESOLUTION_SLA": "Resolution on time",
+        "ESCALATIONS_OPENED": "Escalations opened",
+        "ESCALATIONS_RESOLVED": "Escalations resolved",
+        "ESCALATIONS_RETURNED": "Escalations returned",
+        "ESCALATION_RESOLUTION_TIME": "Resolution time of escalations",
+        "REQUESTS_SENT": "Internal requests sent",
+        "REQUESTS_RECEIVED": "Internal requests received",
+        "REQUEST_WAITING_TIME": "Waiting time of internal requests"
+      },
+      "measuredBy": "{measure} by {groupings}",
+      "hours": {
+        "ELAPSED": "Elapsed time",
+        "BUSINESS": "Business hours"
+      },
+      "filtered": "{count} filter | {count} filters",
+      "noData": "No data",
+      "empty": "No data in these days.",
+      "tooLarge": "There is too much data to work out at once. Choose a shorter period.",
+      "asTable": "View as a table",
+      "asChart": "View as a chart",
+      "download": "Download CSV",
+      "openFigure": "{title}: {figure}. See the tickets",
+      "chartOf": "{title}, by {by}. Use the arrows to go through it and Enter to see the tickets.",
+      "tableOf": "Table of {title}",
+      "legend": "Series",
+      "note": {
+        "overlaps": "A ticket can be in more than one group, so the sum can be over the total.",
+        "imported": "Imported tickets are not counted.",
+        "groupsLeftOut": "{count} smaller group is not shown. | {count} smaller groups are not shown."
+      },
+      "missing": {
+        "GROUPING": "This card groups by something the product no longer has ({what}).",
+        "FILTER": "This card filters by something the product no longer has ({what})."
+      },
+      "range": {
+        "label": "Period",
+        "hint": "Both days included, in the time zone of {product}.",
+        "invalid": "Choose two valid dates, with a period of 366 days at most."
+      },
+      "tickets": {
+        "total": "{count} ticket | {count} tickets",
+        "close": "Close the tickets",
+        "empty": "There are no tickets you can see behind this figure."
+      },
+      "cards": "No cards | {count} card | {count} cards",
+      "lastDays": "Last day | Last {count} days",
+      "seenBy": {
+        "VIEWER": "Seen by the whole product",
+        "AGENT": "Seen by agents, supervisors and administrators",
+        "SUPERVISOR": "Seen by supervisors and administrators",
+        "PRODUCT_ADMIN": "Seen by administrators"
+      },
+      "none": {
+        "title": "No dashboards yet",
+        "builder": "Create one to follow the tickets of {product} with the charts your team needs.",
+        "reader": "When a supervisor of {product} shares one with your role, it will be here."
+      },
+      "noCards": {
+        "title": "This dashboard is empty",
+        "text": "A supervisor can add cards to it."
+      },
+      "gone": {
+        "title": "This dashboard is not available",
+        "text": "It may have been deleted, or be for other roles."
+      },
+      "notMember": {
+        "title": "You need a role in this product",
+        "text": "The dashboards of {product} are for the people who work in it. If you need them, ask its administrator for a role."
       }
     }
   },

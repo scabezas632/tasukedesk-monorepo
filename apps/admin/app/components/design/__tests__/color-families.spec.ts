@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { distance, paletteOf, THEMES } from './theme-palette';
+import { distance, paletteOf, ratio, THEMES } from './theme-palette';
 
 const APP = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -49,6 +49,32 @@ describe.each(THEMES)('the colours of different meanings, in the %s theme', (the
   // DESIGN.md, «The SLA badge's own colours»: the badge lies beside the tape and is never read as one.
   it.each(['urgent', 'high', 'normal', 'low'])('tells the ground of a ticket at risk from the %s tape', (tape) => {
     expect(apart('--color-warning-bg', `--triage-${tape}`)).toBeGreaterThanOrEqual(6);
+  });
+});
+
+// ADR-0192, DESIGN.md «Data colours»: a series is told from its neighbour in the order they are taken, and never read as something with a meaning of its own.
+describe.each(THEMES)('the colours of the data of a chart, in the %s theme', (theme) => {
+  const { hex } = paletteOf(theme);
+  const series = [1, 2, 3, 4, 5, 6].map((slot) => `--color-data-${String(slot)}`);
+
+  it('tells each series from the next one, for a colour blind eye too', () => {
+    for (const [index, a] of series.slice(0, -1).entries()) {
+      const b = series[index + 1] as string;
+      expect(distance(hex(a), hex(b)), `${a} and ${b}`).toBeGreaterThanOrEqual(15);
+      for (const vision of ['protanopia', 'deuteranopia'] as const) expect(distance(hex(a), hex(b), vision), `${a} and ${b}, ${vision}`).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  it('tells every one of them from the rest', () => {
+    for (const mark of series) expect(distance(hex(mark), hex('--color-data-rest')), mark).toBeGreaterThanOrEqual(8);
+  });
+
+  it('is never the colour of what can be pressed, of an error nor of a solved ticket', () => {
+    for (const mark of series) for (const reserved of ['--color-action', '--color-error-line', '--seal-solved']) expect(distance(hex(mark), hex(reserved)), `${mark} and ${reserved}`).toBeGreaterThanOrEqual(8);
+  });
+
+  it('shows on the surface of a card', () => {
+    for (const mark of [...series, '--color-data-rest']) expect(ratio(hex(mark), hex('--color-surface')), mark).toBeGreaterThanOrEqual(3);
   });
 });
 

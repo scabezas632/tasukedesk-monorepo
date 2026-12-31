@@ -340,6 +340,13 @@ One ink per status category. The ring, the 10 % tint (`--seal-tint: 0.1`), the k
 - **Never a meaning.** A tone only tells agents apart at a glance; the name beside the mark says who it is. It is never a status, a priority, a tag, a seal, a tape or a note, and none of the tones is indigo (the Pressable Indigo Rule).
 - **Contrast:** the initials hold 6.8:1 or more on their fill in light and 8.1:1 in dark (4.5:1 asked); the edge holds 3:1 or more on every layer (3.1:1 on the selected row in light, its tightest; 4.2:1 in dark). On the indigo rail the pale fill tells the mark from the rail in light (8.4:1 or more) and the edge does in dark (5.1:1 or more). `contrast.spec.ts` reads the pairs in both themes.
 
+### Data colours (ADR-0192, the marks of a chart only)
+- **Series** (`--color-data-1` to `--color-data-6`: teal, orange, violet, ochre, magenta and olive) and **the rest** (`--color-data-rest`, a neutral, for «Otros»). They are taken in that order, one per series, never cycled: a chart has six series at most, because the API joins the smaller ones. A chart with one series is all teal, whatever its bars are of: the length already says the size.
+- **A colour is of the thing, not of its size.** The members of a closed set (a priority, a status category, a channel) each keep their place; the others take theirs by name. A period in which another one is the largest repaints nothing.
+- **Only marks wear them:** a bar, a line, a dot and the key of the legend. A name, a value and an axis are ink. None is indigo (the Pressable Indigo Rule): a bar opens its tickets, and says so with the pointer, the focus ring and its name.
+- **They are none of the reserved families.** A priority in a chart is never a tape colour, nor a status a seal: there they mean urgency and state, here only which series is which.
+- **Checked, not judged by eye** (`color-families.spec.ts`, both themes): neighbours stay 8 or more apart in OKLab for a colour blind eye and 15 or more for the others, each mark holds 3:1 on the surface, and each one keeps its distance from the action, the error and the solved green. Past that, a legend, a tooltip and the table of the same figures say it without colour.
+
 ### Feedback (notices, errors and done things)
 - **Warning** (`--color-warning-bg`, `--color-warning-line`), **Error** (`--color-error-bg`, `--color-error-line`), **Success** (`--color-success-bg`, `--color-success-line`): a pale ground with an edge of the same hue, always in the normal ink and always with words. Each edge holds 3:1 on its ground and on every surface; the ink holds 4.5:1 on each ground, in both themes (`feedback-colors.spec.ts`). The warning is a pale persimmon, apart from the amber of the Note Card and from the coral of the ALTA tape (`color-families.spec.ts`), and it is never drawn with a pin tape. A done thing said as a word with no ground takes `--color-success-ink` (6.35:1 or more in light, 9.96:1 in dark), and a failed one `--color-error-line`; both carry a mark.
 - **Info:** no hue of its own (the One Palette Rule). A notice in this tone is Sunken with a Control Edge. It is never indigo (the Pressable Indigo Rule).
@@ -595,6 +602,16 @@ A sentence the agent must read, on the ground of its `tone`: `info`, `warning`, 
 ### Table helpers (`UiSortHeader`, `UiIcon`)
 - **Sort header:** a column-head button with the sort direction.
 - **UiIcon:** the single inline-SVG icon set (stroke icons). No icon fonts or glyph icons.
+
+### Charts (`components/reports/dashboards`, ADR-0192)
+A card of a dashboard is a raised white card with its title, one muted line that says what is measured, and `⋯` («Ver como tabla», «Descargar CSV»). There are four forms, and no other: the figure, the bars, the line and the table.
+- **Figure:** one number at 2.5rem in the interface face, 600, proportional figures, with a muted line under it (from how many it comes, the average beside the median). «—» and «Sin datos» for what nobody could measure, never a 0.
+- **Bars over time** are columns of 24 px at most from one baseline, with a 4 px rounded end and 2 px of surface between two that touch. **Bars of anything else** lie down, with the whole name at their start and the value at their tip: a topic or a company does not fit under a column. Parts that add up are stacked; a median, a percentage or something in two series at once goes side by side.
+- **Line:** 2 px, with a dot of 8 px on what is pointed at. It breaks where nothing was measured and never joins across it.
+- **Grid and axis:** solid 1 px in Line, whole round numbers in Muted Ink, always from zero. One axis, never two.
+- **What is pointed at** says the slice and every series of it in a pop layer; the same comes with the keyboard: one stop per chart, the arrows go through its marks and Enter opens the tickets.
+- **The legend** is there from two series on, over the chart. One series has none: the card's line already says it.
+- **Every chart is also a table** with the same figures, where the first one of each row is a button. The tickets behind a figure open in a panel at the side (`UiResizeHandle`), over the page where there is no room beside it.
 
 ### Priority Tape (`PriorityTape`), signature
 Flat washi tape with zig-zag ends showing the code plus the time since the last message. The full sentence is in `sr-only`. It sits at the row's leading edge and beside the number in the ticket header. It repaints in place on change and never animates for attention. It is not a control.

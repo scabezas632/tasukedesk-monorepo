@@ -1874,6 +1874,7 @@
       "sla": "SLA",
       "satisfactionSurvey": "Encuesta",
       "satisfactionReport": "Informe",
+      "dashboards": "Tableros",
       "timeInStatus": "Tiempo en estado",
       "identity": "Identidad de clientes",
       "replies": "Envío de respuestas",
@@ -7835,6 +7836,148 @@
       "empty": {
         "title": "Sin tiempo medido en este periodo",
         "text": "Ningún ticket del producto pasó por un estado en estas fechas. Prueba con otro periodo."
+      }
+    },
+    "dashboards": {
+      "title": "Tableros",
+      "description": "Los gráficos de los tickets, las derivaciones y las solicitudes internas del producto, reunidos como cada equipo los necesita.",
+      "percent": "{value} %",
+      "step": {
+        "DAY": "Día",
+        "WEEK": "Semana",
+        "MONTH": "Mes"
+      },
+      "dimension": {
+        "TIME": "Tiempo",
+        "STATUS": "Estado",
+        "STATUS_CATEGORY": "Categoría del estado",
+        "PRIORITY": "Prioridad",
+        "TOPIC": "Tema",
+        "ASSIGNEE": "Asignado",
+        "COMPANY": "Empresa",
+        "SOURCE": "Canal",
+        "TAG": "Etiqueta",
+        "CUSTOM_FIELD": "Campo del formulario",
+        "TEAM": "Equipo",
+        "PRODUCT": "Producto"
+      },
+      "key": {
+        "others": "Otros",
+        "week": "Semana del {day}",
+        "yes": "Sí",
+        "no": "No",
+        "notInProduct": "No está en este producto",
+        "gone": "Ya no existe",
+        "none": {
+          "TIME": "Sin fecha",
+          "STATUS": "Sin estado",
+          "STATUS_CATEGORY": "Sin categoría",
+          "PRIORITY": "Sin prioridad",
+          "TOPIC": "Sin tema",
+          "ASSIGNEE": "Sin asignar",
+          "COMPANY": "Sin empresa",
+          "SOURCE": "Sin canal",
+          "TAG": "Sin etiquetas",
+          "CUSTOM_FIELD": "Sin respuesta",
+          "TEAM": "Sin equipo",
+          "PRODUCT": "Sin producto"
+        }
+      },
+      "figure": {
+        "count": "Cantidad",
+        "medianSeconds": "Mediana",
+        "averageSeconds": "Promedio",
+        "met": "En plazo",
+        "breached": "Vencidos",
+        "percentage": "Porcentaje"
+      },
+      "detail": {
+        "ratio": "{met} de {count} en plazo",
+        "duration": "Promedio {average} · {count} medidos"
+      },
+      "table": {
+        "total": "Total"
+      },
+      "csv": {
+        "hours": "{figure} (horas)"
+      },
+      "measure": {
+        "TICKETS_CREATED": "Tickets creados",
+        "TICKETS_RESOLVED": "Tickets resueltos",
+        "TICKETS_REOPENED": "Tickets reabiertos",
+        "TICKETS_OPEN": "Tickets abiertos",
+        "FIRST_RESPONSE_TIME": "Tiempo de primera respuesta",
+        "RESOLUTION_TIME": "Tiempo de resolución",
+        "TIME_IN_STATUS": "Tiempo en estado",
+        "FIRST_RESPONSE_SLA": "Primera respuesta en plazo",
+        "RESOLUTION_SLA": "Resolución en plazo",
+        "ESCALATIONS_OPENED": "Derivaciones abiertas",
+        "ESCALATIONS_RESOLVED": "Derivaciones resueltas",
+        "ESCALATIONS_RETURNED": "Derivaciones devueltas",
+        "ESCALATION_RESOLUTION_TIME": "Tiempo de resolución de las derivaciones",
+        "REQUESTS_SENT": "Solicitudes internas enviadas",
+        "REQUESTS_RECEIVED": "Solicitudes internas recibidas",
+        "REQUEST_WAITING_TIME": "Tiempo de espera de las solicitudes internas"
+      },
+      "measuredBy": "{measure} por {groupings}",
+      "hours": {
+        "ELAPSED": "Tiempo real",
+        "BUSINESS": "Horas hábiles"
+      },
+      "filtered": "{count} filtro | {count} filtros",
+      "noData": "Sin datos",
+      "empty": "Sin datos en estos días.",
+      "tooLarge": "Son demasiados datos para calcularlos de una vez. Elige un periodo más corto.",
+      "asTable": "Ver como tabla",
+      "asChart": "Ver como gráfico",
+      "download": "Descargar CSV",
+      "openFigure": "{title}: {figure}. Ver los tickets",
+      "chartOf": "{title}, por {by}. Usa las flechas para recorrerlo y Enter para ver los tickets.",
+      "tableOf": "Tabla de {title}",
+      "legend": "Series",
+      "note": {
+        "overlaps": "Un ticket puede estar en más de un grupo, así que la suma puede superar el total.",
+        "imported": "No cuenta los tickets importados.",
+        "groupsLeftOut": "Falta {count} grupo más pequeño. | Faltan {count} grupos más pequeños."
+      },
+      "missing": {
+        "GROUPING": "Esta tarjeta agrupa por un dato que ya no existe en el producto ({what}).",
+        "FILTER": "Esta tarjeta filtra por un dato que ya no existe en el producto ({what})."
+      },
+      "range": {
+        "label": "Periodo",
+        "hint": "Ambos días incluidos, en la zona horaria de {product}.",
+        "invalid": "Elige dos fechas válidas, con un periodo de 366 días como máximo."
+      },
+      "tickets": {
+        "total": "{count} ticket | {count} tickets",
+        "close": "Cerrar los tickets",
+        "empty": "No hay tickets que puedas ver detrás de este dato."
+      },
+      "cards": "Sin tarjetas | {count} tarjeta | {count} tarjetas",
+      "lastDays": "Último día | Últimos {count} días",
+      "seenBy": {
+        "VIEWER": "Lo ve todo el producto",
+        "AGENT": "Lo ven los agentes, supervisores y administradores",
+        "SUPERVISOR": "Lo ven los supervisores y administradores",
+        "PRODUCT_ADMIN": "Lo ven los administradores"
+      },
+      "none": {
+        "title": "Todavía no hay tableros",
+        "builder": "Crea uno para seguir los tickets de {product} con los gráficos que tu equipo necesita.",
+        "reader": "Cuando un supervisor de {product} comparta uno con tu rol, aparecerá aquí."
+      },
+      "noCards": {
+        "title": "Este tablero está vacío",
+        "text": "Un supervisor puede agregarle tarjetas."
+      },
+      "gone": {
+        "title": "Este tablero no está disponible",
+        "text": "Puede que se haya eliminado o que sea para otros roles."
+      },
+      "notMember": {
+        "title": "Necesitas un rol en este producto",
+        "text": "Los tableros de {product} son para quienes trabajan en él. Si los necesitas, pide un rol a su administrador."
       }
     }
   },

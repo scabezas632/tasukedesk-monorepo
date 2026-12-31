@@ -32,7 +32,7 @@ describe('the entries a role is entitled to', () => {
     const admin = me({ memberships: [{ productId: P1, role: 'AGENT' }, { productId: P2, role: 'PRODUCT_ADMIN' }] });
     expect(entitledEntries(admin, P1).product.map((item) => item.id)).toEqual(['sla', 'quickReplies']);
     expect(entitledEntries(me({ memberships: [{ productId: P2, role: 'AGENT' }] }), P1).product).toEqual([]);
-    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'linear', 'brand', 'publicPages', 'widget']);
+    expect(entitledEntries(admin, P2).product.map((item) => item.id)).toEqual(['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'dashboards', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'linear', 'brand', 'publicPages', 'widget']);
   });
 
   // ADR-0089 §3: the product chooses the least role that sees its CSAT report (PRODUCT_ADMIN by default); a member below it, or a minimum not yet read, gets no entry.
@@ -65,6 +65,20 @@ describe('the entries a role is entitled to', () => {
     expect(ids.includes('timeInStatus')).toBe(shown);
   });
 
+  // ADR-0192 §4: a supervisor builds them; for a role below, the entry is there only when the product has one for it.
+  it.each([
+    ['PRODUCT_ADMIN', undefined, true],
+    ['SUPERVISOR', undefined, true],
+    ['SUPERVISOR', false, true],
+    ['AGENT', undefined, false],
+    ['AGENT', false, false],
+    ['AGENT', true, true],
+    ['VIEWER', true, true],
+  ] as const)('give «Tableros» to a %s who has some to read (%s): %s', (role, dashboards, shown) => {
+    const ids = entitledEntries(me({ memberships: [{ productId: P1, role }] }), P1, { dashboards }).product.map((item) => item.id);
+    expect(ids.includes('dashboards')).toBe(shown);
+  });
+
   it('keep the two reports apart: the minimum of one never opens the other', () => {
     const agent = me({ memberships: [{ productId: P1, role: 'AGENT' }] });
     expect(entitledEntries(agent, P1, { satisfactionReportMinimumRole: 'AGENT' }).product.map((item) => item.id)).toEqual(['sla', 'satisfactionReport', 'quickReplies']);
@@ -87,7 +101,7 @@ describe('the entries a role is entitled to', () => {
   it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
     const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
     expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/product-groups', '/platform/brand', '/platform/public-pages', '/platform/widget-appearance', '/platform/organization-fields', '/platform/agents', '/platform/api-keys', '/platform/personal-access-tokens', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search', '/platform/ai-assistants', '/platform/linear']);
-    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/form', '/product/tags', '/product/sla', '/product/satisfaction-survey', '/product/satisfaction-report', '/product/time-in-status', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/mailbox', '/product/slack', '/product/linear', '/product/brand', '/product/public-pages', '/product/widget']);
+    expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/form', '/product/tags', '/product/sla', '/product/satisfaction-survey', '/product/satisfaction-report', '/product/dashboards', '/product/time-in-status', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/mailbox', '/product/slack', '/product/linear', '/product/brand', '/product/public-pages', '/product/widget']);
   });
 
   // ADR-0079 §1: the Zendesk import belongs to the organization, in single and hosted mode alike, and only its administrator (TENANT_ADMIN) runs it.
@@ -199,7 +213,7 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('do not mistake a supervisor for an admin', () => {
-    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product.map((item) => item.id)).toEqual(['sla', 'quickReplies']); // the SLA to read, not to configure
+    expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1).product.map((item) => item.id)).toEqual(['sla', 'dashboards', 'quickReplies']); // the SLA to read, not to configure
   });
 
   // ADR-0121 §3, §5: the viewer reads the product's configuration and uses no quick replies; the CSAT report only when its minimum is VIEWER, and never the time in status report.
@@ -280,14 +294,14 @@ describe('the sections of the navigation', () => {
       ['replies', ['replies', 'quickReplies']],
       ['channels', ['mailbox', 'slack', 'linear', 'widget']],
       ['satisfaction', ['satisfactionSurvey', 'satisfactionReport']],
-      ['reports', ['timeInStatus']],
+      ['reports', ['dashboards', 'timeInStatus']],
     ]);
   });
 
   it('name each section in words, and lead its rail entry to its first page', () => {
     const product = navigationSections(productAdmin, P1).product ?? [];
     expect(product.map((section) => section.labelKey)).toEqual(['shell.product.teams', 'shell.product.identity', 'shell.product.brand', 'shell.product.sections.tickets', 'shell.product.sections.replies', 'shell.product.sections.channels', 'shell.product.sections.satisfaction', 'shell.product.sections.reports']);
-    expect(product.map((section) => section.to)).toEqual(['/product/teams', '/product/identity', '/product/brand', '/product/statuses', '/product/replies', '/product/mailbox', '/product/satisfaction-survey', '/product/time-in-status']);
+    expect(product.map((section) => section.to)).toEqual(['/product/teams', '/product/identity', '/product/brand', '/product/statuses', '/product/replies', '/product/mailbox', '/product/satisfaction-survey', '/product/dashboards']);
   });
 
   it('give a member who does not administer the product only the pages they are entitled to, and lead each entry to the first of them', () => {
@@ -297,8 +311,9 @@ describe('the sections of the navigation', () => {
       ['tickets', ['sla']],
       ['replies', ['quickReplies']],
       ['satisfaction', ['satisfactionReport']],
+      ['reports', ['dashboards']],
     ]);
-    expect(sections?.map((section) => section.to)).toEqual(['/product/sla', '/product/quick-replies', '/product/satisfaction-report']);
+    expect(sections?.map((section) => section.to)).toEqual(['/product/sla', '/product/quick-replies', '/product/satisfaction-report', '/product/dashboards']);
     expect(outline(navigationSections(me(), P1).product)).toEqual([['tickets', ['sla']], ['replies', ['quickReplies']]]);
   });
 

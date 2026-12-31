@@ -120,6 +120,18 @@
   --color-tag-pink: #c0347d;
 
   /*
+   * ADR-0192: the colours of data, only for the marks of a chart (a bar, a line, a dot and its key in the legend), never for a word nor for what can be pressed. They are taken in this
+   * order, one per series, and checked in it: every pair of neighbours stays apart for a colour blind eye (OKLab 8 or more) and each one is 3:1 or more on the surface. `rest` is «Otros».
+   */
+  --color-data-1: #00918e;
+  --color-data-2: #d9730d;
+  --color-data-3: #7b61c9;
+  --color-data-4: #b8860b;
+  --color-data-5: #c2447f;
+  --color-data-6: #6f7f10;
+  --color-data-rest: #7c8798;
+
+  /*
    * ADR-0102 §2.6: the tones of an agent's mark, eight soft tints for the initials when there is no image (UiAgentMark). The hue comes from the agent's id (utils/agent-hue.ts), so an agent
    * wears the same one everywhere. A pale fill, the initials in a deep ink of the same hue (6.8:1 or more on the fill) and an edge 3:1 or more on every layer (3.1:1 on the selected row, the
    * tightest; tests: contrast.spec.ts). Agent marks only: never a status, a priority, a tag, a seal, a tape or a note, and none of them is the indigo of what can be pressed.
@@ -303,6 +315,15 @@
   --color-tag-blue: #7fabff;
   --color-tag-purple: #bb9af7;
   --color-tag-pink: #f28cbf;
+
+  /* Data (ADR-0192): the same six hues, each a step of its own for the warm ink */
+  --color-data-1: #1fa8a5;
+  --color-data-2: #d97b2e;
+  --color-data-3: #9a86ea;
+  --color-data-4: #b8921a;
+  --color-data-5: #d9699b;
+  --color-data-6: #93a035;
+  --color-data-rest: #91887b;
 
   /* Agent tones (ADR-0102 §2.6): deep fills of each hue with light initials (8.1:1 or more) and a mid edge, 4.2:1 or more on every layer and on the rail */
   --color-agent-rose-fill: #4e2b39;

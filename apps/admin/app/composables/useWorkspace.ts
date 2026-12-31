@@ -2,7 +2,7 @@ import { computed, onMounted, watch } from 'vue';
 import type { Ref } from 'vue';
 import { isNavigationFailure } from 'vue-router';
 import type { AgentMe, Me, Product } from '@tasuke/sdk';
-import { administersProduct, BUILT_ENTRIES, isView, memberOfProduct, navigationSections } from '../utils/navigation';
+import { administersProduct, buildsDashboards, BUILT_ENTRIES, isView, memberOfProduct, navigationSections } from '../utils/navigation';
 import type { ProductRef, ProductRole } from '../utils/navigation';
 import { listForAnotherProduct, listOfOpenRecord, productInUse, requestedProduct, withoutRequestedProduct } from '../utils/product-address';
 import type { PanelAddress } from '../utils/product-address';
@@ -43,10 +43,15 @@ export function useWorkspace() {
     () => readTimeInStatusMinimumRole(agent.value, productId.value, (url) => api<{ minimumRole: ProductRole }>(url)),
     { watch: [productId, agent] },
   );
+  const dashboards = useAsyncData(
+    () => `report-dashboards-any-${productId.value ?? 'none'}-${agent.value?.id ?? 'none'}`,
+    () => readHasDashboards(agent.value, productId.value, (url) => api<{ items: unknown[] }>(url)),
+    { watch: [productId, agent] },
+  );
   const nav = computed(() =>
     agent.value === undefined
       ? { work: null, product: null, platform: null, directory: null }
-      : navigationSections(agent.value, productId.value, BUILT_ENTRIES, { installation: selfHosted.value, satisfactionReportMinimumRole: reportMinimum.data.value ?? undefined, timeInStatusMinimumRole: timeInStatusMinimum.data.value ?? undefined }),
+      : navigationSections(agent.value, productId.value, BUILT_ENTRIES, { installation: selfHosted.value, satisfactionReportMinimumRole: reportMinimum.data.value ?? undefined, timeInStatusMinimumRole: timeInStatusMinimum.data.value ?? undefined, dashboards: dashboards.data.value ?? undefined }),
   );
   const view = computed(() => (isView(route.params.view) ? route.params.view : undefined));
 
@@ -117,6 +122,16 @@ export async function readTimeInStatusMinimumRole(
   if (agent === undefined || productId === undefined || !memberOfProduct(agent, productId) || administersProduct(agent, productId)) return null;
   try {
     return (await read(`/api/products/${productId}/time-in-status-report`)).minimumRole;
+  } catch {
+    return null;
+  }
+}
+
+/** ADR-0192 §4: whether the product has a report dashboard for this agent, so that the rail never leads to an empty screen. Who builds them has the entry anyway, and a failed read offers none. */
+export async function readHasDashboards(agent: AgentMe | undefined, productId: string | undefined, read: (url: string) => Promise<{ readonly items: readonly unknown[] }>): Promise<boolean | null> {
+  if (agent === undefined || productId === undefined || !memberOfProduct(agent, productId) || buildsDashboards(agent, productId)) return null;
+  try {
+    return (await read(`/api/products/${productId}/report-dashboards`)).items.length > 0;
   } catch {
     return null;
   }
