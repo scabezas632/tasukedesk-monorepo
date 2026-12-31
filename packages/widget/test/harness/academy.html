@@ -17,6 +17,29 @@
         text-transform: uppercase;
         letter-spacing: 0.3em;
       }
+      /* As the page of the portal draws its way out. */
+      [slot='actions'] {
+        margin: 0;
+      }
+      [slot='actions'] button {
+        width: calc(100% + 1rem);
+        min-height: 2.75rem;
+        margin-inline: -0.5rem;
+        padding: 0 0.5rem;
+        border: 0;
+        border-radius: 0.5rem;
+        background: none;
+        color: inherit;
+        font: inherit;
+        font-weight: 700;
+        letter-spacing: normal;
+        text-align: start;
+        text-transform: none;
+        cursor: pointer;
+      }
+      [slot='actions'] button:hover {
+        background: color-mix(in srgb, currentColor 8%, transparent);
+      }
     </style>
   </head>
   <body>
@@ -36,7 +59,7 @@
         academy.setAttribute('layout', params.get('layout'));
         document.body.style.padding = '0';
         for (const own of document.querySelectorAll('body > p, #host-button')) own.remove();
-        academy.innerHTML = '<h1 slot="brand" style="margin: 0; font-size: 1.125rem">Academia Obra Pro</h1><a slot="links" href="#help" style="color: inherit">Ayuda</a><a slot="elsewhere" href="#help">Ayuda</a>';
+        academy.innerHTML = '<h1 slot="brand" style="margin: 0; font-size: 1.125rem">Academia Obra Pro</h1><form slot="actions" onsubmit="return false"><button>Salir</button></form><a slot="links" href="#help" style="color: inherit">Ayuda</a><a slot="elsewhere" href="#help">Ayuda</a>';
       }
       // ?api= and ?product=: the real API on its own origin; left out, the fake of this host. ?group=1: the fake's group of products.
       academy.setAttribute('api-url', params.get('api') ?? location.origin);

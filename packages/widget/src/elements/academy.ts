@@ -43,7 +43,7 @@ import { examStyles, renderExam } from './academy-exam-page.js';
 import { crumbStyles, renderCrumbs } from './academy-crumbs.js';
 import type { Crumbs } from './academy-crumbs.js';
 import type { OpenExam } from './academy-exam.js';
-import { COVER, coverStyles, renderCoverBrand, renderCoverCourse, renderCoverCourses, renderCoverExam, renderCoverFoot, renderCoverHome, renderCoverMenu, renderCoverPage, renderCoverSlot, renderCoverWaiting, renderFinish } from './academy-cover.js';
+import { COVER, coverStyles, isInOptions, renderCoverBrand, renderCoverCourse, renderCoverCourses, renderCoverExam, renderCoverFoot, renderCoverHome, renderCoverMenu, renderCoverOptions, renderCoverPage, renderCoverSlot, renderCoverWaiting, renderFinish } from './academy-cover.js';
 import { coursePageStyles, renderCourseBand, renderCourseLayout, renderCourseList, renderPathBand } from './academy-course-page.js';
 import type { Finish } from './academy-cover.js';
 import { homeStyles, renderHome } from './academy-home.js';
@@ -1173,8 +1173,11 @@ export class TasukeAcademy extends TasukeElement {
     const { open: article } = this.reader;
     const inLesson = kind === 'exam' ? exam?.asking === true : kind === 'article' && article !== undefined && this.walkOf(article.id) !== undefined;
     const brand = { name, isThere: this.querySelector(':scope > [slot="brand"]') !== null, home: () => this.leaveTo(undefined), changed: () => this.requestUpdate() };
-    return html`<div class=${classMap({ cover: true, joined, 'in-lesson': inLesson })} @keydown=${(event: KeyboardEvent) => this.leaveMenu(event)}>
-      <div class="cover-top">${renderCoverBrand(this, brand, this.menuOpen, () => this.toggleMenu())} ${renderCoverMenu(name, pages, this.menuOpen, renderTextSize(this))}</div>
+    const elsewhere = (event: Event): void => {
+      if (this.menuOpen && !isInOptions(event)) this.menuOpen = false;
+    };
+    return html`<div class=${classMap({ cover: true, joined, 'in-lesson': inLesson })} @keydown=${(event: KeyboardEvent) => this.leaveMenu(event)} @pointerdown=${elsewhere} @focusin=${elsewhere}>
+      <div class="cover-top">${renderCoverBrand(this, brand)} ${renderCoverMenu(name, pages)} ${renderCoverOptions(this, this.menuOpen, () => this.toggleMenu(), renderTextSize(this))}</div>
       ${asks}
       <div class="cover-page">${cache(this.renderView())}</div>
       ${inLesson ? nothing : renderPageTabs(name, pages)}

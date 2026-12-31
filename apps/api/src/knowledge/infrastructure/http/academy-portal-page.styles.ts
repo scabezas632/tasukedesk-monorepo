@@ -57,8 +57,8 @@ export const ACADEMY_PORTAL_STYLES = `
     /* In a slot the sizes are of what is around it, which grows with the size of the text that the customer chose. */
     .whose[slot] { font-size: 1.133em; }
     [slot=actions] { margin: 0; }
-    [slot=actions] button { width: auto; min-width: 2.75rem; min-height: 2.75rem; padding: 0 .25rem; background: none; color: inherit; font-weight: 700; }
-    [slot=actions] button:hover { text-decoration: underline; text-underline-offset: .3em; }
+    [slot=actions] button { width: calc(100% + 1rem); margin-inline: -.5rem; min-height: 2.75rem; padding: 0 .5rem; background: none; color: inherit; font-weight: 700; text-align: start; }
+    [slot=actions] button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
     [slot=links] a { color: inherit; }
     [slot] :focus-visible { outline-color: currentColor; }
     /* Beside the question of the home, or under it: a drawing where there is room, with the words of the welcome under it. */

@@ -17,31 +17,8 @@ export const phoneStyles = css`
     display: none;
   }
   @container ${NARROW} {
-    /* What the menu keeps besides its pages opens over the page, and pushes nothing. */
-    .cover-top {
-      position: relative;
-      z-index: 3;
-    }
-    .cover-menu nav {
+    .cover-nav {
       display: none;
-    }
-    .cover-menu.open {
-      position: absolute;
-      inset: calc(100% - var(--_space-1)) var(--_cover-side) auto auto;
-      max-width: calc(100% - 2 * var(--_cover-side));
-      box-sizing: border-box;
-      padding: var(--_space-2) var(--_space-3);
-      border: 1px solid var(--_card-edge);
-      border-radius: var(--_radius-card);
-      background: var(--_surface);
-      color: var(--_ink);
-      box-shadow: var(--_elevation-raised);
-    }
-    .cover-menu.open :focus-visible {
-      outline-color: currentColor;
-    }
-    .cover-brand {
-      padding-block: var(--_space-1);
     }
     .page-tabs {
       position: sticky;
@@ -239,15 +216,6 @@ export const phoneStyles = css`
   /* Room for the bars, not for the words: the icon says each of them, and its name stays for who listens. */
   @container academy (width < 34em) {
     .course-strip .strip-course span {
-      position: absolute;
-      inline-size: 1px;
-      block-size: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-  }
-  @container academy (width < 22em) {
-    .cover-button .label {
       position: absolute;
       inline-size: 1px;
       block-size: 1px;

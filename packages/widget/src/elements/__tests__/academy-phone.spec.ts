@@ -111,15 +111,52 @@ describe('the portal on a phone', () => {
     });
   });
 
-  it('has the size of the text, and what the page around puts there, behind «Opciones»', async () => {
-    const element = await academy();
-    const button = part(element, 'menu-button');
-    expect([text(button), button?.getAttribute('aria-expanded')]).toEqual(['Opciones', 'false']);
-    await click(element, button);
-    const tools = shadow(element).getElementById(button?.getAttribute('aria-controls') ?? '');
-    expect([button?.getAttribute('aria-expanded'), tools?.classList.contains('open')]).toEqual(['true', true]);
-    expect([tools?.querySelector('[part="text-size"]') === null, tools?.querySelector('slot')?.name]).toEqual([false, 'actions']);
-    expect(text(part(await academy(everything, {}), 'menu-button'))).toMatch(/^Menú/);
+  describe('«Opciones»', () => {
+    const button = (element: Element) => part(element, 'menu-button');
+    const card = (element: Element) => shadow(element).getElementById(button(element)?.getAttribute('aria-controls') ?? '');
+    const isOpen = (element: Element) => [button(element)?.getAttribute('aria-expanded'), card(element)?.hidden];
+
+    it('has the size of the text, and what the page around puts there, folded until it is pressed', async () => {
+      const element = await academy();
+      expect([text(button(element)), ...isOpen(element)]).toEqual(['Opciones', 'false', true]);
+      await click(element, button(element));
+      expect(isOpen(element)).toEqual(['true', false]);
+      expect([card(element)?.querySelector('[part="text-size"]') === null, card(element)?.querySelector('slot')?.name]).toEqual([false, 'actions']);
+      await click(element, button(element));
+      expect(isOpen(element)).toEqual(['false', true]);
+      expect(text(part(await academy(everything, {}), 'menu-button'))).toMatch(/^Menú/);
+    });
+
+    it('comes after the pages of the menu, as it is seen, for whoever goes with the keyboard', async () => {
+      const element = await academy();
+      const order = [...shadow(element).querySelectorAll('[part~="menu-item"], [part~="menu-button"]')].map((one) => one.getAttribute('part')?.split(' ')[0]);
+      expect(order.at(-1)).toBe('menu-button');
+    });
+
+    it.each(['pointerdown', 'focusin'])('folds when they go somewhere else (%s), and not while they are in it', async (type) => {
+      const element = await academy();
+      element.insertAdjacentHTML('beforeend', '<form slot="actions"><button>Salir</button></form>');
+      const goTo = async (target: Element | null) => {
+        target?.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+        await settle(element);
+      };
+      await click(element, button(element));
+      for (const inside of [button(element), part(element, 'text-size-larger'), element.querySelector('form button')]) {
+        expect(inside).not.toBeNull();
+        await goTo(inside);
+        expect(isOpen(element)).toEqual(['true', false]);
+      }
+      await goTo(part(element, 'cover-main') ?? part(element, 'page') ?? part(element, 'search-field'));
+      expect(isOpen(element)).toEqual(['false', true]);
+    });
+
+    it('folds with Escape, and gives the focus back to its button', async () => {
+      const element = await academy();
+      await click(element, button(element));
+      part(element, 'text-size-larger')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+      await settle(element);
+      expect([...isOpen(element), shadow(element).activeElement === button(element)]).toEqual(['false', true, true]);
+    });
   });
 
   describe('over a lesson', () => {

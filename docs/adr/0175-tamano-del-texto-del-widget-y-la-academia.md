@@ -58,7 +58,7 @@ navegador, que agranda también la página del producto, o el tamaño de letra d
   lugar en todas las vistas. Los dos botones a la vista no caben junto a «Volver», el logotipo, el título y «Cerrar» en
   380 px.
 - **En la academia** están siempre a la vista, arriba a la derecha de cada página, también en un artículo y en un examen,
-  donde no se ve el menú.
+  donde no se ve el menú. En el portal van en el menú de los tres puntos ([ADR-0186](0186-portal-sin-columna-lateral.md)).
 - Los elementos sueltos (`<tasuke-new-ticket>`, `<tasuke-my-tickets>`, `<tasuke-ticket-thread>`) usan el tamaño elegido y
   no muestran los botones.
 - **La marca cede el lugar al texto.** El logotipo se achica entero junto a un título largo. Cuando el panel es angosto

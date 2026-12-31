@@ -31,6 +31,9 @@ Se compararon tres maneras de mostrar los pasos:
 - **Ninguna página del portal tiene columna lateral.** El menú va arriba, a todo el ancho, y el nombre o el logo de la academia
   lleva al inicio. El inicio, el curso, la ruta, el curso terminado y el examen tienen su parte de color debajo del menú, y su
   contenido sigue debajo de ella.
+- **El tamaño del texto y «Salir» van en un menú plegado,** en la esquina superior derecha y a cualquier ancho. El botón son tres puntos sin
+  texto a la vista; un lector de pantalla lo anuncia como «Opciones». En el portal esto reemplaza lo que decía el ADR-0175 §4, que dejaba el
+  tamaño a la vista. Dentro de un producto no cambia.
 - **En una lección, el curso es una franja:** su nombre, que lleva a la página del curso, «Paso 2 de 5» y la barra de avance.
 - **Al lado del video hay un panel con dos pestañas.** «Contenido del curso» está abierta al entrar a cada lección. «Lo que dice el
   video» es la segunda.
@@ -44,7 +47,7 @@ Se compararon tres maneras de mostrar los pasos:
 - **«Expandir video»** esconde el panel entero. El navegador recuerda la elección, como hasta ahora.
 - **En una lectura,** el contenido del curso va en la columna derecha, arriba del índice del artículo.
 - **En un teléfono hay una línea arriba y una abajo.** Suman 122 px; antes las barras fijas ocupaban 185 px.
-  - Las páginas del menú van al pie de la ventana. «Opciones», arriba, guarda el tamaño del texto y la salida.
+  - Las páginas del menú van al pie de la ventana. Arriba quedan el nombre de la academia y los tres puntos.
   - En una lección esa barra no está. Arriba van la vuelta al curso, «Paso 2 de 5» y «Pasos», que abre el contenido del curso. Abajo va
     solo el botón que sigue.
   - Quién ve lo que se completa se dice arriba del artículo y no al pie, siempre antes de completarlo (ADR-0170 §10).

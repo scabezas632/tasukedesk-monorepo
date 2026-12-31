@@ -33,6 +33,13 @@ export const coverStyles = css`
     background: var(--_surface);
   }
   .cover-top {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 var(--_space-3);
+    padding: var(--_space-1) var(--_cover-side);
     background: var(--_header-bg);
     color: var(--_header-ink);
   }
@@ -44,12 +51,7 @@ export const coverStyles = css`
     outline-color: var(--_header-ink);
   }
   .cover-brand {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--_space-3);
     min-width: 0;
-    padding: var(--_space-3) var(--_cover-side);
   }
   .cover-brand slot {
     display: block;
@@ -75,30 +77,68 @@ export const coverStyles = css`
     position: relative;
     z-index: 1;
   }
-  .cover-button {
-    display: inline-flex;
+  .cover-options {
+    position: relative;
     flex: none;
-    align-items: center;
-    gap: var(--_space-2);
+    margin-inline-end: calc(-1 * var(--_space-2));
+  }
+  .options-button {
+    display: grid;
+    place-items: center;
+    min-width: var(--_tap);
     min-height: var(--_tap);
-    padding: 0 var(--_space-1);
+    padding: 0;
     border: 0;
+    border-radius: var(--_radius-control);
     background: none;
-    font-weight: 700;
     cursor: pointer;
   }
-  /* Folded where the page is narrow: it opens in its place, under the button. */
-  .cover-menu {
-    display: none;
-    gap: var(--_space-3);
-    padding: 0 var(--_cover-side) var(--_space-4);
+  .options-button:is(:hover, [aria-expanded='true']) {
+    background: var(--_header-hover);
   }
-  .cover-menu.open {
+  .options-button svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  /* Over the page, and pushes nothing. */
+  .options-card {
+    position: absolute;
+    inset: calc(100% + var(--_space-1)) 0 auto auto;
     display: grid;
+    gap: var(--_space-2);
+    box-sizing: border-box;
+    width: max-content;
+    min-width: 15rem;
+    max-width: calc(100cqi - 2 * var(--_cover-side));
+    padding: var(--_space-3);
+    border: 1px solid color-mix(in srgb, var(--_ink) 35%, var(--_surface));
+    border-radius: var(--_radius-card);
+    background: var(--_surface);
+    color: var(--_ink);
+    box-shadow: var(--_elevation-raised);
   }
-  .cover-menu ul {
+  .options-card[hidden] {
+    display: none;
+  }
+  .options-card :focus-visible {
+    outline-color: currentColor;
+  }
+  .options-card .text-size {
+    justify-content: space-between;
+  }
+  .options-name {
+    margin: 0;
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+  .options-card ::slotted(*) {
+    padding-block-start: var(--_space-2);
+    border-block-start: 1px solid color-mix(in srgb, var(--_ink) 20%, var(--_surface));
+  }
+  .cover-nav ul {
     display: flex;
-    flex-direction: column;
+    flex-flow: row wrap;
+    gap: 0 1.75rem;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -129,15 +169,6 @@ export const coverStyles = css`
   .cover-item svg,
   .cover-item .menu-count {
     display: none;
-  }
-  .cover-tools {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--_space-1) var(--_space-4);
-  }
-  .cover-tools .text-size button {
-    border-color: transparent;
   }
   .cover-page {
     /* The sections of a page are told apart by their ground, and the cards by a line that is seen on it: darker than in the panel of the widget, whose ground is small and has a header over it. */
@@ -698,31 +729,12 @@ export const coverStyles = css`
   }
   @container ${ROOMY} {
     .cover-top {
-      display: flex;
-      align-items: center;
       gap: 0 2.5rem;
       min-block-size: 4.5rem;
-      padding: var(--_space-2) clamp(1.25rem, 10cqi - 1.4rem, 4rem);
+      padding-block: var(--_space-2);
     }
-    .cover-brand {
-      flex: 0 1 auto;
-      padding: 0;
-    }
-    .cover-button {
-      display: none;
-    }
-    .cover-menu,
-    .cover-menu.open {
-      display: flex;
+    .cover-nav {
       flex: 1;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0 var(--_space-5);
-      padding: 0;
-    }
-    .cover-menu ul {
-      flex-flow: row wrap;
-      gap: 0 1.75rem;
     }
     /* The two of the left stay together in the middle of the height of the card. */
     .cover-head.home-band {
@@ -992,32 +1004,42 @@ export interface CoverBrand {
   readonly changed: () => void;
 }
 
-/** The brand, which leads to the home, and the button that opens what the menu has besides its pages, where those are at the foot (ADR-0186). Parts `cover-brand`, `cover-home` and `menu-button`. */
-export const renderCoverBrand = (host: AcademyHost, { name, isThere, home, changed }: CoverBrand, open: boolean, toggle: () => void): TemplateResult =>
+/** The brand, which leads to the home. Parts `cover-brand` and `cover-home`. */
+export const renderCoverBrand = (host: AcademyHost, { name, isThere, home, changed }: CoverBrand): TemplateResult =>
   html`<div class="cover-brand" part="cover-brand">
     <div class="cover-home">
       <slot name="brand" @slotchange=${changed}></slot>
       ${isThere ? html`<button type="button" part="cover-home" aria-label=${host.t('academy.goHome', { name })} @click=${home}></button>` : nothing}
     </div>
-    <button type="button" class="cover-button" part="menu-button" aria-expanded=${open ? 'true' : 'false'} aria-controls="menu" @click=${toggle}>${more('')}<span class="label">${host.t('academy.options')}</span></button>
   </div>`;
 
-/** The pages of the academy, and beside them the size of the text and what the page around puts there. Parts `menu` and `menu-item`. */
-export const renderCoverMenu = (name: string, pages: readonly MenuPage[], open: boolean, textSize: TemplateResult): TemplateResult =>
-  html`<div id="menu" class=${open ? 'cover-menu open' : 'cover-menu'}>
-    <nav part="menu" aria-label=${name}>
-      <ul>
-        ${pages.map(
-          ({ name: page, count, current, within = false, part, go }) =>
-            html`<li>
-              <button type="button" class="cover-item" part=${part === undefined ? 'menu-item' : `menu-item ${part}`} aria-current=${current ? 'page' : within ? 'true' : nothing} @click=${go}>
-                <span>${page}</span>${count === undefined ? nothing : html` <span class="menu-count">${count}</span>`}
-              </button>
-            </li>`,
-        )}
-      </ul>
-    </nav>
-    <div class="cover-tools">${textSize}<slot name="actions"></slot></div>
+/** The pages of the academy, which are at the foot where there is no room (ADR-0186). Parts `menu` and `menu-item`. */
+export const renderCoverMenu = (name: string, pages: readonly MenuPage[]): TemplateResult =>
+  html`<nav class="cover-nav" part="menu" aria-label=${name}>
+    <ul>
+      ${pages.map(
+        ({ name: page, count, current, within = false, part, go }) =>
+          html`<li>
+            <button type="button" class="cover-item" part=${part === undefined ? 'menu-item' : `menu-item ${part}`} aria-current=${current ? 'page' : within ? 'true' : nothing} @click=${go}>
+              <span>${page}</span>${count === undefined ? nothing : html` <span class="menu-count">${count}</span>`}
+            </button>
+          </li>`,
+      )}
+    </ul>
+  </nav>`;
+
+/** Whether something happened in «Opciones», what the page around puts there too. */
+export const isInOptions = (event: Event): boolean => event.composedPath().some((one) => one instanceof Element && one.classList.contains('cover-options'));
+
+/** At the corner of the header, folded: the size of the text and what the page around puts there. Parts `menu-button` and `options`. */
+export const renderCoverOptions = (host: AcademyHost, open: boolean, toggle: () => void, textSize: TemplateResult): TemplateResult =>
+  html`<div class="cover-options">
+    <button type="button" class="options-button" part="menu-button" aria-expanded=${open ? 'true' : 'false'} aria-controls="options" @click=${toggle}>${more('')}<span class="visually-hidden">${host.t('academy.options')}</span></button>
+    <div id="options" class="options-card" part="options" ?hidden=${!open}>
+      <p class="options-name" aria-hidden="true">${host.t('textSize.name')}</p>
+      ${textSize}
+      <slot name="actions"></slot>
+    </div>
   </div>`;
 
 /** What a card says of its course: as a search found it, and at its end what pressing it does. */

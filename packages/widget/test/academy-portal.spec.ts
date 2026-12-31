@@ -326,6 +326,30 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await expect(titled(academy, FIRST_STEPS)).toBeVisible();
   });
 
+  for (const [name, size] of [['where there is room', { width: 1440, height: 900 }], ['on a phone', phone]] as const) {
+    test(`keeps the size of the text and the way out behind the three dots of the corner, ${name}`, async ({ page }) => {
+      await page.setViewportSize(size);
+      const academy = await portal(page);
+      const [dots, card] = [academy.getByRole('button', { name: copy('academy.options') }), part(academy, 'options')];
+      const leave = page.getByRole('button', { name: 'Salir' });
+      await expect(leave).toBeHidden();
+      await dots.click();
+      await expect(leave).toBeInViewport({ ratio: 1 });
+      await part(academy, 'text-size-larger').click();
+      await expect(part(academy, 'text-size-value')).toContainText('115');
+      await expect(card).toBeVisible();
+      expect(await smallTargets(academy, 'button')).toEqual([]);
+      await expectNoSidewaysScroll(page);
+      await academy.locator('h2').first().click();
+      await expect(card).toBeHidden();
+      await dots.press('Enter');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Escape');
+      await expect(card).toBeHidden();
+      await expect(dots).toBeFocused();
+    });
+  }
+
   test('goes to the home from the name of the academy, whatever is open', async ({ page }) => {
     const academy = await portal(page);
     await openUpload(academy);
