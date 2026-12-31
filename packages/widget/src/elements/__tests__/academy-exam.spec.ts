@@ -837,7 +837,7 @@ describe('<tasuke-academy>: the exam', () => {
     });
   });
 
-  /** ADR-0176 §3: with the cover beside it, its questions are there and nowhere else. */
+  /** ADR-0186: its questions are in the band over it and nowhere else. */
   describe('in a portal', () => {
     const inPortal = (overrides: Parameters<typeof stubApi>[0] = {}) => taking(overrides, { layout: 'cover' });
     const listed = (element: Element) => [...(part(element, 'cover')?.querySelectorAll('li') ?? [])].map((row) => (row.getAttribute('aria-current') === 'step' ? `[${text(row)}]` : text(row)));
@@ -866,11 +866,11 @@ describe('<tasuke-academy>: the exam', () => {
       expect(listed(element)[0]).toBe('Pregunta 1 Respondida');
     });
 
-    it('leaves the cover to the course again once it is sent', async () => {
+    it('has no questions over it once it is sent', async () => {
       const { element } = await inPortal({ [POST]: respond.json(afterPassing()) });
       await answerAll(element);
       await send(element);
-      expect([part(element, 'exam-result') !== null, part(element, 'cover-back')]).toEqual([true, null]);
+      expect([part(element, 'exam-result') !== null, part(element, 'cover')]).toEqual([true, null]);
     });
   });
 });

@@ -17,6 +17,8 @@ export interface AcademyHost extends Pick<HTMLElement, 'shadowRoot'> {
   readonly tasuOn: boolean;
   tasuImage(pose: TasuPose): string;
   readonly courseImages: CourseImages;
+  /** How far a course is, said in steps, its exam one of them (ADR-0186); without it, in articles. */
+  readonly countsSteps: boolean;
   t(key: AcademyKey, params?: Readonly<Record<string, string>>): string;
 }
 
@@ -154,6 +156,12 @@ export const isDue = (exam: OfferedExam | null): exam is OfferedExam => exam !==
 /** Whether the customer did something of a course: its articles may come after its exam. */
 export const isStarted = ({ completedCount, exam }: Pick<AcademyCourseSummary, 'completedCount' | 'exam'>): boolean => completedCount > 0 || (exam !== null && exam.passedAt !== null);
 
+/** The steps of a course, its exam one of them, and how many are done: the certificate is none, since it is not taken but given. */
+export const stepsOf = ({ articleCount, completedCount, exam }: Pick<AcademyCourseSummary, 'articleCount' | 'completedCount' | 'exam'>): { readonly done: number; readonly count: number } => ({
+  done: completedCount + (exam !== null && exam.passedAt !== null ? 1 : 0),
+  count: articleCount + (exam === null ? 0 : 1),
+});
+
 /** What a course has and how long it takes: «4 artículos · unos 12 minutos». */
 export function sizeOfCourse(host: AcademyHost, { articleCount, minutes, exam }: Pick<AcademyCourseSummary, 'articleCount' | 'minutes' | 'exam'>): string {
   const articles = countOf(host, articleCount);
@@ -166,7 +174,10 @@ export const sizeOfPath = (host: AcademyHost, { courseCount, minutes }: Pick<Aca
 /** How far the customer is in a course they did not finish, in words: what it has and takes, how many of its articles they completed, or that only its exam is left. */
 export function aboutCourse(host: AcademyHost, { articleCount, minutes, completedCount, exam }: Pick<AcademyCourseSummary, 'articleCount' | 'minutes' | 'completedCount' | 'exam'>): string {
   if (!isStarted({ completedCount, exam })) return sizeOfCourse(host, { articleCount, minutes, exam });
-  return completedCount === articleCount && isDue(exam) ? host.t('academy.examLeft') : host.t('academy.courseProgress', { done: String(completedCount), count: String(articleCount) });
+  if (completedCount === articleCount && isDue(exam)) return host.t('academy.examLeft');
+  if (!host.countsSteps) return host.t('academy.courseProgress', { done: String(completedCount), count: String(articleCount) });
+  const { done, count } = stepsOf({ articleCount, completedCount, exam });
+  return host.t('academy.stepsCount', { done: String(done), count: String(count) });
 }
 
 /** How far the customer is in something made of several: the day they finished it, or the words with the bar that repeats them. Until then it says that it gives a certificate, when it does (§7). */
@@ -183,7 +194,8 @@ function renderHowFar(
 /** How far the customer is in a course: what it has and takes, how many of its articles they completed, that only its exam is left, or the day they finished it. */
 export function renderProgress(host: AcademyHost, course: Pick<AcademyCourseSummary, 'articleCount' | 'minutes' | 'completedCount' | 'finishedAt' | 'exam' | 'givesCertificate'>): TemplateResult {
   const { articleCount, completedCount, finishedAt, exam, givesCertificate } = course;
-  return renderHowFar(host, { done: completedCount, count: articleCount, finishedAt, finishedKey: 'academy.courseFinished', started: isStarted({ completedCount, exam }), words: aboutCourse(host, course), givesCertificate });
+  const { done, count } = host.countsSteps ? stepsOf(course) : { done: completedCount, count: articleCount };
+  return renderHowFar(host, { done, count, finishedAt, finishedKey: 'academy.courseFinished', started: isStarted({ completedCount, exam }), words: aboutCourse(host, course), givesCertificate });
 }
 
 /** How many courses a path has and how long they take, how many of them the customer finished, or the day they finished it (ADR-0177 §4). */

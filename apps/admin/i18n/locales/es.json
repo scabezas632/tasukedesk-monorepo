@@ -4918,15 +4918,15 @@
           "academy": "Portada de la academia"
         },
         "academy": {
-          "summary": "Vista previa de la portada de la academia en tema {theme}: encabezado {header} y destacado {highlight} en el botón, la barra de avance y el paso actual.",
-          "summaryWithout": "Vista previa de la portada de la academia en tema {theme}: encabezado {header}, sin destacado.",
-          "about": "Tu curso · 2 de 4 artículos",
+          "summary": "Vista previa de un curso de la academia en tema {theme}: encabezado {header} y destacado {highlight} en el botón, la barra de avance y el paso actual.",
+          "summaryWithout": "Vista previa de un curso de la academia en tema {theme}: encabezado {header}, sin destacado.",
+          "about": "2 de 4 pasos",
           "course": "Primeros pasos",
           "first": "Crear tu cuenta",
           "second": "Invitar a tu equipo",
           "third": "Hacer tu primer informe",
           "fourth": "Compartirlo",
-          "go": "Seguir con «{step}»"
+          "go": "Seguir con el paso 3"
         }
       }
     },

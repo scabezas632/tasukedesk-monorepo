@@ -4918,15 +4918,15 @@
           "academy": "Academy cover"
         },
         "academy": {
-          "summary": "Preview of the academy cover in the {theme} theme: header {header}, and highlight {highlight} on the button, the progress bar and the current step.",
-          "summaryWithout": "Preview of the academy cover in the {theme} theme: header {header}, with no highlight.",
-          "about": "Your course · 2 of 4 articles",
+          "summary": "Preview of a course of the academy in the {theme} theme: header {header}, and highlight {highlight} on the button, the progress bar and the current step.",
+          "summaryWithout": "Preview of a course of the academy in the {theme} theme: header {header}, with no highlight.",
+          "about": "2 of 4 steps",
           "course": "First steps",
           "first": "Create your account",
           "second": "Invite your team",
           "third": "Make your first report",
           "fourth": "Share it",
-          "go": "Continue with “{step}”"
+          "go": "Continue with step 3"
         }
       }
     },

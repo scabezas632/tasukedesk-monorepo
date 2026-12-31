@@ -3,9 +3,9 @@ import { computed } from 'vue';
 import type { ResolvedWidgetAppearance } from '@tasuke/sdk';
 
 /**
- * ADR-0182 §1: the cover of the portal of the academy in miniature, with the three things that its highlight marks: the bar, the step the customer is in and the button that goes on. Without a
- * highlight they are in the ink of the header, as in the portal (`packages/widget/src/elements/academy-cover.ts`). It is decorative, inert and hidden from assistive technology: a sentence says
- * what it shows.
+ * ADR-0182 §1, ADR-0186: the page of a course of the portal of the academy in miniature, with the three things that its highlight marks: the bar, the button that goes on and the step the customer is
+ * in. Without a highlight they are in the ink of the header, as in the portal (`packages/widget/src/elements/academy-course-page.ts`). It is decorative, inert and hidden from assistive technology: a
+ * sentence says what it shows.
  */
 const props = defineProps<{ appearance: ResolvedWidgetAppearance; theme: 'light' | 'dark'; productName: string }>();
 const { t } = useI18n();
@@ -15,8 +15,13 @@ const style = computed(() => ({
   '--c-header-ink': colors.value.headerInk,
   '--c-highlight': colors.value.highlight ?? colors.value.headerInk,
   '--c-on-highlight': colors.value.highlightInk ?? colors.value.headerBackground,
-  // The ground of the step they are in, darker under a light ink and lighter under a dark one, as the portal works it out (`--_header-current` in `packages/widget/src/theme/theme.ts`).
-  '--c-current': 'color-mix(in srgb, oklch(from var(--c-header-ink) calc((0.6 - l) * 1000) 0 0) 26%, var(--c-header))',
+  '--c-ink': colors.value.ink,
+  '--c-surface': colors.value.surface,
+  // In the list, on the surface: without a highlight, the ink of the page.
+  '--c-mark': colors.value.highlight ?? colors.value.ink,
+  '--c-on-mark': colors.value.highlightInk ?? colors.value.surface,
+  // The green of what is done (`--_done` in `packages/widget/src/theme/theme.ts`).
+  '--c-done': `color-mix(in srgb, #228a4c 80%, ${colors.value.ink})`,
   '--c-radius': `${props.appearance.radius}px`,
 }));
 const summary = computed(() =>
@@ -44,21 +49,23 @@ const CURRENT = 2;
       aria-hidden="true"
       inert
     >
-      <span class="cover__name">{{ productName }}</span>
-      <span class="cover__about">{{ t('config.brand.preview.academy.about') }}</span>
-      <strong class="cover__title">{{ t('config.brand.preview.academy.course') }}</strong>
-      <span class="cover__bar" />
-      <span
-        v-for="(step, index) in STEPS"
-        :key="step"
-        class="cover__step"
-        :class="{ 'cover__step--done': index < CURRENT, 'cover__step--current': index === CURRENT }"
-      >
-        <span class="cover__mark">{{ index < CURRENT ? '✓' : index + 1 }}</span>
-        {{ t(`config.brand.preview.academy.${step}`) }}
+      <span class="cover__band">
+        <span class="cover__name">{{ productName }}</span>
+        <strong class="cover__title">{{ t('config.brand.preview.academy.course') }}</strong>
+        <span class="cover__bar" />
+        <span class="cover__about">{{ t('config.brand.preview.academy.about') }}</span>
+        <span class="cover__go">{{ t('config.brand.preview.academy.go') }}</span>
       </span>
-      <span class="cover__go">
-        {{ t('config.brand.preview.academy.go', { step: t('config.brand.preview.academy.third') }) }}
+      <span class="cover__steps">
+        <span
+          v-for="(step, index) in STEPS"
+          :key="step"
+          class="cover__step"
+          :class="{ 'cover__step--done': index < CURRENT, 'cover__step--current': index === CURRENT }"
+        >
+          <span class="cover__mark">{{ index < CURRENT ? '✓' : index + 1 }}</span>
+          {{ t(`config.brand.preview.academy.${step}`) }}
+        </span>
       </span>
     </div>
   </div>
@@ -68,23 +75,30 @@ const CURRENT = 2;
 /* Its own palette, never the panel's, so the admin sees the customer's colours. */
 .cover {
   display: grid;
-  gap: 0.25em;
   max-width: 24rem;
   margin-inline: auto;
-  padding: 1.75em 1.5em 2em;
+  overflow: hidden;
   overflow-wrap: anywhere;
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   font-size: 0.875rem;
   line-height: 1.35;
-  color: var(--c-header-ink);
-  background: var(--c-header);
+  color: var(--c-ink);
+  background: color-mix(in srgb, var(--c-ink) 12%, var(--c-surface));
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
   user-select: none;
 }
 
+.cover__band {
+  display: grid;
+  gap: 0.25em;
+  padding: 1.25em 1.5em 1.5em;
+  color: var(--c-header-ink);
+  background: var(--c-header);
+}
+
 .cover__name {
-  margin-block-end: 1.75em;
+  margin-block-end: 1.25em;
   font-weight: 700;
 }
 
@@ -98,9 +112,28 @@ const CURRENT = 2;
 /* Two of the four steps are done. */
 .cover__bar {
   block-size: 0.5em;
-  margin-block: 0.875em 0.75em;
+  margin-block: 0.875em 0.25em;
   background: linear-gradient(to right, var(--c-highlight) 50%, color-mix(in srgb, var(--c-header-ink) 26%, var(--c-header)) 50%);
   border-radius: 1em;
+}
+
+.cover__go {
+  justify-self: start;
+  margin-block-start: 0.75em;
+  padding: 0.75em 1.25em;
+  font-weight: 700;
+  color: var(--c-on-highlight);
+  background: var(--c-highlight);
+  border-radius: calc(var(--c-radius) * 1.2);
+}
+
+.cover__steps {
+  display: grid;
+  margin: 1em 1.5em 1.5em;
+  overflow: hidden;
+  background: var(--c-surface);
+  border: 1px solid color-mix(in srgb, var(--c-ink) 35%, var(--c-surface));
+  border-radius: calc(var(--c-radius) * 1.6);
 }
 
 .cover__step {
@@ -108,14 +141,16 @@ const CURRENT = 2;
   grid-template-columns: 2em minmax(0, 1fr);
   align-items: center;
   gap: 0.75em;
-  margin-inline: -0.5em;
-  padding: 0.375em 0.5em;
-  border-radius: calc(var(--c-radius) * 1.2);
+  padding: 0.5em 0.875em;
+}
+
+.cover__step + .cover__step {
+  border-block-start: 1px solid color-mix(in srgb, var(--c-ink) 35%, var(--c-surface));
 }
 
 .cover__step--current {
   font-weight: 800;
-  background: var(--c-current);
+  background: color-mix(in srgb, var(--c-mark) 18%, var(--c-surface));
 }
 
 .cover__mark {
@@ -129,23 +164,14 @@ const CURRENT = 2;
 }
 
 .cover__step--done .cover__mark {
-  background: color-mix(in srgb, var(--c-header-ink) 22%, var(--c-header));
+  color: var(--c-surface);
+  background: var(--c-done);
   border-color: transparent;
 }
 
 .cover__step--current .cover__mark {
-  color: var(--c-on-highlight);
-  background: var(--c-highlight);
-  border-color: var(--c-highlight);
-}
-
-.cover__go {
-  margin-block-start: 1em;
-  padding: 0.875em 1em;
-  font-weight: 700;
-  text-align: center;
-  color: var(--c-on-highlight);
-  background: var(--c-highlight);
-  border-radius: calc(var(--c-radius) * 1.2);
+  color: var(--c-on-mark);
+  background: var(--c-mark);
+  border-color: var(--c-ink);
 }
 </style>

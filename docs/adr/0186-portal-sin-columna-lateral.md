@@ -1,7 +1,7 @@
 # ADR-0186: El portal de la academia no tiene columna lateral
 
 - Estado: Aceptada (2026-12-31)
-- Implementación: Parcial (la lección está completa; falta pasar arriba la portada del inicio, el curso, la ruta, el curso terminado y el examen)
+- Implementación: Completa
 - Fecha: 2026-12-31
 - Decidido por el dueño del producto, 2026-12-31: el portal deja la columna del curso. El contenido del curso va en el panel que está
   al lado del video, y es lo que se ve primero.

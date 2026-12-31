@@ -2,7 +2,7 @@ import type { AcademyArticle, AcademyCourse } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { ref } from 'lit/directives/ref.js';
-import { renderLanguage, renderLength } from './academy-courses.js';
+import { renderLanguage, renderLength, stepsOf } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
 import { isCurrent, sayStage, stagesOf } from './academy-home.js';
 import type { Stage } from './academy-home.js';
@@ -233,21 +233,16 @@ export const lessonStyles = css`
   }
 `;
 
-/** How many steps a course has: the certificate is none, since it is not taken but given. */
-const stepsIn = ({ articles, exam }: AcademyCourse): number => articles.length + (exam === null ? 0 : 1);
-
-const stepsDone = ({ completedCount, exam }: AcademyCourse): number => completedCount + (exam !== null && exam.passedAt !== null ? 1 : 0);
-
 /** The course over one of its articles (ADR-0186): its name, which is the way back to it, the step on screen and how far the customer is. Parts `course-strip`, `back`, `step-count` and `progress`. */
 export function renderCourseStrip(host: AcademyHost, course: AcademyCourse, at: number, see: () => void): TemplateResult {
-  const count = String(stepsIn(course));
+  const { done, count } = stepsOf({ ...course, articleCount: course.articles.length });
   return html`<div class="course-strip" part="course-strip">
     <nav part="crumbs" aria-label=${host.t('academy.whereYouAre')}>
       <button type="button" class="strip-course" part="crumb back" lang=${course.language} @click=${see}>${goBack('')}<span>${course.title}</span></button>
     </nav>
     <p class="step-count" part="step-count">
-      ${host.t('academy.stepOf', { step: String(at + 1), count })}
-      <progress part="progress" value=${stepsDone(course)} max=${stepsIn(course)} aria-label=${host.t('academy.stepsDone', { done: String(stepsDone(course)), count })}></progress>
+      ${host.t('academy.stepOf', { step: String(at + 1), count: String(count) })}
+      <progress part="progress" value=${done} max=${count} aria-label=${host.t('academy.stepsDone', { done: String(done), count: String(count) })}></progress>
     </p>
   </div>`;
 }

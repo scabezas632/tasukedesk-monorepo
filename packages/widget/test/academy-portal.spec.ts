@@ -37,45 +37,53 @@ const onwards = (academy: Locator) => part(academy, 'read-next').or(part(academy
 
 /** ADR-0176 §3: the academy as the whole page of a portal. */
 test.describe('<tasuke-academy layout="cover">', () => {
-  test('folds the steps of the course on a phone, so that the page starts in the first screen, and never with room for them @critical', async ({ page }) => {
-    await page.setViewportSize(phone);
-    const academy = await portal(page);
-    const [fold, steps] = [part(academy, 'steps-button'), part(academy, 'cover-steps')];
-    await expect(steps).toBeHidden();
-    await expect(part(academy, 'next-step-button')).toBeInViewport({ ratio: 1 });
-    await expect(titled(academy, copy('academy.homeTitle'))).toBeInViewport({ ratio: 1 });
-    await fold.press('Enter');
-    await expect(steps).toBeVisible();
-    await expect(fold).toBeFocused();
-    await expect(fold).toHaveAttribute('aria-expanded', 'true');
-    await fold.press('Enter');
-    await expect(steps).toBeHidden();
+  test('has its question, the search and the course to go on with in the first screen, on a phone too, and nothing beside the page (ADR-0186) @critical', async ({ page }) => {
+    for (const viewport of [phone, { width: 1440, height: 900 }]) {
+      await page.setViewportSize(viewport);
+      const academy = await portal(page);
+      for (const first of [titled(academy, copy('academy.homeTitle')), part(academy, 'search-field'), part(academy, 'next-step-button')]) await expect(first).toBeInViewport({ ratio: 1 });
+      await goTo(academy, copy('academy.courses'));
+      expect((await boxOf(part(academy, 'cover-main'))).width).toBe(viewport.width);
+      await expectNoSidewaysScroll(page);
+    }
+  });
 
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await expect(steps).toBeVisible();
-    await expect(fold).toBeHidden();
+  test('says over a course what it is and how to go on, and under it every step, any of which opens (ADR-0186)', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const academy = await portal(page);
+    await openCourse(academy, FIRST_STEPS);
+    await expect(part(academy, 'course-continue')).toBeInViewport({ ratio: 1 });
+    const [steps, received] = [await boxOf(part(academy, 'course-articles')), await boxOf(part(academy, 'course-receives'))];
+    expect(received.x).toBeGreaterThan(steps.x + steps.width);
+    const fold = part(academy, 'content-section-button').first();
+    const every = await part(academy, 'article-button').count();
+    await fold.press('Enter');
+    await expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await expect(fold).toBeFocused();
+    expect(await part(academy, 'article-button').count()).toBeLessThan(every);
+    await fold.press('Enter');
+    await expect(part(academy, 'article-button')).toHaveCount(every);
+    await part(academy, 'back').press('Enter');
+    await expect(titled(academy, copy('academy.courses'))).toBeFocused();
   });
 
   test('marks where to go on in the highlight of the brand, and only in the portal; without one, in the ink of its cover (ADR-0182 §1)', async ({ page }) => {
-    const { headerBackground, headerInk } = DEFAULT_APPEARANCE.colors.light;
+    const { headerBackground, headerInk, ink, surface } = DEFAULT_APPEARANCE.colors.light;
     const [highlight, highlightInk] = ['#ffc53d', '#111827'];
+    /** The button of the home, which is on a card; that of the course, which is on the colour of the header; and the mark of its next step, on a card too. */
     const painted = async (academy: Locator): Promise<unknown> => {
-      const [button, mark] = [part(academy, 'next-step-button'), academy.locator('.cover-body [aria-current] > .stage-mark')];
-      const seen = [await coloursOf(button)];
-      await button.press('Enter');
-      return [...seen, await coloursOf(mark)];
+      const seen = [await coloursOf(part(academy, 'next-step-button'))];
+      await part(academy, 'cover-course').press('Enter');
+      return [...seen, await coloursOf(part(academy, 'course-continue')), await coloursOf(academy.locator('.course-list [aria-current] .stage-mark'))];
     };
-    expect(await painted(await portal(page))).toEqual([[headerBackground, headerInk], [headerBackground, headerInk]]);
+    expect(await painted(await portal(page))).toEqual([[surface, ink], [headerBackground, headerInk], [surface, ink]]);
     await page.route('**/v1/widget/appearance', (route) =>
       route.fulfill({ json: { ...DEFAULT_APPEARANCE, colors: { ...DEFAULT_APPEARANCE.colors, light: { ...DEFAULT_APPEARANCE.colors.light, highlight, highlightInk } } } }),
     );
     const academy = await portal(page);
     await expect(part(academy, 'next-step-button')).toHaveCSS('background-color', 'rgb(255, 197, 61)');
-    expect(await painted(academy)).toEqual([[highlightInk, highlight], [highlightInk, highlight]]);
-    await openCourse(academy, FIRST_STEPS);
-    const [mark] = [academy.locator('.walk [aria-current] > .stage-mark')];
-    expect(await coloursOf(mark)).toEqual([highlightInk, highlight]);
-    await expect(mark).toHaveCSS('border-top-color', 'rgb(17, 24, 39)');
+    expect(await painted(academy)).toEqual([[highlightInk, highlight], [highlightInk, highlight], [highlightInk, highlight]]);
+    await expect(academy.locator('.course-list [aria-current] .stage-mark')).toHaveCSS('border-top-color', 'rgb(17, 24, 39)');
     const inside = await openAcademy(page, '', newcomer());
     expect(await inside.locator('.action').evaluateAll((all) => all.map((one) => getComputedStyle(one).backgroundColor))).not.toContain('rgb(255, 197, 61)');
   });
@@ -126,16 +134,20 @@ test.describe('<tasuke-academy layout="cover">', () => {
     }
   });
 
-  test('has a line around its button, for the keyboard, in the ink of the cover', async ({ page }) => {
-    const button = part(await portal(page), 'next-step-button');
+  test('has a line around its button, for the keyboard, in the ink of what it is on', async ({ page }) => {
+    const academy = await portal(page);
     await page.keyboard.press('Tab');
-    await button.focus();
-    await expect(button).toHaveCSS('outline-style', 'solid');
-    await expect(button).toHaveCSS('outline-color', 'rgb(255, 255, 255)');
+    for (const [name, line] of [['next-step-button', 'rgb(17, 24, 39)'], ['course-continue', 'rgb(255, 255, 255)']] as const) {
+      const button = part(academy, name);
+      await button.focus();
+      await expect(button).toHaveCSS('outline-style', 'solid');
+      await expect(button).toHaveCSS('outline-color', line);
+      if (name === 'next-step-button') await part(academy, 'cover-course').press('Enter');
+    }
   });
 
   for (const width of [1440, 1920]) {
-    test(`has its questions in the cover alone and the one on screen in line with the menu, at ${width} px`, async ({ page }) => {
+    test(`has its questions over the one on screen alone, in line with it, at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       const academy = await portal(page);
       await openCourse(academy, FIRST_STEPS);
@@ -143,8 +155,8 @@ test.describe('<tasuke-academy layout="cover">', () => {
       const [option, question] = [part(academy, 'option').first(), academy.getByRole('heading', { level: 3, name: EXAM.questions[0]?.text ?? '', exact: true })];
       await expect(question).toBeVisible();
       await expect(part(academy, 'exam-steps')).toBeHidden();
-      const menu = await startOf(part(academy, 'menu-item').first().locator('span').first());
-      for (const under of [part(academy, 'question-place'), question, option]) expect(Math.abs((await startOf(under)) - menu)).toBeLessThanOrEqual(1);
+      const over = await startOf(part(academy, 'cover-progress'));
+      for (const under of [part(academy, 'question-place'), question, option]) expect(Math.abs((await startOf(under)) - over)).toBeLessThanOrEqual(1);
       expect(Math.abs((await endOf(part(academy, 'next-question'))) - (await endOf(option)))).toBeLessThanOrEqual(1);
       await expect(part(academy, 'exam-note')).toBeInViewport({ ratio: 1 });
 
@@ -262,7 +274,7 @@ test.describe('<tasuke-academy layout="cover">', () => {
     expect(await smallTargets(academy, 'button')).toEqual([]);
   });
 
-  for (const [name, size, text] of [['the narrowest phone, with the largest text', { width: 320, height: 640 }, '150'], ['a tablet', { width: 820, height: 1180 }, '100'], ['a window with the cover beside, with the largest text', { width: 1024, height: 768 }, '150']] as const) {
+  for (const [name, size, text] of [['the narrowest phone, with the largest text', { width: 320, height: 640 }, '150'], ['a tablet', { width: 820, height: 1180 }, '100'], ['a small window, with the largest text', { width: 1024, height: 768 }, '150']] as const) {
     test(`fits in ${name}, page by page, with room to press everything`, async ({ page }) => {
       await page.setViewportSize(size);
       await page.addInitScript((value) => localStorage.setItem('tasuke.widget.text-size', value), text);
@@ -271,9 +283,6 @@ test.describe('<tasuke-academy layout="cover">', () => {
         await expectNoSidewaysScroll(page);
         expect(await smallTargets(academy, 'button')).toEqual([]);
       };
-      await fits();
-      const fold = part(academy, 'steps-button');
-      if (await fold.isVisible()) await fold.press('Enter');
       await fits();
       await goTo(academy, copy('academy.learningPaths'));
       await part(academy, 'learning-path-button').first().press('Enter');

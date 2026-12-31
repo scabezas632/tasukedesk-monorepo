@@ -51,20 +51,21 @@ export const ACADEMY_PORTAL_STYLES = `
     [slot=actions] button:hover { text-decoration: underline; text-underline-offset: .3em; }
     [slot=links] a { color: inherit; }
     [slot] :focus-visible { outline-color: currentColor; }
-    [slot=cover] { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: 2rem; }
+    /* Beside the question of the home, or under it: a drawing where there is room, with the words of the welcome under it. */
+    [slot=cover] { display: grid; justify-items: center; gap: 1.25rem; }
     [slot=cover] .drawing { display: none; }
-    .motto { margin: 0; font-size: 2em; font-weight: 800; line-height: 1.08; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; }
+    .motto { margin: 0; justify-self: start; font-size: 1.25em; font-weight: 800; line-height: 1.2; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; }
     .opening { margin: 20vh 1rem 0; color: var(--ink); text-align: center; }
-    tasuke-academy:not(:defined) { min-height: 100vh; background: var(--surface); }
-    tasuke-academy:not(:defined) > .whose { padding: .75rem clamp(1.25rem, 5vw, 2.5rem); background: var(--header); color: var(--header-ink); }
+    /* While it opens, the line of its menu is already there, as tall as it will be. */
+    tasuke-academy:not(:defined) { display: grid; grid-template: minmax(4.25rem, auto) 1fr / minmax(0, 1fr) auto; min-height: 100vh; background: var(--surface); }
+    tasuke-academy:not(:defined) > .opening { grid-column: 1 / -1; }
+    tasuke-academy:not(:defined) > .whose { padding: 0 0 0 clamp(1.25rem, 10vw - 1.4rem, 4rem); background: var(--header); color: var(--header-ink); }
     tasuke-academy:not(:defined) > :is([slot=cover], [slot=links]) { display: none; }
-    tasuke-academy:not(:defined) > form { padding: .5rem 1.25rem; text-align: end; }
+    tasuke-academy:not(:defined) > form { display: grid; align-items: center; padding: 0 clamp(.75rem, 10vw - 1.4rem, 4rem); background: var(--header); color: var(--header-ink); }
     @media (min-width: 60rem) {
-      [slot=cover] .drawing { display: block; align-self: center; }
-      .motto { font-size: 3.067em; }
-      tasuke-academy:not(:defined) { display: grid; grid-template: auto 1fr / clamp(20rem, 33vw, 26.25rem) minmax(0, 1fr); }
-      tasuke-academy:not(:defined) > .whose { grid-area: 1 / 1 / -1 / 2; align-items: flex-start; padding-block: 1.75rem; }
-      tasuke-academy:not(:defined) > form { padding: 1.75rem 4rem 0; }
+      [slot=cover] .drawing { display: block; width: min(100%, 24rem); }
+      .motto { justify-self: center; font-size: 1.5em; text-align: center; }
+      tasuke-academy:not(:defined) { grid-template-rows: 4.5rem 1fr; }
     }
     .ended { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; padding: 1rem clamp(1.25rem, 5vw, 2.5rem); border-bottom: 1px solid var(--line); background: var(--surface); }
     .ended p, .ended form { margin: 0; }

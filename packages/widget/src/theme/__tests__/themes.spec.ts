@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { coverStyles } from '../../elements/academy-cover.js';
-import { serviceColors, theme } from '../theme.js';
+import { doneColor, serviceColors, theme } from '../theme.js';
 
 type Rgb = readonly [number, number, number];
 
@@ -141,6 +141,13 @@ describe('themes', () => {
     expect([contrast(ink, ground), contrast(muted, ground)].map((ratio) => ratio >= TEXT)).toEqual([true, true]);
     expect(contrast(surface, ground)).toBeGreaterThan(1.25);
     expect(contrast(edge, surface)).toBeGreaterThan(2);
+  });
+
+  // ADR-0186: what is done is said in green on a card, and its check is of the card on it.
+  it.each(Object.keys(themes) as Array<keyof typeof themes>)('read what is done in the portal in the %s theme', (name) => {
+    const { ink, surface } = themes[name];
+    const [, hue, part] = /^color-mix\(in srgb, (#[0-9a-f]{6}) (\d+)%, var\(--_ink\)\)$/.exec(value(doneColor().cssText, '--_done')) ?? [];
+    expect(contrast(mix(rgb(hue as string), ink, Number(part) / 100), surface)).toBeGreaterThanOrEqual(TEXT);
   });
 
   it('keep what leads darker than the page in both themes, with text that is read on it', () => {

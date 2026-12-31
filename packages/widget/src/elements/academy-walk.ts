@@ -145,7 +145,8 @@ export interface WalkWays {
 /** How many right answers the mark takes, as the API counts them (ADR-0170 §6). */
 const neededOf = ({ passMark, questionCount }: OfferedExam): number => Math.ceil((passMark * questionCount) / 100);
 
-function shortExam(host: AcademyHost, exam: OfferedExam): string {
+/** «10 preguntas, se aprueba con 8». */
+export function shortExam(host: AcademyHost, exam: OfferedExam): string {
   const questions = exam.questionCount === 1 ? host.t('academy.oneQuestion') : host.t('academy.manyQuestions', { count: String(exam.questionCount) });
   return host.t('academy.examShort', { questions, needed: String(neededOf(exam)) });
 }

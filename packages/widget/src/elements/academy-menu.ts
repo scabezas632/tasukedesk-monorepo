@@ -9,6 +9,9 @@ import { book, down, magnifier, menu } from './icons.js';
  */
 export const WIDE = css`academy (width >= 52rem)`;
 
+/** Where the page of a portal has room for two columns, and its menu for one line (ADR-0186). It counts the text, not only the window: with larger letters both take the shape of a phone. */
+export const ROOMY = css`academy (width >= 60em)`;
+
 export const menuStyles = css`
   /* Its size never comes from what is in it, so in a row or a grid of the page it takes the room there is. */
   :host {
@@ -186,6 +189,8 @@ export interface MenuPage {
   readonly part?: string;
   /** Whether it is the one on screen. */
   readonly current: boolean;
+  /** Whether what is on screen is inside of it. */
+  readonly within?: boolean;
   readonly go: () => void;
 }
 

@@ -81,7 +81,7 @@ describe('a lesson of a course, in the portal', () => {
       const bar = strip?.querySelector('progress');
       expect([bar?.value, bar?.max, bar?.getAttribute('aria-label')]).toEqual([1, 4, '1 de 4 pasos completados']);
       await click(element, part(element, 'back'));
-      expect([element.articleId, text(shadow(element).querySelector('h2')), text(focused(element))]).toEqual([undefined, 'Primeros pasos', 'Seguir']); // where they were in it
+      expect([element.articleId, text(shadow(element).querySelector('h2')), text(focused(element))]).toEqual([undefined, 'Primeros pasos', '2 Artículo 2 Los pasos. 2 min Sigues aquí']); // where they were in it
     });
 
     it('is the only place that says the step, and there is no side column nor anything to fold it', async () => {
