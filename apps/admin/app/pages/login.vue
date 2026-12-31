@@ -3,7 +3,9 @@ import { computed, onMounted, ref, watch } from 'vue';
 import AuthFrame from '../components/auth/AuthFrame.vue';
 import UiButton from '../components/ui/UiButton.vue';
 import UiNotice from '../components/ui/UiNotice.vue';
+import { usePanelTasu } from '../composables/usePanelTasu';
 import type { TasuPose } from '../utils/tasu';
+import { tasuGreetingKey, tasuLineKey } from '../utils/tasu-words';
 import { PROVIDER_SLUG } from '../../shared/utils/agent-invitation-bounds';
 import { LOGIN_ERROR_CODES, SESSION_ENDED } from '../../shared/utils/login-error-codes';
 import { ACCOUNT_CHOOSER, displayedLoginReference, loginReferenceOf, offersAccountChooser } from '../../shared/utils/login-reference';
@@ -100,22 +102,29 @@ const startHref = (provider: string): string => providerLoginHref(provider, rout
 
 /**
  * Tasu waves on the plain sign-in, fixes when a sign-in or the list of providers failed, is at work when there is no provider yet (configuration that is missing), and rests when the session
- * ended or the agent signed out (DESIGN.md, Tasu moments). The frame gives it words when it waves; after a session ended it says so too, and after a sign-out the notice says the moment.
+ * ended or the agent signed out (DESIGN.md, Tasu moments). The frame gives it words when it waves; after a session ended it says so too, unless a bubble speaks for it, and after a sign-out the
+ * notice says the moment.
  */
 const pose = computed<TasuPose>(() => {
   if (failure.value !== undefined || providersFailed.value) return 'fixing';
   if (noProviders.value) return 'at-work';
   return ended.value || signedOut.value ? 'resting' : 'hello';
 });
-const tasuAlt = computed(() => (pose.value === 'resting' && ended.value ? t('auth.login.endedTitle') : undefined));
 /**
  * The greeting of the hour, only on the plain sign-in, said by Tasu in a speech bubble on the cover. Drawn once when the page opens, on the client (the browser's clock and `Math.random`), and kept while it stays open: a re-render or
- * a change of theme does not draw again.
+ * a change of theme does not draw again. Tasu greets in the words of the category this browser saw last, and says a line of it while it rests; General only greets (ADR-0190).
  */
 const greeting = ref<string>();
 onMounted(() => (greeting.value = greetingKey(new Date(), Math.random)));
 const plain = computed(() => pose.value === 'hello'); // no failure, no missing provider, no session that ended, no sign-out
-const greetingText = computed(() => (greeting.value === undefined || !plain.value ? undefined : t(greeting.value)));
+const { category } = usePanelTasu();
+const openedOn = new Date();
+const speechKey = computed(() => {
+  if (plain.value) return greeting.value === undefined ? undefined : tasuGreetingKey(category.value, greeting.value);
+  return pose.value === 'resting' ? tasuLineKey(category.value, 'resting', openedOn) : undefined;
+});
+const speech = computed(() => (speechKey.value === undefined ? undefined : t(speechKey.value)));
+const tasuAlt = computed(() => (ended.value && pose.value === 'resting' && speech.value === undefined ? t('auth.login.endedTitle') : undefined));
 </script>
 
 <template>
@@ -123,7 +132,7 @@ const greetingText = computed(() => (greeting.value === undefined || !plain.valu
     :title="t('auth.login.title')"
     :pose="pose"
     :tasu-alt="tasuAlt"
-    :speech="greetingText"
+    :speech="speech"
   >
     <template #notice>
       <UiNotice

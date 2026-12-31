@@ -527,6 +527,60 @@
     "toInbox": "Go to the inbox",
     "toLogin": "Go to sign in"
   },
+  "tasu": {
+    "construction": {
+      "greeting": {
+        "night": {
+          "upEarly": "Mixing cement this early?",
+          "longNight": "The crane is still asleep",
+          "onCall": "On call at the site"
+        },
+        "morning": {
+          "goodMorning": "Good morning from the site",
+          "coffee": "Coffee before concrete?",
+          "letsGo": "Hard hat on, let's build"
+        },
+        "midday": {
+          "lunch": "Has the crew had lunch?",
+          "enjoyYourMeal": "Lunch break at the site",
+          "halfway": "Halfway up the building"
+        },
+        "afternoon": {
+          "goodAfternoon": "Good afternoon, builders",
+          "lastPush": "One more brick and done",
+          "howIsItGoing": "How's the build going?"
+        },
+        "evening": {
+          "ticketNight": "Building by night?",
+          "goodEvening": "Good evening from the site",
+          "nightShift": "Site lights are on"
+        },
+        "special": {
+          "mondayMorning": "New week, new build",
+          "fridayAfternoon": "Hard hats off soon"
+        }
+      },
+      "says": {
+        "allClear": {
+          "first": "Handed over, with nothing left to fix.",
+          "second": "Not a nail out of place.",
+          "third": "Even the crane is resting today."
+        },
+        "noResults": {
+          "first": "I even looked under the scaffolding."
+        },
+        "notFound": {
+          "first": "This page is not in the blueprints."
+        },
+        "firstUse": {
+          "first": "Every building starts with its foundations."
+        },
+        "resting": {
+          "first": "Coffee break. I'll wait here."
+        }
+      }
+    }
+  },
   "redirect": {
     "title": "You are leaving Tasuke Desk",
     "text": "This link comes from the content of a ticket and leads to another site. Check where it leads before you go on.",
@@ -5043,7 +5097,7 @@
     "orgBrand": {
       "title": "Brand",
       "description": "The logo, colours and corners that the status pages and, for every product, the widget and the public pages inherit. Each product can customize its own on its own Brand page.",
-      "tasuPurpose": "The mascot your customers see in the widget and the academy when there is nothing to show or something fails, and your team sees in this panel."
+      "tasuPurpose": "The mascot your customers see in the widget and the academy when there is nothing to show or something fails, and your team sees in this panel, where it also talks to them in the words of its category."
     }
   },
   "platform": {

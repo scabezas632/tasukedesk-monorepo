@@ -4,6 +4,8 @@ import AuthFrame from './components/auth/AuthFrame.vue';
 import { errorPage } from './components/auth/error-page';
 import UiButton from './components/ui/UiButton.vue';
 import UiNotice from './components/ui/UiNotice.vue';
+import { usePanelTasu } from './composables/usePanelTasu';
+import { tasuLineKey } from './utils/tasu-words';
 
 /**
  * The panel's error page (proposal 1): an address that matches no page, or a failure Nuxt could not leave inside a page, on the «Agenda abierta» frame. It renders outside the layouts, so it
@@ -35,6 +37,13 @@ const code = computed(() => {
   return view.value.path === undefined ? status : `${status} · ${view.value.path}`;
 });
 useHead({ title: () => title.value });
+/** Tasu adds a line of its category only when the page does not exist (ADR-0190): a failure is no moment for one. */
+const { category } = usePanelTasu();
+const openedOn = new Date();
+const speech = computed(() => {
+  const line = view.value.kind === 'notFound' ? tasuLineKey(category.value, 'notFound', openedOn) : undefined;
+  return line === undefined ? undefined : t(line);
+});
 
 /** Every way out clears the error first: Nuxt keeps showing this page until it does. The retry shows the page again from the start, which runs everything that failed once more. */
 const leave = (): Promise<void> => clearError({ redirect: view.value.exit.to });
@@ -53,6 +62,7 @@ async function retry(): Promise<void> {
   <AuthFrame
     :title="title"
     :pose="view.pose"
+    :speech="speech"
   >
     <p data-part="error-text">
       {{ t(`errorPage.${view.kind}.text`) }}

@@ -233,6 +233,8 @@ clients are thin.
 - Tasu (ADR-0185): a page names the pose of `UiTasu` and never its category, which is the organization's (`usePanelTasu`); a preview of a brand passes `category`. In the
   widget and the academy, `tasuImage` of `state-view.ts` draws it: General is embedded, the others come from the API, and General shows when one does not arrive. A new
   category follows the steps in ADR-0185: its images, `tools/brand/tasu-copies.py`, its name in the contract, the API and the panel.
+- What Tasu says (ADR-0190), only in the panel: `utils/tasu-words.ts` and `tasu.<category>` in both locales. A page names the `moment` of `UiState`, never the
+  words. No line on an error, a screen the agent may not use, a deadline or an incident.
 - «Cambios recientes» (`/changelog`, opened by the version at the foot of the rail): the releases live in
   `app/changelog/releases.ts` (`{ version, date, changes: [{ area, title: { es, en }, text: { es, en } }] }`, newest first), baked into
   the image. `ChangelogChanges` groups the changes of a release by `area`: `desk` (the tickets and all they need: widget, survey, integrations), `dojo`, `shirase`, or

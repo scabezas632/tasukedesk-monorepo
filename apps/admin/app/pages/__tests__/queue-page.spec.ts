@@ -6,6 +6,7 @@ import es from '../../../i18n/locales/es.json';
 import { createLookup } from '../../utils/directory';
 import type { Directory } from '../../utils/directory';
 import QueuePage from '../[view]/[[id]].vue';
+import { usePanelTasu } from '../../composables/usePanelTasu';
 
 /**
  * The failure paths of the queue page (which store it creates, and when it creates none): no product to work in, a list that cannot be read, a product list that cannot be read and a directory
@@ -388,5 +389,40 @@ describe('the custom field filter and columns of the queue page', () => {
     expect(listQueries[0]).not.toHaveProperty('customFieldColumn');
     expect(replace).toHaveBeenCalledWith({ path: '/inbox', query: { priority: 'URGENT', field: `${PLATFORM}:is:web` } });
     wrapper.unmount();
+  });
+});
+
+// ADR-0190: the empty states of the queues, with the Tasu of a construction company.
+describe('what Tasu says in an empty queue', () => {
+  const { wear } = usePanelTasu();
+  beforeEach(() => wear('construction'));
+  afterEach(() => wear('general'));
+  const says = es.tasu.construction.says;
+  async function lineOf(): Promise<string | undefined> {
+    const wrapper = mountPage();
+    await flushPromises();
+    const line = wrapper.find('[data-part="tasu-line"]');
+    const text = line.exists() ? line.text() : undefined;
+    wrapper.unmount();
+    return text;
+  }
+
+  it('is glad when nothing is left, and looked everywhere when nothing matches', async () => {
+    expect(Object.values(says.allClear)).toContain(await lineOf());
+    route.query = { priority: 'URGENT' };
+    expect(await lineOf()).toBe(says.noResults.first);
+  });
+
+  it('says nothing in the discarded tickets, without a product, nor when the list could not be read', async () => {
+    currentView.value = 'discarded';
+    route.params.view = 'discarded';
+    expect(await lineOf()).toBeUndefined();
+    currentView.value = 'inbox';
+    route.params.view = 'inbox';
+    listOutcome = [() => Promise.reject(new Error('down'))];
+    expect(await lineOf()).toBeUndefined();
+    workspace.productList.value = [];
+    workspace.productId.value = undefined;
+    expect(await lineOf()).toBeUndefined();
   });
 });

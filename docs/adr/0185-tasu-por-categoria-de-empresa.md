@@ -63,6 +63,7 @@ descarga: sumar ahí las de una categoría agrega unos 60 KB para todos, tambié
 2. Correr `python3 tools/brand/tasu-copies.py <categoría>`, que escribe las copias del panel y del widget y dice sus tamaños.
 3. Sumar su nombre al contrato (`tasuCategorySchema`) y a la API (`TasuCategory`), y regenerar el SDK.
 4. En el panel, sumar sus tamaños en `utils/tasu.ts` y su nombre en los dos idiomas. Las pruebas avisan si falta un archivo.
+5. Escribir lo que dice en el panel, en los dos idiomas ([ADR-0190](0190-frases-de-tasu-por-categoria.md)).
 
 ## Consecuencias
 

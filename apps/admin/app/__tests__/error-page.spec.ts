@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computed } from 'vue';
 import es from '../../i18n/locales/es.json';
 import ErrorPage from '../error.vue';
+import { usePanelTasu } from '../composables/usePanelTasu';
 
 // The panel's error page (proposal 1) outside Nuxt: the session is the client's own copy (`useUserSession`), and every way out goes through `clearError`.
 
@@ -114,5 +115,23 @@ describe('the error page component', () => {
     await flushPromises();
     expect(wrapper.get('main h1').text()).toBe(es.errorPage.notFound.title);
     expect(wrapper.get('[data-part="exit"]').text()).toBe(es.errorPage.toLogin);
+  });
+});
+
+describe('what Tasu says on the error page (ADR-0190)', () => {
+  const { wear } = usePanelTasu();
+  afterEach(() => wear('general'));
+
+  it('says its line for a page that does not exist, in the words of its category, and nothing dressed as General', () => {
+    expect(open(NOT_FOUND).find('[data-part="speech"]').exists()).toBe(false);
+    wear('construction');
+    const wrapper = open(NOT_FOUND);
+    expect(wrapper.get('[data-part="speech"]').text()).toBe(es.tasu.construction.says.notFound.first);
+    expect(wrapper.get('main h1').text(), 'the message stays whole').toBe(es.errorPage.notFound.title);
+  });
+
+  it('never jokes about a failure', () => {
+    wear('construction');
+    expect(open(FAILED).find('[data-part="speech"]').exists()).toBe(false);
   });
 });

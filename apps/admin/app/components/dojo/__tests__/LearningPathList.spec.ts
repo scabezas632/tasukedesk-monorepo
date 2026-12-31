@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { CourseListItem, LearningPathListItem } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import LearningPathList from '../LearningPathList.vue';
+import UiState from '../../ui/UiState.vue';
 
 /** ADR-0177 §3: the paths of a product, each with its courses as steps. */
 const course = (id: string, title: string, status: CourseListItem['status'] = 'PUBLISHED'): CourseListItem => ({ id, title, status, languages: ['es'], articleIds: [], certificate: false, image: null, exam: null, finishers: 0, minutes: 3, updatedAt: '', updatedBy: null });
@@ -39,6 +40,7 @@ describe('the list of paths (ADR-0177 §3)', () => {
     expect(wrapper.text()).toContain(es.dojo.paths.empty.text.replace('{product}', 'Mesa de ayuda'));
     await wrapper.get('[data-part="paths-first"]').trigger('click');
     expect(wrapper.emitted('add')).toHaveLength(1);
+    expect(wrapper.getComponent(UiState).props('moment'), 'a first use, where Tasu has a line (ADR-0190)').toBe('firstUse');
   });
 
   it('says that courses come first while there is none, and leads to them', () => {

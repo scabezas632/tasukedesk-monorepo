@@ -62,7 +62,7 @@ const tableShown = computed(() => loading.value || (store.value?.state.status ==
 const empty = computed(() => {
   const { state } = filters.value;
   if (table.value && state !== 'open') return { pose: 'searching', title: t('escalations.empty.state.title', { state: t(`escalations.state.${state}`) }), description: t('escalations.empty.state.text') } as const;
-  return { pose: 'inbox-zero', title: t(`escalations.empty.${props.screen}.title`), description: t(`escalations.empty.${props.screen}.text`) } as const;
+  return { pose: 'inbox-zero', moment: 'allClear', title: t(`escalations.empty.${props.screen}.title`), description: t(`escalations.empty.${props.screen}.text`) } as const;
 });
 
 /** A state replaces the table and what had the focus in it is gone: the focus goes to the action of that state, or to the tab on screen when it has none. Focus anywhere else stays. */
@@ -145,6 +145,7 @@ watch(tableShown, async (now) => {
               v-if="filtered"
               kind="empty"
               pose="searching"
+              moment="noResults"
               :title="t('escalations.empty.filtered.title')"
               :description="t('escalations.empty.filtered.text')"
             >
@@ -231,6 +232,7 @@ watch(tableShown, async (now) => {
                 v-else-if="filtered"
                 kind="empty"
                 pose="searching"
+                moment="noResults"
                 :title="t('escalations.empty.filtered.title')"
                 :description="t('escalations.empty.filtered.text')"
               >

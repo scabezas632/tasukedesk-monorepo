@@ -5,6 +5,7 @@ import type { ProductAgent, Team } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import type { ConfigAction, ConfigOutcome } from '../../../utils/config-actions';
 import TeamsPanel from '../TeamsPanel.vue';
+import UiState from '../../ui/UiState.vue';
 
 const agents: ProductAgent[] = [
   { id: 'a1', displayName: 'Ada Agent', active: true },
@@ -55,6 +56,7 @@ describe('the teams of a product', () => {
     const { wrapper } = make({ teams: [] });
     expect(wrapper.text()).toContain(es.config.teams.empty.title);
     expect(wrapper.find('table').exists()).toBe(false);
+    expect(wrapper.getComponent(UiState).props('moment'), 'a first use, where Tasu has a line (ADR-0190)').toBe('firstUse');
     wrapper.unmount();
   });
 

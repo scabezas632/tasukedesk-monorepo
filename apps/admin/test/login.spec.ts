@@ -3,9 +3,20 @@ import { agent } from './support/ports';
 import { message } from './support/messages';
 import { seedWorkspace, signIn } from './support/seed';
 import { GREETING_KEYS } from '../app/utils/greeting';
+import { TASU_CATEGORIES } from '../app/utils/tasu';
+import { tasuGreetingKey, tasuLineKeys } from '../app/utils/tasu-words';
 
 /** Any phrase the greeting may draw: which one depends on the hour of the run and on chance. */
 const GREETINGS = new RegExp(`^(${GREETING_KEYS.map((key) => message(key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`);
+
+/** Every phrase the bubble may hold: the greetings, and what each category says instead on the screens of this frame (ADR-0190). */
+const SPOKEN = [
+  ...GREETING_KEYS,
+  ...TASU_CATEGORIES.filter((category) => category !== 'general').flatMap((category) => [
+    ...GREETING_KEYS.map((key) => tasuGreetingKey(category, key)),
+    ...tasuLineKeys(category).filter((key) => /\.says\.(resting|notFound)\./.test(key)),
+  ]),
+];
 
 test.describe('the logo of the login page', () => {
   test('is the mark on the indigo cover in light and in dark, one image with the same name in each', async ({ page }) => {
@@ -33,7 +44,7 @@ test.describe('the greeting in Tasu\'s speech bubble', () => {
     const titleTop = (await title.boundingBox())?.y;
     for (const theme of ['light', 'dark']) {
       await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme);
-      for (const key of GREETING_KEYS) {
+      for (const key of SPOKEN) {
         const phrase = message(key);
         // The page draws one phrase at random: write each one into the bubble to measure the longest too.
         const fit = await page.evaluate((text) => {

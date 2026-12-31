@@ -527,6 +527,60 @@
     "toInbox": "Ir a la bandeja",
     "toLogin": "Ir a iniciar sesión"
   },
+  "tasu": {
+    "construction": {
+      "greeting": {
+        "night": {
+          "upEarly": "¿Mezclando de madrugada?",
+          "longNight": "La grúa aún duerme",
+          "onCall": "De guardia en la obra"
+        },
+        "morning": {
+          "goodMorning": "Buenos días desde la obra",
+          "coffee": "¿Café antes del cemento?",
+          "letsGo": "Casco puesto y a la obra"
+        },
+        "midday": {
+          "lunch": "¿Ya almorzó la cuadrilla?",
+          "enjoyYourMeal": "Buen provecho en la obra",
+          "halfway": "Vamos a media obra"
+        },
+        "afternoon": {
+          "goodAfternoon": "Buenas tardes en la obra",
+          "lastPush": "Un ladrillo más y listo",
+          "howIsItGoing": "¿Cómo va la obra?"
+        },
+        "evening": {
+          "ticketNight": "¿Obra nocturna?",
+          "goodEvening": "Buenas noches en la obra",
+          "nightShift": "Luces de obra encendidas"
+        },
+        "special": {
+          "mondayMorning": "Semana nueva, obra nueva",
+          "fridayAfternoon": "Ya casi colgamos el casco"
+        }
+      },
+      "says": {
+        "allClear": {
+          "first": "Obra entregada y sin observaciones.",
+          "second": "Ni un clavo fuera de lugar.",
+          "third": "Hoy hasta la grúa descansa."
+        },
+        "noResults": {
+          "first": "Revisé hasta debajo del andamio."
+        },
+        "notFound": {
+          "first": "Esta página no sale en los planos."
+        },
+        "firstUse": {
+          "first": "Toda obra empieza por los cimientos."
+        },
+        "resting": {
+          "first": "Pausa de café. Te espero aquí."
+        }
+      }
+    }
+  },
   "redirect": {
     "title": "Vas a salir de Tasuke Desk",
     "text": "Este enlace viene del contenido de un ticket y lleva a otro sitio. Revisa a dónde lleva antes de continuar.",
@@ -5043,7 +5097,7 @@
     "orgBrand": {
       "title": "Marca",
       "description": "El logotipo, los colores y las esquinas que heredan las páginas de estado y, en todos los productos, el widget y las páginas públicas. Cada producto puede personalizar los suyos en su propia página «Marca».",
-      "tasuPurpose": "La mascota que ven tus clientes en el widget y en la academia cuando no hay nada que mostrar o algo falla, y tu equipo en este panel."
+      "tasuPurpose": "La mascota que ven tus clientes en el widget y en la academia cuando no hay nada que mostrar o algo falla, y tu equipo en este panel, donde además le habla con frases de su categoría."
     }
   },
   "platform": {

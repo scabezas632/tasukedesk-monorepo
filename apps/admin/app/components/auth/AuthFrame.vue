@@ -184,7 +184,7 @@ const date = computed((): CoverDate | undefined => {
 .auth-frame__date {
   display: block;
   flex: none; /* the bubble gives way to the date, never the other way round */
-  font-family: var(--font-planner); /* the date line: with Tasu's bubble, Klee One's only uses besides the seal kanji */
+  font-family: var(--font-planner); /* the date line: with the words of Tasu, Klee One's only uses besides the seal kanji */
   font-weight: 600;
   text-align: end;
 }

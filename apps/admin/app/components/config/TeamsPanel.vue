@@ -144,6 +144,7 @@ async function addMember(): Promise<void> {
       v-if="rows.length === 0"
       kind="empty"
       pose="at-work"
+      moment="firstUse"
       :title="t('config.teams.empty.title')"
       :description="t('config.teams.empty.text')"
     />

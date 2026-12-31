@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { nextTick } from 'vue';
+import es from '../../../../i18n/locales/es.json';
+import { usePanelTasu } from '../../../composables/usePanelTasu';
 import UiState from '../UiState.vue';
 
 describe('the state panel', () => {
@@ -58,5 +61,40 @@ describe('the state panel', () => {
     const wrapper = mount(UiState, { props: { kind: 'loading', title: 'Cargando' } });
     expect(wrapper.classes()).not.toContain('state--card');
     expect(wrapper.find('[data-part="tasu"]').exists()).toBe(false);
+  });
+});
+
+/** ADR-0190: at the moments a page names, Tasu adds a line of its category under the message, which stays whole. */
+describe('what Tasu adds to an empty state', () => {
+  const { wear } = usePanelTasu();
+  afterEach(() => wear('general'));
+  const lineOf = (props: Partial<InstanceType<typeof UiState>['$props']>) =>
+    mount(UiState, { props: { kind: 'empty', title: 'Ningún ticket coincide', description: 'Prueba con otros filtros.', pose: 'searching', ...props } });
+
+  it('says its line after the title and the sentence, in the words of the category', () => {
+    wear('construction');
+    const wrapper = lineOf({ moment: 'noResults' });
+    expect(wrapper.get('[data-part="tasu-line"]').text()).toBe(es.tasu.construction.says.noResults.first);
+    expect(wrapper.findAll('.state__body p').map((line) => line.text())).toEqual(['Ningún ticket coincide', 'Prueba con otros filtros.', es.tasu.construction.says.noResults.first]);
+  });
+
+  it('says nothing dressed as General, and speaks as soon as the category changes', async () => {
+    const wrapper = lineOf({ moment: 'noResults' });
+    expect(wrapper.find('[data-part="tasu-line"]').exists()).toBe(false);
+    wear('construction');
+    await nextTick();
+    expect(wrapper.find('[data-part="tasu-line"]').exists()).toBe(true);
+  });
+
+  it('says nothing where the page names no moment, such as a screen the agent may not use', () => {
+    wear('construction');
+    expect(lineOf({}).find('[data-part="tasu-line"]').exists()).toBe(false);
+  });
+
+  it('never jokes about an error, a wait or a compact state, even if a moment is named', () => {
+    wear('construction');
+    for (const props of [{ kind: 'error', code: 'UNKNOWN' }, { kind: 'loading' }, { compact: true }] as const) {
+      expect(lineOf({ moment: 'noResults', ...props }).find('[data-part="tasu-line"]').exists(), JSON.stringify(props)).toBe(false);
+    }
   });
 });

@@ -8,6 +8,7 @@ import { createLookup } from '../../utils/directory';
 import type { Directory } from '../../utils/directory';
 import { helpDesk, specialist } from '../../components/escalations/__tests__/fixtures';
 import MyEscalationsPage from '../my-escalations.vue';
+import { usePanelTasu } from '../../composables/usePanelTasu';
 
 /**
  * «Mis derivaciones» (ADR-0056 §5, ADR-0062 §5, ADR-0161), mounted outside Nuxt: the escalations of the help desk's tickets, every one by default, those of the tickets assigned to the agent or those the agent
@@ -84,6 +85,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   document.body.innerHTML = '';
+  usePanelTasu().wear('general');
 });
 
 const stubs = { NuxtLink: { props: ['to'], template: '<a :href="String(to)"><slot /></a>' } };
@@ -239,5 +241,23 @@ describe('«Mis derivaciones»', () => {
     expect(wrapper.text()).toContain(es.escalations.mine.noHelpDesk.title);
     expect(wrapper.find('[data-part="queue-note"]').exists()).toBe(false); // nothing to order, and the sentence would sit above the empty state
     wrapper.unmount();
+  });
+
+  it('lets Tasu add its line when nothing is open or nothing matches, never when the agent may not use the page (ADR-0190)', async () => {
+    usePanelTasu().wear('construction');
+    const says = es.tasu.construction.says;
+    answer = () => ({ items: [], nextCursor: null, tickets: {} });
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(Object.values(says.allClear)).toContain(wrapper.get('[data-part="tasu-line"]').text());
+    route.query = { scope: 'opened', state: 'closed' };
+    await flushPromises();
+    expect(wrapper.get('[data-part="tasu-line"]').text()).toBe(says.noResults.first);
+    wrapper.unmount();
+    me.value = specialist;
+    const refused = mountPage();
+    await flushPromises();
+    expect(refused.find('[data-part="tasu-line"]').exists()).toBe(false);
+    refused.unmount();
   });
 });

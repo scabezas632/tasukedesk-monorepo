@@ -29,6 +29,7 @@ const tickets = ({ count, capped }: UncoveredTopic): string => (capped ? t('dojo
     <UiState
       kind="empty"
       :pose="writes ? 'at-work' : undefined"
+      :moment="writes ? 'firstUse' : undefined"
       :title="t('dojo.articles.empty.title')"
       :description="description"
     >

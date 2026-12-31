@@ -663,6 +663,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
               v-if="filtered"
               kind="empty"
               pose="searching"
+              moment="noResults"
               v-bind="noMatch(uncounted)"
             >
               <template #actions>
@@ -678,6 +679,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
               v-else
               kind="empty"
               pose="inbox-zero"
+              moment="allClear"
               :title="t(`inbox.empty.${view}.title`)"
               :description="t(`inbox.empty.${view}.text`)"
             />
@@ -796,6 +798,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
               v-else-if="filtered"
               kind="empty"
               pose="searching"
+              moment="noResults"
               v-bind="noMatch(hasTabs && tabOf(filters.statuses) === 'ACTIVE')"
             >
               <template #actions>
@@ -818,6 +821,7 @@ const customerName = computed(() => (filters.value.contactId === undefined ? und
               v-else
               kind="empty"
               :pose="view === 'discarded' ? undefined : 'inbox-zero'"
+              :moment="view === 'discarded' ? undefined : 'allClear'"
               :title="t(`inbox.empty.${view}.title`)"
               :description="t(`inbox.empty.${view}.text`)"
             />

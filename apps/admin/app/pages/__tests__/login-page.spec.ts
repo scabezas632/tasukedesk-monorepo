@@ -5,6 +5,7 @@ import { defineComponent, h, ref, Suspense } from 'vue';
 import type { Ref } from 'vue';
 import es from '../../../i18n/locales/es.json';
 import LoginPage from '../login.vue';
+import { usePanelTasu } from '../../composables/usePanelTasu';
 import { SIGNED_OUT_STATE } from '../../utils/logout';
 
 // The sign-in page outside Nuxt: the providers are stubbed, `useState` is a plain map (the in-memory state of the SPA) and the query is the route's.
@@ -350,5 +351,48 @@ describe('the ways to sign in (proposal 2)', () => {
     expect(links).toHaveLength(2);
     for (const link of links) expect(link.classes()).toContain('btn--secondary');
     wrapper.unmount();
+  });
+});
+
+// ADR-0190: before the sign-in the panel wears the last category this browser saw, and Tasu speaks as it.
+describe('what Tasu says in the words of its category', () => {
+  const { wear } = usePanelTasu();
+  beforeEach(() => wear('construction'));
+  afterEach(() => wear('general'));
+  const speechOf = (wrapper: Awaited<ReturnType<typeof open>>) => wrapper.find('[data-part="speech"]');
+
+  it('greets on the plain sign-in with a greeting of the category', async () => {
+    const greetings = Object.values(es.tasu.construction.greeting).flatMap((slot) => Object.values(slot));
+    const wrapper = await open();
+    expect(greetings).toContain(speechOf(wrapper).text());
+    expect(wrapper.get('[data-part="tasu"]').attributes('alt')).toBe('');
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['the agent signed out', { signedOut: true }, 'signed-out'],
+    ['the session ended', { ended: true }, 'ended'],
+  ] as const)('says its line while it rests because %s, with the notice whole and its words read once', async (_, flags, notice) => {
+    const wrapper = await open(flags);
+    expect(speechOf(wrapper).text()).toBe(es.tasu.construction.says.resting.first);
+    expect(wrapper.get(`[data-part="${notice}"]`).text()).not.toBe('');
+    expect(wrapper.get('[data-part="tasu"]').attributes('alt')).toBe('');
+    wrapper.unmount();
+  });
+
+  it('says nothing with a failed sign-in, a list of providers that failed, nor an organization without one', async () => {
+    query = { error: 'AUTHENTICATION_FAILED' };
+    const failed = await open();
+    expect(speechOf(failed).exists()).toBe(false);
+    failed.unmount();
+    query = {};
+    answerProviders('error');
+    const unread = await open();
+    expect(speechOf(unread).exists()).toBe(false);
+    unread.unmount();
+    answerProviders('success', []);
+    const none = await open();
+    expect(speechOf(none).exists()).toBe(false);
+    none.unmount();
   });
 });

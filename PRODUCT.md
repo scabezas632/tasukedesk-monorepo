@@ -137,7 +137,8 @@ Stated in `docs/10-analisis-competitivo.md`, `docs/11-oportunidades-y-paridad.md
   inbox at zero, no results or ticket not found, errors, the first use of a product, a session that
   ended) and never in working rows. A brand may dress it for its category of company (ADR-0185:
   General and Construction so far): the same Tasu, hoodie and poses, with the clothes and the tools of
-  the trade.
+  the trade. In the panel it also speaks as that category (ADR-0190): a line beside the message, which
+  always says everything by itself, and never on an error or where a customer reads it.
 - Palette: indigo `#1E3A8A` (rail and action), blue `#3B82F6`, coral `#FF7D61`, amber `#FBBF24`,
   gray `#E5E7EB`, slate `#111827` (ink). The panel adds graph-paper ground `#FBFBFD` with `#EEF0F5`
   lines and the hanko vermilion `#D9483B`, used only for the solved seal. Colors are tokens.

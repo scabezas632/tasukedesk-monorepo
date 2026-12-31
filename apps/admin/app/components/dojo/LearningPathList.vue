@@ -26,6 +26,7 @@ const hasCourses = (): boolean => props.courses.some(({ status }) => status !== 
       <UiState
         kind="empty"
         pose="at-work"
+        moment="firstUse"
         :title="t('dojo.paths.empty.title')"
         :description="t(`dojo.paths.empty.${hasCourses() ? 'text' : 'noCourses'}`, { product: productName })"
       >

@@ -20,6 +20,7 @@ const { t } = useI18n();
       <UiState
         kind="empty"
         pose="at-work"
+        moment="firstUse"
         :title="t('dojo.courses.empty.title')"
         :description="t('dojo.courses.empty.text', { product: productName })"
       />
