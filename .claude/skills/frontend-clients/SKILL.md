@@ -236,7 +236,7 @@ clients are thin.
 - «Cambios recientes» (`/changelog`, opened by the version at the foot of the rail): the releases live in
   `app/changelog/releases.ts` (`{ version, date, changes: [{ area, title: { es, en }, text: { es, en } }] }`, newest first), baked into
   the image. `ChangelogChanges` groups the changes of a release by `area`: `desk` (the tickets and all they need: widget, survey, integrations), `dojo`, `shirase`, or
-  `general` (the whole panel, or more than one application: brand, people, profile). Every release adds its entry in plain words (no API, migrations or configuration), with the day of its heading in
+  `general` (the whole panel, or more than one application: brand, people, profile), and shows `general` first, then the applications in that order. Every release adds its entry in plain words (no API, migrations or configuration), with the day of its heading in
   docs/17; `app/changelog/__tests__/releases.spec.ts` fails while a version of docs/17 is missing. `useChangelogNotice` keeps the newest
   release each agent has seen (`tasuke.changelog.seen.<agentId>`): «Nuevo» at the rail's version while the newest one is unseen, and the
   layout's `ChangelogAnnouncement` dialog for the newest release marked `announce: true` (once per agent; an agent who has seen none gets it

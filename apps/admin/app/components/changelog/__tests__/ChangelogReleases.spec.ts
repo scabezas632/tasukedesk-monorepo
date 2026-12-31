@@ -35,24 +35,25 @@ describe('the releases of «Cambios recientes»', () => {
     expect(day.text()).toBe('4 dic 2026');
   });
 
-  it('groups the changes of a release by application, in the order of the panel, and leaves for the end what is of all of it', () => {
+  it('groups the changes of a release: first what is of the whole panel, then each application in the order of the panel', () => {
     const [latest, earlier] = mountReleases().findAll('[data-part="release"]');
     expect(groupsOf(latest!)).toEqual([
+      ['General', ['Tema oscuro']],
       ['Desk', ['Seguir contactos', 'Fecha de creación']],
       ['Dojo', ['Cursos']],
       ['Shirase', ['Página de estado']],
-      ['General', ['Tema oscuro']],
     ]);
     expect(groupsOf(earlier!)).toEqual([['Desk', ['Tablas en correos']]]);
   });
 
   it('says each change as a title and its sentence, in the language of the panel', () => {
-    const changes = mountReleases().findAll('[data-part="release"]')[0]!.get('[data-part="area"]').findAll('[data-part="change"]');
+    const deskOf = (props: Record<string, unknown> = {}) => mountReleases(props).findAll('[data-part="area"]').find((area) => area.get('h3').text() === 'Desk')!;
+    const changes = deskOf().findAll('[data-part="change"]');
     expect(changes.map((change) => [change.get('[data-part="change-title"]').text(), change.get('[data-part="change-text"]').text()])).toEqual([
       ['Seguir contactos', 'La campana te avisa.'],
       ['Fecha de creación', 'El encabezado la muestra.'],
     ]);
-    const english = mountReleases({ locale: 'en' }).get('[data-part="change"]');
+    const english = deskOf({ locale: 'en' }).get('[data-part="change"]');
     expect(english.get('[data-part="change-title"]').text()).toBe('Follow contacts');
     expect(english.get('[data-part="change-text"]').text()).toBe('The bell tells you.');
   });

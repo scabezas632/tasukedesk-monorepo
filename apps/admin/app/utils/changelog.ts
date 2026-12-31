@@ -31,9 +31,9 @@ export interface ChangelogRelease {
 /** A text in the agent's language; a language the changelog is not written in reads the Spanish one, the panel's first language. */
 export const textIn = (text: ChangelogText, locale: string): string => (locale === 'en' ? text.en : text.es);
 
-/** The changes of a release by what they are of: the applications in the order of the panel, then `general`. An area with no change is left out, and each one keeps the order given. */
+/** The changes of a release by what they are of: `general` first, then the applications in the order of the panel. An area with no change is left out, and each one keeps the order given. */
 export const changesByArea = (changes: readonly ChangelogChange[]): ReadonlyArray<{ readonly area: ChangelogArea; readonly changes: readonly ChangelogChange[] }> =>
-  [...APPLICATIONS, 'general' as const]
+  ['general' as const, ...APPLICATIONS]
     .map((area) => ({ area, changes: changes.filter((change) => change.area === area) }))
     .filter((group) => group.changes.length > 0);
 

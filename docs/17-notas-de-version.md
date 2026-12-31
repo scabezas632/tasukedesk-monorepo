@@ -39,6 +39,7 @@ nuevas. El contrato de `/v1` es compatible.
   idioma lleva la suya.
 - **Corregido:** las pestañas al lado de un artículo de Dojo («Detalles», «Examen» y «Actividad») podían quedar sin alto, y no se podían
   presionar, cuando los detalles no entraban en la ventana.
+- **«Cambios recientes» empieza por «General».** Después siguen Desk, Dojo y Shirase, en todas las versiones y en el aviso de una nueva.
 
 La academia que está dentro de un producto conserva su diseño.
 
