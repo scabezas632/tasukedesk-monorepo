@@ -639,6 +639,14 @@ export type AccountNoticeMaintenance = {
   title: string;
 };
 
+export type AccountNoticePersonalDataRequest = {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+  dueOn: string;
+  number: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  requestId: string;
+};
+
 /**
  * @nullable
  */
@@ -676,6 +684,7 @@ export const NotificationKind = {
   SUBSCRIPTION_TICKET: 'SUBSCRIPTION_TICKET',
   MAINTENANCE_DUE: 'MAINTENANCE_DUE',
   INCIDENT_DRAFTED: 'INCIDENT_DRAFTED',
+  PERSONAL_DATA_REQUEST_DUE: 'PERSONAL_DATA_REQUEST_DUE',
 } as const;
 
 export interface AccountNotice {
@@ -688,6 +697,7 @@ export interface AccountNotice {
   incident?: AccountNoticeIncident;
   kind: NotificationKind;
   maintenance?: AccountNoticeMaintenance;
+  personalDataRequest?: AccountNoticePersonalDataRequest;
   /**
      * @nullable
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -1158,6 +1168,7 @@ export interface Agent {
   knowledgeMemberships?: AgentKnowledgeMembershipsItem[];
   memberships: AgentMembershipsItem[];
   platformAdmin: boolean;
+  privacyOfficer?: boolean;
 }
 
 export interface AgentCreated {
@@ -1304,6 +1315,7 @@ export interface AgentMe {
   memberships: AgentMeMembershipsItem[];
   platformAdmin: boolean;
   preferences?: AgentPreferences;
+  privacyOfficer?: boolean;
   /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   teamIds: string[];
   tenant: MeTenant;
@@ -4643,6 +4655,19 @@ export interface CheckAutomationStatusRequest {
   action: CheckAutomationStatusRequestAction;
   conditions: AutomationConditions;
   trigger: AutomationTrigger;
+}
+
+export type CheckRequesterIdentityRequestIdentityCheck = typeof CheckRequesterIdentityRequestIdentityCheck[keyof typeof CheckRequesterIdentityRequestIdentityCheck];
+
+
+export const CheckRequesterIdentityRequestIdentityCheck = {
+  REGISTERED_EMAIL: 'REGISTERED_EMAIL',
+  PRODUCT_SIGN_IN: 'PRODUCT_SIGN_IN',
+  OTHER: 'OTHER',
+} as const;
+
+export interface CheckRequesterIdentityRequest {
+  identityCheck: CheckRequesterIdentityRequestIdentityCheck;
 }
 
 /**
@@ -8258,6 +8283,18 @@ export interface ExchangeTokenRequest {
   tenant?: string;
 }
 
+export type ExtendPersonalDataRequestRequestReason = typeof ExtendPersonalDataRequestRequestReason[keyof typeof ExtendPersonalDataRequestRequestReason];
+
+
+export const ExtendPersonalDataRequestRequestReason = {
+  COMPLEX: 'COMPLEX',
+  MANY_REQUESTS: 'MANY_REQUESTS',
+} as const;
+
+export interface ExtendPersonalDataRequestRequest {
+  reason: ExtendPersonalDataRequestRequestReason;
+}
+
 export type FirstStepsJustInTimeProvidersItemKind = typeof FirstStepsJustInTimeProvidersItemKind[keyof typeof FirstStepsJustInTimeProvidersItemKind];
 
 
@@ -9900,6 +9937,43 @@ export interface OpenInternalRequestRequest {
   topicId?: string;
 }
 
+export type OpenPersonalDataRequestRequestIdentityCheck = typeof OpenPersonalDataRequestRequestIdentityCheck[keyof typeof OpenPersonalDataRequestRequestIdentityCheck];
+
+
+export const OpenPersonalDataRequestRequestIdentityCheck = {
+  REGISTERED_EMAIL: 'REGISTERED_EMAIL',
+  PRODUCT_SIGN_IN: 'PRODUCT_SIGN_IN',
+  OTHER: 'OTHER',
+} as const;
+
+export type OpenPersonalDataRequestRequestKind = typeof OpenPersonalDataRequestRequestKind[keyof typeof OpenPersonalDataRequestRequestKind];
+
+
+export const OpenPersonalDataRequestRequestKind = {
+  ACCESS: 'ACCESS',
+  PORTABILITY: 'PORTABILITY',
+  RECTIFICATION: 'RECTIFICATION',
+  ERASURE: 'ERASURE',
+  RESTRICTION: 'RESTRICTION',
+  OBJECTION: 'OBJECTION',
+} as const;
+
+export interface OpenPersonalDataRequestRequest {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+  askedOn: string;
+  /**
+     * @minLength 3
+     * @maxLength 254
+     */
+  email: string;
+  identityCheck?: OpenPersonalDataRequestRequestIdentityCheck;
+  kind: OpenPersonalDataRequestRequestKind;
+  /** @maxLength 200 */
+  name?: string;
+  /** @maxLength 20 */
+  ticketNumber?: string;
+}
+
 export interface OpenSessionRequest {
   /**
      * @minLength 1
@@ -10566,6 +10640,144 @@ export interface PersonalAccessTokensSetting {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   updatedAt: string | null;
+}
+
+export type PersonalDataRequestExtensionReason = typeof PersonalDataRequestExtensionReason[keyof typeof PersonalDataRequestExtensionReason];
+
+
+export const PersonalDataRequestExtensionReason = {
+  COMPLEX: 'COMPLEX',
+  MANY_REQUESTS: 'MANY_REQUESTS',
+} as const;
+
+export interface PrivacyAttendant {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  agentId: string;
+  /** @nullable */
+  displayName: string | null;
+}
+
+/**
+ * @nullable
+ */
+export type PersonalDataRequestExtension = {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  at: string;
+  by: PrivacyAttendant;
+  reason: PersonalDataRequestExtensionReason;
+} | null;
+
+/**
+ * @nullable
+ */
+export type PersonalDataRequestIdentityCheck = typeof PersonalDataRequestIdentityCheck[keyof typeof PersonalDataRequestIdentityCheck] | null;
+
+
+export const PersonalDataRequestIdentityCheck = {
+  REGISTERED_EMAIL: 'REGISTERED_EMAIL',
+  PRODUCT_SIGN_IN: 'PRODUCT_SIGN_IN',
+  OTHER: 'OTHER',
+} as const;
+
+export type PersonalDataRequestKind = typeof PersonalDataRequestKind[keyof typeof PersonalDataRequestKind];
+
+
+export const PersonalDataRequestKind = {
+  ACCESS: 'ACCESS',
+  PORTABILITY: 'PORTABILITY',
+  RECTIFICATION: 'RECTIFICATION',
+  ERASURE: 'ERASURE',
+  RESTRICTION: 'RESTRICTION',
+  OBJECTION: 'OBJECTION',
+} as const;
+
+/**
+ * @nullable
+ */
+export type PersonalDataRequestOutcomeReason = typeof PersonalDataRequestOutcomeReason[keyof typeof PersonalDataRequestOutcomeReason] | null;
+
+
+export const PersonalDataRequestOutcomeReason = {
+  IDENTITY_NOT_PROVEN: 'IDENTITY_NOT_PROVEN',
+  UNFOUNDED_OR_EXCESSIVE: 'UNFOUNDED_OR_EXCESSIVE',
+  LEGAL_DUTY: 'LEGAL_DUTY',
+  LEGAL_CLAIMS: 'LEGAL_CLAIMS',
+  NOT_OURS: 'NOT_OURS',
+  WITHDRAWN: 'WITHDRAWN',
+} as const;
+
+export type PersonalDataRequestOutcomeResult = typeof PersonalDataRequestOutcomeResult[keyof typeof PersonalDataRequestOutcomeResult];
+
+
+export const PersonalDataRequestOutcomeResult = {
+  ANSWERED: 'ANSWERED',
+  REJECTED: 'REJECTED',
+} as const;
+
+/**
+ * @nullable
+ */
+export type PersonalDataRequestOutcome = {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  at: string;
+  by: PrivacyAttendant;
+  /** @nullable */
+  reason: PersonalDataRequestOutcomeReason;
+  result: PersonalDataRequestOutcomeResult;
+} | null;
+
+/**
+ * @nullable
+ */
+export type PersonalDataRequestPerson = {
+  email: string;
+  /** @nullable */
+  name: string | null;
+} | null;
+
+/**
+ * @nullable
+ */
+export type PersonalDataRequestTicket = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  number: string;
+} | null;
+
+export interface PersonalDataRequest {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+  askedOn: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+  dueOn: string;
+  /** @nullable */
+  extension: PersonalDataRequestExtension;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @nullable */
+  identityCheck: PersonalDataRequestIdentityCheck;
+  kind: PersonalDataRequestKind;
+  number: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  openedAt: string;
+  openedBy: PrivacyAttendant;
+  /** @nullable */
+  outcome: PersonalDataRequestOutcome;
+  /** @nullable */
+  person: PersonalDataRequestPerson;
+  /** @nullable */
+  ticket: PersonalDataRequestTicket;
+}
+
+export interface PersonalDataRequestOpened {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  number: string;
+}
+
+export interface PersonalDataRequestPage {
+  items: PersonalDataRequest[];
+  /** @nullable */
+  nextCursor: string | null;
 }
 
 export type PostBulletinUpdateRequestStage = typeof PostBulletinUpdateRequestStage[keyof typeof PostBulletinUpdateRequestStage];
@@ -11702,6 +11914,22 @@ export interface RegisterMailboxRequest {
      * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   productId: string | null;
+}
+
+export type RejectPersonalDataRequestRequestReason = typeof RejectPersonalDataRequestRequestReason[keyof typeof RejectPersonalDataRequestRequestReason];
+
+
+export const RejectPersonalDataRequestRequestReason = {
+  IDENTITY_NOT_PROVEN: 'IDENTITY_NOT_PROVEN',
+  UNFOUNDED_OR_EXCESSIVE: 'UNFOUNDED_OR_EXCESSIVE',
+  LEGAL_DUTY: 'LEGAL_DUTY',
+  LEGAL_CLAIMS: 'LEGAL_CLAIMS',
+  NOT_OURS: 'NOT_OURS',
+  WITHDRAWN: 'WITHDRAWN',
+} as const;
+
+export interface RejectPersonalDataRequestRequest {
+  reason: RejectPersonalDataRequestRequestReason;
 }
 
 export interface RelateTicketRequest {
@@ -17862,6 +18090,28 @@ limit?: number;
  */
 cursor?: string;
 };
+
+export type PersonalDataRequestsListParams = {
+state?: PersonalDataRequestsListState;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type PersonalDataRequestsListState = typeof PersonalDataRequestsListState[keyof typeof PersonalDataRequestsListState];
+
+
+export const PersonalDataRequestsListState = {
+  OPEN: 'OPEN',
+  CLOSED: 'CLOSED',
+} as const;
 
 export type ProductGroupWidgetLogosUploadBody = {
   /** The logo (PNG, WebP or JPEG; never SVG), at most 256 KB and 1024 px on its longer side */

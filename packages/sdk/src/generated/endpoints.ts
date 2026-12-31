@@ -126,6 +126,7 @@ import type {
   ChangeTicketTagsRequest,
   ChangeTicketTopicRequest,
   CheckAutomationStatusRequest,
+  CheckRequesterIdentityRequest,
   CheckWorkflowAutomationsRequest,
   ChooseSlackChannelRequest,
   ChooseTicketSearchEngineRequest,
@@ -257,6 +258,7 @@ import type {
   ExamSaved,
   ExamsPassesParams,
   ExchangeTokenRequest,
+  ExtendPersonalDataRequestRequest,
   FirstSteps,
   FoundArticleList,
   GenerateArticleCaptionsRequest,
@@ -348,6 +350,7 @@ import type {
   OfferedCertificateList,
   OidcAuthorization,
   OpenInternalRequestRequest,
+  OpenPersonalDataRequestRequest,
   OpenSessionRequest,
   OpenTicketRequest,
   OrganizationBrand,
@@ -362,6 +365,10 @@ import type {
   PersonalAccessTokensListParams,
   PersonalAccessTokensOwnListParams,
   PersonalAccessTokensSetting,
+  PersonalDataRequest,
+  PersonalDataRequestOpened,
+  PersonalDataRequestPage,
+  PersonalDataRequestsListParams,
   PostBulletinUpdateRequest,
   PreviewAcademyPortalRequest,
   PreviewGroupAcademyPortalRequest,
@@ -414,6 +421,7 @@ import type {
   RefreshSessionRequest,
   RegisterAgentRequest,
   RegisterMailboxRequest,
+  RejectPersonalDataRequestRequest,
   RelateTicketRequest,
   RelatedTicketList,
   RemoveAgentAvatarRequest,
@@ -1024,6 +1032,48 @@ export const getAgentsMarkPlatformAdminUrl = (id: string,) => {
 export const agentsMarkPlatformAdmin = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
 
   return tasukeFetch<void>(getAgentsMarkPlatformAdminUrl(id),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+export const getAgentsRevokePrivacyOfficerUrl = (id: string,) => {
+
+
+
+
+  return `/v1/agents/${encodeURIComponent(String(id))}/privacy-officer`
+}
+
+export const agentsRevokePrivacyOfficer = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getAgentsRevokePrivacyOfficerUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getAgentsGrantPrivacyOfficerUrl = (id: string,) => {
+
+
+
+
+  return `/v1/agents/${encodeURIComponent(String(id))}/privacy-officer`
+}
+
+export const agentsGrantPrivacyOfficer = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getAgentsGrantPrivacyOfficerUrl(id),
   {
     ...options,
     method: 'PUT'
@@ -10193,6 +10243,219 @@ export const personalAccessTokensRevoke = async (id: string, options?: Parameter
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export const getPersonalDataRequestsListUrl = (params?: PersonalDataRequestsListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/privacy/requests?${stringifiedParams}` : `/v1/privacy/requests`
+}
+
+export const personalDataRequestsList = async (params?: PersonalDataRequestsListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<PersonalDataRequestPage> => {
+
+  return tasukeFetch<PersonalDataRequestPage>(getPersonalDataRequestsListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getPersonalDataRequestsOpenUrl = () => {
+
+
+
+
+  return `/v1/privacy/requests`
+}
+
+export const personalDataRequestsOpen = async (openPersonalDataRequestRequest: OpenPersonalDataRequestRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<PersonalDataRequestOpened> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<PersonalDataRequestOpened>(getPersonalDataRequestsOpenUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(openPersonalDataRequestRequest)
+  }
+);}
+
+
+
+export const getPersonalDataRequestsReadUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}`
+}
+
+export const personalDataRequestsRead = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<PersonalDataRequest> => {
+
+  return tasukeFetch<PersonalDataRequest>(getPersonalDataRequestsReadUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getPersonalDataRequestsAnswerUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/answer`
+}
+
+export const personalDataRequestsAnswer = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getPersonalDataRequestsAnswerUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export const getPersonalDataRequestsExtendUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/extension`
+}
+
+export const personalDataRequestsExtend = async (id: string,
+    extendPersonalDataRequestRequest: ExtendPersonalDataRequestRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getPersonalDataRequestsExtendUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(extendPersonalDataRequestRequest)
+  }
+);}
+
+
+
+export const getPersonalDataRequestsIdentityCheckUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/identity-check`
+}
+
+export const personalDataRequestsIdentityCheck = async (id: string,
+    checkRequesterIdentityRequest: CheckRequesterIdentityRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getPersonalDataRequestsIdentityCheckUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(checkRequesterIdentityRequest)
+  }
+);}
+
+
+
+export const getPersonalDataRequestsRejectUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/rejection`
+}
+
+export const personalDataRequestsReject = async (id: string,
+    rejectPersonalDataRequestRequest: RejectPersonalDataRequestRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getPersonalDataRequestsRejectUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(rejectPersonalDataRequestRequest)
   }
 );}
 
