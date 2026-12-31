@@ -15,6 +15,7 @@ const FILES: Readonly<Record<string, readonly string[]>> = {
   installation: ['platform/installation/index.vue', 'platform/installation/slack.vue', 'platform/installation/gmail.vue'],
   aiAssistants: ['platform/ai-assistants/index.vue', 'platform/ai-assistants/[client].vue'],
   linearConnection: ['platform/linear.vue'],
+  privacy: ['platform/privacy/index.vue', 'platform/privacy/[id].vue'],
   productGroups: ['platform/product-groups/index.vue', 'platform/product-groups/[groupId].vue'],
   organizationBrand: ['platform/brand.vue'],
   organizationPublicPages: ['platform/public-pages.vue'],
