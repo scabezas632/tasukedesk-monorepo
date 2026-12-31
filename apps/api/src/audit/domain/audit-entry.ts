@@ -67,6 +67,8 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
   ['products.organization-custom-field-unification-', new Set(['tickets', 'topicRules', 'conditions', 'automationRules'])],
   // ADR-0124 §3: a product's Linear link is audited with what a comment from Linear becomes; its contracts bound it to a closed enum.
   ['linear.product-link', new Set(['commentMode'])],
+  // ADR-0192 §4: a report dashboard is audited with the least role that sees it; its contract bounds it to the roles of a product.
+  ['analytics.report-dashboard-', new Set(['minimumRole'])],
   // ADR-0170 §3: which publication of an article it is, a whole number, and the day of its next review; a ticket's `number` stays out.
   ['knowledge.article-', new Set(['number', 'reviewOn'])],
   // ADR-0170 §6: which exam it is now, a whole number.

@@ -1,0 +1,13 @@
+import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import type { Option, Result } from '../../shared/kernel/result.js';
+import type { ReportDashboard } from './report-dashboard.js';
+
+/** The report dashboards of the tenant of the work in progress (ADR-0192). An id that is not one finds nothing. */
+export interface ReportDashboardRepository {
+  findById(id: string): Promise<Option<ReportDashboard>>;
+  /** Written with its events, conditional on the version it was loaded with; a deleted one is removed. */
+  save(dashboard: ReportDashboard): Promise<Result<void, ConcurrencyError>>;
+  countByProduct(productId: string): Promise<number>;
+  /** All of a product, in the order they were created. */
+  listByProduct(productId: string): Promise<readonly ReportDashboard[]>;
+}

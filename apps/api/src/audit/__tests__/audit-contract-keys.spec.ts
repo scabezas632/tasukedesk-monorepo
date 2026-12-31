@@ -1,5 +1,5 @@
 import {
-  automationsEventSchemas, bulletinsEventSchemas, cannedResponsesEventSchemas, contactsEventSchemas, escalationsEventSchemas, identityEventSchemas, installationEventSchemas, knowledgeEventSchemas, linearEventSchemas, mcpEventSchemas, notificationsEventSchemas, privacyEventSchemas, productsCustomFieldEventSchemas, productsEventSchemas, productsStatusEventSchemas, productsTagEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas, ticketingEventSchemas,
+  analyticsEventSchemas, automationsEventSchemas, bulletinsEventSchemas, cannedResponsesEventSchemas, contactsEventSchemas, escalationsEventSchemas, identityEventSchemas, installationEventSchemas, knowledgeEventSchemas, linearEventSchemas, mcpEventSchemas, notificationsEventSchemas, privacyEventSchemas, productsCustomFieldEventSchemas, productsEventSchemas, productsStatusEventSchemas, productsTagEventSchemas, productsTopicEventSchemas, productsWorkflowEventSchemas, ticketingEventSchemas,
 } from '@tasuke/contracts';
 import type { z } from 'zod';
 import { describe, expect, it } from 'vitest';
@@ -14,6 +14,7 @@ import { isAuditedKey } from '../domain/audit-entry.js';
 const FREE_TEXT = 'Jane Doe <jane@example.test> wrote: please call me';
 
 const registries: Record<string, z.ZodType> = {
+  ...analyticsEventSchemas,
   ...contactsEventSchemas,
   ...identityEventSchemas,
   ...productsEventSchemas,

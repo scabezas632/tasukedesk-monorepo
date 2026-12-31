@@ -21,7 +21,39 @@ export class InvalidReportCardError extends DomainError {
   constructor(
     readonly field: ReportCardField,
     readonly reason: ReportCardFieldReason,
+    /** Which card of the dashboard, from 0; none when a card is tried on its own. */
+    readonly position?: number,
   ) {
-    super(`Invalid report card: ${field} (${reason})`, { problemField: { field, reason } });
+    super(`Invalid report card: ${field} (${reason})`, { problemField: { field: position === undefined ? field : `cards.${String(position)}.${field}`, reason } });
+  }
+}
+
+export type ReportDashboardField = 'name' | 'periodDays' | 'minimumRole' | 'cards';
+export type ReportDashboardFieldReason = 'REQUIRED' | 'TOO_LONG' | 'TOO_MANY' | 'INVALID' | 'REPEATED' | 'ABOVE_OWN_ROLE';
+
+/** A dashboard breaks a rule of ADR-0192. `ABOVE_OWN_ROLE`: nobody publishes for a role above their own (§4). */
+export class InvalidReportDashboardError extends DomainError {
+  readonly code = 'INVALID_REPORT_DASHBOARD';
+  constructor(
+    readonly field: ReportDashboardField,
+    readonly reason: ReportDashboardFieldReason,
+  ) {
+    super(`Invalid report dashboard: ${field} (${reason})`, { problemField: { field, reason } });
+  }
+}
+
+/** No such dashboard in the product, or one the caller may not see (a 404 either way: nobody learns it exists). */
+export class ReportDashboardNotFoundError extends DomainError {
+  readonly code = 'REPORT_DASHBOARD_NOT_FOUND';
+  constructor() {
+    super('No such report dashboard');
+  }
+}
+
+/** The product already keeps the most dashboards it may. */
+export class ReportDashboardLimitReachedError extends DomainError {
+  readonly code = 'REPORT_DASHBOARD_LIMIT_REACHED';
+  constructor(readonly limit: number) {
+    super(`The product already keeps ${String(limit)} report dashboards`);
   }
 }

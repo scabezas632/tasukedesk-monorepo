@@ -20,3 +20,7 @@ export const RESOLUTION_TICKETS_READER = Symbol('ResolutionTicketsReader');
 export const REPORT_TICKETS_READER = Symbol('ReportTicketsReader');
 /** `ReportEscalationsReader`: what the report dashboards ask of the escalations, implemented by escalations (ADR-0192 §5). */
 export const REPORT_ESCALATIONS_READER = Symbol('ReportEscalationsReader');
+/** The Mongoose model of `report_dashboards`, one per tenant location (`TenantModels`). */
+export const REPORT_DASHBOARD_MODEL = Symbol('ReportDashboardModel');
+/** `ReportDashboardRepository`: the report dashboards of each product (ADR-0192). */
+export const REPORT_DASHBOARD_REPOSITORY = Symbol('ReportDashboardRepository');
