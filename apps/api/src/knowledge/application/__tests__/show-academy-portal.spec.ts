@@ -9,6 +9,8 @@ import { ProductAdministrationNotAllowedError } from '../../../shared/kernel/pro
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
 import { Some } from '../../../shared/kernel/result.js';
 import { withHeader } from '../../../shared/kernel/widget-appearance.js';
+import type { SuggestableArticle } from '../../domain/article.repository.js';
+import type { PublishedCourse } from '../../domain/course.repository.js';
 import { InvalidAcademyPortalError } from '../../domain/academy-portal.errors.js';
 import { AcademyPortal } from '../../domain/academy-portal.js';
 import type { AcademyPortalChanges, AcademyPortalOwner, AcademyPortalValues } from '../../domain/academy-portal.js';
@@ -31,21 +33,28 @@ describe('the page of a portal', () => {
   let settings: InMemoryKnowledgeSettingsRepository;
   let active: boolean;
   let asked: unknown[];
+  let products: readonly string[];
+  let courses: Array<Pick<PublishedCourse, 'productId' | 'articleIds' | 'certificate'>>;
+  let articles: Array<{ productId: string } & Pick<SuggestableArticle, 'id'> & { video: object | null }>;
+  let read: number;
   let show: ShowAcademyPortal;
   let preview: PreviewAcademyPortal;
   beforeEach(() => {
     portals = new InMemoryAcademyPortalRepository();
     settings = new InMemoryKnowledgeSettingsRepository();
     active = true;
-    asked = [];
+    [asked, products, courses, articles, read] = [[], [PRODUCT], [], [], 0];
     const deps = {
       portals,
       settings,
       owners: {
         find: ({ productId }: AcademyPortalOwner) => Promise.resolve(Some({ name: productId === undefined ? 'Portal' : 'iBuilder Obras', identified: true, active })),
         groupsWith: () => Promise.resolve([]),
+        productsOf: () => Promise.resolve(products),
       },
       looks: { lookOf: (...asking: unknown[]) => (asked.push(asking), Promise.resolve(DEFAULT_PUBLIC_PAGE_APPEARANCE)) },
+      courses: { listPublished: (ids: readonly string[]) => (read++, Promise.resolve(courses.filter(({ productId }) => ids.includes(productId)) as unknown as readonly PublishedCourse[])) },
+      articles: { listPublished: (id: string) => Promise.resolve(articles.filter(({ productId }) => productId === id) as unknown as readonly SuggestableArticle[]) },
       domains: [{ name: DOMAIN, url: `https://${DOMAIN}` }],
     };
     show = new ShowAcademyPortal(deps);
@@ -61,7 +70,7 @@ describe('the page of a portal', () => {
       owner: { productId: PRODUCT }, url: `https://${DOMAIN}`, locale: 'es', title: 'iBuilder Obras', accountName: 'iBuilder',
       welcome: { title: 'Bienvenido', text: 'Aprende a usar iBuilder' },
       links: [{ label: 'Ayuda', url: 'https://www.example.com/ayuda' }, { label: 'Contact', url: 'https://www.example.com/contacto' }],
-      appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, ownHeader: false,
+      appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE, ownHeader: false, inside: { courses: false, videos: false, certificates: false },
     });
     expect(asked).toEqual([[{ productId: PRODUCT }, `https://${DOMAIN}`]]);
   });
@@ -94,6 +103,49 @@ describe('the page of a portal', () => {
     const own = { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, colors: { light: withHeader(light, header), dark: withHeader(dark, header) } };
     const { appearance, ownHeader } = await page();
     expect([appearance, ownHeader]).toEqual([own, true]);
+  });
+
+  describe('says what is inside (ADR-0186), and only what is true of what is published now', () => {
+    const inside = async () => (await page()).inside;
+    const named = async (productId: string) => expectOk(await settings.save(KnowledgeSettings.fromSnapshot({ ...KnowledgeSettings.initial(productId).toSnapshot(), academyName: 'Academia' })));
+    const [READ, SEEN, GONE] = ['f1', 'f2', 'f3'];
+    beforeEach(async () => {
+      await keep();
+      articles = [{ productId: PRODUCT, id: READ, video: null }, { productId: PRODUCT, id: SEEN, video: {} }];
+    });
+
+    it('has courses once one of them has something to read, and videos when they have one', async () => {
+      courses = [{ productId: PRODUCT, articleIds: [GONE], certificate: true }];
+      await named(PRODUCT);
+      expect(await inside()).toEqual({ courses: false, videos: false, certificates: false }); // nobody finds that course
+      courses.push({ productId: PRODUCT, articleIds: [GONE, READ], certificate: false });
+      expect(await inside()).toEqual({ courses: true, videos: false, certificates: false });
+      courses.push({ productId: PRODUCT, articleIds: [SEEN], certificate: false });
+      expect(await inside()).toEqual({ courses: true, videos: true, certificates: false });
+    });
+
+    it('has certificates when a course gives one, which takes an academy with a name (ADR-0170 §8)', async () => {
+      courses = [{ productId: PRODUCT, articleIds: [READ], certificate: true }];
+      expect((await inside()).certificates).toBe(false);
+      await named(PRODUCT);
+      expect((await inside()).certificates).toBe(true);
+    });
+
+    it('counts every product of a group, and none that is off', async () => {
+      const other = '00000000-0000-7000-8000-0000000000ab';
+      [courses, articles] = [[{ productId: other, articleIds: [SEEN], certificate: true }], [{ productId: other, id: SEEN, video: {} }]];
+      await named(other);
+      products = [PRODUCT, other];
+      expect(await inside()).toEqual({ courses: true, videos: true, certificates: true });
+      products = [PRODUCT];
+      expect(await inside()).toEqual({ courses: false, videos: false, certificates: false });
+    });
+
+    it('is not looked for once the customer is in, who sees it', async () => {
+      courses = [{ productId: PRODUCT, articleIds: [READ], certificate: false }];
+      const shown = (await show.execute({ domain: DOMAIN, signedIn: true })).unwrap();
+      expect([shown.inside.courses, read]).toEqual([false, 0]);
+    });
   });
 
   it('is nothing in a domain without a portal on, in one that the installation no longer has, nor for a product that was turned off', async () => {
@@ -131,6 +183,11 @@ describe('the page of a portal', () => {
       expect([await headerWith({}), await headerWith({ headerColor: '#1e3a8a' }), await headerWith({ headerColor: null })]).toEqual([
         ['#0f766e', true], ['#1e3a8a', true], [DEFAULT_PUBLIC_PAGE_APPEARANCE.colors.light.headerBackground, false],
       ]);
+    });
+
+    it('says what is inside now, as a visitor will read it', async () => {
+      [courses, articles] = [[{ productId: PRODUCT, articleIds: ['f2'], certificate: false }], [{ productId: PRODUCT, id: 'f2', video: {} }]];
+      expect(expectOk(await see()).inside).toEqual({ courses: true, videos: true, certificates: false });
     });
 
     it('needs nothing kept, and is in the language asked for', async () => {

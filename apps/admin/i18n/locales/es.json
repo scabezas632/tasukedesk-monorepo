@@ -10674,7 +10674,7 @@
         "heading": "Título",
         "headingHint": "Si lo dejas en blanco, es el nombre de la academia.",
         "text": "Texto",
-        "textHint": "Si lo dejas en blanco, invita a entrar para ver los artículos y seguir el avance.",
+        "textHint": "Va con lo que hay en la academia, que la página dice sola: respuestas, cursos y certificados. Puedes dejarlo en blanco.",
         "links": "Enlaces",
         "linksHint": "Hasta {max}. Por ejemplo, tu sitio o tu página de ayuda.",
         "linkOf": "Enlace {number}",

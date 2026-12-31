@@ -10674,7 +10674,7 @@
         "heading": "Title",
         "headingHint": "If you leave it blank, it is the name of the academy.",
         "text": "Text",
-        "textHint": "If you leave it blank, it invites people to sign in to read the articles and keep track of their progress.",
+        "textHint": "It goes with what the academy has, which the page says by itself: answers, courses and certificates. You can leave it blank.",
         "links": "Links",
         "linksHint": "Up to {max}. For example, your website or your help page.",
         "linkOf": "Link {number}",

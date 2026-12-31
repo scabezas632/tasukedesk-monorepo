@@ -62,6 +62,8 @@ describe('the portals of the academy through the app', () => {
     const shown = await home().expect(200).expect('Content-Type', 'text/html; charset=utf-8');
     expect(shown.text).toMatch(/<h1>Bienvenido<\/h1>[\s\S]*Aprende a usar iBuilder[\s\S]*Entrar con iBuilder/); // the browser says no language: it is in Spanish
     expect(shown.text).toContain('--header: #1e3a8a;');
+    expect(shown.text).toContain('Respuestas para seguir trabajando');
+    expect(shown.text).not.toMatch(/Cursos cortos|Un certificado a tu nombre/); // nothing of what this academy does not have (ADR-0186)
     expect((await home().set('Accept-Language', 'en')).text).toMatch(/Sign in with iBuilder[\s\S]*<a href="https:\/\/www\.example\.com\/ayuda">Help<\/a>/);
     await w.http.get('/').set('Host', CUSTOMERS).expect(404).expect('Content-Type', 'text/html; charset=utf-8'); // the portal took the other domain
     await w.http.post(`/v1/products/${w.productA}/deactivate`).set(world.owner).expect(204);

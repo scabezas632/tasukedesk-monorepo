@@ -46,6 +46,10 @@ Se compararon tres maneras de mostrar los pasos:
   - En una lección esa barra no está. Arriba van la vuelta al curso, «Paso 2 de 5» y «Pasos», que abre el contenido del curso. Abajo va
     solo el botón que sigue.
   - Quién ve lo que se completa se dice arriba del artículo y no al pie, siempre antes de completarlo (ADR-0170 §10).
+- **La bienvenida dice qué hay adentro:** respuestas, cursos y certificados. Cursos y certificados se nombran solo si hoy hay alguno
+  publicado, y el video, solo si un curso tiene uno. Nunca dice cuáles ni cuántos, porque la lee cualquiera.
+  - El botón para entrar usa el color de la marca, o el más parecido donde su texto se lee con un contraste de 4,5:1.
+  - En un teléfono, el botón va antes que la lista.
 - **«Ampliar» y «Reducir» desaparecen:** plegaban una columna que ya no existe.
 
 ## Consecuencias
@@ -53,7 +57,7 @@ Se compararon tres maneras de mostrar los pasos:
 - El video y el texto ganan ancho en todas las páginas.
 - Lo que dice el video queda a un clic en las lecciones de un curso.
 - La academia incrustada en un producto no cambia: la decisión es solo del portal.
-- No cambia la API ni los datos.
+- No cambian los datos. Para la bienvenida, el portal lee qué cursos hay publicados cada vez que alguien abre la página sin sesión.
 
 ## Alternativas
 

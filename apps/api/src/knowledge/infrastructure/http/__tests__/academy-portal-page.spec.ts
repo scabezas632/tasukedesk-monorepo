@@ -13,7 +13,7 @@ import type { AcademyPortalVisitor } from '../academy-portal-page.js';
 const [PRODUCT, GROUP, ARTICLE] = ['aa', 'ba', 'f1'].map((end) => `00000000-0000-7000-8000-0000000000${end}`) as [string, string, string];
 const LOGO = 'https://academia.example.com/v1/widget/logos/p/sun';
 const page = (over: Partial<AcademyPortalPage> = {}, look: Partial<PublicPageAppearance> = {}): AcademyPortalPage => ({
-  owner: { productId: PRODUCT }, url: 'https://academia.example.com', locale: 'es', title: 'Academia iBuilder', accountName: 'iBuilder', welcome: { title: '', text: '' }, links: [], ownHeader: false,
+  owner: { productId: PRODUCT }, url: 'https://academia.example.com', locale: 'es', title: 'Academia iBuilder', accountName: 'iBuilder', welcome: { title: '', text: '' }, links: [], ownHeader: false, inside: { courses: false, videos: false, certificates: false },
   appearance: { ...DEFAULT_PUBLIC_PAGE_APPEARANCE, ...look }, ...over,
 });
 const outside = (over: Partial<Extract<AcademyPortalVisitor, { signedIn: false }>> = {}): AcademyPortalVisitor => ({ signedIn: false, refused: false, articleId: undefined, ...over });
@@ -24,12 +24,15 @@ const whoseOf = (html: string): string => /<(p|h1)[^>]* class="whose">([\s\S]*?)
 /** What a person reads of it, in order. */
 const read = (html: string): string => bodyOf(html).replace(/<(script|template|noscript)[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
+const ANSWERS = 'Respuestas para seguir trabajando Busca lo que necesitas hacer y sigue los pasos.';
+const ACCOUNT = 'Usa la misma cuenta con la que entras al sistema.';
+
 /** ADR-0176 §3, §5: the welcome of who has not entered, and the academy of who has, in the look of its owner. */
 describe('the page of a portal', () => {
   it('welcomes with what the administrator wrote, or with words of its own, and takes nobody to the product by itself', () => {
     const written = page({ welcome: { title: 'Bienvenido', text: 'Aprende a usar iBuilder' }, links: [{ label: 'Ayuda', url: 'https://www.example.com/ayuda' }] });
-    expect(read(renderAcademyPortal(written, outside()))).toBe('Academia iBuilder Bienvenido Aprende a usar iBuilder Entrar con iBuilder Ayuda');
-    expect(read(renderAcademyPortal(page(), outside()))).toBe('Academia iBuilder Entra con tu cuenta para ver los artículos y seguir tu avance. Entrar con iBuilder');
+    expect(read(renderAcademyPortal(written, outside()))).toBe(`Academia iBuilder Bienvenido Aprende a usar iBuilder ${ANSWERS} Entrar con iBuilder ${ACCOUNT} Ayuda`);
+    expect(read(renderAcademyPortal(page(), outside()))).toBe(`Academia iBuilder ${ANSWERS} Entrar con iBuilder ${ACCOUNT}`);
     expect(read(renderAcademyPortal(page({ locale: 'en' }), outside()))).toContain('Sign in with iBuilder');
     const html = renderAcademyPortal(written, outside());
     expect(html).toContain('<nav aria-label="Enlaces"><a href="https://www.example.com/ayuda">Ayuda</a></nav>');
@@ -37,9 +40,35 @@ describe('the page of a portal', () => {
     expect(html).toContain('<html lang="es"');
   });
 
+  it('says what is inside, and nothing that this academy does not have (ADR-0186)', () => {
+    const items = (inside: Partial<AcademyPortalPage['inside']>, locale: AcademyPortalPage['locale'] = 'es') => {
+      const html = renderAcademyPortal(page({ locale, inside: { courses: false, videos: false, certificates: false, ...inside } }), outside());
+      return [...(/<ul class="inside" role="list">([\s\S]*?)<\/ul>/.exec(html)?.[1] ?? '').matchAll(/<li>([\s\S]*?)<\/li>/g)].map(([, item = '']) => read(`<body>${item}</body>`));
+    };
+    const certificate = 'Un certificado a tu nombre Al terminar los cursos que lo entregan.';
+    expect(items({})).toEqual([ANSWERS]);
+    expect(items({ courses: true })).toEqual([ANSWERS, 'Cursos cortos Los dejas cuando quieras y sigues donde ibas.']);
+    expect(items({ courses: true, videos: true, certificates: true })).toEqual([ANSWERS, 'Cursos cortos, con video y texto Los dejas cuando quieras y sigues donde ibas.', certificate]);
+    expect(items({ courses: true, videos: true, certificates: true }, 'en')).toEqual([
+      'Answers to keep working Search for what you need to do and follow the steps.', 'Short courses, with video and text Leave them whenever you want and go on where you were.', 'A certificate in your name When you finish the courses that give one.',
+    ]);
+    expect(renderAcademyPortal(page({ inside: { courses: true, videos: true, certificates: true } }), INSIDE)).not.toContain('class="inside"');
+  });
+
+  it.each([['#2494ff', '#ffffff'], ['#ffc53d', '#ffffff'], ['#1e3a8a', '#ffffff'], ['#0b1220', '#111827']])('writes its buttons where they are read: %s under %s', (accent, accentInk) => {
+    const colors = { ...DEFAULT_PUBLIC_PAGE_APPEARANCE.colors.light, accent: parseHexColor(accent).unwrap(), accentInk: parseHexColor(accentInk).unwrap() };
+    for (const visitor of [outside(), INSIDE]) {
+      const html = renderAcademyPortal(page({}, { theme: 'light', colors: { light: colors, dark: colors } }), visitor);
+      const go = parseHexColor(/--go: (#\w+);/.exec(html)?.[1] ?? '').unwrap();
+      expect(contrastRatio(go, colors.accentInk)).toBeGreaterThanOrEqual(4.5);
+      if (contrastRatio(colors.accent, colors.accentInk) >= 4.5) expect(go).toBe(accent); // the one of the brand, whenever it can be read
+      expect(html).toContain('main form button { overflow-wrap: anywhere; background: var(--go); }');
+    }
+  });
+
   it('takes the article of the link through signing in, and says when it did not work', () => {
     const html = renderAcademyPortal(page(), outside({ articleId: ARTICLE, refused: true }));
-    expect(html).toContain(`<form method="post" action="/sign-in"><input type="hidden" name="tasuke-article" value="${ARTICLE}"><button>Entrar con iBuilder</button></form>`);
+    expect(html).toContain(`<form method="post" action="/sign-in"><input type="hidden" name="tasuke-article" value="${ARTICLE}"><button>Entrar con iBuilder<svg class="next" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button></form>`);
     expect(html).toContain('<p class="message alert" role="alert">No pudimos completar el ingreso. Vuelve a intentarlo.</p>');
     expect(renderAcademyPortal(page(), outside())).not.toContain('role="alert"');
   });

@@ -14,6 +14,8 @@ export interface AcademyPortalOwnerFacts {
 export interface AcademyPortalOwners {
   /** `None` for one that does not exist in the organization. */
   find(owner: AcademyPortalOwner): Promise<Option<AcademyPortalOwnerFacts>>;
+  /** The products whose articles its academy has, but those that are off: itself, or the ones of the group. None for one that does not exist. */
+  productsOf(owner: AcademyPortalOwner): Promise<readonly string[]>;
   /** The groups that have the product, oldest first: the academy of each one has its articles. */
   groupsWith(productId: string): Promise<readonly string[]>;
 }

@@ -28,11 +28,12 @@ export class AcademyPortalPageController {
   @Get()
   async open(@Req() request: AcademyPortalRequest, @Query() query: Readonly<Record<string, unknown>>, @Res({ passthrough: true }) response: { setHeader(name: string, value: string): unknown }): Promise<string> {
     const [domain, acceptLanguage] = [domainOf(request), request.headers['accept-language']];
-    const page = await this.portal.execute({ domain, acceptLanguage: typeof acceptLanguage === 'string' ? acceptLanguage : undefined });
+    const secret = cookieIn(request.headers['cookie'], SESSION_COOKIE);
+    const signedIn = secret !== undefined && (await this.sessions.isOpen(domain, secret));
+    const page = await this.portal.execute({ domain, acceptLanguage: typeof acceptLanguage === 'string' ? acceptLanguage : undefined, signedIn });
     if (page.isNone()) throw new NotFoundException();
     for (const [name, value] of Object.entries(this.headers)) response.setHeader(name, value);
-    const secret = cookieIn(request.headers['cookie'], SESSION_COOKIE);
-    if (secret !== undefined && (await this.sessions.isOpen(domain, secret))) return renderAcademyPortal(page.unwrap(), { signedIn: true });
+    if (signedIn) return renderAcademyPortal(page.unwrap(), { signedIn: true });
     const article = query[PORTAL_ARTICLE];
     return renderAcademyPortal(page.unwrap(), { signedIn: false, refused: query['sign-in'] === 'failed', articleId: typeof article === 'string' ? canonicalUuid(article) : undefined });
   }

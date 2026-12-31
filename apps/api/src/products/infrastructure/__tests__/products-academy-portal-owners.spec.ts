@@ -14,7 +14,7 @@ describe('ProductsAcademyPortalOwners', () => {
     new ProductsAcademyPortalOwners(
       { findById: (id) => Promise.resolve((asked.push(id), id === PRODUCT ? Some({ name: 'iBuilder Obras', customerIdentity, active } as unknown as Product) : None)) },
       {
-        findById: (id) => Promise.resolve((asked.push(id), id === GROUP ? Some({ name: 'iBuilder', customerIdentity } as unknown as ProductGroup) : None)),
+        findById: (id) => Promise.resolve((asked.push(id), id === GROUP ? Some({ name: 'iBuilder', customerIdentity, members: [PRODUCT, OTHER] } as unknown as ProductGroup) : None)),
         findAll: () => Promise.resolve([{ id: OTHER, members: [] }, { id: GROUP, members: [PRODUCT] }] as unknown as ProductGroup[]),
       },
     );
@@ -28,6 +28,14 @@ describe('ProductsAcademyPortalOwners', () => {
   it('answers the groups that have the product', async () => {
     expect(await owners(identity).groupsWith(PRODUCT.toUpperCase())).toEqual([GROUP]);
     expect(await owners(identity).groupsWith(GROUP)).toEqual([]);
+  });
+
+  it('answers the products whose articles its academy has: itself, or those of the group that are on', async () => {
+    const all = (active: boolean) => owners(identity, active);
+    expect(await all(true).productsOf({ productId: PRODUCT.toUpperCase() })).toEqual([PRODUCT]);
+    expect(await all(true).productsOf({ groupId: GROUP })).toEqual([PRODUCT]);
+    expect(await all(false).productsOf({ groupId: GROUP })).toEqual([]);
+    expect([await all(true).productsOf({ groupId: PRODUCT }), await all(true).productsOf({ groupId: 'nada' })]).toEqual([[], []]);
   });
 
   it('finds neither a group among the products, a product among the groups, nor what is not an id', async () => {

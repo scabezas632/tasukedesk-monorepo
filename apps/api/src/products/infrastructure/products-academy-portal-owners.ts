@@ -25,6 +25,15 @@ export class ProductsAcademyPortalOwners implements AcademyPortalOwners {
     return productId === undefined ? (await this.groups.findById(id)).map(factsOf) : (await this.products.findById(id)).map(factsOf);
   }
 
+  async productsOf({ productId, groupId }: AcademyPortalOwner): Promise<readonly string[]> {
+    const id = canonicalUuid(productId ?? groupId);
+    if (id === undefined) return [];
+    const group = productId === undefined ? await this.groups.findById(id) : undefined;
+    const members = group === undefined ? [id] : group.isSome() ? group.unwrap().members : [];
+    const found = await Promise.all(members.map((member) => this.products.findById(member)));
+    return members.filter((_, index) => found[index]?.isSome() && found[index].unwrap().active);
+  }
+
   async groupsWith(productId: string): Promise<readonly string[]> {
     const id = canonicalUuid(productId) ?? productId;
     return (await this.groups.findAll()).filter(({ members }) => members.includes(id)).map((group) => group.id);

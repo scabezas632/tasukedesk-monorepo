@@ -24,7 +24,7 @@ describe('the script of a portal', () => {
   const start = (at = HOME) => {
     window = new Window({ url: at, settings: { handleDisabledFileLoadingAsSuccess: true } }); // the file of the academy is not loaded here
     window.document.write(renderAcademyPortal(
-      { owner: { productId: PRODUCT }, url: HOME.slice(0, -1), locale: 'es', title: 'Academia', accountName: 'iBuilder', welcome: { title: '', text: '' }, links: [], ownHeader: false, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE }, { signedIn: true },
+      { owner: { productId: PRODUCT }, url: HOME.slice(0, -1), locale: 'es', title: 'Academia', accountName: 'iBuilder', welcome: { title: '', text: '' }, links: [], ownHeader: false, inside: { courses: false, videos: false, certificates: false }, appearance: DEFAULT_PUBLIC_PAGE_APPEARANCE }, { signedIn: true },
     ));
     [answers, asked, written, address] = [[], [], [], { href: at }];
     const fetch = (...asking: unknown[]) => {

@@ -2,7 +2,7 @@ import { escapeHtml } from '../../../shared/infrastructure/http/escape-html.js';
 import { logoOf, renderPublicPage } from '../../../shared/infrastructure/http/public-page.js';
 import type { PublicPageColors } from '../../../shared/infrastructure/http/public-page.js';
 import { PUBLIC_PAGE_HEADERS } from '../../../shared/infrastructure/http/public-page-headers.js';
-import { mix, parseHexColor, relativeLuminance } from '../../../shared/kernel/color-contrast.js';
+import { closestPassingColor, mix, parseHexColor, relativeLuminance } from '../../../shared/kernel/color-contrast.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
 import type { PublicPageAppearance } from '../../../shared/kernel/public-page-appearance.js';
 import { PublicPageBackground, PublicPageHeader } from '../../../shared/kernel/public-page-options.js';
@@ -17,8 +17,12 @@ import { ACADEMY_PORTAL_STYLES } from './academy-portal-page.styles.js';
 /** The query of a link to an article, the one that `<tasuke-academy>` reads, and the field that takes it through signing in. */
 export const PORTAL_ARTICLE = 'tasuke-article';
 
+type Item = readonly [title: string, text: string];
+
 interface Copy {
-  readonly welcome: string;
+  /** What there is for whoever enters, each a line and what it means for them. `courses` depends on whether one has a video. */
+  readonly inside: { readonly answers: Item; readonly courses: (videos: boolean) => Item; readonly certificates: Item };
+  readonly account: string;
   readonly signIn: (account: string) => string;
   readonly signOut: string;
   readonly links: string;
@@ -33,7 +37,12 @@ interface Copy {
 
 const COPY: Readonly<Record<CustomerLanguage, Copy>> = {
   es: {
-    welcome: 'Entra con tu cuenta para ver los artículos y seguir tu avance.',
+    inside: {
+      answers: ['Respuestas para seguir trabajando', 'Busca lo que necesitas hacer y sigue los pasos.'],
+      courses: (videos) => [videos ? 'Cursos cortos, con video y texto' : 'Cursos cortos', 'Los dejas cuando quieras y sigues donde ibas.'],
+      certificates: ['Un certificado a tu nombre', 'Al terminar los cursos que lo entregan.'],
+    },
+    account: 'Usa la misma cuenta con la que entras al sistema.',
     signIn: (account) => `Entrar con ${account}`,
     signOut: 'Salir',
     links: 'Enlaces',
@@ -46,7 +55,12 @@ const COPY: Readonly<Record<CustomerLanguage, Copy>> = {
     noScript: 'Para ver la academia, activa JavaScript en tu navegador.',
   },
   en: {
-    welcome: 'Sign in with your account to read the articles and keep track of your progress.',
+    inside: {
+      answers: ['Answers to keep working', 'Search for what you need to do and follow the steps.'],
+      courses: (videos) => [videos ? 'Short courses, with video and text' : 'Short courses', 'Leave them whenever you want and go on where you were.'],
+      certificates: ['A certificate in your name', 'When you finish the courses that give one.'],
+    },
+    account: 'Use the same account you sign in to the system with.',
     signIn: (account) => `Sign in with ${account}`,
     signOut: 'Sign out',
     links: 'Links',
@@ -70,6 +84,11 @@ const leadOf = ({ ink, surface }: PublicPageColors) =>
 const highlightOf = ({ header, 'header-ink': ink }: PublicPageColors, { highlight, highlightInk }: ResolvedWidgetColors) =>
   highlight === undefined || highlightInk === undefined ? { highlight: ink, 'on-highlight': header, trail: mix(ink, header, 0.6) } : { highlight, 'on-highlight': highlightInk, trail: highlight };
 
+/** WCAG AA for text. */
+const READABLE = 4.5;
+/** Its buttons are the way in, so what they say is always read: the accent of the brand, or the closest one to it where its ink can be. */
+const goOf = ({ accent, 'accent-ink': ink }: PublicPageColors) => ({ go: closestPassingColor(accent, ink, READABLE) });
+
 /** ADR-0183: the academy takes its colours from its owner, as its widget does; from the page, only the header that is of the portal alone. */
 const OWN_HEADER = '\n    tasuke-academy { --tasuke-header-bg: var(--header); --tasuke-header-ink: var(--header-ink); }';
 
@@ -85,7 +104,7 @@ export function renderAcademyPortal(page: AcademyPortalPage, visitor: AcademyPor
   // Both have a part in the colour of the brand already: what is read beside it is on the surface.
   const look = appearance.background === PublicPageBackground.BRAND ? { ...appearance, background: PublicPageBackground.SURFACE } : appearance;
   const [main, styles] = visitor.signedIn ? [academyOf(page), ACADEMY_PORTAL_STYLES + (page.ownHeader ? OWN_HEADER : '')] : [welcomeOf(page, visitor), BRAND_FONT_FACE + ACADEMY_PORTAL_STYLES];
-  return renderPublicPage({ locale, title, productName: '', appearance: look, open: true, styles, colors: (colors, chosen) => ({ ...leadOf(colors), ...highlightOf(colors, chosen) }) }, main);
+  return renderPublicPage({ locale, title, productName: '', appearance: look, open: true, styles, colors: (colors, chosen) => ({ ...goOf(colors), ...leadOf(colors), ...highlightOf(colors, chosen) }) }, main);
 }
 
 /** For a fault, and for too many requests from one address. In nobody's look: whose it is was not read. */
@@ -118,8 +137,27 @@ function linksOf({ locale, links }: AcademyPortalPage, slot = ''): string {
 
 const anchorsOf = (links: AcademyPortalPage['links'], slot = ''): string => links.map(({ label, url }) => `<a${slot} href="${escapeHtml(url)}">${escapeHtml(label)}</a>`).join('');
 
+/** Those of the academy (`packages/widget/src/elements/icons.ts`). */
+const iconOf = (name: string, paths: string): string => `<svg class="${name}" viewBox="0 0 20 20" aria-hidden="true">${paths}</svg>`;
+const ICONS = {
+  answers: '<circle cx="8.75" cy="8.75" r="5.25"/><path d="M12.6 12.6l4.15 4.15"/>',
+  courses: '<rect x="2.75" y="4" width="14.5" height="12" rx="2"/><path d="M8.5 7.5v5L12.5 10z" fill="currentColor"/>',
+  certificates: '<circle cx="10" cy="7.5" r="4.75"/><path d="M7.1 11.4L6 17.25l4-2.25 4 2.25-1.1-5.85"/>',
+};
+
+/** ADR-0186: what there is for whoever enters, and nothing that this academy does not have. */
+function insideOf({ locale, inside: { courses, videos, certificates } }: AcademyPortalPage): string {
+  const copy = COPY[locale].inside;
+  const items: ReadonlyArray<readonly [icon: string, item: Item]> = [
+    [ICONS.answers, copy.answers],
+    ...(courses ? [[ICONS.courses, copy.courses(videos)] as const] : []),
+    ...(certificates ? [[ICONS.certificates, copy.certificates] as const] : []),
+  ];
+  return `<ul class="inside" role="list">${items.map(([paths, [title, text]]) => `<li>${iconOf('of', paths)}<p><strong>${title}</strong> ${text}</p></li>`).join('')}</ul>`;
+}
+
 const signInForm = ({ locale, accountName }: AcademyPortalPage, articleId = ''): string =>
-  `<form method="post" action="/sign-in"><input type="hidden" name="${PORTAL_ARTICLE}" value="${escapeHtml(articleId)}"><button>${escapeHtml(COPY[locale].signIn(accountName))}</button></form>`;
+  `<form method="post" action="/sign-in"><input type="hidden" name="${PORTAL_ARTICLE}" value="${escapeHtml(articleId)}"><button>${escapeHtml(COPY[locale].signIn(accountName))}${iconOf('next', '<path d="M8 5l5 5-5 5"/>')}</button></form>`;
 
 function welcomeOf(page: AcademyPortalPage, { refused, articleId }: Extract<AcademyPortalVisitor, { signedIn: false }>): string {
   const { locale, title, welcome } = page;
@@ -129,9 +167,11 @@ function welcomeOf(page: AcademyPortalPage, { refused, articleId }: Extract<Acad
     ${whose === '' ? '' : `<p class="whose">${whose}</p>`}
     <div class="art">${PORTAL_DRAWING}<h1>${escapeHtml(welcome.title || title)}</h1></div>
     <div class="way">
-      <p class="words">${escapeHtml(welcome.text || copy.welcome)}</p>
+      ${welcome.text === '' ? '' : `<p class="words">${escapeHtml(welcome.text)}</p>`}
+      ${insideOf(page)}
       ${refused ? `<p class="message alert" role="alert">${escapeHtml(copy.refused)}</p>` : ''}
       ${signInForm(page, articleId)}
+      <p class="account">${escapeHtml(copy.account)}</p>
     </div>
     ${linksOf(page)}
   </div>`;

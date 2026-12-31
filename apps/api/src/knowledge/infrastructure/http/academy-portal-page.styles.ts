@@ -8,7 +8,8 @@ export const ACADEMY_PORTAL_STYLES = `
     main .card { max-width: 30rem; margin: clamp(1rem, 10vh, 6rem) auto 0; padding: clamp(1.5rem, 5vw, 2.25rem); }
     main .card p { margin: .75rem 0 0; }
     main .card form { margin: 1.5rem 0 0; }
-    main form button { overflow-wrap: anywhere; }
+    main form button { overflow-wrap: anywhere; background: var(--go); }
+    main form .next { flex: none; width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.25em; margin-left: .35em; }
     .words { color: var(--soft); white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty; }
     .whose { display: flex; align-items: center; gap: .75rem; min-width: 0; min-height: 2.75rem; margin: 0; font-size: 1.0625rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
     .whose img { display: block; max-width: 11rem; max-height: 2.5rem; border-radius: min(var(--radius), .5rem); object-fit: contain; }
@@ -23,11 +24,19 @@ export const ACADEMY_PORTAL_STYLES = `
     .welcome > * { padding: 1.5rem clamp(1.25rem, 5vw, 3.5rem); }
     .welcome > .whose { padding-block: .75rem; border-bottom: 1px solid var(--edge); }
     .welcome > .art { display: grid; grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: 2rem; background: var(--header); color: var(--header-ink); }
-    .art .drawing { width: min(100%, 22rem, 46vh); margin: auto; }
+    .art .drawing { width: min(100%, 22rem, 32vh); margin: auto; }
     .art h1 { margin: 0; font-size: clamp(2.25rem, 11vw, 4rem); font-weight: 800; line-height: 1.05; letter-spacing: -.035em; text-wrap: balance; }
+    .way { display: flex; flex-direction: column; }
     .way p { margin: 0 0 1.5rem; }
     .way .words { max-width: 42ch; color: var(--ink); font-size: 1.125rem; }
+    /* On a phone the way in is in the first screen, and what is inside goes under it. */
+    .inside { order: 1; display: grid; gap: 1.5rem; margin: 2rem 0 0; padding: 0; list-style: none; }
+    .inside li { display: flex; align-items: flex-start; gap: 1rem; }
+    .inside .of { flex: none; width: 2.75rem; height: 2.75rem; padding: .7rem; border-radius: min(var(--radius), .625rem); background: var(--tint); color: var(--link); fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .inside p { margin: 0; color: var(--soft); text-wrap: pretty; }
+    .inside strong { display: block; color: var(--ink); font-size: 1.0625rem; line-height: 1.35; }
     .way form { margin: 0; }
+    .way .account { margin: .75rem 0 0; color: var(--soft); }
     .way button { width: 100%; min-height: 3.25rem; font-size: 1.0625rem; font-weight: 700; }
     .welcome > nav { padding-block: .75rem; background: var(--lead); color: var(--on-lead); }
     .welcome > nav a { color: inherit; }
@@ -39,6 +48,7 @@ export const ACADEMY_PORTAL_STYLES = `
       .welcome > .art { grid-area: 1 / 1 / -1 / 2; padding: 3.5rem 4rem; }
       .art .drawing { width: min(100%, 37.5rem, 85vh); margin: 0; }
       .way { grid-row: 2; align-self: center; }
+      .inside { order: 0; margin: 0 0 2rem; }
       .way .words { font-size: 1.25rem; }
       .welcome > nav { grid-row: 3; padding-block: 1.25rem; }
     }
