@@ -233,10 +233,13 @@ export const lessonStyles = css`
   }
 `;
 
-/** The course over one of its articles (ADR-0186): its name, which is the way back to it, the step on screen and how far the customer is. Parts `course-strip`, `back`, `step-count` and `progress`. */
-export function renderCourseStrip(host: AcademyHost, course: AcademyCourse, at: number, see: () => void): TemplateResult {
+/** The course over one of its articles (ADR-0186): its name, which is the way back to it, the step on screen and how far the customer is. `steps`: what opens its steps where they are not beside the lesson; `leave`: the focus went on to something else. Parts `course-strip`, `back`, `step-count` and `progress`. */
+export function renderCourseStrip(host: AcademyHost, course: AcademyCourse, at: number, { see, leave, steps }: { readonly see: () => void; readonly leave: () => void; readonly steps: TemplateResult | typeof nothing }): TemplateResult {
   const { done, count } = stepsOf({ ...course, articleCount: course.articles.length });
-  return html`<div class="course-strip" part="course-strip">
+  const left = ({ currentTarget, relatedTarget }: FocusEvent): void => {
+    if (relatedTarget instanceof Node && !(currentTarget as Element).contains(relatedTarget)) leave();
+  };
+  return html`<div class="course-strip" part="course-strip" @focusout=${left}>
     <nav part="crumbs" aria-label=${host.t('academy.whereYouAre')}>
       <button type="button" class="strip-course" part="crumb back" lang=${course.language} @click=${see}>${goBack('')}<span>${course.title}</span></button>
     </nav>
@@ -244,6 +247,7 @@ export function renderCourseStrip(host: AcademyHost, course: AcademyCourse, at: 
       ${host.t('academy.stepOf', { step: String(at + 1), count: String(count) })}
       <progress part="progress" value=${done} max=${count} aria-label=${host.t('academy.stepsDone', { done: String(done), count: String(count) })}></progress>
     </p>
+    ${steps}
   </div>`;
 }
 
@@ -266,7 +270,7 @@ function showStep(element: Element | undefined): void {
   // It is not in the page yet while it is being drawn.
   queueMicrotask(() => {
     const list = element.closest('.course-content');
-    const scroller = list?.closest<HTMLElement>('.video-panel') ?? (list as HTMLElement | null);
+    const scroller = list?.closest<HTMLElement>('.video-panel, .steps-sheet') ?? (list as HTMLElement | null);
     if (scroller === null || scroller.clientHeight === 0) return;
     const [row, frame] = [element.getBoundingClientRect(), scroller.getBoundingClientRect()];
     if (row.top < frame.top || row.bottom > frame.bottom) scroller.scrollTop += row.top - frame.top - scroller.clientHeight / 3;

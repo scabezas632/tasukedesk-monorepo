@@ -12,6 +12,9 @@ export const WIDE = css`academy (width >= 52rem)`;
 /** Where the page of a portal has room for two columns, and its menu for one line (ADR-0186). It counts the text, not only the window: with larger letters both take the shape of a phone. */
 export const ROOMY = css`academy (width >= 60em)`;
 
+/** Where it has not: a phone, and a tablet with larger letters. */
+export const NARROW = css`academy (width < 60em)`;
+
 export const menuStyles = css`
   /* Its size never comes from what is in it, so in a row or a grid of the page it takes the room there is. */
   :host {
@@ -181,6 +184,8 @@ export const menuStyles = css`
 /** A page of the academy, as the menu offers it. */
 export interface MenuPage {
   readonly name: string;
+  /** Its name where it has to be shorter. */
+  readonly short?: string;
   /** Those of a topic have none: they go under it. */
   readonly icon?: TemplateResult;
   /** How many things it has. */

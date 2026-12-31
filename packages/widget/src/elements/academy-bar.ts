@@ -6,8 +6,8 @@ export const BOTTOM_BAR_PROPERTY = '--_tasuke-bottom-bar';
 const REACH_PX = 72;
 
 /**
- * Tells what floats at the foot of the page, the «Ayuda» button of the launcher, how much of it the bar of an article, or that of an exam, takes while it is on screen, so that neither covers the
- * other. It does not matter which of the two the page has first: it is a custom property of the root element, which both read through their shadow roots.
+ * Tells what floats at the foot of the page, the «Ayuda» button of the launcher, how much of it the bar of an article, that of an exam or the pages of a portal take while it is on screen, so that neither covers the
+ * other. It does not matter whether the page has the launcher or the academy first: it is a custom property of the root element, which both read through their shadow roots.
  */
 export class BarLift implements ReactiveController {
   private readonly host: ReactiveControllerHost & HTMLElement;
@@ -15,7 +15,7 @@ export class BarLift implements ReactiveController {
   private observer: ResizeObserver | undefined;
   private told = false;
   private readonly measure = (): void => {
-    const bar = this.host.shadowRoot?.querySelector<HTMLElement>('.read-foot, .exam-moves') ?? undefined;
+    const bar = this.host.shadowRoot?.querySelector<HTMLElement>('.read-foot, .exam-moves, .page-tabs') ?? undefined;
     if (bar === undefined || !this.host.isConnected) return this.release();
     if (bar !== this.bar) this.watch(bar);
     // Where the academy is narrow the foot has no box of its own: only its button sticks.

@@ -41,6 +41,11 @@ Se compararon tres maneras de mostrar los pasos:
   cualquiera: el orden guía y no bloquea.
 - **«Expandir video»** esconde el panel entero. El navegador recuerda la elección, como hasta ahora.
 - **En una lectura,** el contenido del curso va en la columna derecha, arriba del índice del artículo.
+- **En un teléfono hay una línea arriba y una abajo.** Suman 122 px; antes las barras fijas ocupaban 185 px.
+  - Las páginas del menú van al pie de la ventana. «Opciones», arriba, guarda el tamaño del texto y la salida.
+  - En una lección esa barra no está. Arriba van la vuelta al curso, «Paso 2 de 5» y «Pasos», que abre el contenido del curso. Abajo va
+    solo el botón que sigue.
+  - Quién ve lo que se completa se dice arriba del artículo y no al pie, siempre antes de completarlo (ADR-0170 §10).
 - **«Ampliar» y «Reducir» desaparecen:** plegaban una columna que ya no existe.
 
 ## Consecuencias

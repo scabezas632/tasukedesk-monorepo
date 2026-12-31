@@ -10,6 +10,8 @@ export const academyEs = {
     title: 'Academia',
     /** The bar of a phone says it before the page the menu is on. */
     menu: 'Menú',
+    /** The size of the text and the way out of a portal, on a phone. */
+    options: 'Opciones',
     home: 'Inicio',
     homeTitle: '¿Qué necesitas resolver?',
     topics: 'Temas',
@@ -60,6 +62,7 @@ export const academyEs = {
     results: 'Resultados',
     step: 'Paso {step}',
     stepOf: 'Paso {step} de {count}',
+    steps: 'Pasos',
     completeAndGo: 'Marcar como leído y seguir',
     backToCourse: 'Volver al curso',
     moreOf: 'Más de {topic}',
@@ -264,6 +267,7 @@ export const academyEs = {
     notCopied: 'No se pudo copiar. Selecciona el texto y cópialo.',
     /** ADR-0170 §10: for whoever follows the training of their company. */
     companyProgress: 'Avance de tu empresa',
+    companyTab: 'Tu empresa',
     /** What the two ways to see it are for, said to assistive technology. */
     companyWays: 'Ver el avance',
     byPerson: 'Por persona',
@@ -311,6 +315,7 @@ export const academyEn: typeof academyEs = {
   academy: {
     title: 'Academy',
     menu: 'Menu',
+    options: 'Options',
     home: 'Home',
     homeTitle: 'What do you need to solve?',
     topics: 'Topics',
@@ -352,6 +357,7 @@ export const academyEn: typeof academyEs = {
     results: 'Results',
     step: 'Step {step}',
     stepOf: 'Step {step} of {count}',
+    steps: 'Steps',
     completeAndGo: 'Mark as read and continue',
     backToCourse: 'Back to the course',
     moreOf: 'More of {topic}',
@@ -535,6 +541,7 @@ export const academyEn: typeof academyEs = {
     copied: 'Copied: {what}.',
     notCopied: 'It could not be copied. Select the text and copy it.',
     companyProgress: 'Your company’s progress',
+    companyTab: 'Your company',
     companyWays: 'See the progress',
     byPerson: 'By person',
     bySubject: 'By content',

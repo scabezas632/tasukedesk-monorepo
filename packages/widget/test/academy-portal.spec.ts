@@ -304,6 +304,39 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await expect(expand).toBeHidden();
   });
 
+  test('has one line over a lesson and one under it on a phone, and the pages of the menu at the foot of the others (ADR-0186) @critical', async ({ page }) => {
+    await page.setViewportSize(phone);
+    const academy = await portal(page);
+    const [tabs, strip, foot, steps, sheet] = ['page-tabs', 'course-strip', 'read-actions', 'steps-button', 'steps-sheet'].map((name) => part(academy, name)) as [Locator, Locator, Locator, Locator, Locator];
+    const ends = async (locator: Locator): Promise<number> => (await boxOf(locator)).y + (await boxOf(locator)).height;
+    expect(await ends(tabs)).toBe(phone.height);
+    expect(await smallTargets(academy)).toEqual([]);
+    await openCourse(academy, FIRST_STEPS);
+    await expect(part(academy, 'page-tab').and(academy.locator('[aria-current]'))).toHaveText(copy('academy.courses'));
+
+    await part(academy, 'article-button').nth(1).press('Enter');
+    await expect(strip).toBeVisible();
+    await expect(tabs).toBeHidden();
+    await expect(part(academy, 'cover-brand')).toBeHidden();
+    expect((await boxOf(strip)).height + (await boxOf(foot)).height).toBeLessThanOrEqual(124);
+    expect([(await boxOf(strip)).y, await ends(foot)]).toEqual([0, phone.height]);
+    await expect(part(academy, 'complete-note-over')).toBeVisible(); // before anybody completes it
+    await expect(part(academy, 'complete-note')).toBeHidden();
+    await expect(part(academy, 'complete')).toHaveAccessibleDescription(copy('academy.completeNote'));
+
+    await steps.press('Enter');
+    await expect(sheet).toBeInViewport({ ratio: 1 });
+    await expect(part(sheet, 'text-size')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expect(steps).toBeFocused();
+    await steps.press('Enter');
+    await part(sheet, 'content-step').filter({ hasText: UPLOAD }).press('Enter');
+    await expect(titled(academy, UPLOAD)).toBeFocused();
+    await expect(sheet).toBeHidden();
+    await expectNoSidewaysScroll(page);
+  });
+
   test('has the content of the course under the video on a phone, in a list that moves on its own', async ({ page }) => {
     await page.setViewportSize(phone);
     const academy = await portal(page);
@@ -336,6 +369,7 @@ test.describe('<tasuke-academy layout="cover">', () => {
       await part(academy, 'course-exam').press('Enter');
       await expect(part(academy, 'option').first()).toBeVisible();
       await fits();
+      await part(academy, 'back').filter({ visible: true }).press('Enter'); // an exam has its own bars there
       await goTo(academy, copy('academy.home'), copy('academy.homeTitle'));
       await openCourse(academy, BUDGETS);
       await part(academy, 'course-continue').press('Enter');

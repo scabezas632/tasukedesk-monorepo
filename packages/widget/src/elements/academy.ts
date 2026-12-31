@@ -27,6 +27,7 @@ import { isVideoExpanded, keepVideoExpanded, renderBesideVideo, videoScriptStyle
 import type { VideoTab } from './academy-video-script.js';
 import { lessonStyles, renderCourseContent, renderCourseStrip } from './academy-lesson.js';
 import { outlineOf, outlineStyles, OutlineWatch, renderOutline } from './academy-outline.js';
+import { phoneStyles, renderPageTabs, renderSteps } from './academy-phone.js';
 import type { ContentWays } from './academy-lesson.js';
 import { articlePageStyles, hasArticle, renderMore, renderCourseCard } from './academy-article.js';
 import { BarLift } from './academy-bar.js';
@@ -190,6 +191,7 @@ export class TasukeAcademy extends TasukeElement {
     calloutColors(),
     videoScriptStyles,
     lessonStyles,
+    phoneStyles,
     outlineStyles,
     css`
       .tools {
@@ -297,6 +299,7 @@ export class TasukeAcademy extends TasukeElement {
     course: { state: true },
     learningPath: { state: true },
     menuOpen: { state: true },
+    stepsOpen: { state: true },
     searchOpen: { state: true },
     folds: { state: true },
     videoTab: { state: true },
@@ -319,6 +322,8 @@ export class TasukeAcademy extends TasukeElement {
   declare private learningPath: OpenPath | undefined;
   /** A phone folds the menu, and the search. */
   declare private menuOpen: boolean;
+  /** The steps of the course over a lesson, where they are not beside it. */
+  declare private stepsOpen: boolean;
   declare private searchOpen: boolean;
   /** What they opened of the course in the cover of a portal, until they go somewhere else: its steps, where the page is narrow, and one of its sections. */
   /** In a lesson of a portal (ADR-0186), until they go to another one: the sections of its course they opened or closed, and what the panel beside its video shows. */
@@ -377,6 +382,7 @@ export class TasukeAcademy extends TasukeElement {
     super();
     this.home = LOADING;
     this.menuOpen = false;
+    this.stepsOpen = false;
     this.searchOpen = false;
     this.folds = new Map();
     this.videoTab = 'content';
@@ -576,12 +582,13 @@ export class TasukeAcademy extends TasukeElement {
     this.menuOpen = !this.menuOpen;
   }
 
-  /** Escape folds the menu, and nothing around the academy: the button that opened it gets the focus back. */
+  /** Escape folds the menu, or the steps of a lesson, and nothing around the academy: the button that opened it gets the focus back. */
   private leaveMenu(event: KeyboardEvent): void {
-    if (event.key !== 'Escape' || !this.menuOpen) return;
+    if (event.key !== 'Escape' || (!this.menuOpen && !this.stepsOpen)) return;
     event.stopPropagation();
+    this.renderRoot.querySelector<HTMLElement>(this.stepsOpen ? '[part~="steps-button"]' : '[part~="menu-button"]')?.focus();
     this.menuOpen = false;
-    this.renderRoot.querySelector<HTMLElement>('[part~="menu-button"]')?.focus();
+    this.stepsOpen = false;
   }
 
   private async toggleSearch(): Promise<void> {
@@ -771,6 +778,7 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private openArticle(article: ArticleToRead, origin?: Element): void {
+    this.stepsOpen = false;
     this.origins.set('article', origin ?? null);
     this.moved = true;
     this.pressed = article;
@@ -778,6 +786,7 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private closeArticle(): void {
+    this.stepsOpen = false;
     this.articleId = undefined;
     this.moved = true;
   }
@@ -1024,10 +1033,14 @@ export class TasukeAcademy extends TasukeElement {
     const { open: exam } = this.exams;
     const asks = kind === 'exam' && exam?.asking === true && exam.content.kind === 'ready' ? renderCoverExam(this, this.exams, exam, exam.content.value, () => this.closeExam()) : nothing;
     const joined = asks !== nothing || kind === 'course' || kind === 'path' || (kind === 'home' && answeredOf(this.results) === undefined);
-    return html`<div class=${classMap({ cover: true, joined })} @keydown=${(event: KeyboardEvent) => this.leaveMenu(event)}>
-      <div class="cover-top">${renderCoverBrand(this, this.menuOpen, () => this.toggleMenu())} ${renderCoverMenu(name, [...first, ...last], this.menuOpen, renderTextSize(this))}</div>
+    const pages = [...first, ...last];
+    const { open: article } = this.reader;
+    const inLesson = kind === 'exam' ? exam?.asking === true : kind === 'article' && article !== undefined && this.walkOf(article.id) !== undefined;
+    return html`<div class=${classMap({ cover: true, joined, 'in-lesson': inLesson })} @keydown=${(event: KeyboardEvent) => this.leaveMenu(event)}>
+      <div class="cover-top">${renderCoverBrand(this, this.menuOpen, () => this.toggleMenu())} ${renderCoverMenu(name, pages, this.menuOpen, renderTextSize(this))}</div>
       ${asks}
       <div class="cover-page">${cache(this.renderView())}</div>
+      ${inLesson ? nothing : renderPageTabs(name, pages)}
     </div>`;
   }
 
@@ -1142,7 +1155,7 @@ export class TasukeAcademy extends TasukeElement {
 
   /** What the academy has. `onPage`: one of its pages is on screen, and not what a search found. */
   private menuOf({ name, courses, learningPaths, sections, certificateCount, companyProgress }: Academy, onPage: boolean): AcademyMenu {
-    const page = (list: OpenListed | undefined, more: Pick<MenuPage, 'icon' | 'count' | 'part'>): MenuPage => ({
+    const page = (list: OpenListed | undefined, more: Pick<MenuPage, 'icon' | 'count' | 'part' | 'short'>): MenuPage => ({
       ...more,
       name: this.nameOf(list),
       current: onPage && list?.id === this.list?.id,
@@ -1163,7 +1176,7 @@ export class TasukeAcademy extends TasukeElement {
         // ADR-0170 §8: once there is one, whatever is published.
         ...(certificateCount === 0 ? [] : [page(CERTIFICATES, { icon: award(''), count: certificateCount, part: 'my-certificates' })]),
         // §10: for whoever follows the training of their company, where their product shows it.
-        ...(companyProgress && anything ? [page(companyBy('people'), { icon: building(''), part: 'company-progress' })] : []),
+        ...(companyProgress && anything ? [page(companyBy('people'), { short: this.t('academy.companyTab'), icon: building(''), part: 'company-progress' })] : []),
       ],
     };
   }
@@ -1210,6 +1223,11 @@ export class TasukeAcademy extends TasukeElement {
   /** ADR-0170 §10: at the foot of the menu, in the home for whoever has it folded, and over each article, since a link opens one before the menu is seen. */
   private renderNote(): TemplateResult {
     return html`<p class="note" part="note">${this.t('academy.note')}</p>`;
+  }
+
+  /** Over an article of a portal. `due`: a phone says there, and not at its foot, who sees that it was completed, always before anybody completes it (ADR-0170 §10). */
+  private renderNotes(due: boolean): TemplateResult {
+    return html`<div class="notes">${this.renderNote()} ${due ? html`<p class="note note-over" part="complete-note-over">${this.t('academy.completeNote')}</p>` : nothing}</div>`;
   }
 
   private renderContent(home: Academy): TemplateResult | typeof nothing {
@@ -1402,17 +1420,18 @@ export class TasukeAcademy extends TasukeElement {
     const beside = content === undefined ? undefined : { content, tab: this.videoTab, choose: (tab: VideoTab) => this.chooseTab(tab) };
     const index = headings === undefined ? nothing : renderOutline(this, article.id, article.language, headings, this.outline);
     const others = content === undefined ? this.renderOthers(article.id) : nothing;
+    const sheet = content === undefined ? nothing : renderSteps(this, { open: this.stepsOpen, toggle: () => (this.stepsOpen = !this.stepsOpen), content: () => content(true) }, () => renderTextSize(this));
     const besides = content === undefined ? [index, others] : hasVideo || !isRead ? [] : [content(true), index];
     const aside = besides.every((part) => part === nothing) ? nothing : html`<div class="reading-aside">${besides}</div>`;
     return html`<div class="reading-page">
-      ${walk === undefined ? nothing : renderCourseStrip(this, walk.course, walk.at, () => this.closeArticle())}
+      ${walk === undefined ? nothing : renderCourseStrip(this, walk.course, walk.at, { see: () => this.closeArticle(), leave: () => (this.stepsOpen = false), steps: sheet })}
       <div class=${classMap({ view: true, 'article-view': true, reading: true, 'with-aside': aside !== nothing, 'with-video': hasVideo })}>
         <div class="reading-main">
           ${walk === undefined ? renderCrumbs(this, { home: () => this.goHome(), place: this.placeOf(), current: html`<span lang=${article.language ?? nothing}>${article.title ?? this.t('articles.view')}</span>` }) : nothing}
           ${this.reader.completion?.updated === true ? html`<p class="updated" part="updated">${info('')}${this.t('academy.updated')}</p>` : nothing}
           ${renderArticleCard(this, this.reader, article, {
             about: minutes === undefined ? nothing : html`<p class="length" part="article-length">${clock('')}${timeOf(this, minutes)}</p>`,
-            note: this.renderNote(),
+            note: this.renderNotes(walk !== undefined && isRead && this.pending === 'read'),
             headings,
             beside: (played) => renderBesideVideo(this, played, { expanded: this.videoExpanded, toggle: () => this.toggleVideo() }, beside),
           })}
@@ -1607,7 +1626,7 @@ export class TasukeAcademy extends TasukeElement {
         aria-disabled=${sent !== undefined && sent.reason === undefined ? 'true' : 'false'}
         @click=${() => void this.complete(articleId, number)}
       >
-        ${this.t(label)}
+        ${this.t(label)}${this.isCover && label === 'academy.completeAndGo' ? chevron('') : nothing}
       </button>
       <p id="complete-note" class="note" part="complete-note">${this.t('academy.completeNote')}</p>
       ${sent?.reason === undefined ? nothing : html`<p class="field-error" part="complete-error" role="alert">${this.t(sent.reason)}</p>`}`;
@@ -1639,6 +1658,7 @@ export class TasukeAcademy extends TasukeElement {
 
   /** From an article of the course to its exam, which lies over the course. */
   private openCourseExam(course: AcademyCourse, origin: Element | null): void {
+    this.stepsOpen = false;
     this.articleId = undefined;
     this.reader.close();
     this.openExam(course, origin ?? undefined);

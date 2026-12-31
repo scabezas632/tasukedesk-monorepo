@@ -18,9 +18,10 @@ export async function openAcademy(page: Page, query = '', customer = 'reader'): 
 export const part = (academy: Locator, name: string): Locator => academy.locator(`[part~="${name}"]`);
 export const titled = (academy: Locator, name: string): Locator => academy.getByRole('heading', { level: 2, name });
 
-/** To a page of the menu, which a phone has folded, with the keyboard. `title`: what the page is titled, when it is not its name in the menu. */
+/** To a page of the menu, which a phone has folded, or at the foot of a portal, with the keyboard. `title`: what the page is titled, when it is not its name in the menu. */
 export async function goTo(academy: Locator, name: string, title = name): Promise<void> {
-  const [folded, item] = [part(academy, 'menu-button'), part(academy, 'menu-item').filter({ hasText: name })];
+  const [folded, listed, tab] = [part(academy, 'menu-button'), part(academy, 'menu-item').filter({ hasText: name }), part(academy, 'page-tab').filter({ hasText: name })];
+  const item = (await tab.isVisible()) ? tab : listed;
   if ((await folded.isVisible()) && !(await item.isVisible())) await folded.press('Enter');
   await item.press('Enter');
   await expect(titled(academy, title)).toBeFocused();

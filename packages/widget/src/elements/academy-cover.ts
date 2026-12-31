@@ -12,7 +12,7 @@ import type { AcademyHost } from './academy-courses.js';
 import { sayTerms } from './academy-exam-page.js';
 import type { ExamTaker, OpenExam } from './academy-exam.js';
 import { coursePictureStyles, renderCoursePicture } from './course-picture.js';
-import { award, back as goBack, check, chevron, menu } from './icons.js';
+import { award, back as goBack, check, chevron, more } from './icons.js';
 
 /** ADR-0176 §3, ADR-0186: the academy as the whole page of a portal. The brand and the menu go over every page, and under them what the page is, in the same colour. */
 export const COVER = 'cover';
@@ -962,11 +962,11 @@ export function renderCoverExam(host: AcademyHost, taker: ExamTaker, open: OpenE
 /** Without a course to go on with its place is of the page around the academy, which knows how it welcomes. */
 export const renderCoverSlot = (): TemplateResult => html`<div class="cover-own" part="cover"><slot name="cover"></slot></div>`;
 
-/** The brand, and the button that opens the menu where it is folded. Parts `cover-brand` and `menu-button`. */
+/** The brand, and the button that opens what the menu has besides its pages, where those are at the foot (ADR-0186). Parts `cover-brand` and `menu-button`. */
 export const renderCoverBrand = (host: AcademyHost, open: boolean, toggle: () => void): TemplateResult =>
   html`<div class="cover-brand" part="cover-brand">
     <slot name="brand"></slot>
-    <button type="button" class="cover-button" part="menu-button" aria-expanded=${open ? 'true' : 'false'} aria-controls="menu" @click=${toggle}>${menu('')}${host.t('academy.menu')}</button>
+    <button type="button" class="cover-button" part="menu-button" aria-expanded=${open ? 'true' : 'false'} aria-controls="menu" @click=${toggle}>${more('')}<span class="label">${host.t('academy.options')}</span></button>
   </div>`;
 
 /** The pages of the academy, and beside them the size of the text and what the page around puts there. Parts `menu` and `menu-item`. */
