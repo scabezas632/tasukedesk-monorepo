@@ -19,4 +19,6 @@ export interface FieldRequestLinkStore {
   record(entry: FieldRequestLinkEntry): Promise<void>;
   /** `undefined` for a hash it does not have. It may answer one that expired: who asks looks at the instant. */
   find(tokenHash: string): Promise<FieldRequestLinkEntry | undefined>;
+  /** ADR-0191 §4: the links of those requests stop working and are forgotten. */
+  forget(requestIds: readonly string[]): Promise<void>;
 }

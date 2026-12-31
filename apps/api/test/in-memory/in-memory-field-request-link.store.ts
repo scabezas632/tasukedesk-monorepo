@@ -13,4 +13,9 @@ export class InMemoryFieldRequestLinkStore implements FieldRequestLinkStore {
     const entry = this.entries.get(tokenHash);
     return Promise.resolve(entry === undefined ? undefined : { ...entry });
   }
+
+  forget(requestIds: readonly string[]): Promise<void> {
+    for (const [tokenHash, entry] of this.entries) if (requestIds.includes(entry.requestId)) this.entries.delete(tokenHash);
+    return Promise.resolve();
+  }
 }

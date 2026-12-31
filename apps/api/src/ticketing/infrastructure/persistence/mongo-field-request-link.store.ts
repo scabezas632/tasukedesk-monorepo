@@ -44,4 +44,8 @@ export class MongoFieldRequestLinkStore implements FieldRequestLinkStore {
     const doc = await this.model.findById(tokenHash).lean<FieldRequestLinkDoc>().exec();
     return doc === null ? undefined : { tokenHash, requestId: fromBinary(doc.requestId), tenantId: TenantId(fromBinary(doc.tenantId)), expiresAt: doc.expiresAt };
   }
+
+  async forget(requestIds: readonly string[]): Promise<void> {
+    if (requestIds.length > 0) await this.model.deleteMany({ requestId: { $in: requestIds.map(toBinary) } }).exec(); // the id of a request is unique in the installation
+  }
 }

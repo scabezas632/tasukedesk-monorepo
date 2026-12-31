@@ -1,10 +1,9 @@
+import type { ErasingContext } from '../../application/ports/personal-data-holder.js';
+
 /**
  * What every collection keeps about people (ADR-0191 §4). A test fails when a collection is missing here, so nobody adds one without deciding how a person is
  * erased from it. `erasedBy` names the context whose `PersonalDataHolder` does it.
  */
-
-/** The contexts that erase a customer from their own collections. */
-export type ErasingContext = 'contacts' | 'ticketing' | 'escalations' | 'satisfaction' | 'knowledge' | 'notifications';
 
 /**
  * How long a document lives.

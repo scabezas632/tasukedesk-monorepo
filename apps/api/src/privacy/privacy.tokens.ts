@@ -17,3 +17,5 @@ export const EXTERNAL_COPY_SOURCES = Symbol('ExternalCopySources');
 export const PRIVACY_WRITING_DEPS = Symbol('PrivacyWritingDeps');
 export const PRIVACY_READING_DEPS = Symbol('PrivacyReadingDeps');
 export const ERASURE_PLANNING_DEPS = Symbol('ErasurePlanningDeps');
+/** The registry of who erases a person from each context (`PersonalDataHoldersModule`). */
+export const PERSONAL_DATA_HOLDERS = Symbol('PersonalDataHolders');

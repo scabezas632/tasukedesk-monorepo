@@ -1,0 +1,292 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Model, Schema } from 'mongoose';
+import { InMemoryAttachmentStore } from '../../../../../test/in-memory/in-memory-attachment.store.js';
+import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import type { TestDatabase } from '../../../../../test/support/mongo.js';
+import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { ErasureTarget } from '../../../../privacy/application/ports/personal-data-holder.js';
+import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
+import type { TenantScopedCollection } from '../../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { fromBinary, toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { TicketStateType } from '../../../domain/ticket-vocabulary.js';
+import { AttachmentSchema } from '../attachment.schema.js';
+import { CommonReplySchema } from '../common-reply.schema.js';
+import { EmailConversationSchema } from '../email-conversation.schema.js';
+import { MessageSchema } from '../message.schema.js';
+import { FieldRequestLinkSchema, MongoFieldRequestLinkStore } from '../mongo-field-request-link.store.js';
+import type { FieldRequestLinkDoc } from '../mongo-field-request-link.store.js';
+import { FieldRequestSchema } from '../mongo-field-request.log.js';
+import { TicketActivitySchema } from '../ticket-activity.schema.js';
+import { TicketDependencySchema } from '../ticket-dependency.schema.js';
+import { TicketSchema } from '../ticket.schema.js';
+import { TicketingPersonalDataHolder } from '../ticketing-personal-data-holder.js';
+import { ZendeskImportItemSchema } from '../zendesk-import-item.schema.js';
+
+const SCHEMAS = {
+  tickets: ['Ticket', TicketSchema],
+  messages: ['Message', MessageSchema],
+  attachments: ['Attachment', AttachmentSchema],
+  email_conversations: ['EmailConversation', EmailConversationSchema],
+  ticket_dependencies: ['TicketDependency', TicketDependencySchema],
+  common_replies: ['CommonReply', CommonReplySchema],
+  ticket_activity: ['TicketActivity', TicketActivitySchema],
+  field_requests: ['FieldRequest', FieldRequestSchema],
+  zendesk_import_items: ['ZendeskImportItem', ZendeskImportItemSchema],
+} as const;
+type Name = keyof typeof SCHEMAS;
+
+const idOf = (kind: string, n: number): string => `00000000-0000-7000-8000-${kind}${String(n).padStart(12 - kind.length, '0')}`;
+const [ANA, EVA, AGENT, TEAM, PRODUCT, COMPANY, STATUS, TOPIC, ACME_POLICY] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => idOf('c', n)) as [string, string, string, string, string, string, string, string, string];
+/** Whatever was hers, in any form it was written: nothing with these is left. */
+const HERS = /\bana\b|perez|ana@acme/i;
+const AT = new Date('2027-02-01T10:00:00.000Z');
+const day = (n: number): Date => new Date(Date.UTC(2027, 0, n));
+
+/** ADR-0191 §4: what the erasure does to the tickets of a person, and to those of somebody else where they took part. */
+describe('TicketingPersonalDataHolder', () => {
+  let db: TestDatabase;
+  let store: InMemoryAttachmentStore;
+  let links: Model<FieldRequestLinkDoc>;
+  let holder: TicketingPersonalDataHolder;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    const collection = <T extends object>(name: Name): TenantScopedCollection<T> => scoped(db.connection.model<T>(SCHEMAS[name][0], SCHEMAS[name][1] as unknown as Schema<T>));
+    links = db.directory.model<FieldRequestLinkDoc>('FieldRequestLink', FieldRequestLinkSchema);
+    store = new InMemoryAttachmentStore();
+    holder = new TicketingPersonalDataHolder({
+      tickets: collection('tickets'),
+      messages: collection('messages'),
+      attachments: collection('attachments'),
+      conversations: collection('email_conversations'),
+      dependencies: collection('ticket_dependencies'),
+      commonReplies: collection('common_replies'),
+      activity: collection('ticket_activity'),
+      fieldRequests: collection('field_requests'),
+      importItems: collection('zendesk_import_items'),
+      links: new MongoFieldRequestLinkStore(links),
+      store,
+      unitOfWork: new MongoTransactionRunner(db.connection),
+    });
+    await Promise.all([links.init(), ...Object.values(SCHEMAS).map(([model]) => db.connection.model(model).init())]);
+  });
+  beforeEach(async () => {
+    await Promise.all([links.deleteMany({}), ...Object.keys(SCHEMAS).map((name) => db.connection.collection(name).deleteMany({}))]);
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+
+  let next = 0;
+  const insert = async (name: Name, doc: Record<string, unknown>, tenant = TEST_TENANT_ID): Promise<string> => {
+    next += 1;
+    const id = idOf('f', next);
+    await db.connection.collection(name).insertOne({ _id: toBinary(id) as never, tenantId: toBinary(tenant), ...doc });
+    return id;
+  };
+  const row = async (name: Name, id: string): Promise<Record<string, unknown>> => (await db.connection.collection(name).findOne({ _id: toBinary(id) })) as Record<string, unknown>;
+  const everything = async (): Promise<string> => JSON.stringify(await Promise.all(Object.keys(SCHEMAS).map((name) => db.connection.collection(name).find({}).toArray())));
+
+  const ticket = (n: number, contactId: string, over: Record<string, unknown> = {}, tenant = TEST_TENANT_ID): Promise<string> =>
+    insert(
+      'tickets',
+      {
+        version: 3, number: `IBU-${n}`, productId: toBinary(PRODUCT), ownerTeamId: toBinary(TEAM), assigneeId: toBinary(AGENT), state: TicketStateType.PRODUCT, statusId: toBinary(STATUS),
+        statusCategory: 'SOLVED', workflowVersion: 1, discard: null, priority: 'HIGH', priorityRank: 1, topicId: toBinary(TOPIC), source: 'EMAIL', externalId: `zendesk:${n}`, importedFrom: 'ZENDESK',
+        contactId: toBinary(contactId), contact: { companyId: toBinary(COMPANY), pii: { displayName: contactId === ANA ? 'Ana Perez' : 'Eva', email: contactId === ANA ? 'ana@acme.test' : 'eva@other.test' } },
+        createdAt: day(1), firstResponseAt: day(2), lastMessageAt: day(3), solvedAt: day(4), messageCount: 2, origin: null, tagIds: [toBinary(TOPIC)], companyTagIds: [toBinary(COMPANY)],
+        pii: { subject: 'Ana cannot sign in', originalSubject: 'Ana cannot sign in', excerpt: 'I am Ana', systemContext: { page: 'https://app.test/ana' }, customFieldTexts: [{ fieldId: toBinary(TOPIC), value: 'Ana' }] },
+        customFields: [{ fieldId: toBinary(TOPIC), key: 'who', type: 'TEXT' }],
+        sla: { policyId: toBinary(ACME_POLICY), pausedForCustomerReply: false, firstResponse: null, resolution: { targetMinutes: 60, elapsedMinutes: 12, state: 'STOPPED', since: day(4), dueAt: null, breachedAt: null, metAt: day(4) } },
+        ...over,
+      },
+      tenant,
+    );
+  const message = (ticketId: string, author: { readonly type: string; readonly id?: string }, body: string, over: Record<string, unknown> = {}): Promise<string> =>
+    insert('messages', {
+      version: 1, ticketId: toBinary(ticketId), visibility: 'PUBLIC', author: author.id === undefined ? { type: author.type } : { type: author.type, id: toBinary(author.id) }, createdAt: day(1), reply: null, pii: { body }, ...over,
+    });
+  const file = async (ticketId: string | null, messageId: string | null, over: Record<string, unknown> = {}): Promise<string> => {
+    const id = await insert('attachments', {
+      ticketId: ticketId === null ? null : toBinary(ticketId), messageId: messageId === null ? null : toBinary(messageId), state: ticketId === null ? 'PENDING' : 'LINKED', uploadedBy: toBinary(AGENT), uploadedAt: day(1),
+      type: 'pdf', size: 3, sha256: 'ab', scanStatus: 'CLEAN', pii: { filename: 'ana.pdf' }, ...over,
+    });
+    await store.put({ tenantId: TEST_TENANT_ID, attachmentId: id }, [Buffer.from('ana')], { contentType: 'application/pdf' });
+    return id;
+  };
+  const bytesOf = async (id: string): Promise<boolean> => (await store.open({ tenantId: TEST_TENANT_ID, attachmentId: id })).isSome();
+  const target = (over: Partial<ErasureTarget>): ErasureTarget => ({ contactIds: [ANA], addresses: ['ana@acme.test'], erased: [], inCopy: [], kept: [], at: AT, ...over });
+  const erasedAuthor = (doc: Record<string, unknown>): string => fromBinary((doc.author as { id: never }).id);
+
+  describe('a ticket they opened', () => {
+    it('loses every text and who they are, and keeps its figures', async () => {
+      const id = await ticket(1, ANA);
+      const asked = await message(id, { type: 'CONTACT', id: ANA }, 'I am Ana Perez', { attachmentIds: [toBinary(ANA)], email: { messageId: '<1@acme>', senderAuthenticated: true, quoteStart: 3, truncated: false }, pii: { body: 'I am Ana', copyAdd: ['ana@acme.test'] } });
+      const answered = await message(id, { type: 'AGENT', id: AGENT }, 'Hello Ana', { bodyFormat: 'MARKDOWN', reply: { productId: toBinary(PRODUCT), status: 'SENT', sendAt: day(2), sentAt: day(2) }, pii: { body: 'Hello Ana', markdown: '**Hello Ana**', signature: 'Bye, Ana', senderName: 'Desk' } });
+      const imported = await message(id, { type: 'IMPORTED' }, 'Ana called', { visibility: 'INTERNAL', externalId: 'zendesk:9', knownMessageIds: ['<2@acme>'], pii: { body: 'Ana called', authorName: 'Ana Perez' } });
+      await db.connection.collection('email_conversations').insertOne({ _id: toBinary(id) as never, tenantId: toBinary(TEST_TENANT_ID), version: 1, senderAuthenticated: true, threads: [], pii: { participants: ['ana@acme.test'] } });
+
+      await holder.erase(target({ erased: [id] }));
+
+      expect(await everything()).not.toMatch(HERS);
+      const { contact, pii, sla, ...kept } = await row('tickets', id);
+      expect(kept).toMatchObject({
+        number: 'IBU-1', state: 'PRODUCT', statusCategory: 'SOLVED', priority: 'HIGH', source: 'EMAIL', importedFrom: 'ZENDESK', createdAt: day(1), firstResponseAt: day(2), solvedAt: day(4), messageCount: 2,
+        version: 4, erasedAt: AT, externalId: null, customFields: [], companyTagIds: [],
+      });
+      expect([kept.productId, kept.ownerTeamId, kept.assigneeId, kept.topicId, kept.statusId].map((value) => fromBinary(value as never))).toEqual([PRODUCT, TEAM, AGENT, TOPIC, STATUS]);
+      expect(fromBinary(kept.contactId as never)).toBe('00000000-0000-7000-8000-000000000000');
+      expect(contact).toEqual({ companyId: null, pii: { displayName: 'Erased person', email: 'noreply@erased.invalid' } });
+      expect(pii).toMatchObject({ subject: null, originalSubject: null, excerpt: '', systemContext: null, customFieldTexts: [] });
+      expect(sla).toMatchObject({ policyId: null, resolution: { targetMinutes: 60, elapsedMinutes: 12, state: 'STOPPED' } });
+
+      for (const messageId of [asked, answered, imported]) {
+        const doc = await row('messages', messageId);
+        expect(doc.pii).toEqual({ body: '' });
+        expect(doc).toMatchObject({ attachmentIds: [], version: 2 });
+        for (const field of ['email', 'externalId', 'knownMessageIds', 'bodyFormat']) expect(doc).not.toHaveProperty(field);
+      }
+      expect(erasedAuthor(await row('messages', asked))).toBe('00000000-0000-7000-8000-000000000000');
+      expect(erasedAuthor(await row('messages', answered))).toBe(AGENT); // who answered, and when, are figures of the team
+      expect((await row('messages', answered)).reply).toMatchObject({ status: 'SENT', sentAt: day(2) });
+      expect(await db.connection.collection('email_conversations').countDocuments()).toBe(0);
+    });
+
+    it('loses its files: the content, the name and the fingerprint', async () => {
+      const id = await ticket(1, ANA);
+      const ofMessage = await file(id, await message(id, { type: 'AGENT', id: AGENT }, 'Here'));
+      const ofField = await file(id, null, { customFieldId: toBinary(TOPIC) });
+      const other = await ticket(2, EVA);
+      const kept = await file(other, null);
+      await holder.erase(target({ erased: [id] }));
+      expect(await Promise.all([ofMessage, ofField, kept].map(bytesOf))).toEqual([false, false, true]);
+      expect((await db.connection.collection('attachments').find({}).toArray()).map(({ _id }) => fromBinary(_id as never))).toEqual([kept]);
+    });
+
+    it('loses what else was written around it', async () => {
+      const id = await ticket(1, ANA);
+      const other = await ticket(2, EVA);
+      const group = (sourceTicketId: string) => ({
+        version: 1, productId: toBinary(PRODUCT), ownerTeamId: toBinary(TEAM), group: { kind: 'RELATED', id: toBinary(sourceTicketId) }, sourceTicketId: toBinary(sourceTicketId), authorId: toBinary(AGENT), attachmentIds: [toBinary(ANA)],
+        tickets: [], status: 'RELEASED', requestedAt: day(1), pii: { body: 'Text of the group' },
+      });
+      const [hers, theirs] = [await insert('common_replies', group(id)), await insert('common_replies', group(other))];
+      const opened = await insert('ticket_activity', { ticketId: toBinary(id), eventId: toBinary(idOf('e', 1)), type: 'TICKET_OPENED', occurredAt: day(1), actor: { type: 'CONTACT', id: ANA }, escalationId: null, facts: { source: 'EMAIL', contactId: ANA } });
+      const assigned = await insert('ticket_activity', { ticketId: toBinary(id), eventId: toBinary(idOf('e', 2)), type: 'TICKET_ASSIGNED', occurredAt: day(1), actor: { type: 'AGENT', id: AGENT }, escalationId: null, facts: { to: AGENT } });
+      const request = await insert('field_requests', { ticketId: toBinary(id), contactId: toBinary(ANA), ruleId: null, fieldIds: [], requestedAt: day(1), expiresAt: day(30) });
+      await links.create({ _id: 'hash', tenantId: toBinary(TEST_TENANT_ID), requestId: toBinary(request), expiresAt: day(30) });
+      const item = await insert('zendesk_import_items', { runId: toBinary(PRODUCT), zendeskId: '1', createdAt: day(1), zendeskStatus: 'closed', onlyIfImported: false, outcome: 'imported', number: 'IBU-1', pii: { attachmentsSkipped: [{ filename: 'ana.exe', size: 1, reason: 'BLOCKED_TYPE' }] } });
+
+      await holder.erase(target({ erased: [id] }));
+
+      expect(await row('common_replies', hers)).toMatchObject({ attachmentIds: [], pii: { body: '' }, status: 'RELEASED' });
+      expect(await row('common_replies', theirs)).toMatchObject({ pii: { body: 'Text of the group' } });
+      const nobody = '00000000-0000-7000-8000-000000000000';
+      expect(await row('ticket_activity', opened)).toMatchObject({ actor: { type: 'CONTACT', id: nobody }, facts: { source: 'EMAIL', contactId: nobody } });
+      expect(await row('ticket_activity', assigned)).toMatchObject({ actor: { type: 'AGENT', id: AGENT }, facts: { to: AGENT } });
+      expect((await row('ticket_activity', assigned)).facts).toEqual({ to: AGENT });
+      expect(fromBinary((await row('field_requests', request)).contactId as never)).toBe(nobody);
+      expect(await links.countDocuments({})).toBe(0);
+      expect(await row('zendesk_import_items', item)).toMatchObject({ number: 'IBU-1', pii: { attachmentsSkipped: [] } });
+    });
+
+    it('sends nothing that was still waiting to leave', async () => {
+      const id = await ticket(1, ANA);
+      const waiting = await message(id, { type: 'AGENT', id: AGENT }, 'Hello Ana', { reply: { productId: toBinary(PRODUCT), status: 'SCHEDULED', sendAt: day(40), sentAt: null } });
+      await holder.erase(target({ erased: [id] }));
+      expect(await row('messages', waiting)).toMatchObject({ reply: { status: 'CANCELLED' } });
+    });
+
+    it.each([
+      ['open', { statusCategory: 'OPEN' }],
+      ['in triage', { state: 'PENDING_TRIAGE', statusCategory: null }],
+    ])('is left whole when somebody has it %s again, and says so', async (_name, over) => {
+      const id = await ticket(1, ANA, over);
+      await message(id, { type: 'CONTACT', id: ANA }, 'It fails again');
+      const attached = await file(id, null);
+      const before = await everything();
+      await holder.erase(target({ erased: [id] }));
+      expect(await everything()).toBe(before);
+      expect(await bytesOf(attached)).toBe(true);
+      expect(await holder.remaining(target({ erased: [id] }))).toBeGreaterThan(0);
+    });
+
+    it('is not touched when it is of another organization', async () => {
+      const id = await ticket(1, ANA, {}, OTHER_TENANT_ID);
+      await holder.erase(target({ erased: [id] }));
+      expect(await row('tickets', id)).toMatchObject({ version: 3, contact: { pii: { displayName: 'Ana Perez' } } });
+      expect(await inTenant(OTHER_TENANT_ID, () => holder.remaining(target({ erased: [id] })))).toBeGreaterThan(0);
+    });
+  });
+
+  describe('a ticket of somebody else', () => {
+    it('loses what they wrote, with its files, and their addresses, and nothing else', async () => {
+      const id = await ticket(1, EVA, { pii: { subject: 'Printer', originalSubject: 'Printer', excerpt: 'It does not print', systemContext: null, customFieldTexts: [] }, customFields: [] });
+      const first = await message(id, { type: 'CONTACT', id: EVA }, 'It does not print');
+      const hers = await message(id, { type: 'CONTACT', id: ANA }, 'I am Ana Perez', { createdAt: day(2), email: { messageId: '<3@acme>', senderAuthenticated: true, quoteStart: null, truncated: false } });
+      const answer = await message(id, { type: 'AGENT', id: AGENT }, 'Try now', { createdAt: day(3), pii: { body: 'Try now', copyAdd: ['ana@acme.test', 'bob@other.test'], deliveredCc: ['ana@acme.test'], copyRemove: [] } });
+      const [attached, other] = [await file(id, hers), await file(id, first, { pii: { filename: 'printer.pdf' } })];
+      await db.connection.collection('email_conversations').insertOne({ _id: toBinary(id) as never, tenantId: toBinary(TEST_TENANT_ID), version: 1, senderAuthenticated: true, threads: [], pii: { participants: ['ana@acme.test', 'bob@other.test'], awaitingFirstReply: ['ana@acme.test'] } });
+      const joined = await insert('ticket_activity', { ticketId: toBinary(id), eventId: toBinary(idOf('e', 3)), type: 'TICKET_REOPENED', occurredAt: day(2), actor: { type: 'CONTACT', id: ANA }, escalationId: null, facts: {} });
+
+      await holder.erase(target({ inCopy: [id] }));
+
+      expect(await everything()).not.toMatch(HERS);
+      expect(await row('messages', hers)).toMatchObject({ pii: { body: '' }, attachmentIds: [], version: 2 });
+      expect(erasedAuthor(await row('messages', hers))).toBe('00000000-0000-7000-8000-000000000000');
+      expect(await row('messages', first)).toMatchObject({ pii: { body: 'It does not print' }, version: 1 });
+      expect(await row('messages', answer)).toMatchObject({ pii: { body: 'Try now', copyAdd: ['bob@other.test'], deliveredCc: [] } });
+      expect(await row('email_conversations', id)).toMatchObject({ pii: { participants: ['bob@other.test'], awaitingFirstReply: [] } });
+      expect(await row('ticket_activity', joined)).toMatchObject({ actor: { type: 'CONTACT', id: '00000000-0000-7000-8000-000000000000' } });
+      expect(await row('tickets', id)).toMatchObject({ contact: { pii: { displayName: 'Eva', email: 'eva@other.test' } }, pii: { subject: 'Printer', excerpt: 'It does not print' } });
+      expect(await row('tickets', id)).not.toHaveProperty('erasedAt');
+      expect([await bytesOf(attached), await bytesOf(other)]).toEqual([false, true]);
+      expect(await db.connection.collection('attachments').countDocuments()).toBe(1);
+    });
+
+    it('loses its excerpt when it was theirs', async () => {
+      const id = await ticket(1, EVA, { statusCategory: 'OPEN', pii: { subject: 'Printer', originalSubject: null, excerpt: 'I am Ana', systemContext: null, customFieldTexts: [] }, customFields: [] });
+      await message(id, { type: 'CONTACT', id: ANA }, 'I am Ana');
+      await message(id, { type: 'CONTACT', id: EVA }, 'So am I', { createdAt: day(2) });
+      await holder.erase(target({ inCopy: [id] }));
+      expect(await row('tickets', id)).toMatchObject({ version: 4, pii: { subject: 'Printer', excerpt: '' } });
+      expect(await everything()).not.toMatch(HERS);
+    });
+  });
+
+  it('erases the files they were about to send', async () => {
+    const pending = await file(null, null, { uploaderType: 'CONTACT', uploadedBy: toBinary(ANA) });
+    const other = await file(null, null, { uploaderType: 'CONTACT', uploadedBy: toBinary(EVA) });
+    await holder.erase(target({}));
+    expect([await bytesOf(pending), await bytesOf(other)]).toEqual([false, true]);
+    expect(await db.connection.collection('attachments').countDocuments()).toBe(1);
+  });
+
+  it('leaves whole the ticket that is kept, and does not look for the person in it', async () => {
+    const kept = await ticket(1, ANA);
+    await message(kept, { type: 'CONTACT', id: ANA }, 'I am Ana');
+    await file(kept, null);
+    const before = await everything();
+    const reach = target({ kept: [kept] });
+    await holder.erase(reach);
+    expect(await everything()).toBe(before);
+    expect(await holder.remaining(reach)).toBe(0);
+  });
+
+  it('says how much is left of the person, and nothing once it is done; said again, it changes nothing', async () => {
+    const [mine, theirs, forgotten] = [await ticket(1, ANA), await ticket(2, EVA), await ticket(3, ANA)];
+    await message(mine, { type: 'AGENT', id: AGENT }, 'Hello Ana');
+    await file(mine, null);
+    await message(theirs, { type: 'CONTACT', id: ANA }, 'Me too');
+    const reach = target({ erased: [mine], inCopy: [theirs] });
+    expect(await holder.remaining(reach)).toBeGreaterThan(3);
+    await holder.erase(reach);
+    expect(await holder.remaining(reach)).toBe(1); // the ticket nobody counted: opened after the erasure started
+    await holder.erase({ ...reach, erased: [mine, forgotten] });
+    expect(await holder.remaining(reach)).toBe(0);
+
+    const before = await everything();
+    await holder.erase({ ...reach, erased: [mine, forgotten], at: new Date('2027-03-01T00:00:00.000Z') });
+    expect(await everything()).toBe(before);
+  });
+});

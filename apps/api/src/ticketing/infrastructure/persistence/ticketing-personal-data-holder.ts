@@ -1,0 +1,142 @@
+import type { ErasureTarget, PersonalDataHolder } from '../../../privacy/application/ports/personal-data-holder.js';
+import type { UnitOfWork } from '../../../shared/application/unit-of-work.js';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { Ok } from '../../../shared/kernel/result.js';
+import type { AttachmentStore } from '../../application/ports/attachment.store.js';
+import { AttachmentUploaderType } from '../../domain/attachment.js';
+import { ERASED_PERSON } from '../../../shared/kernel/erased-person.js';
+import { DeliveryStatus } from '../../domain/message.js';
+import { MessageVisibility } from '../../domain/ticket-vocabulary.js';
+import type { FieldRequestLinkStore } from '../links/field-request-link.store.js';
+import type { CommonReplyDoc } from './common-reply.schema.js';
+import type { FieldRequestDoc } from './mongo-field-request.log.js';
+import { isOpenTicket, MongoPersonTickets } from './mongo-person-tickets.js';
+import type { PersonTicketCollections } from './mongo-person-tickets.js';
+import type { TicketActivityDoc } from './ticket-activity.schema.js';
+import type { ZendeskImportItemDoc } from './zendesk-import-item.schema.js';
+
+export interface TicketingPersonalDataDeps extends PersonTicketCollections {
+  readonly commonReplies: TenantScopedCollection<CommonReplyDoc>;
+  readonly activity: TenantScopedCollection<TicketActivityDoc>;
+  readonly fieldRequests: TenantScopedCollection<FieldRequestDoc>;
+  readonly importItems: TenantScopedCollection<ZendeskImportItemDoc>;
+  readonly links: Pick<FieldRequestLinkStore, 'forget'>;
+  readonly store: Pick<AttachmentStore, 'delete'>;
+  readonly unitOfWork: UnitOfWork;
+}
+
+const NOBODY = toBinary(ERASED_PERSON.id);
+/** A message that says nothing any more. Who of the team wrote it, when and how it was delivered stay: they are figures. */
+const EMPTIED = {
+  $set: { pii: { body: '' }, attachmentIds: [] },
+  $unset: { bodyFormat: 1, email: 1, externalId: 1, knownMessageIds: 1 },
+  $inc: { version: 1 },
+} as const;
+const EMPTIED_TICKET = {
+  contactId: NOBODY,
+  contact: { companyId: null, pii: { displayName: ERASED_PERSON.displayName, email: ERASED_PERSON.email } },
+  pii: { subject: null, originalSubject: null, excerpt: '', systemContext: null, customFieldTexts: [] },
+  systemContext: null,
+  customFields: [],
+  externalId: null, // whatever the sender chose, or the number it had in Zendesk
+  companyTagIds: [],
+} as const;
+/** The copies a reply says it was sent with. */
+const COPIES = ['pii.copyAdd', 'pii.copyRemove', 'pii.deliveredCc'] as const;
+const TAKING_PART = ['pii.participants', 'pii.awaitingFirstReply'] as const;
+
+/**
+ * Implements the privacy port `PersonalDataHolder` for the tickets (ADR-0191 §4). It writes straight on its collections, as the erasers of a product do: a CLOSED ticket takes no
+ * change through the domain, and nothing that reacts to one must run. Every write raises the version, so whoever had read the document before loses.
+ *
+ * One transaction for each ticket, which marks it first: from then on it takes no message (`Ticket.erased`), so nothing comes in behind. Its files go after it, the content before
+ * the row, so that what is left of a run that died is found by the next one.
+ */
+export class TicketingPersonalDataHolder implements PersonalDataHolder {
+  readonly context = 'ticketing';
+  private readonly tickets: MongoPersonTickets;
+
+  constructor(private readonly deps: TicketingPersonalDataDeps) {
+    this.tickets = new MongoPersonTickets(deps);
+  }
+
+  async erase(target: ErasureTarget): Promise<void> {
+    for (const ticketId of target.erased) {
+      if (await this.emptyTicket(toBinary(ticketId), target.at)) await this.deleteFiles({ ticketId: toBinary(ticketId) });
+    }
+    for (const ticketId of target.inCopy) await this.takeOut(toBinary(ticketId), target);
+    await this.deleteFiles({ ticketId: null, uploaderType: AttachmentUploaderType.CONTACT, uploadedBy: { $in: target.contactIds.map(toBinary) } });
+  }
+
+  async remaining({ contactIds, addresses, erased, kept }: ErasureTarget): Promise<number> {
+    const { tickets, messages, attachments } = this.deps;
+    const ids = { $in: erased.map(toBinary) };
+    const [opened, whole, texts, files, pending, elsewhere] = await Promise.all([
+      tickets.driver.countDocuments({ contactId: { $in: contactIds.map(toBinary) }, _id: { $nin: kept.map(toBinary) } }),
+      tickets.driver.countDocuments({ _id: ids, erasedAt: null, contactId: { $nin: contactIds.map(toBinary) } }), // a copy of theirs with another contact
+      messages.driver.countDocuments({ ticketId: ids, 'pii.body': { $ne: '' } }),
+      attachments.driver.countDocuments({ ticketId: ids }),
+      attachments.driver.countDocuments({ ticketId: null, uploaderType: AttachmentUploaderType.CONTACT, uploadedBy: { $in: contactIds.map(toBinary) } }),
+      this.tickets.takenPartIn({ contactIds, addresses }, [...kept, ...erased]),
+    ]);
+    return opened + whole + texts + files + pending + elsewhere.length;
+  }
+
+  /** `false` when it is not there or somebody has it open again: then nothing of it is touched, and `remaining` counts it. */
+  private async emptyTicket(_id: Binary, at: Date): Promise<boolean> {
+    const { tickets, messages, conversations, commonReplies, activity, fieldRequests, importItems, links } = this.deps;
+    const done = await this.deps.unitOfWork.run(async () => {
+      const ticket = await tickets.findOne({ _id });
+      if (ticket === null || isOpenTicket(ticket)) return Ok(false);
+      if (!(ticket.erasedAt instanceof Date)) {
+        const sla = ticket.sla === null || ticket.sla === undefined ? {} : { 'sla.policyId': null }; // the terms of one company would name it
+        await tickets.updateOne({ _id }, { $set: { ...EMPTIED_TICKET, ...sla, erasedAt: at }, $inc: { version: 1 } });
+      }
+      const ofTicket = { ticketId: _id };
+      await messages.updateMany({ ...ofTicket, 'reply.status': DeliveryStatus.SCHEDULED }, { $set: { 'reply.status': DeliveryStatus.CANCELLED } });
+      await messages.updateMany({ ...ofTicket, 'author.type': 'CONTACT' }, { $set: { 'author.id': NOBODY } });
+      await messages.updateMany({ ...ofTicket, pii: { $ne: { body: '' } } }, EMPTIED);
+      await conversations.deleteMany({ _id });
+      await commonReplies.updateMany({ sourceTicketId: _id, 'pii.body': { $ne: '' } }, { $set: { pii: { body: '' }, attachmentIds: [] }, $unset: { bodyFormat: 1 }, $inc: { version: 1 } });
+      await activity.updateMany({ ...ofTicket, 'actor.type': 'CONTACT' }, { $set: { 'actor.id': ERASED_PERSON.id } });
+      await activity.updateMany({ ...ofTicket, 'facts.contactId': { $type: 'string' } }, { $set: { 'facts.contactId': ERASED_PERSON.id } });
+      const requests = await fieldRequests.find(ofTicket, { projection: { _id: 1 } });
+      await fieldRequests.updateMany(ofTicket, { $set: { contactId: NOBODY } });
+      await links.forget(requests.map((request) => fromBinary(request._id)));
+      await importItems.updateMany({ number: ticket.number }, { $set: { 'pii.attachmentsSkipped': [] } });
+      return Ok(true);
+    });
+    return done.unwrap();
+  }
+
+  /** Somebody else's ticket: what the person wrote in it and their addresses. */
+  private async takeOut(ticketId: Binary, { contactIds, addresses }: ErasureTarget): Promise<void> {
+    const { tickets, messages, conversations, activity } = this.deps;
+    const theirs = { ticketId, 'author.type': 'CONTACT', 'author.id': { $in: contactIds.map(toBinary) } };
+    const written = await messages.driver.find(theirs, { projection: { _id: 1 } });
+    const messageIds = { $in: written.map(({ _id }) => _id) };
+    await this.deleteFiles({ ticketId, messageId: messageIds }); // first: once it is emptied, the message is nobody's and its files would not be found
+    const inCopy = { $in: [...addresses] };
+    await this.deps.unitOfWork.run(async () => {
+      const [first] = await messages.find({ ticketId, visibility: MessageVisibility.PUBLIC }, { projection: { author: 1 }, sort: { createdAt: 1, _id: 1 }, limit: 1 });
+      const excerptIsTheirs = first?.author.type === 'CONTACT' && first.author.id !== undefined && contactIds.includes(fromBinary(first.author.id));
+      if (excerptIsTheirs) await tickets.updateOne({ _id: ticketId }, { $set: { 'pii.excerpt': '' }, $inc: { version: 1 } });
+      await messages.updateMany(theirs, { ...EMPTIED, $set: { ...EMPTIED.$set, 'author.id': NOBODY } });
+      for (const path of COPIES) await messages.updateMany({ ticketId, [path]: inCopy }, { $pull: { [path]: inCopy }, $inc: { version: 1 } });
+      for (const path of TAKING_PART) await conversations.updateMany({ _id: ticketId, [path]: inCopy }, { $pull: { [path]: inCopy }, $inc: { version: 1 } });
+      await activity.updateMany({ ticketId, 'actor.type': 'CONTACT', 'actor.id': { $in: [...contactIds] } }, { $set: { 'actor.id': ERASED_PERSON.id } });
+      return Ok(undefined);
+    });
+  }
+
+  private async deleteFiles(filter: Record<string, unknown>): Promise<void> {
+    const { attachments, store } = this.deps;
+    const files = await attachments.driver.find(filter, { projection: { _id: 1 } });
+    if (files.length === 0) return;
+    const tenantId = attachments.tenantId();
+    for (const { _id } of files) await store.delete({ tenantId, attachmentId: fromBinary(_id) });
+    await attachments.deleteMany({ _id: { $in: files.map(({ _id }) => _id) } });
+  }
+}
