@@ -1,3 +1,4 @@
+import type { Scheduler } from '../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext, DomainContextFactory } from '../../shared/kernel/domain-context.js';
@@ -18,6 +19,7 @@ import type {
 } from '../domain/privacy.errors.js';
 import type { RequestTicketDirectory } from './ports/request-ticket.directory.js';
 import type { PrivacyPolicy } from './privacy.policy.js';
+import { planReminders } from './request-reminders.js';
 
 /** Two officers who open one at the same time get the same number: whoever comes second takes the next. */
 const NUMBER_TRIES = 5;
@@ -28,6 +30,7 @@ export interface PersonalDataRequestWritingDeps {
   readonly policy: PrivacyPolicy;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
+  readonly scheduler: Pick<Scheduler, 'schedule'>;
 }
 
 interface Command {
@@ -58,7 +61,7 @@ export class OpenPersonalDataRequest {
   constructor(private readonly deps: PersonalDataRequestWritingDeps) {}
 
   async execute(command: OpenPersonalDataRequestCommand): Promise<Result<OpenedPersonalDataRequest, PersonalDataNotAllowedError | InvalidPersonalDataRequestError | ConcurrencyError>> {
-    const { contexts, policy, requests, unitOfWork } = this.deps;
+    const { contexts, policy, requests, scheduler, unitOfWork } = this.deps;
     const { actor, kind, askedOn } = command;
     const allowed = policy.mayAttend(actor);
     if (allowed.isErr()) return allowed;
@@ -72,7 +75,9 @@ export class OpenPersonalDataRequest {
         const opened = PersonalDataRequest.open({ sequence, kind, person, askedOn, identityCheck: command.identityCheck ?? null, ticket: ticket.unwrap() }, ctx);
         if (opened.isErr()) return opened;
         const saved = await requests.save(opened.unwrap());
-        return saved.isErr() ? saved : Ok({ requestId: opened.unwrap().id, number: opened.unwrap().number });
+        if (saved.isErr()) return saved;
+        await planReminders(scheduler, opened.unwrap(), ctx.now);
+        return Ok({ requestId: opened.unwrap().id, number: opened.unwrap().number });
       });
     let result = await attempt();
     for (let tries = 1; tries < NUMBER_TRIES && result.isErr() && result.unwrapErr() instanceof ConcurrencyError; tries += 1) result = await attempt();
@@ -102,8 +107,12 @@ async function change<E>(
     const found = await deps.requests.findById(id);
     if (found.isNone()) return Err(new PersonalDataRequestNotFoundError());
     const request = found.unwrap();
+    const { dueOn } = request;
     const decided = decide(request, ctx);
-    return decided.isErr() || !request.hasChanges ? decided : deps.requests.save(request);
+    if (decided.isErr() || !request.hasChanges) return decided;
+    const saved = await deps.requests.save(request);
+    if (saved.isOk() && request.dueOn !== dueOn) await planReminders(deps.scheduler, request, ctx.now);
+    return saved;
   });
 }
 

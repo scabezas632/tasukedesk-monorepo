@@ -8,7 +8,7 @@ import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 export interface DirectMessageNotice {
   readonly id: string;
   readonly kind: string;
-  /** `null` only for an account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`). */
+  /** `null` only for an account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`, `PERSONAL_DATA_REQUEST_DUE`). */
   readonly ticketId: string | null;
   readonly ticketNumber: string | null;
   readonly productId: string | null;

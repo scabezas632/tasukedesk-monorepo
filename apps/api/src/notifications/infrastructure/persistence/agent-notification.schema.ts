@@ -39,6 +39,8 @@ export interface AgentNotificationDoc {
   maintenance?: { bulletinId: Binary; title: string; moment: string } | null;
   /** ADR-0173 §6: the draft of an `INCIDENT_DRAFTED` notice, and what fails as the customers call it. Absent or null otherwise. */
   incident?: { bulletinId: Binary; components: NoticeNames; groups: NoticeNames; since: Date } | null;
+  /** ADR-0191 §1: the request of a `PERSONAL_DATA_REQUEST_DUE` notice, its number and its deadline; never who asked. Absent or null otherwise. */
+  personalDataRequest?: { requestId: Binary; number: string; dueOn: string } | null;
   sourceEventId: Binary;
   createdAt: Date;
   readAt: Date | null;
@@ -67,6 +69,7 @@ export const AgentNotificationSchema = new Schema<AgentNotificationDoc>(
     originEnded: { type: Schema.Types.Mixed, required: false, default: null },
     maintenance: { type: Schema.Types.Mixed, required: false, default: null },
     incident: { type: Schema.Types.Mixed, required: false, default: null },
+    personalDataRequest: { type: Schema.Types.Mixed, required: false, default: null },
     sourceEventId: { type: Schema.Types.UUID, required: true },
     createdAt: { type: Date, required: true },
     readAt: { type: Date, default: null },

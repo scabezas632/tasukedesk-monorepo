@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryPersonalDataRequestStore } from '../../../../test/in-memory/in-memory-personal-data-request.store.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -42,7 +43,7 @@ describe('the requests about personal data (ADR-0191 §1, §2)', () => {
     clock = new FakeClock(new Date('2027-03-10T15:00:00.000Z'));
     store = new InMemoryPersonalDataRequestStore();
     const tickets = { findByNumber: (number: string) => Promise.resolve(number === TICKET.number ? Some(TICKET) : None) };
-    deps = { requests: store, tickets, policy: new PrivacyPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()) };
+    deps = { requests: store, tickets, policy: new PrivacyPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()), scheduler: new InMemoryScheduler(new FakeIdGenerator()) };
   });
 
   const open = (over: Partial<OpenPersonalDataRequestCommand> = {}) =>

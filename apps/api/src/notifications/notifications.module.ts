@@ -41,7 +41,9 @@ import { TeamHelpDeskSupervisors } from './infrastructure/team-help-desk-supervi
 import { NotificationsAutomationAgentNotifier, trialAutomationAgentNotifier } from './infrastructure/automation-agent.notifier.js';
 import { AUTOMATION_AGENT_NOTIFIER, AUTOMATION_TRIAL_AGENT_NOTIFIER } from '../automations/automations.tokens.js';
 import { BULLETIN_NOTIFIER } from '../bulletins/bulletins.tokens.js';
+import { PRIVACY_NOTIFIER } from '../privacy/privacy.tokens.js';
 import { NotificationsBulletinNotifier } from './infrastructure/bulletin.notifier.js';
+import { NotificationsPrivacyNotifier } from './infrastructure/privacy.notifier.js';
 import { CountMyUnreadAccountNotices, ListMyAccountNotices, MarkAccountNoticeRead } from './application/my-account-notices.js';
 import { CountMyUnreadNotifications, ListMyNotifications, MarkAllNotificationsRead, MarkNotificationRead } from './application/my-notifications.js';
 import { NotificationPolicy } from './application/notification.policy.js';
@@ -213,6 +215,12 @@ class NotificationHandlerRegistration implements OnModuleInit {
       useFactory: (notifications: MongoAgentNotifications, clock: Clock, ids: IdGenerator, announcing: NoticeAnnouncing) => new NotificationsBulletinNotifier({ notifications, clock, ids, announcing }),
       inject: [AGENT_NOTIFICATIONS, CLOCK, ID_GENERATOR, NOTICE_ANNOUNCING],
     },
+    // ADR-0191 §1: a request about personal data that is about to be due, for the privacy context.
+    {
+      provide: PRIVACY_NOTIFIER,
+      useFactory: (notifications: MongoAgentNotifications, clock: Clock, ids: IdGenerator, announcing: NoticeAnnouncing) => new NotificationsPrivacyNotifier({ notifications, clock, ids, announcing }),
+      inject: [AGENT_NOTIFICATIONS, CLOCK, ID_GENERATOR, NOTICE_ANNOUNCING],
+    },
     {
       provide: ListMyNotifications,
       useFactory: (notifications: MongoAgentNotifications, tickets: NotifiedTicketDirectory, customers: SubscribableCustomers) => new ListMyNotifications({ notifications, tickets, customers }),
@@ -251,6 +259,6 @@ class NotificationHandlerRegistration implements OnModuleInit {
     },
     NotificationHandlerRegistration,
   ],
-  exports: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, NotifyAgents, AUTOMATION_AGENT_NOTIFIER, AUTOMATION_TRIAL_AGENT_NOTIFIER, BULLETIN_NOTIFIER, CUSTOMER_SUBSCRIPTIONS],
+  exports: [AGENT_NOTIFICATIONS, NOTIFIED_TICKET_DIRECTORY, NotifyAgents, AUTOMATION_AGENT_NOTIFIER, AUTOMATION_TRIAL_AGENT_NOTIFIER, BULLETIN_NOTIFIER, PRIVACY_NOTIFIER, CUSTOMER_SUBSCRIPTIONS],
 })
 export class NotificationsModule {}

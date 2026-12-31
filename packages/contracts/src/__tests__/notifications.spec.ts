@@ -93,6 +93,15 @@ describe('MAINTENANCE_DUE notices (ADR-0173 §2)', () => {
   });
 });
 
+describe('PERSONAL_DATA_REQUEST_DUE notices (ADR-0191 §1)', () => {
+  it('say which request is due and when, and nothing about the person', () => {
+    const personalDataRequest = { requestId: ID, number: 'PRI-12', dueOn: '2027-04-09' };
+    const notice = { id: ID, createdAt: '2027-04-02T12:00:00.000Z', readAt: null, kind: 'PERSONAL_DATA_REQUEST_DUE', personalDataRequest };
+    expect(accountNoticeSchema.parse({ ...notice, personalDataRequest: { ...personalDataRequest, email: 'ana@example.test' } })).toEqual(notice);
+    expect(accountNoticeSchema.safeParse({ ...notice, personalDataRequest: { ...personalDataRequest, dueOn: 'soon' } }).success).toBe(false);
+  });
+});
+
 describe('INCIDENT_DRAFTED notices (ADR-0173 §6)', () => {
   const incident = { bulletinId: ID, components: { names: ['Ingreso', 'App Onsite', 'Facturas'], more: 2 }, groups: { names: ['iBuilder'], more: 0 }, since: '2026-12-27T12:12:00.000Z' };
   const unread = { id: ID, createdAt: '2026-12-27T12:12:02.000Z', readAt: null };

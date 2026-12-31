@@ -30,6 +30,7 @@ interface Seed {
   readonly identities?: ReadonlyArray<readonly [string, string]>;
   readonly avatar?: boolean;
   readonly publisher?: boolean;
+  readonly officer?: boolean;
 }
 
 /** The suite both the in-memory and the Mongo agent reader must pass (tdd-workflow, contract tests). */
@@ -49,6 +50,7 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
     for (const [productId, role] of options.roles ?? []) expectOk(agent.grantProductRole(productId, role, ctx));
     for (const [productId, role] of options.knowledgeRoles ?? []) expectOk(agent.grantKnowledgeRole(productId, role, ctx));
     if (options.publisher === true) expectOk(agent.grantBulletinPublisher(ctx));
+    if (options.officer === true) expectOk(agent.grantPrivacyOfficer(ctx));
     if (options.avatar === true) expectOk(agent.changeAvatar({ kind: 'UPLOAD' }, ctx));
     if (options.active === false) expectOk(agent.deactivate(ctx));
     expectOk(await world.repository.save(agent));
@@ -99,6 +101,14 @@ export function agentReaderContract(make: () => Promise<AgentReaderWorld>): void
       expect(await idsOf({ productId: PRODUCT_A, application: 'KNOWLEDGE', limit: 1, after: writer })).toEqual([both]);
       expect(await idsOf({ productId: PRODUCT_B, application: 'KNOWLEDGE', limit: 10 })).toEqual([elsewhere]);
       expect((await world.reader.findById(both)).unwrap()).toMatchObject({ memberships: [{ productId: PRODUCT_A, role: 'SUPERVISOR' }], knowledgeMemberships: [{ productId: PRODUCT_A, role: 'EDITOR' }] });
+    });
+
+    // ADR-0191 §2: whoever administers the organization is not one of them for doing so.
+    it('narrows to the ones responsible for privacy', async () => {
+      const officer = await seed('Officer', { officer: true });
+      await seed('Root', { tenantAdmin: true });
+      expect(await idsOf({ privacyOfficer: true, limit: 10 })).toEqual([officer]);
+      expect(await idsOf({ privacyOfficer: true, words: ['roo'], limit: 10 })).toEqual([]);
     });
 
     // ADR-0173 §9: Shirase has no product; its people are who holds the role and the administrators of the organization.

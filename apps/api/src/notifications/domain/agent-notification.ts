@@ -56,6 +56,8 @@ export const NotificationKind = {
   MAINTENANCE_DUE: 'MAINTENANCE_DUE',
   /** ADR-0173 §6: an alert of the monitoring left a draft, and somebody has to decide whether the customers are told. It has no ticket. `incident` says which. */
   INCIDENT_DRAFTED: 'INCIDENT_DRAFTED',
+  /** ADR-0191 §1: a request about personal data is about to be due. It has no ticket. `personalDataRequest` says which and when. */
+  PERSONAL_DATA_REQUEST_DUE: 'PERSONAL_DATA_REQUEST_DUE',
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 
@@ -88,7 +90,7 @@ export interface NewAgentNotification {
   readonly id: string;
   readonly recipientId: string;
   readonly kind: NotificationKind;
-  /** The ticket the notice is about; `null` only for an account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`), with `ticketNumber` and `productId`. */
+  /** The ticket the notice is about; `null` only for an account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`, `PERSONAL_DATA_REQUEST_DUE`), with `ticketNumber` and `productId`. */
   readonly ticketId: string | null;
   /** The human number of the ticket (`IBU-1042`, ADR-0018): what the bell shows. Not personal data. */
   readonly ticketNumber: string | null;
@@ -125,6 +127,8 @@ export interface NewAgentNotification {
   readonly maintenance?: MaintenanceNoticeFacts | null;
   /** ADR-0173 §6: the draft of an `INCIDENT_DRAFTED` notice. Absent for every other kind. */
   readonly incident?: IncidentNoticeFacts | null;
+  /** ADR-0191 §1: the request of a `PERSONAL_DATA_REQUEST_DUE` notice. Absent for every other kind. */
+  readonly personalDataRequest?: PersonalDataRequestNoticeFacts | null;
 }
 
 /** A few names, and how many more there are. */
@@ -140,6 +144,14 @@ export interface IncidentNoticeFacts {
   readonly components: NoticeNames;
   readonly groups: NoticeNames;
   readonly since: Date;
+}
+
+/** ADR-0191 §1: the number and the deadline of a request. Never who asked. */
+export interface PersonalDataRequestNoticeFacts {
+  readonly requestId: string;
+  readonly number: string;
+  /** `YYYY-MM-DD`. */
+  readonly dueOn: string;
 }
 
 /** ADR-0173 §2: whether a maintenance had to begin or to end. */

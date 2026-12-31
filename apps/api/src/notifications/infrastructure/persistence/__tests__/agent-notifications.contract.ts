@@ -141,6 +141,16 @@ export function agentNotificationsContract(make: () => Promise<{ readonly store:
     expect(await store.accountPage({ recipientId: ADA, limit: 10 })).toEqual([{ id: id(46), kind: 'MAINTENANCE_DUE', rename: null, avatarRemoval: null, maintenance, createdAt: AT, readAt: null }]);
   });
 
+  // ADR-0191 §1: nor has the reminder of a request.
+  it('keeps the request of a PERSONAL_DATA_REQUEST_DUE notice and lists it with the account notices, outside the bell', async () => {
+    const personalDataRequest = { requestId: id(48), number: 'PRI-12', dueOn: '2027-04-09' };
+    const due = AgentNotification.create({ id: id(49), recipientId: ADA, kind: 'PERSONAL_DATA_REQUEST_DUE', ticketId: null, ticketNumber: null, productId: null, slaClock: null, bounceCode: null, personalDataRequest, sourceEventId: event(49) }, AT);
+    await store.add(due);
+    expect((await store.findOf(ADA, id(49))).unwrap()).toMatchObject({ kind: 'PERSONAL_DATA_REQUEST_DUE', personalDataRequest });
+    expect(await store.page({ recipientId: ADA, limit: 10 })).toEqual([]);
+    expect(await store.accountPage({ recipientId: ADA, limit: 10 })).toEqual([{ id: id(49), kind: 'PERSONAL_DATA_REQUEST_DUE', rename: null, avatarRemoval: null, personalDataRequest, createdAt: AT, readAt: null }]);
+  });
+
   // ADR-0173 §6: an alert left a draft. No ticket either.
   it('keeps the incident of an INCIDENT_DRAFTED notice and lists it with the account notices, outside the bell', async () => {
     const incident = { bulletinId: '00000000-0000-7000-8000-00000000b001', components: { names: ['Ingreso', 'App Onsite', 'Facturas'], more: 2 }, groups: { names: ['iBuilder'], more: 0 }, since: AT };

@@ -47,6 +47,7 @@ export class InMemoryAgentReader implements AgentReader {
       .snapshots()
       .filter((s) => productId === undefined || rolesIn(s, criteria.application).some((m) => m.productId === productId))
       .filter((s) => criteria.holding === undefined || holds(s, criteria.holding))
+      .filter((s) => criteria.privacyOfficer !== true || s.privacyOfficer)
       .filter((s) => criteria.words === undefined || named(s, criteria.words))
       .filter((s) => after === undefined || s.id < after)
       .sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))

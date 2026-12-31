@@ -6,7 +6,7 @@ import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { AccountNoticeRow, AgentNotificationPageCriteria, AgentNotificationReader, AgentNotificationRow } from '../../application/ports/agent-notification.reader.js';
 import { AVATAR_REMOVAL_NOTICE_REASONS, MAINTENANCE_NOTICE_MOMENTS, NOTIFICATION_BOUNCE_CODES, ORIGIN_ENDED_NOTICE_STATES, NOTIFICATION_SLA_CLOCKS, SUBSCRIPTION_NOTICE_REASONS } from '../../domain/agent-notification.js';
-import type { AgentNotification, AvatarRemovalNoticeReason, IncidentNoticeFacts, MaintenanceNoticeFacts, MaintenanceNoticeMoment, NotificationBounceCode, NotificationKind, NotificationSlaClock, OriginEndedNoticeFacts, OriginEndedNoticeState, SubscriptionNoticeFacts, SubscriptionNoticeReason } from '../../domain/agent-notification.js';
+import type { AgentNotification, AvatarRemovalNoticeReason, IncidentNoticeFacts, MaintenanceNoticeFacts, MaintenanceNoticeMoment, NotificationBounceCode, NotificationKind, NotificationSlaClock, OriginEndedNoticeFacts, OriginEndedNoticeState, PersonalDataRequestNoticeFacts, SubscriptionNoticeFacts, SubscriptionNoticeReason } from '../../domain/agent-notification.js';
 import type { AgentNotificationRepository } from '../../domain/agent-notification.repository.js';
 import type { AgentNotificationDoc } from './agent-notification.schema.js';
 
@@ -51,6 +51,9 @@ const maintenanceOf = ({ maintenance: stored }: AgentNotificationDoc): { readonl
 const incidentOf = ({ incident: stored }: AgentNotificationDoc): { readonly incident?: IncidentNoticeFacts } =>
   stored == null ? {} : { incident: { bulletinId: fromBinary(stored.bulletinId), components: stored.components, groups: stored.groups, since: stored.since } };
 
+const personalDataRequestOf = ({ personalDataRequest: stored }: AgentNotificationDoc): { readonly personalDataRequest?: PersonalDataRequestNoticeFacts } =>
+  stored == null ? {} : { personalDataRequest: { requestId: fromBinary(stored.requestId), number: stored.number, dueOn: stored.dueOn } };
+
 const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   id: fromBinary(doc._id),
   recipientId: fromBinary(doc.recipientId),
@@ -70,6 +73,7 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
   ...originEndedOf(doc),
   ...maintenanceOf(doc),
   ...incidentOf(doc),
+  ...personalDataRequestOf(doc),
   sourceEventId: fromBinary(doc.sourceEventId),
   createdAt: doc.createdAt,
   readAt: doc.readAt ?? null,
@@ -77,15 +81,15 @@ const toDomain = (doc: AgentNotificationDoc): AgentNotification => ({
 });
 
 /**
- * The rows of the bell are notices of tickets: an account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`) has none, and `/v1/me/notifications` cannot
+ * The rows of the bell are notices of tickets: an account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`, `PERSONAL_DATA_REQUEST_DUE`) has none, and `/v1/me/notifications` cannot
  * carry it (its ticket fields are required there), so every read of the bell filters it out (`ON_A_TICKET`) and this never sees one. `/v1/me/account-notices` reads those (`WITHOUT_A_TICKET`).
  */
 const ON_A_TICKET = { ticketId: { $ne: null } } as const;
 const WITHOUT_A_TICKET = { ticketId: null } as const;
 
 const accountRowOf = (doc: AgentNotificationDoc): AccountNoticeRow => {
-  const { id, kind, rename, avatarRemoval, maintenance, incident, createdAt, readAt } = toDomain(doc);
-  return { id, kind, rename: rename ?? null, avatarRemoval: avatarRemoval ?? null, ...(maintenance == null ? {} : { maintenance }), ...(incident == null ? {} : { incident }), createdAt, readAt };
+  const { id, kind, rename, avatarRemoval, maintenance, incident, personalDataRequest, createdAt, readAt } = toDomain(doc);
+  return { id, kind, rename: rename ?? null, avatarRemoval: avatarRemoval ?? null, ...(maintenance == null ? {} : { maintenance }), ...(incident == null ? {} : { incident }), ...(personalDataRequest == null ? {} : { personalDataRequest }), createdAt, readAt };
 };
 
 const rowOf = (doc: AgentNotificationDoc): AgentNotificationRow => {
@@ -131,6 +135,7 @@ export class MongoAgentNotifications implements AgentNotificationRepository, Age
           originEnded: notice.originEnded == null ? null : { ticketNumber: notice.originEnded.ticketNumber, productId: toBinary(notice.originEnded.productId), state: notice.originEnded.state },
           maintenance: notice.maintenance == null ? null : { ...notice.maintenance, bulletinId: toBinary(notice.maintenance.bulletinId) },
           incident: notice.incident == null ? null : { ...notice.incident, bulletinId: toBinary(notice.incident.bulletinId) },
+          personalDataRequest: notice.personalDataRequest == null ? null : { ...notice.personalDataRequest, requestId: toBinary(notice.personalDataRequest.requestId) },
           createdAt: notice.createdAt,
           readAt: notice.readAt,
           expiresAt: notice.expiresAt,

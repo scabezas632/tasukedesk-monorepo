@@ -82,6 +82,7 @@ export function agentListFilter(criteria: AgentListCriteria): Clause | undefined
     if (holding === undefined) return undefined;
     narrowing.push(holding);
   }
+  if (criteria.privacyOfficer === true) narrowing.push({ privacyOfficer: true });
   if (criteria.words !== undefined) {
     if (criteria.words.length === 0) return undefined;
     narrowing.push(...criteria.words.map(beginsAWord));

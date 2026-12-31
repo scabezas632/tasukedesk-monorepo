@@ -1,7 +1,11 @@
 import { Module } from '@nestjs/common';
 import type { FactoryProvider, Type } from '@nestjs/common';
 import { IdentityModule } from '../identity/identity.module.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
+import type { Scheduler } from '../shared/application/scheduler.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling.module.js';
+import { SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
@@ -16,13 +20,17 @@ import { AnswerPersonalDataRequest, CheckRequesterIdentity, ExtendPersonalDataRe
 import type { PersonalDataRequestWritingDeps } from './application/personal-data-request-writing.js';
 import type { PersonalDataRequestReader } from './application/ports/personal-data-request.reader.js';
 import type { PrivacyAgentNames } from './application/ports/privacy-agent-names.js';
+import type { PrivacyOfficers } from './application/ports/privacy-officers.js';
+import type { PrivacyNotifier } from './application/ports/privacy.notifier.js';
 import type { RequestTicketDirectory } from './application/ports/request-ticket.directory.js';
 import { PrivacyPolicy } from './application/privacy.policy.js';
+import { RemindOfRequest } from './application/request-reminders.js';
 import type { PersonalDataRequestRepository } from './domain/personal-data-request.repository.js';
 import { PersonalDataRequestsController } from './infrastructure/http/personal-data-requests.controller.js';
+import { PrivacyTaskRegistration } from './infrastructure/scheduling/privacy-task-registration.js';
 import { RepositoryRequestTicketDirectory } from './infrastructure/ticketing/repository-request-ticket.directory.js';
 import { PrivacyStoreModule } from './privacy-store.module.js';
-import { PERSONAL_DATA_REQUEST_STORE, PRIVACY_AGENT_NAMES, PRIVACY_READING_DEPS, PRIVACY_WRITING_DEPS, REQUEST_TICKET_DIRECTORY } from './privacy.tokens.js';
+import { PERSONAL_DATA_REQUEST_STORE, PRIVACY_AGENT_NAMES, PRIVACY_NOTIFIER, PRIVACY_OFFICERS, PRIVACY_READING_DEPS, PRIVACY_WRITING_DEPS, REQUEST_TICKET_DIRECTORY } from './privacy.tokens.js';
 
 const writes = <T>(type: Type<T> & (new (deps: PersonalDataRequestWritingDeps) => T)): FactoryProvider<T> => ({
   provide: type,
@@ -37,26 +45,33 @@ const reads = <T>(type: Type<T> & (new (deps: PersonalDataRequestReadingDeps) =>
 
 /** The rights over personal data (ADR-0191), «Privacidad» in the panel: Nest wiring only. */
 @Module({
-  imports: [SharedModule, MongoModule, PrivacyStoreModule, IdentityModule, TicketStoreModule],
+  imports: [SharedModule, MongoModule, SchedulingModule, PrivacyStoreModule, IdentityModule, NotificationsModule, TicketStoreModule],
   controllers: [PersonalDataRequestsController],
   providers: [
     { provide: REQUEST_TICKET_DIRECTORY, useFactory: (tickets: TicketRepository) => new RepositoryRequestTicketDirectory(tickets), inject: [TICKET_REPOSITORY] },
     {
       provide: PRIVACY_WRITING_DEPS,
-      useFactory: (requests: PersonalDataRequestRepository, tickets: RequestTicketDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory): PersonalDataRequestWritingDeps => ({
+      useFactory: (requests: PersonalDataRequestRepository, tickets: RequestTicketDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory, scheduler: Scheduler): PersonalDataRequestWritingDeps => ({
         requests,
         tickets,
         policy: new PrivacyPolicy(),
         unitOfWork,
         contexts,
+        scheduler,
       }),
-      inject: [PERSONAL_DATA_REQUEST_STORE, REQUEST_TICKET_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
+      inject: [PERSONAL_DATA_REQUEST_STORE, REQUEST_TICKET_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, SCHEDULER],
     },
     {
       provide: PRIVACY_READING_DEPS,
       useFactory: (reader: PersonalDataRequestReader & PersonalDataRequestRepository, agents: PrivacyAgentNames): PersonalDataRequestReadingDeps => ({ reader, agents, policy: new PrivacyPolicy() }),
       inject: [PERSONAL_DATA_REQUEST_STORE, PRIVACY_AGENT_NAMES],
     },
+    {
+      provide: RemindOfRequest,
+      useFactory: (requests: PersonalDataRequestRepository, officers: PrivacyOfficers, notifier: PrivacyNotifier) => new RemindOfRequest({ requests, officers, notifier }),
+      inject: [PERSONAL_DATA_REQUEST_STORE, PRIVACY_OFFICERS, PRIVACY_NOTIFIER],
+    },
+    PrivacyTaskRegistration,
     ...[OpenPersonalDataRequest, CheckRequesterIdentity, ExtendPersonalDataRequest, AnswerPersonalDataRequest, RejectPersonalDataRequest].map((type) => writes<unknown>(type)),
     ...[ListPersonalDataRequests, GetPersonalDataRequest].map((type) => reads<unknown>(type)),
   ],
