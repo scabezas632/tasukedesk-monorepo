@@ -184,4 +184,18 @@ describe('the place of an academy', () => {
     const { element } = await academy({ at: `?tasuke-course=${COURSE}`, attributes: { 'article-id': LOOSE } });
     expect([title(element), element.place]).toEqual(['Crear un presupuesto', { article: LOOSE }]);
   });
+
+  it('prefers the article that the page names after adding it, before it can read anything, and the place it is told later', async () => {
+    await academy({ at: `?tasuke-course=${COURSE}` }); // its answers
+    document.body.replaceChildren();
+    const element = document.createElement('tasuke-academy');
+    document.body.append(element);
+    Object.assign(element, { articleId: LOOSE });
+    await settle(element);
+    Object.assign(element, { apiUrl: 'https://desk.example.test', productKey: 'prod-1', getToken: () => 'customer-token' });
+    await settle(element);
+    expect([title(element), element.place]).toEqual(['Crear un presupuesto', { article: LOOSE }]);
+    await to(element, { course: COURSE });
+    expect(element.place).toEqual({ course: COURSE });
+  });
 });

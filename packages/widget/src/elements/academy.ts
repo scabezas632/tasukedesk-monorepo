@@ -387,6 +387,8 @@ export class TasukeAcademy extends TasukeElement {
   private last: Place | undefined;
   /** Where the page said to go, until the academy can. */
   private asked: AcademyPlace | undefined;
+  /** It is what the address said, which gives way to the article that the page names. */
+  private isAddressed = false;
   /** The place the page was last told of. */
   private toldPlace: AcademyPlace = {};
   /** What had the focus before this update, if it was inside the element. */
@@ -424,6 +426,7 @@ export class TasukeAcademy extends TasukeElement {
 
   set place(place: AcademyPlace) {
     this.asked = checkedPlace(place);
+    this.isAddressed = false;
     this.requestUpdate();
   }
 
@@ -437,7 +440,10 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   override connectedCallback(): void {
-    if (!this.hasUpdated && !this.articleId) this.place = placeInAddress(window.location.search);
+    if (!this.hasUpdated && !this.articleId) {
+      this.place = placeInAddress(window.location.search);
+      this.isAddressed = true;
+    }
     super.connectedCallback();
   }
 
@@ -455,6 +461,7 @@ export class TasukeAcademy extends TasukeElement {
       if (last !== undefined && ACADEMY.some((name) => changed.has(name)) && !changed.has('articleId')) this.articleId = undefined;
       this.startOver();
     }
+    if (this.isAddressed && this.articleId && changed.has('articleId')) this.asked = undefined;
     const asked = this.takeAsked();
     if (asked !== undefined) this.goToPlace(asked);
     this.followArticle();
