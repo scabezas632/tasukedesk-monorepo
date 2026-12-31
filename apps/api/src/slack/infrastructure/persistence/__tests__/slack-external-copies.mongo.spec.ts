@@ -3,6 +3,8 @@ import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { SlackChannelBindingSchema } from '../mongo-slack-channel-bindings.js';
+import type { SlackChannelBindingDoc } from '../mongo-slack-channel-bindings.js';
 import { SlackThreadSchema } from '../mongo-slack-threads.js';
 import type { SlackThreadDoc } from '../mongo-slack-threads.js';
 import { SlackExternalCopies } from '../slack-external-copies.js';
@@ -18,8 +20,11 @@ describe('SlackExternalCopies', () => {
     db = await openTestDatabase();
     const model = db.connection.model<SlackThreadDoc>('SlackThread', SlackThreadSchema);
     await model.init();
-    copies = new SlackExternalCopies(scoped(model));
+    const bindings = db.connection.model<SlackChannelBindingDoc>('SlackChannelBinding', SlackChannelBindingSchema);
+    await bindings.init();
+    copies = new SlackExternalCopies(scoped(model), scoped(bindings));
     const tenantId = toBinary(TEST_TENANT_ID);
+    await bindings.collection.insertOne({ tenantId, key: 'team:1', channelId: 'C1', channelName: 'soporte', external: false, updatedAt: new Date() });
     await model.collection.insertMany([
       { tenantId, ticketId: toBinary(ONE), channelId: 'C1', ts: '1.1' },
       { tenantId, ticketId: toBinary(ONE), channelId: 'C2', ts: '1.2' },
@@ -31,8 +36,11 @@ describe('SlackExternalCopies', () => {
     await db.close();
   });
 
-  it('counts one for each thread of those tickets, and none for a thread that was never opened', async () => {
-    expect(await copies.copiesOf([ONE, TWO])).toEqual([{ ticketId: ONE }, { ticketId: ONE }]);
+  it('says the channel of each thread of those tickets, by its id when it is not linked any more, and none for a thread that was never opened', async () => {
+    expect(await copies.copiesOf([ONE, TWO])).toEqual([
+      { ticketId: ONE, place: '#soporte', url: 'https://slack.com/app_redirect?channel=C1' },
+      { ticketId: ONE, place: 'C2', url: 'https://slack.com/app_redirect?channel=C2' },
+    ]);
     expect(await copies.copiesOf([])).toEqual([]);
     expect(await inTenant(OTHER_TENANT_ID, () => copies.copiesOf([ONE, TWO]))).toEqual([]);
   });

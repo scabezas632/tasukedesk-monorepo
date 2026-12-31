@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, UseGuards } from '@nestjs/common';
-import { confirmErasureRequestSchema, erasurePreviewSchema, findPersonRequestSchema, foundPersonSchema, keepTicketRequestSchema, markPersonRequestSchema } from '@tasuke/contracts';
+import { confirmErasureRequestSchema, erasurePreviewSchema, externalDestinationSchema, findPersonRequestSchema, foundPersonSchema, keepTicketRequestSchema, markPersonRequestSchema } from '@tasuke/contracts';
 import type { ConfirmErasureRequest, ErasurePreview, FindPersonRequest, FoundPerson, KeepTicketRequest, MarkPersonRequest } from '@tasuke/contracts';
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
@@ -10,7 +10,7 @@ import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-pro
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { EraseText, KeepTicket, LeaveText, MarkPerson, StopKeepingTicket } from '../../application/erasure-planning.js';
 import { PreviewErasure } from '../../application/erasure-preview.js';
-import { CancelErasure, ConfirmErasure, RetryErasure } from '../../application/erasure-running.js';
+import { CancelErasure, ConfirmErasure, RetryErasure, SettleExternalCopies } from '../../application/erasure-running.js';
 import { FindPerson } from '../../application/person-search.js';
 
 const anId = z.string().min(1).max(100);
@@ -20,6 +20,8 @@ const ticketPath = z.object({ id: anId, ticketId: anId });
 type TicketPath = z.infer<typeof ticketPath>;
 const messagePath = z.object({ id: anId, messageId: anId });
 type MessagePath = z.infer<typeof messagePath>;
+const destinationPath = z.object({ id: anId, destination: externalDestinationSchema });
+type DestinationPath = z.infer<typeof destinationPath>;
 
 /**
  * What an erasure would take, and its confirmation (ADR-0191 §1, §4). Only the «Responsable de privacidad» gets in; the use case decides (golden rule 9). Its answers name
@@ -40,6 +42,7 @@ export class ErasurePlansController {
     private readonly confirmErasure: ConfirmErasure,
     private readonly cancelErasure: CancelErasure,
     private readonly retryErasure: RetryErasure,
+    private readonly settleExternal: SettleExternalCopies,
   ) {}
 
   /** The contacts that may be the person, by address and by name. It is a POST so that neither is in an address; it writes nothing. */
@@ -140,5 +143,24 @@ export class ErasurePlansController {
   @ApiProblems(401, 403, 404, 409, 500)
   async retry(@Param({ schema: requestPath }) path: RequestPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.retryErasure.execute({ actor, requestId: path.id }));
+  }
+
+  /**
+   * Somebody erased, in that destination, what is copied there: Tasuke Desk does not see it, and the request is not answered before (409 `PERSONAL_DATA_EXTERNAL_COPIES_PENDING`).
+   * 422 for a destination without copies.
+   */
+  @Put(':id/external-copies/:destination')
+  @ApiNoContent({ description: 'It is erased there' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async erasedOutside(@Param({ schema: destinationPath }) path: DestinationPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.settleExternal.execute({ actor, requestId: path.id, destination: path.destination, erased: true }));
+  }
+
+  /** It was a mistake: it is still there. */
+  @Delete(':id/external-copies/:destination')
+  @ApiNoContent({ description: 'It is pending again' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async pendingOutside(@Param({ schema: destinationPath }) path: DestinationPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.settleExternal.execute({ actor, requestId: path.id, destination: path.destination, erased: false }));
   }
 }

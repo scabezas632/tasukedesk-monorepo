@@ -7,6 +7,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { ERASING_CONTEXTS } from '../domain/erasure-run.js';
 import type { ErasingContext, ErasureReach } from '../domain/erasure-run.js';
+import type { ExternalCopies, ExternalDestination } from '../domain/external-erasure.js';
 import type { ErasurePlanRefusal, PersonalDataRequest } from '../domain/personal-data-request.js';
 import { PersonalDataErasureBlockedError } from '../domain/privacy.errors.js';
 import type {
@@ -15,12 +16,15 @@ import type {
   PersonalDataErasureStartedError,
   PersonalDataIdentityNotCheckedError,
   PersonalDataPersonNotMarkedError,
+  PersonalDataRequestClosedError,
+  PersonalDataRequestNotErasureError,
 } from '../domain/privacy.errors.js';
 import type { ErasurePlanningDeps } from './erasure-planning.js';
 import { erasureScopeOf } from './erasure-scope.js';
+import type { ErasureScope } from './erasure-scope.js';
 import { loadRequest } from './load-request.js';
 import { changeRequest } from './personal-data-request-writing.js';
-import type { RequestCommand, RequestRefusal } from './personal-data-request-writing.js';
+import type { PersonalDataRequestWritingDeps, RequestCommand, RequestRefusal } from './personal-data-request-writing.js';
 import type { ErasureTarget, PersonalDataHolders } from './ports/personal-data-holder.js';
 import type { PrivacyOfficers } from './ports/privacy-officers.js';
 import type { ErasureNotice, PrivacyNotifier } from './ports/privacy.notifier.js';
@@ -93,6 +97,17 @@ export class RetryErasure {
   }
 }
 
+type SettleRefusal = RequestRefusal | InvalidPersonalDataRequestError | PersonalDataRequestClosedError | PersonalDataRequestNotErasureError;
+
+/** ADR-0191 §7: the officer erased, there, what is copied in one destination; `erased: false` takes it back. */
+export class SettleExternalCopies {
+  constructor(private readonly deps: PersonalDataRequestWritingDeps) {}
+
+  execute(command: RequestCommand & { readonly destination: ExternalDestination; readonly erased: boolean }): Promise<Result<void, SettleRefusal>> {
+    return changeRequest(this.deps, command, (request, ctx) => (command.erased ? request.externalErased(command.destination, ctx) : request.externalPending(command.destination, ctx)));
+  }
+}
+
 /** What a log line may say of a failure: its message could name the person. */
 const nameOf = (failure: unknown): string => (failure instanceof Error ? failure.name : 'unknown');
 
@@ -158,9 +173,10 @@ export class RunErasure {
       const open = scope.tickets.filter((ticket) => ticket.open).length;
       if (run.startedAt !== null && open > 0) return this.incomplete(command, actor, 'ticketing', open);
       const blocked = open > 0;
+      const external = blocked ? [] : await this.externalOf(scope, run.reach);
       if (blocked) request.blockErasure(ctx);
-      else if (run.startedAt === null) request.startErasure(found, ctx);
-      else request.widenErasure(found, ctx);
+      else if (run.startedAt === null) request.startErasure(found, external, ctx);
+      else request.widenErasure(found, external, ctx);
       const saved = await this.save(command, request, blocked ? 'BLOCKED' : undefined);
       if (saved.isOk()) {
         const reach = request.toSnapshot().run?.reach ?? null;
@@ -168,6 +184,18 @@ export class RunErasure {
       }
       if (tries >= WRITE_TRIES) throw saved.unwrapErr();
     }
+  }
+
+  /** Where the tickets it reaches for the first time are copied outside: what each integration knows of them goes away with them. */
+  private async externalOf({ erased, inCopy }: ErasureScope, known: ErasureReach | null): Promise<readonly ExternalCopies[]> {
+    const before = new Set([...(known?.erased ?? []), ...(known?.inCopy ?? [])]);
+    const numbers = new Map([...erased, ...inCopy].filter(({ id }) => !before.has(id)).map(({ id, number }) => [id, number]));
+    if (numbers.size === 0) return [];
+    const found = this.deps.external.all().map(async (source) => ({
+      destination: source.destination,
+      copies: (await source.copiesOf([...numbers.keys()])).map((copy) => ({ ...copy, ticketNumber: numbers.get(copy.ticketId) ?? '' })),
+    }));
+    return Promise.all(found);
   }
 
   private async carryOut(command: RunErasureCommand, actor: ActorRef, target: ErasureTarget): Promise<void> {

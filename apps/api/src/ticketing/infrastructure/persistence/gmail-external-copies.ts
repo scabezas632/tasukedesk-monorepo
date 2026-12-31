@@ -1,16 +1,26 @@
-import type { ExternalCopy, ExternalCopySource } from '../../../privacy/application/ports/external-copies.js';
+import type { ExternalCopySource, FoundCopy } from '../../../privacy/application/ports/external-copies.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { ProductMailboxDirectory } from '../../application/ports/product-mailbox.directory.js';
 import type { EmailConversationDoc } from './email-conversation.schema.js';
 
-/** The mail threads of some tickets in the support mailboxes (ADR-0191 §7): Tasuke Desk may not delete them there. Found by the id of the ticket; no address is read. */
+/**
+ * The mail of some tickets in the support mailboxes (ADR-0191 §7), one for each mailbox: Tasuke Desk may not delete it there. Found by the id of the ticket; no address of a
+ * customer is read. Gmail documents no link to a thread by its id: the mail is found in the mailbox by the number of the ticket or by who wrote it.
+ */
 export class GmailExternalCopies implements ExternalCopySource {
   readonly destination = 'GMAIL';
 
-  constructor(private readonly conversations: TenantScopedCollection<EmailConversationDoc>) {}
+  constructor(
+    private readonly conversations: TenantScopedCollection<EmailConversationDoc>,
+    private readonly mailboxes: Pick<ProductMailboxDirectory, 'addressOf'>,
+  ) {}
 
-  async copiesOf(ticketIds: readonly string[]): Promise<readonly ExternalCopy[]> {
+  async copiesOf(ticketIds: readonly string[]): Promise<readonly FoundCopy[]> {
     const conversations = await this.conversations.driver.find({ _id: { $in: ticketIds.map(toBinary) } }, { projection: { threads: 1 } });
-    return conversations.flatMap(({ _id, threads }) => threads.map(() => ({ ticketId: fromBinary(_id) })));
+    const found = conversations.flatMap(({ _id, threads }) => [...new Set(threads.map(({ mailboxId }) => fromBinary(mailboxId)))].map((mailboxId) => ({ ticketId: fromBinary(_id), mailboxId })));
+    const addresses = new Map<string, string | null>();
+    for (const mailboxId of new Set(found.map((one) => one.mailboxId))) addresses.set(mailboxId, await this.mailboxes.addressOf(mailboxId));
+    return found.map(({ ticketId, mailboxId }) => ({ ticketId, place: addresses.get(mailboxId) ?? null, url: null }));
   }
 }

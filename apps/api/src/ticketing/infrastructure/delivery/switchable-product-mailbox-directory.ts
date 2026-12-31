@@ -15,4 +15,8 @@ export class SwitchableProductMailboxDirectory implements ProductMailboxDirector
   hasConnectedMailbox(productId: string): Promise<boolean> {
     return this.current === undefined ? Promise.resolve(false) : this.current.hasConnectedMailbox(productId);
   }
+
+  addressOf(mailboxId: string): Promise<string | null> {
+    return this.current === undefined ? Promise.resolve(null) : this.current.addressOf(mailboxId);
+  }
 }

@@ -5,6 +5,8 @@ import { KEEP_REASONS } from '../../domain/erasure-plan.js';
 import type { KeepReason } from '../../domain/erasure-plan.js';
 import { ERASING_CONTEXTS, ERASURE_STEP_STATES } from '../../domain/erasure-run.js';
 import type { ErasingContext, ErasureCounts, ErasureStep } from '../../domain/erasure-run.js';
+import { EXTERNAL_DESTINATIONS } from '../../domain/external-erasure.js';
+import type { ExternalDestination } from '../../domain/external-erasure.js';
 import { EXTENSION_REASONS, IDENTITY_CHECKS, REJECTION_REASONS, REQUEST_KINDS } from '../../domain/personal-data-request.js';
 import type { ExtensionReason, IdentityCheck, RejectionReason, RequestKind, RequestOutcome } from '../../domain/personal-data-request.js';
 
@@ -35,6 +37,8 @@ export interface PersonalDataRequestDoc extends VersionedDoc {
     reach: { contactIds: Binary[]; erased: Binary[]; inCopy: Binary[]; texts: Binary[] } | null;
     counts: ErasureCounts | null;
     steps: Array<{ context: ErasingContext; state: ErasureStep['state']; at: Date | null; remaining: number | null }>;
+    /** ADR-0191 §7: `copies` is empty once the request closes. */
+    external: Array<{ destination: ExternalDestination; count: number; copies: Array<{ ticketId: Binary; ticketNumber: string; place: string | null; url: string | null }>; doneAt: Date | null; doneBy: Binary | null }>;
   } | null;
   /** Whether it has an outcome, on its own so that the lists have an index. */
   closed: boolean;
@@ -55,6 +59,9 @@ const ids = { type: [Schema.Types.UUID], default: [] };
 const count = { type: Number, required: true } as const;
 const orNull = { type: Date, default: null } as const;
 const step = new Schema({ context: { type: String, required: true, enum: ERASING_CONTEXTS }, state: { type: String, required: true, enum: ERASURE_STEP_STATES }, at: orNull, remaining: { type: Number, default: null } }, { _id: false });
+const textOrNull = { type: String, default: null } as const;
+const copy = new Schema({ ticketId: id, ticketNumber: { type: String, required: true }, place: textOrNull, url: textOrNull }, { _id: false });
+const external = new Schema({ destination: { type: String, required: true, enum: EXTERNAL_DESTINATIONS }, count, copies: { type: [copy], default: [] }, doneAt: orNull, doneBy: { type: Schema.Types.UUID, default: null } }, { _id: false });
 const run = new Schema(
   {
     confirmedAt: date,
@@ -65,6 +72,7 @@ const run = new Schema(
     reach: { type: new Schema({ contactIds: ids, erased: ids, inCopy: ids, texts: ids }, { _id: false }), default: null },
     counts: { type: new Schema({ tickets: count, inCopy: count, texts: count }, { _id: false }), default: null },
     steps: { type: [step], default: [] },
+    external: { type: [external], default: [] },
   },
   { _id: false },
 );

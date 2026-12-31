@@ -22,7 +22,7 @@ import { PreviewErasure } from '../erasure-preview.js';
 import { FindPerson } from '../person-search.js';
 import type { PersonSearchDeps } from '../person-search.js';
 import { ExternalCopySources } from '../ports/external-copies.js';
-import type { ExternalCopy, ExternalCopySource } from '../ports/external-copies.js';
+import type { ExternalCopySource, FoundCopy } from '../ports/external-copies.js';
 import type { KnownContact, PersonDirectory } from '../ports/person-directory.js';
 import type { PersonTicket, PersonTickets } from '../ports/person-tickets.js';
 import { OpenPersonalDataRequest, RejectPersonalDataRequest } from '../personal-data-request-writing.js';
@@ -75,10 +75,12 @@ class FakePersonTickets implements PersonTickets {
     return Promise.resolve({ messages: ticketIds.length * 3, files: ticketIds.length });
   }
 }
+const copyOf = (ticketId: string): FoundCopy => ({ ticketId, place: null, url: null });
+
 class FakeCopies implements ExternalCopySource {
   constructor(
     readonly destination: 'SLACK' | 'LINEAR',
-    private readonly copies: readonly ExternalCopy[],
+    private readonly copies: readonly FoundCopy[],
   ) {}
   copiesOf(ticketIds: readonly string[]) {
     return Promise.resolve(this.copies.filter(({ ticketId }) => ticketIds.includes(ticketId)));
@@ -99,8 +101,8 @@ describe('who the person is and what an erasure would take (ADR-0191 §1, §4)',
   beforeEach(() => {
     store = new InMemoryPersonalDataRequestStore();
     const external = new ExternalCopySources();
-    external.register(new FakeCopies('LINEAR', [{ ticketId: STILL_OPEN.id }]));
-    external.register(new FakeCopies('SLACK', [SOLVED.id, OF_EVA.id, UNKNOWN].map((ticketId) => ({ ticketId }))));
+    external.register(new FakeCopies('LINEAR', [copyOf(STILL_OPEN.id)]));
+    external.register(new FakeCopies('SLACK', [SOLVED.id, OF_EVA.id, UNKNOWN].map(copyOf)));
     personTickets = new FakePersonTickets();
     searching = { requests: store, policy: new PrivacyPolicy(), people, personTickets };
     writing = {

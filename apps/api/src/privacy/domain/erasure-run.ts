@@ -1,4 +1,5 @@
 import type { PersonMarks } from './erasure-plan.js';
+import type { ExternalErasure } from './external-erasure.js';
 
 /**
  * The contexts that erase a customer from their own collections (ADR-0191 §4), in the order they do it. The tickets go first: one that was opened again stops the
@@ -49,6 +50,8 @@ export interface ErasureRun {
   readonly reach: ErasureReach | null;
   readonly counts: ErasureCounts | null;
   readonly steps: readonly ErasureStep[];
+  /** What is copied outside Tasuke Desk, known since it starts. */
+  readonly external: readonly ExternalErasure[];
 }
 
 export const NOT_TRIED: readonly ErasureStep[] = Object.freeze(ERASING_CONTEXTS.map((context) => ({ context, state: 'PENDING' as const, at: null, remaining: null })));

@@ -199,7 +199,7 @@ class SlackHandlerRegistration implements OnModuleInit {
   controllers: [SlackAppController, SlackChannelsController, SlackTriageChannelController, SlackDirectMessagesController],
   providers: [
     // ADR-0191 §7: the threads that say what a ticket says.
-    externalCopyRegistration('slack', (models: TenantModels, tenants: TenantContext) => new SlackExternalCopies(new TenantScopedCollection(models.model<SlackThreadDoc>('SlackThread', SlackThreadSchema), tenants)), [TENANT_MODELS, TENANT_CONTEXT]),
+    externalCopyRegistration('slack', (models: TenantModels, tenants: TenantContext) => new SlackExternalCopies(new TenantScopedCollection(models.model<SlackThreadDoc>('SlackThread', SlackThreadSchema), tenants), new TenantScopedCollection(models.model<SlackChannelBindingDoc>('SlackChannelBinding', SlackChannelBindingSchema), tenants)), [TENANT_MODELS, TENANT_CONTEXT]),
     AgentAuthGuard,
     SingleModeGuard,
     { provide: SLACK_WEB_CLIENTS, useFactory: (config: ConfigType<typeof slackConfig>) => new SlackWebClients({ apiUrl: config.apiUrl, timeoutMs: config.timeoutMs }), inject: [slackConfig.KEY] },

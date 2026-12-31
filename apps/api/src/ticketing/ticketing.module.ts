@@ -1,5 +1,6 @@
 import { NOOP_METRICS } from '../shared/application/metrics.js';
 import { CustomerLanguage } from '../shared/kernel/reply-settings.js';
+import { externalCopyRegistration, ExternalCopiesModule } from '../privacy/external-copies.module.js';
 import { PersonalDataHoldersModule } from '../privacy/personal-data-holders.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
 import { commonReplyProductEraser } from './infrastructure/persistence/common-reply-product-eraser.js';
@@ -148,6 +149,7 @@ import { RecordAgentEmail } from './application/record-agent-email.js';
 import type { InternalSenderDirectory } from './application/ports/internal-sender.directory.js';
 import type { EmailConversationRepository } from './domain/email-conversation.repository.js';
 import { EmailConversationSchema } from './infrastructure/persistence/email-conversation.schema.js';
+import { GmailExternalCopies } from './infrastructure/persistence/gmail-external-copies.js';
 import type { EmailConversationDoc } from './infrastructure/persistence/email-conversation.schema.js';
 import { MongoEmailConversationRepository } from './infrastructure/persistence/mongo-email-conversation.repository.js';
 import { AddInternalNote } from './application/add-internal-note.js';
@@ -430,7 +432,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
  * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ProductErasureModule, PersonalDataHoldersModule, ContactsModule, IdentityModule, BulletinsModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig), ConfigModule.forFeature(secretSealingConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ProductErasureModule, PersonalDataHoldersModule, ExternalCopiesModule, ContactsModule, IdentityModule, BulletinsModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig), ConfigModule.forFeature(secretSealingConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [TicketsController, MyTicketsController, MyAliasesController, MyAttachmentsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, InternalRequestsController, CommonRepliesController, TicketBulkActionsController, TicketSearchEngineController, TicketMigrationsController, PublicFieldRequestController],
   providers: [
     // ADR-0115 §3: a deleted product takes its common replies with it (none without tickets).
@@ -1257,6 +1259,12 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
     // The e-mail adapter plugs its channel in when its module starts (ADR-0048 §8); until then replies to e-mail tickets wait.
     { provide: MAILBOX_MODE_GATE, useFactory: () => new SwitchableMailboxModeGate() },
     { provide: PRODUCT_MAILBOX_DIRECTORY, useFactory: () => new SwitchableProductMailboxDirectory() }, // ADR-0095 §2: closed until the e-mail context plugs in
+    // ADR-0191 §7: the mail that stays in the support mailboxes.
+    externalCopyRegistration(
+      'gmail',
+      (models: TenantModels, tenants: TenantContext, mailboxes: ProductMailboxDirectory) => new GmailExternalCopies(new TenantScopedCollection(models.model<EmailConversationDoc>('EmailConversation', EmailConversationSchema), tenants), mailboxes),
+      [TENANT_MODELS, TENANT_CONTEXT, PRODUCT_MAILBOX_DIRECTORY],
+    ),
     {
       provide: CustomerChannelCheck,
       useFactory: (gate: MailboxModeGate, conversations: EmailConversationRepository) => new CustomerChannelCheck(gate, conversations),

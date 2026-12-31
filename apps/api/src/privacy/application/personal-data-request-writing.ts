@@ -13,6 +13,7 @@ import type {
   PersonalDataErasureConfirmedError,
   PersonalDataErasureNotDoneError,
   PersonalDataErasureStartedError,
+  PersonalDataExternalCopiesPendingError,
   PersonalDataIdentityNotCheckedError,
   PersonalDataNotAllowedError,
   PersonalDataRequestClosedError,
@@ -137,7 +138,7 @@ export class ExtendPersonalDataRequest {
 export class AnswerPersonalDataRequest {
   constructor(private readonly deps: PersonalDataRequestWritingDeps) {}
 
-  execute(command: RequestCommand): Promise<Result<void, RequestRefusal | PersonalDataRequestClosedError | PersonalDataIdentityNotCheckedError | PersonalDataErasureNotDoneError>> {
+  execute(command: RequestCommand): Promise<Result<void, RequestRefusal | PersonalDataRequestClosedError | PersonalDataIdentityNotCheckedError | PersonalDataErasureNotDoneError | PersonalDataExternalCopiesPendingError>> {
     return changeRequest(this.deps, command, (request, ctx) => request.answer(ctx));
   }
 }

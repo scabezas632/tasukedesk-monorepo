@@ -10,7 +10,7 @@ export class PersonalDataNotAllowedError extends DomainError {
   }
 }
 
-export type PersonalDataRequestField = 'name' | 'email' | 'askedOn' | 'ticketNumber' | 'contactIds' | 'copyAddresses' | 'ticketId' | 'messageId' | 'number';
+export type PersonalDataRequestField = 'name' | 'email' | 'askedOn' | 'ticketNumber' | 'contactIds' | 'copyAddresses' | 'ticketId' | 'messageId' | 'number' | 'destination';
 
 /** What of a request cannot be: names the field, never the value. */
 export class InvalidPersonalDataRequestError extends DomainError {
@@ -96,6 +96,14 @@ export class PersonalDataErasureStartedError extends DomainError {
   readonly code = 'PERSONAL_DATA_ERASURE_STARTED';
   constructor() {
     super('The erasure already started');
+  }
+}
+
+/** ADR-0191 §7: something of the person is still copied outside Tasuke Desk, and nobody said that they erased it there. */
+export class PersonalDataExternalCopiesPendingError extends DomainError {
+  readonly code = 'PERSONAL_DATA_EXTERNAL_COPIES_PENDING';
+  constructor() {
+    super('Some copies outside Tasuke Desk are still there');
   }
 }
 

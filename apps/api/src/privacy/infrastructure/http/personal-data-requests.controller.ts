@@ -46,6 +46,7 @@ const bodyOf = (view: PersonalDataRequestView): PersonalDataRequest => ({
           startsAt: view.run.startsAt.toISOString(),
           startedAt: view.run.startedAt?.toISOString() ?? null,
           finishedAt: view.run.finishedAt?.toISOString() ?? null,
+          external: view.run.external.map((one) => ({ ...one, copies: [...one.copies], doneAt: one.doneAt?.toISOString() ?? null })),
           steps: view.run.steps.map((step) => ({ ...step, at: step.at?.toISOString() ?? null })),
         },
   outcome: view.outcome === null ? null : { ...view.outcome, at: view.outcome.at.toISOString() },

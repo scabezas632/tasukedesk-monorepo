@@ -3,6 +3,7 @@ import { z } from 'zod';
 const id = z.uuid();
 const facts = z.strictObject({ requestId: id });
 const reached = z.strictObject({ requestId: id, tickets: z.int().min(0), inCopy: z.int().min(0), texts: z.int().min(0) });
+const outside = z.strictObject({ requestId: id, destination: z.enum(['SLACK', 'LINEAR', 'GMAIL']) });
 const erasingContext = z.enum(['ticketing', 'escalations', 'satisfaction', 'knowledge', 'notifications', 'contacts']);
 
 /**
@@ -39,6 +40,9 @@ export const privacyEventSchemas = {
   'privacy.request-erasure-step-failed': z.strictObject({ requestId: id, context: erasingContext, remaining: z.int().min(0).nullable() }),
   'privacy.request-erasure-retried': facts,
   'privacy.request-erasure-finished': facts,
+  /** ADR-0191 §7: somebody said that they erased what is copied there, or that it was a mistake. */
+  'privacy.request-external-copies-erased': outside,
+  'privacy.request-external-copies-pending': outside,
   'privacy.request-answered': facts,
   'privacy.request-rejected': z.strictObject({
     requestId: id,

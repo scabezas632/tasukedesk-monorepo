@@ -55,6 +55,7 @@ describe('the erasure of a request', () => {
       expect(run()).toEqual({
         confirmedAt: clock.now(), confirmedBy: ADA, startsAt: new Date('2027-03-11T15:00:00.000Z'), startedAt: null, finishedAt: null, reach: null, counts: null,
         steps: ERASING_CONTEXTS.map((context) => ({ context, state: 'PENDING', at: null, remaining: null })),
+        external: [],
       });
       expect(facts()).toEqual([['erasure-confirmed', { startsAt: '2027-03-11T15:00:00.000Z' }]]);
     });
@@ -107,7 +108,7 @@ describe('the erasure of a request', () => {
     });
 
     it('is not carried out before its time, nor retried', () => {
-      expect(() => request.startErasure(REACH, ctx(system))).toThrow();
+      expect(() => request.startErasure(REACH, [], ctx(system))).toThrow();
       expect(request.retryErasure(ctx()).unwrapErr()).toBeInstanceOf(PersonalDataErasureNotStoppedError);
       expect(request.answer(ctx()).unwrapErr()).toBeInstanceOf(PersonalDataErasureNotDoneError);
     });
@@ -118,7 +119,7 @@ describe('the erasure of a request', () => {
       request.confirmErasure('PRI-12', ctx()).unwrap();
       clock.advance({ minutes: 24 * 60 });
       request.pullEvents();
-      request.startErasure(REACH, ctx(system));
+      request.startErasure(REACH, [], ctx(system));
     });
 
     it('keeps what it reaches, says how much, and there is no way back', () => {
@@ -149,9 +150,9 @@ describe('the erasure of a request', () => {
     it('goes over every context again when it finds more of the person', () => {
       done('ticketing', 'escalations');
       facts();
-      request.widenErasure(REACH, ctx(system)); // the same
+      request.widenErasure(REACH, [], ctx(system)); // the same
       expect(facts()).toEqual([]);
-      request.widenErasure({ ...REACH, addresses: [], erased: [NEW_TICKET], inCopy: [], texts: [] }, ctx(system)); // what was erased is not found any more, and stays
+      request.widenErasure({ ...REACH, addresses: [], erased: [NEW_TICKET], inCopy: [], texts: [] }, [], ctx(system)); // what was erased is not found any more, and stays
       expect(run()).toMatchObject({ reach: { ...REACH, erased: [TICKET, NEW_TICKET] }, counts: { tickets: 2, inCopy: 1, texts: 1 } });
       expect(request.contextsToErase()).toEqual([...ERASING_CONTEXTS]);
       expect(facts()).toEqual([['erasure-widened', { tickets: 2, inCopy: 1, texts: 1 }]]);

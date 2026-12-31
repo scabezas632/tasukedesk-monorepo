@@ -112,6 +112,10 @@ export class FakeProductMailboxDirectory implements ProductMailboxDirectory {
   hasConnectedMailbox(productId: string): Promise<boolean> {
     return Promise.resolve(this.connected.has(productId));
   }
+
+  addressOf(): Promise<string | null> {
+    return Promise.resolve(null);
+  }
 }
 
 /** Active topics per product, set by the test. */

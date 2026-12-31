@@ -18,11 +18,9 @@ import { MongoBulletinTickets } from './infrastructure/persistence/mongo-bulleti
 import { MongoResolutionTicketsReader } from './infrastructure/persistence/mongo-resolution-tickets.reader.js';
 import { MongoSupportTicketCountsReader } from './infrastructure/persistence/mongo-support-ticket-counts.reader.js';
 import { MongoTicketRepository } from './infrastructure/persistence/mongo-ticket.repository.js';
-import { externalCopyRegistration, ExternalCopiesModule } from '../privacy/external-copies.module.js';
 import { PERSON_TICKETS } from '../privacy/privacy.tokens.js';
 import { EmailConversationSchema } from './infrastructure/persistence/email-conversation.schema.js';
 import type { EmailConversationDoc } from './infrastructure/persistence/email-conversation.schema.js';
-import { GmailExternalCopies } from './infrastructure/persistence/gmail-external-copies.js';
 import { MongoPersonTickets } from './infrastructure/persistence/mongo-person-tickets.js';
 import { TicketDependencySchema } from './infrastructure/persistence/ticket-dependency.schema.js';
 import type { TicketDependencyDoc } from './infrastructure/persistence/ticket-dependency.schema.js';
@@ -71,7 +69,7 @@ class TicketingEventRegistration implements OnModuleInit {
  * shape as `AgentStoreModule`. `ProductsModule` binds its `TeamTicketOwnershipReader` to the reader exported here (ADR-0025).
  */
 @Module({
-  imports: [MongoModule, EventingModule, ExternalCopiesModule],
+  imports: [MongoModule, EventingModule],
   providers: [
     { provide: TICKET_MODEL, useFactory: (models: TenantModels) => models.model<TicketDoc>('Ticket', TicketSchema), inject: [TENANT_MODELS] },
     {
@@ -156,8 +154,6 @@ class TicketingEventRegistration implements OnModuleInit {
         }),
       inject: [TICKET_MODEL, TENANT_CONTEXT, TENANT_MODELS],
     },
-    // ADR-0191 §7: the mail that stays in the support mailboxes.
-    externalCopyRegistration('gmail', (models: TenantModels, tenants: TenantContext) => new GmailExternalCopies(new TenantScopedCollection(conversationsOf(models), tenants)), [TENANT_MODELS, TENANT_CONTEXT]),
     TicketingEventRegistration,
   ],
   exports: [BULLETIN_TICKETS, PERSON_TICKETS, RESOLUTION_TICKETS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, CUSTOM_FIELD_UNIFICATION_TICKETS, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],

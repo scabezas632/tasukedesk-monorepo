@@ -1,15 +1,13 @@
-/** Where a ticket is copied outside Tasuke Desk (ADR-0191 §7). */
-export const EXTERNAL_DESTINATIONS = ['SLACK', 'LINEAR', 'GMAIL'] as const;
-export type ExternalDestination = (typeof EXTERNAL_DESTINATIONS)[number];
+import { EXTERNAL_DESTINATIONS } from '../../domain/external-erasure.js';
+import type { ExternalCopy, ExternalDestination } from '../../domain/external-erasure.js';
 
-export interface ExternalCopy {
-  readonly ticketId: string;
-}
+/** A copy as the integration knows it: `place` and `url` are where somebody finds it, `null` when it is not known. */
+export type FoundCopy = Omit<ExternalCopy, 'ticketNumber'>;
 
 /** Implemented by each integration, over what it keeps of its own copies. It asks nothing outside. */
 export interface ExternalCopySource {
   readonly destination: ExternalDestination;
-  copiesOf(ticketIds: readonly string[]): Promise<readonly ExternalCopy[]>;
+  copiesOf(ticketIds: readonly string[]): Promise<readonly FoundCopy[]>;
 }
 
 /** The sources of every integration, registered at boot by their own modules: privacy imports none of them. */

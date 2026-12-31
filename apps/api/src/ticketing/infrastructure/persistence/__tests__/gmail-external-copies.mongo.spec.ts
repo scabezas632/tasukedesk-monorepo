@@ -18,10 +18,10 @@ describe('GmailExternalCopies', () => {
     db = await openTestDatabase();
     const model = db.connection.model<EmailConversationDoc>('EmailConversation', EmailConversationSchema);
     await model.init();
-    copies = new GmailExternalCopies(scoped(model));
+    copies = new GmailExternalCopies(scoped(model), { addressOf: (id) => Promise.resolve(id === THREE ? 'soporte@acme.example.com' : null) });
     const tenantId = toBinary(TEST_TENANT_ID);
     await model.collection.insertMany([
-      { _id: toBinary(ONE), tenantId, threads: [{ mailboxId: toBinary(THREE), threadId: 't1' }, { mailboxId: toBinary(TWO), threadId: 't2' }], pii: { participants: [] } },
+      { _id: toBinary(ONE), tenantId, threads: [{ mailboxId: toBinary(THREE), threadId: 't1' }, { mailboxId: toBinary(TWO), threadId: 't2' }, { mailboxId: toBinary(THREE), threadId: 't4' }], pii: { participants: [] } },
       { _id: toBinary(TWO), tenantId, threads: [], pii: { participants: [] } }, // of a ticket that was split: the mail is of the other one
       { _id: toBinary(THREE), tenantId, threads: [{ mailboxId: toBinary(THREE), threadId: 't3' }], pii: { participants: [] } },
     ] as never);
@@ -30,8 +30,11 @@ describe('GmailExternalCopies', () => {
     await db.close();
   });
 
-  it('counts one for each mail thread of those tickets', async () => {
-    expect(await copies.copiesOf([ONE, TWO])).toEqual([{ ticketId: ONE }, { ticketId: ONE }]);
+  it('says each mailbox that has mail of those tickets, once, and none for one that is not there any more', async () => {
+    expect(await copies.copiesOf([ONE, TWO])).toEqual([
+      { ticketId: ONE, place: 'soporte@acme.example.com', url: null },
+      { ticketId: ONE, place: null, url: null },
+    ]);
     expect(await copies.copiesOf([])).toEqual([]);
     expect(await inTenant(OTHER_TENANT_ID, () => copies.copiesOf([ONE, TWO]))).toEqual([]);
   });

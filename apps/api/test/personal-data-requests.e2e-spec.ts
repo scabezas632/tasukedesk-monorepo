@@ -126,7 +126,9 @@ describe('the requests about personal data through the app: /v1/privacy/requests
     await signIn(); // a day later
     await runner.runDue();
     const { run } = await read(id);
-    expect(run).toMatchObject({ counts: { tickets: 1, inCopy: 0, texts: 0 } });
+    expect(run).toMatchObject({ counts: { tickets: 1, inCopy: 0, texts: 0 }, external: [] });
+    await w.as(w.http.put(`${requests}/${id}/external-copies/SLACK`), officer).expect(422); // nothing was copied there
+    await w.as(w.http.put(`${requests}/${id}/external-copies/FAX`), officer).expect(422);
     expect(run?.steps.map(({ state }) => state)).toEqual(run?.steps.map(() => 'DONE'));
     expect(run?.finishedAt).not.toBeNull();
     expect(w.problem(await w.as(w.http.delete(confirmation), officer).expect(409)).code).toBe('PERSONAL_DATA_ERASURE_STARTED');

@@ -17,11 +17,12 @@ import {
   PersonalDataErasureBlockedError,
   PersonalDataErasureNotStoppedError,
   PersonalDataErasureStartedError,
+  PersonalDataExternalCopiesPendingError,
   PersonalDataNotAllowedError,
 } from '../../domain/privacy.errors.js';
 import { EraseText, KeepTicket, MarkPerson } from '../erasure-planning.js';
 import { PreviewErasure } from '../erasure-preview.js';
-import { CancelErasure, ConfirmErasure, ERASE_PERSON_TASK, RetryErasure, RunErasure } from '../erasure-running.js';
+import { CancelErasure, ConfirmErasure, ERASE_PERSON_TASK, RetryErasure, RunErasure, SettleExternalCopies } from '../erasure-running.js';
 import type { ErasureRunningDeps } from '../erasure-running.js';
 import { AnswerPersonalDataRequest, ExtendPersonalDataRequest, OpenPersonalDataRequest } from '../personal-data-request-writing.js';
 import { ExternalCopySources } from '../ports/external-copies.js';
@@ -282,6 +283,34 @@ describe('carrying out an erasure', () => {
         { event: 'erasure_step_not_written', fields: { requestId, context: 'contacts', reason: 'Error' } },
         { event: 'erasure_notice_not_sent', fields: { requestId, reason: 'Error' } },
       ]);
+    });
+
+    it('keeps where each ticket is copied outside before anything is erased, and is not answered until somebody erased it there', async () => {
+      const asked: string[][] = [];
+      const place = (ticketId: string) => ({ ticketId, place: `TEC-${ticketId.slice(-1)}`, url: null });
+      deps.external.register({
+        destination: 'LINEAR',
+        copiesOf: (ids) => {
+          expect(told).toHaveLength(asked.length === 0 ? 0 : 1); // before the first step each time
+          asked.push([...ids]);
+          return Promise.resolve(ids.filter((id) => id !== SECOND.id).map(place));
+        },
+      });
+      onErase = (context) => (context === 'ticketing' && asked.length === 1 ? Promise.reject(new Error('Not yet')) : Promise.resolve());
+      await expect(run()).rejects.toThrow('Not yet');
+      desk.hers = [LATE];
+      await run();
+      expect(asked).toEqual([[SECOND.id, FIRST.id, OF_EVA.id], [LATE.id]]); // each ticket once: what is known of the others is gone
+      const { external } = (await read()).run!;
+      expect(external).toMatchObject([{ destination: 'LINEAR', count: 3, doneAt: null, copies: [{ ticketNumber: 'IBU-1', place: 'TEC-1' }, { ticketNumber: 'IBU-3' }, { ticketNumber: 'IBU-4' }] }]);
+
+      const answer = () => new AnswerPersonalDataRequest(deps).execute({ actor: officer, requestId });
+      const settle = (erased: boolean, actor = officer) => new SettleExternalCopies(deps).execute({ actor, requestId, destination: 'LINEAR', erased });
+      expect((await answer()).unwrapErr()).toBeInstanceOf(PersonalDataExternalCopiesPendingError);
+      expect((await settle(true, admin)).unwrapErr()).toBeInstanceOf(PersonalDataNotAllowedError);
+      for (const erased of [true, false, true]) (await settle(erased)).unwrap();
+      (await answer()).unwrap();
+      expect((await read()).run?.external).toEqual([{ destination: 'LINEAR', count: 3, copies: [], doneAt: clock.now(), doneBy: ADA }]);
     });
 
     it('keeps its results although the request changes meanwhile', async () => {

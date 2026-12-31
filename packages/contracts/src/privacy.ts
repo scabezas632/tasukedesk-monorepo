@@ -57,6 +57,9 @@ export type ListPersonalDataRequestsQuery = z.infer<typeof listPersonalDataReque
 export const privacyAttendantSchema = z.object({ agentId: id, displayName: z.string().nullable() }).meta({ id: 'PrivacyAttendant' });
 export type PrivacyAttendant = z.infer<typeof privacyAttendantSchema>;
 
+export const externalDestinationSchema = z.enum(['SLACK', 'LINEAR', 'GMAIL']);
+export type ExternalDestination = z.infer<typeof externalDestinationSchema>;
+
 /** The parts of Tasuke Desk that keep something of a customer, in the order they are erased. */
 export const erasingContextSchema = z.enum(['ticketing', 'escalations', 'satisfaction', 'knowledge', 'notifications', 'contacts']);
 export type ErasingContext = z.infer<typeof erasingContextSchema>;
@@ -65,6 +68,8 @@ export type ErasingContext = z.infer<typeof erasingContextSchema>;
  * An erasure that was confirmed. Until `startsAt` it may be cancelled; `startedAt` says there is no way back, and `finishedAt` that every step is done and nothing of the person was
  * found. `counts`: how much it goes over, `null` until it starts. Of a step, `at` is the last time it was tried and `remaining` how many documents still held something of the
  * person then, `null` when it was not tried or it broke.
+ * `external`: where it is copied outside Tasuke Desk, only where there is a copy, and who said that they erased it there. `copies` says where each one is (the channel, the issue or
+ * the mailbox, and its link when there is one) and is empty once the request closes.
  */
 export const erasureRunSchema = z
   .object({
@@ -75,6 +80,15 @@ export const erasureRunSchema = z
     finishedAt: instant.nullable(),
     counts: z.object({ tickets: z.int(), inCopy: z.int(), texts: z.int() }).nullable(),
     steps: z.array(z.object({ context: erasingContextSchema, state: z.enum(['PENDING', 'DONE', 'FAILED']), at: instant.nullable(), remaining: z.int().nullable() })),
+    external: z.array(
+      z.object({
+        destination: externalDestinationSchema,
+        count: z.int(),
+        copies: z.array(z.object({ ticketId: id, ticketNumber: z.string(), place: z.string().nullable(), url: z.string().nullable() })),
+        doneAt: instant.nullable(),
+        doneBy: privacyAttendantSchema.nullable(),
+      }),
+    ),
   })
   .meta({ id: 'ErasureRun' });
 export type ErasureRun = z.infer<typeof erasureRunSchema>;
@@ -142,9 +156,6 @@ export type KeepTicketReason = z.infer<typeof keepTicketReasonSchema>;
 
 export const keepTicketRequestSchema = z.strictObject({ reason: keepTicketReasonSchema }).meta({ id: 'KeepTicketRequest' });
 export type KeepTicketRequest = z.infer<typeof keepTicketRequestSchema>;
-
-export const externalDestinationSchema = z.enum(['SLACK', 'LINEAR', 'GMAIL']);
-export type ExternalDestination = z.infer<typeof externalDestinationSchema>;
 
 /**
  * What an erasure would take. `tickets`: those of the person and the ones that repeat them, the newest first; `kept` says why one is left out. `inCopy`: the tickets of somebody

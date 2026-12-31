@@ -10,12 +10,15 @@ import { addressOf, marksOf, NOBODY_MARKED, sameMarks } from './erasure-plan.js'
 import type { ErasurePlan, KeepReason, PersonMarks } from './erasure-plan.js';
 import { countsOf, ERASURE_DELAY_MS, NOT_TRIED, sameReach, widened } from './erasure-run.js';
 import type { ErasingContext, ErasureReach, ErasureRun, ErasureStep } from './erasure-run.js';
+import { externalWith } from './external-erasure.js';
+import type { ExternalCopies, ExternalDestination } from './external-erasure.js';
 import {
   InvalidPersonalDataRequestError,
   PersonalDataErasureConfirmedError,
   PersonalDataErasureNotDoneError,
   PersonalDataErasureNotStoppedError,
   PersonalDataErasureStartedError,
+  PersonalDataExternalCopiesPendingError,
   PersonalDataIdentityNotCheckedError,
   PersonalDataPersonNotMarkedError,
   PersonalDataRequestClosedError,
@@ -95,9 +98,11 @@ export interface NewPersonalDataRequest {
 }
 
 export type ErasurePlanRefusal = PersonalDataRequestClosedError | PersonalDataRequestNotErasureError | PersonalDataErasureConfirmedError;
+type ExternalRefusal = InvalidPersonalDataRequestError | PersonalDataRequestClosedError | PersonalDataRequestNotErasureError;
 type RequestFact =
   | 'opened' | 'identity-checked' | 'extended' | 'person-marked' | 'ticket-kept' | 'ticket-not-kept' | 'text-chosen' | 'text-not-chosen' | 'answered' | 'rejected'
-  | 'erasure-confirmed' | 'erasure-cancelled' | 'erasure-blocked' | 'erasure-started' | 'erasure-widened' | 'erasure-step-done' | 'erasure-step-failed' | 'erasure-retried' | 'erasure-finished';
+  | 'erasure-confirmed' | 'erasure-cancelled' | 'erasure-blocked' | 'erasure-started' | 'erasure-widened' | 'erasure-step-done' | 'erasure-step-failed' | 'erasure-retried' | 'erasure-finished'
+  | 'external-copies-erased' | 'external-copies-pending';
 
 function personOf({ name, email }: RequestPerson): Result<RequestPerson, InvalidPersonalDataRequestError> {
   const address = addressOf(email);
@@ -266,7 +271,7 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     if (plan.unwrap().contactIds.length + plan.unwrap().addresses.length === 0) return Err(new PersonalDataPersonNotMarkedError());
     if (typed.trim().toUpperCase() !== this.number) return Err(new InvalidPersonalDataRequestError('number'));
     const startsAt = new Date(ctx.now.getTime() + ERASURE_DELAY_MS);
-    this.state = { ...this.state, run: { confirmedAt: ctx.now, confirmedBy: agentOf(ctx), startsAt, startedAt: null, finishedAt: null, reach: null, counts: null, steps: NOT_TRIED } };
+    this.state = { ...this.state, run: { confirmedAt: ctx.now, confirmedBy: agentOf(ctx), startsAt, startedAt: null, finishedAt: null, reach: null, counts: null, steps: NOT_TRIED, external: [] } };
     this.emit('erasure-confirmed', { startsAt: startsAt.toISOString() }, ctx);
     return Ok(undefined);
   }
@@ -286,20 +291,20 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     this.emit('erasure-blocked', {}, ctx);
   }
 
-  /** From here on there is no way back. `reach`: everything it goes over. */
-  startErasure(reach: ErasureReach, ctx: DomainContext): void {
+  /** From here on there is no way back. `reach`: everything it goes over; `external`: where that is copied, which nobody could find afterwards. */
+  startErasure(reach: ErasureReach, external: readonly ExternalCopies[], ctx: DomainContext): void {
     const { run } = this.state;
     if (run === null || this.hasStarted || ctx.now < run.startsAt) throw new Error('The time of this erasure did not come');
-    this.state = { ...this.state, run: { ...run, startedAt: ctx.now, reach, counts: countsOf(reach) } };
+    this.state = { ...this.state, run: { ...run, startedAt: ctx.now, reach, counts: countsOf(reach), external: externalWith([], external) } };
     this.emit('erasure-started', { ...countsOf(reach) }, ctx);
   }
 
   /** What is found now is added to what it goes over; when there is more, every context goes again. */
-  widenErasure(found: ErasureReach, ctx: DomainContext): void {
+  widenErasure(found: ErasureReach, external: readonly ExternalCopies[], ctx: DomainContext): void {
     const { run, reach } = this.running();
     const next = widened(reach, found);
     if (sameReach(reach, next)) return;
-    this.state = { ...this.state, run: { ...run, reach: next, counts: countsOf(next), steps: NOT_TRIED } };
+    this.state = { ...this.state, run: { ...run, reach: next, counts: countsOf(next), steps: NOT_TRIED, external: externalWith(run.external, external) } };
     this.emit('erasure-widened', { ...countsOf(next) }, ctx);
   }
 
@@ -337,10 +342,21 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     this.emit('erasure-finished', {}, ctx);
   }
 
-  /** It was attended and the person has their answer. An erasure has to be carried out first. */
-  answer(ctx: DomainContext): Result<void, PersonalDataRequestClosedError | PersonalDataIdentityNotCheckedError | PersonalDataErasureNotDoneError> {
+  /** Somebody says that they erased what is copied there (ADR-0191 §7): Tasuke Desk does not see it. */
+  externalErased(destination: ExternalDestination, ctx: DomainContext): Result<void, ExternalRefusal> {
+    return this.settleExternal(destination, true, ctx);
+  }
+
+  /** It was a mistake: it is still there. */
+  externalPending(destination: ExternalDestination, ctx: DomainContext): Result<void, ExternalRefusal> {
+    return this.settleExternal(destination, false, ctx);
+  }
+
+  /** It was attended and the person has their answer. An erasure has to be carried out first, here and wherever there is a copy. */
+  answer(ctx: DomainContext): Result<void, PersonalDataRequestClosedError | PersonalDataIdentityNotCheckedError | PersonalDataErasureNotDoneError | PersonalDataExternalCopiesPendingError> {
     if (this.isClosed) return Err(new PersonalDataRequestClosedError());
     if (this.state.kind === 'ERASURE' && this.state.run?.finishedAt == null) return Err(new PersonalDataErasureNotDoneError());
+    if (this.state.run?.external.some(({ doneAt }) => doneAt === null) === true) return Err(new PersonalDataExternalCopiesPendingError());
     if (this.state.identityCheck === null) return Err(new PersonalDataIdentityNotCheckedError());
     this.close('ANSWERED', null, ctx);
     this.emit('answered', {}, ctx);
@@ -375,6 +391,19 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     return { run, reach: run.reach };
   }
 
+  private settleExternal(destination: ExternalDestination, done: boolean, ctx: DomainContext): Result<void, ExternalRefusal> {
+    const { erasure, run } = this.state;
+    if (erasure === null) return Err(new PersonalDataRequestNotErasureError());
+    if (this.isClosed) return Err(new PersonalDataRequestClosedError());
+    const before = run?.external.find((one) => one.destination === destination);
+    if (run === null || before === undefined) return Err(new InvalidPersonalDataRequestError('destination'));
+    if ((before.doneAt !== null) === done) return Ok(undefined);
+    const after = { ...before, doneAt: done ? ctx.now : null, doneBy: done ? agentOf(ctx) : null };
+    this.state = { ...this.state, run: { ...run, external: run.external.map((one) => (one === before ? after : one)) } };
+    this.emit(done ? 'external-copies-erased' : 'external-copies-pending', { destination }, ctx);
+    return Ok(undefined);
+  }
+
   private replaceStep(step: ErasureStep): void {
     const { run } = this.running();
     this.state = { ...this.state, run: { ...run, steps: run.steps.map((before) => (before.context === step.context ? step : before)) } };
@@ -383,7 +412,7 @@ export class PersonalDataRequest extends AggregateRoot<string> {
   /** ADR-0191 §8: what stays is the proof of what was done, without who they were: not the name, nor an address, nor their contacts, nor which tickets. */
   private close(result: RequestOutcome['result'], reason: RejectionReason | null, ctx: DomainContext): void {
     const erasure = this.state.erasure === null ? null : { ...NOBODY_MARKED, kept: this.state.erasure.kept };
-    const run = this.state.run === null ? null : { ...this.state.run, reach: null };
+    const run = this.state.run === null ? null : { ...this.state.run, reach: null, external: this.state.run.external.map((one) => ({ ...one, copies: [] })) };
     this.state = { ...this.state, person: null, erasure, run, outcome: { result, reason, at: ctx.now, by: agentOf(ctx) } };
   }
 
