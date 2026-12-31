@@ -1647,6 +1647,9 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Marca de entrada a un estado | status-entry mark (una por `aggregateVersion` en `ticket_status_facts`, [ADR-0114](adr/0114-tiempo-en-cada-estado.md) §2) |
 | Tramo de estado | status interval (de una marca de entrada a la siguiente; el último queda abierto; se calcula al leer, ADR-0114 §2) |
 | Tiempo en cada estado (del ticket; informe por producto) | time in status (`GET /v1/tickets/:ticketId/time-in-status`, `GET /v1/products/:productId/time-in-status-metrics`; ajuste `timeInStatusReport.minimumRole`, ADR-0114 §6) |
+| Tablero (de informes, de un producto) | report dashboard (`ReportDashboard`, colección `report_dashboards`; eventos `analytics.report-dashboard-created`, `-updated` y `-deleted`; [ADR-0192](adr/0192-tableros-de-informes.md)) |
+| Tarjeta (de un tablero) | report card (`ReportCard`: una medida, hasta dos agrupaciones, filtros y una forma; ADR-0192 §1) |
+| Medida, agrupación y filtro (de una tarjeta) | measure, grouping, filter (`ReportMeasure`, `ReportGrouping`, `ReportFilter`; ADR-0192 §2, §3) |
 | Solicitud sobre datos personales | `PersonalDataRequest` (`PRI-{secuencia}`; `OpenPersonalDataRequest`, `/v1/privacy/requests`) |
 | Responsable de privacidad | privacy officer (`Agent.privacyOfficer`; `PrivacyPolicy`) |
 | Eliminar los datos de una persona; confirmarlo, cancelarlo, reintentarlo | erasure (`ErasureRun`); `ConfirmErasure`, `CancelErasure`, `RetryErasure`, `RunErasure` |

@@ -463,7 +463,8 @@ contadores entre réplicas es una decisión de despliegue que no está tomada.
 ## Lectura y estadísticas
 
 Las estadísticas se calculan sobre proyecciones (CQRS liviano) alimentadas por eventos
-de dominio, no con agregaciones sobre los tickets en cada request. La excepción son los indicadores
-para otro sistema, los de soporte ([ADR-0164](adr/0164-indicadores-de-soporte-para-un-servidor.md) §4) y los de resolución
+de dominio, no con agregaciones sobre los tickets en cada request. Las excepciones son los tableros de informes
+([ADR-0192](adr/0192-tableros-de-informes.md) §5) y los indicadores para otro sistema, los de soporte
+([ADR-0164](adr/0164-indicadores-de-soporte-para-un-servidor.md) §4) y los de resolución
 ([ADR-0165](adr/0165-indicadores-de-resolucion-por-tema-para-un-servidor.md) §4): lo que ninguna proyección
 tiene se pide, con consultas indexadas, al contexto dueño por un puerto de `analytics`.

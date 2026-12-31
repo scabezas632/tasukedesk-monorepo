@@ -1,7 +1,7 @@
 # ADR-0192: Tableros de informes personalizados
 
 - Estado: Aceptada (2026-12-31)
-- Implementación: Pendiente (la primera etapa está en curso)
+- Implementación: Parcial (la primera etapa está completa; falta la segunda, los tableros de varios productos de §8, que se autoriza aparte)
 - Fecha: 2026-12-31
 - Decidido por el dueño del producto, 2026-12-31:
   - Un informe personalizado es un **tablero**: una página con varios gráficos que cada equipo compone (§1).
@@ -147,6 +147,8 @@ Al eliminar un producto (ADR-0115) se eliminan sus tableros.
 | `GET /{id}/cards/{cardId}/tickets` | Los tickets de un grupo, por páginas |
 | `POST /preview` | Probar una tarjeta sin guardarla. Solo quien puede crear |
 
+El período va en `from` y `to`, dos días de calendario (`AAAA-MM-DD`) en la zona horaria del producto, los dos incluidos.
+
 Quien solo mira pide tarjetas guardadas, nunca una consulta propia: el rol mínimo y la regla de las cifras por agente se
 comprueban siempre sobre algo que un supervisor publicó.
 
@@ -157,7 +159,7 @@ comprueban siempre sobre algo que un supervisor publicó.
 | Tableros por producto y tarjetas por tablero | 20 y 12 |
 | Período | Últimos 30 días por defecto, 366 días como máximo |
 | Tope por tarjeta | 20 000 tickets; 4 000 si calcula horas hábiles o tiempo en estado, como hoy en ADR-0114 |
-| Grupos en un gráfico | Los 10 mayores y «Otros»; la tabla y el CSV traen todos, hasta 500 |
+| Grupos en un gráfico | Los 10 mayores y «Otros»; la tabla y el CSV traen todos, hasta 500. Si hay más, salen primero los que no tienen datos y después los menores, y la tarjeta dice cuántos |
 | Quién ve un tablero nuevo | Supervisores y administradores |
 
 Los topes se miden con datos de staging antes de fijarlos.
@@ -181,7 +183,7 @@ La segunda etapa (§8) se autoriza aparte.
 - Un producto muy grande tendrá que usar períodos más cortos. Si eso molesta en la práctica, el paso siguiente es una proyección
   (ver «Alternativas»), sin cambiar los tableros ni la API.
 - El panel gana sus primeros gráficos. Los colores de datos se agregan a `apps/admin/DESIGN.md` antes que los componentes. Se dibujan
-  en SVG propio: son dos formas simples y no justifican una dependencia.
+  con código propio, las columnas y la línea en SVG y las barras acostadas en HTML: son formas simples y no justifican una dependencia.
 
 ## Alternativas consideradas
 

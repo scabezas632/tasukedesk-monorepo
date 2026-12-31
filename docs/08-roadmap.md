@@ -260,8 +260,10 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
 - Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket
   y en un informe por producto, por categoría y estado, en tiempo de reloj y en horas hábiles; acceso con un ajuste
   propio de rol mínimo.
-- Tableros de informes personalizados ([ADR-0192](adr/0192-tableros-de-informes.md), aceptada, en dos etapas): cada equipo compone gráficos
-  de su producto, con derivaciones y solicitudes internas; los de varios productos, en una segunda etapa.
+- Tableros de informes personalizados ([ADR-0192](adr/0192-tableros-de-informes.md), en dos etapas):
+  1. De un producto (completa): cada equipo compone sus gráficos, con derivaciones y solicitudes internas, abre los tickets de una
+     cifra y descarga la tabla en CSV. Cada producto nace con el tablero «General».
+  2. De varios productos: falta, y se autoriza aparte.
 - Retención y anonimización, incluida la retención del outbox y de la auditoría (ADR-0021): la decide
   [ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) (Aceptada, en curso). La retención de los
   adjuntos (contenido y nombre) ya no espera a esta fase: la cubre

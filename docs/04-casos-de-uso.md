@@ -810,6 +810,21 @@ consumidor `analytics-ticket-status-facts` y cargado al inicio desde el outbox p
 | `GET /v1/products/:productId/time-in-status-metrics?from&to` | 200, por categoría con desglose por estado | Tiempo total, tickets que pasaron por ahí y promedio por ticket, en segundos de reloj y en horas hábiles con el calendario vigente del producto. Periodo de hasta 366 días; con más de 4 000 tickets medidos, 422 `TIME_IN_STATUS_PERIOD_TOO_LARGE` sobre `from`. Acceso desde el rol del ajuste. En el panel, «Tiempo en cada estado» bajo Tickets (`/product/time-in-status`) |
 | `GET` / `PUT /v1/products/:productId/time-in-status-report` | 200 `{ minimumRole }` / 204 | Rol mínimo del informe (`timeInStatusReport.minimumRole`: `AGENT`, `SUPERVISOR` o `PRODUCT_ADMIN`; por defecto `PRODUCT_ADMIN`). Lo lee cualquier agente con un rol en el producto y lo cambia el `PRODUCT_ADMIN`, con auditoría. Es independiente del rol del informe de satisfacción (ADR-0089) |
 
+Tableros de informes de un producto ([ADR-0192](adr/0192-tableros-de-informes.md)). Un supervisor arma una página con gráficos; quien
+la ve cambia el período, abre los tickets de una cifra y descarga la tabla. Las cifras se calculan al pedirlas. Todas las rutas son
+de agentes, bajo `/v1/products/:productId/report-dashboards`.
+
+| Endpoint | Respuesta | Reglas |
+|---|---|---|
+| `GET /` | 200, los tableros que quien pide alcanza | Cada uno con cuántas de sus tarjetas ve: las que son por agente, solo desde `SUPERVISOR` |
+| `POST /` | 201 `{ id, version }` | `SUPERVISOR` o `PRODUCT_ADMIN`, para un rol que no supere el propio. Hasta 20 por producto (409 `REPORT_DASHBOARD_LIMIT_REACHED`) y 12 tarjetas en cada uno. 422 `INVALID_REPORT_DASHBOARD` o `INVALID_REPORT_CARD`. Con auditoría |
+| `GET /:id` | 200, el tablero con sus tarjetas | Uno que no se alcanza responde igual que uno que no existe: 404 `REPORT_DASHBOARD_NOT_FOUND` |
+| `PUT /:id` | 200 `{ version }` | El tablero completo, con `expectedVersion`: 409 `CONCURRENT_MODIFICATION` si otra persona guardó antes |
+| `DELETE /:id` | 204 | Los mismos roles. No vuelve, tampoco el tablero inicial «General» |
+| `POST /preview` | 200, el resultado de una tarjeta sin guardar | Solo quien puede crear |
+| `GET /:id/cards/:cardId/result?from&to` | 200, grupos y cifras | Días de calendario en la zona del producto, hasta 366. Nunca una cifra parcial: si el período trae más de lo que una tarjeta lee, 422 `REPORT_PERIOD_TOO_LARGE`. Una tarjeta por agente es 404 `REPORT_CARD_NOT_FOUND` por debajo de `SUPERVISOR` |
+| `GET /:id/cards/:cardId/tickets` | 200, los tickets de un grupo, por páginas | Salen del mismo cálculo que la cifra, con el acceso de siempre a cada ticket: uno que quien pide no puede listar cuenta en `total` y no aparece |
+
 Indicadores de soporte para otro sistema ([ADR-0164](adr/0164-indicadores-de-soporte-para-un-servidor.md)). Los lee un
 servidor con una API key que tenga `analytics:read`, nunca un agente ni un navegador.
 
