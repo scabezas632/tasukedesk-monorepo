@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Model, Schema } from 'mongoose';
 import { InMemoryAttachmentStore } from '../../../../../test/in-memory/in-memory-attachment.store.js';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
@@ -190,6 +190,36 @@ describe('TicketingPersonalDataHolder', () => {
       expect(await row('zendesk_import_items', item)).toMatchObject({ number: 'IBU-1', pii: { attachmentsSkipped: [] } });
     });
 
+    it('loses what identifies a message that had no text', async () => {
+      const id = await ticket(1, ANA);
+      const mail = await message(id, { type: 'CONTACT', id: ANA }, '', { attachmentIds: [toBinary(ANA)], email: { messageId: '<5@acme>', senderAuthenticated: true, quoteStart: null, truncated: false } });
+      const imported = await message(id, { type: 'IMPORTED' }, '', { externalId: 'zendesk:9', knownMessageIds: ['<6@acme>'] });
+      await db.connection.collection('tickets').updateOne({ _id: toBinary(id) }, { $set: { contactId: toBinary(EVA), erasedAt: AT } }); // only its messages are left
+      expect(await holder.remaining(target({ erased: [id] }))).toBe(2);
+      await holder.erase(target({ erased: [id] }));
+      for (const messageId of [mail, imported]) {
+        const doc = await row('messages', messageId);
+        expect(doc).toMatchObject({ version: 2, attachmentIds: [] });
+        for (const field of ['email', 'externalId', 'knownMessageIds']) expect(doc).not.toHaveProperty(field);
+      }
+      expect(await holder.remaining(target({ erased: [id] }))).toBe(0);
+    });
+
+    it('waits for a common reply that is still being prepared, so that nobody gets it empty', async () => {
+      const id = await ticket(1, ANA);
+      const preparing = await insert('common_replies', {
+        version: 1, productId: toBinary(PRODUCT), ownerTeamId: toBinary(TEAM), group: { kind: 'RELATED', id: toBinary(id) }, sourceTicketId: toBinary(id), authorId: toBinary(AGENT), attachmentIds: [],
+        tickets: [], status: 'PREPARING', requestedAt: day(1), pii: { body: 'It works again' },
+      });
+      await holder.erase(target({ erased: [id] }));
+      expect(await row('common_replies', preparing)).toMatchObject({ version: 1, pii: { body: 'It works again' } });
+      expect(await holder.remaining(target({ erased: [id] }))).toBe(1);
+      await db.connection.collection('common_replies').updateOne({ _id: toBinary(preparing) }, { $set: { status: 'RELEASED' } });
+      await holder.erase(target({ erased: [id] }));
+      expect(await row('common_replies', preparing)).toMatchObject({ pii: { body: '' } });
+      expect(await holder.remaining(target({ erased: [id] }))).toBe(0);
+    });
+
     it('sends nothing that was still waiting to leave', async () => {
       const id = await ticket(1, ANA);
       const waiting = await message(id, { type: 'AGENT', id: AGENT }, 'Hello Ana', { reply: { productId: toBinary(PRODUCT), status: 'SCHEDULED', sendAt: day(40), sentAt: null } });
@@ -242,6 +272,24 @@ describe('TicketingPersonalDataHolder', () => {
       expect(await row('tickets', id)).not.toHaveProperty('erasedAt');
       expect([await bytesOf(attached), await bytesOf(other)]).toEqual([false, true]);
       expect(await db.connection.collection('attachments').countDocuments()).toBe(1);
+    });
+
+    it('leaves for the next run what they write while it is being erased, so that its file is not forgotten', async () => {
+      const id = await ticket(1, EVA, { statusCategory: 'OPEN' });
+      await file(id, await message(id, { type: 'CONTACT', id: ANA }, 'I am Ana'));
+      const late: string[] = [];
+      const erasing = vi.spyOn(store, 'delete').mockImplementationOnce(async () => {
+        late.push(await file(id, await message(id, { type: 'CONTACT', id: ANA }, 'Ana again', { createdAt: day(2) })));
+      });
+      const reach = target({ inCopy: [id] });
+      await holder.erase(reach);
+      erasing.mockRestore();
+      expect(late).toHaveLength(1);
+      expect(await holder.remaining(reach)).toBe(1);
+      await holder.erase(reach);
+      expect(await Promise.all(late.map(bytesOf))).toEqual([false]);
+      expect(await db.connection.collection('attachments').countDocuments()).toBe(0);
+      expect(await holder.remaining(reach)).toBe(0);
     });
 
     it('loses its excerpt when it was theirs', async () => {

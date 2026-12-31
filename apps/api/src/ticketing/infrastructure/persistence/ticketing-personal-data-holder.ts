@@ -7,6 +7,7 @@ import { Ok } from '../../../shared/kernel/result.js';
 import type { AttachmentStore } from '../../application/ports/attachment.store.js';
 import { AttachmentUploaderType } from '../../domain/attachment.js';
 import { ERASED_PERSON } from '../../../shared/kernel/erased-person.js';
+import { CommonReplyStatus } from '../../domain/common-reply.js';
 import { DeliveryStatus } from '../../domain/message.js';
 import { MessageVisibility } from '../../domain/ticket-vocabulary.js';
 import type { FieldRequestLinkStore } from '../links/field-request-link.store.js';
@@ -34,6 +35,10 @@ const EMPTIED = {
   $unset: { bodyFormat: 1, email: 1, externalId: 1, knownMessageIds: 1 },
   $inc: { version: 1 },
 } as const;
+/** A message that still says something, or what would identify it: an e-mail may have carried only a file. */
+const SAYING_SOMETHING = { $or: [{ pii: { $ne: { body: '' } } }, { 'attachmentIds.0': { $exists: true } }, ...Object.keys(EMPTIED.$unset).map((field) => ({ [field]: { $exists: true } }))] };
+/** A common reply that is still being prepared would reach the other tickets empty: it waits for the next run. */
+const PREPARED = { status: { $ne: CommonReplyStatus.PREPARING }, 'pii.body': { $ne: '' } };
 /** What goes with the text of a message that stays somebody else's. */
 const TEXT_DETAILS = { bodyFormat: 1, 'pii.markdown': 1, 'pii.links': 1, 'pii.tables': 1 } as const;
 /** The places an e-mail marks in its text, which is not there any more. */
@@ -75,18 +80,19 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
   }
 
   async remaining({ contactIds, addresses, erased, kept, texts: chosen }: ErasureTarget): Promise<number> {
-    const { tickets, messages, attachments } = this.deps;
+    const { tickets, messages, attachments, commonReplies } = this.deps;
     const ids = { $in: erased.map(toBinary) };
-    const [opened, whole, texts, files, pending, named, elsewhere] = await Promise.all([
+    const [opened, whole, texts, replies, files, pending, named, elsewhere] = await Promise.all([
       tickets.driver.countDocuments({ contactId: { $in: contactIds.map(toBinary) }, _id: { $nin: kept.map(toBinary) } }),
       tickets.driver.countDocuments({ _id: ids, erasedAt: null, contactId: { $nin: contactIds.map(toBinary) } }), // a copy of theirs with another contact
-      messages.driver.countDocuments({ ticketId: ids, 'pii.body': { $ne: '' } }),
+      messages.driver.countDocuments({ ticketId: ids, ...SAYING_SOMETHING }),
+      commonReplies.driver.countDocuments({ sourceTicketId: ids, 'pii.body': { $ne: '' } }),
       attachments.driver.countDocuments({ ticketId: ids }),
       attachments.driver.countDocuments({ ticketId: null, uploaderType: AttachmentUploaderType.CONTACT, uploadedBy: { $in: contactIds.map(toBinary) } }),
       messages.driver.countDocuments({ _id: { $in: chosen.map(toBinary) }, 'pii.body': { $ne: '' } }),
       this.tickets.takenPartIn({ contactIds, addresses }, [...kept, ...erased]),
     ]);
-    return opened + whole + texts + files + pending + named + elsewhere.length;
+    return opened + whole + texts + replies + files + pending + named + elsewhere.length;
   }
 
   /** `false` when it is not there or somebody has it open again: then nothing of it is touched, and `remaining` counts it. */
@@ -102,9 +108,9 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
       const ofTicket = { ticketId: _id };
       await messages.updateMany({ ...ofTicket, 'reply.status': DeliveryStatus.SCHEDULED }, { $set: { 'reply.status': DeliveryStatus.CANCELLED } });
       await messages.updateMany({ ...ofTicket, 'author.type': 'CONTACT' }, { $set: { 'author.id': NOBODY } });
-      await messages.updateMany({ ...ofTicket, pii: { $ne: { body: '' } } }, EMPTIED);
+      await messages.updateMany({ ...ofTicket, ...SAYING_SOMETHING }, EMPTIED);
       await conversations.deleteMany({ _id });
-      await commonReplies.updateMany({ sourceTicketId: _id, 'pii.body': { $ne: '' } }, { $set: { pii: { body: '' }, attachmentIds: [] }, $unset: { bodyFormat: 1 }, $inc: { version: 1 } });
+      await commonReplies.updateMany({ sourceTicketId: _id, ...PREPARED }, { $set: { pii: { body: '' }, attachmentIds: [] }, $unset: { bodyFormat: 1 }, $inc: { version: 1 } });
       await activity.updateMany({ ...ofTicket, 'actor.type': 'CONTACT' }, { $set: { 'actor.id': ERASED_PERSON.id } });
       await activity.updateMany({ ...ofTicket, 'facts.contactId': { $type: 'string' } }, { $set: { 'facts.contactId': ERASED_PERSON.id } });
       const requests = await fieldRequests.find(ofTicket, { projection: { _id: 1 } });
@@ -119,10 +125,10 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
   /** Somebody else's ticket: what the person wrote in it, their addresses, and the texts of others that the officer chose. */
   private async takeOut(ticketId: Binary, { contactIds, addresses, texts }: ErasureTarget): Promise<void> {
     const { tickets, messages, conversations, activity } = this.deps;
-    const theirs = { ticketId, 'author.type': 'CONTACT', 'author.id': { $in: contactIds.map(toBinary) } };
-    const written = await messages.driver.find(theirs, { projection: { _id: 1 } });
+    const written = await messages.driver.find({ ticketId, 'author.type': 'CONTACT', 'author.id': { $in: contactIds.map(toBinary) } }, { projection: { _id: 1 } });
     const messageIds = { $in: written.map(({ _id }) => _id) };
     await this.deleteFiles({ ticketId, messageId: messageIds }); // first: once it is emptied, the message is nobody's and its files would not be found
+    const theirs = { ticketId, _id: messageIds }; // these and no other: what they write meanwhile has files of its own, and waits for the next run
     const inCopy = { $in: [...addresses] };
     const chosen = { ticketId, _id: { $in: texts.map(toBinary) }, 'pii.body': { $ne: '' } };
     await this.deps.unitOfWork.run(async () => {
