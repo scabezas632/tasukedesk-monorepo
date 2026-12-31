@@ -10,12 +10,14 @@ import type { StatusCatalogRepository } from '../products/domain/status-catalog.
 import type { ProductRepository } from '../products/domain/product.repository.js';
 import type { TagCatalogRepository } from '../products/domain/tag-catalog.repository.js';
 import type { TopicTreeRepository } from '../products/domain/topic-tree.repository.js';
+import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
-import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
+import { TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
@@ -26,7 +28,7 @@ import { TicketAccessPolicy } from '../ticketing/application/ticket-access.polic
 import type { TicketRepository } from '../ticketing/domain/ticket.repository.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
-import { CLOCK } from '../shared/shared.tokens.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import { GetInternalRequestMetrics } from './application/get-internal-request-metrics.js';
 import { GetResolutionIndicators } from './application/get-resolution-indicators.js';
 import { GetSatisfactionSurveyBreakdown } from './application/get-satisfaction-survey-breakdown.js';
@@ -57,6 +59,7 @@ import { RepositoryTimeInStatusReportAccessReader } from './infrastructure/produ
 import { RepositoryTicketTimeInStatusAccess } from './infrastructure/ticketing/repository-ticket-time-in-status.access.js';
 import { CsatSurveyFactsHandler } from './infrastructure/messaging/csat-survey-facts.handler.js';
 import { TicketDependencyFactsHandler } from './infrastructure/messaging/ticket-dependency-facts.handler.js';
+import { InitialReportDashboardHandler } from './infrastructure/messaging/initial-report-dashboard.handler.js';
 import { TicketStatusFactsHandler } from './infrastructure/messaging/ticket-status-facts.handler.js';
 import { CsatSurveyFactSchema } from './infrastructure/persistence/csat-survey-fact.schema.js';
 import type { CsatSurveyFactDoc } from './infrastructure/persistence/csat-survey-fact.schema.js';
@@ -67,7 +70,11 @@ import { TicketDependencyFactSchema } from './infrastructure/persistence/ticket-
 import type { TicketDependencyFactDoc } from './infrastructure/persistence/ticket-dependency-fact.schema.js';
 import { TicketStatusFactSchema } from './infrastructure/persistence/ticket-status-fact.schema.js';
 import type { TicketStatusFactDoc } from './infrastructure/persistence/ticket-status-fact.schema.js';
-import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE, RESOLUTION_TICKETS_READER, SUPPORT_ESCALATIONS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_DEPENDENCY_FACT_MODEL, TICKET_DEPENDENCY_FACT_STORE, TICKET_STATUS_FACT_STORE, STATUS_CATEGORY_LOOKUP } from './analytics.tokens.js';
+import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE, REPORT_DASHBOARD_REPOSITORY, REPORT_DASHBOARD_SEEDS, RESOLUTION_TICKETS_READER, SUPPORT_ESCALATIONS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_DEPENDENCY_FACT_MODEL, TICKET_DEPENDENCY_FACT_STORE, TICKET_STATUS_FACT_STORE, STATUS_CATEGORY_LOOKUP } from './analytics.tokens.js';
+import { SeedInitialReportDashboard } from './application/seed-initial-report-dashboard.js';
+import type { ReportDashboardSeeds } from './domain/initial-report-dashboard.js';
+import type { ReportDashboardRepository } from './domain/report-dashboard.repository.js';
+import { ReportDashboardStoreModule } from './report-dashboard-store.module.js';
 
 @Injectable()
 class AnalyticsHandlerRegistration implements OnModuleInit {
@@ -77,12 +84,14 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
     @Inject(TICKET_DEPENDENCY_FACT_STORE) private readonly dependencies: TicketDependencyFactStore,
     @Inject(TICKET_STATUS_FACT_STORE) private readonly statuses: TicketStatusFactStore,
     @Inject(STATUS_CATEGORY_LOOKUP) private readonly categories: StatusCategoryLookup,
+    @Inject(SeedInitialReportDashboard) private readonly initialDashboards: SeedInitialReportDashboard,
   ) {}
 
   onModuleInit(): void {
     this.events.register(new CsatSurveyFactsHandler(this.facts));
     this.events.register(new TicketDependencyFactsHandler(this.dependencies));
     this.events.register(new TicketStatusFactsHandler(this.statuses, this.categories, new NestAppLogger(TicketStatusFactsHandler.name)));
+    this.events.register(new InitialReportDashboardHandler(this.initialDashboards));
   }
 }
 
@@ -93,7 +102,7 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
  * behind the time in each status (ADR-0114), fed by the ticketing events that put a ticket into a state; the category of a status comes from `products`.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, IdentityModule, TicketStoreModule, EscalationStoreModule],
+  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, ReportDashboardStoreModule],
   controllers: [InternalRequestMetricsController, ResolutionIndicatorsController, SupportIndicatorsController, TicketTimeInStatusController, TimeInStatusMetricsController],
   providers: [
     { provide: CSAT_SURVEY_FACT_MODEL, useFactory: (models: TenantModels) => models.model<CsatSurveyFactDoc>('CsatSurveyFact', CsatSurveyFactSchema), inject: [TENANT_MODELS] },
@@ -182,6 +191,13 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
         clock: Clock,
       ) => new GetResolutionIndicators(statuses, requests, tickets, new RepositoryResolutionCatalogReader(tags, topics), new ProductCalendarReaderOverSla(sla), clock),
       inject: [TICKET_STATUS_FACT_STORE, TICKET_DEPENDENCY_FACT_STORE, RESOLUTION_TICKETS_READER, TAG_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, PRODUCT_SLA_READER, CLOCK],
+    },
+    // ADR-0192 §7: «General», for a new product.
+    {
+      provide: SeedInitialReportDashboard,
+      useFactory: (dashboards: ReportDashboardRepository, seeds: ReportDashboardSeeds, products: ProductRepository, unitOfWork: UnitOfWork, contexts: DomainContextFactory) =>
+        new SeedInitialReportDashboard({ dashboards, seeds, products: new RepositoryProductNameReader(products), unitOfWork, contexts }),
+      inject: [REPORT_DASHBOARD_REPOSITORY, REPORT_DASHBOARD_SEEDS, PRODUCT_REPOSITORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY],
     },
     AnalyticsHandlerRegistration,
   ],

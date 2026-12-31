@@ -69,7 +69,7 @@ describe('deleting a product through the app: DELETE /v1/products/:productId and
   });
 
   it('deletes a product with configuration but no ticket: its data and its agents roles go, another product and the audit trail stay', async () => {
-    await w.dispatcher.drain(); // the example and notice rules a new product gets (ADR-0085 §8-9)
+    await w.dispatcher.drain(); // the example and notice rules a new product gets (ADR-0085 §8-9), and its first dashboard (ADR-0192 §7)
     const rulesOfB = await ofProduct('automation_rules', w.productB);
     await deactivate();
     const usages = (await usagesOf(owner()).expect(200)).body as Usages;
@@ -77,14 +77,15 @@ describe('deleting a product through the app: DELETE /v1/products/:productId and
     expect(usages.toDelete).toMatchObject({ teams: 2, apiKeys: 2, contacts: 0, mailboxes: 0 });
     expect(usages.toDelete['statuses']).toBeGreaterThan(0);
     expect(usages.toDelete['automationRules']).toBeGreaterThan(0);
+    expect(usages.toDelete['reportDashboards']).toBe(1); // the dashboard «General» of a new product (ADR-0192 §7)
     expect(usages.agentsLosingRole.map((agent) => agent.name).sort()).toEqual(['Ada Lovelace', 'Grace Hopper', 'Sam Supervisor']);
     expect(JSON.stringify(usages)).not.toContain('@'); // counts and names only: no address
 
     await remove(owner()).expect(204);
 
     expect(w.problem(await w.as(w.http.get(`/v1/products/${w.productA}`), owner()).expect(404))).toMatchObject({ code: 'PRODUCT_NOT_FOUND' });
-    for (const collection of ['teams', 'workflows', 'api_keys', 'automation_rules']) expect(await ofProduct(collection)).toBe(0);
-    for (const collection of ['status_catalogs', 'topic_trees', 'products']) expect(await w.count(collection, { _id: toBinary(w.productA) })).toBe(0);
+    for (const collection of ['teams', 'workflows', 'api_keys', 'automation_rules', 'report_dashboards']) expect(await ofProduct(collection)).toBe(0);
+    for (const collection of ['status_catalogs', 'topic_trees', 'products', 'report_dashboard_seeds']) expect(await w.count(collection, { _id: toBinary(w.productA) })).toBe(0);
     expect(await productsOfAgent(w.ada)).toEqual([]); // the agent stays, without its role
     expect(await productsOfAgent(w.bob)).toEqual([w.productB]);
     expect((await openAsService(w.serviceKeyA)).status).toBe(401); // its keys authenticate no more

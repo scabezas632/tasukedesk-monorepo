@@ -5399,6 +5399,7 @@
           "slaPolicies": "{count} SLA policy | {count} SLA policies",
           "automationRules": "{count} automation rule | {count} automation rules",
           "cannedResponses": "{count} quick reply | {count} quick replies",
+          "reportDashboards": "{count} report dashboard | {count} report dashboards",
           "contacts": "{count} contact | {count} contacts",
           "mailboxes": "{count} mailbox | {count} mailboxes",
           "apiKeys": "{count} service key | {count} service keys",

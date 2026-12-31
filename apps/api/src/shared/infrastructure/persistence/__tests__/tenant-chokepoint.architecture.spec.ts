@@ -301,6 +301,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Copies the theme of the widget of every stored product and organization of the location to its public pages, where nobody saved them (ADR-0163, migration); it never touches the widget, version or any other field.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2026-12-31-001-report-dashboards.ts',
+    classes: [],
+    reason: 'Gives every stored product of the location its first report dashboard, in the tenant of the product, and builds the indexes of the reports (ADR-0192 section 7); it changes no stored document.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',

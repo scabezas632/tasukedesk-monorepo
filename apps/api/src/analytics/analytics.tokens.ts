@@ -24,5 +24,9 @@ export const REPORT_ESCALATIONS_READER = Symbol('ReportEscalationsReader');
 export const REPORT_DASHBOARD_MODEL = Symbol('ReportDashboardModel');
 /** `ReportDashboardRepository`: the report dashboards of each product (ADR-0192). */
 export const REPORT_DASHBOARD_REPOSITORY = Symbol('ReportDashboardRepository');
+/** The Mongoose model of `report_dashboard_seeds`, one per tenant location (`TenantModels`). */
+export const REPORT_DASHBOARD_SEED_MODEL = Symbol('ReportDashboardSeedModel');
+/** `ReportDashboardSeeds`: the products that got their initial report dashboard (ADR-0192 §7). */
+export const REPORT_DASHBOARD_SEEDS = Symbol('ReportDashboardSeeds');
 /** `ReportCompanyNames`: what the report dashboards ask of the companies, implemented by contacts (ADR-0192 §5). */
 export const REPORT_COMPANY_NAMES = Symbol('ReportCompanyNames');

@@ -22424,6 +22424,11 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "reportDashboards": {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
               "signatureFiles": {
                 "maximum": 9007199254740991,
                 "minimum": 0,

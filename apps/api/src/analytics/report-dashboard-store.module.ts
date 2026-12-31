@@ -2,6 +2,7 @@ import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import { analyticsEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
+import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
@@ -12,8 +13,12 @@ import type { TenantModels } from '../shared/infrastructure/persistence/tenant-m
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
-import { REPORT_DASHBOARD_MODEL, REPORT_DASHBOARD_REPOSITORY } from './analytics.tokens.js';
+import { REPORT_DASHBOARD_MODEL, REPORT_DASHBOARD_REPOSITORY, REPORT_DASHBOARD_SEED_MODEL, REPORT_DASHBOARD_SEEDS } from './analytics.tokens.js';
 import { MongoReportDashboardRepository } from './infrastructure/persistence/mongo-report-dashboard.repository.js';
+import { MongoReportDashboardSeeds } from './infrastructure/persistence/mongo-report-dashboard-seeds.js';
+import { reportDashboardProductEraser } from './infrastructure/persistence/report-dashboard-product-eraser.js';
+import { ReportDashboardSeedSchema } from './infrastructure/persistence/report-dashboard-seed.schema.js';
+import type { ReportDashboardSeedDoc } from './infrastructure/persistence/report-dashboard-seed.schema.js';
 import { ReportDashboardSchema } from './infrastructure/persistence/report-dashboard.schema.js';
 import type { ReportDashboardDoc } from './infrastructure/persistence/report-dashboard.schema.js';
 
@@ -29,7 +34,7 @@ class AnalyticsEventRegistration implements OnModuleInit {
 
 /** The report dashboards store (ADR-0192): a module of its own, like the other stores, so that the erasure of a product and the seeds import it without a cycle. */
 @Module({
-  imports: [MongoModule, EventingModule],
+  imports: [MongoModule, EventingModule, ProductErasureModule],
   providers: [
     { provide: REPORT_DASHBOARD_MODEL, useFactory: (models: TenantModels) => models.model<ReportDashboardDoc>('ReportDashboard', ReportDashboardSchema), inject: [TENANT_MODELS] },
     {
@@ -37,8 +42,22 @@ class AnalyticsEventRegistration implements OnModuleInit {
       useFactory: (model: Model<ReportDashboardDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoReportDashboardRepository(new TenantScopedCollection(model, tenants), writer),
       inject: [REPORT_DASHBOARD_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
+    // ADR-0192 §7: the products that got their initial dashboard.
+    { provide: REPORT_DASHBOARD_SEED_MODEL, useFactory: (models: TenantModels) => models.model<ReportDashboardSeedDoc>('ReportDashboardSeed', ReportDashboardSeedSchema), inject: [TENANT_MODELS] },
+    {
+      provide: REPORT_DASHBOARD_SEEDS,
+      useFactory: (model: Model<ReportDashboardSeedDoc>, tenants: TenantContext) => new MongoReportDashboardSeeds(new TenantScopedCollection(model, tenants)),
+      inject: [REPORT_DASHBOARD_SEED_MODEL, TENANT_CONTEXT],
+    },
     AnalyticsEventRegistration,
+    // ADR-0115 §3: what a deleted product takes with it here.
+    productEraserRegistration(
+      'report-dashboards',
+      (tenants: TenantContext, dashboards: Model<object>, seeds: Model<object>) =>
+        reportDashboardProductEraser({ dashboards: new TenantScopedCollection(dashboards, tenants), seeds: new TenantScopedCollection(seeds, tenants) }),
+      [TENANT_CONTEXT, REPORT_DASHBOARD_MODEL, REPORT_DASHBOARD_SEED_MODEL],
+    ),
   ],
-  exports: [REPORT_DASHBOARD_MODEL, REPORT_DASHBOARD_REPOSITORY],
+  exports: [REPORT_DASHBOARD_REPOSITORY, REPORT_DASHBOARD_SEEDS],
 })
 export class ReportDashboardStoreModule {}

@@ -102,6 +102,7 @@ export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclarat
   ticket_status_facts: ids('the ticket and the agent of each period in a status', 'NO_LIMIT_YET'),
   ticket_dependency_facts: ids('the tickets of each internal request', 'NO_LIMIT_YET'),
   report_dashboards: ids('the agents a card filters by', 'WHILE_USED'),
+  report_dashboard_seeds: nothing,
   rate_limit_windows: agent('the network address of who signs in from an AI assistant', 'EXPIRES'),
 
   // Agents

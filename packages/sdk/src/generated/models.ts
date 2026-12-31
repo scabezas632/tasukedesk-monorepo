@@ -11825,6 +11825,11 @@ export type ProductUsagesToDelete = {
      * @minimum 0
      * @maximum 9007199254740991
      */
+  reportDashboards?: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
   signatureFiles: number;
   /**
      * @minimum 0

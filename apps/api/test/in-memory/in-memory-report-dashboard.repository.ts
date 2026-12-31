@@ -1,3 +1,4 @@
+import type { ReportDashboardSeeds } from '../../src/analytics/domain/initial-report-dashboard.js';
 import { ReportDashboard } from '../../src/analytics/domain/report-dashboard.js';
 import type { ReportDashboardSnapshot } from '../../src/analytics/domain/report-dashboard.js';
 import type { ReportDashboardRepository } from '../../src/analytics/domain/report-dashboard.repository.js';
@@ -38,5 +39,20 @@ export class InMemoryReportDashboardRepository implements ReportDashboardReposit
   private of(productId: string): ReportDashboardSnapshot[] {
     const product = canonicalUuid(productId);
     return this.rows.values().filter((row) => row.productId === product).sort((a, b) => (a.id < b.id ? -1 : 1));
+  }
+}
+
+/** Same contract as `MongoReportDashboardSeeds`: one mark per product, and a second one is refused. */
+export class InMemoryReportDashboardSeeds implements ReportDashboardSeeds {
+  private readonly rows = new TenantRows<{ readonly reportDashboardId: string; readonly seededAt: Date }>();
+
+  isSeeded(productId: string): Promise<boolean> {
+    const product = canonicalUuid(productId);
+    return Promise.resolve(product !== undefined && this.rows.get(product) !== undefined);
+  }
+
+  async markSeeded(productId: string, reportDashboardId: string, seededAt: Date): Promise<void> {
+    if (await this.isSeeded(productId)) throw new Error(`Product ${productId} is already marked`);
+    this.rows.set(canonicalUuid(productId) ?? productId, { reportDashboardId, seededAt });
   }
 }
