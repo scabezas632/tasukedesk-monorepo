@@ -111,12 +111,12 @@ describe('the notifications card', () => {
 
 // ADR-0173 §2, §6, ADR-0191 §1: the hour of a maintenance, the draft of an alert and a request that is about to be due can be silenced like any other notice.
 describe('the notices of Shirase and of Privacy in the profile', () => {
-  it.each(['INCIDENT_DRAFTED', 'MAINTENANCE_DUE', 'PERSONAL_DATA_REQUEST_DUE'])('offers %s on by default', (kind) => {
+  it.each(['INCIDENT_DRAFTED', 'MAINTENANCE_DUE', 'PERSONAL_DATA_REQUEST_DUE', 'PERSONAL_DATA_ERASURE'])('offers %s on by default', (kind) => {
     expect(notificationRows(undefined).find((row) => row.kind === kind)).toEqual({ kind, locked: false, alerts: true });
   });
 
   it('puts them before the notices about the agent, a possible incident first', () => {
-    expect(PROFILE_NOTIFICATION_KINDS.slice(-5)).toEqual(['INCIDENT_DRAFTED', 'MAINTENANCE_DUE', 'PERSONAL_DATA_REQUEST_DUE', 'AGENT_RENAMED', 'AGENT_AVATAR_REMOVED']);
+    expect(PROFILE_NOTIFICATION_KINDS.slice(-6)).toEqual(['INCIDENT_DRAFTED', 'MAINTENANCE_DUE', 'PERSONAL_DATA_REQUEST_DUE', 'PERSONAL_DATA_ERASURE', 'AGENT_RENAMED', 'AGENT_AVATAR_REMOVED']);
   });
 });
 

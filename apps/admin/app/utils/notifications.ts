@@ -40,6 +40,8 @@ export interface BellItem {
   readonly incident?: Omit<AccountNoticeIncident, 'bulletinId'>;
   /** ADR-0191 §1: the number and the last day of the request of a `PERSONAL_DATA_REQUEST_DUE` notice; absent for every other kind. Never who asked. */
   readonly personalDataRequest?: { readonly number: string; readonly dueOn: string };
+  /** ADR-0191 §4: the number of the request of a `PERSONAL_DATA_ERASURE` notice, and how its erasure is; absent for every other kind. Never whose it is. */
+  readonly personalDataErasure?: { readonly number: string; readonly outcome: string };
   /** ADR-0140 §2: why a `SUBSCRIPTION_TICKET` notice came (a ticket OPENED or LINKED) and the name of what the agent follows, `null` when they can no longer read it; absent for every other kind. */
   readonly subscription?: { readonly reason: string; readonly name: string | null };
 }
@@ -121,6 +123,7 @@ export function accountBellItems(notices: readonly AccountNotice[], context: { r
       ...(notice.maintenance === undefined ? {} : { maintenance: { title: notice.maintenance.title, moment: notice.maintenance.moment } }),
       ...(notice.incident === undefined ? {} : { incident: { components: notice.incident.components, groups: notice.incident.groups, since: notice.incident.since } }),
       ...(notice.personalDataRequest === undefined ? {} : { personalDataRequest: { number: notice.personalDataRequest.number, dueOn: notice.personalDataRequest.dueOn } }),
+      ...(notice.personalDataErasure === undefined ? {} : { personalDataErasure: { number: notice.personalDataErasure.number, outcome: notice.personalDataErasure.outcome } }),
     };
   });
 }
@@ -182,6 +185,7 @@ const KNOWN = new Set([
   'MAINTENANCE_DUE',
   'INCIDENT_DRAFTED',
   'PERSONAL_DATA_REQUEST_DUE',
+  'PERSONAL_DATA_ERASURE',
 ]);
 /** The reasons of a `SUBSCRIPTION_TICKET` notice (ADR-0140 §2), each with words of its own when the bell knows the name of what is followed. */
 const SUBSCRIPTION_REASONS: ReadonlySet<string> = new Set(['OPENED', 'LINKED']);
@@ -189,6 +193,8 @@ const SUBSCRIPTION_REASONS: ReadonlySet<string> = new Set(['OPENED', 'LINKED']);
 const AVATAR_REMOVAL_REASONS: ReadonlySet<string> = new Set(['INAPPROPRIATE', 'IMPERSONATION', 'OTHER']);
 /** The moments of a `MAINTENANCE_DUE` notice (ADR-0173 §2), each with words of its own. */
 const MAINTENANCE_MOMENTS: ReadonlySet<string> = new Set(['START', 'END']);
+/** What a `PERSONAL_DATA_ERASURE` notice may say (ADR-0191 §4), each with words of its own. */
+const ERASURE_OUTCOMES: ReadonlySet<string> = new Set(['BLOCKED', 'STOPPED', 'FINISHED']);
 /** The targets each SLA kind may name: the customer clocks of a ticket (ADR-0058 §5) and the level clocks of an escalation (§6). */
 const SLA_CLOCKS: Readonly<Record<string, ReadonlySet<string>>> = {
   SLA_AT_RISK: new Set(['FIRST_RESPONSE', 'RESOLUTION']),
@@ -222,6 +228,10 @@ export function bellText(item: BellItem, t: Translate, locale: string): string {
   if (item.personalDataRequest !== undefined) {
     const { number, dueOn } = item.personalDataRequest;
     return t('shell.notifications.personalDataRequest', { number, date: formatDate(dueOn, locale, 'UTC') });
+  }
+  // ADR-0191 §4: an erasure goes on by itself until somebody has to go on.
+  if (item.personalDataErasure !== undefined && ERASURE_OUTCOMES.has(item.personalDataErasure.outcome)) {
+    return t(`shell.notifications.personalDataErasure.${item.personalDataErasure.outcome}`, { number: item.personalDataErasure.number });
   }
   // ADR-0140 §2: a ticket of what the agent follows says the contact's or company's name, while the agent can still read it.
   if (item.kind === 'SUBSCRIPTION_TICKET' && item.subscription?.name != null && SUBSCRIPTION_REASONS.has(item.subscription.reason)) {

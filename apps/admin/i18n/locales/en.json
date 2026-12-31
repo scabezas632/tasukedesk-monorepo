@@ -1949,7 +1949,13 @@
         "SUBSCRIPTION_TICKET": "Ticket {number} from what you follow",
         "MAINTENANCE_DUE": "It is time for a maintenance",
         "INCIDENT_DRAFTED": "Possible incident: review the draft",
-        "PERSONAL_DATA_REQUEST_DUE": "A request about personal data is about to be due"
+        "PERSONAL_DATA_REQUEST_DUE": "A request about personal data is about to be due",
+        "PERSONAL_DATA_ERASURE": "There is news about an erasure of personal data"
+      },
+      "personalDataErasure": {
+        "BLOCKED": "The erasure of request {number} did not start: a ticket is open",
+        "STOPPED": "The erasure of request {number} stopped",
+        "FINISHED": "The erasure of request {number} is done: the person has to be told"
       },
       "personalDataRequest": "Request {number} about personal data is due on {date}",
       "bouncedWith": "A reply on {number} was not delivered: {reason}",
@@ -8076,6 +8082,7 @@
         "INCIDENT_DRAFTED": "Possible incident told by an alert",
         "MAINTENANCE_DUE": "It is time for a maintenance",
         "PERSONAL_DATA_REQUEST_DUE": "A request about personal data is about to be due",
+        "PERSONAL_DATA_ERASURE": "There is news about an erasure of personal data",
         "AGENT_RENAMED": "Your display name changed",
         "AGENT_AVATAR_REMOVED": "An administrator removed your image",
         "CUSTOMER_FIELDS_CHANGED": "The customer changed the fields of a ticket"

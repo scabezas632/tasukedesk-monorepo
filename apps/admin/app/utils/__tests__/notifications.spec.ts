@@ -196,6 +196,24 @@ describe('the notice of a request about personal data that is about to be due', 
   });
 });
 
+// ADR-0191 §4: an erasure goes on by itself, and the bell says when somebody has to go on.
+describe('the notice of an erasure', () => {
+  const t = (key: string, params?: Record<string, unknown>) => i18n.global.t(key, params ?? {});
+  const said = (personalDataErasure: unknown) => bellText(accountBellItems([account({ kind: 'PERSONAL_DATA_ERASURE', rename: null, personalDataErasure } as Partial<AccountNotice>)], { name: 'Ada', providers: [] })[0]!, t, language());
+
+  it.each([
+    ['BLOCKED', 'El borrado de la solicitud PRI-12 no comenzó: hay un ticket abierto'],
+    ['STOPPED', 'El borrado de la solicitud PRI-12 se detuvo'],
+    ['FINISHED', 'El borrado de la solicitud PRI-12 terminó: falta avisar a la persona'],
+  ])('says that it is %s, and never whose it is', (outcome, words) => {
+    expect(said({ requestId: 'r1', number: 'PRI-12', outcome })).toBe(words);
+  });
+
+  it('has words of its own for one it does not know', () => {
+    for (const unknown of [undefined, { requestId: 'r1', number: 'PRI-12', outcome: 'LATER' }]) expect(said(unknown)).toBe('Hay novedades de un borrado de datos personales');
+  });
+});
+
 // ADR-0173 §6: an alert left a draft that no customer sees yet, and the bell tells who publishes.
 describe('the notice of a possible incident', () => {
   const t = (key: string, params?: Record<string, unknown>, choice?: number) => i18n.global.t(key, params ?? {}, choice ?? 1);
