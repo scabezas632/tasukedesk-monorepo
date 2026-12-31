@@ -512,7 +512,21 @@
     "MONITORED_SERVICE_LIMIT_REACHED": "There are already 1000 services, the maximum. Remove one to add others.",
     "MONITORING_NOT_ALLOWED": "You are not allowed to do this with monitoring.",
     "STATUS_PAGE_ADDRESS_TAKEN": "Another page already has that address.",
-    "INVALID_STATUS_PAGE_DATA": "The status page cannot take that value. Check it and try again."
+    "INVALID_STATUS_PAGE_DATA": "The status page cannot take that value. Check it and try again.",
+    "PERSONAL_DATA_NOT_ALLOWED": "Only a privacy officer can attend these requests.",
+    "INVALID_PERSONAL_DATA_REQUEST": "One of the values is not valid. Check it and try again.",
+    "PERSONAL_DATA_REQUEST_NOT_FOUND": "This request does not exist.",
+    "PERSONAL_DATA_REQUEST_CLOSED": "This request is already closed.",
+    "PERSONAL_DATA_REQUEST_NOT_EXTENDABLE": "The deadline of this request cannot be extended any more.",
+    "PERSONAL_DATA_IDENTITY_NOT_CHECKED": "How the identity of the person was checked is still missing.",
+    "PERSONAL_DATA_ERASURE_NOT_DONE": "The erasure has not finished yet.",
+    "PERSONAL_DATA_REQUEST_NOT_ERASURE": "This request is not to erase data.",
+    "PERSONAL_DATA_PERSON_NOT_MARKED": "Who the person is still has to be marked.",
+    "PERSONAL_DATA_ERASURE_BLOCKED": "A ticket of the person is still open. It has to be solved or closed first.",
+    "PERSONAL_DATA_ERASURE_CONFIRMED": "The erasure is already confirmed. To change something, cancel it first.",
+    "PERSONAL_DATA_ERASURE_STARTED": "The erasure already started and cannot be cancelled or changed.",
+    "PERSONAL_DATA_EXTERNAL_COPIES_PENDING": "Some copies outside Tasuke Desk still have to be erased.",
+    "PERSONAL_DATA_ERASURE_NOT_STOPPED": "The erasure is not stopped."
   },
   "errorPage": {
     "notFound": {
@@ -10827,6 +10841,318 @@
         "linkUrl": "Write the link address.",
         "tooLong": "Use {max} characters at most."
       }
+    }
+  },
+  "privacy": {
+    "title": "Privacy",
+    "description": "What a person asks about their own data: to see them, take them away, correct them, erase them, freeze them or object to a use.",
+    "forbidden": {
+      "title": "You do not attend personal data requests",
+      "text": "This page is for privacy officers. Whoever administers the organization gives that permission in “People”."
+    },
+    "tabs": {
+      "label": "Requests",
+      "open": "Open",
+      "closed": "Closed"
+    },
+    "register": "Register request",
+    "none": {
+      "openTitle": "No open requests",
+      "open": "When somebody asks for something about their data, by whatever means, register it here: the deadline runs from the day they asked.",
+      "closedTitle": "None was closed yet",
+      "closed": "The proof of each request stays here, without the name or the e-mail of the person."
+    },
+    "columns": {
+      "request": "Request",
+      "person": "Person",
+      "progress": "What is left",
+      "outcome": "How it ended",
+      "due": "Answer by",
+      "closedAt": "Closed"
+    },
+    "titleOf": "{number}: {kind}",
+    "forgotten": "Erased when it was closed",
+    "kinds": {
+      "ACCESS": "see their data",
+      "PORTABILITY": "take their data away",
+      "RECTIFICATION": "correct their data",
+      "ERASURE": "erase their data",
+      "RESTRICTION": "freeze their data",
+      "OBJECTION": "object to a use of their data"
+    },
+    "kindOptions": {
+      "ACCESS": "See their data",
+      "PORTABILITY": "Take their data away",
+      "RECTIFICATION": "Correct their data",
+      "ERASURE": "Erase their data",
+      "RESTRICTION": "Freeze their data",
+      "OBJECTION": "Object to a use of their data"
+    },
+    "progress": {
+      "CHECK_IDENTITY": "Check their identity",
+      "CONFIRM": "Confirm the erasure",
+      "WAITING": "The erasure starts on {date}",
+      "ERASING": "Erasing",
+      "STOPPED": "The erasure stopped",
+      "COPIES": "Erase the copies outside",
+      "ANSWER": "Answer the person",
+      "ANSWERED": "Answered",
+      "REJECTED": "Rejected: {reason}"
+    },
+    "due": {
+      "days": "Due today | Due tomorrow | Due in {count} days",
+      "ago": "Was due today | Was due yesterday | Was due {count} days ago"
+    },
+    "identity": {
+      "REGISTERED_EMAIL": "They wrote from their registered e-mail",
+      "PRODUCT_SIGN_IN": "They signed in to the product",
+      "OTHER": "In another way"
+    },
+    "extensionReasons": {
+      "COMPLEX": "The request is complex",
+      "MANY_REQUESTS": "There are many requests"
+    },
+    "rejectionReasons": {
+      "IDENTITY_NOT_PROVEN": "Their identity could not be checked",
+      "UNFOUNDED_OR_EXCESSIVE": "It is unfounded or excessive",
+      "LEGAL_DUTY": "The law orders to keep the data",
+      "LEGAL_CLAIMS": "They are needed for a claim",
+      "NOT_OURS": "Another company decides about those data",
+      "WITHDRAWN": "The person withdrew it, or it was opened by mistake"
+    },
+    "keepReasons": {
+      "LEGAL_DUTY": "The law orders to keep it",
+      "LEGAL_CLAIMS": "It is needed for a claim"
+    },
+    "opened": {
+      "kind": "What they ask",
+      "choose": "Choose what they ask",
+      "kindHint": {
+        "RESTRICTION": "The deadline to freeze is 2 working days.",
+        "ERASURE": "Nothing is erased when you register it: first you will see what goes and you will have to confirm it."
+      },
+      "email": "E-mail of the person",
+      "name": "Name (optional)",
+      "askedOn": "Day they asked",
+      "askedOnHint": "The deadline runs from that day, not from today.",
+      "identity": "How you checked that it is that person (optional)",
+      "identityLater": "I have not checked it yet",
+      "ticket": "Ticket they asked in (optional)",
+      "ticketHint": "For example, IBU-1042.",
+      "submit": "Register"
+    },
+    "fieldErrors": {
+      "email": "Write a valid e-mail.",
+      "name": "The name is too long.",
+      "askedOn": "Choose a day of the last year, not a future one.",
+      "ticketNumber": "That ticket does not exist."
+    },
+    "summary": {
+      "title": "The request",
+      "purpose": "Who asked and until when they have to be answered. Tasuke Desk sends them nothing: the answer is yours, by the usual means.",
+      "closedPurpose": "The proof of what was done. It does not keep who the person was.",
+      "person": "Person",
+      "askedOn": "Asked on",
+      "due": "Answer by",
+      "dueWords": "{date}. {words}",
+      "extended": "Deadline extended on {date} by {who}: {reason}",
+      "extend": "Extend the deadline",
+      "identity": "Identity",
+      "identityPending": "Still to be checked",
+      "checkIdentity": "Write down how it was checked",
+      "changeIdentity": "Change",
+      "ticket": "Ticket",
+      "registered": "Registered",
+      "registeredBy": "{date}, by {who}",
+      "outcome": "How it ended",
+      "outcomeBy": "{outcome}, on {date} by {who}"
+    },
+    "someone": "somebody who is no longer here",
+    "byHand": "Tasuke Desk keeps the deadline of this request and helps you find the person. What they ask is done by hand.",
+    "missing": {
+      "confirm": "Before confirming the erasure you still have to: {list}.",
+      "answer": "Before closing it you still have to: {list}.",
+      "identity": "check their identity",
+      "person": "mark who they are",
+      "tickets": "solve or close an open ticket | solve or close {count} open tickets",
+      "copies": "erase the copies outside"
+    },
+    "person": {
+      "title": "Who they are",
+      "purpose": "Mark every contact and address that belongs to this person. Contacts are never merged.",
+      "searchPurpose": "Look for what there is of this person by their e-mail or their name.",
+      "lockedPurpose": "The contacts and addresses that are erased.",
+      "search": "Search by the whole e-mail or part of the name",
+      "submit": "Search",
+      "searching": "Searching…",
+      "contact": "{name}, {email}",
+      "company": "{company}, {tickets}",
+      "tickets": "No tickets | 1 ticket | {count} tickets",
+      "copy": "{address}, only in copy",
+      "copyTickets": "In copy in a ticket of somebody else | In copy in {count} tickets of other people",
+      "nobody": "We found nobody with that e-mail or that name.",
+      "noneMarked": "Nobody is marked yet.",
+      "more": "There are more than 50 contacts with that name. Write more of the name, or their e-mail."
+    },
+    "erasure": {
+      "title": "What is erased",
+      "purpose": "What is personal is erased and the statistics stay: number, product, topic, status, priority, dates, team, agent, SLA times and the survey rating.",
+      "nobody": "Mark who the person is to see what is erased.",
+      "counts": "{tickets}, with {messages} and {files}.",
+      "countTickets": "No tickets | One ticket | {count} tickets",
+      "countMessages": "no messages | one message | {count} messages",
+      "countFiles": "no files | one file | {count} files",
+      "contacts": "Their contact is erased too, with their survey comments, their progress in the academy and their sessions.",
+      "blockedTitle": "A ticket is still open | {count} tickets are still open",
+      "blocked": "While one is open nothing can be erased. Whoever attends it has to solve or close it.",
+      "columns": {
+        "ticket": "Ticket",
+        "openedAt": "Created",
+        "state": "What happens to it",
+        "actions": "Actions"
+      },
+      "noSubject": "No subject",
+      "open": "Still open",
+      "erased": "Its content is erased",
+      "kept": "It stays: {reason}",
+      "keep": "Keep",
+      "keepOf": "Keep {number}",
+      "include": "Include again",
+      "includeOf": "Include {number} again",
+      "showAll": "See the {count} tickets",
+      "inCopy": "They were in copy in a ticket of somebody else: {list}. Their address and what they wrote are erased there. | They were in copy in {count} tickets of other people: {list}. Their address and what they wrote are erased there."
+    },
+    "texts": {
+      "title": "What others wrote about them",
+      "purpose": "Texts in tickets of other people that name them. They stay as they are, except the ones you mark.",
+      "erase": "Erase this text too",
+      "of": "{number}, {date}",
+      "note": "Internal note",
+      "message": "Message",
+      "more": "More texts name them than fit here. Mark these first, or look for the others in the tickets."
+    },
+    "run": {
+      "title": "The erasure",
+      "waitingPurpose": "{who} confirmed it on {date}. It can be cancelled until it starts; after that there is no way back.",
+      "startedPurpose": "{who} confirmed it on {date}. It cannot be cancelled any more.",
+      "startsAt": "It starts on {date}",
+      "late": "It had to start on {date} and it did not.",
+      "cancel": "Cancel the erasure",
+      "retry": "Try again now",
+      "stopped": "The erasure stopped",
+      "stoppedText": "What was already erased does not come back. Tasuke Desk tries again from time to time, and you can ask for it now.",
+      "finished": "It finished on {date}. The person was looked for again and nothing of them was left.",
+      "counts": "It went over {tickets}, {inCopy} and {texts}.",
+      "countTickets": "no tickets | one ticket | {count} tickets",
+      "countInCopy": "none in copy | one in copy | {count} in copy",
+      "countTexts": "no texts of others | one text of others | {count} texts of others",
+      "steps": {
+        "ticketing": "Tickets, messages and files",
+        "escalations": "Escalations",
+        "satisfaction": "Surveys",
+        "knowledge": "Academy and certificates",
+        "notifications": "Notices",
+        "contacts": "Contacts"
+      },
+      "states": {
+        "PENDING": "Pending",
+        "DONE": "Done",
+        "FAILED": "Failed"
+      },
+      "remaining": "One document is left | {count} documents are left"
+    },
+    "external": {
+      "title": "Copies outside Tasuke Desk",
+      "purpose": "Tasuke Desk cannot erase them: it has to be done by hand in each place, and the request is not closed while one is left.",
+      "destinations": {
+        "SLACK": "Slack",
+        "LINEAR": "Linear",
+        "GMAIL": "Gmail"
+      },
+      "copies": "One copy | {count} copies",
+      "after": "When the erasure starts you will see where each one is.",
+      "none": "There are no copies in Slack, Linear or Gmail.",
+      "place": "{ticket}, in {place}",
+      "open": "Open",
+      "openOf": "Open the copy of {ticket}",
+      "erased": "I erased them",
+      "erasedOf": "I erased the copies in {destination}",
+      "pending": "They are still there",
+      "pendingOf": "The copies in {destination} are still there",
+      "done": "Erased on {date} by {who}",
+      "todo": "Still to be erased",
+      "impossibleTitle": "What cannot be taken back",
+      "impossible": {
+        "mail": "The e-mails that were sent: they are in the mailbox of whoever received them.",
+        "ai": "What a connected AI assistant read: it is in the account of whoever used it."
+      },
+      "showAll": "See the {count} copies"
+    },
+    "actions": {
+      "confirm": "Erase their data",
+      "answer": "Close as answered",
+      "reject": "Reject"
+    },
+    "dialogs": {
+      "identity": {
+        "title": "How their identity was checked",
+        "text": "Choose how you knew that it was that person. Do not keep copies of their documents.",
+        "label": "Way",
+        "choose": "Choose one",
+        "submit": "Save"
+      },
+      "extend": {
+        "title": "Extend the deadline",
+        "text": "It can be done only once, for 30 more days. Before the deadline comes you have to tell the person why: Tasuke Desk does not send it.",
+        "label": "Reason",
+        "choose": "Choose a reason",
+        "submit": "Extend 30 days"
+      },
+      "reject": {
+        "title": "Reject the request",
+        "text": "It is closed and cannot be opened again. Tell the person the reason and that they may complain to the data protection authority: Tasuke Desk does not send it.",
+        "label": "Reason",
+        "choose": "Choose a reason",
+        "submit": "Reject"
+      },
+      "answer": {
+        "title": "Close as answered",
+        "text": "Do it once you have answered the person: Tasuke Desk sends them nothing. When it closes, their name and their e-mail are erased from here, and the proof of what was done stays.",
+        "submit": "Close request"
+      },
+      "keep": {
+        "title": "Keep {number}",
+        "text": "This ticket stays as it is, with the data of the person. Only the law or a claim justify it.",
+        "label": "Reason",
+        "choose": "Choose a reason",
+        "submit": "Keep"
+      },
+      "confirm": {
+        "title": "Erase their data",
+        "text": "It starts in 24 hours and it can be cancelled until then. After that there is no way back: nobody will be able to recover what was erased.",
+        "counts": "What is erased: {counts}",
+        "label": "Write {number} to confirm",
+        "submit": "Erase their data"
+      },
+      "cancel": {
+        "title": "Cancel the erasure",
+        "text": "Nothing is erased and the request stays open, with its deadline. What you marked is kept.",
+        "submit": "Cancel the erasure"
+      }
+    },
+    "toast": {
+      "opened": "Request {number} registered.",
+      "identity": "We kept how their identity was checked.",
+      "extend": "The deadline has 30 more days.",
+      "reject": "The request was rejected.",
+      "answer": "The request was closed.",
+      "keep": "The ticket is kept.",
+      "include": "The ticket is erased with the others.",
+      "confirm": "The erasure starts in 24 hours.",
+      "cancel": "The erasure was cancelled.",
+      "retry": "The erasure is being tried again.",
+      "erasedOutside": "We wrote down that those copies are gone.",
+      "pendingOutside": "Those copies are pending again."
     }
   }
 }

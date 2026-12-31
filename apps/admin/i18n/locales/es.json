@@ -512,7 +512,21 @@
     "MONITORED_SERVICE_LIMIT_REACHED": "Ya hay 1000 servicios, que es el máximo. Quita alguno para agregar otros.",
     "MONITORING_NOT_ALLOWED": "No tienes permiso para esto en el monitoreo.",
     "STATUS_PAGE_ADDRESS_TAKEN": "Otra página ya tiene esa dirección.",
-    "INVALID_STATUS_PAGE_DATA": "Ese dato no sirve para la página de estado. Revísalo e inténtalo de nuevo."
+    "INVALID_STATUS_PAGE_DATA": "Ese dato no sirve para la página de estado. Revísalo e inténtalo de nuevo.",
+    "PERSONAL_DATA_NOT_ALLOWED": "Solo quien es responsable de privacidad puede atender estas solicitudes.",
+    "INVALID_PERSONAL_DATA_REQUEST": "Uno de los datos no es válido. Revísalo e inténtalo de nuevo.",
+    "PERSONAL_DATA_REQUEST_NOT_FOUND": "Esta solicitud no existe.",
+    "PERSONAL_DATA_REQUEST_CLOSED": "Esta solicitud ya se cerró.",
+    "PERSONAL_DATA_REQUEST_NOT_EXTENDABLE": "El plazo de esta solicitud ya no se puede extender.",
+    "PERSONAL_DATA_IDENTITY_NOT_CHECKED": "Falta anotar cómo se comprobó la identidad de la persona.",
+    "PERSONAL_DATA_ERASURE_NOT_DONE": "El borrado todavía no terminó.",
+    "PERSONAL_DATA_REQUEST_NOT_ERASURE": "Esta solicitud no es para eliminar datos.",
+    "PERSONAL_DATA_PERSON_NOT_MARKED": "Falta marcar quién es la persona.",
+    "PERSONAL_DATA_ERASURE_BLOCKED": "Un ticket de la persona sigue abierto. Hay que resolverlo o cerrarlo antes.",
+    "PERSONAL_DATA_ERASURE_CONFIRMED": "El borrado ya está confirmado. Para cambiar algo, cancélalo primero.",
+    "PERSONAL_DATA_ERASURE_STARTED": "El borrado ya comenzó y no se puede cancelar ni cambiar.",
+    "PERSONAL_DATA_EXTERNAL_COPIES_PENDING": "Faltan eliminar copias fuera de Tasuke Desk.",
+    "PERSONAL_DATA_ERASURE_NOT_STOPPED": "El borrado no está detenido."
   },
   "errorPage": {
     "notFound": {
@@ -10827,6 +10841,318 @@
         "linkUrl": "Escribe la dirección del enlace.",
         "tooLong": "Usa {max} caracteres como máximo."
       }
+    }
+  },
+  "privacy": {
+    "title": "Privacidad",
+    "description": "Lo que una persona pide sobre sus datos: verlos, llevárselos, corregirlos, eliminarlos, congelarlos u oponerse a un uso.",
+    "forbidden": {
+      "title": "No atiendes solicitudes de datos personales",
+      "text": "Esta página es para quien es responsable de privacidad. Quien administra la organización da ese permiso en «Personas»."
+    },
+    "tabs": {
+      "label": "Solicitudes",
+      "open": "Abiertas",
+      "closed": "Cerradas"
+    },
+    "register": "Registrar solicitud",
+    "none": {
+      "openTitle": "No hay solicitudes abiertas",
+      "open": "Cuando alguien pida algo sobre sus datos, por el medio que sea, regístralo aquí: el plazo corre desde el día en que lo pidió.",
+      "closedTitle": "Todavía no se cerró ninguna",
+      "closed": "Aquí queda la constancia de cada solicitud, sin el nombre ni el correo de la persona."
+    },
+    "columns": {
+      "request": "Solicitud",
+      "person": "Persona",
+      "progress": "Qué falta",
+      "outcome": "Cómo terminó",
+      "due": "Responder hasta",
+      "closedAt": "Cerrada"
+    },
+    "titleOf": "{number}: {kind}",
+    "forgotten": "Datos eliminados al cerrarla",
+    "kinds": {
+      "ACCESS": "ver sus datos",
+      "PORTABILITY": "llevarse sus datos",
+      "RECTIFICATION": "corregir sus datos",
+      "ERASURE": "eliminar sus datos",
+      "RESTRICTION": "congelar sus datos",
+      "OBJECTION": "oponerse a un uso de sus datos"
+    },
+    "kindOptions": {
+      "ACCESS": "Ver sus datos",
+      "PORTABILITY": "Llevarse sus datos",
+      "RECTIFICATION": "Corregir sus datos",
+      "ERASURE": "Eliminar sus datos",
+      "RESTRICTION": "Congelar sus datos",
+      "OBJECTION": "Oponerse a un uso de sus datos"
+    },
+    "progress": {
+      "CHECK_IDENTITY": "Comprobar su identidad",
+      "CONFIRM": "Confirmar el borrado",
+      "WAITING": "El borrado comienza el {date}",
+      "ERASING": "Borrando",
+      "STOPPED": "El borrado se detuvo",
+      "COPIES": "Eliminar las copias de afuera",
+      "ANSWER": "Responderle a la persona",
+      "ANSWERED": "Respondida",
+      "REJECTED": "Rechazada: {reason}"
+    },
+    "due": {
+      "days": "Vence hoy | Vence mañana | Vence en {count} días",
+      "ago": "Venció hoy | Venció ayer | Venció hace {count} días"
+    },
+    "identity": {
+      "REGISTERED_EMAIL": "Escribió desde su correo registrado",
+      "PRODUCT_SIGN_IN": "Ingresó al producto",
+      "OTHER": "De otra forma"
+    },
+    "extensionReasons": {
+      "COMPLEX": "La solicitud es compleja",
+      "MANY_REQUESTS": "Hay muchas solicitudes"
+    },
+    "rejectionReasons": {
+      "IDENTITY_NOT_PROVEN": "No se pudo comprobar su identidad",
+      "UNFOUNDED_OR_EXCESSIVE": "Es infundada o excesiva",
+      "LEGAL_DUTY": "La ley obliga a conservar los datos",
+      "LEGAL_CLAIMS": "Se necesitan para un reclamo",
+      "NOT_OURS": "Otra empresa decide sobre esos datos",
+      "WITHDRAWN": "La persona desistió, o se abrió por error"
+    },
+    "keepReasons": {
+      "LEGAL_DUTY": "La ley obliga a conservarlo",
+      "LEGAL_CLAIMS": "Se necesita para un reclamo"
+    },
+    "opened": {
+      "kind": "Qué pide",
+      "choose": "Elige qué pide",
+      "kindHint": {
+        "RESTRICTION": "El plazo para congelar es de 2 días hábiles.",
+        "ERASURE": "Nada se elimina al registrarla: antes verás qué se elimina y tendrás que confirmarlo."
+      },
+      "email": "Correo de la persona",
+      "name": "Nombre (opcional)",
+      "askedOn": "Día en que lo pidió",
+      "askedOnHint": "El plazo corre desde ese día, no desde hoy.",
+      "identity": "Cómo comprobaste que es esa persona (opcional)",
+      "identityLater": "Todavía no lo comprobé",
+      "ticket": "Ticket en que lo pidió (opcional)",
+      "ticketHint": "Por ejemplo, IBU-1042.",
+      "submit": "Registrar"
+    },
+    "fieldErrors": {
+      "email": "Escribe un correo válido.",
+      "name": "El nombre es demasiado largo.",
+      "askedOn": "Elige un día del último año que no sea futuro.",
+      "ticketNumber": "Ese ticket no existe."
+    },
+    "summary": {
+      "title": "La solicitud",
+      "purpose": "Quién lo pidió y hasta cuándo hay que responderle. Tasuke Desk no le envía nada: la respuesta es tuya, por el medio de siempre.",
+      "closedPurpose": "La constancia de lo que se hizo. No guarda quién era la persona.",
+      "person": "Persona",
+      "askedOn": "Lo pidió el",
+      "due": "Responder hasta",
+      "dueWords": "{date}. {words}",
+      "extended": "Plazo extendido el {date} por {who}: {reason}",
+      "extend": "Extender el plazo",
+      "identity": "Identidad",
+      "identityPending": "Falta comprobarla",
+      "checkIdentity": "Anotar cómo se comprobó",
+      "changeIdentity": "Cambiar",
+      "ticket": "Ticket",
+      "registered": "Registrada",
+      "registeredBy": "{date}, por {who}",
+      "outcome": "Cómo terminó",
+      "outcomeBy": "{outcome}, el {date} por {who}"
+    },
+    "someone": "alguien que ya no está",
+    "byHand": "Tasuke Desk lleva el plazo de esta solicitud y te ayuda a encontrar a la persona. Lo que pide se hace a mano.",
+    "missing": {
+      "confirm": "Antes de confirmar el borrado falta: {list}.",
+      "answer": "Antes de cerrarla falta: {list}.",
+      "identity": "comprobar su identidad",
+      "person": "marcar quién es",
+      "tickets": "resolver o cerrar un ticket abierto | resolver o cerrar {count} tickets abiertos",
+      "copies": "eliminar las copias de afuera"
+    },
+    "person": {
+      "title": "Quién es",
+      "purpose": "Marca todos los contactos y direcciones que son de esta persona. Los contactos no se unen.",
+      "searchPurpose": "Busca lo que hay de esta persona por su correo o su nombre.",
+      "lockedPurpose": "Los contactos y direcciones que se eliminan.",
+      "search": "Buscar por el correo completo o parte del nombre",
+      "submit": "Buscar",
+      "searching": "Buscando…",
+      "contact": "{name}, {email}",
+      "company": "{company}, {tickets}",
+      "tickets": "Ningún ticket | 1 ticket | {count} tickets",
+      "copy": "{address}, solo en copia",
+      "copyTickets": "En copia en un ticket de otra persona | En copia en {count} tickets de otras personas",
+      "nobody": "No encontramos a nadie con ese correo ni ese nombre.",
+      "noneMarked": "Nadie está marcado todavía.",
+      "more": "Hay más de 50 contactos con ese nombre. Escribe más del nombre, o su correo."
+    },
+    "erasure": {
+      "title": "Qué se elimina",
+      "purpose": "Se elimina lo personal y queda lo estadístico: número, producto, tema, estado, prioridad, fechas, equipo, agente, tiempos de SLA y la nota de la encuesta.",
+      "nobody": "Marca quién es la persona para ver qué se elimina.",
+      "counts": "{tickets}, con {messages} y {files}.",
+      "countTickets": "Ningún ticket | Un ticket | {count} tickets",
+      "countMessages": "ningún mensaje | un mensaje | {count} mensajes",
+      "countFiles": "ningún archivo | un archivo | {count} archivos",
+      "contacts": "Además se elimina su ficha de contacto, con sus comentarios de encuestas, su avance en la academia y sus sesiones.",
+      "blockedTitle": "Un ticket sigue abierto | {count} tickets siguen abiertos",
+      "blocked": "Mientras haya uno abierto no se puede eliminar nada. Quien lo atiende tiene que resolverlo o cerrarlo.",
+      "columns": {
+        "ticket": "Ticket",
+        "openedAt": "Creado",
+        "state": "Qué pasa con él",
+        "actions": "Acciones"
+      },
+      "noSubject": "Sin asunto",
+      "open": "Sigue abierto",
+      "erased": "Se elimina su contenido",
+      "kept": "Se conserva: {reason}",
+      "keep": "Conservar",
+      "keepOf": "Conservar {number}",
+      "include": "Volver a incluir",
+      "includeOf": "Volver a incluir {number}",
+      "showAll": "Ver los {count} tickets",
+      "inCopy": "Estuvo en copia en un ticket de otra persona: {list}. Ahí se elimina su dirección y lo que escribió. | Estuvo en copia en {count} tickets de otras personas: {list}. Ahí se elimina su dirección y lo que escribió."
+    },
+    "texts": {
+      "title": "Lo que otros escribieron de ella",
+      "purpose": "Textos de tickets de otras personas que la nombran. Quedan como están, salvo los que marques.",
+      "erase": "Eliminar también este texto",
+      "of": "{number}, {date}",
+      "note": "Nota interna",
+      "message": "Mensaje",
+      "more": "Hay más textos que la nombran de los que caben aquí. Marca estos primero, o búscalos en los tickets."
+    },
+    "run": {
+      "title": "El borrado",
+      "waitingPurpose": "Lo confirmó {who} el {date}. Hasta que comience se puede cancelar; después no hay vuelta atrás.",
+      "startedPurpose": "Lo confirmó {who} el {date}. Ya no se puede cancelar.",
+      "startsAt": "Comienza el {date}",
+      "late": "Tenía que comenzar el {date} y no comenzó.",
+      "cancel": "Cancelar el borrado",
+      "retry": "Reintentar ahora",
+      "stopped": "El borrado se detuvo",
+      "stoppedText": "Lo que ya se eliminó no vuelve. Tasuke Desk lo intenta otra vez cada cierto tiempo, y puedes pedirlo ahora.",
+      "finished": "Terminó el {date}. Se buscó otra vez a la persona y no quedó nada de ella.",
+      "counts": "Alcanzó {tickets}, {inCopy} y {texts}.",
+      "countTickets": "ningún ticket | un ticket | {count} tickets",
+      "countInCopy": "ninguno en copia | uno en copia | {count} en copia",
+      "countTexts": "ningún texto de otros | un texto de otros | {count} textos de otros",
+      "steps": {
+        "ticketing": "Tickets, mensajes y archivos",
+        "escalations": "Derivaciones",
+        "satisfaction": "Encuestas",
+        "knowledge": "Academia y certificados",
+        "notifications": "Avisos",
+        "contacts": "Contactos"
+      },
+      "states": {
+        "PENDING": "Pendiente",
+        "DONE": "Hecho",
+        "FAILED": "Falló"
+      },
+      "remaining": "Queda un documento | Quedan {count} documentos"
+    },
+    "external": {
+      "title": "Copias fuera de Tasuke Desk",
+      "purpose": "Tasuke Desk no puede eliminarlas: hay que hacerlo a mano en cada lugar, y la solicitud no se cierra mientras falte una.",
+      "destinations": {
+        "SLACK": "Slack",
+        "LINEAR": "Linear",
+        "GMAIL": "Gmail"
+      },
+      "copies": "Una copia | {count} copias",
+      "after": "Cuando el borrado comience verás dónde está cada una.",
+      "none": "No hay copias en Slack, en Linear ni en Gmail.",
+      "place": "{ticket}, en {place}",
+      "open": "Abrir",
+      "openOf": "Abrir la copia de {ticket}",
+      "erased": "Ya las eliminé",
+      "erasedOf": "Ya eliminé las copias de {destination}",
+      "pending": "Todavía están",
+      "pendingOf": "Las copias de {destination} todavía están",
+      "done": "Eliminadas el {date} por {who}",
+      "todo": "Falta eliminarlas",
+      "impossibleTitle": "Lo que ya no se puede recuperar",
+      "impossible": {
+        "mail": "Los correos enviados: están en la casilla de quien los recibió.",
+        "ai": "Lo que leyó un asistente de IA conectado: está en la cuenta de quien lo usó."
+      },
+      "showAll": "Ver las {count} copias"
+    },
+    "actions": {
+      "confirm": "Eliminar sus datos",
+      "answer": "Cerrar como respondida",
+      "reject": "Rechazar"
+    },
+    "dialogs": {
+      "identity": {
+        "title": "Cómo se comprobó su identidad",
+        "text": "Elige cómo supiste que era esa persona. No guardes copias de sus documentos.",
+        "label": "Forma",
+        "choose": "Elige una",
+        "submit": "Guardar"
+      },
+      "extend": {
+        "title": "Extender el plazo",
+        "text": "Se puede una sola vez, por 30 días más. Antes de que venza el plazo tienes que contarle a la persona por qué: Tasuke Desk no se lo envía.",
+        "label": "Motivo",
+        "choose": "Elige un motivo",
+        "submit": "Extender 30 días"
+      },
+      "reject": {
+        "title": "Rechazar la solicitud",
+        "text": "Se cierra y no se puede reabrir. Cuéntale a la persona el motivo y que puede reclamar ante la autoridad de protección de datos: Tasuke Desk no se lo envía.",
+        "label": "Motivo",
+        "choose": "Elige un motivo",
+        "submit": "Rechazar"
+      },
+      "answer": {
+        "title": "Cerrar como respondida",
+        "text": "Hazlo cuando ya le hayas respondido a la persona: Tasuke Desk no le envía nada. Al cerrarla se eliminan de aquí su nombre y su correo, y queda la constancia de lo que se hizo.",
+        "submit": "Cerrar solicitud"
+      },
+      "keep": {
+        "title": "Conservar {number}",
+        "text": "Este ticket queda como está, con los datos de la persona. Solo la ley o un reclamo lo justifican.",
+        "label": "Motivo",
+        "choose": "Elige un motivo",
+        "submit": "Conservar"
+      },
+      "confirm": {
+        "title": "Eliminar sus datos",
+        "text": "Comienza en 24 horas y hasta entonces se puede cancelar. Después no hay vuelta atrás: nadie podrá recuperar lo eliminado.",
+        "counts": "Se elimina: {counts}",
+        "label": "Escribe {number} para confirmar",
+        "submit": "Eliminar sus datos"
+      },
+      "cancel": {
+        "title": "Cancelar el borrado",
+        "text": "No se elimina nada y la solicitud sigue abierta, con su plazo. Lo que marcaste se conserva.",
+        "submit": "Cancelar el borrado"
+      }
+    },
+    "toast": {
+      "opened": "Solicitud {number} registrada.",
+      "identity": "Guardamos cómo se comprobó su identidad.",
+      "extend": "El plazo tiene 30 días más.",
+      "reject": "La solicitud quedó rechazada.",
+      "answer": "La solicitud quedó cerrada.",
+      "keep": "El ticket se conserva.",
+      "include": "El ticket se elimina con los demás.",
+      "confirm": "El borrado comienza en 24 horas.",
+      "cancel": "El borrado quedó cancelado.",
+      "retry": "El borrado se intenta de nuevo.",
+      "erasedOutside": "Anotamos que esas copias ya no están.",
+      "pendingOutside": "Esas copias vuelven a estar pendientes."
     }
   }
 }
