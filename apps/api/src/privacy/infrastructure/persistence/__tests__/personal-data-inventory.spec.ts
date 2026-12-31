@@ -14,8 +14,17 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-/** Every way the sources name a collection: its constant, a literal in a schema or in a call to the driver, and the bucket of a file store. */
-const NAMES = [/COLLECTION(?:_NAME)? = '([a-zA-Z_]+)'/g, /\bcollection: '([a-zA-Z_]+)'/g, /\.collection(?:<[^(]*>)?\('([a-zA-Z_]+)'\)/g, /_BUCKET = '([a-zA-Z_]+)'/g];
+/** Every way the sources name a collection: its constant, a literal in a schema, in a model or in a call to the driver, and the bucket of a file store. */
+const NAMES = [
+  /COLLECTION(?:_NAME)?(?:: [^=\n]+)? = ['"`]([\w.-]+)['"`]/g,
+  /\bcollection: ['"`]([\w.-]+)['"`]/g,
+  /\.collection(?:<[^(]*>)?\(\s*['"`]([\w.-]+)['"`]/g,
+  /\.model(?:<[^(]*>)?\([^()]*,\s*\w+,\s*['"`]([\w.-]+)['"`]/g,
+  /_BUCKET(?:: [^=\n]+)? = ['"`]([\w.-]+)['"`]/g,
+];
+
+/** Files and technical state, written through the driver: no schema says their fields, so what they keep was read by hand. */
+const WITHOUT_SCHEMA = ['agent_avatars', 'article_images', 'attachment_contents', 'attachment_store_copies', 'doctor_probes', 'migration_lock', 'migrations', 'slack_connection_lease', 'widget_logos'];
 
 /** The collections of the API, each with the sources that name it. */
 function collectionsInSources(): Map<string, string[]> {
@@ -26,6 +35,12 @@ function collectionsInSources(): Map<string, string[]> {
   }
   return found;
 }
+
+/** Their `pii` is the name of a file that an agent uploaded for the whole team: nothing of a customer reaches them. */
+const FILES_OF_THE_TEAM = ['canned_response_attachments', 'product_signature_attachments'];
+
+const directoryNames: ReadonlySet<string> = new Set(Object.values(DIRECTORY_COLLECTIONS));
+const directorySource = readFileSync(join(SRC, 'shared', 'infrastructure', 'directory', 'directory.schema.ts'), 'utf8');
 
 /** ADR-0191 §4: nobody adds a collection without saying what it keeps about people, so an erasure never misses one in silence. */
 describe('the inventory of personal data', () => {
@@ -45,9 +60,21 @@ describe('the inventory of personal data', () => {
     expect(declared.filter(([, entry]) => entry.holds !== 'NOTHING' && entry.what.trim().length < 10)).toEqual([]);
   });
 
-  it('never calls nothing a collection whose schema has personal fields or points to a contact', () => {
-    const schemaOf = (name: string): string => collections.get(name)!.filter((source) => source.includes('new Schema')).join('\n');
-    expect(declared.filter(([name, entry]) => entry.holds === 'NOTHING' && /^\s*(?:pii|contactId): /m.test(schemaOf(name))).map(([name]) => name)).toEqual([]);
+  /** The sources of a collection that define its fields. The ones of the directory name theirs with a shared constant, so they are read from its file. */
+  const schemaOf = (name: string): string => {
+    const named = collections.get(name)!.filter((source) => source.includes('new Schema'));
+    return (named.length > 0 || !directoryNames.has(name) ? named : [directorySource]).join('\n');
+  };
+
+  it('reads the fields of every collection, except the few that have no schema', () => {
+    expect([...collections.keys()].filter((name) => schemaOf(name) === '').sort()).toEqual(WITHOUT_SCHEMA);
+  });
+
+  it('names who erases, or lets expire, every collection whose schema has personal fields or points to a contact', () => {
+    const personal = declared.filter(([name]) => /^\s*(?:pii|contactId): /m.test(schemaOf(name)));
+    expect(personal.length).toBeGreaterThan(10);
+    const answered = ([, entry]: (typeof declared)[number]): boolean => ('erasedBy' in entry && entry.erasedBy !== undefined) || ('kept' in entry && entry.kept === 'EXPIRES');
+    expect(personal.filter((entry) => !answered(entry)).map(([name]) => name).sort()).toEqual(FILES_OF_THE_TEAM);
   });
 
   it('leaves a customer\'s data to expire only where it expires', () => {
