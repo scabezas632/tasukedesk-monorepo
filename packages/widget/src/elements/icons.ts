@@ -47,6 +47,10 @@ export const bulb = (className: string): TemplateResult =>
 export const warning = (className: string): TemplateResult => icon(className, svg`<path d="M10 3.25l7.25 13H2.75zM10 8v4M10 14.25v.01" />`);
 export const wrench = (className: string): TemplateResult =>
   icon(className, svg`<path d="M16.67 6.25a3.75 3.75 0 0 1-5 3.5L6.25 15.17a1.58 1.58 0 0 1-2.25-2.25L9.42 7.5a3.75 3.75 0 0 1 4.75-4.75l-2.34 2.33 2.25 2.25 2.34-2.33c.16.42.25.83.25 1.25z" />`);
+/** What each lesson of a course is: a text, a video and an exam. */
+export const page = (className: string): TemplateResult => icon(className, svg`<path d="M11.75 2.75h-6A1.25 1.25 0 0 0 4.5 4v12a1.25 1.25 0 0 0 1.25 1.25h8.5A1.25 1.25 0 0 0 15.5 16V6.5zM11.75 2.75V6.5h3.75M7.5 10.25h5M7.5 13.25h5" />`);
+export const film = (className: string): TemplateResult => icon(className, svg`<rect x="2.25" y="4.25" width="15.5" height="11.5" rx="2" /><path d="M8.5 7.75v4.5L12 10z" fill="currentColor" />`);
+export const checklist = (className: string): TemplateResult => icon(className, svg`<rect x="3" y="3" width="14" height="14" rx="2" /><path d="M6 7.5l1 1 1.75-2M6 12.5l1 1 1.75-2M11.25 7.75h2.75M11.25 12.75h2.75" />`);
 export const award = (className: string): TemplateResult => icon(className, svg`<circle cx="10" cy="7.5" r="4.75" /><path d="M7.1 11.4L6 17.25l4-2.25 4 2.25-1.1-5.85" />`);
 export const magnifier = (className: string): TemplateResult => icon(className, svg`<circle cx="8.75" cy="8.75" r="5.25" /><path d="M12.6 12.6l4.15 4.15" />`);
 export const hand = (className: string): TemplateResult =>

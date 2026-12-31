@@ -4,7 +4,7 @@ import type { TemplateResult } from 'lit';
 import { formatDay } from '../format/dates.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import { WIDE } from './academy-menu.js';
-import { isDue, isStarted, nextOf, renderAudience, renderLanguage, renderLength, renderMark, renderPathProgress, renderProgress, renderSections, sizeOfCourse, sizeOfPath } from './academy-courses.js';
+import { isDue, isStarted, nextOf, renderAudience, renderLanguage, renderLength, renderMark, renderPathProgress, renderProgress, renderSections, questionsOf, sizeOfCourse, sizeOfPath } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
 import { renderSmallSheet } from './certificate-sheet.js';
 import { renderCoursePicture } from './course-picture.js';
@@ -143,12 +143,11 @@ export interface WalkWays {
 }
 
 /** How many right answers the mark takes, as the API counts them (ADR-0170 §6). */
-const neededOf = ({ passMark, questionCount }: OfferedExam): number => Math.ceil((passMark * questionCount) / 100);
+export const neededOf = ({ passMark, questionCount }: OfferedExam): number => Math.ceil((passMark * questionCount) / 100);
 
 /** «10 preguntas, se aprueba con 8». */
 export function shortExam(host: AcademyHost, exam: OfferedExam): string {
-  const questions = exam.questionCount === 1 ? host.t('academy.oneQuestion') : host.t('academy.manyQuestions', { count: String(exam.questionCount) });
-  return host.t('academy.examShort', { questions, needed: String(neededOf(exam)) });
+  return host.t('academy.examShort', { questions: questionsOf(host, exam), needed: String(neededOf(exam)) });
 }
 
 /** One of the steps of an `ol.walk`, with the circle that joins it to the next. */

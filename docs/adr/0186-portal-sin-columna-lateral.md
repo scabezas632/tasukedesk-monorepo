@@ -39,6 +39,8 @@ Se compararon tres maneras de mostrar los pasos:
   - Donde no hay ancho, el panel va debajo del video con una altura limitada, y se desplaza por dentro.
 - **El contenido del curso** agrupa los pasos por sección y marca el actual, los terminados y cuánto dura cada uno. Se puede abrir
   cualquiera: el orden guía y no bloquea.
+- **Cada paso dice qué es:** «Lectura», «Video» o examen, con su ícono y cuánto toma. También lo dicen los temas, la búsqueda y la propia
+  lección, y un video se marca «como visto». La API lo entrega en cada artículo (`hasVideo`). Dentro de un producto no cambia nada.
 - **«Expandir video»** esconde el panel entero. El navegador recuerda la elección, como hasta ahora.
 - **En una lectura,** el contenido del curso va en la columna derecha, arriba del índice del artículo.
 - **En un teléfono hay una línea arriba y una abajo.** Suman 122 px; antes las barras fijas ocupaban 185 px.

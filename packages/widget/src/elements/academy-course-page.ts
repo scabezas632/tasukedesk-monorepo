@@ -1,10 +1,10 @@
 import type { AcademyArticle, AcademyCourse, AcademyLearningPath } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
-import { isDue, isStarted, nextOf, renderLanguage, renderLength, renderMark, renderPathProgress, renderProgress, stepsOf } from './academy-courses.js';
+import { isDue, isStarted, kindsOf, nextOf, renderExamLength, renderLanguage, renderLength, renderMark, renderPathProgress, renderProgress, stepsOf } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
 import { ROOMY } from './academy-menu.js';
-import { isPathStarted, renderAboutCourse, renderAboutPath, shortExam } from './academy-walk.js';
+import { isPathStarted, neededOf, renderAboutCourse, renderAboutPath } from './academy-walk.js';
 import { renderCoursePicture } from './course-picture.js';
 import { check, chevron } from './icons.js';
 
@@ -133,6 +133,18 @@ export const coursePageStyles = css`
   .list-card h4 {
     margin: 0;
     font: inherit;
+  }
+  .list-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--_space-4);
+  }
+  .list-head p {
+    margin: 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
   }
   .course-list ol {
     margin: 0;
@@ -368,7 +380,7 @@ interface CourseListWays {
 
 /**
  * Every step of a course on its page: what it is about, how long it takes, which ones are done and where the customer goes on. Any of them opens: the order guides and never blocks. `folds`: the
- * sections they closed, by their place. Parts `course-articles`, `content-section-button`, `article-button` and `course-exam`.
+ * sections they closed, by their place. Parts `course-articles`, `course-kinds`, `content-section-button`, `article-button` and `course-exam`.
  */
 export function renderCourseList(host: AcademyHost, course: AcademyCourse, folds: ReadonlyMap<number, boolean>, { open, take, fold }: CourseListWays): TemplateResult {
   const { articles, sections, exam, finishedAt } = course;
@@ -399,8 +411,8 @@ export function renderCourseList(host: AcademyHost, course: AcademyCourse, folds
       : [
           row(
             articles.length + 1,
-            html`<span class="article-title">${host.t('academy.exam')}</span> <span class="article-summary">${shortExam(host, exam)}</span>`,
-            html`${exam.passedAt === null ? nothing : html`<span class="article-mark">${check('')}${host.t('academy.passed')}</span>`}`,
+            html`<span class="article-title">${host.t('academy.exam')}</span> <span class="article-summary">${host.t('academy.passWith', { needed: String(neededOf(exam)), count: String(exam.questionCount) })}</span>`,
+            html`${renderExamLength(host, exam)} ${exam.passedAt === null ? nothing : html`<span class="article-mark">${check('')}${host.t('academy.passed')}</span>`}`,
             exam.passedAt !== null ? 'done' : finishedAt === null && next === undefined ? 'next' : undefined,
             'course-exam',
             undefined,
@@ -409,7 +421,10 @@ export function renderCourseList(host: AcademyHost, course: AcademyCourse, folds
         ];
   const placeOf = new Map(articles.map(({ id }, index) => [id, index]));
   return html`<section class="course-list" part="course-articles" aria-labelledby="content-title">
-    <h3 id="content-title">${host.t('academy.courseContent')}</h3>
+    <div class="list-head">
+      <h3 id="content-title">${host.t('academy.courseContent')}</h3>
+      <p part="course-kinds">${kindsOf(host, course)}</p>
+    </div>
     ${sections.length === 0
       ? html`<ol class="list-card">${rows}${last}</ol>`
       : html`${sections.map(({ title, language, articleIds, completedCount }, index) => {

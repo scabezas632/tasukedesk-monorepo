@@ -19,7 +19,7 @@ import { Ok } from '../../../shared/kernel/result.js';
 import { ArticleImageNotFoundError } from '../../domain/article-image.errors.js';
 import { ArticleNotFoundError } from '../../domain/article.errors.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
-import { Article } from '../../domain/article.js';
+import { Article, type ShownVideo } from '../../domain/article.js';
 import { certificateBrandOf } from '../../domain/certificate-brand.js';
 import { Exam } from '../../domain/exam.js';
 import { CourseNotFoundError } from '../../domain/course.errors.js';
@@ -84,8 +84,8 @@ describe('the courses of a customer', () => {
     });
   });
 
-  const article = async (title: string, productId = HELP, text = 't'): Promise<string> => {
-    const written = expectOk(Article.create({ productId, content: { title, summary: `Sobre ${title}`, text, topicIds: [], language: 'es' } }, ctx()));
+  const article = async (title: string, productId = HELP, text = 't', video: ShownVideo | null = null): Promise<string> => {
+    const written = expectOk(Article.create({ productId, content: { title, summary: `Sobre ${title}`, text, topicIds: [], language: 'es', video } }, ctx()));
     expectOk(written.publish(ctx()));
     expectOk(await articles.save(written));
     return written.id;
@@ -377,11 +377,19 @@ describe('the courses of a customer', () => {
         givesCertificate: false,
         certificateLook: null,
         articles: [
-          { id: keys, title: 'Claves', summary: 'Sobre Claves', language: 'es', minutes: 1, completion: null },
-          { id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', minutes: 1, completion: { completedAt: at(0), updated: false } },
+          { id: keys, title: 'Claves', summary: 'Sobre Claves', language: 'es', minutes: 1, hasVideo: false, completion: null },
+          { id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', minutes: 1, hasVideo: false, completion: { completedAt: at(0), updated: false } },
         ],
         sections: [],
       });
+    });
+
+    it('say which of their articles are told in a video, wherever the course is offered whole', async () => {
+      const [read, watched] = [await article('Entrar'), await article('Claves', HELP, 't', { id: id('c9'), coverId: null })];
+      const courseId = await course('Primeros pasos', [read, watched]);
+      expect(expectOk(await page.execute({ actor: customer(), courseId })).articles.map(({ hasVideo }) => hasVideo)).toEqual([false, true]);
+      await completed(read);
+      expect((await academy.execute({ actor: customer() })).current?.articles.map(({ hasVideo }) => hasVideo)).toEqual([false, true]);
     });
 
     it('say the exam they end with, which is what is left once the articles are completed', async () => {

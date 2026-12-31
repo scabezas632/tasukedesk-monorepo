@@ -464,8 +464,8 @@ export type CourseImage = z.infer<typeof courseImageSchema>;
 /** `null` while nobody chose one: the course then has the drawing that `automaticDrawing` of `@tasuke/sdk` says. */
 const courseImage = courseImageSchema.nullable();
 
-/** What a customer sees of an article in the academy and in its search, before opening it. */
-export const academyArticleSchema = offeredArticleSchema.extend({ minutes, completion }).meta({ id: 'AcademyArticle' });
+/** What a customer sees of an article in the academy and in its search, before opening it. `hasVideo`: a video tells it, above its text (ADR-0186). */
+export const academyArticleSchema = offeredArticleSchema.extend({ minutes, hasVideo: z.boolean(), completion }).meta({ id: 'AcademyArticle' });
 export type AcademyArticle = z.infer<typeof academyArticleSchema>;
 /** A piece of what is quoted of an article, in plain text and in order. `found`: it is a word that was looked for. */
 export const excerptPieceSchema = z.object({ text: z.string(), found: z.boolean() }).meta({ id: 'ExcerptPiece' });

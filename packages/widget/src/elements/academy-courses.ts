@@ -3,11 +3,12 @@ import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import type { TasuPose } from '../brand/tasu-art.js';
 import { formatDay } from '../format/dates.js';
+import { listOf } from '../format/lists.js';
 import type { AcademyKey } from '../i18n/academy-messages.js';
 import type { Locale } from '../i18n/messages.js';
 import { renderFlag } from './article-languages.js';
 import type { CourseImages } from './course-images.js';
-import { award, check, chevron, info } from './icons.js';
+import { award, check, checklist, chevron, film, info, page } from './icons.js';
 
 /** The element these are drawn in: its texts, its language, whether Tasu shows, the images of its courses, and what is drawn now. */
 export interface AcademyHost extends Pick<HTMLElement, 'shadowRoot'> {
@@ -19,6 +20,8 @@ export interface AcademyHost extends Pick<HTMLElement, 'shadowRoot'> {
   readonly courseImages: CourseImages;
   /** How far a course is, said in steps, its exam one of them (ADR-0186); without it, in articles. */
   readonly countsSteps: boolean;
+  /** Each lesson is told as a reading or a video, and an exam with its questions (ADR-0186); without it, only how long an article takes. */
+  readonly tellsKinds: boolean;
   t(key: AcademyKey, params?: Readonly<Record<string, string>>): string;
 }
 
@@ -97,6 +100,16 @@ export const courseStyles = css`
     font-size: 0.8125rem;
     white-space: nowrap;
   }
+  .kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  .kind svg {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+  }
   .course-section-head {
     display: flex;
     flex-wrap: wrap;
@@ -143,8 +156,34 @@ export function timeOf(host: AcademyHost, minutes: number): string {
   return minutes === 1 ? host.t('academy.oneMinute') : host.t('academy.manyMinutes', { count: String(minutes) });
 }
 
-/** How long an article takes, in its row. Part `article-length`. */
-export const renderLength = (host: AcademyHost, { minutes }: Pick<AcademyArticle, 'minutes'>): TemplateResult => html`<span class="length" part="article-length" lang=${host.language}>${shortTimeOf(host, minutes)}</span>`;
+/** How long an article takes, in its row, and in a portal what it is: «Video, 12 min». `short`: the icon says it, and the word is for who does not see it. Part `article-length`. */
+export function renderLength(host: AcademyHost, { minutes, hasVideo }: Pick<AcademyArticle, 'minutes' | 'hasVideo'>, short = false): TemplateResult {
+  const time = shortTimeOf(host, minutes);
+  if (!host.tellsKinds) return html`<span class="length" part="article-length" lang=${host.language}>${time}</span>`;
+  const kind = host.t(hasVideo ? 'academy.video' : 'academy.reading');
+  const said = short ? html`<span><span class="visually-hidden">${kind},</span> ${time}</span>` : host.t('academy.kindAndTime', { kind, time });
+  return html`<span class="length kind" part="article-length" lang=${host.language}>${(hasVideo ? film : page)('')}${said}</span>`;
+}
+
+/** «10 preguntas». */
+export const questionsOf = (host: AcademyHost, { questionCount }: OfferedExam): string => (questionCount === 1 ? host.t('academy.oneQuestion') : host.t('academy.manyQuestions', { count: String(questionCount) }));
+
+/** The same of the exam of a course, whose title says what it is. Part `exam-length`. */
+export const renderExamLength = (host: AcademyHost, exam: OfferedExam): TemplateResult => html`<span class="length kind" part="exam-length" lang=${host.language}>${checklist('')}${questionsOf(host, exam)}</span>`;
+
+/** What a course is made of: «3 lecturas, 1 video y un examen». */
+export function kindsOf(host: AcademyHost, { articles, exam }: Pick<AcademyCourse, 'articles' | 'exam'>): string {
+  const videos = articles.filter(({ hasVideo }) => hasVideo).length;
+  const readings = articles.length - videos;
+  return listOf(
+    [
+      ...(readings === 0 ? [] : [readings === 1 ? host.t('academy.oneReading') : host.t('academy.manyReadings', { count: String(readings) })]),
+      ...(videos === 0 ? [] : [videos === 1 ? host.t('academy.oneVideo') : host.t('academy.manyVideos', { count: String(videos) })]),
+      ...(exam === null ? [] : [host.t('academy.anExam')]),
+    ],
+    host.language,
+  );
+}
 
 /** Who a course is for, in the language of its title (ADR-0178 §2); nothing of one that does not say it. Part `course-audience`. */
 export const renderAudience = ({ audience, language }: Pick<AcademyCourseSummary, 'audience' | 'language'>): TemplateResult | typeof nothing =>

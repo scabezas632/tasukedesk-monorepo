@@ -29,7 +29,7 @@ const offers =
   (progress: Progress) =>
   (article: DemoArticle): AcademyArticle => {
     const { id, title, summary, language } = article;
-    return { id, title, summary, language, minutes: minutesOf(article), completion: progress.get(id) ?? null };
+    return { id, title, summary, language, minutes: minutesOf(article), hasVideo: article.video !== null, completion: progress.get(id) ?? null };
   };
 const plain = (text: string): string => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 

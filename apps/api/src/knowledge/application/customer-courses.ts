@@ -43,12 +43,13 @@ import type { CompletedArticle, LearningProgressStore, CourseToFinish } from './
 export const progressOf = (progress: Pick<LearningProgressStore, 'of'>, actor: ActorRef, productIds: readonly string[]): Promise<LearningProgress> =>
   actor.type === 'CONTACT' ? progress.of(actor.contactId, productIds) : Promise.resolve(NO_PROGRESS);
 
-/** An article as the academy offers it: with how long it takes (ADR-0178 §1) and whether the customer completed it. */
+/** An article as the academy offers it: with how long it takes (ADR-0178 §1), whether a video tells it (ADR-0186) and whether the customer completed it. */
 export interface AcademyArticle extends OfferedArticle {
   readonly minutes: number;
+  readonly hasVideo: boolean;
   readonly completion: CompletionState | null;
 }
-export const inAcademy = (progress: LearningProgress, minutesOf: MinutesOfArticle) => (article: SuggestableArticle): AcademyArticle => ({ ...offerOf(article), minutes: minutesOf(article), completion: completionOf(article, progress) });
+export const inAcademy = (progress: LearningProgress, minutesOf: MinutesOfArticle) => (article: SuggestableArticle): AcademyArticle => ({ ...offerOf(article), minutes: minutesOf(article), hasVideo: article.video !== null, completion: completionOf(article, progress) });
 
 /** ADR-0177 §2: a section as the customer goes through it. How much of it they did is worked out, never kept. */
 export interface AcademyCourseSection {

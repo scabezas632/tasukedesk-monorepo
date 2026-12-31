@@ -67,7 +67,7 @@ describe('a search that finds nothing', () => {
     expect(titles(element)).toEqual(['H2 No hay nada con «conciliación bancaria»', 'H3 Con una sola palabra: «bancaria»', 'H3 Por tema']);
     expect(text(part(element, 'about'))).toBe('Buscamos en todos los artículos. Puedes seguir por uno de estos caminos.');
     expect(text(part(element, 'found'))).toBe('No hay nada con «conciliación bancaria»');
-    expect(parts(element, 'article-button').map((row) => text(row))).toEqual(['Cambiar la cuenta Dónde está la bancaria 2 min']);
+    expect(parts(element, 'article-button').map((row) => text(row))).toEqual(['Cambiar la cuenta Dónde está la bancaria Lectura, 2 min']);
     expect(looked()).toEqual(['conciliación bancaria', 'conciliación', 'bancaria']);
     expect(shadow(element).activeElement).toBe(input);
   });

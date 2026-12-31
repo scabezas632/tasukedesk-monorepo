@@ -47,7 +47,7 @@ import type { Finish } from './academy-cover.js';
 import { homeStyles, renderHome } from './academy-home.js';
 import { menuStyles, renderMenu, renderMenuBar } from './academy-menu.js';
 import type { AcademyMenu, MenuPage } from './academy-menu.js';
-import { inPlace, isDue, nextOf, courseStyles, renderLanguage, renderCourses, renderLearningPaths, timeOf, withTitle } from './academy-courses.js';
+import { inPlace, isDue, nextOf, courseStyles, renderLanguage, renderLength, renderCourses, renderLearningPaths, timeOf, withTitle } from './academy-courses.js';
 import { isGone, LatestRead, LOADING, renderUnread, settled } from './academy-read.js';
 import type { Read } from './academy-read.js';
 import { ELSEWHERE, lookApart, nothingFoundStyles, renderNothingFound, renderNothingHead } from './academy-nothing-found.js';
@@ -1021,6 +1021,10 @@ export class TasukeAcademy extends TasukeElement {
     return this.isCover;
   }
 
+  get tellsKinds(): boolean {
+    return this.isCover;
+  }
+
   get writesVideos(): boolean {
     return this.isCover;
   }
@@ -1430,7 +1434,7 @@ export class TasukeAcademy extends TasukeElement {
           ${walk === undefined ? renderCrumbs(this, { home: () => this.goHome(), place: this.placeOf(), current: html`<span lang=${article.language ?? nothing}>${article.title ?? this.t('articles.view')}</span>` }) : nothing}
           ${this.reader.completion?.updated === true ? html`<p class="updated" part="updated">${info('')}${this.t('academy.updated')}</p>` : nothing}
           ${renderArticleCard(this, this.reader, article, {
-            about: minutes === undefined ? nothing : html`<p class="length" part="article-length">${clock('')}${timeOf(this, minutes)}</p>`,
+            about: minutes === undefined ? nothing : renderLength(this, { minutes, hasVideo }),
             note: this.renderNotes(walk !== undefined && isRead && this.pending === 'read'),
             headings,
             beside: (played) => renderBesideVideo(this, played, { expanded: this.videoExpanded, toggle: () => this.toggleVideo() }, beside),
@@ -1556,7 +1560,7 @@ export class TasukeAcademy extends TasukeElement {
     return html`<div class="card closing" part="closing">
       ${this.renderQuestion()}
       <div class="completion" part="completion">
-        ${this.renderCompleted()} ${this.pending === 'read' ? html`<div class="due">${this.renderDue(article.id, number, 'academy.complete')}</div>` : nothing}
+        ${this.renderCompleted()} ${this.pending === 'read' ? html`<div class="due">${this.renderDue(article, number, false)}</div>` : nothing}
         ${this.pending === 'exam' && isDue(exam) ? renderExamOffer(this, exam, givesCertificate, 'action', (origin) => this.openExam(article, origin)) : this.renderExtras(article)}
       </div>
     </div>`;
@@ -1584,7 +1588,7 @@ export class TasukeAcademy extends TasukeElement {
       <div class="read-actions" part="read-actions">
         ${this.renderPrevious(course.articles[at - 1])}
         ${pending === 'read'
-          ? this.renderDue(article.id, number, 'academy.completeAndGo')
+          ? this.renderDue(article, number, true)
           : pending === 'exam' && isDue(exam)
             ? html`<button type="button" class="action" part="take-exam" aria-describedby="exam-takes" @click=${(event: Event) => this.openExam(article, event.currentTarget as Element)}>${this.t('academy.takeExam')}</button>
                 <p class="note" id="exam-takes">${aboutExam(this, exam)} ${givesCertificate ? this.t('academy.examCertificate') : nothing}</p>`
@@ -1616,7 +1620,10 @@ export class TasukeAcademy extends TasukeElement {
     return completion === null ? undefined : this.t('academy.completedOn', { date: formatDay(completion.completedAt, this.language) });
   }
 
-  private renderDue(articleId: string, number: number, label: AcademyKey): TemplateResult {
+  /** What says that an article was read, or in a portal that its video was watched. `goesOn`: it leads to the next step of its course too. */
+  private renderDue({ id: articleId, body }: OpenArticle, number: number, goesOn: boolean): TemplateResult {
+    const watched = this.isCover && body.kind === 'ready' && body.video !== null;
+    const label: AcademyKey = goesOn ? (watched ? 'academy.watchedAndGo' : 'academy.completeAndGo') : watched ? 'academy.watched' : 'academy.complete';
     const sent = this.completing?.articleId === articleId ? this.completing : undefined;
     return html`<button
         type="button"
@@ -1626,7 +1633,7 @@ export class TasukeAcademy extends TasukeElement {
         aria-disabled=${sent !== undefined && sent.reason === undefined ? 'true' : 'false'}
         @click=${() => void this.complete(articleId, number)}
       >
-        ${this.t(label)}${this.isCover && label === 'academy.completeAndGo' ? chevron('') : nothing}
+        ${this.t(label)}${this.isCover && goesOn ? chevron('') : nothing}
       </button>
       <p id="complete-note" class="note" part="complete-note">${this.t('academy.completeNote')}</p>
       ${sent?.reason === undefined ? nothing : html`<p class="field-error" part="complete-error" role="alert">${this.t(sent.reason)}</p>`}`;

@@ -171,9 +171,20 @@ describe('<tasuke-academy layout="cover">', () => {
     it('lists every step under it, with what it is about, how long it takes and where they are, and opens any of them', async () => {
       const element = await opened();
       expect(text(part(element, 'course-articles')?.querySelector('h3'))).toBe('Contenido del curso');
-      expect(rows(element)).toEqual(['Artículo 1 Los pasos. 2 min Completado', '• 2 Artículo 2 Los pasos. 2 min Sigues aquí', '3 Artículo 3 Los pasos. 2 min', '4 Examen 10 preguntas, se aprueba con 8']);
+      expect(rows(element)).toEqual(['Artículo 1 Los pasos. Lectura, 2 min Completado', '• 2 Artículo 2 Los pasos. Lectura, 2 min Sigues aquí', '3 Artículo 3 Los pasos. Lectura, 2 min', '4 Examen Se aprueba con 8 de 10 10 preguntas']);
       await click(element, parts(element, 'article-button')[2]);
       expect(element.articleId).toBe(articleId(3)); // the order guides, and never blocks
+    });
+
+    it.each<[string, readonly boolean[], object | null, string]>([
+      ['readings, a video and the exam', [false, true, false], walk().exam, '2 lecturas, 1 video y un examen'],
+      ['only videos', [true, true], null, '2 videos'],
+      ['one of each', [false, true], null, '1 lectura y 1 video'],
+    ])('says over them what there is: %s', async (_name, videos, exam, said) => {
+      const course = walk(videos.length, 0, { exam });
+      const element = await opened({ ...course, articles: course.articles.map((article, index) => ({ ...article, hasVideo: videos[index] })) });
+      expect(text(part(element, 'course-kinds'))).toBe(said);
+      expect(rows(element)[videos.indexOf(true)]).toContain('Video, 2 min');
     });
 
     it('never counts together the steps of a long one', async () => {
@@ -182,7 +193,7 @@ describe('<tasuke-academy layout="cover">', () => {
 
     it('goes on with the exam when it is all that is left', async () => {
       const element = await opened(walk(3, 3));
-      expect([text(part(element, 'course-continue')), rows(element).at(-1)]).toEqual(['Hacer el examen', '• 4 Examen 10 preguntas, se aprueba con 8 Sigues aquí']);
+      expect([text(part(element, 'course-continue')), rows(element).at(-1)]).toEqual(['Hacer el examen', '• 4 Examen Se aprueba con 8 de 10 10 preguntas Sigues aquí']);
     });
 
     it('has its steps under their sections, each of which folds, and the exam at the end', async () => {
@@ -190,7 +201,7 @@ describe('<tasuke-academy layout="cover">', () => {
       expect(headings(element)).toEqual(['Antes de empezar 1 de 1 Artículos completados: 1 de 1*', 'Tu primer día 0 de 2 Artículos completados: 0 de 2*']);
       expect(rows(element)).toHaveLength(4);
       await click(element, parts(element, 'content-section-button')[1]);
-      expect([headings(element)[1], rows(element)]).toEqual(['Tu primer día 0 de 2 Artículos completados: 0 de 2', ['Artículo 1 Los pasos. 2 min Completado', '4 Examen 10 preguntas, se aprueba con 8']]);
+      expect([headings(element)[1], rows(element)]).toEqual(['Tu primer día 0 de 2 Artículos completados: 0 de 2', ['Artículo 1 Los pasos. Lectura, 2 min Completado', '4 Examen Se aprueba con 8 de 10 10 preguntas']]);
       expect(headings(element)[0]).toContain('*');
     });
 
@@ -243,7 +254,7 @@ describe('<tasuke-academy layout="cover">', () => {
     it('has every step under it, and leads to any of them', async () => {
       const element = await ending();
       expect(part(element, 'course-finish')).toBe(part(element, 'cover'));
-      expect(rows(element)).toEqual(['Artículo 1 Los pasos. 2 min Completado', 'Artículo 2 Los pasos. 2 min Completado', 'Artículo 3 Los pasos. 2 min Completado', 'Examen 10 preguntas, se aprueba con 8 Aprobado']);
+      expect(rows(element)).toEqual(['Artículo 1 Los pasos. Lectura, 2 min Completado', 'Artículo 2 Los pasos. Lectura, 2 min Completado', 'Artículo 3 Los pasos. Lectura, 2 min Completado', 'Examen Se aprueba con 8 de 10 10 preguntas Aprobado']);
       await click(element, parts(element, 'article-button')[0]);
       expect(element.articleId).toBe(articleId(1));
     });
@@ -284,6 +295,14 @@ describe('<tasuke-academy layout="cover">', () => {
       expect(parts(element, 'cover-foot')).toHaveLength(1);
     }
     expect(part(await academy(home(walk()), {}), 'cover-head')).toBeNull(); // inside a product nothing changes
+  });
+
+  it('says of each article of a topic whether it is read or watched', async () => {
+    const [one, two] = articles(2, 0);
+    const element = await academy(home(walk()), { layout: 'cover' }, { [`GET /v1/me/academy/sections/${ACCESS}`]: respond.json({ id: ACCESS, label: 'Acceso', articles: [one, { ...two, hasVideo: true }], topics: [] }) });
+    await click(element, part(element, 'topic-button'));
+    await settle(element);
+    expect(parts(element, 'article-length').map(text)).toEqual(['Lectura, 2 min', 'Video, 2 min']);
   });
 
   it('leads to all of the courses when the home does not show them all', async () => {

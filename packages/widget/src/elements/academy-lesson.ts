@@ -2,7 +2,7 @@ import type { AcademyArticle, AcademyCourse } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { TemplateResult } from 'lit';
 import { ref } from 'lit/directives/ref.js';
-import { renderLanguage, renderLength, stepsOf } from './academy-courses.js';
+import { renderExamLength, renderLanguage, renderLength, stepsOf } from './academy-courses.js';
 import type { AcademyHost } from './academy-courses.js';
 import { isCurrent, sayStage, stagesOf } from './academy-home.js';
 import type { Stage } from './academy-home.js';
@@ -292,7 +292,7 @@ export function renderCourseContent(host: AcademyHost, { course, at, folds }: Co
     const passed = 'state' in stage && stage.state === 'done';
     return html`<li aria-current=${isCurrent(stage) ? 'step' : nothing} ${ref(isCurrent(stage) ? showStep : undefined)}>
       <button type="button" class=${passed ? 'content-step passed' : 'content-step'} part="content-step" data-article=${article?.id ?? nothing} @click=${({ currentTarget }: Event) => (article === undefined ? take(currentTarget as Element) : open(article, currentTarget as Element))}>
-        ${icon} <span>${name} ${article === undefined ? nothing : renderLanguage(host, article.language)}</span> ${article === undefined ? nothing : renderLength(host, article)}
+        ${icon} <span>${name} ${article === undefined ? nothing : renderLanguage(host, article.language)}</span> ${article !== undefined ? renderLength(host, article, true) : course.exam === null ? nothing : renderExamLength(host, course.exam)}
       </button>
     </li>`;
   };

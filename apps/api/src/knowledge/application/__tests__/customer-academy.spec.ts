@@ -159,7 +159,7 @@ describe('the academy of a customer', () => {
       expect(expectOk(await section.execute({ actor: customer, sectionId: ACCESS.toUpperCase() }))).toEqual({
         id: ACCESS,
         label: 'Acceso',
-        articles: [{ id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', minutes: 1, completion: null }],
+        articles: [{ id: enter, title: 'Entrar', summary: 'Sobre Entrar', language: 'es', minutes: 1, hasVideo: false, completion: null }],
         topics: [{ id: PASSWORDS, name: 'Claves', depth: 1, articles: [expect.objectContaining({ title: 'Cambiar la clave' })] }],
       });
     });
@@ -214,8 +214,18 @@ describe('the academy of a customer', () => {
     ])('looks in %s for what they wrote, and offers what it finds with what it says of that', async (_name, actor, productIds) => {
       const invite = await published('Invitar a alguien', [ACCESS]);
       await findAll();
-      expect(await search.execute({ actor, text: 'invitacion', language: 'es' })).toEqual([{ id: invite, title: 'Invitar a alguien', summary: 'Sobre Invitar a alguien', language: 'es', minutes: 1, completion: null, excerpt }]);
+      expect(await search.execute({ actor, text: 'invitacion', language: 'es' })).toEqual([{ id: invite, title: 'Invitar a alguien', summary: 'Sobre Invitar a alguien', language: 'es', minutes: 1, hasVideo: false, completion: null, excerpt }]);
       expect(asked).toEqual([{ productIds, text: 'invitacion', language: 'es', at: clock.now() }]);
+    });
+
+    it('says which ones a video tells, as each topic does', async () => {
+      const video = { id: '01890a5d-ac96-774b-bcce-b302099a80c9', coverId: null };
+      await published('Entrar', [ACCESS], { video });
+      await published('Salir', [ACCESS]);
+      await findAll();
+      const told = [['Entrar', true], ['Salir', false]];
+      expect((await search.execute({ actor: customer, text: 'clave' })).map(({ title, hasVideo }) => [title, hasVideo])).toEqual(told);
+      expect(expectOk(await section.execute({ actor: customer, sectionId: ACCESS })).articles.map(({ title, hasVideo }) => [title, hasVideo])).toEqual(told);
     });
 
     it('says which of them the customer completed', async () => {

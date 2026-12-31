@@ -81,7 +81,7 @@ describe('a lesson of a course, in the portal', () => {
       const bar = strip?.querySelector('progress');
       expect([bar?.value, bar?.max, bar?.getAttribute('aria-label')]).toEqual([1, 4, '1 de 4 pasos completados']);
       await click(element, part(element, 'back'));
-      expect([element.articleId, text(shadow(element).querySelector('h2')), text(focused(element))]).toEqual([undefined, 'Primeros pasos', '2 Artículo 2 Los pasos. 2 min Sigues aquí']); // where they were in it
+      expect([element.articleId, text(shadow(element).querySelector('h2')), text(focused(element))]).toEqual([undefined, 'Primeros pasos', '2 Artículo 2 Los pasos. Lectura, 2 min Sigues aquí']); // where they were in it
     });
 
     it('is the only place that says the step, and there is no side column nor anything to fold it', async () => {
@@ -130,7 +130,7 @@ describe('a lesson of a course, in the portal', () => {
       element.articleId = articleId(3);
       await settle(element);
       await settle(element);
-      expect([tabs(element)[0], stepsOf(element)[2]]).toEqual(['Contenido del curso*', '• 3 Artículo 3 2 min']);
+      expect([tabs(element)[0], stepsOf(element)[2]]).toEqual(['Contenido del curso*', '• 3 Artículo 3 Lectura, 2 min']);
     });
 
     it('has only the content, without tabs, where the video has no subtitles', async () => {
@@ -145,6 +145,23 @@ describe('a lesson of a course, in the portal', () => {
     });
   });
 
+  describe('says what it is', () => {
+    const about = (element: Element) => text(parts(element, 'article-length').find((one) => one.closest('[part=content-step]') === null));
+
+    it('beside its title, and at its foot a video is watched and a text is read', async () => {
+      const video = await lesson({ video: CAPTIONS });
+      expect([about(video), text(part(video, 'complete'))]).toEqual(['Video, 2 min', 'Marcar como visto y seguir']);
+      document.body.replaceChildren();
+      const reading = await lesson();
+      expect([about(reading), text(part(reading, 'complete'))]).toEqual(['Lectura, 2 min', 'Marcar como leído y seguir']);
+    });
+
+    it('only in a portal', async () => {
+      const element = await lesson({ video: CAPTIONS, attributes: {} });
+      expect([about(element), text(part(element, 'complete'))]).toEqual(['unos 2 minutos', 'Marcar como leído y seguir']);
+    });
+  });
+
   describe('beside its words, without a video', () => {
     it('has the content of the course, once', async () => {
       const element = await lesson();
@@ -156,14 +173,24 @@ describe('a lesson of a course, in the portal', () => {
   describe('the content of the course', () => {
     it('says each step, how long it takes, which ones are done and the one on screen, up to the certificate', async () => {
       const element = await lesson();
-      expect(stepsOf(element)).toEqual(['Artículo 1 Completado 2 min', '• 2 Artículo 2 2 min', '3 Artículo 3 2 min', '4 Examen']);
+      expect(stepsOf(element)).toEqual(['Artículo 1 Completado Lectura, 2 min', '• 2 Artículo 2 Lectura, 2 min', '3 Artículo 3 Lectura, 2 min', '4 Examen 10 preguntas']);
       expect(text(part(element, 'content-certificate'))).toBe('Certificado Al terminar');
+    });
+
+    it('tells a video from a reading with its icon, whose word is only for who does not see it: beside the title there is no room for both', async () => {
+      const course = courseOf();
+      const element = await lesson({ course: { ...course, articles: course.articles.map((article, index) => ({ ...article, hasVideo: index === 1 })) }, video: CAPTIONS });
+      const lengths = parts(element, 'content-step').map((one) => one.querySelector('.length'));
+      expect(lengths.map((length) => text(length?.querySelector('.visually-hidden')))).toEqual(['Lectura,', 'Video,', 'Lectura,', '']);
+      const [reading, video, , exam] = lengths.map((length) => length?.querySelector('svg')?.innerHTML);
+      expect([reading, video, exam].includes(undefined)).toBe(false);
+      expect(new Set([reading, video, exam]).size).toBe(3);
     });
 
     it('opens any other step, whatever is left before it', async () => {
       const element = await lesson();
       await click(element, step(element, 'Artículo 3'));
-      expect([element.articleId, stepsOf(element)[2]]).toEqual([articleId(3), '• 3 Artículo 3 2 min']);
+      expect([element.articleId, stepsOf(element)[2]]).toEqual([articleId(3), '• 3 Artículo 3 Lectura, 2 min']);
     });
 
     it('leads to the exam, which the course has at its end', async () => {
@@ -182,7 +209,7 @@ describe('a lesson of a course, in the portal', () => {
     it('shows the steps under their sections, with how many of each are done', async () => {
       const element = await lesson({ course: sectioned(), at: 4 });
       expect(headings(element)).toEqual(['Antes de empezar 2 de 2 Artículos completados: 2 de 2*', 'Tu primer día 1 de 2 Artículos completados: 1 de 2*', 'Al cerrar 0 de 1 Artículos completados: 0 de 1*']);
-      expect(stepsOf(element)).toEqual(['Artículo 1 Completado 2 min', 'Artículo 2 Completado 2 min', 'Artículo 3 Completado 2 min', '• 4 Artículo 4 2 min', '5 Artículo 5 2 min', '6 Examen']);
+      expect(stepsOf(element)).toEqual(['Artículo 1 Completado Lectura, 2 min', 'Artículo 2 Completado Lectura, 2 min', 'Artículo 3 Completado Lectura, 2 min', '• 4 Artículo 4 Lectura, 2 min', '5 Artículo 5 Lectura, 2 min', '6 Examen 10 preguntas']);
     });
 
     it('folds a section and opens it again, each on its own', async () => {

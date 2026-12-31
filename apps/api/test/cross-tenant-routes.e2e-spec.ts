@@ -105,7 +105,7 @@ const AROUND_NOW = `from=${new Date(Date.now() - DAY_MS).toISOString()}&to=${new
 const articleOf = (tenant: Tenant) => ({ id: tenant.articleId, title: `Canary Article ${tenant.label}`, summary: `Canary article summary of ${tenant.label}`, language: 'es' });
 /** The same article in its academy, which its customer did not complete, and the course it is in (ADR-0170 §5). */
 /** A minute and a half of video and a few words (ADR-0178 §1). */
-const academyArticleOf = (tenant: Tenant) => ({ ...articleOf(tenant), minutes: 2, completion: null });
+const academyArticleOf = (tenant: Tenant) => ({ ...articleOf(tenant), minutes: 2, hasVideo: false, completion: null });
 const walkOf = (tenant: Tenant) => ({ id: tenant.courseId, language: 'es', title: `Canary Course ${tenant.label}`, description: `Canary course description of ${tenant.label}`, audience: null, image: null, minutes: 2, completedCount: 0, finishedAt: null, exam: { questionCount: 1, passMark: 80, passedAt: null }, givesCertificate: true });
 const courseOf = (tenant: Tenant) => ({ ...walkOf(tenant), articleCount: 1 });
 /** The look of a certificate where nobody chose one, nor a brand. */
