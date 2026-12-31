@@ -123,6 +123,18 @@ function mostCommon(observations: readonly ReportObservation[], valuesOf: (obser
   return [...subjectsOf].sort(([a, one], [b, other]) => other.size - one.size || (textOf([a]) < textOf([b]) ? -1 : 1)).map(([value]) => value);
 }
 
+/**
+ * The rows of the table, in the order they are read. One that is too long loses first its empty rows, which only fill the gaps of a time series, and then the smallest
+ * groups, of two alike the oldest. Cut by position it would lose the last days of the period, which are the ones somebody looks for.
+ */
+function rowsOf(all: readonly ReportGroup[], most: number, inTime: boolean): Pick<ReportFiguresComputed, 'groups' | 'groupsLeftOut'> {
+  if (all.length <= most) return { groups: all, groupsLeftOut: 0 };
+  const filled = all.filter(({ figures }) => figures.count > 0);
+  const largest = (inTime ? filled.toReversed() : [...filled]).sort((a, b) => sizeOf(b.figures) - sizeOf(a.figures));
+  const kept = new Set(largest.slice(0, most));
+  return { groups: filled.filter((group) => kept.has(group)), groupsLeftOut: filled.length - kept.size };
+}
+
 /** The groups of the observations, with every slice of time for each value of the other grouping, in the order they are read. */
 function groupsOf(input: ReportFiguresInput, keysOf: readonly ((observation: ReportObservation) => readonly ReportKey[])[]): Group[] {
   const groups = new Map<string, Group>();
@@ -208,8 +220,7 @@ export function figuresOfReport(input: ReportFiguresInput): ReportFiguresCompute
 
   return {
     total,
-    groups: all.slice(0, input.maxGroups),
-    groupsLeftOut: Math.max(all.length - input.maxGroups, 0),
+    ...rowsOf(all, input.maxGroups, inTime),
     chart: orderOf(joinedGroups.map(measure)),
     overlaps: kind !== 'STOCK' && all.length > 0 && all.reduce((sum, { figures }) => sum + figures.count, 0) > total.count,
     ticketsOf: (groupId) => {

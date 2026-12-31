@@ -53,6 +53,14 @@ describe('a card of a dashboard', () => {
     expect(wrapper.get('[data-part="report-legend"]').text()).toContain('Alta');
   });
 
+  it('says in every form how many groups the table and the file leave out', async () => {
+    const answer = reportResult(BY_TOPIC);
+    const { wrapper } = await show({}, { ...answer, figures: answer.figures === null ? null : { ...answer.figures, groupsLeftOut: 3 } });
+    expect(wrapper.text()).toContain('La tabla y el CSV no incluyen los 3 grupos más pequeños.');
+    await choose(wrapper, 'card-as-table');
+    expect(wrapper.text()).toContain('La tabla y el CSV no incluyen los 3 grupos más pequeños.');
+  });
+
   it('is one stop of the keyboard: the arrows go through the marks and Enter opens the tickets', async () => {
     const { wrapper } = await show({ shape: 'LINE', groupings: [{ by: 'TIME', step: 'WEEK' }, { by: 'PRIORITY' }] }, reportResult(BY_WEEK));
     expect(marks(wrapper).map((mark) => mark.attributes('tabindex'))).toEqual(['0', '-1']);

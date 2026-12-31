@@ -7944,7 +7944,7 @@
       "note": {
         "overlaps": "A ticket can be in more than one group, so the sum can be over the total.",
         "imported": "Imported tickets are not counted.",
-        "groupsLeftOut": "{count} smaller group is not shown. | {count} smaller groups are not shown."
+        "groupsLeftOut": "The table and the CSV leave out the smallest group. | The table and the CSV leave out the {count} smallest groups."
       },
       "missing": {
         "GROUPING": "This card groups by something the product no longer has ({what}).",

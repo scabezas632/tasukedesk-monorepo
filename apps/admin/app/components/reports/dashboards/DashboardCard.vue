@@ -74,7 +74,7 @@ const notes = computed(() => {
   return [
     ...(shown.overlaps ? [t('analytics.dashboards.note.overlaps')] : []),
     ...(shown.importedLeftOut ? [t('analytics.dashboards.note.imported')] : []),
-    ...(shown.groupsLeftOut > 0 && asTable.value ? [t('analytics.dashboards.note.groupsLeftOut', { count: shown.groupsLeftOut }, shown.groupsLeftOut)] : []),
+    ...(shown.groupsLeftOut > 0 ? [t('analytics.dashboards.note.groupsLeftOut', { count: shown.groupsLeftOut }, shown.groupsLeftOut)] : []),
   ];
 });
 const importedNote = computed(() => props.card.shape === 'FIGURE' && figures.value?.importedLeftOut === true);

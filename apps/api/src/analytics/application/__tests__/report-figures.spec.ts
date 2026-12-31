@@ -157,6 +157,37 @@ describe('the figures of a report card (ADR-0192 §2, §3)', () => {
     expect(result.total).toEqual({ count: 4 });
   });
 
+  it('keeps what has data when a table over time is too long, and never loses its last days', () => {
+    const slices = timeSlicesOf('UTC', 'DAY', at(0), at(24 * 30));
+    const today = Array.from({ length: 20 }, (_, topic) => seen({ at: at(24 * 29 + 1), values: having({ TOPIC: [`topic-${String(topic)}`] }) }));
+    const result = compute(today, 'COUNT', [{ by: 'TIME', step: 'DAY' }, { by: 'TOPIC' }], { slices });
+
+    expect(result.groups).toHaveLength(20);
+    expect(new Set(result.groups.map(({ keys }) => keys[0]))).toEqual(new Set(['2026-11-03']));
+    expect(result.groups.reduce((sum, { figures }) => sum + figures.count, 0)).toBe(result.total.count);
+    expect(result.groupsLeftOut).toBe(0); // only empty rows are gone: nothing to say
+  });
+
+  it('then leaves out the smallest groups, of two alike the oldest, and keeps the order they are read in', () => {
+    const slices = timeSlicesOf('UTC', 'DAY', at(0), at(72));
+    const created = (day: number, topic: string, tickets: number) => Array.from({ length: tickets }, () => seen({ at: at(24 * day + 1), values: having({ TOPIC: [topic] }) }));
+    const result = compute([...created(0, 'a', 1), ...created(1, 'a', 3), ...created(2, 'b', 1)], 'COUNT', [{ by: 'TIME', step: 'DAY' }, { by: 'TOPIC' }], { slices, maxGroups: 2 });
+
+    expect(result.groups).toEqual([
+      { keys: ['2026-10-06', 'a'], figures: { count: 3 } },
+      { keys: ['2026-10-07', 'b'], figures: { count: 1 } },
+    ]);
+    expect(result.groupsLeftOut).toBe(1);
+  });
+
+  it('leaves out the smallest groups of a crossed table too, not the last ones it would read', () => {
+    const of = (topic: string, company: string, tickets: number) => Array.from({ length: tickets }, () => seen({ values: having({ TOPIC: [topic], COMPANY: [company] }) }));
+    const result = compute([...of('a', 'x', 5), ...of('a', 'y', 1), ...of('b', 'x', 3)], 'COUNT', [{ by: 'TOPIC' }, { by: 'COMPANY' }], { maxGroups: 2 });
+
+    expect(result.groups.map(({ keys, figures }) => [...keys, figures.count])).toEqual([['a', 'x', 5], ['b', 'x', 3]]);
+    expect(result.groupsLeftOut).toBe(1);
+  });
+
   it('names the tickets behind a figure with the same calculation: of a group, of the joined rest, of the total', () => {
     const observations = [
       seen({ subjectId: 'e1', ticketIds: ['t1', 't2'], values: having({ TEAM: ['a'] }) }),

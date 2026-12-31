@@ -7944,7 +7944,7 @@
       "note": {
         "overlaps": "Un ticket puede estar en más de un grupo, así que la suma puede superar el total.",
         "imported": "No cuenta los tickets importados.",
-        "groupsLeftOut": "Falta {count} grupo más pequeño. | Faltan {count} grupos más pequeños."
+        "groupsLeftOut": "La tabla y el CSV no incluyen el grupo más pequeño. | La tabla y el CSV no incluyen los {count} grupos más pequeños."
       },
       "missing": {
         "GROUPING": "Esta tarjeta agrupa por un dato que ya no existe en el producto ({what}).",

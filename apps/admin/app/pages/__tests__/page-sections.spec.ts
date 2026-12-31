@@ -11,6 +11,7 @@ import { SECTIONS } from '../../utils/navigation';
 const PAGES = fileURLToPath(new URL('../', import.meta.url));
 const kebab = (entry: string): string => entry.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 const FILES: Readonly<Record<string, readonly string[]>> = {
+  dashboards: ['product/dashboards/index.vue', 'product/dashboards/new.vue', 'product/dashboards/[id]/index.vue', 'product/dashboards/[id]/edit.vue'],
   zendeskImport: ['platform/import/zendesk.vue'],
   installation: ['platform/installation/index.vue', 'platform/installation/slack.vue', 'platform/installation/gmail.vue'],
   aiAssistants: ['platform/ai-assistants/index.vue', 'platform/ai-assistants/[client].vue'],

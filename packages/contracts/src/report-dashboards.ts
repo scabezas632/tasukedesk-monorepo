@@ -173,7 +173,7 @@ export const reportCardResultSchema = z
     figures: z
       .strictObject({
         total: reportFiguresSchema,
-        /** The rows of the table, at most 500, and how many more there are. */
+        /** The rows of the table, at most 500, and how many smaller ones with data it leaves out. */
         groups: z.array(reportGroupSchema),
         groupsLeftOut: count,
         /** What a chart draws: the same groups, or the largest ones and the rest joined. */
