@@ -12,6 +12,63 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.51.0 — 2026-12-31
+
+El portal de la academia tiene un diseño nuevo, sin columna al costado. Su buscador encuentra también cursos y lo que dicen los videos,
+cada página tiene su dirección, y un artículo puede terminar con un botón que abre la pantalla que explica. Sin migraciones ni variables
+nuevas. El contrato de `/v1` es compatible.
+
+### Qué trae
+
+- **El portal, sin columna lateral** ([ADR-0186](adr/0186-portal-sin-columna-lateral.md)). El video y el texto usan todo el ancho.
+  - En una lección, el contenido del curso está al lado del video, en una pestaña junto a «Lo que dice el video». En una lectura va al
+    lado del texto.
+  - Cada paso dice si es una lectura, un video o un examen, y cuánto toma.
+  - «Mi avance» reemplaza a «Mis certificados»: junta los cursos en marcha, las rutas, los certificados y lo completado.
+  - El tamaño del texto y «Salir» están en el menú de tres puntos, arriba a la derecha. El nombre de la academia lleva al inicio.
+  - En un teléfono, las páginas del menú van al pie de la pantalla.
+  - La página para entrar dice qué hay adentro: respuestas, cursos y certificados.
+- **El buscador encuentra más** ([ADR-0187](adr/0187-cursos-y-videos-en-el-buscador-de-la-academia.md)). Muestra cursos en el portal, y en
+  toda academia, los artículos cuyo video dice lo que se busca. Al abrir uno de esos, el video empieza en ese momento. Los videos cuentan
+  solo si tienen subtítulos.
+- **Cada página tiene su dirección** ([ADR-0188](adr/0188-direccion-propia-de-cada-pagina-de-la-academia.md)). En el portal se puede
+  compartir el enlace a un curso, recargar una lección sin perder el curso y volver con el botón «atrás». Quien entra desde un enlace llega
+  a esa página después de iniciar sesión.
+- **«Hazlo ahora»** ([ADR-0189](adr/0189-de-un-articulo-a-la-pantalla-que-explica.md)). En el editor de Dojo, un artículo puede llevar el
+  nombre y la dirección de la pantalla que explica. En el portal termina con un botón que la abre en otra pestaña. Es opcional, y cada
+  idioma lleva la suya.
+- **Corregido:** las pestañas al lado de un artículo de Dojo («Detalles», «Examen» y «Actividad») podían quedar sin alto, y no se podían
+  presionar, cuando los detalles no entraban en la ventana.
+
+La academia que está dentro de un producto conserva su diseño.
+
+### Actualizar desde 0.50.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Sin migraciones ni variables nuevas. Respaldar antes.
+
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Mientras quede una réplica de 0.50.0, el panel nuevo puede no
+  guardar un artículo y la academia nueva puede mostrar un error. Conviene no editar artículos hasta que termine.
+- **Páginas abiertas:** quien tenga abiertos el panel o la academia tiene que recargar para ver los cambios. El navegador puede
+  guardar el archivo anterior hasta cinco minutos.
+- **Los archivos del widget y de la academia** de esta versión son `<api-url>/v1/widget/0.51.0/tasuke-widget.js` y
+  `<api-url>/v1/widget/0.51.0/tasuke-academy.js` (con SRI, cambiar la dirección y el `integrity`).
+- **Memoria de la API:** guarda los subtítulos publicados para el buscador, hasta unos 60 MB por réplica.
+- **Los enlaces a artículos** (`?tasuke-article=<id>`) siguen valiendo. Un producto que quiera direcciones para el resto de su academia
+  las suma con el ejemplo del README del paquete; sin hacer nada, sigue como hasta ahora.
+- **Desde 0.49.0 o antes:** vale además lo de [«Actualizar desde 0.49.0»](#actualizar-desde-0490).
+
+**Volver a 0.50.0:** arranca sin restaurar el respaldo, y el portal vuelve al diseño anterior. Los enlaces a cursos y a otras páginas
+abren el inicio. «Hazlo ahora» no se muestra: vuelve al actualizar otra vez, salvo en los artículos que se guarden o publiquen mientras
+tanto, que lo pierden.
+
+### Limitaciones conocidas (0.51.0)
+
+- La dirección de «Hazlo ahora» es la misma para todos los clientes. Tasuke Desk no le agrega la empresa, el proyecto ni otro dato de la
+  cuenta. Si el producto los necesita, tiene que tener una página que los resuelva, y esa es la dirección que se escribe.
+- Tasuke Desk no comprueba que esa dirección exista: conviene probarla antes de publicar.
+- Siguen las [limitaciones de 0.50.0](#limitaciones-conocidas-0500).
+
 ## 0.50.0 — 2026-12-30
 
 Publicada desde la etiqueta `v0.50.0` (commit `8f9951fa`). Las referencias de las imágenes y del chart están en

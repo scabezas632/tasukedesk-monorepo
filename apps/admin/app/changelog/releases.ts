@@ -9,6 +9,44 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.51.0',
+    date: '2026-12-31',
+    changes: [
+      {
+        area: 'dojo',
+        title: { es: 'El portal de la academia tiene un diseño nuevo', en: 'The academy portal has a new design' },
+        text: {
+          es: 'El video y el texto usan todo el ancho, sin una columna al costado. En una lección, los pasos del curso están al lado del video. «Mi avance» junta los cursos en marcha y los certificados, y «Salir» está en el menú de tres puntos.',
+          en: 'The video and the text use the whole width, with no column beside them. In a lesson, the steps of the course are next to the video. “My progress” brings together the courses under way and the certificates, and “Sign out” is in the menu of three dots.',
+        },
+      },
+      {
+        area: 'dojo',
+        title: { es: 'El buscador encuentra cursos y lo que dicen los videos', en: 'The search finds courses and what the videos say' },
+        text: {
+          es: 'En el portal, tus clientes encuentran también los cursos. En toda academia encuentran además los artículos cuyo video dice lo que buscan, y el video empieza en ese momento. Para eso, el video tiene que tener subtítulos.',
+          en: 'In the portal, your customers also find the courses. In every academy they also find the articles whose video says what they look for, and the video starts at that moment. For that, the video needs subtitles.',
+        },
+      },
+      {
+        area: 'dojo',
+        title: { es: 'Puedes compartir el enlace a un curso', en: 'You can share the link to a course' },
+        text: {
+          es: 'Cada página del portal tiene su propia dirección: un curso, una ruta, un tema o un artículo. Quien abre el enlace llega a esa página después de iniciar sesión.',
+          en: 'Each page of the portal has its own address: a course, a path, a topic or an article. Whoever opens the link gets to that page after signing in.',
+        },
+      },
+      {
+        area: 'dojo',
+        title: { es: '«Hazlo ahora»: del artículo a la pantalla que explica', en: '“Do it now”: from the article to the screen it explains' },
+        text: {
+          es: 'En el editor de un artículo puedes escribir el nombre y la dirección de la pantalla que explica. En el portal, el artículo termina con un botón que la abre en otra pestaña. La dirección es la misma para todos tus clientes, así que no puede llevar datos de una cuenta.',
+          en: 'In the editor of an article you can write the name and the address of the screen it explains. In the portal, the article ends with a button that opens it in another tab. The address is the same for all your customers, so it cannot carry data of one account.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.50.0',
     date: '2026-12-30',
     changes: [
