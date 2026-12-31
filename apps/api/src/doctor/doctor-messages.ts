@@ -120,7 +120,7 @@ export const PROBLEMS = {
   ERASURES_NOT_COPIED: {
     text: (f) => `El registro de los datos eliminados no tiene su copia al día fuera de la base (faltan ${show(f, 'erasures')}).`,
     cause: fixed('El archivo del registro no está en el almacén de adjuntos, o es anterior a las últimas eliminaciones.'),
-    fix: fixed('Ejecute el rol `privacy reapply`: además de volver a eliminar, escribe la copia que falta.'),
+    fix: fixed('Ejecute el rol `privacy reapply`: escribe la copia que falta, y no toca una eliminación que quedó a medias en esta base.'),
   },
   ERASURE_REGISTER_IN_DATABASE: {
     text: (f) => `El registro de los datos eliminados (${show(f, 'erasures')}) está en la misma base que protege.`,

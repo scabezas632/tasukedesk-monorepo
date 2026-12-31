@@ -18,7 +18,10 @@ function classified(error: unknown): string {
   return `${name}${code === undefined ? '' : ` ${code}`}`;
 }
 
-const textOf = (left: LeftInContext): string => `context=${left.context} ${'failure' in left ? `failure=${left.failure}` : `remaining=${left.remaining}`}`;
+function textOf(left: LeftInContext): string {
+  const what = 'failure' in left ? `failure=${left.failure}` : 'waiting' in left ? 'waiting=true' : `remaining=${left.remaining}`;
+  return left.context === null ? what : `context=${left.context} ${what}`;
+}
 
 /**
  * `node dist/main.js privacy reapply` (the image's `privacy` role, ADR-0191 §8): with the API's own environment, erases again everybody who was erased, in every organization, after a

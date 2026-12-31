@@ -50,7 +50,7 @@ describe('MongoErasureRegister', () => {
   it('keeps the ids and the date, and neither an address nor a Message-ID, in the database and in the file', async () => {
     await register.note(note(FIRST));
     const [{ isTheirs, ...erasure }] = (await register.all()) as [Awaited<ReturnType<MongoErasureRegister['all']>>[number]];
-    expect(erasure).toEqual({ requestId: FIRST, at: AT, contactIds: [ANA], erased: [T1], inCopy: [T2], kept: [T3], texts: [NOTE] });
+    expect(erasure).toEqual({ requestId: FIRST, at: AT, contactIds: [ANA], erased: [T1], inCopy: [T2], kept: [T3], texts: [NOTE], here: true });
     expect([isTheirs('ana@acme.test'), isTheirs('eva@acme.test')]).toEqual([true, false]);
     for (const written of [JSON.stringify(await model.collection.find({}).toArray()), await fileText()]) expect(written).not.toContain('@');
     expect(await register.status()).toEqual({ erasures: 1, toReapply: 0, notCopied: 0 });
@@ -79,8 +79,19 @@ describe('MongoErasureRegister', () => {
     expect(await requests()).toEqual([FIRST, SECOND]);
     expect(await register.status()).toEqual({ erasures: 2, toReapply: 2, notCopied: 0 });
     await register.reapplied(FIRST);
+    expect((await register.all()).map(({ here }) => here)).toEqual([true, false]);
     expect(await register.status()).toEqual({ erasures: 2, toReapply: 1, notCopied: 0 });
     expect([await register.hasImport('zendesk:7'), (await register.all())[0]!.isTheirs('ana@acme.test')]).toEqual([true, true]);
+  });
+
+  it('takes for unknown one that the database has only in part: the backup is from the middle of it', async () => {
+    await register.note(note(FIRST));
+    const [middle] = await model.collection.find({}).toArray();
+    await register.note(note(FIRST, { erased: [T1, T3] }));
+    await restore();
+    await model.collection.insertOne(middle!);
+    expect((await register.all()).map(({ here, erased }) => ({ here, erased }))).toEqual([{ here: false, erased: [T1, T3] }]);
+    expect(await register.status()).toEqual({ erasures: 1, toReapply: 1, notCopied: 0 });
   });
 
   it('does not lose what only the file knows when somebody is erased after a restore', async () => {

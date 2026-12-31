@@ -14,6 +14,8 @@ export interface RegisteredErasure extends Omit<ErasureReach, 'addresses'> {
   readonly requestId: string;
   readonly at: Date;
   readonly kept: readonly string[];
+  /** Whether this database has it written down whole: otherwise a restored backup is from before it. */
+  readonly here: boolean;
   /** Whether that address was one of the person's. The register keeps none, only what tells one apart from another. */
   readonly isTheirs: (address: string) => boolean;
 }

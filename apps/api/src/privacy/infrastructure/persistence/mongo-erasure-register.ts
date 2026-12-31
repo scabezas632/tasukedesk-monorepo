@@ -20,7 +20,10 @@ const entrySchema = z.strictObject({
 type Entry = z.infer<typeof entrySchema>;
 const fileSchema = z.strictObject({ version: z.literal(1), erasures: z.array(entrySchema) });
 
-/** 132 bits: enough to tell one from another, and it says nothing to whoever reads it. */
+/**
+ * 132 bits: enough to tell one from another. It does not hide an address from whoever already suspects it and can read the register: they can print it and compare. Those who can
+ * read it, in the database or in the store of the attachments, read there the data of every customer who was not erased.
+ */
 const print = (text: string): string => createHash('sha256').update(text).digest('base64url').slice(0, 22);
 /** Of one erasure only: the same address in two of them does not look the same. */
 const printOfAddress = (requestId: string, address: string): string => print(`${requestId}:${address}`);
@@ -42,10 +45,20 @@ function merged(entries: readonly Entry[]): Entry[] {
   return [...found.values()].sort((a, b) => a.at.localeCompare(b.at) || a.requestId.localeCompare(b.requestId));
 }
 const same = (one: readonly Entry[], other: readonly Entry[]): boolean => JSON.stringify(one) === JSON.stringify(other);
-/** Whether those entries already say everything the others do. */
-const covers = (entries: readonly Entry[], others: readonly Entry[]): boolean => same(merged(entries), merged([...entries, ...others]));
+/** Whether what is known of an erasure already says everything that entry does. */
+function hasWhole(known: Entry | undefined, entry: Entry): boolean {
+  if (known === undefined || known.at > entry.at) return false;
+  return LISTS.every((list) => {
+    const values = new Set(known[list]);
+    return entry[list].every((value) => values.has(value));
+  });
+}
 /** The erasures of the first that the others do not have whole. */
-const lacking = (entries: readonly Entry[], others: readonly Entry[]): number => entries.filter((entry) => !covers(others, [entry])).length;
+function lackingIn(entries: readonly Entry[], others: readonly Entry[]): Entry[] {
+  const known = new Map(merged(others).map((entry) => [entry.requestId, entry]));
+  return entries.filter((entry) => !hasWhole(known.get(entry.requestId), entry));
+}
+const lacking = (entries: readonly Entry[], others: readonly Entry[]): number => lackingIn(entries, others).length;
 
 const WRITE_TRIES = 5;
 
@@ -76,9 +89,11 @@ export class MongoErasureRegister implements ErasureRegister, ErasedRecords {
   }
 
   async all(): Promise<readonly RegisteredErasure[]> {
-    return (await this.everything()).map(({ requestId, at, contactIds, erased, inCopy, kept, texts, addresses }) => {
+    const [file, rows] = [await this.readFile(), await this.readRows()];
+    const elsewhere = new Set(lackingIn(file, rows).map(({ requestId }) => requestId));
+    return merged([...file, ...rows]).map(({ requestId, at, contactIds, erased, inCopy, kept, texts, addresses }) => {
       const theirs = new Set(addresses);
-      return { requestId, at: new Date(at), contactIds, erased, inCopy, kept, texts, isTheirs: (address) => theirs.has(printOfAddress(requestId, address)) };
+      return { requestId, at: new Date(at), contactIds, erased, inCopy, kept, texts, here: !elsewhere.has(requestId), isTheirs: (address) => theirs.has(printOfAddress(requestId, address)) };
     });
   }
 
@@ -122,7 +137,7 @@ export class MongoErasureRegister implements ErasureRegister, ErasedRecords {
       const file = await this.readFile();
       const everything = merged([...file, ...more, ...(await this.readRows())]);
       if (!same(everything, merged(file))) await this.writeFile(everything);
-      if (covers(everything, await this.readRows())) return;
+      if (lacking(await this.readRows(), everything) === 0) return;
     }
     throw new Error('The register of erasures changed every time it was copied');
   }

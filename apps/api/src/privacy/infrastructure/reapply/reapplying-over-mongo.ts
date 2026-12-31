@@ -52,6 +52,7 @@ import { ZendeskImportItemSchema } from '../../../ticketing/infrastructure/persi
 import { ReapplyErasures } from '../../application/erasure-reapplying.js';
 import type { ErasureRegister } from '../../application/ports/erasure-register.js';
 import { PersonalDataHolders } from '../../application/ports/personal-data-holder.js';
+import { PersonalDataRequestSchema } from '../persistence/personal-data-request.schema.js';
 
 /**
  * `ReapplyErasures` over the stores of every context, built by hand and not with the modules of the application: those start the dispatcher, the scheduler and the integrations, and
@@ -110,5 +111,8 @@ export function reapplyingOver(database: InstallationDatabase, config: Attachmen
   ])
     holders.register(holder);
 
-  return new ReapplyErasures({ holders, register, people: new ContactsPersonDirectory(new MongoContactReader(contacts), new MongoCompanyReader(companies)), personTickets: new MongoPersonTickets(person) });
+  const requests = of('PersonalDataRequest', PersonalDataRequestSchema);
+  const unfinished = { has: async (requestId: string) => (await requests.countDocuments({ _id: toBinary(requestId), run: { $ne: null }, 'run.finishedAt': null })) > 0 };
+
+  return new ReapplyErasures({ holders, register, unfinished, people: new ContactsPersonDirectory(new MongoContactReader(contacts), new MongoCompanyReader(companies)), personTickets: new MongoPersonTickets(person) });
 }
