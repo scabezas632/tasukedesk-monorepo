@@ -150,6 +150,10 @@ export class MongoDoctorDatabase implements DoctorDatabase {
     return this.open();
   }
 
+  async directoryConnection(): Promise<Connection> {
+    return this.directoryOf(await this.open());
+  }
+
   async close(): Promise<void> {
     await this.connection?.close();
   }

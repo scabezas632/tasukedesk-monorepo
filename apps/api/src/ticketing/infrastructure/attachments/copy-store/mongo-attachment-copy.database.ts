@@ -1,16 +1,9 @@
-import mongoose from 'mongoose';
 import type { Connection } from 'mongoose';
-import { directoryDatabaseOf } from '../../../../shared/infrastructure/directory/directory-database.js';
-import { DIRECTORY_COLLECTIONS } from '../../../../shared/infrastructure/directory/directory.schema.js';
-import { databaseLocationsIn } from '../../../../shared/infrastructure/directory/mongo-global-directory.js';
-import { storedLocationOf, TenantModels } from '../../../../shared/infrastructure/persistence/tenant-models.js';
-import type { DataLocation, TenantLocationDirectory } from '../../../../shared/infrastructure/persistence/tenant-models.js';
+import { InstallationDatabase, openInstallationConnections } from '../../../../shared/infrastructure/persistence/installation-database.js';
 import { fromBinary, toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
-import { TenantContext } from '../../../../shared/infrastructure/tenancy/tenant-context.js';
 import type { Clock } from '../../../../shared/kernel/clock.js';
-import { TenantId } from '../../../../shared/kernel/tenant-id.js';
-import { isCanonicalUuid } from '../../../../shared/kernel/uuid.js';
+import type { TenantId } from '../../../../shared/kernel/tenant-id.js';
 import { CANNED_RESPONSE_ATTACHMENTS_COLLECTION } from '../../../../canned-responses/infrastructure/persistence/canned-response-attachment.schema.js';
 import type { CannedResponseAttachmentDoc } from '../../../../canned-responses/infrastructure/persistence/canned-response-attachment.schema.js';
 import { SIGNATURE_ATTACHMENTS_COLLECTION } from '../../../../products/infrastructure/persistence/signature-attachment.schema.js';
@@ -60,33 +53,18 @@ const signatureFilesWithBytes = (states: readonly string[]) => ({ sha256: { $typ
  *
  * It answers the registry of the tenants' locations too, so the GridFS store finds each organization's database the way the API does.
  */
-export class MongoAttachmentCopyDatabase implements AttachmentCopySource, AttachmentCopyCheckpoints, TenantLocationDirectory {
-  /** The organization whose work is in progress, for a step that reads through the models: this class reads each organization by its id. */
-  readonly tenants = new TenantContext();
-  private readonly models: TenantModels;
-
+export class MongoAttachmentCopyDatabase extends InstallationDatabase implements AttachmentCopySource, AttachmentCopyCheckpoints {
   constructor(
-    private readonly shared: Connection,
-    private readonly directory: Connection,
+    shared: Connection,
+    directory: Connection,
     private readonly clock: Clock,
   ) {
-    this.models = new TenantModels(shared, directory, this.tenants, this);
+    super(shared, directory);
   }
 
-  /** Opens its own connection to `uri` (no indexes, no empty collections, no migrations): the command changes nothing but its checkpoints and the current store. */
   static async open(uri: string, options: { readonly serverSelectionTimeoutMs: number; readonly clock: Clock }): Promise<MongoAttachmentCopyDatabase> {
-    const shared = await mongoose.createConnection(uri, { serverSelectionTimeoutMS: options.serverSelectionTimeoutMs, autoIndex: false, autoCreate: false }).asPromise();
-    return new MongoAttachmentCopyDatabase(shared, shared.useDb(directoryDatabaseOf(uri), { useCache: true }), options.clock);
-  }
-
-  /** The registry of the tenants' locations over this connection, for the GridFS store and the steps of other contexts. */
-  tenantModels(): TenantModels {
-    return this.models;
-  }
-
-  async organizations(): Promise<readonly TenantId[]> {
-    const tenants = await this.directory.collection(DIRECTORY_COLLECTIONS.tenants).find({}, { projection: { _id: 1 } }).sort({ _id: 1 }).toArray();
-    return tenants.map((tenant) => TenantId(fromBinary(tenant._id as unknown as Binary)));
+    const { shared, directory } = await openInstallationConnections(uri, options.serverSelectionTimeoutMs);
+    return new MongoAttachmentCopyDatabase(shared, directory, options.clock);
   }
 
   /**
@@ -147,20 +125,6 @@ export class MongoAttachmentCopyDatabase implements AttachmentCopySource, Attach
       { $set: { tenantId: toBinary(tenantId), previous: pair.previous, current: pair.current, lastAttachmentId: toBinary(attachmentId), updatedAt: this.clock.now() } },
       { upsert: true },
     );
-  }
-
-  async locationOfTenant(tenantId: TenantId): Promise<DataLocation | undefined> {
-    if (!isCanonicalUuid(tenantId)) return undefined;
-    const doc = await this.directory.collection(DIRECTORY_COLLECTIONS.tenants).findOne({ _id: toBinary(tenantId) } as never, { projection: { location: 1 } });
-    return doc === null ? undefined : storedLocationOf(doc['location']);
-  }
-
-  databaseLocations(): Promise<DataLocation[]> {
-    return databaseLocationsIn(this.directory);
-  }
-
-  async close(): Promise<void> {
-    await this.shared.close();
   }
 
   /** The connection of the organization's location, through the registry (which refuses a location that is not a valid database of its own). */

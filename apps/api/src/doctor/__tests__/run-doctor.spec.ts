@@ -28,6 +28,7 @@ const publicUrl: PublicUrlProbe = { resolve: () => Promise.resolve(['203.0.113.1
 const adapters = (overrides: Partial<DoctorAdapters> = {}): DoctorAdapters => ({
   database: () => reachable,
   attachmentStore: () => ({ probe: () => Promise.resolve() }),
+  erasures: () => Promise.resolve({ erasures: 0, toReapply: 0, notCopied: 0 }),
   articleVideoStore: () => None,
   captionGenerator: () => None,
   discovery,
@@ -62,12 +63,46 @@ describe('runDoctor', () => {
     expect(fromEnvironment.find((item) => item.check === 'mailboxes')?.code).toBe('GMAIL_CLIENT_CONFIGURED');
   });
 
+  describe('the people who were erased (ADR-0191 §8)', () => {
+    const inS3 = { ATTACHMENT_STORE: 's3', ATTACHMENT_S3_BUCKET: 'example-files', ATTACHMENT_S3_REGION: 'us-east-1' };
+    const erasuresOf = async (status: { readonly erasures: number; readonly toReapply: number; readonly notCopied: number }, env: Record<string, string> = inS3, more: Partial<DoctorAdapters> = {}) =>
+      (await runDoctor(installationEnv(env), adapters({ erasures: () => Promise.resolve(status), ...more }))).filter(({ check }) => check === 'erasures');
+
+    it.each([
+      ['nobody was', { erasures: 0, toReapply: 0, notCopied: 0 }, [{ status: 'skip', code: 'ERASURES_NONE' }]],
+      ['the register is whole', { erasures: 3, toReapply: 0, notCopied: 0 }, [{ status: 'ok', code: 'ERASURE_REGISTER_READY', facts: { erasures: 3 } }]],
+      ['a backup brought some back', { erasures: 3, toReapply: 2, notCopied: 0 }, [{ status: 'fail', code: 'ERASURES_TO_REAPPLY', facts: { erasures: 2 } }]],
+      ['the copy of the register lacks some', { erasures: 3, toReapply: 0, notCopied: 1 }, [{ status: 'warn', code: 'ERASURES_NOT_COPIED', facts: { erasures: 1 } }]],
+      [
+        'both',
+        { erasures: 3, toReapply: 1, notCopied: 1 },
+        [
+          { status: 'fail', code: 'ERASURES_TO_REAPPLY', facts: { erasures: 1 } },
+          { status: 'warn', code: 'ERASURES_NOT_COPIED', facts: { erasures: 1 } },
+        ],
+      ],
+    ])('says when %s', async (_name, status, expected) => {
+      expect(await erasuresOf(status)).toEqual(expected.map((each) => ({ check: 'erasures', ...each })));
+    });
+
+    it('warns that the files, and the register with them, are in the database that a backup would restore', async () => {
+      expect(await erasuresOf({ erasures: 1, toReapply: 0, notCopied: 0 }, {})).toEqual([{ check: 'erasures', status: 'warn', code: 'ERASURE_REGISTER_IN_DATABASE', facts: { erasures: 1 } }]);
+    });
+
+    it('asks nothing without the database, or without knowing where the files are', async () => {
+      const never = { erasures: () => Promise.reject(new Error('asked')) };
+      expect(await erasuresOf({ erasures: 1, toReapply: 1, notCopied: 0 }, inS3, { ...never, database: () => unreachable })).toEqual([{ check: 'erasures', status: 'skip', code: 'SKIPPED_NO_DATABASE' }]);
+      expect(await erasuresOf({ erasures: 1, toReapply: 1, notCopied: 0 }, { ATTACHMENT_STORE: 'ftp' }, never)).toEqual([{ check: 'erasures', status: 'skip', code: 'SKIPPED_INVALID_CONFIGURATION' }]);
+    });
+  });
+
   it('runs every check, in order', async () => {
     const findings = await runDoctor(installationEnv({ GMAIL_OAUTH_CLIENT_ID: 'example.apps.googleusercontent.com', GMAIL_OAUTH_CLIENT_SECRET: 'gmail-secret' }), adapters());
 
     expect([...new Set(findings.map((item) => item.check))]).toEqual([...DOCTOR_CHECKS]);
     expect(findings.filter((item) => item.check === 'mailboxes').map((item) => item.code)).toEqual(['GMAIL_CLIENT_CONFIGURED', 'MAILBOXES_STATUS']);
     expect(findings.filter((item) => item.status !== 'ok')).toEqual([
+      { check: 'erasures', status: 'skip', code: 'ERASURES_NONE' },
       { check: 'videos', status: 'skip', code: 'ARTICLE_VIDEOS_OFF' },
       { check: 'captions', status: 'skip', code: 'CAPTION_GENERATOR_OFF' },
       { check: 'customer-public-url', status: 'skip', code: 'CUSTOMER_PUBLIC_URL_UNSET' },
@@ -143,7 +178,7 @@ describe('runDoctor', () => {
     const findings = await runDoctor(installationEnv({ MONGODB_URI: 'nope', AGENT_IDENTITY_PROVIDERS: '[' }), adapters({ database: () => ((opened = true), reachable) }));
 
     expect(opened).toBe(false);
-    expect(findings.filter((item) => item.code === 'SKIPPED_INVALID_CONFIGURATION').map((item) => item.check)).toEqual(['mongodb', 'databases', 'migrations', 'clock', 'attachments', 'sign-in']);
+    expect(findings.filter((item) => item.code === 'SKIPPED_INVALID_CONFIGURATION').map((item) => item.check)).toEqual(['mongodb', 'databases', 'migrations', 'clock', 'attachments', 'erasures', 'sign-in']);
   });
 
   it('reports a database that cannot even be built (a connection string the driver refuses) as a failure, and skips what needs it', async () => {

@@ -4,8 +4,11 @@ import { createGuardedFetch } from '../shared/infrastructure/jose/guarded-jwks-f
 import { articleVideoStoreOf } from '../knowledge/infrastructure/article-videos/article-video-store.config.js';
 import { captionGeneratorOf } from '../knowledge/infrastructure/caption-generator/caption-generator.config.js';
 import { loadWidgetBundle } from '../installation/infrastructure/widget-bundle/file-widget-bundle.source.js';
+import type { ErasureRegisterStatus } from '../privacy/infrastructure/persistence/mongo-erasure-register.js';
+import { erasureStatusOf } from '../privacy/infrastructure/reapply/erasure-status.js';
 import { MIGRATIONS } from '../shared/infrastructure/migrations/registry.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
+import { InstallationDatabase } from '../shared/infrastructure/persistence/installation-database.js';
 import { SystemClock } from '../shared/infrastructure/system-clock.js';
 import type { AttachmentStoreProbe } from '../ticketing/infrastructure/attachments/attachment-store.probe.js';
 import { attachmentStoreOf } from '../ticketing/infrastructure/attachments/attachment-store.factory.js';
@@ -35,6 +38,12 @@ function doctorAttachmentStoreOf(config: AttachmentsConfig, database: () => Mong
   return attachmentStoreOf(config, shared as TenantModels);
 }
 
+/** `runDoctor` asks it only once the database answered. */
+async function erasuresIn(config: AttachmentsConfig, database: MongoDoctorDatabase | undefined): Promise<ErasureRegisterStatus> {
+  if (database === undefined) throw new Error('MongoDB is not configured');
+  return erasureStatusOf(new InstallationDatabase(await database.sharedConnection(), await database.directoryConnection()), config);
+}
+
 /**
  * Every check of `doctor` on `env`, with the real adapters (the installation's MongoDB, its attachment store, the providers' discovery, DNS and TLS), and the database
  * connection it opened closed again. What `doctor` prints, and what the panel's «Instalación» page shows (ADR-0052 §5), run in the API's own process.
@@ -46,6 +55,7 @@ export async function diagnoseInstallation(env: NodeJS.ProcessEnv, options: Pick
     return await runDoctor(env, {
       database: (uri, serverSelectionTimeoutMs) => (database = new MongoDoctorDatabase(uri, { serverSelectionTimeoutMs, clock })),
       attachmentStore: (config) => doctorAttachmentStoreOf(config, () => database),
+      erasures: (config) => erasuresIn(config, database),
       articleVideoStore: (config) => articleVideoStoreOf(config, clock),
       captionGenerator: captionGeneratorOf,
       discovery: new GuardedProviderDiscovery({ STRICT: createGuardedFetch(), INSTALLATION: createInstallationFetch() }),

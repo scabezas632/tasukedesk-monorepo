@@ -5,6 +5,11 @@ export interface ErasureTarget extends ErasureReach {
   /** The ones the officer left out: nobody touches them. */
   readonly kept: readonly string[];
   readonly at: Date;
+  /**
+   * It was erased before and a backup brought it back (ADR-0191 §8). A ticket that was still open in that backup is erased too, and closed: nobody is attending it, because it was
+   * solved before the erasure started.
+   */
+  readonly restored?: true;
 }
 
 /**

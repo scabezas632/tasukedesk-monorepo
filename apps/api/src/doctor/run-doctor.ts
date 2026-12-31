@@ -12,6 +12,7 @@ import type { Migration } from '../shared/infrastructure/migrations/migration.js
 import type { Clock } from '../shared/kernel/clock.js';
 import type { Option } from '../shared/kernel/result.js';
 import { PROBE_TIMEOUT_MS } from '../ticketing/infrastructure/attachments/attachment-store.probe.js';
+import type { ErasureRegisterStatus } from '../privacy/infrastructure/persistence/mongo-erasure-register.js';
 import type { AttachmentStoreProbe } from '../ticketing/infrastructure/attachments/attachment-store.probe.js';
 import { attachmentStoreLabel } from '../ticketing/infrastructure/attachments/attachment-store.factory.js';
 import type { AttachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
@@ -21,6 +22,7 @@ import { checkCaptionGenerator } from './checks/caption-generator.check.js';
 import { checkClock } from './checks/clock.check.js';
 import { checkConfiguration } from './checks/configuration.check.js';
 import { checkDatabases } from './checks/databases.check.js';
+import { checkErasures } from './checks/erasures.check.js';
 import { checkGeneratedSecrets } from './checks/generated-secrets.check.js';
 import { checkMailboxes } from './checks/mailboxes.check.js';
 import { checkMigrations } from './checks/migrations.check.js';
@@ -37,6 +39,8 @@ export interface DoctorAdapters {
   /** Called once, only with a valid `MONGODB_URI`. */
   database(uri: string, serverSelectionTimeoutMs: number): DoctorDatabase;
   attachmentStore(config: AttachmentsConfig): AttachmentStoreProbe;
+  /** ADR-0191 §8: of every organization, asked only when the database answered. */
+  erasures(config: AttachmentsConfig): Promise<ErasureRegisterStatus>;
   /** ADR-0170 §1: `None` in an installation that keeps no videos. */
   articleVideoStore(config: ArticleVideoStoreConfig): Option<ArticleVideoStore>;
   /** ADR-0179 §7: `None` where nobody writes the subtitles. */
@@ -159,6 +163,10 @@ export async function runDoctor(env: NodeJS.ProcessEnv, adapters: DoctorAdapters
     const labels = { store: attachmentStoreLabel(attachments), ...(attachments.previous === undefined ? {} : { previousStore: attachmentStoreLabel(attachments.previous) }) };
     findings.push(...(await guarded('attachments', () => checkAttachmentStore(adapters.attachmentStore(attachments), { ...labels, clock: adapters.clock, timeoutMs }))));
   }
+
+  if (attachments === undefined) findings.push(...skipped('erasures', 'SKIPPED_INVALID_CONFIGURATION'));
+  else if (reachable === undefined) findings.push(...skipped('erasures', noDatabase));
+  else findings.push(...(await guarded('erasures', async () => checkErasures(await adapters.erasures(attachments), { inDatabase: attachments.store === 'gridfs' }))));
 
   const { s3 } = config.articleVideos ?? {};
   const videos = config.articleVideos === undefined ? undefined : adapters.articleVideoStore(config.articleVideos);

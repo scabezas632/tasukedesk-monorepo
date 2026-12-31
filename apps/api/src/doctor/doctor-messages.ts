@@ -14,6 +14,7 @@ export const CHECK_TITLES: Readonly<Record<DoctorCheck, string>> = {
   migrations: 'Migraciones',
   clock: 'Reloj',
   attachments: 'Adjuntos',
+  erasures: 'Personas eliminadas',
   videos: 'Videos de artículos',
   captions: 'Subtítulos de los videos',
   'sign-in': 'Ingreso de agentes',
@@ -63,6 +64,8 @@ export const NOTES = {
         ? `El almacén de adjuntos (${show(f, 'store')}) permite escribir, leer y borrar.`
         : `El almacén de adjuntos (${show(f, 'store')}) y el anterior (${show(f, 'previousStore')}), del que se leen los adjuntos aún no copiados, permiten escribir, leer y borrar.`,
   },
+  ERASURES_NONE: { text: fixed('Todavía no se eliminaron los datos de ninguna persona: no hay nada que volver a eliminar si se restaura un respaldo.') },
+  ERASURE_REGISTER_READY: { text: (f) => `El registro de los datos eliminados (${show(f, 'erasures')}) está copiado en el almacén de adjuntos, fuera de la base.` },
   ARTICLE_VIDEO_STORE_READY: {
     text: (f) =>
       `El almacén de videos (${show(f, 'store')}) permite subir, leer y borrar con direcciones temporales${
@@ -109,6 +112,21 @@ export const NOTES = {
 
 /** Outcomes the operator must act on (fail) or should look at (warn). */
 export const PROBLEMS = {
+  ERASURES_TO_REAPPLY: {
+    text: (f) => `Volvieron datos que se habían eliminado a pedido de su titular (${show(f, 'erasures')} eliminaciones).`,
+    cause: fixed('Se restauró un respaldo de la base anterior a esas eliminaciones.'),
+    fix: fixed('Ejecute el rol `privacy reapply` antes de abrir el servicio (docs/14, «Restaurar»): vuelve a eliminarlos en todas las organizaciones.'),
+  },
+  ERASURES_NOT_COPIED: {
+    text: (f) => `El registro de los datos eliminados no tiene su copia al día fuera de la base (faltan ${show(f, 'erasures')}).`,
+    cause: fixed('El archivo del registro no está en el almacén de adjuntos, o es anterior a las últimas eliminaciones.'),
+    fix: fixed('Ejecute el rol `privacy reapply`: además de volver a eliminar, escribe la copia que falta.'),
+  },
+  ERASURE_REGISTER_IN_DATABASE: {
+    text: (f) => `El registro de los datos eliminados (${show(f, 'erasures')}) está en la misma base que protege.`,
+    cause: fixed('Los adjuntos se guardan en MongoDB (ATTACHMENT_STORE=gridfs), y el registro con ellos: al restaurar un respaldo se pierden las eliminaciones posteriores.'),
+    fix: fixed('Guarde los adjuntos en S3 (ATTACHMENT_STORE=s3, docs/14) o, antes de restaurar, copie aparte el registro (docs/14, «Restaurar»).'),
+  },
   CONFIG_INVALID: {
     text: fixed('La configuración no es válida: la API no arrancaría con ella.'),
     cause: (f) => `Falta el valor o no es válido en: ${show(f, 'variables')}.`,

@@ -9,13 +9,16 @@ import { AttachmentUploaderType } from '../../domain/attachment.js';
 import { ERASED_PERSON } from '../../../shared/kernel/erased-person.js';
 import { CommonReplyStatus } from '../../domain/common-reply.js';
 import { DeliveryStatus } from '../../domain/message.js';
-import { MessageVisibility } from '../../domain/ticket-vocabulary.js';
+import { NO_SLA_DUE } from '../../domain/ticket-sla.js';
+import { DiscardReason, MessageVisibility, TicketStateType } from '../../domain/ticket-vocabulary.js';
+import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { FieldRequestLinkStore } from '../links/field-request-link.store.js';
 import type { CommonReplyDoc } from './common-reply.schema.js';
 import type { FieldRequestDoc } from './mongo-field-request.log.js';
 import { isOpenTicket, MongoPersonTickets } from './mongo-person-tickets.js';
 import type { PersonTicketCollections } from './mongo-person-tickets.js';
 import type { TicketActivityDoc } from './ticket-activity.schema.js';
+import type { TicketDoc } from './ticket.schema.js';
 import type { ZendeskImportItemDoc } from './zendesk-import-item.schema.js';
 
 export interface TicketingPersonalDataDeps extends PersonTicketCollections {
@@ -26,6 +29,8 @@ export interface TicketingPersonalDataDeps extends PersonTicketCollections {
   readonly links: Pick<FieldRequestLinkStore, 'forget'>;
   readonly store: Pick<AttachmentStore, 'delete'>;
   readonly unitOfWork: UnitOfWork;
+  /** The status of a product a ticket is closed in. Only for what a backup brought back open (`ErasureTarget.restored`). */
+  readonly closedStatusOf?: (productId: string) => Promise<string | undefined>;
 }
 
 const NOBODY = toBinary(ERASED_PERSON.id);
@@ -73,7 +78,7 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
 
   async erase(target: ErasureTarget): Promise<void> {
     for (const ticketId of target.erased) {
-      if (await this.emptyTicket(toBinary(ticketId), target.at)) await this.deleteFiles({ ticketId: toBinary(ticketId) });
+      if (await this.emptyTicket(toBinary(ticketId), target)) await this.deleteFiles({ ticketId: toBinary(ticketId) });
     }
     for (const ticketId of target.inCopy) await this.takeOut(toBinary(ticketId), target);
     await this.deleteFiles({ ticketId: null, uploaderType: AttachmentUploaderType.CONTACT, uploadedBy: { $in: target.contactIds.map(toBinary) } });
@@ -95,15 +100,17 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
     return opened + whole + texts + replies + files + pending + named + elsewhere.length;
   }
 
-  /** `false` when it is not there or somebody has it open again: then nothing of it is touched, and `remaining` counts it. */
-  private async emptyTicket(_id: Binary, at: Date): Promise<boolean> {
+  /** `false` when it is not there or somebody has it open again: then nothing of it is touched, and `remaining` counts it. One that a backup brought back open is nobody's: it is closed. */
+  private async emptyTicket(_id: Binary, { at, restored }: ErasureTarget): Promise<boolean> {
     const { tickets, messages, conversations, commonReplies, activity, fieldRequests, importItems, links } = this.deps;
     const done = await this.deps.unitOfWork.run(async () => {
       const ticket = await tickets.findOne({ _id });
-      if (ticket === null || isOpenTicket(ticket)) return Ok(false);
+      if (ticket === null) return Ok(false);
+      const closing = !isOpenTicket(ticket) ? {} : restored === true ? await this.closingOf(ticket, at) : undefined;
+      if (closing === undefined) return Ok(false);
       if (!(ticket.erasedAt instanceof Date)) {
-        const sla = ticket.sla === null || ticket.sla === undefined ? {} : { 'sla.policyId': null }; // the terms of one company would name it
-        await tickets.updateOne({ _id }, { $set: { ...EMPTIED_TICKET, ...sla, erasedAt: at }, $inc: { version: 1 } });
+        const sla = 'sla' in closing || ticket.sla === null || ticket.sla === undefined ? {} : { 'sla.policyId': null }; // the terms of one company would name it
+        await tickets.updateOne({ _id }, { $set: { ...EMPTIED_TICKET, ...sla, ...closing, erasedAt: at }, $inc: { version: 1 } });
       }
       const ofTicket = { ticketId: _id };
       await messages.updateMany({ ...ofTicket, 'reply.status': DeliveryStatus.SCHEDULED }, { $set: { 'reply.status': DeliveryStatus.CANCELLED } });
@@ -120,6 +127,17 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
       return Ok(true);
     });
     return done.unwrap();
+  }
+
+  /**
+   * How a ticket that a backup brought back open ends: closed, or discarded when it had no product. Its clocks go, because they would keep running and the times they had when it was
+   * solved are lost. `undefined` when nobody knows how to close it.
+   */
+  private async closingOf({ state, productId, statusId, workflowVersion }: TicketDoc, at: Date): Promise<Record<string, unknown> | undefined> {
+    const ended = { sla: null, slaDueKey: NO_SLA_DUE, slaBreachAt: null, statusChangedAt: at, retentionStartsAt: at };
+    if (state === TicketStateType.PENDING_TRIAGE) return { ...ended, state: TicketStateType.DISCARDED, discard: { reason: DiscardReason.NOT_SUPPORT, discardedAt: at, previous: null } };
+    const closed = productId === null || statusId === null || workflowVersion === null ? undefined : await this.deps.closedStatusOf?.(fromBinary(productId));
+    return closed === undefined ? undefined : { ...ended, statusId: toBinary(closed), statusCategory: StatusCategory.CLOSED };
   }
 
   /** Somebody else's ticket: what the person wrote in it, their addresses, and the texts of others that the officer chose. */

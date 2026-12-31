@@ -8,6 +8,7 @@ import type { ErasureTarget } from '../../../../privacy/application/ports/person
 import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
 import type { TenantScopedCollection } from '../../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { NO_SLA_DUE } from '../../../domain/ticket-sla.js';
 import { TicketStateType } from '../../../domain/ticket-vocabulary.js';
 import { AttachmentSchema } from '../attachment.schema.js';
 import { CommonReplySchema } from '../common-reply.schema.js';
@@ -39,6 +40,7 @@ const idOf = (kind: string, n: number): string => `00000000-0000-7000-8000-${kin
 const [ANA, EVA, AGENT, TEAM, PRODUCT, COMPANY, STATUS, TOPIC, ACME_POLICY] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => idOf('c', n)) as [string, string, string, string, string, string, string, string, string];
 /** Whatever was hers, in any form it was written: nothing with these is left. */
 const HERS = /\bana\b|perez|ana@acme/i;
+const CLOSED = idOf('c', 10);
 const AT = new Date('2027-02-01T10:00:00.000Z');
 const day = (n: number): Date => new Date(Date.UTC(2027, 0, n));
 
@@ -67,6 +69,7 @@ describe('TicketingPersonalDataHolder', () => {
       links: new MongoFieldRequestLinkStore(links),
       store,
       unitOfWork: new MongoTransactionRunner(db.connection),
+      closedStatusOf: (productId) => Promise.resolve(productId === PRODUCT ? CLOSED : undefined),
     });
     await Promise.all([links.init(), ...Object.values(SCHEMAS).map(([model]) => db.connection.model(model).init())]);
   });
@@ -239,6 +242,26 @@ describe('TicketingPersonalDataHolder', () => {
       expect(await everything()).toBe(before);
       expect(await bytesOf(attached)).toBe(true);
       expect(await holder.remaining(target({ erased: [id] }))).toBeGreaterThan(0);
+    });
+
+    it.each([
+      ['open', { statusCategory: 'OPEN', solvedAt: null }, { state: 'PRODUCT', statusCategory: 'CLOSED', discard: null }],
+      ['in triage', { state: 'PENDING_TRIAGE', statusCategory: null, statusId: null, productId: null, ownerTeamId: null }, { state: 'DISCARDED', statusCategory: null, discard: { reason: 'NOT_SUPPORT', discardedAt: AT, previous: null } }],
+    ])('is erased and closed when a backup brought it back %s', async (_name, over, expected) => {
+      const id = await ticket(1, ANA, over);
+      await message(id, { type: 'CONTACT', id: ANA }, 'It fails');
+      await holder.erase(target({ erased: [id], restored: true }));
+      expect(await everything()).not.toMatch(HERS);
+      const { statusId, ...doc } = await row('tickets', id);
+      expect(doc).toMatchObject({ ...expected, version: 4, erasedAt: AT, sla: null, slaDueKey: NO_SLA_DUE, slaBreachAt: null, statusChangedAt: AT, retentionStartsAt: AT });
+      expect(statusId === null ? null : fromBinary(statusId as never)).toBe(expected.state === 'PRODUCT' ? CLOSED : null);
+      expect(await holder.remaining(target({ erased: [id], restored: true }))).toBe(0);
+    });
+
+    it('keeps its status and its times when a backup brought it back solved', async () => {
+      const id = await ticket(1, ANA);
+      await holder.erase(target({ erased: [id], restored: true }));
+      expect(await row('tickets', id)).toMatchObject({ statusCategory: 'SOLVED', solvedAt: day(4), sla: { resolution: { elapsedMinutes: 12 } }, erasedAt: AT });
     });
 
     it('is not touched when it is of another organization', async () => {
