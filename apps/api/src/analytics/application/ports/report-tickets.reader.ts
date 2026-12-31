@@ -8,6 +8,12 @@ export interface ReportSlaClock {
   readonly dueAt: Date | null;
 }
 
+/** A chosen option of a custom field, with the name it had when it was chosen: the options a product signs are in no catalog (ADR-0118 §7). */
+export interface ReportOption {
+  readonly value: string;
+  readonly label: string | null;
+}
+
 /** What a report reads of a ticket as it is now (ADR-0192 §3): ids, closed sets and instants. Never its content, nor a free text of its form. */
 export interface ReportTicket {
   readonly ticketId: string;
@@ -25,7 +31,7 @@ export interface ReportTicket {
   /** The tags of the ticket itself, never the ones of its company. */
   readonly tagIds: readonly string[];
   /** The chosen options by field: only of a `SELECT`, a `MULTI_SELECT` or a `CHECKBOX` (`true` or `false`). A field without an answer is absent. */
-  readonly options: ReadonlyMap<string, readonly string[]>;
+  readonly options: ReadonlyMap<string, readonly ReportOption[]>;
   readonly firstResponseAt: Date | null;
   readonly firstResponseClock: ReportSlaClock | null;
   readonly resolutionClock: ReportSlaClock | null;

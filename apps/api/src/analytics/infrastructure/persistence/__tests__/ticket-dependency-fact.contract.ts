@@ -63,6 +63,23 @@ export function ticketDependencyFactStoreContract(make: () => Promise<{ readonly
     expect(await ids(hoursAfter(10), hoursAfter(20))).toEqual([factDependency(1), factDependency(4), factDependency(5)]);
   });
 
+  it('lists the requests a product received, where they were first opened, the oldest first and never past the limit (ADR-0192)', async () => {
+    const received = (product = TI, limit = 10) => store.listReceivedBetween(product, hoursAfter(10), hoursAfter(20), limit);
+    await store.record(dependencyIds(1), openedAt(15));
+    await store.record(dependencyIds(2), openedAt(10));
+    await store.record(dependencyIds(3), openedAt(20)); // after it
+    await store.record(dependencyIds(4), openedAt(1));
+    await store.record(dependencyIds(4), resolvedAt(4, 2));
+    await store.record(dependencyIds(4), reopenedAt(12, 3)); // a reopening is not another request
+    await store.record(dependencyIds(5, { dependentProductId: OTHER_PRODUCT }), openedAt(12));
+    await store.record(dependencyIds(6), resolvedAt(12, 2)); // its opening has not arrived
+
+    expect((await received()).map((fact) => fact.dependencyId)).toEqual([factDependency(2), factDependency(1)]);
+    expect((await received(TI, 1)).map((fact) => fact.dependencyId)).toEqual([factDependency(2)]);
+    expect(await received('not-an-id')).toEqual([]);
+    expect(await inTenant(OTHER_TENANT_ID, () => received())).toEqual([]);
+  });
+
   it('never lists a resolution whose opening has not arrived, another origin product or a product that is not an id', async () => {
     await store.record(dependencyIds(1), resolvedAt(3, 2));
     await store.record(dependencyIds(2, { originProductId: OTHER_PRODUCT }), openedAt(1));

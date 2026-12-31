@@ -34,6 +34,16 @@ export class InMemoryTicketDependencyFactStore implements TicketDependencyFactSt
     );
   }
 
+  listReceivedBetween(dependentProductId: string, from: Date, to: Date, limit: number): Promise<readonly TicketDependencyFact[]> {
+    const product = canonicalUuid(dependentProductId);
+    const openedAtOf = (fact: TicketDependencyFact): Date | undefined => openIntervalsOf(fact.transitions)[0]?.start;
+    const received = this.rows.values().filter((fact) => {
+      const openedAt = openedAtOf(fact);
+      return fact.dependentProductId === product && openedAt !== undefined && openedAt >= from && openedAt < to;
+    });
+    return Promise.resolve(received.sort((a, b) => (openedAtOf(a) as Date).getTime() - (openedAtOf(b) as Date).getTime()).slice(0, Math.max(limit, 0)));
+  }
+
   firstOpenedAtOf(originProductId: string, originTicketIds: readonly string[]): Promise<ReadonlyMap<string, Date>> {
     const product = canonicalUuid(originProductId);
     const tickets = new Set(originTicketIds.flatMap((ticketId) => canonicalUuid(ticketId) ?? []));

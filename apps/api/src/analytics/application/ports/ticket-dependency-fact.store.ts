@@ -34,6 +34,11 @@ export interface TicketDependencyFactStore {
    * (still open, or last resolved at `from` or later). The computation clips their intervals to the period. A product that is not an id answers nothing.
    */
   listWaitingBetween(originProductId: string, from: Date, to: Date): Promise<readonly TicketDependencyFact[]>;
+  /**
+   * The dependencies on tickets of the dependent product first opened in `[from, to)`: the internal requests it received (ADR-0192). At most `limit`: a caller that
+   * must know whether there are more asks for one beyond its cap. A product that is not an id answers nothing.
+   */
+  listReceivedBetween(dependentProductId: string, from: Date, to: Date, limit: number): Promise<readonly TicketDependencyFact[]>;
   /** For each of these tickets of the origin product that has a dependency, resolved or not, when the first of them was opened (ADR-0164). A ticket without one is absent. */
   firstOpenedAtOf(originProductId: string, originTicketIds: readonly string[]): Promise<ReadonlyMap<string, Date>>;
   /**

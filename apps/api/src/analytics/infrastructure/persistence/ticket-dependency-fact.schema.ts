@@ -51,3 +51,5 @@ export const TicketDependencyFactSchema = new Schema<TicketDependencyFactDoc>(
 
 // The dependencies of the tickets of a product that may have been open in a period (ADR-0110 §6).
 TicketDependencyFactSchema.index({ tenantId: 1, originProductId: 1, openedAt: 1 });
+// The internal requests a product received in a period (ADR-0192 §5).
+TicketDependencyFactSchema.index({ tenantId: 1, dependentProductId: 1, openedAt: 1 });

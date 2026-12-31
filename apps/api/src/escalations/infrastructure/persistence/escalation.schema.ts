@@ -206,6 +206,8 @@ EscalationSchema.index({ tenantId: 1, teamId: 1, state: 1, levelSlaDueKey: 1, _i
 EscalationSchema.index({ tenantId: 1, teamId: 1, state: 1, 'closure.at': -1, _id: -1 });
 EscalationSchema.index({ tenantId: 1, productId: 1, state: 1, levelSlaDueKey: 1, _id: -1 });
 EscalationSchema.index({ tenantId: 1, productId: 1, state: 1, 'closure.at': -1, _id: -1 });
+// ADR-0192 §5: the escalations of a product opened in a period, whatever became of them.
+EscalationSchema.index({ tenantId: 1, productId: 1, openedAt: 1 });
 // ADR-0056 §5: «Mis derivaciones», the open escalations of a help desk's tickets, each group by the nearest due first, then oldest first.
 EscalationSchema.index({ tenantId: 1, ownerTeamId: 1, state: 1, levelSlaDueKey: 1, _id: 1 });
 // ADR-0062 §4: «Derivé yo», the escalations an agent opened: the open ones in the order of the help desk's groups, the closed ones the most recently closed

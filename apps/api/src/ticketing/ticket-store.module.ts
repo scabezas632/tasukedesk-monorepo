@@ -15,6 +15,7 @@ import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-cont
 import type { TicketSplitsReader } from './application/ports/ticket-splits.reader.js';
 import type { TicketRepository } from './domain/ticket.repository.js';
 import { MongoBulletinTickets } from './infrastructure/persistence/mongo-bulletin-tickets.js';
+import { MongoReportTicketsReader } from './infrastructure/persistence/mongo-report-tickets.reader.js';
 import { MongoResolutionTicketsReader } from './infrastructure/persistence/mongo-resolution-tickets.reader.js';
 import { MongoSupportTicketCountsReader } from './infrastructure/persistence/mongo-support-ticket-counts.reader.js';
 import { MongoTicketRepository } from './infrastructure/persistence/mongo-ticket.repository.js';
@@ -24,7 +25,7 @@ import type { EmailConversationDoc } from './infrastructure/persistence/email-co
 import { MongoPersonTickets } from './infrastructure/persistence/mongo-person-tickets.js';
 import { TicketDependencySchema } from './infrastructure/persistence/ticket-dependency.schema.js';
 import type { TicketDependencyDoc } from './infrastructure/persistence/ticket-dependency.schema.js';
-import { RESOLUTION_TICKETS_READER, SUPPORT_TICKET_COUNTS_READER } from '../analytics/analytics.tokens.js';
+import { REPORT_TICKETS_READER, RESOLUTION_TICKETS_READER, SUPPORT_TICKET_COUNTS_READER } from '../analytics/analytics.tokens.js';
 import { BULLETIN_TICKETS } from '../bulletins/bulletins.tokens.js';
 import { TicketSchema } from './infrastructure/persistence/ticket.schema.js';
 import type { TicketDoc } from './infrastructure/persistence/ticket.schema.js';
@@ -135,6 +136,12 @@ class TicketingEventRegistration implements OnModuleInit {
       useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new MongoResolutionTicketsReader(new TenantScopedCollection(model, tenants)),
       inject: [TICKET_MODEL, TENANT_CONTEXT],
     },
+    // Implements the analytics port `ReportTicketsReader`: what the report dashboards read of the tickets (ADR-0192 §5).
+    {
+      provide: REPORT_TICKETS_READER,
+      useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new MongoReportTicketsReader(new TenantScopedCollection(model, tenants)),
+      inject: [TICKET_MODEL, TENANT_CONTEXT],
+    },
     // Implements the bulletins port `BulletinTickets`: how many tickets are linked to each bulletin (ADR-0173 §5), never which.
     {
       provide: BULLETIN_TICKETS,
@@ -156,6 +163,6 @@ class TicketingEventRegistration implements OnModuleInit {
     },
     TicketingEventRegistration,
   ],
-  exports: [BULLETIN_TICKETS, PERSON_TICKETS, RESOLUTION_TICKETS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, CUSTOM_FIELD_UNIFICATION_TICKETS, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
+  exports: [BULLETIN_TICKETS, PERSON_TICKETS, REPORT_TICKETS_READER, RESOLUTION_TICKETS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, CUSTOM_FIELD_UNIFICATION_TICKETS, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
 })
 export class TicketStoreModule {}

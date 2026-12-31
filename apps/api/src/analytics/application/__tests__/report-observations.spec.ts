@@ -164,7 +164,7 @@ describe('what each measure sees (ADR-0192 §2)', () => {
   });
 
   it('reads the values of a ticket: one, several or none of each', () => {
-    const [one] = [...createdTickets([ticket('a', { topicId: 'topic', tagIds: ['x', 'y'], options: new Map([['field', ['north', 'south']]]) })])] as [ReportObservation];
+    const [one] = [...createdTickets([ticket('a', { topicId: 'topic', tagIds: ['x', 'y'], options: new Map([['field', [{ value: 'north', label: 'North' }, { value: 'south', label: null }]]]) })])] as [ReportObservation];
 
     expect(one.values({ by: 'TOPIC' })).toEqual(['topic']);
     expect(one.values({ by: 'COMPANY' })).toEqual([null]);

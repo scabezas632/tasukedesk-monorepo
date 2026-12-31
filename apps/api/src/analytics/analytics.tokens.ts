@@ -16,3 +16,7 @@ export const SUPPORT_TICKET_COUNTS_READER = Symbol('SupportTicketCountsReader');
 export const SUPPORT_ESCALATIONS_READER = Symbol('SupportEscalationsReader');
 /** `ResolutionTicketsReader`: what the resolution indicators ask of the tickets, implemented by ticketing (ADR-0165). */
 export const RESOLUTION_TICKETS_READER = Symbol('ResolutionTicketsReader');
+/** `ReportTicketsReader`: what the report dashboards ask of the tickets, implemented by ticketing (ADR-0192 §5). */
+export const REPORT_TICKETS_READER = Symbol('ReportTicketsReader');
+/** `ReportEscalationsReader`: what the report dashboards ask of the escalations, implemented by escalations (ADR-0192 §5). */
+export const REPORT_ESCALATIONS_READER = Symbol('ReportEscalationsReader');

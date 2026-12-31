@@ -29,6 +29,12 @@ export const waitingFilter = (originProductId: string, from: Date, to: Date): Re
   $or: [{ closedAt: null }, { closedAt: { $gte: from } }],
 });
 
+/** The dependencies on tickets of a product first opened in a period, served by the `tenantId + dependentProductId + openedAt` index (ADR-0192 §5). */
+export const receivedFilter = (dependentProductId: string, from: Date, to: Date): Record<string, unknown> => ({
+  dependentProductId: toBinary(dependentProductId),
+  openedAt: { $gte: from, $lt: to },
+});
+
 /** The opened dependencies of some tickets of a product, served by the same index: a product has few internal requests, and `openedAt` leaves out the rows without one. */
 export const openedOfTicketsFilter = (originProductId: string, originTicketIds: readonly string[]): Record<string, unknown> => ({
   originProductId: toBinary(originProductId),
@@ -81,6 +87,13 @@ export class MongoTicketDependencyFactStore implements TicketDependencyFactStore
     if (product === undefined) return [];
     return (await this.facts.find(waitingFilter(product, from, to))).map(toFact);
   }
+
+  async listReceivedBetween(dependentProductId: string, from: Date, to: Date, limit: number): Promise<readonly TicketDependencyFact[]> {
+    const product = canonicalUuid(dependentProductId);
+    if (product === undefined || limit < 1) return [];
+    return (await this.facts.find(receivedFilter(product, from, to), { sort: { openedAt: 1 }, limit })).map(toFact);
+  }
+
   async firstOpenedAtOf(originProductId: string, originTicketIds: readonly string[]): Promise<ReadonlyMap<string, Date>> {
     const product = canonicalUuid(originProductId);
     const tickets = originTicketIds.flatMap((ticketId) => canonicalUuid(ticketId) ?? []);
