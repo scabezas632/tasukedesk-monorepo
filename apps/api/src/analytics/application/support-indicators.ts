@@ -54,7 +54,7 @@ export const isResolution = (interval: StatusInterval): boolean =>
   interval.kind === 'STATUS' && (interval.statusCategory === StatusCategory.SOLVED || interval.statusCategory === StatusCategory.CLOSED);
 
 /** A status of a known category that still asks for work. A status whose category could not be resolved is not counted (ADR-0114 §4). */
-const isOpen = (interval: StatusInterval): boolean => interval.kind === 'STATUS' && interval.statusCategory !== null && !isResolution(interval);
+export const isOpen = (interval: StatusInterval): boolean => interval.kind === 'STATUS' && interval.statusCategory !== null && !isResolution(interval);
 
 /**
  * The tickets whose FIRST resolution (the first entry into a SOLVED or CLOSED status) was in the product and in `[from, to)`, each from its creation: its first
