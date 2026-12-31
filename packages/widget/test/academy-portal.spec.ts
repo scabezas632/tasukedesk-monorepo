@@ -190,6 +190,26 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await expect(part(academy, 'certificate')).toBeVisible();
   });
 
+  test('leads somewhere else when a search finds nothing', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const academy = await portal(page);
+    const field = part(academy, 'search-field');
+    await expect(field).toHaveAttribute('placeholder', copy('academy.searchExample'));
+    await field.fill('presupuesto conexión');
+    await expect(titled(academy, copy('academy.noneWith', { words: 'presupuesto conexión' }))).toBeVisible();
+    await expect(field).toBeFocused();
+    await expect(academy.getByRole('heading', { level: 3 })).toHaveText([copy('academy.oneWord', { word: 'presupuesto' }), copy('academy.oneWord', { word: 'conexión' }), copy('academy.byTopic'), copy('academy.elsewhere')]);
+    const help = page.locator('tasuke-academy > [slot="elsewhere"]');
+    await expect(help).toBeVisible();
+    expect((await boxOf(help)).height).toBeGreaterThanOrEqual(44);
+    expect((await boxOf(part(academy, 'elsewhere'))).x).toBeGreaterThan((await boxOf(part(academy, 'topics'))).x);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoSidewaysScroll(page);
+    await part(academy, 'article-button').first().press('Enter');
+    await part(academy, 'back').first().press('Enter');
+    await expect(titled(academy, copy('academy.noneWith', { words: 'presupuesto conexión' }))).toBeVisible();
+  });
+
   test('has an index of its parts beside a reading, which leads to each one and says where they are', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const academy = await portal(page);

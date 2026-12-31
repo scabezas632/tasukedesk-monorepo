@@ -113,10 +113,10 @@ function plateOf({ logo: { light, dark } }: PublicPageAppearance, says: string):
 }
 
 function linksOf({ locale, links }: AcademyPortalPage, slot = ''): string {
-  if (links.length === 0) return '';
-  const each = links.map(({ label, url }) => `<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`).join('');
-  return `<nav${slot} aria-label="${escapeHtml(COPY[locale].links)}">${each}</nav>`;
+  return links.length === 0 ? '' : `<nav${slot} aria-label="${escapeHtml(COPY[locale].links)}">${anchorsOf(links)}</nav>`;
 }
+
+const anchorsOf = (links: AcademyPortalPage['links'], slot = ''): string => links.map(({ label, url }) => `<a${slot} href="${escapeHtml(url)}">${escapeHtml(label)}</a>`).join('');
 
 const signInForm = ({ locale, accountName }: AcademyPortalPage, articleId = ''): string =>
   `<form method="post" action="/sign-in"><input type="hidden" name="${PORTAL_ARTICLE}" value="${escapeHtml(articleId)}"><button>${escapeHtml(COPY[locale].signIn(accountName))}</button></form>`;
@@ -152,6 +152,7 @@ function academyOf(page: AcademyPortalPage): string {
     <form slot="actions" method="post" action="/sign-out"><button>${escapeHtml(copy.signOut)}</button></form>
     <div slot="cover">${PORTAL_DRAWING}${motto}</div>
     ${linksOf(page, ' slot="links"')}
+    ${anchorsOf(page.links, ' slot="elsewhere"')}
     <p class="opening">${escapeHtml(copy.opening)}</p>
   </tasuke-academy>
   <noscript><p class="opening">${escapeHtml(copy.noScript)}</p></noscript>

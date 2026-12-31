@@ -64,7 +64,10 @@ describe('the page of a portal', () => {
     expect(slotOf(html, 'cover')).toMatch(/^<svg [\s\S]*<\/svg><p class="motto">Aprende a usar iBuilder<\/p>$/);
     // The academy has them in its foot, which is not of the colour of the page: they take the colour of what is around them.
     expect(html).toContain('[slot=links] a { color: inherit; }');
+    // And again where a search finds nothing (ADR-0186), each on its own: the academy draws them as buttons.
+    expect(html).toContain('<a slot="elsewhere" href="https://www.example.com/ayuda">Ayuda</a>');
     const bare = renderAcademyPortal(page(), INSIDE);
+    expect(bare).not.toContain('slot="elsewhere"');
     expect([bare.includes('slot="links"'), bare.includes('class="motto"'), slotOf(bare, 'cover').startsWith('<svg')]).toEqual([false, false, true]);
   });
 

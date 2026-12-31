@@ -45,6 +45,10 @@ const bones = (shape: SkeletonShape): TemplateResult => {
   }
 };
 
+/** Tasu beside what is said, where it shows: it is decorative, as the words always say the moment. Part `tasu`. */
+export const renderTasu = (element: Pick<StateHost<never>, 'tasuOn' | 'tasuImage'>, pose: TasuPose): TemplateResult | typeof nothing =>
+  element.tasuOn ? html`<img part="tasu" class="tasu" src=${element.tasuImage(pose)} alt="" width="96" height="96" @error=${showOwn(pose)} />` : nothing;
+
 /**
  * Loading, empty and error states. Loading is a skeleton with the shape of the view, hidden from assistive technology, which hears «Cargando…». Tasu appears only
  * in the empty and error states, and only with the brand layer and `tasu` on; the sentence always says the moment, so the art is decorative (`alt=""`).
@@ -57,8 +61,7 @@ export function renderState<Key extends string = MessageKey>(element: StateHost<
       <div class="skeleton" aria-hidden="true">${bones(shape)}</div>
     </div>`;
   }
-  const pose = element.tasuOn ? poseOf(view) : undefined;
-  const art = pose === undefined ? nothing : html`<img part="tasu" class="tasu" src=${element.tasuImage(pose)} alt="" width="96" height="96" @error=${showOwn(pose)} />`;
+  const art = renderTasu(element, poseOf(view));
   if (view.kind === 'empty') {
     return html`<div class="state" part="state">
       ${art}

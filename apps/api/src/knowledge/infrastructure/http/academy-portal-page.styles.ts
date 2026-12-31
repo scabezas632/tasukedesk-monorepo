@@ -60,7 +60,7 @@ export const ACADEMY_PORTAL_STYLES = `
     tasuke-academy:not(:defined) { display: grid; grid-template: minmax(4.25rem, auto) 1fr / minmax(0, 1fr) auto; min-height: 100vh; background: var(--surface); }
     tasuke-academy:not(:defined) > .opening { grid-column: 1 / -1; }
     tasuke-academy:not(:defined) > .whose { padding: 0 0 0 clamp(1.25rem, 10vw - 1.4rem, 4rem); background: var(--header); color: var(--header-ink); }
-    tasuke-academy:not(:defined) > :is([slot=cover], [slot=links]) { display: none; }
+    tasuke-academy:not(:defined) > :is([slot=cover], [slot=links], [slot=elsewhere]) { display: none; }
     tasuke-academy:not(:defined) > form { display: grid; align-items: center; padding: 0 clamp(.75rem, 10vw - 1.4rem, 4rem); background: var(--header); color: var(--header-ink); }
     @media (min-width: 60rem) {
       [slot=cover] .drawing { display: block; width: min(100%, 24rem); }

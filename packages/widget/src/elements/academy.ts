@@ -49,6 +49,7 @@ import type { AcademyMenu, MenuPage } from './academy-menu.js';
 import { inPlace, isDue, nextOf, courseStyles, renderLanguage, renderCourses, renderLearningPaths, timeOf, withTitle } from './academy-courses.js';
 import { isGone, LatestRead, LOADING, renderUnread, settled } from './academy-read.js';
 import type { Read } from './academy-read.js';
+import { ELSEWHERE, lookApart, nothingFoundStyles, renderNothingFound, renderNothingHead } from './academy-nothing-found.js';
 import { answeredOf, foundTitle, renderFound, renderSearch, searchStyles } from './academy-search.js';
 import type { Answered, Found } from './academy-search.js';
 import { renderTopic, topicProgress, topicStyles } from './academy-topic.js';
@@ -175,6 +176,7 @@ export class TasukeAcademy extends TasukeElement {
     companyStyles,
     menuStyles,
     searchStyles,
+    nothingFoundStyles,
     homeStyles,
     topicStyles,
     crumbStyles,
@@ -979,7 +981,8 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private look(api: WidgetApi, words: string): Promise<Read<Found> | undefined> {
-    return this.searchRead.of(searchArticles(api, words, this.readingLanguage).then((items): Found => ({ words, items })));
+    const find = (each: string) => searchArticles(api, each, this.readingLanguage);
+    return this.searchRead.of(find(words).then(async (items): Promise<Found> => (this.isCover && items.length === 0 ? { words, items, apart: await lookApart(words, find) } : { words, items })));
   }
 
   private submit(): void {
@@ -1087,6 +1090,7 @@ export class TasukeAcademy extends TasukeElement {
           results: this.results,
           open: isSearching || this.isCover,
           aside: list !== undefined && (list.kind === 'certificates' || isOfCompany(list)),
+          hint: this.isCover ? 'academy.searchExample' : 'academy.search',
           write: (words) => this.write(words),
           submit: () => this.submit(),
           clear: () => {
@@ -1100,6 +1104,12 @@ export class TasukeAcademy extends TasukeElement {
     const content =
       found === undefined
         ? this.renderContent(home)
+        : found.kind === 'ready' && found.value.apart !== undefined
+        ? renderNothingFound(this, found.value.apart, home.sections, {
+            open: (article, row) => this.openArticle(article, row),
+            seeTopic: (section) => this.goTo(topicOf(section)),
+            elsewhere: this.querySelector(`[slot="${ELSEWHERE}"]`) !== null,
+          })
         : renderFound(this, found, {
             open: (article, row) => this.openArticle(article, row),
             retry: () => {
@@ -1180,7 +1190,9 @@ export class TasukeAcademy extends TasukeElement {
   }
 
   private renderFoundHead(found: Answered): TemplateResult | typeof nothing {
-    if (found.kind === 'error' || found.value.items.length === 0) return nothing;
+    if (found.kind === 'error') return nothing;
+    if (found.value.apart !== undefined) return renderNothingHead(this, this.renderHead(foundTitle(this, found.value), this.renderAbout(this.t('academy.noneLooked'))));
+    if (found.value.items.length === 0) return nothing;
     return this.renderHead(foundTitle(this, found.value), this.renderAbout(this.t('academy.everywhere')));
   }
 

@@ -53,6 +53,9 @@ export const searchStyles = css`
     color: var(--_muted);
     opacity: 1;
   }
+  .search input:placeholder-shown {
+    text-overflow: ellipsis;
+  }
   .search input:focus-visible {
     outline-offset: 0;
     border-color: var(--_accent);
@@ -100,6 +103,8 @@ export const searchStyles = css`
 export interface Found {
   readonly words: string;
   readonly items: readonly FoundArticle[];
+  /** In a portal, when it found nothing: what each word finds by itself. */
+  readonly apart?: readonly Found[];
 }
 
 /** What a search has to show in place of the page: nothing while it is looking for the first time. */
@@ -114,24 +119,29 @@ export interface SearchField {
   readonly open: boolean;
   /** The page on screen has nothing of what it searches in. */
   readonly aside: boolean;
+  /** What the field says while it is empty. */
+  readonly hint: AcademyKey;
   readonly write: (words: string) => void;
   /** Enter: it is searched for at once. */
   readonly submit: () => void;
   readonly clear: () => void;
 }
 
-/** «2 artículos con «correo»». */
-export const foundTitle = (host: AcademyHost, { words, items }: Found): string => (items.length === 1 ? host.t('academy.foundOne', { words }) : host.t('academy.foundMany', { count: String(items.length), words }));
+/** «2 artículos con «correo»», or that there are none, which a portal says with the words too. */
+export function foundTitle(host: AcademyHost, { words, items, apart }: Found): string {
+  if (items.length === 0) return apart === undefined ? host.t('academy.noneTitle') : host.t('academy.noneWith', { words });
+  return items.length === 1 ? host.t('academy.foundOne', { words }) : host.t('academy.foundMany', { count: String(items.length), words });
+}
 
 /**
  * The field, the same one in every page, with what the search is doing said in it. Once it answered the page says it by itself, so there it is only said to assistive technology. Parts `search`,
  * `search-field`, `found` and `clear-search`.
  */
-export function renderSearch(host: AcademyHost, { words, results, open, aside, write, submit, clear }: SearchField): TemplateResult {
+export function renderSearch(host: AcademyHost, { words, results, open, aside, hint, write, submit, clear }: SearchField): TemplateResult {
   const said = (): string | typeof nothing => {
     if (results === undefined || results.kind === 'error') return nothing;
     if (results.kind === 'loading') return host.t('academy.searching');
-    return results.value.items.length === 0 ? host.t('academy.noneTitle') : foundTitle(host, results.value);
+    return foundTitle(host, results.value);
   };
   const press = (event: Event): void => {
     event.preventDefault();
@@ -147,7 +157,7 @@ export function renderSearch(host: AcademyHost, { words, results, open, aside, w
         type="search"
         autocomplete="off"
         maxlength=${MAX_WORDS}
-        placeholder=${host.t('academy.search')}
+        placeholder=${host.t(hint)}
         .value=${live(words)}
         @input=${(event: Event) => write((event.target as HTMLInputElement).value)}
       />
@@ -157,12 +167,16 @@ export function renderSearch(host: AcademyHost, { words, results, open, aside, w
   </form>`;
 }
 
+/** The piece of an article that says what was looked for. Part `excerpt`. */
+export const renderExcerpt = ({ excerpt, language }: FoundArticle): TemplateResult =>
+  html`<span class="excerpt" part="excerpt" lang=${language}>${excerpt.map(({ text, found }) => (found ? html`<strong>${text}</strong>` : text))}</span>`;
+
 /** What was found, in place of the page. Parts `results` and `excerpt`, or `state`. */
 export function renderFound(host: AcademyHost, results: Answered, { open, retry }: { readonly open: OpenRow; readonly retry: () => void }): TemplateResult {
   if (results.kind === 'error') return renderState<AcademyKey>(host, { kind: 'error', textKey: results.reason, retry });
   const { items } = results.value;
   if (items.length === 0) return renderState<AcademyKey>(host, { kind: 'empty', titleKey: 'academy.noneTitle', textKey: 'academy.noneText', pose: 'searching' });
   return html`<section class="card titles" part="results" aria-label=${foundTitle(host, results.value)}>
-    ${renderTitles(host, items, open, ({ excerpt, language }) => html`<span class="excerpt" part="excerpt" lang=${language}>${excerpt.map(({ text, found }) => (found ? html`<strong>${text}</strong>` : text))}</span>`)}
+    ${renderTitles(host, items, open, renderExcerpt)}
   </section>`;
 }
