@@ -21,13 +21,13 @@ export type CollectionDeclaration =
   | { readonly holds: 'IDS'; readonly what: string; readonly kept: Kept; readonly erasedBy?: ErasingContext }
   /** Data of the people who work here, which ADR-0191 leaves out. */
   | { readonly holds: 'AGENT'; readonly what: string; readonly kept: Kept }
-  /** Data of a customer, or text that may name one. */
-  | { readonly holds: 'CUSTOMER'; readonly what: string; readonly kept: Kept; readonly erasedBy: ErasingContext | 'EXPIRY' };
+  /** Data of a customer, or text that may name one. `CLOSING`: the request itself forgets who asked when it closes (ADR-0191 §8). */
+  | { readonly holds: 'CUSTOMER'; readonly what: string; readonly kept: Kept; readonly erasedBy: ErasingContext | 'EXPIRY' | 'CLOSING' };
 
 const nothing: CollectionDeclaration = { holds: 'NOTHING' };
 const ids = (what: string, kept: Kept, erasedBy?: ErasingContext): CollectionDeclaration => ({ holds: 'IDS', what, kept, ...(erasedBy === undefined ? {} : { erasedBy }) });
 const agent = (what: string, kept: Kept): CollectionDeclaration => ({ holds: 'AGENT', what, kept });
-const customer = (what: string, kept: Kept, erasedBy: ErasingContext | 'EXPIRY'): CollectionDeclaration => ({ holds: 'CUSTOMER', what, kept, erasedBy });
+const customer = (what: string, kept: Kept, erasedBy: ErasingContext | 'EXPIRY' | 'CLOSING'): CollectionDeclaration => ({ holds: 'CUSTOMER', what, kept, erasedBy });
 
 /** By the name of the collection, or of the bucket for what GridFS keeps in two (`<bucket>.files` and `<bucket>.chunks`). */
 export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclaration>> = {
@@ -63,6 +63,9 @@ export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclarat
   attachment_store_copies: nothing,
   ticket_search_settings: ids('the agent who chose the search engine', 'WHILE_USED'),
   retention_settings: ids('the agent who set the retention of the files', 'WHILE_USED'),
+
+  // Requests about personal data
+  personal_data_requests: customer('the name and the address of who asked, until the request closes', 'NO_LIMIT_YET', 'CLOSING'),
 
   // E-mail
   email_sent_replies: ids('the ids of each e-mail sent, in the mailbox', 'NO_LIMIT_YET'),

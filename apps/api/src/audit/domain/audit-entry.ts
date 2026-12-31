@@ -71,6 +71,8 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
   ['knowledge.article-', new Set(['number', 'reviewOn'])],
   // ADR-0170 §6: which exam it is now, a whole number.
   ['knowledge.exam-changed', new Set(['number'])],
+  // ADR-0191 §8: what was asked about personal data, its `PRI-` number and how the identity was checked, two closed sets and a pattern; never who asked.
+  ['privacy.request-', new Set(['kind', 'number', 'identityCheck'])],
 ];
 /**
  * Product owner decision 2026-11-25 (ADR-0104 §7): the trail shows which kinds of ticket content were turned on or off. The flags are booleans, opened only on

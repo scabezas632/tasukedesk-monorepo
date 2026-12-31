@@ -1211,6 +1211,14 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/bulletins/${b.bulletinId}/joined-drafts`, NOT_FOUND, { drafts: [{ id: a.bulletinDraftId, expectedVersion: 1 }] }),
     probe('attacker', 'POST', `/v1/bulletins/${a.bulletinId}/joined-drafts`, NOT_FOUND, { drafts: [{ id: b.bulletinDraftId, expectedVersion: 1 }] }),
   ],
+  // ADR-0191 §1: what people ask about their own data. B's request exists, and is nothing in A.
+  'GET /v1/privacy/requests': () => [probe('attacker', 'GET', '/v1/privacy/requests', 200)],
+  'POST /v1/privacy/requests': () => [probe('attacker', 'POST', '/v1/privacy/requests', 201, { kind: 'OBJECTION', email: 'somebody@example.test', askedOn: new Date().toISOString().slice(0, 10) })],
+  'GET /v1/privacy/requests/{id}': (_, b) => [probe('attacker', 'GET', `/v1/privacy/requests/${b.personalDataRequestId}`, NOT_FOUND)],
+  'PUT /v1/privacy/requests/{id}/identity-check': (_, b) => [probe('attacker', 'PUT', `/v1/privacy/requests/${b.personalDataRequestId}/identity-check`, NOT_FOUND, { identityCheck: 'OTHER' })],
+  'POST /v1/privacy/requests/{id}/extension': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/extension`, NOT_FOUND, { reason: 'COMPLEX' })],
+  'POST /v1/privacy/requests/{id}/answer': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/answer`, NOT_FOUND)],
+  'POST /v1/privacy/requests/{id}/rejection': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/rejection`, NOT_FOUND, { reason: 'WITHDRAWN' })],
   // ADR-0173 §6: the connections with the monitoring are the organization's own. B's exists, and is nothing in A.
   'GET /v1/monitoring/connections': () => [probe('attacker', 'GET', '/v1/monitoring/connections', 200)],
   'POST /v1/monitoring/connections': () => [probe('attacker', 'POST', '/v1/monitoring/connections', 201, { tool: 'OTHER', name: 'Another tool' })],

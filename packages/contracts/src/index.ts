@@ -1496,3 +1496,35 @@ export {
   switchStatusPageRequestSchema,
 } from './status-pages.js';
 export type { ChangeStatusPageAddressRequest, ConfigureStatusPagesRequest, StatusPages, SwitchStatusPageRequest } from './status-pages.js';
+export { privacyEventSchemas } from './privacy-events.js';
+export type { PrivacyEventType } from './privacy-events.js';
+export {
+  checkRequesterIdentityRequestSchema,
+  extendPersonalDataRequestRequestSchema,
+  listPersonalDataRequestsQuerySchema,
+  openPersonalDataRequestRequestSchema,
+  personalDataRequestExtensionReasonSchema,
+  personalDataRequestKindSchema,
+  personalDataRequestOpenedSchema,
+  personalDataRequestPageSchema,
+  personalDataRequestRejectionReasonSchema,
+  personalDataRequestSchema,
+  privacyAttendantSchema,
+  rejectPersonalDataRequestRequestSchema,
+  requesterIdentityCheckSchema,
+} from './privacy.js';
+export type {
+  CheckRequesterIdentityRequest,
+  ExtendPersonalDataRequestRequest,
+  ListPersonalDataRequestsQuery,
+  OpenPersonalDataRequestRequest,
+  PersonalDataRequest,
+  PersonalDataRequestExtensionReason,
+  PersonalDataRequestKind,
+  PersonalDataRequestOpened,
+  PersonalDataRequestPage,
+  PersonalDataRequestRejectionReason,
+  PrivacyAttendant,
+  RejectPersonalDataRequestRequest,
+  RequesterIdentityCheck,
+} from './privacy.js';

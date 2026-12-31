@@ -11,6 +11,7 @@ import { GrantProductRole } from '../../src/identity/application/grant-product-r
 import { LinkAgentIdentity } from '../../src/identity/application/link-agent-identity.js';
 import type { AgentTokenIssuer } from '../../src/identity/application/ports/agent-tokens.js';
 import { RegisterAgent } from '../../src/identity/application/register-agent.js';
+import { SetPrivacyOfficer } from '../../src/identity/application/set-privacy-officer.js';
 import { SetTenantAdmin } from '../../src/identity/application/set-tenant-admin.js';
 import { AGENT_TOKENS } from '../../src/identity/identity.tokens.js';
 import { configureProvider } from './identity-providers.js';
@@ -141,6 +142,8 @@ export interface Tenant {
   /** A monitoring tool of the organization (ADR-0173 §6), and its key. */
   readonly monitoringConnectionId: string;
   readonly monitoringKey: string;
+  /** What somebody asked about their own data (ADR-0191 §1). */
+  readonly personalDataRequestId: string;
   /** A service of its monitoring (ADR-0173 §7), which affects its component. */
   readonly monitoredServiceId: string;
   /** A tag of the product (ADR-0091): the ticket has it (`tagIds`), and so has its company (a `company_tags` row, and the ticket's read field `companyTagIds`). */
@@ -245,6 +248,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         const providerId = (await configureProvider(app, tenantId, `canary-${label.toLowerCase()}`, `https://sso.${label.toLowerCase()}.example.com`)).id;
         const bossId = await agent(`Canary Boss ${label}`, 'PRODUCT_ADMIN');
         expectOk(await app.get(SetTenantAdmin).execute({ actor: root, agentId: bossId, tenantAdmin: true }));
+        expectOk(await app.get(SetPrivacyOfficer).execute({ actor: root, agentId: bossId, privacyOfficer: true }));
         expectOk(await app.get(LinkAgentIdentity).execute({ actor: root, agentId: bossId, provider: 'google', subject }));
         const bobId = await agent(`Canary Bob ${label}`, 'AGENT');
         const created = expectOk(await app.get(CreateApiKey).execute({ actor: root, productId, label: `Canary Key ${label}`, scopes: ['tickets:create', 'tickets:read', 'analytics:read'] }));
@@ -277,6 +281,9 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const monitoring = (await http.post('/v1/monitoring/connections').set(boss).send({ tool: 'GRAFANA', name: `Canary Monitoring ${label}`, serviceLabel: `Canary Label ${label}` }).expect(201)).body as { id: string; key: string };
       await http.post('/v1/monitoring/services').set(boss).send({ names: [`canary-service-${label}`], componentIds: [serviceComponentId] }).expect(204);
       const monitoredServiceId = (await http.get('/v1/monitoring/services').set(boss).expect(200)).body.items[0].id as string;
+      const personalDataRequestId = await created(
+        http.post('/v1/privacy/requests').set(boss).send({ kind: 'ACCESS', name: `Canary Requester ${label}`, email: `requester@${label.toLowerCase()}-canary.example.com`, askedOn: new Date().toISOString().slice(0, 10) }),
+      );
       const bulletinUpdateId = (await http.get(`/v1/bulletins/${bulletinId}`).set(boss).expect(200)).body.updates[0].id as string;
       const groupCustomer = async (): Promise<Headers> => ({ 'group-key': productGroupId, Authorization: `Bearer ${await customerToken(groupIssuer)}` });
       await http.put(`/v1/me/bulletins/${bulletinId}/affected`).set(await groupCustomer()).expect(204);
@@ -388,6 +395,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         monitoringConnectionId: monitoring.id,
         monitoringKey: monitoring.key,
         monitoredServiceId,
+        personalDataRequestId,
         tagId,
         providerId: ids.providerId,
         mailboxId,
@@ -398,6 +406,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         secrets: [
           ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId, tagId,
           relatedTicketId, commonReplyId, articleId, articleImageId, articleVideoId, articleCaptionsId, sendingVideoId, `Canary caption of ${label}`, `Canary Article ${label}`, `Canary article summary of ${label}`, `Canary article text of ${label}`, courseId, `Canary Course ${label}`, learningPathId, `Canary Path ${label}`, `Canary path description of ${label}`, `Canary course description of ${label}`, `Canary question of ${label}`, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
+          personalDataRequestId, `Canary Requester ${label}`, `requester@${label.toLowerCase()}-canary.example.com`,
           `Canary reason ${label}`, `Canary summary ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Tag ${label}`, productGroupId, aliasId, `Canary Group ${label}`, `Canary Alias ${label}`, componentGroupId, serviceComponentId, `Canary System ${label}`, `Canary Component ${label}`, bulletinId, bulletinUpdateId, bulletinDraftId, `Canary Sketch ${label}`, `Canary Bulletin ${label}`, `Canary Text ${label}`, monitoring.id, monitoring.key, `Canary Monitoring ${label}`, `Canary Label ${label}`, monitoredServiceId, `canary-service-${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,

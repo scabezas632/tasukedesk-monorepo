@@ -1,0 +1,91 @@
+import { pageBounds, pageOf } from '../../shared/application/page-query.js';
+import type { PageQuery } from '../../shared/application/page-query.js';
+import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
+import type { Result } from '../../shared/kernel/result.js';
+import { canonicalUuid } from '../../shared/kernel/uuid.js';
+import { PersonalDataRequest } from '../domain/personal-data-request.js';
+import type { ExtensionReason, PersonalDataRequestSnapshot, RequestOutcome } from '../domain/personal-data-request.js';
+import type { PersonalDataRequestRepository } from '../domain/personal-data-request.repository.js';
+import { PersonalDataRequestNotFoundError } from '../domain/privacy.errors.js';
+import type { PersonalDataNotAllowedError } from '../domain/privacy.errors.js';
+import type { PersonalDataRequestReader } from './ports/personal-data-request.reader.js';
+import type { PrivacyAgentNames } from './ports/privacy-agent-names.js';
+import type { PrivacyPolicy } from './privacy.policy.js';
+
+export interface PersonalDataRequestReadingDeps {
+  readonly reader: PersonalDataRequestReader & Pick<PersonalDataRequestRepository, 'findById'>;
+  readonly agents: PrivacyAgentNames;
+  readonly policy: PrivacyPolicy;
+}
+
+/** `displayName` is `null` when the organization does not have that agent any more. */
+export interface AttendedBy {
+  readonly agentId: string;
+  readonly displayName: string | null;
+}
+
+export interface PersonalDataRequestView extends Pick<PersonalDataRequestSnapshot, 'id' | 'kind' | 'person' | 'askedOn' | 'dueOn' | 'identityCheck' | 'ticket' | 'openedAt'> {
+  readonly number: string;
+  readonly extension: { readonly reason: ExtensionReason; readonly at: Date; readonly by: AttendedBy } | null;
+  readonly outcome: (Omit<RequestOutcome, 'by'> & { readonly by: AttendedBy }) | null;
+  readonly openedBy: AttendedBy;
+}
+
+async function viewsOf(agents: PrivacyAgentNames, rows: readonly PersonalDataRequestSnapshot[]): Promise<readonly PersonalDataRequestView[]> {
+  const ids = rows.flatMap((row) => [row.openedBy, row.extension?.by, row.outcome?.by]).filter((id) => id !== undefined);
+  const names = ids.length === 0 ? new Map<string, string>() : await agents.displayNamesOf([...new Set(ids)]);
+  const who = (agentId: string): AttendedBy => ({ agentId, displayName: names.get(agentId) ?? null });
+  return rows.map((row) => ({
+    id: row.id,
+    number: PersonalDataRequest.fromSnapshot(row).number,
+    kind: row.kind,
+    person: row.person,
+    askedOn: row.askedOn,
+    dueOn: row.dueOn,
+    identityCheck: row.identityCheck,
+    ticket: row.ticket,
+    extension: row.extension === null ? null : { ...row.extension, by: who(row.extension.by) },
+    outcome: row.outcome === null ? null : { ...row.outcome, by: who(row.outcome.by) },
+    openedBy: who(row.openedBy),
+    openedAt: row.openedAt,
+  }));
+}
+
+export interface ListPersonalDataRequestsQuery extends PageQuery {
+  readonly actor: ActorRef;
+  readonly state: 'OPEN' | 'CLOSED';
+}
+
+/** The open ones by their deadline, or the closed ones from the last. */
+export class ListPersonalDataRequests {
+  constructor(private readonly deps: PersonalDataRequestReadingDeps) {}
+
+  async execute(
+    query: ListPersonalDataRequestsQuery,
+  ): Promise<Result<{ readonly items: readonly PersonalDataRequestView[]; readonly nextCursor: string | null }, PersonalDataNotAllowedError | InvalidListQueryError>> {
+    const { agents, policy, reader } = this.deps;
+    const allowed = policy.mayAttend(query.actor);
+    if (allowed.isErr()) return allowed;
+    const bounds = pageBounds(query);
+    if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
+    const page = { limit: bounds.limit + 1, after: bounds.after };
+    const { items, nextCursor } = pageOf(query.state === 'OPEN' ? await reader.open(page) : await reader.closed(page), bounds.limit);
+    return Ok({ items: await viewsOf(agents, items), nextCursor });
+  }
+}
+
+export class GetPersonalDataRequest {
+  constructor(private readonly deps: PersonalDataRequestReadingDeps) {}
+
+  async execute({ actor, requestId }: { readonly actor: ActorRef; readonly requestId: string }): Promise<Result<PersonalDataRequestView, PersonalDataNotAllowedError | PersonalDataRequestNotFoundError>> {
+    const allowed = this.deps.policy.mayAttend(actor);
+    if (allowed.isErr()) return allowed;
+    const id = canonicalUuid(requestId);
+    const found = id === undefined ? undefined : await this.deps.reader.findById(id);
+    if (found === undefined || found.isNone()) return Err(new PersonalDataRequestNotFoundError());
+    const [view] = await viewsOf(this.deps.agents, [found.unwrap().toSnapshot()]);
+    return Ok(view!);
+  }
+}

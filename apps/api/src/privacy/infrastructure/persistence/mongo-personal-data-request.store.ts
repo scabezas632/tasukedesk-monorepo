@@ -1,0 +1,85 @@
+import type { AggregateWriter } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
+import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
+import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
+import { Err, None, Some } from '../../../shared/kernel/result.js';
+import type { Option, Result } from '../../../shared/kernel/result.js';
+import type { PersonalDataRequestPage, PersonalDataRequestReader } from '../../application/ports/personal-data-request.reader.js';
+import { PersonalDataRequest } from '../../domain/personal-data-request.js';
+import type { PersonalDataRequestSnapshot } from '../../domain/personal-data-request.js';
+import type { PersonalDataRequestRepository } from '../../domain/personal-data-request.repository.js';
+import type { PersonalDataRequestDoc } from './personal-data-request.schema.js';
+
+const AGGREGATE_TYPE = 'PersonalDataRequest';
+
+const snapshotOf = (doc: PersonalDataRequestDoc): PersonalDataRequestSnapshot => ({
+  id: fromBinary(doc._id),
+  version: doc.version,
+  sequence: doc.sequence,
+  kind: doc.kind,
+  person: doc.pii === null ? null : { name: doc.pii.name, email: doc.pii.email },
+  askedOn: doc.askedOn,
+  dueOn: doc.dueOn,
+  identityCheck: doc.identityCheck,
+  ticket: doc.ticket === null ? null : { id: fromBinary(doc.ticket.id), number: doc.ticket.number },
+  extension: doc.extension === null ? null : { reason: doc.extension.reason, at: doc.extension.at, by: fromBinary(doc.extension.by) },
+  outcome: doc.outcome === null ? null : { result: doc.outcome.result, reason: doc.outcome.reason, at: doc.outcome.at, by: fromBinary(doc.outcome.by) },
+  openedBy: fromBinary(doc.openedBy),
+  openedAt: doc.openedAt,
+});
+
+const documentOf = (s: PersonalDataRequestSnapshot) => ({
+  _id: toBinary(s.id),
+  sequence: s.sequence,
+  kind: s.kind,
+  pii: s.person,
+  askedOn: s.askedOn,
+  dueOn: s.dueOn,
+  identityCheck: s.identityCheck,
+  ticket: s.ticket === null ? null : { id: toBinary(s.ticket.id), number: s.ticket.number },
+  extension: s.extension === null ? null : { ...s.extension, by: toBinary(s.extension.by) },
+  closed: s.outcome !== null,
+  outcome: s.outcome === null ? null : { ...s.outcome, by: toBinary(s.outcome.by) },
+  openedBy: toBinary(s.openedBy),
+  openedAt: s.openedAt,
+});
+
+/** The requests about personal data (ADR-0191 §1): the aggregate, and its lists, which go through the driver because Mongoose cannot compare a UUID with `$lt`. */
+export class MongoPersonalDataRequestStore implements PersonalDataRequestRepository, PersonalDataRequestReader {
+  constructor(
+    private readonly requests: TenantScopedCollection<PersonalDataRequestDoc>,
+    private readonly writer: AggregateWriter,
+  ) {}
+
+  async findById(id: string): Promise<Option<PersonalDataRequest>> {
+    const doc = await this.requests.findOne({ _id: toBinary(id) });
+    return doc === null ? None : Some(PersonalDataRequest.fromSnapshot(snapshotOf(doc)));
+  }
+
+  async nextSequence(): Promise<number> {
+    const [last] = await this.requests.find({}, { projection: { sequence: 1 }, sort: { sequence: -1 }, limit: 1 });
+    return (last?.sequence ?? 0) + 1;
+  }
+
+  async save(request: PersonalDataRequest): Promise<Result<void, ConcurrencyError>> {
+    try {
+      return await this.writer.saveAggregate(this.requests, request, { aggregateType: AGGREGATE_TYPE, document: documentOf(request.toSnapshot()) });
+    } catch (error) {
+      if (isDuplicateKeyOn(error, 'tenantId', 'sequence')) return Err(new ConcurrencyError(AGGREGATE_TYPE, request.id)); // somebody took its number first
+      throw error;
+    }
+  }
+
+  async open({ limit, after }: PersonalDataRequestPage): Promise<readonly PersonalDataRequestSnapshot[]> {
+    const from = after === undefined ? undefined : await this.requests.findOne({ _id: toBinary(after) }, { projection: { dueOn: 1 } });
+    if (from === null) return [];
+    const later = from === undefined ? {} : { $or: [{ dueOn: { $gt: from.dueOn } }, { dueOn: from.dueOn, _id: { $gt: from._id } }] };
+    return (await this.requests.driver.find({ closed: false, ...later }, { sort: { dueOn: 1, _id: 1 }, limit })).map(snapshotOf);
+  }
+
+  async closed({ limit, after }: PersonalDataRequestPage): Promise<readonly PersonalDataRequestSnapshot[]> {
+    const before = after === undefined ? {} : { _id: { $lt: toBinary(after) } };
+    return (await this.requests.driver.find({ closed: true, ...before }, { sort: { _id: -1 }, limit })).map(snapshotOf);
+  }
+}

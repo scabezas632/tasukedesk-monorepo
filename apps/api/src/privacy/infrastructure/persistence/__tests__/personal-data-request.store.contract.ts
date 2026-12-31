@@ -1,0 +1,93 @@
+import { expect, it } from 'vitest';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { inTenant, OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { ConcurrencyError } from '../../../../shared/kernel/domain-error.js';
+import type { PersonalDataRequestReader } from '../../../application/ports/personal-data-request.reader.js';
+import { PersonalDataRequest } from '../../../domain/personal-data-request.js';
+import type { NewPersonalDataRequest } from '../../../domain/personal-data-request.js';
+import type { PersonalDataRequestRepository } from '../../../domain/personal-data-request.repository.js';
+
+export interface PersonalDataRequestStoreHarness {
+  readonly store: PersonalDataRequestRepository & PersonalDataRequestReader;
+  reset(): Promise<void>;
+  /** The types of the events written, in order. */
+  events(): Promise<string[]>;
+}
+
+const ADA = '019a0000-0000-7000-8000-0000000000f1';
+const UNKNOWN = '019a0000-0000-7000-8000-0000000000e1';
+const actor: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, privacyOfficer: true, memberships: [], teamIds: [] };
+const contexts = new DefaultDomainContextFactory(new FakeClock(new Date('2027-03-10T15:00:00.000Z')), new FakeIdGenerator());
+const ctx = () => contexts.create({ actor });
+const aRequest = (over: Partial<NewPersonalDataRequest> = {}) =>
+  PersonalDataRequest.open({ sequence: 1, kind: 'ACCESS', person: { name: 'Ana Rojas', email: 'ana@example.test' }, askedOn: '2027-03-08', identityCheck: null, ticket: null, ...over }, ctx()).unwrap();
+
+export function personalDataRequestStoreContract(make: () => Promise<PersonalDataRequestStoreHarness>): void {
+  const fresh = async () => {
+    const h = await make();
+    await h.reset();
+    return h;
+  };
+  const saved = async ({ store }: PersonalDataRequestStoreHarness, request: PersonalDataRequest) => {
+    expect((await store.save(request)).isOk()).toBe(true);
+    return (await store.findById(request.id)).unwrap();
+  };
+
+  it('keeps a request whole, with its events, from the day it opens to the day it closes', async () => {
+    const h = await fresh();
+    const request = aRequest({ identityCheck: 'OTHER', ticket: { id: UNKNOWN, number: 'IBU-7' } });
+    const read = await saved(h, request);
+    expect(read.toSnapshot()).toEqual({ ...request.toSnapshot(), version: 1 });
+    read.extend('MANY_REQUESTS', ctx()).unwrap();
+    const extended = await saved(h, read);
+    expect(extended.toSnapshot()).toEqual({ ...read.toSnapshot(), version: 2 });
+    extended.reject('LEGAL_DUTY', ctx()).unwrap();
+    expect((await saved(h, extended)).toSnapshot()).toEqual({ ...extended.toSnapshot(), version: 3 });
+    expect(await h.events()).toEqual(['privacy.request-opened', 'privacy.request-extended', 'privacy.request-rejected']);
+    expect((await h.store.findById(UNKNOWN)).isNone()).toBe(true);
+  });
+
+  it('counts them one by one in each organization', async () => {
+    const h = await fresh();
+    expect(await h.store.nextSequence()).toBe(1);
+    await saved(h, aRequest({ sequence: 1 }));
+    await saved(h, aRequest({ sequence: 2 }));
+    expect(await h.store.nextSequence()).toBe(3);
+    expect(await inTenant(OTHER_TENANT_ID, () => h.store.nextSequence())).toBe(1);
+  });
+
+  it('refuses a number that is taken, and a change over an older version', async () => {
+    const h = await fresh();
+    const first = aRequest();
+    await saved(h, first);
+    expect((await h.store.save(aRequest())).unwrapErr()).toBeInstanceOf(ConcurrencyError);
+    const [one, other] = [(await h.store.findById(first.id)).unwrap(), (await h.store.findById(first.id)).unwrap()];
+    one.checkIdentity('OTHER', ctx()).unwrap();
+    other.reject('WITHDRAWN', ctx()).unwrap();
+    expect((await h.store.save(one)).isOk()).toBe(true);
+    expect((await h.store.save(other)).unwrapErr()).toBeInstanceOf(ConcurrencyError);
+  });
+
+  it('lists the open ones by their deadline and the closed ones from the last, each from where the page before ended', async () => {
+    const h = await fresh();
+    const requests = [aRequest({ sequence: 1 }), aRequest({ sequence: 2, askedOn: '2027-03-01' }), aRequest({ sequence: 3, askedOn: '2027-03-01' }), aRequest({ sequence: 4, askedOn: '2027-02-20' })];
+    for (const request of requests) await saved(h, request);
+    const numbers = (rows: readonly { readonly sequence: number }[]) => rows.map((row) => row.sequence);
+    expect(numbers(await h.store.open({ limit: 10 }))).toEqual([4, 2, 3, 1]);
+    expect(numbers(await h.store.open({ limit: 1, after: requests[1]!.id }))).toEqual([3]);
+    expect(await h.store.open({ limit: 10, after: UNKNOWN })).toEqual([]);
+
+    for (const request of requests.slice(0, 3)) {
+      const read = (await h.store.findById(request.id)).unwrap();
+      read.reject('WITHDRAWN', ctx()).unwrap();
+      await saved(h, read);
+    }
+    expect(numbers(await h.store.open({ limit: 10 }))).toEqual([4]);
+    expect(numbers(await h.store.closed({ limit: 10 }))).toEqual([3, 2, 1]);
+    expect(numbers(await h.store.closed({ limit: 10, after: requests[1]!.id }))).toEqual([1]);
+    expect(await inTenant(OTHER_TENANT_ID, () => Promise.all([h.store.open({ limit: 10 }), h.store.closed({ limit: 10 })]))).toEqual([[], []]);
+  });
+}

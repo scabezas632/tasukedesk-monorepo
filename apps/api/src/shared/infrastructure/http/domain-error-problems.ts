@@ -1,3 +1,12 @@
+import {
+  InvalidPersonalDataRequestError,
+  PersonalDataErasureNotDoneError,
+  PersonalDataIdentityNotCheckedError,
+  PersonalDataNotAllowedError,
+  PersonalDataRequestClosedError,
+  PersonalDataRequestNotExtendableError,
+  PersonalDataRequestNotFoundError,
+} from '../../../privacy/domain/privacy.errors.js';
 import { BulletinClosedError, BulletinDiscardedError, BulletinDraftLimitReachedError, BulletinIncompleteError, BulletinNotAllowedError, BulletinNotAnIncidentError, BulletinNotFoundError, BulletinNotPublishedError, BulletinPublishedError, BulletinUpdateLimitReachedError, BulletinUpdateNotFoundError, InvalidBulletinDataError } from '../../../bulletins/domain/bulletin.errors.js';
 import {
   InvalidMonitoredServiceDataError,
@@ -929,6 +938,14 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AutomationRuleAliasUnavailableError, 422, 'Automation rule alias unavailable'],
   // ADR-0118 §13: a custom field condition names a field of the rule's product that may decide and that a condition compares.
   [AutomationRuleCustomFieldUnavailableError, 422, 'Automation rule custom field unavailable'],
+  // ADR-0191: the requests about personal data.
+  [PersonalDataNotAllowedError, 403, 'Personal data not allowed'],
+  [InvalidPersonalDataRequestError, 422, 'Invalid personal data request'],
+  [PersonalDataRequestNotFoundError, 404, 'Personal data request not found'],
+  [PersonalDataRequestClosedError, 409, 'Personal data request closed'],
+  [PersonalDataRequestNotExtendableError, 409, 'Personal data request not extendable'],
+  [PersonalDataIdentityNotCheckedError, 409, 'Personal data identity not checked'],
+  [PersonalDataErasureNotDoneError, 409, 'Personal data erasure not done'],
   // ADR-0173 §3: the components of Shirase.
   [ServiceCatalogNotAllowedError, 403, 'Component administration not allowed'],
   [InvalidServiceCatalogDataError, 422, 'Invalid component data'],

@@ -45,6 +45,7 @@ import { KnowledgeModule } from './knowledge/knowledge.module.js';
 import { BulletinsModule } from './bulletins/bulletins.module.js';
 import { MonitoringModule } from './bulletins/monitoring.module.js';
 import { StatusPagesModule } from './bulletins/status-pages.module.js';
+import { PrivacyModule } from './privacy/privacy.module.js';
 import { SatisfactionModule } from './satisfaction/satisfaction.module.js';
 import { AnalyticsModule } from './analytics/analytics.module.js';
 
@@ -78,6 +79,8 @@ import { AnalyticsModule } from './analytics/analytics.module.js';
     BulletinsModule,
     MonitoringModule,
     StatusPagesModule,
+    // ADR-0191: the rights over personal data.
+    PrivacyModule,
     // ADR-0085: the administration of automation rules. Nothing runs a rule yet.
     AutomationsModule,
     AutomationEngineModule,
