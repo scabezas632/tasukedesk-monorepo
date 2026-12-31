@@ -1,5 +1,5 @@
 import { articleImagesOf, parseArticleMarkdown } from '@tasuke/sdk';
-import type { ArticleCompletion, ArticleDocument, ArticleLanguage, CustomerArticle, CustomerArticleVideo, OfferedArticle, OfferedExam, RecordArticleReadingRequestPlace } from '@tasuke/sdk';
+import type { ArticleCompletion, ArticleDocument, ArticleLanguage, ArticleScreen, CustomerArticle, CustomerArticleVideo, OfferedArticle, OfferedExam, RecordArticleReadingRequestPlace } from '@tasuke/sdk';
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import { errorKeyOf } from '../api/error-copy.js';
 import type { WidgetApi } from '../api/widget-api.js';
@@ -29,7 +29,7 @@ export interface OpenArticle extends ArticleToRead {
     | { readonly kind: 'error'; readonly reason: MessageKey }
     /**
      * `number`: the publication this is. `document` is missing for a text that does not parse (the API refuses one, so it never should): its words are shown as they are.
-     * `minutes`: how long all of it takes (ADR-0178). `video`: the one shown over its words (ADR-0179).
+     * `minutes`: how long all of it takes (ADR-0178). `video`: the one shown over its words (ADR-0179). `screen`: the one it explains, which only a portal leads to (ADR-0189).
      */
     | {
         readonly kind: 'ready';
@@ -39,6 +39,7 @@ export interface OpenArticle extends ArticleToRead {
         readonly text: string;
         readonly document: ArticleDocument | undefined;
         readonly video: CustomerArticleVideo | null;
+        readonly screen: ArticleScreen | null;
       };
 }
 
@@ -260,12 +261,12 @@ export class ArticleReader implements ReactiveController {
     if (chosen) chooseArticleLanguage(this.host.articleLanguageKey, language);
   }
 
-  /** What was read, on screen. An API before this one says neither its section, nor its languages, nor its video, nor the subtitles and the sounds of it. */
+  /** What was read, on screen. An API before this one says neither its section, nor its languages, nor its video, nor the subtitles and the sounds of it, nor its screen. */
   private put(api: WidgetApi, article: OpenArticle, read: CustomerArticle): void {
-    const { title, summary, language, languages, text, number, minutes, completion, exam, givesCertificate, video, section } = read;
+    const { title, summary, language, languages, text, number, minutes, completion, exam, givesCertificate, video, section, screen } = read;
     const parsed = parseArticleMarkdown(text);
     Object.assign(this, { completion, exam, givesCertificate, section: section ?? null });
-    const next: OpenArticle = { id: article.id, title, language, languages: languages ?? [language], body: { kind: 'ready', number, minutes, summary, text, document: parsed.ok ? parsed.document : undefined, video: video ? { ...video, captions: video.captions ?? [], audios: video.audios ?? [] } : null } };
+    const next: OpenArticle = { id: article.id, title, language, languages: languages ?? [language], body: { kind: 'ready', number, minutes, summary, text, document: parsed.ok ? parsed.document : undefined, video: video ? { ...video, captions: video.captions ?? [], audios: video.audios ?? [] } : null, screen: screen ?? null } };
     this.show(next);
     // The one that is there goes on: another language of the article shows the same video. Nothing of a new one is requested until the customer asks for it.
     if (video) this.video ??= this.playable(api, article.id, video.id);

@@ -1,4 +1,4 @@
-import type { ArticleCaptions, AskedQuestion, CourseImage, OfferedArticle, OfferedCaptions, ShownArticleVideo } from '@tasuke/sdk';
+import type { ArticleCaptions, ArticleScreen, AskedQuestion, CourseImage, OfferedArticle, OfferedCaptions, ShownArticleVideo } from '@tasuke/sdk';
 
 /** A published article of the fictional product. Its images are not said apart: every one its text names is `DEMO_PICTURE`. */
 export interface DemoArticle extends OfferedArticle {
@@ -6,6 +6,8 @@ export interface DemoArticle extends OfferedArticle {
   /** The topic it is in, the last four digits of its id in `DEMO_TOPICS`; `null` when all of its topics are archived. */
   readonly topic: string | null;
   readonly video: ShownArticleVideo | null;
+  /** ADR-0189: the screen of the fictional product that it explains. */
+  readonly screen: ArticleScreen | null;
 }
 
 /** A 640 × 320 drawing in place of a photo of the screen. */
@@ -25,7 +27,7 @@ export const DEMO_IMAGE = id('e101');
 /** The one video: `demo-video.webm`, which the development server serves as its three versions. */
 export const DEMO_VIDEO = { id: id('e201'), duration: 12, coverId: id('e102') } as const;
 
-const article = (last: string, topic: string | null, title: string, summary: string, text: string, language: DemoArticle['language'] = 'es', video: DemoArticle['video'] = null): DemoArticle => ({ id: id(last), topic, title, summary, text, language, video });
+const article = (last: string, topic: string | null, title: string, summary: string, text: string, language: DemoArticle['language'] = 'es', video: DemoArticle['video'] = null, screen: DemoArticle['screen'] = null): DemoArticle => ({ id: id(last), topic, title, summary, text, language, video, screen });
 
 /** With one of each thing an article can have. */
 const recover = [
@@ -62,13 +64,13 @@ export const DEMO_ARTICLES: readonly DemoArticle[] = [
   article('e001', '0005', 'Recuperar el acceso a la aplicación', 'Qué hacer cuando la aplicación te pide iniciar sesión otra vez.', recover),
   article('e002', '0005', 'Usuario no encontrado al ingresar', 'Revisa el correo con el que te invitaron.', 'Ingresa con el correo que recibió la invitación.\n\nSi tienes más de uno, pide a quien administra tu cuenta que te diga con cuál estás registrado.'),
   article('e003', '0005', 'Change the e-mail you sign in with', 'Ask who administers your account.', 'Only an administrator can change it, in *Configuration › People*.', 'en'),
-  article('e004', '0004', 'Subir el libro de obra desde el celular', 'Los pasos para subirlo y el tamaño que admite la aplicación.', upload, 'es', DEMO_VIDEO),
+  article('e004', '0004', 'Subir el libro de obra desde el celular', 'Los pasos para subirlo y el tamaño que admite la aplicación.', upload, 'es', DEMO_VIDEO, { name: 'Documentos', url: 'https://example.com/documentos' }),
   article('e005', '0004', 'Qué hacer cuando un archivo no termina de subir', 'Las tres causas más comunes: la señal, el tamaño y el espacio del teléfono.', 'Prueba primero con otra red. Si pesa más de 40 MB, divídelo en partes.'),
   article('e006', '0001', 'Instalar la aplicación en tu teléfono', 'Dónde descargarla y qué versiones de Android y iPhone admite.', 'Busca «Obra Pro» en la tienda de tu teléfono.'),
   article('e007', '0001', 'Trabajar sin conexión en la obra', 'Qué puedes registrar sin señal y cuándo se envía.', 'Lo que registras sin señal se envía solo cuando el teléfono vuelve a tenerla.'),
   article('e008', '0002', 'Descargar una factura', 'Encuentra las facturas de tu empresa y descárgalas en PDF.', 'Las facturas están en **Configuración › Facturación**.'),
   article('e009', '0002', 'Cambiar los datos de facturación', 'Quién puede cambiarlos y desde cuándo valen.', 'Los cambios valen desde la próxima factura.'),
-  article('e010', '0003', 'Crear un presupuesto desde una plantilla', 'Parte de un presupuesto anterior en vez de empezar de cero.', 'En **Presupuestos**, elige *Nuevo desde plantilla*.'),
+  article('e010', '0003', 'Crear un presupuesto desde una plantilla', 'Parte de un presupuesto anterior en vez de empezar de cero.', 'En **Presupuestos**, elige *Nuevo desde plantilla*.', 'es', null, { name: 'Presupuestos', url: 'https://example.com/presupuestos' }),
   article('e011', '0006', 'Exportar un presupuesto a Excel sin perder los decimales', 'Cómo elegir el formato de los números antes de exportar.', 'Antes de exportar, marca **Todos los decimales**.'),
   article('e012', null, 'Cómo leer el avance financiero', 'Qué compara y por qué puede diferir del avance físico.', 'El avance financiero compara lo pagado con el total del contrato.'),
 ];

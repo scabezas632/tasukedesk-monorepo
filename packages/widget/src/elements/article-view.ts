@@ -460,6 +460,8 @@ export interface ArticleExtras {
   readonly about?: TemplateResult | typeof nothing;
   readonly note?: TemplateResult;
   readonly beside?: (video: PlayableVideo) => BesideVideo | undefined;
+  /** What goes after its words. */
+  readonly after?: TemplateResult | typeof nothing;
   /** Where its headings go, when they are not drawn at the levels they were written with. */
   readonly headings?: ShownHeadings | undefined;
 }
@@ -468,7 +470,7 @@ export interface ArticleExtras {
  * An article: its title, once known, its versions or its mark, its summary, its video (ADR-0181) and its words, or why they are not here. Parts `article`, those of the selector
  * (`article-languages.ts`), `article-language-mark`, `article-summary`, those of the video (`article-video.ts`), `article-body`, `article-table` and `article-callout`.
  */
-export function renderArticleCard(element: TasukeElement, reader: ArticleReader, { title, language, languages, body }: OpenArticle, { about, note, beside, headings }: ArticleExtras = {}): TemplateResult {
+export function renderArticleCard(element: TasukeElement, reader: ArticleReader, { title, language, languages, body }: OpenArticle, { about, note, beside, headings, after }: ArticleExtras = {}): TemplateResult {
   const named = title !== undefined;
   return html`<article class="card" part="article" lang=${language ?? nothing} aria-labelledby=${named ? 'article-title' : nothing} aria-label=${named ? nothing : element.t('articles.view')}>
     ${named ? (about === undefined ? html`<h2 id="article-title" tabindex="-1">${title}</h2>` : html`<header class="article-heading"><h2 id="article-title" tabindex="-1">${title}</h2> ${about}</header>`) : nothing}
@@ -477,7 +479,8 @@ export function renderArticleCard(element: TasukeElement, reader: ArticleReader,
       ? html`${body.summary ? html`<p class="article-lead" part="article-summary">${body.summary}</p>` : nothing} ${note ?? nothing} ${renderVideo(element, reader, title ?? '', body.video, beside)}
         <div class="article-body markdown" part="article-body">
           ${body.document === undefined ? html`<p class="plain">${body.text}</p>` : body.document.blocks.map((block) => renderBlock(element, reader, block, headings))}
-        </div>`
+        </div>
+        ${after ?? nothing}`
       : html`<div lang=${element.language}>${renderState(element, body.kind === 'loading' ? body : errorOf(element, body.reason, reader))}</div>`}
   </article>`;
 }

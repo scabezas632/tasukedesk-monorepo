@@ -326,6 +326,18 @@ test.describe('<tasuke-academy layout="cover">', () => {
     await expect(titled(academy, FIRST_STEPS)).toBeVisible();
   });
 
+  test('leads from a lesson to the screen it explains, in another tab (ADR-0189)', async ({ page, context }) => {
+    await context.route('https://example.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Documentos</title>' }));
+    const academy = await portal(page);
+    await openUpload(academy);
+    const link = part(academy, 'screen-link');
+    await expect(link).toHaveAccessibleName(`${copy('academy.openScreen', { screen: 'Documentos' })} ${copy('academy.inAnotherTab')}`);
+    const [tab] = await Promise.all([context.waitForEvent('page'), link.press('Enter')]);
+    await expect(tab).toHaveURL('https://example.com/documentos');
+    expect(await tab.evaluate(() => ({ opened: window.opener !== null, from: document.referrer }))).toEqual({ opened: false, from: '' });
+    await expect(titled(academy, UPLOAD)).toBeVisible();
+  });
+
   test('gives the video the place of what is beside it, and keeps it so @critical', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const academy = await portal(page);

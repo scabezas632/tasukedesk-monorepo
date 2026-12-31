@@ -55,6 +55,7 @@ import type { Read } from './academy-read.js';
 import { ELSEWHERE, lookApart, nothingFoundStyles, renderNothingFound, renderNothingHead } from './academy-nothing-found.js';
 import { foundStyles, renderCoverFound } from './academy-found.js';
 import type { FoundWays } from './academy-found.js';
+import { renderScreen, screenStyles } from './academy-screen.js';
 import { answeredOf, foundTitle, renderFound, renderSearch, searchStyles } from './academy-search.js';
 import { TOPICS_TITLE, topicCardStyles } from './academy-topic-cards.js';
 import type { Answered, Found } from './academy-search.js';
@@ -206,6 +207,7 @@ export class TasukeAcademy extends TasukeElement {
     phoneStyles,
     progressPageStyles,
     outlineStyles,
+    screenStyles,
     css`
       .tools {
         padding: var(--_space-4) var(--_space-4) 0;
@@ -1598,7 +1600,7 @@ export class TasukeAcademy extends TasukeElement {
 
   /** ADR-0186: in a portal the course is over its article, and its content beside the video, or beside the words where there is none. Outside a course, the others of its topic are. */
   private renderCoverArticle(article: OpenArticle, walk: Walk | undefined): TemplateResult {
-    const { number, minutes, video, document } = article.body.kind === 'ready' ? article.body : {};
+    const { number, minutes, video, document, screen } = article.body.kind === 'ready' ? article.body : {};
     const headings = document === undefined ? undefined : outlineOf(document);
     const [hasVideo, isRead] = [video !== undefined && video !== null, number !== undefined];
     const content = walk === undefined ? undefined : (titled: boolean) => renderCourseContent(this, { ...walk, folds: this.folds }, this.contentWays(walk.course), titled);
@@ -1618,6 +1620,7 @@ export class TasukeAcademy extends TasukeElement {
             about: minutes === undefined ? nothing : renderLength(this, { minutes, hasVideo }),
             note: this.renderNotes(walk !== undefined && isRead && this.pending === 'read'),
             headings,
+            after: screen ? renderScreen(this, screen) : nothing,
             beside: (played) => renderBesideVideo(this, played, { expanded: this.videoExpanded, toggle: () => this.toggleVideo() }, beside),
           })}
           ${number === undefined ? nothing : walk === undefined ? this.renderClosing(article, number) : this.renderStepEnd(article, walk.course)}

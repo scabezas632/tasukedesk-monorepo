@@ -40,7 +40,7 @@ describe('a lesson of a course, in the portal', () => {
   });
 
   /** `video`: the subtitles of the video that every article has; without it they have none. */
-  const lesson = async ({ course = courseOf(), video, at = 2, attributes = { layout: 'cover' } }: { course?: ReturnType<typeof courseOf>; video?: unknown[]; at?: number; attributes?: Record<string, string> } = {}) => {
+  const lesson = async ({ course = courseOf(), video, screen, at = 2, attributes = { layout: 'cover' } }: { course?: ReturnType<typeof courseOf>; video?: unknown[]; screen?: object | null | undefined; at?: number; attributes?: Record<string, string> } = {}) => {
     const { articles: steps, ...summary } = course;
     stubApi({
       'GET /v1/me/academy': respond.json({ name: 'Academia Obralia', courses: [{ ...summary, articleCount: steps.length }], current: course, sections: [], learningPaths: [], certificateCount: 0, companyProgress: false }),
@@ -49,7 +49,7 @@ describe('a lesson of a course, in the portal', () => {
         steps.flatMap((article) => [
           [
             `GET /v1/me/articles/${article.id}`,
-            respond.json({ ...article, text: 'Abre tu perfil.', number: 1, exam: null, givesCertificate: false, videos: [], video: video === undefined ? null : { id: VIDEO, duration: 72, coverId: null, captions: video } }),
+            respond.json({ ...article, text: 'Abre tu perfil.', screen, number: 1, exam: null, givesCertificate: false, videos: [], video: video === undefined ? null : { id: VIDEO, duration: 72, coverId: null, captions: video } }),
           ],
           [`GET /v1/me/articles/${article.id}/captions/${SPANISH}`, respond.json({ cues: [{ start: 0, end: 7000, text: 'Abre la obra.' }, { start: 8000, end: 20_000, text: 'Elige Subir.' }] })],
           [`PUT /v1/me/articles/${article.id}/reading`, () => new Response(null, { status: 204 })],
@@ -72,6 +72,40 @@ describe('a lesson of a course, in the portal', () => {
   const tab = (element: Element, words: string) => parts(element, 'video-tab').find((one) => text(one) === words) as HTMLElement;
   const headings = (element: Element) => parts(element, 'content-section-button').map((one) => `${text(one)}${one.getAttribute('aria-expanded') === 'true' ? '*' : ''}`);
   const heading = (element: Element, words: string) => parts(element, 'content-section-button').find((one) => text(one).includes(words));
+
+  describe('the screen it explains (ADR-0189)', () => {
+    const SCREEN = { name: 'Documentos', url: 'https://app.example.test/documents?tab=1' };
+    const link = (element: Element) => part(element, 'screen-link');
+
+    it('is opened in another tab from the end of its words, which stay where they are', async () => {
+      const element = await lesson({ screen: SCREEN });
+      const card = part(element, 'screen');
+      expect(card?.compareDocumentPosition(part(element, 'article-body') as Node)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+      expect([text(card?.querySelector('h3')), text(card?.querySelector('p'))]).toEqual(['Hazlo ahora', 'Abre Documentos en otra pestaña y sigue los pasos ahí. Esta página queda abierta.']);
+      expect(text(link(element))).toBe('Abrir Documentos (en otra pestaña)');
+      expect(['href', 'target', 'rel'].map((name) => link(element)?.getAttribute(name))).toEqual([SCREEN.url, '_blank', 'noopener noreferrer']);
+    });
+
+    it('is there with a video too, and in an article read outside a course', async () => {
+      const filmed = await lesson({ screen: SCREEN, video: CAPTIONS });
+      expect(link(filmed)).not.toBeNull();
+      document.body.replaceChildren();
+      const alone = await lesson({ screen: SCREEN });
+      await click(alone, parts(alone, 'menu-item').find((item) => text(item) === 'Inicio'));
+      alone.articleId = articleId(2);
+      await settle(alone);
+      await settle(alone);
+      expect([part(alone, 'course-strip'), text(link(alone))]).toEqual([null, 'Abrir Documentos (en otra pestaña)']);
+    });
+
+    it('is not named without one, before the article is read, nor inside a product', async () => {
+      for (const screen of [null, undefined]) {
+        expect(part(await lesson({ screen }), 'screen')).toBeNull();
+        document.body.replaceChildren();
+      }
+      expect(part(await lesson({ screen: SCREEN, attributes: {} }), 'screen')).toBeNull();
+    });
+  });
 
   describe('over it', () => {
     it('has the name of the course, which leads to it, the step and how far the customer is, with the exam counted', async () => {

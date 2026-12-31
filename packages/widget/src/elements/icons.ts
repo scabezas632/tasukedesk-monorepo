@@ -72,3 +72,4 @@ export const book = (className: string): TemplateResult => icon(className, svg`<
 export const building = (className: string): TemplateResult => icon(className, svg`<path d="M4.25 16.5V4.25h7.5V16.5M11.75 8.25h4v8.25M2.5 16.5h15M7 7.4h2M7 10.4h2M7 13.4h2" />`);
 export const eye = (className: string): TemplateResult => icon(className, svg`<path d="M2.5 10c1.7-3.3 4.4-5 7.5-5s5.8 1.7 7.5 5c-1.7 3.3-4.4 5-7.5 5s-5.8-1.7-7.5-5z" /><circle cx="10" cy="10" r="2.25" />`);
 export const lock = (className: string): TemplateResult => icon(className, svg`<rect x="4.75" y="9" width="10.5" height="8" rx="1.5" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" />`);
+export const outside = (className: string): TemplateResult => icon(className, svg`<path d="M11.5 3.75h4.75V8.5M16 4l-6.5 6.5M8 5H5.25C4.4 5 3.75 5.65 3.75 6.5v8.25c0 .85.65 1.5 1.5 1.5h8.25c.85 0 1.5-.65 1.5-1.5V12" />`);
