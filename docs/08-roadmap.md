@@ -260,6 +260,8 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
 - Tiempo en cada estado del ticket ([ADR-0114](adr/0114-tiempo-en-cada-estado.md), Completa): en la vista del ticket
   y en un informe por producto, por categoría y estado, en tiempo de reloj y en horas hábiles; acceso con un ajuste
   propio de rol mínimo.
+- Tableros de informes personalizados ([ADR-0192](adr/0192-tableros-de-informes.md), aceptada, en dos etapas): cada equipo compone gráficos
+  de su producto, con derivaciones y solicitudes internas; los de varios productos, en una segunda etapa.
 - Retención y anonimización, incluida la retención del outbox y de la auditoría (ADR-0021): la decide
   [ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) (Aceptada, en curso). La retención de los
   adjuntos (contenido y nombre) ya no espera a esta fase: la cubre
@@ -327,7 +329,7 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   (catálogo por producto, regla por tema, condiciones entre campos y página «Formulario» con vista previa). Las fases 1 a 3
   están construidas (modos sugerido y de contexto, opciones firmadas por el producto, filtros y columnas de la bandeja,
   automatizaciones, herencia al mover y al dividir, selección múltiple y valores compartidos en Slack). La analítica por
-  campo queda para un ADR futuro de informes personalizados de tickets.
+  campo la decide [ADR-0192](adr/0192-tableros-de-informes.md) (tableros de informes).
 - Macros (respuesta rápida + acciones): fuera de [ADR-0080](adr/0080-respuestas-rapidas-por-producto.md), requieren su propio ADR.
 - Vistas guardadas.
 - Sincronización de tickets con Linear: la deciden [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md)
