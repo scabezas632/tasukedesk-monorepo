@@ -91,10 +91,6 @@ export const topicCardStyles = css`
       border: 0;
       border-radius: var(--_radius-control);
     }
-    .topic-names button:is(:hover, :focus-visible) > .topic-article-title {
-      text-decoration: underline;
-      text-underline-offset: 0.2em;
-    }
     .topic-names .topic-all {
       justify-content: start;
       text-decoration: underline;
@@ -121,7 +117,7 @@ const renderNamed = (host: AcademyHost, article: NamedArticle, open: TopicCardWa
   html`<li>
     <button type="button" part="topic-article" data-article=${article.id} @click=${(event: Event) => open(article, event.currentTarget as Element)}>
       ${(article.hasVideo ? film : page)('')}
-      <span class="topic-article-title"><span class="visually-hidden">${host.t(article.hasVideo ? 'academy.video' : 'academy.reading')}:</span> <span lang=${article.language}>${article.title}</span></span>
+      <span><span class="visually-hidden">${host.t(article.hasVideo ? 'academy.video' : 'academy.reading')}:</span> <span lang=${article.language}>${article.title}</span></span>
       ${renderLanguage(host, article.language)}
     </button>
   </li>`;
