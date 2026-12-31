@@ -7741,6 +7741,91 @@ export interface EnableJustInTimeRequest {
   providerId: string;
 }
 
+export type ErasurePreviewContactsItem = {
+  /** @nullable */
+  companyName: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  contactId: string;
+  displayName: string;
+  email: string;
+};
+
+export type ErasurePreviewCounts = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  files: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  messages: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  tickets: number;
+};
+
+export type ErasurePreviewExternalItemDestination = typeof ErasurePreviewExternalItemDestination[keyof typeof ErasurePreviewExternalItemDestination];
+
+
+export const ErasurePreviewExternalItemDestination = {
+  SLACK: 'SLACK',
+  LINEAR: 'LINEAR',
+  GMAIL: 'GMAIL',
+} as const;
+
+export type ErasurePreviewExternalItem = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  copies: number;
+  destination: ErasurePreviewExternalItemDestination;
+};
+
+export type ErasurePreviewInCopyItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  number: string;
+};
+
+/**
+ * @nullable
+ */
+export type ErasurePreviewTicketsItemKept = typeof ErasurePreviewTicketsItemKept[keyof typeof ErasurePreviewTicketsItemKept] | null;
+
+
+export const ErasurePreviewTicketsItemKept = {
+  LEGAL_DUTY: 'LEGAL_DUTY',
+  LEGAL_CLAIMS: 'LEGAL_CLAIMS',
+} as const;
+
+export type ErasurePreviewTicketsItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @nullable */
+  kept: ErasurePreviewTicketsItemKept;
+  number: string;
+  open: boolean;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  openedAt: string;
+  /** @nullable */
+  subject: string | null;
+};
+
+export interface ErasurePreview {
+  blocked: boolean;
+  contacts: ErasurePreviewContactsItem[];
+  copyAddresses: string[];
+  counts: ErasurePreviewCounts;
+  external: ErasurePreviewExternalItem[];
+  inCopy: ErasurePreviewInCopyItem[];
+  tickets: ErasurePreviewTicketsItem[];
+}
+
 export interface EscalateTicketRequest {
   /**
      * @minLength 1
@@ -8295,6 +8380,14 @@ export interface ExtendPersonalDataRequestRequest {
   reason: ExtendPersonalDataRequestRequestReason;
 }
 
+export interface FindPersonRequest {
+  /**
+     * @minLength 2
+     * @maxLength 254
+     */
+  text?: string;
+}
+
 export type FirstStepsJustInTimeProvidersItemKind = typeof FirstStepsJustInTimeProvidersItemKind[keyof typeof FirstStepsJustInTimeProvidersItemKind];
 
 
@@ -8439,6 +8532,39 @@ export interface FoundCourse {
 export interface FoundArticleList {
   courses: FoundCourse[];
   items: FoundArticle[];
+}
+
+export type FoundPersonContactsItem = {
+  /** @nullable */
+  companyName: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  contactId: string;
+  displayName: string;
+  email: string;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  tickets: number;
+};
+
+/**
+ * @nullable
+ */
+export type FoundPersonCopy = {
+  address: string;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  tickets: number;
+} | null;
+
+export interface FoundPerson {
+  contacts: FoundPersonContactsItem[];
+  /** @nullable */
+  copy: FoundPersonCopy;
+  more: boolean;
 }
 
 export type GenerateArticleCaptionsRequestLanguage = typeof GenerateArticleCaptionsRequestLanguage[keyof typeof GenerateArticleCaptionsRequestLanguage];
@@ -8837,6 +8963,18 @@ export interface JoinDraftsRequest {
 
 export interface JustInTimeEnabled {
   domain: string;
+}
+
+export type KeepTicketRequestReason = typeof KeepTicketRequestReason[keyof typeof KeepTicketRequestReason];
+
+
+export const KeepTicketRequestReason = {
+  LEGAL_DUTY: 'LEGAL_DUTY',
+  LEGAL_CLAIMS: 'LEGAL_CLAIMS',
+} as const;
+
+export interface KeepTicketRequest {
+  reason: KeepTicketRequestReason;
 }
 
 export interface KnowledgeAuthorList {
@@ -9275,6 +9413,20 @@ export interface MailboxCreated {
 
 export interface MailboxList {
   items: Mailbox[];
+}
+
+export interface MarkPersonRequest {
+  /**
+     * @maxItems 50
+     * @items.maxLength 100
+     */
+  contactIds: string[];
+  /**
+     * @maxItems 50
+     * @items.minLength 3
+     * @items.maxLength 254
+     */
+  copyAddresses: string[];
 }
 
 export interface McpActionLimit {

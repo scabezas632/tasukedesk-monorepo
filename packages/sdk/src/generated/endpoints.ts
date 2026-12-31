@@ -240,6 +240,7 @@ import type {
   DescribeBulletinRequest,
   DiscardTicketRequest,
   EnableJustInTimeRequest,
+  ErasurePreview,
   EscalateTicketRequest,
   Escalation,
   EscalationChange,
@@ -259,8 +260,10 @@ import type {
   ExamsPassesParams,
   ExchangeTokenRequest,
   ExtendPersonalDataRequestRequest,
+  FindPersonRequest,
   FirstSteps,
   FoundArticleList,
+  FoundPerson,
   GenerateArticleCaptionsRequest,
   GmailClient,
   GmailClientConfigured,
@@ -283,6 +286,7 @@ import type {
   IssuedCertificate,
   JoinDraftsRequest,
   JustInTimeEnabled,
+  KeepTicketRequest,
   KnowledgeAuthorList,
   KnowledgeProductList,
   KnowledgeProductsIndicatorsParams,
@@ -311,6 +315,7 @@ import type {
   MailboxConnected,
   MailboxCreated,
   MailboxList,
+  MarkPersonRequest,
   McpActionLimit,
   McpActionsDelegation,
   McpClients,
@@ -10353,6 +10358,27 @@ export const personalDataRequestsAnswer = async (id: string, options?: Parameter
 
 
 
+export const getErasurePlansPreviewUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/erasure`
+}
+
+export const erasurePlansPreview = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<ErasurePreview> => {
+
+  return tasukeFetch<ErasurePreview>(getErasurePlansPreviewUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getPersonalDataRequestsExtendUrl = (id: string,) => {
 
 
@@ -10420,6 +10446,139 @@ return tasukeFetch<void>(getPersonalDataRequestsIdentityCheckUrl(id),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(checkRequesterIdentityRequest)
+  }
+);}
+
+
+
+export const getErasurePlansStopKeepingUrl = (id: string,
+    ticketId: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/kept-tickets/${encodeURIComponent(String(ticketId))}`
+}
+
+export const erasurePlansStopKeeping = async (id: string,
+    ticketId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getErasurePlansStopKeepingUrl(id,ticketId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getErasurePlansKeepUrl = (id: string,
+    ticketId: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/kept-tickets/${encodeURIComponent(String(ticketId))}`
+}
+
+export const erasurePlansKeep = async (id: string,
+    ticketId: string,
+    keepTicketRequest: KeepTicketRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getErasurePlansKeepUrl(id,ticketId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(keepTicketRequest)
+  }
+);}
+
+
+
+export const getErasurePlansMarkUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/person`
+}
+
+export const erasurePlansMark = async (id: string,
+    markPersonRequest: MarkPersonRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getErasurePlansMarkUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(markPersonRequest)
+  }
+);}
+
+
+
+export const getErasurePlansFindUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/person-search`
+}
+
+export const erasurePlansFind = async (id: string,
+    findPersonRequest: FindPersonRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<FoundPerson> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<FoundPerson>(getErasurePlansFindUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(findPersonRequest)
   }
 );}
 
