@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { DIRECTORY_COLLECTIONS } from '../../../../shared/infrastructure/directory/directory.schema.js';
+import { ERASING_CONTEXTS } from '../../../application/ports/personal-data-holder.js';
 import { PERSONAL_DATA_INVENTORY } from '../personal-data-inventory.js';
 
 const SRC = join(import.meta.dirname, '..', '..', '..', '..');
@@ -75,6 +76,13 @@ describe('the inventory of personal data', () => {
     expect(personal.length).toBeGreaterThan(10);
     const answered = ([, entry]: (typeof declared)[number]): boolean => ('erasedBy' in entry && entry.erasedBy !== undefined) || ('kept' in entry && entry.kept === 'EXPIRES');
     expect(personal.filter((entry) => !answered(entry)).map(([name]) => name).sort()).toEqual(FILES_OF_THE_TEAM);
+  });
+
+  it('has somebody registered to erase in every context it names, and nobody else', () => {
+    const registered = sourceFiles(SRC).flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/personalDataHolderRegistration\(\s*'(\w+)'/g)].map(([, context]) => context!));
+    const named = declared.flatMap(([, entry]) => ('erasedBy' in entry && entry.erasedBy !== undefined && !['EXPIRY', 'CLOSING'].includes(entry.erasedBy) ? [entry.erasedBy] : []));
+    expect(registered.sort()).toEqual([...ERASING_CONTEXTS].sort());
+    expect([...new Set(named)].sort()).toEqual([...ERASING_CONTEXTS].sort());
   });
 
   it('leaves a customer\'s data to expire only where it expires', () => {

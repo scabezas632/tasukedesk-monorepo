@@ -8,6 +8,7 @@ import { customerPublicUrlConfig } from '../config/customer-public-url.config.js
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { apiPublicUrlConfig } from '../identity/infrastructure/config/api-public-url.config.js';
+import { PersonalDataHoldersModule, personalDataHolderRegistration } from '../privacy/personal-data-holders.module.js';
 import { productEraserRegistration, ProductErasureModule } from '../products/product-erasure.module.js';
 import { ProductsModule } from '../products/products.module.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
@@ -128,6 +129,7 @@ import { ExamsController } from './infrastructure/http/exams.controller.js';
 import { KnowledgeProductsController } from './infrastructure/http/knowledge-products.controller.js';
 import { CoursesController } from './infrastructure/http/courses.controller.js';
 import { PublicCertificatesController } from './infrastructure/http/public-certificates.controller.js';
+import { knowledgePersonalDataHolder } from './infrastructure/persistence/knowledge-personal-data-holder.js';
 import { KnowledgeProductEraser } from './infrastructure/knowledge-product-eraser.js';
 import { ArticleReadingsHandler } from './infrastructure/messaging/article-readings.handler.js';
 import { CoursesHandler } from './infrastructure/messaging/courses.handler.js';
@@ -357,7 +359,7 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
  * the other goes through a published event or the panel. What it asks of a product and of an agent comes through ports those contexts implement.
  */
 @Module({
-  imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, SchedulingModule, EventingModule, KnowledgeStoreModule, ...[customerPublicUrlConfig, academyPublicUrlsConfig, apiPublicUrlConfig, captionGeneratorConfig].map((config) => ConfigModule.forFeature(config))],
+  imports: [MongoModule, SharedModule, ProductsModule, IdentityModule, ContactsModule, ProductErasureModule, PersonalDataHoldersModule, SchedulingModule, EventingModule, KnowledgeStoreModule, ...[customerPublicUrlConfig, academyPublicUrlsConfig, apiPublicUrlConfig, captionGeneratorConfig].map((config) => ConfigModule.forFeature(config))],
   controllers: [KnowledgeProductsController, ArticlesController, ArticleImagesController, ArticleVideosController, CaptionGenerationController, ArticleReadingsController, CustomerArticlesController, CustomerAcademyController, CustomerExamsController, CustomerCertificatesController, CustomerCompanyProgressController, CoursesController, LearningPathsController, ExamsController, CertificatesController, PublicCertificatesController],
   providers: [
     { provide: KnowledgeAccessPolicy, useFactory: () => new KnowledgeAccessPolicy() },
@@ -743,6 +745,18 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
     },
     KnowledgeHandlerRegistration,
     KnowledgeTaskRegistration,
+    // ADR-0191 §4: who erases a person from the academy.
+    personalDataHolderRegistration(
+      'knowledge',
+      (tenants: TenantContext, readings: Model<ArticleReadingDoc>, attempts: Model<ExamAttemptDoc>, progress: Model<LearningProgressDoc>, certificates: Model<CertificateDoc>) =>
+        knowledgePersonalDataHolder({
+          readings: new TenantScopedCollection(readings, tenants),
+          attempts: new TenantScopedCollection(attempts, tenants),
+          progress: new TenantScopedCollection(progress, tenants),
+          certificates: new TenantScopedCollection(certificates, tenants),
+        }),
+      [TENANT_CONTEXT, ARTICLE_READING_MODEL, EXAM_ATTEMPT_MODEL, LEARNING_PROGRESS_MODEL, CERTIFICATE_MODEL],
+    ),
     // ADR-0115 §3: what the academy keeps of a product that is deleted.
     productEraserRegistration(
       'knowledge',

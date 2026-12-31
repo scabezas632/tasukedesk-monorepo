@@ -29,8 +29,10 @@ import { KnowledgeStoreModule } from '../knowledge/knowledge-store.module.js';
 import { PERSON_DIRECTORY } from '../privacy/privacy.tokens.js';
 import { COMPANY_PEOPLE_DIRECTORY, KNOWLEDGE_READER_DIRECTORY, KNOWLEDGE_READER_NAMES } from '../knowledge/knowledge.tokens.js';
 import { ProductsModule } from '../products/products.module.js';
+import { PersonalDataHoldersModule, personalDataHolderRegistration } from '../privacy/personal-data-holders.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
 import type { ContactTicketHolderReader } from './application/ports/contact-ticket-holder.reader.js';
+import { ContactsPersonalDataHolder } from './infrastructure/persistence/contacts-personal-data-holder.js';
 import { ContactProductEraser } from './infrastructure/persistence/contact-product-eraser.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TICKET_CONTACT_PRESENCE_READER } from '../ticketing/ticketing.tokens.js';
@@ -180,13 +182,20 @@ class ContactsHandlerRegistration implements OnModuleInit {
  * this one, which exports what it injects.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, TicketStoreModule, ProductErasureModule, KnowledgeStoreModule, ConfigModule.forFeature(agentAuthConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, ProductsModule, TicketStoreModule, ProductErasureModule, PersonalDataHoldersModule, KnowledgeStoreModule, ConfigModule.forFeature(agentAuthConfig)],
   providers: [
     // ADR-0115 §3: a deleted product takes the contacts only it knows that have no ticket (asked of ticketing), and leaves the others.
     productEraserRegistration(
       'contacts',
       (tenants: TenantContext, contacts: Model<ContactDoc>, tickets: ContactTicketHolderReader) => new ContactProductEraser(new TenantScopedCollection(contacts, tenants), tickets),
       [TENANT_CONTEXT, CONTACT_MODEL, TICKET_CONTACT_PRESENCE_READER],
+    ),
+    // ADR-0191 §4: who erases a person from the contacts and the portals.
+    personalDataHolderRegistration(
+      'contacts',
+      (tenants: TenantContext, contacts: Model<ContactDoc>, sessions: Model<PortalSessionDoc>, returns: Model<PortalReturnDoc>, suggestions: RefreshCompanySuggestion) =>
+        new ContactsPersonalDataHolder({ contacts: new TenantScopedCollection(contacts, tenants), sessions: new TenantScopedCollection(sessions, tenants), returns: new TenantScopedCollection(returns, tenants), suggestions }),
+      [TENANT_CONTEXT, CONTACT_MODEL, PORTAL_SESSION_MODEL, PORTAL_RETURN_MODEL, RefreshCompanySuggestion],
     ),
     { provide: COMPANY_MODEL, useFactory: (models: TenantModels) => models.model<CompanyDoc>('Company', CompanySchema), inject: [TENANT_MODELS] },
     { provide: CONTACT_MODEL, useFactory: (models: TenantModels) => models.model<ContactDoc>('Contact', ContactSchema), inject: [TENANT_MODELS] },

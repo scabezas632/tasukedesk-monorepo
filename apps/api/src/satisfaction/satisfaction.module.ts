@@ -1,5 +1,7 @@
 import { Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
+import { PersonalDataHoldersModule, personalDataHolderRegistration } from '../privacy/personal-data-holders.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
+import { SatisfactionPersonalDataHolder } from './infrastructure/persistence/satisfaction-personal-data-holder.js';
 import { satisfactionSurveyProductEraser } from './infrastructure/persistence/satisfaction-survey-product-eraser.js';
 import { ConfigModule } from '@nestjs/config';
 import type { ConfigType } from '@nestjs/config';
@@ -112,11 +114,13 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
 }
 
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, ProductErasureModule, ContactsModule, TicketStoreModule, TicketingModule, NotificationsModule, SecretSealingModule, ConfigModule.forFeature(secretSealingConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, ProductsModule, ProductErasureModule, PersonalDataHoldersModule, ContactsModule, TicketStoreModule, TicketingModule, NotificationsModule, SecretSealingModule, ConfigModule.forFeature(secretSealingConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [PublicSatisfactionSurveyController],
   providers: [
     // ADR-0115 §3: a deleted product takes its surveys with it (none without tickets).
     productEraserRegistration('satisfaction', (tenants: TenantContext, surveys: Model<object>) => satisfactionSurveyProductEraser(new TenantScopedCollection(surveys, tenants)), [TENANT_CONTEXT, SATISFACTION_SURVEY_MODEL]),
+    // ADR-0191 §4: who erases a person from the surveys.
+    personalDataHolderRegistration('satisfaction', (tenants: TenantContext, surveys: Model<SatisfactionSurveyDoc>) => new SatisfactionPersonalDataHolder(new TenantScopedCollection(surveys, tenants)), [TENANT_CONTEXT, SATISFACTION_SURVEY_MODEL]),
     { provide: SATISFACTION_SURVEY_MODEL, useFactory: (models: TenantModels) => models.model<SatisfactionSurveyDoc>('SatisfactionSurvey', SatisfactionSurveySchema), inject: [TENANT_MODELS] },
     {
       provide: SATISFACTION_SURVEY_REPOSITORY,

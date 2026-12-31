@@ -1,6 +1,8 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
 import { notificationsEventSchemas } from '@tasuke/contracts';
+import { PersonalDataHoldersModule, personalDataHolderRegistration } from '../privacy/personal-data-holders.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
+import { notificationsPersonalDataHolder } from './infrastructure/persistence/notifications-personal-data-holder.js';
 import { agentNotificationProductEraser } from './infrastructure/persistence/agent-notification-product-eraser.js';
 import type { OnModuleInit } from '@nestjs/common';
 import type { Model } from 'mongoose';
@@ -120,11 +122,13 @@ class NotificationHandlerRegistration implements OnModuleInit {
  */
 @Module({
   // IdentityModule: the agent guard of the controller. ProductsModule and AgentStoreModule: the supervisors of a help desk (ADR-0058 §5).
-  imports: [MongoModule, EventingModule, SharedModule, TicketStoreModule, EscalationStoreModule, IdentityModule, ProductsModule, AgentStoreModule, ProductErasureModule, ContactsModule],
+  imports: [MongoModule, EventingModule, SharedModule, TicketStoreModule, EscalationStoreModule, IdentityModule, ProductsModule, AgentStoreModule, ProductErasureModule, PersonalDataHoldersModule, ContactsModule],
   controllers: [MyNotificationsController, MyAccountNoticesController, MySubscriptionsController],
   providers: [
     NotificationsEventRegistration,
     // ADR-0140 §1: the contacts and companies agents follow. The repository is exported for the notices of new tickets (§2).
+    // ADR-0191 §4: who erases a person from what the agents follow.
+    personalDataHolderRegistration('notifications', (tenants: TenantContext, subscriptions: Model<object>) => notificationsPersonalDataHolder(new TenantScopedCollection(subscriptions, tenants)), [TENANT_CONTEXT, CUSTOMER_SUBSCRIPTION_MODEL]),
     { provide: CUSTOMER_SUBSCRIPTION_MODEL, useFactory: (models: TenantModels) => models.model<CustomerSubscriptionDoc>('CustomerSubscription', CustomerSubscriptionSchema), inject: [TENANT_MODELS] },
     {
       provide: CUSTOMER_SUBSCRIPTIONS,
