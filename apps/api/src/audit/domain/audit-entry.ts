@@ -47,7 +47,8 @@ const STATE_KEYS: ReadonlySet<string> = new Set(['from', 'to', 'status', 'status
 const EMAIL_LIKE = /\S@\S/;
 /** `fromStatusIds` and `toStatusIds` (ADR-0142 §6): the statuses a pass of tickets to the current workflow maps, in pairs by position; their contract bounds both to ids. */
 /** `widgetIds` (ADR-0173 §9): the products and product groups whose widgets see a group or a component of Shirase now. */
-const ID_SET_KEYS: ReadonlySet<string> = new Set(['tagIds', 'fromStatusIds', 'toStatusIds', 'widgetIds']);
+/** `productIds` (ADR-0192 §8): the products a report dashboard of the organization is over; its contract bounds it to ids. */
+const ID_SET_KEYS: ReadonlySet<string> = new Set(['tagIds', 'fromStatusIds', 'toStatusIds', 'widgetIds', 'productIds']);
 /** Sets of names of fields (ADR-0102 §7.2: the preference keys that changed), never of values. */
 const NAME_SET_KEYS: ReadonlySet<string> = new Set(['keys']);
 const FIELD_NAME = /^[a-z][A-Za-z0-9]{0,63}$/;
@@ -69,6 +70,7 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
   ['linear.product-link', new Set(['commentMode'])],
   // ADR-0192 §4: a report dashboard is audited with the least role that sees it; its contract bounds it to the roles of a product.
   ['analytics.report-dashboard-', new Set(['minimumRole'])],
+  ['analytics.organization-report-dashboard-', new Set(['minimumRole'])],
   // ADR-0170 §3: which publication of an article it is, a whole number, and the day of its next review; a ticket's `number` stays out.
   ['knowledge.article-', new Set(['number', 'reviewOn'])],
   // ADR-0170 §6: which exam it is now, a whole number.

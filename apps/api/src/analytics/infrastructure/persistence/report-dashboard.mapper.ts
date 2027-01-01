@@ -23,9 +23,9 @@ const partFrom = (stored: StoredReportPart): StoredReportPart => {
   return { ...stored, ...field, ...values };
 };
 
-const cardTo = ({ id, groupings, filters, ...rest }: ReportCard): ReportCardDoc => ({ id: toBinary(id), ...rest, groupings: groupings.map(partTo), filters: filters.map(partTo) });
+export const cardTo = ({ id, groupings, filters, ...rest }: ReportCard): ReportCardDoc => ({ id: toBinary(id), ...rest, groupings: groupings.map(partTo), filters: filters.map(partTo) });
 
-const cardFrom = (doc: ReportCardDoc): ReportCard => ({
+export const cardFrom = (doc: ReportCardDoc): ReportCard => ({
   id: fromBinary(doc.id),
   title: doc.title,
   measure: doc.measure as ReportCard['measure'],

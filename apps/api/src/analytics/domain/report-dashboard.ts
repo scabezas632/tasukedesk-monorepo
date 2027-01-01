@@ -7,7 +7,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { cardOf, inReadingOrder, overlap } from './report-card.js';
-import type { ReportCard, ReportCardInput } from './report-card.js';
+import type { ReportCard, ReportCardInput, ReportScope } from './report-card.js';
 import { InvalidReportCardError, InvalidReportDashboardError } from './report-dashboard.errors.js';
 import type { ReportDashboardField, ReportDashboardFieldReason } from './report-dashboard.errors.js';
 
@@ -45,13 +45,14 @@ export interface ReportDashboardSnapshot extends ReportDashboardContent {
   readonly updatedAt: Date;
 }
 
-type ReportDashboardProblem = InvalidReportDashboardError | InvalidReportCardError;
-type Parsed = Pick<ReportDashboardSnapshot, 'name' | 'periodDays' | 'minimumRole' | 'cards'>;
+export type ReportDashboardProblem = InvalidReportDashboardError | InvalidReportCardError;
+/** The content as it is stored, whatever the dashboard is of. */
+export type StoredReportContent = Pick<ReportDashboardSnapshot, 'name' | 'periodDays' | 'minimumRole' | 'cards'>;
 
 const refuse = (field: ReportDashboardField, reason: ReportDashboardFieldReason): Result<never, InvalidReportDashboardError> => Err(new InvalidReportDashboardError(field, reason));
 
 /** The whole content as it is stored. `known`: the ids of the cards the dashboard has, which an edit may name to keep them. */
-function parse(content: ReportDashboardContent, known: ReadonlySet<string>, ctx: DomainContext): Result<Parsed, ReportDashboardProblem> {
+export function contentOf(content: ReportDashboardContent, known: ReadonlySet<string>, ctx: DomainContext, scope: ReportScope = 'PRODUCT'): Result<StoredReportContent, ReportDashboardProblem> {
   const name = content.name.trim().normalize('NFC');
   if (name === '') return refuse('name', 'REQUIRED');
   if (characterCount(name) > MAX_REPORT_DASHBOARD_NAME) return refuse('name', 'TOO_LONG');
@@ -64,7 +65,7 @@ function parse(content: ReportDashboardContent, known: ReadonlySet<string>, ctx:
     const id = input.id === undefined ? ctx.nextId() : canonicalUuid(input.id);
     if (id === undefined || (input.id !== undefined && !known.has(id))) return refuse('cards', 'INVALID');
     if (cards.some((card) => card.id === id)) return refuse('cards', 'REPEATED');
-    const card = cardOf(id, input);
+    const card = cardOf(id, input, scope);
     if (card.isErr()) {
       const { field, reason } = card.unwrapErr();
       return Err(new InvalidReportCardError(field, reason, position));
@@ -85,7 +86,7 @@ export class ReportDashboard extends AggregateRoot<string> {
   }
 
   static create(productId: string, content: ReportDashboardContent, ctx: DomainContext): Result<ReportDashboard, ReportDashboardProblem> {
-    const parsed = parse(content, new Set(), ctx);
+    const parsed = contentOf(content, new Set(), ctx);
     if (parsed.isErr()) return Err(parsed.unwrapErr());
     const dashboard = new ReportDashboard({ id: ctx.nextId(), version: 0, productId, ...parsed.unwrap(), createdAt: ctx.now, updatedAt: ctx.now });
     dashboard.emit(REPORT_DASHBOARD_CREATED, ctx);
@@ -115,7 +116,7 @@ export class ReportDashboard extends AggregateRoot<string> {
 
   /** Replaces the whole content: a card it no longer names is gone. Changes and records nothing when the content is the same. */
   update(content: ReportDashboardContent, ctx: DomainContext): Result<void, ReportDashboardProblem> {
-    const parsed = parse(content, new Set(this.state.cards.map(({ id }) => id)), ctx);
+    const parsed = contentOf(content, new Set(this.state.cards.map(({ id }) => id)), ctx);
     if (parsed.isErr()) return Err(parsed.unwrapErr());
     const next = parsed.unwrap();
     const { name, periodDays, minimumRole, cards } = this.state;

@@ -154,6 +154,15 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  describe('a report dashboard of several products (ADR-0192 §8: which products, and the least role that sees it)', () => {
+    const payload = { reportDashboardId: '00000000-0000-7000-8000-0000000000a1', productIds: ['00000000-0000-7000-8000-0000000000a2'], minimumRole: 'AGENT' };
+
+    it('keeps the ids and the role, and never a name', () => {
+      expect(factsOf({ ...payload, name: 'Clientes' }, 'analytics.organization-report-dashboard-updated')).toEqual(payload);
+      expect(factsOf({ ...payload, productIds: ['iBuilder'] }, 'analytics.organization-report-dashboard-updated')).not.toHaveProperty('productIds');
+    });
+  });
+
   describe('the set of tag ids of a company (the one list the trail keeps)', () => {
     const CHURN = '00000000-0000-7000-8000-0000000000a1';
     const MIGRATION = '00000000-0000-7000-8000-0000000000a2';

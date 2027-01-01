@@ -28,5 +28,9 @@ export const REPORT_DASHBOARD_REPOSITORY = Symbol('ReportDashboardRepository');
 export const REPORT_DASHBOARD_SEED_MODEL = Symbol('ReportDashboardSeedModel');
 /** `ReportDashboardSeeds`: the products that got their initial report dashboard (ADR-0192 §7). */
 export const REPORT_DASHBOARD_SEEDS = Symbol('ReportDashboardSeeds');
+/** The Mongoose model of `organization_report_dashboards`, one per tenant location (`TenantModels`). */
+export const ORGANIZATION_REPORT_DASHBOARD_MODEL = Symbol('OrganizationReportDashboardModel');
+/** `OrganizationReportDashboardRepository`: the report dashboards of several products (ADR-0192 §8). */
+export const ORGANIZATION_REPORT_DASHBOARD_REPOSITORY = Symbol('OrganizationReportDashboardRepository');
 /** `ReportCompanyNames`: what the report dashboards ask of the companies, implemented by contacts (ADR-0192 §5). */
 export const REPORT_COMPANY_NAMES = Symbol('ReportCompanyNames');

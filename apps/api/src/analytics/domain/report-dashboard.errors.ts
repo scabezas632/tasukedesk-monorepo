@@ -30,8 +30,8 @@ export class InvalidReportCardError extends DomainError {
   }
 }
 
-export type ReportDashboardField = 'name' | 'periodDays' | 'minimumRole' | 'cards';
-export type ReportDashboardFieldReason = 'REQUIRED' | 'TOO_LONG' | 'TOO_MANY' | 'INVALID' | 'REPEATED' | 'ABOVE_OWN_ROLE';
+export type ReportDashboardField = 'name' | 'periodDays' | 'minimumRole' | 'cards' | 'productIds';
+export type ReportDashboardFieldReason = 'REQUIRED' | 'TOO_LONG' | 'TOO_FEW' | 'TOO_MANY' | 'INVALID' | 'REPEATED' | 'ABOVE_OWN_ROLE';
 
 /** A dashboard breaks a rule of ADR-0192. `ABOVE_OWN_ROLE`: nobody publishes for a role above their own (§4). */
 export class InvalidReportDashboardError extends DomainError {
@@ -68,10 +68,13 @@ export class ReportPeriodTooLargeError extends DomainError {
   }
 }
 
-/** The product already keeps the most dashboards it may. */
+/** The product, or the organization (ADR-0192 §8), already keeps the most dashboards it may. */
 export class ReportDashboardLimitReachedError extends DomainError {
   readonly code = 'REPORT_DASHBOARD_LIMIT_REACHED';
-  constructor(readonly limit: number) {
-    super(`The product already keeps ${String(limit)} report dashboards`);
+  constructor(
+    readonly limit: number,
+    owner: 'product' | 'organization' = 'product',
+  ) {
+    super(`The ${owner} already keeps ${String(limit)} report dashboards`);
   }
 }

@@ -13,9 +13,20 @@ import type { TenantModels } from '../shared/infrastructure/persistence/tenant-m
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
-import { REPORT_DASHBOARD_MODEL, REPORT_DASHBOARD_REPOSITORY, REPORT_DASHBOARD_SEED_MODEL, REPORT_DASHBOARD_SEEDS } from './analytics.tokens.js';
+import {
+  ORGANIZATION_REPORT_DASHBOARD_MODEL,
+  ORGANIZATION_REPORT_DASHBOARD_REPOSITORY,
+  REPORT_DASHBOARD_MODEL,
+  REPORT_DASHBOARD_REPOSITORY,
+  REPORT_DASHBOARD_SEED_MODEL,
+  REPORT_DASHBOARD_SEEDS,
+} from './analytics.tokens.js';
+import { MongoOrganizationReportDashboardRepository } from './infrastructure/persistence/mongo-organization-report-dashboard.repository.js';
 import { MongoReportDashboardRepository } from './infrastructure/persistence/mongo-report-dashboard.repository.js';
 import { MongoReportDashboardSeeds } from './infrastructure/persistence/mongo-report-dashboard-seeds.js';
+import { OrganizationReportDashboardProductEraser } from './infrastructure/persistence/organization-report-dashboard-product-eraser.js';
+import { OrganizationReportDashboardSchema } from './infrastructure/persistence/organization-report-dashboard.schema.js';
+import type { OrganizationReportDashboardDoc } from './infrastructure/persistence/organization-report-dashboard.schema.js';
 import { reportDashboardProductEraser } from './infrastructure/persistence/report-dashboard-product-eraser.js';
 import { ReportDashboardSeedSchema } from './infrastructure/persistence/report-dashboard-seed.schema.js';
 import type { ReportDashboardSeedDoc } from './infrastructure/persistence/report-dashboard-seed.schema.js';
@@ -42,6 +53,18 @@ class AnalyticsEventRegistration implements OnModuleInit {
       useFactory: (model: Model<ReportDashboardDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoReportDashboardRepository(new TenantScopedCollection(model, tenants), writer),
       inject: [REPORT_DASHBOARD_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
+    // ADR-0192 §8: the ones of several products, which are of the organization.
+    {
+      provide: ORGANIZATION_REPORT_DASHBOARD_MODEL,
+      useFactory: (models: TenantModels) => models.model<OrganizationReportDashboardDoc>('OrganizationReportDashboard', OrganizationReportDashboardSchema),
+      inject: [TENANT_MODELS],
+    },
+    {
+      provide: ORGANIZATION_REPORT_DASHBOARD_REPOSITORY,
+      useFactory: (model: Model<OrganizationReportDashboardDoc>, writer: AggregateWriter, tenants: TenantContext) =>
+        new MongoOrganizationReportDashboardRepository(new TenantScopedCollection(model, tenants), writer),
+      inject: [ORGANIZATION_REPORT_DASHBOARD_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    },
     // ADR-0192 §7: the products that got their initial dashboard.
     { provide: REPORT_DASHBOARD_SEED_MODEL, useFactory: (models: TenantModels) => models.model<ReportDashboardSeedDoc>('ReportDashboardSeed', ReportDashboardSeedSchema), inject: [TENANT_MODELS] },
     {
@@ -57,7 +80,12 @@ class AnalyticsEventRegistration implements OnModuleInit {
         reportDashboardProductEraser({ dashboards: new TenantScopedCollection(dashboards, tenants), seeds: new TenantScopedCollection(seeds, tenants) }),
       [TENANT_CONTEXT, REPORT_DASHBOARD_MODEL, REPORT_DASHBOARD_SEED_MODEL],
     ),
+    productEraserRegistration(
+      'organization-report-dashboards',
+      (tenants: TenantContext, dashboards: Model<OrganizationReportDashboardDoc>) => new OrganizationReportDashboardProductEraser(new TenantScopedCollection(dashboards, tenants)),
+      [TENANT_CONTEXT, ORGANIZATION_REPORT_DASHBOARD_MODEL],
+    ),
   ],
-  exports: [REPORT_DASHBOARD_REPOSITORY, REPORT_DASHBOARD_SEEDS],
+  exports: [REPORT_DASHBOARD_REPOSITORY, REPORT_DASHBOARD_SEEDS, ORGANIZATION_REPORT_DASHBOARD_REPOSITORY],
 })
 export class ReportDashboardStoreModule {}
