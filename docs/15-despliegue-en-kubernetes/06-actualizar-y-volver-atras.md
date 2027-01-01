@@ -67,8 +67,44 @@ de verdad es:
 1. `kubectl scale deployment -n tasuke -l app.kubernetes.io/part-of=tasuke-desk --replicas=0`.
 2. Restaurar en Atlas el respaldo del paso 2 de «Actualizar» (o un punto en el tiempo anterior a la actualización) y,
    con versionado, el bucket de adjuntos al mismo momento (ver «Respaldo»).
-3. `helm rollback tasuke-desk <revisión> -n tasuke --wait` (el rollback no ejecuta el Job de migraciones). Vuelve a crear
+3. **Si se eliminaron los datos de alguien después del respaldo,** eliminarlos otra vez con las réplicas en 0
+   ([abajo](#volver-a-eliminar-después-de-restaurar)).
+4. `helm rollback tasuke-desk <revisión> -n tasuke --wait` (el rollback no ejecuta el Job de migraciones). Vuelve a crear
    las réplicas.
 
 `MIGRATIONS_ALLOW_DOWNGRADE=true` (en `api.env`) arranca la versión anterior sin restaurar, solo si las notas de versión
 dicen que lee bien esos datos.
+
+### Volver a eliminar después de restaurar
+
+Vale para toda restauración, también sin cambiar de versión. Un respaldo trae de vuelta a quien se eliminó después de hacerlo
+([Datos personales](../14-operacion/11-datos-personales.md)), y hay que eliminarlo otra vez **antes de que la API atienda**.
+Con las réplicas en 0, un Job con la misma especificación del pod de la API (requiere `jq`):
+
+```bash
+kubectl get deployment tasuke-desk-api -n tasuke -o json | jq --arg name tasuke-desk-privacy-reapply '
+  {apiVersion: "batch/v1", kind: "Job",
+   metadata: {name: $name, namespace: .metadata.namespace},
+   spec: {backoffLimit: 0, ttlSecondsAfterFinished: 604800,
+     template: {
+       metadata: {labels: {"app.kubernetes.io/component": "privacy-reapply"}},
+       spec: (.spec.template.spec
+         | .restartPolicy = "Never"
+         | .containers = [.containers[0]
+             | .args = ["privacy", "reapply"]
+             | del(.ports, .startupProbe, .livenessProbe, .readinessProbe, .lifecycle)])}}}' \
+  | kubectl apply -f -
+kubectl logs -n tasuke -f job/tasuke-desk-privacy-reapply
+kubectl get job tasuke-desk-privacy-reapply -n tasuke      # Complete: no queda nada de nadie
+```
+
+- **Hacerlo con la versión que tiene el rol `privacy`.** El Job usa la imagen del Deployment, así que va antes del
+  `helm rollback`. Una versión anterior a las eliminaciones no puede repetirlas.
+- **Si el respaldo es de una versión anterior y se queda en la nueva,** correr primero las migraciones: el mismo Job con otro
+  nombre y `.args = ["migrate"]`. Si se va a volver a la versión anterior, no: ella no lee una base migrada.
+- **El registro de eliminaciones está en el bucket de adjuntos, y también en la base.** Si solo se restaura la base, el del
+  bucket alcanza. Si además se devuelve el bucket a una fecha anterior, o los adjuntos están en GridFS, guardar antes la
+  colección `erasure_register` de cada base de organización y devolverla antes del Job
+  ([14](../14-operacion/02-respaldo-y-restauracion.md#personas-eliminadas-después-del-respaldo)).
+- **Si el Job falla,** su registro dice qué queda, con ids y cantidades. Corregir la causa, borrar el Job y aplicarlo otra vez
+  antes de volver a crear las réplicas.

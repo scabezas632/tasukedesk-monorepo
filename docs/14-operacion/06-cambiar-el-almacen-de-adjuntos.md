@@ -193,6 +193,9 @@ nombres `tasuke`.
   vigente. Repetir cuando termine la purga: el archivo habrá expirado o será copiable.
 - `article_image_copy_missing tenant=… image=…` o `article_image_verify_missing`: el vigente no tiene completa la imagen
   de un artículo; al copiar, tampoco la tiene el anterior. El comando termina con 1.
+- `erasure_register_missing tenant=… erasures=…`: al vigente le falta parte del registro de las personas eliminadas
+  ([Datos personales](11-datos-personales.md)), que viaja con los adjuntos. El comando termina con 1; copiar otra vez. Sin ese
+  registro, un respaldo restaurado las traería de vuelta.
 - Sin `ATTACHMENT_STORE_PREVIOUS`, el comando termina con 1 y lo explica.
 
 ## Reanudar después de un corte

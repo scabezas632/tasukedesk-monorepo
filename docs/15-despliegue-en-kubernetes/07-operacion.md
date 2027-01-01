@@ -26,6 +26,8 @@ La operación diaria en Kubernetes: respaldo, logs, salud y límites del piloto.
   de versiones anteriores (`noncurrent_version_expiration_days`) debe cubrir la de los respaldos de Atlas.
 - Atlas restaura sobre el mismo cluster o sobre otro; detener la API antes (paso 1 de «Volver atrás») para que nada
   escriba durante la restauración.
+- **Antes de abrir el servicio** hay que volver a eliminar a quien se eliminó después del respaldo:
+  [Volver a eliminar después de restaurar](06-actualizar-y-volver-atras.md#volver-a-eliminar-después-de-restaurar).
 - Los respaldos tienen datos personales: limitar quién puede restaurar o descargar instantáneas en Atlas.
 - Practicar una restauración en un cluster aparte antes de necesitarla, como el simulacro de
   [14](../14-operacion/02-respaldo-y-restauracion.md#simulacro-probado).

@@ -112,7 +112,7 @@ export function reapplyingOver(database: InstallationDatabase, config: Attachmen
     holders.register(holder);
 
   const requests = of('PersonalDataRequest', PersonalDataRequestSchema);
-  const unfinished = { has: async (requestId: string) => (await requests.countDocuments({ _id: toBinary(requestId), run: { $ne: null }, 'run.finishedAt': null })) > 0 };
+  const unfinished = { has: async (requestId: string) => (await requests.countDocuments({ _id: toBinary(requestId), 'run.startedAt': { $ne: null }, 'run.finishedAt': null })) > 0 };
 
   return new ReapplyErasures({ holders, register, unfinished, people: new ContactsPersonDirectory(new MongoContactReader(contacts), new MongoCompanyReader(companies)), personTickets: new MongoPersonTickets(person) });
 }

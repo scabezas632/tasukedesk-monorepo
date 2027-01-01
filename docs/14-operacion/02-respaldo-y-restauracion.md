@@ -114,13 +114,60 @@ El script:
 2. Arranca MongoDB si hace falta, detiene la API y el panel y reemplaza las dos bases, una después de la otra
    (`mongorestore --drop --stopOnError`: las colecciones de esas bases que no están en el respaldo se conservan, las
    que están se reemplazan enteras).
-3. Vuelve a levantar todo esperando que esté sano. Los usuarios de MongoDB no se tocan: son los de la instalación donde
+3. Aplica las migraciones de datos que le falten al respaldo.
+4. Vuelve a eliminar a las personas que se eliminaron después de hacer el respaldo
+   ([abajo](#personas-eliminadas-después-del-respaldo)).
+5. Vuelve a levantar todo esperando que esté sano. Los usuarios de MongoDB no se tocan: son los de la instalación donde
    se restaura.
 
 **No es atómico entre las dos bases.** Si la restauración de una base falla, el script se detiene con
 `restore: FAILED while restoring <base> (already restored: …)`, avisa que las bases pueden haber quedado inconsistentes
 entre sí y deja la API y el panel detenidos para que nada trabaje sobre datos mezclados. Corregir la causa (espacio en
 disco, MongoDB caído) y volver a ejecutar el mismo comando: es seguro repetirlo, cada colección se reemplaza entera.
+
+### Personas eliminadas después del respaldo
+
+Un respaldo trae de vuelta a quien se eliminó después de hacerlo ([Datos personales](11-datos-personales.md)). **Hay que
+eliminarlo otra vez antes de abrir el servicio,** y de eso se ocupa el rol `privacy reapply` de la imagen de la API. Lee el
+registro de eliminaciones y repite cada una, en todas las organizaciones. No envía nada a nadie y se puede repetir.
+
+**`scripts/restore.sh` ya lo hace.** Guarda aparte el registro antes de reemplazar la base, y lo devuelve después. Si alguna
+eliminación no se puede repetir, deja la API y el panel detenidos. Entonces:
+
+```bash
+docker compose run --rm api privacy reapply     # corregida la causa, hasta que termine en 0
+docker compose up -d --wait
+```
+
+| Código de salida | Significado |
+|---|---|
+| `0` | No queda nada de nadie |
+| `1` | Queda algo (`privacy_reapply_incomplete`, con ids y cantidades), o falló la base o el almacén |
+| `64` | Uso incorrecto: lo único válido es `privacy reapply` |
+
+- **Si se restaura de otra forma** (Atlas, `mongorestore` a mano), hay que ejecutarlo a mano, siempre con la API detenida. En
+  Kubernetes, ver [Volver atrás](../15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md#volver-atrás).
+- **Con S3, el registro está a salvo:** su archivo queda en el bucket, fuera de la base. Si también se devuelve el bucket a una
+  fecha anterior, guardarlo antes como con GridFS.
+- **Con GridFS, el registro está en la misma base que se reemplaza.** El script lo guarda en `backups/erasure-register/`
+  hasta que todo termina bien. A mano, antes de restaurar:
+
+  ```bash
+  docker compose exec -T mongo sh /etc/tasuke/mongo/root-tool.sh mongodump --quiet --db tasuke \
+    --collection erasure_register --archive --gzip > registro.archive.gz
+  # … restaurar las dos bases, con la API detenida …
+  docker compose exec -T mongo sh /etc/tasuke/mongo/root-tool.sh mongorestore --quiet \
+    --nsInclude tasuke.erasure_register --archive --gzip < registro.archive.gz
+  docker compose run --rm api migrate
+  docker compose run --rm api privacy reapply
+  ```
+
+- **Con GridFS, si se pierde el servidor también se pierde el registro** de lo eliminado después del último respaldo. Respaldar
+  apenas termina cada eliminación, o guardar los adjuntos en S3. `doctor` lo avisa (`ERASURE_REGISTER_IN_DATABASE`).
+- **Una derivación que vuelve abierta queda abierta y sin textos,** para que su equipo la devuelva.
+- **Una versión anterior a estas eliminaciones no tiene el rol,** y el script lo dice. Si nunca se eliminó a nadie, basta
+  `docker compose up -d --wait`. Si se eliminó a alguien, volver a esa versión trae sus datos de vuelta: no abrir el servicio
+  con ella.
 
 **En un servidor nuevo** (pérdida del servidor): instalar con [13](../13-instalacion.md) usando **los mismos** `.env`,
 `api.env`, `panel.env`, `api.secrets.env` y `panel.secrets.env` del gestor de secretos (el mismo `TASUKE_DATABASE` y
@@ -153,6 +200,17 @@ comilla y espacio):
    segunda falló, el script avisó la posible inconsistencia y dejó la API y el panel detenidos.
 5. Restauración del respaldo bueno: 1 marcador, 8 colecciones en el directorio, `/v1/health/ready` 200.
 6. Durante un volcado, ninguna línea de la lista de procesos del servidor contenía la contraseña.
+
+Tercer simulacro, el 2026-12-31, con el paso que vuelve a eliminar (MongoDB 8.2, adjuntos en GridFS, una persona inventada):
+
+1. Respaldo con la persona, su ticket y su mensaje. Después se eliminó a la persona.
+2. `restore.sh` guardó el registro, restauró las dos bases, devolvió el registro y la eliminó otra vez:
+   `privacy_reapply_finished organizations=1 erasures=1 incomplete=0 failed=0`. Terminó en 32 s con todo sano, y no quedó nada
+   de ella.
+3. Con el archivo del registro dañado: terminó con error, dejó la API y el panel detenidos y conservó el registro aparte.
+4. **Se encontró una falla:** al restaurar, MongoDB se detenía con `Too many open files`. Docker 29 permite 1.024 archivos
+   abiertos por contenedor y MongoDB usa uno por colección e índice. El Compose ahora pide 64.000, lo que recomienda MongoDB:
+   **una instalación anterior tiene que actualizar su `compose.yaml` antes de restaurar.**
 
 Repetir el simulacro con un respaldo real en un servidor aparte al menos una vez por trimestre y después de cada
 cambio del procedimiento.

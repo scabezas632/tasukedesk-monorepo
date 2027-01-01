@@ -7,7 +7,7 @@ import type { ErasureTarget, PersonalDataHolders } from './ports/personal-data-h
 
 export interface ErasureReapplyingDeps {
   readonly register: Pick<ErasureRegister, 'all' | 'reapplied'>;
-  /** Whether this database has the request of that erasure, and it did not finish. */
+  /** Whether that erasure began in this database and did not finish. One that was only waiting for its hour began in the database that a backup replaced. */
   readonly unfinished: { has(requestId: string): Promise<boolean> };
   readonly holders: PersonalDataHolders;
   readonly people: Pick<PersonDirectory, 'byIds'>;

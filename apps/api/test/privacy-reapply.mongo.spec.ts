@@ -95,9 +95,9 @@ describe('privacy reapply', () => {
         { id: toBinary(CLOSED), name: 'Closed', category: 'CLOSED', archived: false, syncRole: null },
       ],
     });
-  const request = (tenantId: TenantId, id: string, finishedAt: Date | null): Promise<void> => {
+  const request = (tenantId: TenantId, id: string, finishedAt: Date | null, startedAt: Date | null = ERASED_AT): Promise<void> => {
     const by = toBinary(TEAM);
-    const run = { confirmedAt: BEFORE, confirmedBy: by, startsAt: ERASED_AT, startedAt: ERASED_AT, finishedAt, reach: { contactIds: [toBinary(ANA)], erased: [toBinary(HERS), toBinary(OPEN)], inCopy: [], texts: [] }, counts: { tickets: 2, inCopy: 0, texts: 0 }, steps: [], external: [] };
+    const run = { confirmedAt: BEFORE, confirmedBy: by, startsAt: ERASED_AT, startedAt, finishedAt, reach: { contactIds: [toBinary(ANA)], erased: [toBinary(HERS), toBinary(OPEN)], inCopy: [], texts: [] }, counts: { tickets: 2, inCopy: 0, texts: 0 }, steps: [], external: [] };
     return insert(tenantId, 'personal_data_requests', id, { sequence: 1, kind: 'ERASURE', pii: { name: null, email: 'ana@acme.test', copyAddresses: [], erasedAddresses: ['ana@acme.test'] }, askedOn: '2027-01-30', dueOn: '2027-03-01', identityCheck: null, ticket: null, extension: null, erasure: { contactIds: [toBinary(ANA)], kept: [], texts: [] }, run, outcome: null, openedBy: by, openedAt: BEFORE });
   };
   const register = () => erasureRegisterOver(parseAttachmentsEnv(env), installation.tenantModels(), installation.tenants);
@@ -195,6 +195,22 @@ describe('privacy reapply', () => {
     await databaseOf(ACME).collection('personal_data_requests').updateOne({}, { $set: { 'run.finishedAt': ERASED_AT } }); // it had finished: somebody restored only the tickets
     expect((await reapply()).code).toBe(0);
     expect(await everythingOf(ACME)).not.toMatch(OF_ANA);
+  });
+
+  it('erases whom the backup brought back when it was made while they waited for their erasure, and the register was put back in the database', async () => {
+    env = { MONGODB_URI: env['MONGODB_URI'], ATTACHMENT_STORE: 'gridfs' }; // the register lived in what was replaced: scripts/restore.sh kept its collection aside
+    await backup(ACME);
+    await catalog(ACME);
+    await request(ACME, REQUEST, null, null);
+    await installation.tenants.run(ACME, () =>
+      register().note({ requestId: REQUEST, at: ERASED_AT, contactIds: [ANA], addresses: ['ana@acme.test', 'copy@acme.test'], erased: [HERS, OPEN], inCopy: [], kept: [], texts: [], traces: { imports: [], mails: [] } }),
+    );
+    for (const name of ['files', 'chunks']) await db.connection.collection(`attachment_contents.${name}`).deleteMany({}); // its file is not in the backup
+    expect(await status()).toEqual({ erasures: 1, toReapply: 0, notCopied: 1 });
+
+    expect((await reapply()).code).toBe(0);
+    expect(await everythingOf(ACME)).not.toMatch(OF_ANA);
+    expect(await status()).toEqual({ erasures: 1, toReapply: 0, notCopied: 0 });
   });
 
   it('writes the copy that is missing outside the database', async () => {

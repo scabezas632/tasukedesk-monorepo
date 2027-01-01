@@ -115,7 +115,7 @@ export const PROBLEMS = {
   ERASURES_TO_REAPPLY: {
     text: (f) => `Volvieron datos que se habían eliminado a pedido de su titular (${show(f, 'erasures')} eliminaciones).`,
     cause: fixed('Se restauró un respaldo de la base anterior a esas eliminaciones.'),
-    fix: fixed('Ejecute el rol `privacy reapply` antes de abrir el servicio (docs/14, «Restaurar»): vuelve a eliminarlos en todas las organizaciones.'),
+    fix: fixed('Ejecute el rol `privacy reapply` antes de abrir el servicio (docs/14, «Restauración»): vuelve a eliminarlos en todas las organizaciones.'),
   },
   ERASURES_NOT_COPIED: {
     text: (f) => `El registro de los datos eliminados no tiene su copia al día fuera de la base (faltan ${show(f, 'erasures')}).`,
@@ -125,7 +125,7 @@ export const PROBLEMS = {
   ERASURE_REGISTER_IN_DATABASE: {
     text: (f) => `El registro de los datos eliminados (${show(f, 'erasures')}) está en la misma base que protege.`,
     cause: fixed('Los adjuntos se guardan en MongoDB (ATTACHMENT_STORE=gridfs), y el registro con ellos: al restaurar un respaldo se pierden las eliminaciones posteriores.'),
-    fix: fixed('Guarde los adjuntos en S3 (ATTACHMENT_STORE=s3, docs/14) o, antes de restaurar, copie aparte el registro (docs/14, «Restaurar»).'),
+    fix: fixed('Guarde los adjuntos en S3 (ATTACHMENT_STORE=s3, docs/14). Si no, restaure con `scripts/restore.sh`, que guarda aparte el registro, o cópielo antes a mano (docs/14, «Restauración»).'),
   },
   CONFIG_INVALID: {
     text: fixed('La configuración no es válida: la API no arrancaría con ella.'),

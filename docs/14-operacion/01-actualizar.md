@@ -63,7 +63,9 @@ el respaldo del paso 2 (`sh scripts/restore.sh <carpeta>`) y se vuelve a la vers
 
 **Volver atrás:** poner la versión anterior en `TASUKE_VERSION` de `.env`, restaurar el respaldo del paso 2 y
 `docker compose up -d --wait`. Sin restaurar, la versión anterior se niega a arrancar si la nueva aplicó migraciones
-que ella no conoce (ver arriba).
+que ella no conoce (ver arriba). Un respaldo también trae de vuelta a quien se eliminó después de hacerlo, y
+`restore.sh` lo elimina otra vez antes de abrir el servicio
+([Personas eliminadas después del respaldo](02-respaldo-y-restauracion.md#personas-eliminadas-después-del-respaldo)).
 
 **MongoDB y Caddy:** el Compose fija la serie (`mongo:8.2`, `caddy:2.11-alpine`); los parches de seguridad se toman con
 `docker compose pull mongo caddy && docker compose up -d --wait`. Pasar a otra serie de MongoDB (por ejemplo 8.3) es

@@ -621,6 +621,10 @@ jobs:
       - name: Installer keeps the previous attachment store, the store of the videos and the address for the customers
         run: sh deploy/compose/ci/install-kept-stores.test.sh
 
+      # ADR-0191 §8: a restored backup brings back whoever was erased after it, so they are erased before the service opens.
+      - name: Restore erases again before it opens the service
+        run: sh deploy/compose/ci/restore.test.sh
+
   # The Kubernetes chart (deploy/helm, docs/15) must lint and render, and what it renders must be valid Kubernetes
   # objects. No cluster is involved. Tools are pinned by version and checksum.
   helm-chart:
