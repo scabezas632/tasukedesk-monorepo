@@ -72,14 +72,17 @@ export class GridFsAttachmentStore implements AttachmentStore, AttachmentStorePr
     return { _id: toBinary(attachmentId), 'metadata.tenantId': toBinary(key.tenantId) };
   }
 
-  /** Deletes the file of the key, if this organization has one: a file of another organization with the same id is never touched. */
+  /**
+   * Deletes the file of the key: one of another organization with the same id is never touched. Without a file there may still be pieces, of an upload whose process died before
+   * it ended: the driver deletes them too, and then says that there was no file.
+   */
   private async remove(bucket: Bucket, key: AttachmentContentKey, attachmentId: string): Promise<void> {
-    const file = await bucket.find(this.filterOf(key, attachmentId)).limit(1).next();
-    if (file === null) return;
+    const own = await bucket.find(this.filterOf(key, attachmentId)).limit(1).next();
+    if (own === null && (await bucket.find({ _id: fileIdOf(attachmentId) }).limit(1).next()) !== null) return;
     try {
-      await bucket.delete(file._id);
+      await bucket.delete(fileIdOf(attachmentId));
     } catch (error) {
-      if (!(error instanceof mongo.MongoRuntimeError && /FileNotFound|File not found/i.test(error.message))) throw error; // deleted meanwhile: what was asked
+      if (!(error instanceof mongo.MongoRuntimeError && /FileNotFound|File not found/i.test(error.message))) throw error; // there is none: what was asked
     }
   }
 }
