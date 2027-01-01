@@ -69,7 +69,8 @@ const redactedOrNull = (text: string | null, redact: (text: string) => string): 
  * `TicketDigests` over the stores of the ticketing, products and contacts contexts and the identity context's agent names: what a thread may say, read in
  * the organization of the task. Every text a person wrote (the subject, a mirrored message, a note of an escalation) is taken through the shared reader of
  * ticketing and contacts (`TicketTexts`, ADR-0104 §4), which replaces the contact's exact e-mails by a mark whatever the integration content setting says
- * (ADR-0070 §6), so the Slack context never holds them. A name that cannot be found is left out.
+ * (ADR-0070 §6), so the Slack context never holds them. A name that cannot be found is left out. Of a ticket whose data are frozen nothing is said, as if it
+ * were not there (ADR-0191 §5), nor of the escalations opened from it, whose texts speak of the same customer.
  */
 export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
   private readonly mark: string;
@@ -91,7 +92,7 @@ export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
    */
   async sharedFieldsOf(ticketId: string): Promise<readonly SharedFieldDigest[]> {
     const found = await this.sources.tickets.findById(ticketId);
-    if (found.isNone()) return [];
+    if (found.isNone() || found.unwrap().frozen) return [];
     const ticket = found.unwrap().toSnapshot();
     if (ticket.productId === null || ticket.customFields.length === 0) return [];
     const shared = integrationCustomFieldsOf(await this.sources.customFields.catalogOf(ticket.productId), ticket.customFields, this.locale);
@@ -131,7 +132,7 @@ export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
 
   async ticketOf(ticketId: string): Promise<TicketDigest | undefined> {
     const found = await this.sources.tickets.findById(ticketId);
-    if (found.isNone()) return undefined;
+    if (found.isNone() || found.unwrap().frozen) return undefined;
     const ticket = found.unwrap().toSnapshot();
     const product = ticket.productId === null ? undefined : await this.sources.products.findById(ticket.productId);
     const company = ticket.contact.companyId === null ? undefined : await this.sources.companies.findById(ticket.contact.companyId);
@@ -153,6 +154,11 @@ export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
     };
   }
 
+  private async isFrozen(ticketId: string): Promise<boolean> {
+    const found = await this.sources.tickets.findById(ticketId);
+    return found.isSome() && found.unwrap().frozen;
+  }
+
   /** ADR-0138: the first public message of the ticket, in the order the messages were written (the request that opened it). */
   async openingMessageIdOf(ticketId: string): Promise<string | undefined> {
     const [first] = await this.sources.messages.findByTicket(ticketId, { visibility: 'PUBLIC' });
@@ -164,7 +170,7 @@ export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
     if (found.isNone()) return undefined;
     const escalation = found.unwrap();
     const note = escalation.toSnapshot().notes.find((candidate) => candidate.id === noteId);
-    if (note === undefined) return undefined;
+    if (note === undefined || (await this.isFrozen(escalation.originTicketId))) return undefined;
     const name = await this.sources.agents.displayNameOf(note.authorId);
     const body = (await this.texts.redactionOf(escalation.ticketIds, this.mark)).redact(note.body);
     return { ticketIds: escalation.ticketIds, authorName: name.isSome() ? name.unwrap() : null, body };
@@ -175,7 +181,7 @@ export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
     if (found.isNone()) return undefined;
     const escalation = found.unwrap();
     const text = stepTextOf(escalation.toSnapshot(), step, exact);
-    if (text === undefined) return undefined;
+    if (text === undefined || (await this.isFrozen(escalation.originTicketId))) return undefined;
     const { redact: clean } = await this.texts.redactionOf(escalation.ticketIds, this.mark);
     return {
       ticketIds: escalation.ticketIds,
@@ -188,7 +194,7 @@ export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
     const found = await this.sources.messages.findById(messageId);
     if (found.isNone()) return [];
     const message = found.unwrap().toSnapshot();
-    if (message.attachmentIds.length === 0) return [];
+    if (message.attachmentIds.length === 0 || (await this.isFrozen(message.ticketId))) return [];
     const files = new Map((await this.sources.attachments.findByIds(message.attachmentIds)).map((file) => [file.toSnapshot().id, file.toSnapshot().filename]));
     const { redact } = await this.texts.redactionOf([message.ticketId], this.mark);
     return message.attachmentIds.flatMap((id) => {
@@ -202,6 +208,7 @@ export class StoreTicketDigests implements TicketDigests, TicketSharedFields {
     if (found.isNone()) return undefined;
     const message = found.unwrap().toSnapshot();
     const foundTicket = await this.sources.tickets.findById(message.ticketId);
+    if (foundTicket.isSome() && foundTicket.unwrap().frozen) return undefined;
     const ticket = foundTicket.isSome() ? foundTicket.unwrap().toSnapshot() : undefined;
     const redaction = await this.texts.redactionOfTickets(ticket === undefined ? [] : [ticket], this.mark);
     // ADR-0073 §2: a customer e-mail is mirrored without its detected signature (the quote stays, as before ADR-0104), cut in ticketing before the address

@@ -8,6 +8,7 @@ import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memo
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
+import { freezeTicket } from '../../../../test/support/frozen-data.js';
 import { aTriageTicket } from '../../../../test/support/triage-tickets.js';
 import { inTenant, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { Contact } from '../../../contacts/domain/contact.js';
@@ -453,5 +454,52 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 ย
     await aMessage(`Mail me at ${SNAPSHOT_EMAIL}`);
 
     expect((await run(() => english.messageOf(MESSAGE)))?.body).toBe("Mail me at [customer's e-mail]");
+  });
+
+  // ADR-0191 ยง5: nothing new of a ticket whose data are frozen goes to Slack, whoever the thread, the message or the Home is for.
+  describe('a ticket whose data are frozen', () => {
+    const KEY = '00000000-0000-7000-8000-0000000000fa';
+
+    it('has neither its facts, its fields, its messages nor the names of its files', async () => {
+      catalog = [{ fieldId: KEY, key: 'site', type: 'TEXT', fill: 'MANUAL', archived: false, label: 'Obra', sharedWithIntegrations: true }];
+      await run(async () => {
+        const stored = (await tickets.findById(ticketId)).unwrap().toSnapshot();
+        await tickets.save(Ticket.fromSnapshot({ ...stored, productId: PRODUCT, customFields: [{ fieldId: KEY, key: 'site', type: 'TEXT', fill: 'MANUAL', value: 'Casa de Jane' }] }));
+        await attachments.add(
+          Attachment.fromSnapshot({ id: FILE_1, ticketId, uploadedBy: CONTACT, uploadedAt: new Date('2026-10-20T09:00:00Z'), type: AttachmentType.PDF, size: 10, sha256: 'x'.repeat(64), scanStatus: ScanStatus.CLEAN, filename: 'jane.pdf', state: AttachmentState.LINKED, messageId: MESSAGE, expiredAt: null }),
+        );
+      });
+      await aMessage('Hola', [FILE_1]);
+      const read = () =>
+        run(async () => ({
+          ticket: (await digests.ticketOf(ticketId))?.contactName,
+          fields: (await digests.sharedFieldsOf(ticketId)).map(({ text }) => text),
+          message: (await digests.messageOf(MESSAGE))?.body,
+          files: await digests.attachmentNamesOf(MESSAGE),
+        }));
+      expect(await read()).toMatchObject({ fields: ['Casa de Jane'], message: 'Hola', files: ['jane.pdf'] });
+
+      await run(() => freezeTicket(tickets, ticketId));
+
+      expect(await read()).toEqual({ ticket: undefined, fields: [], message: undefined, files: [] });
+    });
+
+    it('has no text of an escalation opened from it, in the thread of any ticket linked to it', async () => {
+      await run(async () => {
+        const escalation = Escalation.open(
+          { productId: PRODUCT, ownerTeamId: HELP_DESK, ticketId, windowKey: null, target: { id: SPECIALISTS, productId: PRODUCT, level: 2 }, reason: 'Jane cannot log in', summary: 'Login fails' },
+          ctx,
+        ).unwrap();
+        const noteId = escalation.addNote('Jane called', ctx).unwrap();
+        await escalations.save(escalation);
+        expect(await digests.escalationNoteOf(escalation.id, noteId)).toBeDefined();
+        expect(await digests.escalationStepOf(escalation.id, 'OPENED')).toBeDefined();
+
+        await freezeTicket(tickets, ticketId);
+
+        expect(await digests.escalationNoteOf(escalation.id, noteId)).toBeUndefined();
+        expect(await digests.escalationStepOf(escalation.id, 'OPENED')).toBeUndefined();
+      });
+    });
   });
 });

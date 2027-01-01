@@ -4,6 +4,7 @@ import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { InMemorySlackChannelBindings } from '../../../../../test/in-memory/in-memory-slack-channel-bindings.js';
 import { InMemorySlackNoteEchoes } from '../../../../../test/in-memory/in-memory-slack-note-echoes.js';
 import { InMemorySlackThreads } from '../../../../../test/in-memory/in-memory-slack-threads.js';
+import { FROZEN_AT } from '../../../../../test/support/frozen-data.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { EscalationTransitionNotAllowedError } from '../../../../escalations/domain/escalation.errors.js';
 import type { AgentActorRef } from '../../../../identity/application/actor-ref.assembler.js';
@@ -465,6 +466,20 @@ describe('translating what comes in from Slack', () => {
       expect(responder.views).toEqual([]);
       expect(responder.said()).toEqual([copy.readOnly]);
       expect(copy.readOnly).not.toMatch(/equipo|nota/u);
+    });
+
+    // ADR-0191 §5: the privacy officer reads it whole in the panel, and no modal of Slack shows it to them either.
+    it.each([
+      ['"Derivar"', SlackAction.ESCALATE],
+      ['"Responder al cliente"', SlackAction.REPLY],
+      ['"Cambiar estado"', SlackAction.CHANGE_STATUS],
+    ])('tells that a ticket whose data are frozen takes no change after %s, and opens nothing', async (_, action) => {
+      useCases.getTicket.next = Ok(agentView({ frozenAt: FROZEN_AT }));
+      await translator.handle(press(action));
+
+      expect(responder.views).toEqual([]);
+      expect(responder.said()).toEqual([copy.errors['TICKET_NOT_MODIFIABLE']]);
+      expect(copy.errors['TICKET_NOT_MODIFIABLE']).toMatch(/datos del cliente congelados/u);
     });
 
     it('tells a viewer who presses "Tomar" its access is read-only, as the use case refused it, never that the ticket is of another team', async () => {

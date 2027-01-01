@@ -89,7 +89,7 @@ const ES = {
   errors: {
     TICKET_NOT_FOUND: 'No encontramos el ticket, o no tienes acceso a él.',
     NOTE_NOT_ALLOWED: 'No puedes dejar notas en este ticket.',
-    TICKET_NOT_MODIFIABLE: 'Este ticket ya no admite cambios (cerrado, descartado o en triage).',
+    TICKET_NOT_MODIFIABLE: 'Este ticket ya no admite cambios (cerrado, descartado, en triage o con los datos del cliente congelados).',
     ASSIGNMENT_NOT_ALLOWED: 'No puedes tomar este ticket: tu acceso a él es de solo lectura.',
     ASSIGNEE_NOT_IN_TEAM: 'Solo un miembro del equipo dueño del ticket puede tomarlo.',
     INVALID_TRANSITION: 'El flujo del ticket no permite ese cambio de estado.',
@@ -199,7 +199,7 @@ const EN: typeof ES = {
   errors: {
     TICKET_NOT_FOUND: 'We could not find the ticket, or you have no access to it.',
     NOTE_NOT_ALLOWED: 'You cannot leave notes on this ticket.',
-    TICKET_NOT_MODIFIABLE: 'This ticket takes no more changes (closed, discarded or in triage).',
+    TICKET_NOT_MODIFIABLE: "This ticket takes no more changes (closed, discarded, in triage or with the customer's data frozen).",
     ASSIGNMENT_NOT_ALLOWED: 'You cannot take this ticket: your access to it is read-only.',
     ASSIGNEE_NOT_IN_TEAM: 'Only a member of the team that owns the ticket can take it.',
     INVALID_TRANSITION: "The ticket's workflow does not allow that status change.",

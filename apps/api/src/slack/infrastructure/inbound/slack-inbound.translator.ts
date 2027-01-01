@@ -417,6 +417,7 @@ export class SlackInboundTranslator {
   /**
    * The ticket as an agent works it, or `undefined` once the refusal was told (a view that is not an agent's is told as not found). ADR-0121 §7: a viewer's view
    * (`readOnlyAccess`, decided by `GetTicket`) works nothing, so it is told so in a fixed text before a modal opens; the use cases refuse it anyway.
+   * ADR-0191 §5: one whose data are frozen takes no change, and no modal shows it, not even to the privacy officer.
    */
   private async agentTicket(to: EphemeralTarget, actor: AgentActorRef, ticketId: string) {
     const read = await this.deps.useCases.getTicket.execute({ actor, ticketId });
@@ -427,6 +428,10 @@ export class SlackInboundTranslator {
     const ticket = read.unwrap();
     if (ticket.viewer !== 'AGENT') {
       await this.say(to, errorTextOf(this.deps.copy, 'TICKET_NOT_FOUND'));
+      return undefined;
+    }
+    if (ticket.frozenAt !== undefined) {
+      await this.say(to, errorTextOf(this.deps.copy, 'TICKET_NOT_MODIFIABLE'));
       return undefined;
     }
     if (ticket.readOnlyAccess !== true) return ticket;
