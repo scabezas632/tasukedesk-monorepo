@@ -3,7 +3,8 @@ import type { WorkingProductRole } from './actor-ref.js';
 
 /**
  * ADR-0114 decision 12: who reads the time in status report of a product. A setting of its own, independent of the CSAT `reportMinimumRole` (ADR-0089 §3). A
- * product choice, not a security boundary: every role reads the tickets (ADR-0063). Configuration, not personal data.
+ * product choice, not a security boundary: every role reads the tickets (ADR-0063). Configuration, not personal data. Nobody sets it since the report is a
+ * dashboard (ADR-0192 §8).
  */
 export interface TimeInStatusReportSettings {
   /** The least role in the product that sees the report; never the read-only VIEWER (ADR-0121 opens only the CSAT report to it). */

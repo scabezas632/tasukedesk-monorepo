@@ -9,7 +9,7 @@ import type { ConfigureProductMcpContentRequest, ProductMcpContent } from '@tasu
 import { configureProductMcpActionsRequestSchema, productMcpActionsSchema } from '@tasuke/contracts';
 import type { ConfigureProductMcpActionsRequest, ProductMcpActions } from '@tasuke/contracts';
 import { timeInStatusReportSettingsSchema, updateTimeInStatusReportSettingsRequestSchema } from '@tasuke/contracts';
-import type { TimeInStatusReportSettings, UpdateTimeInStatusReportSettingsRequest } from '@tasuke/contracts';
+import type { TimeInStatusReportSettings } from '@tasuke/contracts';
 import { productWidgetAppearanceSchema, validationProblemDetailsSchema, widgetAppearanceOptionsSchema } from '@tasuke/contracts';
 import type { ProductWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/contracts';
 import { z } from 'zod';
@@ -23,7 +23,7 @@ import { ConfigureCustomerIdentity } from '../../application/configure-customer-
 import { ConfigureReplySettings, GetReplySettings } from '../../application/reply-settings.js';
 import { GetAcknowledgement } from '../../application/acknowledgement-settings.js';
 import { GetEscalationNotice } from '../../application/escalation-notice-settings.js';
-import { NoticeSettingsMovedToAutomationRulesError } from '../../domain/product.errors.js';
+import { NoticeSettingsMovedToAutomationRulesError, TimeInStatusReportMovedToDashboardsError } from '../../domain/product.errors.js';
 import { mcpActionsOf } from '../../../shared/kernel/mcp-actions.js';
 import { mcpContentOf } from '../../../shared/kernel/mcp-content.js';
 import { Err } from '../../../shared/kernel/result.js';
@@ -31,7 +31,6 @@ import { ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings } from '../.
 import { ConfigureInternalRequests, GetInternalRequestSettings } from '../../application/internal-request-settings.js';
 import { ConfigureProductMcpActions, GetProductMcpActions } from '../../application/product-mcp-actions.js';
 import { ConfigureProductMcpContent, GetProductMcpContent } from '../../application/product-mcp-content.js';
-import { ConfigureTimeInStatusReport } from '../../application/configure-time-in-status-report.js';
 import { GetTimeInStatusReportSettings } from '../../application/get-time-in-status-report-settings.js';
 import { ConfigureProductWidgetAppearance, GetProductWidgetAppearance } from '../../application/product-widget-appearance.js';
 import type { ProductWidgetAppearanceView } from '../../application/product-widget-appearance.js';
@@ -116,7 +115,6 @@ export class ProductsController {
     private readonly reactivateProduct: ReactivateProduct,
     private readonly deleteProduct: DeleteProduct,
     private readonly getProductUsages: GetProductUsages,
-    private readonly configureTimeInStatusReportOf: ConfigureTimeInStatusReport,
     private readonly getTimeInStatusReportSettings: GetTimeInStatusReportSettings,
   ) {}
 
@@ -441,8 +439,12 @@ export class ProductsController {
     orProblem(await this.configureMcpActionsOf.execute({ actor, productId: path.productId, actions: mcpActionsOf(body) }));
   }
 
-  /** ADR-0114 decision 12: the least role in the product that reads the time in status report, read by every agent with a role in it (PRODUCT_ADMIN until set). */
+  /**
+   * ADR-0114 decision 12: the least role in the product that reads the figures of its time in status (`time-in-status-metrics`), read by every agent with a role in it.
+   * Deprecated (ADR-0192 §8): the report dashboards show them now, each with a minimum role of its own; this reads what the product stored before.
+   */
   @Get(':productId/time-in-status-report')
+  @ApiOperation({ deprecated: true, summary: 'Legacy minimum role of the time in status report (read only; see the report dashboards)' })
   @UseGuards(AgentAuthGuard)
   @ApiOk(timeInStatusReportSettingsSchema)
   @ApiProblems(401, 403, 404, 500)
@@ -451,19 +453,16 @@ export class ProductsController {
   }
 
   /**
-   * ADR-0114 decision 12: the PRODUCT_ADMIN of the product sets the least role that reads its time in status report; a setting of its own, independent of the CSAT
-   * report role. Authorization lives in the use case. The same role writes nothing. Audited.
+   * Gone (ADR-0192 §8): the report is a dashboard, whose minimum role is set on it. Answers 410 `TIME_IN_STATUS_REPORT_MOVED_TO_DASHBOARDS` to every agent; a
+   * well-formed body is still parsed (422 otherwise) so existing SDK clients keep compiling.
    */
   @Put(':productId/time-in-status-report')
+  @ApiOperation({ deprecated: true, summary: 'Gone: set the minimum role of a report dashboard' })
   @UseGuards(AgentAuthGuard)
-  @ApiNoContent({ description: 'The time in status report of the product is read from the role set' })
-  @ApiProblems(401, 403, 404, 409, 422, 500)
-  async configureTimeInStatusReport(
-    @Param({ schema: productPath }) path: ProductPath,
-    @Body({ schema: updateTimeInStatusReportSettingsRequestSchema }) body: UpdateTimeInStatusReportSettingsRequest,
-    @CurrentActor() actor: AgentActorRef,
-  ): Promise<void> {
-    orProblem(await this.configureTimeInStatusReportOf.execute({ actor, productId: path.productId, minimumRole: body.minimumRole }));
+  @ApiProblems(401, 410, 422, 500)
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parsed and documented only, so existing SDK clients keep compiling
+  configureTimeInStatusReport(@Param({ schema: productPath }) _path: ProductPath, @Body({ schema: updateTimeInStatusReportSettingsRequestSchema }) _body: unknown): never {
+    return orProblem(Err(new TimeInStatusReportMovedToDashboardsError()));
   }
 
   /**

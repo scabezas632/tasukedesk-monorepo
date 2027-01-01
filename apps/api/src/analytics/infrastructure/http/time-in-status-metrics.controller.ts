@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { timeInStatusMetricsQuerySchema, timeInStatusMetricsSchema } from '@tasuke/contracts';
+import { ApiOperation } from '@nestjs/swagger';
 import type { TimeInStatusMetrics, TimeInStatusMetricsQuery } from '@tasuke/contracts';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
@@ -21,9 +22,10 @@ export class TimeInStatusMetricsController {
   /**
    * The time the tickets of the product spent in each status in `[from, to)`, by category with the drill-down by status, in wall-clock and business seconds (the
    * product's calendar now). Ids and figures only. `groupId` and `aliasId` keep only the tickets that entered through that group or alias (ADR-0116 §15). A
-   * period that holds too many tickets is a 422 on `from`.
+   * period that holds too many tickets is a 422 on `from`. Deprecated (ADR-0192 §8): the cards of the report dashboards give the same figures.
    */
   @Get()
+  @ApiOperation({ deprecated: true, summary: 'Legacy time in status report of a product (see the report dashboards)' })
   @UseGuards(AgentAuthGuard)
   @ApiOk(timeInStatusMetricsSchema)
   @ApiProblems(401, 403, 404, 422, 500)

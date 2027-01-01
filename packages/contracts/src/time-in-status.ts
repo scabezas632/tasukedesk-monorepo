@@ -12,12 +12,13 @@ const minimumRole = z.enum(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
 
 /**
  * `GET /v1/products/:productId/time-in-status-report` (ADR-0114 decision 12): the least role in the product that sees the time in status report. A setting of its
- * own, independent of the CSAT `reportMinimumRole`; `PRODUCT_ADMIN` until a PRODUCT_ADMIN changes it. Configuration, not personal data.
+ * own, independent of the CSAT `reportMinimumRole`; `PRODUCT_ADMIN` unless a PRODUCT_ADMIN had changed it. Configuration, not personal data. Deprecated (ADR-0192 §8):
+ * the report is a dashboard, with a minimum role of its own.
  */
 export const timeInStatusReportSettingsSchema = z.strictObject({ minimumRole }).meta({ id: 'TimeInStatusReportSettings' });
 export type TimeInStatusReportSettings = z.infer<typeof timeInStatusReportSettingsSchema>;
 
-/** `PUT /v1/products/:productId/time-in-status-report`: the PRODUCT_ADMIN sets the role. STRICT. The same role writes nothing. */
+/** `PUT /v1/products/:productId/time-in-status-report`: gone (410, ADR-0192 §8). STRICT: still parsed, so a malformed body is a 422. */
 export const updateTimeInStatusReportSettingsRequestSchema = z.strictObject({ minimumRole }).meta({ id: 'UpdateTimeInStatusReportSettingsRequest' });
 export type UpdateTimeInStatusReportSettingsRequest = z.infer<typeof updateTimeInStatusReportSettingsRequestSchema>;
 
@@ -78,7 +79,8 @@ const figures = {
 /**
  * `GET /v1/products/:productId/time-in-status-metrics` (ADR-0114): the time the tickets of a product spent in each status in a period, by `StatusCategory` with
  * the drill-down by status, for the roles of the product that reach the product's own minimum role. Ids and figures only, never a status name, subject, contact
- * or message: the panel names the statuses from the product's catalog (golden rule 7). Triage, discarded, `CLOSED` and imported time never counts. STRICT.
+ * or message: who asks names the statuses from the product's catalog (golden rule 7). Triage, discarded, `CLOSED` and imported time never counts. STRICT. Deprecated
+ * (ADR-0192 §8): the cards of the report dashboards give the same figures.
  */
 export const timeInStatusMetricsSchema = z
   .strictObject({

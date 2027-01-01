@@ -14178,6 +14178,10 @@ export const getTimeInStatusMetricsReadUrl = (productId: string,
   return stringifiedParams.length > 0 ? `/v1/products/${encodeURIComponent(String(productId))}/time-in-status-metrics?${stringifiedParams}` : `/v1/products/${encodeURIComponent(String(productId))}/time-in-status-metrics`
 }
 
+/**
+ * @deprecated
+ * @summary Legacy time in status report of a product (see the report dashboards)
+ */
 export const timeInStatusMetricsRead = async (productId: string,
     params: TimeInStatusMetricsReadParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<TimeInStatusMetrics> => {
 
@@ -14200,6 +14204,10 @@ export const getProductsTimeInStatusReportUrl = (productId: string,) => {
   return `/v1/products/${encodeURIComponent(String(productId))}/time-in-status-report`
 }
 
+/**
+ * @deprecated
+ * @summary Legacy minimum role of the time in status report (read only; see the report dashboards)
+ */
 export const productsTimeInStatusReport = async (productId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<TimeInStatusReportSettings> => {
 
   return tasukeFetch<TimeInStatusReportSettings>(getProductsTimeInStatusReportUrl(productId),
@@ -14221,8 +14229,12 @@ export const getProductsConfigureTimeInStatusReportUrl = (productId: string,) =>
   return `/v1/products/${encodeURIComponent(String(productId))}/time-in-status-report`
 }
 
+/**
+ * @deprecated
+ * @summary Gone: set the minimum role of a report dashboard
+ */
 export const productsConfigureTimeInStatusReport = async (productId: string,
-    updateTimeInStatusReportSettingsRequest: UpdateTimeInStatusReportSettingsRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+    updateTimeInStatusReportSettingsRequest: UpdateTimeInStatusReportSettingsRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<unknown> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -14238,7 +14250,7 @@ export const productsConfigureTimeInStatusReport = async (productId: string,
     }
     return headers;
   };
-return tasukeFetch<void>(getProductsConfigureTimeInStatusReportUrl(productId),
+return tasukeFetch<unknown>(getProductsConfigureTimeInStatusReportUrl(productId),
   {
     ...options,
     method: 'PUT',

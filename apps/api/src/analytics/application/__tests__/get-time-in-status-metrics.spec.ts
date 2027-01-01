@@ -84,10 +84,9 @@ describe('GetTimeInStatusMetrics: the time the tickets of a product spent in eac
     productId = product.id;
   });
 
-  const setMinimum = async (minimumRole: ProductRole) => {
+  const setMinimum = async (minimumRole: WorkingProductRole) => {
     const product = (await products.findById(productId)).unwrap();
-    expectOk(product.configureTimeInStatusReport(minimumRole, system()));
-    expectOk(await products.save(product));
+    expectOk(await products.save(Product.fromSnapshot({ ...product.toSnapshot(), timeInStatusReport: { minimumRole } })));
   };
 
   describe('access: a role in the product that reaches the minimum of this report', () => {

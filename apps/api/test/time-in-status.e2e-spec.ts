@@ -10,7 +10,6 @@ import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js'
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import type { StatusCatalogRepository } from '../src/products/domain/status-catalog.repository.js';
-import { ConfigureTimeInStatusReport } from '../src/products/application/configure-time-in-status-report.js';
 import { STATUS_CATALOG_REPOSITORY } from '../src/products/products.tokens.js';
 import { MAX_TIME_IN_STATUS_FACTS } from '../src/analytics/application/get-time-in-status-metrics.js';
 import { TICKET_STATUS_FACTS_COLLECTION } from '../src/analytics/infrastructure/persistence/ticket-status-fact.schema.js';
@@ -19,7 +18,7 @@ import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.j
 import { expectOk } from './support/result.js';
 import { BusinessCalendar } from '../src/shared/kernel/business-calendar.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
-import { admin, adminOf, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, SECRET_NOTE, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
+import { admin, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, SECRET_NOTE, ticketingWorld, UNKNOWN } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
 const HOUR = 3600;
@@ -146,7 +145,9 @@ describe('the time in each status of a product through the app: GET /v1/products
   /** Tokens are issued once at the start of a test and the figures here need hours to pass: each request carries a token issued at the clock's now. */
   const agent = async (agentId: string): Promise<Headers> => ({ Authorization: `Bearer ${(await w.app.get<AgentTokenIssuer>(AGENT_TOKENS).issue(agentId, TEST_TENANT_ID)).accessToken}` });
   const report = async (who: Promise<Headers> | Headers, status: number, query = PERIOD, productId = w.productA) => w.as(w.http.get(`/v1/products/${productId}/time-in-status-metrics?${query}`), await who).expect(status);
-  const setMinimum = async (minimumRole: string) => expectOk(await w.app.get(ConfigureTimeInStatusReport).execute({ actor: adminOf(w.productA), productId: w.productA, minimumRole }));
+  /** As a product stored it before its PUT was gone (ADR-0192 §8). */
+  const setMinimum = (minimumRole: string) =>
+    w.app.get<Connection>(MONGO_CONNECTION).collection('products').updateOne({ _id: toBinary(w.productA) }, { $set: { timeInStatusReport: { minimumRole } } });
 
   beforeEach(async () => {
     const { agentId } = expectOk(await w.app.get(RegisterAgent).execute({ actor: admin, displayName: 'Pia Productadmin' }));

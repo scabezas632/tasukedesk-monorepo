@@ -227,6 +227,14 @@ export class NoticeSettingsMovedToAutomationRulesError extends DomainError {
   }
 }
 
+/** ADR-0192 §8: the page of the time in status became report dashboards, each with a least role of its own, so the PUT of its role is gone (410). */
+export class TimeInStatusReportMovedToDashboardsError extends DomainError {
+  readonly code = 'TIME_IN_STATUS_REPORT_MOVED_TO_DASHBOARDS';
+  constructor() {
+    super('The time in status is shown in report dashboards now, each with its own minimum role (GET /v1/products/{productId}/report-dashboards, ADR-0192); this setting is gone');
+  }
+}
+
 // ADR-0107 §21: the refusals of a widget logo upload. Each names the rule, never a file name, a size or a dimension the client sent.
 
 /** 413: the upload is over 256 KB (cut while it streams in). */

@@ -11,7 +11,6 @@ import { DEFAULT_ACKNOWLEDGEMENT_SETTINGS, parseAcknowledgementTemplate } from '
 import type { AcknowledgementSettings } from '../../shared/kernel/acknowledgement-template.js';
 import { DEFAULT_ESCALATION_NOTICE_SETTINGS, parseEscalationNoticeTemplate } from '../../shared/kernel/escalation-notice-template.js';
 import type { EscalationNoticeSettings } from '../../shared/kernel/escalation-notice-template.js';
-import { isWorkingProductRole } from '../../shared/kernel/actor-ref.js';
 import { DEFAULT_TIME_IN_STATUS_REPORT_SETTINGS } from '../../shared/kernel/time-in-status-report-settings.js';
 import type { TimeInStatusReportSettings } from '../../shared/kernel/time-in-status-report-settings.js';
 import { DEFAULT_SATISFACTION_SURVEY_SETTINGS, fieldOfSatisfactionSettingsProblem, parseSatisfactionSurveySettings } from '../../shared/kernel/satisfaction-survey-settings.js';
@@ -144,7 +143,6 @@ export const PRODUCT_PUBLIC_PAGES_CONFIGURED = 'products.public-pages-configured
 export const INTERNAL_REQUESTS_CONFIGURED = 'products.internal-requests-configured';
 export const MCP_CONTENT_CONFIGURED = 'products.mcp-content-configured';
 export const MCP_ACTIONS_CONFIGURED = 'products.mcp-actions-configured';
-export const TIME_IN_STATUS_REPORT_CONFIGURED = 'products.time-in-status-report-configured';
 export const SLA_CONFIGURED = 'products.sla-configured';
 export const SLA_POLICY_CREATED = 'products.sla-policy-created';
 export const SLA_POLICY_UPDATED = 'products.sla-policy-updated';
@@ -538,21 +536,12 @@ export class Product extends AggregateRoot<string> {
     this.record(eventOf(MCP_ACTIONS_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id, ...next }, ctx));
   }
 
-  /** ADR-0114 decision 12: the least role that reads the time in status report; PRODUCT_ADMIN until a PRODUCT_ADMIN sets it. Independent of the CSAT report role. */
+  /**
+   * ADR-0114 decision 12: the least role that reads the figures of the time in status; PRODUCT_ADMIN unless a PRODUCT_ADMIN set another. Nobody sets it any more: the
+   * report is a dashboard, with a role of its own (ADR-0192 §8). It is kept for the clients that still ask for those figures.
+   */
   get timeInStatusReport(): TimeInStatusReportSettings {
     return { ...(this.state.timeInStatusReport ?? DEFAULT_TIME_IN_STATUS_REPORT_SETTINGS) };
-  }
-
-  /**
-   * ADR-0114 decision 12: sets the least role that reads the time in status report. `minimumRole` is the caller's text: one that is not a product role is
-   * refused. The same role changes nothing and records nothing; the event says that it changed (the id only), as every setting of a product.
-   */
-  configureTimeInStatusReport(minimumRole: string, ctx: DomainContext): Result<void, InvalidProductDataError> {
-    if (!isWorkingProductRole(minimumRole)) return Err(new InvalidProductDataError('minimumRole')); // ADR-0121 opens only the CSAT report to VIEWER
-    if (this.timeInStatusReport.minimumRole === minimumRole) return Ok(undefined);
-    this.state = { ...this.state, timeInStatusReport: { minimumRole } };
-    this.record(eventOf(TIME_IN_STATUS_REPORT_CONFIGURED, { type: 'Product', id: this.id, productId: this.id }, { productId: this.id }, ctx));
-    return Ok(undefined);
   }
 
   /**

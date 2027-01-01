@@ -37,7 +37,6 @@ import { ConfigureProductMcpContent, GetProductMcpContent, ProductMcpContentSwit
 import { ProductMcpContentPolicy } from './application/product-mcp-content.policy.js';
 import type { McpContentDelegation } from './application/ports/mcp-content-delegation.js';
 import { McpContentDelegationSwitch } from '../installation/application/mcp-content-delegation.js';
-import { ConfigureTimeInStatusReport } from './application/configure-time-in-status-report.js';
 import { GetTimeInStatusReportSettings } from './application/get-time-in-status-report-settings.js';
 import { ConfigureProductBrand, GetProductBrand } from './application/product-brand.js';
 import { ConfigureProductPublicPages, GetProductPublicPages } from './application/product-public-pages.js';
@@ -266,12 +265,7 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
     inject: [PRODUCT_REPOSITORY, ProductMcpContentPolicy, MCP_ACTIONS_DELEGATION],
   },
   { provide: ProductMcpActionsSwitch, useFactory: (products: ProductRepository) => new ProductMcpActionsSwitch(products), inject: [PRODUCT_REPOSITORY] },
-  // ADR-0114 decision 12: the least role that reads the time in status report of the product.
-  {
-    provide: ConfigureTimeInStatusReport,
-    useFactory: (products: ProductRepository, policy: Config['policy'], uow: Config['uow'], contexts: Config['contexts']) => new ConfigureTimeInStatusReport(products, policy, uow, contexts),
-    inject: [PRODUCT_REPOSITORY, ...COMMON],
-  },
+  // ADR-0114 decision 12: the least role that reads the figures of the time in status of the product, which nobody sets any more (ADR-0192 §8).
   { provide: GetTimeInStatusReportSettings, useFactory: (products: ProductRepository) => new GetTimeInStatusReportSettings(products, new ProductReadPolicy()), inject: [PRODUCT_REPOSITORY] },
   // ADR-0107 §17, §22: the product's widget appearance, resolved over the organization's (read through installation's store).
   {
@@ -381,7 +375,7 @@ export const PRODUCT_CONFIGURATION_PROVIDERS: readonly Provider[] = [
 
 /** Exported for the admin endpoints of a later slice and for the ticketing slices, which read statuses, workflow versions and topics. */
 export const PRODUCT_CONFIGURATION_EXPORTS = [
-  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, CheckWorkflowAutomations, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, DeleteTopic, GetTopicUsages, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, ConfigureInternalRequests, GetInternalRequestSettings, ConfigureTimeInStatusReport, GetTimeInStatusReportSettings, ConfigureProductWidgetAppearance, GetProductWidgetAppearance, ConfigureProductPublicPages, GetProductPublicPages, ConfigureProductBrand, GetProductBrand, UpdateProductSla, GetProductSla,
+  AddStatus, RenameStatus, ArchiveStatus, SetDefaultNewStatus, PublishWorkflowVersion, CheckWorkflowAutomations, AddTopic, RenameTopic, ArchiveTopic, MoveTopic, RestoreTopic, DeleteTopic, GetTopicUsages, ConfigureCustomerIdentity, ConfigureReplySettings, GetReplySettings, ConfigureAcknowledgement, GetAcknowledgement, ConfigureEscalationNotice, GetEscalationNotice, ConfigureSatisfactionSurvey, GetSatisfactionSurveySettings, ConfigureInternalRequests, GetInternalRequestSettings, GetTimeInStatusReportSettings, ConfigureProductWidgetAppearance, GetProductWidgetAppearance, ConfigureProductPublicPages, GetProductPublicPages, ConfigureProductBrand, GetProductBrand, UpdateProductSla, GetProductSla,
   ConfigureProductMcpContent, GetProductMcpContent, ProductMcpContentSwitch, ConfigureProductMcpActions, GetProductMcpActions, ProductMcpActionsSwitch,
   GetStatusCatalog, GetWorkflowCanvas, MoveWorkflowCanvasNode, StyleWorkflowCanvasEdge,
   AddTag, RenameTag, RecolorTag, ArchiveTag, RestoreTag, ListTags,

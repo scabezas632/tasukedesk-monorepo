@@ -745,9 +745,9 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'GET /v1/report-dashboards/{reportDashboardId}/cards/{cardId}/tickets': (_, b) => [
     probe('attacker', 'GET', `/v1/report-dashboards/${b.organizationReportDashboardId}/cards/${b.reportCardId}/tickets?from=2026-01-01&to=2026-01-31`, NOT_FOUND),
   ],
-  // ADR-0114 §6: B's report, its setting and its tickets' time in status are nobody's to read or change from A.
+  // ADR-0114 §6: B's report, its role and its tickets' time in status are nobody's to read from A. The PUT of the role is gone for everybody (ADR-0192 §8).
   'GET /v1/products/{productId}/time-in-status-report': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/time-in-status-report`, NOT_FOUND)],
-  'PUT /v1/products/{productId}/time-in-status-report': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/time-in-status-report`, NOT_FOUND, { minimumRole: 'AGENT' })],
+  'PUT /v1/products/{productId}/time-in-status-report': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/time-in-status-report`, 410, { minimumRole: 'AGENT' })],
   'GET /v1/products/{productId}/time-in-status-metrics': (_, b) => [
     probe('attacker', 'GET', `/v1/products/${b.productId}/time-in-status-metrics?from=2026-01-01T00:00:00.000Z&to=2026-02-01T00:00:00.000Z`, NOT_FOUND),
   ],
