@@ -5,6 +5,7 @@ import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { PersonalDataRequest } from '../domain/personal-data-request.js';
+import type { DataFile } from '../domain/data-file.js';
 import type { ErasureRun } from '../domain/erasure-run.js';
 import type { ExternalErasure } from '../domain/external-erasure.js';
 import type { ExtensionReason, PersonalDataRequestSnapshot, RequestOutcome } from '../domain/personal-data-request.js';
@@ -32,6 +33,8 @@ export interface PersonalDataRequestView extends Pick<PersonalDataRequestSnapsho
   readonly extension: { readonly reason: ExtensionReason; readonly at: Date; readonly by: AttendedBy } | null;
   /** The erasure once it is confirmed: how far it got, and where it is copied outside until the request closes. */
   readonly run: (Omit<ErasureRun, 'confirmedBy' | 'reach' | 'external'> & { readonly confirmedBy: AttendedBy; readonly external: ReadonlyArray<Omit<ExternalErasure, 'doneBy'> & { readonly doneBy: AttendedBy | null }> }) | null;
+  /** The file with the data of the person, in a request to see them or to take them away. What stays once it is closed is the proof of it. */
+  readonly file: (Omit<DataFile, 'id' | 'askedBy'> & { readonly askedBy: AttendedBy }) | null;
   readonly outcome: (Omit<RequestOutcome, 'by'> & { readonly by: AttendedBy }) | null;
   readonly openedBy: AttendedBy;
 }
@@ -47,8 +50,20 @@ const runOf = ({ confirmedAt, confirmedBy, startsAt, startedAt, finishedAt, coun
   external: external.map((one) => ({ ...one, doneBy: one.doneBy === null ? null : who(one.doneBy) })),
 });
 
+const fileOf = ({ language, state, askedAt, askedBy, endedAt, expiresAt, size, counts, downloads }: DataFile, who: (agentId: string) => AttendedBy): PersonalDataRequestView['file'] => ({
+  language,
+  state,
+  askedAt,
+  askedBy: who(askedBy),
+  endedAt,
+  expiresAt,
+  size,
+  counts,
+  downloads,
+});
+
 async function viewsOf(agents: PrivacyAgentNames, rows: readonly PersonalDataRequestSnapshot[]): Promise<readonly PersonalDataRequestView[]> {
-  const ids = rows.flatMap((row) => [row.openedBy, row.extension?.by, row.run?.confirmedBy, ...(row.run?.external ?? []).map(({ doneBy }) => doneBy), row.outcome?.by]).filter((id) => id != null);
+  const ids = rows.flatMap((row) => [row.openedBy, row.extension?.by, row.run?.confirmedBy, row.disclosure?.file?.askedBy, ...(row.run?.external ?? []).map(({ doneBy }) => doneBy), row.outcome?.by]).filter((id) => id != null);
   const names = ids.length === 0 ? new Map<string, string>() : await agents.displayNamesOf([...new Set(ids)]);
   const who = (agentId: string): AttendedBy => ({ agentId, displayName: names.get(agentId) ?? null });
   return rows.map((row) => ({
@@ -62,6 +77,7 @@ async function viewsOf(agents: PrivacyAgentNames, rows: readonly PersonalDataReq
     ticket: row.ticket,
     extension: row.extension === null ? null : { ...row.extension, by: who(row.extension.by) },
     run: row.run === null ? null : runOf(row.run, who),
+    file: row.disclosure?.file == null ? null : fileOf(row.disclosure.file, who),
     outcome: row.outcome === null ? null : { ...row.outcome, by: who(row.outcome.by) },
     openedBy: who(row.openedBy),
     openedAt: row.openedAt,

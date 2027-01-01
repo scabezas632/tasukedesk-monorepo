@@ -97,9 +97,33 @@ export type ErasureRun = z.infer<typeof erasureRunSchema>;
 export const confirmErasureRequestSchema = z.strictObject({ number: z.string().trim().max(20) }).meta({ id: 'ConfirmErasureRequest' });
 export type ConfirmErasureRequest = z.infer<typeof confirmErasureRequestSchema>;
 
+/** The languages a file for a person is written in. */
+export const personalDataFileLanguageSchema = z.enum(['es', 'en']);
+export type PersonalDataFileLanguage = z.infer<typeof personalDataFileLanguageSchema>;
+
+/**
+ * The file with the data of a person (ADR-0191 §3). `READY` until `expiresAt`, seven days later, and then `DELETED`, as when its request closes. `endedAt`: when it was ready or
+ * failed. `counts`: what it carries, and in `withheld` how many texts about the person it leaves out; `null` until it is ready. `size` in bytes. `downloads`: how many times.
+ */
+export const personalDataFileSchema = z
+  .object({
+    language: personalDataFileLanguageSchema,
+    state: z.enum(['PREPARING', 'READY', 'FAILED', 'DELETED']),
+    askedAt: instant,
+    askedBy: privacyAttendantSchema,
+    endedAt: instant.nullable(),
+    expiresAt: instant.nullable(),
+    size: z.int().nullable(),
+    counts: z.object({ tickets: z.int(), messages: z.int(), files: z.int(), withheld: z.int() }).nullable(),
+    downloads: z.int(),
+  })
+  .meta({ id: 'PersonalDataFile' });
+export type PersonalDataFile = z.infer<typeof personalDataFileSchema>;
+
 /**
  * `person`: who asked, `null` once the request is closed, because only the proof of what was done stays (ADR-0191 §8). `dueOn`: the last day to answer, with its extension if
- * it has one. `run`: its erasure once it is confirmed, `null` otherwise. `outcome`: `null` while it is open.
+ * it has one. `run`: its erasure once it is confirmed, `null` otherwise. `file`: the one of a request to see the data or to take them away, once it is asked for. `outcome`: `null`
+ * while it is open.
  */
 export const personalDataRequestSchema = z
   .object({
@@ -113,6 +137,7 @@ export const personalDataRequestSchema = z
     ticket: z.object({ id, number: z.string() }).nullable(),
     extension: z.object({ reason: personalDataRequestExtensionReasonSchema, at: instant, by: privacyAttendantSchema }).nullable(),
     run: erasureRunSchema.nullable(),
+    file: personalDataFileSchema.nullable(),
     outcome: z
       .object({ result: z.enum(['ANSWERED', 'REJECTED']), reason: personalDataRequestRejectionReasonSchema.nullable(), at: instant, by: privacyAttendantSchema })
       .nullable(),
@@ -180,3 +205,42 @@ export const erasurePreviewSchema = z
   })
   .meta({ id: 'ErasurePreview' });
 export type ErasurePreview = z.infer<typeof erasurePreviewSchema>;
+
+/**
+ * What the file of a request would tell, and where there is something that it leaves out (ADR-0191 §3). `tickets`: the ones the person opened, the newest first; `internal` is how
+ * many internal texts each has. `inCopy`: the tickets of somebody else they took part in. `mentions`: what others wrote in those that names the person. `withheld`: how many texts
+ * are left out, of both. `extract`: what the officer tells of them.
+ */
+export const disclosurePreviewSchema = z
+  .object({
+    contacts: z.array(z.object(knownContact)),
+    copyAddresses: z.array(z.string()),
+    tickets: z.array(z.object({ id, number: z.string(), subject: z.string().nullable(), openedAt: instant, internal: z.int() })),
+    inCopy: z.array(z.object({ id, number: z.string() })),
+    mentions: z.array(z.object({ textId: id, kind: mentionKindSchema, ticketId: id, ticketNumber: z.string(), writtenAt: instant, around: z.string() })),
+    moreMentions: z.boolean(),
+    withheld: z.int(),
+    extract: z.string(),
+  })
+  .meta({ id: 'DisclosurePreview' });
+export type DisclosurePreview = z.infer<typeof disclosurePreviewSchema>;
+
+/**
+ * `NOTE`: an internal note. `REQUEST`: a message of an internal request born from the ticket. `ESCALATION`: a text of an escalation. `SUBJECT`: the one the team works with.
+ * `FIELD`: a field the customer does not see, named in `label`. `TAGS`: the tags of the ticket.
+ */
+export const internalTextKindSchema = z.enum(['NOTE', 'REQUEST', 'ESCALATION', 'SUBJECT', 'FIELD', 'TAGS']).meta({ id: 'InternalTextKind' });
+export type InternalTextKind = z.infer<typeof internalTextKindSchema>;
+
+/** What the team wrote among themselves about one ticket, whole and the oldest first. */
+export const internalTextsSchema = z
+  .object({ items: z.array(z.object({ kind: internalTextKindSchema, label: z.string().nullable(), writtenAt: instant.nullable(), text: z.string() })) })
+  .meta({ id: 'InternalTexts' });
+export type InternalTexts = z.infer<typeof internalTextsSchema>;
+
+/** What the officer tells of the internal texts, in their own words. Empty: nothing. */
+export const writeExtractRequestSchema = z.strictObject({ text: z.string().max(20_000) }).meta({ id: 'WriteExtractRequest' });
+export type WriteExtractRequest = z.infer<typeof writeExtractRequestSchema>;
+
+export const askDataFileRequestSchema = z.strictObject({ language: personalDataFileLanguageSchema }).meta({ id: 'AskDataFileRequest' });
+export type AskDataFileRequest = z.infer<typeof askDataFileRequestSchema>;

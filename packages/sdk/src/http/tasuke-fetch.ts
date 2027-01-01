@@ -82,6 +82,8 @@ const BINARY_OPERATIONS: ReadonlyArray<{ readonly method: string; readonly path:
   { method: 'GET', path: /^\/v1\/knowledge\/products\/[^/?#]+\/images\/[^/?#]+(?:\?.*)?$/ },
   // ADR-0170 §4: the same image, for the customer who reads the article (`customerArticlesImage`); ADR-0182 §2: the one of a course they read (`customerAcademyCourseImage`).
   { method: 'GET', path: /^\/v1\/me\/(?:articles|courses)\/[^/?#]+\/images\/[^/?#]+(?:\?.*)?$/ },
+  // ADR-0191 §3: the file with the data of a person (`disclosuresDownload`).
+  { method: 'GET', path: /^\/v1\/privacy\/requests\/[^/?#]+\/file(?:\?.*)?$/ },
 ];
 
 const answersAFile = (path: string, method: string | undefined): boolean => BINARY_OPERATIONS.some((operation) => operation.method === (method ?? 'GET').toUpperCase() && operation.path.test(path));

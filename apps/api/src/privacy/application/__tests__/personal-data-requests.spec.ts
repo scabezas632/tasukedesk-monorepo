@@ -83,6 +83,7 @@ describe('the requests about personal data (ADR-0191 §1, §2)', () => {
       ticket: TICKET,
       extension: null,
       run: null,
+      file: null,
       outcome: null,
       openedBy: { agentId: ADA, displayName: 'Ada Lovelace' },
       openedAt: clock.now(),

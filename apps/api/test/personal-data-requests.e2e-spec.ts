@@ -1,9 +1,10 @@
-import { erasurePreviewSchema, foundPersonSchema, personalDataRequestOpenedSchema, personalDataRequestPageSchema, personalDataRequestSchema } from '@tasuke/contracts';
+import { disclosurePreviewSchema, erasurePreviewSchema, foundPersonSchema, internalTextsSchema, personalDataRequestOpenedSchema, personalDataRequestPageSchema, personalDataRequestSchema } from '@tasuke/contracts';
 import type { PersonalDataRequest } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
+import { readZip } from '../src/privacy/infrastructure/data-file/__tests__/zip-reader.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { configurationWorld } from './support/configuration-world.js';
@@ -12,6 +13,8 @@ import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
 import { admin, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, START, UNKNOWN } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
+
+const entriesOf = (zip: Buffer): ReadonlyMap<string, string> => new Map(readZip(zip).map(({ name, data }) => [name, data.toString('utf8')]));
 
 /** What people ask about their own data through the real app (ADR-0191 §1, §2). What another organization sees and changes is `cross-tenant-routes`. */
 describe('the requests about personal data through the app: /v1/privacy/requests', () => {
@@ -139,6 +142,53 @@ describe('the requests about personal data through the app: /v1/privacy/requests
       expect(kept, collectionName).not.toMatch(/canary/i);
     }
     expect(await w.connection.collection('tickets').countDocuments({})).toBe(1); // the ticket stays, for the statistics
+  });
+
+  it('gives somebody a file with what is kept of them, without the internal notes, and deletes it when the request closes', async () => {
+    const ticketId = ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+    await w.as(w.http.post(`/v1/tickets/${ticketId}/notes`), w.agent(w.ada)).send({ body: 'She seems to be right' }).expect(201);
+    const id = await open({ name: SECRET_NAME, email: SECRET_EMAIL, identityCheck: 'REGISTERED_EMAIL' });
+    const ask = (status: number) => w.as(w.http.post(`${requests}/${id}/file`), officer).send({ language: 'en' }).expect(status);
+    expect(w.problem(await ask(409)).code).toBe('PERSONAL_DATA_PERSON_NOT_MARKED');
+    const { contacts } = foundPersonSchema.parse((await w.as(w.http.post(`${requests}/${id}/person-search`), officer).send({}).expect(200)).body);
+    await w.as(w.http.put(`${requests}/${id}/person`), officer).send({ contactIds: contacts.map(({ contactId }) => contactId), copyAddresses: [] }).expect(204);
+
+    const preview = await w.as(w.http.get(`${requests}/${id}/disclosure`), officer).expect(200);
+    expect(preview.headers['cache-control']).toBe('no-store');
+    expect(disclosurePreviewSchema.parse(preview.body)).toMatchObject({ contacts: [{ email: SECRET_EMAIL }], tickets: [{ id: ticketId, internal: 1 }], withheld: 1, extract: '' });
+    const texts = await w.as(w.http.get(`${requests}/${id}/internal-texts/${ticketId}`), officer).expect(200);
+    expect(internalTextsSchema.parse(texts.body).items).toMatchObject([{ kind: 'NOTE', text: 'She seems to be right' }]);
+    await w.as(w.http.put(`${requests}/${id}/extract`), officer).send({ text: 'The team agreed with you.' }).expect(204);
+
+    await ask(204);
+    const download = () => w.as(w.http.get(`${requests}/${id}/file`), officer).buffer(true).parse((answer, done) => {
+      const parts: Buffer[] = [];
+      answer.on('data', (part: Buffer) => parts.push(part));
+      answer.on('end', () => done(null, Buffer.concat(parts)));
+    });
+    expect((await read(id)).file).toMatchObject({ state: 'PREPARING', language: 'en', askedBy: { displayName: 'Privacy Officer' }, downloads: 0 });
+    await w.as(w.http.get(`${requests}/${id}/file`), officer).expect(409);
+    const runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);
+    await runner.runDue();
+    const { file } = await read(id);
+    expect(file).toMatchObject({ state: 'READY', counts: { tickets: 1, messages: 1, files: 0, withheld: 1 } });
+    const taken = await download().expect(200);
+    expect(taken.headers).toMatchObject({ 'content-disposition': 'attachment; filename="personal-data-PRI-1.zip"', 'content-length': String(file!.size), 'cache-control': 'private, no-store' });
+    const entries = entriesOf(taken.body as Buffer);
+    expect([...entries.keys()].sort()).toEqual(['data.json', 'index.html']);
+    for (const text of entries.values()) {
+      expect(text).toContain(SECRET_BODY);
+      expect(text).toContain('The team agreed with you.');
+      expect(text).not.toContain('She seems to be right');
+    }
+    expect((await read(id)).file?.downloads).toBe(1);
+    await w.as(w.http.get(`${requests}/${id}/file`), world.owner).expect(403);
+
+    await w.as(w.http.post(`${requests}/${id}/answer`), officer).expect(204);
+    await runner.runDue();
+    expect(await read(id)).toMatchObject({ person: null, file: { state: 'DELETED', downloads: 1 } });
+    expect(JSON.stringify(await w.connection.collection('personal_data_requests').find({}).toArray())).not.toMatch(/canary|agreed/i);
+    expect(await w.connection.collection('attachment_contents.files').countDocuments({})).toBe(0);
   });
 
   it('is closed to everybody else, whoever administers the organization included', async () => {

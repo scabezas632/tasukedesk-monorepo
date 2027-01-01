@@ -2,8 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import type { ScheduledTaskHandlerRegistry } from '../../../shared/infrastructure/scheduling/scheduled-task-handler-registry.js';
 import { SCHEDULED_TASK_HANDLER_REGISTRY } from '../../../shared/infrastructure/scheduling/scheduling.tokens.js';
+import { DeleteDataFile, PrepareDataFile } from '../../application/data-file-running.js';
 import { RunErasure } from '../../application/erasure-running.js';
 import { RemindOfRequest } from '../../application/request-reminders.js';
+import { DeleteDataFileTaskHandler, PrepareDataFileTaskHandler } from './data-file.task-handlers.js';
 import { ErasePersonTaskHandler } from './erase-person.task-handler.js';
 import { RequestReminderTaskHandler } from './request-reminder.task-handler.js';
 
@@ -14,10 +16,14 @@ export class PrivacyTaskRegistration implements OnModuleInit {
     @Inject(SCHEDULED_TASK_HANDLER_REGISTRY) private readonly tasks: ScheduledTaskHandlerRegistry,
     @Inject(RemindOfRequest) private readonly remind: RemindOfRequest,
     @Inject(RunErasure) private readonly erase: RunErasure,
+    @Inject(PrepareDataFile) private readonly prepareFile: PrepareDataFile,
+    @Inject(DeleteDataFile) private readonly deleteFile: DeleteDataFile,
   ) {}
 
   onModuleInit(): void {
     this.tasks.register(new RequestReminderTaskHandler(this.remind));
     this.tasks.register(new ErasePersonTaskHandler(this.erase));
+    this.tasks.register(new PrepareDataFileTaskHandler(this.prepareFile));
+    this.tasks.register(new DeleteDataFileTaskHandler(this.deleteFile));
   }
 }

@@ -62,6 +62,7 @@ import type {
   ArticlesAnnounceEditingParams,
   ArticlesCompletionsParams,
   ArticlesListParams,
+  AskDataFileRequest,
   AssignCompanySlaPolicyRequest,
   AssignEscalationRequest,
   AssignMonitoredServiceRequest,
@@ -242,6 +243,7 @@ import type {
   CustomerTopicList,
   DescribeBulletinRequest,
   DiscardTicketRequest,
+  DisclosurePreview,
   EnableJustInTimeRequest,
   ErasurePreview,
   EscalateTicketRequest,
@@ -285,6 +287,7 @@ import type {
   InternalRequestSettings,
   InternalRequestTargetList,
   InternalRequestsAttachmentParams,
+  InternalTexts,
   IssueAgentInvitationRequest,
   IssuedCertificate,
   JoinDraftsRequest,
@@ -604,6 +607,7 @@ import type {
   WorkflowVersionList,
   WorkflowVersionPublished,
   WorkflowsListParams,
+  WriteExtractRequest,
   ZendeskCatalog,
   ZendeskConnection,
   ZendeskConnectionStatus,
@@ -10422,6 +10426,27 @@ export const erasurePlansChooseText = async (id: string,
 
 
 
+export const getDisclosuresPreviewUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/disclosure`
+}
+
+export const disclosuresPreview = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<DisclosurePreview> => {
+
+  return tasukeFetch<DisclosurePreview>(getDisclosuresPreviewUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getErasurePlansPreviewUrl = (id: string,) => {
 
 
@@ -10603,6 +10628,99 @@ export const erasurePlansErasedOutside = async (id: string,
 
 
 
+export const getDisclosuresExtractUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/extract`
+}
+
+export const disclosuresExtract = async (id: string,
+    writeExtractRequest: WriteExtractRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getDisclosuresExtractUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(writeExtractRequest)
+  }
+);}
+
+
+
+export const getDisclosuresDownloadUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/file`
+}
+
+export const disclosuresDownload = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<Blob> => {
+
+  return tasukeFetch<Blob>(getDisclosuresDownloadUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getDisclosuresAskFileUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/file`
+}
+
+export const disclosuresAskFile = async (id: string,
+    askDataFileRequest: AskDataFileRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getDisclosuresAskFileUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(askDataFileRequest)
+  }
+);}
+
+
+
 export const getPersonalDataRequestsIdentityCheckUrl = (id: string,) => {
 
 
@@ -10634,6 +10752,29 @@ return tasukeFetch<void>(getPersonalDataRequestsIdentityCheckUrl(id),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(checkRequesterIdentityRequest)
+  }
+);}
+
+
+
+export const getDisclosuresInternalTextsUrl = (id: string,
+    ticketId: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/internal-texts/${encodeURIComponent(String(ticketId))}`
+}
+
+export const disclosuresInternalTexts = async (id: string,
+    ticketId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<InternalTexts> => {
+
+  return tasukeFetch<InternalTexts>(getDisclosuresInternalTextsUrl(id,ticketId),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

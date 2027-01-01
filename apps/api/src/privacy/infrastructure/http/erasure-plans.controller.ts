@@ -56,7 +56,10 @@ export class ErasurePlansController {
     return { contacts: [...contacts], more, copy };
   }
 
-  /** Who the person is, in place of what was marked before. 409 `PERSONAL_DATA_REQUEST_NOT_ERASURE` for another kind of request, as in every route of a plan. */
+  /**
+   * Who the person is, in place of what was marked before: for an erasure, or to see their data or take them away (§3), whose file is discarded. 409
+   * `PERSONAL_DATA_REQUEST_NOT_ERASURE` for another kind of request, as in every route of a plan.
+   */
   @Put(':id/person')
   @ApiNoContent({ description: 'The person is as sent' })
   @ApiProblems(401, 403, 404, 409, 422, 500)

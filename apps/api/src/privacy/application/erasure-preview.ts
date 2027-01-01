@@ -38,7 +38,8 @@ export interface ErasurePreview {
   readonly blocked: boolean;
 }
 
-const MAX_MENTIONS = 200;
+/** How many mentions the officer is shown. */
+export const MAX_MENTIONS = 200;
 
 /** ADR-0191 §4: what an erasure would take, until it starts. It changes nothing. */
 export class PreviewErasure {

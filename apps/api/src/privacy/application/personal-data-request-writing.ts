@@ -20,6 +20,7 @@ import type {
   PersonalDataRequestNotExtendableError,
   PersonalDataRequestNotFoundError,
 } from '../domain/privacy.errors.js';
+import { planDeletionOfReplaced } from './data-file-tasks.js';
 import { loadRequest } from './load-request.js';
 import type { RequestTicketDirectory } from './ports/request-ticket.directory.js';
 import type { PrivacyPolicy } from './privacy.policy.js';
@@ -107,11 +108,13 @@ export async function changeRequest<E>(
     const loaded = await loadRequest(deps, { actor, requestId });
     if (loaded.isErr()) return loaded;
     const request = loaded.unwrap();
-    const { dueOn } = request;
+    const before = request.toSnapshot();
     const decided = await decide(request, ctx);
     if (decided.isErr() || !request.hasChanges) return decided;
     const saved = await deps.requests.save(request);
-    if (saved.isOk() && request.dueOn !== dueOn) await planReminders(deps.scheduler, request, ctx.now);
+    if (saved.isErr()) return saved;
+    if (request.dueOn !== before.dueOn) await planReminders(deps.scheduler, request, ctx.now);
+    await planDeletionOfReplaced(deps.scheduler, before, request.toSnapshot(), ctx.now);
     return saved;
   });
 }

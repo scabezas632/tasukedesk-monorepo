@@ -45,7 +45,7 @@ export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclarat
   email_conversations: customer('the addresses that take part in the e-mail thread', 'NO_LIMIT_YET', 'ticketing'),
   common_replies: customer('a reply sent to several tickets, which may name a customer', 'NO_LIMIT_YET', 'ticketing'),
   attachments: customer('the name and the fingerprint of each file', 'NO_LIMIT_YET', 'ticketing'),
-  attachment_contents: customer('the content of the files, when they live in MongoDB', 'NO_LIMIT_YET', 'ticketing'),
+  attachment_contents: customer('the content of the files, when they live in MongoDB, and for seven days the file of who asked to see their data', 'NO_LIMIT_YET', 'ticketing'),
   zendesk_import_items: customer('the names of the files a Zendesk import skipped', 'NO_LIMIT_YET', 'ticketing'),
   ticket_activity: ids('the contact who acted on a ticket, in its history', 'NO_LIMIT_YET', 'ticketing'),
   field_requests: ids('the contact asked to fill in the fields of a ticket', 'NO_LIMIT_YET', 'ticketing'),
@@ -64,7 +64,7 @@ export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclarat
   retention_settings: ids('the agent who set the retention of the files', 'WHILE_USED'),
 
   // Requests about personal data
-  personal_data_requests: customer('the name and the address of who asked, until the request closes', 'NO_LIMIT_YET', 'CLOSING'),
+  personal_data_requests: customer('the name and the address of who asked, and what the officer tells them, until the request closes', 'NO_LIMIT_YET', 'CLOSING'),
   erasure_register: ids('the contacts, the tickets and the messages that were erased, and fingerprints of their addresses and e-mails', 'NO_LIMIT_YET'),
 
   // E-mail

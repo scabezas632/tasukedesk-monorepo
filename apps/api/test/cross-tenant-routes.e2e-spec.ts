@@ -1287,6 +1287,18 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'POST /v1/privacy/requests/{id}/erasure/retry': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/erasure/retry`, NOT_FOUND)],
   'PUT /v1/privacy/requests/{id}/external-copies/{destination}': (_, b) => [probe('attacker', 'PUT', `/v1/privacy/requests/${b.personalDataRequestId}/external-copies/SLACK`, NOT_FOUND)],
   'DELETE /v1/privacy/requests/{id}/external-copies/{destination}': (_, b) => [probe('attacker', 'DELETE', `/v1/privacy/requests/${b.personalDataRequestId}/external-copies/SLACK`, NOT_FOUND)],
+  // ADR-0191 §3: the same of the one who asks to see their data. No ticket of B is one whose internal texts a request of A may read.
+  'GET /v1/privacy/requests/{id}/disclosure': (a, b) => [
+    probe('attacker', 'GET', `/v1/privacy/requests/${b.disclosureRequestId}/disclosure`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/privacy/requests/${a.disclosureRequestId}/disclosure`, 200),
+  ],
+  'GET /v1/privacy/requests/{id}/internal-texts/{ticketId}': (a, b) => [
+    probe('attacker', 'GET', `/v1/privacy/requests/${b.disclosureRequestId}/internal-texts/${b.ticketId}`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/privacy/requests/${a.disclosureRequestId}/internal-texts/${b.ticketId}`, 422),
+  ],
+  'PUT /v1/privacy/requests/{id}/extract': (_, b) => [probe('attacker', 'PUT', `/v1/privacy/requests/${b.disclosureRequestId}/extract`, NOT_FOUND, { text: 'Hijack' })],
+  'POST /v1/privacy/requests/{id}/file': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.disclosureRequestId}/file`, NOT_FOUND, { language: 'es' })],
+  'GET /v1/privacy/requests/{id}/file': (_, b) => [probe('attacker', 'GET', `/v1/privacy/requests/${b.disclosureRequestId}/file`, NOT_FOUND)],
   'POST /v1/privacy/requests/{id}/answer': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/answer`, NOT_FOUND)],
   'POST /v1/privacy/requests/{id}/rejection': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/rejection`, NOT_FOUND, { reason: 'WITHDRAWN' })],
   // ADR-0173 §6: the connections with the monitoring are the organization's own. B's exists, and is nothing in A.

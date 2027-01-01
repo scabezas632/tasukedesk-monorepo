@@ -60,6 +60,11 @@ export interface StreamingCalls {
    */
   cannedResponseAttachmentsOpen(cannedResponseId: string, attachmentId: string, params?: AttachmentsOpenParams, options?: RequestInit): Promise<Response>;
   /**
+   * `GET /v1/privacy/requests/{id}/file` (ADR-0191 §3), the file with the data of a person, answered as the raw `Response`, unread, for a server to stream through: it may
+   * be very big. Refusals are a `TasukeApiError`. `disclosuresDownload` reads the same file as a `Blob`.
+   */
+  personalDataFileOpen(requestId: string, options?: RequestInit): Promise<Response>;
+  /**
    * `GET /v1/widget/appearance` (ADR-0107 §18): the resolved appearance a widget paints before anyone signs in. It sends the `product-key` (or a group's `group-key`, ADR-0116 §5) alone, whatever the
    * client's auth (no token is asked for), and revalidates: with `etag`, an unchanged appearance is `{ status: 'not-modified' }` instead of the generated call's
    * error on a 304. Refusals are a `TasukeApiError` like any call. `publicWidgetAppearanceRead` is the same read without the product-key or the 304.
@@ -111,6 +116,8 @@ export function createClient(options: TasukeClientOptions): TasukeClient {
     const query = params.format === undefined ? '' : `?format=${encodeURIComponent(params.format)}`;
     return runWithClient(context, () => tasukeResponse(`/v1/imports/zendesk/runs/${encodeURIComponent(runId)}/report${query}`, { ...options, method: 'GET' }));
   };
+  client['personalDataFileOpen'] = (requestId: string, options: RequestInit = {}) =>
+    runWithClient(context, () => tasukeResponse(`/v1/privacy/requests/${encodeURIComponent(requestId)}/file`, { ...options, method: 'GET' }));
   client['widgetAppearanceLoad'] = async (params: WidgetAppearanceLoadParams = {}, options: RequestInit = {}): Promise<WidgetAppearanceLoadResult> => {
     if (params.productKey !== undefined && params.groupKey !== undefined) throw new TypeError('widgetAppearanceLoad takes a productKey or a groupKey, not both');
     const named = params.productKey ?? params.groupKey;

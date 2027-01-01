@@ -49,6 +49,10 @@ const bodyOf = (view: PersonalDataRequestView): PersonalDataRequest => ({
           external: view.run.external.map((one) => ({ ...one, copies: [...one.copies], doneAt: one.doneAt?.toISOString() ?? null })),
           steps: view.run.steps.map((step) => ({ ...step, at: step.at?.toISOString() ?? null })),
         },
+  file:
+    view.file === null
+      ? null
+      : { ...view.file, askedAt: view.file.askedAt.toISOString(), endedAt: view.file.endedAt?.toISOString() ?? null, expiresAt: view.file.expiresAt?.toISOString() ?? null },
   outcome: view.outcome === null ? null : { ...view.outcome, at: view.outcome.at.toISOString() },
   openedAt: view.openedAt.toISOString(),
 });
@@ -115,7 +119,7 @@ export class PersonalDataRequestsController {
   }
 
   /**
-   * It was attended by hand: the request closes and forgets who asked. 409 `PERSONAL_DATA_IDENTITY_NOT_CHECKED` before the identity is checked, and
+   * It was attended by hand: the request closes, forgets who asked and deletes the file it had. 409 `PERSONAL_DATA_IDENTITY_NOT_CHECKED` before the identity is checked, and
    * `PERSONAL_DATA_ERASURE_NOT_DONE` for an erasure, which ends by itself.
    */
   @Post(':id/answer')

@@ -1,0 +1,33 @@
+import { Readable } from 'node:stream';
+import { describe, expect, it } from 'vitest';
+import { InMemoryAttachmentStore } from '../../../../../test/in-memory/in-memory-attachment.store.js';
+import { OTHER_TENANT_ID, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { TenantContext } from '../../../../shared/infrastructure/tenancy/tenant-context.js';
+import { AttachmentDataFileStore } from '../attachment-data-file.store.js';
+
+const FILE = '019a0000-0000-7000-8000-0000000000e1';
+const bytes = (text: string): AsyncIterable<Uint8Array> => Readable.from([Buffer.from(text)]);
+
+describe('where the files for the persons are kept (ADR-0191 §3)', () => {
+  it('is the store of the attachments, and one organization never reaches the file of another', async () => {
+    const [attachments, tenants] = [new InMemoryAttachmentStore(), new TenantContext()];
+    const files = new AttachmentDataFileStore(attachments, tenants);
+    await tenants.run(TEST_TENANT_ID, async () => {
+      expect(await files.put(FILE, bytes('a file'))).toBe(6);
+      const read: Uint8Array[] = [];
+      for await (const part of (await files.open(FILE))!) read.push(part);
+      expect(Buffer.concat(read).toString()).toBe('a file');
+    });
+    expect([...attachments.contentTypes.values()]).toEqual(['application/zip']);
+    await tenants.run(OTHER_TENANT_ID, async () => {
+      expect(await files.open(FILE)).toBeUndefined();
+      await files.delete(FILE);
+    });
+    await tenants.run(TEST_TENANT_ID, async () => {
+      expect(await files.open(FILE)).toBeDefined();
+      await files.delete(FILE);
+      await files.delete(FILE);
+      expect(await files.open(FILE)).toBeUndefined();
+    });
+  });
+});

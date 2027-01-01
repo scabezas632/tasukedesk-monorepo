@@ -2854,6 +2854,18 @@ export interface ArticleVideoStarted {
   id: string;
 }
 
+export type AskDataFileRequestLanguage = typeof AskDataFileRequestLanguage[keyof typeof AskDataFileRequestLanguage];
+
+
+export const AskDataFileRequestLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export interface AskDataFileRequest {
+  language: AskDataFileRequestLanguage;
+}
+
 export interface AskedOption {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
@@ -7934,6 +7946,72 @@ export interface DiscardTicketRequest {
   reason: DiscardTicketRequestReason;
 }
 
+export type DisclosurePreviewContactsItem = {
+  /** @nullable */
+  companyName: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  contactId: string;
+  displayName: string;
+  email: string;
+};
+
+export type DisclosurePreviewInCopyItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  number: string;
+};
+
+export type MentionKind = typeof MentionKind[keyof typeof MentionKind];
+
+
+export const MentionKind = {
+  MESSAGE: 'MESSAGE',
+  NOTE: 'NOTE',
+  SUBJECT: 'SUBJECT',
+} as const;
+
+export type DisclosurePreviewMentionsItem = {
+  around: string;
+  kind: MentionKind;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  textId: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId: string;
+  ticketNumber: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  writtenAt: string;
+};
+
+export type DisclosurePreviewTicketsItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  internal: number;
+  number: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  openedAt: string;
+  /** @nullable */
+  subject: string | null;
+};
+
+export interface DisclosurePreview {
+  contacts: DisclosurePreviewContactsItem[];
+  copyAddresses: string[];
+  extract: string;
+  inCopy: DisclosurePreviewInCopyItem[];
+  mentions: DisclosurePreviewMentionsItem[];
+  moreMentions: boolean;
+  tickets: DisclosurePreviewTicketsItem[];
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  withheld: number;
+}
+
 export interface EnableJustInTimeRequest {
   /**
      * @minLength 1
@@ -7992,15 +8070,6 @@ export type ErasurePreviewInCopyItem = {
   id: string;
   number: string;
 };
-
-export type MentionKind = typeof MentionKind[keyof typeof MentionKind];
-
-
-export const MentionKind = {
-  MESSAGE: 'MESSAGE',
-  NOTE: 'NOTE',
-  SUBJECT: 'SUBJECT',
-} as const;
 
 export type ErasurePreviewMentionsItem = {
   around: string;
@@ -9280,6 +9349,34 @@ export interface InternalRequestTarget {
 
 export interface InternalRequestTargetList {
   items: InternalRequestTarget[];
+}
+
+export type InternalTextKind = typeof InternalTextKind[keyof typeof InternalTextKind];
+
+
+export const InternalTextKind = {
+  NOTE: 'NOTE',
+  REQUEST: 'REQUEST',
+  ESCALATION: 'ESCALATION',
+  SUBJECT: 'SUBJECT',
+  FIELD: 'FIELD',
+  TAGS: 'TAGS',
+} as const;
+
+export type InternalTextsItemsItem = {
+  kind: InternalTextKind;
+  /** @nullable */
+  label: string | null;
+  text: string;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  writtenAt: string | null;
+};
+
+export interface InternalTexts {
+  items: InternalTextsItemsItem[];
 }
 
 export interface IssueAgentInvitationRequest {
@@ -11279,6 +11376,81 @@ export interface PersonalAccessTokensSetting {
   updatedAt: string | null;
 }
 
+/**
+ * @nullable
+ */
+export type PersonalDataFileCounts = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  files: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  messages: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  tickets: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  withheld: number;
+} | null;
+
+export type PersonalDataFileLanguage = typeof PersonalDataFileLanguage[keyof typeof PersonalDataFileLanguage];
+
+
+export const PersonalDataFileLanguage = {
+  es: 'es',
+  en: 'en',
+} as const;
+
+export type PersonalDataFileState = typeof PersonalDataFileState[keyof typeof PersonalDataFileState];
+
+
+export const PersonalDataFileState = {
+  PREPARING: 'PREPARING',
+  READY: 'READY',
+  FAILED: 'FAILED',
+  DELETED: 'DELETED',
+} as const;
+
+export interface PersonalDataFile {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  askedAt: string;
+  askedBy: PrivacyAttendant;
+  /** @nullable */
+  counts: PersonalDataFileCounts;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  downloads: number;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  endedAt: string | null;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  expiresAt: string | null;
+  language: PersonalDataFileLanguage;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  size: number | null;
+  state: PersonalDataFileState;
+}
+
 export type PersonalDataRequestExtensionReason = typeof PersonalDataRequestExtensionReason[keyof typeof PersonalDataRequestExtensionReason];
 
 
@@ -11381,6 +11553,7 @@ export interface PersonalDataRequest {
   dueOn: string;
   /** @nullable */
   extension: PersonalDataRequestExtension;
+  file: PersonalDataFile | null;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @nullable */
@@ -18011,6 +18184,11 @@ export interface WorkflowVersionPublished {
      * @maximum 9007199254740991
      */
   number: number;
+}
+
+export interface WriteExtractRequest {
+  /** @maxLength 20000 */
+  text: string;
 }
 
 export type ZendeskCatalogBrandsItem = {
