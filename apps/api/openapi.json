@@ -24273,6 +24273,9 @@
             ],
             "type": "string"
           },
+          "place": {
+            "$ref": "#/components/schemas/ReportCardPlace"
+          },
           "shape": {
             "enum": [
               "FIGURE",
@@ -24286,13 +24289,6 @@
             "maxLength": 80,
             "minLength": 1,
             "type": "string"
-          },
-          "width": {
-            "enum": [
-              "HALF",
-              "FULL"
-            ],
-            "type": "string"
           }
         },
         "required": [
@@ -24303,7 +24299,7 @@
           "groupings",
           "filters",
           "shape",
-          "width"
+          "place"
         ],
         "type": "object"
       },
@@ -24366,13 +24362,6 @@
             "maxLength": 80,
             "minLength": 1,
             "type": "string"
-          },
-          "width": {
-            "enum": [
-              "HALF",
-              "FULL"
-            ],
-            "type": "string"
           }
         },
         "required": [
@@ -24381,8 +24370,7 @@
           "hours",
           "groupings",
           "filters",
-          "shape",
-          "width"
+          "shape"
         ],
         "type": "object"
       },
@@ -24437,6 +24425,9 @@
             ],
             "type": "string"
           },
+          "place": {
+            "$ref": "#/components/schemas/ReportCardPlace"
+          },
           "shape": {
             "enum": [
               "FIGURE",
@@ -24450,13 +24441,6 @@
             "maxLength": 80,
             "minLength": 1,
             "type": "string"
-          },
-          "width": {
-            "enum": [
-              "HALF",
-              "FULL"
-            ],
-            "type": "string"
           }
         },
         "required": [
@@ -24466,7 +24450,39 @@
           "groupings",
           "filters",
           "shape",
-          "width"
+          "place"
+        ],
+        "type": "object"
+      },
+      "ReportCardPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "h": {
+            "maximum": 24,
+            "minimum": 3,
+            "type": "integer"
+          },
+          "w": {
+            "maximum": 9007199254740991,
+            "minimum": 4,
+            "type": "integer"
+          },
+          "x": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "y": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
         ],
         "type": "object"
       },

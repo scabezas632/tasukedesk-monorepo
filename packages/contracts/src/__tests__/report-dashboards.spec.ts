@@ -10,7 +10,8 @@ import {
 } from '../report-dashboards.js';
 
 const [ID, FIELD] = ['00000000-0000-7000-8000-0000000000b1', '00000000-0000-7000-8000-0000000000f1'];
-const card = { title: 'Created by topic', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TOPIC' }], filters: [], shape: 'BARS', width: 'HALF' };
+const definition = { title: 'Created by topic', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TOPIC' }], filters: [], shape: 'BARS' };
+const card = { ...definition, place: { x: 0, y: 0, w: 12, h: 8 } };
 const dashboard = { name: 'General', periodDays: 30, minimumRole: 'SUPERVISOR', cards: [card] };
 const days = { from: '2026-12-01', to: '2026-12-31' };
 
@@ -25,7 +26,7 @@ describe('the report dashboards contract (ADR-0192)', () => {
   it('takes every kind of grouping and filter', () => {
     const groupings = [{ by: 'TIME', step: 'WEEK' }, { by: 'CUSTOM_FIELD', fieldId: FIELD }];
     const filters = [{ by: 'PRIORITY', values: ['HIGH'] }, { by: 'TOPIC', values: [null, ID] }, { by: 'CUSTOM_FIELD', fieldId: FIELD, values: ['north'] }];
-    const full = { ...card, groupings, filters, shape: 'LINE' };
+    const full = { ...definition, groupings, filters, shape: 'LINE' };
     expect(previewReportCardRequestSchema.parse({ ...days, card: full }).card).toEqual(full);
   });
 
@@ -38,8 +39,14 @@ describe('the report dashboards contract (ADR-0192)', () => {
     ['a measure that does not exist', { measure: 'SATISFACTION' }],
     ['no title', { title: '  ' }],
     ['something nobody declared', { query: '{}' }],
+    ['no place', { place: undefined }],
+    ['a place past the last column', { place: { x: 13, y: 0, w: 12, h: 8 } }],
   ])('refuses %s', (_, over) => {
     expect(createReportDashboardRequestSchema.safeParse({ ...dashboard, cards: [{ ...card, ...over }] }).success).toBe(false);
+  });
+
+  it('tries a card without a place: what it shows does not depend on where it is', () => {
+    expect(previewReportCardRequestSchema.safeParse({ ...days, card }).success).toBe(false);
   });
 
   it.each([
@@ -55,7 +62,7 @@ describe('the report dashboards contract (ADR-0192)', () => {
   ])('the period %o is taken: %s', (period, taken) => {
     expect(reportCardResultQuerySchema.safeParse(period).success).toBe(taken);
     expect(reportCardTicketsQuerySchema.safeParse(period).success).toBe(taken);
-    expect(previewReportCardRequestSchema.safeParse({ ...period, card }).success).toBe(taken);
+    expect(previewReportCardRequestSchema.safeParse({ ...period, card: definition }).success).toBe(taken);
   });
 
   it('asks for the tickets of a group a page at a time, as the text of a query', () => {

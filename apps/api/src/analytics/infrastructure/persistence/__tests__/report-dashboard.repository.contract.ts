@@ -27,7 +27,7 @@ const CONTENT: ReportDashboardContent = {
   periodDays: 90,
   minimumRole: 'AGENT',
   cards: [
-    { title: 'A figure', measure: 'FIRST_RESPONSE_TIME', hours: 'BUSINESS', groupings: [], filters: [{ by: 'TOPIC', values: [ID, null] }, { by: 'PRIORITY', values: ['HIGH'] }], shape: 'FIGURE', width: 'HALF' },
+    { title: 'A figure', measure: 'FIRST_RESPONSE_TIME', hours: 'BUSINESS', groupings: [], filters: [{ by: 'TOPIC', values: [ID, null] }, { by: 'PRIORITY', values: ['HIGH'] }], shape: 'FIGURE', place: { x: 0, y: 0, w: 12, h: 8 } },
     {
       title: 'By field',
       measure: 'TICKETS_CREATED',
@@ -35,7 +35,7 @@ const CONTENT: ReportDashboardContent = {
       groupings: [{ by: 'TIME', step: 'MONTH' }, { by: 'CUSTOM_FIELD', fieldId: ID }],
       filters: [{ by: 'CUSTOM_FIELD', fieldId: ID, values: ['north', null] }],
       shape: 'LINE',
-      width: 'FULL',
+      place: { x: 3, y: 9, w: 21, h: 11 },
     },
   ],
 };

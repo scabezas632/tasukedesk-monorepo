@@ -38,14 +38,14 @@ describe('SeedInitialReportDashboard: every product starts with «General» (ADR
     expect(others).toEqual([]);
     expect(general).toMatchObject({ productId: PRODUCT, name: 'General', periodDays: 30, minimumRole: 'SUPERVISOR' });
     expect(general?.cards.map(({ measure, shape, groupings }) => [measure, shape, ...groupings.map((grouping) => (grouping.by === 'TIME' ? grouping.step : grouping.by))])).toEqual([
-      ['TICKETS_CREATED', 'BARS', 'WEEK'],
-      ['TICKETS_RESOLVED', 'BARS', 'WEEK'],
-      ['TICKETS_OPEN', 'FIGURE'],
-      ['ESCALATIONS_OPENED', 'BARS', 'TEAM'],
       ['FIRST_RESPONSE_TIME', 'FIGURE'],
       ['RESOLUTION_TIME', 'FIGURE'],
       ['FIRST_RESPONSE_SLA', 'FIGURE'],
       ['RESOLUTION_SLA', 'FIGURE'],
+      ['TICKETS_CREATED', 'BARS', 'WEEK'],
+      ['TICKETS_OPEN', 'FIGURE'],
+      ['ESCALATIONS_OPENED', 'BARS', 'TEAM'],
+      ['TICKETS_RESOLVED', 'BARS', 'WEEK'],
       ['TICKETS_CREATED', 'BARS', 'TOPIC'],
     ]);
     expect(dashboards.outbox.map(({ type }) => type)).toEqual(['analytics.report-dashboard-created']);

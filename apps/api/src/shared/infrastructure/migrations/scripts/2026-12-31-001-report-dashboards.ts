@@ -15,15 +15,15 @@ const INDEXES = [
 
 const BY_WEEK = [{ by: 'TIME', step: 'WEEK' }];
 const CARDS = [
-  { title: 'Tickets creados por semana', measure: 'TICKETS_CREATED', hours: null, groupings: BY_WEEK, filters: [], shape: 'BARS', width: 'HALF' },
-  { title: 'Tickets resueltos por semana', measure: 'TICKETS_RESOLVED', hours: null, groupings: BY_WEEK, filters: [], shape: 'BARS', width: 'HALF' },
-  { title: 'Tickets abiertos', measure: 'TICKETS_OPEN', hours: null, groupings: [], filters: [], shape: 'FIGURE', width: 'HALF' },
-  { title: 'Derivaciones por equipo', measure: 'ESCALATIONS_OPENED', hours: null, groupings: [{ by: 'TEAM' }], filters: [], shape: 'BARS', width: 'HALF' },
-  { title: 'Tiempo de primera respuesta', measure: 'FIRST_RESPONSE_TIME', hours: 'ELAPSED', groupings: [], filters: [], shape: 'FIGURE', width: 'HALF' },
-  { title: 'Tiempo de resolución', measure: 'RESOLUTION_TIME', hours: 'ELAPSED', groupings: [], filters: [], shape: 'FIGURE', width: 'HALF' },
-  { title: 'SLA de primera respuesta', measure: 'FIRST_RESPONSE_SLA', hours: null, groupings: [], filters: [], shape: 'FIGURE', width: 'HALF' },
-  { title: 'SLA de resolución', measure: 'RESOLUTION_SLA', hours: null, groupings: [], filters: [], shape: 'FIGURE', width: 'HALF' },
-  { title: 'Tickets creados por tema', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TOPIC' }], filters: [], shape: 'BARS', width: 'FULL' },
+  { title: 'Tiempo de primera respuesta', measure: 'FIRST_RESPONSE_TIME', hours: 'ELAPSED', groupings: [], filters: [], shape: 'FIGURE', place: { x: 0, y: 0, w: 6, h: 5 } },
+  { title: 'Tiempo de resolución', measure: 'RESOLUTION_TIME', hours: 'ELAPSED', groupings: [], filters: [], shape: 'FIGURE', place: { x: 6, y: 0, w: 6, h: 5 } },
+  { title: 'SLA de primera respuesta', measure: 'FIRST_RESPONSE_SLA', hours: null, groupings: [], filters: [], shape: 'FIGURE', place: { x: 12, y: 0, w: 6, h: 5 } },
+  { title: 'SLA de resolución', measure: 'RESOLUTION_SLA', hours: null, groupings: [], filters: [], shape: 'FIGURE', place: { x: 18, y: 0, w: 6, h: 5 } },
+  { title: 'Tickets creados por semana', measure: 'TICKETS_CREATED', hours: null, groupings: BY_WEEK, filters: [], shape: 'BARS', place: { x: 0, y: 5, w: 16, h: 11 } },
+  { title: 'Tickets abiertos', measure: 'TICKETS_OPEN', hours: null, groupings: [], filters: [], shape: 'FIGURE', place: { x: 16, y: 5, w: 8, h: 5 } },
+  { title: 'Derivaciones por equipo', measure: 'ESCALATIONS_OPENED', hours: null, groupings: [{ by: 'TEAM' }], filters: [], shape: 'BARS', place: { x: 16, y: 10, w: 8, h: 6 } },
+  { title: 'Tickets resueltos por semana', measure: 'TICKETS_RESOLVED', hours: null, groupings: BY_WEEK, filters: [], shape: 'BARS', place: { x: 0, y: 16, w: 12, h: 10 } },
+  { title: 'Tickets creados por tema', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TOPIC' }], filters: [], shape: 'BARS', place: { x: 12, y: 16, w: 12, h: 10 } },
 ] as const;
 
 interface ProductRow {

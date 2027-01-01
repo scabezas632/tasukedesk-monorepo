@@ -63,7 +63,8 @@ const row = (id: string): TicketListItem =>
     subject: null, excerpt: 'Something', discard: null, sla: undefined, workflowVersion: 1, tagIds: [], companyTagIds: [],
   }) as unknown as TicketListItem;
 
-const byTopic = { title: 'Created by topic', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TOPIC' }], filters: [], shape: 'BARS', width: 'HALF' };
+const definition = { title: 'Created by topic', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TOPIC' }], filters: [], shape: 'BARS' };
+const byTopic = { ...definition, place: { x: 0, y: 0, w: 12, h: 8 } };
 const content = { name: 'Support', periodDays: 30, minimumRole: 'AGENT', cards: [byTopic] };
 
 /** ADR-0192 §9: the real routes, validation, Problem Details and response schemas, over the real use cases and stores in memory. */
@@ -136,7 +137,7 @@ describe('/v1/products/:productId/report-dashboards', () => {
     const read = reportDashboardSchema.parse((await call('get', `/${id}`).expect(200)).body);
     expect(read).toMatchObject({ ...content, id, version: 1, productId: PRODUCT, cards: [byTopic] });
 
-    const edited = { ...content, name: 'Support desk', cards: [...read.cards, { ...byTopic, title: 'Another' }] };
+    const edited = { ...content, name: 'Support desk', cards: [...read.cards, { ...byTopic, title: 'Another', place: { ...byTopic.place, x: 12 } }] };
     expect((await call('put', `/${id}`).send({ ...edited, expectedVersion: 1 }).expect(200)).body).toEqual({ version: 2 });
     expect(codeOf(await call('put', `/${id}`).send({ ...edited, name: 'Late', expectedVersion: 1 }).expect(409))).toBe('CONCURRENT_MODIFICATION');
     expect(reportDashboardSchema.parse((await call('get', `/${id}`).expect(200)).body)).toMatchObject({ name: 'Support desk', cards: [{ id: read.cards[0]?.id }, { title: 'Another' }] });
@@ -166,10 +167,10 @@ describe('/v1/products/:productId/report-dashboards', () => {
   });
 
   it('tries a card without saving it, and says which part of one is wrong', async () => {
-    const body = { from: '2026-12-01', to: '2026-12-31', card: byTopic };
+    const body = { from: '2026-12-01', to: '2026-12-31', card: definition };
     expect(reportCardResultSchema.parse((await call('post', '/preview').send(body).expect(200)).body).figures?.total).toEqual({ count: 2 });
     expect(await dashboards.countByProduct(PRODUCT)).toBe(0);
-    const wrong = await call('post', '/preview').send({ ...body, card: { ...byTopic, shape: 'FIGURE' } }).expect(422);
+    const wrong = await call('post', '/preview').send({ ...body, card: { ...definition, shape: 'FIGURE' } }).expect(422);
     expect(wrong.body).toMatchObject({ code: 'INVALID_REPORT_CARD', field: 'shape', reason: 'NOT_FOR_GROUPINGS' });
   });
 
@@ -178,7 +179,7 @@ describe('/v1/products/:productId/report-dashboards', () => {
     for (const role of ['VIEWER', 'AGENT', 'NONE']) {
       for (const [method, path, body] of [
         ['post', '', content],
-        ['post', '/preview', { from: '2026-12-01', to: '2026-12-31', card: byTopic }],
+        ['post', '/preview', { from: '2026-12-01', to: '2026-12-31', card: definition }],
         ['put', `/${id}`, { ...content, expectedVersion: 1 }],
         ['delete', `/${id}`, undefined],
       ] as const) {

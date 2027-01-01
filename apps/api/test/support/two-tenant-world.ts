@@ -342,7 +342,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
           stopProcessing: false,
         }),
       );
-      const card = { title: `Canary Card ${label}`, measure: 'TICKETS_CREATED', hours: null, groupings: [], filters: [], shape: 'FIGURE', width: 'HALF' };
+      const card = { title: `Canary Card ${label}`, measure: 'TICKETS_CREATED', hours: null, groupings: [], filters: [], shape: 'FIGURE', place: { x: 0, y: 0, w: 12, h: 8 } };
       const dashboards = `/v1/products/${ids.productId}/report-dashboards`;
       const reportDashboardId = await created(http.post(dashboards).set(boss).send({ name: `Canary Dashboard ${label}`, periodDays: 30, minimumRole: 'AGENT', cards: [card] }));
       const { cards } = (await http.get(`${dashboards}/${reportDashboardId}`).set(boss).expect(200)).body as { cards: { id: string }[] };

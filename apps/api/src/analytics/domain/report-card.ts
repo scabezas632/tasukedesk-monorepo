@@ -47,7 +47,6 @@ export const reportMeasureOf = (measure: ReportMeasure): ReportMeasureTraits => 
 export type ReportHours = 'ELAPSED' | 'BUSINESS';
 export type ReportTimeStep = 'DAY' | 'WEEK' | 'MONTH';
 export type ReportShape = 'FIGURE' | 'BARS' | 'LINE' | 'TABLE';
-export type ReportCardWidth = 'HALF' | 'FULL';
 
 export type ReportDimension = 'TIME' | 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'CUSTOM_FIELD' | 'TEAM' | 'PRODUCT';
 type PlainDimension = Exclude<ReportDimension, 'TIME' | 'CUSTOM_FIELD'>;
@@ -62,8 +61,16 @@ export type ReportFilter =
   | { readonly by: 'CUSTOM_FIELD'; readonly fieldId: string; readonly values: readonly ReportValue[] }
   | { readonly by: PlainDimension; readonly values: readonly ReportValue[] };
 
-/** ADR-0192 §1: one chart of a dashboard. A definition of ids, never a result (§5). */
-export interface ReportCardInput {
+/** Where a card is, in whole cells of the grid of its dashboard: its first column and row, from 0, and how many it takes. Gaps between cards are allowed. */
+export interface ReportCardPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** What a card shows (ADR-0192 §1 to §3): enough to compute it. Ids, never a result (§5). */
+export interface ReportCardDefinition {
   readonly title: string;
   readonly measure: ReportMeasure;
   /** Null unless the measure is a time. */
@@ -71,7 +78,11 @@ export interface ReportCardInput {
   readonly groupings: readonly ReportGrouping[];
   readonly filters: readonly ReportFilter[];
   readonly shape: ReportShape;
-  readonly width: ReportCardWidth;
+}
+
+/** ADR-0192 §1: one chart of a dashboard, in its place. */
+export interface ReportCardInput extends ReportCardDefinition {
+  readonly place: ReportCardPlace;
 }
 
 export interface ReportCard extends ReportCardInput {
@@ -79,6 +90,13 @@ export interface ReportCard extends ReportCardInput {
 }
 
 export const MAX_REPORT_CARD_TITLE = 80;
+/** The same on any screen: a wider one has wider columns, never more of them. */
+export const REPORT_GRID_COLUMNS = 24;
+/** Under it not even a figure can be read. The panel asks for more of a chart. */
+export const MIN_REPORT_CARD_SIZE = Object.freeze({ w: 4, h: 3 });
+/** Bounds so that a dashboard stays a page: a card is never taller than a screen or so, and the last row is never out of reach. */
+export const MAX_REPORT_CARD_ROWS = 24;
+export const MAX_REPORT_GRID_ROWS = 600;
 export const MAX_REPORT_GROUPINGS = 2;
 /** Not fixed by the ADR: bounds so that a request cannot grow a document without limit. */
 export const MAX_REPORT_FILTERS = 10;
@@ -160,8 +178,8 @@ function filtersOf(measure: ReportMeasure, filters: readonly ReportFilter[]): Re
   return hasRepeated(made.map(keyOf)) ? refuse('filters', 'REPEATED') : Ok(made);
 }
 
-/** A card that can be computed and drawn, or the first rule of ADR-0192 it breaks. */
-export function cardOf(id: string, input: ReportCardInput): Result<ReportCard, InvalidReportCardError> {
+/** What can be computed and drawn, or the first rule of ADR-0192 it breaks. */
+export function definitionOf(input: ReportCardDefinition): Result<ReportCardDefinition, InvalidReportCardError> {
   const title = input.title.trim().normalize('NFC');
   if (title === '') return refuse('title', 'REQUIRED');
   if (characterCount(title) > MAX_REPORT_CARD_TITLE) return refuse('title', 'TOO_LONG');
@@ -176,8 +194,27 @@ export function cardOf(id: string, input: ReportCardInput): Result<ReportCard, I
   if (filters.isErr()) return Err(filters.unwrapErr());
   if (!SHAPES[input.shape](groupings.unwrap())) return refuse('shape', 'NOT_FOR_GROUPINGS');
 
-  return Ok({ id, title, measure: input.measure, hours: input.hours, groupings: groupings.unwrap(), filters: filters.unwrap(), shape: input.shape, width: input.width });
+  return Ok({ title, measure: input.measure, hours: input.hours, groupings: groupings.unwrap(), filters: filters.unwrap(), shape: input.shape });
 }
+
+const within = (value: number, least: number, most: number): boolean => Number.isInteger(value) && value >= least && value <= most;
+const isOnGrid = ({ x, y, w, h }: ReportCardPlace): boolean =>
+  within(w, MIN_REPORT_CARD_SIZE.w, REPORT_GRID_COLUMNS) && within(h, MIN_REPORT_CARD_SIZE.h, MAX_REPORT_CARD_ROWS) && within(x, 0, REPORT_GRID_COLUMNS - w) && within(y, 0, MAX_REPORT_GRID_ROWS - h);
+
+/** A card of a dashboard: what it shows, and where. */
+export function cardOf(id: string, input: ReportCardInput): Result<ReportCard, InvalidReportCardError> {
+  const definition = definitionOf(input);
+  if (definition.isErr()) return Err(definition.unwrapErr());
+  if (!isOnGrid(input.place)) return refuse('place', 'INVALID');
+  const { x, y, w, h } = input.place;
+  return Ok({ id, ...definition.unwrap(), place: { x, y, w, h } });
+}
+
+/** Two places with a cell in common. */
+export const overlap = (one: ReportCardPlace, other: ReportCardPlace): boolean => one.x < other.x + other.w && other.x < one.x + one.w && one.y < other.y + other.h && other.y < one.y + one.h;
+
+/** From the top, and each row from its start: the order cards are read in, and the one they have where only one fits beside another. */
+export const inReadingOrder = <T extends { readonly place: ReportCardPlace }>(cards: readonly T[]): T[] => [...cards].sort((a, b) => a.place.y - b.place.y || a.place.x - b.place.x);
 
 /** ADR-0192 §4: the card tells figures of agents, grouped or filtered by one: only for a SUPERVISOR or above (user decision 2026-10-28, ADR-0089). */
 export const isAboutAssignees = ({ groupings, filters }: Pick<ReportCard, 'groupings' | 'filters'>): boolean => [...groupings, ...filters].some(({ by }) => by === 'ASSIGNEE');

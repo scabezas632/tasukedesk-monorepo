@@ -55,11 +55,12 @@ const answering = (p: Probe, body: unknown): Probe => ({ ...p, answers: body });
 /** A bulk action's result for an id that names nothing in A: the same as an id that does not exist anywhere. */
 const notFoundIn = (ticketId: string) => ({ ticketId, outcome: 'REFUSED', code: 'TICKET_NOT_FOUND' });
 const NOT_FOUND = 404;
+const REPORT_CARD = { title: 'A card', measure: 'TICKETS_CREATED', hours: null, groupings: [], filters: [], shape: 'FIGURE' };
 const REPORT_DASHBOARD_BODY = {
   name: 'A dashboard',
   periodDays: 30,
   minimumRole: 'SUPERVISOR',
-  cards: [{ title: 'A card', measure: 'TICKETS_CREATED', hours: null, groupings: [], filters: [], shape: 'FIGURE', width: 'HALF' }],
+  cards: [{ ...REPORT_CARD, place: { x: 0, y: 0, w: 12, h: 8 } }],
 };
 /** A personal notice stored in B, forged for the attacker of A (its recipient is A's platform admin): only the tenancy keeps it from A. */
 const B_TOMBSTONE_ID = '019a0000-0000-7000-8000-00000000b0c1';
@@ -712,7 +713,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   'POST /v1/products/{productId}/report-dashboards': (_, b) => [probe('attacker', 'POST', `/v1/products/${b.productId}/report-dashboards`, NOT_FOUND, REPORT_DASHBOARD_BODY)],
   'POST /v1/products/{productId}/report-dashboards/preview': (_, b) => [
-    probe('attacker', 'POST', `/v1/products/${b.productId}/report-dashboards/preview`, NOT_FOUND, { from: '2026-01-01', to: '2026-01-31', card: REPORT_DASHBOARD_BODY.cards[0] }),
+    probe('attacker', 'POST', `/v1/products/${b.productId}/report-dashboards/preview`, NOT_FOUND, { from: '2026-01-01', to: '2026-01-31', card: REPORT_CARD }),
   ],
   'GET /v1/products/{productId}/report-dashboards/{reportDashboardId}': (a, b) =>
     [a, b].map(({ productId }) => probe('attacker', 'GET', `/v1/products/${productId}/report-dashboards/${b.reportDashboardId}`, NOT_FOUND)),

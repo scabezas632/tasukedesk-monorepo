@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryReportDashboardRepository } from '../../../../test/in-memory/in-memory-report-dashboard.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { inColumn } from '../../../../test/support/report-cards.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
@@ -36,7 +37,7 @@ const card = (over: Partial<ReportDashboardCardInput> = {}): ReportDashboardCard
   groupings: [{ by: 'PRIORITY' }],
   filters: [],
   shape: 'BARS',
-  width: 'HALF',
+  place: { x: 0, y: 0, w: 12, h: 8 },
   ...over,
 });
 const content = (over: Partial<ReportDashboardContent> = {}): ReportDashboardContent => ({ name: 'Soporte', periodDays: 30, minimumRole: 'SUPERVISOR', cards: [card()], ...over });
@@ -188,7 +189,7 @@ describe('who sees a report dashboard (ADR-0192 §4)', () => {
     const w = world();
     const id = await w.make({
       minimumRole: 'VIEWER',
-      cards: [card({ title: 'All' }), card({ title: 'By agent', groupings: [{ by: 'ASSIGNEE' }] }), card({ title: 'Of one', filters: [{ by: 'ASSIGNEE', values: [AGENT_ID] }] })],
+      cards: inColumn([card({ title: 'All' }), card({ title: 'By agent', groupings: [{ by: 'ASSIGNEE' }] }), card({ title: 'Of one', filters: [{ by: 'ASSIGNEE', values: [AGENT_ID] }] })]),
     });
 
     for (const actor of [VIEWER, AGENT]) {

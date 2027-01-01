@@ -2,6 +2,7 @@ import { analyticsEventSchemas } from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { inColumn } from '../../../../test/support/report-cards.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -22,7 +23,7 @@ const card = (over: Partial<ReportDashboardCardInput> = {}): ReportDashboardCard
   groupings: [{ by: 'TIME', step: 'WEEK' }],
   filters: [],
   shape: 'LINE',
-  width: 'HALF',
+  place: { x: 0, y: 0, w: 12, h: 8 },
   ...over,
 });
 const content = (over: Partial<ReportDashboardContent> = {}): ReportDashboardContent => ({ name: 'General', periodDays: 30, minimumRole: 'SUPERVISOR', cards: [card()], ...over });
@@ -34,7 +35,7 @@ const typesOf = (dashboard: ReportDashboard): string[] => dashboard.peekEvents()
 
 describe('a report dashboard (ADR-0192 §1)', () => {
   it('is created for a product, with an id for each card and an event of ids alone', () => {
-    const dashboard = created({ name: '  Soporte  ', cards: [card(), card({ title: 'Again' })] });
+    const dashboard = created({ name: '  Soporte  ', cards: inColumn([card(), card({ title: 'Again' })]) });
     const { id, cards, ...rest } = dashboard.toSnapshot();
 
     expect(rest).toEqual({ version: 0, productId: PRODUCT, name: 'Soporte', periodDays: 30, minimumRole: 'SUPERVISOR', createdAt: clock.now(), updatedAt: clock.now() });
@@ -63,7 +64,7 @@ describe('a report dashboard (ADR-0192 §1)', () => {
   });
 
   it('takes a year of days and twelve cards', () => {
-    expect(created({ periodDays: 366, cards: Array.from({ length: 12 }, () => card()) }).toSnapshot().cards).toHaveLength(12);
+    expect(created({ periodDays: 366, cards: inColumn(Array.from({ length: 12 }, () => card())) }).toSnapshot().cards).toHaveLength(12);
   });
 
   it('says which card breaks a rule', () => {
@@ -72,13 +73,28 @@ describe('a report dashboard (ADR-0192 §1)', () => {
     expect(refused).toMatchObject({ field: 'title', reason: 'REQUIRED', problemField: { field: 'cards.1.title', reason: 'REQUIRED' } });
   });
 
+  it('refuses two cards on the same cell, and says which one', () => {
+    const at = (x: number, y: number) => card({ place: { x, y, w: 12, h: 8 } });
+    const refused = expectErr(ReportDashboard.create(PRODUCT, content({ cards: [at(0, 0), at(12, 0), at(11, 7)] }), ctx()), InvalidReportCardError);
+
+    expect(refused).toMatchObject({ field: 'place', reason: 'OVERLAPS', problemField: { field: 'cards.2.place', reason: 'OVERLAPS' } });
+    expect(created({ cards: [at(0, 0), at(12, 0), at(6, 8), at(0, 40)] }).toSnapshot().cards).toHaveLength(4);
+  });
+
+  it('keeps its cards in the order they are read, whatever the order they came in', () => {
+    const at = (title: string, x: number, y: number) => card({ title, place: { x, y, w: 12, h: 8 } });
+    const { cards } = created({ cards: [at('Last', 0, 20), at('Right', 12, 0), at('Left', 0, 0)] }).toSnapshot();
+
+    expect(cards.map(({ title }) => title)).toEqual(['Left', 'Right', 'Last']);
+  });
+
   it('keeps the id of a card that is edited or moved, and gives one to a new card', () => {
-    const dashboard = stored({ cards: [card({ title: 'A' }), card({ title: 'B' })] });
+    const dashboard = stored({ cards: inColumn([card({ title: 'A' }), card({ title: 'B' })]) });
     const [a, b] = dashboard.toSnapshot().cards;
     if (a === undefined || b === undefined) throw new Error('two cards');
     clock.advance({ seconds: 60 });
 
-    expectOk(dashboard.update({ ...contentOf(dashboard), cards: [{ ...b, title: 'B2' }, card({ title: 'C' }), a] }, ctx()));
+    expectOk(dashboard.update({ ...contentOf(dashboard), cards: inColumn([{ ...b, title: 'B2' }, card({ title: 'C' }), a]) }, ctx()));
 
     const { cards, updatedAt } = dashboard.toSnapshot();
     expect(cards.map(({ title }) => title)).toEqual(['B2', 'C', 'A']);

@@ -4,7 +4,7 @@ import { ProductNotFoundError } from '../../shared/kernel/product-access.errors.
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { reportMeasureOf } from '../domain/report-card.js';
-import type { ReportCard, ReportFilter, ReportGrouping, ReportMeasure } from '../domain/report-card.js';
+import type { ReportCardDefinition, ReportFilter, ReportGrouping, ReportMeasure } from '../domain/report-card.js';
 import { ReportPeriodTooLargeError } from '../domain/report-dashboard.errors.js';
 import { MAX_TIME_IN_STATUS_FACTS } from './get-time-in-status-metrics.js';
 import type { ProductCalendarReader } from './ports/product-calendar.reader.js';
@@ -113,7 +113,7 @@ export class ReportCalculator {
     this.limits = deps.limits ?? { subjects: MAX_REPORT_SUBJECTS, slowSubjects: MAX_TIME_IN_STATUS_FACTS };
   }
 
-  async calculate(productId: string, card: ReportCard, days: ReportDays): Promise<Result<ReportCalculation, ProductNotFoundError | ReportPeriodTooLargeError>> {
+  async calculate(productId: string, card: ReportCardDefinition, days: ReportDays): Promise<Result<ReportCalculation, ProductNotFoundError | ReportPeriodTooLargeError>> {
     const found = await this.deps.calendars.calendarOf(productId);
     if (found.isNone()) return Err(new ProductNotFoundError(productId));
     const calendar = found.unwrap();
@@ -140,12 +140,12 @@ export class ReportCalculator {
     return Ok({ timeZone, missing, fields, figures: { ...computed, importedLeftOut: read.importedLeftOut, tickets: read.tickets } });
   }
 
-  private secondsIn(card: ReportCard, calendar: BusinessCalendar): (start: Date, end: Date) => number {
+  private secondsIn(card: ReportCardDefinition, calendar: BusinessCalendar): (start: Date, end: Date) => number {
     return card.hours === 'BUSINESS' ? (start, end) => businessSecondsBetween(calendar, start, end) : elapsedSecondsBetween;
   }
 
   /** The days asked for as instants, never past now. A period that has not started is empty. */
-  private periodOf(productId: string, { groupings }: ReportCard, days: ReportDays, timeZone: string): ReportPeriod {
+  private periodOf(productId: string, { groupings }: ReportCardDefinition, days: ReportDays, timeZone: string): ReportPeriod {
     const now = this.deps.clock.now();
     const { from } = localDayOf(timeZone, days.from);
     const ends = localDayOf(timeZone, days.to).to;
@@ -154,13 +154,13 @@ export class ReportCalculator {
     return { productId, from, to: to < from ? from : to, now, slices: time === undefined ? [] : timeSlicesOf(timeZone, time.step, from, to) };
   }
 
-  private async fieldsOf(productId: string, { groupings, filters }: ReportCard): Promise<ReadonlyMap<string, ReportFieldDefinition>> {
+  private async fieldsOf(productId: string, { groupings, filters }: ReportCardDefinition): Promise<ReadonlyMap<string, ReportFieldDefinition>> {
     const ids = new Set([...groupings, ...filters].flatMap((part) => (part.by === 'CUSTOM_FIELD' ? [part.fieldId] : [])));
     const found = await Promise.all([...ids].map(async (fieldId) => [fieldId, await this.deps.catalog.fieldOf(productId, fieldId)] as const));
     return new Map(found.flatMap(([fieldId, field]) => (field.isSome() ? [[fieldId, field.unwrap()] as const] : [])));
   }
 
-  private async missingOf(productId: string, { groupings, filters }: ReportCard, fields: ReadonlyMap<string, ReportFieldDefinition>): Promise<readonly ReportMissing[]> {
+  private async missingOf(productId: string, { groupings, filters }: ReportCardDefinition, fields: ReadonlyMap<string, ReportFieldDefinition>): Promise<readonly ReportMissing[]> {
     const lost: ReportMissing[] = [];
     for (const grouping of groupings) if (grouping.by === 'CUSTOM_FIELD' && !fields.has(grouping.fieldId)) lost.push({ part: 'GROUPING', by: grouping.by, fieldId: grouping.fieldId });
     const known = await Promise.all(filters.map((filter) => this.stillExists(productId, filter, fields)));
@@ -184,7 +184,7 @@ export class ReportCalculator {
     return values.every((value) => names.has(value));
   }
 
-  private async read(card: ReportCard, period: ReportPeriod): Read<Seen> {
+  private async read(card: ReportCardDefinition, period: ReportPeriod): Read<Seen> {
     if (period.from >= period.to) return seen([]);
     const cap = card.hours === 'BUSINESS' || card.measure === 'TIME_IN_STATUS' ? this.limits.slowSubjects : this.limits.subjects;
     const { subject } = reportMeasureOf(card.measure);

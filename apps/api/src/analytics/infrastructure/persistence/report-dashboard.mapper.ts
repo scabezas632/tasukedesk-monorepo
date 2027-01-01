@@ -33,7 +33,7 @@ const cardFrom = (doc: ReportCardDoc): ReportCard => ({
   groupings: doc.groupings.map((part) => partFrom(part) as unknown as ReportGrouping),
   filters: doc.filters.map((part) => partFrom(part) as unknown as ReportFilter),
   shape: doc.shape as ReportCard['shape'],
-  width: doc.width as ReportCard['width'],
+  place: { x: doc.place.x, y: doc.place.y, w: doc.place.w, h: doc.place.h },
 });
 
 export const toReportDashboard = (doc: ReportDashboardDoc): ReportDashboard =>

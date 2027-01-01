@@ -13,6 +13,10 @@ export const MAX_REPORT_PERIOD_DAYS = 366;
 export const MAX_REPORT_GROUPINGS = 2;
 export const MAX_REPORT_FILTERS = 10;
 export const MAX_REPORT_FILTER_VALUES = 50;
+export const REPORT_GRID_COLUMNS = 24;
+export const MIN_REPORT_CARD_SIZE = { w: 4, h: 3 } as const;
+export const MAX_REPORT_CARD_ROWS = 24;
+export const MAX_REPORT_GRID_ROWS = 600;
 const MAX_NAME = 80;
 const MAX_OPTION = 200;
 const MAX_GROUP_ID = 3000;
@@ -44,7 +48,6 @@ export type ReportMeasure = z.infer<typeof reportMeasureSchema>;
 export const reportHoursSchema = z.enum(['ELAPSED', 'BUSINESS']);
 export const reportTimeStepSchema = z.enum(['DAY', 'WEEK', 'MONTH']);
 export const reportShapeSchema = z.enum(['FIGURE', 'BARS', 'LINE', 'TABLE']);
-export const reportCardWidthSchema = z.enum(['HALF', 'FULL']);
 /** The least role of the product that sees a dashboard (ADR-0192 §4). */
 const minimumRole = z.enum(['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
 
@@ -63,7 +66,18 @@ const values = z.array(z.string().min(1).max(MAX_OPTION).nullable()).min(1).max(
 export const reportFilterSchema = z.discriminatedUnion('by', [byField.extend({ values }), byDimension.extend({ values })]).meta({ id: 'ReportFilter' });
 export type ReportFilter = z.infer<typeof reportFilterSchema>;
 
-const cardShape = {
+/**
+ * Where a card is, in whole cells of a grid of 24 columns: its first column and row, from 0, and how many of each it takes. There may be gaps. Two cards never share a cell, which is the API's rule:
+ * 422 `INVALID_REPORT_CARD`, field `place`, reason `OVERLAPS`.
+ */
+export const reportCardPlaceSchema = z
+  .strictObject({ x: z.int().min(0), y: z.int().min(0), w: z.int().min(MIN_REPORT_CARD_SIZE.w), h: z.int().min(MIN_REPORT_CARD_SIZE.h).max(MAX_REPORT_CARD_ROWS) })
+  .refine(({ x, w }) => x + w <= REPORT_GRID_COLUMNS, { error: 'validation.out_of_grid', path: ['x'] })
+  .refine(({ y, h }) => y + h <= MAX_REPORT_GRID_ROWS, { error: 'validation.out_of_grid', path: ['y'] })
+  .meta({ id: 'ReportCardPlace' });
+export type ReportCardPlace = z.infer<typeof reportCardPlaceSchema>;
+
+const definitionShape = {
   title: name,
   measure: reportMeasureSchema,
   /** Only of a time, and then required; `null` otherwise. */
@@ -72,15 +86,15 @@ const cardShape = {
   groupings: z.array(reportGroupingSchema).max(MAX_REPORT_GROUPINGS),
   filters: z.array(reportFilterSchema).max(MAX_REPORT_FILTERS),
   shape: reportShapeSchema,
-  width: reportCardWidthSchema,
 };
+const cardShape = { ...definitionShape, place: reportCardPlaceSchema };
 
 /** A card of a dashboard (ADR-0192 §1): a definition, never a result. */
 export const reportCardSchema = z.strictObject({ id, ...cardShape }).meta({ id: 'ReportCard' });
 export type ReportCard = z.infer<typeof reportCardSchema>;
 
-/** A card as it is written. STRICT. Which grouping goes with which measure is the API's rule: 422 `INVALID_REPORT_CARD` names the field and the reason. */
-const cardDefinition = z.strictObject(cardShape).meta({ id: 'ReportCardDefinition' });
+/** What a card shows, without where it is: enough to try it. STRICT. Which grouping goes with which measure is the API's rule: 422 `INVALID_REPORT_CARD` names the field and the reason. */
+const cardDefinition = z.strictObject(definitionShape).meta({ id: 'ReportCardDefinition' });
 export type ReportCardDefinition = z.infer<typeof cardDefinition>;
 /** With its `id` when the dashboard already has it, without one when it is new. */
 const cardInput = z.strictObject({ id: id.optional(), ...cardShape }).meta({ id: 'ReportCardInput' });
@@ -108,7 +122,7 @@ export const reportDashboardUpdatedSchema = z.strictObject({ version: z.int().mi
 export type ReportDashboardUpdated = z.infer<typeof reportDashboardUpdatedSchema>;
 
 const stored = { id, version: z.int().min(1), productId: id, name: z.string(), periodDays: z.int(), minimumRole, createdAt: instant, updatedAt: instant };
-/** One dashboard with the cards the caller reads: the ones with figures by agent are only for a SUPERVISOR or above. */
+/** One dashboard with the cards the caller reads, in the order of their places, from the top and each row from its start: the ones with figures by agent are only for a SUPERVISOR or above. */
 export const reportDashboardSchema = z.strictObject({ ...stored, cards: z.array(reportCardSchema) }).meta({ id: 'ReportDashboard' });
 export type ReportDashboard = z.infer<typeof reportDashboardSchema>;
 

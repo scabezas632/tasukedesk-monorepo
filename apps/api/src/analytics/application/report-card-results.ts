@@ -4,8 +4,8 @@ import type { ProductAdministrationNotAllowedError, ProductNotFoundError } from 
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { cardOf } from '../domain/report-card.js';
-import type { ReportCard, ReportCardInput, ReportGrouping, ReportHours, ReportMeasure, ReportValue } from '../domain/report-card.js';
+import { definitionOf } from '../domain/report-card.js';
+import type { ReportCardDefinition, ReportGrouping, ReportHours, ReportMeasure, ReportValue } from '../domain/report-card.js';
 import { ReportCardNotFoundError } from '../domain/report-dashboard.errors.js';
 import type { InvalidReportCardError, ReportDashboardNotFoundError, ReportPeriodTooLargeError } from '../domain/report-dashboard.errors.js';
 import type { ReportCatalogReader, ReportFieldDefinition } from './ports/report-catalog.reader.js';
@@ -75,7 +75,7 @@ type SavedCardError = ProductAdministrationNotAllowedError | ReportDashboardNotF
  * A saved card the caller reads (ADR-0192 §4, §9): of a dashboard their role sees, and never one with figures of agents below SUPERVISOR. A card they may not read
  * is told like one that does not exist.
  */
-async function loadCard(deps: ReportCardResultsDeps, query: SavedReportCardQuery): Promise<Result<{ readonly productId: string; readonly card: ReportCard }, SavedCardError>> {
+async function loadCard(deps: ReportCardResultsDeps, query: SavedReportCardQuery): Promise<Result<{ readonly productId: string; readonly card: ReportCardDefinition }, SavedCardError>> {
   const productId = canonicalUuid(query.productId) ?? query.productId;
   const role = deps.policy.member(query.actor, productId);
   if (role.isErr()) return Err(role.unwrapErr());
@@ -87,7 +87,7 @@ async function loadCard(deps: ReportCardResultsDeps, query: SavedReportCardQuery
 }
 
 /** The names the options were given on the tickets, by field: a list only the product knows is in no catalog. */
-function optionNamesOf(card: ReportCard, calculation: ReportCalculation): ReadonlyMap<string, ReadonlyMap<string, string>> {
+function optionNamesOf(card: ReportCardDefinition, calculation: ReportCalculation): ReadonlyMap<string, ReadonlyMap<string, string>> {
   const names = new Map(card.groupings.flatMap((grouping) => (grouping.by === 'CUSTOM_FIELD' ? [[grouping.fieldId, new Map<string, string>()] as const] : [])));
   if (names.size === 0) return names;
   for (const { options } of calculation.figures?.tickets ?? []) {
@@ -99,7 +99,7 @@ function optionNamesOf(card: ReportCard, calculation: ReportCalculation): Readon
 }
 
 /** The calculation of a card as the API answers it, with a name for everything that has one. */
-async function viewOf(catalog: ReportCatalogReader, productId: string, card: ReportCard, days: ReportDays, calculation: ReportCalculation): Promise<ReportCardResultView> {
+async function viewOf(catalog: ReportCatalogReader, productId: string, card: ReportCardDefinition, days: ReportDays, calculation: ReportCalculation): Promise<ReportCardResultView> {
   const { timeZone, missing, fields, figures } = calculation;
   const shown: readonly ReportGroup[] = figures === null ? [] : [...figures.groups, ...figures.chart];
   const options = optionNamesOf(card, calculation);
@@ -161,12 +161,12 @@ export class PreviewReportCard {
   constructor(private readonly deps: ReportCardResultsDeps) {}
 
   async execute(
-    query: ReportDashboardQuery & ReportDays & { readonly card: ReportCardInput },
+    query: ReportDashboardQuery & ReportDays & { readonly card: ReportCardDefinition },
   ): Promise<Result<ReportCardResultView, ProductAdministrationNotAllowedError | InvalidReportCardError | CalculationError>> {
     const productId = canonicalUuid(query.productId) ?? query.productId;
     const creator = this.deps.policy.creator(query.actor, productId);
     if (creator.isErr()) return Err(creator.unwrapErr());
-    const card = cardOf('preview', query.card);
+    const card = definitionOf(query.card);
     if (card.isErr()) return Err(card.unwrapErr());
     const calculated = await this.deps.calculator.calculate(productId, card.unwrap(), query);
     if (calculated.isErr()) return Err(calculated.unwrapErr());

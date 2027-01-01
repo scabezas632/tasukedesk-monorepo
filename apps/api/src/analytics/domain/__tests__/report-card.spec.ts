@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TICKET_PRIORITIES, TICKET_SOURCES } from '../../../ticketing/domain/ticket-vocabulary.js';
-import { cardOf, isAboutAssignees, MAX_REPORT_CARD_TITLE, MAX_REPORT_FILTER_VALUES, REPORT_MEASURES, REPORT_PRIORITIES, REPORT_SOURCES, reportMeasureOf } from '../report-card.js';
+import { cardOf, definitionOf, isAboutAssignees, MAX_REPORT_CARD_ROWS, MAX_REPORT_CARD_TITLE, MAX_REPORT_FILTER_VALUES, MAX_REPORT_GRID_ROWS, MIN_REPORT_CARD_SIZE, REPORT_GRID_COLUMNS, REPORT_MEASURES, REPORT_PRIORITIES, REPORT_SOURCES, reportMeasureOf } from '../report-card.js';
 import type { ReportCardInput, ReportDimension, ReportGrouping, ReportValue } from '../report-card.js';
 import { InvalidReportCardError } from '../report-dashboard.errors.js';
 
@@ -17,7 +17,7 @@ const card = (over: Partial<ReportCardInput> = {}): ReportCardInput => ({
   groupings: [{ by: 'TOPIC' }],
   filters: [],
   shape: 'BARS',
-  width: 'HALF',
+  place: { x: 0, y: 0, w: 12, h: 8 },
   ...over,
 });
 
@@ -39,6 +39,35 @@ describe('a card of a report dashboard (ADR-0192 §1 to §3)', () => {
     ['x'.repeat(MAX_REPORT_CARD_TITLE + 1), 'TOO_LONG'],
   ])('refuses the title «%s»', (title, reason) => {
     expect(refused({ title })).toEqual({ field: 'title', reason });
+  });
+
+  it.each([
+    ['the smallest card, in the last column', { x: REPORT_GRID_COLUMNS - MIN_REPORT_CARD_SIZE.w, y: 0, ...MIN_REPORT_CARD_SIZE }],
+    ['a whole row, as tall as one may be', { x: 0, y: 0, w: REPORT_GRID_COLUMNS, h: MAX_REPORT_CARD_ROWS }],
+    ['the last rows of the grid', { x: 0, y: MAX_REPORT_GRID_ROWS - 8, w: 12, h: 8 }],
+  ])('may take %s', (_, place) => {
+    expect(expectOk(cardOf(CARD_ID, card({ place }))).place).toEqual(place);
+  });
+
+  it.each([
+    ['before the first column', { x: -1 }],
+    ['past the last column', { x: 13 }],
+    ['above the first row', { y: -1 }],
+    ['past the last row', { y: MAX_REPORT_GRID_ROWS - 7 }],
+    ['between two columns', { x: 0.5 }],
+    ['between two rows', { y: 0.5 }],
+    ['too narrow', { w: MIN_REPORT_CARD_SIZE.w - 1 }],
+    ['too low', { h: MIN_REPORT_CARD_SIZE.h - 1 }],
+    ['too tall', { h: MAX_REPORT_CARD_ROWS + 1 }],
+    ['no number', { w: Number.NaN }],
+  ])('refuses a place %s', (_, over) => {
+    expect(refused({ place: { x: 0, y: 0, w: 12, h: 8, ...over } })).toEqual({ field: 'place', reason: 'INVALID' });
+  });
+
+  it('is tried without a place: what it shows does not depend on where it is', () => {
+    const { place, ...definition } = card();
+    expect(place).toBeDefined();
+    expect(expectOk(definitionOf(definition))).toEqual(definition);
   });
 
   const ticketDimensions: ReportGrouping[] = [

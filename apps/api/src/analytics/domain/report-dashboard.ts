@@ -6,7 +6,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import { cardOf } from './report-card.js';
+import { cardOf, inReadingOrder, overlap } from './report-card.js';
 import type { ReportCard, ReportCardInput } from './report-card.js';
 import { InvalidReportCardError, InvalidReportDashboardError } from './report-dashboard.errors.js';
 import type { ReportDashboardField, ReportDashboardFieldReason } from './report-dashboard.errors.js';
@@ -32,7 +32,7 @@ export interface ReportDashboardContent {
   readonly periodDays: number;
   /** The least role of the product that sees it. Who may choose which one is the policy's rule (ADR-0192 §4). */
   readonly minimumRole: ProductRole;
-  /** In the order they are read. */
+  /** Stored in the order they are read, which is the one of their places. */
   readonly cards: readonly ReportDashboardCardInput[];
 }
 
@@ -69,9 +69,11 @@ function parse(content: ReportDashboardContent, known: ReadonlySet<string>, ctx:
       const { field, reason } = card.unwrapErr();
       return Err(new InvalidReportCardError(field, reason, position));
     }
-    cards.push(card.unwrap());
+    const made = card.unwrap();
+    if (cards.some((other) => overlap(other.place, made.place))) return Err(new InvalidReportCardError('place', 'OVERLAPS', position));
+    cards.push(made);
   }
-  return Ok({ name, periodDays, minimumRole, cards });
+  return Ok({ name, periodDays, minimumRole, cards: inReadingOrder(cards) });
 }
 
 /** ADR-0192 §1: a page of charts of one product. It holds definitions alone, never a result (§5). */

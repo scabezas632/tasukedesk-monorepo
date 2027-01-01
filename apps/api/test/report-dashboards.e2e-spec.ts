@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { SECRET_BODY, ticketingWorld } from './support/ticketing-world.js';
 
 const DAY_MS = 86_400_000;
-const byTopic = { title: 'Created by topic', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TOPIC' }], filters: [], shape: 'TABLE', width: 'FULL' };
+const byTopic = { title: 'Created by topic', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TOPIC' }], filters: [], shape: 'TABLE', place: { x: 0, y: 0, w: 24, h: 8 } };
 
 /**
  * The report dashboards through the real app and a real MongoDB (ADR-0192): what the controller spec cannot see, which is the first dashboard of a new product, the

@@ -15,7 +15,7 @@ export interface ReportCardDoc {
   groupings: StoredReportPart[];
   filters: StoredReportPart[];
   shape: string;
-  width: string;
+  place: { x: number; y: number; w: number; h: number };
 }
 
 /**

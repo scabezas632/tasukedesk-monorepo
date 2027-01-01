@@ -4,6 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryReportDashboardRepository } from '../../../../test/in-memory/in-memory-report-dashboard.repository.js';
 import { InMemoryTicketDependencyFactStore } from '../../../../test/in-memory/in-memory-ticket-dependency-fact.store.js';
 import { InMemoryTicketStatusFactStore } from '../../../../test/in-memory/in-memory-ticket-status-fact.store.js';
+import { inColumn } from '../../../../test/support/report-cards.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
@@ -74,7 +75,7 @@ const card = (over: Partial<ReportCardInput> = {}): ReportCardInput => ({
   groupings: [],
   filters: [],
   shape: 'TABLE',
-  width: 'HALF',
+  place: { x: 0, y: 0, w: 12, h: 8 },
   ...over,
 });
 
@@ -375,7 +376,7 @@ describe('who reads a card (§4)', () => {
   it('keeps the figures by agent for a supervisor or above, also when their tickets are asked for', async () => {
     const { reads, tickets, publish, result, behind } = world();
     tickets.push(ticket(1, { assigneeId: ANA }));
-    const { reportDashboardId, cardIds } = await publish([card({ groupings: [{ by: 'ASSIGNEE' }] }), card({ filters: [{ by: 'ASSIGNEE', values: [ANA] }] })]);
+    const { reportDashboardId, cardIds } = await publish(inColumn([card({ groupings: [{ by: 'ASSIGNEE' }] }), card({ filters: [{ by: 'ASSIGNEE', values: [ANA] }] })]));
     for (const cardId of cardIds) {
       expectErr(await result(reportDashboardId, cardId, agent('AGENT')), ReportCardNotFoundError);
       expectErr(await behind(reportDashboardId, cardId, { actor: agent('AGENT') }), ReportCardNotFoundError);
@@ -436,7 +437,7 @@ describe('the tickets behind a figure (§6)', () => {
   it('are none for a group that is no longer there, and for a card that names something gone', async () => {
     const { tickets, publish, behind } = world();
     tickets.push(ticket(1));
-    const { reportDashboardId, cardIds } = await publish([card({ groupings: [{ by: 'TOPIC' }] }), card({ filters: [{ by: 'TOPIC', values: [GONE] }] })]);
+    const { reportDashboardId, cardIds } = await publish(inColumn([card({ groupings: [{ by: 'TOPIC' }] }), card({ filters: [{ by: 'TOPIC', values: [GONE] }] })]));
     const none = { ticketIds: [], nextCursor: null, total: 0 };
     expect(expectOk(await behind(reportDashboardId, cardIds[0] as string, { group: 'whatever' }))).toEqual(none);
     expect(expectOk(await behind(reportDashboardId, cardIds[1] as string))).toEqual(none);

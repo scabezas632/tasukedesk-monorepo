@@ -1,7 +1,7 @@
 import { DomainError } from '../../shared/kernel/domain-error.js';
 
 /** What of a card the API names when it refuses it (ADR-0192 §1 to §3). */
-export type ReportCardField = 'title' | 'measure' | 'hours' | 'groupings' | 'filters' | 'shape' | 'width';
+export type ReportCardField = 'title' | 'measure' | 'hours' | 'groupings' | 'filters' | 'shape' | 'place';
 
 export type ReportCardFieldReason =
   | 'REQUIRED'
@@ -13,7 +13,9 @@ export type ReportCardFieldReason =
   | 'NOT_FOR_MEASURE'
   /** A figure has no groups, bars need one and a line needs the time. */
   | 'NOT_FOR_GROUPINGS'
-  | 'TIME_NOT_FIRST';
+  | 'TIME_NOT_FIRST'
+  /** Another card before it has one of its cells. */
+  | 'OVERLAPS';
 
 /** A card breaks a rule of ADR-0192. Names the field and a fixed reason, never what was typed (golden rule 7). */
 export class InvalidReportCardError extends DomainError {

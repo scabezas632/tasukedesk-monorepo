@@ -6425,6 +6425,29 @@ export const ReportCardInputMeasure = {
   REQUEST_WAITING_TIME: 'REQUEST_WAITING_TIME',
 } as const;
 
+export interface ReportCardPlace {
+  /**
+     * @minimum 3
+     * @maximum 24
+     */
+  h: number;
+  /**
+     * @minimum 4
+     * @maximum 9007199254740991
+     */
+  w: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  x: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  y: number;
+}
+
 export type ReportCardInputShape = typeof ReportCardInputShape[keyof typeof ReportCardInputShape];
 
 
@@ -6433,14 +6456,6 @@ export const ReportCardInputShape = {
   BARS: 'BARS',
   LINE: 'LINE',
   TABLE: 'TABLE',
-} as const;
-
-export type ReportCardInputWidth = typeof ReportCardInputWidth[keyof typeof ReportCardInputWidth];
-
-
-export const ReportCardInputWidth = {
-  HALF: 'HALF',
-  FULL: 'FULL',
 } as const;
 
 export interface ReportCardInput {
@@ -6453,13 +6468,13 @@ export interface ReportCardInput {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id?: string;
   measure: ReportCardInputMeasure;
+  place: ReportCardPlace;
   shape: ReportCardInputShape;
   /**
      * @minLength 1
      * @maxLength 80
      */
   title: string;
-  width: ReportCardInputWidth;
 }
 
 export interface CreateReportDashboardRequest {
@@ -11415,14 +11430,6 @@ export const ReportCardDefinitionShape = {
   TABLE: 'TABLE',
 } as const;
 
-export type ReportCardDefinitionWidth = typeof ReportCardDefinitionWidth[keyof typeof ReportCardDefinitionWidth];
-
-
-export const ReportCardDefinitionWidth = {
-  HALF: 'HALF',
-  FULL: 'FULL',
-} as const;
-
 export interface ReportCardDefinition {
   /** @maxItems 10 */
   filters: ReportFilter[];
@@ -11437,7 +11444,6 @@ export interface ReportCardDefinition {
      * @maxLength 80
      */
   title: string;
-  width: ReportCardDefinitionWidth;
 }
 
 export interface PreviewReportCardRequest {
@@ -12780,14 +12786,6 @@ export const ReportCardShape = {
   TABLE: 'TABLE',
 } as const;
 
-export type ReportCardWidth = typeof ReportCardWidth[keyof typeof ReportCardWidth];
-
-
-export const ReportCardWidth = {
-  HALF: 'HALF',
-  FULL: 'FULL',
-} as const;
-
 export interface ReportCard {
   /** @maxItems 10 */
   filters: ReportFilter[];
@@ -12798,13 +12796,13 @@ export interface ReportCard {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   measure: ReportCardMeasure;
+  place: ReportCardPlace;
   shape: ReportCardShape;
   /**
      * @minLength 1
      * @maxLength 80
      */
   title: string;
-  width: ReportCardWidth;
 }
 
 export interface ReportFigures {
