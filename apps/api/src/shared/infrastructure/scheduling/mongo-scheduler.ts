@@ -1,5 +1,5 @@
-import { isTaskType } from '../../application/scheduler.js';
-import type { ScheduledTaskLookup, ScheduledTaskRef, Scheduler, ScheduleTask, TaskPayload } from '../../application/scheduler.js';
+import { isTaskPayload, isTaskType } from '../../application/scheduler.js';
+import type { ScheduledTaskLookup, ScheduledTaskRef, Scheduler, ScheduleTask } from '../../application/scheduler.js';
 import type { Clock } from '../../kernel/clock.js';
 import type { IdGenerator } from '../../kernel/id-generator.js';
 import { canonicalUuid } from '../../kernel/uuid.js';
@@ -12,17 +12,11 @@ import type { ScheduledTaskDoc } from './scheduled-task.schema.js';
 
 const MAX_DEDUPE_KEY_LENGTH = 200;
 
-const isPlainObject = (value: unknown): value is TaskPayload => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const prototype: unknown = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-};
-
 /** A bug in the caller, never input: a task the runner could not run or the store could not keep. */
 function assertTask(task: ScheduleTask): void {
   if (!isTaskType(task.type)) throw new RangeError('A task type is a lowercase dotted kebab name');
   if (!(task.runAt instanceof Date) || Number.isNaN(task.runAt.getTime())) throw new RangeError('A task is due at a valid date');
-  if (!isPlainObject(task.payload)) throw new RangeError('A task payload is a plain object');
+  if (!isTaskPayload(task.payload)) throw new RangeError('A task payload is a plain object');
   if (task.dedupeKey !== undefined && (task.dedupeKey.length === 0 || task.dedupeKey.length > MAX_DEDUPE_KEY_LENGTH)) {
     throw new RangeError(`A dedupe key has 1 to ${MAX_DEDUPE_KEY_LENGTH} characters`);
   }

@@ -3,6 +3,7 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryDataRetentionStore } from '../../../../test/in-memory/in-memory-data-retention.store.js';
 import { InMemoryPersonalDataRequestStore } from '../../../../test/in-memory/in-memory-personal-data-request.store.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { InsufficientRoleError } from '../../../identity/domain/identity.errors.js';
@@ -37,11 +38,13 @@ describe('how long the data is kept', () => {
   let requests: InMemoryPersonalDataRequestStore;
   let asked: Array<{ cuts: TicketCuts; held: readonly string[] }>;
   let over: { tickets: number; discarded: number };
+  let scheduler: InMemoryScheduler;
   let deps: DataRetentionDeps;
 
   beforeEach(() => {
     store = new InMemoryDataRetentionStore();
     requests = new InMemoryPersonalDataRequestStore();
+    scheduler = new InMemoryScheduler(new FakeIdGenerator());
     asked = [];
     over = { tickets: 7, discarded: 2 };
     deps = {
@@ -63,6 +66,7 @@ describe('how long the data is kept', () => {
         },
       },
       products: { exists: (productId) => Promise.resolve(productId === IBUILDER) },
+      scheduler,
       unitOfWork: new InMemoryUnitOfWork(),
       contexts,
       clock: new FakeClock(NOW),
@@ -86,6 +90,17 @@ describe('how long the data is kept', () => {
     expect((await save()).unwrap()).toEqual({ ...TERMS, version: 1, configuredAt: NOW });
     expect((await new GetDataRetention(deps).execute({ actor: admin })).unwrap()).toEqual({ ...TERMS, version: 1, configuredAt: NOW });
     expect(store.outbox.map(({ type }) => type)).toEqual(['privacy.retention-configured']);
+  });
+
+  it('starts deleting once it is saved, and not before', async () => {
+    await new PreviewDataRetention(deps).execute({ actor: admin, ...TERMS });
+    expect((await save({ confirmedTickets: 6 })).isErr()).toBe(true);
+    expect(scheduler.tasks).toEqual([]);
+    expect((await save()).isOk()).toBe(true);
+    expect((await save({ expectedVersion: 1, ticketMonths: 12 })).isOk()).toBe(true);
+    expect(scheduler.tasks).toMatchObject([{ type: 'privacy.apply-retention', payload: {}, runAt: NOW, dedupeKey: 'privacy.apply-retention' }]);
+    expect((await save({ expectedVersion: 2, ticketMonths: 12 })).isOk()).toBe(true); // the same again
+    expect(scheduler.tasks).toHaveLength(1);
   });
 
   it('counts with the periods asked, those of each product included', async () => {

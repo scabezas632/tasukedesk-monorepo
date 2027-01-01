@@ -6,8 +6,6 @@ import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
 import { OrganizationAttachmentRetention } from '../installation/application/attachment-retention.js';
 import { RetentionSettingsModule } from '../installation/retention-settings.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
-import { ProductsModule } from '../products/products.module.js';
-import { PRODUCT_EXISTENCE_DIRECTORY } from '../products/products.tokens.js';
 import type { Scheduler } from '../shared/application/scheduler.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
@@ -17,14 +15,12 @@ import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
-import type { Clock } from '../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
-import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import { DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
 import type { TenantRepository } from '../tenancy/domain/tenant.repository.js';
 import { TenancyModule } from '../tenancy/tenancy.module.js';
 import { TENANT_REPOSITORY } from '../tenancy/tenancy.tokens.js';
-import type { ProductExistenceDirectory } from '../ticketing/application/ports/product-existence.directory.js';
 import type { AgentTimeZoneDirectory } from '../ticketing/application/ports/agent.directory.js';
 import type { AttachmentStore } from '../ticketing/application/ports/attachment.store.js';
 import type { TicketRepository } from '../ticketing/domain/ticket.repository.js';
@@ -33,8 +29,6 @@ import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { ATTACHMENT_STORE, TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
 import { DeleteDataFile, PrepareDataFile } from './application/data-file-running.js';
 import type { DataFileRunningDeps } from './application/data-file-running.js';
-import { ConfigureDataRetention, GetDataRetention, PreviewDataRetention } from './application/data-retention.js';
-import type { DataRetentionDeps } from './application/data-retention.js';
 import { AskDataFile, DownloadDataFile, PreviewDisclosure, ReadInternalTexts, WriteExtract } from './application/disclosing.js';
 import type { DisclosingDeps } from './application/disclosing.js';
 import { EraseText, KeepTicket, LeaveText, MarkPerson, StopKeepingTicket } from './application/erasure-planning.js';
@@ -46,7 +40,6 @@ import { GetPersonalDataRequest, ListPersonalDataRequests } from './application/
 import type { PersonalDataRequestReadingDeps } from './application/personal-data-request-reading.js';
 import { AnswerPersonalDataRequest, CheckRequesterIdentity, ExtendPersonalDataRequest, OpenPersonalDataRequest, RejectPersonalDataRequest } from './application/personal-data-request-writing.js';
 import type { PersonalDataRequestWritingDeps } from './application/personal-data-request-writing.js';
-import type { ExpiredTickets } from './application/ports/expired-tickets.js';
 import type { ErasureRegister } from './application/ports/erasure-register.js';
 import type { ExternalCopySources } from './application/ports/external-copies.js';
 import type { PersonConversations, PersonDataSources } from './application/ports/person-data.js';
@@ -60,13 +53,11 @@ import type { PrivacyNotifier } from './application/ports/privacy.notifier.js';
 import type { RequestTicketDirectory } from './application/ports/request-ticket.directory.js';
 import { PrivacyPolicy } from './application/privacy.policy.js';
 import { RemindOfRequest } from './application/request-reminders.js';
-import type { DataRetentionRepository } from './domain/data-retention.repository.js';
 import type { PersonalDataRequestRepository } from './domain/personal-data-request.repository.js';
 import { ErasureRegisterModule } from './erasure-register.module.js';
 import { ExternalCopiesModule } from './external-copies.module.js';
 import { AttachmentDataFileStore } from './infrastructure/data-file/attachment-data-file.store.js';
 import { dataFile } from './infrastructure/data-file/data-file.js';
-import { DataRetentionController } from './infrastructure/http/data-retention.controller.js';
 import { DisclosuresController } from './infrastructure/http/disclosures.controller.js';
 import { ErasurePlansController } from './infrastructure/http/erasure-plans.controller.js';
 import { PersonalDataRequestsController } from './infrastructure/http/personal-data-requests.controller.js';
@@ -75,7 +66,7 @@ import { PrivacyTaskRegistration } from './infrastructure/scheduling/privacy-tas
 import { RepositoryRequestTicketDirectory } from './infrastructure/ticketing/repository-request-ticket.directory.js';
 import { PersonalDataHoldersModule } from './personal-data-holders.module.js';
 import { PrivacyStoreModule } from './privacy-store.module.js';
-import { DATA_FILE_RUNNING_DEPS, DATA_RETENTION_DEPS, DATA_RETENTION_STORE, DISCLOSING_DEPS, ERASURE_PLANNING_DEPS, ERASURE_REGISTER, EXPIRED_TICKETS, EXTERNAL_COPY_SOURCES, PERSON_CONVERSATIONS, PERSON_DATA_SOURCES, PERSON_DIRECTORY, PERSON_TICKETS, PERSONAL_DATA_HOLDERS, PERSONAL_DATA_REQUEST_STORE, PRIVACY_AGENT_NAMES, PRIVACY_NOTIFIER, PRIVACY_OFFICERS, PRIVACY_READING_DEPS, PRIVACY_WRITING_DEPS, REQUEST_TICKET_DIRECTORY } from './privacy.tokens.js';
+import { DATA_FILE_RUNNING_DEPS, DISCLOSING_DEPS, ERASURE_PLANNING_DEPS, ERASURE_REGISTER, EXTERNAL_COPY_SOURCES, PERSON_CONVERSATIONS, PERSON_DATA_SOURCES, PERSON_DIRECTORY, PERSON_TICKETS, PERSONAL_DATA_HOLDERS, PERSONAL_DATA_REQUEST_STORE, PRIVACY_AGENT_NAMES, PRIVACY_NOTIFIER, PRIVACY_OFFICERS, PRIVACY_READING_DEPS, PRIVACY_WRITING_DEPS, REQUEST_TICKET_DIRECTORY } from './privacy.tokens.js';
 
 const writes = <T>(type: Type<T> & (new (deps: PersonalDataRequestWritingDeps) => T)): FactoryProvider<T> => ({
   provide: type,
@@ -102,16 +93,11 @@ const runsFiles = <T>(type: Type<T> & (new (deps: DataFileRunningDeps) => T)): F
   useFactory: (deps: DataFileRunningDeps) => new type(deps),
   inject: [DATA_FILE_RUNNING_DEPS],
 });
-const keeps = <T>(type: Type<T> & (new (deps: DataRetentionDeps) => T)): FactoryProvider<T> => ({
-  provide: type,
-  useFactory: (deps: DataRetentionDeps) => new type(deps),
-  inject: [DATA_RETENTION_DEPS],
-});
 
 /** The rights over personal data (ADR-0191), «Privacidad» in the panel: Nest wiring only. */
 @Module({
-  imports: [SharedModule, MongoModule, SchedulingModule, PrivacyStoreModule, ExternalCopiesModule, PersonalDataHoldersModule, ErasureRegisterModule, IdentityModule, ProductsModule, NotificationsModule, ContactsModule, TicketStoreModule, TicketingModule, TenancyModule, RetentionSettingsModule],
-  controllers: [DataRetentionController, PersonalDataRequestsController, ErasurePlansController, DisclosuresController],
+  imports: [SharedModule, MongoModule, SchedulingModule, PrivacyStoreModule, ExternalCopiesModule, PersonalDataHoldersModule, ErasureRegisterModule, IdentityModule, NotificationsModule, ContactsModule, TicketStoreModule, TicketingModule, TenancyModule, RetentionSettingsModule],
+  controllers: [PersonalDataRequestsController, ErasurePlansController, DisclosuresController],
   providers: [
     { provide: REQUEST_TICKET_DIRECTORY, useFactory: (tickets: TicketRepository) => new RepositoryRequestTicketDirectory(tickets), inject: [TICKET_REPOSITORY] },
     {
@@ -162,24 +148,7 @@ const keeps = <T>(type: Type<T> & (new (deps: DataRetentionDeps) => T)): Factory
       useFactory: (planning: ErasurePlanningDeps, holders: PersonalDataHolders, register: ErasureRegister, officers: PrivacyOfficers, notifier: PrivacyNotifier) => new RunErasure({ ...planning, holders, register, officers, notifier, logger: new NestAppLogger(RunErasure.name) }),
       inject: [ERASURE_PLANNING_DEPS, PERSONAL_DATA_HOLDERS, ERASURE_REGISTER, PRIVACY_OFFICERS, PRIVACY_NOTIFIER],
     },
-    {
-      provide: DATA_RETENTION_DEPS,
-      useFactory: (retention: DataRetentionRepository, requests: PersonalDataRequestReader, people: PersonDirectory, personTickets: PersonTickets, expired: ExpiredTickets, products: ProductExistenceDirectory, unitOfWork: UnitOfWork, contexts: DomainContextFactory, clock: Clock): DataRetentionDeps => ({
-        retention,
-        requests,
-        people,
-        personTickets,
-        expired,
-        products,
-        policy: new PrivacyPolicy(),
-        unitOfWork,
-        contexts,
-        clock,
-      }),
-      inject: [DATA_RETENTION_STORE, PERSONAL_DATA_REQUEST_STORE, PERSON_DIRECTORY, PERSON_TICKETS, EXPIRED_TICKETS, PRODUCT_EXISTENCE_DIRECTORY, UNIT_OF_WORK, DOMAIN_CONTEXT_FACTORY, CLOCK],
-    },
     PrivacyTaskRegistration,
-    ...[GetDataRetention, PreviewDataRetention, ConfigureDataRetention].map((type) => keeps<unknown>(type)),
     ...[OpenPersonalDataRequest, CheckRequesterIdentity, ExtendPersonalDataRequest, AnswerPersonalDataRequest, RejectPersonalDataRequest].map((type) => writes<unknown>(type)),
     ...[FindPerson, MarkPerson, KeepTicket, StopKeepingTicket, EraseText, LeaveText, PreviewErasure, ConfirmErasure, CancelErasure, RetryErasure, SettleExternalCopies].map((type) => plans<unknown>(type)),
     ...[PreviewDisclosure, ReadInternalTexts, WriteExtract, AskDataFile, DownloadDataFile].map((type) => discloses<unknown>(type)),

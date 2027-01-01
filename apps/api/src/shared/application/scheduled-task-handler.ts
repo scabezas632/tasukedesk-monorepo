@@ -37,19 +37,20 @@ export function decideRetry(policy: RetryPolicy, attempts: number, now: Date, re
  * What a handler answers about the run it just made:
  * - `COMPLETED`: done for good.
  * - `RESCHEDULED`: done, run again at `runAt` (a recurring task, such as the poller of one mailbox); its attempts start over and it keeps its dedupe key.
+ *   `payload` replaces the one it had: what a run leaves begun for the next one, written down with the outcome. Without it the payload stays.
  * - `DEFERRED`: nothing could be done, run again at `until` WITHOUT spending an attempt (a disconnected mailbox pauses instead of burning its retries).
  * - `RETRY`: this run failed; run again at `at`, or after the type's policy delay, while attempts remain. Throwing does the same, and throwing a
  *   `PermanentHandlerError` fails the task at once.
  */
 export type TaskOutcome =
   | { readonly kind: 'COMPLETED' }
-  | { readonly kind: 'RESCHEDULED'; readonly runAt: Date }
+  | { readonly kind: 'RESCHEDULED'; readonly runAt: Date; readonly payload?: TaskPayload }
   | { readonly kind: 'DEFERRED'; readonly until: Date }
   | { readonly kind: 'RETRY'; readonly at?: Date };
 
 export const TaskOutcome = {
   completed: (): TaskOutcome => ({ kind: 'COMPLETED' }),
-  rescheduled: (runAt: Date): TaskOutcome => ({ kind: 'RESCHEDULED', runAt }),
+  rescheduled: (runAt: Date, payload?: TaskPayload): TaskOutcome => ({ kind: 'RESCHEDULED', runAt, ...(payload === undefined ? {} : { payload }) }),
   deferred: (until: Date): TaskOutcome => ({ kind: 'DEFERRED', until }),
   retry: (at?: Date): TaskOutcome => (at === undefined ? { kind: 'RETRY' } : { kind: 'RETRY', at }),
 } as const;

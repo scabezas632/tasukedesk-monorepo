@@ -1,6 +1,13 @@
 /** What a task carries: ids and facts only, never customer personal data or message bodies (golden rule 7). It is stored as given and never logged. */
 export type TaskPayload = Readonly<Record<string, unknown>>;
 
+/** What a task carries: a plain object, which the store keeps as it is. */
+export const isTaskPayload = (value: unknown): value is TaskPayload => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+};
+
 /** `<context>.<task-in-kebab>`: lowercase dotted kebab segments, up to 100 characters. The only shape a type is stored or logged with. */
 export const isTaskType = (value: unknown): value is string => typeof value === 'string' && value.length <= 100 && /^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+$/.test(value);
 

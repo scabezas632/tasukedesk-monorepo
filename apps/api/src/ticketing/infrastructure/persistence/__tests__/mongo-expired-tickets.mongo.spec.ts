@@ -68,11 +68,35 @@ describe('MongoExpiredTickets', () => {
     expect(await inTenant(OTHER_TENANT_ID, () => expired.count(CUTS, []))).toEqual({ tickets: 1, discarded: 0 });
   });
 
+  it('gives the next ones to erase, the oldest first, a few at a time', async () => {
+    const [second, third, first, held] = [await ticket(1, { retentionStartsAt: day('2024-06-01') }), await ticket(2), await ticket(3, { state: 'DISCARDED', statusCategory: null, retentionStartsAt: day('2024-05-01') }), await ticket(4, { retentionStartsAt: day('2024-01-01') })];
+    await ticket(5, { retentionStartsAt: day('2026-01-01') });
+    expect(await expired.next(CUTS, [held], 2)).toEqual([first, second]);
+    expect(await expired.next(CUTS, [held, first, second], 2)).toEqual([third]);
+    expect(await inTenant(OTHER_TENANT_ID, () => expired.next(CUTS, [], 2))).toEqual([]);
+  });
+
+  it('says which of the ones begun have to be finished: those still over, and those already erased', async () => {
+    const [over, erased, openedAgain, held, erasedAndHeld] = [await ticket(1), await ticket(2, { erasedAt: day('2027-01-01') }), await ticket(3, { statusCategory: 'OPEN', retentionStartsAt: null }), await ticket(4), await ticket(5, { erasedAt: day('2027-01-01') })];
+    const due = await expired.stillDue([over, erased, openedAgain, held, erasedAndHeld, idOf('a', 99)], CUTS, [held, erasedAndHeld]);
+    expect([...due].sort()).toEqual([over, erased, erasedAndHeld]);
+    expect(await expired.stillDue([], CUTS, [])).toEqual([]);
+  });
+
+  it('remembers what an erased ticket was in the help desk it came from', async () => {
+    await ticket(1, { erasedAt: day('2027-01-01'), erasedImport: 'zendesk:7' });
+    await ticket(2, { externalId: 'zendesk:8', importedFrom: 'ZENDESK' });
+    expect(await Promise.all(['zendesk:7', 'zendesk:8', 'zendesk:9'].map((id) => expired.hasImport(id)))).toEqual([true, false, false]);
+    expect(await inTenant(OTHER_TENANT_ID, () => expired.hasImport('zendesk:7'))).toBe(false);
+  });
+
   it('never reads again the ones erased, which are more every day', async () => {
     for (let n = 1; n <= 40; n += 1) await ticket(n, { erasedAt: day('2026-01-01') });
     await ticket(41);
     await ticket(42, { retentionStartsAt: day('2026-12-01') });
     const read = await documentsRead(db, 'tickets', () => expired.count(CUTS, []));
     expect(read).toBeLessThanOrEqual(4);
+    for (let n = 43; n <= 80; n += 1) await ticket(n);
+    expect(await documentsRead(db, 'tickets', () => expired.next(CUTS, [], 2))).toBeLessThanOrEqual(6); // nor every one that is due, to take a few
   });
 });

@@ -80,6 +80,7 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
   // ADR-0191 §6: how long data is kept, and how many tickets it reached when it was saved; whole numbers.
   ['privacy.retention-configured', new Set(['ticketMonths', 'auditMonths', 'tickets'])],
   ['privacy.product-retention-configured', new Set(['ticketMonths'])],
+  ['privacy.retention-applied', new Set(['kind', 'deleted'])],
 ];
 /**
  * Product owner decision 2026-11-25 (ADR-0104 §7): the trail shows which kinds of ticket content were turned on or off. The flags are booleans, opened only on

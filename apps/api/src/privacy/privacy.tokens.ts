@@ -5,6 +5,8 @@ export const DATA_RETENTION_MODEL = Symbol('DataRetentionModel');
 /** How long the organization keeps its data (ADR-0191 §6). */
 export const DATA_RETENTION_STORE = Symbol('DataRetentionStore');
 export const DATA_RETENTION_DEPS = Symbol('DataRetentionDeps');
+/** Where it is read what no period reaches. */
+export const HELD_BACK_DEPS = Symbol('HeldBackDeps');
 /** Bound by `TicketStoreModule`: the tickets whose period is over. */
 export const EXPIRED_TICKETS = Symbol('ExpiredTickets');
 export const REQUEST_TICKET_DIRECTORY = Symbol('RequestTicketDirectory');

@@ -5,7 +5,7 @@ import { DEFAULT_RETRY_POLICY, decideRetry } from '../../application/scheduled-t
 import type { RetryPolicy, TaskOutcome } from '../../application/scheduled-task-handler.js';
 import { NOOP_METRICS } from '../../application/metrics.js';
 import type { Metrics } from '../../application/metrics.js';
-import { isTaskType } from '../../application/scheduler.js';
+import { isTaskPayload, isTaskType } from '../../application/scheduler.js';
 import type { Clock } from '../../kernel/clock.js';
 import type { TenantId } from '../../kernel/tenant-id.js';
 import { classifyError, describeError } from '../safe-error-code.js';
@@ -99,12 +99,12 @@ const isValidDate = (value: unknown): value is Date => value instanceof Date && 
 /** Does `outcome` say something the runner can act on? A handler is code, but its answer is checked before it moves a task. */
 function isReadable(outcome: unknown): outcome is TaskOutcome {
   if (typeof outcome !== 'object' || outcome === null) return false;
-  const value = outcome as { kind?: unknown; runAt?: unknown; until?: unknown; at?: unknown };
+  const value = outcome as { kind?: unknown; runAt?: unknown; payload?: unknown; until?: unknown; at?: unknown };
   switch (value.kind) {
     case 'COMPLETED':
       return true;
     case 'RESCHEDULED':
-      return isValidDate(value.runAt);
+      return isValidDate(value.runAt) && (value.payload === undefined || isTaskPayload(value.payload));
     case 'DEFERRED':
       return isValidDate(value.until);
     case 'RETRY':
@@ -416,7 +416,7 @@ export class ScheduledTaskRunner {
         return;
       }
       case 'RESCHEDULED':
-        await this.update(claimed, { $set: { status: ScheduledTaskStatus.PENDING, runAt: outcome.runAt, attempts: 0, claimedBy: null, leaseUntil: null, lastError: null }, $unset: { deferredSince: '' } });
+        await this.update(claimed, { $set: { status: ScheduledTaskStatus.PENDING, runAt: outcome.runAt, attempts: 0, claimedBy: null, leaseUntil: null, lastError: null, ...(outcome.payload === undefined ? {} : { payload: outcome.payload }) }, $unset: { deferredSince: '' } });
         this.count(claimed, 'RESCHEDULED');
         this.logger.debug(`scheduled_task_rescheduled ${this.describe(claimed)}`);
         return;

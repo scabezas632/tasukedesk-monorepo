@@ -1,3 +1,4 @@
+import type { TicketCuts } from '../../domain/data-retention.js';
 import type { ErasingContext, ErasureReach } from '../../domain/erasure-run.js';
 
 /** What each context is told to erase. */
@@ -10,6 +11,8 @@ export interface ErasureTarget extends ErasureReach {
    * solved before the erasure started.
    */
   readonly restored?: true;
+  /** Nobody asked for it: the period of its tickets is over (ADR-0191 §6). One that is not over by these any more, because it was solved again, is left as it is. */
+  readonly over?: TicketCuts;
 }
 
 /**

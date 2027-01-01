@@ -63,6 +63,8 @@ export const privacyEventSchemas = {
   'privacy.retention-configured': z.strictObject({ ticketMonths: months, auditMonths: months, tickets: z.int().min(0) }),
   /** With it, the period of one product changed. `null`: it has none of its own any more. */
   'privacy.product-retention-configured': z.strictObject({ productId: id, ticketMonths: months.nullable() }),
+  /** One batch of what was kept for longer than its period was deleted: of what kind, and how many. */
+  'privacy.retention-applied': z.strictObject({ kind: z.enum(['TICKETS', 'CONTACTS', 'EVENTS', 'AUDIT']), deleted: z.int().min(1) }),
 } as const;
 
 export type PrivacyEventType = keyof typeof privacyEventSchemas;

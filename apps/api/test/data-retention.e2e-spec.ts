@@ -1,7 +1,9 @@
 import { dataRetentionSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
+import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
-import { SECRET_BODY, ticketingWorld } from './support/ticketing-world.js';
+import { SECRET_BODY, SECRET_EMAIL, ticketingWorld } from './support/ticketing-world.js';
 
 const RETENTION = '/v1/privacy/retention';
 const PROPOSED = { ticketMonths: 24, auditMonths: 24, products: [] };
@@ -11,7 +13,7 @@ describe('how long data is kept: /v1/privacy/retention', () => {
   const w = ticketingWorld({ scheduler: { enabled: false } });
 
   beforeEach(async () => {
-    await w.connection.collection('data_retention').deleteMany({});
+    await Promise.all(['data_retention', 'scheduled_tasks'].map((name) => w.connection.collection(name).deleteMany({})));
     await w.connection.collection('agents').updateOne({ _id: toBinary(w.root) }, { $set: { tenantAdmin: true } });
   });
 
@@ -34,6 +36,26 @@ describe('how long data is kept: /v1/privacy/retention', () => {
     expect(w.problem(await save({ confirmedTickets: 1 }).expect(409)).code).toBe('CONCURRENT_MODIFICATION');
     const events = await w.connection.collection('outbox').find({ type: /retention-configured$/, aggregateType: 'DataRetention' }).sort({ _id: 1 }).toArray();
     expect(events.map(({ payload }): unknown => payload)).toEqual([{ ticketMonths: 24, auditMonths: 24, tickets: 1 }, { productId: w.productA, ticketMonths: 12 }]);
+  });
+
+  it('erases the tickets whose period is over once it is saved, and leaves the others', async () => {
+    const solvedFor = async (days: number): Promise<string> => {
+      const { id } = (await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string };
+      await w.as(w.http.post(`/v1/tickets/${id}/discard`), w.agent(w.ada)).send({ reason: 'SPAM' }).expect(200);
+      await w.connection.collection('tickets').updateOne({ _id: toBinary(id) }, { $set: { retentionStartsAt: new Date(w.clock.now().getTime() - days * 86_400_000) } });
+      return id;
+    };
+    const [over, recent] = [await solvedFor(91), await solvedFor(89)];
+    await save({ confirmedTickets: 1 }).expect(200);
+    await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
+
+    expect(await w.stored(over)).toMatchObject({ state: 'DISCARDED', pii: { subject: null, excerpt: '' }, erasedAt: w.clock.now() });
+    const messages = (ticketId: string) => w.connection.collection('messages').find({ ticketId: toBinary(ticketId) }).toArray();
+    const left = JSON.stringify([await w.stored(over), await messages(over)]);
+    for (const secret of [SECRET_BODY, SECRET_EMAIL]) expect(left).not.toContain(secret);
+    expect((await messages(recent)).map(({ pii }) => (pii as { body: string }).body)).toEqual([SECRET_BODY]);
+    expect((await w.connection.collection('outbox').find({ type: 'privacy.retention-applied' }).toArray()).map(({ payload }): unknown => payload)).toEqual([{ kind: 'TICKETS', deleted: 1 }]);
+    expect(await w.connection.collection('scheduled_tasks').findOne({ type: 'privacy.apply-retention' })).toMatchObject({ status: 'PENDING', payload: { tickets: [] }, runAt: new Date(w.clock.now().getTime() + 86_400_000) });
   });
 
   it('refuses an audit trail shorter than the tickets, and whoever does not administer the organization', async () => {

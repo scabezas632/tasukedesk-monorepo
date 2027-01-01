@@ -143,6 +143,7 @@ import { attachmentsConfig } from '../attachments/attachments.config.js';
 import type { AttachmentsConfig } from '../attachments/attachments.config.js';
 import { ResyncImportedTicket } from '../../application/resync-imported-ticket.js';
 import type { ImportedTicketReader } from '../../application/ports/imported-ticket.reader.js';
+import { MongoExpiredTickets } from '../persistence/mongo-expired-tickets.js';
 import { MongoImportedTicketReader } from '../persistence/mongo-imported-ticket.reader.js';
 import type { TicketDoc } from '../persistence/ticket.schema.js';
 import type { ZendeskResyncer } from './zendesk-resync.js';
@@ -405,8 +406,11 @@ class ZendeskImportRunRegistration implements OnModuleInit {
         const productTeams = new ProductsImportTeamDirectory(teamRepository);
         const mailboxes = new SupportMailboxImportDirectory(mailboxRepository);
         const files = { attachments, store, scanner, scheduler, limits: config.limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, ...config.extraTypes] };
+        const expired = new MongoExpiredTickets(new TenantScopedCollection(ticketModel, tenantContext));
+        // One erased because somebody asked for it is in the register (ADR-0191 §8); one erased by its period says it itself.
+        const erasedHere = { hasImport: async (externalId: string) => (await erased.hasImport(externalId)) || (await expired.hasImport(externalId)) };
         const importerFor = (source: ImportAttachmentSource): HistoricalTicketImporter =>
-          new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, escalations, unitOfWork, contexts, new NestAppLogger(ImportHistoricalTicket.name), erased);
+          new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, escalations, unitOfWork, contexts, new NestAppLogger(ImportHistoricalTicket.name), erasedHere);
         return {
           clock,
           importerFor,

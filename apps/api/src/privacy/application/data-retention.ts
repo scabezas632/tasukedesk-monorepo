@@ -1,4 +1,5 @@
 import type { InsufficientRoleError } from '../../identity/domain/identity.errors.js';
+import type { Scheduler } from '../../shared/application/scheduler.js';
 import type { UnitOfWork } from '../../shared/application/unit-of-work.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
@@ -14,12 +15,14 @@ import { heldBack } from './held-back.js';
 import type { HeldBackDeps } from './held-back.js';
 import type { ExpiredTickets } from './ports/expired-tickets.js';
 import type { PrivacyPolicy } from './privacy.policy.js';
+import { retentionTaskOf } from './retention-applying.js';
 
 export interface DataRetentionDeps extends HeldBackDeps {
   readonly retention: DataRetentionRepository;
   readonly expired: Pick<ExpiredTickets, 'count'>;
   readonly products: { exists(productId: string): Promise<boolean> };
   readonly policy: PrivacyPolicy;
+  readonly scheduler: Pick<Scheduler, 'schedule'>;
   readonly unitOfWork: UnitOfWork;
   readonly contexts: DomainContextFactory;
   readonly clock: Clock;
@@ -73,13 +76,13 @@ export interface ConfigureDataRetentionCommand extends RetentionTerms {
 
 /**
  * ADR-0191 §6: saves how long data is kept, which is what lets anything be deleted. What it reaches is counted again: when it is more than what was confirmed, nothing is saved,
- * because there is no way back.
+ * because there is no way back. From then on a task deletes every day; when there is one already, it takes the new periods in its next run.
  */
 export class ConfigureDataRetention {
   constructor(private readonly deps: DataRetentionDeps) {}
 
   async execute(command: ConfigureDataRetentionCommand): Promise<Result<DataRetentionView, InsufficientRoleError | InvalidDataRetentionError | DataRetentionReachGrewError | ConcurrencyError>> {
-    const { contexts, policy, retention, unitOfWork } = this.deps;
+    const { contexts, policy, retention, scheduler, unitOfWork } = this.deps;
     const { actor, ticketMonths, auditMonths, products } = command;
     const allowed = policy.mayConfigureRetention(actor);
     if (allowed.isErr()) return allowed;
@@ -93,6 +96,7 @@ export class ConfigureDataRetention {
       if (current.version !== command.expectedVersion) return Err(new ConcurrencyError('DataRetention', current.id));
       const changed = current.configure({ ticketMonths, auditMonths, products }, tickets, ctx);
       if (changed.isErr()) return changed;
+      await scheduler.schedule(retentionTaskOf(ctx.now)); // also when nothing changed: saving again starts one that had stopped
       return changed.unwrap() ? retention.save(current) : Ok(undefined);
     });
     return saved.isErr() ? saved : Ok(viewOf(await retention.current()));

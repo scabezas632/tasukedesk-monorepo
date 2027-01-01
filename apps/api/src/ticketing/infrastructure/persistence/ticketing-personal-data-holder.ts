@@ -15,6 +15,7 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import type { FieldRequestLinkStore } from '../links/field-request-link.store.js';
 import type { CommonReplyDoc } from './common-reply.schema.js';
 import type { FieldRequestDoc } from './mongo-field-request.log.js';
+import { whoseTimeIsOver } from './mongo-expired-tickets.js';
 import { isOpenTicket, MongoPersonTickets } from './mongo-person-tickets.js';
 import type { PersonTicketCollections } from './mongo-person-tickets.js';
 import type { TicketActivityDoc } from './ticket-activity.schema.js';
@@ -106,17 +107,18 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
     return opened + whole + texts + replies + files + pending + named + subjects + elsewhere.length;
   }
 
-  /** `false` when it is not there or somebody has it open again: then nothing of it is touched, and `remaining` counts it. One that a backup brought back open is nobody's: it is closed. */
-  private async emptyTicket(_id: Binary, { at, restored }: ErasureTarget): Promise<boolean> {
+  /** `false` when it is not there, its period is not over any more or somebody has it open again: then nothing of it is touched, and `remaining` counts it. One that a backup brought back open is nobody's: it is closed. */
+  private async emptyTicket(_id: Binary, { at, restored, over }: ErasureTarget): Promise<boolean> {
     const { tickets, messages, conversations, commonReplies, activity, fieldRequests, importItems, links } = this.deps;
     const done = await this.deps.unitOfWork.run(async () => {
-      const ticket = await tickets.findOne({ _id });
+      const ticket = await tickets.findOne(over === undefined ? { _id } : { _id, $or: [{ erasedAt: { $type: 'date' } }, whoseTimeIsOver(over)] });
       if (ticket === null) return Ok(false);
       const closing = !isOpenTicket(ticket) ? {} : restored === true ? await this.closingOf(ticket, at) : undefined;
       if (closing === undefined) return Ok(false);
       if (!(ticket.erasedAt instanceof Date)) {
         const sla = 'sla' in closing || ticket.sla === null || ticket.sla === undefined ? {} : { 'sla.policyId': null }; // the terms of one company would name it
-        await tickets.updateOne({ _id }, { $set: { ...EMPTIED_TICKET, ...sla, ...closing, erasedAt: at }, $inc: { version: 1 } });
+        const source = over !== undefined && typeof ticket.importedFrom === 'string' && typeof ticket.externalId === 'string' ? { erasedImport: ticket.externalId } : {}; // nobody notes it in the register
+        await tickets.updateOne({ _id }, { $set: { ...EMPTIED_TICKET, ...sla, ...closing, ...source, erasedAt: at }, $inc: { version: 1 } });
       }
       const ofTicket = { ticketId: _id };
       await messages.updateMany({ ...ofTicket, 'reply.status': DeliveryStatus.SCHEDULED }, { $set: { 'reply.status': DeliveryStatus.CANCELLED } });

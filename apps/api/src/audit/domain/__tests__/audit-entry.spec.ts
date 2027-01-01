@@ -256,6 +256,8 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     expect(factsOf(periods, 'privacy.retention-configured')).toEqual(periods);
     const ofProduct = { productId: '019a0000-0000-7000-8000-0000000000a1', ticketMonths: null };
     expect(factsOf(ofProduct, 'privacy.product-retention-configured')).toEqual(ofProduct);
+    expect(factsOf({ kind: 'AUDIT', deleted: 900 }, 'privacy.retention-applied')).toEqual({ kind: 'AUDIT', deleted: 900 });
+    expect(factsOf({ deleted: 900 }, 'ticketing.ticket-opened')).toEqual({});
     expect(factsOf(periods, 'ticketing.ticket-opened')).toEqual({});
   });
 

@@ -155,6 +155,22 @@ describe('TicketingPersonalDataHolder', () => {
       expect(await db.connection.collection('email_conversations').countDocuments()).toBe(0);
     });
 
+    it('is emptied when its period is over, if it still is when it is its turn', async () => {
+      const over = { solvedBefore: day(10), discardedBefore: day(10), products: [] };
+      const [due, solvedAgain, opened] = [await ticket(1, ANA, { retentionStartsAt: day(4) }), await ticket(2, ANA, { retentionStartsAt: day(11) }), await ticket(3, ANA, { retentionStartsAt: null, statusCategory: 'OPEN' })];
+      await Promise.all([due, solvedAgain, opened].map((id) => message(id, { type: 'CONTACT', id: ANA }, 'I am Ana')));
+      const byPeriod = target({ contactIds: [], addresses: [], erased: [due, solvedAgain, opened], over });
+
+      await holder.erase(byPeriod);
+
+      expect(await row('tickets', due)).toMatchObject({ erasedAt: AT, externalId: null, erasedImport: 'zendesk:1', pii: { subject: null } }); // so that the import does not bring it back
+      for (const id of [solvedAgain, opened]) expect(await row('tickets', id)).toMatchObject({ version: 3, pii: { subject: 'Ana cannot sign in' } });
+      expect(await holder.remaining({ ...byPeriod, erased: [due] })).toBe(0);
+      expect(await holder.remaining({ ...byPeriod, erased: [solvedAgain] })).toBeGreaterThan(0);
+      await holder.erase({ ...byPeriod, erased: [due], over: { ...over, solvedBefore: day(1) } }); // one already begun is finished, whatever the period is by then
+      expect(await row('tickets', due)).toMatchObject({ version: 4 });
+    });
+
     it('loses its files: the content, the name and the fingerprint', async () => {
       const id = await ticket(1, ANA);
       const ofMessage = await file(id, await message(id, { type: 'AGENT', id: AGENT }, 'Here'));

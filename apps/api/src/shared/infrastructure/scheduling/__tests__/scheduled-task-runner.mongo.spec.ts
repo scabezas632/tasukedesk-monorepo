@@ -214,6 +214,23 @@ describe('ScheduledTaskRunner', () => {
       expect(await tenants.run(TEST_TENANT_ID, () => scheduler.schedule({ type: 'test.ping', payload: {}, runAt: clock.now(), dedupeKey: 'poll:m-1' }))).toEqual({ id, created: false });
     });
 
+    it('hands the next run what this one says, and what it had when it says nothing or something that is no payload', async () => {
+      const seen: unknown[] = [];
+      const answers = [TaskOutcome.rescheduled(clock.now(), { begun: ['a'] }), TaskOutcome.rescheduled(clock.now()), { ...TaskOutcome.rescheduled(clock.now()), payload: ['a'] } as never, TaskOutcome.completed()];
+      register(({ payload }) => {
+        seen.push(payload);
+        return Promise.resolve(answers[seen.length - 1] ?? TaskOutcome.completed());
+      });
+      const id = await due({ payload: { begun: [] } });
+
+      await makeRunner().runDue();
+      expect(await stored(id)).toMatchObject({ status: ScheduledTaskStatus.PENDING, lastError: { name: 'InvalidTaskOutcome' } });
+      clock.advance({ minutes: 1 });
+      await makeRunner().runDue();
+
+      expect(seen).toEqual([{ begun: [] }, { begun: ['a'] }, { begun: ['a'] }, { begun: ['a'] }]);
+    });
+
     it('keeps one instance per key while it runs: scheduling the key again meanwhile answers the running one', async () => {
       const running = latch();
       const release = latch();
