@@ -48,7 +48,12 @@ export type ReportHours = 'ELAPSED' | 'BUSINESS';
 export type ReportTimeStep = 'DAY' | 'WEEK' | 'MONTH';
 export type ReportShape = 'FIGURE' | 'BARS' | 'LINE' | 'TABLE';
 
-export type ReportDimension = 'TIME' | 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'CUSTOM_FIELD' | 'TEAM' | 'PRODUCT';
+/** What a dashboard is of: one product, or a list of products of the organization (ADR-0192 §8). */
+export type ReportScope = 'PRODUCT' | 'ORGANIZATION';
+
+/** `PRODUCT` is the other product of an internal request. `OWN_PRODUCT` is the one a ticket, an escalation or a request was counted in, which only tells something apart over several. */
+export type ReportDimension =
+  | 'TIME' | 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'CUSTOM_FIELD' | 'TEAM' | 'PRODUCT' | 'OWN_PRODUCT';
 type PlainDimension = Exclude<ReportDimension, 'TIME' | 'CUSTOM_FIELD'>;
 
 export type ReportGrouping = { readonly by: 'TIME'; readonly step: ReportTimeStep } | { readonly by: 'CUSTOM_FIELD'; readonly fieldId: string } | { readonly by: PlainDimension };
@@ -103,12 +108,20 @@ export const MAX_REPORT_FILTERS = 10;
 export const MAX_REPORT_FILTER_VALUES = 50;
 export const MAX_REPORT_OPTION_LENGTH = 200;
 
-const DIMENSIONS: Readonly<Record<ReportSubject, readonly ReportDimension[]>> = {
-  TICKETS: ['TIME', 'STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'CUSTOM_FIELD'],
-  ESCALATIONS: ['TIME', 'TEAM'],
-  REQUESTS: ['TIME', 'PRODUCT'],
+const DIMENSIONS: Readonly<Record<ReportScope, Readonly<Record<ReportSubject, readonly ReportDimension[]>>>> = {
+  PRODUCT: {
+    TICKETS: ['TIME', 'STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'CUSTOM_FIELD'],
+    ESCALATIONS: ['TIME', 'TEAM'],
+    REQUESTS: ['TIME', 'PRODUCT'],
+  },
+  // §8: only what means the same in every product. A custom field is one of the organization, and how each agent does is never told.
+  ORGANIZATION: {
+    TICKETS: ['TIME', 'OWN_PRODUCT', 'STATUS_CATEGORY', 'PRIORITY', 'COMPANY', 'SOURCE', 'CUSTOM_FIELD'],
+    ESCALATIONS: ['TIME', 'OWN_PRODUCT', 'TEAM'],
+    REQUESTS: ['TIME', 'OWN_PRODUCT', 'PRODUCT'],
+  },
 };
-export const REPORT_DIMENSIONS: readonly ReportDimension[] = Object.freeze([...new Set(Object.values(DIMENSIONS).flat())]);
+export const REPORT_DIMENSIONS: readonly ReportDimension[] = Object.freeze([...new Set(Object.values(DIMENSIONS).flatMap((subjects) => Object.values(subjects).flat()))]);
 
 /** The values of `ticketing` a filter may name, mirrored here because the domain imports no other context: a test fails when they diverge. */
 export const REPORT_PRIORITIES: readonly string[] = Object.freeze(['LOW', 'NORMAL', 'HIGH', 'URGENT']);
@@ -131,11 +144,11 @@ const refuse = (field: ReportCardField, reason: ReportCardFieldReason): Refused 
 const keyOf = (part: ReportGrouping | ReportFilter): string => (part.by === 'CUSTOM_FIELD' ? `${part.by}:${part.fieldId}` : part.by);
 const hasRepeated = (keys: readonly ReportValue[]): boolean => new Set(keys).size < keys.length;
 
-function groupingsOf(measure: ReportMeasure, groupings: readonly ReportGrouping[]): Result<ReportGrouping[], InvalidReportCardError> {
+function groupingsOf(dimensions: readonly ReportDimension[], groupings: readonly ReportGrouping[]): Result<ReportGrouping[], InvalidReportCardError> {
   if (groupings.length > MAX_REPORT_GROUPINGS) return refuse('groupings', 'TOO_MANY');
   const made: ReportGrouping[] = [];
   for (const grouping of groupings) {
-    if (!DIMENSIONS[reportMeasureOf(measure).subject].includes(grouping.by)) return refuse('groupings', 'NOT_FOR_MEASURE');
+    if (!dimensions.includes(grouping.by)) return refuse('groupings', 'NOT_FOR_MEASURE');
     if (grouping.by !== 'CUSTOM_FIELD') made.push(grouping);
     else {
       const fieldId = canonicalUuid(grouping.fieldId);
@@ -157,12 +170,12 @@ function filterValueOf(by: ReportDimension, value: ReportValue): ReportValue | u
   return canonicalUuid(value);
 }
 
-function filtersOf(measure: ReportMeasure, filters: readonly ReportFilter[]): Result<ReportFilter[], InvalidReportCardError> {
+function filtersOf(dimensions: readonly ReportDimension[], filters: readonly ReportFilter[]): Result<ReportFilter[], InvalidReportCardError> {
   if (filters.length > MAX_REPORT_FILTERS) return refuse('filters', 'TOO_MANY');
   const made: ReportFilter[] = [];
   for (const filter of filters) {
     // The time is the period of the dashboard, never a filter.
-    if ((filter.by as ReportDimension) === 'TIME' || !DIMENSIONS[reportMeasureOf(measure).subject].includes(filter.by)) return refuse('filters', 'NOT_FOR_MEASURE');
+    if ((filter.by as ReportDimension) === 'TIME' || !dimensions.includes(filter.by)) return refuse('filters', 'NOT_FOR_MEASURE');
     if (filter.values.length === 0) return refuse('filters', 'REQUIRED');
     if (filter.values.length > MAX_REPORT_FILTER_VALUES) return refuse('filters', 'TOO_MANY');
     const values = filter.values.map((value) => filterValueOf(filter.by, value)).filter((value) => value !== undefined);
@@ -179,7 +192,7 @@ function filtersOf(measure: ReportMeasure, filters: readonly ReportFilter[]): Re
 }
 
 /** What can be computed and drawn, or the first rule of ADR-0192 it breaks. */
-export function definitionOf(input: ReportCardDefinition): Result<ReportCardDefinition, InvalidReportCardError> {
+export function definitionOf(input: ReportCardDefinition, scope: ReportScope = 'PRODUCT'): Result<ReportCardDefinition, InvalidReportCardError> {
   const title = input.title.trim().normalize('NFC');
   if (title === '') return refuse('title', 'REQUIRED');
   if (characterCount(title) > MAX_REPORT_CARD_TITLE) return refuse('title', 'TOO_LONG');
@@ -188,9 +201,10 @@ export function definitionOf(input: ReportCardDefinition): Result<ReportCardDefi
   if (isTime && input.hours === null) return refuse('hours', 'REQUIRED');
   if (!isTime && input.hours !== null) return refuse('hours', 'NOT_FOR_MEASURE');
 
-  const groupings = groupingsOf(input.measure, input.groupings);
+  const dimensions = DIMENSIONS[scope][reportMeasureOf(input.measure).subject];
+  const groupings = groupingsOf(dimensions, input.groupings);
   if (groupings.isErr()) return Err(groupings.unwrapErr());
-  const filters = filtersOf(input.measure, input.filters);
+  const filters = filtersOf(dimensions, input.filters);
   if (filters.isErr()) return Err(filters.unwrapErr());
   if (!SHAPES[input.shape](groupings.unwrap())) return refuse('shape', 'NOT_FOR_GROUPINGS');
 
@@ -202,8 +216,8 @@ const isOnGrid = ({ x, y, w, h }: ReportCardPlace): boolean =>
   within(w, MIN_REPORT_CARD_SIZE.w, REPORT_GRID_COLUMNS) && within(h, MIN_REPORT_CARD_SIZE.h, MAX_REPORT_CARD_ROWS) && within(x, 0, REPORT_GRID_COLUMNS - w) && within(y, 0, MAX_REPORT_GRID_ROWS - h);
 
 /** A card of a dashboard: what it shows, and where. */
-export function cardOf(id: string, input: ReportCardInput): Result<ReportCard, InvalidReportCardError> {
-  const definition = definitionOf(input);
+export function cardOf(id: string, input: ReportCardInput, scope: ReportScope = 'PRODUCT'): Result<ReportCard, InvalidReportCardError> {
+  const definition = definitionOf(input, scope);
   if (definition.isErr()) return Err(definition.unwrapErr());
   if (!isOnGrid(input.place)) return refuse('place', 'INVALID');
   const { x, y, w, h } = input.place;

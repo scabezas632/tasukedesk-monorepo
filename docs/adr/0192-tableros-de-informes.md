@@ -187,7 +187,7 @@ Al eliminar un producto (ADR-0115) se eliminan sus tableros.
 - En la API, «producto» es `OWN_PRODUCT` y «el otro producto» de una solicitud sigue siendo `PRODUCT`, para que cada dimensión
   signifique siempre lo mismo.
 - Cada equipo es de un producto, así que su nombre va con el del producto: dos productos pueden tener un equipo «Tecnología».
-- Un ticket que se movió de producto suma en cada uno el tiempo que pasó en él, y en el total cuenta una sola vez.
+- Un ticket que se movió de producto cuenta solo donde está ahora: moverlo descarta el de origen y el tiempo no se traslada (ADR-0095).
 
 **El tiempo**
 

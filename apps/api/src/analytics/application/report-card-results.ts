@@ -15,11 +15,15 @@ import { loadVisible } from './report-dashboard-reading.js';
 import type { ReportDashboardQuery, ReportDashboardReadingDeps } from './report-dashboard-reading.js';
 import { groupIdOf, OTHERS } from './report-figures.js';
 import type { ReportFigures, ReportGroup, ReportKey } from './report-figures.js';
+import { oneProduct } from './reported-products.js';
+import type { ReportedProducts } from './reported-products.js';
 
-export interface ReportCardResultsDeps extends ReportDashboardReadingDeps {
+/** What turns a card into its figures, whatever its dashboard is of. */
+export interface ReportResultDeps {
   readonly calculator: ReportCalculator;
   readonly catalog: ReportCatalogReader;
 }
+export interface ReportCardResultsDeps extends ReportDashboardReadingDeps, ReportResultDeps {}
 
 /** What a group is of. */
 export interface ReportKeyView {
@@ -68,7 +72,7 @@ export interface SavedReportCardQuery extends ReportDashboardQuery, ReportDays {
   readonly cardId: string;
 }
 
-type CalculationError = ProductNotFoundError | ReportPeriodTooLargeError;
+export type CalculationError = ProductNotFoundError | ReportPeriodTooLargeError;
 type SavedCardError = ProductAdministrationNotAllowedError | ReportDashboardNotFoundError | ReportCardNotFoundError;
 
 /**
@@ -99,7 +103,7 @@ function optionNamesOf(card: ReportCardDefinition, calculation: ReportCalculatio
 }
 
 /** The calculation of a card as the API answers it, with a name for everything that has one. */
-async function viewOf(catalog: ReportCatalogReader, productId: string, card: ReportCardDefinition, days: ReportDays, calculation: ReportCalculation): Promise<ReportCardResultView> {
+async function viewOf(catalog: ReportCatalogReader, products: ReportedProducts, card: ReportCardDefinition, days: ReportDays, calculation: ReportCalculation): Promise<ReportCardResultView> {
   const { timeZone, missing, fields, figures } = calculation;
   const shown: readonly ReportGroup[] = figures === null ? [] : [...figures.groups, ...figures.chart];
   const options = optionNamesOf(card, calculation);
@@ -108,7 +112,7 @@ async function viewOf(catalog: ReportCatalogReader, productId: string, card: Rep
       if (grouping.by === 'CUSTOM_FIELD') return Promise.resolve(options.get(grouping.fieldId) ?? new Map<string, string>());
       if (!isNamed(grouping.by)) return Promise.resolve(new Map());
       const ids = new Set(shown.flatMap(({ keys }) => (typeof keys[index] === 'string' ? [keys[index]] : [])));
-      return ids.size === 0 ? Promise.resolve(new Map()) : catalog.namesOf(productId, grouping.by, [...ids]);
+      return ids.size === 0 ? Promise.resolve(new Map()) : catalog.namesOf(products, grouping.by, [...ids]);
     }),
   );
   const keyOf = (key: ReportKey, index: number): ReportKeyView => {
@@ -142,6 +146,12 @@ async function viewOf(catalog: ReportCatalogReader, productId: string, card: Rep
   };
 }
 
+/** The figures of a card between two days, with a name for everything that has one. */
+export async function resultOf(deps: ReportResultDeps, products: ReportedProducts, card: ReportCardDefinition, days: ReportDays): Promise<Result<ReportCardResultView, CalculationError>> {
+  const calculated = await deps.calculator.calculate(products, card, days);
+  return calculated.isErr() ? Err(calculated.unwrapErr()) : Ok(await viewOf(deps.catalog, products, card, days, calculated.unwrap()));
+}
+
 /** The result of one saved card. Each card is asked for apart: a slow one does not hold the others (ADR-0192 §5). */
 export class GetReportCardResult {
   constructor(private readonly deps: ReportCardResultsDeps) {}
@@ -150,9 +160,7 @@ export class GetReportCardResult {
     const loaded = await loadCard(this.deps, query);
     if (loaded.isErr()) return Err(loaded.unwrapErr());
     const { productId, card } = loaded.unwrap();
-    const calculated = await this.deps.calculator.calculate(productId, card, query);
-    if (calculated.isErr()) return Err(calculated.unwrapErr());
-    return Ok(await viewOf(this.deps.catalog, productId, card, query, calculated.unwrap()));
+    return resultOf(this.deps, oneProduct(productId), card, query);
   }
 }
 
@@ -168,9 +176,7 @@ export class PreviewReportCard {
     if (creator.isErr()) return Err(creator.unwrapErr());
     const card = definitionOf(query.card);
     if (card.isErr()) return Err(card.unwrapErr());
-    const calculated = await this.deps.calculator.calculate(productId, card.unwrap(), query);
-    if (calculated.isErr()) return Err(calculated.unwrapErr());
-    return Ok(await viewOf(this.deps.catalog, productId, card.unwrap(), query, calculated.unwrap()));
+    return resultOf(this.deps, oneProduct(productId), card.unwrap(), query);
   }
 }
 
@@ -183,11 +189,33 @@ export interface ReportCardTicketsPage {
   readonly total: number;
 }
 
-export interface ListReportCardTicketsQuery extends SavedReportCardQuery {
+export interface ReportCardTicketsPageQuery extends ReportDays {
   /** The `id` of a group of the result; without it, the total of the card. */
   readonly group?: string | undefined;
   readonly limit?: number | undefined;
   readonly cursor?: string | undefined;
+}
+
+export type ListReportCardTicketsQuery = SavedReportCardQuery & ReportCardTicketsPageQuery;
+
+export async function ticketsBehind(
+  { calculator }: ReportResultDeps,
+  products: ReportedProducts,
+  card: ReportCardDefinition,
+  query: ReportCardTicketsPageQuery,
+): Promise<Result<ReportCardTicketsPage, CalculationError | InvalidListQueryError>> {
+  const bounds = pageBounds(query);
+  if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
+  const calculated = await calculator.calculate(products, card, query);
+  if (calculated.isErr()) return Err(calculated.unwrapErr());
+
+  // A UUIDv7 is in the order of creation, and that order does not change between two pages.
+  const all = [...(calculated.unwrap().figures?.ticketsOf(query.group) ?? [])].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+  const { limit, after } = bounds;
+  const left = after === undefined ? all : all.filter((ticketId) => ticketId < after);
+  const ticketIds = left.slice(0, limit);
+  const last = ticketIds.at(-1);
+  return Ok({ ticketIds, nextCursor: left.length > limit && last !== undefined ? encodeIdCursor(last) : null, total: all.length });
 }
 
 /** The tickets behind a figure, from the same calculation that gave it. */
@@ -197,18 +225,7 @@ export class ListReportCardTickets {
   async execute(query: ListReportCardTicketsQuery): Promise<Result<ReportCardTicketsPage, SavedCardError | CalculationError | InvalidListQueryError>> {
     const loaded = await loadCard(this.deps, query);
     if (loaded.isErr()) return Err(loaded.unwrapErr());
-    const bounds = pageBounds(query);
-    if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
     const { productId, card } = loaded.unwrap();
-    const calculated = await this.deps.calculator.calculate(productId, card, query);
-    if (calculated.isErr()) return Err(calculated.unwrapErr());
-
-    // A UUIDv7 is in the order of creation, and that order does not change between two pages.
-    const all = [...(calculated.unwrap().figures?.ticketsOf(query.group) ?? [])].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
-    const { limit, after } = bounds;
-    const left = after === undefined ? all : all.filter((ticketId) => ticketId < after);
-    const ticketIds = left.slice(0, limit);
-    const last = ticketIds.at(-1);
-    return Ok({ ticketIds, nextCursor: left.length > limit && last !== undefined ? encodeIdCursor(last) : null, total: all.length });
+    return ticketsBehind(this.deps, oneProduct(productId), card, query);
   }
 }

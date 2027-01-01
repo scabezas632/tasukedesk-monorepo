@@ -50,6 +50,7 @@ const valuesOfTicket =
         return orNone(ticket.options.get(grouping.fieldId)?.map(({ value }) => value));
       case 'TEAM':
       case 'PRODUCT':
+      case 'OWN_PRODUCT': // the calculator knows it: it reads one product at a time
         return NONE;
     }
   };

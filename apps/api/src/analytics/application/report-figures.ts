@@ -31,8 +31,8 @@ export interface ReportFiguresInput {
   readonly groupings: readonly ReportGrouping[];
   /** The slices of the time grouping; empty when the card has none. */
   readonly slices: readonly ReportTimeSlice[];
-  /** The whole seconds of a span, in the hours the card asks for. */
-  readonly seconds: (start: Date, end: Date) => number;
+  /** The whole seconds of a span, in the hours the card asks for: the business ones, by the calendar of the product it was spent in. */
+  readonly seconds: (start: Date, end: Date, productId?: string) => number;
   /** The most groups a chart draws, and the most series of its second grouping, before it joins the rest. */
   readonly chartGroups: number;
   readonly chartSeries: number;
@@ -68,7 +68,7 @@ function mergedSpans(spans: readonly ReportSpan[]): ReportSpan[] {
   const merged: ReportSpan[] = [];
   for (const span of [...spans].sort((a, b) => a.start.getTime() - b.start.getTime())) {
     const last = merged.at(-1);
-    if (last !== undefined && span.start < last.end) merged[merged.length - 1] = { start: last.start, end: span.end > last.end ? span.end : last.end };
+    if (last !== undefined && span.start < last.end) merged[merged.length - 1] = { ...last, end: span.end > last.end ? span.end : last.end };
     else merged.push(span);
   }
   return merged;
@@ -82,7 +82,7 @@ function durationsOf(observations: readonly ReportObservation[], seconds: Report
     if (spans === undefined) spansOf.set(subjectId, [span]);
     else spans.push(span);
   }
-  return [...spansOf.values()].map((spans) => mergedSpans(spans).reduce((total, { start, end }) => total + seconds(start, end), 0)).sort((a, b) => a - b);
+  return [...spansOf.values()].map((spans) => mergedSpans(spans).reduce((total, { start, end, productId }) => total + seconds(start, end, productId), 0)).sort((a, b) => a - b);
 }
 
 function medianOf(sorted: readonly number[]): number {
@@ -169,11 +169,11 @@ export function figuresOfReport(input: ReportFiguresInput): ReportFiguresCompute
   const { observations, kind, groupings, slices } = input;
   const measured = new Map<string, number>();
   // A span is measured in its group and in the total, and business hours are slow to count (ADR-0114, Open Question 6).
-  const seconds = (start: Date, end: Date): number => {
-    const key = `${String(start.getTime())}-${String(end.getTime())}`;
+  const seconds: ReportFiguresInput['seconds'] = (start, end, productId) => {
+    const key = `${productId ?? ''}-${String(start.getTime())}-${String(end.getTime())}`;
     const known = measured.get(key);
     if (known !== undefined) return known;
-    const made = input.seconds(start, end);
+    const made = input.seconds(start, end, productId);
     measured.set(key, made);
     return made;
   };

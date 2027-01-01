@@ -177,6 +177,38 @@ describe('a card of a report dashboard (ADR-0192 §1 to §3)', () => {
     expect(REPORT_SOURCES).toEqual(TICKET_SOURCES);
   });
 
+  describe('over several products (§8): only what means the same in all of them', () => {
+    const field: ReportGrouping = { by: 'CUSTOM_FIELD', fieldId: FIELD };
+    const shared: [ReportCardInput['measure'], ReportGrouping][] = [
+      ...([{ by: 'TIME', step: 'WEEK' }, { by: 'OWN_PRODUCT' }, { by: 'STATUS_CATEGORY' }, { by: 'PRIORITY' }, { by: 'SOURCE' }, { by: 'COMPANY' }, field] as const).map((by): [ReportCardInput['measure'], ReportGrouping] => ['TICKETS_CREATED', by]),
+      ['ESCALATIONS_OPENED', { by: 'OWN_PRODUCT' }],
+      ['ESCALATIONS_OPENED', { by: 'TEAM' }],
+      ['REQUESTS_SENT', { by: 'OWN_PRODUCT' }],
+      ['REQUESTS_SENT', { by: 'PRODUCT' }],
+    ];
+    it.each(shared)('%s by %j', (measure, by) => {
+      expect(expectOk(cardOf(CARD_ID, card({ measure, groupings: [by], shape: 'TABLE' }), 'ORGANIZATION')).groupings).toEqual([by]);
+    });
+
+    it.each<Extract<ReportDimension, 'STATUS' | 'TOPIC' | 'TAG' | 'ASSIGNEE' | 'TEAM' | 'PRODUCT'>>(['STATUS', 'TOPIC', 'TAG', 'ASSIGNEE', 'TEAM', 'PRODUCT'])('refuses its tickets by %s, grouped or filtered', (by) => {
+      const grouped = cardOf(CARD_ID, card({ groupings: [{ by }] }), 'ORGANIZATION');
+      const filtered = cardOf(CARD_ID, card({ groupings: [], shape: 'TABLE', filters: [{ by, values: [TOPIC] }] }), 'ORGANIZATION');
+      expect(expectErr(grouped, InvalidReportCardError)).toMatchObject({ field: 'groupings', reason: 'NOT_FOR_MEASURE' });
+      expect(expectErr(filtered, InvalidReportCardError)).toMatchObject({ field: 'filters', reason: 'NOT_FOR_MEASURE' });
+    });
+
+    it('filters by its products, and never by none: a ticket always has one', () => {
+      const filters = [{ by: 'OWN_PRODUCT' as const, values: [TOPIC.toUpperCase()] }];
+      expect(expectOk(cardOf(CARD_ID, card({ groupings: [], shape: 'TABLE', filters }), 'ORGANIZATION')).filters).toEqual([{ by: 'OWN_PRODUCT', values: [TOPIC] }]);
+      const without = cardOf(CARD_ID, card({ groupings: [], shape: 'TABLE', filters: [{ by: 'OWN_PRODUCT', values: [null] }] }), 'ORGANIZATION');
+      expect(expectErr(without, InvalidReportCardError)).toMatchObject({ field: 'filters', reason: 'INVALID' });
+    });
+
+    it.each(['TICKETS_CREATED', 'ESCALATIONS_OPENED', 'REQUESTS_SENT'] as const)('the product itself is no grouping of %s in a dashboard of one product', (measure) => {
+      expect(refused({ measure, groupings: [{ by: 'OWN_PRODUCT' }] })).toEqual({ field: 'groupings', reason: 'NOT_FOR_MEASURE' });
+    });
+  });
+
   it('knows when its figures are about agents, grouped or filtered (ADR-0192 §4)', () => {
     const about = (over: Partial<ReportCardInput>): boolean => isAboutAssignees(expectOk(cardOf(CARD_ID, card(over))));
 

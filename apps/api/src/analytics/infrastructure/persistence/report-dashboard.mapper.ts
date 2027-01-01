@@ -7,7 +7,7 @@ import type { ReportDashboardSnapshot } from '../../domain/report-dashboard.js';
 import type { ReportCardDoc, ReportDashboardDoc, StoredReportPart } from './report-dashboard.schema.js';
 
 /** The dimensions whose values are ids; the others hold a code or the option of a field. */
-const OF_IDS: ReadonlySet<ReportDimension> = new Set(['STATUS', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'TAG', 'TEAM', 'PRODUCT']);
+const OF_IDS: ReadonlySet<ReportDimension> = new Set(['STATUS', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'TAG', 'TEAM', 'PRODUCT', 'OWN_PRODUCT']);
 
 const partTo = (part: ReportGrouping | ReportFilter): StoredReportPart => {
   const field = part.by === 'CUSTOM_FIELD' ? { fieldId: toBinary(part.fieldId) } : {};

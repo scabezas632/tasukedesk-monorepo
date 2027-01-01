@@ -1,6 +1,7 @@
-import type { EscalationNames } from '../../../escalations/application/ports/escalation-names.js';
+import type { DirectoryEscalationNames } from '../../../escalations/infrastructure/escalation-names.js';
 import type { CustomFieldCatalogRepository } from '../../../products/domain/custom-field-catalog.repository.js';
 import { CustomFieldSource, CustomFieldType } from '../../../products/domain/custom-field-catalog.js';
+import type { AdoptableCustomFieldDefinition } from '../../../products/domain/custom-field-catalog.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../../../products/domain/organization-custom-field-catalog.repository.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
@@ -10,6 +11,7 @@ import type { ReportCatalogReader, ReportFieldDefinition, ReportNamedDimension }
 import type { ReportCompanyNames } from '../../application/ports/report-company-names.js';
 import type { ResolutionCatalogReader } from '../../application/ports/resolution-catalog.reader.js';
 import type { StatusNamesLookup } from '../../application/ports/status-names.lookup.js';
+import type { ReportedProducts } from '../../application/reported-products.js';
 
 export interface ReportCatalogDeps {
   readonly statuses: StatusNamesLookup;
@@ -17,7 +19,7 @@ export interface ReportCatalogDeps {
   readonly products: ProductNameReader;
   readonly agents: AgentNamesDirectory;
   readonly companies: ReportCompanyNames;
-  readonly teams: Pick<EscalationNames, 'teamNames'>;
+  readonly teams: Pick<DirectoryEscalationNames, 'teamsOf'>;
   readonly fields: Pick<CustomFieldCatalogRepository, 'findByProduct'>;
   readonly organization: Pick<OrganizationCustomFieldCatalogRepository, 'currentDefinitions'>;
 }
@@ -29,33 +31,54 @@ const only = (names: Names, ids: readonly string[]): Names => new Map(ids.flatMa
 export class RepositoryReportCatalogReader implements ReportCatalogReader {
   constructor(private readonly deps: ReportCatalogDeps) {}
 
-  async namesOf(productId: string, by: ReportNamedDimension, ids: readonly string[]): Promise<Names> {
+  async namesOf(products: ReportedProducts, by: ReportNamedDimension, ids: readonly string[]): Promise<Names> {
     switch (by) {
       case 'STATUS':
-        return only(await this.deps.statuses.namesOf(productId), ids);
+        return this.inEach(products, ids, (productId) => this.deps.statuses.namesOf(productId));
       case 'TOPIC':
-        return only(await this.deps.catalog.topicNamesOf(productId), ids);
+        return this.inEach(products, ids, (productId) => this.deps.catalog.topicNamesOf(productId));
       case 'TAG':
-        return only(await this.deps.catalog.tagNamesOf(productId), ids);
+        return this.inEach(products, ids, (productId) => this.deps.catalog.tagNamesOf(productId));
       case 'ASSIGNEE':
         return this.deps.agents.displayNamesOf(ids);
       case 'COMPANY':
         return this.deps.companies.namesOf(ids);
       case 'TEAM':
-        return this.deps.teams.teamNames(ids);
+        return this.teamNames(products, ids);
       case 'PRODUCT':
         return this.deps.products.namesOf(ids);
+      case 'OWN_PRODUCT':
+        return this.deps.products.namesOf(ids.filter((id) => products.productIds.includes(id)));
     }
   }
 
-  async fieldOf(productId: string, fieldId: string): Promise<Option<ReportFieldDefinition>> {
-    const catalog = await this.deps.fields.findByProduct(productId);
+  async fieldOf({ scope, productIds }: ReportedProducts, fieldId: string): Promise<Option<ReportFieldDefinition>> {
+    const organization = await this.deps.organization.currentDefinitions();
+    if (scope === 'ORGANIZATION') return groupingField(organization.find(({ id }) => id === fieldId));
+    const [productId] = productIds;
+    const catalog = productId === undefined ? None : await this.deps.fields.findByProduct(productId);
     if (catalog.isNone()) return None;
-    const field = catalog.unwrap().field(fieldId, await this.deps.organization.currentDefinitions());
+    const field = catalog.unwrap().field(fieldId, organization);
     // A field merged into one of the organization keeps no ticket (ADR-0120 §5): the card has to name the other one.
-    if (field === undefined || field.mergedInto !== undefined) return None;
-    const { type, label, source, options } = field;
-    if (type !== CustomFieldType.SELECT && type !== CustomFieldType.MULTI_SELECT && type !== CustomFieldType.CHECKBOX) return None;
-    return Some({ name: label, type, options: source === CustomFieldSource.HOST ? null : new Map(options.map((option) => [option.value, option.label])) });
+    return field?.mergedInto === undefined ? groupingField(field) : None;
   }
+
+  private async inEach({ productIds }: ReportedProducts, ids: readonly string[], namesOf: (productId: string) => Promise<Names>): Promise<Names> {
+    return only(new Map((await Promise.all(productIds.map(namesOf))).flatMap((names) => [...names])), ids);
+  }
+
+  private async teamNames({ scope }: ReportedProducts, ids: readonly string[]): Promise<Names> {
+    const teams = await this.deps.teams.teamsOf(ids);
+    if (scope === 'PRODUCT') return new Map([...teams].map(([id, { name }]) => [id, name]));
+    const products = await this.deps.products.namesOf([...new Set([...teams.values()].map(({ productId }) => productId))]);
+    return new Map([...teams].map(([id, { name, productId }]) => [id, products.has(productId) ? `${name} (${products.get(productId) as string})` : name]));
+  }
+}
+
+/** A field that can group a report: of a list or a checkbox (ADR-0192 §3). */
+function groupingField(field: Pick<AdoptableCustomFieldDefinition, 'type' | 'label' | 'source' | 'options'> | undefined): Option<ReportFieldDefinition> {
+  if (field === undefined) return None;
+  const { type, label, source, options } = field;
+  if (type !== CustomFieldType.SELECT && type !== CustomFieldType.MULTI_SELECT && type !== CustomFieldType.CHECKBOX) return None;
+  return Some({ name: label, type, options: source === CustomFieldSource.HOST ? null : new Map(options.map((option) => [option.value, option.label])) });
 }

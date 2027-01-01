@@ -4,6 +4,8 @@ import type { ReportGrouping, ReportValue } from '../domain/report-card.js';
 export interface ReportSpan {
   readonly start: Date;
   readonly end: Date;
+  /** The product it was spent in, whose calendar measures it in business hours. */
+  readonly productId?: string;
 }
 
 /**

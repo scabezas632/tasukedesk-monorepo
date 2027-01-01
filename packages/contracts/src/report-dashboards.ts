@@ -51,8 +51,11 @@ export const reportShapeSchema = z.enum(['FIGURE', 'BARS', 'LINE', 'TABLE']);
 /** The least role of the product that sees a dashboard (ADR-0192 §4). */
 const minimumRole = z.enum(['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
 
-/** What a ticket, an escalation or a request is grouped and filtered by, besides the time and the custom fields (ADR-0192 §3). */
-const plainDimension = z.enum(['STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'TEAM', 'PRODUCT']);
+/**
+ * What a ticket, an escalation or a request is grouped and filtered by, besides the time and the custom fields (ADR-0192 §3). `PRODUCT` is the other product of an
+ * internal request; `OWN_PRODUCT` is the one each thing was counted in, only for a dashboard of several products (§8).
+ */
+const plainDimension = z.enum(['STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'TEAM', 'PRODUCT', 'OWN_PRODUCT']);
 
 const byTime = z.strictObject({ by: z.literal('TIME'), step: reportTimeStepSchema });
 const byField = z.strictObject({ by: z.literal('CUSTOM_FIELD'), fieldId: id });
