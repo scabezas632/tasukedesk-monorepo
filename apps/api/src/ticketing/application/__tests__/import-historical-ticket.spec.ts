@@ -34,6 +34,8 @@ import type { AttachmentLimitsConfig } from '../../domain/attachment.js';
 import { AttachmentType, DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { Message } from '../../domain/message.js';
 import { InvalidTicketDataError, OpenTicketNotAllowedError, RequesterConflictError } from '../../domain/ticketing.errors.js';
+import { MalwareScannerUnavailable } from '../ports/malware.scanner.js';
+import { SCAN_HELD_ATTACHMENTS_TASK } from '../scan-held-attachments.js';
 import { EXPIRE_ATTACHMENTS_TASK } from '../attachment-expiry.js';
 import { ImportHistoricalTicket, IMPORTED_UPLOADER } from '../import-historical-ticket.js';
 import { ImportAttachmentUnavailableError } from '../ports/import-attachment.source.js';
@@ -820,6 +822,15 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
         expect(forgotten()).toHaveLength(1);
         expect(store.has(store.deleted[0] as { tenantId: typeof TEST_TENANT_ID; attachmentId: string })).toBe(false);
         expect(tickets.outbox).toEqual([]);
+      });
+
+      it('imports the ticket with the files the antivirus did not answer for held, and schedules one scan (ADR-0193 §2)', async () => {
+        let scans = 0;
+        scanner = { scan: () => (++scans === 2 ? Promise.reject(new MalwareScannerUnavailable()) : Promise.resolve(ScanStatus.CLEAN)) };
+        const { ticketId } = await imported(twoFiles());
+        const [message] = await messages.findByTicket(ticketId);
+        expect((await attachments.findByMessages([message?.id as string])).map((row) => row.toSnapshot().scanStatus)).toEqual([ScanStatus.CLEAN, ScanStatus.PENDING]);
+        expect(scheduler.pending().map((task) => task.type).sort()).toEqual([EXPIRE_ATTACHMENTS_TASK, SCAN_HELD_ATTACHMENTS_TASK].sort());
       });
 
       it('deletes the bytes it stored when the scanner throws on a later file', async () => {

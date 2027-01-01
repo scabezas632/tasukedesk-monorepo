@@ -23,6 +23,8 @@ import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { AttachmentLimits, ScanStatus } from '../../domain/attachment.js';
 import type { AttachmentLimitsConfig } from '../../domain/attachment.js';
 import { AttachmentType, DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
+import { MalwareScannerUnavailable } from '../ports/malware.scanner.js';
+import { SCAN_HELD_ATTACHMENTS_TASK } from '../scan-held-attachments.js';
 import { EXPIRE_ATTACHMENTS_TASK } from '../attachment-expiry.js';
 import { Message } from '../../domain/message.js';
 import { Ticket } from '../../domain/ticket.js';
@@ -73,6 +75,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
   let logger: FakeAppLogger;
   let receive: ReceiveEmail;
   let limits: AttachmentLimitsConfig;
+  let scan: () => Promise<ScanStatus>;
   let ids: FakeIdGenerator;
   let clock: FakeClock;
   let scheduler: InMemoryScheduler;
@@ -110,9 +113,10 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     const recordAgentEmail = new RecordAgentEmail({ tickets, messages, conversations, statuses, internalSenders: senders, unitOfWork, contexts });
     effects = new ApplyReplyDeliveredEffects({ tickets, messages, statuses, workflows, unitOfWork, contexts, sla: slaKeeper(slaTerms), escalations: new FakeOpenEscalationsReader(), conversations, events: { record: () => Promise.resolve() } });
     limits = { ...AttachmentLimits.DEFAULTS };
+    scan = () => Promise.resolve(ScanStatus.NOT_SCANNED);
     receive = new ReceiveEmail({
       tickets, messages, conversations, intake, activity, numbers, contacts, internalSenders: senders, addCustomerMessage, recordAgentEmail, unitOfWork, contexts, logger,
-      files: { attachments, store, scanner: { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) }, limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, AttachmentType.XLS], scheduler },
+      files: { attachments, store, scanner: { scan: () => scan() }, limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, AttachmentType.XLS], scheduler },
       sla: slaKeeper(slaTerms),
       erased: { hasEmail: (messageId) => Promise.resolve(erasedMails.has(messageId)) },
     });
@@ -309,6 +313,34 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       await opened({ threadId: 'thread-2', files: [{ filename: 'captura.png', content: PNG, derived: false, contentId: null, inline: false }] });
       await opened({ threadId: 'thread-3', files: [{ filename: 'captura.png', content: PNG, derived: false, contentId: null, inline: false }] });
       expect(scheduler.pending().filter((task) => task.type === EXPIRE_ATTACHMENTS_TASK).map((task) => [task.payload, task.runAt, task.dedupeKey])).toEqual([[{}, at, EXPIRE_ATTACHMENTS_TASK]]);
+    });
+
+    describe('with an antivirus that does not answer (ADR-0193 §2)', () => {
+      const captura = { filename: 'captura.png', content: PNG, derived: false, contentId: null, inline: false };
+      const heldScans = () => scheduler.pending().filter((task) => task.type === SCAN_HELD_ATTACHMENTS_TASK);
+
+      it('opens the ticket with its files held, never NOT_SCANNED, and schedules one scan of the organization', async () => {
+        scan = () => Promise.reject(new MalwareScannerUnavailable());
+        const at = clock.now();
+        const { messageId } = await opened({ files: [captura] });
+        await opened({ threadId: 'thread-2', files: [captura] });
+        const [file] = await attachments.findByMessages([messageId]);
+        expect(file?.toSnapshot()).toMatchObject({ scanStatus: ScanStatus.PENDING, state: 'LINKED' });
+        expect(store.has({ tenantId: TEST_TENANT_ID, attachmentId: file?.id as string })).toBe(true);
+        expect(heldScans().map((task) => [task.payload, task.runAt, task.dedupeKey])).toEqual([[{}, new Date(at.getTime() + 60_000), SCAN_HELD_ATTACHMENTS_TASK]]);
+      });
+
+      it.each([ScanStatus.NOT_SCANNED, ScanStatus.CLEAN, ScanStatus.INFECTED])('schedules no scan for a file the scanner answered %s for', async (answer) => {
+        scan = () => Promise.resolve(answer);
+        await opened({ files: [captura] });
+        expect(heldScans()).toEqual([]);
+      });
+
+      it('still fails the e-mail, and keeps no bytes, for any other fault of the scanner', async () => {
+        scan = () => Promise.reject(new Error('a bug'));
+        await expect(receive.execute(email({ files: [captura] }))).rejects.toThrow('a bug');
+        expect([store.size(), heldScans().length]).toEqual([0, 0]);
+      });
     });
 
     it('refuses the files over the size of a message, one by one, and keeps the message', async () => {

@@ -16,6 +16,7 @@ import type { ImportAttachmentSource } from './ports/import-attachment.source.js
 import type { ImportedAttachmentRef, ImportedBodyPart, ImportedCommentRecord } from './ports/ticket-import.source.js';
 import { NO_TEXT } from './receive-email.js';
 import type { InboundFileHandling } from './receive-email.js';
+import { scanHeldTaskOf, scanOrHold } from './scan-held-attachments.js';
 import { sniffAttachment } from './sniff-attachment.js';
 
 /**
@@ -103,7 +104,7 @@ export class ImportFiles {
         else if (type.isErr()) skip(type.unwrapErr().reason === 'MACROS' ? 'macros' : 'type_not_allowed');
         else {
           const id = ctx.nextId();
-          const scanStatus = await scanner.scan(content);
+          const scanStatus = await scanOrHold(scanner, content);
           stored.ids.push(id); // before the write: a fault while writing still deletes what it left
           const written = await store.put({ tenantId, attachmentId: id }, [content], { contentType: MEDIA_TYPE_OF[type.unwrap()] }); // the type its bytes show, never the one the source declares
           kept.push({ sourceId: ref.sourceId, id, filename, type: type.unwrap(), size: written.size, sha256: written.sha256, scanStatus });
@@ -155,6 +156,7 @@ export class ImportFiles {
     }
     for (const row of rows) await this.files.attachments.add(row);
     if (rows.length > 0) await this.files.scheduler.schedule(expireTaskOf(ctx.now)); // joins the unit of work of the messages
+    if (rows.some((row) => row.isHeldByScan)) await this.files.scheduler.schedule(scanHeldTaskOf(ctx.now)); // so does this one
   }
 
   /** Runs the transaction; the stored bytes no message took (an `Err` or a fault) are deleted. */

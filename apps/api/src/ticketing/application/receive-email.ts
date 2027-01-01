@@ -6,8 +6,8 @@ import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
-import { Attachment, attachmentNameOf, customerLimitsOf } from '../domain/attachment.js';
-import type { AttachmentLimitsConfig, ScanStatus } from '../domain/attachment.js';
+import { Attachment, attachmentNameOf, customerLimitsOf, ScanStatus } from '../domain/attachment.js';
+import type { AttachmentLimitsConfig } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import { AttachmentType, claimedTypeOf, classifyAttachment, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
 import { EmailConversation } from '../domain/email-conversation.js';
@@ -34,6 +34,7 @@ import type { ProductActivityDirectory } from './ports/product-activity.director
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { RecordAgentEmail, RecordAgentEmailError } from './record-agent-email.js';
+import { scanHeldTaskOf, scanOrHold } from './scan-held-attachments.js';
 import { sniffAttachment } from './sniff-attachment.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
@@ -378,6 +379,7 @@ export class ReceiveEmail {
           await attachments.add(received.unwrap());
         }
         if (kept.length > 0) await this.deps.files.scheduler.schedule(expireTaskOf(ctx.now)); // joins the unit of work of the message
+        if (kept.some((file) => file.scanStatus === ScanStatus.PENDING)) await this.deps.files.scheduler.schedule(scanHeldTaskOf(ctx.now)); // so does this one
         if (!options.joinConversation) return; // an agent's note: its recipients are not the ticket's participants (ADR-0150 §3)
         const thread = { mailboxId: command.mailboxId, threadId: command.threadId };
         const found = await this.deps.conversations.findByTicket(ticketId);
@@ -427,7 +429,7 @@ export class ReceiveEmail {
         } else {
           const type = classified.unwrap();
           const id = ctx.nextId();
-          const scanStatus = await scanner.scan(file.content);
+          const scanStatus = await scanOrHold(scanner, file.content);
           const stored = await store.put({ tenantId: command.tenantId, attachmentId: id }, [file.content], { contentType: MEDIA_TYPE_OF[type] });
           kept.push({ id, filename, type, size: stored.size, sha256: stored.sha256, scanStatus, derived: file.derived, inlineContentId: file.inline && !file.derived ? file.contentId : null });
           total += size;
