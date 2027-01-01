@@ -122,7 +122,9 @@ const emit = defineEmits<{ open: [row: ReportTableRow] }>();
   white-space: nowrap;
 }
 
+/* Without a least width the figures leave the names so little room that their words break: the table scrolls sideways instead. */
 .report-table__name {
+  min-inline-size: 7rem;
   overflow-wrap: anywhere;
 }
 
