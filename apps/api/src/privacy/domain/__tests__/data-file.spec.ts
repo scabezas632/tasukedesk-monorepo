@@ -19,6 +19,7 @@ import {
 
 const OFFICER = '019a0000-0000-7000-8000-0000000000f1';
 const ANA = '019a0000-0000-7000-8000-0000000000c1';
+const EVA = '019a0000-0000-7000-8000-0000000000c2';
 const officer: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: OFFICER, tenantAdmin: false, privacyOfficer: true, memberships: [], teamIds: [] };
 const system: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'personal-data-file' };
 const COUNTS = { tickets: 2, messages: 7, files: 1, withheld: 3 };
@@ -138,6 +139,19 @@ describe('the file with the data of a person (ADR-0191 §3)', () => {
     expect(request.hasChanges).toBe(false);
   });
 
+  it('that was ready and is written again under the same id says how it is now, until the same day', () => {
+    const request = ready();
+    const { id, expiresAt } = fileOf(request)!;
+    clock.advance({ minutes: 30 });
+    request.fileReady(id, { size: 2048, counts: COUNTS }, ctx(system));
+    expect(request.hasChanges).toBe(false);
+    request.fileReady(id, { size: 4096, counts: { ...COUNTS, messages: 9 } }, ctx(system));
+    expect(fileOf(request)).toMatchObject({ state: 'READY', size: 4096, counts: { messages: 9 }, expiresAt });
+    expect(facts(request)).toEqual([['file-ready', { requestId: request.id, ...COUNTS, messages: 9 }]]);
+    request.fileFailed(id, ctx(system));
+    expect(fileOf(request)?.state).toBe('READY');
+  });
+
   it('keeps that it existed once it is deleted, not what it was', () => {
     const request = ready();
     request.fileDeleted(fileOf(request)!.id, ctx(system));
@@ -160,6 +174,19 @@ describe('the file with the data of a person (ADR-0191 §3)', () => {
       expect(error).toBeInstanceOf(InvalidPersonalDataRequestError);
       expect((error as InvalidPersonalDataRequestError).field).toBe('extract');
     });
+  });
+
+  it('forgets what was told of the internal texts when somebody is not the person any more, which may be about them, and keeps it when somebody is added', () => {
+    const request = opened();
+    request.mark({ contactIds: [ANA], addresses: ['ana@home.test'] }, ctx()).unwrap();
+    request.writeExtract('She called twice', ctx()).unwrap();
+    request.mark({ contactIds: [ANA, EVA], addresses: ['ana@home.test'] }, ctx()).unwrap();
+    expect(request.toSnapshot().disclosure?.extract).toBe('She called twice');
+    request.mark({ contactIds: [ANA], addresses: ['ana@home.test'] }, ctx()).unwrap();
+    expect(request.toSnapshot().disclosure?.extract).toBe('');
+    request.writeExtract('She called twice', ctx()).unwrap();
+    request.mark({ contactIds: [ANA], addresses: [] }, ctx()).unwrap();
+    expect(request.toSnapshot().disclosure?.extract).toBe('');
   });
 
   it.each([

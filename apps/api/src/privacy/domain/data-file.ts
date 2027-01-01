@@ -21,6 +21,9 @@ export interface DataFileCounts {
   readonly withheld: number;
 }
 
+export const sameCounts = (one: DataFileCounts | null, other: DataFileCounts): boolean =>
+  one?.tickets === other.tickets && one.messages === other.messages && one.files === other.files && one.withheld === other.withheld;
+
 export interface DataFile {
   /** The name of its content in the store: another one each time it is prepared. */
   readonly id: string;

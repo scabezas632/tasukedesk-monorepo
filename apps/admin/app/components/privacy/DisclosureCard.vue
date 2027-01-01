@@ -7,7 +7,7 @@ import ConfigCard from '../config/ConfigCard.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiState from '../ui/UiState.vue';
 
-/** ADR-0191 §3: what the file tells the person by itself: their tickets, as they see them, and where they took part. What it leaves out is of `InternalTextsCard`. */
+/** ADR-0191 §3: what the file tells the person by itself: their tickets, as they see them, and where they wrote. What it leaves out is of `InternalTextsCard`. */
 const props = defineProps<{ disclosure: DisclosurePreview | null | undefined; code?: string | undefined; readsTickets: boolean }>();
 const emit = defineEmits<{ retry: [] }>();
 const { t, locale } = useI18n();
@@ -16,7 +16,7 @@ const FIRST = 10;
 const all = ref(false);
 const nobody = computed(() => props.disclosure != null && props.disclosure.contacts.length + props.disclosure.copyAddresses.length === 0);
 const tickets = computed(() => (all.value ? (props.disclosure?.tickets ?? []) : (props.disclosure?.tickets.slice(0, FIRST) ?? [])));
-const inCopy = computed(() => props.disclosure?.inCopy.map(({ number }) => number) ?? []);
+const takenPart = computed(() => props.disclosure?.takenPart.map(({ number }) => number) ?? []);
 const listed = (names: readonly string[]): string => new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(names);
 </script>
 
@@ -62,8 +62,8 @@ const listed = (names: readonly string[]): string => new Intl.ListFormat(locale.
         >
           {{ t('privacy.disclosure.tickets', { count: disclosure.tickets.length }, disclosure.tickets.length) }}
         </p>
-        <p v-if="inCopy.length > 0">
-          {{ t('privacy.disclosure.inCopy', { count: inCopy.length, list: listed(inCopy) }, inCopy.length) }}
+        <p v-if="takenPart.length > 0">
+          {{ t('privacy.disclosure.takenPart', { count: takenPart.length, list: listed(takenPart) }, takenPart.length) }}
         </p>
         <p v-if="disclosure.contacts.length > 0">
           {{ t('privacy.disclosure.also') }}

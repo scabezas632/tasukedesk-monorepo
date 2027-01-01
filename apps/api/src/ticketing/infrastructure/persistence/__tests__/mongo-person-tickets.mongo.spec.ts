@@ -140,6 +140,23 @@ describe('MongoPersonTickets', () => {
     expect(await tickets.ownedBy([])).toEqual([]);
   });
 
+  it('tells the tickets of somebody else where they wrote, as they know them: never one they were only in copy of, nor an internal request', async () => {
+    const [theirs, wrote, copied, request, erased] = [await ticket(1, ANA), await ticket(2, EVA), await ticket(3, EVA), await ticket(4, EVA, { source: 'INTERNAL' }), await ticket(5, EVA, { erasedAt: new Date() })];
+    for (const id of [theirs, wrote, wrote, request, erased]) await message(id, { type: 'CONTACT', id: ANA });
+    await message(copied, { type: 'AGENT', id: TEAM }, { copyAdd: ['ana@example.test'] });
+    expect(await tickets.wroteIn([ANA])).toEqual([{ id: wrote, number: 'IBU-2' }]);
+    expect(await tickets.wroteIn([])).toEqual([]);
+    expect(await inTenant(OTHER_TENANT_ID, () => tickets.wroteIn([ANA]))).toEqual([]);
+  });
+
+  it('tells the internal requests born from each ticket, and the ones born from those', async () => {
+    const internal = { source: 'INTERNAL' };
+    const [first, second, asked, nested, split, moved, erased] = [await ticket(1, ANA), await ticket(2, ANA), await ticket(3, TEAM, internal), await ticket(4, TEAM, internal), await ticket(5, TEAM, { ...internal, origin: { kind: 'SPLIT', ticketId: toBinary(idOf('a', 4)) } }), await ticket(6, ANA, { origin: { kind: 'MOVE', ticketId: toBinary(idOf('a', 1)) } }), await ticket(7, TEAM, { ...internal, erasedAt: new Date() })];
+    for (const [n, [from, to]] of ([[first, asked], [asked, nested], [second, erased]] as const).entries()) await insert('ticket_dependencies', { _id: toBinary(idOf('d', n + 1)), originTicketId: toBinary(from), dependentTicketId: toBinary(to) });
+    expect(await tickets.requestsFrom([first, second, moved])).toEqual(new Map([[first, [asked, nested, split]]])); // the moved one is another ticket of theirs
+    expect(await tickets.requestsFrom([])).toEqual(new Map());
+  });
+
   it('finds the tickets of somebody else where they wrote, or where an address of theirs is or was in copy', async () => {
     const [theirs, wrote, participant, waiting, added, removed, delivered, quiet] = [await ticket(1, ANA), await ticket(2, EVA), await ticket(3, EVA), await ticket(4, EVA), await ticket(5, EVA), await ticket(6, EVA), await ticket(7, EVA), await ticket(8, EVA)];
     await message(theirs, { type: 'CONTACT', id: ANA });

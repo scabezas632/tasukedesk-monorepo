@@ -14397,27 +14397,6 @@
           "extract": {
             "type": "string"
           },
-          "inCopy": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "id": {
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                  "type": "string"
-                },
-                "number": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "id",
-                "number"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
           "mentions": {
             "items": {
               "additionalProperties": false,
@@ -14461,6 +14440,27 @@
           },
           "moreMentions": {
             "type": "boolean"
+          },
+          "takenPart": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                },
+                "number": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "number"
+              ],
+              "type": "object"
+            },
+            "type": "array"
           },
           "tickets": {
             "items": {
@@ -14510,7 +14510,7 @@
           "contacts",
           "copyAddresses",
           "tickets",
-          "inCopy",
+          "takenPart",
           "mentions",
           "moreMentions",
           "withheld",

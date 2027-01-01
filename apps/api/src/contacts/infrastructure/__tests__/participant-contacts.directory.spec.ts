@@ -49,6 +49,15 @@ describe('ContactsParticipantDirectory (ADR-0127 §1: naming the participants of
     expect(await directory.contactsByAddresses(['bob@acme.example.com', 'eve@acme.example.com'], PRODUCT)).toEqual([]);
   });
 
+  it('names every contact by its address for who takes them out of a text, whatever products know them and however many they are (ADR-0191 §3)', async () => {
+    await seed('bob@acme.example.com', 'Bob Stone', [OTHER_PRODUCT]);
+    await seed('eve@acme.example.com', 'Eve', []);
+    const many = Array.from({ length: 60 }, (_, i) => `nobody${i}@acme.example.com`);
+
+    expect(await directory.namesOf(['bob@acme.example.com', ...many, 'eve@acme.example.com', 'not an address'])).toEqual(new Map([['bob@acme.example.com', 'Bob Stone'], ['eve@acme.example.com', 'Eve']]));
+    expect(await directory.namesOf([])).toEqual(new Map());
+  });
+
   it('answers nothing for no address', async () => {
     expect(await directory.contactsByAddresses([], PRODUCT)).toEqual([]);
   });

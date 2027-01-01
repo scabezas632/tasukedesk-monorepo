@@ -11274,7 +11274,7 @@
     "person": {
       "title": "Who they are",
       "purpose": "Mark every contact and address that belongs to this person. Contacts are never merged.",
-      "filePurpose": "Mark every contact and address that belongs to this person: the file tells what there is of them. If you change anything, it has to be prepared again.",
+      "filePurpose": "Mark every contact and address that belongs to this person: the file tells what there is of them. If you change anything, it has to be prepared again. If you take somebody out, what you told of the internal texts is erased too.",
       "searchPurpose": "Look for what there is of this person by their e-mail or their name.",
       "lockedPurpose": "The contacts and addresses that are erased.",
       "search": "Search by the whole e-mail or part of the name",
@@ -11333,7 +11333,7 @@
       "nobody": "Mark who the person is to see what the file says.",
       "tickets": "They opened no tickets. | They opened one ticket. | They opened {count} tickets.",
       "also": "Their contact goes too, with their surveys, their progress in the academy and the incidents they said were happening to them.",
-      "inCopy": "They took part in a ticket of somebody else: {list}. Only what they wrote there goes. | They took part in {count} tickets of other people: {list}. Only what they wrote there goes."
+      "takenPart": "They wrote in a ticket of somebody else: {list}. Only what they wrote there goes. | They wrote in {count} tickets of other people: {list}. Only what they wrote there goes."
     },
     "internal": {
       "title": "What the team wrote",

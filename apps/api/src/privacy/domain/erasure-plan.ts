@@ -52,3 +52,5 @@ export function marksOf({ contactIds, addresses }: PersonMarks): Result<PersonMa
 
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((value, i) => value === b[i]);
 export const sameMarks = (a: PersonMarks, b: PersonMarks): boolean => same(a.contactIds, b.contactIds) && same(a.addresses, b.addresses);
+/** Whether a contact or an address of `before` is not the person any more. */
+export const leavesOut = (before: PersonMarks, after: PersonMarks): boolean => before.contactIds.some((id) => !after.contactIds.includes(id)) || before.addresses.some((address) => !after.addresses.includes(address));

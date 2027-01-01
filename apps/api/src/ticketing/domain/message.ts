@@ -976,6 +976,12 @@ export class Message extends AggregateRoot<string> {
     return plainTextOf(bodyBeforeCuts(this.state.body, [this.state.email?.quoteStart ?? null], 'FAIL_CLOSED'), this.state.bodyFormat, image === undefined ? {} : { image });
   }
 
+  /** ADR-0191 §3: only what its author wrote, in plain text: without the history it quotes nor the messages it forwards, and the signature kept. Fails closed, as the one above. */
+  plainTextOfAuthor(): string {
+    const { quoteStart = null, quotedMessages } = this.state.email ?? {};
+    return plainTextOf(bodyBeforeCuts(this.state.body, [quoteStart, quotedMessages?.[0]?.start ?? null], 'FAIL_CLOSED'), this.state.bodyFormat);
+  }
+
   /** ADR-0087 §9: what the text search indexes: the body without marks, with the text of its images and the names of its files. PERSONAL DATA. */
   searchText(): string {
     this.searchForm ??= searchTextOf(this.state.body, this.state.bodyFormat);

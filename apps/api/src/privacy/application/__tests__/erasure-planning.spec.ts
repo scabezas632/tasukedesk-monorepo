@@ -56,6 +56,12 @@ class FakePersonTickets implements PersonTickets {
   ownedBy(contactIds: readonly string[]) {
     return this.openedBy(contactIds);
   }
+  wroteIn() {
+    return Promise.resolve([]);
+  }
+  requestsFrom() {
+    return Promise.resolve(new Map<string, string[]>());
+  }
   takenPartIn({ addresses }: PersonMarks, except: readonly string[]) {
     const others = new Map(addresses.flatMap((address) => this.inCopy.get(address) ?? []).map((t) => [t.id, { id: t.id, number: t.number }]));
     return Promise.resolve([...others.values()].filter((t) => !except.includes(t.id)));

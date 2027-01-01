@@ -18,6 +18,26 @@ describe('the other people in a text of the person', () => {
     expect(clean('Juan Pérezoso and sanjuan@example.test')).toBe('Juan Pérezoso and sanjuan@example.test');
   });
 
+  it.each([
+    ['in an address of the web', 'https://app.test/p?email=juan%40example.test&name=Juan%20P%C3%A9rez#x', 'https://app.test/p?email=Otra persona&name=Otra persona#x'],
+    ['with the spaces as signs', 'https://app.test/p?name=Juan+Perez&page=2', 'https://app.test/p?name=Otra persona&page=2'],
+    ['written twice, as where to go back to', 'https://app.test/in?next=%2Fuser%3Femail%3Djuan%2540example.test', 'https://app.test/in?next=/user?email=Otra persona'],
+    ['beside a sign that is broken', '%E9%40 juan%40example.test%', '%E9%40 Otra persona%'],
+  ])('replaces them %s', (_, text, cleaned) => {
+    expect(clean(text)).toBe(cleaned);
+  });
+
+  it('leaves an address of the web that names nobody as it was written', () => {
+    const address = 'https://app.test/p?q=caf%C3%A9%20con+leche&n=100%';
+    expect(clean(`See ${address}`)).toBe(`See ${address}`);
+  });
+
+  it('never takes the person for somebody else whose name is part of theirs', () => {
+    const keeping = withoutOthers(['Ana', 'rojas@example.test', 'Ana Rojas Soto'], 'en', ['Ana Rojas', 'ana.rojas@example.test']);
+    expect(keeping('ANA  ROJAS and Ana, ana_rojas.pdf, Ana Rojas Soto, ana.rojas@example.test, rojas@example.test')).toBe('ANA  ROJAS and Another person, ana_rojas.pdf, Another person, ana.rojas@example.test, Another person');
+    expect(withoutOthers([], 'en', ['Ana Rojas'])('Ana Rojas')).toBe('Ana Rojas');
+  });
+
   it('says it in the language of the file', () => {
     expect(withoutOthers(['Ana Soto'], 'en')('Ana Soto')).toBe('Another person');
   });

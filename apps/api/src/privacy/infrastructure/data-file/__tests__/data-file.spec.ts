@@ -147,6 +147,16 @@ describe('the file of a person (ADR-0191 §3)', () => {
     }
   });
 
+  it('keeps the name and the address of the person, though another one has part of them', async () => {
+    const { page, json } = await write({
+      addresses: ['ana@example.test', 'ana.perez@home.test'],
+      tickets: ofTickets(aTicket({ others: ['Ana', 'perez@home.test'], messages: [{ writtenAt: at, author: 'PERSON', text: 'Ana Pérez, ana.perez@home.test, and Ana', files: [] }] })), extract: 'Ana Pérez called',
+    });
+    expect(json.tickets[0]!.messages[0]!.text).toBe('Ana Pérez, ana.perez@home.test, and Otra persona');
+    expect(json.internalTexts.extract).toBe('Ana Pérez called');
+    expect(page).toContain('Ana Pérez called');
+  });
+
   it('leaves nothing alive in the page', async () => {
     const bad = `"'><script>alert(1)</script><a href="javascript:alert(2)">`;
     const { page } = await write({

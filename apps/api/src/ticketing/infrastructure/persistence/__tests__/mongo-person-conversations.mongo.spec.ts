@@ -57,6 +57,7 @@ describe('MongoPersonConversations', () => {
       products: { findById: (id) => Promise.resolve(id === PRODUCT ? (Some(named('Shop')) as never) : None) },
       topics: { findByProduct: () => Promise.resolve(Some(named('Billing')) as never) },
       contacts: { snapshotOf: (id) => Promise.resolve(CONTACTS[id] === undefined ? None : Some({ ...CONTACTS[id], companyId: null })) },
+      participants: { namesOf: (addresses) => Promise.resolve(new Map(Object.entries({ 'pedro@other.test': 'Pedro Soto', 'ana.old@person.test': 'Ana Before', 'agent@desk.test': 'Grace Agent' }).filter(([address]) => addresses.includes(address)))) },
       agents: { activeAgentByEmail: (address) => Promise.resolve(address === 'agent@desk.test' ? (Some({}) as never) : None) },
     });
   });
@@ -193,6 +194,30 @@ describe('MongoPersonConversations', () => {
     const [told] = await all();
     expect([...told!.others].sort()).toEqual(['Eva Other', 'Imported Name', 'copy@other.test', 'eva@other.test', 'gone@other.test', 'part@other.test', 'wait@other.test']);
     expect(told!.messages.map(({ author }) => author)).toEqual(['PERSON', 'OTHER_PERSON', 'SUPPORT', 'SUPPORT']);
+  });
+
+  it('names somebody in copy who never wrote, by their contact too, and nobody twice', async () => {
+    const t = await ticket(1, ANA);
+    await message(t, { type: 'CONTACT', id: ANA }, 'I talked to Pedro Soto', {}, { copyAdd: ['pedro@other.test', 'ana.old@person.test', 'agent@desk.test'] });
+    await message(t, { type: 'CONTACT', id: ANA }, 'Again', {}, { copyAdd: ['pedro@other.test'] });
+    const [told] = await all();
+    expect([...told!.others].sort()).toEqual(['Pedro Soto', 'pedro@other.test']);
+  });
+
+  it('carries of an e-mail in somebody else’s ticket only what the person wrote, never the history it quotes nor what it forwards', async () => {
+    const t = await ticket(2, EVA);
+    const quoting = (body: string, at: string, over: Record<string, unknown> = {}) =>
+      message(t, { type: 'CONTACT', id: ANA }, body, { email: { messageId: `<${next}@person.test>`, senderAuthenticated: true, quoteStart: body.indexOf(at), truncated: false, rejectedAttachments: [], ...over } });
+    await quoting('I agree\n\nOn Monday Eva wrote:\n> my salary is 100', 'On Monday');
+    const forwarded = 'Look at this\n\nFrom: Eva\nmy salary is 200';
+    const start = forwarded.indexOf('From: Eva');
+    await quoting(forwarded, 'From: Eva', { quoteStart: null, forwardsQuoted: true, quotedMessages: [{ start, length: forwarded.length - start, textStart: forwarded.indexOf('my salary'), depth: 1, author: null, date: null }] });
+    await quoting('Damaged\n> my salary is 300', '>', { quoteStart: 9_999 });
+    const own = await ticket(1, ANA);
+    await message(own, { type: 'CONTACT', id: ANA }, 'Mine\n> quoted', { email: { messageId: '<own@person.test>', senderAuthenticated: true, quoteStart: 5, truncated: false, rejectedAttachments: [] } });
+    const [mine, theirs] = await all();
+    expect(theirs!.messages.map(({ text }) => text)).toEqual(['I agree', 'Look at this', '']);
+    expect(mine!.messages.map(({ text }) => text)).toEqual(['Mine\n> quoted']);
   });
 
   it('carries of somebody else’s ticket only what the person wrote', async () => {

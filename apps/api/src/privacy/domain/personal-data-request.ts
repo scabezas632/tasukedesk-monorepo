@@ -6,9 +6,9 @@ import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { answerDayOf, dayOf, extendedDayOf, isRequestDay } from './deadline.js';
 import type { RequestDay } from './deadline.js';
-import { FILE_KEPT_MS, MAX_EXTRACT, NOTHING_DISCLOSED, storedFileOf } from './data-file.js';
+import { FILE_KEPT_MS, MAX_EXTRACT, NOTHING_DISCLOSED, sameCounts, storedFileOf } from './data-file.js';
 import type { DataFile, DataFileCounts, Disclosure, FileLanguage } from './data-file.js';
-import { addressOf, marksOf, NOBODY_MARKED, sameMarks } from './erasure-plan.js';
+import { addressOf, leavesOut, marksOf, NOBODY_MARKED, sameMarks } from './erasure-plan.js';
 import type { ErasurePlan, KeepReason, PersonMarks } from './erasure-plan.js';
 import { countsOf, ERASURE_DELAY_MS, NOT_TRIED, sameReach, widened } from './erasure-run.js';
 import type { ErasingContext, ErasureReach, ErasureRun, ErasureStep } from './erasure-run.js';
@@ -215,7 +215,10 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     return this.state.run === null ? Ok(this.state.erasure) : Err(new PersonalDataErasureConfirmedError());
   }
 
-  /** Who the person is among our contacts, and the addresses of theirs that are only in copy: what was marked before is replaced. */
+  /**
+   * Who the person is among our contacts, and the addresses of theirs that are only in copy: what was marked before is replaced. What was told of the internal texts goes when
+   * one of them is not the person after all: it may be about that one.
+   */
   mark(marks: PersonMarks, ctx: DomainContext): Result<void, InvalidPersonalDataRequestError | ErasurePlanRefusal> {
     const { disclosure } = this.state;
     const before = disclosure === null ? this.planToChange() : this.isClosed ? Err(new PersonalDataRequestClosedError()) : Ok(disclosure);
@@ -225,7 +228,7 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     const { contactIds, addresses } = next.unwrap();
     if (sameMarks(before.unwrap(), next.unwrap())) return Ok(undefined);
     if (disclosure === null) this.state = { ...this.state, erasure: { ...(this.state.erasure ?? NOBODY_MARKED), contactIds, addresses } };
-    else this.disclose({ contactIds, addresses }, ctx);
+    else this.disclose({ contactIds, addresses, ...(leavesOut(disclosure, next.unwrap()) ? { extract: '' } : {}) }, ctx);
     this.emit('person-marked', { contacts: contactIds.length, addresses: addresses.length }, ctx);
     return Ok(undefined);
   }
@@ -261,11 +264,16 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** Nothing when it is not the file that is being prepared: another one took its place, or the request closed. */
+  /**
+   * Nothing when it is not the file that is being prepared: another one took its place, or the request closed. One that was ready and somebody wrote again, since a task may be
+   * delivered twice, says how it is now.
+   */
   fileReady(fileId: string, { size, counts }: { readonly size: number; readonly counts: DataFileCounts }, ctx: DomainContext): void {
-    const file = this.preparing(fileId);
-    if (file === undefined) return;
-    this.withFile({ ...file, state: 'READY', endedAt: ctx.now, expiresAt: new Date(ctx.now.getTime() + FILE_KEPT_MS), size, counts });
+    const before = this.state.disclosure?.file;
+    if (before?.id !== fileId) return;
+    if (before.state === 'PREPARING') this.withFile({ ...before, state: 'READY', endedAt: ctx.now, expiresAt: new Date(ctx.now.getTime() + FILE_KEPT_MS), size, counts });
+    else if (before.state === 'READY' && !(before.size === size && sameCounts(before.counts, counts))) this.withFile({ ...before, size, counts });
+    else return;
     this.emit('file-ready', { ...counts }, ctx);
   }
 
@@ -288,11 +296,11 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     return Ok(downloaded);
   }
 
-  /** Its seven days are over. */
+  /** Its seven days are over. One that failed stays so: it never was. */
   fileDeleted(fileId: string, ctx: DomainContext): void {
-    const { disclosure } = this.state;
-    if (disclosure?.file == null || storedFileOf(disclosure) !== fileId) return;
-    this.withFile({ ...disclosure.file, state: 'DELETED' });
+    const file = this.state.disclosure?.file;
+    if (file?.id !== fileId || file.state !== 'READY') return;
+    this.withFile({ ...file, state: 'DELETED' });
     this.emit('file-deleted', {}, ctx);
   }
 

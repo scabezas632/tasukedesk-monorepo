@@ -74,10 +74,15 @@ const missingWords = computed(() => {
 /** Whoever only attends requests opens no ticket. */
 const readsTickets = computed(() => (agent.value?.memberships.length ?? 0) > 0);
 
-/** What the person is told of the internal texts: it follows what is kept until somebody types, and asking for the file keeps it first, so that the file says what is on screen. */
+/**
+ * What the person is told of the internal texts: it follows what is kept until somebody types, and asking for the file keeps it first, so that the file says what is on screen.
+ * What was typed goes too when one of the marked is not the person after all, as what was kept does: it may be about that one.
+ */
 const extract = ref('');
 watch(disclosure.data, (now, before) => {
-  if (extract.value === (before?.extract ?? '')) extract.value = now?.extract ?? '';
+  const contacts = new Set(now?.contacts.map(({ contactId }) => contactId));
+  const someoneLeft = now != null && before != null && (before.contacts.some(({ contactId }) => !contacts.has(contactId)) || before.copyAddresses.some((address) => !now.copyAddresses.includes(address)));
+  if (someoneLeft || extract.value === (before?.extract ?? '')) extract.value = now?.extract ?? '';
 });
 const unsavedExtract = computed(() => disclosure.data.value != null && extract.value !== disclosure.data.value.extract);
 const unsaved = useUnsavedChanges(unsavedExtract, (to, from) => to.params.id !== from.params.id);

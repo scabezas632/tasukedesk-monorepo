@@ -35,19 +35,26 @@ export function mentionFinder(terms: ReadonlyArray<string | null>): (text: strin
   };
 }
 
+/** What may join the words of a name where it is replaced, as in the name of a file or in an address of the web. An address has no words. */
+const joinedBy = (term: string): string => (term.includes('@') ? '\\s+' : '[\\s_.+\\-]+');
+const wordsOf = (term: string): string => term.split(new RegExp(joinedBy(term), 'u')).filter(Boolean).join(' ');
+
 /**
  * ADR-0191 §3: puts `word` where a text names one of them, the longest first. Unlike the finder, a name of two letters counts, and the words of a name may be joined as in the
- * name of a file: what is left of somebody else is worse than a word replaced in vain.
+ * name of a file: what is left of somebody else is worse than a word replaced in vain. `kept`: the names and addresses that stay as they are, though one of the others is part of
+ * them.
  */
-export function mentionReplacer(terms: ReadonlyArray<string | null>, word: string): (text: string) => string {
-  const wanted = wantedOf(terms, 2).sort((one, other) => other.length - one.length);
+export function mentionReplacer(terms: ReadonlyArray<string | null>, word: string, kept: ReadonlyArray<string | null> = []): (text: string) => string {
+  const wanted = wantedOf(terms, 2);
   if (wanted.length === 0) return (text) => text;
-  const pattern = anyOf(wanted, (term) => (term.includes('@') ? '\\s+' : '[\\s_.\\-]+'), 'gu');
+  const own = wantedOf(kept, 2);
+  const stays = new Set(own.map(wordsOf));
+  const pattern = anyOf([...own, ...wanted].sort((one, other) => other.length - one.length), joinedBy, 'gu');
 
   return (text) => {
     const letters = [...text.normalize('NFC')];
     const plain = letters.map(withoutMarks);
-    const found = [...plain.join('').matchAll(pattern)];
+    const found = [...plain.join('').matchAll(pattern)].filter(([match]) => !stays.has(wordsOf(match)));
     if (found.length === 0) return text;
     let result = '';
     let done = 0;

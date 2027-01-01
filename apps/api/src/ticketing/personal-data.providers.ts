@@ -1,6 +1,6 @@
 import type { Provider } from '@nestjs/common';
 import type { Model } from 'mongoose';
-import { TICKET_CONTACT_DIRECTORY } from '../contacts/contacts.tokens.js';
+import { TICKET_CONTACT_DIRECTORY, TICKET_PARTICIPANT_CONTACTS } from '../contacts/contacts.tokens.js';
 import { TICKET_INTERNAL_SENDER_DIRECTORY } from '../identity/identity.tokens.js';
 import { internalTextSourceRegistration, personalDataHolderRegistration } from '../privacy/personal-data-holders.module.js';
 import { PERSON_CONVERSATIONS } from '../privacy/privacy.tokens.js';
@@ -18,6 +18,7 @@ import type { AttachmentStore } from './application/ports/attachment.store.js';
 import type { ContactDirectory } from './application/ports/contact.directory.js';
 import type { CustomFieldFormDirectory } from './application/ports/custom-field-form.directory.js';
 import type { InternalSenderDirectory } from './application/ports/internal-sender.directory.js';
+import type { ParticipantNames } from './application/ports/participant-contacts.directory.js';
 import type { AttachmentRepository } from './domain/attachment.repository.js';
 import type { MessageRepository } from './domain/message.repository.js';
 import type { TicketRepository } from './domain/ticket.repository.js';
@@ -88,6 +89,7 @@ export const personConversations: Provider = {
     products: ProductRepository,
     topics: TopicTreeRepository,
     contacts: ContactDirectory,
+    participants: ParticipantNames,
     agents: InternalSenderDirectory,
   ) =>
     new MongoPersonConversations({
@@ -103,25 +105,19 @@ export const personConversations: Provider = {
       products,
       topics,
       contacts,
+      participants,
       agents,
     }),
   inject: [
     TENANT_CONTEXT, TENANT_MODELS, TICKET_MODEL, MESSAGE_MODEL, TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, TICKET_CUSTOM_FIELD_FORM_DIRECTORY,
-    PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY, TICKET_CONTACT_DIRECTORY, TICKET_INTERNAL_SENDER_DIRECTORY,
+    PRODUCT_REPOSITORY, TOPIC_TREE_REPOSITORY, TICKET_CONTACT_DIRECTORY, TICKET_PARTICIPANT_CONTACTS, TICKET_INTERNAL_SENDER_DIRECTORY,
   ],
 };
 
 /** ADR-0191 §3: what the team kept among themselves of a ticket, which only the officer reads. */
 export const ticketingInternalTexts: Provider = internalTextSourceRegistration(
   'ticketing',
-  (
-    tenants: TenantContext,
-    dependencies: Model<TicketDependencyDoc>,
-    ticketRepository: TicketRepository,
-    messageRepository: MessageRepository,
-    attachments: AttachmentRepository,
-    forms: CustomFieldFormDirectory,
-    tagCatalogs: TagCatalogRepository,
-  ) => new TicketingInternalTexts({ dependencies: new TenantScopedCollection(dependencies, tenants), ticketRepository, messageRepository, attachments, forms, tagCatalogs }),
-  [TENANT_CONTEXT, TICKET_DEPENDENCY_MODEL, TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TAG_CATALOG_REPOSITORY],
+  (ticketRepository: TicketRepository, messageRepository: MessageRepository, attachments: AttachmentRepository, forms: CustomFieldFormDirectory, tagCatalogs: TagCatalogRepository) =>
+    new TicketingInternalTexts({ ticketRepository, messageRepository, attachments, forms, tagCatalogs }),
+  [TICKET_REPOSITORY, MESSAGE_REPOSITORY, ATTACHMENT_REPOSITORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TAG_CATALOG_REPOSITORY],
 );

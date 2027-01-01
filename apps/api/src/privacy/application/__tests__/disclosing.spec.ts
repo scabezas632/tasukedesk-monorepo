@@ -10,6 +10,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { None } from '../../../shared/kernel/result.js';
+import type { DataFileCounts } from '../../domain/data-file.js';
 import type { RequestKind } from '../../domain/personal-data-request.js';
 import {
   InvalidPersonalDataRequestError,
@@ -50,6 +51,8 @@ const desk: PersonTickets = {
   ownedBy: () => Promise.resolve([SECOND, FIRST]),
   openedBy: () => Promise.resolve([REQUEST, SECOND, FIRST]),
   takenPartIn: ({ addresses }, except) => Promise.resolve([...(addresses.length === 0 ? [] : [OF_EVA]), ANSWERED].filter(({ id }) => !except.includes(id)).map(referenceOf)),
+  wroteIn: (contactIds) => Promise.resolve(contactIds.length === 0 ? [] : [referenceOf(ANSWERED)]),
+  requestsFrom: (ticketIds) => Promise.resolve(new Map(ticketIds.includes(SECOND.id) ? [[SECOND.id, [REQUEST.id]]] : [])),
   continuedByOthers: () => Promise.resolve([]),
   mentionsIn: () => Promise.resolve([MENTION]),
   contentOf: () => Promise.resolve({ messages: 0, files: 0 }),
@@ -68,6 +71,7 @@ describe('telling a person what is kept of them', () => {
   let inputs: DataFileInput[];
   /** What happens while the file is written. */
   let onWrite: (() => Promise<void>) | undefined;
+  let said: DataFileCounts;
   let deps: ConstructorParameters<typeof PrepareDataFile>[0];
   let requestId: string;
 
@@ -101,6 +105,7 @@ describe('telling a person what is kept of them', () => {
     scheduler = new InMemoryScheduler(ids);
     logger = new FakeAppLogger();
     [files, inputs, onWrite] = [new Map(), [], undefined];
+    said = { tickets: 2, messages: 7, files: 1, withheld: 0 };
     fileStore = {
       put: async (fileId, content) => {
         const parts: Uint8Array[] = [];
@@ -120,7 +125,7 @@ describe('telling a person what is kept of them', () => {
             await onWrite?.();
             yield Buffer.from('the file');
           })(),
-          counts: () => ({ tickets: 2, messages: 7, files: 1, withheld: input.withheld }),
+          counts: () => ({ ...said, withheld: input.withheld }),
         };
       },
     };
@@ -138,7 +143,7 @@ describe('telling a person what is kept of them', () => {
     internal('ticketing', new Map([[FIRST.id, [note('She is right')]], [REQUEST.id, [note('Of the request itself')]]]));
     internal('escalations', new Map([[FIRST.id, [{ ...note('It is a bug'), kind: 'ESCALATION', writtenAt: new Date('2027-01-01T12:00:00.000Z') }]]]));
     const external = new ExternalCopySources();
-    external.register({ destination: 'SLACK', copiesOf: (ticketIds) => Promise.resolve([FIRST, FIRST, OF_EVA, ANSWERED].filter(({ id }) => ticketIds.includes(id)).map(({ id }) => ({ ticketId: id, place: '#support', url: null }))) });
+    external.register({ destination: 'SLACK', copiesOf: (ticketIds) => Promise.resolve([FIRST, FIRST, SECOND, REQUEST, OF_EVA, ANSWERED].filter(({ id }) => ticketIds.includes(id)).map(({ id }) => ({ ticketId: id, place: '#support', url: null }))) });
     external.register({ destination: 'LINEAR', copiesOf: () => Promise.resolve([]) });
     deps = {
       requests: store, tickets: { findByNumber: () => Promise.resolve(None) }, policy: new PrivacyPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, ids), scheduler, logger,
@@ -162,14 +167,18 @@ describe('telling a person what is kept of them', () => {
       const found = (await preview()).unwrap();
       expect(found.contacts).toEqual([ANA]);
       expect(found.copyAddresses).toEqual(['ana@home.test']);
-      expect(found.tickets.map(({ number, internal }) => [number, internal])).toEqual([['IBU-2', 0], ['IBU-1', 2]]);
-      expect(found.inCopy.map(({ number }) => number)).toEqual(['IBU-4', 'IBU-5']);
+      expect(found.tickets.map(({ number, internal }) => [number, internal])).toEqual([['IBU-2', 1], ['IBU-1', 2]]);
+      expect(found.takenPart.map(({ number }) => number)).toEqual(['IBU-5']); // in the other one they were only in copy: nothing of it goes in the file
       expect(found.mentions).toEqual([MENTION]);
-      expect(found).toMatchObject({ moreMentions: false, extract: '', withheld: 3 });
+      expect(found).toMatchObject({ moreMentions: false, extract: '', withheld: 4 });
     });
 
     it('reads the internal texts of one of their tickets, of both contexts, the oldest first', async () => {
       expect((await texts(FIRST.id.toUpperCase())).unwrap().map(({ kind, text }) => [kind, text])).toEqual([['ESCALATION', 'It is a bug'], ['NOTE', 'She is right']]);
+    });
+
+    it('reads what the internal requests born from a ticket say with it', async () => {
+      expect((await texts(SECOND.id)).unwrap().map(({ text }) => text)).toEqual(['Of the request itself']);
     });
 
     it('reads no text of a ticket that is not theirs, nor of an internal request by itself', async () => {
@@ -212,15 +221,15 @@ describe('telling a person what is kept of them', () => {
       expect(inputs[0]).toMatchObject({
         language: 'es', timeZone: 'America/Santiago', organizationName: 'Acme Desk', requestNumber: 'PRI-1', preparedAt: new Date('2027-03-10T15:00:00.000Z'),
         contacts: [{ name: 'Ana Rojas', companyName: 'Acme' }], addresses: ['ana@example.test', 'ana@home.test'], incidents: [{ title: 'Slow sign-in' }],
-        extract: 'The team thought it was a bug.', withheld: 3, external: [{ destination: 'SLACK', tickets: 2 }], filesKeptDays: 365,
+        extract: 'The team thought it was a bug.', withheld: 4, external: [{ destination: 'SLACK', tickets: 3 }], filesKeptDays: 365,
       });
     });
 
     it('keeps it seven days, and plans its end', async () => {
       const fileId = await ready();
       expect(files.get(fileId)).toBe('the file');
-      expect(await fileOf()).toMatchObject({ id: fileId, state: 'READY', size: 8, counts: { tickets: 2, messages: 7, files: 1, withheld: 3 }, expiresAt: new Date('2027-03-17T15:00:00.000Z') });
-      expect(tasks(DELETE_DATA_FILE_TASK)).toEqual([{ payload: { requestId, fileId }, runAt: '2027-03-17T15:00:00.000Z' }]);
+      expect(await fileOf()).toMatchObject({ id: fileId, state: 'READY', size: 8, counts: { tickets: 2, messages: 7, files: 1, withheld: 4 }, expiresAt: new Date('2027-03-17T15:00:00.000Z') });
+      expect(tasks(DELETE_DATA_FILE_TASK)).toContainEqual({ payload: { requestId, fileId }, runAt: '2027-03-17T15:00:00.000Z' });
       expect(events()).toEqual(['file-asked', 'file-ready']);
     });
 
@@ -230,6 +239,60 @@ describe('telling a person what is kept of them', () => {
       await prepare(fileId);
       expect(files.size).toBe(0);
       expect(await fileOf()).toBeNull();
+    });
+
+    it('keeps a ready file when its preparation is delivered again', async () => {
+      const fileId = await ready();
+      await prepare(fileId);
+      await prepare(fileId, true);
+      expect(files.get(fileId)).toBe('the file');
+      expect((await download()).isOk()).toBe(true);
+    });
+
+    it('keeps the one that another runner finished meanwhile, as it was written last', async () => {
+      const fileId = await asked();
+      onWrite = async () => {
+        onWrite = undefined;
+        await prepare(fileId);
+        said = { tickets: 3, messages: 8, files: 1, withheld: 4 };
+      };
+      await prepare(fileId);
+      expect(files.has(fileId)).toBe(true);
+      expect(await fileOf()).toMatchObject({ state: 'READY', counts: { tickets: 3, messages: 8 } });
+      expect((await download()).unwrap().size).toBe(8);
+    });
+
+    it('keeps the one that another runner finished, though this was the last try and it breaks', async () => {
+      const fileId = await asked();
+      onWrite = async () => {
+        onWrite = undefined;
+        await prepare(fileId);
+        throw new Error('The store is away');
+      };
+      await expect(prepare(fileId, true)).rejects.toThrow('The store is away');
+      expect(files.has(fileId)).toBe(true);
+      expect((await fileOf())?.state).toBe('READY');
+    });
+
+    it('is given up when whoever prepared it never said how it ended, and may be asked for again', async () => {
+      const fileId = await asked();
+      files.set(fileId, 'half of it');
+      expect(tasks(DELETE_DATA_FILE_TASK)).toEqual([{ payload: { requestId, fileId }, runAt: '2027-03-10T21:00:00.000Z' }]);
+      clock.advance({ minutes: 6 * 60 });
+      await remove(fileId);
+      expect((await fileOf())?.state).toBe('FAILED');
+      expect(files.size).toBe(0);
+      await remove(fileId);
+      expect((await fileOf())?.state).toBe('FAILED');
+      expect(await ready()).not.toBe(fileId);
+    });
+
+    it('is not given up once it is ready', async () => {
+      const fileId = await ready();
+      clock.advance({ minutes: 6 * 60 });
+      await remove(fileId);
+      expect(files.has(fileId)).toBe(true);
+      expect((await download()).isOk()).toBe(true);
     });
 
     it('does not write one that nobody wants any more, and deletes what a try before may have left', async () => {
@@ -306,7 +369,7 @@ describe('telling a person what is kept of them', () => {
       await ready();
       (await write('')).unwrap();
       (await mark()).unwrap();
-      expect(tasks(DELETE_DATA_FILE_TASK)).toHaveLength(1);
+      expect(tasks(DELETE_DATA_FILE_TASK).map(({ runAt }) => runAt)).toEqual(['2027-03-10T21:00:00.000Z', '2027-03-17T15:00:00.000Z']);
     });
   });
 

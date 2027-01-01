@@ -54,7 +54,7 @@ export interface DisclosedTicket {
   readonly messages: readonly DisclosedMessage[];
   /**
    * Only for who writes the file, to take them out of every text of this ticket: the names and the addresses of the other people who were in copy or wrote in it. Never of the
-   * person, nor of who works here.
+   * person, nor of who works here; of the help desk it was imported from, its agents are here too, since nobody knows which ones they were.
    */
   readonly others: readonly string[];
 }
@@ -69,7 +69,7 @@ export interface PersonConversations {
 // What the team wrote among themselves. Only the officer reads it, and it never goes in the file (golden rule 2).
 
 /**
- * `NOTE`: an internal note. `REQUEST`: what an internal request born from the ticket says. `ESCALATION`: what somebody wrote in an escalation. `SUBJECT`: the one the team works
+ * `NOTE`: an internal note. `REQUEST`: a message of an internal request born from the ticket. `ESCALATION`: what somebody wrote in an escalation. `SUBJECT`: the one the team works
  * with, when it is another one. `FIELD`: the value of a field the customer does not see. `TAGS`: the tags of the ticket.
  */
 export const INTERNAL_TEXT_KINDS = ['NOTE', 'REQUEST', 'ESCALATION', 'SUBJECT', 'FIELD', 'TAGS'] as const;
@@ -84,7 +84,7 @@ export interface InternalText {
   readonly text: string;
 }
 
-/** Implemented by the ticketing and the escalations contexts. `ticketIds`: of the tickets the person opened. */
+/** Implemented by the ticketing and the escalations contexts. `ticketIds`: of the tickets the person opened, and of the internal requests born from them. */
 export interface InternalTextSource {
   readonly context: 'ticketing' | 'escalations';
   /** How many each ticket has. One without any is left out. */

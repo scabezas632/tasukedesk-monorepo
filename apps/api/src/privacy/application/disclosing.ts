@@ -6,7 +6,7 @@ import type { Disclosure, FileLanguage } from '../domain/data-file.js';
 import type { DisclosureRefusal } from '../domain/personal-data-request.js';
 import { InvalidPersonalDataRequestError, PersonalDataFileNotReadyError } from '../domain/privacy.errors.js';
 import type { PersonalDataIdentityNotCheckedError, PersonalDataNotAllowedError, PersonalDataPersonNotMarkedError, PersonalDataRequestNotFoundError } from '../domain/privacy.errors.js';
-import { preparationOf } from './data-file-tasks.js';
+import { givingUpOf, preparationOf } from './data-file-tasks.js';
 import { disclosureScopeOf } from './disclosure-scope.js';
 import type { DisclosureScope } from './disclosure-scope.js';
 import type { ErasurePlanningDeps } from './erasure-planning.js';
@@ -37,7 +37,7 @@ async function toRead(deps: DisclosingDeps, query: Query): Promise<Result<{ read
   return request.disclosureToRead().map((disclosure) => ({ disclosure, name: request.toSnapshot().person?.name ?? null }));
 }
 
-export interface DisclosurePreview extends Pick<DisclosureScope, 'contacts' | 'tickets' | 'inCopy' | 'withheld'> {
+export interface DisclosurePreview extends Pick<DisclosureScope, 'contacts' | 'tickets' | 'takenPart' | 'withheld'> {
   /** The addresses that are only in copy. */
   readonly copyAddresses: readonly string[];
   readonly mentions: readonly Mention[];
@@ -53,12 +53,12 @@ export class PreviewDisclosure {
     const found = await toRead(this.deps, query);
     if (found.isErr()) return found;
     const { disclosure, name } = found.unwrap();
-    const { contacts, tickets, inCopy, mentions, withheld } = await disclosureScopeOf(this.deps, disclosure, name);
+    const { contacts, tickets, takenPart, mentions, withheld } = await disclosureScopeOf(this.deps, disclosure, name);
     return Ok({
       contacts,
       copyAddresses: disclosure.addresses,
       tickets,
-      inCopy,
+      takenPart,
       mentions: mentions.slice(0, MAX_MENTIONS).map(({ textId, kind, ticketId, ticketNumber, writtenAt, around }) => ({ textId, kind, ticketId, ticketNumber, writtenAt, around })),
       moreMentions: mentions.length > MAX_MENTIONS,
       withheld,
@@ -67,7 +67,10 @@ export class PreviewDisclosure {
   }
 }
 
-/** What the team wrote among themselves about one ticket of the person, whole: the officer decides what of it is told (golden rule 2). Only of a ticket the person opened. */
+/**
+ * What the team wrote among themselves about one ticket of the person, and in the internal requests born from it, whole: the officer decides what of it is told (golden rule 2).
+ * Only of a ticket the person opened.
+ */
 export class ReadInternalTexts {
   constructor(private readonly deps: DisclosingDeps) {}
 
@@ -75,9 +78,11 @@ export class ReadInternalTexts {
     const found = await toRead(this.deps, query);
     if (found.isErr()) return found;
     const ticketId = canonicalUuid(query.ticketId);
-    const own = await this.deps.personTickets.ownedBy(found.unwrap().disclosure.contactIds);
+    const { personTickets, sources } = this.deps;
+    const own = await personTickets.ownedBy(found.unwrap().disclosure.contactIds);
     if (ticketId === undefined || !own.some(({ id }) => id === ticketId)) return Err(new InvalidPersonalDataRequestError('ticketId'));
-    const texts = await Promise.all(this.deps.sources.internalTexts().map((source) => source.textsOf(ticketId)));
+    const ids = [ticketId, ...((await personTickets.requestsFrom([ticketId])).get(ticketId) ?? [])];
+    const texts = await Promise.all(ids.flatMap((id) => sources.internalTexts().map((source) => source.textsOf(id))));
     return Ok(texts.flat().sort((a, b) => (a.writtenAt?.getTime() ?? 0) - (b.writtenAt?.getTime() ?? 0)));
   }
 }
@@ -101,7 +106,10 @@ export class AskDataFile {
     return changeRequest(this.deps, command, async (request, ctx) => {
       const asked = request.askFile(command.language, ctx);
       const file = request.toSnapshot().disclosure?.file;
-      if (asked.isOk() && request.hasChanges && file != null) await this.deps.scheduler.schedule(preparationOf(request.id, file.id, ctx.now));
+      if (asked.isOk() && request.hasChanges && file != null) {
+        await this.deps.scheduler.schedule(preparationOf(request.id, file.id, ctx.now));
+        await this.deps.scheduler.schedule(givingUpOf(request.id, file.id, ctx.now));
+      }
       return asked;
     });
   }

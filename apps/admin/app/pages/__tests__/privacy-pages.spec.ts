@@ -438,12 +438,12 @@ describe('the page of a request to see the data, or to take them away', () => {
     expect(api.mock.calls.map(([url]) => url)).not.toContain(`${base}/erasure`);
     expect(wrapper.get(part('disclosure-count')).text()).toBe('Abrió 2 tickets.');
     expect(wrapper.findAll(part('disclosed-ticket')).map((row) => row.text())).toEqual(['IBU-2No puedo ingresar1 dic 2026', 'IBU-1Sin asunto1 nov 2026']);
-    expect(wrapper.get(part('disclosure')).text()).toContain('Participó en un ticket de otra persona: IBU-5. De ahí va solo lo que escribió.');
+    expect(wrapper.get(part('disclosure')).text()).toContain('Escribió en un ticket de otra persona: IBU-5. De ahí va solo lo que escribió.');
   });
 
   it('marks who the person is, and says what is missing for the file', async () => {
     answers[`GET ${base}`] = request({ kind: 'ACCESS', identityCheck: null });
-    answers[`GET ${base}/disclosure`] = disclosure({ contacts: [], tickets: [], inCopy: [], mentions: [], withheld: 0 });
+    answers[`GET ${base}/disclosure`] = disclosure({ contacts: [], tickets: [], takenPart: [], mentions: [], withheld: 0 });
     const wrapper = await open(RequestPage);
     expect(wrapper.get(part('missing')).text()).toBe('Antes de preparar el archivo falta: comprobar su identidad y marcar quién es.');
     expect(wrapper.get(part('prepare-file')).attributes('disabled')).toBeDefined();
@@ -496,6 +496,17 @@ describe('the page of a request to see the data, or to take them away', () => {
     await flushPromises();
     expect(sent('PUT', `${base}/extract`)).toEqual([{ text: 'Anotamos que llamaste dos veces.' }]);
     expect(save.attributes('disabled')).toBeDefined();
+  });
+
+  it('forgets what was told, and what was being typed, when one of them is not the person after all', async () => {
+    const both = [...disclosure().contacts, { ...disclosure().contacts[0]!, contactId: 'c2', displayName: 'Ana Soto' }];
+    answers[`GET ${base}/disclosure`] = disclosure({ contacts: both, extract: 'Anotamos que llamó Ana Soto.' });
+    const wrapper = await open(RequestPage);
+    await extractOf(wrapper).setValue('Anotamos que llamó Ana Soto, dos veces.');
+    answers[`GET ${base}/disclosure`] = disclosure({ extract: '' });
+    await wrapper.get(part('found')).get('input').setValue(false);
+    await flushPromises();
+    expect((extractOf(wrapper).element as HTMLTextAreaElement).value).toBe('');
   });
 
   it('never loses what was typed: not when something else is read again, nor by leaving without asking', async () => {

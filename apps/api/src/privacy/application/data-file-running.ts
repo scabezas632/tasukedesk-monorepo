@@ -6,6 +6,7 @@ import type { PersonalDataRequest } from '../domain/personal-data-request.js';
 import { deletionOf } from './data-file-tasks.js';
 import type { DisclosingDeps } from './disclosing.js';
 import { disclosureScopeOf } from './disclosure-scope.js';
+import type { DisclosureScope } from './disclosure-scope.js';
 import type { DataFileInput, DataFileWriter } from './ports/data-file-writer.js';
 import type { OrganizationFacts } from './ports/organization-facts.js';
 import type { PersonConversations } from './ports/person-data.js';
@@ -54,6 +55,13 @@ async function writeFile(
   }
 }
 
+/** Deletes the content of a file that nobody can take. A task may be delivered twice (ADR-0021): the one that is ready stays, whoever wrote it. */
+async function discardUnlessReady({ files, requests }: Pick<DataFileRunningDeps, 'files' | 'requests'>, { requestId, fileId }: DataFileCommand): Promise<void> {
+  const found = await requests.findById(requestId);
+  const file = found.isSome() ? found.unwrap().toSnapshot().disclosure?.file : undefined;
+  if (file?.id !== fileId || file.state !== 'READY') await files.delete(fileId);
+}
+
 /**
  * ADR-0191 §3: writes the file into the store and says that it is ready. Its content is under its own id, so one that stopped being wanted while it was written is deleted here,
  * and a try that left half of it is replaced by the next. It throws when it breaks, so that the scheduler tries again.
@@ -65,16 +73,21 @@ export class PrepareDataFile {
     const { files, logger } = this.deps;
     const { fileId, requestId } = command;
     const input = await this.inputOf(command);
-    if (input === undefined) return files.delete(fileId);
+    if (input === undefined) return discardUnlessReady(this.deps, command);
     try {
       const file = this.deps.writer.write(input);
       const size = await files.put(fileId, file.content);
-      if (!(await writeFile(this.deps, command, (request, ctx) => request.fileReady(fileId, { size, counts: file.counts() }, ctx)))) await files.delete(fileId);
+      if (!(await writeFile(this.deps, command, (request, ctx) => request.fileReady(fileId, { size, counts: file.counts() }, ctx)))) await discardUnlessReady(this.deps, command);
     } catch (error) {
       if (command.lastAttempt) {
-        // Why it broke is what has to be known, not that its end could not be written either.
-        const ended = [files.delete(fileId), writeFile(this.deps, command, (request, ctx) => request.fileFailed(fileId, ctx))];
-        for (const result of await Promise.allSettled(ended)) if (result.status === 'rejected') logger.error('data_file_end_not_written', { requestId, reason: nameOf(result.reason) });
+        try {
+          // First what it is, and then its content: from here on no other runner can say that it is ready.
+          await writeFile(this.deps, command, (request, ctx) => request.fileFailed(fileId, ctx));
+          await discardUnlessReady(this.deps, command);
+        } catch (failure) {
+          // Why it broke is what has to be known, not that its end could not be written either: whoever gives it up later writes it.
+          logger.error('data_file_end_not_written', { requestId, reason: nameOf(failure) });
+        }
       }
       throw error;
     }
@@ -90,14 +103,14 @@ export class PrepareDataFile {
     const file = disclosure?.file ?? null;
     if (disclosure === null || file?.id !== fileId || file.state !== 'PREPARING') return undefined;
     const { contactIds } = disclosure;
-    const { addresses, tickets, withheld } = await disclosureScopeOf(this.deps, disclosure, person?.name ?? null);
+    const scope = await disclosureScopeOf(this.deps, disclosure, person?.name ?? null);
     const [contacts, surveys, learning, incidents, facts, external] = await Promise.all([
       sources.of('contacts').read(contactIds),
       sources.of('satisfaction').read(contactIds),
       sources.of('knowledge').read(contactIds),
       sources.of('bulletins').read(contactIds),
       organization.factsFor(file.askedBy),
-      this.externalOf(contactIds, tickets.map(({ id }) => id)),
+      this.externalOf(scope),
     ]);
     return {
       language: file.language,
@@ -106,34 +119,43 @@ export class PrepareDataFile {
       requestNumber: request.number,
       preparedAt: contexts.create({ actor: systemOf(tenantId) }).now,
       contacts,
-      addresses,
-      tickets: conversations.ofPerson({ contactIds, addresses }),
+      addresses: scope.addresses,
+      tickets: conversations.ofPerson({ contactIds, addresses: scope.addresses }),
       openFile: (id) => conversations.openFile(id),
       surveys,
       learning,
       incidents,
       extract: disclosure.extract,
-      withheld,
+      withheld: scope.withheld,
       external,
       filesKeptDays: facts.filesKeptDays,
     };
   }
 
-  /** Where what they wrote is copied: their tickets and the ones of others they wrote in, not those they were only in copy of. */
-  private async externalOf(contactIds: readonly string[], own: readonly string[]): Promise<DataFileInput['external']> {
-    const answered = await this.deps.personTickets.takenPartIn({ contactIds, addresses: [] }, own);
-    const ids = [...own, ...answered.map(({ id }) => id)];
-    const found = await Promise.all(this.deps.external.all().map(async (source) => ({ destination: source.destination, tickets: new Set((await source.copiesOf(ids)).map(({ ticketId }) => ticketId)).size })));
-    return found.filter(({ tickets }) => tickets > 0);
+  /** In how many of the tickets that the file tells each service has something. What an internal request copied there is of the ticket it was born from. */
+  private async externalOf({ tickets, requests, takenPart }: DisclosureScope): Promise<DataFileInput['external']> {
+    const told = new Map([...tickets, ...takenPart].map(({ id }) => [id, id]));
+    for (const [id, born] of requests) for (const request of born) told.set(request, id);
+    const found = await Promise.all(this.deps.external.all().map(async (source) => ({ destination: source.destination, tickets: new Set((await source.copiesOf([...told.keys()])).map(({ ticketId }) => told.get(ticketId))).size })));
+    return found.filter((one) => one.tickets > 0);
   }
 }
 
-/** Its seven days are over, or something took its place. The content goes first: what says that it is deleted is always true. */
+/** Its seven days are over, something took its place, or nobody said how its preparation ended and it is given up. One that may still be downloaded stays. */
 export class DeleteDataFile {
   constructor(private readonly deps: Pick<DataFileRunningDeps, 'requests' | 'unitOfWork' | 'contexts' | 'scheduler' | 'files'>) {}
 
   async execute(command: DataFileCommand): Promise<void> {
-    await this.deps.files.delete(command.fileId);
+    const { contexts, files, requests } = this.deps;
+    const found = await requests.findById(command.requestId);
+    const file = found.isSome() ? found.unwrap().toSnapshot().disclosure?.file : undefined;
+    const state = file?.id === command.fileId ? file.state : undefined;
+    if (state === 'READY' && file?.expiresAt != null && file.expiresAt > contexts.create({ actor: systemOf(command.tenantId) }).now) return;
+    if (state === 'PREPARING') {
+      await writeFile(this.deps, command, (request, ctx) => request.fileFailed(command.fileId, ctx));
+      return discardUnlessReady(this.deps, command); // somebody may have finished it meanwhile
+    }
+    await files.delete(command.fileId); // first, so that what says that it is deleted is always true
     await writeFile(this.deps, command, (request, ctx) => request.fileDeleted(command.fileId, ctx));
   }
 }

@@ -208,15 +208,15 @@ export type ErasurePreview = z.infer<typeof erasurePreviewSchema>;
 
 /**
  * What the file of a request would tell, and where there is something that it leaves out (ADR-0191 §3). `tickets`: the ones the person opened, the newest first; `internal` is how
- * many internal texts each has. `inCopy`: the tickets of somebody else they took part in. `mentions`: what others wrote in those that names the person. `withheld`: how many texts
- * are left out, of both. `extract`: what the officer tells of them.
+ * many internal texts each has, those of the internal requests born from it included. `takenPart`: the tickets of somebody else they wrote in. `mentions`: what others wrote that
+ * names the person, in those and in the ones they were only in copy of. `withheld`: how many texts are left out, of both. `extract`: what the officer tells of them.
  */
 export const disclosurePreviewSchema = z
   .object({
     contacts: z.array(z.object(knownContact)),
     copyAddresses: z.array(z.string()),
     tickets: z.array(z.object({ id, number: z.string(), subject: z.string().nullable(), openedAt: instant, internal: z.int() })),
-    inCopy: z.array(z.object({ id, number: z.string() })),
+    takenPart: z.array(z.object({ id, number: z.string() })),
     mentions: z.array(z.object({ textId: id, kind: mentionKindSchema, ticketId: id, ticketNumber: z.string(), writtenAt: instant, around: z.string() })),
     moreMentions: z.boolean(),
     withheld: z.int(),

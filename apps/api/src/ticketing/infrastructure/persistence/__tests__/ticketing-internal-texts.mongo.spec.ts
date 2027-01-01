@@ -12,8 +12,6 @@ import type { MessageDoc } from '../message.schema.js';
 import { MongoAttachmentRepository } from '../mongo-attachment.repository.js';
 import { MongoMessageRepository } from '../mongo-message.repository.js';
 import { MongoTicketRepository } from '../mongo-ticket.repository.js';
-import { TicketDependencySchema } from '../ticket-dependency.schema.js';
-import type { TicketDependencyDoc } from '../ticket-dependency.schema.js';
 import { TicketSchema } from '../ticket.schema.js';
 import type { TicketDoc } from '../ticket.schema.js';
 import { TicketingInternalTexts } from '../ticketing-internal-texts.js';
@@ -34,9 +32,7 @@ describe('TicketingInternalTexts', () => {
     const tickets = db.connection.model<TicketDoc>('Ticket', TicketSchema);
     const messages = db.connection.model<MessageDoc>('Message', MessageSchema);
     const attachments = db.connection.model<AttachmentDoc>('Attachment', AttachmentSchema);
-    const dependencies = db.connection.model<TicketDependencyDoc>('TicketDependency', TicketDependencySchema);
     texts = new TicketingInternalTexts({
-      dependencies: scoped(dependencies),
       ticketRepository: new MongoTicketRepository(scoped(tickets), undefined as never),
       messageRepository: new MongoMessageRepository(scoped(messages), undefined as never),
       attachments: new MongoAttachmentRepository(scoped(attachments)),
@@ -45,7 +41,7 @@ describe('TicketingInternalTexts', () => {
     });
   });
   beforeEach(async () => {
-    await Promise.all(['tickets', 'messages', 'ticket_dependencies'].map((name) => db.connection.collection(name).deleteMany({})));
+    await Promise.all(['tickets', 'messages'].map((name) => db.connection.collection(name).deleteMany({})));
   });
   afterAll(async () => {
     await db.close();
@@ -80,10 +76,6 @@ describe('TicketingInternalTexts', () => {
     });
     await message(t, 'a note');
     await message(t, 'public answer', 'PUBLIC');
-    const request = await ticket(2);
-    await insert('ticket_dependencies', { _id: toBinary(idOf('d', 1)), originTicketId: toBinary(t), dependentTicketId: toBinary(request) });
-    await message(request, 'please check', 'PUBLIC');
-    await message(request, 'request note');
     const plain = await ticket(3);
 
     const found = await texts.textsOf(t);
@@ -92,12 +84,19 @@ describe('TicketingInternalTexts', () => {
       { kind: 'FIELD', label: 'Margin', writtenAt: null, text: '30%' },
       { kind: 'TAGS', label: null, writtenAt: null, text: 'VIP, Risk' },
       { kind: 'NOTE', label: null, writtenAt: expect.any(Date), text: 'a note' },
-      { kind: 'REQUEST', label: null, writtenAt: expect.any(Date), text: 'please check' },
-      { kind: 'REQUEST', label: null, writtenAt: expect.any(Date), text: 'request note' },
     ]);
     expect(await texts.countOf([t, plain])).toEqual(new Map([[t, found.length]]));
     expect(await inTenant(OTHER_TENANT_ID, () => texts.textsOf(t))).toEqual([]);
     expect(await inTenant(OTHER_TENANT_ID, () => texts.countOf([t]))).toEqual(new Map());
+  });
+
+  it('tells the whole of an internal request, which its customer knows nothing of (ADR-0110 §2)', async () => {
+    const request = await ticket(2, { source: 'INTERNAL', tagIds: [toBinary(TAG_A)], customFields: [{ fieldId: toBinary(SEEN), key: 'order', type: 'TEXT', fill: 'MANUAL', value: 'A-1' }] });
+    await message(request, 'please check', 'PUBLIC');
+    await message(request, 'request note');
+    const found = await texts.textsOf(request);
+    expect(found.map(({ kind, label, text }) => [kind, label, text])).toEqual([['SUBJECT', null, 'Same'], ['FIELD', 'Order', 'A-1'], ['TAGS', null, 'VIP'], ['REQUEST', null, 'please check'], ['REQUEST', null, 'request note']]);
+    expect(await texts.countOf([request])).toEqual(new Map([[request, 5]]));
   });
 
   it('says nothing of an erased ticket', async () => {

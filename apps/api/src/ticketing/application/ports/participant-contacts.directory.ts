@@ -15,3 +15,11 @@ export interface ParticipantContact {
 export interface ParticipantContactsDirectory {
   contactsByAddresses(addresses: readonly string[], productId: string): Promise<readonly ParticipantContact[]>;
 }
+
+/**
+ * ADR-0191 §3: the name of every contact with one of `addresses`, by the address as it was given, whatever products know them and however many they are. Only to take those people
+ * out of what somebody else is told: it is never shown, and never logged.
+ */
+export interface ParticipantNames {
+  namesOf(addresses: readonly string[]): Promise<ReadonlyMap<string, string>>;
+}

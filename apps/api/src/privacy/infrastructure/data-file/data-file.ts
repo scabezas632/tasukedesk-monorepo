@@ -69,14 +69,16 @@ async function* entriesOf(input: DataFileInput, counts: { tickets: number; messa
     counts.messages += told.messages.length;
   }
 
-  const tail = tailOf(input, numbers, withoutOthers([...everyone], language));
+  const tail = tailOf(input, numbers, withoutOthers([...everyone], language, ownOf(input)));
   yield { name: 'index.html', content: pageContent(page, head, pages, tail), modifiedAt };
   yield { name: language === 'es' ? 'datos.json' : 'data.json', content: jsonContent(head, json, tail), modifiedAt };
 }
 
+const ownOf = ({ contacts, addresses }: DataFileInput): string[] => [...contacts.flatMap(({ name, email }) => [name, email]), ...addresses];
+
 /** Yields the attachments of a ticket and answers what is said of it, which depends on which of them could be opened. */
 async function* ticketEntries(input: DataFileInput, ticket: DisclosedTicket, counts: { files: number }): AsyncGenerator<ZipEntry, FileTicket> {
-  const clean = withoutOthers(ticket.others, input.language);
+  const clean = withoutOthers(ticket.others, input.language, ownOf(input));
   const may = (text: string | null): string | null => (text === null ? null : clean(text));
   const folder = `${input.language === 'es' ? 'archivos' : 'files'}/${clean(ticket.number).replace(/[^\p{L}\p{N}_-]/gu, '_')}`;
   const written = new Map<string, FileAttachment>();

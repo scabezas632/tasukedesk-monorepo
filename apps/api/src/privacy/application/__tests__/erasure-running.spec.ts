@@ -50,6 +50,8 @@ class Desk implements PersonTickets {
   countOf = () => Promise.resolve(new Map<string, number>());
   openedBy = () => Promise.resolve(this.hers);
   ownedBy = () => Promise.resolve(this.hers);
+  wroteIn = () => Promise.resolve<TicketReference[]>([]);
+  requestsFrom = () => Promise.resolve(new Map<string, string[]>());
   takenPartIn = (_: PersonMarks, except: readonly string[]) => Promise.resolve(this.copies.filter(({ id }) => !except.includes(id)).map(({ id, number }) => ({ id, number })));
   mentionsIn = () => Promise.resolve([{ textId: NOTE, ticketId: OF_EVA.id, ticketNumber: OF_EVA.number, writtenAt: new Date('2027-01-05T10:00:00.000Z'), kind: 'NOTE' as const, around: 'Ana Rojas called' }]);
   continuedByOthers = () => Promise.resolve<TicketReference[]>([]);

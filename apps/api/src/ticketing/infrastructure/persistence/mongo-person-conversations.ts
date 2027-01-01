@@ -11,6 +11,7 @@ import type { AttachmentStore } from '../../application/ports/attachment.store.j
 import type { ContactDirectory } from '../../application/ports/contact.directory.js';
 import type { CustomFieldFormDirectory } from '../../application/ports/custom-field-form.directory.js';
 import type { InternalSenderDirectory } from '../../application/ports/internal-sender.directory.js';
+import type { ParticipantNames } from '../../application/ports/participant-contacts.directory.js';
 import { AttachmentState } from '../../domain/attachment.js';
 import type { Attachment } from '../../domain/attachment.js';
 import type { AttachmentRepository } from '../../domain/attachment.repository.js';
@@ -86,6 +87,7 @@ export interface PersonConversationSources {
   readonly products: Pick<ProductRepository, 'findById'>;
   readonly topics: Pick<TopicTreeRepository, 'findByProduct'>;
   readonly contacts: Pick<ContactDirectory, 'snapshotOf'>;
+  readonly participants: ParticipantNames;
   readonly agents: Pick<InternalSenderDirectory, 'activeAgentByEmail'>;
 }
 
@@ -171,7 +173,7 @@ export class MongoPersonConversations implements PersonConversations {
     const [productName, topicName, messages, fields, others] = await Promise.all([
       this.productNameOf(ticket.productId),
       this.topicNameOf(ticket.productId, ticket.topicId),
-      this.messagesOf(id, theirs, marks),
+      this.messagesOf(id, theirs, marks, of),
       opened ? this.fieldsOf(ticket) : [],
       // The name the ticket was opened with is the person's too, though their contact may be called otherwise now.
       this.othersOf(ticket, marks, opened ? new Set([...own, normal(ticket.contact.displayName), normal(ticket.contact.email)]) : own),
@@ -192,7 +194,8 @@ export class MongoPersonConversations implements PersonConversations {
     };
   }
 
-  private async messagesOf(ticketId: string, thread: readonly Message[], marks: ReadonlySet<string>): Promise<readonly DisclosedMessage[]> {
+  /** In a ticket of somebody else an e-mail of theirs goes without what it quotes, which others wrote; in their own one they read it whole. */
+  private async messagesOf(ticketId: string, thread: readonly Message[], marks: ReadonlySet<string>, of: Of): Promise<readonly DisclosedMessage[]> {
     const withFiles = thread.filter((message) => message.attachmentIds.length > 0);
     const rows = withFiles.length === 0 ? [] : await this.sources.attachments.findByMessages(withFiles.map((message) => message.id));
     const byId = new Map(rows.map((row) => [row.id, row]));
@@ -201,7 +204,7 @@ export class MongoPersonConversations implements PersonConversations {
       return {
         writtenAt: createdAt,
         author: author.type !== 'CONTACT' ? ('SUPPORT' as const) : marks.has(author.id) ? ('PERSON' as const) : ('OTHER_PERSON' as const),
-        text: message.plainTextForCustomer(),
+        text: of === 'OPENED' ? message.plainTextForCustomer() : message.plainTextOfAuthor(),
         files: message.attachmentIds.flatMap((fileId) => {
           const file = byId.get(fileId);
           // A derived file is the agents' only: the customer never learns it exists (ADR-0048 §6).
@@ -225,7 +228,10 @@ export class MongoPersonConversations implements PersonConversations {
     });
   }
 
-  /** The names and addresses of the other people of the ticket, read from every message, since a copy of any of them may be quoted in what the person reads. */
+  /**
+   * The names and addresses of the other people of the ticket, read from every message, since a copy of any of them may be quoted in what the person reads. Somebody who was only
+   * in copy has no name here: their contact has it. An author that an import brought counts too, though some were agents of the help desk before.
+   */
   private async othersOf(ticket: TicketSnapshot, marks: ReadonlySet<string>, own: ReadonlySet<string>): Promise<readonly string[]> {
     const ticketId = toBinary(ticket.id);
     const rows = await this.sources.messages.driver.find({ ticketId }, { projection: { author: 1, 'pii.authorName': 1, 'pii.copyAdd': 1, 'pii.copyRemove': 1, 'pii.deliveredCc': 1 } });
@@ -243,9 +249,11 @@ export class MongoPersonConversations implements PersonConversations {
       if (contact.isSome()) names.push(contact.unwrap().displayName, contact.unwrap().email);
       if (writer === ticket.contactId) names.push(ticket.contact.displayName, ticket.contact.email);
     }
+    const outside: string[] = [];
     for (const address of new Set(addresses)) {
-      if ((await this.sources.agents.activeAgentByEmail(address)).isNone()) names.push(address);
+      if (!own.has(normal(address)) && (await this.sources.agents.activeAgentByEmail(address)).isNone()) outside.push(address);
     }
+    names.push(...outside, ...(await this.sources.participants.namesOf(outside)).values());
     return [...new Set(names)].filter((name) => name.trim() !== '' && !own.has(normal(name)));
   }
 

@@ -44,12 +44,12 @@ export class DisclosuresController {
   @ApiOk(disclosurePreviewSchema)
   @ApiProblems(401, 403, 404, 409, 500)
   async preview(@Param({ schema: requestPath }) path: RequestPath, @CurrentActor() actor: AgentActorRef): Promise<DisclosurePreview> {
-    const { contacts, copyAddresses, tickets, inCopy, mentions, moreMentions, withheld, extract } = orProblem(await this.previewDisclosure.execute({ actor, requestId: path.id }));
+    const { contacts, copyAddresses, tickets, takenPart, mentions, moreMentions, withheld, extract } = orProblem(await this.previewDisclosure.execute({ actor, requestId: path.id }));
     return {
       contacts: [...contacts],
       copyAddresses: [...copyAddresses],
       tickets: tickets.map(({ id, number, subject, openedAt, internal }) => ({ id, number, subject, openedAt: openedAt.toISOString(), internal })),
-      inCopy: [...inCopy],
+      takenPart: [...takenPart],
       mentions: mentions.map((mention) => ({ ...mention, writtenAt: mention.writtenAt.toISOString() })),
       moreMentions,
       withheld,

@@ -59,7 +59,7 @@ export const disclosure = (over: Partial<DisclosurePreview> = {}): DisclosurePre
     { id: 't2', number: 'IBU-2', subject: 'No puedo ingresar', openedAt: '2026-12-01T12:00:00.000Z', internal: 2 },
     { id: 't1', number: 'IBU-1', subject: null, openedAt: '2026-11-01T12:00:00.000Z', internal: 0 },
   ],
-  inCopy: [{ id: 't5', number: 'IBU-5' }],
+  takenPart: [{ id: 't5', number: 'IBU-5' }],
   mentions: [{ textId: 'm1', ticketId: 't5', ticketNumber: 'IBU-5', writtenAt: '2026-12-03T12:00:00.000Z', kind: 'NOTE', around: '…hablé con Ana Rojas por el acceso…' }],
   moreMentions: false,
   withheld: 3,

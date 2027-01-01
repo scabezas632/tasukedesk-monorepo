@@ -50,6 +50,10 @@ export interface PersonTickets {
    * (ADR-0110 §2).
    */
   ownedBy(contactIds: readonly string[]): Promise<readonly PersonTicket[]>;
+  /** The tickets of somebody else where those contacts wrote, as they know them: without the ones that were erased nor any internal request. */
+  wroteIn(contactIds: readonly string[]): Promise<readonly TicketReference[]>;
+  /** By ticket, the internal requests born from it, and the ones born from those. One without any is left out. */
+  requestsFrom(ticketIds: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>>;
   /** The tickets of somebody else, not in `except`, where they wrote or one of their addresses is or was in copy. */
   takenPartIn(marks: PersonMarks, except: readonly string[]): Promise<readonly TicketReference[]>;
   /**

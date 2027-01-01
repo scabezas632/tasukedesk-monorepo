@@ -17,7 +17,7 @@ describe('the file with the data of a person (ADR-0191 §3)', () => {
   });
 
   it('reads it whole as a Blob with its exact bytes, never as text', async () => {
-    const blob = (await clientOver(() => Promise.resolve(zip())).disclosuresDownload('r1')) as unknown as Blob;
+    const blob = await clientOver(() => Promise.resolve(zip())).disclosuresDownload('r1');
     expect(blob).toBeInstanceOf(Blob);
     expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([0x50, 0x4b, 0xff, 0x00]);
   });

@@ -11274,7 +11274,7 @@
     "person": {
       "title": "Quién es",
       "purpose": "Marca todos los contactos y direcciones que son de esta persona. Los contactos no se unen.",
-      "filePurpose": "Marca todos los contactos y direcciones que son de esta persona: el archivo dice lo que hay de ellos. Si cambias algo, hay que prepararlo otra vez.",
+      "filePurpose": "Marca todos los contactos y direcciones que son de esta persona: el archivo dice lo que hay de ellos. Si cambias algo, hay que prepararlo otra vez. Si quitas a alguien, también se borra lo que contaste de los textos internos.",
       "searchPurpose": "Busca lo que hay de esta persona por su correo o su nombre.",
       "lockedPurpose": "Los contactos y direcciones que se eliminan.",
       "search": "Buscar por el correo completo o parte del nombre",
@@ -11333,7 +11333,7 @@
       "nobody": "Marca quién es la persona para ver qué dice el archivo.",
       "tickets": "No abrió ningún ticket. | Abrió un ticket. | Abrió {count} tickets.",
       "also": "Además van su ficha de contacto, sus encuestas, su avance en la academia y los incidentes en que dijo que le pasaba lo mismo.",
-      "inCopy": "Participó en un ticket de otra persona: {list}. De ahí va solo lo que escribió. | Participó en {count} tickets de otras personas: {list}. De ahí va solo lo que escribió."
+      "takenPart": "Escribió en un ticket de otra persona: {list}. De ahí va solo lo que escribió. | Escribió en {count} tickets de otras personas: {list}. De ahí va solo lo que escribió."
     },
     "internal": {
       "title": "Lo que el equipo escribió",
