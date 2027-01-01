@@ -1,8 +1,8 @@
 import { mentionReplacer } from '../../domain/mentions.js';
 import { WORDS, type DataFileLanguage } from './data-file-words.js';
 
-/** A word with a sign written as in an address of the web. */
-const ENCODED = /\S*%[0-9a-f]{2}\S*/giu;
+/** A sign written as in an address of the web. */
+const ENCODED = /%[0-9a-f]{2}/iu;
 /** An address may carry another one inside, to go back to. */
 const MAX_DEPTH = 3;
 
@@ -32,7 +32,8 @@ export function withoutOthers(others: readonly string[], language: DataFileLangu
   const replaced = mentionReplacer(others, WORDS[language].otherPerson, own);
   return (text) =>
     replaced(
-      text.replace(ENCODED, (word) => {
+      text.replace(/\S+/gu, (word) => {
+        if (!ENCODED.test(word)) return word;
         const read = decoded(word);
         const clean = replaced(read);
         return clean === read ? word : clean;
