@@ -172,6 +172,39 @@ versión anterior hasta **35 días más**; con GridFS, en los respaldos de `mong
 | `GET /v1/installation/attachment-retention/preview?days=&startsFrom=` | `PreviewAttachmentRetention` | 200 `{ count, bytes }` | Los mismos lectores. No borra nada; cuenta con el mismo corte que usa la tarea. Fuera de rango, 422 `VALIDATION_FAILED` |
 | `PUT /v1/installation/attachment-retention` | `ConfigureAttachmentRetention` | 200 con la configuración vigente | Solo `TENANT_ADMIN`. `{ days, startsFrom, confirmedCount }`; `startsFrom` es `TICKET_RESOLVED` o `UPLOADED`. Fuera de rango, 422 (`VALIDATION_FAILED` por el esquema; `INVALID_ATTACHMENT_RETENTION_DATA` si lo rechaza el caso de uso) |
 
+### Solicitudes sobre datos personales (ADR-0191)
+
+La página «Privacidad», para quien tiene el permiso **«Responsable de privacidad»**. A los demás, también al administrador de la
+organización, toda ruta de esta tabla responde 403 `PERSONAL_DATA_NOT_ALLOWED`. Cómo se usa está en
+[Datos personales](14-operacion/11-datos-personales.md).
+
+| Ruta | Caso de uso | Respuesta | Reglas clave |
+|---|---|---|---|
+| `GET /v1/privacy/requests` | `ListPersonalDataRequests` | 200, por páginas | Las abiertas o las cerradas, con lo que le falta a cada una |
+| `POST /v1/privacy/requests` | `OpenPersonalDataRequest` | 201 | Qué pide, el correo, el día en que lo pidió y, opcionales, el nombre, el ticket y cómo se comprobó la identidad. El plazo corre desde ese día. No elimina nada |
+| `GET /v1/privacy/requests/:id` | `GetPersonalDataRequest` | 200 | Cerrada, ya no dice de quién era |
+| `PUT /v1/privacy/requests/:id/identity-check` | `CheckRequesterIdentity` | 204 | De una lista cerrada. No se guardan documentos |
+| `POST /v1/privacy/requests/:id/extension` | `ExtendPersonalDataRequest` | 204 | Una sola vez, 30 días, con motivo cerrado (409 `PERSONAL_DATA_REQUEST_NOT_EXTENDABLE`) |
+| `POST /v1/privacy/requests/:id/person-search` | `FindPerson` | 200 | Por correo exacto o parte del nombre. Es un `POST` para que el texto no quede en una dirección. No escribe nada |
+| `PUT /v1/privacy/requests/:id/person` | `MarkPerson` | 204 | Qué contactos y qué direcciones en copia son de la persona. Reemplaza lo marcado antes. Los contactos no se unen |
+| `GET /v1/privacy/requests/:id/erasure` | `PreviewErasure` | 200 | Qué se eliminaría ahora: tickets, mensajes, archivos, copias externas, textos de otros que la nombran y qué lo bloquea |
+| `PUT` y `DELETE …/:id/kept-tickets/:ticketId` | `KeepTicket`, `StopKeepingTicket` | 204 | Conserva un ticket, con motivo cerrado: obligación legal o reclamo |
+| `PUT` y `DELETE …/:id/chosen-texts/:messageId` | `EraseText`, `LeaveText` | 204 | Elimina también un texto de otra persona que la nombra |
+| `POST …/:id/erasure/confirmation` | `ConfirmErasure` | 204 | Con el número de la solicitud. Exige la identidad comprobada, la persona marcada y ningún ticket abierto (409 `PERSONAL_DATA_ERASURE_BLOCKED`). Comienza 24 horas después, y lo elegido ya no cambia |
+| `DELETE …/:id/erasure/confirmation` | `CancelErasure` | 204 | Hasta que comience; después, 409 `PERSONAL_DATA_ERASURE_STARTED` |
+| `POST …/:id/erasure/retry` | `RetryErasure` | 204 | Sigue un borrado que se detuvo, desde su paso |
+| `PUT` y `DELETE …/:id/external-copies/:destination` | `SettleExternalCopies` | 204 | Alguien eliminó a mano las copias de `SLACK`, `LINEAR` o `GMAIL`, o se marcó por error |
+| `POST …/:id/answer` | `AnswerPersonalDataRequest` | 204 | La cierra y olvida a la persona. Un borrado tiene que haber terminado, y sin copias pendientes (409 `PERSONAL_DATA_EXTERNAL_COPIES_PENDING`) |
+| `POST …/:id/rejection` | `RejectPersonalDataRequest` | 204 | La cierra con un motivo cerrado y olvida a la persona |
+
+El sistema, sin ruta:
+
+- **Eliminar** (`RunErasure`, tarea `privacy.erase-person`): un paso por contexto, que se puede repetir. Al final busca otra vez
+  a la persona. Si queda algo o un paso falla, se reintenta y, al agotarse los intentos, avisa.
+- **Recordar el plazo** (`RemindOfRequest`, tarea `privacy.request-reminder`): a los 7 y a los 2 días de vencer, y ese día.
+- **Volver a eliminar** (`ReapplyErasures`, el rol `privacy reapply` de la imagen): después de restaurar un respaldo y antes de
+  abrir el servicio.
+
 ### Administración de identidad por la API (slice 8a)
 
 Es la primera API que necesita el panel (ADR-0016: el panel es un cliente más). Va por HTTP, solo con el token de acceso
@@ -193,6 +226,7 @@ caso) sin repetir lo escrito. Los comandos sin nada que contar responden 204 sin
 | `PUT /v1/agents/:id/knowledge-roles/:productId` | `GrantKnowledgeRole` | 204 | ADR-0170 §9. `{ role }` (`AUTHOR` o `EDITOR`): el rol en Tasuke Dojo, aparte del de Desk. Las mismas reglas que el rol de Desk: solo `PLATFORM_ADMIN`, el producto debe existir, el mismo rol no escribe nada y nadie cambia los suyos. Queda en la auditoría |
 | `DELETE /v1/agents/:id/knowledge-roles/:productId` | `RevokeKnowledgeRole` | 204 | 404 `MEMBERSHIP_NOT_FOUND` si no tenía rol en Dojo. El de Desk no cambia |
 | `PUT` y `DELETE /v1/agents/:id/bulletin-publisher` | `SetBulletinPublisher` | 204 | ADR-0173 §9. Da o quita el rol Publicador de Tasuke Shirase, que es de la organización y no lleva producto. Solo `PLATFORM_ADMIN` y nunca sobre uno mismo (403 `SELF_ADMINISTRATION_NOT_ALLOWED`); repetirlo no escribe nada. Queda en la auditoría. `GET /v1/agents?application=BULLETINS` lista a quienes lo tienen, con los administradores de la organización, y no admite `productId` (422 `INVALID_LIST_QUERY`) |
+| `PUT` y `DELETE /v1/agents/:id/privacy-officer` | `SetPrivacyOfficer` | 204 | ADR-0191 §2. Da o quita el permiso «Responsable de privacidad», que es de la organización. Solo `PLATFORM_ADMIN` y nunca sobre uno mismo (403 `SELF_ADMINISTRATION_NOT_ALLOWED`); repetirlo no escribe nada. Queda en la auditoría |
 | `GET /v1/service-components` | `GetServiceCatalog` | 200 `{ groups, components, widgets }` | ADR-0173 §3. Los grupos en orden con sus componentes, los componentes sin grupo, el estado de cada uno (`state`: `OPERATIONAL`, `MAINTENANCE`, `DEGRADED` o `DOWN`), dónde se ve y los widgets de la organización. `onStatusPage` dice de cada grupo si su página de estado (§8) está encendida, y `ungroupedOnStatusPage`, si la general muestra los componentes sin grupo. No trae los archivados. Un rol en Desk, el Publicador o la administración de la organización (403 `SERVICE_CATALOG_NOT_ALLOWED` a los demás, también con un rol solo en Dojo) |
 | `POST /v1/component-groups` | `CreateComponentGroup` | 201 `{ id }` | ADR-0173 §3. `{ name, visibility? }`. Solo la administración de la organización, como todo lo que sigue. Sin `visibility` y con más de un widget, 422 `VISIBILITY_REQUIRED`; con uno se guarda ese. 409 `COMPONENT_GROUP_NAME_TAKEN`; 409 `COMPONENT_GROUP_LIMIT_REACHED` (20); 422 `WIDGET_NOT_AVAILABLE` |
 | `PUT` y `DELETE /v1/component-groups/:id` | `UpdateComponentGroup`, `DeleteComponentGroup` | 204 | `{ name, visibility }`. Cambiar dónde se ve vale para todos sus componentes y queda en la auditoría. Uno con componentes no se elimina (409 `COMPONENT_GROUP_NOT_EMPTY`) |

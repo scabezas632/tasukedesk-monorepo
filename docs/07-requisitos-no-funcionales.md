@@ -95,8 +95,18 @@
 
 - **Minimización hacia terceros:** Slack, Linear y notificaciones internas no reciben
   correo ni teléfono del cliente.
-- **Retención y anonimización** configurable por producto para tickets cerrados. Todavía no existe; la decide
-  [ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) (Aceptada, en curso), con el reglamento europeo (RGPD) como base.
+- **Borrar a una persona** ([ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md), con el reglamento europeo, RGPD, como
+  base). Quien tiene el permiso «Responsable de privacidad» registra la solicitud, revisa qué se elimina y lo confirma. Se
+  elimina lo personal y queda lo estadístico de sus tickets; nunca se enmascara. Cómo se hace, qué no se encuentra solo y qué
+  hacer ante una filtración: [Datos personales](14-operacion/11-datos-personales.md).
+  - **Cada colección declara qué guarda de las personas,** cuánto dura y quién la borra. Una prueba falla si falta una, así que
+    nadie agrega datos personales sin decidir cómo se eliminan.
+  - **Un respaldo restaurado trae de vuelta a quien se eliminó.** Un registro fuera de la base permite eliminarlo otra vez antes
+    de abrir el servicio (`privacy reapply`), y `doctor` avisa si falta. Guarda ids y huellas, nunca una dirección.
+  - **Todavía a mano:** ver los datos, llevárselos, corregirlos y congelarlos (etapas 2 y 4), y las copias en Slack, Linear y
+    Gmail (etapa 5).
+- **Retención** de tickets cerrados, contactos, eventos y auditoría: todavía no existe. Es la etapa 3 de ADR-0191. Hoy solo los
+  adjuntos tienen plazo ([ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md)).
 - Diseñar desde el inicio considerando la Ley 21.719 de protección de datos personales
   (rige desde el 15 de octubre de 2027: la Ley 21.855 la postergó desde el 1 de diciembre de 2026): finalidad,
   minimización, derechos de los titulares (acceso, rectificación, supresión) y registro de terceros que procesan datos.
@@ -192,7 +202,7 @@ Timeline inmutable por ticket y derivación: cambios de estado, asignación, equ
 prioridad, visibilidad, envíos y cancelaciones, con actor y fecha. Útil como evidencia
 para controles de ISO 27001. Se deriva de los eventos de dominio persistidos en el outbox
 (proyección `audit_entries`), guarda ids de actor y hechos, nunca cuerpos de mensajes ni datos de
-contacto del cliente. La retención está pendiente (ADR-0021). Los cambios de estado, el
+contacto del cliente. La retención está pendiente (ADR-0021, ADR-0191 §6): hasta entonces conserva el id de un contacto borrado. Los cambios de estado, el
 descarte (con su motivo, que es un código cerrado y no texto libre), la restauración y la reapertura de un ticket
 `SOLVED` por un mensaje del cliente (actor `SYSTEM`, con los ids del mensaje que la causó) quedan en
 esa proyección con actor y fecha; un ticket nacido de otro (seguimiento o división) guarda el tipo de origen y los ids en su

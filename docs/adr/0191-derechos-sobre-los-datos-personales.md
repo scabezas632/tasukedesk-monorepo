@@ -1,7 +1,7 @@
 # ADR-0191: Derechos sobre los datos personales y cuánto se guardan
 
 - Estado: Aceptada (2026-12-31)
-- Implementación: Pendiente (la etapa 1 está en curso)
+- Implementación: Parcial (está la etapa 1, borrar, sin publicar; faltan las etapas 2 a 5 y la revisión legal de lo marcado con ⚖)
 - Fecha: 2026-12-31
 - Decidido por el dueño del producto, 2026-12-31: Tasuke Desk toma como base el reglamento europeo (RGPD), y al borrar a
   una persona se elimina lo personal de sus tickets y se conserva lo estadístico (§4). Las solicitudes las atiende quien
@@ -221,6 +221,7 @@ pendiente a mano o imposible, con el motivo.
 | Gmail | Mover los correos a la papelera, que es lo que permite el acceso actual (`gmail.modify`) | El borrado definitivo inmediato |
 | Asistentes de IA | Nada: ya leyeron el contenido | Avisar al proveedor, si corresponde |
 | Correos ya enviados | Nada: están en la casilla de quien los recibió | — |
+| Zendesk, si el ticket se importó | Nada: la solicitud no lo lista | Eliminar el original allá, mientras esa cuenta exista |
 
 La solicitud no se cierra mientras un destino esté pendiente. Lo que Tasuke Desk todavía no borre solo aparece como una
 tarea con sus enlaces, desde la primera etapa.
@@ -231,8 +232,14 @@ tarea con sus enlaces, desde la primera etapa.
   persona.
 - **Registro de borrados.** Guarda ids de contactos y tickets, y la fecha. Se copia fuera de la base, en el almacén de
   adjuntos: si solo estuviera en ella, restaurar un respaldo viejo también lo perdería.
-- **Restaurar incluye un paso más:** `privacy reapply` vuelve a borrar lo que ya se había borrado. La guía de restauración
-  lo pide antes de abrir el servicio, y `doctor` avisa si falta.
+  - **También guarda huellas** de las direcciones y de los identificadores de los correos (Message-ID). Hacen falta para
+    reconocerlos cuando vuelven con un respaldo o con la importación. Nunca guarda una dirección, pero quien ya sospecha de una
+    y puede leer el registro puede comprobarla. No tiene plazo todavía. ⚖
+  - **Con los adjuntos en GridFS, esa copia está en la misma base.** Por eso `scripts/restore.sh` la guarda aparte antes de
+    reemplazarla. Si se pierde el servidor, se pierde lo borrado después del último respaldo: `doctor` lo avisa.
+- **Restaurar incluye un paso más:** `privacy reapply` vuelve a borrar lo que ya se había borrado, antes de abrir el servicio.
+  El script de restauración del Compose lo hace solo y, si no puede, deja el servicio detenido. En Kubernetes es un paso de la
+  guía. `doctor` avisa si falta.
 - **La importación de Zendesk consulta el registro** para no traer de vuelta un ticket borrado.
 - **La prueba** de cada solicitud es su tipo, fechas, resultado por contexto y destino, y quién la atendió. Al cerrarla se
   borran el nombre y el correo de la persona. Se conserva 3 años *(propuesto; ⚖)*.

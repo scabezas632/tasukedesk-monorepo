@@ -61,6 +61,7 @@ export const guideTree: readonly (GuideGroup | PublishedGuide)[] = [
     ['08-importar-tickets-desde-zendesk.md', 'importar-tickets-desde-zendesk'],
     ['09-importar-desde-zendesk-en-el-panel.md', 'importar-desde-zendesk-en-el-panel'],
     ['10-reglas-de-automatizacion.md', 'reglas-de-automatizacion'],
+    ['11-datos-personales.md', 'datos-personales'],
   ]),
   group('Kubernetes (EKS)', '15-despliegue-en-kubernetes.md', 'despliegue-en-kubernetes', [
     ['01-componentes-y-requisitos.md', 'componentes-y-requisitos'],

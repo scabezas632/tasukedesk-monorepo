@@ -35,6 +35,9 @@ apps/api/src/
                       `MonitoredService` says which components a service affects (§7); an alert adds the ones nobody knew (`noteAlert`), without an event.
                       `StatusPages` (§8) holds the public pages, one per group and a general one: what a page may show is decided only in
                       `application/status-page-content.ts`, for the public one, its preview and the panel alike
+  privacy/            Requests about personal data (ADR-0191), the organization's. `PersonalDataRequest` holds who the person is, what stays and the run of its erasure.
+                      It knows nobody's collections: each context registers a `PersonalDataHolder` (`erase`, `remaining`), which must be safe to repeat.
+                      `privacy reapply` builds those same holders by hand (`reapplying-over-mongo.ts`), without the application: a new one joins both places
   shared/             Kernel (shared/kernel): Result/Option, DomainEvent, Clock, ids, base errors
 ```
 
@@ -176,6 +179,10 @@ Ready-to-copy examples are in the references listed at the end.
   A status catalog is one small aggregate per product: its query use case reads it through its repository, no page. Policy first, store second, on every read.
 - Controllers that need the identity guards live in `ProductsHttpModule` / `ContactsHttpModule` (identity imports the domain modules for its ports: a controller inside them would be a
   cycle). A use case canonicalizes every id the caller typed (path and body: `canonicalUuid`) before it compares it with a membership or asks a store.
+
+- **Every collection says what it keeps about people** in `privacy/infrastructure/persistence/personal-data-inventory.ts` (ADR-0191 §4): nothing, ids, data of
+  agents, or data of customers, with how long and which context erases it. A test fails for one that is missing. A new field with data of a customer, in any
+  collection, also goes into the `PersonalDataHolder` of its context: `erase` removes it and `remaining` finds it. Never mask: erase.
 
 ## Events and async work
 

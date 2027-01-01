@@ -28,6 +28,9 @@ Tres cosas deciden lo que una persona puede hacer:
    Administra la instalación (personas, productos, integraciones), pero **por sí sola no da acceso a los
    tickets**: para trabajar en un producto necesita además un rol en él.
 
+Aparte está el permiso **«Responsable de privacidad»**, para atender a quien pide algo sobre sus datos. Tampoco es un rol de
+producto, y no da acceso a los tickets (ver [Datos personales](#datos-personales)).
+
 Los roles y los equipos siempre se administran en Tasuke Desk; nunca se leen del proveedor de identidad
 (Google Workspace u otro).
 
@@ -261,6 +264,23 @@ dos primeras.
 
 ⁴ El correo del contacto solo lo ven los miembros del equipo dueño del producto.
 
+## Datos personales
+
+Las solicitudes de «Privacidad» ([ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) §2) cruzan todos los productos, así
+que ningún rol las atiende: hace falta el permiso **«Responsable de privacidad»**, que nadie tiene al instalar.
+
+| Acción | Cualquier rol en Desk | Admin. organización | Responsable de privacidad |
+|---|---|---|---|
+| Dar o quitar el permiso | ❌ | ✅ ⁶ | ❌ |
+| Ver, registrar, extender, responder o rechazar solicitudes | ❌ | ❌ | ✅ |
+| Buscar a la persona y ver qué se elimina ²¹ | ❌ | ❌ | ✅ |
+| Eliminar los datos de una persona, y cancelarlo antes de que comience | ❌ | ❌ | ✅ |
+
+²¹ Ve el nombre y el correo de los contactos que coinciden, y los textos de tickets de otras personas que nombran a quien lo
+pidió. No abre la bandeja ni los tickets: para eso necesita además un rol en el producto.
+
+Nada de esto se puede hacer con un token de acceso personal.
+
 ## Reportes
 
 | Acción | Lector | Agente | Supervisor | Admin. producto | Admin. organización |
@@ -282,6 +302,7 @@ Los filtros por grupo de productos y por alias no cambian quién ve un reporte: 
 | Dar o quitar roles de producto, en Desk y en Tasuke Dojo | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
 | Dar o quitar el rol Publicador de Tasuke Shirase | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
 | Nombrar o quitar administradores de la organización | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
+| Dar o quitar el permiso «Responsable de privacidad» | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
 | Desactivar o reactivar una cuenta | ❌ | ❌ | ❌ | ❌ | ✅ ⁶ |
 | Proveedores de identidad | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Claves de API | ❌ | ❌ | ❌ | ❌ | ✅ |

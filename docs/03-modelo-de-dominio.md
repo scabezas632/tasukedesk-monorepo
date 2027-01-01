@@ -47,6 +47,8 @@ Un **aviso personal** (`AgentNotification`, colección `agent_notifications`) le
 | `SUBSCRIPTION_TICKET` | cada agente que sigue el contacto del ticket o su empresa, si ve el ticket, salvo quien lo causó; uno por agente aunque siga a los dos | `ticketing.ticket-opened` (contacto y empresa del ticket) y `ticketing.ticket-company-changed` hacia una empresa seguida ([ADR-0140](adr/0140-suscripcion-a-contactos-y-empresas.md) §2). La visibilidad se comprueba al crear el aviso. Un ticket en triaje o importado no avisa |
 | `MAINTENANCE_DUE` | quien publicó la mantención o, si ya no puede publicar, todos los que pueden | la tarea `bulletins.maintenance-reminder` ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §2): llegó su inicio y sigue «Programada», o su fin y sigue abierta. No es de un ticket: llega como aviso de cuenta |
 | `INCIDENT_DRAFTED` | todos los que pueden publicar | la tarea `bulletins.announce-draft` ([ADR-0173](adr/0173-comunicados-y-estado-del-servicio.md) §6): una alerta del monitoreo dejó un borrador por revisar. Llega como aviso de cuenta |
+| `PERSONAL_DATA_REQUEST_DUE` | cada responsable de privacidad | la tarea `privacy.request-reminder` ([ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) §1): a una solicitud abierta le quedan 7 o 2 días, o vence hoy. Lleva su número y el día, nunca de quién es. Llega como aviso de cuenta |
+| `PERSONAL_DATA_ERASURE` | cada responsable de privacidad | la tarea `privacy.erase-person` (ADR-0191 §4): un borrado no comenzó porque un ticket sigue abierto, se detuvo o terminó. Llega como aviso de cuenta |
 
 La regla «quién se entera de qué» es una sola, `NotificationPolicy` (aplicación), para el panel y para un futuro notificador de Slack.
 Un aviso guarda ids, el número del ticket, el producto, el tipo, el reloj de un aviso de SLA (`slaClock`: `FIRST_RESPONSE` o
@@ -1391,6 +1393,39 @@ rutas están en [04](04-casos-de-uso.md).
     apagar el portal o al cambiar la identidad de los clientes. Guarda el contacto y, si el token lo dijo, la empresa que sigue;
     nunca su nombre ni su correo.
 
+## Solicitudes sobre datos personales ([ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md))
+
+El contexto `privacy` atiende lo que una persona pide sobre sus datos. Es de la organización, nunca de un producto.
+
+- **`PersonalDataRequest`** es una solicitud, con número propio (`PRI-12`): qué pide (`kind`: `ACCESS`, `PORTABILITY`,
+  `RECTIFICATION`, `ERASURE`, `RESTRICTION` u `OBJECTION`), el día en que lo pidió (`askedOn`), hasta cuándo responder
+  (`dueOn`), cómo se comprobó la identidad y, si vino en un ticket, cuál.
+  - **El plazo** es de 30 días corridos desde `askedOn`, o un mes si es menos; 2 días hábiles para congelar. Se extiende una
+    sola vez, 30 días, con un motivo cerrado.
+  - **Termina** respondida (`ANSWERED`) o rechazada (`REJECTED`) con un motivo cerrado. Al terminar olvida el nombre y el
+    correo de la persona, y no se vuelve a abrir.
+  - **Solo se ejecuta el borrado** (`ERASURE`). Las demás se registran y lo que piden se hace a mano.
+- **El plan del borrado** vive en la solicitud: qué contactos y qué direcciones en copia son de la persona, qué tickets se
+  conservan y por qué (`KeepReason`), y qué textos de tickets ajenos también se eliminan. Un ticket abierto lo bloquea,
+  aunque se haya elegido conservarlo.
+- **La ejecución** (`ErasureRun`) se confirma escribiendo el número. Empieza 24 horas después y hasta entonces se cancela. Es
+  una tarea programada con un paso por contexto, que se puede repetir: `ticketing`, `escalations`, `satisfaction`,
+  `knowledge`, `notifications` y `contacts`. Al final se busca otra vez a la persona, y no termina mientras quede algo.
+- **`PersonalDataHolder`** es el puerto que cada contexto registra: elimina lo que guarda de una persona y dice cuánto le
+  queda. `privacy` no conoce las colecciones de nadie.
+- **El inventario** (`personal-data-inventory.ts`) declara qué guarda cada colección: nada personal, solo ids, datos de
+  agentes o datos de clientes, con cuánto dura y quién la borra. Una prueba falla si falta una.
+- **Un ticket borrado** (`Ticket.erasedAt`) conserva solo lo estadístico. No admite cambios, sea cual sea su estado
+  (`TICKET_NOT_MODIFIABLE`, `ERASED`), y su contacto es la única «Persona eliminada» (`ERASED_PERSON`), la misma para todos.
+- **Las copias en Slack, Linear y Gmail** son tareas de la solicitud, una por destino, que alguien hace a mano y marca. No se
+  puede responder mientras quede una.
+- **El registro de eliminaciones** (`ErasureRegister`) permite repetirlas al restaurar un respaldo (`ReapplyErasures`, el rol
+  `privacy reapply`). Tiene dos partes: la colección `erasure_register`, con lo que se eliminó en esta base, y un archivo en el
+  almacén de adjuntos, con todo lo que se eliminó alguna vez. Lo que tiene el archivo y no la colección es lo que trajo un
+  respaldo. Guarda ids y huellas, nunca una dirección. La importación de Zendesk y el correo entrante lo consultan para no
+  traer de vuelta un ticket ni un mensaje.
+- **Los eventos** (`privacy.*`) llevan ids, códigos y cantidades, nunca de quién son.
+
 ## Sesión del panel (ADR-0040)
 
 `AgentSession` es un agregado del contexto de identidad que respalda el refresh token del BFF del panel. Guarda solo hashes de los tokens (el vigente y los retirados), la
@@ -1601,7 +1636,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Nombre visible (del agente; lo manda el proveedor confiable) | `Agent.displayName` (`SyncAgentDisplayName` al ingresar, `RenameAgent`; evento `identity.agent-renamed`) |
 | Imagen del agente | `AgentAvatar` (`Agent.avatar`, puerto `AgentAvatarStore`; `ChangeOwnAvatar`, `RemoveOwnAvatar`, `RemoveAgentAvatar`; eventos `identity.agent-avatar-changed`, `identity.agent-avatar-removed`) |
 | Identidad vinculada (proveedor y sujeto) | `LinkedIdentity` (`Agent.identities`; `LinkOwnIdentity`, `UnlinkOwnIdentity`; eventos `identity.identity-linked`, `identity.identity-unlinked`) |
-| Aviso de cuenta (un aviso que no es de un ticket) | account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`; `ListMyAccountNotices`, `GET /v1/me/account-notices`) |
+| Aviso de cuenta (un aviso que no es de un ticket) | account notice (`AGENT_RENAMED`, `AGENT_AVATAR_REMOVED`, `MAINTENANCE_DUE`, `INCIDENT_DRAFTED`, `PERSONAL_DATA_REQUEST_DUE`, `PERSONAL_DATA_ERASURE`; `ListMyAccountNotices`, `GET /v1/me/account-notices`) |
 | Preferencias del agente | `AgentPreferences` (`Agent.preferences`; `UpdateOwnPreferences`, `PATCH /v1/me/preferences`; evento `identity.agent-preferences-updated`) |
 | Intercambio de token, auditado | `identity.token-exchanged` |
 | Ticket descartado | `DISCARDED` (estado de sistema terminal) |
@@ -1612,3 +1647,10 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Marca de entrada a un estado | status-entry mark (una por `aggregateVersion` en `ticket_status_facts`, [ADR-0114](adr/0114-tiempo-en-cada-estado.md) §2) |
 | Tramo de estado | status interval (de una marca de entrada a la siguiente; el último queda abierto; se calcula al leer, ADR-0114 §2) |
 | Tiempo en cada estado (del ticket; informe por producto) | time in status (`GET /v1/tickets/:ticketId/time-in-status`, `GET /v1/products/:productId/time-in-status-metrics`; ajuste `timeInStatusReport.minimumRole`, ADR-0114 §6) |
+| Solicitud sobre datos personales | `PersonalDataRequest` (`PRI-{secuencia}`; `OpenPersonalDataRequest`, `/v1/privacy/requests`) |
+| Responsable de privacidad | privacy officer (`Agent.privacyOfficer`; `PrivacyPolicy`) |
+| Eliminar los datos de una persona; confirmarlo, cancelarlo, reintentarlo | erasure (`ErasureRun`); `ConfirmErasure`, `CancelErasure`, `RetryErasure`, `RunErasure` |
+| Quien borra lo que guarda un contexto | `PersonalDataHolder` |
+| Conservar un ticket | `KeepTicket` (`KeepReason`: `LEGAL_DUTY`, `LEGAL_CLAIMS`) |
+| Persona eliminada | `ERASED_PERSON` |
+| Registro de eliminaciones; volver a eliminar tras restaurar | `ErasureRegister`; `ReapplyErasures` (rol `privacy reapply`) |

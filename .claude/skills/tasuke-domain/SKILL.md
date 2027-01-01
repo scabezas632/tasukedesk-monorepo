@@ -198,6 +198,17 @@ ticket whose status category is `NEW` and that never had a public agent reply in
   blocklists are out of scope. A customer message on a `DISCARDED` ticket: widget and API get 409 `CONVERSATION_CLOSED` and nothing is
   stored (ADR-0035 section 3); the email variant (stored, no reopening, one system notice for `NOT_SUPPORT`) is Phase 2.
 
+## Erasing a person (ADR-0191)
+
+- **Who**: only the «Responsable de privacidad» (`Agent.privacyOfficer`, `PrivacyPolicy`), a permission of the organization that no role includes, that nobody
+  gives themselves and that a personal access token never carries. It opens no inbox and no ticket.
+- **What**: what is personal goes and what is statistical stays. The contact is deleted. A ticket they opened loses every text, file, field and its company, and keeps number,
+  product, topic, status, priority, dates, team, agent, SLA times and the survey rating. `Ticket.erasedAt` closes it for good, whatever its status: every command on a ticket
+  refuses it (`TICKET_NOT_MODIFIABLE`, `ERASED`). All of them point to the one `ERASED_PERSON`: never group, link or search by that contact.
+- **When**: an open ticket of theirs blocks it. It is confirmed by typing the number of the request, starts 24 hours later, and until then it can be cancelled.
+- **Copies**: a split, a follow-up, a move and an internal request repeat texts: a new way of copying a ticket must leave a link the erasure can follow.
+- **Coming back**: whatever brings old data in (a restored backup, the Zendesk import, an e-mail read again) asks the register of erasures first.
+
 ## Ticketing core, slice 7a (ADR-0034)
 
 Implemented in `ticketing` (no outbound customer reply: `ReplyToCustomer` is Phase 2):
@@ -435,5 +446,7 @@ product that knows the contact (a token of the product identified them, or they 
 | Clasificar ticket de triage | `TriageTicket` (event `TicketTriaged`) |
 | Descartar ticket / restaurar | `DiscardTicket` (`SPAM`, `AUTOMATED`, `NOT_SUPPORT`; event `TicketDiscarded`) / `RestoreDiscardedTicket` (`TicketRestored`) |
 | Ticket descartado | `DISCARDED` (terminal system state) |
+| Solicitud sobre datos personales / responsable de privacidad | `PersonalDataRequest` (`PRI-12`) / `Agent.privacyOfficer` |
+| Eliminar los datos de una persona / registro de eliminaciones | erasure (`ErasureRun`) / `ErasureRegister` |
 | Quién atiende triage | any agent with a team (`TicketAccessPolicy.canWorkTriage`, ADR-0051) |
 | Número de ticket | `TicketNumber` (`{PREFIX}-{sequence}`, `TRI` reserved) |

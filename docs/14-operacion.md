@@ -40,3 +40,5 @@ por organización (ADR-0030 §2): las dos bases son todos los datos.
 7. [Tutorial: pasar los adjuntos de GridFS a S3](14-operacion/07-tutorial-migrar-adjuntos-a-s3.md) — paso a paso, de crear el bucket y sus permisos a borrar los adjuntos de GridFS.
 8. [Importar tickets desde Zendesk](14-operacion/08-importar-tickets-desde-zendesk.md) — cómo traer los tickets de una cuenta de Zendesk y hacer el corte en dos pasadas sin que los clientes lo noten.
 9. [Importar desde Zendesk en el panel](14-operacion/09-importar-desde-zendesk-en-el-panel.md) — para administradores de la organización: la misma migración desde el panel, sin línea de comandos.
+10. [Reglas de automatización](14-operacion/10-reglas-de-automatizacion.md) — qué reglas trae un producto y cómo se arman otras.
+11. [Datos personales](14-operacion/11-datos-personales.md) — cómo atender a quien pide que se eliminen sus datos, y qué hacer ante una filtración.
