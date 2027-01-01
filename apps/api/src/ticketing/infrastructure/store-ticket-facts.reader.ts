@@ -27,7 +27,8 @@ const nameOr = (found: Option<string> | undefined): string | null => (found !== 
 /**
  * `TicketFactsReader` over the stores of the ticketing, products and contacts contexts and the identity context's agent names, in the organization of the
  * request. The texts a person wrote go through the shared reader (`StoreTicketTexts`, ADR-0104 §4): the contact's exact e-mails replaced by the constant mark
- * of the tools (ADR-0070 §6; they answer an assistant, not a person's locale). The address never leaves here.
+ * of the tools (ADR-0070 §6; they answer an assistant, not a person's locale). The address never leaves here. A ticket whose data are frozen is not found
+ * (ADR-0191 §5).
  */
 export class StoreTicketFacts implements TicketFactsReader {
   private readonly texts: StoreTicketTexts;
@@ -38,12 +39,12 @@ export class StoreTicketFacts implements TicketFactsReader {
 
   async idOfNumber(number: string): Promise<Option<string>> {
     const found = await this.sources.tickets.findByNumber(number);
-    return found.isSome() ? Some(found.unwrap().id) : None;
+    return found.isSome() && !found.unwrap().frozen ? Some(found.unwrap().id) : None;
   }
 
   async factsOf(ticketId: string): Promise<Option<TicketFacts>> {
     const found = await this.sources.tickets.findById(ticketId);
-    if (found.isNone()) return None;
+    if (found.isNone() || found.unwrap().frozen) return None;
     const ticket = found.unwrap().toSnapshot();
     const [productName, companyName, statusName, topicName, assigneeName, { redact }] = await Promise.all([
       this.productNameOf(ticket.productId),

@@ -150,6 +150,7 @@ import type { McpAttachmentDownloadLinkStore, McpAttachmentRecheck, McpDownloadT
 import { CryptoMcpDownloadTokens } from './infrastructure/download/crypto-mcp-download-tokens.js';
 import { AccessMcpAttachmentRecheck } from './infrastructure/download/access-mcp-attachment-recheck.js';
 import { McpAttachmentAccess } from './application/mcp-attachment-access.js';
+import { McpTicketReader } from './application/mcp-ticket-reader.js';
 import { McpGetAttachment } from './application/mcp-get-attachment.js';
 import { getAttachmentTool } from './infrastructure/tools/get-attachment.tool.js';
 import { RecordAttachmentObtained } from '../ticketing/application/record-attachment-obtained.js';
@@ -203,11 +204,13 @@ import { MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL, MCP_ATTACHMENT_DOWNLOAD_LINKS, MCP_
       ): TicketDataReader => new StoreTicketData({ tickets, contacts, tagCatalogs, companyTags, customFields, attachments }),
       inject: [TICKET_REPOSITORY, CONTACT_REPOSITORY, TAG_CATALOG_REPOSITORY, TICKET_COMPANY_TAG_DIRECTORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, ATTACHMENT_REPOSITORY],
     },
+    // ADR-0191 §5: every tool reads a ticket through this one, never through `GetTicket` itself: the ones whose data are frozen do not exist for an assistant.
+    { provide: McpTicketReader, useFactory: (tickets: GetTicket) => new McpTicketReader(tickets), inject: [GetTicket] },
     {
       provide: GetTicketFacts,
       useFactory: (
         facts: TicketFactsReader,
-        tickets: GetTicket,
+        tickets: McpTicketReader,
         escalations: ListTicketEscalations,
         related: ListRelatedTickets,
         teams: TeamDirectory,
@@ -215,12 +218,12 @@ import { MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL, MCP_ATTACHMENT_DOWNLOAD_LINKS, MCP_
         access: McpContentAccess,
         data: TicketDataReader,
       ) => new GetTicketFacts({ facts, tickets, escalations, related, teams, agents, access, data, logger: new NestAppLogger('Mcp') }),
-      inject: [TICKET_FACTS_READER, GetTicket, ListTicketEscalations, ListRelatedTickets, TICKET_TEAM_DIRECTORY, TICKET_AGENT_DIRECTORY, McpContentAccess, TICKET_DATA_READER],
+      inject: [TICKET_FACTS_READER, McpTicketReader, ListTicketEscalations, ListRelatedTickets, TICKET_TEAM_DIRECTORY, TICKET_AGENT_DIRECTORY, McpContentAccess, TICKET_DATA_READER],
     },
     {
       // ADR-0104 §5: the timeline of `get_ticket_conversation`, read with the panel's `GetTicket` and the shared reader of the texts (§4), at the caps of the ADR.
       provide: McpTicketConversation,
-      useFactory: (facts: TicketFactsReader, tickets: GetTicket, ticketRepository: TicketRepository, contacts: ContactRepository, access: McpContentAccess) =>
+      useFactory: (facts: TicketFactsReader, tickets: McpTicketReader, ticketRepository: TicketRepository, contacts: ContactRepository, access: McpContentAccess) =>
         new McpTicketConversation({
           facts,
           access,
@@ -230,7 +233,7 @@ import { MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL, MCP_ATTACHMENT_DOWNLOAD_LINKS, MCP_
             limits: { messages: MCP_CONVERSATION_MESSAGES, textLength: MCP_MESSAGE_TEXT_LENGTH, attachmentNames: MCP_ATTACHMENT_NAMES, attachmentNameLength: MCP_ATTACHMENT_NAME_LENGTH, files: MCP_ATTACHMENT_FILES },
           }),
         }),
-      inject: [TICKET_FACTS_READER, GetTicket, TICKET_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess],
+      inject: [TICKET_FACTS_READER, McpTicketReader, TICKET_REPOSITORY, CONTACT_REPOSITORY, McpContentAccess],
     },
     {
       // ADR-0104 §5: the dialogue of `get_escalation_dialogue`, read on the escalations side with the panel's rules (ADR-0055 §6) and the shared reader of the
@@ -337,9 +340,9 @@ import { MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL, MCP_ATTACHMENT_DOWNLOAD_LINKS, MCP_
     {
       // ADR-0153: `reply_to_ticket`, the keys (client, product, scope) and the limit in front of `ReplyToCustomer`, the one way an agent writes to the customer.
       provide: McpReplyToTicket,
-      useFactory: (facts: TicketFactsReader, tickets: GetTicket, clients: McpClientSwitch, products: ProductMcpActionsSwitch, limit: MongoMcpReplyRateLimit, reply: ReplyToCustomer) =>
+      useFactory: (facts: TicketFactsReader, tickets: McpTicketReader, clients: McpClientSwitch, products: ProductMcpActionsSwitch, limit: MongoMcpReplyRateLimit, reply: ReplyToCustomer) =>
         new McpReplyToTicket({ facts, tickets, clients, products, limit, reply, logger: new NestAppLogger('Mcp') }),
-      inject: [TICKET_FACTS_READER, GetTicket, McpClientSwitch, ProductMcpActionsSwitch, MongoMcpReplyRateLimit, ReplyToCustomer],
+      inject: [TICKET_FACTS_READER, McpTicketReader, McpClientSwitch, ProductMcpActionsSwitch, MongoMcpReplyRateLimit, ReplyToCustomer],
     },
     {
       // ADR-0156 §2: the configuration of a ticket's product as the panel reads it (statuses by workflow version, topics, agents, teams), for `get_ticket_options`.
@@ -351,9 +354,9 @@ import { MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL, MCP_ATTACHMENT_DOWNLOAD_LINKS, MCP_
     {
       // ADR-0156 §2: `get_ticket_options`, the ids the write tools take, for the groups the client and the product allow.
       provide: McpTicketOptions,
-      useFactory: (facts: TicketFactsReader, tickets: GetTicket, clients: McpClientSwitch, products: ProductMcpActionsSwitch, access: McpContentAccess, data: TicketDataReader, catalog: UseCaseTicketOptionsCatalog) =>
+      useFactory: (facts: TicketFactsReader, tickets: McpTicketReader, clients: McpClientSwitch, products: ProductMcpActionsSwitch, access: McpContentAccess, data: TicketDataReader, catalog: UseCaseTicketOptionsCatalog) =>
         new McpTicketOptions({ facts, tickets, clients, products, access, data, catalog }),
-      inject: [TICKET_FACTS_READER, GetTicket, McpClientSwitch, ProductMcpActionsSwitch, McpContentAccess, TICKET_DATA_READER, UseCaseTicketOptionsCatalog],
+      inject: [TICKET_FACTS_READER, McpTicketReader, McpClientSwitch, ProductMcpActionsSwitch, McpContentAccess, TICKET_DATA_READER, UseCaseTicketOptionsCatalog],
     },
     {
       // ADR-0156 §10: the modifications an agent may make per hour, counted in Mongo apart from the replies, with the limit of the organization read on every call.
@@ -365,9 +368,9 @@ import { MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL, MCP_ATTACHMENT_DOWNLOAD_LINKS, MCP_
     {
       // ADR-0156 §7, §10: the pipeline every write tool of the four groups runs behind (Slackbot, scope, client key, ticket as the agent, product key, limit).
       provide: McpTicketAction,
-      useFactory: (facts: TicketFactsReader, tickets: GetTicket, clients: McpClientSwitch, products: ProductMcpActionsSwitch, limit: MongoMcpActionRateLimit) =>
+      useFactory: (facts: TicketFactsReader, tickets: McpTicketReader, clients: McpClientSwitch, products: ProductMcpActionsSwitch, limit: MongoMcpActionRateLimit) =>
         new McpTicketAction({ facts, tickets, clients, products, limit, logger: new NestAppLogger('Mcp') }),
-      inject: [TICKET_FACTS_READER, GetTicket, McpClientSwitch, ProductMcpActionsSwitch, MongoMcpActionRateLimit],
+      inject: [TICKET_FACTS_READER, McpTicketReader, McpClientSwitch, ProductMcpActionsSwitch, MongoMcpActionRateLimit],
     },
     {
       // ADR-0156 §3: `update_ticket`, the changes of «Editar el ticket» through the use cases of the panel.
@@ -444,8 +447,8 @@ import { MCP_ATTACHMENT_DOWNLOAD_LINK_MODEL, MCP_ATTACHMENT_DOWNLOAD_LINKS, MCP_
     {
       // ADR-0157 §2: the one check of `get_attachment` and of the re-check of a link, read with the panel's `GetTicket` and the two keys of each kind.
       provide: McpAttachmentAccess,
-      useFactory: (tickets: GetTicket, access: McpContentAccess) => new McpAttachmentAccess({ tickets, access }),
-      inject: [GetTicket, McpContentAccess],
+      useFactory: (tickets: McpTicketReader, access: McpContentAccess) => new McpAttachmentAccess({ tickets, access }),
+      inject: [McpTicketReader, McpContentAccess],
     },
     {
       // ADR-0157 §3: `get_attachment` behind the shared check, with the panel's `OpenAttachment`, the single-use link, the fact in the history and the shared reader of the texts.

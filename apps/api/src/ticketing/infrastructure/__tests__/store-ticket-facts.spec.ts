@@ -7,6 +7,7 @@ import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-
 import { InMemoryStatusCatalogRepository } from '../../../../test/in-memory/in-memory-status-catalog.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryTopicTreeRepository } from '../../../../test/in-memory/in-memory-topic-tree.repository.js';
+import { freezeTicket } from '../../../../test/support/frozen-data.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { aTriageTicket } from '../../../../test/support/triage-tickets.js';
 import { inTenant, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
@@ -194,5 +195,15 @@ describe('StoreTicketFacts', () => {
       const twice = await run(() => facts.labelsOf({ productIds: [productId, productId], agentIds: [AGENT, AGENT] }));
       expect([twice.products.size, twice.agents.size]).toEqual([1, 1]);
     });
+  });
+
+  // ADR-0191 §5: only tools outside the panel read these facts, so a ticket whose data are frozen does not exist for them, whoever asks.
+  it('finds no ticket whose data are frozen, by its number nor by its id', async () => {
+    const ticket = await stored(aProductTicket());
+    expect((await run(() => facts.idOfNumber('BIL-7'))).isSome()).toBe(true);
+    await run(() => freezeTicket(tickets, ticket.id));
+
+    expect((await run(() => facts.idOfNumber('BIL-7'))).isNone()).toBe(true);
+    expect((await run(() => facts.factsOf(ticket.id))).isNone()).toBe(true);
   });
 });

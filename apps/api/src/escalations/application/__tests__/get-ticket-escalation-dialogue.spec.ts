@@ -223,4 +223,17 @@ describe('GetTicketEscalationDialogue', () => {
 
     expect(view.escalations.map((escalation) => escalation.escalationId)).toEqual([idOf(1), idOf(2)]);
   });
+
+  // ADR-0191 §5: what the texts of an escalation say is of the customer of the ticket it was opened from.
+  it('leaves out, and does not count, the escalations opened from a ticket whose data are frozen', async () => {
+    const FROZEN = '00000000-0000-7000-8000-0000000000e9';
+    tickets.put({ id: FROZEN, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'OPEN', frozen: true });
+    await store(anEscalation(1, { tickets: [{ ticketId: FROZEN, windowKey: idOf(1) }, { ticketId: TICKET, windowKey: idOf(1) }] }), anEscalation(2));
+
+    const view = expectOk(await dialogue().execute({ actor: HELPER, ticketId: TICKET, allowedFor }));
+
+    expect(view.escalations.map(({ escalationId }) => escalationId)).toEqual([idOf(2)]);
+    expect(view.moreEscalations).toBe(0);
+    expect(texts.asked).toEqual([[TICKET]]);
+  });
 });

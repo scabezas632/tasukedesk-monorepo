@@ -67,7 +67,7 @@ export interface EscalationDialogueTexts {
 
 export interface GetTicketEscalationDialogueDeps {
   readonly escalations: Pick<EscalationRepository, 'findByTicket'>;
-  readonly tickets: Pick<EscalatedTickets, 'findFor'>;
+  readonly tickets: Pick<EscalatedTickets, 'findFor' | 'isFrozen'>;
   readonly policy: EscalationPolicy;
   /** The members of the help desk and of the teams, to tell the side of a note. */
   readonly teams: EscalationTeamDirectory;
@@ -115,11 +115,18 @@ export class GetTicketEscalationDialogue {
     if (!(await query.allowedFor(productId))) return Err(new EscalatedTicketNotFoundError());
 
     const { limits } = this.deps;
-    const shown = [...readable].sort(byOpenThenRecent).slice(0, limits.escalations);
+    const told = await this.withoutFrozen(readable);
+    const shown = [...told].sort(byOpenThenRecent).slice(0, limits.escalations);
     if (shown.length === 0) return Ok({ ticketId, productId, escalations: [], moreEscalations: 0 });
     const [redact, sideOf] = await Promise.all([this.deps.texts.redactionOf([...new Set(shown.flatMap((escalation) => escalation.ticketIds))]), this.noteSides(shown)]);
     const escalations = shown.map((escalation) => this.dialogueOf(escalation, redact, sideOf));
-    return Ok({ ticketId, productId, escalations, moreEscalations: readable.length - shown.length });
+    return Ok({ ticketId, productId, escalations, moreEscalations: told.length - shown.length });
+  }
+
+  /** ADR-0191 §5: what an escalation says is of the customer of the ticket it was opened from; with their data frozen, it is as if there were none. */
+  private async withoutFrozen(escalations: readonly Escalation[]): Promise<readonly Escalation[]> {
+    const frozen = await Promise.all(escalations.map((escalation) => this.deps.tickets.isFrozen(escalation.originTicketId)));
+    return escalations.filter((_, index) => frozen[index] !== true);
   }
 
   private dialogueOf(escalation: Escalation, redact: (text: string) => string, sideOf: (escalation: EscalationSnapshot, authorId: string) => EscalationDialogueSide | null): EscalationDialogue {
