@@ -84,24 +84,43 @@ describe('MongoPersonTickets', () => {
     expect(await tickets.openedBy([])).toEqual([]);
   });
 
-  it('follows every ticket that repeats one of theirs, and the ones that repeat those, whoever they are of', async () => {
+  it('follows every ticket that repeats one of theirs, and the ones that repeat those', async () => {
     const first = await ticket(1, ANA);
     const moved = await ticket(2, ANA, from('MOVE', first));
-    await ticket(3, EVA, from('SPLIT', moved));
-    await ticket(4, EVA, from('FOLLOW_UP', moved));
+    await ticket(3, ANA, from('SPLIT', moved));
+    await ticket(4, ANA, from('FOLLOW_UP', moved));
     const request = await ticket(5, TEAM); // an internal request born from the moved one
     await insert('ticket_dependencies', { _id: toBinary(idOf('d', 1)), originTicketId: toBinary(moved), dependentTicketId: toBinary(request) });
-    await ticket(6, TEAM, from('FOLLOW_UP', request));
+    await ticket(6, TEAM, from('FOLLOW_UP', request)); // whoever asked goes on with the same request
     await ticket(7, EVA, from('INACTIVE_PRODUCT_REPLY', first)); // what somebody else wrote to a product that is off: it repeats nothing
     const own = await ticket(8, EVA);
     await ticket(9, ANA, from('SPLIT', own)); // of hers, from one of Eva's: Eva's stays
     expect(numbers(await tickets.openedBy([ANA])).sort()).toEqual(['IBU-1', 'IBU-2', 'IBU-3', 'IBU-4', 'IBU-5', 'IBU-6', 'IBU-9']);
   });
 
+  it('does not take for theirs the follow-up that another customer opened: it is said apart, with what was made from it', async () => {
+    const first = await ticket(1, ANA);
+    const ofEva = await ticket(2, EVA, from('FOLLOW_UP', first)); // Eva was in copy and wrote when it was closed
+    await ticket(3, EVA, from('SPLIT', ofEva));
+    const request = await ticket(4, TEAM);
+    await insert('ticket_dependencies', { _id: toBinary(idOf('d', 1)), originTicketId: toBinary(ofEva), dependentTicketId: toBinary(request) });
+    await ticket(5, ANA, from('FOLLOW_UP', ofEva)); // and then she wrote again: hers
+    await ticket(6, EVA, { ...from('SPLIT', first), erasedAt: new Date('2027-01-20T00:00:00.000Z') });
+    await ticket(7, EVA);
+
+    const theirs = await tickets.openedBy([ANA]);
+    expect(numbers(theirs)).toEqual(['IBU-5', 'IBU-1']);
+    const others = await tickets.continuedByOthers(theirs.map(({ id }) => id));
+    expect([...others].sort((a, b) => a.number.localeCompare(b.number))).toEqual([2, 3, 4].map((n) => ({ id: idOf('a', n), number: `IBU-${n}` })));
+    expect(numbers(await tickets.openedBy([EVA])).sort()).toEqual(['IBU-2', 'IBU-3', 'IBU-4', 'IBU-7']); // and hers stay when it is Eva who is erased
+    expect(await tickets.continuedByOthers([])).toEqual([]);
+    expect(await inTenant(OTHER_TENANT_ID, () => tickets.continuedByOthers([first]))).toEqual([]);
+  });
+
   it('leaves out the ones that were already erased, and follows what was made from them', async () => {
     const kept = await ticket(1, ANA);
-    const erased = await ticket(2, EVA, { ...from('SPLIT', kept), erasedAt: new Date('2027-01-20T00:00:00.000Z') });
-    await ticket(3, EVA, from('FOLLOW_UP', erased));
+    const erased = await ticket(2, ANA, { ...from('SPLIT', kept), erasedAt: new Date('2027-01-20T00:00:00.000Z') });
+    await ticket(3, ANA, from('FOLLOW_UP', erased));
     expect(numbers(await tickets.openedBy([ANA]))).toEqual(['IBU-3', 'IBU-1']);
   });
 
@@ -136,9 +155,18 @@ describe('MongoPersonTickets', () => {
     const find = (text: string): string | undefined => (text.includes('Ana') ? `<${text}>` : undefined);
     const found = await tickets.mentionsIn([one], [ANA], find);
     expect(found.map(({ around }) => around)).toEqual(['<Ana, from Zendesk>', '<Ana sits next to me>', '<Ana called>']);
-    expect(found[2]).toEqual({ messageId: expect.any(String), ticketId: one, ticketNumber: 'IBU-1', writtenAt: expect.any(Date), internal: false, around: '<Ana called>' });
+    expect(found[2]).toEqual({ textId: expect.any(String), kind: 'MESSAGE', ticketId: one, ticketNumber: 'IBU-1', writtenAt: expect.any(Date), around: '<Ana called>' });
     expect(await tickets.mentionsIn([], [ANA], find)).toEqual([]);
     expect(await inTenant(OTHER_TENANT_ID, () => tickets.mentionsIn([one], [ANA], find))).toEqual([]);
+  });
+
+  it('lists the subject that names them, by its ticket, as it is or as it was written first; and the author of an imported message', async () => {
+    const [now, before, neither] = [await ticket(1, EVA, { pii: { subject: 'About Ana', originalSubject: 'Help', excerpt: '' } }), await ticket(2, EVA, { pii: { subject: 'Invoice', originalSubject: 'Ana again', excerpt: '' } }), await ticket(3, EVA)];
+    await message(neither, { type: 'AGENT', id: TEAM }, { body: 'Ana called' }, { visibility: 'INTERNAL', createdAt: new Date('2027-01-20T00:00:00.000Z') });
+    await message(neither, { type: 'IMPORTED' }, { body: 'I have the same problem', authorName: 'Ana' }, { createdAt: new Date('2027-01-21T00:00:00.000Z') });
+    const found = await tickets.mentionsIn([now, before, neither], [ANA], (text) => (text.includes('Ana') ? text : undefined));
+    expect(found.map(({ kind, ticketNumber, around }) => [kind, ticketNumber, around])).toEqual([['MESSAGE', 'IBU-3', 'Ana'], ['NOTE', 'IBU-3', 'Ana called'], ['SUBJECT', 'IBU-2', 'Ana again'], ['SUBJECT', 'IBU-1', 'About Ana']]);
+    expect(found[3]).toMatchObject({ textId: now, ticketId: now, writtenAt: new Date('2027-01-01T00:00:00.000Z') });
   });
 
   it('counts what the tickets hold: every message, whoever wrote it, and the files that are still there', async () => {

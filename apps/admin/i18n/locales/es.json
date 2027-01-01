@@ -11028,7 +11028,7 @@
       "include": "Volver a incluir",
       "includeOf": "Volver a incluir {number}",
       "showAll": "Ver los {count} tickets",
-      "inCopy": "Estuvo en copia en un ticket de otra persona: {list}. Ahí se elimina su dirección y lo que escribió. | Estuvo en copia en {count} tickets de otras personas: {list}. Ahí se elimina su dirección y lo que escribió."
+      "inCopy": "Participó en un ticket de otra persona, o alguien siguió ahí uno suyo: {list}. Se elimina su dirección y lo que escribió. | Participó en {count} tickets de otras personas, o alguien siguió ahí uno suyo: {list}. Se elimina su dirección y lo que escribió."
     },
     "texts": {
       "title": "Lo que otros escribieron de ella",
@@ -11037,6 +11037,7 @@
       "of": "{number}, {date}",
       "note": "Nota interna",
       "message": "Mensaje",
+      "subject": "Asunto del ticket",
       "more": "Hay más textos que la nombran de los que caben aquí. Marca estos primero, o búscalos en los tickets."
     },
     "run": {
@@ -11052,7 +11053,7 @@
       "finished": "Terminó el {date}. Se buscó otra vez a la persona y no quedó nada de ella.",
       "counts": "Alcanzó {tickets}, {inCopy} y {texts}.",
       "countTickets": "ningún ticket | un ticket | {count} tickets",
-      "countInCopy": "ninguno en copia | uno en copia | {count} en copia",
+      "countInCopy": "ninguno de otra persona | uno de otra persona | {count} de otras personas",
       "countTexts": "ningún texto de otros | un texto de otros | {count} textos de otros",
       "steps": {
         "ticketing": "Tickets, mensajes y archivos",

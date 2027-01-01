@@ -172,7 +172,7 @@ export class RunErasure {
         addresses: scope.addresses,
         erased: scope.erased.map(({ id }) => id),
         inCopy: scope.inCopy.map(({ id }) => id),
-        texts: scope.mentions.filter(({ erased }) => erased).map(({ messageId }) => messageId),
+        texts: scope.mentions.filter(({ erased }) => erased).map(({ textId }) => textId),
       };
       const open = scope.tickets.filter((ticket) => ticket.open).length;
       if (run.startedAt !== null && open > 0) return this.incomplete(command, actor, 'ticketing', open);

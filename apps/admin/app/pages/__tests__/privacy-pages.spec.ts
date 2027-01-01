@@ -181,7 +181,7 @@ describe('the page of a request', () => {
     const wrapper = await open(RequestPage);
     expect(wrapper.get(part('erasure-counts')).text()).toBe('2 tickets, con 7 mensajes y un archivo.');
     expect(wrapper.findAll(part('erasure-ticket'))).toHaveLength(2);
-    expect(wrapper.text()).toContain('Estuvo en copia en un ticket de otra persona: IBU-5');
+    expect(wrapper.text()).toContain('Participó en un ticket de otra persona, o alguien siguió ahí uno suyo: IBU-5');
     expect(wrapper.get(part('mention')).text()).toContain('hablé con Ana Rojas');
     expect(wrapper.get(part('external')).text()).toContain('Slack');
     expect(wrapper.get(part('external')).text()).toContain('2 copias');
@@ -259,6 +259,17 @@ describe('the page of a request', () => {
     await rows[1]!.get(part('include-ticket')).trigger('click');
     await flushPromises();
     expect(sent('DELETE', `${base}/kept-tickets/t1`)).toHaveLength(1);
+  });
+
+  it('says what each text of somebody else is: a note, a message or the subject of a ticket', async () => {
+    const [note] = preview().mentions;
+    answers[`GET ${base}/erasure`] = preview({ mentions: [note!, { ...note!, textId: 'm2', kind: 'MESSAGE' }, { ...note!, textId: 't5', kind: 'SUBJECT', around: 'Acceso de Ana Rojas' }] });
+    const wrapper = await open(RequestPage);
+    const texts = wrapper.findAll(part('mention'));
+    expect(texts.map((text, i) => text.text().includes(['Nota interna', 'Mensaje', 'Asunto del ticket'][i]!))).toEqual([true, true, true]);
+    await texts[2]!.get('input').setValue(true);
+    await flushPromises();
+    expect(sent('PUT', `${base}/chosen-texts/t5`)).toHaveLength(1);
   });
 
   it('chooses a text of somebody else', async () => {

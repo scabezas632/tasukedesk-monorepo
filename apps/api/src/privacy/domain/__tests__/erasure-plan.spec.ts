@@ -83,8 +83,8 @@ describe('what an erasure takes (ADR-0191 §1, §4)', () => {
     request.leaveText(TEXT, ctx).unwrap();
     expect(request.toSnapshot().erasure?.texts).toEqual([]);
     expect(facts(request)).toEqual([
-      { type: 'privacy.request-text-chosen', payload: { requestId: request.id, messageId: TEXT } },
-      { type: 'privacy.request-text-not-chosen', payload: { requestId: request.id, messageId: TEXT } },
+      { type: 'privacy.request-text-chosen', payload: { requestId: request.id, textId: TEXT } },
+      { type: 'privacy.request-text-not-chosen', payload: { requestId: request.id, textId: TEXT } },
     ]);
     const access = open('ACCESS');
     for (const refused of [access.eraseText(TEXT, ctx), access.leaveText(TEXT, ctx)]) expect(refused.unwrapErr()).toBeInstanceOf(PersonalDataRequestNotErasureError);

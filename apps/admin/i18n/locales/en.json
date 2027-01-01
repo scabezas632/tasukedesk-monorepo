@@ -11028,7 +11028,7 @@
       "include": "Include again",
       "includeOf": "Include {number} again",
       "showAll": "See the {count} tickets",
-      "inCopy": "They were in copy in a ticket of somebody else: {list}. Their address and what they wrote are erased there. | They were in copy in {count} tickets of other people: {list}. Their address and what they wrote are erased there."
+      "inCopy": "They took part in a ticket of somebody else, or somebody continued one of theirs there: {list}. Their address and what they wrote are erased. | They took part in {count} tickets of other people, or somebody continued one of theirs there: {list}. Their address and what they wrote are erased."
     },
     "texts": {
       "title": "What others wrote about them",
@@ -11037,6 +11037,7 @@
       "of": "{number}, {date}",
       "note": "Internal note",
       "message": "Message",
+      "subject": "Ticket subject",
       "more": "More texts name them than fit here. Mark these first, or look for the others in the tickets."
     },
     "run": {
@@ -11052,7 +11053,7 @@
       "finished": "It finished on {date}. The person was looked for again and nothing of them was left.",
       "counts": "It went over {tickets}, {inCopy} and {texts}.",
       "countTickets": "no tickets | one ticket | {count} tickets",
-      "countInCopy": "none in copy | one in copy | {count} in copy",
+      "countInCopy": "none of somebody else | one of somebody else | {count} of other people",
       "countTexts": "no texts of others | one text of others | {count} texts of others",
       "steps": {
         "ticketing": "Tickets, messages and files",

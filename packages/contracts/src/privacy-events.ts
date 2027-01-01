@@ -26,8 +26,8 @@ export const privacyEventSchemas = {
   'privacy.request-ticket-kept': z.strictObject({ requestId: id, ticketId: id, reason: z.enum(['LEGAL_DUTY', 'LEGAL_CLAIMS']) }),
   'privacy.request-ticket-not-kept': z.strictObject({ requestId: id, ticketId: id }),
   /** A message of somebody else, which names the person, is erased too, or it is not any more. */
-  'privacy.request-text-chosen': z.strictObject({ requestId: id, messageId: id }),
-  'privacy.request-text-not-chosen': z.strictObject({ requestId: id, messageId: id }),
+  'privacy.request-text-chosen': z.strictObject({ requestId: id, textId: id }),
+  'privacy.request-text-not-chosen': z.strictObject({ requestId: id, textId: id }),
   /** ADR-0191 §4: an erasure, from its confirmation to its end. `erasure-blocked`: a ticket was opened again, so it did not start. */
   'privacy.request-erasure-confirmed': z.strictObject({ requestId: id, startsAt: z.iso.datetime() }),
   'privacy.request-erasure-cancelled': facts,

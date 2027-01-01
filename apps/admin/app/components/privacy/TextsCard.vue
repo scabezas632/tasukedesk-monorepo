@@ -11,13 +11,15 @@ import UiNotice from '../ui/UiNotice.vue';
 const props = defineProps<{ preview: ErasurePreview; locked: boolean; act: SubmitPrivacy }>();
 const { t, locale } = useI18n();
 
+/** The words of each kind are written whole, so that the check of the keys finds them. */
+const KINDS: Record<ErasurePreview['mentions'][number]['kind'], string> = { MESSAGE: 'privacy.texts.message', NOTE: 'privacy.texts.note', SUBJECT: 'privacy.texts.subject' };
 /** What was ticked and is on its way; it goes back when it could not be kept. */
 const wanted = reactive(new Map<string, boolean>());
-const texts = computed(() => props.preview.mentions.map((mention) => ({ ...mention, erased: wanted.get(mention.messageId) ?? mention.erased, name: t('privacy.texts.of', { number: mention.ticketNumber, date: formatDate(mention.writtenAt, locale.value) }) })));
-async function choose(messageId: string, erase: boolean): Promise<void> {
-  wanted.set(messageId, erase);
-  await props.act({ kind: erase ? 'eraseText' : 'leaveText', messageId });
-  if (wanted.get(messageId) === erase) wanted.delete(messageId);
+const texts = computed(() => props.preview.mentions.map((mention) => ({ ...mention, erased: wanted.get(mention.textId) ?? mention.erased, name: t('privacy.texts.of', { number: mention.ticketNumber, date: formatDate(mention.writtenAt, locale.value) }) })));
+async function choose(textId: string, erase: boolean): Promise<void> {
+  wanted.set(textId, erase);
+  await props.act({ kind: erase ? 'eraseText' : 'leaveText', textId });
+  if (wanted.get(textId) === erase) wanted.delete(textId);
 }
 </script>
 
@@ -37,19 +39,19 @@ async function choose(messageId: string, erase: boolean): Promise<void> {
     <ul class="texts">
       <li
         v-for="text in texts"
-        :key="text.messageId"
+        :key="text.textId"
         class="texts__one"
         data-part="mention"
       >
         <p class="texts__of cfg-muted">
-          <span class="cfg-strong">{{ text.name }}</span> · {{ t(text.internal ? 'privacy.texts.note' : 'privacy.texts.message') }}
+          <span class="cfg-strong">{{ text.name }}</span> · {{ t(KINDS[text.kind]) }}
         </p>
         <blockquote>{{ text.around }}</blockquote>
         <UiCheckbox
           v-if="!locked"
           :label="t('privacy.texts.erase')"
           :model-value="text.erased"
-          @update:model-value="(erase: boolean) => choose(text.messageId, erase)"
+          @update:model-value="(erase: boolean) => choose(text.textId, erase)"
         />
         <p
           v-else-if="text.erased"

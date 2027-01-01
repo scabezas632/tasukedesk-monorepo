@@ -151,7 +151,9 @@ tampoco se sabe cuáles eran de la misma. Los informes por producto, tema, equip
 dejaría de contar esos tickets. ⚖
 
 **Se siguen las copias.** Un ticket dividido, movido, de seguimiento o nacido de una solicitud interna repite textos y
-archivos: el borrado recorre esos vínculos.
+archivos: el borrado recorre esos vínculos. **Solo son suyas las copias que siguen siendo de ella**: si otro cliente, que
+estaba en copia, escribió en un ticket cerrado, el de seguimiento es de ese cliente. No se borra; se trata como los tickets
+de otras personas.
 
 **Antes de borrar:**
 

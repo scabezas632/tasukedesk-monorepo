@@ -62,9 +62,9 @@ export class StopKeepingTicket {
   }
 }
 
-type TextCommand = RequestCommand & { readonly messageId: string };
+type TextCommand = RequestCommand & { readonly textId: string };
 
-/** ADR-0191 §4: a message that somebody else wrote is erased too, because it names the person. Only one of those the preview lists. */
+/** ADR-0191 §4: a text that somebody else wrote is erased too, because it names the person: a message, a note or a subject. Only one of those the preview lists. */
 export class EraseText {
   constructor(private readonly deps: ErasurePlanningDeps) {}
 
@@ -74,10 +74,10 @@ export class EraseText {
     if (loaded.isErr()) return loaded;
     const plan = loaded.unwrap().planToChange();
     if (plan.isErr()) return plan;
-    const messageId = canonicalUuid(command.messageId);
+    const textId = canonicalUuid(command.textId);
     const { mentions } = await erasureScopeOf(this.deps, plan.unwrap(), loaded.unwrap().toSnapshot().person?.name ?? null);
-    if (messageId === undefined || !mentions.some((mention) => mention.messageId === messageId)) return Err(new InvalidPersonalDataRequestError('messageId'));
-    return changeRequest(this.deps, command, (request, ctx) => request.eraseText(messageId, ctx));
+    if (textId === undefined || !mentions.some((mention) => mention.textId === textId)) return Err(new InvalidPersonalDataRequestError('textId'));
+    return changeRequest(this.deps, command, (request, ctx) => request.eraseText(textId, ctx));
   }
 }
 
@@ -85,6 +85,6 @@ export class LeaveText {
   constructor(private readonly deps: ErasurePlanningDeps) {}
 
   execute(command: TextCommand): Promise<Result<void, PlanRefusal>> {
-    return changeRequest(this.deps, command, (request, ctx) => request.leaveText(canonicalUuid(command.messageId) ?? command.messageId, ctx));
+    return changeRequest(this.deps, command, (request, ctx) => request.leaveText(canonicalUuid(command.textId) ?? command.textId, ctx));
   }
 }

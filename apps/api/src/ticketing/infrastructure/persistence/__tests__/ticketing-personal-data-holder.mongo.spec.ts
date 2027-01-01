@@ -349,6 +349,25 @@ describe('TicketingPersonalDataHolder', () => {
     expect(await row('messages', first)).toMatchObject({ version: 2 });
   });
 
+  it('empties the subject that the officer chose, and who an imported message was of; the rest of the ticket stays', async () => {
+    const id = await ticket(1, EVA, { pii: { subject: 'About Ana Perez', originalSubject: 'Ana Perez', excerpt: 'Hello', systemContext: null, customFieldTexts: [] } });
+    const other = await ticket(2, EVA, { pii: { subject: 'Ana Perez too', originalSubject: null, excerpt: '', systemContext: null, customFieldTexts: [] } });
+    await message(id, { type: 'CONTACT', id: EVA }, 'Hello');
+    const imported = await message(id, { type: 'IMPORTED' }, '', { createdAt: day(2), pii: { body: 'The same happens to me', authorName: 'Ana Perez' } });
+    const chosen = target({ inCopy: [id, other], texts: [id, imported] });
+    expect(await holder.remaining(chosen)).toBe(2);
+
+    await holder.erase(chosen);
+
+    expect(await row('tickets', id)).toMatchObject({ version: 4, statusCategory: 'SOLVED', pii: { subject: null, originalSubject: null, excerpt: 'Hello' } });
+    expect((await row('tickets', id)).erasedAt).toBeUndefined();
+    expect((await row('messages', imported)).pii).toEqual({ body: '' });
+    expect((await row('tickets', other)).pii).toMatchObject({ subject: 'Ana Perez too' }); // not chosen
+    expect(await holder.remaining(chosen)).toBe(0);
+    await holder.erase(chosen);
+    expect((await row('tickets', id)).version).toBe(4);
+  });
+
   it('erases the files they were about to send', async () => {
     const pending = await file(null, null, { uploaderType: 'CONTACT', uploadedBy: toBinary(ANA) });
     const other = await file(null, null, { uploaderType: 'CONTACT', uploadedBy: toBinary(EVA) });

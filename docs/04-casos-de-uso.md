@@ -189,7 +189,7 @@ organización, toda ruta de esta tabla responde 403 `PERSONAL_DATA_NOT_ALLOWED`.
 | `PUT /v1/privacy/requests/:id/person` | `MarkPerson` | 204 | Qué contactos y qué direcciones en copia son de la persona. Reemplaza lo marcado antes. Los contactos no se unen |
 | `GET /v1/privacy/requests/:id/erasure` | `PreviewErasure` | 200 | Qué se eliminaría ahora: tickets, mensajes, archivos, copias externas, textos de otros que la nombran y qué lo bloquea |
 | `PUT` y `DELETE …/:id/kept-tickets/:ticketId` | `KeepTicket`, `StopKeepingTicket` | 204 | Conserva un ticket, con motivo cerrado: obligación legal o reclamo |
-| `PUT` y `DELETE …/:id/chosen-texts/:messageId` | `EraseText`, `LeaveText` | 204 | Elimina también un texto de otra persona que la nombra |
+| `PUT` y `DELETE …/:id/chosen-texts/:textId` | `EraseText`, `LeaveText` | 204 | Elimina también un texto de otra persona que la nombra: un mensaje, una nota o el asunto de un ticket (su id es el del ticket) |
 | `POST …/:id/erasure/confirmation` | `ConfirmErasure` | 204 | Con el número de la solicitud. Exige la identidad comprobada, la persona marcada y ningún ticket abierto (409 `PERSONAL_DATA_ERASURE_BLOCKED`). Comienza 24 horas después, y lo elegido ya no cambia |
 | `DELETE …/:id/erasure/confirmation` | `CancelErasure` | 204 | Hasta que comience; después, 409 `PERSONAL_DATA_ERASURE_STARTED` |
 | `POST …/:id/erasure/retry` | `RetryErasure` | 204 | Sigue un borrado que se detuvo, desde su paso |

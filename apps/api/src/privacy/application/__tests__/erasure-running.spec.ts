@@ -27,7 +27,7 @@ import type { ErasureRunningDeps } from '../erasure-running.js';
 import { AnswerPersonalDataRequest, ExtendPersonalDataRequest, OpenPersonalDataRequest } from '../personal-data-request-writing.js';
 import { ExternalCopySources } from '../ports/external-copies.js';
 import type { ErasureNote } from '../ports/erasure-register.js';
-import type { PersonTicket, PersonTickets } from '../ports/person-tickets.js';
+import type { PersonTicket, PersonTickets, TicketReference } from '../ports/person-tickets.js';
 import { PersonalDataHolders } from '../ports/personal-data-holder.js';
 import type { ErasureTarget } from '../ports/personal-data-holder.js';
 import type { ErasureNotice } from '../ports/privacy.notifier.js';
@@ -50,7 +50,8 @@ class Desk implements PersonTickets {
   countOf = () => Promise.resolve(new Map<string, number>());
   openedBy = () => Promise.resolve(this.hers);
   takenPartIn = (_: PersonMarks, except: readonly string[]) => Promise.resolve(this.copies.filter(({ id }) => !except.includes(id)).map(({ id, number }) => ({ id, number })));
-  mentionsIn = () => Promise.resolve([{ messageId: NOTE, ticketId: OF_EVA.id, ticketNumber: OF_EVA.number, writtenAt: new Date('2027-01-05T10:00:00.000Z'), internal: true, around: 'Ana Rojas called' }]);
+  mentionsIn = () => Promise.resolve([{ textId: NOTE, ticketId: OF_EVA.id, ticketNumber: OF_EVA.number, writtenAt: new Date('2027-01-05T10:00:00.000Z'), kind: 'NOTE' as const, around: 'Ana Rojas called' }]);
+  continuedByOthers = () => Promise.resolve<TicketReference[]>([]);
   contentOf = () => Promise.resolve({ messages: 0, files: 0 });
   tracesOf = () => Promise.resolve(this.hers.length === 0 ? { imports: [], mails: [] } : { imports: ['zendesk:7'], mails: ['m1@acme.test'] });
   addressesIn = () => Promise.resolve([]);
@@ -178,7 +179,7 @@ describe('carrying out an erasure', () => {
 
     it('leaves out the ticket that is kept, and erases the text that was chosen', async () => {
       (await cancel()).unwrap();
-      (await new EraseText(deps).execute({ actor: officer, requestId, messageId: NOTE })).unwrap();
+      (await new EraseText(deps).execute({ actor: officer, requestId, textId: NOTE })).unwrap();
       (await new KeepTicket(deps).execute({ actor: officer, requestId, ticketId: SECOND.id, reason: 'LEGAL_CLAIMS' })).unwrap();
       (await confirm()).unwrap();
       const startsAt = new Date(clock.now().getTime() + 24 * 60 * 60_000).toISOString();

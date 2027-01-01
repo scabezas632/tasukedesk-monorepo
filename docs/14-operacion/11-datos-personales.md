@@ -70,10 +70,12 @@ de SLA y nota de la encuesta. En la bandeja dice «Datos eliminados» y ya no ad
 
 Busca a la persona por su correo exacto y por su nombre completo. **Lo demás lo tiene que revisar el responsable:**
 
-- **Textos de tickets de otras personas que la nombran.** La solicitud los lista y quedan como están, salvo los que se
-  marquen.
+- **Textos de tickets de otras personas que la nombran.** La solicitud los lista (mensajes, notas internas y asuntos) y
+  quedan como están, salvo los que se marquen.
+- **El ticket que otra persona abrió a partir de uno suyo**, por ejemplo quien estaba en copia y escribió cuando ya estaba
+  cerrado. Es de esa otra persona y no se elimina: pierde la dirección y lo que escribió quien pidió el borrado.
 - **Un nombre de pila solo** («Ana dice que…») no se busca: nombraría a cualquiera.
-- **Las derivaciones de tickets de otras personas** tampoco se revisan.
+- **Las derivaciones, los campos personalizados y los datos técnicos de tickets de otras personas** tampoco se revisan.
 - **Los contactos no se unen.** Quien escribió desde dos correos tiene dos fichas: hay que marcar las dos.
 
 ### Si el borrado se detiene

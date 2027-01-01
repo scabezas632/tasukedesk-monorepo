@@ -18,8 +18,8 @@ const requestPath = z.object({ id: anId });
 type RequestPath = z.infer<typeof requestPath>;
 const ticketPath = z.object({ id: anId, ticketId: anId });
 type TicketPath = z.infer<typeof ticketPath>;
-const messagePath = z.object({ id: anId, messageId: anId });
-type MessagePath = z.infer<typeof messagePath>;
+const textPath = z.object({ id: anId, textId: anId });
+type TextPath = z.infer<typeof textPath>;
 const destinationPath = z.object({ id: anId, destination: externalDestinationSchema });
 type DestinationPath = z.infer<typeof destinationPath>;
 
@@ -100,20 +100,20 @@ export class ErasurePlansController {
     orProblem(await this.stopKeepingTicket.execute({ actor, requestId: path.id, ticketId: path.ticketId }));
   }
 
-  /** Erases also a message that somebody else wrote. 422 for one the preview does not list. */
-  @Put(':id/chosen-texts/:messageId')
+  /** Erases also a text that somebody else wrote: a message, a note or the subject of a ticket. 422 for one the preview does not list. */
+  @Put(':id/chosen-texts/:textId')
   @ApiNoContent({ description: 'The text is erased with the rest' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
-  async chooseText(@Param({ schema: messagePath }) path: MessagePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
-    orProblem(await this.eraseText.execute({ actor, requestId: path.id, messageId: path.messageId }));
+  async chooseText(@Param({ schema: textPath }) path: TextPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.eraseText.execute({ actor, requestId: path.id, textId: path.textId }));
   }
 
   /** The text stays. Asking it twice changes nothing. */
-  @Delete(':id/chosen-texts/:messageId')
+  @Delete(':id/chosen-texts/:textId')
   @ApiNoContent({ description: 'The text stays' })
   @ApiProblems(401, 403, 404, 409, 500)
-  async leave(@Param({ schema: messagePath }) path: MessagePath, @CurrentActor() actor: AgentActorRef): Promise<void> {
-    orProblem(await this.leaveText.execute({ actor, requestId: path.id, messageId: path.messageId }));
+  async leave(@Param({ schema: textPath }) path: TextPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.leaveText.execute({ actor, requestId: path.id, textId: path.textId }));
   }
 
   /**

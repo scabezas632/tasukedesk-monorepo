@@ -15,9 +15,9 @@ export const ERASURE_DELAY_MS = 24 * 60 * 60 * 1000;
 export interface ErasureReach extends PersonMarks {
   /** Their tickets and the copies of them, which lose every text. */
   readonly erased: readonly string[];
-  /** The tickets of somebody else, which lose only what the person wrote and their addresses. */
+  /** The tickets of somebody else, which lose only what the person wrote, their addresses and the chosen `texts`. */
   readonly inCopy: readonly string[];
-  /** The messages in `inCopy` that others wrote and that lose their text too. */
+  /** What others wrote in `inCopy` and is erased too: the ids of the messages and, for a subject, of its ticket. */
   readonly texts: readonly string[];
 }
 

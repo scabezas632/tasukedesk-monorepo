@@ -10,7 +10,7 @@ const address = z.string().min(3).max(254);
 
 export const privacyRequestParams = z.object({ id: uuid });
 export const privacyTicketParams = z.object({ id: uuid, ticketId: uuid });
-export const privacyTextParams = z.object({ id: uuid, messageId: uuid });
+export const privacyTextParams = z.object({ id: uuid, textId: uuid });
 export const privacyDestinationParams = z.object({ id: uuid, destination: z.enum(['SLACK', 'LINEAR', 'GMAIL']) });
 export const privacyRequestsQuery = z
   .object({ state: z.enum(['OPEN', 'CLOSED']).optional(), limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(1000).optional() })

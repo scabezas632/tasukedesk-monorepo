@@ -44,8 +44,8 @@ const EMPTIED = {
 const SAYING_SOMETHING = { $or: [{ pii: { $ne: { body: '' } } }, { 'attachmentIds.0': { $exists: true } }, ...Object.keys(EMPTIED.$unset).map((field) => ({ [field]: { $exists: true } }))] };
 /** A common reply that is still being prepared would reach the other tickets empty: it waits for the next run. */
 const PREPARED = { status: { $ne: CommonReplyStatus.PREPARING }, 'pii.body': { $ne: '' } };
-/** What goes with the text of a message that stays somebody else's. */
-const TEXT_DETAILS = { bodyFormat: 1, 'pii.markdown': 1, 'pii.links': 1, 'pii.tables': 1 } as const;
+/** What goes with the text of a message that stays somebody else's. The name is of who wrote one that was imported. */
+const TEXT_DETAILS = { bodyFormat: 1, 'pii.authorName': 1, 'pii.markdown': 1, 'pii.links': 1, 'pii.tables': 1 } as const;
 /** The places an e-mail marks in its text, which is not there any more. */
 const TEXT_PLACES = { $set: { 'email.quoteStart': null }, $unset: { 'email.signatureStart': 1, 'email.inlineImages': 1, 'email.quotedMessages': 1 } } as const;
 const EMPTIED_TICKET = {
@@ -57,6 +57,10 @@ const EMPTIED_TICKET = {
   externalId: null, // whatever the sender chose, or the number it had in Zendesk
   companyTagIds: [],
 } as const;
+/** A message that the officer chose and still has its text or the name of who it was imported of. */
+const WITH_TEXT = { $or: [{ 'pii.body': { $ne: '' } }, { 'pii.authorName': { $exists: true } }] };
+const NO_SUBJECT = { 'pii.subject': null, 'pii.originalSubject': null } as const;
+const WITH_SUBJECT = { $or: Object.keys(NO_SUBJECT).map((path) => ({ [path]: { $ne: null } })) };
 /** The copies a reply says it was sent with. */
 const COPIES = ['pii.copyAdd', 'pii.copyRemove', 'pii.deliveredCc'] as const;
 const TAKING_PART = ['pii.participants', 'pii.awaitingFirstReply'] as const;
@@ -87,17 +91,19 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
   async remaining({ contactIds, addresses, erased, kept, texts: chosen }: ErasureTarget): Promise<number> {
     const { tickets, messages, attachments, commonReplies } = this.deps;
     const ids = { $in: erased.map(toBinary) };
-    const [opened, whole, texts, replies, files, pending, named, elsewhere] = await Promise.all([
+    const texted = { $in: chosen.map(toBinary) };
+    const [opened, whole, texts, replies, files, pending, named, subjects, elsewhere] = await Promise.all([
       tickets.driver.countDocuments({ contactId: { $in: contactIds.map(toBinary) }, _id: { $nin: kept.map(toBinary) } }),
       tickets.driver.countDocuments({ _id: ids, erasedAt: null, contactId: { $nin: contactIds.map(toBinary) } }), // a copy of theirs with another contact
       messages.driver.countDocuments({ ticketId: ids, ...SAYING_SOMETHING }),
       commonReplies.driver.countDocuments({ sourceTicketId: ids, 'pii.body': { $ne: '' } }),
       attachments.driver.countDocuments({ ticketId: ids }),
       attachments.driver.countDocuments({ ticketId: null, uploaderType: AttachmentUploaderType.CONTACT, uploadedBy: { $in: contactIds.map(toBinary) } }),
-      messages.driver.countDocuments({ _id: { $in: chosen.map(toBinary) }, 'pii.body': { $ne: '' } }),
+      messages.driver.countDocuments({ _id: texted, ...WITH_TEXT }),
+      tickets.driver.countDocuments({ _id: texted, ...WITH_SUBJECT }),
       this.tickets.takenPartIn({ contactIds, addresses }, [...kept, ...erased]),
     ]);
-    return opened + whole + texts + replies + files + pending + named + elsewhere.length;
+    return opened + whole + texts + replies + files + pending + named + subjects + elsewhere.length;
   }
 
   /** `false` when it is not there or somebody has it open again: then nothing of it is touched, and `remaining` counts it. One that a backup brought back open is nobody's: it is closed. */
@@ -148,12 +154,13 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
     await this.deleteFiles({ ticketId, messageId: messageIds }); // first: once it is emptied, the message is nobody's and its files would not be found
     const theirs = { ticketId, _id: messageIds }; // these and no other: what they write meanwhile has files of its own, and waits for the next run
     const inCopy = { $in: [...addresses] };
-    const chosen = { ticketId, _id: { $in: texts.map(toBinary) }, 'pii.body': { $ne: '' } };
+    const chosen = { ticketId, _id: { $in: texts.map(toBinary) }, ...WITH_TEXT };
     await this.deps.unitOfWork.run(async () => {
       const [first] = await messages.find({ ticketId, visibility: MessageVisibility.PUBLIC }, { projection: { author: 1, 'pii.body': 1 }, sort: { createdAt: 1, _id: 1 }, limit: 1 });
       const excerptIsTheirs = first?.author.type === 'CONTACT' && first.author.id !== undefined && contactIds.includes(fromBinary(first.author.id));
       const excerptIsChosen = first !== undefined && first.pii.body !== '' && texts.includes(fromBinary(first._id));
       if (excerptIsTheirs || excerptIsChosen) await tickets.updateOne({ _id: ticketId }, { $set: { 'pii.excerpt': '' }, $inc: { version: 1 } });
+      if (texts.includes(fromBinary(ticketId))) await tickets.updateOne({ _id: ticketId, ...WITH_SUBJECT }, { $set: NO_SUBJECT, $inc: { version: 1 } });
       await messages.updateMany({ ...chosen, 'email.messageId': { $type: 'string' } }, TEXT_PLACES);
       await messages.updateMany(chosen, { $set: { 'pii.body': '' }, $unset: TEXT_DETAILS, $inc: { version: 1 } });
       await messages.updateMany(theirs, { ...EMPTIED, $set: { ...EMPTIED.$set, 'author.id': NOBODY } });

@@ -206,7 +206,7 @@ ticket whose status category is `NEW` and that never had a public agent reply in
   product, topic, status, priority, dates, team, agent, SLA times and the survey rating. `Ticket.erasedAt` closes it for good, whatever its status: every command on a ticket
   refuses it (`TICKET_NOT_MODIFIABLE`, `ERASED`). All of them point to the one `ERASED_PERSON`: never group, link or search by that contact.
 - **When**: an open ticket of theirs blocks it. It is confirmed by typing the number of the request, starts 24 hours later, and until then it can be cancelled.
-- **Copies**: a split, a follow-up, a move and an internal request repeat texts: a new way of copying a ticket must leave a link the erasure can follow.
+- **Copies**: a split, a follow-up, a move and an internal request repeat texts: a new way of copying a ticket must leave a link the erasure can follow. A copy with another contact (the follow-up that somebody in copy opened) is that person's: it is never erased, only cleaned (`continuedByOthers`).
 - **Coming back**: whatever brings old data in (a restored backup, the Zendesk import, an e-mail read again) asks the register of erasures first.
 
 ## Ticketing core, slice 7a (ADR-0034)

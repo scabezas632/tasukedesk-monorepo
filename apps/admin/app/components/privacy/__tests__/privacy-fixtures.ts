@@ -43,7 +43,7 @@ export const preview = (over: Partial<ErasurePreview> = {}): ErasurePreview => (
     { id: 't1', number: 'IBU-1', subject: null, openedAt: '2026-11-01T12:00:00.000Z', open: false, kept: null },
   ],
   inCopy: [{ id: 't5', number: 'IBU-5' }],
-  mentions: [{ messageId: 'm1', ticketId: 't5', ticketNumber: 'IBU-5', writtenAt: '2026-12-03T12:00:00.000Z', internal: true, around: '…hablé con Ana Rojas por el acceso…', erased: false }],
+  mentions: [{ textId: 'm1', ticketId: 't5', ticketNumber: 'IBU-5', writtenAt: '2026-12-03T12:00:00.000Z', kind: 'NOTE', around: '…hablé con Ana Rojas por el acceso…', erased: false }],
   moreMentions: false,
   counts: { tickets: 2, messages: 7, files: 1 },
   external: [{ destination: 'SLACK', copies: 2 }, { destination: 'LINEAR', copies: 0 }, { destination: 'GMAIL', copies: 0 }],

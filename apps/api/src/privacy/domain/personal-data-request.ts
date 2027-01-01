@@ -243,23 +243,23 @@ export class PersonalDataRequest extends AggregateRoot<string> {
   }
 
   /** A message of somebody else that names the person is erased too. */
-  eraseText(messageId: string, ctx: DomainContext): Result<void, ErasurePlanRefusal> {
+  eraseText(textId: string, ctx: DomainContext): Result<void, ErasurePlanRefusal> {
     const plan = this.planToChange();
     if (plan.isErr()) return plan;
     const { texts } = plan.unwrap();
-    if (texts.includes(messageId)) return Ok(undefined);
-    this.state = { ...this.state, erasure: { ...plan.unwrap(), texts: [...texts, messageId] } };
-    this.emit('text-chosen', { messageId }, ctx);
+    if (texts.includes(textId)) return Ok(undefined);
+    this.state = { ...this.state, erasure: { ...plan.unwrap(), texts: [...texts, textId] } };
+    this.emit('text-chosen', { textId }, ctx);
     return Ok(undefined);
   }
 
-  leaveText(messageId: string, ctx: DomainContext): Result<void, ErasurePlanRefusal> {
+  leaveText(textId: string, ctx: DomainContext): Result<void, ErasurePlanRefusal> {
     const plan = this.planToChange();
     if (plan.isErr()) return plan;
     const { texts } = plan.unwrap();
-    if (!texts.includes(messageId)) return Ok(undefined);
-    this.state = { ...this.state, erasure: { ...plan.unwrap(), texts: texts.filter((text) => text !== messageId) } };
-    this.emit('text-not-chosen', { messageId }, ctx);
+    if (!texts.includes(textId)) return Ok(undefined);
+    this.state = { ...this.state, erasure: { ...plan.unwrap(), texts: texts.filter((text) => text !== textId) } };
+    this.emit('text-not-chosen', { textId }, ctx);
     return Ok(undefined);
   }
 

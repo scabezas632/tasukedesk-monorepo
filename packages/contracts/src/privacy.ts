@@ -157,9 +157,13 @@ export type KeepTicketReason = z.infer<typeof keepTicketReasonSchema>;
 export const keepTicketRequestSchema = z.strictObject({ reason: keepTicketReasonSchema }).meta({ id: 'KeepTicketRequest' });
 export type KeepTicketRequest = z.infer<typeof keepTicketRequestSchema>;
 
+/** What a text that names the person is: a message, an internal note, or the subject of a ticket, whose text id is the ticket's. */
+export const mentionKindSchema = z.enum(['MESSAGE', 'NOTE', 'SUBJECT']).meta({ id: 'MentionKind' });
+export type MentionKind = z.infer<typeof mentionKindSchema>;
+
 /**
  * What an erasure would take. `tickets`: those of the person and the ones that repeat them, the newest first; `kept` says why one is left out. `inCopy`: the tickets of somebody
- * else they took part in, which lose their address and what they wrote. `mentions`: what others wrote in those that names the person, which stays unless it is `erased`; the
+ * else they took part in, or that somebody else opened from one of theirs: those lose their address and what they wrote. `mentions`: what others wrote in those that names the person, which stays unless it is `erased`; the
  * chosen ones first, and `moreMentions` when not all of them fit. `counts` are of the tickets that are erased. `blocked`: one of `tickets` is still open.
  */
 export const erasurePreviewSchema = z
@@ -168,7 +172,7 @@ export const erasurePreviewSchema = z
     copyAddresses: z.array(z.string()),
     tickets: z.array(z.object({ id, number: z.string(), subject: z.string().nullable(), openedAt: instant, open: z.boolean(), kept: keepTicketReasonSchema.nullable() })),
     inCopy: z.array(z.object({ id, number: z.string() })),
-    mentions: z.array(z.object({ messageId: id, ticketId: id, ticketNumber: z.string(), writtenAt: instant, internal: z.boolean(), around: z.string(), erased: z.boolean() })),
+    mentions: z.array(z.object({ textId: id, kind: mentionKindSchema, ticketId: id, ticketNumber: z.string(), writtenAt: instant, around: z.string(), erased: z.boolean() })),
     moreMentions: z.boolean(),
     counts: z.object({ tickets: z.int(), messages: z.int(), files: z.int() }),
     external: z.array(z.object({ destination: externalDestinationSchema, copies: z.int() })),

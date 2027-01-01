@@ -13,14 +13,17 @@ export interface PersonTicket {
 
 export type TicketReference = Pick<PersonTicket, 'id' | 'number'>;
 
-/** A message that somebody else wrote and that names the person. */
+/** `SUBJECT`: of a ticket of somebody else. */
+export type MentionKind = 'MESSAGE' | 'NOTE' | 'SUBJECT';
+
+/** Something that somebody else wrote and that names the person. */
 export interface Mention {
-  readonly messageId: string;
+  /** The id of the message or, for a subject, of its ticket. */
+  readonly textId: string;
+  readonly kind: MentionKind;
   readonly ticketId: string;
   readonly ticketNumber: string;
   readonly writtenAt: Date;
-  /** An internal note. */
-  readonly internal: boolean;
   /** The part of the text that names them. */
   readonly around: string;
 }
@@ -37,11 +40,19 @@ export interface ErasureTraces {
 export interface PersonTickets {
   /** How many each contact opened. One without any is left out. */
   countOf(contactIds: readonly string[]): Promise<ReadonlyMap<string, number>>;
-  /** The ones those contacts opened and the ones that repeat them: split, moved, a follow-up, or an internal request born from them, and so on. The newest first. */
+  /**
+   * The ones those contacts opened and the ones that repeat them: split, moved, a follow-up, or an internal request born from them, and so on. The newest first. Never the one
+   * that another customer opened from one of them: that one is theirs (`continuedByOthers`).
+   */
   openedBy(contactIds: readonly string[]): Promise<readonly PersonTicket[]>;
   /** The tickets of somebody else, not in `except`, where they wrote or one of their addresses is or was in copy. */
   takenPartIn(marks: PersonMarks, except: readonly string[]): Promise<readonly TicketReference[]>;
-  /** The messages of those tickets, not written by any of the contacts, where `find` finds the person: it answers what is around, or nothing. The newest first. */
+  /**
+   * The tickets that were made from any of these and are of somebody else, and the ones made from those: when somebody in copy writes to a closed ticket, the follow-up is theirs.
+   * `ticketIds`: every ticket of the person.
+   */
+  continuedByOthers(ticketIds: readonly string[]): Promise<readonly TicketReference[]>;
+  /** The subjects of those tickets and their messages, not written by any of the contacts, where `find` finds the person: it answers what is around, or nothing. The newest first. */
   mentionsIn(ticketIds: readonly string[], contactIds: readonly string[], find: (text: string) => string | undefined): Promise<readonly Mention[]>;
   /** What those tickets hold, of whoever wrote it. */
   contentOf(ticketIds: readonly string[]): Promise<{ readonly messages: number; readonly files: number }>;

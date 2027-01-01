@@ -101,8 +101,8 @@ export type PrivacyAction =
   | { readonly kind: 'mark'; readonly contactIds: readonly string[]; readonly copyAddresses: readonly string[] }
   | { readonly kind: 'keep'; readonly ticketId: string; readonly reason: string }
   | { readonly kind: 'include'; readonly ticketId: string }
-  | { readonly kind: 'eraseText'; readonly messageId: string }
-  | { readonly kind: 'leaveText'; readonly messageId: string }
+  | { readonly kind: 'eraseText'; readonly textId: string }
+  | { readonly kind: 'leaveText'; readonly textId: string }
   | { readonly kind: 'confirm'; readonly number: string }
   | { readonly kind: 'cancel' }
   | { readonly kind: 'retry' }
@@ -136,9 +136,9 @@ export function privacyRequestOf(id: string, action: PrivacyAction): PrivacyCall
     case 'include':
       return { url: `${base}/kept-tickets/${encodeURIComponent(action.ticketId)}`, method: 'DELETE' };
     case 'eraseText':
-      return { url: `${base}/chosen-texts/${encodeURIComponent(action.messageId)}`, method: 'PUT' };
+      return { url: `${base}/chosen-texts/${encodeURIComponent(action.textId)}`, method: 'PUT' };
     case 'leaveText':
-      return { url: `${base}/chosen-texts/${encodeURIComponent(action.messageId)}`, method: 'DELETE' };
+      return { url: `${base}/chosen-texts/${encodeURIComponent(action.textId)}`, method: 'DELETE' };
     case 'confirm':
       return { url: `${base}/erasure/confirmation`, method: 'POST', body: { number: action.number } };
     case 'cancel':
