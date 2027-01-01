@@ -3,7 +3,7 @@ import type { CustomField } from '@tasuke/sdk';
 import { i18n } from '../../test-support/setup';
 import { reportCard } from '../../test-support/reports';
 import { EMPTY_DIRECTORY } from '../directory';
-import { cardProblem, daysOf, draftOf, filterDimensions, filterValues, groupingChoices, newCard, newDraft, NONE_VALUE, requestOf, sameDraft, shapeFits, withFilter, withGrouping, withMeasure } from '../report-draft';
+import { CARD_GALLERY, cardProblem, computedBy, daysOf, draftOf, filterDimensions, filterValues, groupingChoices, newCard, newDraft, NONE_VALUE, requestOf, sameDraft, shapeFits, withFilter, withGrouping, withMeasure } from '../report-draft';
 import type { DraftSources } from '../report-draft';
 
 const FIELD = '5f1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
@@ -14,7 +14,28 @@ const card = (content: Parameters<typeof reportCard>[0] = {}) => ({ ...reportCar
 
 describe('a card that is being written', () => {
   it('starts as something that can already be drawn', () => {
-    expect(newCard('new-1')).toEqual({ key: 'new-1', title: '', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TIME', step: 'WEEK' }], filters: [], shape: 'BARS', width: 'HALF' });
+    expect(newCard('new-1', [])).toEqual({ key: 'new-1', title: '', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TIME', step: 'WEEK' }], filters: [], shape: 'BARS', place: { x: 0, y: 0, w: 12, h: 9 } });
+  });
+
+  it('comes from a list of them, each one something the API takes, under a name of its own', () => {
+    const kinds = CARD_GALLERY.flatMap((group) => group.kinds);
+    for (const { kind, content } of kinds) {
+      const made = { ...newCard(kind, [card()], content), title: t(`analytics.dashboards.editor.gallery.kinds.${kind}`) };
+      expect(made.title).not.toContain('gallery.kinds');
+      expect(cardProblem(made)).toBeUndefined();
+      expect(shapeFits(made.shape, made.groupings)).toBe(true);
+      expect(withMeasure(made, made.measure)).toEqual(made);
+      expect(made.place).toMatchObject({ x: 0, y: 8 });
+    }
+    expect(new Set(kinds.map(({ kind }) => kind)).size).toBe(kinds.length);
+  });
+
+  it('is asked for again only when what it computes changes', () => {
+    const asked = computedBy(card(), 30);
+    expect(computedBy(card({ title: 'Otro', shape: 'TABLE', place: { x: 5, y: 5, w: 6, h: 6 } }), 30)).toBe(asked);
+    expect(computedBy(card({ filters: [{ by: 'SOURCE', values: [] }] }), 30)).toBe(asked);
+    expect(computedBy(card({ filters: [{ by: 'SOURCE', values: ['WEB'] }] }), 30)).not.toBe(asked);
+    expect(computedBy(card(), 31)).not.toBe(asked);
   });
 
   it('asks which hours only of a time', () => {
@@ -100,11 +121,11 @@ describe('a dashboard that is being written', () => {
 
   it('is sent whole, each card with its id only when the API gave it one', () => {
     const draft = draftOf(stored);
-    expect(requestOf({ ...draft, name: ' Soporte ', cards: [...draft.cards, { ...newCard('new-1'), title: 'Otra ' }] })).toEqual({
+    expect(requestOf({ ...draft, name: ' Soporte ', cards: [...draft.cards, { ...newCard('new-1', draft.cards), title: 'Otra ' }] })).toEqual({
       name: 'Soporte',
       periodDays: 7,
       minimumRole: 'AGENT',
-      cards: [reportCard(), { title: 'Otra', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TIME', step: 'WEEK' }], filters: [], shape: 'BARS', width: 'HALF' }],
+      cards: [reportCard(), { title: 'Otra', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TIME', step: 'WEEK' }], filters: [], shape: 'BARS', place: { x: 0, y: 8, w: 12, h: 9 } }],
     });
   });
 

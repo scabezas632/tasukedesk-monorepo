@@ -7991,7 +7991,6 @@
         "editTitle": "Edit dashboard",
         "remove": "Delete",
         "limit": "The product already has {count} dashboards. Delete one to create another.",
-        "about": "Dashboard details",
         "name": "Name",
         "nameRequired": "Enter a name.",
         "days": "Days it shows when opened",
@@ -8005,16 +8004,8 @@
           "PRODUCT_ADMIN": "Administrators only"
         },
         "cards": "Cards",
-        "cardsHint": "In the order they are shown. Up to {max}.",
-        "noCards": "Add the first card: choose what it measures and how it is grouped, and see the result before you save.",
         "add": "Add card",
-        "untitled": "Untitled card",
-        "open": "Edit {name}",
-        "close": "Close {name}",
-        "up": "Move {name} up",
-        "down": "Move {name} down",
-        "drop": "Remove {name}",
-        "moved": "{name}: place {place} of {count}.",
+        "drop": "Remove",
         "cardTitle": "Title",
         "titleRequired": "Enter a title for the card.",
         "measure": "What it measures",
@@ -8037,11 +8028,6 @@
           "TABLE": "Table"
         },
         "shapeHint": "A figure is for what is not grouped, and a line for what is grouped by time.",
-        "width": "Width",
-        "widths": {
-          "HALF": "Half a row",
-          "FULL": "Full row"
-        },
         "filters": "Filters",
         "addFilter": "Add a filter",
         "chooseFilter": "Choose what to filter by",
@@ -8052,10 +8038,8 @@
         "agents": "Figures by agent are only for supervisors and administrators: nobody else will see this card on the dashboard.",
         "preview": "Preview",
         "previewDays": "With the data of the last day. | With the data of the last {count} days.",
-        "previewWaits": "Correct the days of the dashboard to see the result.",
         "previewOf": "{title}, by {by}.",
         "save": "Save dashboard",
-        "review": "Check what is marked before you save.",
         "created": "Dashboard created.",
         "saved": "Dashboard saved.",
         "removed": "Dashboard deleted.",
@@ -8070,6 +8054,63 @@
         "notBuilder": {
           "title": "Supervisors create the dashboards",
           "text": "To create or edit dashboards of {product} you need the supervisor or the administrator role."
+        },
+        "settings": "Settings",
+        "settingsTitle": "Dashboard settings",
+        "apply": "Apply",
+        "undo": "Undo",
+        "unnamed": "Dashboard without a name",
+        "hint": "Drag each card anywhere and pull its edges or corners. It lines up when you let it go.",
+        "hintNarrow": "The place and the size of the cards are changed on a wider screen.",
+        "keysHint": "Arrows to move it; Shift and arrows to change its size.",
+        "empty": {
+          "title": "This dashboard has no cards yet",
+          "text": "Add the first one: choose one that is ready to use or create it from scratch."
+        },
+        "full": "The dashboard already has {max} cards, the most it can have.",
+        "newCard": "New card",
+        "editCard": "Edit card",
+        "arrange": "Move and resize",
+        "pad": {
+          "move": "Move",
+          "size": "Size",
+          "left": "Left",
+          "right": "Right",
+          "up": "Up",
+          "down": "Down",
+          "narrower": "Narrower",
+          "wider": "Wider",
+          "shorter": "Shorter",
+          "taller": "Taller"
+        },
+        "addedTo": "{name} was added at the end.",
+        "movedTo": "{name}: column {column}, row {row}.",
+        "sizedTo": "{name}: {width} of {columns} columns and {height} rows.",
+        "dropped": "{name} was removed. You can undo it.",
+        "changed": "{name}: changes applied.",
+        "undone": "Change undone.",
+        "gallery": {
+          "text": "Choose a card that is ready to use. You can change what it measures later.",
+          "own": "Create from scratch",
+          "ownText": "Choose what it measures, how it is grouped and how it looks.",
+          "groups": {
+            "VOLUME": "Volume",
+            "TIMES": "Times and SLA",
+            "OTHERS": "Escalations and requests"
+          },
+          "kinds": {
+            "created": "Tickets created by week",
+            "resolved": "Tickets solved by week",
+            "open": "Open tickets",
+            "byTopic": "Tickets created by topic",
+            "firstResponse": "First response time",
+            "resolution": "Resolution time",
+            "firstResponseSla": "First response SLA",
+            "resolutionSla": "Resolution SLA",
+            "inStatus": "Time in each status",
+            "escalations": "Escalations by team",
+            "requests": "Internal requests by week"
+          }
         }
       }
     }

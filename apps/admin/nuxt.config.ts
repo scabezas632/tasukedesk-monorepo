@@ -52,6 +52,7 @@ export default defineNuxtConfig({
     '~/assets/css/base.css',
     '~/assets/css/config.css',
     '~/assets/css/article-blocks.css',
+    '~/assets/css/dashboard-grid.css',
   ],
   app: {
     head: {

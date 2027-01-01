@@ -20,10 +20,11 @@ import ReportTimeChart from './ReportTimeChart.vue';
 
 /**
  * One card of a dashboard (ADR-0192): it reads its own figures (`load`, again when `loadKey` changes), so a card that fails or takes long never holds the others, and draws them in the form it was
- * given. Any chart is also a table and a CSV file. While new days are read the figures of the old ones are hidden, never shown under the new dates. `open` asks for the tickets behind a figure; a
- * `preview` of a card that is not saved has none to open.
+ * given, as tall as its place on the grid. Any chart is also a table and a CSV file. While new days are read the figures of the old ones are hidden, never shown under the new dates. `open` asks for
+ * the tickets behind a figure; a `preview` of a card that is not saved has none to open. While the dashboard is edited (`arranging`) what is in the card does nothing, so that it can be dragged from
+ * anywhere, and its menu is the one of the `actions` slot.
  */
-const props = defineProps<{ card: Omit<ReportCardDefinition, 'filters'> & { readonly filters: readonly unknown[] }; load: () => Promise<ReportCardResult>; loadKey: string; preview?: boolean }>();
+const props = defineProps<{ card: Omit<ReportCardDefinition, 'filters'> & { readonly filters: readonly unknown[] }; load: () => Promise<ReportCardResult>; loadKey: string; preview?: boolean; arranging?: boolean }>();
 const emit = defineEmits<{ open: [opened: ReportOpened] }>();
 const { t, locale } = useI18n();
 const words = computed(() => ({ t, locale: locale.value }));
@@ -45,7 +46,11 @@ async function read(): Promise<void> {
 watch(() => props.loadKey, read, { immediate: true });
 
 const kind = computed(() => kindOf(props.card.measure));
-const summary = computed(() => summaryText(result.value ?? props.card, words.value));
+/** Under the title, only what the title does not say. */
+const summary = computed(() => {
+  const filters = props.card.filters.length;
+  return [summaryText(result.value ?? props.card, words.value, props.card.title), filters === 0 ? '' : t('analytics.dashboards.filtered', { count: filters }, filters)].filter(Boolean).join(' · ');
+});
 const figures = computed(() => result.value?.figures ?? undefined);
 /** With nothing behind it, no figure opens anything. */
 const closed = <T extends { readonly count: number } | undefined>(item: T): T => (props.preview && item !== undefined ? { ...item, count: 0 } : item);
@@ -100,24 +105,25 @@ const chartLabel = computed(() => {
 <template>
   <article
     class="cfg-card dash-card"
-    :class="`dash-card--${card.width.toLowerCase()}`"
     data-part="dashboard-card"
   >
     <header class="dash-card__head">
       <div class="dash-card__title">
         <h2>{{ card.title }}</h2>
         <p
-          v-if="summary !== card.title || card.filters.length > 0"
+          v-if="summary"
           class="dash-card__summary"
           data-part="card-summary"
         >
-          {{ summary }}<template v-if="card.filters.length > 0">
-            · {{ t('analytics.dashboards.filtered', { count: card.filters.length }, card.filters.length) }}
-          </template>
+          {{ summary }}
         </p>
       </div>
+      <slot
+        v-if="arranging"
+        name="actions"
+      />
       <UiMenu
-        v-if="figures"
+        v-else-if="figures"
         variant="icon"
         part="card-menu"
         haspopup="menu"
@@ -156,7 +162,11 @@ const chartLabel = computed(() => {
       </UiMenu>
     </header>
 
-    <div class="dash-card__body">
+    <div
+      class="dash-card__body"
+      :class="{ 'dash-card__body--chart': chart && !asTable && card.shape !== 'FIGURE' }"
+      :inert="arranging"
+    >
       <p
         v-if="tooLarge"
         class="dash-card__empty"
@@ -251,7 +261,7 @@ const chartLabel = computed(() => {
 .dash-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-inline-size: 0;
 }
 
@@ -260,6 +270,13 @@ const chartLabel = computed(() => {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
+}
+
+/* Its dots stand on the line of the title, and a title of one line is as high as a line. */
+.dash-card__head :deep(.menu) {
+  flex: none;
+  margin-block: -0.625rem;
+  margin-inline-end: calc(-1 * var(--space-3));
 }
 
 .dash-card__title {
@@ -286,12 +303,19 @@ const chartLabel = computed(() => {
   line-height: 1;
 }
 
+/* What does not fit scrolls inside its card. A chart scrolls by itself, so that what it says of a mark may go over the edge. */
 .dash-card__body {
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   gap: var(--space-3);
-  flex: 1;
+  min-block-size: 0;
   min-inline-size: 0;
+  overflow: auto;
+}
+
+.dash-card__body--chart {
+  overflow: visible;
 }
 
 .dash-card__empty {

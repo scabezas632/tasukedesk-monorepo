@@ -8,7 +8,7 @@ import type { MarkPlace } from '../../../utils/report-plot';
 import ReportTip from './ReportTip.vue';
 
 /**
- * A measure over time, as columns or as a line (ADR-0192 §1; DESIGN.md, «Charts»): slices of time go across, in a plot as wide as its card. The pointer is on the slice under it, wherever its height,
+ * A measure over time, as columns or as a line (ADR-0192 §1; DESIGN.md, «Charts»): slices of time go across, in a plot as wide and as tall as the room its card has for it. The pointer is on the slice under it, wherever its height,
  * and on the nearest series of it, so a thin column or a line is as easy to point at as a thick one. Each mark with something behind it opens its tickets.
  */
 const props = defineProps<{ model: ReportChartModel; shape: 'BARS' | 'LINE'; label: string }>();
@@ -16,16 +16,19 @@ const emit = defineEmits<{ open: [mark: ReportMark, place: MarkPlace] }>();
 const { t, locale } = useI18n();
 const words = computed(() => ({ t, locale: locale.value }));
 
-const HEIGHT = 200;
 const [ABOVE, BELOW] = [10, 26];
 const frame = useTemplateRef<HTMLElement>('frame');
 const room = ref(560);
+/** From the top of the axis to its base. */
+const tall = ref(200);
 let watching: ResizeObserver | undefined;
 onMounted(() => {
   if (frame.value === null || typeof ResizeObserver === 'undefined') return;
   watching = new ResizeObserver(([entry]) => {
     const width = Math.round(entry?.contentRect.width ?? 0);
     if (width > 0) room.value = width;
+    const height = Math.round(entry?.contentRect.height ?? 0) - ABOVE - BELOW;
+    if (height > 0) tall.value = height;
   });
   watching.observe(frame.value);
 });
@@ -33,10 +36,10 @@ onBeforeUnmount(() => watching?.disconnect());
 
 const ticks = computed(() => ticksOf(props.model.kind, props.model.max, words.value));
 const gutter = computed(() => Math.max(...ticks.value.map(({ label }) => label.length)) * 7.5 + 10);
-const size = computed(() => ({ width: Math.max(room.value - gutter.value, 80), height: HEIGHT, top: ticks.value.at(-1)?.value ?? 1 }));
+const size = computed(() => ({ width: Math.max(room.value - gutter.value, 80), height: tall.value, top: ticks.value.at(-1)?.value ?? 1 }));
 const slot = computed(() => size.value.width / props.model.rows.length);
 const centre = (row: number): number => (row + 0.5) * slot.value;
-const heightOf = (value: number): number => HEIGHT - (value / size.value.top) * HEIGHT;
+const heightOf = (value: number): number => tall.value - (value / size.value.top) * tall.value;
 const named = computed(() => labelledRows(props.model.rows.map(({ label }) => label), size.value.width));
 
 const columns = computed(() => (props.shape === 'BARS' ? columnsOf(props.model, size.value) : []));
@@ -95,7 +98,7 @@ const tipStyle = computed(() => {
       class="time-chart__plot"
       :class="{ 'time-chart__plot--opens': active && opens(markOf(active)) }"
       :width="room"
-      :height="HEIGHT + ABOVE + BELOW"
+      :height="tall + ABOVE + BELOW"
       role="group"
       :aria-label="label"
       @mousemove="onPointed"
@@ -113,7 +116,7 @@ const tipStyle = computed(() => {
             :x="centre(active.row) - slot / 2"
             y="0"
             :width="slot"
-            :height="HEIGHT"
+            :height="tall"
           />
           <template
             v-for="tick in ticks"
@@ -140,7 +143,7 @@ const tipStyle = computed(() => {
             :key="row"
             class="time-chart__text"
             :x="centre(row)"
-            :y="HEIGHT + 18"
+            :y="tall + 18"
             text-anchor="middle"
           >{{ model.rows[row]?.label }}</text>
         </g>
@@ -153,7 +156,7 @@ const tipStyle = computed(() => {
           :fill="model.series[column.series]?.color"
           data-part="report-mark"
           :data-mark="`${column.row}-${column.series}`"
-          role="button"
+          :role="opens(markOf(column)) ? 'button' : 'img'"
           :tabindex="is(stop, column.row, column.series) ? 0 : -1"
           :aria-label="nameOf(column.row, column.series)"
           @focus="onFocus(column.row, column.series)"
@@ -206,8 +209,11 @@ const tipStyle = computed(() => {
 </template>
 
 <style scoped>
+/* It takes the height that is left in its card, and its usual one where nothing says how tall the card is. What is in it never makes it grow, so measuring it ends. */
 .time-chart {
   position: relative;
+  flex: 1 1 14.75rem;
+  min-block-size: 6.5rem;
   min-inline-size: 0;
 }
 

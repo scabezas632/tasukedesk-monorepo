@@ -16,5 +16,5 @@ export function reportResult(content: ResultContent = {}): ReportCardResult {
   };
 }
 export const reportCard = (content: Partial<ReportCard> = {}): ReportCard => ({
-  id: '3d1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a04', title: 'Creados por tema', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TOPIC' }], filters: [], shape: 'BARS', width: 'HALF', ...content,
+  id: '3d1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a04', title: 'Creados por tema', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TOPIC' }], filters: [], shape: 'BARS', place: { x: 0, y: 0, w: 12, h: 8 }, ...content,
 });

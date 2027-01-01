@@ -15,7 +15,7 @@ const DASHBOARD = '2c1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a03';
 const LIST = `/api/products/${PRODUCT}/report-dashboards`;
 const ONE = `${LIST}/${DASHBOARD}`;
 const card = reportCard();
-const other = reportCard({ id: '3d1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a05', title: 'Creados por empresa', width: 'FULL', groupings: [{ by: 'COMPANY' }] });
+const other = reportCard({ id: '3d1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a05', title: 'Creados por empresa', place: { x: 6, y: 10, w: 18, h: 9 }, groupings: [{ by: 'COMPANY' }] });
 const stored = { id: DASHBOARD, productId: PRODUCT, name: 'Soporte', periodDays: 7, minimumRole: 'AGENT', version: 3, createdAt: '', updatedAt: '' };
 const problem = (code: string) => Object.assign(new Error('refused'), { data: { data: { code } } });
 const ticket = { id: 't-1', number: 'IBU-7', subject: 'No puedo entrar', excerpt: null, statusId: 's1', statusCategory: 'OPEN', createdAt: '2026-12-10T12:00:00.000Z' };
@@ -137,6 +137,13 @@ describe('a dashboard', () => {
     expect(page.findAll('[data-part="dashboard-card"] h2').map((title) => title.text())).toEqual(['Creados por tema', 'Creados por empresa']);
     expect(asked(`${ONE}/cards/${card.id}/result`)).toEqual([{ from: '2026-12-25', to: '2026-12-31' }]);
     expect(asked(`${ONE}/cards/${other.id}/result`)).toHaveLength(1);
+  });
+
+  it('puts each card in its place, with the gaps that were left', async () => {
+    const wrapper = await show('[id]');
+    const cells = wrapper.findAll('.dash-grid__cell');
+    expect(cells.map((cell) => cell.attributes('style'))).toEqual(['--x: 0; --y: 0; --w: 12; --h: 8;', '--x: 6; --y: 10; --w: 18; --h: 9;']);
+    expect(wrapper.get('.dash-grid__cells').attributes('style')).toBe('--rows: 19;');
   });
 
   it('takes the days of its address, and asks for a period it can read', async () => {

@@ -8,9 +8,9 @@ import UiNotice from '../ui/UiNotice.vue';
 /**
  * The dialog of a configuration form: the fields go in the default slot, the footer carries Cancel and the submit button (which belongs to the form by its id, because the dialog puts the
  * footer outside the body). While the request is on its way it does not submit again; when the API refuses, its code is said in words next to the fields and the dialog stays open with
- * what was typed. The `beside` slot is for another way out of the footer, between the two.
+ * what was typed. The `beside` slot is for another way out of the footer, between the two. A long form is a `sheet`: its buttons stay in sight while the fields scroll.
  */
-const props = withDefaults(defineProps<{ open: boolean; title: string; submitLabel: string; busy?: boolean; disabled?: boolean; error?: string }>(), { busy: false, disabled: false, error: undefined });
+const props = withDefaults(defineProps<{ open: boolean; title: string; submitLabel: string; busy?: boolean; disabled?: boolean; error?: string; sheet?: boolean }>(), { busy: false, disabled: false, error: undefined, sheet: false });
 const emit = defineEmits<{ submit: []; close: [] }>();
 const { t, te } = useI18n();
 const formId = useId();
@@ -25,6 +25,7 @@ function submit(): void {
   <UiDialog
     :open="open"
     :title="title"
+    :sheet="sheet"
     @close="emit('close')"
   >
     <form

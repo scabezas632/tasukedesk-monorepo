@@ -86,7 +86,9 @@ const emit = defineEmits<{ open: [row: ReportTableRow] }>();
 
 <style scoped>
 .report-table {
-  max-block-size: 22rem;
+  flex: 0 1 auto;
+  min-block-size: 0;
+  max-block-size: var(--report-table-room, 22rem);
   overflow: auto;
   border-radius: var(--radius-sm);
 }

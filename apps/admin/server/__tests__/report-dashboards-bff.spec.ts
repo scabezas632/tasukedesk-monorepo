@@ -25,7 +25,8 @@ const PRODUCT = '1b0f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a01';
 const DASHBOARD = '2c1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a03';
 const CARD = '3d1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a04';
 const ROUTE = `/products/${PRODUCT}/report-dashboards`;
-const card = { title: 'Creados', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TIME', step: 'WEEK' }], filters: [{ by: 'TOPIC', values: [null] }], shape: 'BARS', width: 'HALF' };
+const definition = { title: 'Creados', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TIME', step: 'WEEK' }], filters: [{ by: 'TOPIC', values: [null] }], shape: 'BARS' };
+const card = { ...definition, place: { x: 0, y: 4, w: 12, h: 9 } };
 const content = { name: 'Soporte', periodDays: 30, minimumRole: 'AGENT', cards: [card] };
 
 let jar: Jar;
@@ -64,7 +65,7 @@ describe('the report dashboards of a product (ADR-0192)', () => {
     api.stub('GET', `/v1${ROUTE}/${DASHBOARD}/cards/${CARD}/tickets?from=2026-12-01&to=2026-12-31&group=${group}&limit=20`, { status: 200, body: { items: [], nextCursor: null, total: 0 } });
     expect((await send(jar, `/api${ROUTE}/${DASHBOARD}/cards/${CARD}/tickets?from=2026-12-01&to=2026-12-31&group=${group}&limit=20`)).status).toBe(200);
     api.stub('POST', `/v1${ROUTE}/preview`, { status: 422, code: 'INVALID_REPORT_CARD' });
-    const preview = { from: '2026-12-01', to: '2026-12-31', card };
+    const preview = { from: '2026-12-01', to: '2026-12-31', card: definition };
     expect(JSON.stringify(await (await mutate(jar, 'POST', `/api${ROUTE}/preview`, preview)).json())).toContain('INVALID_REPORT_CARD');
     expect(callTo('POST', `/v1${ROUTE}/preview`)?.body).toEqual(preview);
   });
@@ -74,6 +75,10 @@ describe('the report dashboards of a product (ADR-0192)', () => {
     expect((await send(jar, `/api${ROUTE}/${DASHBOARD}/cards/${CARD}/result?from=yesterday&to=2026-12-31`)).status).toBe(422);
     expect((await mutate(jar, 'POST', `/api${ROUTE}`, { ...content, cards: [{ ...card, measure: 'EVERYTHING' }] })).status).toBe(422);
     expect((await mutate(jar, 'POST', `/api${ROUTE}`, { ...content, productId: PRODUCT })).status).toBe(422);
+    for (const place of [undefined, { ...card.place, w: 2 }, { ...card.place, x: 13 }]) {
+      expect((await mutate(jar, 'POST', `/api${ROUTE}`, { ...content, cards: [{ ...card, place }] })).status).toBe(422);
+    }
+    expect((await mutate(jar, 'POST', `/api${ROUTE}/preview`, { from: '2026-12-01', to: '2026-12-31', card })).status).toBe(422);
     expect(api.calls).toHaveLength(0);
   });
 });

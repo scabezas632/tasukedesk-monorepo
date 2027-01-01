@@ -35,6 +35,8 @@ describe('the words of a figure', () => {
     expect(summaryText({ measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TIME', step: 'WEEK' }, { by: 'PRIORITY' }] }, words)).toBe('Tickets creados por semana y prioridad');
     expect(summaryText({ measure: 'RESOLUTION_TIME', hours: 'BUSINESS', groupings: [{ by: 'CUSTOM_FIELD', fieldId: 'f', name: 'Módulo', type: 'SELECT' }] }, words)).toBe('Tiempo de resolución por «Módulo» · Horas hábiles');
     expect(summaryText({ measure: 'TICKETS_OPEN', hours: null, groupings: [] }, words)).toBe('Tickets abiertos');
+    expect(summaryText({ measure: 'RESOLUTION_TIME', hours: 'ELAPSED', groupings: [] }, words, 'Tiempo de resolución')).toBe('Tiempo real');
+    expect(summaryText({ measure: 'TICKETS_OPEN', hours: null, groupings: [] }, words, 'Tickets abiertos')).toBe('');
   });
 
   it('tells what was not measured from a zero', () => {

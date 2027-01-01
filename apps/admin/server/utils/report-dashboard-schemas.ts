@@ -12,7 +12,8 @@ const byDimension = z.strictObject({ by: dimension });
 const values = z.array(z.string().min(1).max(200).nullable()).min(1).max(50);
 const name = z.string().trim().min(1).max(400);
 
-const card = {
+/** What a card shows; where it is goes apart, and a preview has none. */
+const definition = {
   title: name,
   measure: z.enum([
     'TICKETS_CREATED', 'TICKETS_RESOLVED', 'TICKETS_REOPENED', 'TICKETS_OPEN', 'FIRST_RESPONSE_TIME', 'RESOLUTION_TIME', 'FIRST_RESPONSE_SLA', 'RESOLUTION_SLA', 'TIME_IN_STATUS',
@@ -22,19 +23,22 @@ const card = {
   groupings: z.array(z.discriminatedUnion('by', [byTime, byField, byDimension])).max(2),
   filters: z.array(z.discriminatedUnion('by', [byField.extend({ values }), byDimension.extend({ values })])).max(10),
   shape: z.enum(['FIGURE', 'BARS', 'LINE', 'TABLE']),
-  width: z.enum(['HALF', 'FULL']),
 };
+/** In cells of a grid of 24 columns. Whether two cards share one is the API's to say. */
+const place = z
+  .strictObject({ x: z.int().min(0), y: z.int().min(0), w: z.int().min(4), h: z.int().min(3).max(24) })
+  .refine(({ x, y, w, h }) => x + w <= 24 && y + h <= 600);
 const content = {
   name,
   periodDays: z.number().int().min(1).max(366),
   minimumRole: z.enum(['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']),
-  cards: z.array(z.strictObject({ id: id.optional(), ...card })).max(12),
+  cards: z.array(z.strictObject({ id: id.optional(), ...definition, place })).max(12),
 };
 export const createReportDashboardBody = z.strictObject(content);
 export const updateReportDashboardBody = z.strictObject({ ...content, expectedVersion: z.number().int().min(1) });
 
 const days = { from: z.iso.date(), to: z.iso.date() };
-export const previewReportCardBody = z.strictObject({ ...days, card: z.strictObject(card) });
+export const previewReportCardBody = z.strictObject({ ...days, card: z.strictObject(definition) });
 export const reportCardResultQuery = z.strictObject(days);
 /** `group` is the id the result gave, handed back unread. */
 export const reportCardTicketsQuery = z.strictObject({

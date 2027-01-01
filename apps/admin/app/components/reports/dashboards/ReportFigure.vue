@@ -35,7 +35,6 @@ const emit = defineEmits<{ open: [] }>();
 .report-figure {
   display: grid;
   justify-items: start;
-  gap: var(--space-1);
 }
 
 .report-figure__value {
@@ -44,7 +43,7 @@ const emit = defineEmits<{ open: [] }>();
   font: inherit;
   font-size: 2.5rem;
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 1.3; /* as tall as its digits: with less, the card would scroll by them */
   font-variant-numeric: proportional-nums;
   color: var(--color-ink);
   background: none;

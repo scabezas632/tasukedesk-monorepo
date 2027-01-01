@@ -150,12 +150,12 @@ export function tableModel({ measure, groupings, figures }: ReportCardResult, wo
   };
 }
 
-/** What a card measures, in one line: «Tickets creados por semana y prioridad», with the hours of a time. */
-export function summaryText({ measure, hours, groupings }: Pick<ReportCardResult, 'measure' | 'hours'> & { readonly groupings: readonly ReportGroupingOfResult[] }, words: ReportWords): string {
+/** What a card measures, in one line: «Tickets creados por semana y prioridad», with the hours of a time. Under a `title` that says the first part in the same words, only the rest. */
+export function summaryText({ measure, hours, groupings }: Pick<ReportCardResult, 'measure' | 'hours'> & { readonly groupings: readonly ReportGroupingOfResult[] }, words: ReportWords, title?: string): string {
   const { t, locale } = words;
   // The name of a form field is somebody's own words: only ours go in lower case in the middle of a line.
   const names = groupings.map((grouping) => (grouping.by === 'CUSTOM_FIELD' && grouping.name !== undefined ? `«${grouping.name}»` : groupingName(grouping, words).toLocaleLowerCase(locale)));
   const name = t(`analytics.dashboards.measure.${measure}`);
   const measured = names.length === 0 ? name : t('analytics.dashboards.measuredBy', { measure: name, groupings: new Intl.ListFormat(locale, { type: 'conjunction' }).format(names) });
-  return hours === null ? measured : `${measured} · ${t(`analytics.dashboards.hours.${hours}`)}`;
+  return [...(measured === title ? [] : [measured]), ...(hours === null ? [] : [t(`analytics.dashboards.hours.${hours}`)])].join(' · ');
 }

@@ -7991,7 +7991,6 @@
         "editTitle": "Editar tablero",
         "remove": "Eliminar",
         "limit": "El producto ya tiene {count} tableros. Elimina uno para crear otro.",
-        "about": "Datos del tablero",
         "name": "Nombre",
         "nameRequired": "Escribe un nombre.",
         "days": "Días que muestra al abrirlo",
@@ -8005,16 +8004,8 @@
           "PRODUCT_ADMIN": "Solo administradores"
         },
         "cards": "Tarjetas",
-        "cardsHint": "En el orden en que se ven. Hasta {max}.",
-        "noCards": "Añade la primera tarjeta: elige qué mide y cómo se agrupa, y mira el resultado antes de guardar.",
         "add": "Añadir tarjeta",
-        "untitled": "Tarjeta sin título",
-        "open": "Editar {name}",
-        "close": "Cerrar {name}",
-        "up": "Subir {name}",
-        "down": "Bajar {name}",
-        "drop": "Quitar {name}",
-        "moved": "{name}: lugar {place} de {count}.",
+        "drop": "Quitar",
         "cardTitle": "Título",
         "titleRequired": "Escribe un título para la tarjeta.",
         "measure": "Qué mide",
@@ -8037,11 +8028,6 @@
           "TABLE": "Tabla"
         },
         "shapeHint": "La cifra es para lo que no se agrupa y la línea para lo que se agrupa por tiempo.",
-        "width": "Ancho",
-        "widths": {
-          "HALF": "Media fila",
-          "FULL": "Fila completa"
-        },
         "filters": "Filtros",
         "addFilter": "Añadir un filtro",
         "chooseFilter": "Elige un dato",
@@ -8052,10 +8038,8 @@
         "agents": "Las cifras por agente son solo para supervisores y administradores: los demás no verán esta tarjeta en el tablero.",
         "preview": "Vista previa",
         "previewDays": "Con los datos del último día. | Con los datos de los últimos {count} días.",
-        "previewWaits": "Corrige los días del tablero para ver el resultado.",
         "previewOf": "{title}, por {by}.",
         "save": "Guardar tablero",
-        "review": "Revisa lo que está marcado antes de guardar.",
         "created": "Tablero creado.",
         "saved": "Tablero guardado.",
         "removed": "Tablero eliminado.",
@@ -8070,6 +8054,63 @@
         "notBuilder": {
           "title": "Los tableros los crean los supervisores",
           "text": "Para crear o editar tableros de {product} necesitas el rol de supervisor o de administrador."
+        },
+        "settings": "Ajustes",
+        "settingsTitle": "Ajustes del tablero",
+        "apply": "Aplicar",
+        "undo": "Deshacer",
+        "unnamed": "Tablero sin nombre",
+        "hint": "Arrastra cada tarjeta a donde quieras y estira sus bordes o esquinas. Al soltarla queda alineada.",
+        "hintNarrow": "El lugar y el tamaño de las tarjetas se cambian en una pantalla más ancha.",
+        "keysHint": "Flechas para moverla; Mayúsculas y flechas para cambiar el tamaño.",
+        "empty": {
+          "title": "Este tablero todavía no tiene tarjetas",
+          "text": "Añade la primera: elige una ya preparada o créala desde cero."
+        },
+        "full": "El tablero ya tiene {max} tarjetas, el máximo.",
+        "newCard": "Nueva tarjeta",
+        "editCard": "Editar tarjeta",
+        "arrange": "Mover y cambiar tamaño",
+        "pad": {
+          "move": "Mover",
+          "size": "Tamaño",
+          "left": "A la izquierda",
+          "right": "A la derecha",
+          "up": "Hacia arriba",
+          "down": "Hacia abajo",
+          "narrower": "Más angosta",
+          "wider": "Más ancha",
+          "shorter": "Más baja",
+          "taller": "Más alta"
+        },
+        "addedTo": "{name} se añadió al final.",
+        "movedTo": "{name}: columna {column}, fila {row}.",
+        "sizedTo": "{name}: {width} de {columns} columnas y {height} filas.",
+        "dropped": "{name} se quitó. Puedes deshacerlo.",
+        "changed": "{name}: cambios aplicados.",
+        "undone": "Cambio deshecho.",
+        "gallery": {
+          "text": "Elige una tarjeta ya preparada. Después puedes cambiar lo que mide.",
+          "own": "Crear desde cero",
+          "ownText": "Elige qué mide, cómo se agrupa y cómo se ve.",
+          "groups": {
+            "VOLUME": "Volumen",
+            "TIMES": "Tiempos y SLA",
+            "OTHERS": "Derivaciones y solicitudes"
+          },
+          "kinds": {
+            "created": "Tickets creados por semana",
+            "resolved": "Tickets resueltos por semana",
+            "open": "Tickets abiertos",
+            "byTopic": "Tickets creados por tema",
+            "firstResponse": "Tiempo de primera respuesta",
+            "resolution": "Tiempo de resolución",
+            "firstResponseSla": "SLA de primera respuesta",
+            "resolutionSla": "SLA de resolución",
+            "inStatus": "Tiempo en cada estado",
+            "escalations": "Derivaciones por equipo",
+            "requests": "Solicitudes internas por semana"
+          }
         }
       }
     }

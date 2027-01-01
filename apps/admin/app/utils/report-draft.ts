@@ -1,6 +1,7 @@
 import type { CreateReportDashboardRequest, CustomField, ReportCard, ReportCardDefinition, ReportCardInput, ReportDashboard, ReportFilter, ReportGrouping } from '@tasuke/sdk';
 import { createLookup } from './directory';
 import type { Directory } from './directory';
+import { freePlace, newSize } from './report-layout';
 import { REPORT_MEASURES } from './report-results';
 import type { ReportDimension, ReportMeasure, ReportSubject } from './report-results';
 
@@ -82,7 +83,42 @@ export function shapeFits(shape: ReportShape, groupings: readonly ReportGrouping
 }
 const drawn = (card: DraftCard, groupings: ReportGrouping[]): DraftCard => ({ ...card, groupings, shape: shapeFits(card.shape, groupings) ? card.shape : groupings.length === 0 ? 'FIGURE' : 'BARS' });
 
-export const newCard = (key: string): DraftCard => ({ key, title: '', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TIME', step: 'WEEK' }], filters: [], shape: 'BARS', width: 'HALF' });
+/** What a card is before anybody names it. */
+export type CardContent = Omit<ReportCardDefinition, 'title'>;
+const ofMeasure = (measure: ReportMeasure, shape: ReportShape, groupings: ReportGrouping[] = [], hours: CardContent['hours'] = null): CardContent => ({ measure, hours, groupings, filters: [], shape });
+const WEEKLY: ReportGrouping[] = [{ by: 'TIME', step: 'WEEK' }];
+/** The cards somebody may start from, by what they are about; their names are `editor.gallery.kinds`. */
+export const CARD_GALLERY: ReadonlyArray<{ readonly group: 'VOLUME' | 'TIMES' | 'OTHERS'; readonly kinds: ReadonlyArray<{ readonly kind: string; readonly content: CardContent }> }> = [
+  {
+    group: 'VOLUME',
+    kinds: [
+      { kind: 'created', content: ofMeasure('TICKETS_CREATED', 'BARS', WEEKLY) },
+      { kind: 'resolved', content: ofMeasure('TICKETS_RESOLVED', 'BARS', WEEKLY) },
+      { kind: 'open', content: ofMeasure('TICKETS_OPEN', 'FIGURE') },
+      { kind: 'byTopic', content: ofMeasure('TICKETS_CREATED', 'BARS', [{ by: 'TOPIC' }]) },
+    ],
+  },
+  {
+    group: 'TIMES',
+    kinds: [
+      { kind: 'firstResponse', content: ofMeasure('FIRST_RESPONSE_TIME', 'FIGURE', [], 'ELAPSED') },
+      { kind: 'resolution', content: ofMeasure('RESOLUTION_TIME', 'FIGURE', [], 'ELAPSED') },
+      { kind: 'firstResponseSla', content: ofMeasure('FIRST_RESPONSE_SLA', 'FIGURE') },
+      { kind: 'resolutionSla', content: ofMeasure('RESOLUTION_SLA', 'FIGURE') },
+      { kind: 'inStatus', content: ofMeasure('TIME_IN_STATUS', 'BARS', [{ by: 'STATUS' }], 'ELAPSED') },
+    ],
+  },
+  {
+    group: 'OTHERS',
+    kinds: [
+      { kind: 'escalations', content: ofMeasure('ESCALATIONS_OPENED', 'BARS', [{ by: 'TEAM' }]) },
+      { kind: 'requests', content: ofMeasure('REQUESTS_SENT', 'BARS', WEEKLY) },
+    ],
+  },
+];
+
+/** A card that is not on the dashboard yet, in a place that is free: one of the gallery, or one to write from nothing. */
+export const newCard = (key: string, cards: readonly DraftCard[], content: CardContent = ofMeasure('TICKETS_CREATED', 'BARS', WEEKLY)): DraftCard => ({ key, title: '', ...content, place: freePlace(cards, newSize(content.shape)) });
 
 export function withMeasure(card: DraftCard, measure: ReportMeasure): DraftCard {
   const fits = ({ by }: ReportGrouping | ReportFilter): boolean => dimensionsOf(measure).includes(by);
@@ -212,8 +248,15 @@ export function daysOf(typed: string): number | undefined {
   return typed.trim() !== '' && Number.isInteger(days) && days >= 1 && days <= MAX_DAYS ? days : undefined;
 }
 
-/** What a card is, as the API takes it: without the id, which only one that is saved has. */
-export const definitionOf = ({ title, measure, hours, groupings, filters, shape, width }: DraftCard): ReportCardDefinition => ({ title: title.trim(), measure, hours, groupings, filters, shape, width });
-const cardOf = (card: DraftCard): ReportCardInput => ({ ...(card.id === undefined ? {} : { id: card.id }), ...definitionOf(card) });
+/** What a card shows, as the API takes it: without its place, nor the id that only one that is saved has. */
+export const definitionOf = ({ title, measure, hours, groupings, filters, shape }: DraftCard): ReportCardDefinition => ({ title: title.trim(), measure, hours, groupings, filters, shape });
+/** The same to try it while it is written: a filter with no value yet is not one. */
+export const triedOf = (card: DraftCard): ReportCardDefinition => ({ ...definitionOf(card), filters: card.filters.filter(({ values }) => values.length > 0) });
+/** What its figures depend on, and nothing else: a new title, shape or place asks for none. */
+export function computedBy(card: DraftCard, days: number | undefined): string {
+  const { measure, hours, groupings, filters } = triedOf(card);
+  return JSON.stringify([days, measure, hours, groupings, filters]);
+}
+const cardOf = (card: DraftCard): ReportCardInput => ({ ...(card.id === undefined ? {} : { id: card.id }), ...definitionOf(card), place: card.place });
 export const requestOf = ({ name, periodDays, minimumRole, cards }: DashboardDraft): CreateReportDashboardRequest => ({ name: name.trim(), periodDays: Number(periodDays), minimumRole, cards: cards.map(cardOf) });
 export const sameDraft = (one: DashboardDraft, other: DashboardDraft): boolean => JSON.stringify(one) === JSON.stringify(other);

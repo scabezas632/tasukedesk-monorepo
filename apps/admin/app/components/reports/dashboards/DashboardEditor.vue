@@ -3,26 +3,28 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { ReportCardDefinition, ReportCardResult, ReportDashboard } from '@tasuke/sdk';
 import { addDays } from '../../../utils/calendar';
 import { problemCode, problemMessageKey } from '../../../utils/problem';
-import { cardProblem, daysOf, draftOf, MAX_DASHBOARD_CARDS, MAX_DAYS, MAX_REPORT_NAME, newCard, newDraft, requestOf, sameDraft } from '../../../utils/report-draft';
-import type { DashboardDraft, DashboardRole, DraftCard, DraftSources } from '../../../utils/report-draft';
-import { summaryText } from '../../../utils/report-results';
+import { daysOf, draftOf, MAX_DASHBOARD_CARDS, newCard, newDraft, requestOf, sameDraft } from '../../../utils/report-draft';
+import type { CardContent, DashboardDraft, DraftCard, DraftSources } from '../../../utils/report-draft';
+import { arranged, grownTo, leastSize, newSize } from '../../../utils/report-layout';
 import { defaultReportRange } from '../../../utils/satisfaction-report';
 import { pushToast } from '../../../utils/toasts';
-import ConfigPageAction from '../../config/ConfigPageAction.vue';
 import UiButton from '../../ui/UiButton.vue';
 import UiIcon from '../../ui/UiIcon.vue';
-import UiInput from '../../ui/UiInput.vue';
 import UiNotice from '../../ui/UiNotice.vue';
-import UiSelect from '../../ui/UiSelect.vue';
-import DashboardCardForm from './DashboardCardForm.vue';
+import UiState from '../../ui/UiState.vue';
+import DashboardCanvas from './DashboardCanvas.vue';
+import DashboardCardDialog from './DashboardCardDialog.vue';
+import DashboardGallery from './DashboardGallery.vue';
+import DashboardSettings from './DashboardSettings.vue';
 
 /**
- * A report dashboard while it is written (ADR-0192 §1, §4), new or `stored`: its name, whom it is for, the days it opens with and its cards in order, one of them open at a time. It is sent whole, at
- * the version that was read: when somebody else saved first nothing typed is lost, and whoever writes chooses which version stays. Nobody shares one with a role above their own.
+ * A report dashboard while it is edited (ADR-0192 §1, §4), new or `stored`: the dashboard itself, whose cards are arranged where they are, and a bar that stays in sight. Each change is a step that can
+ * be undone until it is saved; what is written in a dialog is one step, once it is applied. It is sent whole, at the version that was read: when somebody else saved first nothing is lost, and whoever
+ * writes chooses which version stays.
  */
 const props = defineProps<{ productId: string; stored?: ReportDashboard | undefined; administers: boolean; sources: DraftSources }>();
 const emit = defineEmits<{ saved: [id: string]; dirty: [dirty: boolean]; cancel: [] }>();
-const { t, te, locale } = useI18n();
+const { t, te } = useI18n();
 const api = useApi();
 const say = (key: string, params: Record<string, unknown> = {}): string => t(`analytics.dashboards.editor.${key}`, params);
 const base = computed(() => `/api/products/${props.productId}/report-dashboards`);
@@ -32,70 +34,90 @@ const draft = ref<DashboardDraft>(start.value);
 const version = ref(props.stored?.version);
 const dirty = computed(() => !sameDraft(draft.value, start.value));
 watch(dirty, (now) => emit('dirty', now), { flush: 'sync' });
-const set = (change: Partial<DashboardDraft>): void => void (draft.value = { ...draft.value, ...change });
 
-const roles = computed(() => (['VIEWER', 'AGENT', 'SUPERVISOR', ...(props.administers ? (['PRODUCT_ADMIN'] as const) : [])] as const).map((value) => ({ value, label: say(`roles.${value}`) })));
-const days = computed(() => daysOf(draft.value.periodDays));
+const past = ref<readonly DashboardDraft[]>([]);
+const news = ref('');
+const fresh = ref<string>();
+function change(next: Partial<DashboardDraft>, words: string): void {
+  const before = draft.value;
+  draft.value = { ...before, ...next };
+  news.value = words;
+  if (sameDraft(before, draft.value)) return;
+  past.value = [...past.value, before];
+  fresh.value = undefined;
+}
+const undoing = useTemplateRef<HTMLElement>('undoing');
+const focusUndo = (): void => undoing.value?.querySelector('button')?.focus();
+function undo(): void {
+  const before = past.value.at(-1);
+  if (before === undefined) return;
+  past.value = past.value.slice(0, -1);
+  draft.value = before;
+  news.value = say('undone');
+}
+
+const days = computed(() => daysOf(draft.value.periodDays) ?? 1);
+const full = computed(() => draft.value.cards.length >= MAX_DASHBOARD_CARDS);
 /** Somebody who sees the dashboard would not see a card with the figures of each agent. */
 const hidesAgents = computed(() => draft.value.minimumRole === 'VIEWER' || draft.value.minimumRole === 'AGENT');
-
-const open = ref<string>();
-const nameOf = (card: DraftCard): string => (card.title.trim() === '' ? say('untitled') : card.title);
-const summaryOf = ({ measure, hours, groupings }: DraftCard): string => {
-  const named = groupings.map((grouping) => {
-    const label = grouping.by === 'CUSTOM_FIELD' ? props.sources.fields.find(({ id }) => id === grouping.fieldId)?.label : undefined;
-    return label === undefined ? grouping : { ...grouping, name: label };
-  });
-  return summaryText({ measure, hours, groupings: named }, { t, locale: locale.value });
-};
-const setCards = (cards: readonly DraftCard[]): void => set({ cards });
-let added = 0;
-function add(): void {
-  const card = newCard(`new-${++added}`);
-  setCards([...draft.value.cards, card]);
-  open.value = card.key;
-}
-const change = (card: DraftCard): void => setCards(draft.value.cards.map((one) => (one.key === card.key ? card : one)));
-
-const list = useTemplateRef<HTMLElement>('list');
-const news = ref('');
-/** The card goes one place up or down, and the focus with it: on the same button, or on the other one at an end of the list. */
-async function move(at: number, by: 1 | -1): Promise<void> {
-  const cards = [...draft.value.cards];
-  const [card] = cards.splice(at, 1);
-  if (card === undefined) return;
-  cards.splice(at + by, 0, card);
-  setCards(cards);
-  news.value = say('moved', { name: nameOf(card), place: at + by + 1, count: cards.length });
-  await nextTick();
-  const row = list.value?.children[at + by];
-  const buttons = [`[data-part="card-${by === 1 ? 'down' : 'up'}"]`, `[data-part="card-${by === 1 ? 'up' : 'down'}"]`].map((selector) => row?.querySelector<HTMLButtonElement>(selector));
-  buttons.find((button) => button?.disabled === false)?.focus();
-}
-const addButton = useTemplateRef<HTMLElement>('adding');
-async function drop(card: DraftCard): Promise<void> {
-  setCards(draft.value.cards.filter(({ key }) => key !== card.key));
-  await nextTick();
-  addButton.value?.querySelector('button')?.focus();
-}
-
 const preview = (card: ReportCardDefinition): Promise<ReportCardResult> => {
   const to = defaultReportRange(new Date()).end;
-  return api<ReportCardResult>(`${base.value}/preview`, { method: 'POST', body: { from: addDays(to, 1 - (days.value ?? 1)), to, card } });
+  return api<ReportCardResult>(`${base.value}/preview`, { method: 'POST', body: { from: addDays(to, 1 - days.value), to, card } });
 };
 
-const marked = ref(false);
+/** A new dashboard starts by its name. Saving one without it asks for it, and goes on once it has it. */
+const settings = ref<'open' | 'missing' | undefined>(props.stored === undefined ? 'open' : undefined);
+async function applySettings(next: Pick<DashboardDraft, 'name' | 'periodDays' | 'minimumRole'>): Promise<void> {
+  const saving = settings.value === 'missing';
+  settings.value = undefined;
+  // The name a new one starts with is not a change of anything.
+  if (props.stored === undefined && draft.value.name === '') draft.value = { ...draft.value, ...next };
+  else change(next, '');
+  if (saving) await save();
+}
+
+const canvas = useTemplateRef<{ focusOn: (key: string) => Promise<void> }>('canvas');
+const choosing = ref(false);
+const written = ref<{ readonly card: DraftCard; readonly added: boolean }>();
+let count = 0;
+const nextKey = (): string => `new-${String(++count)}`;
+async function add(card: DraftCard): Promise<void> {
+  change({ cards: [...draft.value.cards, card] }, say('addedTo', { name: card.title }));
+  fresh.value = card.key;
+  await nextTick();
+  await canvas.value?.focusOn(card.key);
+}
+async function choose(title: string, content: CardContent): Promise<void> {
+  choosing.value = false;
+  await add({ ...newCard(nextKey(), draft.value.cards, content), title });
+}
+function writeNew(): void {
+  choosing.value = false;
+  written.value = { card: newCard(nextKey(), draft.value.cards), added: true };
+}
+async function applyCard(card: DraftCard): Promise<void> {
+  const added = written.value?.added === true;
+  written.value = undefined;
+  if (added) return add({ ...card, place: { ...card.place, ...newSize(card.shape) } });
+  const cards = draft.value.cards.map((one) => (one.key === card.key ? card : one));
+  change({ cards: arranged(cards, card.key, grownTo(card.place, leastSize(card.shape))) }, say('changed', { name: card.title }));
+  await canvas.value?.focusOn(card.key);
+}
+async function drop(card: DraftCard): Promise<void> {
+  change({ cards: draft.value.cards.filter(({ key }) => key !== card.key) }, say('dropped', { name: card.title }));
+  await nextTick();
+  focusUndo();
+}
+
 const busy = ref(false);
 const error = ref('');
 /** What the API has now, when it is not what was read here. */
 const theirs = ref<ReportDashboard>();
-const missing = computed(() => draft.value.name.trim() === '' || days.value === undefined || draft.value.cards.some((card) => cardProblem(card) !== undefined));
 async function save(): Promise<void> {
   if (busy.value) return;
-  marked.value = true;
   error.value = '';
-  if (missing.value) {
-    open.value = draft.value.cards.find((card) => cardProblem(card) !== undefined)?.key ?? open.value;
+  if (draft.value.name.trim() === '') {
+    settings.value = 'missing';
     return;
   }
   busy.value = true;
@@ -129,16 +151,58 @@ function takeTheirs(): void {
   if (theirs.value === undefined) return;
   start.value = draftOf(theirs.value);
   draft.value = start.value;
-  open.value = undefined;
-  marked.value = false;
+  past.value = [];
   theirs.value = undefined;
 }
 </script>
 
 <template>
-  <div class="editor">
-    <ConfigPageAction>
-      <div class="editor__actions">
+  <div
+    class="editor"
+    data-editor
+  >
+    <div
+      class="editor__bar"
+      data-editor-head
+    >
+      <div
+        class="editor__about"
+        data-part="editor-about"
+      >
+        <p>
+          <strong>{{ draft.name.trim() === '' ? say('unnamed') : draft.name }}</strong>
+          <span>{{ t('analytics.dashboards.lastDays', { count: days }, days) }} · {{ t(`analytics.dashboards.seenBy.${draft.minimumRole}`) }}</span>
+        </p>
+        <UiButton
+          variant="quiet"
+          data-part="settings"
+          @click="settings = 'open'"
+        >
+          <UiIcon name="gear" />
+          {{ say('settings') }}
+        </UiButton>
+      </div>
+      <div
+        ref="undoing"
+        class="editor__actions"
+      >
+        <UiButton
+          variant="quiet"
+          data-part="undo"
+          :disabled="past.length === 0"
+          @click="undo"
+        >
+          {{ say('undo') }}
+        </UiButton>
+        <UiButton
+          variant="secondary"
+          data-part="add-card"
+          :disabled="full"
+          @click="choosing = true"
+        >
+          <UiIcon name="plus" />
+          {{ say('add') }}
+        </UiButton>
         <UiButton
           variant="secondary"
           data-part="cancel"
@@ -154,7 +218,7 @@ function takeTheirs(): void {
           {{ say('save') }}
         </UiButton>
       </div>
-    </ConfigPageAction>
+    </div>
 
     <UiNotice
       v-if="theirs"
@@ -172,148 +236,154 @@ function takeTheirs(): void {
       </UiButton>
     </UiNotice>
     <UiNotice
-      v-if="error || (marked && missing)"
+      v-if="error"
       tone="error"
       data-part="error"
     >
-      {{ error ? t(problemMessageKey(error, (key) => te(key))) : say('review') }}
+      {{ t(problemMessageKey(error, (key) => te(key))) }}
     </UiNotice>
 
     <section
-      class="cfg-card editor__about"
-      :aria-label="say('about')"
-    >
-      <UiInput
-        class="editor__name"
-        :model-value="draft.name"
-        :label="say('name')"
-        :maxlength="MAX_REPORT_NAME"
-        required
-        :error="marked && draft.name.trim() === '' ? say('nameRequired') : undefined"
-        @update:model-value="set({ name: $event })"
-      />
-      <UiInput
-        :model-value="draft.periodDays"
-        :label="say('days')"
-        :hint="say('daysHint', { max: MAX_DAYS })"
-        type="number"
-        :control-attrs="{ min: '1', max: String(MAX_DAYS), step: '1' }"
-        required
-        :error="days === undefined && (marked || draft.periodDays !== '') ? say('daysInvalid', { max: MAX_DAYS }) : undefined"
-        @update:model-value="set({ periodDays: $event })"
-      />
-      <UiSelect
-        :model-value="draft.minimumRole"
-        :label="say('role')"
-        :options="roles"
-        @update:model-value="set({ minimumRole: $event as DashboardRole })"
-      />
-    </section>
-
-    <section
       class="editor__cards"
-      aria-labelledby="dashboard-cards"
+      :aria-label="say('cards')"
     >
-      <header>
-        <h2 id="dashboard-cards">
-          {{ say('cards') }}
-        </h2>
-        <p>{{ say(draft.cards.length === 0 ? 'noCards' : 'cardsHint', { max: MAX_DASHBOARD_CARDS }) }}</p>
-      </header>
-      <ol
-        v-if="draft.cards.length > 0"
-        ref="list"
-      >
-        <li
-          v-for="(card, at) in draft.cards"
-          :key="card.key"
-          class="cfg-card editor__card"
+      <template v-if="draft.cards.length > 0">
+        <p class="editor__hint editor__hint--wide">
+          {{ say('hint') }}
+        </p>
+        <p class="editor__hint editor__hint--narrow">
+          {{ say('hintNarrow') }}
+        </p>
+        <DashboardCanvas
+          ref="canvas"
+          :cards="draft.cards"
+          :days="days"
+          :fresh="fresh"
+          :preview="preview"
+          @arrange="(cards, words) => change({ cards }, words)"
+          @edit="written = { card: $event, added: false }"
+          @drop="drop"
+        />
+        <p
+          v-if="full"
+          class="editor__hint"
         >
-          <div class="editor__row">
-            <button
-              type="button"
-              class="editor__toggle"
-              data-part="card-toggle"
-              :aria-expanded="open === card.key"
-              :aria-label="say(open === card.key ? 'close' : 'open', { name: nameOf(card) })"
-              @click="open = open === card.key ? undefined : card.key"
-            >
-              <UiIcon :name="open === card.key ? 'chevron-up' : 'chevron-down'" />
-              <span class="editor__words">
-                <span
-                  class="editor__title"
-                  data-part="card-name"
-                >{{ nameOf(card) }}</span>
-                <span class="editor__summary">{{ summaryOf(card) }}</span>
-              </span>
-            </button>
-            <div class="editor__moves">
-              <UiButton
-                variant="icon"
-                data-part="card-up"
-                :disabled="at === 0"
-                :aria-label="say('up', { name: nameOf(card) })"
-                @click="move(at, -1)"
-              >
-                <UiIcon name="arrow-up" />
-              </UiButton>
-              <UiButton
-                variant="icon"
-                data-part="card-down"
-                :disabled="at === draft.cards.length - 1"
-                :aria-label="say('down', { name: nameOf(card) })"
-                @click="move(at, 1)"
-              >
-                <UiIcon name="arrow-down" />
-              </UiButton>
-              <UiButton
-                variant="icon"
-                data-part="card-drop"
-                :aria-label="say('drop', { name: nameOf(card) })"
-                @click="drop(card)"
-              >
-                <UiIcon name="trash" />
-              </UiButton>
-            </div>
-          </div>
-          <DashboardCardForm
-            v-if="open === card.key"
-            :card="card"
-            :sources="sources"
-            :hides="hidesAgents"
-            :marked="marked"
-            :days="days"
-            :preview="preview"
-            @change="change"
-          />
-        </li>
-      </ol>
-      <div ref="adding">
-        <UiButton
-          variant="secondary"
-          data-part="add-card"
-          :disabled="draft.cards.length >= MAX_DASHBOARD_CARDS"
-          @click="add"
+          {{ say('full', { max: MAX_DASHBOARD_CARDS }) }}
+        </p>
+        <button
+          v-else
+          type="button"
+          class="editor__more"
+          data-part="add-card-end"
+          @click="choosing = true"
         >
           <UiIcon name="plus" />
           {{ say('add') }}
-        </UiButton>
-      </div>
+        </button>
+      </template>
+      <UiState
+        v-else
+        kind="empty"
+        :title="say('empty.title')"
+        :description="say('empty.text')"
+      >
+        <template #actions>
+          <UiButton
+            data-part="add-card-end"
+            @click="choosing = true"
+          >
+            <UiIcon name="plus" />
+            {{ say('add') }}
+          </UiButton>
+        </template>
+      </UiState>
       <p
         class="sr-only"
         role="status"
+        data-part="editor-news"
       >
         {{ news }}
       </p>
     </section>
+
+    <DashboardSettings
+      :open="settings !== undefined"
+      :settings="draft"
+      :administers="administers"
+      :marked="settings === 'missing'"
+      @apply="applySettings"
+      @close="settings = undefined"
+    />
+    <DashboardGallery
+      :open="choosing"
+      @choose="choose"
+      @own="writeNew"
+      @close="choosing = false"
+    />
+    <DashboardCardDialog
+      :card="written?.card"
+      :added="written?.added === true"
+      :sources="sources"
+      :hides="hidesAgents"
+      :days="days"
+      :preview="preview"
+      @apply="applyCard"
+      @close="written = undefined"
+    />
   </div>
 </template>
 
 <style scoped>
 .editor {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-4);
   min-inline-size: 0;
+  container-type: inline-size;
+}
+
+/* It stays in sight over a dashboard of several screens: what was just moved is undone, and saved, from where it is. */
+.editor__bar {
+  position: sticky;
+  inset-block-start: var(--pinned-row, 0); /* under the row of the section, which is pinned too */
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-raised);
+}
+
+.editor__about {
+  display: flex;
+  flex: 1 1 18rem;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.editor__about p {
+  display: grid;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.editor__about strong {
+  overflow-wrap: anywhere;
+}
+
+.editor__about span,
+.editor__hint {
+  font-size: var(--text-sm);
+  color: var(--color-ink-muted);
+}
+
+.editor__about .btn {
+  flex: none;
 }
 
 .editor__actions {
@@ -322,103 +392,54 @@ function takeTheirs(): void {
   gap: var(--space-2);
 }
 
-.editor__about {
-  display: grid;
-  align-items: start;
-  gap: var(--space-4);
-  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
-}
-
 .editor__cards {
   display: grid;
   gap: var(--space-3);
   min-inline-size: 0;
 }
 
-.editor__cards header {
-  display: grid;
-  gap: 2px;
-}
-
-.editor__cards h2,
-.editor__cards header p {
+.editor__hint {
   margin: 0;
 }
 
-.editor__cards h2 {
-  font-size: var(--text-md);
+.editor__hint--wide {
+  display: none;
 }
 
-.editor__cards header p {
-  font-size: var(--text-sm);
-  color: var(--color-ink-muted);
-}
-
-.editor__cards ol {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.editor__card {
-  display: grid;
-  gap: var(--space-4);
-  padding-block: var(--space-2);
-  min-inline-size: 0;
-  container-type: inline-size;
-}
-
-.editor__row {
+.editor__more {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-2);
-}
-
-.editor__toggle {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--space-3);
-  min-block-size: var(--tap);
-  min-inline-size: 0;
-  padding: var(--space-1) 0;
+  min-block-size: 3.5rem;
   font: inherit;
-  color: inherit;
-  text-align: start;
+  font-weight: 600;
+  color: var(--color-action-text);
   background: none;
-  border: 0;
-  border-radius: var(--radius-sm);
+  border: 2px dashed var(--color-action-text);
+  border-radius: var(--radius-card);
   cursor: pointer;
 }
 
-.editor__words {
-  display: grid;
-  min-inline-size: 0;
+.editor__more:hover {
+  background: color-mix(in srgb, var(--color-action-text) 8%, transparent);
 }
 
-.editor__title {
-  font-weight: 600;
-  overflow-wrap: anywhere;
+/* The width where the grid stands (`dashboard-grid.css`): under it the cards go one under the other, and the bar would take half of a phone. */
+@container (min-width: 46rem) {
+  .editor__hint--wide {
+    display: block;
+  }
+
+  .editor__hint--narrow {
+    display: none;
+  }
 }
 
-.editor__toggle:hover .editor__title {
-  text-decoration: underline;
-}
-
-.editor__summary {
-  font-size: var(--text-xs);
-  color: var(--color-ink-muted);
-}
-
-.editor__moves {
-  display: flex;
-  flex: none;
-}
-
-.editor__card > .card-form {
-  padding-block: var(--space-3);
-  border-block-start: 1px solid var(--color-line);
+@media (max-width: 47.99rem) {
+  .editor__bar {
+    position: static;
+    padding-inline: var(--space-4);
+  }
 }
 </style>

@@ -14,9 +14,9 @@ const BY_WEEK: ResultContent = {
 };
 const problem = (code: string) => Object.assign(new Error('refused'), { data: { data: { code } } });
 
-async function show(card: Partial<ReportCard>, answer: ReportCardResult | Error) {
+async function show(card: Partial<ReportCard>, answer: ReportCardResult | Error, preview = false) {
   const load = vi.fn(() => (answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer)));
-  const wrapper = mount(DashboardCard, { attachTo: document.body, props: { card: reportCard(card), load, loadKey: 'a' } });
+  const wrapper = mount(DashboardCard, { attachTo: document.body, props: { card: reportCard(card), load, loadKey: 'a', preview } });
   await flushPromises();
   return { wrapper, load };
 }
@@ -45,6 +45,28 @@ describe('a card of a dashboard', () => {
     expect(names(wrapper)).toEqual(['Facturación: 5', 'Sin tema: 2']);
     await marks(wrapper)[1]?.trigger('click');
     expect(wrapper.emitted('open')).toEqual([[{ group: group([NONE], 2).id, about: 'Sin tema', figure: '2' }]]);
+  });
+
+  it('draws every bar of a card that is not saved, and opens none', async () => {
+    const pieces = async (answer: ResultContent) => (await show({}, reportResult(answer), true)).wrapper.findAll('[data-part="report-bar"]').map((bar) => [bar.attributes('aria-label'), bar.element.tagName]);
+    expect(await pieces(BY_TOPIC)).toEqual([['Facturación: 5', 'DIV'], ['Sin tema: 2', 'DIV']]);
+    const stacked: ResultContent = { groupings: [{ by: 'TOPIC' }, { by: 'PRIORITY' }], groups: [group([value('t1', 'Facturación'), value('HIGH')], 3), group([value('t1', 'Facturación'), value('LOW')], 1)] };
+    expect(await pieces(stacked)).toEqual([['Facturación, Alta: 3', 'DIV'], ['Facturación, Baja: 1', 'DIV']]);
+    const inTime = await show({ groupings: [{ by: 'TIME', step: 'WEEK' }, { by: 'PRIORITY' }] }, reportResult(BY_WEEK), true);
+    expect(inTime.wrapper.findAll('path[role="img"]')).toHaveLength(2);
+    expect(inTime.wrapper.find('[role="button"]').exists()).toBe(false);
+  });
+
+  it('draws a chart over time as tall as the room its card has for it', async () => {
+    let tell: ((entries: { contentRect: { width: number; height: number } }[]) => void) | undefined;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: typeof tell) { tell = callback; }
+      observe() { tell?.([{ contentRect: { width: 800, height: 436 } }]); }
+      disconnect() { /* nothing to stop */ }
+    });
+    const { wrapper } = await show({ groupings: [{ by: 'TIME', step: 'WEEK' }, { by: 'PRIORITY' }] }, reportResult(BY_WEEK));
+    vi.unstubAllGlobals();
+    expect([wrapper.get('svg').attributes('width'), wrapper.get('svg').attributes('height')]).toEqual(['800', '436']);
   });
 
   it('draws columns over time with their legend, and no mark where nothing was counted', async () => {

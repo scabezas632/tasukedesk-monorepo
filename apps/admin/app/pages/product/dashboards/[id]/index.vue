@@ -15,6 +15,7 @@ import { useDashboardPeriod } from '../../../../composables/useDashboardPeriod';
 import { createLookup } from '../../../../utils/directory';
 import { buildsDashboards } from '../../../../utils/navigation';
 import { problemCode } from '../../../../utils/problem';
+import { gridStyle, placeStyle } from '../../../../utils/report-layout';
 import { periodText } from '../../../../utils/report-results';
 import type { ReportOpened } from '../../../../utils/report-results';
 import { pushToast } from '../../../../utils/toasts';
@@ -186,17 +187,26 @@ useHead({ title });
         />
         <div
           v-else-if="period"
-          class="dash__cards"
+          class="dash-grid"
         >
-          <DashboardCard
-            v-for="card in dashboard.cards"
-            :key="card.id"
-            :card="card"
-            :load="loadOf(card)"
-            :load-key="keyOf(card)"
-            :class="{ 'dash__card--full': card.width === 'FULL' }"
-            @open="(figure) => open(card, figure)"
-          />
+          <div
+            class="dash-grid__cells"
+            :style="gridStyle(dashboard.cards)"
+          >
+            <div
+              v-for="card in dashboard.cards"
+              :key="card.id"
+              class="dash-grid__cell"
+              :style="placeStyle(card.place)"
+            >
+              <DashboardCard
+                :card="card"
+                :load="loadOf(card)"
+                :load-key="keyOf(card)"
+                @open="(figure) => open(card, figure)"
+              />
+            </div>
+          </div>
         </div>
       </div>
       <template v-if="opened && period">
@@ -239,24 +249,6 @@ useHead({ title });
   display: grid;
   gap: var(--space-5);
   min-inline-size: 0;
-  container-type: inline-size;
-}
-
-.dash__cards {
-  display: grid;
-  gap: var(--space-4);
-  min-inline-size: 0;
-}
-
-/* The width of the cards, not of the window: the tickets beside them take a part of it. Two still fit on a laptop, so the chart that was pressed stays where it was. */
-@container (min-width: 46rem) {
-  .dash__cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .dash__card--full {
-    grid-column: 1 / -1;
-  }
 }
 
 /* Under the width where the panel fits beside the cards, it is a sheet over them. */

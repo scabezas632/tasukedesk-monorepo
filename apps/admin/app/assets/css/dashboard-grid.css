@@ -1,0 +1,53 @@
+/*
+ * The grid of a report dashboard (ADR-0192 §1), for whoever reads it and for whoever arranges it: 24 columns as wide as the page allows, and rows of 1.5rem with a gap of 0.75rem, the numbers of
+ * `utils/report-layout.ts`. It is never drawn. Each card says its cells in `--x`, `--y`, `--w` and `--h` (`placeStyle`), and the grid how many rows it has in `--rows` (`gridStyle`). The width of the grid
+ * decides, not the one of the window: where it is narrow the cards go one under the other, in the order they are read, each as tall as it needs.
+ */
+.dash-grid {
+  container: dash-grid / inline-size;
+  min-inline-size: 0;
+}
+
+.dash-grid__cells {
+  position: relative;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.dash-grid__cell {
+  min-inline-size: 0;
+}
+
+/* What a chart opens over its card goes over the next one too. */
+.dash-grid__cell:is(:hover, :focus-within) {
+  z-index: 1;
+}
+
+@container dash-grid (min-width: 46rem) {
+  .dash-grid__cells {
+    display: block;
+    block-size: calc(var(--rows) * 2.25rem - 0.75rem);
+  }
+
+  .dash-grid__cell {
+    --report-table-room: none;
+
+    container: dash-cell / inline-size;
+    position: absolute;
+    inset-block-start: calc(var(--y) * 2.25rem);
+    inset-inline-start: calc((100% + 0.75rem) * var(--x) / 24);
+    inline-size: calc((100% + 0.75rem) * var(--w) / 24 - 0.75rem);
+    block-size: calc(var(--h) * 2.25rem - 0.75rem);
+  }
+
+  .dash-grid__cell > .dash-card {
+    block-size: 100%;
+  }
+}
+
+/* A narrow card keeps its room for what it says. */
+@container dash-cell (max-width: 15rem) {
+  .dash-grid__cell > .dash-card {
+    padding: var(--space-3) var(--space-4);
+  }
+}
