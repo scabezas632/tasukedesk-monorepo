@@ -1,6 +1,7 @@
 import { organizationReportDashboardListSchema, organizationReportDashboardSchema, reportCardResultSchema, reportCardTicketsSchema } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GrantProductRole } from '../src/identity/application/grant-product-role.js';
+import { SetTenantAdmin } from '../src/identity/application/set-tenant-admin.js';
 import { expectOk } from './support/result.js';
 import { SECRET_BODY, admin, ticketingWorld } from './support/ticketing-world.js';
 
@@ -60,6 +61,7 @@ describe('the report dashboards of the organization through the app', () => {
   it('takes a product that is deleted out of the list, and the dashboard stays', async () => {
     await grant(w.sam, w.productEmpty, 'SUPERVISOR');
     const id = await create([w.productEmpty, w.productA]);
+    expectOk(await w.app.get(SetTenantAdmin).execute({ actor: admin, agentId: w.root, tenantAdmin: true })); // who may delete a product (ADR-0115)
     await w.as(w.http.post(`/v1/products/${w.productEmpty}/deactivate`), as(w.root)).expect(204);
     await w.as(w.http.delete(`/v1/products/${w.productEmpty}`), as(w.root)).expect(204);
     expect(await read(id)).toMatchObject({ productIds: [w.productA], version: 2, cards: [{ title: 'Created by product' }] });
