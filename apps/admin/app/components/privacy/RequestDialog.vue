@@ -1,30 +1,37 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { ErasurePreview, PersonalDataRequest } from '@tasuke/sdk';
-import { countsWords, EXTENSION_REASONS, IDENTITY_CHECKS, KEEP_REASONS, REJECTION_REASONS } from '../../utils/privacy-requests';
-import type { PrivacyAction, SubmitPrivacy } from '../../utils/privacy-requests';
+import { countsWords, EXTENSION_REASONS, FILE_LANGUAGES, IDENTITY_CHECKS, isForFile, KEEP_REASONS, REJECTION_REASONS } from '../../utils/privacy-requests';
+import type { FileLanguage, PrivacyAction, SubmitPrivacy } from '../../utils/privacy-requests';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiInput from '../ui/UiInput.vue';
+import UiNotice from '../ui/UiNotice.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
- * ADR-0191: the questions of the page of a request: a reason from a closed list, or the number of the request written by hand to erase. Each says what the officer has to tell the
+ * ADR-0191: the questions of the page of a request: a reason from a closed list, the language of the file, or the number of the request written by hand to erase. Each says what the officer has to tell the
  * person, because Tasuke Desk sends them nothing. A refusal stays in the dialog, with what was chosen.
  */
-export type Asked = { readonly what: 'identity' | 'extend' | 'reject' | 'answer' | 'confirm' | 'cancel' } | { readonly what: 'keep'; readonly ticketId: string; readonly number: string };
+export type Asked = { readonly what: 'identity' | 'extend' | 'reject' | 'answer' | 'confirm' | 'cancel' | 'file' } | { readonly what: 'keep'; readonly ticketId: string; readonly number: string };
 const props = defineProps<{ asked: Asked | undefined; request: PersonalDataRequest; preview: ErasurePreview | null | undefined; submit: SubmitPrivacy }>();
 const emit = defineEmits<{ close: [] }>();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 
 const CHOICES: Partial<Record<Asked['what'], readonly [values: readonly string[], words: string]>> = {
   identity: [IDENTITY_CHECKS, 'privacy.identity'],
   extend: [EXTENSION_REASONS, 'privacy.extensionReasons'],
   reject: [REJECTION_REASONS, 'privacy.rejectionReasons'],
   keep: [KEEP_REASONS, 'privacy.keepReasons'],
+  file: [FILE_LANGUAGES, 'privacy.file.languages'],
 };
 /** The last thing asked: a dialog that closes keeps its words until it is gone. */
 const shown = ref<Asked>({ what: 'answer' });
 const value = ref('');
+/** What is known already, or the language the officer reads in. */
+function firstOf({ what: asks }: Asked): string {
+  if (asks === 'identity') return props.request.identityCheck ?? '';
+  return asks === 'file' ? (props.request.file?.language ?? (locale.value === 'en' ? 'en' : 'es')) : '';
+}
 const busy = ref(false);
 const error = ref<string>();
 watch(
@@ -32,7 +39,7 @@ watch(
   (asked) => {
     if (asked === undefined) return;
     shown.value = asked;
-    value.value = asked.what === 'identity' ? (props.request.identityCheck ?? '') : '';
+    value.value = firstOf(asked);
     error.value = undefined;
   },
 );
@@ -42,6 +49,9 @@ const options = computed(() => {
   const choice = CHOICES[what.value];
   return choice?.[0].map((one) => ({ value: one, label: t(`${choice[1]}.${one}`) }));
 });
+/** Closing takes the file with it. */
+const text = computed(() => t(what.value === 'answer' && isForFile(props.request) ? 'privacy.dialogs.answer.fileText' : `privacy.dialogs.${what.value}.text`));
+const notTaken = computed(() => what.value === 'answer' && props.request.file?.state === 'READY' && props.request.file.downloads === 0);
 const typed = computed(() => value.value.trim().toUpperCase() === props.request.number);
 const complete = computed(() => (what.value === 'confirm' ? typed.value : options.value === undefined || value.value !== ''));
 
@@ -56,6 +66,8 @@ function actionOf(asked: Asked): PrivacyAction {
       return { kind: 'keep', ticketId: asked.ticketId, reason: value.value };
     case 'confirm':
       return { kind: 'confirm', number: props.request.number };
+    case 'file':
+      return { kind: 'file', language: value.value as FileLanguage };
     default:
       return { kind: asked.what };
   }
@@ -80,7 +92,14 @@ async function send(): Promise<void> {
     @submit="send"
     @close="emit('close')"
   >
-    <p>{{ t(`privacy.dialogs.${what}.text`) }}</p>
+    <p>{{ text }}</p>
+    <UiNotice
+      v-if="notTaken"
+      tone="warning"
+      data-part="not-taken"
+    >
+      {{ t('privacy.dialogs.answer.notTaken') }}
+    </UiNotice>
     <template v-if="what === 'confirm'">
       <p
         v-if="preview"

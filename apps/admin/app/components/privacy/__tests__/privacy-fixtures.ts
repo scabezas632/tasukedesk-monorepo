@@ -1,4 +1,4 @@
-import type { ErasurePreview, ErasureRun, FoundPerson, PersonalDataRequest } from '@tasuke/sdk';
+import type { DisclosurePreview, ErasurePreview, ErasureRun, FoundPerson, PersonalDataFile, PersonalDataRequest } from '@tasuke/sdk';
 
 /** One person and one request for every spec of «Privacidad». */
 export const NOW = Date.parse('2027-01-20T15:00:00.000Z');
@@ -15,6 +15,7 @@ export const request = (over: Partial<PersonalDataRequest> = {}): PersonalDataRe
   ticket: { id: 't9', number: 'IBU-9' },
   extension: null,
   run: null,
+  file: null,
   outcome: null,
   openedBy: officer,
   openedAt: '2027-01-05T12:00:00.000Z',
@@ -48,6 +49,33 @@ export const preview = (over: Partial<ErasurePreview> = {}): ErasurePreview => (
   counts: { tickets: 2, messages: 7, files: 1 },
   external: [{ destination: 'SLACK', copies: 2 }, { destination: 'LINEAR', copies: 0 }, { destination: 'GMAIL', copies: 0 }],
   blocked: false,
+  ...over,
+});
+
+export const disclosure = (over: Partial<DisclosurePreview> = {}): DisclosurePreview => ({
+  contacts: preview().contacts,
+  copyAddresses: [],
+  tickets: [
+    { id: 't2', number: 'IBU-2', subject: 'No puedo ingresar', openedAt: '2026-12-01T12:00:00.000Z', internal: 2 },
+    { id: 't1', number: 'IBU-1', subject: null, openedAt: '2026-11-01T12:00:00.000Z', internal: 0 },
+  ],
+  inCopy: [{ id: 't5', number: 'IBU-5' }],
+  mentions: [{ textId: 'm1', ticketId: 't5', ticketNumber: 'IBU-5', writtenAt: '2026-12-03T12:00:00.000Z', kind: 'NOTE', around: '…hablé con Ana Rojas por el acceso…' }],
+  moreMentions: false,
+  withheld: 3,
+  extract: '',
+  ...over,
+});
+export const dataFile = (over: Partial<PersonalDataFile> = {}): PersonalDataFile => ({
+  language: 'es',
+  state: 'READY',
+  askedAt: '2027-01-20T14:00:00.000Z',
+  askedBy: officer,
+  endedAt: '2027-01-20T14:01:00.000Z',
+  expiresAt: '2027-01-27T14:01:00.000Z',
+  size: 2_411_724,
+  counts: { tickets: 2, messages: 7, files: 1, withheld: 3 },
+  downloads: 0,
   ...over,
 });
 

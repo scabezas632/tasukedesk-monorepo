@@ -44,6 +44,8 @@ describe('the personal data requests', () => {
     ['/api/privacy/requests?state=CLOSED&limit=30&cursor=abc', '/v1/privacy/requests?state=CLOSED&limit=30&cursor=abc', { items: [], nextCursor: null }],
     [route, upstream, { id: REQUEST, number: 'PRI-12' }],
     [`${route}/erasure`, `${upstream}/erasure`, { blocked: false }],
+    [`${route}/disclosure`, `${upstream}/disclosure`, { withheld: 3 }],
+    [`${route}/internal-texts/${TICKET}`, `${upstream}/internal-texts/${TICKET}`, { items: [] }],
   ])('reads %s as the API says it, and lets nobody keep it', async (path, apiPath, body) => {
     api.stub('GET', apiPath, { status: 200, body });
     const response = await send(jar, path);
@@ -74,6 +76,8 @@ describe('the personal data requests', () => {
     ['confirms the erasure', 'POST', `${route}/erasure/confirmation`, `${upstream}/erasure/confirmation`, { number: 'PRI-12' }, 204, undefined],
     ['cancels it', 'DELETE', `${route}/erasure/confirmation`, `${upstream}/erasure/confirmation`, undefined, 204, undefined],
     ['tries it again', 'POST', `${route}/erasure/retry`, `${upstream}/erasure/retry`, undefined, 204, undefined],
+    ['writes what the person is told of the internal texts', 'PUT', `${route}/extract`, `${upstream}/extract`, { text: '' }, 204, undefined],
+    ['asks for the file', 'POST', `${route}/file`, `${upstream}/file`, { language: 'en' }, 204, undefined],
     ['says that a copy outside is erased', 'PUT', `${route}/external-copies/SLACK`, `${upstream}/external-copies/SLACK`, undefined, 204, undefined],
     ['says that it is not', 'DELETE', `${route}/external-copies/GMAIL`, `${upstream}/external-copies/GMAIL`, undefined, 204, undefined],
   ] as const)('%s', async (_label, method, path, apiPath, body, status, answer) => {
@@ -83,6 +87,28 @@ describe('the personal data requests', () => {
     if (answer !== undefined) expect(await response.json()).toEqual(answer);
     expect(callTo(method, apiPath)?.body).toEqual(body);
     expect(callTo(method, apiPath)?.headers.authorization).toMatch(/^Bearer /);
+  });
+
+  it('streams the file of a person as the API sends it, and lets nobody keep it', async () => {
+    const bytes = Buffer.from('PK-the-file');
+    api.stub('GET', `${upstream}/file`, {
+      status: 200,
+      contentType: 'application/octet-stream',
+      body: bytes,
+      headers: { 'content-disposition': 'attachment; filename="datos-personales-PRI-12.zip"', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store' },
+    });
+    const response = await send(jar, `${route}/file`);
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(bytes);
+    expect(response.headers.get('content-disposition')).toBe('attachment; filename="datos-personales-PRI-12.zip"');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('cache-control')).toContain('no-store');
+  });
+
+  it('says why there is no file', async () => {
+    api.stub('GET', `${upstream}/file`, { status: 409, code: 'PERSONAL_DATA_FILE_NOT_READY' });
+    const refused = await send(jar, `${route}/file`);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ data: { code: 'PERSONAL_DATA_FILE_NOT_READY' } });
   });
 
   it.each([
@@ -98,6 +124,9 @@ describe('the personal data requests', () => {
     ['a reason to keep that does not exist', 'PUT', `${route}/kept-tickets/${TICKET}`, { reason: 'IMPORTANT' }],
     ['a ticket that is not an id', 'PUT', `${route}/kept-tickets/IBU-12`, { reason: 'LEGAL_DUTY' }],
     ['a confirmation without the number', 'POST', `${route}/erasure/confirmation`, {}],
+    ['a text longer than what fits', 'PUT', `${route}/extract`, { text: 'a'.repeat(20_001) }],
+    ['a language the file is not written in', 'POST', `${route}/file`, { language: 'pt' }],
+    ['the texts of a ticket that is not an id', 'GET', `${route}/internal-texts/IBU-12`, undefined],
     ['a destination that does not exist', 'PUT', `${route}/external-copies/NOTION`, undefined],
   ] as const)('refuses %s before it reaches the API, and does not repeat it', async (_label, method, path, body) => {
     const response = method === 'GET' ? await send(jar, path) : await mutate(jar, method, path, body);

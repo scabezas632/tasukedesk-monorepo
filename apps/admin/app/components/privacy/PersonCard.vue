@@ -10,11 +10,11 @@ import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
 
 /**
- * ADR-0191 §1: who the person is among our contacts, and which addresses of theirs are only in copy of the tickets of others. `mode`: they are marked for an erasure (`mark`), only
- * looked for (`search`), or the erasure is confirmed and they are read (`read`). Each box is kept as it is ticked and goes back when it could not be. What is searched for is
+ * ADR-0191 §1: who the person is among our contacts, and which addresses of theirs are only in copy of the tickets of others. `mode`: they are marked for an erasure or for a file
+ * (`mark`, `forFile`), only looked for (`search`), or the erasure is confirmed and they are read (`read`). Each box is kept as it is ticked and goes back when it could not be. What is searched for is
  * personal data: it stays in this card and in the body of the request, never in an address.
  */
-const props = defineProps<{ mode: 'mark' | 'search' | 'read'; preview: ErasurePreview | null | undefined; act: SubmitPrivacy; search: (text: string) => Promise<FoundPerson> }>();
+const props = defineProps<{ mode: 'mark' | 'search' | 'read'; forFile?: boolean; preview: Pick<ErasurePreview, 'contacts' | 'copyAddresses'> | null | undefined; act: SubmitPrivacy; search: (text: string) => Promise<FoundPerson> }>();
 const { t, te } = useI18n();
 
 interface Marks {
@@ -83,12 +83,13 @@ const rows = computed(() => {
   ];
 });
 const PURPOSE = { mark: 'purpose', search: 'searchPurpose', read: 'lockedPurpose' } as const;
+const purpose = computed(() => (props.forFile ? 'filePurpose' : PURPOSE[props.mode]));
 </script>
 
 <template>
   <ConfigCard
     :title="t('privacy.person.title')"
-    :purpose="t(`privacy.person.${PURPOSE[mode]}`)"
+    :purpose="t(`privacy.person.${purpose}`)"
     data-part="person"
   >
     <form

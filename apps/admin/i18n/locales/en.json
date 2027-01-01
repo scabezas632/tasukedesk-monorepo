@@ -521,6 +521,8 @@
     "PERSONAL_DATA_IDENTITY_NOT_CHECKED": "How the identity of the person was checked is still missing.",
     "PERSONAL_DATA_ERASURE_NOT_DONE": "The erasure has not finished yet.",
     "PERSONAL_DATA_REQUEST_NOT_ERASURE": "This request is not to erase data.",
+    "PERSONAL_DATA_REQUEST_NOT_DISCLOSURE": "This request is not to see the data nor to take them away.",
+    "PERSONAL_DATA_FILE_NOT_READY": "The file is not ready, or it was deleted.",
     "PERSONAL_DATA_PERSON_NOT_MARKED": "Who the person is still has to be marked.",
     "PERSONAL_DATA_ERASURE_BLOCKED": "A ticket of the person is still open. It has to be solved or closed first.",
     "PERSONAL_DATA_ERASURE_CONFIRMED": "The erasure is already confirmed. To change something, cancel it first.",
@@ -11183,6 +11185,9 @@
       "ERASING": "Erasing",
       "STOPPED": "The erasure stopped",
       "COPIES": "Erase the copies outside",
+      "FILE": "Prepare the file",
+      "PREPARING": "Preparing the file",
+      "FILE_FAILED": "The file could not be prepared",
       "ANSWER": "Answer the person",
       "ANSWERED": "Answered",
       "REJECTED": "Rejected: {reason}"
@@ -11260,6 +11265,7 @@
     "missing": {
       "confirm": "Before confirming the erasure you still have to: {list}.",
       "answer": "Before closing it you still have to: {list}.",
+      "file": "Before preparing the file you still have to: {list}.",
       "identity": "check their identity",
       "person": "mark who they are",
       "tickets": "solve or close an open ticket | solve or close {count} open tickets",
@@ -11268,6 +11274,7 @@
     "person": {
       "title": "Who they are",
       "purpose": "Mark every contact and address that belongs to this person. Contacts are never merged.",
+      "filePurpose": "Mark every contact and address that belongs to this person: the file tells what there is of them. If you change anything, it has to be prepared again.",
       "searchPurpose": "Look for what there is of this person by their e-mail or their name.",
       "lockedPurpose": "The contacts and addresses that are erased.",
       "search": "Search by the whole e-mail or part of the name",
@@ -11319,6 +11326,59 @@
       "message": "Message",
       "subject": "Ticket subject",
       "more": "More texts name them than fit here. Mark these first, or look for the others in the tickets."
+    },
+    "disclosure": {
+      "title": "What the file says",
+      "purpose": "What the person already sees of their tickets, with their files, and everything else we keep of them.",
+      "nobody": "Mark who the person is to see what the file says.",
+      "tickets": "They opened no tickets. | They opened one ticket. | They opened {count} tickets.",
+      "also": "Their contact goes too, with their surveys, their progress in the academy and the incidents they said were happening to them.",
+      "inCopy": "They took part in a ticket of somebody else: {list}. Only what they wrote there goes. | They took part in {count} tickets of other people: {list}. Only what they wrote there goes."
+    },
+    "internal": {
+      "title": "What the team wrote",
+      "purpose": "Internal notes, escalations and other texts the person does not see. They are not in the file, which only says how many were left out: read them and write below what they should be told.",
+      "none": "There are no internal texts in their tickets, nor texts that name them in those of other people.",
+      "count": "No texts | One text | {count} texts",
+      "read": "Read",
+      "readOf": "Read the texts of {number}",
+      "hide": "Hide",
+      "hideOf": "Hide the texts of {number}",
+      "loading": "Looking for the texts…",
+      "kinds": {
+        "NOTE": "Internal note",
+        "REQUEST": "Internal request",
+        "ESCALATION": "Escalation",
+        "SUBJECT": "Subject the team uses",
+        "FIELD": "Field the person does not see: {label}",
+        "TAGS": "Tags"
+      },
+      "dated": "{kind}, {date}",
+      "mentions": "In tickets of other people",
+      "extract": "What you tell them of these texts",
+      "extractHint": "It goes in the file as you write it, without data of other people. If you change it, the file has to be prepared again.",
+      "save": "Save"
+    },
+    "file": {
+      "title": "The file",
+      "purpose": "A ZIP with a page to read, the same data to take to another system, and the attachments. Tasuke Desk does not send it to the person: download it and give it to them.",
+      "closedPurpose": "The one prepared for the person. No copy of it stays here.",
+      "languages": {
+        "es": "Spanish",
+        "en": "English"
+      },
+      "again": "Prepare again",
+      "download": "Download",
+      "preparing": "It is being prepared. It may take a few minutes, and you can leave this page meanwhile.",
+      "ready": "Ready since {date}. It is deleted on {until}.",
+      "carries": "{counts} It weighs {size}.",
+      "withheld": "No text was left out. | It says that one text was left out. | It says that {count} texts were left out.",
+      "downloads": "Nobody has downloaded it yet. | It was downloaded once. | It was downloaded {count} times.",
+      "failed": "The file could not be prepared. Try again.",
+      "deleted": "The file was deleted. If it is still needed, prepare it again.",
+      "proof": "{who} asked for it on {date}. It was deleted.",
+      "checkTitle": "Check it before you hand it over",
+      "check": "The names and e-mails of other people are replaced in the texts of each ticket. The attachments go as they were sent: nobody checked what they say."
     },
     "run": {
       "title": "The erasure",
@@ -11379,6 +11439,7 @@
     },
     "actions": {
       "confirm": "Erase their data",
+      "file": "Prepare file",
       "answer": "Close as answered",
       "reject": "Reject"
     },
@@ -11407,6 +11468,8 @@
       "answer": {
         "title": "Close as answered",
         "text": "Do it once you have answered the person: Tasuke Desk sends them nothing. When it closes, their name and their e-mail are erased from here, and the proof of what was done stays.",
+        "fileText": "Do it once you have answered the person: Tasuke Desk sends them nothing. When it closes, their name, their e-mail, what you wrote for them and the file are erased from here, and the proof of what was done stays.",
+        "notTaken": "Nobody has downloaded the file yet.",
         "submit": "Close request"
       },
       "keep": {
@@ -11427,6 +11490,13 @@
         "title": "Cancel the erasure",
         "text": "Nothing is erased and the request stays open, with its deadline. What you marked is kept.",
         "submit": "Cancel the erasure"
+      },
+      "file": {
+        "title": "Prepare the file",
+        "text": "A ZIP with a page to read, the same data to take to another system, and the attachments. It is prepared in a few minutes and kept for 7 days. Tasuke Desk does not send it to the person.",
+        "label": "Language of the file",
+        "choose": "Choose a language",
+        "submit": "Prepare file"
       }
     },
     "toast": {
@@ -11437,6 +11507,8 @@
       "answer": "The request was closed.",
       "keep": "The ticket is kept.",
       "include": "The ticket is erased with the others.",
+      "extract": "We kept what you tell them.",
+      "file": "The file is being prepared.",
       "confirm": "The erasure starts in 24 hours.",
       "cancel": "The erasure was cancelled.",
       "retry": "The erasure is being tried again.",

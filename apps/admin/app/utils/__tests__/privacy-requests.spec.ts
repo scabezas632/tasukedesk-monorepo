@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { i18n } from '../../test-support/setup';
-import { NOW, preview, request, run, steps } from '../../components/privacy/__tests__/privacy-fixtures';
+import { dataFile, disclosure, NOW, preview, request, run, steps } from '../../components/privacy/__tests__/privacy-fixtures';
 import { setDisplayTimeZone } from '../format';
-import { daysLeft, dueWords, mayExtend, missingOf, privacyRequestOf, progressOf } from '../privacy-requests';
+import { daysLeft, dueWords, mayExtend, missingForFile, missingOf, privacyRequestOf, progressOf } from '../privacy-requests';
 
 const t = i18n.global.t;
 beforeEach(() => setDisplayTimeZone('UTC'));
@@ -11,7 +11,14 @@ describe('what a personal data request waits for', () => {
   it.each([
     ['its identity is not checked', request({ identityCheck: null }), 'CHECK_IDENTITY'],
     ['nobody confirmed it', request(), 'CONFIRM'],
-    ['another kind, to be answered by hand', request({ kind: 'ACCESS' }), 'ANSWER'],
+    ['another kind, to be answered by hand', request({ kind: 'RECTIFICATION' }), 'ANSWER'],
+    ['it is to see the data, and nobody asked for the file', request({ kind: 'ACCESS' }), 'FILE'],
+    ['it is to take the data away, and nobody asked for the file', request({ kind: 'PORTABILITY' }), 'FILE'],
+    ['the file is being written', request({ kind: 'ACCESS', file: dataFile({ state: 'PREPARING', endedAt: null, expiresAt: null, size: null, counts: null }) }), 'PREPARING'],
+    ['the file failed', request({ kind: 'ACCESS', file: dataFile({ state: 'FAILED', expiresAt: null, size: null, counts: null }) }), 'FILE_FAILED'],
+    ['the file is ready', request({ kind: 'ACCESS', file: dataFile() }), 'ANSWER'],
+    ['the file was deleted and nobody took it', request({ kind: 'ACCESS', file: dataFile({ state: 'DELETED' }) }), 'FILE'],
+    ['the file was deleted once somebody took it', request({ kind: 'ACCESS', file: dataFile({ state: 'DELETED', downloads: 1 }) }), 'ANSWER'],
     ['it was confirmed and waits for its hour', request({ run: run() }), 'WAITING'],
     ['its hour came a moment ago', request({ run: run({ startsAt: '2027-01-20T14:55:00.000Z' }) }), 'WAITING'],
     ['its hour passed and nothing began', request({ run: run({ startsAt: '2027-01-20T14:00:00.000Z' }) }), 'STOPPED'],
@@ -64,6 +71,14 @@ describe('what a personal data request waits for', () => {
   });
 });
 
+describe('what is missing for the file', () => {
+  it('is the identity of who asks and who they are among the contacts', () => {
+    expect(missingForFile(request({ kind: 'ACCESS' }), disclosure())).toEqual([]);
+    expect(missingForFile(request({ kind: 'ACCESS', identityCheck: null }), disclosure({ contacts: [] }))).toEqual([{ what: 'identity' }, { what: 'person' }]);
+    expect(missingForFile(request({ kind: 'ACCESS' }), disclosure({ contacts: [], copyAddresses: ['ana@otro.test'] }))).toEqual([]);
+  });
+});
+
 describe('what the panel asks of the server', () => {
   it.each([
     [{ kind: 'identity', identityCheck: 'OTHER' }, 'PUT', '/identity-check', { identityCheck: 'OTHER' }],
@@ -75,6 +90,8 @@ describe('what the panel asks of the server', () => {
     [{ kind: 'include', ticketId: 't1' }, 'DELETE', '/kept-tickets/t1', undefined],
     [{ kind: 'eraseText', textId: 'm1' }, 'PUT', '/chosen-texts/m1', undefined],
     [{ kind: 'leaveText', textId: 'm1' }, 'DELETE', '/chosen-texts/m1', undefined],
+    [{ kind: 'extract', text: 'Nada.' }, 'PUT', '/extract', { text: 'Nada.' }],
+    [{ kind: 'file', language: 'en' }, 'POST', '/file', { language: 'en' }],
     [{ kind: 'confirm', number: 'PRI-12' }, 'POST', '/erasure/confirmation', { number: 'PRI-12' }],
     [{ kind: 'cancel' }, 'DELETE', '/erasure/confirmation', undefined],
     [{ kind: 'retry' }, 'POST', '/erasure/retry', undefined],

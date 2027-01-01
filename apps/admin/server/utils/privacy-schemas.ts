@@ -31,4 +31,7 @@ export const privacyRejectionBody = z.object({ reason: z.enum(['IDENTITY_NOT_PRO
 export const privacySearchBody = z.object({ text: z.string().min(2).max(254).optional() }).strict();
 export const privacyPersonBody = z.object({ contactIds: z.array(uuid).max(50), copyAddresses: z.array(address).max(50) }).strict();
 export const privacyKeepBody = z.object({ reason: z.enum(['LEGAL_DUTY', 'LEGAL_CLAIMS']) }).strict();
+/** The API counts the characters as it does for every text: the limit here only stops what could never fit. */
+export const privacyExtractBody = z.object({ text: z.string().max(20_000) }).strict();
+export const privacyFileBody = z.object({ language: z.enum(['es', 'en']) }).strict();
 export const privacyConfirmBody = z.object({ number: z.string().min(1).max(20) }).strict();

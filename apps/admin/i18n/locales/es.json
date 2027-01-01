@@ -521,6 +521,8 @@
     "PERSONAL_DATA_IDENTITY_NOT_CHECKED": "Falta anotar cómo se comprobó la identidad de la persona.",
     "PERSONAL_DATA_ERASURE_NOT_DONE": "El borrado todavía no terminó.",
     "PERSONAL_DATA_REQUEST_NOT_ERASURE": "Esta solicitud no es para eliminar datos.",
+    "PERSONAL_DATA_REQUEST_NOT_DISCLOSURE": "Esta solicitud no es para ver los datos ni para llevárselos.",
+    "PERSONAL_DATA_FILE_NOT_READY": "El archivo no está listo, o ya se eliminó.",
     "PERSONAL_DATA_PERSON_NOT_MARKED": "Falta marcar quién es la persona.",
     "PERSONAL_DATA_ERASURE_BLOCKED": "Un ticket de la persona sigue abierto. Hay que resolverlo o cerrarlo antes.",
     "PERSONAL_DATA_ERASURE_CONFIRMED": "El borrado ya está confirmado. Para cambiar algo, cancélalo primero.",
@@ -11183,6 +11185,9 @@
       "ERASING": "Borrando",
       "STOPPED": "El borrado se detuvo",
       "COPIES": "Eliminar las copias de afuera",
+      "FILE": "Preparar el archivo",
+      "PREPARING": "Preparando el archivo",
+      "FILE_FAILED": "El archivo no se pudo preparar",
       "ANSWER": "Responderle a la persona",
       "ANSWERED": "Respondida",
       "REJECTED": "Rechazada: {reason}"
@@ -11260,6 +11265,7 @@
     "missing": {
       "confirm": "Antes de confirmar el borrado falta: {list}.",
       "answer": "Antes de cerrarla falta: {list}.",
+      "file": "Antes de preparar el archivo falta: {list}.",
       "identity": "comprobar su identidad",
       "person": "marcar quién es",
       "tickets": "resolver o cerrar un ticket abierto | resolver o cerrar {count} tickets abiertos",
@@ -11268,6 +11274,7 @@
     "person": {
       "title": "Quién es",
       "purpose": "Marca todos los contactos y direcciones que son de esta persona. Los contactos no se unen.",
+      "filePurpose": "Marca todos los contactos y direcciones que son de esta persona: el archivo dice lo que hay de ellos. Si cambias algo, hay que prepararlo otra vez.",
       "searchPurpose": "Busca lo que hay de esta persona por su correo o su nombre.",
       "lockedPurpose": "Los contactos y direcciones que se eliminan.",
       "search": "Buscar por el correo completo o parte del nombre",
@@ -11319,6 +11326,59 @@
       "message": "Mensaje",
       "subject": "Asunto del ticket",
       "more": "Hay más textos que la nombran de los que caben aquí. Marca estos primero, o búscalos en los tickets."
+    },
+    "disclosure": {
+      "title": "Qué dice el archivo",
+      "purpose": "Lo que la persona ya ve de sus tickets, con sus adjuntos, y lo demás que guardamos de ella.",
+      "nobody": "Marca quién es la persona para ver qué dice el archivo.",
+      "tickets": "No abrió ningún ticket. | Abrió un ticket. | Abrió {count} tickets.",
+      "also": "Además van su ficha de contacto, sus encuestas, su avance en la academia y los incidentes en que dijo que le pasaba lo mismo.",
+      "inCopy": "Participó en un ticket de otra persona: {list}. De ahí va solo lo que escribió. | Participó en {count} tickets de otras personas: {list}. De ahí va solo lo que escribió."
+    },
+    "internal": {
+      "title": "Lo que el equipo escribió",
+      "purpose": "Notas internas, derivaciones y otros textos que la persona no ve. No van en el archivo, que solo dice cuántos quedaron fuera: léelos y escribe abajo lo que corresponda contarle.",
+      "none": "No hay textos internos en sus tickets, ni textos que la nombren en los de otras personas.",
+      "count": "Ningún texto | Un texto | {count} textos",
+      "read": "Leer",
+      "readOf": "Leer los textos de {number}",
+      "hide": "Ocultar",
+      "hideOf": "Ocultar los textos de {number}",
+      "loading": "Buscando los textos…",
+      "kinds": {
+        "NOTE": "Nota interna",
+        "REQUEST": "Solicitud interna",
+        "ESCALATION": "Derivación",
+        "SUBJECT": "Asunto que usa el equipo",
+        "FIELD": "Campo que la persona no ve: {label}",
+        "TAGS": "Etiquetas"
+      },
+      "dated": "{kind}, {date}",
+      "mentions": "En tickets de otras personas",
+      "extract": "Qué le cuentas de estos textos",
+      "extractHint": "Va en el archivo tal como lo escribes, sin datos de otras personas. Si lo cambias, hay que preparar el archivo otra vez.",
+      "save": "Guardar"
+    },
+    "file": {
+      "title": "El archivo",
+      "purpose": "Un ZIP con una página para leer, los mismos datos para llevarlos a otro sistema y los adjuntos. Tasuke Desk no se lo envía a la persona: descárgalo y entrégaselo.",
+      "closedPurpose": "El que se preparó para la persona. Aquí no queda ninguna copia.",
+      "languages": {
+        "es": "Español",
+        "en": "Inglés"
+      },
+      "again": "Preparar otra vez",
+      "download": "Descargar",
+      "preparing": "Se está preparando. Puede tardar unos minutos, y mientras tanto puedes salir de esta página.",
+      "ready": "Listo desde el {date}. Se elimina el {until}.",
+      "carries": "{counts} Pesa {size}.",
+      "withheld": "No quedó ningún texto fuera. | Dice que un texto quedó fuera. | Dice que {count} textos quedaron fuera.",
+      "downloads": "Nadie lo descargó todavía. | Se descargó una vez. | Se descargó {count} veces.",
+      "failed": "No se pudo preparar el archivo. Inténtalo otra vez.",
+      "deleted": "El archivo ya se eliminó. Si todavía hace falta, prepáralo otra vez.",
+      "proof": "Lo pidió {who} el {date}. Ya se eliminó.",
+      "checkTitle": "Revísalo antes de entregarlo",
+      "check": "Los nombres y correos de otras personas se reemplazan en los textos de cada ticket. Los adjuntos van tal como se enviaron: nadie revisó qué dicen."
     },
     "run": {
       "title": "El borrado",
@@ -11379,6 +11439,7 @@
     },
     "actions": {
       "confirm": "Eliminar sus datos",
+      "file": "Preparar archivo",
       "answer": "Cerrar como respondida",
       "reject": "Rechazar"
     },
@@ -11407,6 +11468,8 @@
       "answer": {
         "title": "Cerrar como respondida",
         "text": "Hazlo cuando ya le hayas respondido a la persona: Tasuke Desk no le envía nada. Al cerrarla se eliminan de aquí su nombre y su correo, y queda la constancia de lo que se hizo.",
+        "fileText": "Hazlo cuando ya le hayas respondido a la persona: Tasuke Desk no le envía nada. Al cerrarla se eliminan de aquí su nombre, su correo, lo que escribiste para ella y el archivo, y queda la constancia de lo que se hizo.",
+        "notTaken": "Nadie descargó el archivo todavía.",
         "submit": "Cerrar solicitud"
       },
       "keep": {
@@ -11427,6 +11490,13 @@
         "title": "Cancelar el borrado",
         "text": "No se elimina nada y la solicitud sigue abierta, con su plazo. Lo que marcaste se conserva.",
         "submit": "Cancelar el borrado"
+      },
+      "file": {
+        "title": "Preparar el archivo",
+        "text": "Un ZIP con una página para leer, los mismos datos para llevarlos a otro sistema y los adjuntos. Se prepara en unos minutos y se guarda 7 días. Tasuke Desk no se lo envía a la persona.",
+        "label": "Idioma del archivo",
+        "choose": "Elige un idioma",
+        "submit": "Preparar archivo"
       }
     },
     "toast": {
@@ -11437,6 +11507,8 @@
       "answer": "La solicitud quedó cerrada.",
       "keep": "El ticket se conserva.",
       "include": "El ticket se elimina con los demás.",
+      "extract": "Guardamos lo que le cuentas.",
+      "file": "El archivo se está preparando.",
       "confirm": "El borrado comienza en 24 horas.",
       "cancel": "El borrado quedó cancelado.",
       "retry": "El borrado se intenta de nuevo.",

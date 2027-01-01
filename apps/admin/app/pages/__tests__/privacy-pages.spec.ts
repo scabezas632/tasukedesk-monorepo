@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import type { PersonalDataRequest } from '@tasuke/sdk';
 import es from '../../../i18n/locales/es.json';
-import { found, NOW, preview, request, run, steps } from '../../components/privacy/__tests__/privacy-fixtures';
+import { dataFile, disclosure, found, NOW, preview, request, run, steps } from '../../components/privacy/__tests__/privacy-fixtures';
 import { setDisplayTimeZone } from '../../utils/format';
 import { toasts } from '../../utils/toasts';
 import ListPage from '../platform/privacy/index.vue';
@@ -14,6 +14,8 @@ import RequestPage from '../platform/privacy/[id].vue';
 /** ADR-0191 in the panel, outside Nuxt: what each page asks of the BFF, what it shows, and what it never puts in an address or a title. */
 const copy = es.privacy;
 const base = '/api/privacy/requests/r1';
+let leaving: ((to: { path: string }) => boolean | Promise<boolean>) | undefined;
+vi.mock('vue-router', () => ({ onBeforeRouteLeave: (guard: typeof leaving) => void (leaving = guard), onBeforeRouteUpdate: () => undefined }));
 const NuxtLink = { props: ['to'], template: '<a :href="typeof to === \'string\' ? to : to.path"><slot /></a>' };
 const problem = (code: string, extra: Record<string, unknown> = {}) => Object.assign(new Error(code), { statusCode: 409, data: { data: { code, ...extra } } });
 
@@ -377,9 +379,10 @@ describe('the page of a request', () => {
   });
 
   it('writes how the identity was checked, which is needed to close another kind', async () => {
-    answers[`GET ${base}`] = request({ kind: 'ACCESS', identityCheck: null });
+    answers[`GET ${base}`] = request({ kind: 'RECTIFICATION', identityCheck: null });
     const wrapper = await open(RequestPage);
     expect(api.mock.calls.map(([url]) => url)).not.toContain(`${base}/erasure`);
+    expect(api.mock.calls.map(([url]) => url)).not.toContain(`${base}/disclosure`);
     expect(wrapper.text()).toContain(copy.byHand);
     expect(wrapper.find(part('erasure')).exists()).toBe(false);
     expect(wrapper.find(part('external')).exists()).toBe(false);
@@ -417,5 +420,175 @@ describe('the page of a request', () => {
     const wrapper = await open(RequestPage);
     expect(wrapper.get(part('erasure')).find('[role="alert"]').exists()).toBe(true);
     expect(wrapper.get(part('confirm-erasure')).attributes('disabled')).toBeDefined();
+  });
+});
+
+describe('the page of a request to see the data, or to take them away', () => {
+  const internal = { items: [{ kind: 'NOTE', label: null, writtenAt: '2026-12-02T12:00:00.000Z', text: 'Llamó dos veces.\nEstá molesta.' }, { kind: 'FIELD', label: 'Plan', writtenAt: null, text: 'Gratis' }] };
+  beforeEach(() => {
+    answers = { [`GET ${base}`]: request({ kind: 'ACCESS' }), [`GET ${base}/disclosure`]: disclosure(), [`GET ${base}/internal-texts/t2`]: internal, [`POST ${base}/person-search`]: found() };
+  });
+  const extractOf = (wrapper: VueWrapper) => wrapper.get(part('internal')).get('textarea');
+
+  it('says what the file tells by itself, and nothing of an erasure', async () => {
+    const wrapper = await open(RequestPage);
+    expect(wrapper.get('h1').text()).toBe('PRI-12: ver sus datos');
+    expect(wrapper.text()).not.toContain(copy.byHand);
+    for (const gone of ['erasure', 'external', 'confirm-erasure', 'missing']) expect(wrapper.find(part(gone)).exists()).toBe(false);
+    expect(api.mock.calls.map(([url]) => url)).not.toContain(`${base}/erasure`);
+    expect(wrapper.get(part('disclosure-count')).text()).toBe('Abrió 2 tickets.');
+    expect(wrapper.findAll(part('disclosed-ticket')).map((row) => row.text())).toEqual(['IBU-2No puedo ingresar1 dic 2026', 'IBU-1Sin asunto1 nov 2026']);
+    expect(wrapper.get(part('disclosure')).text()).toContain('Participó en un ticket de otra persona: IBU-5. De ahí va solo lo que escribió.');
+  });
+
+  it('marks who the person is, and says what is missing for the file', async () => {
+    answers[`GET ${base}`] = request({ kind: 'ACCESS', identityCheck: null });
+    answers[`GET ${base}/disclosure`] = disclosure({ contacts: [], tickets: [], inCopy: [], mentions: [], withheld: 0 });
+    const wrapper = await open(RequestPage);
+    expect(wrapper.get(part('missing')).text()).toBe('Antes de preparar el archivo falta: comprobar su identidad y marcar quién es.');
+    expect(wrapper.get(part('prepare-file')).attributes('disabled')).toBeDefined();
+    expect(wrapper.find(part('internal')).exists()).toBe(false);
+    expect(wrapper.get(part('person')).text()).toContain(copy.person.filePurpose);
+    await wrapper.get(part('found')).get('input').setValue(true);
+    await flushPromises();
+    expect(sent('PUT', `${base}/person`)).toEqual([{ contactIds: ['c1'], copyAddresses: [] }]);
+  });
+
+  it('shows the internal texts of a ticket only when they are asked for, whole, and hides them', async () => {
+    const wrapper = await open(RequestPage);
+    const rows = wrapper.findAll(part('internal-ticket'));
+    expect(rows.map((row) => row.get('p').text())).toEqual(['IBU-2 2 textos']);
+    expect(api.mock.calls.map(([url]) => url).join()).not.toContain('internal-texts');
+    const button = rows[0]!.get(part('read-internal'));
+    expect(button.attributes('aria-expanded')).toBe('false');
+    await button.trigger('click');
+    await flushPromises();
+    const texts = wrapper.findAll(part('internal-text'));
+    expect(texts.map((text) => text.get('p').text())).toEqual(['Nota interna, 2 dic 2026', 'Campo que la persona no ve: Plan']);
+    expect(texts[0]!.get('blockquote').text()).toBe('Llamó dos veces.\nEstá molesta.');
+    expect(button.attributes('aria-expanded')).toBe('true');
+    await button.trigger('click');
+    expect(wrapper.find(part('internal-text')).exists()).toBe(false);
+  });
+
+  it('says why the texts of a ticket could not be read', async () => {
+    answers[`GET ${base}/internal-texts/t2`] = problem('PERSONAL_DATA_NOT_ALLOWED');
+    const wrapper = await open(RequestPage);
+    await wrapper.get(part('read-internal')).trigger('click');
+    await flushPromises();
+    expect(wrapper.get(part('internal-ticket')).text()).toContain(es.errors.PERSONAL_DATA_NOT_ALLOWED);
+  });
+
+  it('shows what others wrote of the person in tickets that are not theirs', async () => {
+    const mention = (await open(RequestPage)).get(part('mention'));
+    expect(mention.text()).toContain('IBU-5, 3 dic 2026');
+    expect(mention.text()).toContain('hablé con Ana Rojas');
+    expect(mention.find('input').exists()).toBe(false);
+  });
+
+  it('keeps what the person is told of those texts', async () => {
+    const wrapper = await open(RequestPage);
+    const save = wrapper.get(part('save-extract'));
+    expect(save.attributes('disabled')).toBeDefined();
+    await extractOf(wrapper).setValue('Anotamos que llamaste dos veces.');
+    answers[`GET ${base}/disclosure`] = disclosure({ extract: 'Anotamos que llamaste dos veces.' });
+    await wrapper.get(part('internal')).get('form').trigger('submit');
+    await flushPromises();
+    expect(sent('PUT', `${base}/extract`)).toEqual([{ text: 'Anotamos que llamaste dos veces.' }]);
+    expect(save.attributes('disabled')).toBeDefined();
+  });
+
+  it('never loses what was typed: not when something else is read again, nor by leaving without asking', async () => {
+    const wrapper = await open(RequestPage);
+    expect(await leaving!({ path: '/platform/privacy' })).toBe(true);
+    await extractOf(wrapper).setValue('A medio escribir');
+    answers[`GET ${base}/disclosure`] = disclosure({ extract: 'Lo que otra persona guardó' });
+    await wrapper.get(part('found')).get('input').setValue(false);
+    await flushPromises();
+    expect((extractOf(wrapper).element as HTMLTextAreaElement).value).toBe('A medio escribir');
+    const asked = leaving!({ path: '/platform/privacy' });
+    await flushPromises();
+    expect(dialog(wrapper).text()).toContain(es.config.unsavedChanges.text);
+    await dialog(wrapper).get(part('keep-editing')).trigger('click');
+    expect(await asked).toBe(false);
+  });
+
+  it('asks for the file in a language, with what was typed kept first', async () => {
+    const wrapper = await open(RequestPage);
+    await extractOf(wrapper).setValue('Nada más que contar.');
+    await wrapper.get(part('prepare-file')).trigger('click');
+    expect((field(dialog(wrapper), copy.dialogs.file.label).element as HTMLSelectElement).value).toBe('es');
+    await field(dialog(wrapper), copy.dialogs.file.label).setValue('en');
+    await dialog(wrapper).get('form').trigger('submit');
+    await flushPromises();
+    const writes = api.mock.calls.filter(([, options]) => options?.method === 'PUT' || options?.method === 'POST').map(([url, options]) => [url, options?.body]);
+    expect(writes).toEqual([[`${base}/extract`, { text: 'Nada más que contar.' }], [`${base}/file`, { language: 'en' }]]);
+  });
+
+  it('does not ask for the file when what was typed could not be kept', async () => {
+    answers[`PUT ${base}/extract`] = problem('CONCURRENT_MODIFICATION');
+    const wrapper = await open(RequestPage);
+    await extractOf(wrapper).setValue('Algo');
+    await wrapper.get(part('prepare-file')).trigger('click');
+    await dialog(wrapper).get('form').trigger('submit');
+    await flushPromises();
+    expect(sent('POST', `${base}/file`)).toEqual([]);
+    expect(dialog(wrapper).get(part('error')).text()).toBe(es.errors.CONCURRENT_MODIFICATION);
+    expect((extractOf(wrapper).element as HTMLTextAreaElement).value).toBe('Algo');
+  });
+
+  it('offers a file that is ready, with what nobody checked in it and until when it is kept', async () => {
+    answers[`GET ${base}`] = request({ kind: 'PORTABILITY', file: dataFile() });
+    const file = (await open(RequestPage)).get(part('file'));
+    expect(file.text()).toContain('Listo desde el 20 ene 2027, 14:01. Se elimina el 27 ene 2027, 14:01.');
+    expect(file.text()).toContain('2 tickets, con 7 mensajes y un archivo. Pesa 2,3 MB. Dice que 3 textos quedaron fuera.');
+    expect(file.text()).toContain('Nadie lo descargó todavía.');
+    expect(file.get(part('check-file')).text()).toContain(copy.file.check);
+    const download = file.get(part('download-file'));
+    expect(download.attributes('href')).toBe(`${base}/file`);
+    expect(download.attributes('download')).toBeDefined();
+    expect(file.find(part('prepare-again')).exists()).toBe(true);
+  });
+
+  it.each([
+    ['one that is being written', dataFile({ state: 'PREPARING', endedAt: null, expiresAt: null, size: null, counts: null }), copy.file.preparing, false],
+    ['one that failed', dataFile({ state: 'FAILED', expiresAt: null, size: null, counts: null }), copy.file.failed, true],
+    ['one that was deleted', dataFile({ state: 'DELETED', downloads: 1 }), copy.file.deleted, true],
+  ])('offers no way to take %s', async (_label, asked, words, again) => {
+    answers[`GET ${base}`] = request({ kind: 'ACCESS', file: asked });
+    const file = (await open(RequestPage)).get(part('file'));
+    expect(file.text()).toContain(words);
+    expect(file.find(part('download-file')).exists()).toBe(false);
+    expect(file.find(part('prepare-again')).exists()).toBe(again);
+  });
+
+  it('warns, before closing, that the file goes too and that nobody took it', async () => {
+    answers[`GET ${base}`] = request({ kind: 'ACCESS', file: dataFile() });
+    const wrapper = await open(RequestPage);
+    await wrapper.get(part('answer')).trigger('click');
+    await flushPromises();
+    expect(dialog(wrapper).text()).toContain(copy.dialogs.answer.fileText);
+    expect(dialog(wrapper).get(part('not-taken')).text()).toContain(copy.dialogs.answer.notTaken);
+    await dialog(wrapper).get('form').trigger('submit');
+    await flushPromises();
+    expect(sent('POST', `${base}/answer`)).toHaveLength(1);
+  });
+
+  it('asks again whether somebody took the file before closing', async () => {
+    answers[`GET ${base}`] = request({ kind: 'ACCESS', file: dataFile() });
+    const wrapper = await open(RequestPage);
+    answers[`GET ${base}`] = request({ kind: 'ACCESS', file: dataFile({ downloads: 1 }) });
+    await wrapper.get(part('answer')).trigger('click');
+    await flushPromises();
+    expect(dialog(wrapper).find(part('not-taken')).exists()).toBe(false);
+  });
+
+  it('leaves of a closed one only the proof that there was a file', async () => {
+    answers[`GET ${base}`] = request({ kind: 'ACCESS', person: null, file: dataFile({ state: 'DELETED', downloads: 2 }), outcome: { result: 'ANSWERED', reason: null, at: '2027-01-21T12:00:00.000Z', by: { agentId: 'a1', displayName: 'Grace Hopper' } } });
+    const wrapper = await open(RequestPage);
+    expect(api.mock.calls.map(([url]) => url)).toEqual([base]);
+    expect(wrapper.get(part('file')).text()).toContain('Lo pidió Grace Hopper el 20 ene 2027, 14:00. Ya se eliminó.');
+    expect(wrapper.get(part('file')).text()).toContain('Se descargó 2 veces.');
+    for (const gone of ['person', 'disclosure', 'internal', 'prepare-file', 'prepare-again', 'download-file', 'check-file']) expect(wrapper.find(part(gone)).exists()).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import type { ErasurePreview, PersonalDataRequest } from '@tasuke/sdk';
+import type { DisclosurePreview, ErasurePreview, PersonalDataRequest } from '@tasuke/sdk';
 import { PRIVACY_HOME } from './applications';
 import { displayTimeZone, formatDate, formatDateTime } from './format';
 import { daysUntil } from './maintenance';
@@ -14,6 +14,9 @@ export const KEEP_REASONS = ['LEGAL_DUTY', 'LEGAL_CLAIMS'] as const;
 
 export type RequestKind = PersonalDataRequest['kind'];
 export type ErasureRun = NonNullable<PersonalDataRequest['run']>;
+export type DataFile = NonNullable<PersonalDataRequest['file']>;
+export type FileLanguage = DataFile['language'];
+export const FILE_LANGUAGES = ['es', 'en'] as const satisfies readonly FileLanguage[];
 export type Destination = ErasurePreview['external'][number]['destination'];
 
 export const requestPath = (id: string): string => `${PRIVACY_HOME}/${encodeURIComponent(id)}`;
@@ -22,13 +25,25 @@ export const titleOf = ({ number, kind }: Pick<PersonalDataRequest, 'number' | '
 export const whoWords = ({ displayName }: { readonly displayName: string | null }, t: Translate): string => displayName ?? t('privacy.someone', {});
 
 /** What a request waits for, or how it ended. */
-export type RequestProgress = 'CHECK_IDENTITY' | 'CONFIRM' | 'WAITING' | 'ERASING' | 'STOPPED' | 'COPIES' | 'ANSWER' | 'ANSWERED' | 'REJECTED';
+export type RequestProgress = 'CHECK_IDENTITY' | 'CONFIRM' | 'WAITING' | 'ERASING' | 'STOPPED' | 'COPIES' | 'FILE' | 'PREPARING' | 'FILE_FAILED' | 'ANSWER' | 'ANSWERED' | 'REJECTED';
 
 /** An erasure starts within the minute of its hour: longer than this, something is wrong, and somebody can ask for it. */
 const LATE_MS = 15 * 60_000;
 export const startsLate = ({ startsAt, startedAt }: ErasureRun, now: number): boolean => startedAt === null && now - Date.parse(startsAt) > LATE_MS;
 
-export function progressOf({ kind, identityCheck, run, outcome }: PersonalDataRequest, now: number): RequestProgress {
+/** What is asked for is a file with the data of the person (ADR-0191 §3). */
+export const isForFile = ({ kind }: Pick<PersonalDataRequest, 'kind'>): boolean => kind === 'ACCESS' || kind === 'PORTABILITY';
+/** What the file would tell can be read while the request is open. */
+export const hasDisclosure = (request: PersonalDataRequest): boolean => isForFile(request) && request.outcome === null;
+
+/** One that was deleted is asked for again, unless somebody took it: then what is left is to answer. */
+function fileProgress(file: DataFile | null): RequestProgress {
+  if (file === null || (file.state === 'DELETED' && file.downloads === 0)) return 'FILE';
+  if (file.state === 'PREPARING') return 'PREPARING';
+  return file.state === 'FAILED' ? 'FILE_FAILED' : 'ANSWER';
+}
+
+export function progressOf({ kind, identityCheck, run, file, outcome }: PersonalDataRequest, now: number): RequestProgress {
   if (outcome !== null) return outcome.result;
   if (run !== null) {
     if (run.finishedAt !== null) return copiesLeft(run) ? 'COPIES' : 'ANSWER';
@@ -36,6 +51,7 @@ export function progressOf({ kind, identityCheck, run, outcome }: PersonalDataRe
     return run.steps.some(({ state }) => state === 'FAILED') ? 'STOPPED' : 'ERASING';
   }
   if (identityCheck === null) return 'CHECK_IDENTITY';
+  if (isForFile({ kind })) return fileProgress(file);
   return kind === 'ERASURE' ? 'CONFIRM' : 'ANSWER';
 }
 
@@ -92,6 +108,16 @@ export function missingOf(request: PersonalDataRequest, preview: ErasurePreview 
   return missing;
 }
 
+/** What is left to do before the file can be asked for. */
+export function missingForFile({ identityCheck }: PersonalDataRequest, disclosure: DisclosurePreview | null | undefined): Missing[] {
+  const missing: Missing[] = identityCheck === null ? [{ what: 'identity' }] : [];
+  if (disclosure && disclosure.contacts.length + disclosure.copyAddresses.length === 0) missing.push({ what: 'person' });
+  return missing;
+}
+
+/** The BFF route that answers the file. Each time it is asked for counts as a download. */
+export const dataFileUrl = (id: string): string => `/api/privacy/requests/${encodeURIComponent(id)}/file`;
+
 /** Everything the page of a request changes. */
 export type PrivacyAction =
   | { readonly kind: 'identity'; readonly identityCheck: string }
@@ -103,6 +129,8 @@ export type PrivacyAction =
   | { readonly kind: 'include'; readonly ticketId: string }
   | { readonly kind: 'eraseText'; readonly textId: string }
   | { readonly kind: 'leaveText'; readonly textId: string }
+  | { readonly kind: 'extract'; readonly text: string }
+  | { readonly kind: 'file'; readonly language: FileLanguage }
   | { readonly kind: 'confirm'; readonly number: string }
   | { readonly kind: 'cancel' }
   | { readonly kind: 'retry' }
@@ -139,6 +167,10 @@ export function privacyRequestOf(id: string, action: PrivacyAction): PrivacyCall
       return { url: `${base}/chosen-texts/${encodeURIComponent(action.textId)}`, method: 'PUT' };
     case 'leaveText':
       return { url: `${base}/chosen-texts/${encodeURIComponent(action.textId)}`, method: 'DELETE' };
+    case 'extract':
+      return { url: `${base}/extract`, method: 'PUT', body: { text: action.text } };
+    case 'file':
+      return { url: dataFileUrl(id), method: 'POST', body: { language: action.language } };
     case 'confirm':
       return { url: `${base}/erasure/confirmation`, method: 'POST', body: { number: action.number } };
     case 'cancel':
