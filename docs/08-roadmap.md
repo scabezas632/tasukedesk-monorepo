@@ -343,6 +343,7 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   [ADR-0076](adr/0076-respuesta-comun-a-tickets-relacionados.md) (Fase 3, en el piloto, construido); los demás siguen aquí.
 - Fusión de tickets duplicados.
 - Conversaciones laterales con terceros.
+- Antivirus para los adjuntos, opcional y con ClamAV ([ADR-0193](adr/0193-antivirus-para-los-adjuntos.md), aceptada): sin empezar.
 - Snooze.
 - Detección de colisión (quién está viendo/respondiendo).
 - Enrutamiento por habilidades y asignación automática por round-robin.

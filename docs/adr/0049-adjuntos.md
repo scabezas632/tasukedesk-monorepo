@@ -13,7 +13,8 @@
   §3: `mpp` como tipo que la instalación puede agregar), [ADR-0166](0166-imagenes-estandar-por-su-contenido.md) (§3: `bmp`,
   `tiff` y `avif`, y una imagen con el nombre de otra se acepta por su contenido; §4: `bmp` y `avif` en línea),
   [ADR-0170](0170-academia-para-clientes.md) (§4: direcciones temporales, solo para los videos de la academia),
-  [ADR-0180](0180-excel-antiguo-sin-macros.md) (§3: `xls`, solo sin macros, como tipo que la instalación puede agregar)
+  [ADR-0180](0180-excel-antiguo-sin-macros.md) (§3: `xls`, solo sin macros, como tipo que la instalación puede agregar),
+  [ADR-0193](0193-antivirus-para-los-adjuntos.md) (§5: ClamAV como antivirus opcional, y un estado para lo que no puede analizar)
 - Fecha: 2026-10-11
 
 ## Contexto
