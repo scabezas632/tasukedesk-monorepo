@@ -173,6 +173,19 @@ describe('MongoPersonConversations', () => {
     expect(await inTenant(OTHER_TENANT_ID, () => read(pdf))).toBeUndefined();
   });
 
+  // The customer of the ticket may open what an antivirus could not look into, and not what still waits for one.
+  it.each([
+    ['UNSCANNABLE', 'INCLUDED', 'content1'],
+    ['PENDING', 'UNAVAILABLE', undefined],
+  ] as const)('tells a file whose scan said %s as %s (ADR-0193 §4)', async (scanStatus, state, content) => {
+    const t = await ticket(1, ANA);
+    const first = await message(t, { type: 'CONTACT', id: ANA }, 'Hello');
+    const held = await file(1, t, first, { scanStatus });
+    await attach(first, [held]);
+    expect((await all())[0]?.messages[0]?.files).toEqual([{ id: held, name: 'file1.pdf', size: 11, state }]);
+    expect(await read(held)).toBe(content);
+  });
+
   it('reads the context a ticket of the old layout keeps outside pii, and every state but the erased', async () => {
     await ticket(1, ANA, { state: 'PENDING_TRIAGE', statusId: null, statusCategory: null, workflowVersion: null, productId: null, topicId: null, pii: { subject: null, excerpt: 'first words' }, systemContext: { sourcePage: null, browser: 'Safari', os: null, viewport: null, language: null, widgetVersion: null } });
     await ticket(2, ANA, { state: 'DISCARDED', statusId: null, statusCategory: null, workflowVersion: null, discard: { reason: 'SPAM', discardedAt: new Date(), previous: null } });
