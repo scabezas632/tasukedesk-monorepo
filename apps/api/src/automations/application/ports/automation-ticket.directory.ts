@@ -7,6 +7,8 @@ export interface AutomationTicketSummary {
   readonly number: string;
   readonly subject: string | null;
   readonly productId: string;
+  /** ADR-0191 §5: its data are frozen, and the subject is withheld from who asks. */
+  readonly contentWithheld?: true;
 }
 
 /**

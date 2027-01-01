@@ -14,7 +14,7 @@ import { literalPrefix } from './literal-prefix.js';
 export const CONTACT_LIST_SORT = { _id: -1 } as const;
 
 /** What the store reads of a contact for the directory: never its identities (external user ids), its search keys nor its version. */
-export const CONTACT_LIST_PROJECTION = { 'pii.displayName': 1, 'pii.email': 1, companyId: 1, knownInProductIds: 1 } as const;
+export const CONTACT_LIST_PROJECTION = { 'pii.displayName': 1, 'pii.email': 1, companyId: 1, knownInProductIds: 1, frozenAt: 1 } as const;
 
 type Clause = Record<string, unknown>;
 
@@ -49,6 +49,7 @@ export function contactListFilter(criteria: ContactListCriteria): Clause | undef
     if (companyId === undefined) return undefined;
     filter['companyId'] = toBinary(companyId);
   }
+  if (criteria.withoutFrozen === true) filter['frozenAt'] = null;
   if (criteria.after !== undefined) {
     const after = canonicalUuid(criteria.after);
     if (after === undefined) return undefined;
@@ -69,6 +70,7 @@ const rowOf = (doc: ContactDoc): ContactRow => ({
   email: doc.pii.email,
   companyId: doc.companyId === null ? null : fromBinary(doc.companyId),
   knownInProductIds: (doc.knownInProductIds ?? []).map(fromBinary),
+  ...(doc.frozenAt instanceof Date ? { frozenAt: doc.frozenAt } : {}),
 });
 
 /** ADR-0057: the directory of contacts over the `contacts` collection, through the driver (Mongoose casts a BSON UUID and refuses `$lt` on it, which the keyset needs). */
@@ -98,7 +100,7 @@ export class MongoContactReader implements ContactReader {
   async namesInCompany(companyId: string): Promise<ReadonlyMap<string, string>> {
     const canonical = canonicalUuid(companyId);
     if (canonical === undefined) return new Map(); // BSON UUIDs would throw on it
-    const docs = await this.contacts.driver.find({ companyId: toBinary(canonical) }, { projection: { 'pii.displayName': 1 } });
+    const docs = await this.contacts.driver.find({ companyId: toBinary(canonical), frozenAt: null }, { projection: { 'pii.displayName': 1 } });
     return new Map(docs.map(({ _id, pii }) => [fromBinary(_id), pii.displayName]));
   }
 

@@ -87,6 +87,6 @@ export class ListLearningPathCompleters {
     const loaded = await loadLearningPath(this.deps, actor, learningPathId);
     if (loaded.isErr()) return loaded;
     const { id, productId } = loaded.unwrap();
-    return completerPage(this.deps, { kind: 'PATH', id, productId }, page);
+    return completerPage(this.deps, actor, { kind: 'PATH', id, productId }, page);
   }
 }

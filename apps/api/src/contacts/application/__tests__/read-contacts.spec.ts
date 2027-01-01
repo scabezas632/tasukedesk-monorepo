@@ -6,11 +6,13 @@ import { InMemoryCompanyReader } from '../../../../test/in-memory/in-memory-comp
 import { InMemoryCompanyRepository } from '../../../../test/in-memory/in-memory-company.repository.js';
 import { InMemoryContactReader } from '../../../../test/in-memory/in-memory-contact.reader.js';
 import { InMemoryContactRepository } from '../../../../test/in-memory/in-memory-contact.repository.js';
+import { officer } from '../../../../test/support/frozen-data.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { FROZEN_PERSON } from '../../../shared/kernel/frozen-data.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { Company } from '../../domain/company.js';
@@ -203,6 +205,44 @@ describe('reading contacts (ADR-0057)', () => {
     it('refuses a limit or a cursor that is not one of the list, naming the field', async () => {
       expect(expectErr(await list.execute({ actor: HELP_DESK_AGENT, limit: 0 }), InvalidListQueryError).field).toBe('limit');
       expect(expectErr(await list.execute({ actor: HELP_DESK_AGENT, cursor: 'garbage' }), InvalidListQueryError).field).toBe('cursor');
+    });
+  });
+
+  // ADR-0191 §5
+  describe('with data that are frozen', () => {
+    const freeze = async (contactId: string): Promise<void> => {
+      const contact = (await contacts.findById(contactId)).unwrap();
+      contact.freeze(ctx);
+      expectOk(await contacts.save(contact));
+    };
+    const listed = async (actor: ActorRef, query: { readonly q?: string; readonly companyId?: string } = {}) => expectOk(await list.execute({ actor, ...query })).items;
+
+    it('keeps the contact in the directory without saying whose it is, and shows it whole to the privacy officer', async () => {
+      const acme = await company('Acme');
+      const ana = await seed('ana@acme.example.com', 'Ana', [A], acme);
+      await freeze(ana);
+      const withheld = { id: ana, displayName: FROZEN_PERSON.displayName, companyId: null, companyName: null, frozenAt: ctx.now, contentWithheld: true };
+      const whole = { id: ana, displayName: 'Ana', companyId: acme, companyName: 'Acme', email: 'ana@acme.example.com', frozenAt: ctx.now };
+
+      expect([await listed(HELP_DESK_AGENT), await listed(SPECIALIST)]).toEqual([[withheld], [withheld]]);
+      expect(expectOk(await get.execute({ actor: HELP_DESK_AGENT, contactId: ana }))).toEqual(withheld);
+      expect(await listed(officer(HELP_DESK_AGENT))).toEqual([whole]);
+      expect(expectOk(await get.execute({ actor: officer(HELP_DESK_AGENT), contactId: ana }))).toEqual(whole);
+    });
+
+    it('is not found by what is withheld: a name, an address nor a company', async () => {
+      const acme = await company('Acme');
+      const [ana, bob] = [await seed('ana@acme.example.com', 'Ana', [A], acme), await seed('bob@acme.example.com', 'Bob', [A], acme)];
+      await freeze(ana);
+
+      for (const query of [{ q: 'Ana' }, { q: 'ana@acme' }]) {
+        expect(await listed(HELP_DESK_AGENT, query), query.q).toEqual([]);
+        expect((await listed(officer(HELP_DESK_AGENT), query)).map(({ id }) => id), query.q).toEqual([ana]);
+      }
+      for (const query of [{ q: 'Acme' }, { companyId: acme }]) {
+        expect((await listed(HELP_DESK_AGENT, query)).map(({ id }) => id)).toEqual([bob]);
+        expect((await listed(officer(HELP_DESK_AGENT), query)).map(({ id }) => id)).toEqual([bob, ana]);
+      }
     });
   });
 

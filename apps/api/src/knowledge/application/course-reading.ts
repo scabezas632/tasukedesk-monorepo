@@ -2,6 +2,8 @@ import { encodeInstantCursor, instantPageBounds } from '../../shared/application
 import type { PageQuery } from '../../shared/application/page-query.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
+import { FROZEN_PERSON, frozenMarkOf, isWithheldFrom } from '../../shared/kernel/frozen-data.js';
+import type { FrozenMark } from '../../shared/kernel/frozen-data.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -109,8 +111,8 @@ export class GetCourse {
   }
 }
 
-/** A person who completed an article or finished a course, as an editor is told. */
-export interface CompleterView extends Completer {
+/** A person who completed an article or finished a course, as an editor is told. With their data frozen it does not say who they are (ADR-0191 §5). */
+export interface CompleterView extends Completer, FrozenMark {
   readonly name: string;
   readonly company: string | null;
   /** The one they were issued of it (§7); `null` while they never opened one. */
@@ -131,7 +133,7 @@ export interface CompletersDeps {
   readonly certificates: Pick<CertificateRepository, 'ofPeople'>;
 }
 
-export async function completerPage({ progress, people, certificates }: CompletersDeps, what: Completable, page: PageQuery): Promise<Result<CompleterPage, InvalidListQueryError>> {
+export async function completerPage({ progress, people, certificates }: CompletersDeps, actor: ActorRef, what: Completable, page: PageQuery): Promise<Result<CompleterPage, InvalidListQueryError>> {
   const bounds = instantPageBounds(page);
   if (!bounds.ok) return Err(new InvalidListQueryError(bounds.field));
   const { limit, after } = bounds;
@@ -143,7 +145,10 @@ export async function completerPage({ progress, people, certificates }: Complete
     total,
     people: shown.flatMap((completer) => {
       const [known, certificate] = [names.get(completer.contactId), issued.get(completer.contactId)];
-      return known === undefined ? [] : [{ ...completer, ...known, certificate: certificate === undefined ? null : issuedCertificateOf(certificate) }];
+      if (known === undefined) return [];
+      const mark = frozenMarkOf(actor, known);
+      if (isWithheldFrom(actor, known)) return [{ ...completer, name: FROZEN_PERSON.displayName, company: null, certificate: null, ...mark }]; // the certificate names them
+      return [{ ...completer, name: known.name, company: known.company, certificate: certificate === undefined ? null : issuedCertificateOf(certificate), ...mark }];
     }),
     nextCursor: completers.length > limit && last !== undefined ? encodeInstantCursor({ at: last.completedAt, id: last.contactId }) : null,
   });
@@ -157,7 +162,7 @@ export class ListArticleCompleters {
     const loaded = await loadArticle(this.deps, actor, articleId, 'EDITOR');
     if (loaded.isErr()) return loaded;
     const { id, productId } = loaded.unwrap();
-    return completerPage(this.deps, { kind: 'ARTICLE', id, productId }, page);
+    return completerPage(this.deps, actor, { kind: 'ARTICLE', id, productId }, page);
   }
 }
 
@@ -169,6 +174,6 @@ export class ListCourseCompleters {
     const loaded = await loadCourse(this.deps, actor, courseId);
     if (loaded.isErr()) return loaded;
     const { id, productId } = loaded.unwrap();
-    return completerPage(this.deps, { kind: 'COURSE', id, productId }, page);
+    return completerPage(this.deps, actor, { kind: 'COURSE', id, productId }, page);
   }
 }

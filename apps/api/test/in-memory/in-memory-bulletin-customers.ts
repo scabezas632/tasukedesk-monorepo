@@ -7,6 +7,7 @@ export interface KnownCustomer {
   readonly companyId: string | null;
   /** The products that know them. */
   readonly knownIn: readonly string[];
+  readonly frozenAt?: Date;
 }
 
 /** Same contract as the contacts context: what each one said is kept with them, and goes with them. */
@@ -51,9 +52,9 @@ export class InMemoryBulletinCustomers implements BulletinCustomers {
   }
 
   affectedOf(bulletinId: string, { productIds, limit, after }: AffectedCustomersPage): Promise<{ readonly total: number; readonly customers: readonly AffectedCustomer[] }> {
-    const known = this.rows.values().flatMap(({ id, displayName, companyId, knownIn, said }) => {
+    const known = this.rows.values().flatMap(({ id, displayName, companyId, knownIn, said, frozenAt }) => {
       const at = said.get(bulletinId);
-      return at !== undefined && knownIn.some((productId) => productIds.includes(productId)) ? [{ id, displayName, companyId, at }] : [];
+      return at !== undefined && knownIn.some((productId) => productIds.includes(productId)) ? [{ id, displayName, companyId, at, ...(frozenAt === undefined ? {} : { frozenAt }) }] : [];
     });
     const isBefore = (a: Pick<AffectedCustomer, 'at' | 'id'>, b: Pick<AffectedCustomer, 'at' | 'id'>): boolean => a.at < b.at || (a.at.getTime() === b.at.getTime() && a.id < b.id);
     const customers = known.sort((a, b) => (isBefore(a, b) ? 1 : -1)).filter((customer) => after === undefined || isBefore(customer, after));

@@ -13,6 +13,6 @@ export class ContactsReaderNames implements KnowledgeReaderNames {
     const rows = contactIds.length === 0 ? [] : await this.contacts.findByIds(contactIds);
     const companyIds = [...new Set(rows.flatMap(({ companyId }) => companyId ?? []))];
     const companies = companyIds.length === 0 ? new Map<string, string>() : await this.companies.namesOf(companyIds);
-    return new Map(rows.map(({ id, displayName, companyId }) => [id, { name: displayName, company: (companyId === null ? undefined : companies.get(companyId)) ?? null }]));
+    return new Map(rows.map(({ id, displayName, companyId, frozenAt }) => [id, { name: displayName, company: (companyId === null ? undefined : companies.get(companyId)) ?? null, ...(frozenAt === undefined ? {} : { frozenAt }) }]));
   }
 }

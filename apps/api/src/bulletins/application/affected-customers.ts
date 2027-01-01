@@ -5,6 +5,8 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
+import { FROZEN_PERSON, frozenMarkOf, isWithheldFrom } from '../../shared/kernel/frozen-data.js';
+import type { FrozenMark } from '../../shared/kernel/frozen-data.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -50,8 +52,8 @@ export class MarkAffected {
   }
 }
 
-/** Never their address: whoever needs it opens the contact, where it has its own rule (ADR-0057). */
-export interface AffectedCustomerView {
+/** Never their address: whoever needs it opens the contact, where it has its own rule (ADR-0057). With their data frozen it does not say who they are (ADR-0191 §5). */
+export interface AffectedCustomerView extends FrozenMark {
   readonly contactId: string;
   readonly displayName: string;
   readonly companyName: string | null;
@@ -86,12 +88,13 @@ export class ListAffectedCustomers {
     const known = await customers.affectedOf(id, { productIds, limit: limit + 1, ...(after === undefined ? {} : { after }) });
     const everybody = affectedTotal ?? (await customers.affectedCounts([id])).get(id) ?? 0;
     const { items, nextCursor } = instantPageOf(known.customers, limit);
-    const companyIds = [...new Set(items.flatMap(({ companyId }) => companyId ?? []))];
+    const shown = items.map((customer) => (isWithheldFrom(actor, customer) ? { ...customer, displayName: FROZEN_PERSON.displayName, companyId: null } : customer));
+    const companyIds = [...new Set(shown.flatMap(({ companyId }) => companyId ?? []))];
     const names = companyIds.length === 0 ? new Map<string, string>() : await companies.namesOf(companyIds);
     return Ok({
       total: known.total,
       others: Math.max(0, everybody - known.total),
-      items: items.map(({ id: contactId, displayName, companyId, at }) => ({ contactId, displayName, companyName: (companyId === null ? undefined : names.get(companyId)) ?? null, at })),
+      items: shown.map(({ id: contactId, displayName, companyId, at, frozenAt }) => ({ contactId, displayName, companyName: (companyId === null ? undefined : names.get(companyId)) ?? null, at, ...frozenMarkOf(actor, { frozenAt }) })),
       nextCursor,
     });
   }

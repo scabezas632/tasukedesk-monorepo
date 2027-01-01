@@ -1,4 +1,6 @@
-import { type ActorRef, hasAtLeast } from '../../shared/kernel/actor-ref.js';
+import { type ActorRef, hasAtLeast, isPrivacyOfficer } from '../../shared/kernel/actor-ref.js';
+import { FROZEN_PERSON } from '../../shared/kernel/frozen-data.js';
+import type { FrozenMark } from '../../shared/kernel/frozen-data.js';
 import { searchTokens } from './contact-search.js';
 import type { ContactRow } from './ports/contact.reader.js';
 
@@ -6,10 +8,15 @@ import type { ContactRow } from './ports/contact.reader.js';
 export interface ContactReadScope {
   readonly productIds: readonly string[];
   readonly helpDeskProductIds: readonly string[];
+  /** ADR-0191 §5: whether it reads the data that are frozen: only the privacy officer, of the contacts they see anyway. */
+  readonly readsFrozen: boolean;
 }
 
-/** A contact as an agent receives it. `email` is ABSENT, never empty, for whoever may not read it: the address does not travel (ADR-0057 §3). */
-export interface ContactView {
+/**
+ * A contact as an agent receives it. `email` is ABSENT, never empty, for whoever may not read it: the address does not travel (ADR-0057 §3). With its data frozen it says so,
+ * and nothing of whose they are to whoever is not shown them.
+ */
+export interface ContactView extends FrozenMark {
   readonly id: string;
   readonly displayName: string;
   readonly companyId: string | null;
@@ -49,7 +56,7 @@ export class ContactReadPolicy {
 
   /** `helpDeskTeams`: the help desk team of each product, by product id. */
   scopeOf(actor: ActorRef, helpDeskTeams: ReadonlyMap<string, string>): ContactReadScope {
-    if (actor.type !== 'AGENT') return { productIds: [], helpDeskProductIds: [] };
+    if (actor.type !== 'AGENT') return { productIds: [], helpDeskProductIds: [], readsFrozen: false };
     const productIds = this.productsOf(actor);
     // ADR-0121 §4: being help desk takes at least AGENT, so a VIEWER a membership was left to (the downgrade cleanup is asynchronous) never reads the address.
     const working = new Set(actor.memberships.filter((m) => hasAtLeast(m.role, 'AGENT')).map((m) => m.productId));
@@ -57,15 +64,22 @@ export class ContactReadPolicy {
       const team = helpDeskTeams.get(productId);
       return team !== undefined && working.has(productId) && actor.teamIds.includes(team);
     });
-    return { productIds, helpDeskProductIds };
+    return { productIds, helpDeskProductIds, readsFrozen: isPrivacyOfficer(actor) };
   }
 
   canSee(scope: ContactReadScope, row: Pick<ContactRow, 'knownInProductIds'>): boolean {
     return row.knownInProductIds.some((productId) => scope.productIds.includes(productId));
   }
 
+  /** ADR-0191 §5: whether who somebody is has to be withheld from this scope. */
+  isWithheld(scope: ContactReadScope, row: Pick<ContactRow, 'frozenAt'>): boolean {
+    return row.frozenAt !== undefined && !scope.readsFrozen;
+  }
+
   project(scope: ContactReadScope, row: ContactRow): ContactView {
-    const view = { id: row.id, displayName: row.displayName, companyId: row.companyId };
+    const frozen = row.frozenAt === undefined ? {} : { frozenAt: row.frozenAt };
+    if (this.isWithheld(scope, row)) return { id: row.id, displayName: FROZEN_PERSON.displayName, companyId: null, ...frozen, contentWithheld: true };
+    const view = { id: row.id, displayName: row.displayName, companyId: row.companyId, ...frozen };
     const readsAddress = row.knownInProductIds.some((productId) => scope.helpDeskProductIds.includes(productId));
     return readsAddress ? { ...view, email: row.email } : view;
   }

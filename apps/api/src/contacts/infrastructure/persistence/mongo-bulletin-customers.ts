@@ -39,14 +39,14 @@ export class MongoBulletinCustomers implements BulletinCustomers {
     const before = after === undefined ? [] : [{ $match: { $or: [{ at: { $lt: after.at } }, { at: after.at, _id: { $lt: toBinary(after.id) } }] } }];
     const [total, rows] = await Promise.all([
       this.contacts.driver.countDocuments(known),
-      this.contacts.driver.aggregate<{ _id: Binary; displayName: string; companyId?: Binary | null; at: Date }>(known, [
-        { $project: { displayName: '$pii.displayName', companyId: 1, at } },
+      this.contacts.driver.aggregate<{ _id: Binary; displayName: string; companyId?: Binary | null; at: Date; frozenAt?: Date | null }>(known, [
+        { $project: { displayName: '$pii.displayName', companyId: 1, frozenAt: 1, at } },
         ...before,
         { $sort: { at: -1, _id: -1 } },
         { $limit: limit },
       ]),
     ]);
-    return { total, customers: rows.map((row) => ({ id: fromBinary(row._id), displayName: row.displayName, companyId: companyOf(row.companyId), at: row.at })) };
+    return { total, customers: rows.map((row) => ({ id: fromBinary(row._id), displayName: row.displayName, companyId: companyOf(row.companyId), at: row.at, ...(row.frozenAt instanceof Date ? { frozenAt: row.frozenAt } : {}) })) };
   }
 
   async forgetAffected(bulletinId: string): Promise<void> {

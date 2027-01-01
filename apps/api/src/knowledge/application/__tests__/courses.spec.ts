@@ -9,11 +9,13 @@ import { InMemoryCourseRepository } from '../../../../test/fakes/in-memory-cours
 import { InMemoryLearningProgressStore } from '../../../../test/fakes/in-memory-learning-progress.store.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { lengthsOf } from '../../../../test/support/article-lengths.js';
+import { FROZEN_AT, officer } from '../../../../test/support/frozen-data.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, KnowledgeRole, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError, InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
+import { FROZEN_PERSON } from '../../../shared/kernel/frozen-data.js';
 import { ArticleNotAllowedError, ArticleNotFoundError } from '../../domain/article.errors.js';
 import { Article } from '../../domain/article.js';
 import { newArticleFile } from '../../domain/article-file.js';
@@ -291,6 +293,16 @@ describe('the courses of a product', () => {
         [ANA, { id: ofAna, issuedAt: at(3), annulment: null }],
       ]);
       expect(expectOk(await forCourse().execute({ actor: editor, courseId })).people.map(({ certificate }) => certificate?.id)).toEqual([finished]);
+    });
+
+    it('does not say who somebody is while their data are frozen, nor gives their certificate, except to the privacy officer (ADR-0191 §5)', async () => {
+      const facts = { productId: PRODUCT, contactId: ANA, kind: 'COURSE' as const, subjectId: courseId, name: 'Ana Rivas', title: 'Entrar', academyName: 'Academia', signature: null, examNumber: null, earnedAt: at(1), earnedOn: '2027-01-01' };
+      expectOk(await certificates.save(expectOk(Certificate.issue(facts, contexts().create({ actor: customer })))));
+      const frozen = { namesOf: async () => new Map([...(await people.namesOf())].map(([id, known]) => [id, { ...known, frozenAt: FROZEN_AT }])) };
+      const finishers = async (actor: ActorRef) => expectOk(await new ListCourseCompleters({ ...reading(), people: frozen }).execute({ actor, courseId })).people;
+      expect(await finishers(editor)).toEqual([{ contactId: ANA, name: FROZEN_PERSON.displayName, company: null, completedAt: at(3), certificate: null, frozenAt: FROZEN_AT, contentWithheld: true }]);
+      expect(await finishers(officer(editor))).toMatchObject([{ contactId: ANA, name: 'Ana Rivas', company: 'Constructora Uno', certificate: { annulment: null }, frozenAt: FROZEN_AT }]);
+      expect((await finishers(officer(editor)))[0]).not.toHaveProperty('contentWithheld');
     });
 
     it('is not told to who only writes, nor to who has no role in it', async () => {

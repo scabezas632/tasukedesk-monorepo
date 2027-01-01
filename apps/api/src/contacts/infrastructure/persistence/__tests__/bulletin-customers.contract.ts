@@ -50,6 +50,16 @@ export function bulletinCustomersContract(make: () => Promise<BulletinCustomersH
     expect((await named(customers, [DESK])).customers).toEqual([{ id: ANA, displayName: 'Ana Pérez', companyId: NORTH, at: minute(1) }]);
   });
 
+  it('says since when the data of each one are frozen (ADR-0191 §5)', async () => {
+    const { customers, put } = await fresh();
+    await put({ id: ELSEWHERE, displayName: 'Delia Paz', companyId: NORTH, knownIn: [DESK], frozenAt: minute(30) });
+    for (const contactId of [ANA, ELSEWHERE]) await say(customers, contactId, DOWN, minute(1));
+    expect((await named(customers, [DESK])).customers).toEqual([
+      { id: ELSEWHERE, displayName: 'Delia Paz', companyId: NORTH, at: minute(1), frozenAt: minute(30) },
+      { id: ANA, displayName: 'Ana Pérez', companyId: NORTH, at: minute(1) },
+    ]);
+  });
+
   it('names only those that a product of the reader knows, the last one first, a page at a time', async () => {
     const { customers } = await fresh();
     for (const [contactId, at] of [[ANA, minute(1)], [CARLA, minute(2)], [BETO, minute(1)]] as const) await say(customers, contactId, DOWN, at);

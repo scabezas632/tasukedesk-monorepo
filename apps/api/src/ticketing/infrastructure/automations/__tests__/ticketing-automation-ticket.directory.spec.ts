@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { InMemoryTicketRepository } from '../../../../../test/in-memory/in-memory-ticket.repository.js';
+import { freezeTicket, officer } from '../../../../../test/support/frozen-data.js';
 import { expectOk } from '../../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
@@ -60,6 +61,14 @@ describe('TicketingAutomationTicketDirectory (ADR-0148 §2: ticketing names a ti
       [mine, { id: mine, number: 'IBU-7', subject: 'No puedo entrar', productId: PRODUCT }],
       [untitled, { id: untitled, number: 'IBU-8', subject: null, productId: PRODUCT }],
     ]);
+  });
+
+  it('names a ticket whose data are frozen without its subject, except to the privacy officer (ADR-0191 §5)', async () => {
+    const frozen = await store(7, PRODUCT, 'No puedo entrar');
+    await freezeTicket(tickets, frozen);
+    const withheld = { id: frozen, number: 'IBU-7', subject: null, productId: PRODUCT, contentWithheld: true };
+    expect([(await directory.readableOf(admin, [frozen])).get(frozen), (await directory.readableByNumber(admin, 'IBU-7')).unwrap()]).toEqual([withheld, withheld]);
+    expect((await directory.readableOf(officer(admin), [frozen])).get(frozen)).toEqual({ id: frozen, number: 'IBU-7', subject: 'No puedo entrar', productId: PRODUCT });
   });
 
   it('leaves out a ticket of a product the admin has no role in, one that is gone and a value that is not an id', async () => {

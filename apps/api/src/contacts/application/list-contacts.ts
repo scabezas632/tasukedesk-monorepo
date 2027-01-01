@@ -56,7 +56,7 @@ export class ListContacts {
     if (query.productId !== undefined && productId === undefined) return Err(new InvalidListQueryError('productId'));
     const fullScope = await contactReadScopeOf(query.actor, this.policy, this.helpDesks);
     // A product only takes contacts away: one the agent has no role in leaves nothing.
-    const scope = productId === undefined ? fullScope : { productIds: fullScope.productIds.filter((p) => p === productId), helpDeskProductIds: fullScope.helpDeskProductIds.filter((p) => p === productId) };
+    const scope = productId === undefined ? fullScope : { ...fullScope, productIds: fullScope.productIds.filter((p) => p === productId), helpDeskProductIds: fullScope.helpDeskProductIds.filter((p) => p === productId) };
     if (scope.productIds.length === 0) return Ok(EMPTY); // no role in any product (or not in the one asked): nothing to read
 
     let match: ContactTextMatch | undefined;
@@ -75,6 +75,8 @@ export class ListContacts {
       ...(bounds.after === undefined ? {} : { after: bounds.after }),
       ...(query.companyId === undefined ? {} : { companyId: query.companyId }),
       ...(match === undefined ? {} : { match }),
+      // ADR-0191 §5: finding a contact by its name or its company would tell what is withheld of it.
+      ...(scope.readsFrozen || (match === undefined && query.companyId === undefined) ? {} : { withoutFrozen: true }),
     });
     const page = pageOf(rows, bounds.limit);
     // Projected against the agent's whole scope, as `GetContact` does: narrowing the list to a product changes which contacts are listed, never what each one shows.

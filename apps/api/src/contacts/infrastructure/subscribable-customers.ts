@@ -12,7 +12,7 @@ import type { HelpDeskDirectory } from '../application/ports/help-desk.directory
 
 /**
  * ADR-0140 §1: what notifications asks of contacts to let an agent follow something: whether they read it, and its name. It reuses the policies that decide the panel's
- * directory, never its own: a contact is read where `ContactReadPolicy` lets the agent see it (ADR-0057 §2), a company where `CompanyAdministrationPolicy.checkRead` does
+ * directory, never its own: a contact is read where `ContactReadPolicy` lets the agent see it (ADR-0057 §2) and say who it is (ADR-0191 §5), a company where `CompanyAdministrationPolicy.checkRead` does
  * (ADR-0038, ADR-0121 §2). Only names leave: never an address (golden rule 7).
  */
 export class ContactsSubscribableCustomers implements SubscribableCustomers, ExistingCustomers {
@@ -55,7 +55,7 @@ export class ContactsSubscribableCustomers implements SubscribableCustomers, Exi
       targets.filter((t) => t.target === 'CONTACT').map(async (t) => {
         const id = canonicalUuid(t.targetId);
         const found = id === undefined ? None : await contacts.findById(id);
-        return found.isSome() && contactPolicy.canSee(scope, found.unwrap()) ? { ref: t, row: found.unwrap() } : undefined;
+        return found.isSome() && contactPolicy.canSee(scope, found.unwrap()) && !contactPolicy.isWithheld(scope, found.unwrap()) ? { ref: t, row: found.unwrap() } : undefined;
       }),
     );
     const seenContacts = contactRows.filter((c) => c !== undefined);

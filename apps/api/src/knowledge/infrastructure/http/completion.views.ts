@@ -1,4 +1,5 @@
 import type { AcademyArticle as AcademyArticleView, AcademyCourse, AcademyCourseSummary, AcademyLearningPath, AcademyLearningPathSummary, ArticleCompletion, CertificateLook as CertificateLookView, CompleterList, IssuedCertificate as IssuedCertificateView, OfferedExam as OfferedExamView } from '@tasuke/contracts';
+import { withFrozenMark } from '../../../shared/infrastructure/http/frozen-mark-wire.js';
 import { atPortal } from '../../../shared/infrastructure/http/portal-address.js';
 import type { IssuedCertificate } from '../../application/certificate-annulment.js';
 import type { AcademyArticle, CustomerCourseView, OfferedCourse } from '../../application/customer-courses.js';
@@ -51,6 +52,6 @@ export const issuedCertificate = ({ id, issuedAt, annulment }: IssuedCertificate
 
 export const completerList = ({ total, people, nextCursor }: CompleterPage): CompleterList => ({
   total,
-  items: people.map(({ contactId, name, company, completedAt, certificate }) => ({ contactId, name, company, completedAt: completedAt.toISOString(), certificate: certificate === null ? null : issuedCertificate(certificate) })),
+  items: people.map(({ completedAt, certificate, ...person }) => ({ ...withFrozenMark(person), completedAt: completedAt.toISOString(), certificate: certificate === null ? null : issuedCertificate(certificate) })),
   nextCursor,
 });

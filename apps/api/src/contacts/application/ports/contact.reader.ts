@@ -10,6 +10,8 @@ export interface ContactRow {
   readonly email: string;
   readonly companyId: string | null;
   readonly knownInProductIds: readonly string[];
+  /** ADR-0191 §5: since when their data are frozen; absent when they are not. */
+  readonly frozenAt?: Date;
 }
 
 /**
@@ -32,6 +34,8 @@ export interface ContactListCriteria {
   readonly companyId?: string;
   /** Only the contacts that match the text. */
   readonly match?: ContactTextMatch;
+  /** ADR-0191 §5: leaves out the contacts whose data are frozen, for who would find them by what is withheld from them. */
+  readonly withoutFrozen?: true;
   /** Where the previous page ended: the id of its last row; the first page has none. */
   readonly after?: string;
   /** The most rows to answer, newest first. */
@@ -49,7 +53,7 @@ export interface ContactReader {
   findById(id: string): Promise<Option<ContactRow>>;
   /** ADR-0170 §9: the contacts of these ids in one read, in any order; one that does not exist, or a value that is not an id, is left out. Scope is the caller's, as for `findById`. */
   findByIds(ids: readonly string[]): Promise<readonly ContactRow[]>;
-  /** ADR-0170 §10: the name of everybody in the company, by id, whatever products know them; nobody for a value that is not an id. It reads no address. Scope is the caller's, as for `findById`. */
+  /** ADR-0170 §10: the name of everybody in the company whose data are not frozen (ADR-0191 §5), by id, whatever products know them; nobody for a value that is not an id. It reads no address. Scope is the caller's, as for `findById`. */
   namesInCompany(companyId: string): Promise<ReadonlyMap<string, string>>;
   /**
    * ADR-0127 §1: the contacts whose address is one of `emails` (each normalized as contacts are; what is not an address matches nothing), in any order, at most

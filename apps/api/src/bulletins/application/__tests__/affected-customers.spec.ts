@@ -13,10 +13,12 @@ import { InMemoryServiceCatalogRepository } from '../../../../test/in-memory/in-
 import { InMemoryStatusPagesRepository } from '../../../../test/in-memory/in-memory-status-pages.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { InMemoryWidgetDirectory } from '../../../../test/in-memory/in-memory-widget-directory.js';
+import { FROZEN_AT, officer } from '../../../../test/support/frozen-data.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { ConcurrencyError, InvalidListQueryError } from '../../../shared/kernel/domain-error.js';
+import { FROZEN_PERSON } from '../../../shared/kernel/frozen-data.js';
 import { Err } from '../../../shared/kernel/result.js';
 import { BulletinClosedError, BulletinNotAllowedError, BulletinNotAnIncidentError, BulletinNotFoundError } from '../../domain/bulletin.errors.js';
 import type { BulletinDraftInput, BulletinStage } from '../../domain/bulletin.js';
@@ -37,6 +39,7 @@ const [ANA, BETO, CARLA] = [id('c1'), id('c2'), id('c3')];
 const agent = (over: Partial<Extract<ActorRef, { type: 'AGENT' }>> = {}): ActorRef => ({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: id('f1'), tenantAdmin: false, memberships: [], teamIds: [], ...over });
 const publisher = agent({ bulletinPublisher: true });
 const helpDesk = agent({ agentId: id('f2'), memberships: [{ productId: DESK, role: 'AGENT' }] });
+const privacyDesk = officer(helpDesk);
 const customer = (contactId: string, productId = DESK): Customer => ({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId, productId, companyScope: false });
 const DAY = 24 * 3600;
 
@@ -70,7 +73,7 @@ describe('the customers an incident happens to', () => {
       customers,
       tickets: new InMemoryBulletinTickets(),
       products: { namesOf: () => Promise.resolve(new Map<string, string>()) },
-      helpDesk: { productsOf: (actor: ActorRef) => Promise.resolve(actor === helpDesk ? [DESK] : []) },
+      helpDesk: { productsOf: (actor: ActorRef) => Promise.resolve([helpDesk, privacyDesk].includes(actor) ? [DESK] : []) },
       ...{ alerted: store, alerts: new InMemoryMonitoringAlertStore(), services: new InMemoryMonitoredServiceStore(), connections: new InMemoryMonitoringStore() },
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(clock, new FakeIdGenerator()),
@@ -176,6 +179,15 @@ describe('the customers an incident happens to', () => {
         nextCursor: null,
       });
       expect([(await read(bulletinId, helpDesk)).canSeeAffected, (await read(bulletinId)).canSeeAffected]).toEqual([true, false]);
+    });
+
+    it('does not say who somebody is while their data are frozen, except to the privacy officer (ADR-0191 §5)', async () => {
+      const bulletinId = await publish();
+      customers.put({ id: ANA, displayName: 'Ana Pérez', companyId: NORTH, knownIn: [DESK], frozenAt: FROZEN_AT });
+      await say(bulletinId);
+      const row = { contactId: ANA, at: clock.now(), frozenAt: FROZEN_AT };
+      expect((await who(bulletinId)).unwrap()).toMatchObject({ total: 1, items: [{ ...row, displayName: FROZEN_PERSON.displayName, companyName: null, contentWithheld: true }] });
+      expect((await who(bulletinId, privacyDesk)).unwrap().items).toEqual([{ ...row, displayName: 'Ana Pérez', companyName: 'Constructora Norte' }]);
     });
 
     it('comes a page at a time', async () => {

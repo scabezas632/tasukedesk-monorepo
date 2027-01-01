@@ -77,6 +77,20 @@ export function contactReaderContract(make: () => Promise<ContactReaderWorld>): 
       expect((await world.reader.findById(id)).unwrap().knownInProductIds).toHaveLength(2);
     });
 
+    it('says since when the data of a contact are frozen, and leaves them out of a page and of their company when it is asked to (ADR-0191 §5)', async () => {
+      const [ana, bob] = [await seed({ email: 'ana@acme.example.com', name: 'Ana', company: ACME, tickets: [PRODUCT_A] }), await seed({ email: 'bob@acme.example.com', name: 'Bob', company: ACME, tickets: [PRODUCT_A] })];
+      const contact = (await world.repository.findById(ana)).unwrap();
+      contact.freeze(ctx);
+      expectOk(await world.repository.save(contact));
+
+      expect((await world.reader.page({ ...scopeA, limit: 5 })).map((row) => [row.id, row.frozenAt])).toEqual([[bob, undefined], [ana, ctx.now]]);
+      expect((await world.reader.findById(ana)).unwrap().frozenAt).toEqual(ctx.now);
+      expect((await world.reader.findById(bob)).unwrap()).not.toHaveProperty('frozenAt');
+      expect(await idsOf({ withoutFrozen: true })).toEqual([bob]);
+      expect(await idsOf({ withoutFrozen: true, match: names('Ana') })).toEqual([]);
+      expect(await world.reader.namesInCompany(ACME)).toEqual(new Map([[bob, 'Bob']]));
+    });
+
     it('searches the beginning of the words of the name, without regard to accents or letter case; every word typed must match', async () => {
       const jose = await seed({ email: 'jp@acme.example.com', name: 'José Pérez Ñuñez', tickets: [PRODUCT_A] });
       const josefa = await seed({ email: 'josefa@acme.example.com', name: 'Josefa Ruiz', tickets: [PRODUCT_A] });

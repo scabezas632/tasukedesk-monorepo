@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { FROZEN_AT, officer } from '../../../../test/support/frozen-data.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
+import { FROZEN_PERSON } from '../../../shared/kernel/frozen-data.js';
 import { ContactReadPolicy } from '../contact-read.policy.js';
 import type { ContactRow } from '../ports/contact.reader.js';
 
@@ -34,7 +36,7 @@ describe('ContactReadPolicy', () => {
     // ADR-0121 §4: a membership left in the help desk while the downgrade cleanup runs never gives a VIEWER the address.
     ['a VIEWER of A still listed in its help desk team', agent([[A, 'VIEWER']], [HELP_DESK_A]), [A], []],
   ])('scope of %s: products %j, help desk in %j', (_, actor, productIds, helpDeskProductIds) => {
-    expect(policy.scopeOf(actor, HELP_DESKS)).toEqual({ productIds, helpDeskProductIds });
+    expect(policy.scopeOf(actor, HELP_DESKS)).toEqual({ productIds, helpDeskProductIds, readsFrozen: false });
   });
 
   it('gives no scope to anybody who is not an agent', () => {
@@ -43,9 +45,21 @@ describe('ContactReadPolicy', () => {
       { type: 'SERVICE', tenantId: TEST_TENANT_ID, productId: A, apiKeyId: A, scopes: ['tickets:read'] },
       { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' },
     ] as const satisfies readonly ActorRef[]) {
-      expect(policy.scopeOf(actor, HELP_DESKS)).toEqual({ productIds: [], helpDeskProductIds: [] });
+      expect(policy.scopeOf(actor, HELP_DESKS)).toEqual({ productIds: [], helpDeskProductIds: [], readsFrozen: false });
       expect(policy.productsOf(actor)).toEqual([]);
     }
+  });
+
+  // ADR-0191 §5
+  it('shows a contact whose data are frozen without saying whose they are, and whole to the privacy officer, with the address where they already read it', () => {
+    const frozen: ContactRow = { ...row([A]), companyId: B, frozenAt: FROZEN_AT };
+    const [helpDesk, specialist] = [agent([[A, 'AGENT']], [HELP_DESK_A]), agent([[A, 'AGENT']], [BILLING_A])];
+    for (const actor of [helpDesk, specialist]) {
+      expect(policy.project(policy.scopeOf(actor, HELP_DESKS), frozen)).toEqual({ id: frozen.id, displayName: FROZEN_PERSON.displayName, companyId: null, frozenAt: FROZEN_AT, contentWithheld: true });
+    }
+    const whole = { id: frozen.id, displayName: 'Ana', companyId: B, frozenAt: FROZEN_AT };
+    expect(policy.project(policy.scopeOf(officer(specialist), HELP_DESKS), frozen)).toEqual(whole);
+    expect(policy.project(policy.scopeOf(officer(helpDesk), HELP_DESKS), frozen)).toEqual({ ...whole, email: 'ana@acme.example.com' });
   });
 
   it('asks for the help desks of the products the agent has a role in, once each', () => {

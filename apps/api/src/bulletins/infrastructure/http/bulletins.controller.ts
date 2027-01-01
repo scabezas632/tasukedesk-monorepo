@@ -41,6 +41,7 @@ import type {
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { withFrozenMark } from '../../../shared/infrastructure/http/frozen-mark-wire.js';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
@@ -201,7 +202,7 @@ export class BulletinsController {
     @CurrentActor() actor: AgentActorRef,
   ): Promise<BulletinAffectedContactPage> {
     const { items, ...page } = orProblem(await this.listAffected.execute({ actor, bulletinId: path.id, ...query }));
-    return { ...page, items: items.map(({ at, ...contact }) => ({ ...contact, at: at.toISOString() })) };
+    return { ...page, items: items.map(({ at, ...contact }) => ({ ...withFrozenMark(contact), at: at.toISOString() })) };
   }
 
   /** Replaces the draft. 409 `BULLETIN_PUBLISHED` once it is published, `BULLETIN_DISCARDED` once it is discarded, `CONCURRENT_MODIFICATION` when somebody, or an alert, changed it since `expectedVersion`. */

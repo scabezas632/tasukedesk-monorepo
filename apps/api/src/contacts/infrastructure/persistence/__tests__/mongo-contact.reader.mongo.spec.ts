@@ -82,7 +82,7 @@ describe('MongoContactReader', () => {
       const asked = vi.spyOn(contacts.collection, 'find');
       await reader.page({ productIds: [PRODUCT_A], emailProductIds: [], limit: 5 });
       expect(asked.mock.calls[0]?.[1]).toMatchObject({ projection: CONTACT_LIST_PROJECTION, sort: CONTACT_LIST_SORT });
-      expect(Object.keys(CONTACT_LIST_PROJECTION).sort()).toEqual(['companyId', 'knownInProductIds', 'pii.displayName', 'pii.email']); // never the identities nor the version
+      expect(Object.keys(CONTACT_LIST_PROJECTION).sort()).toEqual(['companyId', 'frozenAt', 'knownInProductIds', 'pii.displayName', 'pii.email']); // never the identities nor the version
     });
 
     it('lists a product through the index of the products that know a contact, in its order, reading only the rows of the page', async () => {

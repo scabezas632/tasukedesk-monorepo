@@ -1,5 +1,6 @@
 import type { AutomationTicketDirectory, AutomationTicketSummary } from '../../../automations/application/ports/automation-ticket.directory.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
+import { isWithheldFrom } from '../../../shared/kernel/frozen-data.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import type { TicketAccessPolicy } from '../../application/ticket-access.policy.js';
@@ -31,7 +32,8 @@ export class TicketingAutomationTicketDirectory implements AutomationTicketDirec
 
   private summaryFor(actor: ActorRef, ticket: Ticket): AutomationTicketSummary | undefined {
     if (ticket.productId === null || !this.access.canRead(actor, ticket)) return undefined;
-    const { number, subject } = ticket.toSnapshot();
-    return { id: ticket.id, number: number.toString(), subject, productId: ticket.productId };
+    const snapshot = ticket.toSnapshot();
+    const summary = { id: ticket.id, number: snapshot.number.toString(), productId: ticket.productId };
+    return isWithheldFrom(actor, snapshot) ? { ...summary, subject: null, contentWithheld: true } : { ...summary, subject: snapshot.subject };
   }
 }

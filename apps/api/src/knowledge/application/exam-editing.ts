@@ -196,6 +196,6 @@ export class ListExamPassers {
     const loaded = await loadSubject(this.deps, { actor, kind, id });
     if (loaded.isErr()) return loaded;
     const subject = loaded.unwrap();
-    return completerPage(this.deps, { kind: 'EXAM', id: subject.id, productId: subject.productId }, page);
+    return completerPage(this.deps, actor, { kind: 'EXAM', id: subject.id, productId: subject.productId }, page);
   }
 }

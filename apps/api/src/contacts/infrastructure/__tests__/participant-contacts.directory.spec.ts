@@ -49,6 +49,15 @@ describe('ContactsParticipantDirectory (ADR-0127 §1: naming the participants of
     expect(await directory.contactsByAddresses(['bob@acme.example.com', 'eve@acme.example.com'], PRODUCT)).toEqual([]);
   });
 
+  it('does not name a contact whose data are frozen: the address stays, which is of that other ticket (ADR-0191 §5)', async () => {
+    const bob = (await repository.findById(await seed('bob@acme.example.com', 'Bob Stone', [PRODUCT]))).unwrap();
+    bob.freeze(contextOfCurrentTenant(new DefaultDomainContextFactory(new FakeClock(), ids).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } })));
+    expectOk(await repository.save(bob));
+
+    expect(await directory.contactsByAddresses(['bob@acme.example.com'], PRODUCT)).toEqual([]);
+    expect(await directory.namesOf(['bob@acme.example.com'])).toEqual(new Map([['bob@acme.example.com', 'Bob Stone']]));
+  });
+
   it('names every contact by its address for who takes them out of a text, whatever products know them and however many they are (ADR-0191 §3)', async () => {
     await seed('bob@acme.example.com', 'Bob Stone', [OTHER_PRODUCT]);
     await seed('eve@acme.example.com', 'Eve', []);

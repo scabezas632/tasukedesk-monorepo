@@ -361,7 +361,7 @@ export type ListAutomationRuleRunsError = ProductAdministrationNotAllowedError |
 
 /** A run of the history with the ticket it ran on, as the reader sees it now (ADR-0148 §2); `null` for one they do not read, or that is gone. */
 export interface AutomationRuleRunView extends AutomationRuleRun {
-  readonly ticket: Pick<AutomationTicketSummary, 'number' | 'subject'> | null;
+  readonly ticket: Pick<AutomationTicketSummary, 'number' | 'subject' | 'contentWithheld'> | null;
 }
 
 /**
@@ -384,7 +384,7 @@ export class ListAutomationRuleRuns {
     const tickets = await this.deps.tickets.readableOf(command.actor, [...new Set(page.items.map((run) => run.ticketId))]);
     const items = page.items.map((run) => {
       const ticket = tickets.get(run.ticketId);
-      return { ...run, ticket: ticket === undefined ? null : { number: ticket.number, subject: ticket.subject } };
+      return { ...run, ticket: ticket === undefined ? null : { number: ticket.number, subject: ticket.subject, ...(ticket.contentWithheld === undefined ? {} : { contentWithheld: true as const }) } };
     });
     return Ok({ items, nextCursor: page.nextCursor });
   }

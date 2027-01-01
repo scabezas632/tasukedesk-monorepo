@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FROZEN_AT, officer } from '../../../../test/support/frozen-data.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { None, Some } from '../../../shared/kernel/result.js';
@@ -99,6 +100,18 @@ describe('ContactsSubscribableCustomers', () => {
       const named = await adapter.namesOf(agentIn(PRODUCT_B), [{ target: 'CONTACT', targetId: JANE_IN_A }, { target: 'CONTACT', targetId: JOHN_IN_B }]);
       expect(named).toEqual([{ target: 'CONTACT', targetId: JOHN_IN_B, name: 'John Doe', companyName: null }]);
       expect(JSON.stringify(named)).not.toContain('@');
+    });
+
+    it('does not read a contact whose data are frozen, except for the privacy officer (ADR-0191 §5)', async () => {
+      const frozen = contacts.map((contact) => ({ ...contact, frozenAt: FROZEN_AT }));
+      const reading = new ContactsSubscribableCustomers({
+        contacts: { ...contactReader, findById: (id) => Promise.resolve(Option(frozen.find((c) => c.id === id))) },
+        companies: companyReader, helpDesks, contactPolicy: new ContactReadPolicy(), companyPolicy: new CompanyAdministrationPolicy(),
+      });
+      const jane = { target: 'CONTACT', targetId: JANE_IN_A } as const;
+      expect([await reading.namesOf(agentIn(PRODUCT_A), [jane]), await reading.canRead(agentIn(PRODUCT_A), jane)]).toEqual([[], false]);
+      expect(await reading.namesOf(officer(agentIn(PRODUCT_A)), [jane])).toEqual([{ ...jane, name: 'Jane Roe', companyName: 'ACME Ltda.' }]);
+      expect(await reading.existingOf([jane])).toEqual([jane]);
     });
 
     it('names nothing for an agent with no role in any product', async () => {

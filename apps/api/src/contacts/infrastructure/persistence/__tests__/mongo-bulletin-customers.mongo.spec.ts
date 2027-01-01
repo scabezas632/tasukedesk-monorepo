@@ -25,8 +25,8 @@ describe('MongoBulletinCustomers', () => {
     await db.close();
   });
   const reset = async (): Promise<void> => void (await contacts.deleteMany({}));
-  const put = ({ id, displayName, companyId, knownIn }: KnownCustomer): Promise<void> =>
-    scoped(contacts).create([{ _id: toBinary(id), version: 1, companyId: companyId === null ? null : toBinary(companyId), identities: [], knownInProductIds: knownIn.map(toBinary), pii: { email: `${id}@example.test`, displayName, nameTokens: [] } }]);
+  const put = ({ id, displayName, companyId, knownIn, frozenAt }: KnownCustomer): Promise<void> =>
+    scoped(contacts).create([{ _id: toBinary(id), version: 1, ...(frozenAt === undefined ? {} : { frozenAt }), companyId: companyId === null ? null : toBinary(companyId), identities: [], knownInProductIds: knownIn.map(toBinary), pii: { email: `${id}@example.test`, displayName, nameTokens: [] } }]);
   const remove = async (contactId: string): Promise<void> => void (await contacts.deleteOne({ _id: toBinary(contactId) }));
 
   bulletinCustomersContract(() => Promise.resolve({ customers, put, remove, reset }));

@@ -13,6 +13,8 @@ export interface AffectedCustomer {
   readonly displayName: string;
   readonly companyId: string | null;
   readonly at: Date;
+  /** ADR-0191 §5: since when their data are frozen; absent when they are not. */
+  readonly frozenAt?: Date;
 }
 
 export interface AffectedCustomersPage {

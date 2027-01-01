@@ -32,6 +32,7 @@ export class InMemoryContactReader implements ContactReader, ContactKnownProduct
     const rows = this.rows()
       .filter((row) => row.knownInProductIds.some((p) => criteria.productIds.includes(p)))
       .filter((row) => companyId === undefined || row.companyId === companyId)
+      .filter((row) => criteria.withoutFrozen !== true || row.frozenAt === undefined)
       .filter((row) => after === undefined || row.id < after)
       .filter((row) => criteria.match === undefined || this.matches(row, criteria.match, criteria.emailProductIds))
       .sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
@@ -52,7 +53,7 @@ export class InMemoryContactReader implements ContactReader, ContactKnownProduct
 
   namesInCompany(companyId: string): Promise<ReadonlyMap<string, string>> {
     const canonical = canonicalUuid(companyId);
-    return Promise.resolve(new Map(canonical === undefined ? [] : this.rows().flatMap((row) => (row.companyId === canonical ? [[row.id, row.displayName] as const] : []))));
+    return Promise.resolve(new Map(canonical === undefined ? [] : this.rows().flatMap((row) => (row.companyId === canonical && row.frozenAt === undefined ? [[row.id, row.displayName] as const] : []))));
   }
 
   findByEmails(emails: readonly string[]): Promise<readonly ContactRow[]> {
@@ -81,6 +82,7 @@ export class InMemoryContactReader implements ContactReader, ContactKnownProduct
       email: s.email,
       companyId: s.companyId,
       knownInProductIds: [...new Set([...s.identities.map((i) => i.productId), ...(this.marked.get(s.id) ?? [])])],
+      ...(s.frozenAt === null ? {} : { frozenAt: s.frozenAt }),
     }));
   }
 }

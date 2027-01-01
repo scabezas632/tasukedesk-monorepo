@@ -19,6 +19,12 @@ describe('ContactsCompanyPeople', () => {
     expect(await people.colleaguesOf('ana')).toEqual(new Map([['ana', 'Name of ana'], ['bob', 'Name of bob']]));
   });
 
+  it('names whoever asks although their data are frozen, and the store leaves them out for everybody else (ADR-0191 §5)', async () => {
+    const frozen = { ...row('ana', ACME), frozenAt: new Date() };
+    const withAna = new ContactsCompanyPeople({ findById: () => Promise.resolve(Some(frozen)), namesInCompany: () => Promise.resolve(new Map([['bob', 'Name of bob']])) });
+    expect(await withAna.colleaguesOf('ana')).toEqual(new Map([['bob', 'Name of bob'], ['ana', 'Name of ana']]));
+  });
+
   it('names nobody for whoever has no company, or is no longer there, without asking who has none', async () => {
     asked.length = 0;
     expect([await people.colleaguesOf('eve'), await people.colleaguesOf('nobody')]).toEqual([new Map(), new Map()]);

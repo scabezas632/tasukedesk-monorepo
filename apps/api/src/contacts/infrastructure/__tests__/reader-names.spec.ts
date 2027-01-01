@@ -20,4 +20,10 @@ describe('ContactsReaderNames', () => {
     ]);
     expect((await names.namesOf([])).size).toBe(0);
   });
+
+  it('says since when the data of somebody are frozen, for whoever reads to know what to show (ADR-0191 §5)', async () => {
+    const frozenAt = new Date('2027-01-09T12:00:00.000Z');
+    const frozen = new ContactsReaderNames({ findByIds: () => Promise.resolve([{ ...row('ana', 'Ana Ruiz', null), frozenAt }]) }, { namesOf: () => Promise.resolve(new Map()) });
+    expect([...(await frozen.namesOf(['ana']))]).toEqual([['ana', { name: 'Ana Ruiz', company: null, frozenAt }]]);
+  });
 });

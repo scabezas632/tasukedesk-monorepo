@@ -4,6 +4,7 @@ import type { Contact, ContactList, ListContactsQuery, SearchContactsRequest } f
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { withFrozenMark } from '../../../shared/infrastructure/http/frozen-mark-wire.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
@@ -17,13 +18,7 @@ const contactPath = z.object({ contactId: z.string().min(1).max(100) });
 type ContactPath = z.infer<typeof contactPath>;
 
 /** The wire shape of a contact: exactly what the policy projected. The address is copied only when the policy put it there; the response schema is an allowlist on top. */
-const toWire = (entry: ContactEntry): Contact => ({
-  id: entry.id,
-  displayName: entry.displayName,
-  companyId: entry.companyId,
-  companyName: entry.companyName,
-  ...(entry.email === undefined ? {} : { email: entry.email }),
-});
+const toWire = (entry: ContactEntry): Contact => withFrozenMark(entry);
 const pageToWire = (page: ContactPage): ContactList => ({ items: page.items.map(toWire), nextCursor: page.nextCursor });
 
 /** The filters and page both routes share, without `undefined` keys. */
