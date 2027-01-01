@@ -82,7 +82,7 @@ export class MongoPersonTickets implements PersonTickets {
       for (const doc of next) {
         const [id, from] = [fromBinary(doc._id), origins.get(fromBinary(doc._id))];
         const root = from === undefined ? undefined : bornFrom.get(from);
-        if (root === undefined) continue;
+        if (root === undefined || bornFrom.has(id)) continue; // one may be tied to it in two ways
         bornFrom.set(id, root);
         if (stillSays(doc)) found.set(root, [...(found.get(root) ?? []), id]);
       }

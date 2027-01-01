@@ -157,6 +157,13 @@ describe('MongoPersonTickets', () => {
     expect(await tickets.requestsFrom([])).toEqual(new Map());
   });
 
+  it('tells once an internal request that is tied to its ticket in two ways', async () => {
+    const first = await ticket(1, ANA);
+    const both = await ticket(2, TEAM, { source: 'INTERNAL', origin: { kind: 'SPLIT', ticketId: toBinary(first) } });
+    await insert('ticket_dependencies', { _id: toBinary(idOf('d', 1)), originTicketId: toBinary(first), dependentTicketId: toBinary(both) });
+    expect(await tickets.requestsFrom([first])).toEqual(new Map([[first, [both]]]));
+  });
+
   it('finds the tickets of somebody else where they wrote, or where an address of theirs is or was in copy', async () => {
     const [theirs, wrote, participant, waiting, added, removed, delivered, quiet] = [await ticket(1, ANA), await ticket(2, EVA), await ticket(3, EVA), await ticket(4, EVA), await ticket(5, EVA), await ticket(6, EVA), await ticket(7, EVA), await ticket(8, EVA)];
     await message(theirs, { type: 'CONTACT', id: ANA });

@@ -93,7 +93,15 @@ export class S3AttachmentStore implements AttachmentStore, AttachmentStoreProbe 
   }
 
   private async putObject(objectKey: string, content: ByteSource, contentType: string): Promise<StoredAttachmentContent> {
-    const parts = inParts(content, this.options.partBytes ?? PART_BYTES)[Symbol.asyncIterator]();
+    const parts = inParts(content, this.options.partBytes ?? PART_BYTES);
+    try {
+      return await this.putRead(objectKey, parts, contentType);
+    } finally {
+      await parts.return().catch(() => undefined); // what was being read, which may be another content, is closed though the bucket broke first
+    }
+  }
+
+  private async putRead(objectKey: string, parts: AsyncGenerator<Buffer, void>, contentType: string): Promise<StoredAttachmentContent> {
     const first = await parts.next();
     const bytes = first.done === true ? Buffer.alloc(0) : first.value;
     const second = await parts.next();

@@ -86,6 +86,20 @@ describe('S3AttachmentStore (P10: an S3 bucket, here an S3-compatible server in 
       expect(await readAll(store(), one)).toBe('before');
     });
 
+    it('closes what it was reading when the bucket refuses a part', async () => {
+      server.deny.add('PUT');
+      let closed = false;
+      async function* content(): AsyncIterable<Uint8Array> {
+        try {
+          for (const text of ['abcdefgh', 'ijklmnop', 'qrstuvwx', 'yz']) yield await Promise.resolve(Buffer.from(text));
+        } finally {
+          closed = true;
+        }
+      }
+      await expect(store().put(key(), content(), { contentType: 'application/zip' })).rejects.toThrow();
+      expect([closed, server.unfinished()]).toEqual([true, 0]);
+    });
+
     it('says why it broke, though the role may not abort what it began', async () => {
       server.deny.add('DELETE');
       async function* halfway(): AsyncIterable<Uint8Array> {
