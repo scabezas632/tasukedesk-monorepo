@@ -9,7 +9,7 @@ import { useUnsavedChanges } from '../../../composables/useUnsavedChanges';
 /** A new report dashboard of the product in use (ADR-0192 §4). Nothing exists until it is saved; then the page is the dashboard's. */
 const { t } = useI18n();
 const router = useRouter();
-const { productId, productName, state, code, forbidden, administers, sources, retry } = useDashboardSources();
+const { list, productName, state, code, forbidden, administers, sources, retry } = useDashboardSources();
 useHead({ title: () => t('analytics.dashboards.editor.new') });
 
 const dirty = ref(false);
@@ -28,9 +28,9 @@ const unsaved = useUnsavedChanges(dirty, () => false);
     @retry="retry"
   >
     <DashboardEditor
-      v-if="productId"
-      :key="productId"
-      :product-id="productId"
+      v-if="list"
+      :key="list"
+      :url="list"
       :administers="administers"
       :sources="sources"
       @dirty="dirty = $event"

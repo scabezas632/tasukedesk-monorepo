@@ -2,10 +2,13 @@ import { computed, onMounted, watch } from 'vue';
 import type { Ref } from 'vue';
 import { isNavigationFailure } from 'vue-router';
 import type { AgentMe, Me, Product } from '@tasuke/sdk';
-import { administersProduct, buildsDashboards, BUILT_ENTRIES, isView, memberOfProduct, navigationSections } from '../utils/navigation';
+import { administersProduct, buildsDashboards, buildsOrganizationReports, BUILT_ENTRIES, isView, memberOfProduct, navigationSections } from '../utils/navigation';
 import type { ProductRef, ProductRole } from '../utils/navigation';
 import { listForAnotherProduct, listOfOpenRecord, productInUse, requestedProduct, withoutRequestedProduct } from '../utils/product-address';
 import type { PanelAddress } from '../utils/product-address';
+
+/** Dozens of parts of a page use the workspace at the same time: they all wait for the read under way, where Nuxt would cancel it and ask again for each one. */
+const ONCE = { dedupe: 'defer' } as const;
 
 /**
  * Who the agent is, which products they work in and which one is in use. The product in use belongs to the tab; the one chosen last is remembered in a cookie (not a secret: an id),
@@ -36,22 +39,27 @@ export function useWorkspace() {
   const reportMinimum = useAsyncData(
     () => `satisfaction-report-minimum-${productId.value ?? 'none'}-${agent.value?.id ?? 'none'}`,
     () => readReportMinimumRole(agent.value, productId.value, (url) => api<{ reportMinimumRole: ProductRole }>(url)),
-    { watch: [productId, agent] },
+    { watch: [productId, agent], ...ONCE },
   );
   const timeInStatusMinimum = useAsyncData(
     () => `time-in-status-minimum-${productId.value ?? 'none'}-${agent.value?.id ?? 'none'}`,
     () => readTimeInStatusMinimumRole(agent.value, productId.value, (url) => api<{ minimumRole: ProductRole }>(url)),
-    { watch: [productId, agent] },
+    { watch: [productId, agent], ...ONCE },
   );
   const dashboards = useAsyncData(
     () => `report-dashboards-any-${productId.value ?? 'none'}-${agent.value?.id ?? 'none'}`,
     () => readHasDashboards(agent.value, productId.value, (url) => api<{ items: unknown[] }>(url)),
-    { watch: [productId, agent] },
+    { watch: [productId, agent], ...ONCE },
+  );
+  const organizationReports = useAsyncData(
+    () => `organization-reports-any-${agent.value?.id ?? 'none'}`,
+    () => readHasOrganizationReports(agent.value, (url) => api<{ items: unknown[] }>(url)),
+    { watch: [agent], ...ONCE },
   );
   const nav = computed(() =>
     agent.value === undefined
       ? { work: null, product: null, platform: null, directory: null }
-      : navigationSections(agent.value, productId.value, BUILT_ENTRIES, { installation: selfHosted.value, satisfactionReportMinimumRole: reportMinimum.data.value ?? undefined, timeInStatusMinimumRole: timeInStatusMinimum.data.value ?? undefined, dashboards: dashboards.data.value ?? undefined }),
+      : navigationSections(agent.value, productId.value, BUILT_ENTRIES, { installation: selfHosted.value, satisfactionReportMinimumRole: reportMinimum.data.value ?? undefined, timeInStatusMinimumRole: timeInStatusMinimum.data.value ?? undefined, dashboards: dashboards.data.value ?? undefined, organizationReports: organizationReports.data.value ?? undefined }),
   );
   const view = computed(() => (isView(route.params.view) ? route.params.view : undefined));
 
@@ -132,6 +140,16 @@ export async function readHasDashboards(agent: AgentMe | undefined, productId: s
   if (agent === undefined || productId === undefined || !memberOfProduct(agent, productId) || buildsDashboards(agent, productId)) return null;
   try {
     return (await read(`/api/products/${productId}/report-dashboards`)).items.length > 0;
+  } catch {
+    return null;
+  }
+}
+
+/** ADR-0192 §8: whether there is a dashboard of several products for this agent. Only the API knows, as it asks a role in each of them; who creates them has the entry anyway. */
+export async function readHasOrganizationReports(agent: AgentMe | undefined, read: (url: string) => Promise<{ readonly items: readonly unknown[] }>): Promise<boolean | null> {
+  if (agent === undefined || agent.memberships.length === 0 || buildsOrganizationReports(agent)) return null;
+  try {
+    return (await read('/api/report-dashboards')).items.length > 0;
   } catch {
     return null;
   }

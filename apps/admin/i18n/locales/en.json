@@ -528,11 +528,11 @@
     "PERSONAL_DATA_EXTERNAL_COPIES_PENDING": "Some copies outside Tasuke Desk still have to be erased.",
     "PERSONAL_DATA_ERASURE_NOT_STOPPED": "The erasure is not stopped.",
     "INVALID_REPORT_CARD": "One of the cards cannot be computed like this. Check what it measures, how it is grouped and its filters.",
-    "INVALID_REPORT_DASHBOARD": "Check the name of the dashboard, its days and who sees it.",
+    "INVALID_REPORT_DASHBOARD": "Check the settings of the dashboard.",
     "REPORT_DASHBOARD_NOT_FOUND": "This dashboard no longer exists or is for other roles.",
     "REPORT_CARD_NOT_FOUND": "This card is no longer on the dashboard. Reload the page.",
     "REPORT_PERIOD_TOO_LARGE": "That is too much data to compute at once. Choose a shorter period.",
-    "REPORT_DASHBOARD_LIMIT_REACHED": "The product already has the most dashboards it can have. Delete one to create another."
+    "REPORT_DASHBOARD_LIMIT_REACHED": "There are already as many dashboards as there can be. Delete one to create another."
   },
   "errorPage": {
     "notFound": {
@@ -1924,7 +1924,8 @@
       "aiAssistants": "AI assistants",
       "linearConnection": "Linear",
       "retention": "Data retention",
-      "privacy": "Privacy"
+      "privacy": "Privacy",
+      "organizationReports": "Reports"
     },
     "work": {
       "search": "Ticket search"
@@ -7844,6 +7845,44 @@
         "text": "No ticket of the product went through a status on these dates. Try another period."
       }
     },
+    "organizationDashboards": {
+      "title": "Reports",
+      "description": "Dashboards that put together the tickets, escalations and internal requests of several products.",
+      "limit": "The organization already has {count} dashboards. Delete one to create another.",
+      "more": "{names} and {count} more",
+      "seenBy": {
+        "VIEWER": "Seen by anyone with a role in all its products",
+        "AGENT": "Seen by the agents, supervisors and administrators of all its products",
+        "SUPERVISOR": "Seen by the supervisors and administrators of all its products",
+        "PRODUCT_ADMIN": "Seen by the administrators of all its products"
+      },
+      "none": {
+        "title": "No dashboards of several products yet",
+        "builder": "Create one to compare your products or see their figures together.",
+        "reader": "When a supervisor shares one with your role, it will be here."
+      },
+      "notMember": {
+        "title": "You need a role in the products",
+        "text": "Each dashboard puts several products together, and it is seen by whoever has a role in all of them. Administering the organization gives no access."
+      },
+      "editor": {
+        "products": "Products",
+        "productsHint": "Choose at least two.",
+        "productsZone": "Days are counted in the time zone of {product}.",
+        "productsTooFew": "Choose at least two products.",
+        "roleOfAll": "Anyone with a role in all of them",
+        "roleHint": "That role is needed in every product of the dashboard.",
+        "noProducts": {
+          "title": "Choose the products of the dashboard",
+          "text": "Each card puts together the data of all of them.",
+          "choose": "Choose products"
+        },
+        "notBuilder": {
+          "title": "Supervisors create these dashboards",
+          "text": "To create or edit a dashboard you need the supervisor or the administrator role in all its products, and two or more products to start one."
+        }
+      }
+    },
     "dashboards": {
       "title": "Dashboards",
       "description": "The charts of the product's tickets, escalations and internal requests, put together the way each team needs them.",
@@ -7865,7 +7904,8 @@
         "TAG": "Tag",
         "CUSTOM_FIELD": "Form field",
         "TEAM": "Team",
-        "PRODUCT": "Product"
+        "PRODUCT": "Related product",
+        "OWN_PRODUCT": "Product"
       },
       "key": {
         "others": "Others",
@@ -7886,7 +7926,8 @@
           "TAG": "No tags",
           "CUSTOM_FIELD": "No answer",
           "TEAM": "No team",
-          "PRODUCT": "No product"
+          "PRODUCT": "No product",
+          "OWN_PRODUCT": "No product"
         }
       },
       "figure": {
@@ -7947,8 +7988,8 @@
         "groupsLeftOut": "The table and the CSV leave out the smallest group. | The table and the CSV leave out the {count} smallest groups."
       },
       "missing": {
-        "GROUPING": "This card groups by something the product no longer has ({what}).",
-        "FILTER": "This card filters by something the product no longer has ({what})."
+        "GROUPING": "This card groups by something that no longer exists ({what}).",
+        "FILTER": "This card filters by something that no longer exists ({what})."
       },
       "range": {
         "label": "Period",
@@ -8103,11 +8144,13 @@
             "resolved": "Tickets solved by week",
             "open": "Open tickets",
             "byTopic": "Tickets created by topic",
+            "byProduct": "Tickets created by product",
             "firstResponse": "First response time",
             "resolution": "Resolution time",
             "firstResponseSla": "First response SLA",
             "resolutionSla": "Resolution SLA",
             "inStatus": "Time in each status",
+            "inCategory": "Time in each status category",
             "escalations": "Escalations by team",
             "requests": "Internal requests by week"
           }

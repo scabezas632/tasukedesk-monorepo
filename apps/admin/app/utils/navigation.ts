@@ -21,7 +21,7 @@ export interface NavItem {
 }
 
 /** The entries of the Product and Platform areas that have a screen. Each is added here when its screen lands (B5 to B8): the rail never names a screen that is not there. */
-export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'dashboards', 'timeInStatus', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'brand', 'publicPages', 'widget', 'companies', 'contacts', 'products', 'productGroups', 'organizationBrand', 'organizationPublicPages', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'personalAccessTokens', 'identityProviders', 'mailboxes', 'installation', 'retention', 'privacy', 'zendeskImport', 'search', 'aiAssistants', 'linear', 'linearConnection']);
+export const BUILT_ENTRIES: ReadonlySet<string> = new Set(['teams', 'statuses', 'workflow', 'topics', 'form', 'tags', 'sla', 'satisfactionSurvey', 'satisfactionReport', 'dashboards', 'timeInStatus', 'organizationReports', 'identity', 'replies', 'automations', 'quickReplies', 'mailbox', 'slack', 'brand', 'publicPages', 'widget', 'companies', 'contacts', 'products', 'productGroups', 'organizationBrand', 'organizationPublicPages', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'personalAccessTokens', 'identityProviders', 'mailboxes', 'installation', 'retention', 'privacy', 'zendeskImport', 'search', 'aiAssistants', 'linear', 'linearConnection']);
 
 /** What the rail knows of the installation besides the agent: a self-hosted one (single mode) has an «Instalación» page (ADR-0052 §5) and a «Retención de datos» page (ADR-0072 §5). */
 export interface NavigationOptions {
@@ -32,6 +32,8 @@ export interface NavigationOptions {
   readonly timeInStatusMinimumRole?: ProductRole | undefined;
   /** ADR-0192 §4: whether the product has a report dashboard for the agent's role; unknown (not read yet, or unreadable) reads as none. Who builds them does not need it. */
   readonly dashboards?: boolean | undefined;
+  /** ADR-0192 §8: whether the organization has a report dashboard of several products for the agent; unknown reads as none. Who creates them does not need it. */
+  readonly organizationReports?: boolean | undefined;
 }
 
 /** The entries with pages under them: «Instalación» is the diagnosis (general, at the entry's own address), Slack and Gmail, each at its own address. */
@@ -40,9 +42,9 @@ const CHILDREN: Readonly<Record<string, readonly string[]>> = { installation: ['
 /**
  * The entries whose page is not at the address their id spells: «Importar desde Zendesk» sits under `/platform/import`, where other sources can join it; the organization's «Linear»
  * (`linearConnection`, an id apart from the product's `linear`) is `/platform/linear`, and its brand (`organizationBrand`, apart from the product's `brand`) is `/platform/brand`,
- * with its public pages (`organizationPublicPages`) at `/platform/public-pages`.
+ * with its public pages (`organizationPublicPages`) at `/platform/public-pages`. The report dashboards of several products (`organizationReports`) are at `/platform/reports`.
  */
-const ADDRESSES: Readonly<Record<string, string>> = { zendeskImport: '/platform/import/zendesk', linearConnection: '/platform/linear', organizationBrand: '/platform/brand', organizationPublicPages: '/platform/public-pages' };
+const ADDRESSES: Readonly<Record<string, string>> = { zendeskImport: '/platform/import/zendesk', linearConnection: '/platform/linear', organizationBrand: '/platform/brand', organizationPublicPages: '/platform/public-pages', organizationReports: '/platform/reports' };
 
 const items = (section: 'product' | 'platform', ids: readonly string[]): NavItem[] =>
   ids.map((id) => {
@@ -91,6 +93,11 @@ export const seesTimeInStatusReport = seesSatisfactionReport;
 /** ADR-0192 §4: a SUPERVISOR and above creates, edits and deletes the report dashboards of a product. */
 export const buildsDashboards = (me: AgentMe, productId: string | undefined): boolean => seesSatisfactionReport(me, productId, 'SUPERVISOR');
 
+/** ADR-0192 §8: whether the agent may create a dashboard of several products: a SUPERVISOR and above in two of them or more. */
+export const buildsOrganizationReports = (me: AgentMe): boolean => me.memberships.filter(({ role }) => ROLE_RANK[role] >= ROLE_RANK.SUPERVISOR).length > 1;
+/** The same for one over these products: in every one of them. Administering the organization gives no product. */
+export const buildsReportOf = (me: AgentMe, productIds: readonly string[]): boolean => productIds.every((id) => buildsDashboards(me, id));
+
 /** The entries a role is entitled to, built or not. The API still decides what each screen may do (the UI hides what the API forbids). */
 export function entitledEntries(me: AgentMe, productId: string | undefined, options: NavigationOptions = {}): { readonly product: NavItem[]; readonly platform: NavItem[]; readonly directory: NavItem[] } {
   // The registry of companies is read by every agent with a role in some product (ADR-0038) and by the platform admin, who keeps it (ADR-0032): one entry for all of them, at one address.
@@ -124,6 +131,8 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
       ...(options.installation === true && (me.platformAdmin || administersAnyProduct(me)) ? items('platform', ['retention']) : []),
       // ADR-0191 §2: the personal data requests, for who attends them. Whoever administers the organization names them, and does not see them for that.
       ...(me.privacyOfficer === true ? items('platform', ['privacy']) : []),
+      // ADR-0192 §8: of whoever works in the products of a dashboard, so an administrator of the organization may not see it and a supervisor finds nothing else here.
+      ...(buildsOrganizationReports(me) || options.organizationReports === true ? items('platform', ['organizationReports']) : []),
     ],
     directory: [
       ...(readsCompanies ? [{ id: 'companies', labelKey: 'shell.directory.companies', to: '/companies' }] : []),
@@ -160,6 +169,7 @@ export const SECTIONS = {
     { id: 'migration', labelKey: 'shell.platform.sections.migration', entries: ['zendeskImport'] },
     { id: 'retention', labelKey: 'shell.platform.retention', entries: ['retention'] },
     { id: 'privacy', labelKey: 'shell.platform.privacy', entries: ['privacy'] },
+    { id: 'organizationReports', labelKey: 'shell.platform.organizationReports', entries: ['organizationReports'] },
   ],
 } as const;
 export type SectionId = (typeof SECTIONS)[keyof typeof SECTIONS][number]['id'];

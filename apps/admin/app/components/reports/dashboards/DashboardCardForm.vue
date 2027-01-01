@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import type { ReportCardDefinition, ReportCardResult } from '@tasuke/sdk';
 import {
-  cardProblem, computedBy, filterDimensions, filterName, filterValues, groupingChoices, groupingKey, isAboutAgents, MAX_CARD_FILTERS, MAX_REPORT_NAME, NONE_VALUE, partKey, REPORT_SHAPES, shapeFits, triedOf, withFilter, withGrouping, withMeasure,
+  cardProblem, computedBy, filterDimensions, filterName, filterValues, groupingChoices, groupingKey, isAboutAgents, MAX_CARD_FILTERS, MAX_REPORT_NAME, NONE_VALUE, partKey, REPORT_SHAPES, scopeOf, shapeFits, triedOf, withFilter, withGrouping, withMeasure,
 } from '../../../utils/report-draft';
 import type { DraftCard, DraftSources } from '../../../utils/report-draft';
 import { REPORT_MEASURES } from '../../../utils/report-results';
@@ -11,13 +11,13 @@ import UiInput from '../../ui/UiInput.vue';
 import UiNotice from '../../ui/UiNotice.vue';
 import UiSelect from '../../ui/UiSelect.vue';
 import DashboardCard from './DashboardCard.vue';
-import ReportFilterField from './ReportFilterField.vue';
+import ReportChecklist from './ReportChecklist.vue';
 
 /**
  * One card while it is written (ADR-0192 §1 to §3), with the result it would show beside it. Each control offers only what goes with the rest, and a change leaves a card that can be computed; the
  * preview is asked for a moment after the last change of what is computed, never for the title or the shape. `marked` shows what is missing, from the first attempt to apply it.
  */
-const props = defineProps<{ card: DraftCard; sources: DraftSources; hides: boolean; marked: boolean; days: number; preview: (card: ReportCardDefinition) => Promise<ReportCardResult> }>();
+const props = defineProps<{ card: DraftCard; sources: DraftSources; hides: boolean; marked: boolean; days: number; productIds: readonly string[]; preview: (card: ReportCardDefinition) => Promise<ReportCardResult> }>();
 const emit = defineEmits<{ change: [card: DraftCard] }>();
 const { t } = useI18n();
 const say = (key: string, params: Record<string, unknown> = {}): string => t(`analytics.dashboards.${key}`, params);
@@ -37,7 +37,7 @@ const definition = computed<ReportCardDefinition>(() => {
   const card = triedOf(props.card);
   return { ...card, title: card.title === '' ? say(`measure.${card.measure}`) : card.title };
 });
-const wanted = computed(() => computedBy(props.card, props.days));
+const wanted = computed(() => computedBy(props.card, props.days, props.productIds));
 const shapeHint = useId();
 const PAUSE = 400;
 const asked = ref(wanted.value);
@@ -71,7 +71,7 @@ onMounted(() => props.card.title === '' && title.value?.control?.focus());
         :model-value="card.measure"
         :label="say('editor.measure')"
         :options="measures"
-        @update:model-value="emit('change', withMeasure(card, $event as ReportMeasure))"
+        @update:model-value="emit('change', withMeasure(card, $event as ReportMeasure, scopeOf(sources)))"
       />
       <UiSelect
         v-if="card.hours !== null"
@@ -117,7 +117,7 @@ onMounted(() => props.card.title === '' && title.value?.control?.focus());
         role="group"
         :aria-label="say('editor.filters')"
       >
-        <ReportFilterField
+        <ReportChecklist
           v-for="filter in card.filters"
           :key="partKey(filter)"
           :name="filterName(filter, sources, t)"

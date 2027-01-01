@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReportDashboard } from '@tasuke/sdk';
 import { reportCard, reportResult } from '../../../../test-support/reports';
 import { EMPTY_DIRECTORY } from '../../../../utils/directory';
+import type { ReportableProduct, StoredDashboard } from '../../../../utils/report-draft';
 import DashboardEditor from '../DashboardEditor.vue';
 
 /** The editor of a report dashboard (ADR-0192 §1, §4): its cards are arranged on the dashboard itself, what it sends, what it refuses to send and what happens when somebody else saved first. */
@@ -42,8 +43,8 @@ afterEach(() => {
 
 let shown: VueWrapper | undefined;
 const agents = [{ id: 'a1', displayName: 'Ana Pérez', active: true }] as never;
-const show = async (props: { stored?: ReportDashboard; administers?: boolean } = {}) => {
-  const wrapper = mount(DashboardEditor, { attachTo: document.body, props: { productId: 'p1', administers: false, sources: { directory: { ...EMPTY_DIRECTORY, agents }, fields: [], products: [] }, ...props } });
+const show = async (props: { url?: string; stored?: StoredDashboard; administers?: boolean; products?: readonly ReportableProduct[] } = {}) => {
+  const wrapper = mount(DashboardEditor, { attachTo: document.body, props: { url: LIST, administers: false, sources: { directory: { ...EMPTY_DIRECTORY, agents }, fields: [], products: [] }, ...props } });
   shown = wrapper;
   await flushPromises();
   return wrapper;
@@ -135,7 +136,7 @@ describe('a new dashboard', () => {
     await field(wrapper, 'Nombre').setValue('Otro');
     await apply(wrapper);
     await save(wrapper);
-    expect(wrapper.get(part('error')).text()).toContain('El producto ya tiene el máximo de tableros.');
+    expect(wrapper.get(part('error')).text()).toContain('Ya hay el máximo de tableros.');
     expect(wrapper.get(part('editor-about')).text()).toContain('Otro');
     expect(wrapper.emitted('saved')).toBeUndefined();
   });
@@ -417,5 +418,72 @@ describe('the figures of a card that is being written', () => {
     expect(wrapper.get(part('card-preview')).text()).toContain('8');
     expect(named(wrapper, 'Cifra').text()).toContain('8');
     expect(wrapper.find(part('report-mark')).exists()).toBe(false);
+  });
+});
+
+describe('a dashboard of several products (ADR-0192 §8)', () => {
+  const SEVERAL = '/api/report-dashboards';
+  const products: ReportableProduct[] = [{ id: 'n', name: 'Norte', administers: true }, { id: 's', name: 'Sur', administers: true }, { id: 'w', name: 'Oeste', administers: false }];
+  const { id, name, periodDays, minimumRole, version, createdAt, updatedAt } = stored;
+  const ofTwo = { id, name, periodDays, minimumRole, version, createdAt, updatedAt, productIds: ['n', 's'], cards: [reportCard({ title: 'Por producto', groupings: [{ by: 'OWN_PRODUCT' }], place: { x: 0, y: 0, w: 12, h: 8 } })] };
+  const open = (more: { stored?: StoredDashboard } = {}) => show({ url: SEVERAL, products, ...more });
+  const choice = (wrapper: VueWrapper, name: string) => field(wrapper, name);
+  const roles = (wrapper: VueWrapper) => field(wrapper, 'Quién lo ve').findAll('option').map((option) => option.attributes('value'));
+
+  it('asks for two products or more with its name, and is created with them in the order they were chosen', async () => {
+    const wrapper = await open();
+    await field(wrapper, 'Nombre').setValue('Operación');
+    await choice(wrapper, 'Sur').setValue(true);
+    await apply(wrapper);
+    expect(wrapper.get('dialog[open]').text()).toContain('Elige al menos dos productos.');
+    await choice(wrapper, 'Norte').setValue(true);
+    expect(wrapper.get('dialog[open]').text()).toContain('Los días se cuentan en la zona horaria de Sur.');
+    await apply(wrapper);
+    await press(wrapper, part('add-card'));
+    expect(wrapper.find('[data-kind="byTopic"]').exists()).toBe(false);
+    await press(wrapper, '[data-kind="byProduct"]');
+    expect(previews().at(-1)).toMatchObject({ productIds: ['s', 'n'], card: { groupings: [{ by: 'OWN_PRODUCT' }] } });
+    await save(wrapper);
+    expect(sent('POST')).toMatchObject([[SEVERAL, { body: { name: 'Operación', productIds: ['s', 'n'], minimumRole: 'SUPERVISOR' } }]]);
+  });
+
+  it('takes no card before its products, which every one is computed over', async () => {
+    const wrapper = await open();
+    await press(wrapper, `dialog[open] ${part('cancel')}`);
+    expect(wrapper.text()).toContain('Elige los productos del tablero');
+    expect(wrapper.find(part('add-card-end')).exists()).toBe(false);
+    await press(wrapper, part('choose-products'));
+    expect(wrapper.get('dialog[open]').text()).toContain('Productos');
+  });
+
+  it('is only for administrators when who writes it is one in all its products', async () => {
+    const wrapper = await open({ stored: { ...ofTwo, minimumRole: 'PRODUCT_ADMIN' } });
+    await press(wrapper, part('settings'));
+    expect(roles(wrapper)).toContain('PRODUCT_ADMIN');
+    await choice(wrapper, 'Oeste').setValue(true);
+    expect(roles(wrapper)).toEqual(['VIEWER', 'AGENT', 'SUPERVISOR']);
+    await apply(wrapper);
+    await save(wrapper);
+    expect(sent('PUT')).toMatchObject([[`${SEVERAL}/d1`, { body: { productIds: ['n', 's', 'w'], minimumRole: 'SUPERVISOR' } }]]);
+  });
+
+  it('asks for its figures again when its products change, and can go back', async () => {
+    const wrapper = await open({ stored: ofTwo });
+    const asked = previews().length;
+    await press(wrapper, part('settings'));
+    await choice(wrapper, 'Oeste').setValue(true);
+    await apply(wrapper);
+    expect(previews().slice(asked)).toMatchObject([{ productIds: ['n', 's', 'w'] }]);
+    await press(wrapper, part('undo'));
+    expect(previews().at(-1)).toMatchObject({ productIds: ['n', 's'] });
+  });
+
+  it('is still saved with the one product it was left with, as the others were deleted', async () => {
+    const wrapper = await open({ stored: { ...ofTwo, productIds: ['n'] } });
+    await press(wrapper, part('settings'));
+    await field(wrapper, 'Nombre').setValue('Norte');
+    await apply(wrapper);
+    await save(wrapper);
+    expect(sent('PUT')).toMatchObject([[`${SEVERAL}/d1`, { body: { name: 'Norte', productIds: ['n'] } }]]);
   });
 });

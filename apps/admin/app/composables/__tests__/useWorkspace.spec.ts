@@ -4,7 +4,7 @@ import type { ProductRef } from '../../utils/navigation';
 import { productInUse, requestedProduct } from '../../utils/product-address';
 import type { AgentMe } from '@tasuke/sdk';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { readHasDashboards, readReportMinimumRole, readTimeInStatusMinimumRole, replaceQueryOf, selectProductFromAddress, selectProductFromAddressOnClient, switchProduct } from '../useWorkspace';
+import { useWorkspace, readHasDashboards, readHasOrganizationReports, readReportMinimumRole, readTimeInStatusMinimumRole, replaceQueryOf, selectProductFromAddress, selectProductFromAddressOnClient, switchProduct } from '../useWorkspace';
 
 const PRODUCTS: ProductRef[] = [
   { id: 'p-ibu', name: 'iBuilder', prefix: 'IBU' },
@@ -204,6 +204,24 @@ describe('whether the product has a report dashboard for the agent (ADR-0192)', 
   });
 });
 
+describe('whether there is a dashboard of several products for the agent (ADR-0192 §8)', () => {
+  const agent = (...roles: AgentMe['memberships'][number]['role'][]) => ({ memberships: roles.map((role, at) => ({ productId: `p${at}`, role })) }) as unknown as AgentMe;
+
+  it('asks the API, which knows what each one may read, for who cannot create one', async () => {
+    const read = vi.fn().mockResolvedValueOnce({ items: [{}] }).mockResolvedValueOnce({ items: [] });
+    expect(await readHasOrganizationReports(agent('AGENT', 'SUPERVISOR'), read)).toBe(true);
+    expect(await readHasOrganizationReports(agent('VIEWER'), read)).toBe(false);
+    expect(read).toHaveBeenCalledWith('/api/report-dashboards');
+  });
+
+  it('asks nothing for who creates them nor for who has no role, and offers no entry when it cannot be read', async () => {
+    const read = vi.fn(() => Promise.reject(new Error('unavailable')));
+    for (const who of [agent('SUPERVISOR', 'PRODUCT_ADMIN'), agent(), undefined]) expect(await readHasOrganizationReports(who, read)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+    expect(await readHasOrganizationReports(agent('AGENT'), read)).toBeNull();
+  });
+});
+
 describe('another product chosen in the rail', () => {
   const OPEN_TICKET = { path: '/inbox/tk-1', params: { view: 'inbox', id: 'tk-1' }, query: { topic: 'tp-1' } };
   const arrange = () => {
@@ -252,5 +270,27 @@ describe('another product chosen in the rail', () => {
     const { done, select, navigate, replace } = arrange();
     await switchProduct('p-ibu', 'p-ibu', OPEN_TICKET, { select, navigate, replace });
     expect(done).toEqual([]);
+  });
+});
+
+describe('what the menu reads besides the agent and the products', () => {
+  it('is asked for once, however many parts of the page use the workspace at the same time', () => {
+    const asked: Array<{ dedupe?: string } | undefined> = [];
+    const idle = () => ({ data: ref(null), error: ref(null), status: ref('idle'), refresh: () => Promise.resolve() });
+    Object.assign(globalThis, {
+      useApi: () => vi.fn(),
+      useRoute: () => ({ query: {}, params: {} }),
+      useFetch: idle,
+      useCookie: () => ref(undefined),
+      useState: (_key: string, first: () => unknown) => ref(first()),
+      useAsyncData: (_key: unknown, _read: unknown, options?: { dedupe?: string }) => {
+        asked.push(options);
+        return idle();
+      },
+    });
+    useWorkspace();
+    expect(asked.length).toBeGreaterThan(0);
+    // By default every one of them cancels the read under way and asks again: eighteen reads of each on one page.
+    for (const options of asked) expect(options).toMatchObject({ dedupe: 'defer' });
   });
 });

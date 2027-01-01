@@ -528,11 +528,11 @@
     "PERSONAL_DATA_EXTERNAL_COPIES_PENDING": "Faltan eliminar copias fuera de Tasuke Desk.",
     "PERSONAL_DATA_ERASURE_NOT_STOPPED": "El borrado no está detenido.",
     "INVALID_REPORT_CARD": "Una de las tarjetas no se puede calcular así. Revisa qué mide, cómo se agrupa y sus filtros.",
-    "INVALID_REPORT_DASHBOARD": "Revisa el nombre del tablero, sus días y quién lo ve.",
+    "INVALID_REPORT_DASHBOARD": "Revisa los ajustes del tablero.",
     "REPORT_DASHBOARD_NOT_FOUND": "Este tablero ya no existe o es para otros roles.",
     "REPORT_CARD_NOT_FOUND": "Esta tarjeta ya no está en el tablero. Recarga la página.",
     "REPORT_PERIOD_TOO_LARGE": "Son demasiados datos para calcularlos de una vez. Elige un periodo más corto.",
-    "REPORT_DASHBOARD_LIMIT_REACHED": "El producto ya tiene el máximo de tableros. Elimina uno para crear otro."
+    "REPORT_DASHBOARD_LIMIT_REACHED": "Ya hay el máximo de tableros. Elimina uno para crear otro."
   },
   "errorPage": {
     "notFound": {
@@ -1924,7 +1924,8 @@
       "aiAssistants": "Asistentes de IA",
       "linearConnection": "Linear",
       "retention": "Retención de datos",
-      "privacy": "Privacidad"
+      "privacy": "Privacidad",
+      "organizationReports": "Informes"
     },
     "work": {
       "search": "Búsqueda de tickets"
@@ -7844,6 +7845,44 @@
         "text": "Ningún ticket del producto pasó por un estado en estas fechas. Prueba con otro periodo."
       }
     },
+    "organizationDashboards": {
+      "title": "Informes",
+      "description": "Tableros que reúnen los tickets, las derivaciones y las solicitudes internas de varios productos.",
+      "limit": "La organización ya tiene {count} tableros. Elimina uno para crear otro.",
+      "more": "{names} y {count} más",
+      "seenBy": {
+        "VIEWER": "Lo ve quien tiene un rol en todos sus productos",
+        "AGENT": "Lo ven los agentes, supervisores y administradores de todos sus productos",
+        "SUPERVISOR": "Lo ven los supervisores y administradores de todos sus productos",
+        "PRODUCT_ADMIN": "Lo ven los administradores de todos sus productos"
+      },
+      "none": {
+        "title": "Todavía no hay tableros de varios productos",
+        "builder": "Crea uno para comparar tus productos o ver sus cifras juntas.",
+        "reader": "Cuando un supervisor comparta uno con tu rol, aparecerá aquí."
+      },
+      "notMember": {
+        "title": "Necesitas un rol en los productos",
+        "text": "Cada tablero reúne varios productos y lo ve quien tiene un rol en todos ellos. Administrar la organización no da acceso."
+      },
+      "editor": {
+        "products": "Productos",
+        "productsHint": "Elige al menos dos.",
+        "productsZone": "Los días se cuentan en la zona horaria de {product}.",
+        "productsTooFew": "Elige al menos dos productos.",
+        "roleOfAll": "Cualquiera con un rol en todos",
+        "roleHint": "Hace falta ese rol en todos los productos del tablero.",
+        "noProducts": {
+          "title": "Elige los productos del tablero",
+          "text": "Cada tarjeta reúne los datos de todos ellos.",
+          "choose": "Elegir productos"
+        },
+        "notBuilder": {
+          "title": "Estos tableros los crean los supervisores",
+          "text": "Para crear o editar un tablero necesitas el rol de supervisor o de administrador en todos sus productos, y dos o más productos para empezar uno."
+        }
+      }
+    },
     "dashboards": {
       "title": "Tableros",
       "description": "Los gráficos de los tickets, las derivaciones y las solicitudes internas del producto, reunidos como cada equipo los necesita.",
@@ -7865,7 +7904,8 @@
         "TAG": "Etiqueta",
         "CUSTOM_FIELD": "Campo del formulario",
         "TEAM": "Equipo",
-        "PRODUCT": "Producto"
+        "PRODUCT": "Producto relacionado",
+        "OWN_PRODUCT": "Producto"
       },
       "key": {
         "others": "Otros",
@@ -7886,7 +7926,8 @@
           "TAG": "Sin etiquetas",
           "CUSTOM_FIELD": "Sin respuesta",
           "TEAM": "Sin equipo",
-          "PRODUCT": "Sin producto"
+          "PRODUCT": "Sin producto",
+          "OWN_PRODUCT": "Sin producto"
         }
       },
       "figure": {
@@ -7947,8 +7988,8 @@
         "groupsLeftOut": "La tabla y el CSV no incluyen el grupo más pequeño. | La tabla y el CSV no incluyen los {count} grupos más pequeños."
       },
       "missing": {
-        "GROUPING": "Esta tarjeta agrupa por un dato que ya no existe en el producto ({what}).",
-        "FILTER": "Esta tarjeta filtra por un dato que ya no existe en el producto ({what})."
+        "GROUPING": "Esta tarjeta agrupa por un dato que ya no existe ({what}).",
+        "FILTER": "Esta tarjeta filtra por un dato que ya no existe ({what})."
       },
       "range": {
         "label": "Periodo",
@@ -8103,11 +8144,13 @@
             "resolved": "Tickets resueltos por semana",
             "open": "Tickets abiertos",
             "byTopic": "Tickets creados por tema",
+            "byProduct": "Tickets creados por producto",
             "firstResponse": "Tiempo de primera respuesta",
             "resolution": "Tiempo de resolución",
             "firstResponseSla": "SLA de primera respuesta",
             "resolutionSla": "SLA de resolución",
             "inStatus": "Tiempo en cada estado",
+            "inCategory": "Tiempo en cada categoría de estado",
             "escalations": "Derivaciones por equipo",
             "requests": "Solicitudes internas por semana"
           }

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { CARD_GALLERY } from '../../../utils/report-draft';
-import type { CardContent } from '../../../utils/report-draft';
+import { cardGallery } from '../../../utils/report-draft';
+import type { CardContent, DashboardScope } from '../../../utils/report-draft';
 import UiButton from '../../ui/UiButton.vue';
 import UiDialog from '../../ui/UiDialog.vue';
 import UiIcon from '../../ui/UiIcon.vue';
 
 /** What a new card may be (ADR-0192 §1): one that is ready, drawn as it will look, or one to write from nothing. */
-defineProps<{ open: boolean }>();
+defineProps<{ open: boolean; scope: DashboardScope }>();
 const emit = defineEmits<{ choose: [title: string, content: CardContent]; own: []; close: [] }>();
 const { t } = useI18n();
 const say = (key: string): string => t(`analytics.dashboards.editor.${key}`);
@@ -29,7 +29,7 @@ const looksOf = ({ shape, groupings }: CardContent): 'figure' | 'columns' | 'row
         {{ say('gallery.text') }}
       </p>
       <section
-        v-for="{ group, kinds } in CARD_GALLERY"
+        v-for="{ group, kinds } in cardGallery(scope)"
         :key="group"
       >
         <h3>{{ say(`gallery.groups.${group}`) }}</h3>

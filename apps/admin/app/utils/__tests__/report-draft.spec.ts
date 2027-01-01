@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { CustomField } from '@tasuke/sdk';
+import type { CustomField, ReportFilter } from '@tasuke/sdk';
 import { i18n } from '../../test-support/setup';
 import { reportCard } from '../../test-support/reports';
 import { EMPTY_DIRECTORY } from '../directory';
-import { CARD_GALLERY, cardProblem, computedBy, daysOf, draftOf, filterDimensions, filterValues, groupingChoices, newCard, newDraft, NONE_VALUE, requestOf, sameDraft, shapeFits, withFilter, withGrouping, withMeasure } from '../report-draft';
-import type { DraftSources } from '../report-draft';
+import { cardGallery, cardProblem, computedBy, daysOf, draftOf, filterDimensions, filterValues, groupingChoices, newCard, newDraft, NONE_VALUE, requestOf, sameDraft, shapeFits, withFilter, withGrouping, withMeasure } from '../report-draft';
+import type { DraftCard, DraftSources } from '../report-draft';
 
 const FIELD = '5f1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
 const t = (key: string, params: Record<string, unknown> = {}): string => i18n.global.t(key, params);
@@ -17,14 +17,14 @@ describe('a card that is being written', () => {
     expect(newCard('new-1', [])).toEqual({ key: 'new-1', title: '', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TIME', step: 'WEEK' }], filters: [], shape: 'BARS', place: { x: 0, y: 0, w: 12, h: 9 } });
   });
 
-  it('comes from a list of them, each one something the API takes, under a name of its own', () => {
-    const kinds = CARD_GALLERY.flatMap((group) => group.kinds);
+  it.each(['PRODUCT', 'ORGANIZATION'] as const)('comes from a list of them, each one something the API takes, under a name of its own (%s)', (scope) => {
+    const kinds = cardGallery(scope).flatMap((group) => group.kinds);
     for (const { kind, content } of kinds) {
       const made = { ...newCard(kind, [card()], content), title: t(`analytics.dashboards.editor.gallery.kinds.${kind}`) };
       expect(made.title).not.toContain('gallery.kinds');
       expect(cardProblem(made)).toBeUndefined();
       expect(shapeFits(made.shape, made.groupings)).toBe(true);
-      expect(withMeasure(made, made.measure)).toEqual(made);
+      expect(withMeasure(made, made.measure, scope)).toEqual(made);
       expect(made.place).toMatchObject({ x: 0, y: 8 });
     }
     expect(new Set(kinds.map(({ kind }) => kind)).size).toBe(kinds.length);
@@ -92,7 +92,7 @@ describe('what a card is grouped and filtered by', () => {
   });
 
   it('filters by anything but the time, once each', () => {
-    expect(filterDimensions(card({ measure: 'REQUESTS_SENT' }), sources(), t)).toEqual([{ value: 'PRODUCT', label: 'Producto' }]);
+    expect(filterDimensions(card({ measure: 'REQUESTS_SENT' }), sources(), t)).toEqual([{ value: 'PRODUCT', label: 'Producto relacionado' }]);
     expect(filterDimensions(card({ measure: 'REQUESTS_SENT', filters: [{ by: 'PRODUCT', values: ['p2'] }] }), sources(), t)).toEqual([]);
   });
 
@@ -116,6 +116,44 @@ describe('what a card is grouped and filtered by', () => {
   });
 });
 
+describe('a card over several products (ADR-0192 §8)', () => {
+  const north = { id: 'n', name: 'Norte' };
+  const south = { id: 's', name: 'Sur' };
+  const west = { id: 'w', name: 'Oeste' };
+  const teams = [{ id: 't1', name: 'Soporte', productId: 'n' }, { id: 't2', name: 'Soporte', productId: 's' }, { id: 't3', name: 'Obras', productId: 'w' }];
+  const several = (content: Partial<DraftSources> = {}) => sources({ products: [north, south, west], reported: [south, north], directory: { ...EMPTY_DIRECTORY, teams: teams as never }, ...content });
+
+  it('is told apart only by what means the same in every product', () => {
+    const of = (measure: DraftCard['measure']) => groupingChoices(card({ measure, groupings: [] }), 1, several({ fields: [field({})] }), t).map(({ value }) => value);
+    expect(of('TICKETS_CREATED')).toEqual(['OWN_PRODUCT', 'STATUS_CATEGORY', 'PRIORITY', 'COMPANY', 'SOURCE', `CUSTOM_FIELD:${FIELD}`]);
+    expect(of('ESCALATIONS_OPENED')).toEqual(['OWN_PRODUCT', 'TEAM']);
+    expect(groupingChoices(card({ measure: 'REQUESTS_SENT', groupings: [] }), 1, several(), t)).toEqual([{ value: 'OWN_PRODUCT', label: 'Producto' }, { value: 'PRODUCT', label: 'Producto relacionado' }]);
+  });
+
+  it('keeps with another measure what that one can be told by there', () => {
+    const before = card({ groupings: [{ by: 'OWN_PRODUCT' }, { by: 'PRIORITY' }], filters: [{ by: 'OWN_PRODUCT', values: ['n'] }] });
+    expect(withMeasure(before, 'ESCALATIONS_OPENED', 'ORGANIZATION')).toMatchObject({ groupings: [{ by: 'OWN_PRODUCT' }], filters: [{ by: 'OWN_PRODUCT', values: ['n'] }] });
+    expect(withMeasure(before, 'ESCALATIONS_OPENED')).toMatchObject({ groupings: [], filters: [] });
+  });
+
+  it('filters by the products of the dashboard, and by a team with the name of its product', () => {
+    const labels = (filter: ReportFilter) => filterValues(filter, several(), t).map(({ label }) => label);
+    expect(labels({ by: 'OWN_PRODUCT', values: [] })).toEqual(['Norte', 'Sur']);
+    expect(labels({ by: 'PRODUCT', values: [] })).toEqual(['Norte', 'Oeste', 'Sur']);
+    expect(labels({ by: 'TEAM', values: [] })).toEqual(['Soporte (Norte)', 'Soporte (Sur)']);
+  });
+
+  it('still names what it filters by when its product leaves the dashboard, so that it can be taken out', () => {
+    const labels = (filter: ReportFilter) => filterValues(filter, several(), t).map(({ label }) => label);
+    expect(labels({ by: 'OWN_PRODUCT', values: ['w'] })).toEqual(['Norte', 'Oeste', 'Sur']);
+    expect(labels({ by: 'TEAM', values: ['t3', 'gone'] })).toEqual(['Obras (Oeste)', 'Soporte (Norte)', 'Soporte (Sur)', 'Ya no existe']);
+  });
+
+  it('is computed again when the products change', () => {
+    expect(computedBy(card(), 30, ['n', 's'])).not.toBe(computedBy(card(), 30, ['n', 'w']));
+  });
+});
+
 describe('a dashboard that is being written', () => {
   const stored = { id: 'd', productId: 'p', name: 'Soporte', periodDays: 7, minimumRole: 'AGENT' as const, version: 3, createdAt: '', updatedAt: '', cards: [reportCard()] };
 
@@ -127,6 +165,14 @@ describe('a dashboard that is being written', () => {
       minimumRole: 'AGENT',
       cards: [reportCard(), { title: 'Otra', measure: 'TICKETS_CREATED', hours: null, groupings: [{ by: 'TIME', step: 'WEEK' }], filters: [], shape: 'BARS', place: { x: 0, y: 8, w: 12, h: 9 } }],
     });
+  });
+
+  it('names its products only when it is of several', () => {
+    const draft = draftOf({ ...stored, productIds: ['n', 's'] });
+    expect(draft.productIds).toEqual(['n', 's']);
+    expect(requestOf(draft)).toMatchObject({ productIds: ['n', 's'], name: 'Soporte' });
+    expect(requestOf(draftOf(stored))).not.toHaveProperty('productIds');
+    expect(sameDraft(draft, { ...draft, productIds: ['s', 'n'] })).toBe(false);
   });
 
   it('knows what changed', () => {

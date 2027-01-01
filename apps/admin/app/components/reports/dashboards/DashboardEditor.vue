@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
-import type { ReportCardDefinition, ReportCardResult, ReportDashboard } from '@tasuke/sdk';
+import type { ReportCardDefinition, ReportCardResult } from '@tasuke/sdk';
 import { addDays } from '../../../utils/calendar';
 import { problemCode, problemMessageKey } from '../../../utils/problem';
-import { daysOf, draftOf, MAX_DASHBOARD_CARDS, newCard, newDraft, requestOf, sameDraft } from '../../../utils/report-draft';
-import type { CardContent, DashboardDraft, DraftCard, DraftSources } from '../../../utils/report-draft';
+import { daysOf, draftOf, MAX_DASHBOARD_CARDS, MIN_REPORTED_PRODUCTS, newCard, newDraft, productIdsOf, requestOf, sameDraft, scopeOf } from '../../../utils/report-draft';
+import type { CardContent, DashboardDraft, DraftCard, DraftSources, ReportableProduct, StoredDashboard } from '../../../utils/report-draft';
 import { arranged, grownTo, leastSize, newSize } from '../../../utils/report-layout';
 import { defaultReportRange } from '../../../utils/satisfaction-report';
 import { pushToast } from '../../../utils/toasts';
@@ -20,14 +20,13 @@ import DashboardSettings from './DashboardSettings.vue';
 /**
  * A report dashboard while it is edited (ADR-0192 §1, §4), new or `stored`: the dashboard itself, whose cards are arranged where they are, and a bar that stays in sight. Each change is a step that can
  * be undone until it is saved; what is written in a dialog is one step, once it is applied. It is sent whole, at the version that was read: when somebody else saved first nothing is lost, and whoever
- * writes chooses which version stays.
+ * writes chooses which version stays. `url` is where the dashboards of its kind are; with `products`, the ones it may be of, it is of several (§8).
  */
-const props = defineProps<{ productId: string; stored?: ReportDashboard | undefined; administers: boolean; sources: DraftSources }>();
+const props = defineProps<{ url: string; stored?: StoredDashboard | undefined; administers?: boolean; products?: readonly ReportableProduct[] | undefined; sources: DraftSources }>();
 const emit = defineEmits<{ saved: [id: string]; dirty: [dirty: boolean]; cancel: [] }>();
 const { t, te } = useI18n();
 const api = useApi();
 const say = (key: string, params: Record<string, unknown> = {}): string => t(`analytics.dashboards.editor.${key}`, params);
-const base = computed(() => `/api/products/${props.productId}/report-dashboards`);
 
 const start = ref<DashboardDraft>(props.stored === undefined ? newDraft() : draftOf(props.stored));
 const draft = ref<DashboardDraft>(start.value);
@@ -62,12 +61,16 @@ const full = computed(() => draft.value.cards.length >= MAX_DASHBOARD_CARDS);
 const hidesAgents = computed(() => draft.value.minimumRole === 'VIEWER' || draft.value.minimumRole === 'AGENT');
 const preview = (card: ReportCardDefinition): Promise<ReportCardResult> => {
   const to = defaultReportRange(new Date()).end;
-  return api<ReportCardResult>(`${base.value}/preview`, { method: 'POST', body: { from: addDays(to, 1 - days.value), to, card } });
+  return api<ReportCardResult>(`${props.url}/preview`, { method: 'POST', body: { ...(props.products === undefined ? {} : { productIds: draft.value.productIds }), from: addDays(to, 1 - days.value), to, card } });
 };
+const named = computed<DraftSources>(() => (props.products === undefined ? props.sources : { ...props.sources, reported: props.products.filter(({ id }) => draft.value.productIds.includes(id)) }));
+/** One of several whose others were deleted may stay with the product it has left. */
+const least = computed(() => Math.min(MIN_REPORTED_PRODUCTS, props.stored === undefined ? MIN_REPORTED_PRODUCTS : productIdsOf(props.stored).length));
+const needsProducts = computed(() => props.products !== undefined && draft.value.productIds.length === 0);
 
 /** A new dashboard starts by its name. Saving one without it asks for it, and goes on once it has it. */
 const settings = ref<'open' | 'missing' | undefined>(props.stored === undefined ? 'open' : undefined);
-async function applySettings(next: Pick<DashboardDraft, 'name' | 'periodDays' | 'minimumRole'>): Promise<void> {
+async function applySettings(next: Pick<DashboardDraft, 'name' | 'productIds' | 'periodDays' | 'minimumRole'>): Promise<void> {
   const saving = settings.value === 'missing';
   settings.value = undefined;
   // The name a new one starts with is not a change of anything.
@@ -112,11 +115,11 @@ async function drop(card: DraftCard): Promise<void> {
 const busy = ref(false);
 const error = ref('');
 /** What the API has now, when it is not what was read here. */
-const theirs = ref<ReportDashboard>();
+const theirs = ref<StoredDashboard>();
 async function save(): Promise<void> {
   if (busy.value) return;
   error.value = '';
-  if (draft.value.name.trim() === '') {
+  if (draft.value.name.trim() === '' || needsProducts.value) {
     settings.value = 'missing';
     return;
   }
@@ -124,7 +127,7 @@ async function save(): Promise<void> {
   try {
     const body = requestOf(draft.value);
     const id = props.stored?.id;
-    const answer = id === undefined ? await api<{ id: string }>(base.value, { method: 'POST', body }) : (await api(`${base.value}/${id}`, { method: 'PUT', body: { ...body, expectedVersion: version.value } }), { id });
+    const answer = id === undefined ? await api<{ id: string }>(props.url, { method: 'POST', body }) : (await api(`${props.url}/${id}`, { method: 'PUT', body: { ...body, expectedVersion: version.value } }), { id });
     start.value = draft.value;
     pushToast({ kind: 'success', message: say(id === undefined ? 'created' : 'saved') });
     emit('saved', answer.id);
@@ -140,7 +143,7 @@ async function refused(code: string): Promise<void> {
     return;
   }
   try {
-    const latest = await api<ReportDashboard>(`${base.value}/${props.stored.id}`);
+    const latest = await api<StoredDashboard>(`${props.url}/${props.stored.id}`);
     theirs.value = latest;
     version.value = latest.version;
   } catch (failure) {
@@ -171,7 +174,7 @@ function takeTheirs(): void {
       >
         <p>
           <strong>{{ draft.name.trim() === '' ? say('unnamed') : draft.name }}</strong>
-          <span>{{ t('analytics.dashboards.lastDays', { count: days }, days) }} · {{ t(`analytics.dashboards.seenBy.${draft.minimumRole}`) }}</span>
+          <span>{{ t('analytics.dashboards.lastDays', { count: days }, days) }} · {{ t(`analytics.${products === undefined ? 'dashboards' : 'organizationDashboards'}.seenBy.${draft.minimumRole}`) }}</span>
         </p>
         <UiButton
           variant="quiet"
@@ -197,7 +200,7 @@ function takeTheirs(): void {
         <UiButton
           variant="secondary"
           data-part="add-card"
-          :disabled="full"
+          :disabled="full || needsProducts"
           @click="choosing = true"
         >
           <UiIcon name="plus" />
@@ -247,7 +250,22 @@ function takeTheirs(): void {
       class="editor__cards"
       :aria-label="say('cards')"
     >
-      <template v-if="draft.cards.length > 0">
+      <UiState
+        v-if="needsProducts"
+        kind="empty"
+        :title="t('analytics.organizationDashboards.editor.noProducts.title')"
+        :description="t('analytics.organizationDashboards.editor.noProducts.text')"
+      >
+        <template #actions>
+          <UiButton
+            data-part="choose-products"
+            @click="settings = 'open'"
+          >
+            {{ t('analytics.organizationDashboards.editor.noProducts.choose') }}
+          </UiButton>
+        </template>
+      </UiState>
+      <template v-else-if="draft.cards.length > 0">
         <p class="editor__hint editor__hint--wide">
           {{ say('hint') }}
         </p>
@@ -258,6 +276,7 @@ function takeTheirs(): void {
           ref="canvas"
           :cards="draft.cards"
           :days="days"
+          :product-ids="draft.productIds"
           :fresh="fresh"
           :preview="preview"
           @arrange="(cards, words) => change({ cards }, words)"
@@ -310,12 +329,15 @@ function takeTheirs(): void {
       :open="settings !== undefined"
       :settings="draft"
       :administers="administers"
+      :products="products"
+      :least="least"
       :marked="settings === 'missing'"
       @apply="applySettings"
       @close="settings = undefined"
     />
     <DashboardGallery
       :open="choosing"
+      :scope="scopeOf(named)"
       @choose="choose"
       @own="writeNew"
       @close="choosing = false"
@@ -323,9 +345,10 @@ function takeTheirs(): void {
     <DashboardCardDialog
       :card="written?.card"
       :added="written?.added === true"
-      :sources="sources"
+      :sources="named"
       :hides="hidesAgents"
       :days="days"
+      :product-ids="draft.productIds"
       :preview="preview"
       @apply="applyCard"
       @close="written = undefined"

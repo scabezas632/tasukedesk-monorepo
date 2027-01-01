@@ -198,6 +198,23 @@ describe('the entries a role is entitled to', () => {
     expect(navigationSections(me({ privacyOfficer: true, memberships: [] }), undefined).platform).toEqual([{ id: 'privacy', labelKey: 'shell.platform.privacy', to: '/platform/privacy', pages: [privacy] }]);
   });
 
+  // ADR-0192 §8: the dashboards of several products are of whoever works in those products, and administering the organization gives none.
+  it.each([
+    ['who supervises two products', { memberships: [{ productId: P1, role: 'SUPERVISOR' }, { productId: P2, role: 'PRODUCT_ADMIN' }] }, undefined, true],
+    ['who supervises one', { memberships: [{ productId: P1, role: 'SUPERVISOR' }, { productId: P2, role: 'AGENT' }] }, undefined, false],
+    ['who has one to read', { memberships: [{ productId: P1, role: 'VIEWER' }, { productId: P2, role: 'AGENT' }] }, true, true],
+    ['who has none to read', { memberships: [{ productId: P1, role: 'VIEWER' }, { productId: P2, role: 'AGENT' }] }, false, false],
+    ['who only administers the organization', { platformAdmin: true, memberships: [] }, undefined, false],
+  ] as const)('give the «Informes» of the organization to %s: %s', (_who, agent, organizationReports, shown) => {
+    const { platform } = entitledEntries(me(agent as unknown as Partial<AgentMe>), P1, { organizationReports });
+    expect(platform.filter(({ id }) => id === 'organizationReports')).toEqual(shown ? [{ id: 'organizationReports', labelKey: 'shell.platform.organizationReports', to: '/platform/reports' }] : []);
+  });
+
+  it('give who is no administrator of the organization a section of its own there, with nothing else', () => {
+    const supervisor = me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }, { productId: P2, role: 'SUPERVISOR' }] });
+    expect(navigationSections(supervisor, P1).platform?.map(({ id, to }) => [id, to])).toEqual([['organizationReports', '/platform/reports']]);
+  });
+
   it('leave the queue of tickets out for who only attends the personal data requests', () => {
     expect(onlyPrivacy(me({ privacyOfficer: true, memberships: [] }))).toBe(true);
     for (const other of [{ memberships: [] }, { privacyOfficer: true, platformAdmin: true, memberships: [] }, { privacyOfficer: true, memberships: [{ productId: P1, role: 'VIEWER' }] }]) expect(onlyPrivacy(me(other as Partial<AgentMe>))).toBe(false);
@@ -376,7 +393,7 @@ describe('the sections of the navigation', () => {
   });
 
   it('place every page a role may get in exactly one section, so the rail never loses a screen', () => {
-    const entitled = entitledEntries({ ...everything, privacyOfficer: true }, P1, { installation: true });
+    const entitled = entitledEntries({ ...everything, privacyOfficer: true }, P1, { installation: true, organizationReports: true });
     const placed = [...SECTIONS.product, ...SECTIONS.platform].flatMap((section) => [...section.entries]);
     expect([...placed, 'search'].sort()).toEqual([...entitled.product, ...entitled.platform].map((item) => item.id).sort());
     expect(new Set(placed).size).toBe(placed.length);

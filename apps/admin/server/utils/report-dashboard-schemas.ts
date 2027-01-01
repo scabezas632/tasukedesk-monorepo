@@ -5,7 +5,7 @@ import { z } from 'zod';
  * which grouping goes with which measure is the API's to say (`INVALID_REPORT_CARD`).
  */
 const id = z.uuid();
-const dimension = z.enum(['STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'TEAM', 'PRODUCT']);
+const dimension = z.enum(['STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'TEAM', 'PRODUCT', 'OWN_PRODUCT']);
 const byTime = z.strictObject({ by: z.literal('TIME'), step: z.enum(['DAY', 'WEEK', 'MONTH']) });
 const byField = z.strictObject({ by: z.literal('CUSTOM_FIELD'), fieldId: id });
 const byDimension = z.strictObject({ by: dimension });
@@ -37,8 +37,14 @@ const content = {
 export const createReportDashboardBody = z.strictObject(content);
 export const updateReportDashboardBody = z.strictObject({ ...content, expectedVersion: z.number().int().min(1) });
 
+/** §8: a dashboard of the organization names its products. How many a new one needs, and that none is repeated, is the API's to say. */
+const productIds = z.array(id).min(1).max(50);
+export const createOrganizationReportDashboardBody = z.strictObject({ productIds, ...content });
+export const updateOrganizationReportDashboardBody = z.strictObject({ productIds, ...content, expectedVersion: z.number().int().min(1) });
+
 const days = { from: z.iso.date(), to: z.iso.date() };
 export const previewReportCardBody = z.strictObject({ ...days, card: z.strictObject(definition) });
+export const previewOrganizationReportCardBody = z.strictObject({ productIds, ...days, card: z.strictObject(definition) });
 export const reportCardResultQuery = z.strictObject(days);
 /** `group` is the id the result gave, handed back unread. */
 export const reportCardTicketsQuery = z.strictObject({
@@ -50,3 +56,5 @@ export const reportCardTicketsQuery = z.strictObject({
 
 export const reportDashboardParams = z.object({ productId: id, reportDashboardId: id });
 export const reportCardParams = reportDashboardParams.extend({ cardId: id });
+export const organizationReportDashboardParams = z.object({ reportDashboardId: id });
+export const organizationReportCardParams = organizationReportDashboardParams.extend({ cardId: id });

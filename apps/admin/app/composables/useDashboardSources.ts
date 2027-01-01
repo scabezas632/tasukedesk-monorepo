@@ -29,7 +29,8 @@ export function useDashboardSources() {
     return { directory: directory.value, fields: fields.catalog.value?.fields ?? [], products: [...products.values()], meId: meId.value };
   });
   return {
-    productId,
+    /** Where the dashboards of the product are. */
+    list: computed(() => (productId.value === undefined ? undefined : `/api/products/${productId.value}/report-dashboards`)),
     productName,
     state,
     code: computed(() => screen.code.value ?? (failure.value === undefined ? undefined : problemCode(failure.value))),

@@ -1,5 +1,8 @@
-import type { CreateReportDashboardRequest, CustomField, ReportCard, ReportCardDefinition, ReportCardInput, ReportDashboard, ReportFilter, ReportGrouping } from '@tasuke/sdk';
-import { createLookup } from './directory';
+import type {
+  Company, CreateOrganizationReportDashboardRequest, CreateReportDashboardRequest, CustomField, OrganizationReportDashboard, ReportCard, ReportCardDefinition, ReportCardInput, ReportDashboard, ReportFilter, ReportGrouping,
+  Team,
+} from '@tasuke/sdk';
+import { createLookup, EMPTY_DIRECTORY } from './directory';
 import type { Directory } from './directory';
 import { freePlace, newSize } from './report-layout';
 import { REPORT_MEASURES } from './report-results';
@@ -15,20 +18,43 @@ export interface DraftCard extends ReportCardInput {
 }
 export type ReportShape = ReportCardInput['shape'];
 export type DashboardRole = CreateReportDashboardRequest['minimumRole'];
+/** What a dashboard is of: one product, or a list of them of its own (§8). */
+export type DashboardScope = 'PRODUCT' | 'ORGANIZATION';
+export type StoredDashboard = ReportDashboard | OrganizationReportDashboard;
 export interface DashboardDraft {
   readonly name: string;
+  /** The products of one of several, in the order they were chosen: its days are in the time zone of the first. Empty in one of a product. */
+  readonly productIds: readonly string[];
   /** As it is typed. */
   readonly periodDays: string;
   readonly minimumRole: DashboardRole;
   readonly cards: readonly DraftCard[];
 }
+interface NamedProduct {
+  readonly id: string;
+  readonly name: string;
+}
 /** The names behind what a card is grouped and filtered by. */
 export interface DraftSources {
-  readonly directory: Directory;
+  readonly directory: Pick<Directory, 'statuses' | 'topics' | 'agents' | 'companies' | 'teams' | 'tags'>;
   readonly fields: readonly CustomField[];
   /** The other products of the organization, for the internal requests. */
-  readonly products: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  readonly products: readonly NamedProduct[];
+  /** The products of a dashboard of several; without them it is of one. */
+  readonly reported?: readonly NamedProduct[] | undefined;
   readonly meId?: string | undefined;
+}
+export const scopeOf = ({ reported }: Pick<DraftSources, 'reported'>): DashboardScope => (reported === undefined ? 'PRODUCT' : 'ORGANIZATION');
+/** What `GET /api/report-dashboards/sources` answers: the names a card over several products may need, of the ones the agent may put in a dashboard. */
+export interface OrganizationReportSources {
+  readonly companies: readonly Company[];
+  readonly teams: readonly Team[];
+  /** The fields of the organization that some of those products uses (ADR-0120), each one once. */
+  readonly fields: readonly CustomField[];
+}
+/** A product that the agent may put in a dashboard of several, where they are a supervisor or above. */
+export interface ReportableProduct extends NamedProduct {
+  readonly administers: boolean;
 }
 export interface DraftChoice {
   readonly value: string;
@@ -39,6 +65,8 @@ type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 export const MAX_DASHBOARDS = 20;
 export const MAX_DASHBOARD_CARDS = 12;
+export const MIN_REPORTED_PRODUCTS = 2;
+export const MAX_REPORTED_PRODUCTS = 50;
 export const MAX_REPORT_NAME = 80;
 export const MAX_CARD_FILTERS = 10;
 export const MAX_FILTER_VALUES = 50;
@@ -48,10 +76,18 @@ export const NONE_VALUE = '';
 
 const STEPS = ['DAY', 'WEEK', 'MONTH'] as const;
 export const REPORT_SHAPES: readonly ReportShape[] = ['FIGURE', 'BARS', 'LINE', 'TABLE'];
-const DIMENSIONS: Readonly<Record<ReportSubject, readonly ReportDimension[]>> = {
-  TICKETS: ['TIME', 'STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'CUSTOM_FIELD'],
-  ESCALATIONS: ['TIME', 'TEAM'],
-  REQUESTS: ['TIME', 'PRODUCT'],
+const DIMENSIONS: Readonly<Record<DashboardScope, Readonly<Record<ReportSubject, readonly ReportDimension[]>>>> = {
+  PRODUCT: {
+    TICKETS: ['TIME', 'STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'CUSTOM_FIELD'],
+    ESCALATIONS: ['TIME', 'TEAM'],
+    REQUESTS: ['TIME', 'PRODUCT'],
+  },
+  // §8: only what means the same in every product, and never how each agent does.
+  ORGANIZATION: {
+    TICKETS: ['TIME', 'OWN_PRODUCT', 'STATUS_CATEGORY', 'PRIORITY', 'COMPANY', 'SOURCE', 'CUSTOM_FIELD'],
+    ESCALATIONS: ['TIME', 'OWN_PRODUCT', 'TEAM'],
+    REQUESTS: ['TIME', 'OWN_PRODUCT', 'PRODUCT'],
+  },
 };
 const OPTIONAL: ReadonlySet<ReportDimension> = new Set(['TOPIC', 'ASSIGNEE', 'COMPANY', 'TAG', 'CUSTOM_FIELD']);
 const CLOSED_SETS: Partial<Record<ReportDimension, { readonly words: string; readonly values: readonly string[] }>> = {
@@ -62,7 +98,7 @@ const CLOSED_SETS: Partial<Record<ReportDimension, { readonly words: string; rea
 /** The fields with a closed set of answers: a text, a number or a date makes no groups. */
 const GROUPING_FIELDS: ReadonlySet<CustomField['type']> = new Set(['SELECT', 'MULTI_SELECT', 'CHECKBOX']);
 
-const dimensionsOf = (measure: ReportMeasure): readonly ReportDimension[] => DIMENSIONS[REPORT_MEASURES[measure].subject];
+const dimensionsOf = (measure: ReportMeasure, scope: DashboardScope): readonly ReportDimension[] => DIMENSIONS[scope][REPORT_MEASURES[measure].subject];
 const isTime = (measure: ReportMeasure): boolean => REPORT_MEASURES[measure].kind === 'DURATION';
 
 /** What a grouping or a filter is about, as one word: `TOPIC`, `CUSTOM_FIELD:<id>`. */
@@ -87,41 +123,47 @@ const drawn = (card: DraftCard, groupings: ReportGrouping[]): DraftCard => ({ ..
 export type CardContent = Omit<ReportCardDefinition, 'title'>;
 const ofMeasure = (measure: ReportMeasure, shape: ReportShape, groupings: ReportGrouping[] = [], hours: CardContent['hours'] = null): CardContent => ({ measure, hours, groupings, filters: [], shape });
 const WEEKLY: ReportGrouping[] = [{ by: 'TIME', step: 'WEEK' }];
-/** The cards somebody may start from, by what they are about; their names are `editor.gallery.kinds`. */
-export const CARD_GALLERY: ReadonlyArray<{ readonly group: 'VOLUME' | 'TIMES' | 'OTHERS'; readonly kinds: ReadonlyArray<{ readonly kind: string; readonly content: CardContent }> }> = [
-  {
-    group: 'VOLUME',
-    kinds: [
-      { kind: 'created', content: ofMeasure('TICKETS_CREATED', 'BARS', WEEKLY) },
-      { kind: 'resolved', content: ofMeasure('TICKETS_RESOLVED', 'BARS', WEEKLY) },
-      { kind: 'open', content: ofMeasure('TICKETS_OPEN', 'FIGURE') },
-      { kind: 'byTopic', content: ofMeasure('TICKETS_CREATED', 'BARS', [{ by: 'TOPIC' }]) },
-    ],
-  },
-  {
-    group: 'TIMES',
-    kinds: [
-      { kind: 'firstResponse', content: ofMeasure('FIRST_RESPONSE_TIME', 'FIGURE', [], 'ELAPSED') },
-      { kind: 'resolution', content: ofMeasure('RESOLUTION_TIME', 'FIGURE', [], 'ELAPSED') },
-      { kind: 'firstResponseSla', content: ofMeasure('FIRST_RESPONSE_SLA', 'FIGURE') },
-      { kind: 'resolutionSla', content: ofMeasure('RESOLUTION_SLA', 'FIGURE') },
-      { kind: 'inStatus', content: ofMeasure('TIME_IN_STATUS', 'BARS', [{ by: 'STATUS' }], 'ELAPSED') },
-    ],
-  },
-  {
-    group: 'OTHERS',
-    kinds: [
-      { kind: 'escalations', content: ofMeasure('ESCALATIONS_OPENED', 'BARS', [{ by: 'TEAM' }]) },
-      { kind: 'requests', content: ofMeasure('REQUESTS_SENT', 'BARS', WEEKLY) },
-    ],
-  },
-];
+type GalleryGroup = { readonly group: 'VOLUME' | 'TIMES' | 'OTHERS'; readonly kinds: ReadonlyArray<{ readonly kind: string; readonly content: CardContent }> };
+/** The cards somebody may start from, by what they are about; their names are `editor.gallery.kinds`. Over several products, the product and the category take the place of the topic and the status. */
+export function cardGallery(scope: DashboardScope): readonly GalleryGroup[] {
+  const several = scope === 'ORGANIZATION';
+  return [
+    {
+      group: 'VOLUME',
+      kinds: [
+        { kind: 'created', content: ofMeasure('TICKETS_CREATED', 'BARS', WEEKLY) },
+        { kind: 'resolved', content: ofMeasure('TICKETS_RESOLVED', 'BARS', WEEKLY) },
+        { kind: 'open', content: ofMeasure('TICKETS_OPEN', 'FIGURE') },
+        several ? { kind: 'byProduct', content: ofMeasure('TICKETS_CREATED', 'BARS', [{ by: 'OWN_PRODUCT' }]) } : { kind: 'byTopic', content: ofMeasure('TICKETS_CREATED', 'BARS', [{ by: 'TOPIC' }]) },
+      ],
+    },
+    {
+      group: 'TIMES',
+      kinds: [
+        { kind: 'firstResponse', content: ofMeasure('FIRST_RESPONSE_TIME', 'FIGURE', [], 'ELAPSED') },
+        { kind: 'resolution', content: ofMeasure('RESOLUTION_TIME', 'FIGURE', [], 'ELAPSED') },
+        { kind: 'firstResponseSla', content: ofMeasure('FIRST_RESPONSE_SLA', 'FIGURE') },
+        { kind: 'resolutionSla', content: ofMeasure('RESOLUTION_SLA', 'FIGURE') },
+        several
+          ? { kind: 'inCategory', content: ofMeasure('TIME_IN_STATUS', 'BARS', [{ by: 'STATUS_CATEGORY' }], 'ELAPSED') }
+          : { kind: 'inStatus', content: ofMeasure('TIME_IN_STATUS', 'BARS', [{ by: 'STATUS' }], 'ELAPSED') },
+      ],
+    },
+    {
+      group: 'OTHERS',
+      kinds: [
+        { kind: 'escalations', content: ofMeasure('ESCALATIONS_OPENED', 'BARS', [{ by: 'TEAM' }]) },
+        { kind: 'requests', content: ofMeasure('REQUESTS_SENT', 'BARS', WEEKLY) },
+      ],
+    },
+  ];
+}
 
 /** A card that is not on the dashboard yet, in a place that is free: one of the gallery, or one to write from nothing. */
 export const newCard = (key: string, cards: readonly DraftCard[], content: CardContent = ofMeasure('TICKETS_CREATED', 'BARS', WEEKLY)): DraftCard => ({ key, title: '', ...content, place: freePlace(cards, newSize(content.shape)) });
 
-export function withMeasure(card: DraftCard, measure: ReportMeasure): DraftCard {
-  const fits = ({ by }: ReportGrouping | ReportFilter): boolean => dimensionsOf(measure).includes(by);
+export function withMeasure(card: DraftCard, measure: ReportMeasure, scope: DashboardScope = 'PRODUCT'): DraftCard {
+  const fits = ({ by }: ReportGrouping | ReportFilter): boolean => dimensionsOf(measure, scope).includes(by);
   return drawn({ ...card, measure, hours: isTime(measure) ? (card.hours ?? 'BUSINESS') : null, filters: card.filters.filter(fits) }, card.groupings.filter(fits));
 }
 
@@ -156,8 +198,8 @@ export const isAboutAgents = ({ groupings, filters }: Pick<DraftCard, 'groupings
 
 const goneName = (t: Translate): string => t('analytics.dashboards.key.gone');
 /** The dimensions of a measure as choices, a custom field each: the ones in use, and the one a card already names though it is archived or gone. */
-function partChoices(measure: ReportMeasure, named: ReadonlyArray<ReportGrouping | ReportFilter>, { fields }: DraftSources, t: Translate): DraftChoice[] {
-  return dimensionsOf(measure).flatMap((by): DraftChoice[] => {
+function partChoices(measure: ReportMeasure, named: ReadonlyArray<ReportGrouping | ReportFilter>, { fields, reported }: DraftSources, t: Translate): DraftChoice[] {
+  return dimensionsOf(measure, scopeOf({ reported })).flatMap((by): DraftChoice[] => {
     if (by === 'TIME') return [];
     if (by !== 'CUSTOM_FIELD') return [{ value: by, label: t(`analytics.dashboards.dimension.${by}`) }];
     const usedIds = named.flatMap((part) => (part.by === 'CUSTOM_FIELD' ? [part.fieldId] : []));
@@ -190,13 +232,19 @@ export function filterName(filter: ReportFilter, { fields }: DraftSources, t: Tr
 
 /** Every value of a filter: what is in use, and what the filter already names though it is archived or gone, so that it can be taken out. */
 export function filterValues(filter: ReportFilter, sources: DraftSources, t: Translate): DraftChoice[] {
-  const { directory, fields, products, meId } = sources;
+  const { directory, fields, products, reported, meId } = sources;
   const chosen = new Set(filter.values);
   const none = OPTIONAL.has(filter.by) ? [{ value: NONE_VALUE, label: t(`analytics.dashboards.key.none.${filter.by}`) }] : [];
   const inUse = (items: ReadonlyArray<{ readonly id: string; readonly archived: boolean }>, nameOf: (id: string) => string | undefined): DraftChoice[] =>
     items.filter(({ id, archived }) => !archived || chosen.has(id)).map(({ id }) => ({ value: id, label: nameOf(id) ?? goneName(t) }));
   const sorted = (items: ReadonlyArray<{ readonly id: string; readonly name: string }>): DraftChoice[] => [...items].sort((a, b) => a.name.localeCompare(b.name)).map(({ id, name }) => ({ value: id, label: name }));
-  const lookup = createLookup(directory);
+  const lookup = createLookup({ ...EMPTY_DIRECTORY, ...directory });
+  /** Of a dashboard of several products, and what the filter already names of one that left it. */
+  const isReported = (productId: string): boolean => reported === undefined || reported.some(({ id }) => id === productId);
+  const teamName = ({ name, productId }: Team): string => {
+    const product = reported === undefined ? undefined : products.find(({ id }) => id === productId)?.name;
+    return product === undefined ? name : `${name} (${product})`;
+  };
 
   const known = ((): DraftChoice[] => {
     const closed = CLOSED_SETS[filter.by];
@@ -218,9 +266,11 @@ export function filterValues(filter: ReportFilter, sources: DraftSources, t: Tra
       case 'TAG':
         return inUse(directory.tags ?? [], (id) => directory.tags?.find((tag) => tag.id === id)?.name);
       case 'TEAM':
-        return sorted(directory.teams);
+        return sorted(directory.teams.filter(({ id, productId }) => isReported(productId) || chosen.has(id)).map((team) => ({ id: team.id, name: teamName(team) })));
       case 'PRODUCT':
         return sorted(products);
+      case 'OWN_PRODUCT':
+        return sorted(products.filter(({ id }) => isReported(id) || chosen.has(id)));
       case 'CUSTOM_FIELD': {
         const field = fields.find(({ id }) => id === filter.fieldId);
         if (field?.type === 'CHECKBOX') return ['true', 'false'].map((value) => ({ value, label: t(`analytics.dashboards.key.${value === 'true' ? 'yes' : 'no'}`) }));
@@ -234,9 +284,12 @@ export function filterValues(filter: ReportFilter, sources: DraftSources, t: Tra
   return [...none, ...known, ...gone];
 }
 
-export const newDraft = (): DashboardDraft => ({ name: '', periodDays: '30', minimumRole: 'SUPERVISOR', cards: [] });
-export const draftOf = ({ name, periodDays, minimumRole, cards }: Pick<ReportDashboard, 'name' | 'periodDays' | 'minimumRole' | 'cards'>): DashboardDraft => ({
+export const newDraft = (): DashboardDraft => ({ name: '', productIds: [], periodDays: '30', minimumRole: 'SUPERVISOR', cards: [] });
+/** The products of one of several; none when it is of one. */
+export const productIdsOf = (dashboard: object): readonly string[] => ('productIds' in dashboard && Array.isArray(dashboard.productIds) ? (dashboard.productIds as string[]) : []);
+export const draftOf = ({ name, periodDays, minimumRole, cards, ...rest }: Pick<ReportDashboard, 'name' | 'periodDays' | 'minimumRole' | 'cards'> & { readonly productIds?: readonly string[] }): DashboardDraft => ({
   name,
+  productIds: productIdsOf(rest),
   periodDays: String(periodDays),
   minimumRole,
   cards: cards.map((card: ReportCard) => ({ ...card, key: card.id })),
@@ -253,10 +306,16 @@ export const definitionOf = ({ title, measure, hours, groupings, filters, shape 
 /** The same to try it while it is written: a filter with no value yet is not one. */
 export const triedOf = (card: DraftCard): ReportCardDefinition => ({ ...definitionOf(card), filters: card.filters.filter(({ values }) => values.length > 0) });
 /** What its figures depend on, and nothing else: a new title, shape or place asks for none. */
-export function computedBy(card: DraftCard, days: number | undefined): string {
+export function computedBy(card: DraftCard, days: number | undefined, productIds: readonly string[] = []): string {
   const { measure, hours, groupings, filters } = triedOf(card);
-  return JSON.stringify([days, measure, hours, groupings, filters]);
+  return JSON.stringify([productIds, days, measure, hours, groupings, filters]);
 }
 const cardOf = (card: DraftCard): ReportCardInput => ({ ...(card.id === undefined ? {} : { id: card.id }), ...definitionOf(card), place: card.place });
-export const requestOf = ({ name, periodDays, minimumRole, cards }: DashboardDraft): CreateReportDashboardRequest => ({ name: name.trim(), periodDays: Number(periodDays), minimumRole, cards: cards.map(cardOf) });
+export const requestOf = ({ name, productIds, periodDays, minimumRole, cards }: DashboardDraft): CreateReportDashboardRequest | CreateOrganizationReportDashboardRequest => ({
+  ...(productIds.length === 0 ? {} : { productIds: [...productIds] }),
+  name: name.trim(),
+  periodDays: Number(periodDays),
+  minimumRole,
+  cards: cards.map(cardOf),
+});
 export const sameDraft = (one: DashboardDraft, other: DashboardDraft): boolean => JSON.stringify(one) === JSON.stringify(other);

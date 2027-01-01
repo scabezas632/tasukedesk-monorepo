@@ -141,7 +141,7 @@ describe('a card of a dashboard', () => {
   it('says that there is nothing, that a part of it is gone or that the period is too long, each in its words', async () => {
     expect((await show({}, reportResult({ groupings: [{ by: 'TOPIC' }] }))).wrapper.get('[data-part="card-empty"]').text()).toBe('Sin datos en estos días.');
     const gone = await show({}, reportResult({ figures: null, missing: [{ part: 'GROUPING', by: 'CUSTOM_FIELD', fieldId: 'f' }] }));
-    expect(gone.wrapper.get('[data-part="card-missing"]').text()).toBe('Esta tarjeta agrupa por un dato que ya no existe en el producto (campo del formulario).');
+    expect(gone.wrapper.get('[data-part="card-missing"]').text()).toBe('Esta tarjeta agrupa por un dato que ya no existe (campo del formulario).');
     expect(gone.wrapper.find('[data-part="card-menu"]').exists()).toBe(false);
     expect((await show({}, problem('REPORT_PERIOD_TOO_LARGE'))).wrapper.text()).toContain('Elige un periodo más corto');
   });

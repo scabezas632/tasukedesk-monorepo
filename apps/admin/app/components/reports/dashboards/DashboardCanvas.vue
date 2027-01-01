@@ -15,7 +15,7 @@ import DashboardCard from './DashboardCard.vue';
  * corner; a dashed box says where it will land. The arrows do the same a cell at a time (with Shift, the size), and so do the buttons of its menu. Each change is given whole (`arrange`) with the words
  * that tell it. Where the cards go one under the other there is nowhere to move them, and only their menu is left. `fresh` is the card that was just added.
  */
-const props = defineProps<{ cards: readonly DraftCard[]; days: number; fresh?: string | undefined; preview: (card: ReportCardDefinition) => Promise<ReportCardResult> }>();
+const props = defineProps<{ cards: readonly DraftCard[]; days: number; productIds: readonly string[]; fresh?: string | undefined; preview: (card: ReportCardDefinition) => Promise<ReportCardResult> }>();
 const emit = defineEmits<{ arrange: [cards: readonly DraftCard[], words: string]; edit: [card: DraftCard]; drop: [card: DraftCard] }>();
 const { t } = useI18n();
 const say = (key: string, params: Record<string, unknown> = {}): string => t(`analytics.dashboards.editor.${key}`, params);
@@ -154,7 +154,7 @@ defineExpose({ focusOn });
         <DashboardCard
           :card="triedOf(card)"
           :load="() => preview(triedOf(card))"
-          :load-key="computedBy(card, days)"
+          :load-key="computedBy(card, days, productIds)"
           preview
           arranging
         >
