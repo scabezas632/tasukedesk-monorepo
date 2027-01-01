@@ -6,7 +6,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { answerDayOf, dayOf, extendedDayOf, isRequestDay } from './deadline.js';
 import type { RequestDay } from './deadline.js';
-import { FILE_KEPT_MS, MAX_EXTRACT, NOTHING_DISCLOSED, storedFileOf } from './data-file.js';
+import { FILE_KEPT_MS, MAX_EXTRACT, MAX_FILE_ATTEMPTS, NOTHING_DISCLOSED, storedFileOf } from './data-file.js';
 import type { DataFile, DataFileCounts, Disclosure, FileLanguage } from './data-file.js';
 import { addressOf, leavesOut, marksOf, NOBODY_MARKED, sameMarks } from './erasure-plan.js';
 import type { ErasurePlan, KeepReason, PersonMarks } from './erasure-plan.js';
@@ -259,9 +259,21 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     if (this.state.identityCheck === null) return Err(new PersonalDataIdentityNotCheckedError());
     if (contactIds.length + addresses.length === 0) return Err(new PersonalDataPersonNotMarkedError());
     if (file?.state === 'PREPARING') return Ok(undefined);
-    this.withFile({ id: ctx.nextId(), language, state: 'PREPARING', askedAt: ctx.now, askedBy: agentOf(ctx), endedAt: null, expiresAt: null, size: null, counts: null, downloads: 0, attempt: null });
+    this.withFile({ id: ctx.nextId(), language, state: 'PREPARING', askedAt: ctx.now, askedBy: agentOf(ctx), endedAt: null, expiresAt: null, size: null, counts: null, downloads: 0, attempts: 0, attempt: null });
     this.emit('file-asked', { language }, ctx);
     return Ok(undefined);
+  }
+
+  /**
+   * Somebody begins to write the file: the number of their content, which nobody else ever has. `undefined` when it is not being prepared any more, or was begun too many times.
+   * It is no event: what is told is how it ends.
+   */
+  fileAttempted(fileId: string): number | undefined {
+    const file = this.preparing(fileId);
+    if (file === undefined || file.attempts >= MAX_FILE_ATTEMPTS) return undefined;
+    const attempts = file.attempts + 1;
+    this.withFile({ ...file, attempts });
+    return attempts;
   }
 
   /** Nothing when it is not the file that is being prepared: another try ended first, another file took its place, or the request closed. */

@@ -1,6 +1,6 @@
 /**
- * Where the files for the persons are (ADR-0191 §3). Each try that writes one has a content of its own, so that two runners with the same task never touch what the other wrote,
- * whatever the store does with a content that is written twice.
+ * Where the files for the persons are (ADR-0191 §3). Each time one is begun it has a content of its own (`DataFile.attempts`), so that two runners with the same task never touch
+ * what the other wrote, whatever the store does with a content that is written twice.
  */
 export interface DataFileStore {
   /** Answers its size. */

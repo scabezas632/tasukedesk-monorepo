@@ -101,14 +101,18 @@ export function personalDataRequestStoreContract(make: () => Promise<PersonalDat
     const preparing = await saved(h, request);
     expect(preparing.toSnapshot()).toEqual({ ...request.toSnapshot(), version: 1 });
 
-    preparing.fileReady(preparing.toSnapshot().disclosure!.file!.id, { attempt: 2, size: 2048, counts: { tickets: 2, messages: 7, files: 1, withheld: 3 } }, ctx());
-    preparing.fileToDownload(ctx()).unwrap();
-    const ready = await saved(h, preparing);
-    expect(ready.toSnapshot()).toEqual({ ...preparing.toSnapshot(), version: 2 });
+    expect(preparing.fileAttempted(preparing.toSnapshot().disclosure!.file!.id)).toBe(1);
+    const begun = await saved(h, preparing); // without an event: how it ends is what is told
+    expect(begun.toSnapshot()).toEqual({ ...preparing.toSnapshot(), version: 2 });
+
+    begun.fileReady(begun.toSnapshot().disclosure!.file!.id, { attempt: 2, size: 2048, counts: { tickets: 2, messages: 7, files: 1, withheld: 3 } }, ctx());
+    begun.fileToDownload(ctx()).unwrap();
+    const ready = await saved(h, begun);
+    expect(ready.toSnapshot()).toEqual({ ...begun.toSnapshot(), version: 3 });
 
     ready.answer(ctx()).unwrap();
     const closed = await saved(h, ready);
-    expect(closed.toSnapshot()).toEqual({ ...ready.toSnapshot(), version: 3 });
+    expect(closed.toSnapshot()).toEqual({ ...ready.toSnapshot(), version: 4 });
     expect(closed.toSnapshot()).toMatchObject({ person: null, disclosure: { contactIds: [], addresses: [], extract: '', file: { state: 'DELETED', downloads: 1 } } });
     expect(await h.events()).toEqual(['opened', 'person-marked', 'extract-written', 'file-asked', 'file-ready', 'file-downloaded', 'answered'].map((what) => `privacy.request-${what}`));
   });

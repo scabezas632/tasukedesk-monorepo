@@ -56,6 +56,7 @@ export interface PersonalDataRequestDoc extends VersionedDoc {
       size: number | null;
       counts: DataFileCounts | null;
       downloads: number;
+      attempts: number;
       attempt: number | null;
     } | null;
   } | null;
@@ -107,6 +108,7 @@ const file = new Schema(
     size: { type: Number, default: null },
     counts: { type: new Schema({ tickets: count, messages: count, files: count, withheld: count }, { _id: false }), default: null },
     downloads: count,
+    attempts: count,
     attempt: { type: Number, default: null },
   },
   { _id: false },

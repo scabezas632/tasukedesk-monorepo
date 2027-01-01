@@ -207,7 +207,7 @@ El sistema, sin ruta:
 - **Eliminar** (`RunErasure`, tarea `privacy.erase-person`): un paso por contexto, que se puede repetir. Al final busca otra vez
   a la persona. Si queda algo o un paso falla, se reintenta y, al agotarse los intentos, avisa.
 - **Preparar el archivo** (`PrepareDataFile`, tarea `privacy.prepare-data-file`): lo escribe en el almacén de adjuntos mientras
-  lee, de a un ticket. Si nadie lo quiere ya, lo elimina; cada intento escribe un contenido propio, y el
+  lee, de a un ticket. Si nadie lo quiere ya, lo elimina. Cada vez que se comienza tiene un contenido propio en el almacén, y el
   archivo es el del primero que termina.
 - **Eliminar el archivo** (`DeleteDataFile`, tarea `privacy.delete-data-file`): a los 7 días, al reemplazarlo o al cerrar la
   solicitud. La misma tarea, 6 horas después de pedirlo, da por fallido uno que nadie terminó.

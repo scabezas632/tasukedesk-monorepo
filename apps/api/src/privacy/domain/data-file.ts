@@ -10,6 +10,8 @@ export const DATA_FILE_STATES = ['PREPARING', 'READY', 'FAILED', 'DELETED'] as c
 
 /** ADR-0191 §3: how long it may be downloaded. */
 export const FILE_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+/** How many times one may be begun. More than the tries of its task: a shutdown gives the task back without spending one. */
+export const MAX_FILE_ATTEMPTS = 10;
 /** In characters. */
 export const MAX_EXTRACT = 20_000;
 
@@ -36,7 +38,9 @@ export interface DataFile {
   readonly size: number | null;
   readonly counts: DataFileCounts | null;
   readonly downloads: number;
-  /** Which of its tries wrote the content that may be downloaded: each one has its own in the store. `null` until it is ready. */
+  /** How many times somebody began to write it: each one has a content of its own in the store, numbered from 1. */
+  readonly attempts: number;
+  /** Which of those contents may be downloaded; `null` until it is ready. */
   readonly attempt: number | null;
 }
 

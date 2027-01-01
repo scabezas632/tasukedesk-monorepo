@@ -1,5 +1,5 @@
 import { Readable } from 'node:stream';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
@@ -10,6 +10,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { None } from '../../../shared/kernel/result.js';
+import { MAX_FILE_ATTEMPTS } from '../../domain/data-file.js';
 import type { DataFileCounts } from '../../domain/data-file.js';
 import type { RequestKind } from '../../domain/personal-data-request.js';
 import {
@@ -71,6 +72,8 @@ describe('telling a person what is kept of them', () => {
   let inputs: DataFileInput[];
   /** What happens while the file is written. */
   let onWrite: (() => Promise<void>) | undefined;
+  /** What happens once it is whole in the store, before anybody says that it is ready. */
+  let onStored: (() => Promise<void>) | undefined;
   let said: DataFileCounts;
   let deps: ConstructorParameters<typeof PrepareDataFile>[0];
   let requestId: string;
@@ -85,8 +88,7 @@ describe('telling a person what is kept of them', () => {
   const download = (actor = officer) => new DownloadDataFile(deps).execute({ actor, requestId });
   const fileOf = async () => (await store.findById(requestId)).unwrap().toSnapshot().disclosure?.file ?? null;
   const tasks = (type: string) => scheduler.pending().filter((task) => task.type === type).map(({ payload, runAt }) => ({ payload, runAt: runAt.toISOString() }));
-  const LAST = 4;
-  const prepare = (fileId: string, attempt = 1) => new PrepareDataFile(deps).execute({ requestId, fileId, tenantId: TEST_TENANT_ID, attempt, lastAttempt: attempt === LAST });
+  const prepare = (fileId: string, lastAttempt = false) => new PrepareDataFile(deps).execute({ requestId, fileId, tenantId: TEST_TENANT_ID, lastAttempt });
   const at = (fileId: string, attempt = 1) => `${fileId}#${attempt}`;
   const remove = (fileId: string) => new DeleteDataFile(deps).execute({ requestId, fileId, tenantId: TEST_TENANT_ID });
   const asked = async () => {
@@ -106,7 +108,7 @@ describe('telling a person what is kept of them', () => {
     store = new InMemoryPersonalDataRequestStore();
     scheduler = new InMemoryScheduler(ids);
     logger = new FakeAppLogger();
-    [files, inputs, onWrite] = [new Map(), [], undefined];
+    [files, inputs, onWrite, onStored] = [new Map(), [], undefined, undefined];
     said = { tickets: 2, messages: 7, files: 1, withheld: 0 };
     fileStore = {
       put: async (fileId, attempt, content) => {
@@ -115,6 +117,7 @@ describe('telling a person what is kept of them', () => {
         for await (const part of content) parts.push(part);
         const bytes = Buffer.concat(parts);
         files.set(at(fileId, attempt), bytes.toString());
+        await onStored?.();
         return bytes.length;
       },
       open: (fileId, attempt) => Promise.resolve(files.has(at(fileId, attempt)) ? Readable.from([Buffer.from(files.get(at(fileId, attempt))!)]) : undefined),
@@ -246,8 +249,8 @@ describe('telling a person what is kept of them', () => {
 
     it('keeps a ready file when its preparation is delivered again', async () => {
       const fileId = await ready();
-      await prepare(fileId, 2);
-      await prepare(fileId, LAST);
+      await prepare(fileId);
+      await prepare(fileId, true);
       expect([...files]).toEqual([[at(fileId), 'the file']]);
       expect((await download()).isOk()).toBe(true);
     });
@@ -256,7 +259,7 @@ describe('telling a person what is kept of them', () => {
       const fileId = await asked();
       onWrite = async () => {
         onWrite = undefined;
-        await prepare(fileId, 2);
+        await prepare(fileId);
         said = { tickets: 3, messages: 8, files: 1, withheld: 4 };
       };
       await prepare(fileId);
@@ -265,32 +268,56 @@ describe('telling a person what is kept of them', () => {
       expect((await download()).isOk()).toBe(true);
     });
 
-    it.each([2, LAST])('keeps the one that another runner finished, though the try %i was still writing it and breaks', async (attempt) => {
+    it.each([false, true])('keeps the one that another runner finished, though this one was still writing it and breaks (the last time: %s)', async (last) => {
       const fileId = await asked();
       onWrite = async () => {
         onWrite = undefined;
         await prepare(fileId);
         throw new Error('The store is away');
       };
-      await expect(prepare(fileId, attempt)).rejects.toThrow('The store is away');
-      expect([...files]).toEqual([[at(fileId), 'the file']]);
+      await expect(prepare(fileId, last)).rejects.toThrow('The store is away');
+      expect([...files]).toEqual([[at(fileId, 2), 'the file']]);
       expect((await fileOf())?.state).toBe('READY');
       expect((await download()).isOk()).toBe(true);
     });
 
-    it('touches nothing of another runner that is still writing it', async () => {
+    it('keeps what one runner wrote whole though another, which a shutdown left behind, breaks right then', async () => {
       const fileId = await asked();
-      files.set(at(fileId), 'half of it');
+      let breakIt: ((why: Error) => void) | undefined;
+      onWrite = () => new Promise((_, reject) => (breakIt = reject));
+      const old = prepare(fileId).then(() => 'ended', () => 'broke');
+      await vi.waitFor(() => expect(breakIt).toBeDefined());
+      onWrite = undefined;
+      onStored = async () => {
+        breakIt?.(new Error('The connection is closed'));
+        expect(await old).toBe('broke');
+      };
+      await prepare(fileId);
+      expect([...files.keys()]).toEqual([at(fileId, 2)]);
+      expect((await download()).isOk()).toBe(true);
+    });
+
+    it('says that it failed when what it has to say cannot be read either, the last time', async () => {
+      const fileId = await asked();
+      deps = { ...deps, organization: { factsFor: () => Promise.reject(new Error('The database is away')) } };
+      await expect(prepare(fileId, true)).rejects.toThrow('The database is away');
+      expect((await fileOf())?.state).toBe('FAILED');
+    });
+
+    it('is not begun without end: one that was left many times waits to be given up', async () => {
+      const fileId = await asked();
       onWrite = () => Promise.reject(new Error('The store is away'));
-      await expect(prepare(fileId, 2)).rejects.toThrow('The store is away');
-      expect([...files.keys()]).toEqual([at(fileId)]);
+      for (let time = 1; time <= MAX_FILE_ATTEMPTS; time += 1) await expect(prepare(fileId)).rejects.toThrow('The store is away');
+      await prepare(fileId);
+      expect([(await fileOf())?.state, files.size]).toEqual(['PREPARING', 0]);
     });
 
     it('keeps one that was written down as ready though the answer never came', async () => {
       const fileId = await asked();
       const save = store.save.bind(store);
       store.save = async (request) => {
-        await save(request);
+        const saved = await save(request);
+        if (request.toSnapshot().disclosure?.file?.state !== 'READY') return saved;
         store.save = save;
         throw new Error('The connection was lost');
       };
@@ -323,7 +350,7 @@ describe('telling a person what is kept of them', () => {
       const fileId = await asked();
       files.set(at(fileId), 'half of it');
       (await write('Something else')).unwrap();
-      await prepare(fileId, 2);
+      await prepare(fileId);
       expect([inputs.length, files.size]).toEqual([0, 0]);
     });
 
@@ -332,7 +359,7 @@ describe('telling a person what is kept of them', () => {
       onWrite = () => Promise.reject(new Error('The store is away'));
       await expect(prepare(fileId)).rejects.toThrow('The store is away');
       expect((await fileOf())?.state).toBe('PREPARING');
-      await expect(prepare(fileId, LAST)).rejects.toThrow('The store is away');
+      await expect(prepare(fileId, true)).rejects.toThrow('The store is away');
       expect((await fileOf())?.state).toBe('FAILED');
       expect(files.size).toBe(0);
       onWrite = undefined;

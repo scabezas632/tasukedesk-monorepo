@@ -4,7 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
-import { MAX_EXTRACT, storedFileOf } from '../data-file.js';
+import { MAX_EXTRACT, MAX_FILE_ATTEMPTS, storedFileOf } from '../data-file.js';
 import { PersonalDataRequest } from '../personal-data-request.js';
 import type { NewPersonalDataRequest } from '../personal-data-request.js';
 import {
@@ -92,7 +92,7 @@ describe('the file with the data of a person (ADR-0191 §3)', () => {
     const request = marked();
     request.askFile('en', ctx()).unwrap();
     const file = fileOf(request);
-    expect(file).toEqual({ id: expect.any(String) as string, language: 'en', state: 'PREPARING', askedAt: clock.now(), askedBy: OFFICER, endedAt: null, expiresAt: null, size: null, counts: null, downloads: 0, attempt: null });
+    expect(file).toEqual({ id: expect.any(String) as string, language: 'en', state: 'PREPARING', askedAt: clock.now(), askedBy: OFFICER, endedAt: null, expiresAt: null, size: null, counts: null, downloads: 0, attempts: 0, attempt: null });
     request.askFile('es', ctx()).unwrap();
     expect(fileOf(request)).toEqual(file);
     expect(facts(request)).toEqual([['file-asked', { requestId: request.id, language: 'en' }]]);
@@ -137,6 +137,17 @@ describe('the file with the data of a person (ADR-0191 §3)', () => {
     request.fileDeleted('019a0000-0000-7000-8000-00000000dead', ctx(system));
     expect(fileOf(request)?.state).toBe('PREPARING');
     expect(request.hasChanges).toBe(false);
+  });
+
+  it('counts who begins to write it, never the same number twice, and only while it is being prepared', () => {
+    const request = asked();
+    const { id } = fileOf(request)!;
+    expect([request.fileAttempted(id), request.fileAttempted(id), request.fileAttempted('019a0000-0000-7000-8000-00000000dead')]).toEqual([1, 2, undefined]);
+    expect(fileOf(request)?.attempts).toBe(2);
+    for (let time = 3; time <= MAX_FILE_ATTEMPTS; time += 1) expect(request.fileAttempted(id)).toBe(time);
+    expect(request.fileAttempted(id)).toBeUndefined();
+    request.fileFailed(id, ctx(system));
+    expect(request.fileAttempted(id)).toBeUndefined();
   });
 
   it('is the one of the try that ended first: no other changes it, nor fails it', () => {

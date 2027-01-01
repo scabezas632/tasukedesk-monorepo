@@ -1,8 +1,8 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
-import { DEFAULT_RETRY_POLICY } from '../../shared/application/scheduled-task-handler.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import { MAX_FILE_ATTEMPTS } from '../domain/data-file.js';
 import type { DataFile } from '../domain/data-file.js';
 import type { PersonalDataRequest } from '../domain/personal-data-request.js';
 import { deletionOf } from './data-file-tasks.js';
@@ -57,8 +57,21 @@ async function writeFile(
   }
 }
 
+/** The number of the content that whoever begins now has for themselves. Not the one of the run of the task: a shutdown gives it back while its handler may still be writing. */
+async function begin({ requests, unitOfWork }: Pick<DataFileRunningDeps, 'requests' | 'unitOfWork'>, { requestId, fileId }: DataFileCommand): Promise<number | undefined> {
+  for (let tries = 1; ; tries += 1) {
+    const found = await requests.findById(requestId);
+    const request = found.isSome() ? found.unwrap() : undefined;
+    const attempt = request?.fileAttempted(fileId);
+    if (request === undefined || attempt === undefined) return undefined;
+    const saved = await unitOfWork.run(() => requests.save(request));
+    if (saved.isOk()) return attempt;
+    if (tries >= WRITE_TRIES) throw saved.unwrapErr();
+  }
+}
+
 /** Each of them has a content of its own in the store. */
-const ATTEMPTS = Array.from({ length: DEFAULT_RETRY_POLICY.maxAttempts }, (_, tried) => tried + 1);
+const ATTEMPTS = Array.from({ length: MAX_FILE_ATTEMPTS }, (_, begun) => begun + 1);
 
 /** The file of a command, while it is the one of its request. */
 async function fileOf({ requests }: Pick<DataFileRunningDeps, 'requests'>, { requestId, fileId }: DataFileCommand): Promise<DataFile | undefined> {
@@ -75,21 +88,24 @@ async function discard(deps: Pick<DataFileRunningDeps, 'files' | 'requests'>, co
 }
 
 /**
- * ADR-0191 §3: writes the file into the store and says that it is ready. A task may be delivered twice (ADR-0021), even while another runner still writes: each try writes a
+ * ADR-0191 §3: writes the file into the store and says that it is ready. A task may be delivered twice (ADR-0021), even while another runner still writes: each one writes a
  * content of its own, and the file is the one of who ends first. It throws when it breaks, so that the scheduler tries again.
  */
 export class PrepareDataFile {
   constructor(private readonly deps: DataFileRunningDeps) {}
 
-  async execute(command: DataFileCommand & { readonly attempt: number; readonly lastAttempt: boolean }): Promise<void> {
+  async execute(command: DataFileCommand & { readonly lastAttempt: boolean }): Promise<void> {
     const { files, logger } = this.deps;
-    const { attempt, fileId, requestId } = command;
-    const input = await this.inputOf(command);
-    if (input === undefined) return discard(this.deps, command);
+    const { fileId, requestId } = command;
+    let attempt: number | undefined;
     try {
+      attempt = await begin(this.deps, command);
+      const input = attempt === undefined ? undefined : await this.inputOf(command);
+      if (attempt === undefined || input === undefined) return await discard(this.deps, command);
+      const own = attempt;
       const file = this.deps.writer.write(input);
-      const size = await files.put(fileId, attempt, file.content);
-      if (!(await writeFile(this.deps, command, (request, ctx) => request.fileReady(fileId, { attempt, size, counts: file.counts() }, ctx)))) await discard(this.deps, command);
+      const size = await files.put(fileId, own, file.content);
+      if (!(await writeFile(this.deps, command, (request, ctx) => request.fileReady(fileId, { attempt: own, size, counts: file.counts() }, ctx)))) await discard(this.deps, command);
     } catch (error) {
       try {
         if (command.lastAttempt) await writeFile(this.deps, command, (request, ctx) => request.fileFailed(fileId, ctx));
