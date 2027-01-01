@@ -14,6 +14,7 @@ export const CHECK_TITLES: Readonly<Record<DoctorCheck, string>> = {
   migrations: 'Migraciones',
   clock: 'Reloj',
   attachments: 'Adjuntos',
+  antivirus: 'Antivirus',
   erasures: 'Personas eliminadas',
   videos: 'Videos de artículos',
   captions: 'Subtítulos de los videos',
@@ -64,6 +65,10 @@ export const NOTES = {
         ? `El almacén de adjuntos (${show(f, 'store')}) permite escribir, leer y borrar.`
         : `El almacén de adjuntos (${show(f, 'store')}) y el anterior (${show(f, 'previousStore')}), del que se leen los adjuntos aún no copiados, permiten escribir, leer y borrar.`,
   },
+  ANTIVIRUS_READY: {
+    text: (f) => `${show(f, 'antivirus')} detecta el archivo de prueba, avisa cuando no puede analizar un archivo y tiene firmas de hace ${show(f, 'signatureDays')} días.`,
+  },
+  ANTIVIRUS_OFF: { text: fixed('Sin antivirus (MALWARE_SCANNER): los adjuntos no se analizan.') },
   ERASURES_NONE: { text: fixed('Todavía no se eliminaron los datos de ninguna persona: no hay nada que volver a eliminar si se restaura un respaldo.') },
   ERASURE_REGISTER_READY: { text: (f) => `El registro de los datos eliminados (${show(f, 'erasures')}) está copiado en el almacén de adjuntos, fuera de la base.` },
   ARTICLE_VIDEO_STORE_READY: {
@@ -112,6 +117,31 @@ export const NOTES = {
 
 /** Outcomes the operator must act on (fail) or should look at (warn). */
 export const PROBLEMS = {
+  ANTIVIRUS_UNAVAILABLE: {
+    text: (f) => `${show(f, 'antivirus')} no responde: los archivos que llegan por correo quedan retenidos y nadie puede adjuntar otros.`,
+    cause: fixed('El antivirus está apagado, todavía carga sus firmas (hasta un par de minutos), se quedó sin memoria o la red no deja llegar a él.'),
+    fix: fixed('Revise que esté en marcha y que tenga sus 4 GiB de memoria, y CLAMAV_HOST y CLAMAV_PORT (docs/13, «Antivirus»). Al volver, analiza solo lo retenido.'),
+  },
+  ANTIVIRUS_DETECTS_NOTHING: {
+    text: (f) => `${show(f, 'antivirus')} no detectó EICAR, el archivo de prueba que todo antivirus detecta.`,
+    cause: fixed('No tiene sus firmas, o las que tiene están incompletas.'),
+    fix: fixed('Revise en sus registros la descarga de las firmas (freshclam necesita salir a database.clamav.net) y reinícielo.'),
+  },
+  ANTIVIRUS_HIDES_LOCKED_FILES: {
+    text: (f) => `${show(f, 'antivirus')} da por limpio un archivo con contraseña, que no puede abrir: nadie vería el aviso «No se pudo analizar».`,
+    cause: fixed('A su configuración le falta AlertEncrypted, que no viene encendido.'),
+    fix: fixed('Ponga «AlertEncrypted yes» y «AlertExceedsMax yes» en su clamd.conf y reinícielo (docs/13, «Antivirus»).'),
+  },
+  ANTIVIRUS_SIGNATURES_OLD: {
+    text: (f) => `Las firmas de ${show(f, 'antivirus')} tienen ${show(f, 'signatureDays')} días: no conoce lo que salió después.`,
+    cause: fixed('No las está descargando: salen nuevas cada día.'),
+    fix: fixed('Revise freshclam en sus registros: necesita salir a database.clamav.net por HTTPS.'),
+  },
+  ANTIVIRUS_SIGNATURES_UNKNOWN: {
+    text: (f) => `${show(f, 'antivirus')} no dice de cuándo son sus firmas.`,
+    cause: fixed('Todavía no tiene firmas diarias, o no es la versión que se espera.'),
+    fix: fixed('Revise freshclam en sus registros y vuelva a ejecutar el diagnóstico.'),
+  },
   ERASURES_TO_REAPPLY: {
     text: (f) => `Volvieron datos que se habían eliminado a pedido de su titular (${show(f, 'erasures')} eliminaciones).`,
     cause: fixed('Se restauró un respaldo de la base anterior a esas eliminaciones.'),

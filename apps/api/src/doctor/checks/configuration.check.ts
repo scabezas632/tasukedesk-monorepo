@@ -18,6 +18,9 @@ import { parseArticleVideoStoreEnv } from '../../knowledge/infrastructure/articl
 import type { ArticleVideoStoreConfig } from '../../knowledge/infrastructure/article-videos/article-video-store.config.js';
 import { captionGeneratorLabel, parseCaptionGeneratorEnv } from '../../knowledge/infrastructure/caption-generator/caption-generator.config.js';
 import type { CaptionGeneratorConfig } from '../../knowledge/infrastructure/caption-generator/caption-generator.config.js';
+import { antivirusLabel } from '../../ticketing/infrastructure/attachments/antivirus.probe.js';
+import { parseMalwareScannerEnv } from '../../ticketing/infrastructure/attachments/malware-scanner.config.js';
+import type { MalwareScannerConfig } from '../../ticketing/infrastructure/attachments/malware-scanner.config.js';
 import { readProblemTypeBaseUri } from '../../shared/infrastructure/http/problem-type-base-uri.js';
 import { parseMetricsEnv } from '../../shared/infrastructure/metrics/metrics.config.js';
 import { parseMigrationsEnv } from '../../shared/infrastructure/migrations/migrations.config.js';
@@ -53,6 +56,7 @@ const PARSERS = {
   attachments: parseAttachmentsEnv,
   articleVideos: parseArticleVideoStoreEnv,
   captionGenerator: parseCaptionGeneratorEnv,
+  malwareScanner: parseMalwareScannerEnv,
   migrations: parseMigrationsEnv,
   scheduler: parseSchedulerEnv,
   exchangeRateLimit: parseExchangeRateLimitEnv,
@@ -88,6 +92,8 @@ export interface DoctorConfig {
   readonly articleVideos?: ArticleVideoStoreConfig;
   /** ADR-0179 §7: who writes their subtitles; without a service they are uploaded. */
   readonly captionGenerator?: CaptionGeneratorConfig;
+  /** ADR-0193 §1: the antivirus of the attachments, or none. */
+  readonly malwareScanner?: MalwareScannerConfig;
   readonly migrations?: MigrationsConfig;
   /** The master keys are configured (`SECRET_SEALING_KEYS`): what a mailbox's access is sealed with. */
   readonly sealing?: boolean;
@@ -114,6 +120,7 @@ function featuresOf(parsed: Required<Parsed>): Facts {
     ...(parsed.attachments.previous !== undefined && { previousAttachmentStore: attachmentStoreLabel(parsed.attachments.previous) }),
     ...(parsed.articleVideos.s3 !== undefined && { articleVideoStore: attachmentStoreLabel({ store: 's3', s3: parsed.articleVideos.s3 }) }),
     ...(parsed.captionGenerator.transcribe !== undefined && { captionGenerator: captionGeneratorLabel(parsed.captionGenerator.transcribe) }),
+    ...(parsed.malwareScanner.scanner === 'clamav' && { antivirus: antivirusLabel(parsed.malwareScanner) }),
     secretSealing: parsed.secretSealing.keyring !== undefined,
     scheduler: parsed.scheduler.enabled,
     migrationsAutoRun: parsed.migrations.autoRun,
@@ -154,6 +161,7 @@ export function checkConfiguration(env: NodeJS.ProcessEnv): { readonly findings:
     ...(parsed.attachments !== undefined && { attachments: parsed.attachments }),
     ...(parsed.articleVideos !== undefined && { articleVideos: parsed.articleVideos }),
     ...(parsed.captionGenerator !== undefined && { captionGenerator: parsed.captionGenerator }),
+    ...(parsed.malwareScanner !== undefined && { malwareScanner: parsed.malwareScanner }),
     ...(parsed.migrations !== undefined && { migrations: parsed.migrations }),
     ...(parsed.secretSealing !== undefined && { sealing: parsed.secretSealing.keyring !== undefined }),
     ...(parsed.gmail?.oauth !== undefined && { gmail: parsed.gmail.oauth }),

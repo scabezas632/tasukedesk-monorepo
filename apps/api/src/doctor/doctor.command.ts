@@ -10,6 +10,7 @@ import { MIGRATIONS } from '../shared/infrastructure/migrations/registry.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { InstallationDatabase } from '../shared/infrastructure/persistence/installation-database.js';
 import { SystemClock } from '../shared/infrastructure/system-clock.js';
+import { antivirusProbeOf } from '../ticketing/infrastructure/attachments/antivirus.probe.js';
 import type { AttachmentStoreProbe } from '../ticketing/infrastructure/attachments/attachment-store.probe.js';
 import { attachmentStoreOf } from '../ticketing/infrastructure/attachments/attachment-store.factory.js';
 import type { AttachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
@@ -55,6 +56,7 @@ export async function diagnoseInstallation(env: NodeJS.ProcessEnv, options: Pick
     return await runDoctor(env, {
       database: (uri, serverSelectionTimeoutMs) => (database = new MongoDoctorDatabase(uri, { serverSelectionTimeoutMs, clock })),
       attachmentStore: (config) => doctorAttachmentStoreOf(config, () => database),
+      antivirus: antivirusProbeOf,
       erasures: (config) => erasuresIn(config, database),
       articleVideoStore: (config) => articleVideoStoreOf(config, clock),
       captionGenerator: captionGeneratorOf,

@@ -132,6 +132,13 @@ describe('the configuration check', () => {
     expect(factsWith({ ARTICLE_CAPTIONS_GENERATOR: 'transcribe' })).toMatchObject({ variables: ['ARTICLE_CAPTIONS_GENERATOR'] });
   });
 
+  it('names the antivirus where there is one (ADR-0193 §1)', () => {
+    const factsWith = (env: Record<string, string>) => checkConfiguration(installationEnv(env)).findings[0]?.facts;
+    expect(factsWith({ MALWARE_SCANNER: 'clamav', CLAMAV_HOST: 'clamav' })).toMatchObject({ antivirus: 'ClamAV (clamav:3310)' });
+    expect(factsWith({})).not.toHaveProperty('antivirus');
+    expect(factsWith({ MALWARE_SCANNER: 'clamav' })).toMatchObject({ variables: ['CLAMAV_HOST'] });
+  });
+
   it('reports the previous attachment store during a change of store, and none otherwise (ADR-0072 §4)', () => {
     const s3 = { ATTACHMENT_STORE: 's3', ATTACHMENT_S3_BUCKET: 'example-bucket', ATTACHMENT_S3_REGION: 'us-east-1' };
     expect(checkConfiguration(installationEnv({ ...s3, ATTACHMENT_STORE_PREVIOUS: 'gridfs' })).findings[0]?.facts).toMatchObject({ attachmentStore: 's3 (example-bucket, us-east-1)', previousAttachmentStore: 'gridfs' });

@@ -11,11 +11,15 @@ import type { WidgetBundleConfig } from '../installation/infrastructure/widget-b
 import type { Migration } from '../shared/infrastructure/migrations/migration.js';
 import type { Clock } from '../shared/kernel/clock.js';
 import type { Option } from '../shared/kernel/result.js';
+import { antivirusLabel } from '../ticketing/infrastructure/attachments/antivirus.probe.js';
+import type { AntivirusProbe } from '../ticketing/infrastructure/attachments/antivirus.probe.js';
+import type { MalwareScannerConfig } from '../ticketing/infrastructure/attachments/malware-scanner.config.js';
 import { PROBE_TIMEOUT_MS } from '../ticketing/infrastructure/attachments/attachment-store.probe.js';
 import type { ErasureRegisterStatus } from '../privacy/infrastructure/persistence/mongo-erasure-register.js';
 import type { AttachmentStoreProbe } from '../ticketing/infrastructure/attachments/attachment-store.probe.js';
 import { attachmentStoreLabel } from '../ticketing/infrastructure/attachments/attachment-store.factory.js';
 import type { AttachmentsConfig } from '../ticketing/infrastructure/attachments/attachments.config.js';
+import { checkAntivirus } from './checks/antivirus.check.js';
 import { checkArticleVideos } from './checks/article-videos.check.js';
 import { checkAttachmentStore } from './checks/attachment-store.check.js';
 import { checkCaptionGenerator } from './checks/caption-generator.check.js';
@@ -40,6 +44,8 @@ export interface DoctorAdapters {
   database(uri: string, serverSelectionTimeoutMs: number): DoctorDatabase;
   attachmentStore(config: AttachmentsConfig): AttachmentStoreProbe;
   /** ADR-0191 §8: of every organization, asked only when the database answered. */
+  /** The antivirus of the installation; `None` without one. */
+  antivirus(config: MalwareScannerConfig): Option<AntivirusProbe>;
   erasures(config: AttachmentsConfig): Promise<ErasureRegisterStatus>;
   /** ADR-0170 §1: `None` in an installation that keeps no videos. */
   articleVideoStore(config: ArticleVideoStoreConfig): Option<ArticleVideoStore>;
@@ -163,6 +169,12 @@ export async function runDoctor(env: NodeJS.ProcessEnv, adapters: DoctorAdapters
     const labels = { store: attachmentStoreLabel(attachments), ...(attachments.previous === undefined ? {} : { previousStore: attachmentStoreLabel(attachments.previous) }) };
     findings.push(...(await guarded('attachments', () => checkAttachmentStore(adapters.attachmentStore(attachments), { ...labels, clock: adapters.clock, timeoutMs }))));
   }
+
+  const { malwareScanner } = config;
+  const antivirus = malwareScanner === undefined ? undefined : adapters.antivirus(malwareScanner);
+  if (antivirus === undefined) findings.push(...skipped('antivirus', 'SKIPPED_INVALID_CONFIGURATION'));
+  else if (antivirus.isNone() || malwareScanner?.scanner !== 'clamav') findings.push(finding('antivirus', DoctorStatus.SKIP, 'ANTIVIRUS_OFF'));
+  else findings.push(...(await guarded('antivirus', () => checkAntivirus(antivirus.unwrap(), { antivirus: antivirusLabel(malwareScanner), clock: adapters.clock }))));
 
   if (attachments === undefined) findings.push(...skipped('erasures', 'SKIPPED_INVALID_CONFIGURATION'));
   else if (reachable === undefined) findings.push(...skipped('erasures', noDatabase));

@@ -5,6 +5,9 @@ import { InMemoryArticleVideoStore } from '../../../test/fakes/in-memory-article
 import type { ProviderDiscovery } from '../../identity/application/ports/provider-discovery.js';
 import type { ArticleVideoStore } from '../../knowledge/application/ports/article-videos.js';
 import { None, Ok, Some } from '../../shared/kernel/result.js';
+import { ScanStatus } from '../../ticketing/domain/attachment.js';
+import { EICAR } from '../../ticketing/infrastructure/attachments/antivirus.probe.js';
+import type { AntivirusProbe } from '../../ticketing/infrastructure/attachments/antivirus.probe.js';
 import { DOCTOR_CHECKS } from '../doctor-finding.js';
 import type { DoctorDatabase, MongoServerInfo, PublicUrlProbe } from '../doctor-ports.js';
 import { runDoctor } from '../run-doctor.js';
@@ -28,6 +31,7 @@ const publicUrl: PublicUrlProbe = { resolve: () => Promise.resolve(['203.0.113.1
 const adapters = (overrides: Partial<DoctorAdapters> = {}): DoctorAdapters => ({
   database: () => reachable,
   attachmentStore: () => ({ probe: () => Promise.resolve() }),
+  antivirus: () => None,
   erasures: () => Promise.resolve({ erasures: 0, toReapply: 0, notCopied: 0 }),
   articleVideoStore: () => None,
   captionGenerator: () => None,
@@ -102,6 +106,7 @@ describe('runDoctor', () => {
     expect([...new Set(findings.map((item) => item.check))]).toEqual([...DOCTOR_CHECKS]);
     expect(findings.filter((item) => item.check === 'mailboxes').map((item) => item.code)).toEqual(['GMAIL_CLIENT_CONFIGURED', 'MAILBOXES_STATUS']);
     expect(findings.filter((item) => item.status !== 'ok')).toEqual([
+      { check: 'antivirus', status: 'skip', code: 'ANTIVIRUS_OFF' },
       { check: 'erasures', status: 'skip', code: 'ERASURES_NONE' },
       { check: 'videos', status: 'skip', code: 'ARTICLE_VIDEOS_OFF' },
       { check: 'captions', status: 'skip', code: 'CAPTION_GENERATOR_OFF' },
@@ -171,6 +176,17 @@ describe('runDoctor', () => {
     const captionsOf = async (more: Record<string, string>) => (await runDoctor(installationEnv({ ...env, ...more }), service)).filter(({ check }) => check === 'captions');
     expect(await captionsOf({})).toEqual([{ check: 'captions', status: 'ok', code: 'CAPTION_GENERATOR_READY', facts: { service: 'Amazon Transcribe (us-east-1)' } }]);
     expect(await captionsOf({ ARTICLE_CAPTIONS_GENERATOR: 'whisper' })).toEqual([{ check: 'captions', status: 'skip', code: 'SKIPPED_INVALID_CONFIGURATION' }]);
+  });
+
+  it('checks the antivirus where there is one, and skips it when its configuration is not valid (ADR-0193 §7)', async () => {
+    const probe: AntivirusProbe = {
+      scan: (content) => Promise.resolve(content === EICAR ? ScanStatus.INFECTED : ScanStatus.UNSCANNABLE),
+      signaturesDate: () => Promise.resolve(NOW),
+    };
+    const withClamAv = adapters({ antivirus: (config) => (config.scanner === 'clamav' ? Some(probe) : None) });
+    const antivirusOf = async (more: Record<string, string>) => (await runDoctor(installationEnv({ MALWARE_SCANNER: 'clamav', CLAMAV_HOST: 'clamav', ...more }), withClamAv)).filter(({ check }) => check === 'antivirus');
+    expect(await antivirusOf({})).toEqual([{ check: 'antivirus', status: 'ok', code: 'ANTIVIRUS_READY', facts: { antivirus: 'ClamAV (clamav:3310)', signatureDays: 0 } }]);
+    expect(await antivirusOf({ CLAMAV_HOST: '' })).toEqual([{ check: 'antivirus', status: 'skip', code: 'SKIPPED_INVALID_CONFIGURATION' }]);
   });
 
   it('skips the checks whose configuration is invalid, and never opens a database without a valid URI', async () => {
