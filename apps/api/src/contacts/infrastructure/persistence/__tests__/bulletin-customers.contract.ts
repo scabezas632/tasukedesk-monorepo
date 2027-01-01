@@ -72,6 +72,20 @@ export function bulletinCustomersContract(make: () => Promise<BulletinCustomersH
     expect((await customers.factsOf(ANA)).affectedBy).toEqual(new Set([SLOW]));
   });
 
+  it('tells what each of those contacts said and when, the first first, and of nobody else', async () => {
+    const { customers, put } = await fresh();
+    await say(customers, ANA, SLOW, minute(3));
+    await say(customers, CARLA, DOWN, minute(1));
+    await say(customers, ANA, DOWN, minute(2));
+    await say(customers, BETO, QUIET, minute(1));
+    expect(await customers.saidBy([ANA, CARLA, NOBODY])).toEqual([{ bulletinId: DOWN, at: minute(1) }, { bulletinId: DOWN, at: minute(2) }, { bulletinId: SLOW, at: minute(3) }]);
+    expect(await customers.saidBy([])).toEqual([]);
+    await inTenant(OTHER_TENANT_ID, async () => {
+      await put({ id: ELSEWHERE, displayName: 'Eva', companyId: null, knownIn: [] });
+      expect(await customers.saidBy([ANA, ELSEWHERE])).toEqual([]);
+    });
+  });
+
   it('loses what somebody said with them', async () => {
     const { customers, remove } = await fresh();
     for (const contactId of [ANA, BETO]) await say(customers, contactId, DOWN, minute(1));

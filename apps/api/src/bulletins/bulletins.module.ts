@@ -92,6 +92,8 @@ import { ServiceComponentsController } from './infrastructure/http/service-compo
 import { ProductGroupDeletedHandler } from './infrastructure/messaging/product-group-deleted.handler.js';
 import { BulletinsTaskRegistration } from './infrastructure/scheduling/bulletins-task-registration.js';
 import { TicketingBulletinDirectory } from './infrastructure/ticketing-bulletin.directory.js';
+import { PersonalDataHoldersModule, personDataSourceRegistration } from '../privacy/personal-data-holders.module.js';
+import { BulletinPersonDataSource } from './infrastructure/persistence/bulletin-person-data-source.js';
 
 type CatalogDeps = ServiceCatalogDeps & ServiceCatalogReadingDeps;
 type BulletinDeps = BulletinWritingDeps & BulletinReadingDeps & JoinDraftsDeps & ForgetAffectedDeps;
@@ -114,7 +116,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
 
 /** The bulletins context (ADR-0173), «Shirase» in the panel: Nest wiring only. What it asks of another context comes through a port that the module of that context binds. */
 @Module({
-  imports: [SharedModule, MongoModule, EventingModule, SchedulingModule, BulletinsStoreModule, ProductsModule, IdentityModule, ContactsModule, NotificationsModule, TicketStoreModule, ProductErasureModule],
+  imports: [SharedModule, MongoModule, EventingModule, SchedulingModule, BulletinsStoreModule, ProductsModule, IdentityModule, ContactsModule, NotificationsModule, TicketStoreModule, ProductErasureModule, PersonalDataHoldersModule],
   controllers: [ServiceComponentsController, BulletinsController, CustomerBulletinsController],
   providers: [
     {
@@ -201,6 +203,7 @@ class BulletinsHandlerRegistration implements OnModuleInit {
     },
     BulletinsHandlerRegistration,
     BulletinsTaskRegistration,
+    personDataSourceRegistration('bulletins', (customers: BulletinCustomers, reader: BulletinReader) => new BulletinPersonDataSource(customers, reader), [BULLETIN_CUSTOMERS, BULLETIN_STORE]),
     // ADR-0115 §3, ADR-0173 §3: a deleted product's widget leaves every visibility.
     productEraserRegistration('bulletins', (forget: ForgetWidget) => new BulletinsProductEraser(forget), [ForgetWidget]),
   ],

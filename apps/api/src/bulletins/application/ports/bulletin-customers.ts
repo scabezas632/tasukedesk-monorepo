@@ -31,6 +31,8 @@ export interface BulletinCustomers {
   factsOf(contactId: string): Promise<CustomerFacts>;
   /** Once for each contact and bulletin: said again, the first date stays. A contact that is no longer there says nothing. */
   markAffected(said: { readonly contactId: string; readonly bulletinId: string; readonly at: Date }): Promise<void>;
+  /** What each of those contacts said and when, the first first: what is told to the person (ADR-0191 §3). */
+  saidBy(contactIds: readonly string[]): Promise<ReadonlyArray<{ readonly bulletinId: string; readonly at: Date }>>;
   /** How many said it of each. One that nobody said it of is left out. */
   affectedCounts(bulletinIds: readonly string[]): Promise<ReadonlyMap<string, number>>;
   /** Who said it of one, the last one first, and how many they are besides the page. */

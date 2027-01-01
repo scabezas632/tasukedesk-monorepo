@@ -8,7 +8,7 @@ import { customerPublicUrlConfig } from '../config/customer-public-url.config.js
 import { ContactsModule } from '../contacts/contacts.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { apiPublicUrlConfig } from '../identity/infrastructure/config/api-public-url.config.js';
-import { PersonalDataHoldersModule, personalDataHolderRegistration } from '../privacy/personal-data-holders.module.js';
+import { PersonalDataHoldersModule, personalDataHolderRegistration, personDataSourceRegistration } from '../privacy/personal-data-holders.module.js';
 import { productEraserRegistration, ProductErasureModule } from '../products/product-erasure.module.js';
 import { ProductsModule } from '../products/products.module.js';
 import type { EventRecorder } from '../shared/application/event-recorder.js';
@@ -129,6 +129,7 @@ import { ExamsController } from './infrastructure/http/exams.controller.js';
 import { KnowledgeProductsController } from './infrastructure/http/knowledge-products.controller.js';
 import { CoursesController } from './infrastructure/http/courses.controller.js';
 import { PublicCertificatesController } from './infrastructure/http/public-certificates.controller.js';
+import { KnowledgePersonDataSource } from './infrastructure/persistence/knowledge-person-data-source.js';
 import { knowledgePersonalDataHolder } from './infrastructure/persistence/knowledge-personal-data-holder.js';
 import { KnowledgeProductEraser } from './infrastructure/knowledge-product-eraser.js';
 import { ArticleReadingsHandler } from './infrastructure/messaging/article-readings.handler.js';
@@ -756,6 +757,21 @@ class KnowledgeHandlerRegistration implements OnModuleInit {
           certificates: new TenantScopedCollection(certificates, tenants),
         }),
       [TENANT_CONTEXT, ARTICLE_READING_MODEL, EXAM_ATTEMPT_MODEL, LEARNING_PROGRESS_MODEL, CERTIFICATE_MODEL],
+    ),
+    // ADR-0191 §3: what the academy tells of a person.
+    personDataSourceRegistration(
+      'knowledge',
+      (tenants: TenantContext, readings: Model<ArticleReadingDoc>, attempts: Model<ExamAttemptDoc>, progress: Model<LearningProgressDoc>, certificates: Model<CertificateDoc>, articles: Model<ArticleDoc>, courses: Model<CourseDoc>, paths: Model<LearningPathDoc>) =>
+        new KnowledgePersonDataSource({
+          readings: new TenantScopedCollection(readings, tenants),
+          attempts: new TenantScopedCollection(attempts, tenants),
+          progress: new TenantScopedCollection(progress, tenants),
+          certificates: new TenantScopedCollection(certificates, tenants),
+          articles: new TenantScopedCollection(articles, tenants),
+          courses: new TenantScopedCollection(courses, tenants),
+          paths: new TenantScopedCollection(paths, tenants),
+        }),
+      [TENANT_CONTEXT, ARTICLE_READING_MODEL, EXAM_ATTEMPT_MODEL, LEARNING_PROGRESS_MODEL, CERTIFICATE_MODEL, ARTICLE_MODEL, COURSE_MODEL, LEARNING_PATH_MODEL],
     ),
     // ADR-0115 §3: what the academy keeps of a product that is deleted.
     productEraserRegistration(

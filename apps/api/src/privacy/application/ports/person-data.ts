@@ -116,7 +116,7 @@ export interface DisclosedSurvey {
 export interface DisclosedLearning {
   readonly readings: ReadonlyArray<{ readonly title: string | null; readonly readAt: Date; readonly helped: boolean | null }>;
   readonly exams: ReadonlyArray<{ readonly title: string | null; readonly answeredAt: Date; readonly right: number; readonly total: number; readonly passed: boolean }>;
-  readonly progress: ReadonlyArray<{ readonly kind: 'ARTICLE' | 'COURSE' | 'PATH'; readonly title: string | null; readonly at: Date }>;
+  readonly progress: ReadonlyArray<{ readonly kind: 'ARTICLE' | 'COURSE' | 'PATH' | 'EXAM'; readonly title: string | null; readonly at: Date }>;
   readonly certificates: ReadonlyArray<{ readonly title: string; readonly academyName: string; readonly name: string; readonly earnedOn: string; readonly annulled: boolean }>;
 }
 

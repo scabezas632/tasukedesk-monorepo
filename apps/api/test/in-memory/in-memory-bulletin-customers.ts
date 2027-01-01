@@ -40,6 +40,11 @@ export class InMemoryBulletinCustomers implements BulletinCustomers {
     return Promise.resolve();
   }
 
+  saidBy(contactIds: readonly string[]): Promise<ReadonlyArray<{ readonly bulletinId: string; readonly at: Date }>> {
+    const said = contactIds.flatMap((id) => [...(this.rows.get(id)?.said ?? [])].map(([bulletinId, at]) => ({ bulletinId, at })));
+    return Promise.resolve(said.sort((a, b) => a.at.getTime() - b.at.getTime()));
+  }
+
   affectedCounts(bulletinIds: readonly string[]): Promise<ReadonlyMap<string, number>> {
     const counted = bulletinIds.map((id) => [id, this.rows.values().filter(({ said }) => said.has(id)).length] as const);
     return Promise.resolve(new Map(counted.filter(([, count]) => count > 0)));

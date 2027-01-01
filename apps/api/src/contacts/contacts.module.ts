@@ -30,15 +30,18 @@ import { KnowledgeStoreModule } from '../knowledge/knowledge-store.module.js';
 import { PERSON_DIRECTORY } from '../privacy/privacy.tokens.js';
 import { COMPANY_PEOPLE_DIRECTORY, KNOWLEDGE_READER_DIRECTORY, KNOWLEDGE_READER_NAMES } from '../knowledge/knowledge.tokens.js';
 import { ProductsModule } from '../products/products.module.js';
-import { PersonalDataHoldersModule, personalDataHolderRegistration } from '../privacy/personal-data-holders.module.js';
+import { PersonalDataHoldersModule, personalDataHolderRegistration, personDataSourceRegistration } from '../privacy/personal-data-holders.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
 import type { ContactTicketHolderReader } from './application/ports/contact-ticket-holder.reader.js';
+import { ContactsPersonDataSource } from './infrastructure/persistence/contacts-person-data-source.js';
 import { ContactsPersonalDataHolder } from './infrastructure/persistence/contacts-personal-data-holder.js';
 import { ContactProductEraser } from './infrastructure/persistence/contact-product-eraser.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { TICKET_CONTACT_PRESENCE_READER } from '../ticketing/ticketing.tokens.js';
 import type { ContactTicketPresenceReader } from './application/ports/contact-ticket-presence.reader.js';
-import { CUSTOMER_IDENTITY_DIRECTORY, TEAM_REPOSITORY } from '../products/products.tokens.js';
+import { CUSTOMER_IDENTITY_DIRECTORY, PRODUCT_GROUP_REPOSITORY, PRODUCT_READER, TEAM_REPOSITORY } from '../products/products.tokens.js';
+import type { ProductReader } from '../products/application/ports/product.reader.js';
+import type { ProductGroupRepository } from '../products/domain/product-group.repository.js';
 import type { TeamRepository } from '../products/domain/team.repository.js';
 import { AddCompanyDomain } from './application/add-company-domain.js';
 import { CompanyAdministrationPolicy } from './application/company-administration.policy.js';
@@ -197,6 +200,12 @@ class ContactsHandlerRegistration implements OnModuleInit {
       (tenants: TenantContext, contacts: Model<ContactDoc>, sessions: Model<PortalSessionDoc>, returns: Model<PortalReturnDoc>, suggestions: RefreshCompanySuggestion) =>
         new ContactsPersonalDataHolder({ contacts: new TenantScopedCollection(contacts, tenants), sessions: new TenantScopedCollection(sessions, tenants), returns: new TenantScopedCollection(returns, tenants), suggestions }),
       [TENANT_CONTEXT, CONTACT_MODEL, PORTAL_SESSION_MODEL, PORTAL_RETURN_MODEL, RefreshCompanySuggestion],
+    ),
+    personDataSourceRegistration(
+      'contacts',
+      (tenants: TenantContext, contacts: Model<ContactDoc>, companies: CompanyReader, products: ProductReader, groups: ProductGroupRepository) =>
+        new ContactsPersonDataSource(new TenantScopedCollection(contacts, tenants), { companies, products, groups }),
+      [TENANT_CONTEXT, CONTACT_MODEL, COMPANY_READER, PRODUCT_READER, PRODUCT_GROUP_REPOSITORY],
     ),
     { provide: COMPANY_MODEL, useFactory: (models: TenantModels) => models.model<CompanyDoc>('Company', CompanySchema), inject: [TENANT_MODELS] },
     { provide: CONTACT_MODEL, useFactory: (models: TenantModels) => models.model<ContactDoc>('Contact', ContactSchema), inject: [TENANT_MODELS] },

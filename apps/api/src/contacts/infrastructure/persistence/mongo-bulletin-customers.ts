@@ -21,6 +21,11 @@ export class MongoBulletinCustomers implements BulletinCustomers {
     await this.contacts.updateOne({ _id: toBinary(contactId), 'affectedBy.bulletinId': { $ne: said } }, { $push: { affectedBy: { bulletinId: said, at } } });
   }
 
+  async saidBy(contactIds: readonly string[]): Promise<ReadonlyArray<{ readonly bulletinId: string; readonly at: Date }>> {
+    const found = contactIds.length === 0 ? [] : await this.contacts.find({ _id: { $in: contactIds.map(toBinary) } }, { projection: { affectedBy: 1 } });
+    return found.flatMap(({ affectedBy }) => (affectedBy ?? []).map(({ bulletinId, at }) => ({ bulletinId: fromBinary(bulletinId), at }))).sort((a, b) => a.at.getTime() - b.at.getTime());
+  }
+
   async affectedCounts(bulletinIds: readonly string[]): Promise<ReadonlyMap<string, number>> {
     const asked = { 'affectedBy.bulletinId': { $in: bulletinIds.map(toBinary) } };
     const rows = await this.contacts.driver.aggregate<{ _id: Binary; people: number }>(asked, [{ $unwind: '$affectedBy' }, { $match: asked }, { $group: { _id: '$affectedBy.bulletinId', people: { $sum: 1 } } }]);

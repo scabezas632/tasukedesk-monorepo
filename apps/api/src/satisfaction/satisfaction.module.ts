@@ -1,6 +1,7 @@
 import { Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
-import { PersonalDataHoldersModule, personalDataHolderRegistration } from '../privacy/personal-data-holders.module.js';
+import { PersonalDataHoldersModule, personalDataHolderRegistration, personDataSourceRegistration } from '../privacy/personal-data-holders.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
+import { SatisfactionPersonDataSource } from './infrastructure/persistence/satisfaction-person-data-source.js';
 import { SatisfactionPersonalDataHolder } from './infrastructure/persistence/satisfaction-personal-data-holder.js';
 import { satisfactionSurveyProductEraser } from './infrastructure/persistence/satisfaction-survey-product-eraser.js';
 import { ConfigModule } from '@nestjs/config';
@@ -121,6 +122,7 @@ class SatisfactionHandlerRegistration implements OnModuleInit {
     productEraserRegistration('satisfaction', (tenants: TenantContext, surveys: Model<object>) => satisfactionSurveyProductEraser(new TenantScopedCollection(surveys, tenants)), [TENANT_CONTEXT, SATISFACTION_SURVEY_MODEL]),
     // ADR-0191 §4: who erases a person from the surveys.
     personalDataHolderRegistration('satisfaction', (tenants: TenantContext, surveys: Model<SatisfactionSurveyDoc>) => new SatisfactionPersonalDataHolder(new TenantScopedCollection(surveys, tenants)), [TENANT_CONTEXT, SATISFACTION_SURVEY_MODEL]),
+    personDataSourceRegistration('satisfaction', (tenants: TenantContext, surveys: Model<SatisfactionSurveyDoc>) => new SatisfactionPersonDataSource(new TenantScopedCollection(surveys, tenants)), [TENANT_CONTEXT, SATISFACTION_SURVEY_MODEL]),
     { provide: SATISFACTION_SURVEY_MODEL, useFactory: (models: TenantModels) => models.model<SatisfactionSurveyDoc>('SatisfactionSurvey', SatisfactionSurveySchema), inject: [TENANT_MODELS] },
     {
       provide: SATISFACTION_SURVEY_REPOSITORY,
