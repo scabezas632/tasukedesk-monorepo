@@ -160,6 +160,8 @@ describe('the requests about personal data through the app: /v1/privacy/requests
     expect(internalTextsSchema.parse(texts.body).items).toMatchObject([{ kind: 'NOTE', text: 'She seems to be right' }]);
     await w.as(w.http.put(`${requests}/${id}/extract`), officer).send({ text: 'The team agreed with you.' }).expect(204);
 
+    const contents = () => w.connection.collection('attachment_contents.files').countDocuments({});
+    const others = await contents(); // the register of the erasures that were carried out is kept there too
     await ask(204);
     const download = () => w.as(w.http.get(`${requests}/${id}/file`), officer).buffer(true).parse((answer, done) => {
       const parts: Buffer[] = [];
@@ -172,6 +174,7 @@ describe('the requests about personal data through the app: /v1/privacy/requests
     await runner.runDue();
     const { file } = await read(id);
     expect(file).toMatchObject({ state: 'READY', counts: { tickets: 1, messages: 1, files: 0, withheld: 1 } });
+    expect(await contents()).toBe(others + 1);
     const taken = await download().expect(200);
     expect(taken.headers).toMatchObject({ 'content-disposition': 'attachment; filename="personal-data-PRI-1.zip"', 'content-length': String(file!.size), 'cache-control': 'private, no-store' });
     const entries = entriesOf(taken.body as Buffer);
@@ -188,7 +191,7 @@ describe('the requests about personal data through the app: /v1/privacy/requests
     await runner.runDue();
     expect(await read(id)).toMatchObject({ person: null, file: { state: 'DELETED', downloads: 1 } });
     expect(JSON.stringify(await w.connection.collection('personal_data_requests').find({}).toArray())).not.toMatch(/canary|agreed/i);
-    expect(await w.connection.collection('attachment_contents.files').countDocuments({})).toBe(0);
+    expect(await contents()).toBe(others);
   });
 
   it('is closed to everybody else, whoever administers the organization included', async () => {
