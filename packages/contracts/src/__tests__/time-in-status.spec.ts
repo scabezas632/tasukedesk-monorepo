@@ -1,22 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { ticketTimeInStatusSchema, timeInStatusIntervalSchema, timeInStatusMetricsQuerySchema, timeInStatusMetricsSchema, timeInStatusReportSettingsSchema, updateTimeInStatusReportSettingsRequestSchema } from '../index.js';
+import { ticketTimeInStatusSchema, timeInStatusIntervalSchema, timeInStatusMetricsQuerySchema, timeInStatusMetricsSchema, timeInStatusReportSettingsSchema } from '../index.js';
 
 describe('the minimum role of the time in status report of a product (ADR-0114 decision 12)', () => {
-  it.each(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'])('reads and takes %s', (minimumRole) => {
+  it.each(['AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN'])('reads %s', (minimumRole) => {
     expect(timeInStatusReportSettingsSchema.parse({ minimumRole })).toEqual({ minimumRole });
-    expect(updateTimeInStatusReportSettingsRequestSchema.parse({ minimumRole })).toEqual({ minimumRole });
   });
 
   it('refuses a role that does not exist, no role and a field the setting does not have', () => {
-    expect(updateTimeInStatusReportSettingsRequestSchema.safeParse({ minimumRole: 'OWNER' }).success).toBe(false);
-    expect(updateTimeInStatusReportSettingsRequestSchema.safeParse({}).success).toBe(false);
-    expect(updateTimeInStatusReportSettingsRequestSchema.safeParse({ minimumRole: 'AGENT', name: 'x' }).success).toBe(false);
     expect(timeInStatusReportSettingsSchema.safeParse({ minimumRole: 'OWNER' }).success).toBe(false);
+    expect(timeInStatusReportSettingsSchema.safeParse({}).success).toBe(false);
+    expect(timeInStatusReportSettingsSchema.safeParse({ minimumRole: 'AGENT', name: 'x' }).success).toBe(false);
   });
 
   // ADR-0121: the read-only role is not a minimum role of this report (the ADR covers only the CSAT report).
   it('refuses VIEWER, the read-only role', () => {
-    expect(updateTimeInStatusReportSettingsRequestSchema.safeParse({ minimumRole: 'VIEWER' }).success).toBe(false);
     expect(timeInStatusReportSettingsSchema.safeParse({ minimumRole: 'VIEWER' }).success).toBe(false);
   });
 });

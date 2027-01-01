@@ -20,10 +20,9 @@ describe('the legacy notice settings in OpenAPI (ADR-0085 §9)', () => {
 });
 
 describe('the report of the time in status in OpenAPI (ADR-0192 §8: its dashboards replaced it)', () => {
-  it('marks its role and its figures deprecated, and answers 410 to who sets the role, no longer 204', () => {
+  it('marks its role and its figures deprecated, and has no way to set the role any more', () => {
     const [role, figures] = [document.paths['/v1/products/{productId}/time-in-status-report'], document.paths['/v1/products/{productId}/time-in-status-metrics']];
-    expect([role?.['get']?.deprecated, role?.['put']?.deprecated, figures?.['get']?.deprecated]).toEqual([true, true, true]);
-    expect(Object.keys(role?.['put']?.responses ?? {})).toContain('410');
-    expect(Object.keys(role?.['put']?.responses ?? {})).not.toContain('204');
+    expect([role?.['get']?.deprecated, figures?.['get']?.deprecated]).toEqual([true, true]);
+    expect(Object.keys(role ?? {})).toEqual(['get']);
   });
 });

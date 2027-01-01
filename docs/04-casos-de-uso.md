@@ -809,8 +809,7 @@ consumidor `analytics-ticket-status-facts` y cargado al inicio desde el outbox p
 |---|---|---|
 | `GET /v1/tickets/:ticketId/time-in-status` | 200, tramos por estado | Tiempo de reloj y horas hábiles por estado, con los tramos en orden y los del sistema marcados. Lo ve quien puede leer el ticket (ADR-0063). Un ticket movido incluye los tramos de su origen directo, solo con los campos de ADR-0114 §1.9. En el panel, la sección «Tiempo en cada estado» del ticket, que se abre a pedido |
 | `GET /v1/products/:productId/time-in-status-metrics?from&to` (obsoleta) | 200, por categoría con desglose por estado | Tiempo total, tickets que pasaron por ahí y promedio por ticket, en segundos de reloj y en horas hábiles con el calendario vigente del producto. Periodo de hasta 366 días; con más de 4 000 tickets medidos, 422 `TIME_IN_STATUS_PERIOD_TOO_LARGE` sobre `from`. Acceso desde el rol del ajuste. El panel ya no la usa: sus cifras están en el tablero «Tiempo en estado» de cada producto (ADR-0192 §8) |
-| `GET /v1/products/:productId/time-in-status-report` (obsoleta) | 200 `{ minimumRole }` | El rol mínimo que tenía el informe, tal como quedó guardado. Solo acota la lectura anterior |
-| `PUT /v1/products/:productId/time-in-status-report` (retirada) | 410 `TIME_IN_STATUS_REPORT_MOVED_TO_DASHBOARDS` | No guarda nada: cada tablero tiene su propio rol mínimo (ADR-0192 §4) |
+| `GET /v1/products/:productId/time-in-status-report` (obsoleta) | 200 `{ minimumRole }` | El rol mínimo que tenía el informe, tal como quedó guardado. Solo acota la lectura anterior, y ya no se puede cambiar: cada tablero tiene el suyo (ADR-0192 §4) |
 
 Tableros de informes de un producto ([ADR-0192](adr/0192-tableros-de-informes.md)). Un supervisor arma una página con gráficos; quien
 la ve cambia el período, abre los tickets de una cifra y descarga la tabla. Las cifras se calculan al pedirlas. Todas las rutas son

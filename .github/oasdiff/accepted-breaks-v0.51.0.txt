@@ -11,3 +11,7 @@ GET /v1/me/account-notices added the new `PERSONAL_DATA_ERASURE` enum value to t
 GET /v1/me/account-notices added the new `PERSONAL_DATA_REQUEST_DUE` enum value to the `items/items/kind` response property for the response status `200`
 GET /v1/me/notifications added the new `PERSONAL_DATA_ERASURE` enum value to the `items/items/kind` response property for the response status `200`
 GET /v1/me/notifications added the new `PERSONAL_DATA_REQUEST_DUE` enum value to the `items/items/kind` response property for the response status `200`
+#
+# ADR-0192 section 8: the page of the time in status is a dashboard of each product, with a minimum role of its own, so the route
+# that set the role of the page is gone. Nobody called it but the panel. Accepted by the product owner on 2027-01-01.
+PUT /v1/products/{productId}/time-in-status-report api removed without deprecation

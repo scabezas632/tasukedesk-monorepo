@@ -259,7 +259,6 @@ import {
   ProductPrefixTakenError,
   SatisfactionReasonRemovalNotAllowedError,
   NoticeSettingsMovedToAutomationRulesError,
-  TimeInStatusReportMovedToDashboardsError,
 } from '../../../products/domain/product.errors.js';
 import {
   InvalidStatusDataError,
@@ -668,7 +667,6 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [AttachmentNotAvailableError, 409, 'Attachment not available'],
   [AttachmentExpiredError, 410, 'Attachment expired'],
   [NoticeSettingsMovedToAutomationRulesError, 410, 'Notice settings moved to automation rules'],
-  [TimeInStatusReportMovedToDashboardsError, 410, 'Time in status report moved to dashboards'],
   [AttachmentUploadNotAllowedError, 403, 'Attachment upload not allowed'],
   [AttachmentRejectedError, 422, 'Attachment rejected'],
   [AttachmentScanUnavailableError, 503, 'Attachment scan unavailable'],

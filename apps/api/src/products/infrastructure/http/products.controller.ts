@@ -8,7 +8,7 @@ import { configureProductMcpContentRequestSchema, productMcpContentSchema } from
 import type { ConfigureProductMcpContentRequest, ProductMcpContent } from '@tasuke/contracts';
 import { configureProductMcpActionsRequestSchema, productMcpActionsSchema } from '@tasuke/contracts';
 import type { ConfigureProductMcpActionsRequest, ProductMcpActions } from '@tasuke/contracts';
-import { timeInStatusReportSettingsSchema, updateTimeInStatusReportSettingsRequestSchema } from '@tasuke/contracts';
+import { timeInStatusReportSettingsSchema } from '@tasuke/contracts';
 import type { TimeInStatusReportSettings } from '@tasuke/contracts';
 import { productWidgetAppearanceSchema, validationProblemDetailsSchema, widgetAppearanceOptionsSchema } from '@tasuke/contracts';
 import type { ProductWidgetAppearance, WidgetAppearanceOptions } from '@tasuke/contracts';
@@ -23,7 +23,7 @@ import { ConfigureCustomerIdentity } from '../../application/configure-customer-
 import { ConfigureReplySettings, GetReplySettings } from '../../application/reply-settings.js';
 import { GetAcknowledgement } from '../../application/acknowledgement-settings.js';
 import { GetEscalationNotice } from '../../application/escalation-notice-settings.js';
-import { NoticeSettingsMovedToAutomationRulesError, TimeInStatusReportMovedToDashboardsError } from '../../domain/product.errors.js';
+import { NoticeSettingsMovedToAutomationRulesError } from '../../domain/product.errors.js';
 import { mcpActionsOf } from '../../../shared/kernel/mcp-actions.js';
 import { mcpContentOf } from '../../../shared/kernel/mcp-content.js';
 import { Err } from '../../../shared/kernel/result.js';
@@ -450,19 +450,6 @@ export class ProductsController {
   @ApiProblems(401, 403, 404, 500)
   async timeInStatusReport(@Param({ schema: productPath }) path: ProductPath, @CurrentActor() actor: AgentActorRef): Promise<TimeInStatusReportSettings> {
     return { ...orProblem(await this.getTimeInStatusReportSettings.execute({ actor, productId: path.productId })) };
-  }
-
-  /**
-   * Gone (ADR-0192 §8): the report is a dashboard, whose minimum role is set on it. Answers 410 `TIME_IN_STATUS_REPORT_MOVED_TO_DASHBOARDS` to every agent; a
-   * well-formed body is still parsed (422 otherwise) so existing SDK clients keep compiling.
-   */
-  @Put(':productId/time-in-status-report')
-  @ApiOperation({ deprecated: true, summary: 'Gone: set the minimum role of a report dashboard' })
-  @UseGuards(AgentAuthGuard)
-  @ApiProblems(401, 410, 422, 500)
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- parsed and documented only, so existing SDK clients keep compiling
-  configureTimeInStatusReport(@Param({ schema: productPath }) _path: ProductPath, @Body({ schema: updateTimeInStatusReportSettingsRequestSchema }) _body: unknown): never {
-    return orProblem(Err(new TimeInStatusReportMovedToDashboardsError()));
   }
 
   /**

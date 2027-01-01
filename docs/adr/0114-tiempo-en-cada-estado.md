@@ -165,8 +165,8 @@ estado no es el tiempo de SLA: las pausas del SLA dependen también de la marca 
 > (`groupId`) y por alias (`aliasId`).
 
 > Modificado por [ADR-0192](0192-tableros-de-informes.md) §8 (2027-01-01): el panel ya no tiene la página del informe, sino el tablero
-> «Tiempo en estado» de cada producto. En la API, las lecturas siguen hasta `/v2`, marcadas como obsoletas, y guardar el rol mínimo
-> responde 410. La vista del ticket no cambia.
+> «Tiempo en estado» de cada producto. En la API, las lecturas siguen hasta `/v2`, marcadas como obsoletas, y ya no hay una ruta para
+> guardar el rol mínimo. La vista del ticket no cambia.
 
 ### 7. Carga inicial desde el outbox
 

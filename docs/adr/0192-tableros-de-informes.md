@@ -210,8 +210,8 @@ Al eliminar un producto (ADR-0115) se eliminan sus tableros.
   acumulado. Como el tablero «General», se puede editar o eliminar, y no vuelve.
 - La dirección de la página abre los tableros del producto, para quien la tenga guardada.
 - Un producto nuevo no lo trae: la tarjeta está entre las ya preparadas.
-- En la API, las lecturas quedan marcadas como obsoletas (`deprecated`) hasta `/v2` y guardar el ajuste responde 410, como se hizo con
-  los ajustes que pasaron a ser automatizaciones (ADR-0085 §9).
+- En la API, las lecturas quedan marcadas como obsoletas (`deprecated`) hasta `/v2`. La ruta que guardaba el rol mínimo **se quita**: rompe
+  el contrato de `/v1`, y el dueño del producto lo aceptó el 2027-01-01 porque nadie la usa (ADR-0016).
 - El tiempo en cada estado de **un ticket**, que se ve en el ticket, no cambia.
 
 ### 9. API

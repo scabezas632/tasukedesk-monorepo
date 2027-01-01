@@ -17815,19 +17815,6 @@ export interface UpdateSlaPolicyRequest {
   name: string;
 }
 
-export type UpdateTimeInStatusReportSettingsRequestMinimumRole = typeof UpdateTimeInStatusReportSettingsRequestMinimumRole[keyof typeof UpdateTimeInStatusReportSettingsRequestMinimumRole];
-
-
-export const UpdateTimeInStatusReportSettingsRequestMinimumRole = {
-  AGENT: 'AGENT',
-  SUPERVISOR: 'SUPERVISOR',
-  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
-} as const;
-
-export interface UpdateTimeInStatusReportSettingsRequest {
-  minimumRole: UpdateTimeInStatusReportSettingsRequestMinimumRole;
-}
-
 export type UploadArticleVideoRequestQuality = typeof UploadArticleVideoRequestQuality[keyof typeof UploadArticleVideoRequestQuality];
 
 
