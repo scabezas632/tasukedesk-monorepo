@@ -239,9 +239,11 @@ clients are thin.
   (`kind`), framed by `ProductAppearance` / `OrganizationAppearance`, over one draft (`utils/widget-appearance.ts`). Previews resolve with the SDK's
   `resolveWidgetAppearance` and `resolvePublicPages` and their brand levels, never by hand. The API draws the real public pages, with no script:
   when their HTML or fixed words change, change `PublicPagePreview.vue` and `utils/public-page-sample.ts` too.
-- «Privacidad» (ADR-0191; `/platform/privacy`, `components/platform/privacy/`) is for who attends the requests about personal data (`privacyOfficer` of `GET /v1/me`), whoever
+- «Privacidad» (ADR-0191; `/platform/privacy`, `components/privacy/`) is for who attends the requests about personal data (`privacyOfficer` of `GET /v1/me`), whoever
   administers the organization excluded. Somebody with that permission alone lands there and sees no product switcher nor ticket link. What they search for goes in the body of a
-  POST, never in an address, a title or storage.
+  POST, never in an address, a title or storage. A request to see or take the data (§3) has `DisclosureCard`, `InternalTextsCard` (the internal texts, read one
+  ticket at a time, and the extract) and `DataFileCard` in place of the cards of an erasure. What is typed in the extract stays while the page reads again,
+  except when somebody marked is not the person after all: then it goes, as the API does with the one that was kept.
 - A ticket whose personal data was erased has `erasedAt`: `ticketTitle` and `ticketCustomer` (`utils/ticket-people.ts`) say its words and `capabilitiesOf` offers nothing. Use them
   wherever a ticket shows its subject or its customer, and never link to its contact: all the erased tickets share it.
 - Tasu (ADR-0185): a page names the pose of `UiTasu` and never its category, which is the organization's (`usePanelTasu`); a preview of a brand passes `category`. In the

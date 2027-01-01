@@ -53,11 +53,13 @@ otro sistema y los adjuntos.
 
 1. En **«Quién es»**, marcar todos los contactos y direcciones de la persona.
 2. En **«Lo que el equipo escribió»**, leer las notas internas y derivaciones de cada ticket y escribir qué se le cuenta de ellas.
-3. Con **«Preparar archivo»**, elegir el idioma: español o inglés. Tarda unos minutos y se puede salir de la página.
+3. Con **«Preparar archivo»**, elegir el idioma: español o inglés. Tarda unos minutos y se puede salir de la página. Si en
+   6 horas no terminó, queda como fallido y se puede pedir otra vez.
 4. **Descargarlo, revisarlo** y entregárselo a la persona.
 5. Cerrar la solicitud. El archivo se elimina en ese momento, o a los 7 días si sigue abierta.
 
 Cada descarga queda registrada. Cambiar quién es la persona o lo que se le cuenta elimina el archivo: hay que prepararlo otra vez.
+Si se quita a alguien que no era la persona, también se borra lo que se había escrito sobre los textos internos.
 También se puede responder sin preparar ninguno.
 
 ### Qué lleva el archivo
@@ -66,7 +68,7 @@ También se puede responder sin preparar ninguno.
 |---|---|
 | Su ficha de contacto y su empresa | Notas internas, derivaciones y solicitudes internas |
 | Los tickets que abrió, con lo que ella ve: mensajes, campos y archivos | Lo que no ve de sus tickets: el asunto que usa el equipo, los campos ocultos y las etiquetas |
-| Lo que escribió en tickets de otras personas | El resto de esos tickets |
+| Lo que escribió en tickets de otras personas | El resto de esos tickets, la conversación que citaba al responder y los tickets donde solo estaba en copia |
 | Encuestas, academia, certificados y «Me pasa lo mismo» | |
 | A qué servicios externos llegaron sus datos y cuánto se guardan | |
 
@@ -76,7 +78,7 @@ También se puede responder sin preparar ninguno.
 
 - **Los adjuntos van tal como se enviaron.** Nadie revisa si adentro hay datos de otras personas.
 - **Los nombres y correos de otras personas** que participaron en un ticket se reemplazan por «Otra persona» en sus textos. Un
-  apodo, un nombre de pila solo o alguien que nunca participó no se reconoce.
+  apodo, un nombre de pila solo o alguien que participó en otro ticket, pero no en ese, no se reconoce.
 - **Lo que el responsable escribió** va sin cambios.
 
 ## Eliminar los datos

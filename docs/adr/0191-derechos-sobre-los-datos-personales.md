@@ -131,13 +131,17 @@ Un contexto nuevo, `privacy`, con el agregado `PersonalDataRequest`. Cada solici
 
 **Precisiones al construirlo (2027-01-01).** El texto de arriba no las decía:
 
-- **Tickets de otras personas.** De ellos va solo lo que escribió quien pide los datos, porque es suyo.
+- **Tickets de otras personas.** De ellos va solo lo que escribió quien pide los datos, porque es suyo, sin la conversación que
+  citaba ni lo que reenviaba. Uno donde solo estaba en copia no se cuenta: nada en él es suyo.
 - **Lo que la persona no ve de sus propios tickets** cuenta como texto interno: el asunto que usa el equipo, los campos ocultos,
   las etiquetas y las solicitudes internas ([ADR-0110](0110-solicitudes-internas-a-otro-producto.md)). Estas últimas copian
-  mensajes del cliente, así que nunca se listan como un ticket suyo.
-- **Otras personas en los textos.** Su nombre y su correo se reemplazan también dentro de los mensajes de cada ticket. Los
-  adjuntos no se leen ni se cambian, y el panel lo avisa antes de descargar.
-- **El archivo dice lo que había al prepararlo.** Cambiar quién es la persona o el extracto lo descarta.
+  mensajes del cliente, así que nunca se listan como un ticket suyo: sus textos se cuentan con los del ticket del que nacieron.
+- **Otras personas en los textos.** Su nombre y su correo se reemplazan también dentro de los mensajes, ticket por ticket: a
+  quien participó en uno no se le reconoce en los demás. Los adjuntos no se leen ni se cambian, y el panel lo avisa antes de
+  descargar.
+- **El archivo dice lo que había al prepararlo.** Cambiar quién es la persona o el extracto lo descarta. Quitar a alguien que no
+  era la persona borra también el extracto, porque puede hablar de ese alguien.
+- **Una preparación que no termina en 6 horas** se da por fallida, y se puede pedir otra.
 - **Un borrado no elimina un archivo ya preparado:** puede ser la copia que la persona pidió antes. Dura 7 días, o hasta que se
   cierre su solicitud.
 - **El responsable elige el idioma,** español o inglés, y puede responder sin preparar un archivo.

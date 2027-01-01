@@ -1409,9 +1409,11 @@ El contexto `privacy` atiende lo que una persona pide sobre sus datos. Es de la 
 - **El archivo** (`Disclosure`) vive en la solicitud: quién es la persona, lo que el responsable cuenta de los textos internos
   (`extract`) y el último archivo pedido (`DataFile`: `PREPARING`, `READY`, `FAILED` o `DELETED`).
   - **Se escribe en segundo plano** y queda en el almacén de adjuntos 7 días. Cambiar a la persona o el `extract` lo descarta, y
-    cerrar la solicitud lo elimina. Después queda solo la prueba: fechas, cantidades y descargas.
-  - **`PersonConversations`** cuenta los tickets como los lee su cliente. De un ticket ajeno va solo lo que escribió la persona, y
-    de cada uno dice qué nombres y direcciones de otros hay que quitar de sus textos.
+    cerrar la solicitud lo elimina. Después queda solo la prueba: fechas, cantidades y descargas. Desmarcar un
+    contacto o una dirección vacía además el `extract`. Uno que en 6 horas nadie terminó queda `FAILED`.
+  - **`PersonConversations`** cuenta los tickets como los lee su cliente. De un ticket ajeno va solo lo que escribió la persona,
+    sin lo que citaba ni reenviaba, y no cuenta uno donde solo estaba en copia. De cada uno dice qué nombres y
+    direcciones de otros hay que quitar de sus textos.
   - **`PersonDataSource`** es el puerto de los demás contextos: `contacts`, `satisfaction`, `knowledge` y `bulletins`.
   - **`InternalTextSource`** da al responsable lo que el equipo escribió (`ticketing` y `escalations`). Nunca llega al archivo, que
     solo dice cuántos textos quedaron fuera (regla de oro 2). Una solicitud interna (ADR-0110) es un texto interno del ticket del

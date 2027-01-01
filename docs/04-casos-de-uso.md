@@ -186,9 +186,9 @@ organización, toda ruta de esta tabla responde 403 `PERSONAL_DATA_NOT_ALLOWED`.
 | `PUT /v1/privacy/requests/:id/identity-check` | `CheckRequesterIdentity` | 204 | De una lista cerrada. No se guardan documentos |
 | `POST /v1/privacy/requests/:id/extension` | `ExtendPersonalDataRequest` | 204 | Una sola vez, 30 días, con motivo cerrado (409 `PERSONAL_DATA_REQUEST_NOT_EXTENDABLE`) |
 | `POST /v1/privacy/requests/:id/person-search` | `FindPerson` | 200 | Por correo exacto o parte del nombre. Es un `POST` para que el texto no quede en una dirección. No escribe nada |
-| `PUT /v1/privacy/requests/:id/person` | `MarkPerson` | 204 | Qué contactos y qué direcciones en copia son de la persona. Reemplaza lo marcado antes y descarta el archivo que hubiera. Los contactos no se unen |
+| `PUT /v1/privacy/requests/:id/person` | `MarkPerson` | 204 | Qué contactos y qué direcciones en copia son de la persona. Reemplaza lo marcado antes y descarta el archivo que hubiera; si alguien marcado deja de serlo, borra también el extracto. Los contactos no se unen |
 | `GET …/:id/disclosure` | `PreviewDisclosure` | 200 | Qué diría el archivo ahora y cuántos textos internos tiene cada ticket. Esta ruta y las cuatro siguientes son de una solicitud para ver los datos o llevárselos (409 `PERSONAL_DATA_REQUEST_NOT_DISCLOSURE`) |
-| `GET …/:id/internal-texts/:ticketId` | `ReadInternalTexts` | 200 | Lo que el equipo escribió en un ticket que abrió la persona. Otro ticket es un 422 |
+| `GET …/:id/internal-texts/:ticketId` | `ReadInternalTexts` | 200 | Lo que el equipo escribió en un ticket que abrió la persona y en las solicitudes internas que nacieron de él. Otro ticket es un 422 |
 | `PUT …/:id/extract` | `WriteExtract` | 204 | Lo que se le cuenta de esos textos. Descarta el archivo que hubiera |
 | `POST …/:id/file` | `AskDataFile` | 204 | En español o inglés, en segundo plano. Exige la identidad comprobada (409 `PERSONAL_DATA_IDENTITY_NOT_CHECKED`) y la persona marcada (409 `PERSONAL_DATA_PERSON_NOT_MARKED`). Reemplaza el anterior |
 | `GET …/:id/file` | `DownloadDataFile` | 200, un ZIP | Cada descarga queda registrada. Si no está listo o ya se eliminó, 409 `PERSONAL_DATA_FILE_NOT_READY` |
@@ -207,9 +207,9 @@ El sistema, sin ruta:
 - **Eliminar** (`RunErasure`, tarea `privacy.erase-person`): un paso por contexto, que se puede repetir. Al final busca otra vez
   a la persona. Si queda algo o un paso falla, se reintenta y, al agotarse los intentos, avisa.
 - **Preparar el archivo** (`PrepareDataFile`, tarea `privacy.prepare-data-file`): lo escribe en el almacén de adjuntos mientras
-  lee, de a un ticket. Si nadie lo quiere ya, lo elimina.
+  lee, de a un ticket. Si nadie lo quiere ya, lo elimina; uno que ya está listo se queda, aunque la tarea llegue dos veces.
 - **Eliminar el archivo** (`DeleteDataFile`, tarea `privacy.delete-data-file`): a los 7 días, al reemplazarlo o al cerrar la
-  solicitud.
+  solicitud. La misma tarea, 6 horas después de pedirlo, da por fallido uno que nadie terminó.
 - **Recordar el plazo** (`RemindOfRequest`, tarea `privacy.request-reminder`): a los 7 y a los 2 días de vencer, y ese día.
 - **Volver a eliminar** (`ReapplyErasures`, el rol `privacy reapply` de la imagen): después de restaurar un respaldo y antes de
   abrir el servicio.

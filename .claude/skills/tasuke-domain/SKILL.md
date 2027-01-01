@@ -209,6 +209,18 @@ ticket whose status category is `NEW` and that never had a public agent reply in
 - **Copies**: a split, a follow-up, a move and an internal request repeat texts: a new way of copying a ticket must leave a link the erasure can follow. A copy with another contact (the follow-up that somebody in copy opened) is that person's: it is never erased, only cleaned (`continuedByOthers`).
 - **Coming back**: whatever brings old data in (a restored backup, the Zendesk import, an e-mail read again) asks the register of erasures first.
 
+## Giving a person their data (ADR-0191 §3)
+
+- **Who**: the «Responsable de privacidad» alone, for a request of kind `ACCESS` or `PORTABILITY`, once the identity is checked and the person is marked.
+- **What goes**: a ZIP (a page, a JSON, the attachments) with what the person already reads of the tickets they opened, only what they wrote in the tickets of
+  others (never what they quoted or forwarded), and what each context keeps of them. A ticket they were only in copy of is not told.
+- **What never goes**: an internal text (golden rule 2): notes, escalations, the team's subject, hidden fields, tags and internal requests, which are counted with the
+  ticket they were born from. The officer reads them and writes the extract, and the file says how many were left out.
+- **Other people** are replaced in the texts, ticket by ticket, with the names and addresses of who took part in that one. Attachments are not read.
+- **Life of the file**: a task prepares it; a task may come twice, so one that is ready is never deleted nor failed by another delivery. It fails when nobody ended it in
+  6 hours, and goes after 7 days, when another takes its place or when the request closes. Changing the marks or the extract discards it; taking somebody out of the
+  marks also erases the extract.
+
 ## Ticketing core, slice 7a (ADR-0034)
 
 Implemented in `ticketing` (no outbound customer reply: `ReplyToCustomer` is Phase 2):

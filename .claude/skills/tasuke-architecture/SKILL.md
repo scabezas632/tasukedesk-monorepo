@@ -37,7 +37,9 @@ apps/api/src/
                       `application/status-page-content.ts`, for the public one, its preview and the panel alike
   privacy/            Requests about personal data (ADR-0191), the organization's. `PersonalDataRequest` holds who the person is, what stays and the run of its erasure.
                       It knows nobody's collections: each context registers a `PersonalDataHolder` (`erase`, `remaining`), which must be safe to repeat.
-                      `privacy reapply` builds those same holders by hand (`reapplying-over-mongo.ts`), without the application: a new one joins both places
+                      `privacy reapply` builds those same holders by hand (`reapplying-over-mongo.ts`), without the application: a new one joins both places.
+                      What a person is told goes the same way: `PersonDataSource` (what each context keeps), `PersonConversations` (their tickets as they read
+                      them) and `InternalTextSource` (what only the officer reads). `Disclosure` is the part of the request that holds the file and the extract
   shared/             Kernel (shared/kernel): Result/Option, DomainEvent, Clock, ids, base errors
 ```
 
@@ -182,7 +184,8 @@ Ready-to-copy examples are in the references listed at the end.
 
 - **Every collection says what it keeps about people** in `privacy/infrastructure/persistence/personal-data-inventory.ts` (ADR-0191 §4): nothing, ids, data of
   agents, or data of customers, with how long and which context erases it. A test fails for one that is missing. A new field with data of a customer, in any
-  collection, also goes into the `PersonalDataHolder` of its context: `erase` removes it and `remaining` finds it. Never mask: erase.
+  collection, also goes into the `PersonalDataHolder` of its context: `erase` removes it and `remaining` finds it. Never mask: erase. It also goes in what the person is told (ADR-0191 §3): in
+  the source of its context when they may read it, or as an `InternalText` when they may not.
 
 ## Events and async work
 
