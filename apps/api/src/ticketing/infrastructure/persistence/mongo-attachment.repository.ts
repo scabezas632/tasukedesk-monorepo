@@ -3,8 +3,8 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
-import { Attachment, AttachmentRetentionStart, AttachmentState, AttachmentUploaderType } from '../../domain/attachment.js';
-import type { AttachmentSnapshot, StoredAttachmentSnapshot, ScanStatus } from '../../domain/attachment.js';
+import { Attachment, AttachmentRetentionStart, AttachmentState, AttachmentUploaderType, ScanStatus } from '../../domain/attachment.js';
+import type { AttachmentSnapshot, SettledScan, StoredAttachmentSnapshot } from '../../domain/attachment.js';
 import type { AttachmentRepository, ExpirableAttachments, ExpirableTotals } from '../../domain/attachment.repository.js';
 import type { AttachmentType } from '../../domain/attachment-type.js';
 import type { AttachmentDoc } from './attachment.schema.js';
@@ -46,6 +46,9 @@ function expirableFilter(query: ExpirableAttachments): Record<string, unknown> |
 
 /** The states of a file linked to a ticket: its bytes are there, being deleted by the expiry, or gone (ADR-0072). */
 const STORED_STATES = [AttachmentState.LINKED, AttachmentState.EXPIRING, AttachmentState.EXPIRED];
+
+/** The states of a file the scanner may still answer for (`Attachment.isHeldByScan`): its bytes are in the store and nothing is deleting them. */
+const HELD_STATES = [AttachmentState.PENDING, AttachmentState.LINKED];
 
 const idsOf = (values: readonly string[]): string[] => [...new Set(values.flatMap((value) => canonicalUuid(value) ?? []))];
 
@@ -242,6 +245,18 @@ export class MongoAttachmentRepository implements AttachmentRepository {
       { _id: toBinary(id), state: AttachmentState.COPYING },
       { $set: { state: AttachmentState.EXPIRED, expiredAt: now }, $unset: { pii: '', sha256: '' } }, // ADR-0072 §8: nothing of the name nor of the content is left
     );
+    return matchedCount === 1;
+  }
+
+  /** Served by the partial `{ tenantId, scanStatus, uploadedAt }` index, which holds the held files only. */
+  async findHeldByScan(limit: number): Promise<readonly Attachment[]> {
+    return (await this.attachments.find({ scanStatus: ScanStatus.PENDING, state: { $in: HELD_STATES } }, { sort: { uploadedAt: 1, _id: 1 }, limit })).map(toAggregate);
+  }
+
+  async settleScan(attachmentId: string, scanStatus: SettledScan): Promise<boolean> {
+    const id = canonicalUuid(attachmentId);
+    if (id === undefined) return false;
+    const { matchedCount } = await this.attachments.updateOne({ _id: toBinary(id), scanStatus: ScanStatus.PENDING, state: { $in: HELD_STATES } }, { $set: { scanStatus } });
     return matchedCount === 1;
   }
 }

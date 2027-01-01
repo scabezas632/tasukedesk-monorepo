@@ -79,3 +79,5 @@ AttachmentSchema.index({ tenantId: 1, messageId: 1, uploadedAt: 1, _id: 1 });
 AttachmentSchema.index({ tenantId: 1, state: 1, uploadedAt: 1 });
 // ADR-0072 §7: the expiry reads the LINKED files of the tickets whose retention started, a page of tickets at a time.
 AttachmentSchema.index({ tenantId: 1, state: 1, ticketId: 1 });
+// ADR-0193 §3: the files waiting for the scanner, oldest first. Partial: none in an installation whose antivirus answers, or that has none.
+AttachmentSchema.index({ tenantId: 1, scanStatus: 1, uploadedAt: 1, _id: 1 }, { partialFilterExpression: { scanStatus: 'PENDING' } });

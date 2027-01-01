@@ -1,5 +1,4 @@
-import { isServableScan } from '../../shared/kernel/attachment-file.js';
-import type { ScanStatus } from '../../shared/kernel/attachment-file.js';
+import { isServableScan, ScanStatus } from '../../shared/kernel/attachment-file.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { FileCategory } from '../../shared/kernel/file-category.js';
@@ -67,6 +66,9 @@ export const MAX_ATTACHMENT_NAME = 255;
  */
 export const AttachmentUploaderType = { AGENT: 'AGENT', CONTACT: 'CONTACT' } as const;
 export type AttachmentUploaderType = (typeof AttachmentUploaderType)[keyof typeof AttachmentUploaderType];
+
+/** ADR-0193 §3: what a scanner answers about a held file: anything but "still at it". */
+export type SettledScan = Exclude<ScanStatus, typeof ScanStatus.PENDING>;
 
 /** What a file keeps in every state. */
 /** ADR-0111 §1, ADR-0116 §9: a customer's upload, owned by the product of a product's widget or by the group of a group's widget. */
@@ -455,6 +457,19 @@ export class Attachment {
     const s = this.state;
     if (s.state !== AttachmentState.COPYING) return Err(new AttachmentNotAvailableError());
     this.state = { ...s, state: AttachmentState.EXPIRED, filename: null, sha256: null, expiredAt: new Date(now) };
+    return Ok(undefined);
+  }
+
+  /** ADR-0193 §3: held until the scanner answers, with its bytes in the store: not while they are copied, nor once the cleanup or the retention took the file. */
+  get isHeldByScan(): boolean {
+    const { state, scanStatus } = this.state;
+    return scanStatus === ScanStatus.PENDING && (state === AttachmentState.PENDING || state === AttachmentState.LINKED);
+  }
+
+  /** ADR-0193 §3: keeps what the scanner says of a held file. Any other file is "not available": it has its answer, or its bytes are going. */
+  settleScan(scanStatus: SettledScan): Result<void, AttachmentNotAvailableError> {
+    if (!this.isHeldByScan) return Err(new AttachmentNotAvailableError());
+    this.state = { ...this.state, scanStatus };
     return Ok(undefined);
   }
 

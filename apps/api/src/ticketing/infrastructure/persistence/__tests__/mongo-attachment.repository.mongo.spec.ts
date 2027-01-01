@@ -42,6 +42,26 @@ describe('MongoAttachmentRepository', () => {
     expect(JSON.stringify(facts)).not.toContain('Canary');
   });
 
+  it('reads the held files through a partial index that holds nothing else, without sorting in memory (ADR-0193 §3)', async () => {
+    await attachments.deleteMany({});
+    const ids = Array.from({ length: 40 }, (_, index) => `00000000-0000-7000-8000-${String(index + 1).padStart(12, '0')}`);
+    for (const [index, id] of ids.entries()) {
+      const scanStatus = index % 10 === 0 ? ScanStatus.PENDING : ScanStatus.NOT_SCANNED;
+      const file = { id, ticketId: '00000000-0000-7000-8000-0000000000a1', messageId: '00000000-0000-7000-8000-0000000000d1', contactId: '00000000-0000-7000-8000-0000000000c1', filename: 'a.pdf', type: 'pdf', size: 9, sha256: 'c'.repeat(64), scanStatus, receivedAt: new Date(1_800_000_000_000 - index), derived: false } as const;
+      await repository.add(expectOk(Attachment.received(file, AttachmentLimits.DEFAULTS)));
+    }
+    const [row] = await attachments.find({}).lean<AttachmentDoc[]>();
+    const plan = (await attachments.collection
+      .find({ tenantId: row?.tenantId, scanStatus: 'PENDING', state: { $in: ['PENDING', 'LINKED'] } })
+      .sort({ uploadedAt: 1, _id: 1 })
+      .limit(20)
+      .explain('executionStats')) as { readonly queryPlanner: { readonly winningPlan: unknown }; readonly executionStats: { readonly totalDocsExamined: number; readonly nReturned: number } };
+    const winner = JSON.stringify(plan.queryPlanner.winningPlan);
+    expect(winner).toContain('tenantId_1_scanStatus_1_uploadedAt_1__id_1');
+    expect(winner).not.toContain('"SORT"');
+    expect([plan.executionStats.totalDocsExamined, plan.executionStats.nReturned]).toEqual([4, 4]);
+  });
+
   // ADR-0072 §8: nothing of the name nor of the content is left in the store once a file expired, not even an empty field.
   it('stores an expired file without its name and its SHA-256', async () => {
     await attachments.deleteMany({});

@@ -1,5 +1,5 @@
 import { Attachment, AttachmentRetentionStart, AttachmentState, AttachmentUploaderType } from '../../src/ticketing/domain/attachment.js';
-import type { AttachmentSnapshot } from '../../src/ticketing/domain/attachment.js';
+import type { AttachmentSnapshot, SettledScan } from '../../src/ticketing/domain/attachment.js';
 import type { AttachmentRepository, ExpirableAttachments, ExpirableTotals } from '../../src/ticketing/domain/attachment.repository.js';
 import { None, Some } from '../../src/shared/kernel/result.js';
 import type { Option } from '../../src/shared/kernel/result.js';
@@ -134,6 +134,15 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
 
   markCopyLost(attachmentId: string, now: Date): Promise<boolean> {
     return Promise.resolve(this.transition(attachmentId, (attachment) => attachment.loseCopy(now).isOk()));
+  }
+
+  findHeldByScan(limit: number): Promise<readonly Attachment[]> {
+    const held = this.rows.values().sort(byUpload).map((row) => Attachment.fromSnapshot(row)).filter((attachment) => attachment.isHeldByScan);
+    return Promise.resolve(held.slice(0, limit));
+  }
+
+  settleScan(attachmentId: string, scanStatus: SettledScan): Promise<boolean> {
+    return Promise.resolve(this.transition(attachmentId, (attachment) => attachment.settleScan(scanStatus).isOk()));
   }
 
   /** A conditional update: the domain decides whether the row's state allows it, as Mongo's filter on `state` does. */

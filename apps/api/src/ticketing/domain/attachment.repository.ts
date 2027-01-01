@@ -1,5 +1,5 @@
 import type { Option } from '../../shared/kernel/result.js';
-import type { Attachment, AttachmentRetentionStart } from './attachment.js';
+import type { Attachment, AttachmentRetentionStart, SettledScan } from './attachment.js';
 
 /**
  * ADR-0072 §7: which `LINKED` files have outlived their retention, by the mode that rules. `TICKET_RESOLVED`: the files of these tickets, whose retention
@@ -96,4 +96,8 @@ export interface AttachmentRepository {
    * `expiredAt` is `now`. False when it was not `COPYING`.
    */
   markCopyLost(attachmentId: string, now: Date): Promise<boolean>;
+  /** ADR-0193 §3: up to `limit` files waiting for the scanner (`scanStatus` PENDING) whose bytes are in the store, oldest upload first. */
+  findHeldByScan(limit: number): Promise<readonly Attachment[]>;
+  /** ADR-0193 §3: what the scanner says of a held file, conditional: false when it was not held (answered before, or the cleanup or the retention took it). */
+  settleScan(attachmentId: string, scanStatus: SettledScan): Promise<boolean>;
 }

@@ -524,6 +524,69 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
     });
   });
 
+  describe('AttachmentRepository files held by the antivirus (ADR-0193 §3)', () => {
+    const received = async (scanStatus: ScanStatus, receivedAt = T0): Promise<Attachment> => {
+      const file = expectOk(
+        Attachment.received(
+          { id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`, ticketId: TICKET, messageId: MESSAGE, contactId: ADA, filename: 'plano.pdf', type: 'pdf', size: 10, sha256: 'c'.repeat(64), scanStatus, receivedAt, derived: false },
+          AttachmentLimits.DEFAULTS,
+        ),
+      );
+      await world.repository.add(file);
+      return file;
+    };
+    const scanOf = async (id: string): Promise<string> => (await world.repository.findById(id)).unwrap().toSnapshot().scanStatus;
+
+    it('lists the held files oldest first, at most the limit, and none the scanner answered for', async () => {
+      const newer = await received(ScanStatus.PENDING, at(5));
+      const older = await received(ScanStatus.PENDING, at(1));
+      for (const status of [ScanStatus.NOT_SCANNED, ScanStatus.CLEAN, ScanStatus.INFECTED]) await received(status);
+      await added(); // an upload waiting for its message is not a file waiting for the scanner
+      expect((await world.repository.findHeldByScan(10)).map((file) => file.id)).toEqual([older.id, newer.id]);
+      expect((await world.repository.findHeldByScan(1)).map((file) => file.id)).toEqual([older.id]);
+    });
+
+    it.each([ScanStatus.CLEAN, ScanStatus.INFECTED, ScanStatus.NOT_SCANNED])('keeps %s for a held file, once, and nothing else of the row changes', async (answer) => {
+      const file = await received(ScanStatus.PENDING);
+      expect(await world.repository.settleScan(file.id, answer)).toBe(true);
+      expect((await world.repository.findById(file.id)).unwrap().toSnapshot()).toEqual({ ...file.toSnapshot(), scanStatus: answer });
+      expect(await world.repository.settleScan(file.id, ScanStatus.CLEAN)).toBe(false);
+      expect(await scanOf(file.id)).toBe(answer);
+      expect(await world.repository.findHeldByScan(10)).toEqual([]);
+    });
+
+    it('neither lists nor changes a held file the retention claimed or deleted', async () => {
+      const file = await received(ScanStatus.PENDING);
+      expect(await world.repository.claimForExpiry(file.id)).toBe(true);
+      expect(await world.repository.findHeldByScan(10)).toEqual([]);
+      expect(await world.repository.settleScan(file.id, ScanStatus.CLEAN)).toBe(false);
+      expect(await world.repository.markExpired(file.id, at(60))).toBe(true);
+      expect(await world.repository.findHeldByScan(10)).toEqual([]);
+      expect(await world.repository.settleScan(file.id, ScanStatus.CLEAN)).toBe(false);
+      expect(await scanOf(file.id)).toBe(ScanStatus.PENDING);
+    });
+
+    it('waits for the bytes of a copy of a held file, then lists it', async () => {
+      const source = await received(ScanStatus.PENDING);
+      const copy = expectOk(Attachment.copyOf(source, { id: `00000000-0000-7000-8000-${String((next += 1)).padStart(12, '0')}`, ticketId: OTHER_TICKET, messageId: OTHER_MESSAGE, copiedAt: at(10) }));
+      await world.repository.add(copy);
+      expect((await world.repository.findHeldByScan(10)).map((file) => file.id)).toEqual([source.id]);
+      expect(await world.repository.settleScan(copy.id, ScanStatus.CLEAN)).toBe(false);
+      expect(await world.repository.finishCopy(copy.id)).toBe(true);
+      expect((await world.repository.findHeldByScan(10)).map((file) => file.id)).toEqual([source.id, copy.id]);
+    });
+
+    it('answers nothing for what is not an id, and never reaches another tenant', async () => {
+      const file = await received(ScanStatus.PENDING);
+      expect(await world.repository.settleScan('not-an-id', ScanStatus.CLEAN)).toBe(false);
+      await inTenant(OTHER_TENANT_ID, async () => {
+        expect(await world.repository.findHeldByScan(10)).toEqual([]);
+        expect(await world.repository.settleScan(file.id, ScanStatus.CLEAN)).toBe(false);
+      });
+      expect(await scanOf(file.id)).toBe(ScanStatus.PENDING);
+    });
+  });
+
   describe('AttachmentRepository isolation between tenants (ADR-0030)', () => {
     it('never shows nor changes a row of another tenant', async () => {
       const attachment = await added();

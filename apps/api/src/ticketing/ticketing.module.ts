@@ -59,6 +59,8 @@ import { PurgePendingAttachments } from './application/pending-attachments-purge
 import { RestampMessageProducts } from './application/restamp-message-products.js';
 import { CopyMovedAttachments } from './application/copy-moved-attachments.js';
 import { CopyMovedAttachmentsTaskHandler } from './infrastructure/attachments/copy-moved-attachments.task-handler.js';
+import { ScanHeldAttachments } from './application/scan-held-attachments.js';
+import { ScanHeldAttachmentsTaskHandler } from './infrastructure/attachments/scan-held-attachments.task-handler.js';
 import { UploadAttachment } from './application/upload-attachment.js';
 import { OpenAttachment } from './application/open-attachment.js';
 import type { MalwareScanner } from './application/ports/malware.scanner.js';
@@ -346,6 +348,7 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     @Inject(RestampMessageProducts) private readonly restamp: RestampMessageProducts,
     @Inject(ExpireAttachments) private readonly expiry: ExpireAttachments,
     @Inject(CopyMovedAttachments) private readonly copyMoved: CopyMovedAttachments,
+    @Inject(ScanHeldAttachments) private readonly scanHeld: ScanHeldAttachments,
     @Inject(SendSystemNotice) private readonly notices: SendSystemNotice,
     @Inject(RecomputeSlaDueInstants) private readonly slaRecompute: RecomputeSlaDueInstants,
     @Inject(UnassignDeactivatedAgentTickets) private readonly unassignDeactivated: UnassignDeactivatedAgentTickets,
@@ -380,6 +383,8 @@ class TicketingHandlerRegistration implements OnModuleInit, OnApplicationBootstr
     this.events.register(new AttachmentRetentionConfiguredHandler(this.scheduler));
     // ADR-0095 §4: the bytes of the files a move copied into the new ticket.
     this.tasks.register(new CopyMovedAttachmentsTaskHandler(this.copyMoved));
+    // ADR-0193 §3: the files of the e-mails and the imports that entered while the antivirus did not answer.
+    this.tasks.register(new ScanHeldAttachmentsTaskHandler(this.scanHeld));
     // ADR-0035 §3-4, ADR-0085 §3: the task sends a notice through the system notice port. The acknowledgement and the escalation notice are no longer
     // scheduled (their pre-created rules send them, ADR-0085 §9); one scheduled before the deploy still runs here.
     this.tasks.register(new SendSystemNoticeTaskHandler(this.notices));
@@ -629,6 +634,11 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       provide: CopyMovedAttachments,
       useFactory: (attachments: AttachmentRepository, store: AttachmentStore, clock: Clock) => new CopyMovedAttachments({ attachments, store, clock, logger: new NestAppLogger(CopyMovedAttachments.name) }),
       inject: [ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CLOCK],
+    },
+    {
+      provide: ScanHeldAttachments,
+      useFactory: (attachments: AttachmentRepository, store: AttachmentStore, scanner: MalwareScanner, clock: Clock) => new ScanHeldAttachments({ attachments, store, scanner, clock, logger: new NestAppLogger(ScanHeldAttachments.name) }),
+      inject: [ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, MALWARE_SCANNER, CLOCK],
     },
     {
       provide: OpenAttachment,
