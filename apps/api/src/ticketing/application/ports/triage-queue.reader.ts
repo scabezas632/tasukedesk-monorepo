@@ -17,6 +17,8 @@ export interface TriageTicketRow {
   /** What the ticket is about (ADR-0039), or `null`. Personal data: only the triage team reads it. */
   readonly subject: string | null;
   readonly excerpt: string;
+  /** ADR-0191 §5: since when its data are frozen. The row still has them: who is shown them is for the use case to say. */
+  readonly frozenAt?: Date;
 }
 
 export interface TriageQueueCriteria {

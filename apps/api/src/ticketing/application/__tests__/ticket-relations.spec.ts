@@ -23,6 +23,7 @@ import type { TicketRelationDeps } from '../relate-tickets.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { UnrelateAllOf } from '../unrelate-all-of.js';
 import { UnrelateTickets } from '../unrelate-tickets.js';
+import { freezeTicket, FROZEN_AT, officer } from '../../../../test/support/frozen-data.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -309,6 +310,19 @@ describe('related tickets (ADR-0076 §1)', () => {
         relatedAt: new Date('2026-10-21T12:01:00.000Z'),
       });
       expect(JSON.stringify(items)).not.toContain('jane@acme.example.com');
+    });
+
+    // ADR-0191 §5
+    it('says of a related ticket whose data are frozen that they are, and its subject to the privacy officer alone', async () => {
+      const [main, frozen, whole] = [await store(), await store(), await store()];
+      for (const relatedTicketId of [frozen, whole]) expectOk(await relate.execute({ actor: ada, ticketId: main, relatedTicketId }));
+      await freezeTicket(tickets, frozen);
+      const rowFor = async (actor: ActorRef, id: string) => expectOk(await list.execute({ actor, ticketId: main })).find((item) => item.id === id);
+      expect(await rowFor(ada, frozen)).toMatchObject({ subject: null, frozenAt: FROZEN_AT, contentWithheld: true, statusId: OPEN });
+      const read = await rowFor(officer(ada), frozen);
+      expect(read).toMatchObject({ subject: 'Invoice', frozenAt: FROZEN_AT });
+      expect(read).not.toHaveProperty('contentWithheld');
+      expect(await rowFor(ada, whole)).not.toHaveProperty('frozenAt');
     });
 
     it('reads the related tickets in one batch, never one ticket per relation', async () => {

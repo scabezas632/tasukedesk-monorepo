@@ -4,6 +4,7 @@ import type { RelatedTicketList, RelateTicketRequest, TicketsRelated, TicketsUnr
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { withFrozenMark } from '../../../shared/infrastructure/http/frozen-mark-wire.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
@@ -37,7 +38,7 @@ export class RelatedTicketsController {
     const rows = orProblem(await this.listRelatedTickets.execute({ actor, ticketId: path.id }));
     return {
       items: rows.map((row) => ({
-        ...row,
+        ...withFrozenMark(row),
         discard: row.discard === null ? null : { reason: row.discard.reason, discardedAt: row.discard.discardedAt.toISOString() },
         relatedAt: row.relatedAt.toISOString(),
       })),

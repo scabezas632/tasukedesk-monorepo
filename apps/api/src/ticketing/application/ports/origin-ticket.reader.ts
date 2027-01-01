@@ -7,6 +7,8 @@ export interface OriginTicket {
   /** `null` only for a ticket in triage, which has no product. */
   readonly productId: string | null;
   readonly contact: { readonly contactId: string; readonly displayName: string; readonly companyId: string | null };
+  /** ADR-0191 §5: since when the data of that customer are frozen. Absent for any other. */
+  readonly frozenAt?: Date;
 }
 
 /**

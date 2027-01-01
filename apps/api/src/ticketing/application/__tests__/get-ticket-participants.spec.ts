@@ -15,6 +15,7 @@ import { TicketNotFoundError } from '../../domain/ticketing.errors.js';
 import { GetTicketParticipants } from '../get-ticket-participants.js';
 import type { ParticipantContact, ParticipantContactsDirectory } from '../ports/participant-contacts.directory.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { freezeTicket, officer } from '../../../../test/support/frozen-data.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -135,6 +136,15 @@ describe('GetTicketParticipants (ADR-0127: who a reply goes in copy to, addresse
       ],
     });
     expect(contacts.asked).toEqual([{ addresses: ['bob@acme.example.com', 'carol@supplier.example.org', 'boss@acme.example.com'], productId: PRODUCT }]);
+  });
+
+  // ADR-0191 §5
+  it('says only how many they are while the data of the ticket are frozen, and asks nobody who; the privacy officer of the help desk reads them', async () => {
+    await converse(['bob@acme.example.com']);
+    await freezeTicket(tickets, ticketId);
+    expect(expectOk(await query().execute({ actor: helpDeskAgent, ticketId }))).toEqual({ count: 1 });
+    expect(contacts.asked).toEqual([]);
+    expect(expectOk(await query().execute({ actor: officer(helpDeskAgent), ticketId })).participants).toEqual([{ address: 'bob@acme.example.com', contactId: BOB_CONTACT, displayName: 'Bob Stone' }]);
   });
 
   // ADR-0141 §5: the help desk is told which participants an agent added and no reply has gone to yet, to offer «Incluir la conversación»; nobody else is told.

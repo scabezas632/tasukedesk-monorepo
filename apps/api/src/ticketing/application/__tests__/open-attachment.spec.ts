@@ -28,6 +28,7 @@ import type { MalwareScanner } from '../ports/malware.scanner.js';
 import { ReplyToCustomer } from '../reply-to-customer.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { UploadAttachment } from '../upload-attachment.js';
+import { freezeTicket, officer } from '../../../../test/support/frozen-data.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const TEAM = '00000000-0000-7000-8000-0000000000b1';
@@ -133,6 +134,16 @@ describe('OpenAttachment: a file goes to whoever may read its message (ADR-0049 
       expect(download).toMatchObject({ filename: 'Cotización.pdf', contentType: 'application/pdf', size: FILES.pdf.length, inlinable: false });
       expect((await read(download.content)).equals(FILES.pdf)).toBe(true);
     }
+  });
+
+  // ADR-0191 §5: the file of a frozen ticket is there, and nobody but the privacy officer opens it; its person still does.
+  it('hands a file of a frozen ticket to the privacy officer and its customer, never to another agent', async () => {
+    const file = await upload();
+    await delivered(await reply([file]));
+    await freezeTicket(tickets, ticketId);
+    for (const reader of [ada, grace, sam]) expectErr(await open(reader, file), AttachmentNotFoundError);
+    expect(expectOk(await open(officer(grace), file)).filename).toBe('captura.png');
+    expect(expectOk(await open(jane, file)).filename).toBe('captura.png');
   });
 
   it('says a raster image may be previewed inline', async () => {

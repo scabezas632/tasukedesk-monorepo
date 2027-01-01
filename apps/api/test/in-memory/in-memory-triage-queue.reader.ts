@@ -1,3 +1,4 @@
+import { isFrozenData } from '../../src/shared/kernel/frozen-data.js';
 import type { TriageQueueCriteria, TriageQueueReader, TriageTicketRow } from '../../src/ticketing/application/ports/triage-queue.reader.js';
 import type { TicketSnapshot } from '../../src/ticketing/domain/ticket.js';
 import { PRIORITY_RANK } from '../../src/ticketing/domain/ticket-vocabulary.js';
@@ -15,6 +16,7 @@ const rowOf = (s: TicketSnapshot): TriageTicketRow => ({
   messageCount: s.messageCount,
   subject: s.subject,
   excerpt: s.excerpt,
+  ...(isFrozenData(s) ? { frozenAt: s.frozenAt as Date } : {}),
 });
 
 /** The `triage` order: rank, then last activity, then id, all ascending. */

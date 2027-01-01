@@ -1,4 +1,5 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { isWithheldFrom } from '../../shared/kernel/frozen-data.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { AttachmentState } from '../domain/attachment.js';
@@ -81,6 +82,7 @@ export class OpenAttachment {
     // A specialist of an escalated team reads like an agent (every message), but never somebody's pending upload: they have none of their own here.
     const viewer = direct.isSome() ? direct : access.readerOf(actor, ticket, escalatedTeams);
     if (viewer.isNone()) return Err(new TicketNotFoundError());
+    if (viewer.unwrap() !== 'CONTACT' && isWithheldFrom(query.actor, ticket.toSnapshot())) return Err(new AttachmentNotFoundError()); // ADR-0191 §5
 
     const found = await attachments.findById(query.attachmentId);
     if (found.isNone()) return Err(new AttachmentNotFoundError());

@@ -1,3 +1,4 @@
+import { isFrozenData } from '../../../shared/kernel/frozen-data.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
@@ -11,7 +12,7 @@ export const TRIAGE_QUEUE_FILTER = { state: TicketStateType.PENDING_TRIAGE } as 
 /** The `triage` order of the inbox: URGENT first, then the longest wait (the oldest last activity), the id making it total. */
 export const TRIAGE_QUEUE_SORT = { priorityRank: 1, lastMessageAt: 1, _id: 1 } as const;
 /** Only what a row is made of: never the address of the requester, nor the rest of the document. */
-const PROJECTION = { number: 1, priority: 1, source: 1, contactId: 1, 'contact.companyId': 1, 'contact.pii.displayName': 1, createdAt: 1, lastMessageAt: 1, messageCount: 1, 'pii.subject': 1, 'pii.excerpt': 1 } as const;
+const PROJECTION = { number: 1, priority: 1, source: 1, contactId: 1, 'contact.companyId': 1, 'contact.pii.displayName': 1, createdAt: 1, lastMessageAt: 1, messageCount: 1, 'pii.subject': 1, 'pii.excerpt': 1, frozenAt: 1, erasedAt: 1 } as const;
 
 const rowOf = (doc: TicketDoc): TriageTicketRow => ({
   id: fromBinary(doc._id),
@@ -24,6 +25,7 @@ const rowOf = (doc: TicketDoc): TriageTicketRow => ({
   messageCount: doc.messageCount,
   subject: doc.pii?.subject ?? null,
   excerpt: doc.pii?.excerpt ?? '',
+  ...(isFrozenData(doc) ? { frozenAt: doc.frozenAt as Date } : {}), // ADR-0191 §5
 });
 
 /** Every query is the tenant's: the TenantScopedCollection adds the tenant of the context (ADR-0030), the first key of the queue's index. */

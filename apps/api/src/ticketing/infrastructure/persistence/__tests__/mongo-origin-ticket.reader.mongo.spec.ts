@@ -52,6 +52,6 @@ describe('MongoOriginTicketReader', () => {
   );
 
   it("never reads the customer's address: the projection names only what the view shows (golden rule 7)", () => {
-    expect(Object.keys(ORIGIN_TICKET_PROJECTION).sort()).toEqual(['contact.companyId', 'contact.pii.displayName', 'contactId', 'productId', 'source']);
+    expect(Object.keys(ORIGIN_TICKET_PROJECTION).sort()).toEqual(['contact.companyId', 'contact.pii.displayName', 'contactId', 'frozenAt', 'productId', 'source']);
   });
 });

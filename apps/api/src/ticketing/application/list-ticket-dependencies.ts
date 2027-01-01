@@ -1,4 +1,6 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { frozenMarkOf, isFrozenData, isWithheldFrom } from '../../shared/kernel/frozen-data.js';
+import type { FrozenMark } from '../../shared/kernel/frozen-data.js';
 import type { MessageBodyFormat } from '../../shared/kernel/message-body.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -52,7 +54,7 @@ export interface InternalRequestMessageView {
   readonly attachments: readonly AttachmentView[];
 }
 
-export interface TicketDependencyView extends TicketStanding {
+export interface TicketDependencyView extends TicketStanding, FrozenMark {
   readonly ticketId: string;
   readonly number: string;
   readonly productId: string;
@@ -132,8 +134,11 @@ export class ListTicketDependencies {
     const { openedBy, openedAt, resolvedAt } = dependency.toSnapshot();
     const snapshot = dependent.toSnapshot();
     const interlocutorId = dependency.interlocutorFor(origin.assigneeId);
+    // ADR-0191 §5: what is said in a request is of the customer of the ticket it came from too, so the data of either one being frozen withhold it.
+    const frozen = [snapshot, origin.toSnapshot()].find(isFrozenData) ?? {};
+    const withheld = isWithheldFrom(actor, frozen);
     // ADR-0125 §1: the copies of the origin's conversation the request took are not shown; that conversation is already in the origin («Cliente»).
-    const thread = (await this.deps.messages.findCustomerVisibleByTicket(dependent.id)).filter((message) => isRequesterMessage(message, dependent.id));
+    const thread = withheld ? [] : (await this.deps.messages.findCustomerVisibleByTicket(dependent.id)).filter((message) => isRequesterMessage(message, dependent.id));
     const latest = thread.slice(-MAX_DEPENDENCY_MESSAGES);
     const filesOf = await requesterFilesOf(this.deps.attachments, latest);
     const messages = await Promise.all(latest.map(async (message) => ({ ...(await this.messageOf(message, snapshot.contact.displayName, nameOf)), attachments: filesOf(message) })));
@@ -142,7 +147,8 @@ export class ListTicketDependencies {
       number: dependent.number,
       productId: dependency.toSnapshot().dependentProductId,
       productName: await this.deps.productNameOf(dependency.toSnapshot().dependentProductId),
-      subject: snapshot.subject,
+      subject: withheld ? null : snapshot.subject,
+      ...frozenMarkOf(actor, frozen),
       ...standingOf(dependent),
       openedBy,
       openedAt,

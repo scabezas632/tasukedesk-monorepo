@@ -1,5 +1,6 @@
 import type { McpOAuthClientId } from '@tasuke/contracts/mcp-client-ids';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { frozenMarkOf, isWithheldFrom } from '../../shared/kernel/frozen-data.js';
 import type { MessageBodyFormat, QuotedMessageSpan } from '../../shared/kernel/message-body.js';
 import { DEFAULT_REPLY_SETTINGS, imageLabelOf } from '../../shared/kernel/reply-settings.js';
 import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
@@ -22,6 +23,7 @@ import type { TicketRepository } from '../domain/ticket.repository.js';
 import { TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { MessageVisibility } from '../domain/ticket-vocabulary.js';
 import type { DiscardReason, TicketOriginKind, TicketPriority, TicketSource } from '../domain/ticket-vocabulary.js';
+import { shownTicket } from './frozen-ticket.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { OriginCustomers, OriginCustomerView } from './origin-customers.js';
 import type { ContactAddressBounce, ContactDirectory } from './ports/contact.directory.js';
@@ -149,6 +151,10 @@ export interface AgentTicketView extends Partial<ImportedSource> {
   readonly discard: { readonly reason: DiscardReason; readonly discardedAt: Date } | null;
   /** ADR-0191 §4: when the data of its person was erased: what is left are its figures. Absent for any other ticket. */
   readonly erasedAt?: Date;
+  /** ADR-0191 §5: since when its data are frozen. Absent for any other ticket, and for one that was erased. */
+  readonly frozenAt?: Date;
+  /** ADR-0191 §5: this agent is shown its figures alone. Absent for the privacy officer, who reads it whole. */
+  readonly contentWithheld?: true;
   /** ADR-0035, ADR-0095 §5, §10: where the ticket came from (a follow-up, a split, a move); absent for a ticket born on its own or whose origin is not found. */
   readonly origin?: TicketLinkView & { readonly kind: TicketOriginKind };
   /** ADR-0095 §5: of a ticket discarded as MOVED, the ticket the move opened in the other product («Movido a IBU-1042»). */
@@ -490,23 +496,25 @@ export class GetTicket {
   }
 
   private async agentView(ticket: Ticket, actor: ActorRef): Promise<{ view: AgentTicketView; thread: readonly Message[] }> {
-    const [thread, category] = await Promise.all([this.messages.findByTicket(ticket.id), categoryOfTicket(this.statuses, ticket)]);
-    const snapshot = ticket.toSnapshot();
+    const stored = ticket.toSnapshot();
+    const withheld = isWithheldFrom(actor, stored); // ADR-0191 §5: then nothing of its person is read, nor what was said
+    const [thread, category] = await Promise.all([withheld ? [] : this.messages.findByTicket(ticket.id), categoryOfTicket(this.statuses, ticket)]);
+    const snapshot = shownTicket(actor, stored);
     // A discarded ticket is in no workflow (ADR-0024): the agent reads the place it had when it was discarded, and why and when.
     const place = snapshot.state.type === 'PRODUCT' ? { ...snapshot.state, statusCategory: category } : snapshot.state.type === 'DISCARDED' ? (snapshot.state.previous ?? undefined) : undefined;
     if (place === undefined || place.statusCategory === undefined || snapshot.productId === null || snapshot.ownerTeamId === null) {
       throw new Error(`The ticket ${ticket.id} is not a product ticket, which is all an agent can see`); // the policy never lets an agent see one in triage
     }
     const files = await this.filesOf(thread, 'AGENT');
-    const [customFields, fieldFiles] = await Promise.all([this.withFiles(ticket.id, snapshot.customFields, 'AGENT'), this.fieldAttachmentsOf(ticket.id)]);
+    const [customFields, fieldFiles] = await Promise.all([this.withFiles(ticket.id, snapshot.customFields, 'AGENT'), withheld ? {} : this.fieldAttachmentsOf(ticket.id)]);
     const [readOnly, reviewAutomationRules, sla, addressBounce, links, senderNames, customerOf] = await Promise.all([
       this.readOnly(snapshot),
       this.reviewAutomationRulesOf(snapshot.id),
       this.slaOf(snapshot.productId, snapshot.sla),
-      this.addressBounceOf(snapshot),
+      withheld ? undefined : this.addressBounceOf(snapshot),
       this.linksOf(snapshot, thread, actor),
       this.senderNamesOf(snapshot, thread),
-      this.originCustomers?.viewerFor(actor, [snapshot]),
+      withheld ? undefined : this.originCustomers?.viewerFor(actor, [snapshot]),
     ]);
     const originCustomer = customerOf?.(snapshot.id);
     const origin = snapshot.origin === null ? undefined : links.link(snapshot.origin.ticketId);
@@ -537,12 +545,13 @@ export class GetTicket {
       ...(origin === undefined || snapshot.origin === null ? {} : { origin: { kind: snapshot.origin.kind, ...origin } }),
       ...(movedTo === undefined ? {} : { movedTo }),
       ...(snapshot.erasedAt instanceof Date ? { erasedAt: snapshot.erasedAt } : {}),
+      ...frozenMarkOf(actor, snapshot),
       satisfactionSurveySuppressed: snapshot.satisfactionSurveySuppressed,
       tagIds: snapshot.tagIds,
       bulletinId: snapshot.bulletinId,
       groupId: snapshot.groupId,
       aliasLabel: snapshot.aliasLabel,
-      systemContext: ticket.systemContext,
+      systemContext: snapshot.systemContext,
       customFields,
       ...fieldFiles,
       ...(readOnly ? { mailboxReadOnly: true as const } : {}),

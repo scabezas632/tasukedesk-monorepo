@@ -13,6 +13,7 @@ import { Ticket } from '../../domain/ticket.js';
 import type { CustomFieldCatalogField, TicketCustomFieldValue } from '../../domain/ticket-custom-fields.js';
 import { TicketNumber } from '../../domain/ticket-number.js';
 import { TicketingCannedResponseTargets } from '../canned-response-targets.js';
+import { freezeTicket, officer } from '../../../../test/support/frozen-data.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000ab';
@@ -85,6 +86,19 @@ describe('TicketingCannedResponseTargets', () => {
 
   it('answers the origin ticket of an escalation the agent reads', async () => {
     expect((await targets().ticketOf(agent('AGENT'), { escalationId: ESCALATION })).unwrap()).toEqual(expected());
+  });
+
+  // ADR-0191 §5: a quick reply would say them in the composer.
+  it('answers nothing of the person of a ticket whose data are frozen, except to the privacy officer', async () => {
+    const fieldId = '00000000-0000-7000-8000-00000000f101';
+    catalog = [{ fieldId, key: 'plan', type: 'TEXT', fill: 'MANUAL', archived: false, visibleToCustomer: true }];
+    const ticket = (await tickets.findById(ticketId)).unwrap();
+    expectOk(await tickets.save(Ticket.fromSnapshot({ ...ticket.toSnapshot(), customFields: [{ fieldId, key: 'plan', type: 'TEXT', fill: 'MANUAL', value: 'of Jane' }] })));
+    await freezeTicket(tickets, ticketId);
+    for (const target of [{ ticketId }, { escalationId: ESCALATION }]) {
+      expect((await targets().ticketOf(agent('AGENT'), target)).unwrap()).toEqual({ ...expected(), contactFirstName: '' });
+      expect((await targets().ticketOf(officer(agent('AGENT')), target)).unwrap()).toMatchObject({ contactFirstName: 'Jane', customFields: { customer: { plan: 'of Jane' } } });
+    }
   });
 
   it('answers the text of its custom field values: the ones the customer sees apart, and for notes every one but a CONTEXT one the page reported (ADR-0118 §13)', async () => {

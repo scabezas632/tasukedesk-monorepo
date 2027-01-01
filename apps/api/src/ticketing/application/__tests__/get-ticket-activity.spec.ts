@@ -14,6 +14,7 @@ import { GetTicketActivity } from '../get-ticket-activity.js';
 import type { ReadableEscalations } from '../ports/readable-escalations.js';
 import type { TicketActivityEntry, TicketActivityFact } from '../ticket-activity.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { freezeTicket, officer } from '../../../../test/support/frozen-data.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -108,6 +109,29 @@ describe('GetTicketActivity (ADR-0067 §4, §7)', () => {
     expect(first.nextCursor).toEqual(expect.any(String));
     const second = expectOk(await query().execute({ actor: helpDesk, ticketId, limit: 2, cursor: first.nextCursor ?? '' }));
     expect(second).toEqual({ items: [lines[0]], nextCursor: null, ticketNumbers: [] });
+  });
+
+  // ADR-0191 §5: the facts stay, without what a person wrote; the four that an erasure empties.
+  it('tells what happened to a ticket whose data are frozen without the words of anybody, and with them to the privacy officer', async () => {
+    const lines = [
+      line({ type: 'CUSTOM_FIELDS_CHANGED', changes: [{ fieldId: STATUS, key: 'who', from: null, to: { value: 'Jane' } }] }),
+      line({ type: 'ATTACHMENT_OBTAINED', attachmentId: STATUS, fileName: 'jane.pdf' }),
+      line({ type: 'SATISFACTION_RATED', surveyId: STATUS, resolutionCycle: 1, rating: 2, scale: 'ONE_TO_FIVE', reasonTexts: ['Slow'], comment: 'Jane was not happy' }),
+      line({ type: 'TICKET_IMPORTED', importedFrom: 'ZENDESK', externalNumber: '12345' }),
+      line({ type: 'PRIORITY_CHANGED', from: 'NORMAL', to: 'HIGH' }),
+    ];
+    await activity.append(lines);
+    await freezeTicket(tickets, ticketId);
+    const helpDesk = agent(ADA, 'AGENT', [HELP_DESK]);
+    const read = expectOk(await query().execute({ actor: helpDesk, ticketId })).items.map((entry) => entry.fact);
+    expect(read.reverse()).toEqual([
+      { type: 'CUSTOM_FIELDS_CHANGED', changes: [{ fieldId: STATUS, key: 'who', from: null, to: null }] },
+      { type: 'ATTACHMENT_OBTAINED', attachmentId: STATUS, fileName: '—' },
+      { type: 'SATISFACTION_RATED', surveyId: STATUS, resolutionCycle: 1, rating: 2, scale: 'ONE_TO_FIVE', reasonTexts: ['Slow'], comment: null },
+      { type: 'TICKET_IMPORTED', importedFrom: 'ZENDESK', externalNumber: '-' },
+      { type: 'PRIORITY_CHANGED', from: 'NORMAL', to: 'HIGH' },
+    ]);
+    expect(expectOk(await query().execute({ actor: officer(helpDesk), ticketId })).items).toEqual([...lines].reverse());
   });
 
   // ADR-0095 §5, §8: «Movido a XYZ-12», «Dividido desde IBU-3»: events carry ids only, so the page names the numbers of the tickets its lines link to, read now.

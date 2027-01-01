@@ -1,3 +1,4 @@
+import { isPrivacyOfficer } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
@@ -112,6 +113,16 @@ export interface TicketListFilterQuery {
   readonly customFieldColumns?: readonly string[];
 }
 
+/** What an agent may list (ADR-0017), and whether they read the data that are frozen (ADR-0191 §5). */
+export interface GrantedList {
+  readonly scope: TicketVisibilityScope;
+  readonly agentId: string;
+  readonly readsFrozen: boolean;
+}
+
+/** The filters that ask for what a frozen ticket does not show: who it is of, their company and its tags, what its fields say and its number in the other help desk. */
+const BY_WHAT_IS_WITHHELD = ['contactId', 'companyId', 'companyTagIds', 'customFields', 'zendeskNumber'] as const satisfies readonly (keyof TicketListFilterQuery)[];
+
 /** What the store is asked, without the order, the position or the size of a page. */
 export type ResolvedTicketFilters = Omit<TicketListCriteria, 'sort' | 'after' | 'limit'>;
 
@@ -161,10 +172,10 @@ export class TicketListFilters {
   ) {}
 
   /** The scope of an agent's list, or a refusal: a list is for agents (docs/04 "Consultas"); a customer, a service and the system are refused. */
-  scopeOf(actor: ActorRef): Result<{ readonly scope: TicketVisibilityScope; readonly agentId: string }, TicketListNotAllowedError> {
+  scopeOf(actor: ActorRef): Result<GrantedList, TicketListNotAllowedError> {
     const scope = this.access.listScopeOf(actor);
     if (scope === undefined || actor.type !== 'AGENT') return Err(new TicketListNotAllowedError());
-    return Ok({ scope, agentId: actor.agentId });
+    return Ok({ scope, agentId: actor.agentId, readsFrozen: isPrivacyOfficer(actor) });
   }
 
   /**
@@ -173,7 +184,7 @@ export class TicketListFilters {
    */
   async resolve(
     query: TicketListFilterQuery,
-    granted: { readonly scope: TicketVisibilityScope; readonly agentId: string },
+    granted: GrantedList,
   ): Promise<Result<ResolvedTicketFilters | undefined, InvalidTicketQueryError | CustomFieldFilterNeedsProductError>> {
     const typed = this.filtersOf(query, granted.agentId);
     if (typed.isErr()) return typed;
@@ -196,6 +207,7 @@ export class TicketListFilters {
       ...(query.slaAtRiskOnly === true ? { slaAtRiskOnlyAsOf: this.sla.now() } : {}),
       ...(statusIds === undefined ? {} : { statusIds }),
       ...(customFields === undefined ? {} : { customFields }),
+      ...(granted.readsFrozen || !BY_WHAT_IS_WITHHELD.some((filter) => query[filter] !== undefined) ? {} : { withoutFrozen: true as const }),
       scope,
     });
   }

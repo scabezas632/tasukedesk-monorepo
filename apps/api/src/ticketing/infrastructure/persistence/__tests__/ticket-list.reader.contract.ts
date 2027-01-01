@@ -630,6 +630,17 @@ export function ticketListReaderContract(make: () => Promise<TicketListReaderWor
         expect(rows.find((row) => row.id === whole)).not.toHaveProperty('erasedAt');
       });
 
+      // ADR-0191 §5: the row says it, and a search by what is withheld leaves it out.
+      it('says since when the data of a ticket are frozen, and leaves those out when it is asked to', async () => {
+        const frozenAt = new Date('2027-01-09T12:00:00.000Z');
+        const [frozen, whole] = [await seed({ frozenAt }), await seed()];
+        const rows = await world.reader.page({ scope: teamScopeOf(everyone), limit: 50 });
+        expect(rows.find((row) => row.id === frozen)).toMatchObject({ frozenAt });
+        expect(rows.find((row) => row.id === whole)).not.toHaveProperty('frozenAt');
+        expect(await ids({ withoutFrozen: true })).toEqual([whole]);
+        expect((await world.reader.rowsByIds({ scope: teamScopeOf(everyone), withoutFrozen: true }, [frozen, whole])).map((row) => row.id)).toEqual([whole]);
+      });
+
       it('narrows by priority and by topic, and by both, never widening the scope', async () => {
         const [urgent1, urgent2, normal1, normal2] = [
           await seed({ priority: 'URGENT', topicId: TOPIC_1 }),

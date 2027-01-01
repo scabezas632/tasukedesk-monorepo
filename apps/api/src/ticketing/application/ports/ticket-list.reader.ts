@@ -129,6 +129,8 @@ export interface TicketListCriteria {
   readonly bulletinId?: string | null;
   /** The tickets of this customer: the history of a customer. */
   readonly contactId?: string;
+  /** ADR-0191 §5: leave out the tickets whose data are frozen: finding one by something that is withheld would tell it. */
+  readonly withoutFrozen?: true;
   /**
    * ADR-0118 §10, Q9: the tickets whose custom field values match EVERY one of these, each a field of the product asked for (the use case checked the operator against
    * the field's type): an equal value, a MULTI_SELECT holding any of the options, a NUMBER or DATE within a range. Filters, never orders.
@@ -215,6 +217,8 @@ export interface TicketListRow extends Partial<ImportedSource> {
   readonly customFields?: readonly TicketCustomFieldValue[];
   /** ADR-0191 §4: when the data of its person was erased: what is left are its figures. Absent for any other ticket. */
   readonly erasedAt?: Date;
+  /** ADR-0191 §5: since when its data are frozen. The row still has them: who is shown them is for the use case to say (`shownRow`). */
+  readonly frozenAt?: Date;
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { isWithheldFrom } from '../../shared/kernel/frozen-data.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
@@ -13,6 +14,7 @@ import type { TicketActivityEntry } from './ticket-activity.js';
 import type { TicketAccessPolicy } from './ticket-access.policy.js';
 import { encodeTicketCursor } from './ticket-cursor.js';
 import { readerOfTicket } from './ticket-reader.js';
+import { withoutWords } from './ticket-history-words.js';
 
 export interface GetTicketActivityQuery {
   readonly actor: ActorRef;
@@ -85,7 +87,7 @@ export class GetTicketActivity {
     const named = await this.deps.activity.escalationIdsOf(ticket.id);
     const escalationIds = named.length === 0 ? [] : await this.deps.escalations.readableOf(query.actor, named);
     const rows = await this.deps.activity.page({ ticketId: ticket.id, limit: limit + 1, after: after === undefined ? undefined : { occurredAt: after.createdAt, eventId: after.id }, escalationIds });
-    const items = rows.slice(0, limit);
+    const items = isWithheldFrom(query.actor, ticket.toSnapshot()) ? rows.slice(0, limit).map(withoutWords) : rows.slice(0, limit); // ADR-0191 §5
     const last = items.at(-1);
     const linked = [...new Set(items.flatMap((entry) => linkedTicketIdOf(entry) ?? []))];
     const ticketNumbers = linked.length === 0 ? [] : (await this.deps.tickets.findByIds(linked)).map((other) => ({ ticketId: other.id, number: other.number }));

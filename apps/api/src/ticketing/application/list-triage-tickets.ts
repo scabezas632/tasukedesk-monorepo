@@ -1,9 +1,12 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { frozenMarkOf } from '../../shared/kernel/frozen-data.js';
+import type { FrozenMark } from '../../shared/kernel/frozen-data.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { PRIORITY_RANK } from '../domain/ticket-vocabulary.js';
 import { InvalidTicketQueryError } from '../domain/ticketing.errors.js';
 import { TriageNotAllowedError } from '../domain/triage.errors.js';
+import { shownTriageRow } from './frozen-ticket.js';
 import { pageOf } from './list-tickets.js';
 import type { TriageQueueReader, TriageTicketRow } from './ports/triage-queue.reader.js';
 import { decodeListCursor, encodeListCursor } from './ticket-cursor.js';
@@ -19,7 +22,7 @@ export interface ListTriageTicketsQuery {
 }
 
 export interface TriagePage {
-  readonly items: readonly TriageTicketRow[];
+  readonly items: ReadonlyArray<TriageTicketRow & FrozenMark>;
   readonly nextCursor: string | null;
 }
 
@@ -50,7 +53,7 @@ export class ListTriageTickets {
     const items = rows.slice(0, limit);
     const last = items[items.length - 1];
     return Ok({
-      items,
+      items: items.map((row) => ({ ...shownTriageRow(query.actor, row), ...frozenMarkOf(query.actor, row) })), // ADR-0191 §5
       // A ticket in triage has no product and so no SLA clock: its due key is the one of a ticket without a running clock (ADR-0058 §4).
       nextCursor:
         rows.length > limit && last !== undefined ? encodeListCursor({ sort: 'triage', createdAt: last.lastMessageAt, id: last.id, priorityRank: PRIORITY_RANK[last.priority], slaDueKey: NO_SLA_DUE }) : null,

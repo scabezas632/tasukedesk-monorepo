@@ -999,4 +999,44 @@ describe('ListTickets (docs/04 "Consultas": the personal inbox, the queue of a t
       expect(escalations.asked).toBe(0);
     });
   });
+
+  // ADR-0191 §5: the data are there and nobody uses them: the row keeps its figures, and only the privacy officer reads who it is of.
+  describe('a frozen ticket', () => {
+    const frozenAt = new Date('2027-01-09T12:00:00.000Z');
+    const FIELD = '00000000-0000-7000-8000-0000000000f9';
+    const officer = { ...ada, privacyOfficer: true } as ActorRef;
+    const frozenTicket = () =>
+      seed({
+        frozenAt, subject: 'Jane owes us', contact: { displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: OTHER_TEAM }, importedFrom: 'ZENDESK', source: 'EMAIL', externalId: 'zendesk:4711',
+        customFields: [{ fieldId: FIELD, key: 'who', type: 'TEXT', fill: 'MANUAL', value: 'Jane' }],
+      });
+
+    it('shows an agent its figures and nothing of its person', async () => {
+      const id = await frozenTicket();
+      const [row] = expectOk(await run(ada, { customFieldColumns: [FIELD] })).items;
+      expect(row).toMatchObject({ id, statusId: STATUS, frozenAt, contentWithheld: true, subject: null, excerpt: '', companyTagIds: [], customFields: [], contact: { contactId: '00000000-0000-7000-8000-000000000000', companyId: null } });
+      expect(row).not.toHaveProperty('importedFrom');
+      expect(JSON.stringify(row)).not.toMatch(/Jane|4711|invoice/i);
+    });
+
+    it('shows the privacy officer the row whole, and marks no other', async () => {
+      const [id, other] = [await frozenTicket(), await seed()];
+      const rows = expectOk(await run(officer, { customFieldColumns: [FIELD] })).items;
+      const rowOf = (ticketId: string) => rows.find((row) => row.id === ticketId);
+      expect(rowOf(id)).toMatchObject({ frozenAt, subject: 'Jane owes us', externalNumber: '4711', contact: { displayName: 'Jane Doe', contactId: JANE }, customFields: [{ value: 'Jane' }] });
+      expect(rowOf(id)).not.toHaveProperty('contentWithheld');
+      expect(rowOf(other)).not.toHaveProperty('frozenAt');
+      expect(rowOf(other)).not.toHaveProperty('contentWithheld');
+    });
+
+    it('is not found by what it withholds: who it is of, their company, its number in the other help desk', async () => {
+      const id = await frozenTicket();
+      const found = async (actor: ActorRef, query: Omit<ListTicketsQuery, 'actor'>) => expectOk(await run(actor, query)).items.map((item) => item.id);
+      for (const query of [{ contactId: JANE }, { companyId: OTHER_TEAM }, { zendeskNumber: '4711' }]) {
+        expect(await found(ada, query)).toEqual([]);
+        expect(await found(officer, query)).toEqual([id]);
+      }
+      expect(await found(ada, { priorities: ['NORMAL'] })).toEqual([id]); // a figure of it
+    });
+  });
 });

@@ -4,6 +4,7 @@ import type { ListTriageTicketsQuery, TriagedTicket, TriageProductList, TriageSu
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { withFrozenMark } from '../../../shared/infrastructure/http/frozen-mark-wire.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
@@ -50,7 +51,7 @@ export class TriageController {
     const page = orProblem(
       await this.listTriageTickets.execute({ actor, ...(query.limit === undefined ? {} : { limit: query.limit }), ...(query.cursor === undefined ? {} : { cursor: query.cursor }) }),
     );
-    return { items: page.items.map((row) => ({ ...row, contact: { ...row.contact }, createdAt: row.createdAt.toISOString(), lastMessageAt: row.lastMessageAt.toISOString() })), nextCursor: page.nextCursor };
+    return { items: page.items.map((row) => ({ ...withFrozenMark(row), contact: { ...row.contact }, createdAt: row.createdAt.toISOString(), lastMessageAt: row.lastMessageAt.toISOString() })), nextCursor: page.nextCursor };
   }
 
   /** A ticket of the queue (or discarded from it) with its messages, for the triage team; anybody else, and a ticket that has a product, get a 404. */
@@ -61,7 +62,7 @@ export class TriageController {
   async get(@Param({ schema: ticketPath }) path: TicketPath, @CurrentActor() actor: AgentActorRef): Promise<TriageTicketView> {
     const view = orProblem(await this.getTriageTicket.execute({ actor, ticketId: path.id }));
     return {
-      ...view,
+      ...withFrozenMark(view),
       contact: { ...view.contact },
       createdAt: view.createdAt.toISOString(),
       lastMessageAt: view.lastMessageAt.toISOString(),

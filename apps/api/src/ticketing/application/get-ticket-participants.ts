@@ -1,5 +1,6 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { isWithheldFrom } from '../../shared/kernel/frozen-data.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
@@ -65,7 +66,8 @@ export class GetTicketParticipants {
     const conversation = await this.deps.conversations.findByTicket(ticket.id);
     const addresses = conversation.isSome() ? conversation.unwrap().copyRecipients(ticket.toSnapshot().contact.email) : [];
     const awaiting = new Set(conversation.isSome() ? conversation.unwrap().awaitingFirstReply : []);
-    if (!this.deps.access.canReadParticipants(query.actor, ticket)) return Ok({ count: addresses.length });
+    // ADR-0191 §5: of a ticket whose data are frozen, how many they are.
+    if (!this.deps.access.canReadParticipants(query.actor, ticket) || isWithheldFrom(query.actor, ticket.toSnapshot())) return Ok({ count: addresses.length });
     const contacts = await this.contactsOf(addresses, ticket);
     return Ok({
       count: addresses.length,

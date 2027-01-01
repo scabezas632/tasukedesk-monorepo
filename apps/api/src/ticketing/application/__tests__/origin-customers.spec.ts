@@ -52,6 +52,14 @@ describe('OriginCustomers (ADR-0147: the customer an internal request is about)'
     expect(customerOf('request')).toBeUndefined();
   });
 
+  // ADR-0191 §5: the request is of who opened it, and the customer it is about is somebody whose data are frozen.
+  it('names a customer whose data are frozen only to the privacy officer', async () => {
+    const frozen: OriginTicket = { ...customerTicket('origin'), frozenAt: new Date('2027-01-09T12:00:00.000Z') };
+    const namedTo = async (actor: ActorRef) => (await customersOf(new FakeOriginTickets({ request: frozen })).viewerFor(actor, [{ id: 'request', source: 'INTERNAL' }]))('request');
+    expect(await namedTo(agentOf(TI, IMP))).toBeUndefined();
+    expect(await namedTo({ ...agentOf(TI, IMP), privacyOfficer: true } as ActorRef)).toMatchObject({ displayName: 'Jane Doe' });
+  });
+
   it('asks nothing for tickets that are not internal requests, and names nobody for them', async () => {
     const reader = new FakeOriginTickets({ mail: customerTicket('origin') });
     const customerOf = await customersOf(reader).viewerFor(agentOf(TI), [{ id: 'mail', source: 'EMAIL' }]);

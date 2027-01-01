@@ -5,6 +5,7 @@ import { Message } from '../../domain/message.js';
 import { AttachmentExpiredError, AttachmentNotAvailableError, AttachmentNotFoundError, TicketNotFoundError } from '../../domain/ticketing.errors.js';
 import { OpenInternalRequestAttachment } from '../open-internal-request-attachment.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
+import { freezeTicket, officer } from '../../../../test/support/frozen-data.js';
 
 const read = async (content: AsyncIterable<Uint8Array>): Promise<Buffer> => {
   const parts: Buffer[] = [];
@@ -32,6 +33,14 @@ describe('OpenInternalRequestAttachment (ADR-0110 §5: the files of the request 
     const file = expectOk(await open.execute({ ...query(attachmentId, actor), originTicketId: w.originId.toUpperCase() }));
     expect([file.filename, file.contentType, file.size, file.inlinable]).toEqual(['vpn-error.png', 'image/png', content.length, true]);
     expect(await read(file.content)).toEqual(content);
+  });
+
+  // ADR-0191 §5
+  it.each(['originId', 'dependentId'] as const)('hands no file over while the data of the %s are frozen, except to the privacy officer', async (frozen) => {
+    const { attachmentId } = await w.fileOn(w.dependentId, (ids) => w.tiReply('See the screenshot', ids));
+    await freezeTicket(w.tickets, w[frozen]);
+    expectErr(await open.execute(query(attachmentId)), AttachmentNotFoundError);
+    expect(expectOk(await open.execute(query(attachmentId, officer(ada)))).filename).toBe('screenshot.png');
   });
 
   it('hands over the file of a message the requester side wrote', async () => {

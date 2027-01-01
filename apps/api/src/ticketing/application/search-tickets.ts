@@ -1,6 +1,7 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import { counter, GaugeReadTimeoutError, histogram } from '../../shared/application/metrics.js';
 import type { Metrics, TimeLimit } from '../../shared/application/metrics.js';
+import { isPrivacyOfficer } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { Clock } from '../../shared/kernel/clock.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -17,7 +18,7 @@ import { TICKET_SEARCH_ENGINES } from './ports/ticket-search.js';
 import type { TicketSearch, TicketSearchCriteria, TicketSearchEngine, TicketSearchRestriction } from './ports/ticket-search.js';
 import type { TicketSearchSettings } from './ports/ticket-search-settings.js';
 import { decodeSearchCursor, encodeSearchCursor } from './search-tickets-cursor.js';
-import type { TicketListFilterQuery, TicketListFilters } from './ticket-list-filters.js';
+import type { ResolvedTicketFilters, TicketListFilterQuery, TicketListFilters } from './ticket-list-filters.js';
 import { ticketListItemsOf } from './ticket-list-items.js';
 import type { TicketSlaReadout } from './ticket-sla-readout.js';
 
@@ -161,8 +162,9 @@ export class SearchTickets {
     if (paged.isErr()) return paged;
     const resolved = await this.deps.filters.resolve(filterQuery, granted.unwrap());
     if (resolved.isErr()) return resolved;
-    const filters = resolved.unwrap();
-    if (filters === undefined) return Ok({ items: [], degraded: false, truncated: false });
+    if (resolved.unwrap() === undefined) return Ok({ items: [], degraded: false, truncated: false });
+    // ADR-0191 §5: a ticket is not found by words that are withheld, nor by an assistant whoever it works for.
+    const filters = { ...(resolved.unwrap() as ResolvedTicketFilters), ...(isPrivacyOfficer(actor) && restriction === undefined ? {} : { withoutFrozen: true as const }) };
 
     const started = this.deps.clock.now().getTime();
     const found = await this.searchOf(actor.tenantId, { ...filters, text, limit: SEARCH_RESULT_CAP + 1, ...(restriction === undefined ? {} : { restriction }) }, started);

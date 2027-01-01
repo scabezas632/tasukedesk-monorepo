@@ -2,13 +2,9 @@ import type { OutboxDoc } from '../../../shared/infrastructure/persistence/outbo
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { TicketActivityDoc } from './ticket-activity.schema.js';
+import { NO_EXTERNAL_NUMBER, NO_FILE_NAME } from '../../application/ticket-history-words.js';
 
 type Clause = Record<string, unknown>;
-
-/** What is left where the name of a file was: the contract of the history asks for one, and the panel writes a dash for whatever it does not know. */
-const NO_FILE_NAME = '—';
-/** What is left where the number of an imported ticket in its help desk was, which leads to the same conversation there. */
-const NO_EXTERNAL_NUMBER = '-';
 
 interface KeptText {
   readonly fact: string;

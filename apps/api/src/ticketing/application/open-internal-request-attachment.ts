@@ -1,4 +1,5 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { isWithheldFrom } from '../../shared/kernel/frozen-data.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -51,6 +52,9 @@ export class OpenInternalRequestAttachment {
     if (dependentTicketId === undefined) return Err(new TicketNotFoundError());
     const dependency = await dependencies.findByDependentTicket(dependentTicketId);
     if (dependency.isNone() || dependency.unwrap().toSnapshot().originTicketId !== origin.id) return Err(new TicketNotFoundError());
+    const dependent = await tickets.findById(dependentTicketId);
+    // ADR-0191 §5: what is said in a request is of the customer of the ticket it came from too.
+    if (isWithheldFrom(query.actor, origin.toSnapshot()) || (dependent.isSome() && isWithheldFrom(query.actor, dependent.unwrap().toSnapshot()))) return Err(new AttachmentNotFoundError());
 
     const found = await attachments.findById(query.attachmentId);
     if (found.isNone()) return Err(new AttachmentNotFoundError());

@@ -721,6 +721,64 @@ describe('GetTicket (docs/04: the customer sees their own ticket and its PUBLIC 
     expect(expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }))).not.toHaveProperty('erasedAt');
   });
 
+  // ADR-0191 §5: the data are there and nobody uses them: the agent reads that they are frozen, and the privacy officer reads them whole.
+  describe('a frozen ticket', () => {
+    const frozenAt = new Date('2027-01-09T12:00:00.000Z');
+    const officer = { ...agent(ADA, 'AGENT', [TEAM]), privacyOfficer: true } as ActorRef;
+    const freeze = async (): Promise<string> => {
+      const snapshot = (await tickets.findById(ticketId)).unwrap().toSnapshot();
+      const frozen = Ticket.fromSnapshot({
+        ...snapshot, id: ids.next(), number: 'IBU-2002', externalId: 'zendesk:12345', importedFrom: 'ZENDESK', subject: 'Jane owes us', originalSubject: 'I am Jane', systemContext: { sourcePage: { url: 'https://app.test/jane', title: null }, browser: null, os: null, viewport: null, language: null, widgetVersion: null },
+        customFields: [{ fieldId: TOPIC, key: 'who', type: 'TEXT', fill: 'MANUAL', value: 'Jane' }], frozenAt, version: 0,
+      });
+      expectOk(await tickets.save(frozen));
+      const words = [
+        expectOk(Message.customerMessage({ ticketId: frozen.id, productId: PRODUCT, contactId: JANE, body: 'I am Jane Doe' }, contexts.create({ actor: agent(ADA, 'AGENT', [TEAM]) }))),
+        expectOk(Message.internalNote({ ticketId: frozen.id, productId: PRODUCT, agentId: ADA, body: 'Jane called again' }, contexts.create({ actor: agent(ADA, 'AGENT', [TEAM]) }))),
+      ];
+      for (const word of words) expectOk(await messages.save(word));
+      return frozen.id;
+    };
+
+    it('shows an agent its figures and nothing of its person', async () => {
+      const id = await freeze();
+      const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId: id }));
+      expect(view).toMatchObject({
+        viewer: 'AGENT', id, number: 'IBU-2002', frozenAt, contentWithheld: true, subject: null, originalSubject: null, excerpt: '', systemContext: null, customFields: [], messages: [],
+        contact: { contactId: '00000000-0000-7000-8000-000000000000', companyId: null },
+      });
+      expect(JSON.stringify(view)).not.toMatch(/Jane|12345|zendesk/i);
+      expect(view).not.toHaveProperty('importedFrom');
+      expect(view).toHaveProperty('messageCount', (await tickets.findById(id)).unwrap().toSnapshot().messageCount); // a figure
+    });
+
+    it('shows the privacy officer all of it, and that it is frozen', async () => {
+      const view = expectOk(await get.execute({ actor: officer, ticketId: await freeze() }));
+      expect(view).toMatchObject({ viewer: 'AGENT', frozenAt, subject: 'Jane owes us', externalNumber: '12345', contact: { contactId: JANE }, customFields: [{ value: 'Jane' }], messages: [{ body: 'I am Jane Doe' }, { body: 'Jane called again' }] });
+      expect(view).not.toHaveProperty('contentWithheld');
+    });
+
+    it('reads none of its messages, with its thread either', async () => {
+      const id = await freeze();
+      const read = vi.spyOn(messages, 'findByTicket');
+      const { view, thread } = expectOk(await get.readWithThread({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId: id }));
+      expect([thread, view.messages]).toEqual([[], []]);
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    it('still shows its person what they wrote', async () => {
+      const view = expectOk(await get.execute({ actor: customer(), ticketId: await freeze() }));
+      expect(view).toMatchObject({ viewer: 'CONTACT', messages: [{ body: 'I am Jane Doe' }] });
+      expect(view).not.toHaveProperty('frozenAt');
+    });
+
+    it('says nothing of it on any other ticket', async () => {
+      const view = expectOk(await get.execute({ actor: agent(ADA, 'AGENT', [TEAM]), ticketId }));
+      expect(view).not.toHaveProperty('frozenAt');
+      expect(view).not.toHaveProperty('contentWithheld');
+    });
+  });
+
   // ADR-0078 §5: an imported ticket shows the agent where it came from and the number it had there («Zendesk #12345»); the customer reads nothing of it.
   describe('an imported ticket', () => {
     /** A copy of the ticket as the import keeps one; `asImport: false` is a ticket a product opened with a key that only looks like one. */

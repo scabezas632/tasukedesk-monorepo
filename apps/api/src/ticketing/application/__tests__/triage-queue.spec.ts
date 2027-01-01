@@ -21,6 +21,7 @@ import { ListTriageTickets } from '../list-triage-tickets.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { NO_SLA_DUE } from '../../domain/ticket-sla.js';
 import { encodeListCursor } from '../ticket-cursor.js';
+import { FROZEN_AT, officer } from '../../../../test/support/frozen-data.js';
 
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
@@ -117,6 +118,17 @@ describe('the triage queue (ADR-0018, ADR-0051)', () => {
       expect(second).toEqual({ items: [expect.objectContaining({ id: newer })], nextCursor: null });
     });
 
+    // ADR-0191 §5
+    it('shows the figures of a ticket whose data are frozen, and the rest to the privacy officer alone', async () => {
+      const [frozen, whole] = [await store({ frozenAt: FROZEN_AT }), await store()];
+      const rowFor = async (actor: ActorRef, id: string) => expectOk(await list.execute({ actor })).items.find((row) => row.id === id);
+      const row = await rowFor(member, frozen);
+      expect(row).toMatchObject({ subject: null, excerpt: '', frozenAt: FROZEN_AT, contentWithheld: true, messageCount: 1 });
+      expect(JSON.stringify(row)).not.toContain('Jane');
+      expect(await rowFor(officer(member), frozen)).toMatchObject({ subject: 'Which product is this?', contact: { displayName: 'Jane Doe' }, frozenAt: FROZEN_AT });
+      expect(await rowFor(member, whole)).not.toHaveProperty('frozenAt');
+    });
+
     it('refuses an agent in no team with TRIAGE_NOT_ALLOWED, the administrator of the organization included', async () => {
       await store();
       expectErr(await list.execute({ actor: withoutTeam }), TriageNotAllowedError);
@@ -148,6 +160,16 @@ describe('the triage queue (ADR-0018, ADR-0051)', () => {
       expect(read).toMatchObject({ id: ticketId, number: expect.stringMatching(/^TRI-/), source: 'EMAIL', discard: null, subject: 'Which product is this?' });
       expect(read.messages).toEqual([expect.objectContaining({ id: message.id, visibility: 'PUBLIC', author: { type: 'CONTACT', id: '00000000-0000-7000-8000-0000000000c9' }, body: 'Hello, which product?' })]);
       expect(JSON.stringify(read)).not.toContain('jane.canary');
+    });
+
+    // ADR-0191 §5
+    it('shows the figures of one whose data are frozen, and the rest to the privacy officer alone', async () => {
+      const ticketId = await store({ frozenAt: FROZEN_AT });
+      expectOk(await messages.save(expectOk(Message.customerMessage({ ticketId, productId: PRODUCT, contactId: '00000000-0000-7000-8000-0000000000c9', body: 'I am Jane' }, contexts.create({ actor: member })))));
+      const read = expectOk(await view.execute({ actor: member, ticketId }));
+      expect(read).toMatchObject({ id: ticketId, subject: null, originalSubject: null, excerpt: '', messages: [], frozenAt: FROZEN_AT, contentWithheld: true });
+      expect(JSON.stringify(read)).not.toContain('Jane');
+      expect(expectOk(await view.execute({ actor: officer(member), ticketId }))).toMatchObject({ subject: 'Which product is this?', messages: [{ body: 'I am Jane' }], frozenAt: FROZEN_AT });
     });
 
     // ADR-0137 §6: the triage team reads a table of the e-mail in columns too, so the view carries where each one stands.

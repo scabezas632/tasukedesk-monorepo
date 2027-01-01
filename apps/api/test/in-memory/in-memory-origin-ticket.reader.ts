@@ -17,8 +17,8 @@ export class InMemoryOriginTicketReader implements OriginTicketReader {
       const originId = dependency.isSome() ? dependency.unwrap().originTicketId : linked;
       const origin = originId === undefined ? undefined : await this.tickets.findById(originId);
       if (origin === undefined || origin.isNone()) continue;
-      const { id: ticketId, source, productId, contactId, contact } = origin.unwrap().toSnapshot();
-      origins.set(id, { ticketId, source, productId, contact: { contactId, displayName: contact.displayName, companyId: contact.companyId } });
+      const { id: ticketId, source, productId, contactId, contact, frozenAt } = origin.unwrap().toSnapshot();
+      origins.set(id, { ticketId, source, productId, contact: { contactId, displayName: contact.displayName, companyId: contact.companyId }, ...(frozenAt instanceof Date ? { frozenAt } : {}) });
     }
     return origins;
   }

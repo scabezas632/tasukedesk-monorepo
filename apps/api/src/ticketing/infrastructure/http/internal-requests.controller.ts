@@ -6,6 +6,7 @@ import type { InternalRequestMessageAdded, OpenInternalRequestRequest, ReplyToIn
 import { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
+import { withFrozenMark } from '../../../shared/infrastructure/http/frozen-mark-wire.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
 import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
@@ -84,7 +85,7 @@ export class InternalRequestsController {
     const { items } = orProblem(await this.listTicketDependencies.execute({ actor, ticketId: path.id }));
     return {
       items: items.map((item) => ({
-        ...item,
+        ...withFrozenMark(item),
         openedAt: item.openedAt.toISOString(),
         resolvedAt: item.resolvedAt === null ? null : item.resolvedAt.toISOString(),
         messages: item.messages.map((message) => ({
@@ -121,7 +122,7 @@ export class InternalRequestsController {
   async dependencyOrigin(@Param({ schema: ticketPath }) path: TicketPath, @CurrentActor() actor: AgentActorRef): Promise<TicketDependencyOrigin> {
     const { origin } = orProblem(await this.getTicketDependencyOrigin.execute({ actor, ticketId: path.id }));
     if (origin === null) return { origin: null };
-    return { origin: { ...origin, ended: origin.ended === null ? null : { state: origin.ended.state, at: origin.ended.at.toISOString() } } };
+    return { origin: { ...origin, ticket: origin.ticket === null ? null : withFrozenMark(origin.ticket), ended: origin.ended === null ? null : { state: origin.ended.state, at: origin.ended.at.toISOString() } } };
   }
 
   /**

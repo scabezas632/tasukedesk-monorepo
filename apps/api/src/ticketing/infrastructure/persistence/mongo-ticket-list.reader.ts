@@ -90,6 +90,7 @@ export function ticketListFilter(criteria: Omit<TicketListCriteria, 'limit'> & {
     if (statusIds === null) return undefined;
     clauses.push({ [criteria.discarded === true ? 'discard.previous.statusId' : 'statusId']: anyOf(statusIds) });
   }
+  if (criteria.withoutFrozen === true) clauses.push({ frozenAt: null }); // ADR-0191 §5: a residual filter; no ticket of before has the field
   if (criteria.number !== undefined) clauses.push({ number: criteria.number });
   // ADR-0078 §5: an imported ticket by its namespaced key. The source (always EMAIL for an import, ADR-0078 §2) and `$type` repeat the partial unique index on
   // `externalId` (tenant, product, source, key), so each product of the scope is a point read; `importedFrom` keeps out a product's own key that only looks like one.
@@ -283,6 +284,7 @@ export const rowOf = (doc: TicketDoc, columns?: readonly string[]): TicketListRo
     companyTagIds: (doc.companyTagIds ?? []).map(fromBinary),
     ...(columns === undefined ? {} : { customFields: columnValuesOf(doc, columns) ?? [] }),
     ...(doc.erasedAt instanceof Date ? { erasedAt: doc.erasedAt } : {}), // ADR-0191 §4
+    ...(doc.frozenAt instanceof Date ? { frozenAt: doc.frozenAt } : {}), // ADR-0191 §5
   };
 };
 

@@ -56,6 +56,7 @@ const rowOf = (snapshot: TicketSnapshot, companyTagIds: readonly string[], colum
     // ADR-0118 §10: the values of the columns asked for only, like the store
     ...(columns === undefined ? {} : { customFields: snapshot.customFields.filter((v) => columns.includes(v.fieldId)).map((v) => ({ ...v })) }),
     ...(snapshot.erasedAt instanceof Date ? { erasedAt: new Date(snapshot.erasedAt) } : {}),
+    ...(snapshot.frozenAt instanceof Date ? { frozenAt: new Date(snapshot.frozenAt) } : {}),
   };
 };
 
@@ -153,6 +154,7 @@ export class InMemoryTicketListReader implements TicketListReader {
       .filter((s) => status === undefined || placeOf(s)?.statusId === status)
       .filter((s) => statuses === undefined || statuses.includes(placeOf(s)?.statusId))
       .filter((s) => assignees === undefined || assignees.includes(s.assigneeId))
+      .filter((s) => criteria.withoutFrozen !== true || !(s.frozenAt instanceof Date))
       .filter((s) => criteria.number === undefined || s.number === criteria.number)
       .filter((s) => criteria.imported === undefined || (s.importedFrom === criteria.imported.from && s.source === 'EMAIL' && s.externalId === criteria.imported.externalId))
       .filter((s) => criteria.priorities === undefined || criteria.priorities.includes(s.priority))

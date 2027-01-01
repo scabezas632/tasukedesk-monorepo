@@ -1,4 +1,6 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { frozenMarkOf } from '../../shared/kernel/frozen-data.js';
+import type { FrozenMark } from '../../shared/kernel/frozen-data.js';
 import { Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { StatusCategory } from '../../shared/kernel/status-category.js';
@@ -7,6 +9,7 @@ import type { DiscardReason } from '../domain/ticket-vocabulary.js';
 import type { TicketNotFoundError, TicketRelationNotAllowedError } from '../domain/ticketing.errors.js';
 import { loadRelatableTicket } from './relate-tickets.js';
 import type { TicketRelationDeps } from './relate-tickets.js';
+import { shownTicket } from './frozen-ticket.js';
 
 export interface ListRelatedTicketsQuery {
   readonly actor: ActorRef;
@@ -14,7 +17,7 @@ export interface ListRelatedTicketsQuery {
 }
 
 /** One related ticket as a row of the ticket list shows it (ids, number, subject, status, assignee, discard), and when the two were related. Never the customer. */
-export interface RelatedTicketRow {
+export interface RelatedTicketRow extends FrozenMark {
   readonly id: string;
   readonly number: string;
   readonly subject: string | null;
@@ -28,13 +31,13 @@ export interface RelatedTicketRow {
 export type ListRelatedTicketsError = TicketNotFoundError | TicketRelationNotAllowedError;
 
 /** The row of a related ticket; `undefined` for one with no place in a product (a related ticket always had one: it was related out of triage). */
-function rowOf(ticket: Ticket, relatedAt: Date): RelatedTicketRow | undefined {
-  const s = ticket.toSnapshot();
+function rowOf(actor: ActorRef, ticket: Ticket, relatedAt: Date): RelatedTicketRow | undefined {
+  const s = shownTicket(actor, ticket.toSnapshot());
   const state = s.state;
   const place = state.type === 'PRODUCT' ? state : state.type === 'DISCARDED' ? state.previous : null;
   if (place === null) return undefined;
   const discard = state.type === 'DISCARDED' ? { reason: state.reason, discardedAt: state.discardedAt } : null;
-  return { id: s.id, number: s.number, subject: s.subject, statusId: place.statusId, statusCategory: place.statusCategory, assigneeId: s.assigneeId, discard, relatedAt };
+  return { id: s.id, number: s.number, subject: s.subject, statusId: place.statusId, statusCategory: place.statusCategory, assigneeId: s.assigneeId, discard, relatedAt, ...frozenMarkOf(actor, s) };
 }
 
 /**
@@ -53,7 +56,7 @@ export class ListRelatedTickets {
     const found = new Map((await this.deps.tickets.findByIds(relations.map((relation) => relation.otherThan(ticket.id)))).map((each) => [each.id, each]));
     const rows = relations.map((relation) => {
       const other = found.get(relation.otherThan(ticket.id));
-      return other === undefined ? undefined : rowOf(other, relation.relatedAt); // a ticket that can no longer be loaded is left out
+      return other === undefined ? undefined : rowOf(query.actor, other, relation.relatedAt); // a ticket that can no longer be loaded is left out
     });
     return Ok(rows.filter((row): row is RelatedTicketRow => row !== undefined));
   }

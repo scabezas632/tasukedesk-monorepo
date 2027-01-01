@@ -1,3 +1,4 @@
+import { isWithheldFrom } from '../../shared/kernel/frozen-data.js';
 import type { CannedResponseTarget, CannedResponseTargetDirectory, CannedResponseTargetTicket } from '../../canned-responses/application/ports/canned-response-target.directory.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
@@ -13,6 +14,7 @@ import type { Ticket } from '../domain/ticket.js';
 import { customerCustomFieldTextsOf, noteCustomFieldTextsOf } from '../domain/ticket-custom-fields.js';
 import type { TicketCustomFieldValue } from '../domain/ticket-custom-fields.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
+import { shownTicket } from '../application/frozen-ticket.js';
 
 /**
  * Implements the canned-responses port (ADR-0080 §5): the ticket a composer writes on. A ticket is answered to whoever READS it (`TicketAccessPolicy.canRead`,
@@ -34,13 +36,13 @@ export class TicketingCannedResponseTargets implements CannedResponseTargetDirec
     if (actor.type !== 'AGENT') return None; // quick replies are for agents only: the customer who reads their own ticket gets nothing
     if ('ticketId' in target) {
       const ticket = await this.load(target.ticketId);
-      return ticket !== undefined && this.access.canRead(actor, ticket) ? await this.factsOf(ticket) : None;
+      return ticket !== undefined && this.access.canRead(actor, ticket) ? await this.factsOf(actor, ticket) : None;
     }
     const escalationId = canonicalUuid(target.escalationId);
     if (escalationId === undefined || !(await this.escalations.readableOf(actor, [escalationId])).includes(escalationId)) return None;
     const group = await this.groups.groupOf(escalationId);
     const ticket = group.isSome() ? await this.load(group.unwrap().originTicketId) : undefined;
-    return ticket === undefined ? None : await this.factsOf(ticket);
+    return ticket === undefined ? None : await this.factsOf(actor, ticket);
   }
 
   private async load(ticketId: string): Promise<Ticket | undefined> {
@@ -50,11 +52,12 @@ export class TicketingCannedResponseTargets implements CannedResponseTargetDirec
     return found.isSome() ? found.unwrap() : undefined;
   }
 
-  private async factsOf(ticket: Ticket): Promise<Option<CannedResponseTargetTicket>> {
-    const { id, productId, number, topicId, contact, customFields: values } = ticket.toSnapshot();
+  private async factsOf(actor: ActorRef, ticket: Ticket): Promise<Option<CannedResponseTargetTicket>> {
+    const stored = ticket.toSnapshot();
+    const { id, productId, number, topicId, contact, customFields: values } = shownTicket(actor, stored); // ADR-0191 §5: nothing of the person while it is frozen
     if (productId === null) return None; // a ticket in triage has no product, so no quick reply
     const customFields = values.length === 0 ? { customer: {}, internal: {} } : await this.textsOf(productId, values);
-    return Some({ ticketId: id, productId, ticketNumber: number, topicId, contactFirstName: contactFirstNameOf(contact.displayName), customFields });
+    return Some({ ticketId: id, productId, ticketNumber: number, topicId, contactFirstName: isWithheldFrom(actor, stored) ? '' : contactFirstNameOf(contact.displayName), customFields });
   }
 
   /** ADR-0118 §13: the text of the values by the catalog of the product now (a CHECKBOX in its customer language): what the customer sees, and what a note may show. */

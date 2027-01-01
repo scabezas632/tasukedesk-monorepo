@@ -11,6 +11,7 @@ import type { ContactActor } from '../../../contacts/infrastructure/http/contact
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { RequireScopes } from '../../../identity/infrastructure/http/api-key.guard.js';
+import { withFrozenMark } from '../../../shared/infrastructure/http/frozen-mark-wire.js';
 import { ApiNoContent } from '../../../shared/infrastructure/http/openapi/api-no-content.decorator.js';
 import { ApiOk } from '../../../shared/infrastructure/http/openapi/api-ok.decorator.js';
 import { ApiProblems } from '../../../shared/infrastructure/http/openapi/api-problems.decorator.js';
@@ -103,7 +104,7 @@ const emailToWire = ({ quotedMessages, ...email }: NonNullable<AgentTicketView['
 
 /** A row of the list, of a search (ADR-0082 §5) or of the tickets behind a figure (ADR-0192 §6), the same item, on the wire: its instants as ISO text. */
 export const ticketListItemToWire = ({ sla, customFields, erasedAt, ...row }: TicketListItem): WireTicketList['items'][number] => ({
-  ...row,
+  ...withFrozenMark(row),
   ...slaToWire(sla),
   createdAt: iso(row.createdAt),
   lastMessageAt: iso(row.lastMessageAt),
@@ -125,7 +126,7 @@ function toWire(view: TicketView): WireTicketView {
   }
   const { sla, fieldAttachments, erasedAt, ...rest } = view;
   return {
-    ...rest,
+    ...withFrozenMark(rest),
     ...slaDetailToWire(sla),
     createdAt: iso(view.createdAt),
     lastMessageAt: iso(view.lastMessageAt),

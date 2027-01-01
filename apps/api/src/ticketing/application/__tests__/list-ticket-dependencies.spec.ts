@@ -26,6 +26,8 @@ import { GetTicketDependencyOrigin } from '../get-ticket-dependency-origin.js';
 import { ListTicketDependencies, MAX_DEPENDENCY_MESSAGES } from '../list-ticket-dependencies.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
 import { Message } from '../../domain/message.js';
+import { freezeTicket, FROZEN_AT, officer } from '../../../../test/support/frozen-data.js';
+import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 
 describe('ListTicketDependencies (ADR-0110 §4, §5: what the origin ticket shows of the tickets it depends on)', () => {
   let w: Awaited<ReturnType<typeof internalRequestWorld>>;
@@ -74,6 +76,17 @@ describe('ListTicketDependencies (ADR-0110 §4, §5: what the origin ticket show
     expect(item?.messages.map((m) => m.body)).toEqual([DESCRIPTION, TI_REPLY]);
     expect(item?.earlierMessagesOmitted).toBe(false);
     expect(JSON.stringify(item)).not.toContain(CUSTOMER_BODY);
+  });
+
+  // ADR-0191 §5: a request keeps what the customer said too, so it says nothing while the data of either ticket are frozen.
+  it.each(['originId', 'dependentId'] as const)('says nothing of the conversation while the data of the %s are frozen, except to the privacy officer', async (frozen) => {
+    await freezeTicket(w.tickets, w[frozen]);
+    const [item] = expectOk(await list.execute({ actor: ada, ticketId: w.originId })).items;
+    expect(item).toMatchObject({ number: 'TI-7', subject: null, messages: [], earlierMessagesOmitted: false, frozenAt: FROZEN_AT, contentWithheld: true });
+    const [read] = expectOk(await list.execute({ actor: officer(ada), ticketId: w.originId })).items;
+    expect(read).toMatchObject({ subject: 'VPN down', frozenAt: FROZEN_AT });
+    expect(read?.messages.map((m) => m.body)).toEqual([DESCRIPTION, TI_REPLY]);
+    expect(read).not.toHaveProperty('contentWithheld');
   });
 
   it('lists the files of the public conversation as its requester reads them: none of a note, an unsent reply, a derived file or one held by the scanner', async () => {
@@ -156,6 +169,15 @@ describe('GetTicketDependencyOrigin (ADR-0110 §4: the dependent ticket says it 
     const both = { ...bob, memberships: [...(bob.type === 'AGENT' ? bob.memberships : []), { productId: '00000000-0000-7000-8000-0000000000aa', role: 'SUPERVISOR' as const }] };
     const found = expectOk(await origin.execute({ actor: both, ticketId: w.dependentId }));
     expect(found.origin?.ticket).toEqual({ ticketId: w.originId, subject: 'Canary subject of the customer', statusId: '00000000-0000-7000-8000-0000000000c1', statusCategory: 'NEW', discarded: false });
+  });
+
+  // ADR-0191 §5
+  it('does not say the subject of an origin whose data are frozen, except to the privacy officer', async () => {
+    const both: ActorRef = { ...bob, memberships: [...(bob.type === 'AGENT' ? bob.memberships : []), { productId: '00000000-0000-7000-8000-0000000000aa', role: 'SUPERVISOR' as const }] } as ActorRef;
+    await freezeTicket(w.tickets, w.originId);
+    const readBy = async (actor: ActorRef) => expectOk(await origin.execute({ actor, ticketId: w.dependentId })).origin?.ticket;
+    expect(await readBy(both)).toMatchObject({ ticketId: w.originId, subject: null, frozenAt: FROZEN_AT, contentWithheld: true });
+    expect(await readBy(officer(both))).toMatchObject({ subject: 'Canary subject of the customer', frozenAt: FROZEN_AT });
   });
 
   it('answers no origin for a ticket no internal request opened, and "not found" to whoever does not read the ticket', async () => {

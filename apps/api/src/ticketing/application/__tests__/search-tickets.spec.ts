@@ -212,6 +212,18 @@ describe('SearchTickets (ADR-0082 §3, §5: text search over the tickets an agen
       expect(text.asked[1]).toMatchObject({ statusCategories: ['OPEN'], scope: { memberProductIds: [PRODUCT] } });
     });
 
+    // ADR-0191 §5: finding a ticket by words that are withheld would tell them.
+    it('finds no frozen ticket for an agent, and does for the privacy officer, never through an assistant', async () => {
+      const whole = await seed({ subject: 'Reembolso' });
+      const frozen = await seed({ subject: 'Reembolso', frozenAt: new Date('2027-01-09T12:00:00.000Z') });
+      const officer = { ...ada, privacyOfficer: true } as ActorRef;
+      const foundBy = async (query: Partial<SearchTicketsQuery>) => expectOk(await run(query)).items.map((item) => item.id).sort();
+      expect(await foundBy({})).toEqual([whole]);
+      expect(await foundBy({ actor: officer })).toEqual([whole, frozen].sort());
+      expect(await foundBy({ actor: officer, restriction: { messages: { visibility: 'PUBLIC', productIds: [PRODUCT] } } })).toEqual([whole]);
+      expect(text.asked.map(({ withoutFrozen }) => withoutFrozen)).toEqual([true, undefined, true]);
+    });
+
     // ADR-0104 §6: the restriction of the MCP reaches the engine as it was given; the panel's search never has one.
     it('hands the engine the restriction of a restricted search, and none to the panel', async () => {
       await seed({ subject: 'Reembolso' });

@@ -1,4 +1,6 @@
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import { frozenMarkOf } from '../../shared/kernel/frozen-data.js';
+import type { FrozenMark } from '../../shared/kernel/frozen-data.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { TicketNotFoundError } from '../domain/ticketing.errors.js';
@@ -7,6 +9,7 @@ import type { InterlocutorView, TicketDependencyReadDeps, TicketStanding } from 
 import { originEndNow } from './follow-origin-ticket.js';
 import type { OriginEndState } from '../domain/ticket-dependency.js';
 import { loadTicket } from './load-ticket.js';
+import { shownTicket } from './frozen-ticket.js';
 
 /** ADR-0154 §2: how the origin ticket stands as ended, and since when. */
 export interface DependencyOriginEnd {
@@ -22,7 +25,7 @@ export interface DependencyOriginView {
   /** ADR-0154 §2: whether the origin ticket ended (solved, closed or discarded) and since when, for everyone who reads the dependent ticket; `null` while it has not. */
   readonly ended: DependencyOriginEnd | null;
   /** The origin ticket itself, only for whoever also reads it (ADR-0063); `null` for everyone else. */
-  readonly ticket: ({ readonly ticketId: string; readonly subject: string | null } & TicketStanding) | null;
+  readonly ticket: ({ readonly ticketId: string; readonly subject: string | null } & TicketStanding & FrozenMark) | null;
 }
 
 export interface GetTicketDependencyOriginQuery {
@@ -61,7 +64,7 @@ export class GetTicketDependencyOrigin {
         productName: await d.productNameOf(originProductId),
         ended: originEndNow(origin),
         interlocutor: { agentId: interlocutorId, displayName: await agentNames(d.agents)(interlocutorId) },
-        ticket: readable ? { ticketId: origin.id, subject: origin.toSnapshot().subject, ...standingOf(origin) } : null,
+        ticket: readable ? { ticketId: origin.id, subject: shownTicket(query.actor, origin.toSnapshot()).subject, ...standingOf(origin), ...frozenMarkOf(query.actor, origin.toSnapshot()) } : null,
       },
     });
   }

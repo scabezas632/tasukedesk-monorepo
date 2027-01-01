@@ -6,7 +6,7 @@ import type { TicketDependencyDoc } from './ticket-dependency.schema.js';
 import type { TicketDoc } from './ticket.schema.js';
 
 /** What is read of the ticket a request came from: its customer's name and company, never their address (golden rule 7, ADR-0147 §3). */
-export const ORIGIN_TICKET_PROJECTION = { source: 1, productId: 1, contactId: 1, 'contact.pii.displayName': 1, 'contact.companyId': 1 } as const;
+export const ORIGIN_TICKET_PROJECTION = { source: 1, productId: 1, contactId: 1, 'contact.pii.displayName': 1, 'contact.companyId': 1, frozenAt: 1 } as const;
 
 /**
  * ADR-0147 §2: the tickets a page of internal requests came from. At most three queries whatever the size of the page: the dependencies (the unique index on the
@@ -42,4 +42,5 @@ const originOf = (doc: TicketDoc): OriginTicket => ({
   source: doc.source as TicketSource,
   productId: doc.productId === null ? null : fromBinary(doc.productId),
   contact: { contactId: fromBinary(doc.contactId), displayName: doc.contact.pii.displayName, companyId: doc.contact.companyId === null ? null : fromBinary(doc.contact.companyId) },
+  ...(doc.frozenAt instanceof Date ? { frozenAt: doc.frozenAt } : {}),
 });
