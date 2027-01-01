@@ -1,7 +1,7 @@
 # ADR-0192: Tableros de informes personalizados
 
 - Estado: Aceptada (2026-12-31)
-- Implementación: Parcial (la primera etapa está completa; la segunda, §8 y el retiro de «Tiempo en estado», está en construcción)
+- Implementación: Completa
 - Fecha: 2026-12-31
 - Decidido por el dueño del producto, 2026-12-31:
   - Un informe personalizado es un **tablero**: una página con varios gráficos que cada equipo compone (§1).
@@ -19,9 +19,12 @@
 - El 2026-12-31 aceptó el resto, con los valores propuestos, y qué pasa con la página fija «Tiempo en estado» («Pregunta resuelta»).
 - El 2027-01-01 autorizó la segunda etapa y decidió que los tableros de varios productos tienen su propia sección en
   «Organización», que los crean los supervisores de **todos** sus productos, y que «Tiempo en estado» se retira en esta etapa (§8).
+  Antes de retirarla pidió sumar a los tableros las dos cosas que solo tenía esa página: el tiempo acumulado (§2) y el grupo y el
+  alias del widget (§3).
 - Relacionada con: [ADR-0089](0089-metricas-csat-en-analytics-y-visibilidad-del-informe.md) (rol mínimo de un informe),
   [ADR-0110](0110-solicitudes-internas-a-otro-producto.md) (solicitudes internas),
   [ADR-0114](0114-tiempo-en-cada-estado.md) (marcas de estado),
+  [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (grupo y alias por los que entra un ticket),
   [ADR-0118](0118-campos-personalizados-del-ticket.md) (§13: la analítica por campo que quedó para este ADR),
   [ADR-0120](0120-catalogo-de-campos-de-la-organizacion.md) (la dimensión común entre productos),
   [ADR-0164](0164-indicadores-de-soporte-para-un-servidor.md) y
@@ -92,6 +95,8 @@ Las definiciones son las de los informes y las API que ya existen, para que dos 
 | Solicitudes internas | Enviadas, recibidas y tiempo de espera (ADR-0110 §6) | Apertura |
 
 - Los tiempos muestran **mediana y promedio**, en horas corridas o en horas hábiles del calendario actual del producto.
+- El tiempo en cada estado y la espera de una solicitud muestran además el **acumulado**: cuánto suman todos los tickets juntos. Dice
+  dónde se va el tiempo del equipo. En los demás tiempos, la suma no responde ninguna pregunta y no se muestra.
 - No cuentan los tickets descartados, pero **sí sus derivaciones y sus solicitudes internas**: esas tarjetas miden el trabajo de cada
   equipo, que existió aunque el ticket se haya descartado después. Puede haber, entonces, derivaciones de tickets que no están en las
   otras tarjetas.
@@ -102,12 +107,14 @@ Las definiciones son las de los informes y las API que ya existen, para que dos 
 
 | Medidas | Se agrupan por |
 |---|---|
-| De tickets | Día, semana o mes; estado o su categoría; prioridad; tema; agente; empresa; canal; etiqueta; campo personalizado |
+| De tickets | Día, semana o mes; estado o su categoría; prioridad; tema; agente; empresa; canal; etiqueta; grupo de productos y alias del widget; campo personalizado |
 | Derivaciones | Día, semana o mes; equipo |
 | Solicitudes internas | Día, semana o mes; el otro producto |
 
 - Un campo personalizado sirve para agrupar si es de lista (`SELECT` o `MULTI_SELECT`) o una casilla (`CHECKBOX`). Nunca un texto
   libre, que puede traer datos personales.
+- El grupo y el alias son los del widget por el que **entró** el ticket (ADR-0116 §8), y no cambian. Los tickets de otros canales van en
+  «Sin grupo» y «Sin alias». Un alias se muestra con su grupo, porque dos grupos pueden tener un alias igual.
 - Con etiquetas o un campo `MULTI_SELECT`, un ticket cuenta en cada valor que tiene. La tarjeta avisa que las filas suman más que el total.
 - Se agrupa por el valor **actual** del ticket, igual que en ADR-0165. Si hoy cambia el tema de un ticket de marzo, marzo cambia.
 - Los filtros son las mismas dimensiones. Si un filtro nombra algo que ya no existe, la tarjeta lo dice y no muestra una cifra: quitar
@@ -178,7 +185,7 @@ Al eliminar un producto (ADR-0115) se eliminan sus tableros.
 
 | Medidas | Se agrupan por |
 |---|---|
-| De tickets | Día, semana o mes; producto; categoría de estado; prioridad; canal; empresa; campo de la organización (ADR-0120) |
+| De tickets | Día, semana o mes; producto; categoría de estado; prioridad; canal; empresa; grupo de productos y alias del widget; campo de la organización (ADR-0120) |
 | Derivaciones | Día, semana o mes; producto; equipo |
 | Solicitudes internas | Día, semana o mes; producto; el otro producto |
 
@@ -199,7 +206,9 @@ Al eliminar un producto (ADR-0115) se eliminan sus tableros.
 **Se retira la página «Tiempo en estado»** (ADR-0114), con su ajuste de rol mínimo
 
 - Una migración crea en cada producto el tablero «Tiempo en estado», con esa medida y el **mismo rol mínimo** que tenía la página, para
-  que nadie gane ni pierda acceso. Como el tablero «General», se puede editar o eliminar, y no vuelve.
+  que nadie gane ni pierda acceso. Trae las cifras de la página: por categoría y por estado, en tiempo real y en horas hábiles, con el
+  acumulado. Como el tablero «General», se puede editar o eliminar, y no vuelve.
+- La dirección de la página abre los tableros del producto, para quien la tenga guardada.
 - Un producto nuevo no lo trae: la tarjeta está entre las ya preparadas.
 - En la API, las lecturas quedan marcadas como obsoletas (`deprecated`) hasta `/v2` y guardar el ajuste responde 410, como se hizo con
   los ajustes que pasaron a ser automatizaciones (ADR-0085 §9).
@@ -248,7 +257,8 @@ La segunda etapa (§8), autorizada el 2027-01-01:
 6. El cálculo sobre una lista de productos.
 7. Los tableros de la organización en la API: permisos, guardado y rutas.
 8. Su sección en el panel.
-9. El retiro de «Tiempo en estado», con su migración.
+9. El tiempo acumulado, y el grupo y el alias del widget, en los tableros de las dos etapas.
+10. El retiro de «Tiempo en estado», con su migración.
 
 ## Consecuencias
 

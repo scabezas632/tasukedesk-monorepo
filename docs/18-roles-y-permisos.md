@@ -287,9 +287,21 @@ Nada de esto se puede hacer con un token de acceso personal.
 |---|---|---|---|---|---|
 | Reporte de satisfacción | Según ajuste ⁵ | Según ajuste ⁵ | Según ajuste ⁵ | ✅ | ❌ |
 | Desglose del reporte por persona asignada | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Ver un tablero de informes del producto | Según el tablero ²² | Según el tablero ²² | Según el tablero ²² | ✅ | ❌ |
+| Ver en un tablero las tarjetas por agente | ❌ | ❌ | ✅ | ✅ | ❌ |
+| Crear, editar o eliminar un tablero del producto | ❌ | ❌ | ✅ ²² | ✅ | ❌ |
+| Ver un tablero de varios productos (en «Organización») | Según el tablero ²³ | Según el tablero ²³ | Según el tablero ²³ | Según el tablero ²³ | ❌ |
+| Crear, editar o eliminar un tablero de varios productos | ❌ | ❌ | ✅ ²³ | ✅ ²³ | ❌ |
 
 ⁵ Cada producto elige el rol mínimo que ve el reporte; por defecto, solo el Administrador del producto. El ajuste admite
-también al Lector (ADR-0121). El reporte de tiempo en estado tiene su propio rol mínimo, que no admite al Lector.
+también al Lector (ADR-0121).
+
+²² Cada tablero tiene su rol mínimo, desde Lector hasta Administrador del producto; uno nuevo es para supervisores y administradores
+([ADR-0192](adr/0192-tableros-de-informes.md) §4). Nadie elige un rol más alto que el suyo. El tablero «Tiempo en estado» nació con el
+rol mínimo que tenía el reporte al que reemplaza.
+
+²³ El rol hace falta en **todos** los productos del tablero (ADR-0192 §8): el mínimo para verlo, y Supervisor o más para crearlo,
+editarlo o eliminarlo. Administrar la organización no alcanza.
 
 Los filtros por grupo de productos y por alias no cambian quién ve un reporte: siguen su acceso.
 

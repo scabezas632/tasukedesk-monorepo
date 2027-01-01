@@ -291,7 +291,8 @@ Las notas anteriores se escribieron antes de implementar; las marcadas *(propues
   recibe la proyección sin correo aunque una membresía de equipo quede mientras corre la limpieza del cambio de rol. Lo
   fijan las pruebas de la política.
 - **Informes:** `reportMinimumRole` admite `VIEWER` (`packages/contracts/src/satisfaction-survey-settings.ts`); el rol
-  mínimo del informe de tiempo en estado no lo admite.
+  mínimo del informe de tiempo en estado no lo admitía. Ese informe es ahora un tablero, que sí puede ser para un `VIEWER`
+  ([ADR-0192](0192-tableros-de-informes.md) §4 y §8).
 - **MCP:** `search_tickets` suma `company` y `contactEmail` (`packages/contracts/src/mcp.ts`,
   `apps/api/src/mcp/application/search-ticket-facts.ts`, `apps/api/src/contacts/application/company-lookup.ts`).
 - **Slack:** el Inicio del Lector (`compose-slack-home.ts`) lista los tickets abiertos de cada producto donde es Lector, a lo

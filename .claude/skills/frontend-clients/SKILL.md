@@ -203,6 +203,9 @@ clients are thin.
   `utils/report-layout.ts` (the cells, what makes room, the sizes) and `assets/css/dashboard-grid.css`, which share their numbers, and the limits are the contract's
   (`REPORT_GRID_COLUMNS`…). `useCardArranging` holds a card by a pointer; `DashboardCanvas.vue` gives the same by the keyboard and by buttons: change the three ways
   together. A place never changes the figures, so nothing is asked again for it (`computedBy`).
+- Report dashboards of several products (ADR-0192 §8, `/platform/reports`) are the same components with another address (`useOrganizationReports`, `useStoredDashboard`)
+  and other sources: `DraftSources` says what a card may measure and group by in each of the two, so a dimension is offered by its scope, never by an `if` in a page.
+  Who sees or builds one depends on a role in every product of its list, and the API says so; administering the organization gives none.
 - Reports: a page with a period takes it from `useReportPeriod` (with `UiDateRange`, `open-end="today"`) and its headline figures from
   `components/reports/ReportTiles.vue`, where `null` is «no data», never 0. What needs tickets and articles at once (ADR-0170 §4, «Temas sin
   artículo», `uncoveredTopics`) is joined in the panel from two reads: `knowledge` and `ticketing` never import each other.

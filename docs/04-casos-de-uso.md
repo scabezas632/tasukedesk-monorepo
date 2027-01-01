@@ -797,7 +797,8 @@ encuesta (migración de datos). Hay a lo sumo 20 motivos activos y 100 en total.
 (`.../time-in-status-metrics`) aceptan `groupId` y `aliasId` opcionales: el primero deja los tickets que entraron por ese
 grupo y el segundo los que entraron con ese alias; los dos juntos deben cumplirse. Los eventos que alimentan las
 proyecciones llevan los dos ids; las filas anteriores no tienen grupo ni alias. En el panel, los selectores de grupo y de
-alias de cada informe, que leen `GET /v1/products/:productId/aliases`.
+alias del informe de satisfacción, que leen `GET /v1/products/:productId/aliases`. En los tableros de informes, el grupo y el alias
+son dos dimensiones más para agrupar y filtrar.
 
 Tiempo en cada estado ([ADR-0114](adr/0114-tiempo-en-cada-estado.md) §6). Sale de la proyección `ticket_status_facts`
 de `analytics`: un documento por ticket con una marca de entrada por estado y `aggregateVersion`, alimentado por el
@@ -807,8 +808,9 @@ consumidor `analytics-ticket-status-facts` y cargado al inicio desde el outbox p
 | Endpoint | Respuesta | Reglas |
 |---|---|---|
 | `GET /v1/tickets/:ticketId/time-in-status` | 200, tramos por estado | Tiempo de reloj y horas hábiles por estado, con los tramos en orden y los del sistema marcados. Lo ve quien puede leer el ticket (ADR-0063). Un ticket movido incluye los tramos de su origen directo, solo con los campos de ADR-0114 §1.9. En el panel, la sección «Tiempo en cada estado» del ticket, que se abre a pedido |
-| `GET /v1/products/:productId/time-in-status-metrics?from&to` | 200, por categoría con desglose por estado | Tiempo total, tickets que pasaron por ahí y promedio por ticket, en segundos de reloj y en horas hábiles con el calendario vigente del producto. Periodo de hasta 366 días; con más de 4 000 tickets medidos, 422 `TIME_IN_STATUS_PERIOD_TOO_LARGE` sobre `from`. Acceso desde el rol del ajuste. En el panel, «Tiempo en cada estado» bajo Tickets (`/product/time-in-status`) |
-| `GET` / `PUT /v1/products/:productId/time-in-status-report` | 200 `{ minimumRole }` / 204 | Rol mínimo del informe (`timeInStatusReport.minimumRole`: `AGENT`, `SUPERVISOR` o `PRODUCT_ADMIN`; por defecto `PRODUCT_ADMIN`). Lo lee cualquier agente con un rol en el producto y lo cambia el `PRODUCT_ADMIN`, con auditoría. Es independiente del rol del informe de satisfacción (ADR-0089) |
+| `GET /v1/products/:productId/time-in-status-metrics?from&to` (obsoleta) | 200, por categoría con desglose por estado | Tiempo total, tickets que pasaron por ahí y promedio por ticket, en segundos de reloj y en horas hábiles con el calendario vigente del producto. Periodo de hasta 366 días; con más de 4 000 tickets medidos, 422 `TIME_IN_STATUS_PERIOD_TOO_LARGE` sobre `from`. Acceso desde el rol del ajuste. El panel ya no la usa: sus cifras están en el tablero «Tiempo en estado» de cada producto (ADR-0192 §8) |
+| `GET /v1/products/:productId/time-in-status-report` (obsoleta) | 200 `{ minimumRole }` | El rol mínimo que tenía el informe, tal como quedó guardado. Solo acota la lectura anterior |
+| `PUT /v1/products/:productId/time-in-status-report` (retirada) | 410 `TIME_IN_STATUS_REPORT_MOVED_TO_DASHBOARDS` | No guarda nada: cada tablero tiene su propio rol mínimo (ADR-0192 §4) |
 
 Tableros de informes de un producto ([ADR-0192](adr/0192-tableros-de-informes.md)). Un supervisor arma una página con gráficos; quien
 la ve cambia el período, abre los tickets de una cifra y descarga la tabla. Las cifras se calculan al pedirlas. Todas las rutas son
@@ -824,6 +826,18 @@ de agentes, bajo `/v1/products/:productId/report-dashboards`.
 | `POST /preview` | 200, el resultado de una tarjeta sin guardar | Solo quien puede crear. Va sin `place`: el lugar no cambia las cifras |
 | `GET /:id/cards/:cardId/result?from&to` | 200, grupos y cifras | Días de calendario en la zona del producto, hasta 366. Nunca una cifra parcial: si el período trae más de lo que una tarjeta lee, 422 `REPORT_PERIOD_TOO_LARGE`. Una tarjeta por agente es 404 `REPORT_CARD_NOT_FOUND` por debajo de `SUPERVISOR` |
 | `GET /:id/cards/:cardId/tickets` | 200, los tickets de un grupo, por páginas | Salen del mismo cálculo que la cifra, con el acceso de siempre a cada ticket: uno que quien pide no puede listar cuenta en `total` y no aparece |
+
+Tableros de informes de varios productos ([ADR-0192](adr/0192-tableros-de-informes.md) §8). Son las mismas rutas, respuestas y errores,
+bajo `/v1/report-dashboards`; en el panel, «Informes» en «Organización». Cambia esto:
+
+| Tema | Regla |
+|---|---|
+| Lista de productos | `productIds`, de 2 a 50, propia del tablero. El primero pone la zona horaria de los días |
+| Verlo | El rol mínimo en **todos** los productos de la lista. Si falta en uno, 404 `REPORT_DASHBOARD_NOT_FOUND`, también para el administrador de la organización |
+| Crearlo, editarlo o eliminarlo | `SUPERVISOR` o `PRODUCT_ADMIN` en todos, los de antes del cambio y los nuevos, para un rol que no supere el menor de los propios |
+| Cantidad | Hasta 20 en la organización (409 `REPORT_DASHBOARD_LIMIT_REACHED`) |
+| Agrupar y filtrar | Solo lo que significa lo mismo en todos: nunca temas, estados, etiquetas ni campos de un producto, ni agentes |
+| Eliminar un producto | Sale de las listas. El tablero que se queda sin ninguno se elimina |
 
 Indicadores de soporte para otro sistema ([ADR-0164](adr/0164-indicadores-de-soporte-para-un-servidor.md)). Los lee un
 servidor con una API key que tenga `analytics:read`, nunca un agente ni un navegador.

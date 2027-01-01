@@ -4,7 +4,8 @@
 - Implementación: Completa (proyección `ticket_status_facts`, carga inicial, ajuste de acceso, API de la vista del ticket
   y del informe, sección en el ticket y página del informe en el panel)
 - Modificada por: [ADR-0116](0116-grupos-de-productos-en-el-widget.md) (el informe de tiempo en cada estado se filtra por grupo y
-  por alias)
+  por alias) y [ADR-0192](0192-tableros-de-informes.md) §8 (la página del informe y su ajuste de rol mínimo se retiran: cada producto
+  tiene en su lugar un tablero con las mismas cifras y el mismo rol)
 - Fecha: 2026-11-16
 - Decisiones del dueño del producto: 2026-11-16. Decidió quién usa la medición, quién la ve, sus unidades, qué pasa con
   los tickets importados y movidos, cómo se agrupa, qué pasa con `CLOSED`, qué ajuste da acceso al informe y con qué
@@ -162,6 +163,10 @@ estado no es el tiempo de SLA: las pausas del SLA dependen también de la marca 
 
 > Modificado por [ADR-0116](0116-grupos-de-productos-en-el-widget.md) §15: el informe se filtra también por grupo
 > (`groupId`) y por alias (`aliasId`).
+
+> Modificado por [ADR-0192](0192-tableros-de-informes.md) §8 (2027-01-01): el panel ya no tiene la página del informe, sino el tablero
+> «Tiempo en estado» de cada producto. En la API, las lecturas siguen hasta `/v2`, marcadas como obsoletas, y guardar el rol mínimo
+> responde 410. La vista del ticket no cambia.
 
 ### 7. Carga inicial desde el outbox
 

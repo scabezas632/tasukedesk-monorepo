@@ -13,7 +13,8 @@
   del producto se filtran por grupo y por alias (§15), y la forma de la API: el mismo `<tasuke-widget>` con un
   atributo `group-key`, las rutas del cliente de siempre y una ruta nueva para los alias (§2, §9).
 - Fecha: 2026-11-17
-- Modificada por: [ADR-0163](0163-marca-y-paginas-publicas.md) (§5: un grupo hereda también de la marca de la organización)
+- Modificada por: [ADR-0163](0163-marca-y-paginas-publicas.md) (§5: un grupo hereda también de la marca de la organización) y
+  [ADR-0192](0192-tableros-de-informes.md) (§15: los tableros de informes también agrupan por grupo y por alias)
 - Modifica: [ADR-0023](0023-identidad-del-cliente-en-el-widget.md) (el widget también se monta con
   la clave de un grupo, cuyo emisor verifica el token),
   [ADR-0030](0030-workspace-multi-tenant.md) (§3 y §6: el directorio global guarda también el emisor de cada grupo, y
@@ -188,6 +189,10 @@ corresponde.
     el `groupId` y el `aliasId` del ticket (ids, nunca etiquetas), y las filas anteriores quedan sin grupo ni alias,
     como pasó con el tema en ADR-0089. El panel nombra el grupo solo en el filtro de los informes, que es de los
     agentes.
+
+    > Modificado por [ADR-0192](0192-tableros-de-informes.md) §3 y §8 (2027-01-01): el informe de tiempo en cada estado es ahora un
+    > tablero, y una tarjeta puede filtrar y también **agrupar** por grupo y por alias, así que sus cifras nombran el grupo. Sigue
+    > siendo solo para agentes.
 
 **Ejemplo (iBuilder).** Un grupo con Mesa de Ayuda, Implementación y Facturaciones ofrece los alias «Anomalía en el
 sistema», «Apoyo en la configuración del proyecto» y «Asesoría o Capacitación» (Mesa de Ayuda); «Nueva Obra»
