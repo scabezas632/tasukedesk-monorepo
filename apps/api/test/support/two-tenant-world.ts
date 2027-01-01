@@ -29,6 +29,7 @@ import { fromBinary, toBinary } from '../../src/shared/infrastructure/persistenc
 import type { Binary } from '../../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { ScheduledTaskRunner } from '../../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../../src/shared/infrastructure/scheduling/scheduling.tokens.js';
+import { UuidV7IdGenerator } from '../../src/shared/infrastructure/uuid-v7-id-generator.js';
 import { RefreshTicketCompanyTags } from '../../src/ticketing/application/refresh-ticket-company-tags.js';
 import { SingleTenantRequestTenant } from '../../src/shared/infrastructure/tenancy/request-tenant.js';
 import type { TenantContext } from '../../src/shared/infrastructure/tenancy/tenant-context.js';
@@ -66,6 +67,7 @@ const TENANT_COLLECTIONS = [
   'zendesk_import_connections', 'zendesk_import_setups', 'zendesk_import_runs', 'zendesk_import_items', 'mcp_signing_key_rings', 'mcp_grants',
   'articles', 'article_versions', 'article_editors', 'article_captions', 'article_images', 'article_videos', 'article_readings', 'article_showings', 'courses', 'learning_paths', 'learning_progress', 'exams', 'exam_attempts', 'certificates',
   'knowledge_settings', 'academy_portals', 'portal_returns', 'portal_sessions', 'personal_data_requests', 'report_dashboards',
+  'organization_report_dashboards',
 ] as const;
 
 interface TestKey {
@@ -129,6 +131,8 @@ export interface Tenant {
   readonly automationRuleId: string;
   readonly reportDashboardId: string;
   readonly reportCardId: string;
+  /** A report dashboard of the organization (ADR-0192 §8), with that same card, left with the one product of the tenant. */
+  readonly organizationReportDashboardId: string;
   readonly statusId: string;
   readonly topicId: string;
   /** A product group of the tenant (ADR-0116), with the product as its member and one alias to `topicId`, created by the boss (its TENANT_ADMIN). */
@@ -349,6 +353,11 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const reportCardId = cards[0]?.id as string;
       const mailboxId = await created(http.post('/v1/mailboxes').set(boss).send({ address: `canary-${label.toLowerCase()}@mail.example.com`, productId: ids.productId }));
       const connection = dataOf(app, tenantId);
+      const dashboard = await connection.collection('report_dashboards').findOne({ _id: toBinary(reportDashboardId) });
+      if (dashboard === null) throw new Error(`the world of tenant ${label} did not store its report dashboard`);
+      const definitions = Object.fromEntries(Object.entries(dashboard).filter(([key]) => key !== 'productId'));
+      const organizationReportDashboardId = new UuidV7IdGenerator().next();
+      await connection.collection('organization_report_dashboards').insertOne({ ...definitions, _id: toBinary(organizationReportDashboardId) as never, productIds: [toBinary(ids.productId)] });
       // A connection attempt of the boss, open (ADR-0048 §2): its state is `state-of-<label>`, so a probe can present it from the other organization.
       await connection.collection('mailbox_connection_attempts').insertOne({
         _id: createHash('sha256').update(`state-of-${label.toLowerCase()}`).digest('hex') as never, tenantId: toBinary(tenantId), mailboxId: toBinary(mailboxId), agentId: toBinary(ids.bossId),
@@ -392,6 +401,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         automationRuleId,
         reportDashboardId,
         reportCardId,
+        organizationReportDashboardId,
         statusId,
         topicId,
         productGroupId,
@@ -416,7 +426,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
           ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId, tagId,
           relatedTicketId, commonReplyId, articleId, articleImageId, articleVideoId, articleCaptionsId, sendingVideoId, `Canary caption of ${label}`, `Canary Article ${label}`, `Canary article summary of ${label}`, `Canary article text of ${label}`, courseId, `Canary Course ${label}`, learningPathId, `Canary Path ${label}`, `Canary path description of ${label}`, `Canary course description of ${label}`, `Canary question of ${label}`, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
           personalDataRequestId, `Canary Requester ${label}`, `requester@${label.toLowerCase()}-canary.example.com`,
-          `Canary reason ${label}`, `Canary summary ${label}`, reportDashboardId, reportCardId, `Canary Dashboard ${label}`, `Canary Card ${label}`,
+          `Canary reason ${label}`, `Canary summary ${label}`, reportDashboardId, reportCardId, organizationReportDashboardId, `Canary Dashboard ${label}`, `Canary Card ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Tag ${label}`, productGroupId, aliasId, `Canary Group ${label}`, `Canary Alias ${label}`, componentGroupId, serviceComponentId, `Canary System ${label}`, `Canary Component ${label}`, bulletinId, bulletinUpdateId, bulletinDraftId, `Canary Sketch ${label}`, `Canary Bulletin ${label}`, `Canary Text ${label}`, monitoring.id, monitoring.key, `Canary Monitoring ${label}`, `Canary Label ${label}`, monitoredServiceId, `canary-service-${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,
         ],

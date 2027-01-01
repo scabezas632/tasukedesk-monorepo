@@ -132,9 +132,11 @@ describe('the figures of a card of several products (ADR-0192 §8)', () => {
     const { reads, preview } = await world();
     expectErr(await preview(agent('PRODUCT_ADMIN', 'AGENT')), ProductAdministrationNotAllowedError);
     expectErr(await preview(agent(null, null)), ProductAdministrationNotAllowedError);
-    expect(expectErr(await preview(ADMIN, {}, [SUPPORT]), InvalidReportDashboardError).problemField).toEqual({ field: 'productIds', reason: 'TOO_FEW' });
+    expect(expectErr(await preview(ADMIN, {}, []), InvalidReportDashboardError).problemField).toEqual({ field: 'productIds', reason: 'TOO_FEW' });
     expect(expectErr(await preview(ADMIN, { groupings: [{ by: 'TOPIC' }] }), InvalidReportCardError).problemField).toEqual({ field: 'groupings', reason: 'NOT_FOR_MEASURE' });
     expect(reads).toEqual([]);
     expect(expectOk(await preview(agent('SUPERVISOR', 'SUPERVISOR'))).figures?.total).toEqual({ count: 3 });
+    // What is left of a dashboard when the other products were deleted is still edited.
+    expect(expectOk(await preview(ADMIN, {}, [BILLING])).figures?.total).toEqual({ count: 1 });
   });
 });

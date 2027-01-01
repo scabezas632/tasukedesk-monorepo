@@ -1,5 +1,6 @@
 import * as contracts from '@tasuke/contracts';
 import { describe, expect, it } from 'vitest';
+import * as organization from '../src/analytics/domain/organization-report-dashboard.js';
 import * as card from '../src/analytics/domain/report-card.js';
 import * as dashboard from '../src/analytics/domain/report-dashboard.js';
 import { ProductRole } from '../src/shared/kernel/actor-ref.js';
@@ -67,6 +68,20 @@ describe('the limits of the report dashboards contracts are the limits of the do
     [{ x: -1, y: 0, w: 12, h: 8 }, false],
   ])('the place %j is taken by both: %s', (place, accepted) => {
     expect(taken({ ...GENERAL, cards: [{ ...CARD, place }] })).toEqual([accepted, accepted]);
+  });
+
+  it('as many products and dashboards of the organization (§8)', () => {
+    const productIds = (many: number) => Array.from({ length: many }, (_, n) => `00000000-0000-7000-8000-00000000a${n.toString(16).padStart(3, '0')}`);
+    const both = (many: number) => [
+      organization.OrganizationReportDashboard.create({ ...GENERAL, productIds: productIds(many) }, ctx).isOk(),
+      contracts.createOrganizationReportDashboardRequestSchema.safeParse({ ...GENERAL, productIds: productIds(many) }).success,
+    ];
+    expect([both(2), both(50), both(51), both(0)]).toEqual([[true, true], [true, true], [false, false], [false, false]]);
+    // One alone is for what is left of a dashboard (ADR-0115 §3), which the domain knows.
+    expect(both(1)).toEqual([false, true]);
+    expect([contracts.MIN_REPORTED_PRODUCTS, contracts.MAX_REPORTED_PRODUCTS, contracts.MAX_ORGANIZATION_REPORT_DASHBOARDS]).toEqual([
+      organization.MIN_REPORTED_PRODUCTS, organization.MAX_REPORTED_PRODUCTS, organization.MAX_ORGANIZATION_REPORT_DASHBOARDS,
+    ]);
   });
 
   it('as many cards, filters, values and characters of an option', () => {

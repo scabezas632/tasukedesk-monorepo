@@ -72,6 +72,7 @@ import { TicketStatusFactSchema } from './infrastructure/persistence/ticket-stat
 import type { TicketStatusFactDoc } from './infrastructure/persistence/ticket-status-fact.schema.js';
 import { CSAT_SURVEY_FACT_MODEL, CSAT_SURVEY_FACT_STORE, RESOLUTION_TICKETS_READER, SUPPORT_ESCALATIONS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_DEPENDENCY_FACT_MODEL, TICKET_DEPENDENCY_FACT_STORE, TICKET_STATUS_FACT_STORE, STATUS_CATEGORY_LOOKUP } from './analytics.tokens.js';
 import { SeedInitialReportDashboard } from './application/seed-initial-report-dashboard.js';
+import { OrganizationReportDashboardsController } from './infrastructure/http/organization-report-dashboards.controller.js';
 import { ReportDashboardsController } from './infrastructure/http/report-dashboards.controller.js';
 import { ReportDashboardStoreModule } from './report-dashboard-store.module.js';
 import { REPORT_DASHBOARD_PROVIDERS } from './report-dashboards.providers.js';
@@ -103,7 +104,7 @@ class AnalyticsHandlerRegistration implements OnModuleInit {
  */
 @Module({
   imports: [MongoModule, EventingModule, SharedModule, ProductsModule, IdentityModule, TicketStoreModule, EscalationStoreModule, ReportDashboardStoreModule, ContactsModule, TicketingModule],
-  controllers: [InternalRequestMetricsController, ReportDashboardsController, ResolutionIndicatorsController, SupportIndicatorsController, TicketTimeInStatusController, TimeInStatusMetricsController],
+  controllers: [InternalRequestMetricsController, OrganizationReportDashboardsController, ReportDashboardsController, ResolutionIndicatorsController, SupportIndicatorsController, TicketTimeInStatusController, TimeInStatusMetricsController],
   providers: [
     { provide: CSAT_SURVEY_FACT_MODEL, useFactory: (models: TenantModels) => models.model<CsatSurveyFactDoc>('CsatSurveyFact', CsatSurveyFactSchema), inject: [TENANT_MODELS] },
     {

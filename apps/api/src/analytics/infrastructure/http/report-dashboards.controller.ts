@@ -25,7 +25,7 @@ import type {
   ReportDashboardUpdated,
   UpdateReportDashboardRequest,
 } from '@tasuke/contracts';
-import { z } from 'zod';
+import type { z } from 'zod';
 import type { AgentActorRef } from '../../../identity/application/actor-ref.assembler.js';
 import { AgentAuthGuard, CurrentActor } from '../../../identity/infrastructure/http/agent-auth.guard.js';
 import { productPath } from '../../../products/infrastructure/http/products.controller.js';
@@ -41,17 +41,14 @@ import type { ReportCardResultView } from '../../application/report-card-results
 import { CreateReportDashboard, DeleteReportDashboard, UpdateReportDashboard } from '../../application/report-dashboard-administration.js';
 import { GetReportDashboard, ListReportDashboards } from '../../application/report-dashboard-reading.js';
 import type { ReportDashboardContent } from '../../domain/report-dashboard.js';
+import { pathId, toWire } from './report-dashboards-wire.js';
 
-/** The ids in a path: any text up to a bound. What is not the id of a dashboard of the product, or of one of its cards, is a 404, never repeated. */
-const pathId = z.string().min(1).max(100);
 const dashboardPath = productPath.extend({ reportDashboardId: pathId });
 type DashboardPath = z.infer<typeof dashboardPath>;
 const cardPath = dashboardPath.extend({ cardId: pathId });
 type CardPath = z.infer<typeof cardPath>;
 
 const contentOf = ({ name, periodDays, minimumRole, cards }: CreateReportDashboardRequest): ReportDashboardContent => ({ name, periodDays, minimumRole, cards });
-/** Plain JSON copies, dates as ISO text. The response schemas are strict, so the shapes cannot drift apart unnoticed. */
-const toWire = <T>(view: unknown): T => JSON.parse(JSON.stringify(view)) as T;
 const resultToWire = (view: ReportCardResultView): ReportCardResult => toWire(view);
 
 /**

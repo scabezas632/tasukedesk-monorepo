@@ -725,6 +725,26 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     [a, b].map(({ productId }) => probe('attacker', 'GET', `/v1/products/${productId}/report-dashboards/${b.reportDashboardId}/cards/${b.reportCardId}/result?from=2026-01-01&to=2026-01-31`, NOT_FOUND)),
   'GET /v1/products/{productId}/report-dashboards/{reportDashboardId}/cards/{cardId}/tickets': (a, b) =>
     [a, b].map(({ productId }) => probe('attacker', 'GET', `/v1/products/${productId}/report-dashboards/${b.reportDashboardId}/cards/${b.reportCardId}/tickets?from=2026-01-01&to=2026-01-31`, NOT_FOUND)),
+  // ADR-0192 §8: the same of the ones of the organization, which name no product in the path: A lists its own, and none goes over a product of B.
+  'GET /v1/report-dashboards': (a) => [
+    answering(probe('attacker', 'GET', '/v1/report-dashboards', 200), { items: [expect.objectContaining({ id: a.organizationReportDashboardId, productIds: [a.productId] }) as unknown] }),
+  ],
+  'POST /v1/report-dashboards': (a, b) => [probe('attacker', 'POST', '/v1/report-dashboards', NOT_FOUND, { ...REPORT_DASHBOARD_BODY, productIds: [a.productId, b.productId] })],
+  'POST /v1/report-dashboards/preview': (a, b) => [
+    probe('attacker', 'POST', '/v1/report-dashboards/preview', NOT_FOUND, { from: '2026-01-01', to: '2026-01-31', productIds: [a.productId, b.productId], card: REPORT_CARD }),
+  ],
+  'GET /v1/report-dashboards/{reportDashboardId}': (_, b) => [probe('attacker', 'GET', `/v1/report-dashboards/${b.organizationReportDashboardId}`, NOT_FOUND)],
+  'PUT /v1/report-dashboards/{reportDashboardId}': (a, b) => [
+    probe('attacker', 'PUT', `/v1/report-dashboards/${b.organizationReportDashboardId}`, NOT_FOUND, { ...REPORT_DASHBOARD_BODY, productIds: [b.productId], expectedVersion: 1 }),
+    probe('attacker', 'PUT', `/v1/report-dashboards/${a.organizationReportDashboardId}`, NOT_FOUND, { ...REPORT_DASHBOARD_BODY, productIds: [a.productId, b.productId], expectedVersion: 1 }),
+  ],
+  'DELETE /v1/report-dashboards/{reportDashboardId}': (_, b) => [probe('attacker', 'DELETE', `/v1/report-dashboards/${b.organizationReportDashboardId}`, NOT_FOUND)],
+  'GET /v1/report-dashboards/{reportDashboardId}/cards/{cardId}/result': (_, b) => [
+    probe('attacker', 'GET', `/v1/report-dashboards/${b.organizationReportDashboardId}/cards/${b.reportCardId}/result?from=2026-01-01&to=2026-01-31`, NOT_FOUND),
+  ],
+  'GET /v1/report-dashboards/{reportDashboardId}/cards/{cardId}/tickets': (_, b) => [
+    probe('attacker', 'GET', `/v1/report-dashboards/${b.organizationReportDashboardId}/cards/${b.reportCardId}/tickets?from=2026-01-01&to=2026-01-31`, NOT_FOUND),
+  ],
   // ADR-0114 §6: B's report, its setting and its tickets' time in status are nobody's to read or change from A.
   'GET /v1/products/{productId}/time-in-status-report': (_, b) => [probe('attacker', 'GET', `/v1/products/${b.productId}/time-in-status-report`, NOT_FOUND)],
   'PUT /v1/products/{productId}/time-in-status-report': (_, b) => [probe('attacker', 'PUT', `/v1/products/${b.productId}/time-in-status-report`, NOT_FOUND, { minimumRole: 'AGENT' })],

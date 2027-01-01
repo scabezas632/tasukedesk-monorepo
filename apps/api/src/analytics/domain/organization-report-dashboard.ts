@@ -35,14 +35,21 @@ export interface OrganizationReportDashboardSnapshot extends StoredReportContent
 
 const refuse = (reason: ReportDashboardFieldReason): Result<never, InvalidReportDashboardError> => Err(new InvalidReportDashboardError('productIds', reason));
 
-/** The list as it is stored. `current`: the one the dashboard has, which may be shorter than a new one could be: a product that is deleted leaves it (ADR-0115 §3). */
-export function reportedProductsOf(productIds: readonly string[], current: readonly string[] = []): Result<readonly string[], InvalidReportDashboardError> {
+/** The products of a report, each one once: what a card may be tried over. */
+export function productListOf(productIds: readonly string[]): Result<readonly string[], InvalidReportDashboardError> {
+  if (productIds.length === 0) return refuse('TOO_FEW');
   if (productIds.length > MAX_REPORTED_PRODUCTS) return refuse('TOO_MANY');
   const ids = productIds.map(canonicalUuid).filter((id) => id !== undefined);
   if (ids.length < productIds.length) return refuse('INVALID');
-  if (new Set(ids).size < ids.length) return refuse('REPEATED');
-  const unchanged = ids.length > 0 && ids.length === current.length && ids.every((id, at) => id === current[at]);
-  return ids.length < MIN_REPORTED_PRODUCTS && !unchanged ? refuse('TOO_FEW') : Ok(ids);
+  return new Set(ids).size < ids.length ? refuse('REPEATED') : Ok(ids);
+}
+
+/** The list as it is stored. `current`: the one the dashboard has, which may be shorter than a new one could be: a product that is deleted leaves it (ADR-0115 §3). */
+export function reportedProductsOf(productIds: readonly string[], current: readonly string[] = []): Result<readonly string[], InvalidReportDashboardError> {
+  const list = productListOf(productIds);
+  if (list.isErr() || list.unwrap().length >= MIN_REPORTED_PRODUCTS) return list;
+  const unchanged = list.unwrap().length === current.length && list.unwrap().every((id, at) => id === current[at]);
+  return unchanged ? list : refuse('TOO_FEW');
 }
 
 /** ADR-0192 §8: a page of charts over a list of products, of the organization and of none of them. It holds definitions alone, as `ReportDashboard`. */

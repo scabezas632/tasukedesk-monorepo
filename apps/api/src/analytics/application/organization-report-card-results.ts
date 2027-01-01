@@ -4,7 +4,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
-import { reportedProductsOf } from '../domain/organization-report-dashboard.js';
+import { productListOf } from '../domain/organization-report-dashboard.js';
 import { definitionOf } from '../domain/report-card.js';
 import type { ReportCard, ReportCardDefinition } from '../domain/report-card.js';
 import { ReportCardNotFoundError } from '../domain/report-dashboard.errors.js';
@@ -52,14 +52,14 @@ export interface PreviewOrganizationReportCardQuery extends ReportDays {
   readonly card: ReportCardDefinition;
 }
 
-/** A card that is not saved, over a list that may not be either: only for who could create that dashboard. */
+/** A card that is not saved, over a list that may not be either, and that may be down to one product (ADR-0115 §3): only for who could write that dashboard. */
 export class PreviewOrganizationReportCard {
   constructor(private readonly deps: OrganizationReportCardResultsDeps) {}
 
   async execute(
     query: PreviewOrganizationReportCardQuery,
   ): Promise<Result<ReportCardResultView, ProductAdministrationNotAllowedError | InvalidReportDashboardError | InvalidReportCardError | CalculationError>> {
-    const productIds = reportedProductsOf(query.productIds);
+    const productIds = productListOf(query.productIds);
     if (productIds.isErr()) return Err(productIds.unwrapErr());
     const role = this.deps.policy.creatorInAll(query.actor, productIds.unwrap());
     if (role.isErr()) return Err(role.unwrapErr());

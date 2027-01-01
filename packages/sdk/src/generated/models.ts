@@ -6310,49 +6310,10 @@ export interface CreateMonitoringConnectionRequest {
   tool: CreateMonitoringConnectionRequestTool;
 }
 
-export const CreatePersonalAccessTokenRequestExpiresInDays = {  NUMBER_30: 30,
-  NUMBER_90: 90,
-  NUMBER_365: 365,
-} as const
-export interface CreatePersonalAccessTokenRequest {
-  expiresInDays?: typeof CreatePersonalAccessTokenRequestExpiresInDays[keyof typeof CreatePersonalAccessTokenRequestExpiresInDays] | null;
-  /**
-     * @minLength 1
-     * @maxLength 100
-     */
-  name: string;
-}
-
-export interface CreateProductGroupRequest {
-  /**
-     * @minLength 1
-     * @maxLength 100
-     */
-  name: string;
-}
-
-export interface CreateProductRequest {
-  /**
-     * @minLength 1
-     * @maxLength 100
-     */
-  name: string;
-  /** Whether the creator becomes PRODUCT_ADMIN of the product and a member of its seeded help desk. Default true. */
-  ownerMembership?: boolean;
-  /** @pattern ^[A-Z]{2,5}$ */
-  prefix: string;
-  /**
-     * IANA time zone of the SLA calendar of the product, e.g. America/Santiago.
-     * @minLength 1
-     * @maxLength 64
-     */
-  timeZone: string;
-}
-
-export type CreateReportDashboardRequestMinimumRole = typeof CreateReportDashboardRequestMinimumRole[keyof typeof CreateReportDashboardRequestMinimumRole];
+export type CreateOrganizationReportDashboardRequestMinimumRole = typeof CreateOrganizationReportDashboardRequestMinimumRole[keyof typeof CreateOrganizationReportDashboardRequestMinimumRole];
 
 
-export const CreateReportDashboardRequestMinimumRole = {
+export const CreateOrganizationReportDashboardRequestMinimumRole = {
   VIEWER: 'VIEWER',
   AGENT: 'AGENT',
   SUPERVISOR: 'SUPERVISOR',
@@ -6371,7 +6332,7 @@ export type ReportFilter = {
      */
   values: (string | null)[];
 } | {
-  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'TEAM' | 'PRODUCT';
+  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'TEAM' | 'PRODUCT' | 'OWN_PRODUCT';
   /**
      * @minItems 1
      * @maxItems 50
@@ -6389,7 +6350,7 @@ export type ReportGrouping = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   fieldId: string;
 } | {
-  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'TEAM' | 'PRODUCT';
+  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'TEAM' | 'PRODUCT' | 'OWN_PRODUCT';
 };
 
 /**
@@ -6476,6 +6437,77 @@ export interface ReportCardInput {
      */
   title: string;
 }
+
+export interface CreateOrganizationReportDashboardRequest {
+  /** @maxItems 12 */
+  cards: ReportCardInput[];
+  minimumRole: CreateOrganizationReportDashboardRequestMinimumRole;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 366
+     */
+  periodDays: number;
+  /**
+     * @minItems 1
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  productIds: string[];
+}
+
+export const CreatePersonalAccessTokenRequestExpiresInDays = {  NUMBER_30: 30,
+  NUMBER_90: 90,
+  NUMBER_365: 365,
+} as const
+export interface CreatePersonalAccessTokenRequest {
+  expiresInDays?: typeof CreatePersonalAccessTokenRequestExpiresInDays[keyof typeof CreatePersonalAccessTokenRequestExpiresInDays] | null;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+}
+
+export interface CreateProductGroupRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+}
+
+export interface CreateProductRequest {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  /** Whether the creator becomes PRODUCT_ADMIN of the product and a member of its seeded help desk. Default true. */
+  ownerMembership?: boolean;
+  /** @pattern ^[A-Z]{2,5}$ */
+  prefix: string;
+  /**
+     * IANA time zone of the SLA calendar of the product, e.g. America/Santiago.
+     * @minLength 1
+     * @maxLength 64
+     */
+  timeZone: string;
+}
+
+export type CreateReportDashboardRequestMinimumRole = typeof CreateReportDashboardRequestMinimumRole[keyof typeof CreateReportDashboardRequestMinimumRole];
+
+
+export const CreateReportDashboardRequestMinimumRole = {
+  VIEWER: 'VIEWER',
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
 
 export interface CreateReportDashboardRequest {
   /** @maxItems 12 */
@@ -10937,6 +10969,144 @@ export interface OrganizationPublicPages {
   resolved: ResolvedPublicPages;
 }
 
+export type OrganizationReportDashboardMinimumRole = typeof OrganizationReportDashboardMinimumRole[keyof typeof OrganizationReportDashboardMinimumRole];
+
+
+export const OrganizationReportDashboardMinimumRole = {
+  VIEWER: 'VIEWER',
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
+/**
+ * @nullable
+ */
+export type ReportCardHours = typeof ReportCardHours[keyof typeof ReportCardHours] | null;
+
+
+export const ReportCardHours = {
+  ELAPSED: 'ELAPSED',
+  BUSINESS: 'BUSINESS',
+} as const;
+
+export type ReportCardMeasure = typeof ReportCardMeasure[keyof typeof ReportCardMeasure];
+
+
+export const ReportCardMeasure = {
+  TICKETS_CREATED: 'TICKETS_CREATED',
+  TICKETS_RESOLVED: 'TICKETS_RESOLVED',
+  TICKETS_REOPENED: 'TICKETS_REOPENED',
+  TICKETS_OPEN: 'TICKETS_OPEN',
+  FIRST_RESPONSE_TIME: 'FIRST_RESPONSE_TIME',
+  RESOLUTION_TIME: 'RESOLUTION_TIME',
+  FIRST_RESPONSE_SLA: 'FIRST_RESPONSE_SLA',
+  RESOLUTION_SLA: 'RESOLUTION_SLA',
+  TIME_IN_STATUS: 'TIME_IN_STATUS',
+  ESCALATIONS_OPENED: 'ESCALATIONS_OPENED',
+  ESCALATIONS_RESOLVED: 'ESCALATIONS_RESOLVED',
+  ESCALATIONS_RETURNED: 'ESCALATIONS_RETURNED',
+  ESCALATION_RESOLUTION_TIME: 'ESCALATION_RESOLUTION_TIME',
+  REQUESTS_SENT: 'REQUESTS_SENT',
+  REQUESTS_RECEIVED: 'REQUESTS_RECEIVED',
+  REQUEST_WAITING_TIME: 'REQUEST_WAITING_TIME',
+} as const;
+
+export type ReportCardShape = typeof ReportCardShape[keyof typeof ReportCardShape];
+
+
+export const ReportCardShape = {
+  FIGURE: 'FIGURE',
+  BARS: 'BARS',
+  LINE: 'LINE',
+  TABLE: 'TABLE',
+} as const;
+
+export interface ReportCard {
+  /** @maxItems 10 */
+  filters: ReportFilter[];
+  /** @maxItems 2 */
+  groupings: ReportGrouping[];
+  /** @nullable */
+  hours: ReportCardHours;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  measure: ReportCardMeasure;
+  place: ReportCardPlace;
+  shape: ReportCardShape;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  title: string;
+}
+
+export interface OrganizationReportDashboard {
+  cards: ReportCard[];
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  minimumRole: OrganizationReportDashboardMinimumRole;
+  name: string;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  periodDays: number;
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productIds: string[];
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export type OrganizationReportDashboardListItemMinimumRole = typeof OrganizationReportDashboardListItemMinimumRole[keyof typeof OrganizationReportDashboardListItemMinimumRole];
+
+
+export const OrganizationReportDashboardListItemMinimumRole = {
+  VIEWER: 'VIEWER',
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
+export interface OrganizationReportDashboardListItem {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  cardCount: number;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  createdAt: string;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  minimumRole: OrganizationReportDashboardListItemMinimumRole;
+  name: string;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  periodDays: number;
+  /** @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productIds: string[];
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  updatedAt: string;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export interface OrganizationReportDashboardList {
+  items: OrganizationReportDashboardListItem[];
+}
+
 export type WidgetFont = typeof WidgetFont[keyof typeof WidgetFont];
 
 
@@ -11444,6 +11614,20 @@ export interface ReportCardDefinition {
      * @maxLength 80
      */
   title: string;
+}
+
+export interface PreviewOrganizationReportCardRequest {
+  card: ReportCardDefinition;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+  from: string;
+  /**
+     * @minItems 1
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  productIds: string[];
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+  to: string;
 }
 
 export interface PreviewReportCardRequest {
@@ -12743,68 +12927,6 @@ export interface ReplyToInternalRequestRequest {
   body: string;
 }
 
-/**
- * @nullable
- */
-export type ReportCardHours = typeof ReportCardHours[keyof typeof ReportCardHours] | null;
-
-
-export const ReportCardHours = {
-  ELAPSED: 'ELAPSED',
-  BUSINESS: 'BUSINESS',
-} as const;
-
-export type ReportCardMeasure = typeof ReportCardMeasure[keyof typeof ReportCardMeasure];
-
-
-export const ReportCardMeasure = {
-  TICKETS_CREATED: 'TICKETS_CREATED',
-  TICKETS_RESOLVED: 'TICKETS_RESOLVED',
-  TICKETS_REOPENED: 'TICKETS_REOPENED',
-  TICKETS_OPEN: 'TICKETS_OPEN',
-  FIRST_RESPONSE_TIME: 'FIRST_RESPONSE_TIME',
-  RESOLUTION_TIME: 'RESOLUTION_TIME',
-  FIRST_RESPONSE_SLA: 'FIRST_RESPONSE_SLA',
-  RESOLUTION_SLA: 'RESOLUTION_SLA',
-  TIME_IN_STATUS: 'TIME_IN_STATUS',
-  ESCALATIONS_OPENED: 'ESCALATIONS_OPENED',
-  ESCALATIONS_RESOLVED: 'ESCALATIONS_RESOLVED',
-  ESCALATIONS_RETURNED: 'ESCALATIONS_RETURNED',
-  ESCALATION_RESOLUTION_TIME: 'ESCALATION_RESOLUTION_TIME',
-  REQUESTS_SENT: 'REQUESTS_SENT',
-  REQUESTS_RECEIVED: 'REQUESTS_RECEIVED',
-  REQUEST_WAITING_TIME: 'REQUEST_WAITING_TIME',
-} as const;
-
-export type ReportCardShape = typeof ReportCardShape[keyof typeof ReportCardShape];
-
-
-export const ReportCardShape = {
-  FIGURE: 'FIGURE',
-  BARS: 'BARS',
-  LINE: 'LINE',
-  TABLE: 'TABLE',
-} as const;
-
-export interface ReportCard {
-  /** @maxItems 10 */
-  filters: ReportFilter[];
-  /** @maxItems 2 */
-  groupings: ReportGrouping[];
-  /** @nullable */
-  hours: ReportCardHours;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  id: string;
-  measure: ReportCardMeasure;
-  place: ReportCardPlace;
-  shape: ReportCardShape;
-  /**
-     * @minLength 1
-     * @maxLength 80
-     */
-  title: string;
-}
-
 export interface ReportFigures {
   /**
      * @minimum 0
@@ -12929,6 +13051,7 @@ export const ReportCardResultMissingItemBy = {
   TAG: 'TAG',
   TEAM: 'TEAM',
   PRODUCT: 'PRODUCT',
+  OWN_PRODUCT: 'OWN_PRODUCT',
 } as const;
 
 export type ReportCardResultMissingItemPart = typeof ReportCardResultMissingItemPart[keyof typeof ReportCardResultMissingItemPart];
@@ -12956,7 +13079,7 @@ export type ReportResultGrouping = {
   name?: string;
   type?: 'SELECT' | 'MULTI_SELECT' | 'CHECKBOX';
 } | {
-  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'TEAM' | 'PRODUCT';
+  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'TEAM' | 'PRODUCT' | 'OWN_PRODUCT';
 };
 
 export interface ReportCardResult {
@@ -17120,6 +17243,43 @@ export interface UpdateMailboxRequest {
   plusAddressing: boolean;
 }
 
+export type UpdateOrganizationReportDashboardRequestMinimumRole = typeof UpdateOrganizationReportDashboardRequestMinimumRole[keyof typeof UpdateOrganizationReportDashboardRequestMinimumRole];
+
+
+export const UpdateOrganizationReportDashboardRequestMinimumRole = {
+  VIEWER: 'VIEWER',
+  AGENT: 'AGENT',
+  SUPERVISOR: 'SUPERVISOR',
+  PRODUCT_ADMIN: 'PRODUCT_ADMIN',
+} as const;
+
+export interface UpdateOrganizationReportDashboardRequest {
+  /** @maxItems 12 */
+  cards: ReportCardInput[];
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+  minimumRole: UpdateOrganizationReportDashboardRequestMinimumRole;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 366
+     */
+  periodDays: number;
+  /**
+     * @minItems 1
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  productIds: string[];
+}
+
 export type UpdateProductSlaRequestCalendarWeeklyScheduleFRIDAYItem = {
   /** @pattern ^\d{2}:\d{2}$ */
   end: string;
@@ -19430,6 +19590,43 @@ export type PublicSatisfactionSurveyPostBody = {
   rating: number;
   reasonId?: string | string[];
   reasonsOffered?: PublicSatisfactionSurveyPostBodyReasonsOffered;
+};
+
+export type OrganizationReportDashboardsResultParams = {
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+ */
+from: string;
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+ */
+to: string;
+};
+
+export type OrganizationReportDashboardsTicketsParams = {
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+ */
+from: string;
+/**
+ * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+ */
+to: string;
+/**
+ * @minLength 1
+ * @maxLength 3000
+ */
+group?: string;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
 };
 
 export type ResolutionIndicatorsReadParams = {

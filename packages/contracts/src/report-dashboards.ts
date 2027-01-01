@@ -8,6 +8,9 @@ const instant = z.iso.datetime();
 const count = z.int().min(0);
 /** Mirrored from the domain, which this package cannot import; `apps/api/test/report-dashboards-contract-limits.spec.ts` ties every set and number below to it. */
 export const MAX_REPORT_DASHBOARDS = 20;
+export const MAX_ORGANIZATION_REPORT_DASHBOARDS = 20;
+export const MIN_REPORTED_PRODUCTS = 2;
+export const MAX_REPORTED_PRODUCTS = 50;
 export const MAX_REPORT_DASHBOARD_CARDS = 12;
 export const MAX_REPORT_PERIOD_DAYS = 366;
 export const MAX_REPORT_GROUPINGS = 2;
@@ -133,9 +136,36 @@ export type ReportDashboard = z.infer<typeof reportDashboardSchema>;
 export const reportDashboardListSchema = z.strictObject({ items: z.array(z.strictObject({ ...stored, cardCount: count }).meta({ id: 'ReportDashboardListItem' })) }).meta({ id: 'ReportDashboardList' });
 export type ReportDashboardList = z.infer<typeof reportDashboardListSchema>;
 
+/**
+ * The products a dashboard of the organization is over (ADR-0192 §8), each one once, which is the API's rule. The first one gives the time zone of its days. At least two: the API takes one only
+ * from the dashboard that was left with it when the others were deleted, and answers 422 `INVALID_REPORT_DASHBOARD`, field `productIds`, reason `TOO_FEW` otherwise.
+ */
+const productIds = z.array(id).min(1).max(MAX_REPORTED_PRODUCTS);
+
+/** `POST /v1/report-dashboards`. STRICT. */
+export const createOrganizationReportDashboardRequestSchema = z.strictObject({ productIds, ...content }).meta({ id: 'CreateOrganizationReportDashboardRequest' });
+export type CreateOrganizationReportDashboardRequest = z.infer<typeof createOrganizationReportDashboardRequestSchema>;
+
+/** `PUT /v1/report-dashboards/:reportDashboardId`: the whole content, the products too, at the version that was edited (409 `CONCURRENT_MODIFICATION`). */
+export const updateOrganizationReportDashboardRequestSchema = z
+  .strictObject({ productIds, ...content, expectedVersion: z.int().min(1) })
+  .meta({ id: 'UpdateOrganizationReportDashboardRequest' });
+export type UpdateOrganizationReportDashboardRequest = z.infer<typeof updateOrganizationReportDashboardRequestSchema>;
+
+const storedOfOrganization = { id, version: z.int().min(1), productIds: z.array(id), name: z.string(), periodDays: z.int(), minimumRole, createdAt: instant, updatedAt: instant };
+/** One dashboard of several products, with the cards the caller reads. */
+export const organizationReportDashboardSchema = z.strictObject({ ...storedOfOrganization, cards: z.array(reportCardSchema) }).meta({ id: 'OrganizationReportDashboard' });
+export type OrganizationReportDashboard = z.infer<typeof organizationReportDashboardSchema>;
+
+/** The dashboards of the organization the caller sees, in the order they were created: the ones whose least role they reach in every one of their products. */
+export const organizationReportDashboardListSchema = z
+  .strictObject({ items: z.array(z.strictObject({ ...storedOfOrganization, cardCount: count }).meta({ id: 'OrganizationReportDashboardListItem' })) })
+  .meta({ id: 'OrganizationReportDashboardList' });
+export type OrganizationReportDashboardList = z.infer<typeof organizationReportDashboardListSchema>;
+
 // `YYYY-MM-DD` sorts as text in the order of time.
 const day = z.iso.date().refine((date) => date >= MIN_SUPPORT_INDICATORS_DATE, { error: 'validation.date_range' });
-/** Both included, in the time zone of the product. */
+/** Both included, in the time zone of the product, or of the first one when they are several. */
 const days = { from: day, to: day };
 const DAY_MS = 86_400_000;
 const isPeriod = ({ from, to }: { readonly from: string; readonly to: string }): boolean => from <= to && (Date.parse(to) - Date.parse(from)) / DAY_MS < MAX_REPORT_PERIOD_DAYS;
@@ -154,6 +184,13 @@ export type ReportCardTicketsQuery = z.infer<typeof reportCardTicketsQuerySchema
 /** `POST /v1/products/:productId/report-dashboards/preview`: a card that is not saved, only for who creates dashboards. STRICT. A read: nothing is written. */
 export const previewReportCardRequestSchema = z.strictObject({ ...days, card: cardDefinition }).refine(isPeriod, outOfRange).meta({ id: 'PreviewReportCardRequest' });
 export type PreviewReportCardRequest = z.infer<typeof previewReportCardRequestSchema>;
+
+/** `POST /v1/report-dashboards/preview`: the same over several products, only for who supervises all of them. STRICT. */
+export const previewOrganizationReportCardRequestSchema = z
+  .strictObject({ productIds, ...days, card: cardDefinition })
+  .refine(isPeriod, outOfRange)
+  .meta({ id: 'PreviewOrganizationReportCardRequest' });
+export type PreviewOrganizationReportCardRequest = z.infer<typeof previewOrganizationReportCardRequestSchema>;
 
 const seconds = count.nullable().optional();
 /** `count` is always there; the seconds only of a time (`null`: nothing was measured) and the rest only of a target (`percentage` with one decimal). */

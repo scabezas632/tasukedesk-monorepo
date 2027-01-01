@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createOrganizationReportDashboardRequestSchema,
   createReportDashboardRequestSchema,
+  previewOrganizationReportCardRequestSchema,
   previewReportCardRequestSchema,
   reportCardResultQuerySchema,
   reportCardResultSchema,
   reportCardTicketsQuerySchema,
   reportDashboardSchema,
+  updateOrganizationReportDashboardRequestSchema,
   updateReportDashboardRequestSchema,
 } from '../report-dashboards.js';
 
@@ -21,6 +24,16 @@ describe('the report dashboards contract (ADR-0192)', () => {
     const edited = { ...dashboard, cards: [{ ...card, id: ID }, card], expectedVersion: 3 };
     expect(updateReportDashboardRequestSchema.parse(edited)).toEqual(edited);
     expect(updateReportDashboardRequestSchema.safeParse(dashboard).success).toBe(false);
+  });
+
+  it('takes one of several products, by their ids, and a card tried over them (§8)', () => {
+    const ofSeveral = { ...dashboard, productIds: [ID, FIELD], cards: [{ ...card, groupings: [{ by: 'OWN_PRODUCT' }] }] };
+    expect(createOrganizationReportDashboardRequestSchema.parse(ofSeveral)).toEqual(ofSeveral);
+    expect(updateOrganizationReportDashboardRequestSchema.parse({ ...ofSeveral, expectedVersion: 2 })).toMatchObject({ productIds: [ID, FIELD], expectedVersion: 2 });
+    expect(previewOrganizationReportCardRequestSchema.parse({ ...days, productIds: [ID], card: definition })).toMatchObject({ productIds: [ID] });
+    for (const productIds of [undefined, [], ['iBuilder']]) expect(createOrganizationReportDashboardRequestSchema.safeParse({ ...ofSeveral, productIds }).success).toBe(false);
+    expect(createReportDashboardRequestSchema.safeParse(ofSeveral).success).toBe(false);
+    expect(previewOrganizationReportCardRequestSchema.safeParse({ from: days.to, to: days.from, productIds: [ID], card: definition }).success).toBe(false);
   });
 
   it('takes every kind of grouping and filter', () => {
