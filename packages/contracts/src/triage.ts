@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { frozenMark } from './frozen-data.js';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 import { messageBodyFormatSchema, messageTableSchema, ticketOriginLinkSchema } from './tickets.js';
 
@@ -26,7 +27,7 @@ export type ListTriageTicketsQuery = z.infer<typeof listTriageTicketsQuerySchema
 
 /** A ticket waiting in triage: no product, owner team, status or assignee yet. */
 export const triageTicketListItemSchema = z
-  .object({ id, number: z.string(), priority, source, contact: requester, createdAt: instant, lastMessageAt: instant, messageCount: z.number().int().min(0), subject: subject.nullable(), excerpt })
+  .object({ id, number: z.string(), priority, source, contact: requester, createdAt: instant, lastMessageAt: instant, messageCount: z.number().int().min(0), subject: subject.nullable(), excerpt, ...frozenMark })
   .meta({ id: 'TriageTicketListItem' });
 export type TriageTicketListItem = z.infer<typeof triageTicketListItemSchema>;
 
@@ -56,6 +57,7 @@ export const triageTicketViewSchema = z
     discard: z.object({ reason: z.enum(['SPAM', 'AUTOMATED', 'NOT_SUPPORT']), discardedAt: instant }).nullable(),
     /** ADR-0115 §4: the ticket of an inactive product the e-mail answered («Respuesta a IBU-1042»), its id only for whoever reads it; absent otherwise. */
     origin: ticketOriginLinkSchema.optional(),
+    ...frozenMark,
     messages: z.array(
       z.object({
         id,

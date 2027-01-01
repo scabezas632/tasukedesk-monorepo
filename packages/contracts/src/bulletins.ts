@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { frozenMark } from './frozen-data.js';
 import { fewNamesSchema } from './few-names.js';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 
@@ -221,7 +222,7 @@ export const bulletinSchema = z
 export type Bulletin = z.infer<typeof bulletinSchema>;
 
 /** A customer who said «Me pasa lo mismo», and when. Never their address: the contact has its own rule for it (ADR-0057). */
-export const bulletinAffectedContactSchema = z.object({ contactId: id, displayName: z.string(), companyName: z.string().nullable(), at: instant }).meta({ id: 'BulletinAffectedContact' });
+export const bulletinAffectedContactSchema = z.object({ contactId: id, displayName: z.string(), companyName: z.string().nullable(), at: instant, ...frozenMark }).meta({ id: 'BulletinAffectedContact' });
 export type BulletinAffectedContact = z.infer<typeof bulletinAffectedContactSchema>;
 /**
  * `GET /v1/bulletins/:id/affected-contacts` (ADR-0173 §10), for the help desk only: those a product of theirs knows, who said it last before the others. `total`: how many those are

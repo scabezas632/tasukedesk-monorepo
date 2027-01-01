@@ -291,7 +291,8 @@ export const automationRuleRunSchema = z
   .object({
     id,
     ticketId: id,
-    ticket: z.object({ number: z.string(), subject: z.string().nullable() }).nullable(),
+    /** `contentWithheld`: its data are frozen, and `subject` is `null` for that (ADR-0191 §5). */
+    ticket: z.object({ number: z.string(), subject: z.string().nullable(), contentWithheld: z.literal(true).optional() }).nullable(),
     event: automationEventSchema.nullable(),
     ranAt: instant,
     actions: z.array(automationActionRunSchema),

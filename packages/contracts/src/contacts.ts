@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { frozenMark } from './frozen-data.js';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 
 const id = z.uuid();
@@ -8,7 +9,7 @@ const id = z.uuid();
  * everybody else the field is absent, never empty (the use case's policy decides; this schema is an allowlist and strips anything else, the external identities included).
  */
 export const contactSchema = z
-  .object({ id, displayName: z.string(), companyId: id.nullable(), companyName: z.string().nullable(), email: z.string().optional() })
+  .object({ id, displayName: z.string(), companyId: id.nullable(), companyName: z.string().nullable(), email: z.string().optional(), ...frozenMark })
   .meta({ id: 'Contact' });
 export type Contact = z.infer<typeof contactSchema>;
 

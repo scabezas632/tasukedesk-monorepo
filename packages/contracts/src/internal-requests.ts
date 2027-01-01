@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { frozenMark } from './frozen-data.js';
 import { MESSAGE_BODY_FORMATS } from './message-markdown.js';
 import { reportPeriodQuerySchema } from './satisfaction-survey-metrics.js';
 import { attachmentSchema, copiedNoteIdsSchema } from './tickets.js';
@@ -102,6 +103,7 @@ export const ticketDependencySchema = z
     canReply: z.boolean(),
     messages: z.array(internalRequestMessageSchema),
     earlierMessagesOmitted: z.boolean(),
+    ...frozenMark,
   })
   .meta({ id: 'TicketDependency' });
 export type TicketDependency = z.infer<typeof ticketDependencySchema>;
@@ -136,7 +138,7 @@ export const ticketDependencyOriginSchema = z
         productName: z.string(),
         interlocutor: internalRequestInterlocutorSchema,
         ended: z.object({ state: z.enum(['SOLVED', 'CLOSED', 'DISCARDED']), at: instant }).nullable(),
-        ticket: z.object({ ticketId: id, subject: z.string().nullable(), statusId: id.nullable(), statusCategory: statusCategory.nullable(), discarded: z.boolean() }).nullable(),
+        ticket: z.object({ ticketId: id, subject: z.string().nullable(), statusId: id.nullable(), statusCategory: statusCategory.nullable(), discarded: z.boolean(), ...frozenMark }).nullable(),
       })
       .nullable(),
   })

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { frozenMark } from './frozen-data.js';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 
 const id = z.uuid();
@@ -104,6 +105,7 @@ export const escalationTicketSchema = z
     discarded: z.boolean().optional(),
     topicId: id.nullable().optional(),
     tagIds: z.array(id).optional(),
+    ...frozenMark,
   })
   .meta({ id: 'EscalationTicket' });
 export type EscalationTicket = z.infer<typeof escalationTicketSchema>;
@@ -282,6 +284,8 @@ export const escalationSchema = escalationSummarySchema
      * a client built before it still reads an escalation.
      */
     relatedLinkSkips: z.array(escalationRelatedLinkSkipSchema).optional(),
+    /** ADR-0191 §5: of the ticket it was opened for, whose customer its texts speak of. */
+    ...frozenMark,
   })
   .meta({ id: 'Escalation' });
 export type Escalation = z.infer<typeof escalationSchema>;

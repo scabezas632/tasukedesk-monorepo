@@ -28,7 +28,7 @@ export type TicketsUnrelated = z.infer<typeof ticketsUnrelatedSchema>;
  * and does not offer it for a common reply.
  */
 export const relatedTicketSchema = ticketListItemSchema
-  .pick({ id: true, number: true, subject: true, statusId: true, statusCategory: true, assigneeId: true, discard: true })
+  .pick({ id: true, number: true, subject: true, statusId: true, statusCategory: true, assigneeId: true, discard: true, frozenAt: true, contentWithheld: true })
   .extend({ relatedAt: instant })
   .meta({ id: 'RelatedTicket' });
 export type RelatedTicket = z.infer<typeof relatedTicketSchema>;

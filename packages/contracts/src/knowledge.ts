@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { frozenMark } from './frozen-data.js';
 import { pageCursorSchema, pageLimitSchema } from './pagination.js';
 import { publicPageHeaderSchema } from './public-pages.js';
 import { reportPeriodQuerySchema } from './satisfaction-survey-metrics.js';
@@ -1009,7 +1010,7 @@ export const annulCertificateRequestSchema = z.strictObject({ reason: z.string()
 export type AnnulCertificateRequest = z.infer<typeof annulCertificateRequestSchema>;
 
 /** Somebody who completed an article, finished a course or passed an exam (ADR-0170 §9), with their company now; never their e-mail. `certificate`: the one they were issued of it; `null` while they never opened one. */
-export const completerSchema = z.object({ contactId: id, name: z.string(), company: z.string().nullable(), completedAt: instant, certificate: issuedCertificateSchema.nullable() }).meta({ id: 'Completer' });
+export const completerSchema = z.object({ contactId: id, name: z.string(), company: z.string().nullable(), completedAt: instant, certificate: issuedCertificateSchema.nullable(), ...frozenMark }).meta({ id: 'Completer' });
 export type Completer = z.infer<typeof completerSchema>;
 /**
  * `GET /v1/knowledge/articles/:id/completions`, `GET /v1/knowledge/courses/:id/completions` and `GET /v1/knowledge/exams/:kind/:id/passes`: who did, the last one first. `total` counts
