@@ -46,6 +46,10 @@ cambiarlo se copia su carpeta completa con la herramienta del servicio, por ejem
 `aws s3 sync s3://<anterior>/videos s3://<nuevo>/videos`; se cambian las variables, se corre `doctor` y se repite la copia, por
 si alguien subió uno mientras tanto. Los artículos no cambian: guardan solo el id de cada video.
 
+**Tampoco se copian los archivos preparados para quien pidió ver sus datos**
+([Datos personales](11-datos-personales.md#ver-los-datos-o-llevárselos)), que duran como máximo 7 días. Mientras hay transición se
+siguen descargando del anterior. Después del cierre, el responsable de privacidad prepara otro.
+
 ## Antes de empezar
 
 - [ ] **Respaldo reciente** de la base ([Respaldo y restauración](02-respaldo-y-restauracion.md)); con GridFS, ese

@@ -1,7 +1,7 @@
 # ADR-0191: Derechos sobre los datos personales y cuánto se guardan
 
 - Estado: Aceptada (2026-12-31)
-- Implementación: Parcial (está la etapa 1, borrar, sin publicar; faltan las etapas 2 a 5 y la revisión legal de lo marcado con ⚖)
+- Implementación: Parcial (están las etapas 1, borrar, y 2, ver y llevarse, sin publicar; faltan las etapas 3 a 5 y la revisión legal de lo marcado con ⚖)
 - Fecha: 2026-12-31
 - Decidido por el dueño del producto, 2026-12-31: Tasuke Desk toma como base el reglamento europeo (RGPD), y al borrar a
   una persona se elimina lo personal de sus tickets y se conserva lo estadístico (§4). Las solicitudes las atiende quien
@@ -128,6 +128,19 @@ Un contexto nuevo, `privacy`, con el agregado `PersonalDataRequest`. Cada solici
   oro 2 impide que una nota interna salga. El responsable las lee en la solicitud y escribe un extracto con lo que
   corresponda informar. El archivo dice cuántos textos no se incluyeron y por qué. ⚖
 - **Se descarga desde el panel,** con permiso y registro de cada descarga. Se borra a los 7 días *(propuesto)*.
+
+**Precisiones al construirlo (2027-01-01).** El texto de arriba no las decía:
+
+- **Tickets de otras personas.** De ellos va solo lo que escribió quien pide los datos, porque es suyo.
+- **Lo que la persona no ve de sus propios tickets** cuenta como texto interno: el asunto que usa el equipo, los campos ocultos,
+  las etiquetas y las solicitudes internas ([ADR-0110](0110-solicitudes-internas-a-otro-producto.md)). Estas últimas copian
+  mensajes del cliente, así que nunca se listan como un ticket suyo.
+- **Otras personas en los textos.** Su nombre y su correo se reemplazan también dentro de los mensajes de cada ticket. Los
+  adjuntos no se leen ni se cambian, y el panel lo avisa antes de descargar.
+- **El archivo dice lo que había al prepararlo.** Cambiar quién es la persona o el extracto lo descarta.
+- **Un borrado no elimina un archivo ya preparado:** puede ser la copia que la persona pidió antes. Dura 7 días, o hasta que se
+  cierre su solicitud.
+- **El responsable elige el idioma,** español o inglés, y puede responder sin preparar un archivo.
 
 ### 4. Borrar
 

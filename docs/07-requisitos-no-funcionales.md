@@ -99,12 +99,14 @@
   base). Quien tiene el permiso «Responsable de privacidad» registra la solicitud, revisa qué se elimina y lo confirma. Se
   elimina lo personal y queda lo estadístico de sus tickets; nunca se enmascara. Cómo se hace, qué no se encuentra solo y qué
   hacer ante una filtración: [Datos personales](14-operacion/11-datos-personales.md).
+  - **Ver los datos o llevárselos** es un archivo que el responsable prepara, revisa y entrega: Tasuke Desk no se lo envía a la
+    persona. No lleva textos internos y reemplaza los datos de otras personas. Se elimina a los 7 días o al cerrar la solicitud, y
+    cada descarga queda registrada.
   - **Cada colección declara qué guarda de las personas,** cuánto dura y quién la borra. Una prueba falla si falta una, así que
     nadie agrega datos personales sin decidir cómo se eliminan.
   - **Un respaldo restaurado trae de vuelta a quien se eliminó.** Un registro fuera de la base permite eliminarlo otra vez antes
     de abrir el servicio (`privacy reapply`), y `doctor` avisa si falta. Guarda ids y huellas, nunca una dirección.
-  - **Todavía a mano:** ver los datos, llevárselos, corregirlos y congelarlos (etapas 2 y 4), y las copias en Slack, Linear y
-    Gmail (etapa 5).
+  - **Todavía a mano:** corregir los datos y congelarlos (etapa 4), y las copias en Slack, Linear y Gmail (etapa 5).
 - **Retención** de tickets cerrados, contactos, eventos y auditoría: todavía no existe. Es la etapa 3 de ADR-0191. Hoy solo los
   adjuntos tienen plazo ([ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md)).
 - Diseñar desde el inicio considerando la Ley 21.719 de protección de datos personales

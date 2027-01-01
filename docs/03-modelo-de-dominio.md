@@ -1404,7 +1404,18 @@ El contexto `privacy` atiende lo que una persona pide sobre sus datos. Es de la 
     sola vez, 30 días, con un motivo cerrado.
   - **Termina** respondida (`ANSWERED`) o rechazada (`REJECTED`) con un motivo cerrado. Al terminar olvida el nombre y el
     correo de la persona, y no se vuelve a abrir.
-  - **Solo se ejecuta el borrado** (`ERASURE`). Las demás se registran y lo que piden se hace a mano.
+  - **Se ejecutan** el borrado (`ERASURE`) y el archivo para ver los datos o llevárselos (`ACCESS`, `PORTABILITY`). Las demás se
+    registran y lo que piden se hace a mano.
+- **El archivo** (`Disclosure`) vive en la solicitud: quién es la persona, lo que el responsable cuenta de los textos internos
+  (`extract`) y el último archivo pedido (`DataFile`: `PREPARING`, `READY`, `FAILED` o `DELETED`).
+  - **Se escribe en segundo plano** y queda en el almacén de adjuntos 7 días. Cambiar a la persona o el `extract` lo descarta, y
+    cerrar la solicitud lo elimina. Después queda solo la prueba: fechas, cantidades y descargas.
+  - **`PersonConversations`** cuenta los tickets como los lee su cliente. De un ticket ajeno va solo lo que escribió la persona, y
+    de cada uno dice qué nombres y direcciones de otros hay que quitar de sus textos.
+  - **`PersonDataSource`** es el puerto de los demás contextos: `contacts`, `satisfaction`, `knowledge` y `bulletins`.
+  - **`InternalTextSource`** da al responsable lo que el equipo escribió (`ticketing` y `escalations`). Nunca llega al archivo, que
+    solo dice cuántos textos quedaron fuera (regla de oro 2). Una solicitud interna (ADR-0110) es un texto interno del ticket del
+    que nació, nunca un ticket de la persona.
 - **El plan del borrado** vive en la solicitud: qué contactos y qué direcciones en copia son de la persona, qué tickets se
   conservan y por qué (`KeepReason`), y qué textos de tickets ajenos también se eliminan. Un ticket abierto lo bloquea,
   aunque se haya elegido conservarlo.

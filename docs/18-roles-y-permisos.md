@@ -274,10 +274,13 @@ que ningún rol las atiende: hace falta el permiso **«Responsable de privacidad
 | Dar o quitar el permiso | ❌ | ✅ ⁶ | ❌ |
 | Ver, registrar, extender, responder o rechazar solicitudes | ❌ | ❌ | ✅ |
 | Buscar a la persona y ver qué se elimina ²¹ | ❌ | ❌ | ✅ |
+| Leer lo que el equipo escribió en los tickets de quien pidió ver sus datos ²¹ | ❌ | ❌ | ✅ |
+| Preparar y descargar el archivo con los datos de una persona | ❌ | ❌ | ✅ |
 | Eliminar los datos de una persona, y cancelarlo antes de que comience | ❌ | ❌ | ✅ |
 
 ²¹ Ve el nombre y el correo de los contactos que coinciden, y los textos de tickets de otras personas que nombran a quien lo
-pidió. No abre la bandeja ni los tickets: para eso necesita además un rol en el producto.
+pidió. En una solicitud para ver los datos o llevárselos lee también las notas internas y derivaciones de los tickets de esa
+persona, para decidir qué contarle. No abre la bandeja ni los tickets: para eso necesita además un rol en el producto.
 
 Nada de esto se puede hacer con un token de acceso personal.
 

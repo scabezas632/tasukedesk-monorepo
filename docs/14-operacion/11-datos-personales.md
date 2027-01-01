@@ -1,7 +1,7 @@
 ---
 # Published on the documentation site by apps/site (Starlight).
 title: "Datos personales"
-description: "Atender a quien pide que se eliminen sus datos, qué se elimina y qué queda, los respaldos, y qué hacer ante una filtración."
+description: "Atender a quien pide ver sus datos, llevárselos o que se eliminen, qué se elimina y qué queda, los respaldos, y qué hacer ante una filtración."
 slug: guias/operacion/datos-personales
 sidebar:
   order: 2.11
@@ -13,17 +13,18 @@ Cómo atender a una persona que pide algo sobre sus datos y qué hacer ante una 
 [operación de la instalación autohospedada](../14-operacion.md). Lo que se decidió, y por qué, está en
 [ADR-0191](../adr/0191-derechos-sobre-los-datos-personales.md).
 
-> **Antes de eliminar datos de clientes reales,** un abogado tiene que confirmar los puntos marcados con ⚖ en ese ADR. Esta
-> guía no es asesoría legal.
+> **Antes de eliminar datos de clientes reales o de entregar lo que el equipo escribió sobre ellos,** un abogado tiene que
+> confirmar los puntos marcados con ⚖ en ese ADR. Esta guía no es asesoría legal.
 
 ## En pocas palabras
 
 1. El administrador de la organización da el permiso **«Responsable de privacidad»** a otra persona, en «Personas».
 2. Esa persona registra la solicitud en **«Privacidad»**, con el día en que se la pidieron: el plazo corre desde ese día.
-3. Anota cómo comprobó la identidad, marca quién es la persona y revisa qué se elimina.
-4. Confirma escribiendo el número de la solicitud. El borrado comienza 24 horas después y hasta entonces se puede cancelar.
-5. Elimina a mano las copias que quedaron en Slack, Linear y Gmail.
-6. Le responde a la persona por el medio de siempre y cierra la solicitud.
+3. Anota cómo comprobó la identidad y marca quién es la persona.
+4. Hace lo que la persona pidió:
+   - **Ver sus datos o llevárselos:** [prepara el archivo, lo revisa y lo descarga](#ver-los-datos-o-llevárselos).
+   - **Eliminarlos:** [revisa qué se elimina y lo confirma](#eliminar-los-datos).
+5. Le responde a la persona por el medio de siempre y cierra la solicitud.
 
 **Tasuke Desk no le envía nada a la persona.** Avisa al responsable en la campana a los 7 y a los 2 días de vencer, y el
 día en que vence.
@@ -42,10 +43,52 @@ día en que vence.
 | Extenderlo, una sola vez y con un motivo | 30 días corridos más. Hay que decírselo a la persona antes de que venza el primero |
 | Congelar los datos | 2 días hábiles, de lunes a viernes. No se cuentan los feriados, así que el día nunca queda más tarde de lo que pide la ley |
 
-**Hoy solo se ejecuta el borrado.** Ver los datos, llevárselos, corregirlos, congelarlos u oponerse a un uso se registran con
-su plazo, pero lo que piden se hace a mano.
+**Todavía a mano:** corregir los datos, congelarlos u oponerse a un uso se registran con su plazo, pero lo que piden lo tiene
+que hacer una persona.
 
-## Qué se elimina y qué queda
+## Ver los datos o llevárselos
+
+Las dos solicitudes se atienden con el mismo archivo: un ZIP con una página para leer, los mismos datos en JSON para llevarlos a
+otro sistema y los adjuntos.
+
+1. En **«Quién es»**, marcar todos los contactos y direcciones de la persona.
+2. En **«Lo que el equipo escribió»**, leer las notas internas y derivaciones de cada ticket y escribir qué se le cuenta de ellas.
+3. Con **«Preparar archivo»**, elegir el idioma: español o inglés. Tarda unos minutos y se puede salir de la página.
+4. **Descargarlo, revisarlo** y entregárselo a la persona.
+5. Cerrar la solicitud. El archivo se elimina en ese momento, o a los 7 días si sigue abierta.
+
+Cada descarga queda registrada. Cambiar quién es la persona o lo que se le cuenta elimina el archivo: hay que prepararlo otra vez.
+También se puede responder sin preparar ninguno.
+
+### Qué lleva el archivo
+
+| Lleva | No lleva |
+|---|---|
+| Su ficha de contacto y su empresa | Notas internas, derivaciones y solicitudes internas |
+| Los tickets que abrió, con lo que ella ve: mensajes, campos y archivos | Lo que no ve de sus tickets: el asunto que usa el equipo, los campos ocultos y las etiquetas |
+| Lo que escribió en tickets de otras personas | El resto de esos tickets |
+| Encuestas, academia, certificados y «Me pasa lo mismo» | |
+| A qué servicios externos llegaron sus datos y cuánto se guardan | |
+
+**El archivo dice cuántos textos quedaron fuera y por qué,** junto con lo que el responsable escribió sobre ellos.
+
+### Qué revisar antes de entregarlo
+
+- **Los adjuntos van tal como se enviaron.** Nadie revisa si adentro hay datos de otras personas.
+- **Los nombres y correos de otras personas** que participaron en un ticket se reemplazan por «Otra persona» en sus textos. Un
+  apodo, un nombre de pila solo o alguien que nunca participó no se reconoce.
+- **Lo que el responsable escribió** va sin cambios.
+
+## Eliminar los datos
+
+1. Revisar qué se elimina, y conservar los tickets que se deban conservar.
+2. Confirmar escribiendo el número de la solicitud. El borrado comienza 24 horas después y hasta entonces se puede cancelar.
+3. Eliminar a mano [las copias que quedaron en Slack, Linear y Gmail](#copias-fuera-de-tasuke-desk).
+
+**Si la persona también pidió ver sus datos,** entregarle primero el archivo: después del borrado ya no hay qué poner en él. El
+borrado no elimina un archivo ya preparado en otra solicitud; ese se va a los 7 días o al cerrar la suya.
+
+### Qué se elimina y qué queda
 
 | Dato | Qué pasa |
 |---|---|
@@ -100,7 +143,7 @@ Los respaldos no se modifican: **la persona sigue en ellos hasta que vencen.** H
 | Dónde sigue | Hasta cuándo | Qué hacer |
 |---|---|---|
 | Respaldos de la base (`mongodump`, Atlas) | Lo que cada organización los conserve | Definir un plazo y borrar los más viejos |
-| Archivos en S3 con versionado | Lo que diga la regla del bucket para las versiones anteriores (35 días con el módulo de Terraform) | **Comprobar que la regla exista.** Sin ella, lo eliminado queda para siempre como versión anterior |
+| Archivos en S3 con versionado, también los que se prepararon para quien pidió ver sus datos | Lo que diga la regla del bucket para las versiones anteriores (35 días con el módulo de Terraform) | **Comprobar que la regla exista.** Sin ella, lo eliminado queda para siempre como versión anterior |
 | Respaldos de adjuntos en GridFS | Lo mismo que la base | — |
 
 **Al restaurar un respaldo, vuelve quien se eliminó después de hacerlo.** Hay que eliminarlo otra vez antes de abrir el
@@ -108,8 +151,9 @@ servicio: [Personas eliminadas después del respaldo](02-respaldo-y-restauracion
 
 ## Qué queda como prueba
 
-El tipo de solicitud, las fechas, el resultado de cada paso y de cada destino, y quién la atendió. Al cerrarla se eliminan
-de ella el nombre y el correo de la persona. La auditoría guarda cada paso solo con ids.
+El tipo de solicitud, las fechas, el resultado de cada paso y de cada destino, y quién la atendió. De un archivo quedan cuándo
+se preparó, cuánto llevaba y cuántas veces se descargó. Al cerrarla se eliminan de ella el nombre y el correo de la persona, lo
+que se escribió para ella y el archivo. La auditoría guarda cada paso solo con ids.
 
 Aparte queda un **registro de eliminaciones**, que permite repetirlas al restaurar. No tiene nombres ni direcciones: guarda
 ids y huellas. Una huella no dice de quién es, pero quien ya sospecha de una dirección y puede leer el registro puede
