@@ -15,6 +15,16 @@ const HARMLESS = Buffer.from('ok');
 const MAX_REPLY_BYTES = 4096;
 const NUL = '\0';
 
+/** Why `clamd` gave no reply, as a fixed code a log can carry. */
+export class ClamdFault extends Error {
+  constructor(
+    readonly code: 'TIMEOUT' | 'NO_REPLY' | 'NOT_A_REPLY' | 'ERROR_REPLY',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 /**
  * The commands of `clamd` the antivirus needs (ADR-0193 §1 and §7), each on its own connection, in the `z` form its manual recommends: the command and the reply
  * end in a NUL. It has neither authentication nor encryption: only the API may reach its port (§6).
@@ -55,7 +65,7 @@ export class ClamdClient {
       const socket = connect({ host, port });
       let reply = Buffer.alloc(0);
       const timer = setTimeout(() => {
-        fail(new Error(`clamd did not answer ${command} within ${timeoutMs} ms`));
+        fail(new ClamdFault('TIMEOUT', `clamd did not answer ${command} within ${timeoutMs} ms`));
       }, timeoutMs);
       const close = (): void => {
         clearTimeout(timer);
@@ -67,15 +77,15 @@ export class ClamdClient {
       };
       socket.on('data', (part) => {
         reply = Buffer.concat([reply, part]);
+        if (reply.length > MAX_REPLY_BYTES) return fail(new ClamdFault('NOT_A_REPLY', `clamd answered ${command} with something that is not a reply`));
         const end = reply.indexOf(NUL);
-        if (end >= 0) {
-          close();
-          resolve(reply.toString('utf8', 0, end));
-        } else if (reply.length > MAX_REPLY_BYTES) fail(new Error(`clamd answered ${command} with something that is not a reply`));
+        if (end < 0) return;
+        close();
+        resolve(reply.toString('utf8', 0, end));
       });
       socket.on('error', fail);
       socket.on('close', () => {
-        fail(new Error(`clamd closed the connection without answering ${command}`));
+        fail(new ClamdFault('NO_REPLY', `clamd closed the connection without answering ${command}`));
       });
       socket.write(`z${command}${NUL}`);
       for (const part of body) socket.write(part);
