@@ -89,11 +89,9 @@ function confirm(): void {
     :title="t('retention.card.title')"
     :purpose="t('retention.card.purpose')"
     :state="retention.configured ? 'configured' : 'off'"
+    data-part="attachment-retention"
   >
-    <div
-      class="retention"
-      data-part="attachment-retention"
-    >
+    <div class="retention">
       <p
         class="retention__summary"
         data-part="retention-summary"

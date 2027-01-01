@@ -123,11 +123,9 @@ function confirm(): void {
     :title="t('dataRetention.title')"
     :purpose="t('dataRetention.purpose')"
     :state="retention.configuredAt === null ? 'off' : 'configured'"
+    data-part="data-retention"
   >
-    <div
-      class="data-retention"
-      data-part="data-retention"
-    >
+    <div class="data-retention">
       <dl class="data-retention__periods">
         <div
           v-for="period in periods"

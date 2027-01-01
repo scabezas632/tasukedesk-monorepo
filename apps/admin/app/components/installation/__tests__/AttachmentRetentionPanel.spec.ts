@@ -37,10 +37,11 @@ describe('the attachment retention', () => {
     wrapper.unmount();
   });
 
-  it('shows the saved policy as configured, counting from the upload', () => {
+  it('shows the saved policy as configured, counting from the upload, in a card that is its part of the page', () => {
     const wrapper = make({ retention: SAVED });
 
-    expect(wrapper.get('[data-part="state-tag"]').attributes('data-state')).toBe('configured');
+    expect(wrapper.get('.config-card').attributes('data-part')).toBe('attachment-retention');
+    expect(wrapper.get('[data-part="attachment-retention"] [data-part="state-tag"]').attributes('data-state')).toBe('configured');
     expect(wrapper.text()).toContain('Conservar los adjuntos 180 días desde la subida del adjunto');
     expect(wrapper.find('[data-part="retention-not-configured"]').exists()).toBe(false);
     wrapper.unmount();

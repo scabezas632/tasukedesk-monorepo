@@ -47,6 +47,15 @@ describe('how long the data is kept', () => {
     expect(make({ files: false }).text()).not.toContain('Conservar los adjuntos');
   });
 
+  it('names the whole card, with its state and its form, as its part of the page', async () => {
+    const wrapper = make();
+    await open(wrapper);
+    const card = wrapper.get('.config-card');
+    expect(card.attributes('data-part')).toBe('data-retention');
+    expect(card.find('[data-part="state-tag"]').exists()).toBe(true);
+    expect(card.find('[data-part="data-retention-form"]').exists()).toBe(true);
+  });
+
   it('names no product that the agent does not see', () => {
     expect(periods(make({ editable: false, retention: { ...SAVED, products: [{ productId: 'px', ticketMonths: 12 }] } }))[1]).toBe('Otro producto 12 meses');
   });
