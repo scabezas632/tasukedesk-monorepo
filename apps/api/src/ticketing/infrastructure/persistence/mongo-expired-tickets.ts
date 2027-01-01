@@ -9,11 +9,11 @@ import type { TicketDoc } from './ticket.schema.js';
 const DONE = { state: TicketStateType.PRODUCT, statusCategory: { $in: [StatusCategory.SOLVED, StatusCategory.CLOSED] } } as const;
 
 /**
- * The tickets whose period is over and were not erased yet. One branch for each period, every one with the keys of the index `tenantId, erasedAt, retentionStartsAt, _id`. The state is
+ * The tickets whose period is over, that were not erased yet and whose data are not frozen (ADR-0191 §5). One branch for each period, every one with the keys of the index `tenantId, erasedAt, retentionStartsAt, _id`. The state is
  * asked too: a date left behind never reaches a ticket that somebody attends.
  */
 export function whoseTimeIsOver({ solvedBefore, discardedBefore, products }: TicketCuts): { readonly $or: ReadonlyArray<Record<string, unknown>> } {
-  const before = (instant: Date) => ({ erasedAt: null, retentionStartsAt: { $type: 'date', $lt: instant } });
+  const before = (instant: Date) => ({ erasedAt: null, frozenAt: null, retentionStartsAt: { $type: 'date', $lt: instant } });
   return {
     $or: [
       { ...before(discardedBefore), state: TicketStateType.DISCARDED },

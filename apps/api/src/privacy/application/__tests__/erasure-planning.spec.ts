@@ -106,6 +106,7 @@ const people: PersonDirectory = {
   byEmail: (email) => Promise.resolve(PEOPLE.filter((p) => p.email === email)),
   byName: (name, limit) => Promise.resolve(PEOPLE.filter((p) => name.toLowerCase().split(' ').every((word) => p.displayName.toLowerCase().includes(word))).slice(0, limit)),
   byIds: (ids) => Promise.resolve(PEOPLE.filter((p) => ids.includes(p.contactId))),
+  frozen: () => Promise.resolve([]),
 };
 
 describe('who the person is and what an erasure would take (ADR-0191 §1, §4)', () => {

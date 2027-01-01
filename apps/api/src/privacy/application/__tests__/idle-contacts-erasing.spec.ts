@@ -67,7 +67,7 @@ describe('the contacts that did nothing for longer than their period', () => {
       },
       holders,
       requests,
-      people: { byEmail: (email) => Promise.resolve(idle.filter(({ address }) => address === email).map(({ contactId }) => ({ contactId, email, displayName: '', companyName: null }))), byIds: () => Promise.resolve([]) },
+      people: { byEmail: (email) => Promise.resolve(idle.filter(({ address }) => address === email).map(({ contactId }) => ({ contactId, email, displayName: '', companyName: null }))), byIds: () => Promise.resolve([]), frozen: () => Promise.resolve([]) },
       personTickets: {
         openedBy: () => Promise.resolve([]), takenPartIn: () => Promise.resolve([]),
         whoHasTickets: (people) => {

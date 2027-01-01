@@ -17,6 +17,7 @@ import { DataRetentionReachGrewError, InvalidDataRetentionError } from '../../do
 import { ConfigureDataRetention, GetDataRetention, PreviewDataRetention } from '../data-retention.js';
 import type { DataRetentionDeps } from '../data-retention.js';
 import { heldBack } from '../held-back.js';
+import type { FrozenContact } from '../ports/person-directory.js';
 import { PrivacyPolicy } from '../privacy.policy.js';
 
 const ADA = '019a0000-0000-7000-8000-0000000000f1';
@@ -40,18 +41,24 @@ describe('how long the data is kept', () => {
   let over: { tickets: number; discarded: number };
   let scheduler: InMemoryScheduler;
   let deps: DataRetentionDeps;
+  let frozen: FrozenContact[];
 
   beforeEach(() => {
     store = new InMemoryDataRetentionStore();
     requests = new InMemoryPersonalDataRequestStore();
     scheduler = new InMemoryScheduler(new FakeIdGenerator());
     asked = [];
+    frozen = [];
     over = { tickets: 7, discarded: 2 };
     deps = {
       retention: store,
       requests,
       policy: new PrivacyPolicy(),
       people: {
+        frozen: ({ limit, after }) => {
+          const from = after === undefined ? 0 : frozen.findIndex((it) => it === after) + 1;
+          return Promise.resolve(frozen.slice(from, from + limit));
+        },
         byEmail: (email) => Promise.resolve(email === 'luis@example.test' ? [{ contactId: LUIS, displayName: 'Luis', email, companyName: null }] : []),
         byIds: (contactIds) => Promise.resolve(contactIds.map((contactId) => ({ contactId, displayName: 'Ana', email: contactId === ANA ? 'ana@example.test' : 'luis@example.test', companyName: null }))),
       },
@@ -164,6 +171,13 @@ describe('how long the data is kept', () => {
       await open('ACCESS', 'nobody@example.test', (request) => void request.mark({ contactIds: [ANA], addresses: [] }, ctx()).unwrap());
       await open('OBJECTION', 'luis@example.test'); // nobody is marked in this kind: the address says who it is
       const held = await heldBack(deps);
+      expect([...held.tickets].sort()).toEqual([ticketId(1), ticketId(2), ticketId(3), ticketId(4), ticketId(5)]);
+      expect([...held.contacts].sort()).toEqual([ANA, LUIS]);
+    });
+
+    it('is what belongs to somebody whose data are frozen, without any request, and the tickets they took part in (ADR-0191 §5)', async () => {
+      frozen = Array.from({ length: 101 }, (_, n) => ({ contactId: n === 100 ? ANA : LUIS, displayName: '', email: n === 100 ? 'ana@example.test' : 'luis@example.test', companyName: null, frozenAt: NOW }));
+      const held = await heldBack(deps); // who is in the second page too
       expect([...held.tickets].sort()).toEqual([ticketId(1), ticketId(2), ticketId(3), ticketId(4), ticketId(5)]);
       expect([...held.contacts].sort()).toEqual([ANA, LUIS]);
     });

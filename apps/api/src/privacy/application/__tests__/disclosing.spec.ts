@@ -153,7 +153,7 @@ describe('telling a person what is kept of them', () => {
     external.register({ destination: 'LINEAR', copiesOf: () => Promise.resolve([]) });
     deps = {
       requests: store, tickets: { findByNumber: () => Promise.resolve(None) }, policy: new PrivacyPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, ids), scheduler, logger,
-      people: { byEmail: () => Promise.resolve([]), byName: () => Promise.resolve([]), byIds: (contactIds) => Promise.resolve(contactIds.length === 0 ? [] : [ANA]) },
+      people: { byEmail: () => Promise.resolve([]), byName: () => Promise.resolve([]), byIds: (contactIds) => Promise.resolve(contactIds.length === 0 ? [] : [ANA]), frozen: () => Promise.resolve([]) },
       personTickets: desk, external, sources, writer, files: fileStore,
       conversations: { ofPerson: async function* () {}, openFile: () => Promise.resolve(undefined) },
       organization: { factsFor: (officerId) => Promise.resolve({ name: 'Acme Desk', timeZone: officerId === ADA ? 'America/Santiago' : 'UTC', filesKeptDays: 365 }) },

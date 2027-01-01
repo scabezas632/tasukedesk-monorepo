@@ -120,7 +120,7 @@ describe('what is deleted every day because its period is over', () => {
         next: (_: TicketCuts, held: readonly string[], limit: number) => Promise.resolve(over.filter((id) => !held.includes(id) && !erased.includes(id)).slice(0, limit)),
         stillDue: (ids: readonly string[], _: TicketCuts, held: readonly string[]) => Promise.resolve(ids.filter((id) => over.includes(id) && !held.includes(id))),
       };
-      const people = { byEmail: () => Promise.resolve([]), byIds: () => Promise.resolve([]) };
+      const people = { byEmail: () => Promise.resolve([]), byIds: () => Promise.resolve([]), frozen: () => Promise.resolve([]) };
       const personTickets = { openedBy: () => Promise.resolve([]), takenPartIn: () => Promise.resolve([]) };
       return new EraseExpiredTickets({ expired, holders, requests, people, personTickets, logger, batch }).run({ cuts: cutsOf(TERMS, NOW), at: NOW, begun });
     };

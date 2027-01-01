@@ -14,6 +14,8 @@ export interface ContactRow {
   readonly frozenAt?: Date;
 }
 
+export type FrozenContactRow = ContactRow & { readonly frozenAt: Date };
+
 /**
  * What a text search compares (ADR-0057 §3), as alternatives: a contact matches when ANY of them does. Every word of `nameTerms` begins a word of the name (`searchTokens`); a
  * company of `companyIds` is one whose name the text begins; `emailPrefix` begins the address, and only of the contacts of `emailProductIds` (the products where the reader is
@@ -60,6 +62,11 @@ export interface ContactReader {
    * `MAX_EMAIL_LOOKUP` addresses (the rest are not looked up). Scope is the caller's: it reads by address, for a reader who already holds the addresses.
    */
   findByEmails(emails: readonly string[]): Promise<readonly ContactRow[]>;
+  /**
+   * ADR-0191 §5: the contacts whose data are frozen, in whatever product: the latest first and then the newest, at most `limit`, after the one given. A cursor that is not an id answers
+   * nothing. Scope is the caller's, as for `findByName`.
+   */
+  findFrozen(page: { readonly limit: number; readonly after?: { readonly id: string; readonly frozenAt: Date } | undefined }): Promise<readonly FrozenContactRow[]>;
   /**
    * ADR-0191 §1: the contacts whose name has every word of `name`, or the beginning of one, in whatever product: the newest first, at most `limit`. A name without a letter or a
    * number finds nobody. Scope is the caller's: only who attends the requests about personal data reads across products.

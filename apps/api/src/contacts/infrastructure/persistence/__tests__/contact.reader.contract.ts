@@ -181,6 +181,30 @@ export function contactReaderContract(make: () => Promise<ContactReaderWorld>): 
       for (const nobody of ['ana soto', '', ' -.* ']) expect(await found(nobody)).toEqual([]);
     });
 
+    it('lists the ones whose data are frozen, the latest first, a page at a time and in any product (ADR-0191 §5)', async () => {
+      const at = (day: number): Date => new Date(Date.UTC(2027, 0, day));
+      const frozen = async (email: string, day: number): Promise<string> => {
+        const id = await seed({ email, name: 'Ana' });
+        const contact = (await world.repository.findById(id)).unwrap();
+        contact.freeze({ ...ctx, now: at(day) });
+        expectOk(await world.repository.save(contact));
+        return id;
+      };
+      await seed({ email: 'free@acme.example.com', name: 'Free' });
+      const [first, tied, last] = [await frozen('a@acme.example.com', 2), await frozen('b@acme.example.com', 2), await frozen('c@acme.example.com', 5)];
+      await inTenant(OTHER_TENANT_ID, async () => {
+        const contact = expectOk(Contact.create({ email: 'there@acme.example.com', displayName: 'There', companyId: null }, contextOfCurrentTenant(ctx)));
+        contact.freeze(contextOfCurrentTenant(ctx));
+        expectOk(await world.repository.save(contact));
+      });
+      const all = await world.reader.findFrozen({ limit: 10 });
+      expect(all.map(({ id, frozenAt }) => [id, frozenAt])).toEqual([[last, at(5)], [tied, at(2)], [first, at(2)]]);
+      const page = await world.reader.findFrozen({ limit: 2 });
+      expect(page.map(({ id }) => id)).toEqual([last, tied]);
+      expect((await world.reader.findFrozen({ limit: 2, after: { id: tied, frozenAt: at(2) } })).map(({ id }) => id)).toEqual([first]);
+      expect(await world.reader.findFrozen({ limit: 2, after: { id: 'not-an-id', frozenAt: at(2) } })).toEqual([]);
+    });
+
     it('names everybody in a company, whatever products know them; a company nobody is in, one of another tenant and text that is not an id name nobody', async () => {
       const ana = await seed({ email: 'ana@acme.example.com', name: 'Ana', company: ACME, tickets: [PRODUCT_A] });
       const bob = await seed({ email: 'bob@acme.example.com', name: 'Bob', company: ACME });

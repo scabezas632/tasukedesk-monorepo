@@ -5,13 +5,15 @@ import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { searchTokens } from '../../application/contact-search.js';
 import { MAX_EMAIL_LOOKUP } from '../../application/ports/contact.reader.js';
-import type { ContactListCriteria, ContactReader, ContactRow, ContactTextMatch } from '../../application/ports/contact.reader.js';
+import type { ContactListCriteria, ContactReader, ContactRow, ContactTextMatch, FrozenContactRow } from '../../application/ports/contact.reader.js';
 import { normalizeEmail } from '../../domain/email.js';
 import type { ContactDoc } from './contact.schema.js';
 import { literalPrefix } from './literal-prefix.js';
 
 /** The order of the directory: newest first by id (UUIDv7 is the order of creation), which no write changes. The contacts are those of the tenant of the context (ADR-0030 §6). */
 export const CONTACT_LIST_SORT = { _id: -1 } as const;
+/** ADR-0191 §5: the latest frozen first, as its index is. */
+const CONTACT_FROZEN_SORT = { frozenAt: -1, _id: -1 } as const;
 
 /** What the store reads of a contact for the directory: never its identities (external user ids), its search keys nor its version. */
 export const CONTACT_LIST_PROJECTION = { 'pii.displayName': 1, 'pii.email': 1, companyId: 1, knownInProductIds: 1, frozenAt: 1 } as const;
@@ -111,6 +113,17 @@ export class MongoContactReader implements ContactReader {
     const docs = await this.contacts.driver.find({ 'pii.email': { $in: normalized, $type: 'string' } }, { projection: CONTACT_LIST_PROJECTION, limit: normalized.length });
     return docs.map(rowOf);
   }
+
+  /** By the index of the frozen ones, which serves it only because the filter repeats the type it is partial by; the range after the cursor bounds it. */
+  async findFrozen({ limit, after }: Parameters<ContactReader['findFrozen']>[0]): Promise<readonly FrozenContactRow[]> {
+    const afterId = after === undefined ? undefined : canonicalUuid(after.id);
+    if (after !== undefined && afterId === undefined) return []; // BSON UUIDs would throw on it
+    const from = after === undefined || afterId === undefined ? {} : { $lte: after.frozenAt };
+    const rest = after === undefined || afterId === undefined ? {} : { $or: [{ frozenAt: { $lt: after.frozenAt } }, { frozenAt: after.frozenAt, _id: { $lt: toBinary(afterId) } }] };
+    const docs = await this.contacts.driver.find({ frozenAt: { $type: 'date', ...from }, ...rest }, { projection: CONTACT_LIST_PROJECTION, sort: CONTACT_FROZEN_SORT, limit });
+    return docs.flatMap((doc) => (doc.frozenAt instanceof Date ? [{ ...rowOf(doc), frozenAt: doc.frozenAt }] : []));
+  }
+
   async findByName(name: string, limit: number): Promise<readonly ContactRow[]> {
     const terms = searchTokens(name);
     if (terms.length === 0) return [];

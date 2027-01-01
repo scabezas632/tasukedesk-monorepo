@@ -94,6 +94,16 @@ describe('ContactsPersonalDataHolder', () => {
     expect(await holder.remaining(byPeriod)).toBe(3); // so the run says that it did not finish with everybody
   });
 
+  it('leaves one whose data were frozen meanwhile when nobody asked for it, and erases them when they ask (ADR-0191 §5)', async () => {
+    await contact(ANA, 'ana@own-domain.test');
+    await models.contacts.collection.updateOne({ _id: toBinary(ANA) }, { $set: { lastActivityAt: new Date('2025-01-01T00:00:00.000Z'), frozenAt: at } });
+    await session(21, ANA);
+    await holder.erase(target({ idleBefore: new Date('2025-02-01T00:00:00.000Z') }));
+    expect([await models.contacts.countDocuments({}), await models.sessions.countDocuments({})]).toEqual([1, 1]);
+    await holder.erase(target());
+    expect([await models.contacts.countDocuments({}), await models.sessions.countDocuments({})]).toEqual([0, 0]);
+  });
+
   it('counts again the domains of their addresses, once they are gone, so that none of them is suggested as a company', async () => {
     await contact(ANA, 'ana@own-domain.test');
     await contact(EVA, 'eva@acme.test');

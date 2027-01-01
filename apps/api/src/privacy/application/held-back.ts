@@ -4,7 +4,7 @@ import type { PersonalDataRequestReader } from './ports/personal-data-request.re
 
 export interface HeldBackDeps {
   readonly requests: Pick<PersonalDataRequestReader, 'open' | 'keptTickets'>;
-  readonly people: Pick<PersonDirectory, 'byEmail' | 'byIds'>;
+  readonly people: Pick<PersonDirectory, 'byEmail' | 'byIds' | 'frozen'>;
   readonly personTickets: Pick<PersonTickets, 'openedBy' | 'takenPartIn'>;
 }
 
@@ -16,8 +16,9 @@ export interface HeldBack {
 const PAGE = 100;
 
 /**
- * ADR-0191 §6: what no period reaches. The tickets that an officer kept for a legal reason, and everything of whoever has a request open: what they asked to see cannot be gone before
- * somebody answers them. Who they are is what the officer marked, and the address they gave while nobody did.
+ * ADR-0191 §5, §6: what no period reaches. The tickets that an officer kept for a legal reason; everything of whoever has a request open, because what they asked to see cannot be gone
+ * before somebody answers them; and everything of whoever has their data frozen, who asked us not to delete them. Who has a request is what the officer marked, and the address they gave
+ * while nobody did.
  */
 export async function heldBack({ requests, people, personTickets }: HeldBackDeps): Promise<HeldBack> {
   const tickets = new Set(await requests.keptTickets());
@@ -31,6 +32,9 @@ export async function heldBack({ requests, people, personTickets }: HeldBackDeps
       marked?.contactIds.forEach((contactId) => contacts.add(contactId));
       marked?.addresses.forEach((address) => addresses.add(address));
     }
+  }
+  for (let page = await people.frozen({ limit: PAGE }); page.length > 0; page = page.length < PAGE ? [] : await people.frozen({ limit: PAGE, after: page.at(-1) })) {
+    for (const { contactId } of page) contacts.add(contactId);
   }
   if (addresses.size + contacts.size === 0) return { tickets: [...tickets], contacts: [] };
   for (const { email } of await people.byIds([...contacts])) addresses.add(email);

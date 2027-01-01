@@ -68,6 +68,14 @@ describe('MongoIdleContacts', () => {
     expect(await idle.stillIdle([1, 2, 3, 4, 5, 99].map(idOf), day(9))).toEqual([idOf(1)]);
   });
 
+  it('leaves out who has their data frozen, also once the page was read (ADR-0191 §5)', async () => {
+    await contact(1, day(5));
+    await contact(2, day(6));
+    await model.collection.updateOne({ _id: toBinary(idOf(1)) }, { $set: { frozenAt: day(8) } });
+    expect((await idle.next(day(9), 5)).map(({ contactId }) => contactId)).toEqual([idOf(2)]);
+    expect(await idle.stillIdle([1, 2].map(idOf), day(9))).toEqual([idOf(2)]);
+  });
+
   it('reads only the page, however many there are', async () => {
     for (let n = 1; n <= 40; n += 1) await contact(n, day(n));
     expect(await documentsRead(db, 'contacts', () => idle.next(day(30), 5))).toBeLessThanOrEqual(6);

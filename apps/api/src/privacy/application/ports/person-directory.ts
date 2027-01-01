@@ -5,6 +5,11 @@ export interface KnownContact {
   readonly companyName: string | null;
 }
 
+/** One whose data are frozen, and since when (ADR-0191 §5). */
+export interface FrozenContact extends KnownContact {
+  readonly frozenAt: Date;
+}
+
 /** Implemented by the contacts context: who may be the person of a request (ADR-0191 §1), in every product. Only the officer reads it: it carries names and addresses. */
 export interface PersonDirectory {
   /** The contacts with exactly that address. */
@@ -13,4 +18,6 @@ export interface PersonDirectory {
   byName(name: string, limit: number): Promise<readonly KnownContact[]>;
   /** In any order. One that does not exist, or what is not an id, is left out. */
   byIds(contactIds: readonly string[]): Promise<readonly KnownContact[]>;
+  /** The ones whose data are frozen, the latest first, at most `limit`; `after` is the last one of the page before. */
+  frozen(page: { readonly limit: number; readonly after?: Pick<FrozenContact, 'contactId' | 'frozenAt'> | undefined }): Promise<readonly FrozenContact[]>;
 }

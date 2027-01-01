@@ -68,6 +68,14 @@ describe('MongoExpiredTickets', () => {
     expect(await inTenant(OTHER_TENANT_ID, () => expired.count(CUTS, []))).toEqual({ tickets: 1, discarded: 0 });
   });
 
+  it('leaves out the ones whose data are frozen, also one that was frozen once it was begun (ADR-0191 §5)', async () => {
+    const frozen = await ticket(1, { frozenAt: day('2027-01-09') });
+    await ticket(2, { state: 'DISCARDED', statusCategory: null, retentionStartsAt: day('2026-09-30'), frozenAt: day('2027-01-09') });
+    expect(await expired.count(CUTS, [])).toEqual({ tickets: 0, discarded: 0 });
+    expect(await expired.next(CUTS, [], 5)).toEqual([]);
+    expect(await expired.stillDue([frozen], CUTS, [])).toEqual([]);
+  });
+
   it('gives the next ones to erase, the oldest first, a few at a time', async () => {
     const [second, third, first, held] = [await ticket(1, { retentionStartsAt: day('2024-06-01') }), await ticket(2), await ticket(3, { state: 'DISCARDED', statusCategory: null, retentionStartsAt: day('2024-05-01') }), await ticket(4, { retentionStartsAt: day('2024-01-01') })];
     await ticket(5, { retentionStartsAt: day('2026-01-01') });

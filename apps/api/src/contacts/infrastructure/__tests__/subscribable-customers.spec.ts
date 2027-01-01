@@ -31,6 +31,7 @@ const contactReader: ContactReader = {
   findByIds: () => Promise.reject(new Error('not used')),
   findByEmails: () => Promise.reject(new Error('not used')),
   findByName: () => Promise.reject(new Error('not used')),
+  findFrozen: () => Promise.reject(new Error('not used')),
   namesInCompany: () => Promise.reject(new Error('not used')),
 };
 const companyReader: CompanyReader = {

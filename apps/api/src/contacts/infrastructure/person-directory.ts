@@ -1,11 +1,11 @@
-import type { KnownContact, PersonDirectory } from '../../privacy/application/ports/person-directory.js';
+import type { FrozenContact, KnownContact, PersonDirectory } from '../../privacy/application/ports/person-directory.js';
 import type { CompanyReader } from '../application/ports/company.reader.js';
 import type { ContactReader, ContactRow } from '../application/ports/contact.reader.js';
 
 /** What the contacts context tells whoever attends the requests about personal data (ADR-0191 §1): who may be the person, whatever products know them. Nothing is logged. */
 export class ContactsPersonDirectory implements PersonDirectory {
   constructor(
-    private readonly contacts: Pick<ContactReader, 'findByIds' | 'findByEmails' | 'findByName'>,
+    private readonly contacts: Pick<ContactReader, 'findByIds' | 'findByEmails' | 'findByName' | 'findFrozen'>,
     private readonly companies: Pick<CompanyReader, 'namesOf'>,
   ) {}
 
@@ -19,6 +19,12 @@ export class ContactsPersonDirectory implements PersonDirectory {
 
   async byIds(contactIds: readonly string[]): Promise<readonly KnownContact[]> {
     return this.known(contactIds.length === 0 ? [] : await this.contacts.findByIds(contactIds));
+  }
+
+  async frozen({ limit, after }: Parameters<PersonDirectory['frozen']>[0]): Promise<readonly FrozenContact[]> {
+    const rows = await this.contacts.findFrozen({ limit, ...(after === undefined ? {} : { after: { id: after.contactId, frozenAt: after.frozenAt } }) });
+    const known = await this.known(rows);
+    return rows.flatMap(({ frozenAt }, n) => (known[n] === undefined ? [] : [{ ...known[n], frozenAt }]));
   }
 
   private async known(rows: readonly ContactRow[]): Promise<readonly KnownContact[]> {

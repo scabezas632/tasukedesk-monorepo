@@ -106,6 +106,15 @@ describe('MongoContactReader', () => {
       expect(asked.mock.calls[0]?.[1]).toMatchObject({ projection: { 'pii.displayName': 1 } });
     });
 
+    it('lists whose data are frozen reading only them, and only the page (ADR-0191 §5)', async () => {
+      await fill();
+      const some = await contacts.collection.find({}, { projection: { _id: 1 }, limit: 6 }).toArray();
+      for (const [n, { _id }] of some.entries()) await contacts.collection.updateOne({ _id }, { $set: { frozenAt: new Date(Date.UTC(2027, 0, n + 1)) } });
+      const [, second] = await reader.findFrozen({ limit: 2 });
+      expect(await documentsRead(db, 'contacts', () => reader.findFrozen({ limit: 2 }))).toBe(2);
+      expect(await documentsRead(db, 'contacts', () => reader.findFrozen({ limit: 2, after: second }))).toBe(3); // the two of the page, and the one it comes after
+    });
+
     it('searches a name and an address through indexes, never a scan', async () => {
       await fill();
       expect(await planOf({ productIds: [PRODUCT_A], emailProductIds: [], match: { nameTerms: searchTokens('person 4'), companyIds: [] }, limit: 5 })).not.toContain('COLLSCAN');

@@ -1,7 +1,7 @@
 import { searchTokens } from '../../src/contacts/application/contact-search.js';
 import type { ContactKnownProducts } from '../../src/contacts/application/ports/contact-known-products.js';
 import { MAX_EMAIL_LOOKUP } from '../../src/contacts/application/ports/contact.reader.js';
-import type { ContactListCriteria, ContactReader, ContactRow, ContactTextMatch } from '../../src/contacts/application/ports/contact.reader.js';
+import type { ContactListCriteria, ContactReader, ContactRow, ContactTextMatch, FrozenContactRow } from '../../src/contacts/application/ports/contact.reader.js';
 import { normalizeEmail } from '../../src/contacts/domain/email.js';
 import type { ContactSnapshot } from '../../src/contacts/domain/contact.js';
 import { None, Some } from '../../src/shared/kernel/result.js';
@@ -59,6 +59,15 @@ export class InMemoryContactReader implements ContactReader, ContactKnownProduct
   findByEmails(emails: readonly string[]): Promise<readonly ContactRow[]> {
     const normalized = new Set(emails.slice(0, MAX_EMAIL_LOOKUP).map(normalizeEmail).filter((email): email is string => email !== undefined));
     return Promise.resolve(this.rows().filter((row) => normalized.has(row.email)));
+  }
+
+  findFrozen({ limit, after }: Parameters<ContactReader['findFrozen']>[0]): Promise<readonly FrozenContactRow[]> {
+    const afterId = after === undefined ? undefined : canonicalUuid(after.id);
+    if (after !== undefined && afterId === undefined) return Promise.resolve([]);
+    const latestFirst = (a: Pick<FrozenContactRow, 'id' | 'frozenAt'>, b: Pick<FrozenContactRow, 'id' | 'frozenAt'>): number => b.frozenAt.getTime() - a.frozenAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+    const frozen = this.rows().flatMap((row) => (row.frozenAt === undefined ? [] : [{ ...row, frozenAt: row.frozenAt }]));
+    const rest = after === undefined || afterId === undefined ? frozen : frozen.filter((row) => latestFirst({ id: afterId, frozenAt: after.frozenAt }, row) < 0);
+    return Promise.resolve(rest.sort(latestFirst).slice(0, limit));
   }
 
   findByName(name: string, limit: number): Promise<readonly ContactRow[]> {
