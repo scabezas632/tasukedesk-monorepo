@@ -220,6 +220,15 @@ describe('MongoPersonConversations', () => {
     expect(mine!.messages.map(({ text }) => text)).toEqual(['Mine\n> quoted']);
   });
 
+  it('carries no line that an e-mail quotes, wherever the person wrote the answer', async () => {
+    const t = await ticket(2, EVA);
+    for (const body of ['On Mon, Jan 4, 2027 at 10:00 AM Eva <eva@other.test> wrote:\n> my salary is 1000\n\nI agree', '> my salary is 1000\n\nI agree']) {
+      await message(t, { type: 'CONTACT', id: ANA }, body, { email: { messageId: `<${next}@person.test>`, senderAuthenticated: true, quoteStart: null, truncated: false, rejectedAttachments: [] } });
+    }
+    const [theirs] = await all();
+    expect(theirs!.messages.map(({ text }) => text)).toEqual(['I agree', 'I agree']);
+  });
+
   it('carries of somebody else’s ticket only what the person wrote', async () => {
     const t = await ticket(2, EVA, { customFields: [{ fieldId: toBinary(SEEN), key: 'order', type: 'TEXT', fill: 'MANUAL', value: 'A-2' }], pii: { subject: 'secret', originalSubject: 'Eva subject', excerpt: 'x', systemContext: { sourcePage: null, browser: 'Firefox', os: null, viewport: null, language: null, widgetVersion: null } } });
     await message(t, { type: 'CONTACT', id: EVA }, 'Eva words');

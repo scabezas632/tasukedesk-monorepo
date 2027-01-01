@@ -21,11 +21,8 @@ export interface DataFileCounts {
   readonly withheld: number;
 }
 
-export const sameCounts = (one: DataFileCounts | null, other: DataFileCounts): boolean =>
-  one?.tickets === other.tickets && one.messages === other.messages && one.files === other.files && one.withheld === other.withheld;
-
 export interface DataFile {
-  /** The name of its content in the store: another one each time it is prepared. */
+  /** Another one each time it is asked for. */
   readonly id: string;
   readonly language: FileLanguage;
   readonly state: (typeof DATA_FILE_STATES)[number];
@@ -39,6 +36,8 @@ export interface DataFile {
   readonly size: number | null;
   readonly counts: DataFileCounts | null;
   readonly downloads: number;
+  /** Which of its tries wrote the content that may be downloaded: each one has its own in the store. `null` until it is ready. */
+  readonly attempt: number | null;
 }
 
 /** ADR-0191 §3: what somebody who asks to see their data, or to take them away, is given. */
@@ -50,7 +49,7 @@ export interface Disclosure extends PersonMarks {
 
 export const NOTHING_DISCLOSED: Disclosure = Object.freeze({ contactIds: NOBODY_MARKED.contactIds, addresses: NOBODY_MARKED.addresses, extract: '', file: null });
 
-/** The id of the content that the store may have, or `null` when nothing of it has to be there. */
+/** The id of the file whose content the store may have, or `null` when nothing of it has to be there. */
 export const storedFileOf = (disclosure: Disclosure | null): string | null => {
   const file = disclosure?.file ?? null;
   return file === null || file.state === 'DELETED' ? null : file.id;

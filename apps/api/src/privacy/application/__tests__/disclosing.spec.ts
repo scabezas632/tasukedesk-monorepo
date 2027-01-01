@@ -85,7 +85,9 @@ describe('telling a person what is kept of them', () => {
   const download = (actor = officer) => new DownloadDataFile(deps).execute({ actor, requestId });
   const fileOf = async () => (await store.findById(requestId)).unwrap().toSnapshot().disclosure?.file ?? null;
   const tasks = (type: string) => scheduler.pending().filter((task) => task.type === type).map(({ payload, runAt }) => ({ payload, runAt: runAt.toISOString() }));
-  const prepare = (fileId: string, lastAttempt = false) => new PrepareDataFile(deps).execute({ requestId, fileId, tenantId: TEST_TENANT_ID, lastAttempt });
+  const LAST = 4;
+  const prepare = (fileId: string, attempt = 1) => new PrepareDataFile(deps).execute({ requestId, fileId, tenantId: TEST_TENANT_ID, attempt, lastAttempt: attempt === LAST });
+  const at = (fileId: string, attempt = 1) => `${fileId}#${attempt}`;
   const remove = (fileId: string) => new DeleteDataFile(deps).execute({ requestId, fileId, tenantId: TEST_TENANT_ID });
   const asked = async () => {
     (await ask()).unwrap();
@@ -107,15 +109,16 @@ describe('telling a person what is kept of them', () => {
     [files, inputs, onWrite] = [new Map(), [], undefined];
     said = { tickets: 2, messages: 7, files: 1, withheld: 0 };
     fileStore = {
-      put: async (fileId, content) => {
+      put: async (fileId, attempt, content) => {
+        files.delete(at(fileId, attempt)); // as GridFS: what was there goes before the first byte
         const parts: Uint8Array[] = [];
         for await (const part of content) parts.push(part);
         const bytes = Buffer.concat(parts);
-        files.set(fileId, bytes.toString());
+        files.set(at(fileId, attempt), bytes.toString());
         return bytes.length;
       },
-      open: (fileId) => Promise.resolve(files.has(fileId) ? Readable.from([Buffer.from(files.get(fileId)!)]) : undefined),
-      delete: (fileId) => Promise.resolve(void files.delete(fileId)),
+      open: (fileId, attempt) => Promise.resolve(files.has(at(fileId, attempt)) ? Readable.from([Buffer.from(files.get(at(fileId, attempt))!)]) : undefined),
+      delete: (fileId, attempt) => Promise.resolve(void files.delete(at(fileId, attempt))),
     };
     const writer: DataFileWriter = {
       write: (input) => {
@@ -227,7 +230,7 @@ describe('telling a person what is kept of them', () => {
 
     it('keeps it seven days, and plans its end', async () => {
       const fileId = await ready();
-      expect(files.get(fileId)).toBe('the file');
+      expect(files.get(at(fileId))).toBe('the file');
       expect(await fileOf()).toMatchObject({ id: fileId, state: 'READY', size: 8, counts: { tickets: 2, messages: 7, files: 1, withheld: 4 }, expiresAt: new Date('2027-03-17T15:00:00.000Z') });
       expect(tasks(DELETE_DATA_FILE_TASK)).toContainEqual({ payload: { requestId, fileId }, runAt: '2027-03-17T15:00:00.000Z' });
       expect(events()).toEqual(['file-asked', 'file-ready']);
@@ -243,40 +246,61 @@ describe('telling a person what is kept of them', () => {
 
     it('keeps a ready file when its preparation is delivered again', async () => {
       const fileId = await ready();
-      await prepare(fileId);
-      await prepare(fileId, true);
-      expect(files.get(fileId)).toBe('the file');
+      await prepare(fileId, 2);
+      await prepare(fileId, LAST);
+      expect([...files]).toEqual([[at(fileId), 'the file']]);
       expect((await download()).isOk()).toBe(true);
     });
 
-    it('keeps the one that another runner finished meanwhile, as it was written last', async () => {
+    it('keeps the one that another runner finished first, and nothing of the one that came after', async () => {
       const fileId = await asked();
       onWrite = async () => {
         onWrite = undefined;
-        await prepare(fileId);
+        await prepare(fileId, 2);
         said = { tickets: 3, messages: 8, files: 1, withheld: 4 };
       };
       await prepare(fileId);
-      expect(files.has(fileId)).toBe(true);
-      expect(await fileOf()).toMatchObject({ state: 'READY', counts: { tickets: 3, messages: 8 } });
-      expect((await download()).unwrap().size).toBe(8);
+      expect([...files.keys()]).toEqual([at(fileId, 2)]);
+      expect(await fileOf()).toMatchObject({ state: 'READY', counts: { tickets: 2, messages: 7 } });
+      expect((await download()).isOk()).toBe(true);
     });
 
-    it('keeps the one that another runner finished, though this was the last try and it breaks', async () => {
+    it.each([2, LAST])('keeps the one that another runner finished, though the try %i was still writing it and breaks', async (attempt) => {
       const fileId = await asked();
       onWrite = async () => {
         onWrite = undefined;
         await prepare(fileId);
         throw new Error('The store is away');
       };
-      await expect(prepare(fileId, true)).rejects.toThrow('The store is away');
-      expect(files.has(fileId)).toBe(true);
+      await expect(prepare(fileId, attempt)).rejects.toThrow('The store is away');
+      expect([...files]).toEqual([[at(fileId), 'the file']]);
       expect((await fileOf())?.state).toBe('READY');
+      expect((await download()).isOk()).toBe(true);
+    });
+
+    it('touches nothing of another runner that is still writing it', async () => {
+      const fileId = await asked();
+      files.set(at(fileId), 'half of it');
+      onWrite = () => Promise.reject(new Error('The store is away'));
+      await expect(prepare(fileId, 2)).rejects.toThrow('The store is away');
+      expect([...files.keys()]).toEqual([at(fileId)]);
+    });
+
+    it('keeps one that was written down as ready though the answer never came', async () => {
+      const fileId = await asked();
+      const save = store.save.bind(store);
+      store.save = async (request) => {
+        await save(request);
+        store.save = save;
+        throw new Error('The connection was lost');
+      };
+      await expect(prepare(fileId)).rejects.toThrow('The connection was lost');
+      expect((await download()).isOk()).toBe(true);
     });
 
     it('is given up when whoever prepared it never said how it ended, and may be asked for again', async () => {
       const fileId = await asked();
-      files.set(fileId, 'half of it');
+      files.set(at(fileId), 'half of it').set(at(fileId, 3), 'half of it');
       expect(tasks(DELETE_DATA_FILE_TASK)).toEqual([{ payload: { requestId, fileId }, runAt: '2027-03-10T21:00:00.000Z' }]);
       clock.advance({ minutes: 6 * 60 });
       await remove(fileId);
@@ -291,15 +315,15 @@ describe('telling a person what is kept of them', () => {
       const fileId = await ready();
       clock.advance({ minutes: 6 * 60 });
       await remove(fileId);
-      expect(files.has(fileId)).toBe(true);
+      expect(files.has(at(fileId))).toBe(true);
       expect((await download()).isOk()).toBe(true);
     });
 
     it('does not write one that nobody wants any more, and deletes what a try before may have left', async () => {
       const fileId = await asked();
-      files.set(fileId, 'half of it');
+      files.set(at(fileId), 'half of it');
       (await write('Something else')).unwrap();
-      await prepare(fileId);
+      await prepare(fileId, 2);
       expect([inputs.length, files.size]).toEqual([0, 0]);
     });
 
@@ -308,7 +332,7 @@ describe('telling a person what is kept of them', () => {
       onWrite = () => Promise.reject(new Error('The store is away'));
       await expect(prepare(fileId)).rejects.toThrow('The store is away');
       expect((await fileOf())?.state).toBe('PREPARING');
-      await expect(prepare(fileId, true)).rejects.toThrow('The store is away');
+      await expect(prepare(fileId, LAST)).rejects.toThrow('The store is away');
       expect((await fileOf())?.state).toBe('FAILED');
       expect(files.size).toBe(0);
       onWrite = undefined;
@@ -331,7 +355,7 @@ describe('telling a person what is kept of them', () => {
     });
 
     it('is not ready when its content is not there', async () => {
-      files.delete(await ready());
+      files.delete(at(await ready()));
       expect((await download()).unwrapErr()).toBeInstanceOf(PersonalDataFileNotReadyError);
     });
   });

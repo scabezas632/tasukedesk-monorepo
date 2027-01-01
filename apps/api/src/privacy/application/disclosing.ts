@@ -127,14 +127,14 @@ export class DownloadDataFile {
   constructor(private readonly deps: DisclosingDeps) {}
 
   async execute(command: RequestCommand): Promise<Result<DataFileDownload, RequestRefusal | DisclosureRefusal | PersonalDataFileNotReadyError>> {
-    let file: { readonly id: string; readonly size: number; readonly filename: string } | undefined;
+    let file: { readonly id: string; readonly attempt: number; readonly size: number; readonly filename: string } | undefined;
     const taken = await changeRequest(this.deps, command, (request, ctx) =>
-      request.fileToDownload(ctx).map(({ id, language, size }) => {
-        file = { id, size: size ?? 0, filename: `${NAMES[language]}-${request.number}.zip` };
+      request.fileToDownload(ctx).map(({ id, attempt, language, size }) => {
+        file = { id, attempt: attempt ?? 0, size: size ?? 0, filename: `${NAMES[language]}-${request.number}.zip` };
       }),
     );
     if (taken.isErr()) return taken;
-    const content = file === undefined ? undefined : await this.deps.files.open(file.id);
+    const content = file === undefined ? undefined : await this.deps.files.open(file.id, file.attempt);
     return file === undefined || content === undefined ? Err(new PersonalDataFileNotReadyError()) : Ok({ filename: file.filename, size: file.size, content });
   }
 }

@@ -1,7 +1,9 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
+import { DEFAULT_RETRY_POLICY } from '../../shared/application/scheduled-task-handler.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import type { DataFile } from '../domain/data-file.js';
 import type { PersonalDataRequest } from '../domain/personal-data-request.js';
 import { deletionOf } from './data-file-tasks.js';
 import type { DisclosingDeps } from './disclosing.js';
@@ -55,39 +57,46 @@ async function writeFile(
   }
 }
 
-/** Deletes the content of a file that nobody can take. A task may be delivered twice (ADR-0021): the one that is ready stays, whoever wrote it. */
-async function discardUnlessReady({ files, requests }: Pick<DataFileRunningDeps, 'files' | 'requests'>, { requestId, fileId }: DataFileCommand): Promise<void> {
+/** Each of them has a content of its own in the store. */
+const ATTEMPTS = Array.from({ length: DEFAULT_RETRY_POLICY.maxAttempts }, (_, tried) => tried + 1);
+
+/** The file of a command, while it is the one of its request. */
+async function fileOf({ requests }: Pick<DataFileRunningDeps, 'requests'>, { requestId, fileId }: DataFileCommand): Promise<DataFile | undefined> {
   const found = await requests.findById(requestId);
   const file = found.isSome() ? found.unwrap().toSnapshot().disclosure?.file : undefined;
-  if (file?.id !== fileId || file.state !== 'READY') await files.delete(fileId);
+  return file?.id === fileId ? file : undefined;
+}
+
+/** Deletes what the tries of a file left, never the one that may be downloaded. While it is being prepared, another runner may be about to say that its own is ready: only `own` goes. */
+async function discard(deps: Pick<DataFileRunningDeps, 'files' | 'requests'>, command: DataFileCommand, own?: number): Promise<void> {
+  const file = await fileOf(deps, command);
+  const gone = file?.state === 'PREPARING' ? ATTEMPTS.filter((attempt) => attempt === own) : ATTEMPTS.filter((attempt) => file?.state !== 'READY' || attempt !== file.attempt);
+  for (const attempt of gone) await deps.files.delete(command.fileId, attempt);
 }
 
 /**
- * ADR-0191 §3: writes the file into the store and says that it is ready. Its content is under its own id, so one that stopped being wanted while it was written is deleted here,
- * and a try that left half of it is replaced by the next. It throws when it breaks, so that the scheduler tries again.
+ * ADR-0191 §3: writes the file into the store and says that it is ready. A task may be delivered twice (ADR-0021), even while another runner still writes: each try writes a
+ * content of its own, and the file is the one of who ends first. It throws when it breaks, so that the scheduler tries again.
  */
 export class PrepareDataFile {
   constructor(private readonly deps: DataFileRunningDeps) {}
 
-  async execute(command: DataFileCommand & { readonly lastAttempt: boolean }): Promise<void> {
+  async execute(command: DataFileCommand & { readonly attempt: number; readonly lastAttempt: boolean }): Promise<void> {
     const { files, logger } = this.deps;
-    const { fileId, requestId } = command;
+    const { attempt, fileId, requestId } = command;
     const input = await this.inputOf(command);
-    if (input === undefined) return discardUnlessReady(this.deps, command);
+    if (input === undefined) return discard(this.deps, command);
     try {
       const file = this.deps.writer.write(input);
-      const size = await files.put(fileId, file.content);
-      if (!(await writeFile(this.deps, command, (request, ctx) => request.fileReady(fileId, { size, counts: file.counts() }, ctx)))) await discardUnlessReady(this.deps, command);
+      const size = await files.put(fileId, attempt, file.content);
+      if (!(await writeFile(this.deps, command, (request, ctx) => request.fileReady(fileId, { attempt, size, counts: file.counts() }, ctx)))) await discard(this.deps, command);
     } catch (error) {
-      if (command.lastAttempt) {
-        try {
-          // First what it is, and then its content: from here on no other runner can say that it is ready.
-          await writeFile(this.deps, command, (request, ctx) => request.fileFailed(fileId, ctx));
-          await discardUnlessReady(this.deps, command);
-        } catch (failure) {
-          // Why it broke is what has to be known, not that its end could not be written either: whoever gives it up later writes it.
-          logger.error('data_file_end_not_written', { requestId, reason: nameOf(failure) });
-        }
+      try {
+        if (command.lastAttempt) await writeFile(this.deps, command, (request, ctx) => request.fileFailed(fileId, ctx));
+        await discard(this.deps, command, attempt);
+      } catch (failure) {
+        // Why it broke is what has to be known, not that its end could not be written either: whoever gives it up later writes it.
+        logger.error('data_file_end_not_written', { requestId, reason: nameOf(failure) });
       }
       throw error;
     }
@@ -146,16 +155,14 @@ export class DeleteDataFile {
   constructor(private readonly deps: Pick<DataFileRunningDeps, 'requests' | 'unitOfWork' | 'contexts' | 'scheduler' | 'files'>) {}
 
   async execute(command: DataFileCommand): Promise<void> {
-    const { contexts, files, requests } = this.deps;
-    const found = await requests.findById(command.requestId);
-    const file = found.isSome() ? found.unwrap().toSnapshot().disclosure?.file : undefined;
-    const state = file?.id === command.fileId ? file.state : undefined;
-    if (state === 'READY' && file?.expiresAt != null && file.expiresAt > contexts.create({ actor: systemOf(command.tenantId) }).now) return;
-    if (state === 'PREPARING') {
-      await writeFile(this.deps, command, (request, ctx) => request.fileFailed(command.fileId, ctx));
-      return discardUnlessReady(this.deps, command); // somebody may have finished it meanwhile
+    const file = await fileOf(this.deps, command);
+    const { now } = this.deps.contexts.create({ actor: systemOf(command.tenantId) });
+    if (file?.state === 'READY' && file.expiresAt !== null && file.expiresAt <= now) {
+      for (const attempt of ATTEMPTS) await this.deps.files.delete(command.fileId, attempt); // first, so that what says that it is deleted is always true
+      await writeFile(this.deps, command, (request, ctx) => request.fileDeleted(command.fileId, ctx));
+      return;
     }
-    await files.delete(command.fileId); // first, so that what says that it is deleted is always true
-    await writeFile(this.deps, command, (request, ctx) => request.fileDeleted(command.fileId, ctx));
+    if (file?.state === 'PREPARING') await writeFile(this.deps, command, (request, ctx) => request.fileFailed(command.fileId, ctx));
+    await discard(this.deps, command); // another runner may have ended it meanwhile
   }
 }

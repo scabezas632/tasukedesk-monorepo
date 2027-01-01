@@ -6,7 +6,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { answerDayOf, dayOf, extendedDayOf, isRequestDay } from './deadline.js';
 import type { RequestDay } from './deadline.js';
-import { FILE_KEPT_MS, MAX_EXTRACT, NOTHING_DISCLOSED, sameCounts, storedFileOf } from './data-file.js';
+import { FILE_KEPT_MS, MAX_EXTRACT, NOTHING_DISCLOSED, storedFileOf } from './data-file.js';
 import type { DataFile, DataFileCounts, Disclosure, FileLanguage } from './data-file.js';
 import { addressOf, leavesOut, marksOf, NOBODY_MARKED, sameMarks } from './erasure-plan.js';
 import type { ErasurePlan, KeepReason, PersonMarks } from './erasure-plan.js';
@@ -259,21 +259,16 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     if (this.state.identityCheck === null) return Err(new PersonalDataIdentityNotCheckedError());
     if (contactIds.length + addresses.length === 0) return Err(new PersonalDataPersonNotMarkedError());
     if (file?.state === 'PREPARING') return Ok(undefined);
-    this.withFile({ id: ctx.nextId(), language, state: 'PREPARING', askedAt: ctx.now, askedBy: agentOf(ctx), endedAt: null, expiresAt: null, size: null, counts: null, downloads: 0 });
+    this.withFile({ id: ctx.nextId(), language, state: 'PREPARING', askedAt: ctx.now, askedBy: agentOf(ctx), endedAt: null, expiresAt: null, size: null, counts: null, downloads: 0, attempt: null });
     this.emit('file-asked', { language }, ctx);
     return Ok(undefined);
   }
 
-  /**
-   * Nothing when it is not the file that is being prepared: another one took its place, or the request closed. One that was ready and somebody wrote again, since a task may be
-   * delivered twice, says how it is now.
-   */
-  fileReady(fileId: string, { size, counts }: { readonly size: number; readonly counts: DataFileCounts }, ctx: DomainContext): void {
-    const before = this.state.disclosure?.file;
-    if (before?.id !== fileId) return;
-    if (before.state === 'PREPARING') this.withFile({ ...before, state: 'READY', endedAt: ctx.now, expiresAt: new Date(ctx.now.getTime() + FILE_KEPT_MS), size, counts });
-    else if (before.state === 'READY' && !(before.size === size && sameCounts(before.counts, counts))) this.withFile({ ...before, size, counts });
-    else return;
+  /** Nothing when it is not the file that is being prepared: another try ended first, another file took its place, or the request closed. */
+  fileReady(fileId: string, { attempt, size, counts }: { readonly attempt: number; readonly size: number; readonly counts: DataFileCounts }, ctx: DomainContext): void {
+    const file = this.preparing(fileId);
+    if (file === undefined) return;
+    this.withFile({ ...file, state: 'READY', endedAt: ctx.now, expiresAt: new Date(ctx.now.getTime() + FILE_KEPT_MS), size, counts, attempt });
     this.emit('file-ready', { ...counts }, ctx);
   }
 

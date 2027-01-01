@@ -42,7 +42,7 @@ export interface PersonalDataRequestDoc extends VersionedDoc {
     /** ADR-0191 §7: `copies` is empty once the request closes. */
     external: Array<{ destination: ExternalDestination; count: number; copies: Array<{ ticketId: Binary; ticketNumber: string; place: string | null; url: string | null }>; doneAt: Date | null; doneBy: Binary | null }>;
   } | null;
-  /** ADR-0191 §3, of who asks to see their data or to take them away. Its content is in the store of the files, under `file.id`. Absent before it existed. */
+  /** ADR-0191 §3, of who asks to see their data or to take them away. Its content is in the store of the files, under `file.id` and `file.attempt`. Absent before it existed. */
   disclosure?: {
     contactIds: Binary[];
     file: {
@@ -56,6 +56,7 @@ export interface PersonalDataRequestDoc extends VersionedDoc {
       size: number | null;
       counts: DataFileCounts | null;
       downloads: number;
+      attempt: number | null;
     } | null;
   } | null;
   /** Whether it has an outcome, on its own so that the lists have an index. */
@@ -106,6 +107,7 @@ const file = new Schema(
     size: { type: Number, default: null },
     counts: { type: new Schema({ tickets: count, messages: count, files: count, withheld: count }, { _id: false }), default: null },
     downloads: count,
+    attempt: { type: Number, default: null },
   },
   { _id: false },
 );

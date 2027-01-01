@@ -19,7 +19,7 @@ describe('the tasks of the file of a person (ADR-0191 §3)', () => {
     expect([prepare.type, prepare.concurrency]).toEqual([PREPARE_DATA_FILE_TASK, 1]);
     asked.length = 0;
     for (const attempt of [1, prepare.retry.maxAttempts]) expect(await prepare.handle(run(prepare.type, { requestId: REQUEST, fileId: FILE }, attempt))).toEqual({ kind: 'COMPLETED' });
-    expect(asked).toEqual([false, true].map((lastAttempt) => ({ ...command, lastAttempt })));
+    expect(asked).toEqual([{ ...command, attempt: 1, lastAttempt: false }, { ...command, attempt: 4, lastAttempt: true }]);
   });
 
   it('deletes it in the organization of the task', async () => {

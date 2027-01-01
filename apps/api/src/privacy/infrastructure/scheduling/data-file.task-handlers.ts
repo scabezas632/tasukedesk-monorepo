@@ -21,7 +21,7 @@ export class PrepareDataFileTaskHandler implements ScheduledTaskHandler {
   constructor(private readonly prepare: Pick<PrepareDataFile, 'execute'>) {}
 
   async handle(run: ScheduledTaskRun): Promise<TaskOutcome> {
-    await this.prepare.execute({ ...commandOf(run), lastAttempt: run.attempt >= this.retry.maxAttempts });
+    await this.prepare.execute({ ...commandOf(run), attempt: run.attempt, lastAttempt: run.attempt >= this.retry.maxAttempts });
     return TaskOutcome.completed();
   }
 }

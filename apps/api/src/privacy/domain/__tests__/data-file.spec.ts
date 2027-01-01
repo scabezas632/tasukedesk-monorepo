@@ -44,7 +44,7 @@ describe('the file with the data of a person (ADR-0191 §3)', () => {
   };
   const ready = () => {
     const request = asked();
-    request.fileReady(fileOf(request)!.id, { size: 2048, counts: COUNTS }, ctx(system));
+    request.fileReady(fileOf(request)!.id, { attempt: 1, size: 2048, counts: COUNTS }, ctx(system));
     return again(request);
   };
   const fileOf = (request: PersonalDataRequest) => request.toSnapshot().disclosure?.file ?? null;
@@ -92,7 +92,7 @@ describe('the file with the data of a person (ADR-0191 §3)', () => {
     const request = marked();
     request.askFile('en', ctx()).unwrap();
     const file = fileOf(request);
-    expect(file).toEqual({ id: expect.any(String) as string, language: 'en', state: 'PREPARING', askedAt: clock.now(), askedBy: OFFICER, endedAt: null, expiresAt: null, size: null, counts: null, downloads: 0 });
+    expect(file).toEqual({ id: expect.any(String) as string, language: 'en', state: 'PREPARING', askedAt: clock.now(), askedBy: OFFICER, endedAt: null, expiresAt: null, size: null, counts: null, downloads: 0, attempt: null });
     request.askFile('es', ctx()).unwrap();
     expect(fileOf(request)).toEqual(file);
     expect(facts(request)).toEqual([['file-asked', { requestId: request.id, language: 'en' }]]);
@@ -101,7 +101,7 @@ describe('the file with the data of a person (ADR-0191 §3)', () => {
   it('once ready it may be downloaded for seven days, and each download is a fact', () => {
     const request = asked();
     expect(request.fileToDownload(ctx()).unwrapErr()).toBeInstanceOf(PersonalDataFileNotReadyError);
-    request.fileReady(fileOf(request)!.id, { size: 2048, counts: COUNTS }, ctx(system));
+    request.fileReady(fileOf(request)!.id, { attempt: 1, size: 2048, counts: COUNTS }, ctx(system));
     expect(fileOf(request)).toMatchObject({ state: 'READY', size: 2048, counts: COUNTS, endedAt: clock.now(), expiresAt: new Date('2027-03-17T15:00:00.000Z') });
     expect(request.fileToDownload(ctx()).unwrap()).toMatchObject({ id: fileOf(request)!.id });
     request.fileToDownload(ctx()).unwrap();
@@ -132,24 +132,21 @@ describe('the file with the data of a person (ADR-0191 §3)', () => {
 
   it('takes no result of a file that is not the one being prepared', () => {
     const request = asked();
-    request.fileReady('019a0000-0000-7000-8000-00000000dead', { size: 1, counts: COUNTS }, ctx(system));
+    request.fileReady('019a0000-0000-7000-8000-00000000dead', { attempt: 1, size: 1, counts: COUNTS }, ctx(system));
     request.fileFailed('019a0000-0000-7000-8000-00000000dead', ctx(system));
     request.fileDeleted('019a0000-0000-7000-8000-00000000dead', ctx(system));
     expect(fileOf(request)?.state).toBe('PREPARING');
     expect(request.hasChanges).toBe(false);
   });
 
-  it('that was ready and is written again under the same id says how it is now, until the same day', () => {
+  it('is the one of the try that ended first: no other changes it, nor fails it', () => {
     const request = ready();
-    const { id, expiresAt } = fileOf(request)!;
-    clock.advance({ minutes: 30 });
-    request.fileReady(id, { size: 2048, counts: COUNTS }, ctx(system));
+    const first = fileOf(request)!;
+    expect(first.attempt).toBe(1);
+    request.fileReady(first.id, { attempt: 2, size: 4096, counts: { ...COUNTS, messages: 9 } }, ctx(system));
+    request.fileFailed(first.id, ctx(system));
+    expect(fileOf(request)).toEqual(first);
     expect(request.hasChanges).toBe(false);
-    request.fileReady(id, { size: 4096, counts: { ...COUNTS, messages: 9 } }, ctx(system));
-    expect(fileOf(request)).toMatchObject({ state: 'READY', size: 4096, counts: { messages: 9 }, expiresAt });
-    expect(facts(request)).toEqual([['file-ready', { requestId: request.id, ...COUNTS, messages: 9 }]]);
-    request.fileFailed(id, ctx(system));
-    expect(fileOf(request)?.state).toBe('READY');
   });
 
   it('keeps that it existed once it is deleted, not what it was', () => {
@@ -203,7 +200,7 @@ describe('the file with the data of a person (ADR-0191 §3)', () => {
     const request = ready();
     request.writeExtract('Something', ctx()).unwrap();
     request.askFile('es', ctx()).unwrap();
-    request.fileReady(fileOf(request)!.id, { size: 10, counts: COUNTS }, ctx(system));
+    request.fileReady(fileOf(request)!.id, { attempt: 1, size: 10, counts: COUNTS }, ctx(system));
     request.fileToDownload(ctx()).unwrap();
     request.answer(ctx()).unwrap();
     expect(request.toSnapshot()).toMatchObject({ person: null, disclosure: { contactIds: [], addresses: [], extract: '', file: { state: 'DELETED', counts: COUNTS, downloads: 1 } } });

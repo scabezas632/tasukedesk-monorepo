@@ -79,6 +79,8 @@ También se puede responder sin preparar ninguno.
 - **Los adjuntos van tal como se enviaron.** Nadie revisa si adentro hay datos de otras personas.
 - **Los nombres y correos de otras personas** que participaron en un ticket se reemplazan por «Otra persona» en sus textos. Un
   apodo, un nombre de pila solo o alguien que participó en otro ticket, pero no en ese, no se reconoce.
+- **Lo que la persona respondió dentro de una cita,** en un ticket de otra persona, puede faltar: cuando no se sabe dónde
+  termina la cita, se deja fuera lo que sigue, para no mostrar lo que escribió otro.
 - **Lo que el responsable escribió** va sin cambios.
 
 ## Eliminar los datos

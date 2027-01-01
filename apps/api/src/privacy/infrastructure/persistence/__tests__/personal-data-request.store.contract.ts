@@ -101,7 +101,7 @@ export function personalDataRequestStoreContract(make: () => Promise<PersonalDat
     const preparing = await saved(h, request);
     expect(preparing.toSnapshot()).toEqual({ ...request.toSnapshot(), version: 1 });
 
-    preparing.fileReady(preparing.toSnapshot().disclosure!.file!.id, { size: 2048, counts: { tickets: 2, messages: 7, files: 1, withheld: 3 } }, ctx());
+    preparing.fileReady(preparing.toSnapshot().disclosure!.file!.id, { attempt: 2, size: 2048, counts: { tickets: 2, messages: 7, files: 1, withheld: 3 } }, ctx());
     preparing.fileToDownload(ctx()).unwrap();
     const ready = await saved(h, preparing);
     expect(ready.toSnapshot()).toEqual({ ...preparing.toSnapshot(), version: 2 });
