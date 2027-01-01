@@ -75,6 +75,13 @@ services:
       retries: 30
       start_period: 20s
     stop_grace_period: 60s
+    # MongoDB keeps one file open for each collection and each index, and recommends 64000. Docker gives a container the limit
+    # of the host's service, which is 1024 in Docker 29: restoring a backup went over it, and mongod stopped with "Too many
+    # open files".
+    ulimits:
+      nofile:
+        soft: 64000
+        hard: 64000
     deploy:
       resources:
         limits:

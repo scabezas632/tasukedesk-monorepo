@@ -110,6 +110,8 @@ grep -v '^[[:space:]]*#' "$dir/.env" "$dir/api.env" | grep -q '<[^>]*>' && fail 
 grep -q 'the configuration is valid' "$work/out.txt" || fail "docker compose config did not run"
 grep -q 'Next steps' "$work/out.txt" || fail "next steps not printed"
 [ "$(compose_services)" = "api caddy mongo panel " ] || fail "services: $(compose_services)"
+# Docker gives a container 1024 open files, and mongod stops when a restore needs more.
+(cd "$dir" && docker compose config mongo 2>/dev/null) | grep -q 'soft: 64000' || fail "mongo does not raise its limit of open files"
 no_secret_printed || fail "a secret was printed"
 end_case
 
