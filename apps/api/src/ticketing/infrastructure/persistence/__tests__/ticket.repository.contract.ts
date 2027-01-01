@@ -586,6 +586,21 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findRetentionStartedBefore(resolvedAt(60), 10))).toEqual([]);
     });
 
+    // ADR-0191 §5: no period deletes what is frozen.
+    it('leaves a frozen ticket out of that walk, and names the frozen ones of the organization', async () => {
+      const solved = async (frozenAt: Date | null): Promise<string> => {
+        const ticket = aTicket();
+        expectOk(ticket.transitionTo({ statusId: NEXT_STATUS, statusCategory: StatusCategory.SOLVED }, ctx));
+        expectOk(await world.repository.save(Ticket.fromSnapshot({ ...ticket.toSnapshot(), version: 0, frozenAt })));
+        return ticket.id;
+      };
+      const [free, frozen, alsoFrozen] = [await solved(null), await solved(ctx.now), await solved(ctx.now)];
+      const later = new Date(ctx.now.getTime() + 60_000);
+      expect((await world.repository.findRetentionStartedBefore(later, 10)).map(({ id }) => id)).toEqual([free]);
+      expect([...(await world.repository.findFrozenIds())].sort()).toEqual([frozen, alsoFrozen].sort());
+      expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findFrozenIds())).toEqual([]);
+    });
+
     // ADR-0085 §1, §4: the hourly check of a rule by time walks the tickets of a product that entered their status before a cutoff, oldest first.
     it('walks the tickets of a product that entered their current status before an instant, not closed, oldest first, then by id, after a cursor', async () => {
       const at = (minutes: number): Date => new Date(ctx.now.getTime() + minutes * 60_000);

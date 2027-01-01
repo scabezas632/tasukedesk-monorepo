@@ -4,7 +4,7 @@ import type { Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
-import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import { documentsRead, openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { expectErr, expectOk } from '../../../../../test/support/result.js';
 import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
@@ -535,6 +535,15 @@ describe('MongoTicketRepository', () => {
   it('has an index by tenant and start of the retention, partial on the tickets that have one', async () => {
     const indexes = await tickets.collection.indexes();
     expect(indexes.find((i) => JSON.stringify(i.key) === JSON.stringify({ tenantId: 1, retentionStartsAt: 1, _id: 1 }))).toMatchObject({ partialFilterExpression: { retentionStartsAt: { $type: 'date' } } });
+  });
+
+  it('names the frozen tickets reading only the index of them (ADR-0191 §5)', async () => {
+    await reset();
+    const saved = [aTicket('ext-f1'), aTicket('ext-f2'), aTicket('ext-f3')];
+    for (const ticket of saved) expectOk(await repository.save(ticket));
+    await tickets.collection.updateOne({ _id: toBinary(saved[1]!.id) }, { $set: { frozenAt: new Date('2027-01-09T12:00:00.000Z') } });
+    expect(await repository.findFrozenIds()).toEqual([saved[1]!.id]);
+    expect(await documentsRead(db, 'tickets', () => repository.findFrozenIds())).toBeLessThanOrEqual(1);
   });
 
   it('treats an origin of a kind that is not the model\'s as storage it did not write: a fault, never an outcome', async () => {

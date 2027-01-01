@@ -39,7 +39,10 @@ const toAggregate = (doc: AttachmentDoc): Attachment => Attachment.fromSnapshot(
 
 /** The query of the files the expiry selects (ADR-0072 §7): `null` when it can select none (no ticket id among the values). */
 function expirableFilter(query: ExpirableAttachments): Record<string, unknown> | null {
-  if (query.mode === AttachmentRetentionStart.UPLOADED) return { state: AttachmentState.LINKED, uploadedAt: { $lt: query.uploadedBefore } };
+  if (query.mode === AttachmentRetentionStart.UPLOADED) {
+    const except = idsOf(query.except).map(toBinary);
+    return { state: AttachmentState.LINKED, uploadedAt: { $lt: query.uploadedBefore }, ...(except.length === 0 ? {} : { ticketId: { $nin: except } }) };
+  }
   const ticketIds = idsOf(query.ticketIds);
   return ticketIds.length === 0 ? null : { state: AttachmentState.LINKED, ticketId: { $in: ticketIds.map(toBinary) } };
 }

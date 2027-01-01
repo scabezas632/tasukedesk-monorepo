@@ -291,16 +291,18 @@ export const assignedToFilter = (agentId: string, after?: AssignedTicketPosition
 });
 export const ASSIGNED_TO_SORT = { createdAt: -1, _id: -1 } as const;
 
+/** ADR-0191 §5: nobody uses a frozen ticket, so no rule by time walks it, and no period takes its files. */
+const NOT_FROZEN = { frozenAt: null } as const;
+
 /** ADR-0072 §7: `$type` repeats the partial filter of the index, so the planner may use it; the cursor is a range after the tie on the same instant. */
 const retentionStartedFilter = (before: Date, after?: RetentionStartedTicket): Record<string, unknown> => ({
   retentionStartsAt: { $type: 'date', $lt: before },
+  ...NOT_FROZEN,
   ...(after === undefined ? {} : { $or: [{ retentionStartsAt: { $gt: after.retentionStartsAt } }, { retentionStartsAt: after.retentionStartsAt, _id: { $gt: toBinary(after.id) } }] }),
 });
 
 /** ADR-0191 §4: a ticket without its person is attended no more, whatever its status. `null` finds the field absent too. */
 const NOT_ERASED = { erasedAt: null } as const;
-/** ADR-0191 §5: nobody uses a frozen ticket, so no rule by time walks it. */
-const NOT_FROZEN = { frozenAt: null } as const;
 
 /** ADR-0085 §1: the tickets of a product in its work, not CLOSED, in the category and status asked when they are, entered before the cutoff, after the cursor. */
 const enteredStatusFilter = (query: EnteredStatusQuery & { readonly productId: string }, after?: StatusEnteredTicket): Record<string, unknown> => ({
@@ -502,6 +504,10 @@ export class MongoTicketRepository implements TicketRepository, TicketSplitsRead
     const filter = { contactId: toBinary(id), 'contact.companyId': null, state: { $in: ['PRODUCT', 'PENDING_TRIAGE'] }, statusCategory: { $ne: 'CLOSED' }, ...cursor };
     const docs = await this.tickets.driver.find(filter, { projection: { _id: 1 }, sort: { _id: 1 }, limit });
     return docs.map((doc) => fromBinary(doc._id));
+  }
+
+  async findFrozenIds(): Promise<readonly string[]> {
+    return (await this.tickets.driver.find({ frozenAt: { $type: 'date' } }, { projection: { _id: 1 } })).map(({ _id }) => fromBinary(_id)); // the type: the index is partial by it
   }
 
   async findRetentionStartedBefore(before: Date, limit: number, after?: RetentionStartedTicket): Promise<readonly RetentionStartedTicket[]> {

@@ -167,11 +167,13 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
   }
 
   private expirable(query: ExpirableAttachments): AttachmentSnapshot[] {
-    const ticketIds = query.mode === AttachmentRetentionStart.TICKET_RESOLVED ? new Set(query.ticketIds.flatMap((value) => canonicalUuid(value) ?? [])) : undefined;
+    const resolved = query.mode === AttachmentRetentionStart.TICKET_RESOLVED;
+    const named = new Set((resolved ? query.ticketIds : query.except).flatMap((value) => canonicalUuid(value) ?? []));
+    const isNamed = (row: AttachmentSnapshot): boolean => row.ticketId !== null && named.has(row.ticketId);
     return this.rows
       .values()
       .filter((row) => row.state === AttachmentState.LINKED)
-      .filter((row) => (query.mode === AttachmentRetentionStart.TICKET_RESOLVED ? row.ticketId !== null && ticketIds?.has(row.ticketId) === true : row.uploadedAt.getTime() < query.uploadedBefore.getTime()))
+      .filter((row) => (query.mode === AttachmentRetentionStart.TICKET_RESOLVED ? isNamed(row) : row.uploadedAt.getTime() < query.uploadedBefore.getTime() && !isNamed(row)))
       .sort(byUpload);
   }
 

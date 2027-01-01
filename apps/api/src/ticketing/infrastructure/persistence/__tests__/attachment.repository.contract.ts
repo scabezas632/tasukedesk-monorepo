@@ -95,7 +95,7 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
         expect((await world.repository.findByMessages([COPIED_MESSAGE])).map((file) => file.id)).toEqual([copy.id]);
         expect(await world.repository.findPurgeable(at(60 * 24 * 365), 10)).toEqual([]);
         expect(await world.repository.findExpirable({ mode: AttachmentRetentionStart.TICKET_RESOLVED, ticketIds: [NEW_TICKET] }, 10)).toEqual([]);
-        expect(await world.repository.findExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: at(60) }, 10)).toHaveLength(1); // the source only
+        expect(await world.repository.findExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: at(60), except: [] }, 10)).toHaveLength(1); // the source only
         expect(await world.repository.claimForExpiry(copy.id)).toBe(false);
         expect(await world.repository.claimForDeletion(copy.id)).toBe(false);
         expect(await world.repository.unlink(copy.id, COPIED_MESSAGE)).toBe(false);
@@ -417,7 +417,7 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
       const file = await fieldOnly(at(1), FIELD);
       const old = await fieldOnly(at(-10));
       expect((await world.repository.findExpirable({ mode: AttachmentRetentionStart.TICKET_RESOLVED, ticketIds: [TICKET] }, 10)).map((found) => found.id)).toEqual([old.id, file.id]);
-      expect((await world.repository.findExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: at(0) }, 10)).map((found) => found.id)).toEqual([old.id]);
+      expect((await world.repository.findExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: at(0), except: [] }, 10)).map((found) => found.id)).toEqual([old.id]);
       expect(await world.repository.countExpirable({ mode: AttachmentRetentionStart.TICKET_RESOLVED, ticketIds: [TICKET] })).toEqual({ count: 2, bytes: 2468 });
       expect(await world.repository.claimForExpiry(file.id)).toBe(true);
       expect(await world.repository.markExpired(file.id, at(60))).toBe(true);
@@ -446,7 +446,7 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
     };
     const ids = (attachments: readonly Attachment[]): string[] => attachments.map((attachment) => attachment.id);
     const byTickets = (...ticketIds: string[]) => ({ mode: AttachmentRetentionStart.TICKET_RESOLVED, ticketIds }) as const;
-    const uploadedBefore = (cutoff: Date) => ({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: cutoff }) as const;
+    const uploadedBefore = (cutoff: Date, except: readonly string[] = []) => ({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: cutoff, except }) as const;
 
     it('selects the linked files of the tickets given, oldest upload first, never a pending one', async () => {
       const later = await linkedOn(TICKET, at(5), 100);
@@ -469,6 +469,15 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
       expect(ids(await world.repository.findExpirable(uploadedBefore(at(0)), 1))).toEqual([older.id]);
       expect(await world.repository.countExpirable(uploadedBefore(at(0)))).toEqual({ count: 2, bytes: 30 });
       expect(await world.repository.countExpirable(uploadedBefore(at(-60)))).toEqual({ count: 0, bytes: 0 });
+    });
+
+    it('leaves out the files of the tickets it is told to, however old they are (ADR-0191 §5)', async () => {
+      const kept = await linkedOn(OTHER_TICKET, at(-20), 10);
+      const due = await linkedOn(TICKET, at(-10), 20);
+      const query = uploadedBefore(at(0), [OTHER_TICKET.toUpperCase(), 'not-an-id']);
+      expect(ids(await world.repository.findExpirable(query, 1))).toEqual([due.id]);
+      expect(await world.repository.countExpirable(query)).toEqual({ count: 1, bytes: 20 });
+      expect(ids(await world.repository.findExpirable(uploadedBefore(at(0)), 1))).toEqual([kept.id]);
     });
 
     it('claims a linked file once, and never a pending one', async () => {
@@ -625,7 +634,7 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
         expect(await world.repository.findPurgeable(at(60 * 24 * 365), 10)).toEqual([]);
         expect(await world.repository.claimForDeletion(attachment.id)).toBe(false);
         expect(await world.repository.findExpirable({ mode: AttachmentRetentionStart.TICKET_RESOLVED, ticketIds: [TICKET] }, 10)).toEqual([]);
-        expect(await world.repository.countExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: at(60) })).toEqual({ count: 0, bytes: 0 });
+        expect(await world.repository.countExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: at(60), except: [] })).toEqual({ count: 0, bytes: 0 });
         expect(await world.repository.claimForExpiry(linkedOne.id)).toBe(false);
         expect(await world.repository.markExpired(linkedOne.id, at(60))).toBe(false);
         expect(await world.repository.releaseExpiryClaim(linkedOne.id)).toBe(false);

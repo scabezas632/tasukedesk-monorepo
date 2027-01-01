@@ -10,6 +10,7 @@ import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-even
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { freezeTicket } from '../../../../test/support/frozen-data.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -140,6 +141,34 @@ describe('ExpireAttachments (the retention of attachments, ADR-0072 §7, §9, §
   };
   const stateOf = (id: string) => attachments.snapshots().find((row) => row.id === id);
   const deleted = () => store.deleted.map((key) => key.attachmentId).sort();
+
+  describe('the files of a ticket whose data are frozen (ADR-0191 §5)', () => {
+    it.each([AttachmentRetentionStart.TICKET_RESOLVED, AttachmentRetentionStart.UPLOADED])('are kept, and never hide the others behind them, when the period starts from %s', async (startsFrom) => {
+      const [frozen, other] = [await ticket(1, daysAgo(200)), await ticket(2, daysAgo(100))];
+      const kept = [await file(1, frozen, daysAgo(200)), await file(2, frozen, daysAgo(199))];
+      const due = await file(3, other, daysAgo(100));
+      await freezeTicket(tickets, frozen);
+
+      retention.policy = { days: 90, startsFrom, configured: false };
+      await run();
+      expect(logger.infos).toEqual([{ event: 'attachments_expiry_previewed', fields: { count: 1, bytes: 100 } }]);
+
+      retention.policy = { days: 90, startsFrom, configured: true };
+      await run({ batch: 1 });
+      expect(deleted()).toEqual([due]);
+      expect(kept.map((id) => stateOf(id)?.state)).toEqual([AttachmentState.LINKED, AttachmentState.LINKED]);
+    });
+
+    it.each([AttachmentRetentionStart.TICKET_RESOLVED, AttachmentRetentionStart.UPLOADED])('are given back when it was frozen once they were claimed (%s)', async (startsFrom) => {
+      retention.policy = { days: 90, startsFrom, configured: true };
+      const old = await ticket(1, daysAgo(200));
+      const id = await file(1, old, daysAgo(200));
+      attachments.afterClaim = () => freezeTicket(tickets, old);
+      await run();
+      expect(deleted()).toEqual([]);
+      expect(stateOf(id)?.state).toBe(AttachmentState.LINKED);
+    });
+  });
 
   describe('the stored body forgets the name of an expired file (decision D1, ADR-0072 §8)', () => {
     const AGENT = '00000000-0000-7000-8000-0000000000e1';

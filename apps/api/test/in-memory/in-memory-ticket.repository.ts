@@ -152,13 +152,17 @@ export class InMemoryTicketRepository implements TicketRepository, TicketSplitsR
     return Promise.resolve(positions.slice(0, limit));
   }
 
+  findFrozenIds(): Promise<readonly string[]> {
+    return Promise.resolve([...this.rows.values()].flatMap(({ id, frozenAt }) => (frozenAt instanceof Date ? [id] : [])));
+  }
+
   findRetentionStartedBefore(before: Date, limit: number, after?: RetentionStartedTicket): Promise<readonly RetentionStartedTicket[]> {
     const afterId = after === undefined ? undefined : canonicalUuid(after.id);
     if (after !== undefined && afterId === undefined) return Promise.resolve([]); // not an id of ours
     const oldestFirst = (a: RetentionStartedTicket, b: RetentionStartedTicket): number => a.retentionStartsAt.getTime() - b.retentionStartsAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     const cursor = after === undefined || afterId === undefined ? undefined : { id: afterId, retentionStartsAt: after.retentionStartsAt };
     const started = [...this.rows.values()]
-      .flatMap((r) => (r.retentionStartsAt !== null && r.retentionStartsAt.getTime() < before.getTime() ? [{ id: r.id, retentionStartsAt: new Date(r.retentionStartsAt) }] : []))
+      .flatMap((r) => (r.retentionStartsAt !== null && !(r.frozenAt instanceof Date) && r.retentionStartsAt.getTime() < before.getTime() ? [{ id: r.id, retentionStartsAt: new Date(r.retentionStartsAt) }] : []))
       .filter((t) => cursor === undefined || oldestFirst(cursor, t) < 0)
       .sort(oldestFirst);
     return Promise.resolve(started.slice(0, limit));

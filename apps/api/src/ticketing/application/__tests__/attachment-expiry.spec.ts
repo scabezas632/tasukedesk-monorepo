@@ -16,6 +16,10 @@ class FakeRetentionStartedTickets {
     const start = after === undefined ? 0 : this.tickets.findIndex((t) => t.id === after.id) + 1;
     return Promise.resolve(this.tickets.filter((t) => t.retentionStartsAt < before).slice(start, start + limit));
   }
+
+  findFrozenIds(): Promise<readonly string[]> {
+    return Promise.resolve(['frozen']);
+  }
 }
 
 /** Each ticket holds one file of 100 bytes; an upload query answers a fixed total. */
@@ -39,7 +43,7 @@ describe('the attachment expiry cutoff and count', () => {
     const counts = new FakeExpirableCounts();
 
     expect(await new ExpirableAttachmentsCounter(tickets, counts).count({ days: 30, startsFrom: 'UPLOADED' }, NOW)).toEqual({ count: 7, bytes: 700 });
-    expect(counts.asked).toEqual([{ mode: 'UPLOADED', uploadedBefore: expiryCutoffOf({ days: 30 }, NOW) }]);
+    expect(counts.asked).toEqual([{ mode: 'UPLOADED', uploadedBefore: expiryCutoffOf({ days: 30 }, NOW), except: ['frozen'] }]);
     expect(tickets.asked).toHaveLength(0);
   });
 

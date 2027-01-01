@@ -8,7 +8,7 @@ import type { Attachment, AttachmentRetentionStart, SettledScan } from './attach
  */
 export type ExpirableAttachments =
   | { readonly mode: typeof AttachmentRetentionStart.TICKET_RESOLVED; readonly ticketIds: readonly string[] }
-  | { readonly mode: typeof AttachmentRetentionStart.UPLOADED; readonly uploadedBefore: Date };
+  | { readonly mode: typeof AttachmentRetentionStart.UPLOADED; readonly uploadedBefore: Date; /** The tickets whose files stay. */ readonly except: readonly string[] };
 
 /** How many files an expiry would delete, and how many bytes they hold together (ADR-0072 §10: what the panel shows before anything is deleted). */
 export interface ExpirableTotals {

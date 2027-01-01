@@ -114,11 +114,13 @@ export interface TicketRepository {
    */
   findIdsOfContactWithoutCompany(contactId: string, limit: number, afterId?: string): Promise<readonly string[]>;
   /**
-   * ADR-0072 §7: up to `limit` tickets whose retention started strictly before `before` (resolved, closed or discarded), oldest start first and then by id,
+   * ADR-0072 §7: up to `limit` tickets whose retention started strictly before `before` (resolved, closed or discarded) and whose data are not frozen (ADR-0191 §5), oldest start first and then by id,
    * after `after` when given (a cursor: a ticket the walk passes by is never read again). A cursor that is not an id answers nothing. Ids and instants only:
    * the expiry reads their files with `AttachmentRepository.findExpirable`.
    */
   findRetentionStartedBefore(before: Date, limit: number, after?: RetentionStartedTicket): Promise<readonly RetentionStartedTicket[]>;
+  /** ADR-0191 §5: every ticket whose data are frozen, in any order. They are the ones of a few people. */
+  findFrozenIds(): Promise<readonly string[]>;
   /**
    * ADR-0085 §1, §4: the tickets of a product in its work (not in triage, not discarded, not CLOSED) that entered their current status before
    * `query.enteredBefore`, in the category and status the query names when it does, oldest entry first and then by id, `limit` of them after `after`.

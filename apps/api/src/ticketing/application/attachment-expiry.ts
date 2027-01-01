@@ -41,11 +41,12 @@ export const expiryCutoffOf = (policy: Pick<AttachmentExpiryPolicy, 'days'>, now
 
 /**
  * ADR-0072 §7, §10: how many `LINKED` files, and how many bytes, have outlived the policy at `now`. `UPLOADED`: one count of the files uploaded before the
- * cutoff. `TICKET_RESOLVED`: the walk over the tickets whose retention started before the cutoff, a page at a time, summing the files of each page.
+ * cutoff. `TICKET_RESOLVED`: the walk over the tickets whose retention started before the cutoff, a page at a time, summing the files of each page. Those of a
+ * ticket whose data are frozen outlive it (ADR-0191 §5).
  */
 export class ExpirableAttachmentsCounter {
   constructor(
-    private readonly tickets: Pick<TicketRepository, 'findRetentionStartedBefore'>,
+    private readonly tickets: Pick<TicketRepository, 'findRetentionStartedBefore' | 'findFrozenIds'>,
     private readonly attachments: Pick<AttachmentRepository, 'countExpirable'>,
     private readonly ticketPage = TICKET_PAGE,
   ) {}
@@ -54,7 +55,7 @@ export class ExpirableAttachmentsCounter {
     const cutoff = expiryCutoffOf(policy, now);
     switch (policy.startsFrom) {
       case AttachmentRetentionStart.UPLOADED:
-        return this.attachments.countExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: cutoff });
+        return this.attachments.countExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: cutoff, except: await this.tickets.findFrozenIds() });
       case AttachmentRetentionStart.TICKET_RESOLVED:
         return this.countOfResolvedTickets(cutoff);
     }
@@ -91,7 +92,7 @@ export const ATTACHMENTS_EXPIRED_TOTAL = counter('tasuke_attachments_expired_tot
 export const expireTaskOf = (now: Date): ScheduleTask => ({ type: EXPIRE_ATTACHMENTS_TASK, payload: {}, runAt: now, dedupeKey: EXPIRE_ATTACHMENTS_TASK });
 
 export interface ExpireAttachmentsDeps {
-  readonly tickets: Pick<TicketRepository, 'findRetentionStartedBefore' | 'findById' | 'save'>;
+  readonly tickets: Pick<TicketRepository, 'findRetentionStartedBefore' | 'findFrozenIds' | 'findById' | 'save'>;
   readonly attachments: AttachmentRepository;
   readonly messages: Pick<MessageRepository, 'findByTicket' | 'save'>;
   /** The records of the common replies (ADR-0076 §4), which outlive their files and name them by their sources. */
@@ -117,7 +118,7 @@ export interface ExpireAttachmentsDeps {
  *
  * Deleting is irreversible, so it is never broader than the policy saved NOW (§10): right before the bytes of a ticket's files go, the policy and the ticket
  * are read again and each claimed file is checked against them. One that is no longer due (the period was lengthened, the mode changed, the ticket was
- * reopened, or a run that died claimed it under an older policy) is given back (`EXPIRING → LINKED`) instead. A leftover of a run that died is given back
+ * reopened or its data frozen, or a run that died claimed it under an older policy) is given back (`EXPIRING → LINKED`) instead. A leftover of a run that died is given back
  * only while the store still holds its bytes: when that run already deleted them, the expiry is finished, since a linked file without content could never
  * be downloaded.
  *
@@ -165,7 +166,8 @@ export class ExpireAttachments {
   private async expireDue(policy: AttachmentExpiryPolicy, ctx: DomainContext, totals: { count: number; bytes: number }): Promise<boolean> {
     const cutoff = expiryCutoffOf(policy, ctx.now);
     if (policy.startsFrom === AttachmentRetentionStart.UPLOADED) {
-      const due = await this.deps.attachments.findExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: cutoff }, this.batch);
+      const except = await this.deps.tickets.findFrozenIds();
+      const due = await this.deps.attachments.findExpirable({ mode: AttachmentRetentionStart.UPLOADED, uploadedBefore: cutoff, except }, this.batch);
       await this.finish(await this.claimed(due), ctx, totals, { leftovers: false });
       return due.length === this.batch;
     }
@@ -215,9 +217,10 @@ export class ExpireAttachments {
       const policy = await retention.policyFor(ctx.tenantId, null);
       const ticket = await tickets.findById(ticketId);
       const retentionStartsAt = ticket.isSome() ? ticket.unwrap().toSnapshot().retentionStartsAt : null;
+      const frozen = ticket.isSome() && ticket.unwrap().frozen;
       const group: Attachment[] = [];
       for (const file of claimed) {
-        if (isStillDue(file, policy, retentionStartsAt, ctx.now) || (claims.leftovers && !(await this.contentRemains(file, ctx)))) group.push(file);
+        if ((!frozen && isStillDue(file, policy, retentionStartsAt, ctx.now)) || (claims.leftovers && !(await this.contentRemains(file, ctx)))) group.push(file);
         else if (await attachments.releaseExpiryClaim(file.id)) logger.info('attachment_expiry_released', { tenant: ctx.tenantId, attachment: file.id });
       }
       if (group.length === 0) continue;
