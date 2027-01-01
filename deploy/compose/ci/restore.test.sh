@@ -103,6 +103,7 @@ expect_status 1
 expect_calls start-mongo stop keep-register "replace tasuke" "replace tasuke_directory" "put-back register 3" migrate reapply
 expect_said "the API and the panel stay stopped"
 expect_said "docker compose run --rm api privacy reapply"
+expect_said "rm -rf backups/erasure-register"
 expect_kept 1
 end_case
 

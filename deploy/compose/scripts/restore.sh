@@ -103,7 +103,8 @@ if [ "$reapplied" -eq 127 ]; then
 elif [ "$reapplied" -ne 0 ]; then
   stopped "the backup brought back people who had been erased, and somebody is not erased yet (see the lines above)" \
     "fix the cause and try again: docker compose run --rm api privacy reapply" \
-    "when it ends without errors, open the service: docker compose up -d --wait"
+    "when it ends without errors, open the service: docker compose up -d --wait" \
+    "then delete the copies that were kept of the register of erased people: rm -rf $registers"
 fi
 rm -rf "$registers"
 

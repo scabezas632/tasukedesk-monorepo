@@ -102,6 +102,9 @@ kubectl get job tasuke-desk-privacy-reapply -n tasuke      # Complete: no queda 
   `helm rollback`. Una versión anterior a las eliminaciones no puede repetirlas.
 - **Si el respaldo es de una versión anterior y se queda en la nueva,** correr primero las migraciones: el mismo Job con otro
   nombre y `.args = ["migrate"]`. Si se va a volver a la versión anterior, no: ella no lee una base migrada.
+- **Al volver a la anterior, el Job trabaja sobre datos sin migrar.** Revisar en las notas de la versión si alguna migración
+  cambió colecciones con datos de personas. Si fue así, `Complete` no alcanza como prueba: conviene quedarse en la nueva,
+  migrar y ejecutar el Job ahí.
 - **El registro de eliminaciones está en el bucket de adjuntos, y también en la base.** Si solo se restaura la base, el del
   bucket alcanza. Si además se devuelve el bucket a una fecha anterior, o los adjuntos están en GridFS, guardar antes la
   colección `erasure_register` de cada base de organización y devolverla antes del Job

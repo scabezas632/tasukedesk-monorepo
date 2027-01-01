@@ -137,6 +137,7 @@ eliminación no se puede repetir, deja la API y el panel detenidos. Entonces:
 ```bash
 docker compose run --rm api privacy reapply     # corregida la causa, hasta que termine en 0
 docker compose up -d --wait
+rm -rf backups/erasure-register                 # lo que el script guardó aparte del registro
 ```
 
 | Código de salida | Significado |
