@@ -6,7 +6,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { AttachmentState } from '../../domain/attachment.js';
-import { MessageVisibility, TicketOriginKind, TicketStateType } from '../../domain/ticket-vocabulary.js';
+import { MessageVisibility, TicketOriginKind, TicketSource, TicketStateType } from '../../domain/ticket-vocabulary.js';
 import type { AttachmentDoc } from './attachment.schema.js';
 import type { EmailConversationDoc } from './email-conversation.schema.js';
 import type { MessageDoc } from './message.schema.js';
@@ -55,6 +55,12 @@ export class MongoPersonTickets implements PersonTickets {
       latest = [...theirs, ...requests].filter(({ _id }) => !found.has(fromBinary(_id)));
     }
     return [...found.values()].filter(stillSays).map(ticketOf).sort((a, b) => b.openedAt.getTime() - a.openedAt.getTime());
+  }
+
+  async ownedBy(contactIds: readonly string[]): Promise<readonly PersonTicket[]> {
+    if (contactIds.length === 0) return [];
+    const found = await this.stored.tickets.driver.find({ contactId: { $in: contactIds.map(toBinary) }, source: { $ne: TicketSource.INTERNAL } }, { projection: PROJECTION });
+    return found.filter(stillSays).map(ticketOf).sort((a, b) => b.openedAt.getTime() - a.openedAt.getTime());
   }
 
   async continuedByOthers(ticketIds: readonly string[]): Promise<readonly TicketReference[]> {

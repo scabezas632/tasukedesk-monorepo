@@ -129,6 +129,17 @@ describe('MongoPersonTickets', () => {
     expect(await tickets.continuedByOthers(theirs.map(({ id }) => id))).toEqual([{ id: request, number: 'IBU-4' }]); // it is cleaned of her, and what names her there is listed
   });
 
+  it('says which ones they opened themselves, the newest first: no internal request, nor a copy that is of another customer', async () => {
+    const first = await ticket(1, ANA);
+    await ticket(2, EVA, from('FOLLOW_UP', first));
+    await ticket(3, ANA, { source: 'INTERNAL' });
+    await ticket(4, ANA, { erasedAt: new Date() });
+    await ticket(5, TEAM);
+    await ticket(6, ANA, {}, OTHER_TENANT_ID);
+    expect(numbers(await tickets.ownedBy([ANA, TEAM]))).toEqual(['IBU-5', 'IBU-1']);
+    expect(await tickets.ownedBy([])).toEqual([]);
+  });
+
   it('finds the tickets of somebody else where they wrote, or where an address of theirs is or was in copy', async () => {
     const [theirs, wrote, participant, waiting, added, removed, delivered, quiet] = [await ticket(1, ANA), await ticket(2, EVA), await ticket(3, EVA), await ticket(4, EVA), await ticket(5, EVA), await ticket(6, EVA), await ticket(7, EVA), await ticket(8, EVA)];
     await message(theirs, { type: 'CONTACT', id: ANA });

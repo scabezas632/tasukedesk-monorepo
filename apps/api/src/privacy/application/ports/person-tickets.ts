@@ -45,6 +45,11 @@ export interface PersonTickets {
    * that another customer opened from one of them: that one is theirs (`continuedByOthers`).
    */
   openedBy(contactIds: readonly string[]): Promise<readonly PersonTicket[]>;
+  /**
+   * The ones those contacts opened themselves, as they know them: the newest first, without the ones that were erased nor any internal request, which no customer knows of
+   * (ADR-0110 §2).
+   */
+  ownedBy(contactIds: readonly string[]): Promise<readonly PersonTicket[]>;
   /** The tickets of somebody else, not in `except`, where they wrote or one of their addresses is or was in copy. */
   takenPartIn(marks: PersonMarks, except: readonly string[]): Promise<readonly TicketReference[]>;
   /**

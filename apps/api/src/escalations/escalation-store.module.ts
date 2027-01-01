@@ -3,7 +3,7 @@ import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
 import type { OnModuleInit } from '@nestjs/common';
 import { escalationsEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
-import { PersonalDataHoldersModule, personalDataHolderRegistration } from '../privacy/personal-data-holders.module.js';
+import { internalTextSourceRegistration, PersonalDataHoldersModule, personalDataHolderRegistration } from '../privacy/personal-data-holders.module.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import { AGGREGATE_WRITER, EVENT_SCHEMA_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
@@ -19,6 +19,7 @@ import type { EscalationRepository } from './domain/escalation.repository.js';
 import { ESCALATION_MODEL, ESCALATION_READ_ACCESS, ESCALATION_REPOSITORY, ESCALATION_TICKET_READER } from './escalations.tokens.js';
 import { ReadableEscalationsOfTicket } from './infrastructure/readable-escalations.js';
 import { EscalationSchema } from './infrastructure/persistence/escalation.schema.js';
+import { EscalationsInternalTexts } from './infrastructure/persistence/escalations-internal-texts.js';
 import { EscalationsPersonalDataHolder } from './infrastructure/persistence/escalations-personal-data-holder.js';
 import type { EscalationDoc } from './infrastructure/persistence/escalation.schema.js';
 import { MongoEscalationRepository } from './infrastructure/persistence/mongo-escalation.repository.js';
@@ -48,6 +49,8 @@ class EscalationEventRegistration implements OnModuleInit {
   providers: [
     // ADR-0191 §4: who erases a person from the escalations.
     personalDataHolderRegistration('escalations', (model: Model<EscalationDoc>, tenants: TenantContext) => new EscalationsPersonalDataHolder(new TenantScopedCollection(model, tenants)), [ESCALATION_MODEL, TENANT_CONTEXT]),
+    // ADR-0191 §3: what was written in the escalations of a person's tickets, for the officer only.
+    internalTextSourceRegistration('escalations', (escalations: EscalationRepository) => new EscalationsInternalTexts(escalations), [ESCALATION_REPOSITORY]),
     { provide: ESCALATION_MODEL, useFactory: (models: TenantModels) => models.model<EscalationDoc>('Escalation', EscalationSchema), inject: [TENANT_MODELS] },
     {
       provide: ESCALATION_REPOSITORY,
