@@ -79,6 +79,11 @@ done
 # What is over MaxFileSize inside another file is skipped without a word, and over MaxScanSize it is said.
 limit() { sed -n "s/^$1 \([0-9]*\)M$/\1/p" "$CHART/files/clamd.conf"; }
 if [ "$(limit MaxFileSize)" -gt "$(limit MaxScanSize)" ]; then ok "MaxFileSize is over MaxScanSize"; else fail "MaxFileSize ($(limit MaxFileSize)M) is not over MaxScanSize ($(limit MaxScanSize)M)"; fi
+# Kubernetes stops the pod when the scans of the moment do not fit in its temporary space: twice MaxScanSize and the file itself, each.
+threads=$(sed -n 's/^MaxThreads \([0-9]*\)$/\1/p' "$CHART/files/clamd.conf")
+room=$(sed -n 's/^  tmpSizeLimit: \([0-9]*\)Gi$/\1/p' "$CHART/values.yaml")
+needed=$((${threads:-10} * (2 * $(limit MaxScanSize) + $(limit StreamMaxLength))))
+if [ "$needed" -le "$((room * 1024))" ]; then ok "the scans of the moment fit in tmpSizeLimit"; else fail "the scans of the moment take $needed MB and tmpSizeLimit is ${room}Gi"; fi
 
 [ "$failures" -eq 0 ] || { echo "$failures case(s) failed"; exit 1; }
 echo "all cases passed"

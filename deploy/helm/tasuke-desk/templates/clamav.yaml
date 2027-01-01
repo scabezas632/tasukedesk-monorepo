@@ -103,7 +103,15 @@ spec:
         - name: signatures
           image: {{ include "tasuke.image" (dict "ctx" . "image" $c.image "key" "clamav") | quote }}
           imagePullPolicy: {{ $c.image.pullPolicy }}
-          command: ["sh", "-c", "ls /signatures/main.c?d > /dev/null 2>&1 || cp /var/lib/clamav/* /signatures/"]
+          # One by one under another name, and main.cvd the last: a copy cut short is done again, never taken for a whole one.
+          command:
+            - sh
+            - -c
+            - |
+              ls /signatures/main.c?d > /dev/null 2>&1 && exit 0
+              for file in /var/lib/clamav/*; do
+                cp "$file" /signatures/.copying && mv /signatures/.copying "/signatures/${file##*/}" || exit 1
+              done
           resources:
             requests:
               cpu: 50m
@@ -120,7 +128,8 @@ spec:
           image: {{ include "tasuke.image" (dict "ctx" . "image" $c.image "key" "clamav") | quote }}
           imagePullPolicy: {{ $c.image.pullPolicy }}
           # Not the image's start script: it keeps running when clamd dies, and Kubernetes would see that only through liveness.
-          command: ["sh", "-c", "freshclam --daemon --foreground --stdout & exec clamd --foreground"]
+          # Nobody else would see freshclam die, so it is started again: without it the signatures only get older.
+          command: ["sh", "-c", "while :; do freshclam --daemon --foreground --stdout; sleep 300; done & exec clamd --foreground"]
           ports:
             - name: clamd
               containerPort: 3310

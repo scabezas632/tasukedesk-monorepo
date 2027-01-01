@@ -375,8 +375,9 @@ clamav:
   # at once even while the download of the newest ones fails. Or the name of a PersistentVolumeClaim of yours (2 GiB).
   # Either way ClamAV downloads the new ones once a day from database.clamav.net: the pod needs to reach it over HTTPS.
   signaturesClaim: ""
-  # Where it unpacks what it scans (100 MB for each file, 400 MB with what is inside it).
-  tmpSizeLimit: 2Gi
+  # Where it unpacks what it scans: up to 900 MB for each file, four at once (MaxThreads in files/clamd.conf). Kubernetes
+  # stops the pod when it goes over.
+  tmpSizeLimit: 4Gi
   podAnnotations: {}
   nodeSelector: {}
   tolerations: []

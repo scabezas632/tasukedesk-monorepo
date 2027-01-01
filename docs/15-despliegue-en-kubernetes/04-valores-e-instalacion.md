@@ -82,6 +82,8 @@ cada consulta de preparación (como mucho cada cinco minutos): si al rol le falt
 aparte, uno solo para todas las réplicas de la API, y le dice a la API dónde escucha:
 
 - **Memoria:** el nodo necesita 3 GiB libres para él, con un límite de 4 (`clamav.resources`).
+- **Disco:** hasta 4 GiB del nodo para desempaquetar lo que analiza (`clamav.tmpSizeLimit`) y 2 GiB para sus firmas. Analiza cuatro
+  archivos a la vez y los demás esperan; si se pasara de ese límite, Kubernetes bajaría el pod.
 - **Red:** el pod necesita salida HTTPS a `database.clamav.net`, para descargar sus firmas una vez al día. Su puerto no tiene
   contraseña ni cifrado: el chart agrega una NetworkPolicy que solo deja entrar a la API y a `helm test`, y hace falta un cluster que
   las aplique.
