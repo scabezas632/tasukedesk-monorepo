@@ -130,7 +130,7 @@ export class DownloadDataFile {
     let file: { readonly id: string; readonly attempt: number; readonly size: number; readonly filename: string } | undefined;
     const taken = await changeRequest(this.deps, command, (request, ctx) =>
       request.fileToDownload(ctx).map(({ id, attempt, language, size }) => {
-        file = { id, attempt: attempt ?? 0, size: size ?? 0, filename: `${NAMES[language]}-${request.number}.zip` };
+        file = { id, attempt: attempt ?? 1, size: size ?? 0, filename: `${NAMES[language]}-${request.number}.zip` };
       }),
     );
     if (taken.isErr()) return taken;

@@ -65,8 +65,8 @@ const disclosureOf = ({ kind, disclosure, pii }: PersonalDataRequestDoc): Disclo
             size: file.size,
             counts: file.counts === null ? null : { tickets: file.counts.tickets, messages: file.counts.messages, files: file.counts.files, withheld: file.counts.withheld },
             downloads: file.downloads,
-            attempts: file.attempts,
-            attempt: file.attempt,
+            attempts: file.attempts ?? 1,
+            attempt: file.attempt === undefined && file.state === 'READY' ? 1 : (file.attempt ?? null),
           },
   };
 };

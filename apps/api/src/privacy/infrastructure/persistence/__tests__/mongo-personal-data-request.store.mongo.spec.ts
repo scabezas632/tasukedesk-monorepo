@@ -57,4 +57,24 @@ describe('the Mongo store of the requests about personal data', () => {
     await docs.collection.updateOne({ _id: toBinary(request.id) }, { $unset: { disclosure: '', 'pii.extract': '' } });
     expect((await store.findById(request.id)).unwrap().toSnapshot().disclosure).toEqual({ contactIds: [], addresses: [], extract: '', file: null });
   });
+
+  it('takes the file of a request that does not say how many times it was begun for the one of the first', async () => {
+    await Promise.all([docs.deleteMany({}), outbox.deleteMany({})]);
+    const ctx = new DefaultDomainContextFactory(new FakeClock(new Date('2027-03-10T15:00:00.000Z')), new FakeIdGenerator()).create({ actor: OFFICER });
+    const request = PersonalDataRequest.open({ sequence: 91, kind: 'ACCESS', person: { name: null, email: 'ana@example.test' }, askedOn: '2027-03-08', identityCheck: 'OTHER', ticket: null }, ctx).unwrap();
+    request.mark({ contactIds: ['019a0000-0000-7000-8000-0000000000c1'], addresses: [] }, ctx).unwrap();
+    request.askFile('es', ctx).unwrap();
+    const { id } = request.toSnapshot().disclosure!.file!;
+    (await store.save(request)).unwrap();
+    const uncounted = async () => {
+      await docs.collection.updateOne({ _id: toBinary(request.id) }, { $unset: { 'disclosure.file.attempts': '', 'disclosure.file.attempt': '' } });
+      return (await store.findById(request.id)).unwrap();
+    };
+    const preparing = await uncounted();
+    expect(preparing.toSnapshot().disclosure?.file).toMatchObject({ attempts: 1, attempt: null });
+
+    preparing.fileReady(id, { attempt: 1, size: 1, counts: { tickets: 0, messages: 0, files: 0, withheld: 0 } }, ctx);
+    (await store.save(preparing)).unwrap();
+    expect((await uncounted()).toSnapshot().disclosure?.file).toMatchObject({ state: 'READY', attempts: 1, attempt: 1 });
+  });
 });

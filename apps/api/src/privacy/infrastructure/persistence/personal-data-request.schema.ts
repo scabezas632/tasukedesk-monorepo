@@ -56,8 +56,9 @@ export interface PersonalDataRequestDoc extends VersionedDoc {
       size: number | null;
       counts: DataFileCounts | null;
       downloads: number;
-      attempts: number;
-      attempt: number | null;
+      /** Both absent before they were counted: there was only one. */
+      attempts?: number;
+      attempt?: number | null;
     } | null;
   } | null;
   /** Whether it has an outcome, on its own so that the lists have an index. */

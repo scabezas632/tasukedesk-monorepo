@@ -31,6 +31,20 @@ describe('where the files for the persons are kept (ADR-0191 §3)', () => {
     });
   });
 
+  it('keeps the first one under the id of the file itself, and the others under ids of their own', async () => {
+    const [attachments, tenants] = [new InMemoryAttachmentStore(), new TenantContext()];
+    const files = new AttachmentDataFileStore(attachments, tenants);
+    const underItsId = async () => (await attachments.open({ tenantId: TEST_TENANT_ID, attachmentId: FILE })).isSome();
+    await tenants.run(TEST_TENANT_ID, async () => {
+      await files.put(FILE, 2, bytes('second'));
+      expect(await underItsId()).toBe(false);
+      await files.put(FILE, 1, bytes('first'));
+      expect(await underItsId()).toBe(true);
+      await files.delete(FILE, 1);
+      expect(await underItsId()).toBe(false);
+    });
+  });
+
   it('keeps what each try writes apart', async () => {
     const tenants = new TenantContext();
     const files = new AttachmentDataFileStore(new InMemoryAttachmentStore(), tenants);

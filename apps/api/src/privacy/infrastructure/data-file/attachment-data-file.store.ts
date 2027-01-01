@@ -3,7 +3,7 @@ import type { TenantContext } from '../../../shared/infrastructure/tenancy/tenan
 import type { AttachmentContentKey, AttachmentStore } from '../../../ticketing/application/ports/attachment.store.js';
 import type { DataFileStore } from '../../application/ports/data-file.store.js';
 
-/** In the store of the attachments, as one more content that is of no ticket: its key comes from the file and the try, and the request is the only one that knows them. */
+/** In the store of the attachments, as one more content that is of no ticket: the first one has the id of the file, the others one that comes from it and their number. */
 export class AttachmentDataFileStore implements DataFileStore {
   constructor(
     private readonly attachments: AttachmentStore,
@@ -24,6 +24,7 @@ export class AttachmentDataFileStore implements DataFileStore {
   }
 
   private keyOf(fileId: string, attempt: number): AttachmentContentKey {
+    if (attempt === 1) return { tenantId: this.tenants.current(), attachmentId: fileId };
     const hash = createHash('sha256').update(`data-file:${fileId}:${attempt}`).digest('hex');
     return { tenantId: this.tenants.current(), attachmentId: `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}` };
   }
