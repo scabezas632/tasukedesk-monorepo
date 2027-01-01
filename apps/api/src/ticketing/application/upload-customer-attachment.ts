@@ -10,12 +10,11 @@ import { Attachment, customerLimitsOf, ScanStatus } from '../domain/attachment.j
 import type { AttachmentLimitsConfig } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
-import { AttachmentRejectedError, AttachmentScanUnavailableError, AttachmentUploadNotAllowedError, TooManyAttachmentsError } from '../domain/ticketing.errors.js';
-import type { AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError } from '../domain/ticketing.errors.js';
-import { checkUpload, storePendingUpload } from './pending-upload.js';
+import { AttachmentRejectedError, AttachmentUploadNotAllowedError, TooManyAttachmentsError } from '../domain/ticketing.errors.js';
+import type { AttachmentScanUnavailableError, AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError } from '../domain/ticketing.errors.js';
+import { checkUpload, scanUpload, storePendingUpload } from './pending-upload.js';
 import type { UploadedAttachment } from './pending-upload.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
-import { MalwareScannerUnavailable } from './ports/malware.scanner.js';
 import type { MalwareScanner } from './ports/malware.scanner.js';
 
 export interface UploadCustomerAttachmentCommand {
@@ -79,13 +78,9 @@ export class UploadCustomerAttachment {
     // A soft brake, not an atomic one: the count and the write that follows are two steps, so uploads that start together may leave a contact one or two past
     // the cap. The rate limit above bounds how far; what matters is that nobody fills the store without writing anything (ADR-0111 §3).
     if ((await attachments.countPendingOfContact(actor.contactId)) >= maxPendingPerContact) return Err(new TooManyAttachmentsError());
-    let scanStatus: ScanStatus;
-    try {
-      scanStatus = await scanner.scan(content);
-    } catch (error) {
-      if (error instanceof MalwareScannerUnavailable) return Err(new AttachmentScanUnavailableError());
-      throw error;
-    }
+    const scanned = await scanUpload(scanner, content);
+    if (scanned.isErr()) return scanned;
+    const scanStatus = scanned.unwrap();
     if (scanStatus === ScanStatus.INFECTED) return Err(new AttachmentRejectedError()); // its bytes were never stored
 
     const ctx = contexts.create({ actor });

@@ -7,11 +7,13 @@ import type { Attachment, AttachmentLimitsConfig, ScanStatus } from '../domain/a
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import { classifyAttachment, MEDIA_TYPE_OF } from '../domain/attachment-type.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
-import { AttachmentTooLargeError, InvalidAttachmentError } from '../domain/ticketing.errors.js';
+import { AttachmentScanUnavailableError, AttachmentTooLargeError, InvalidAttachmentError } from '../domain/ticketing.errors.js';
 import type { AttachmentTypeNotAllowedError } from '../domain/ticketing.errors.js';
 import { expireTaskOf } from './attachment-expiry.js';
 import { purgeTaskOf } from './pending-attachments-purge.js';
 import type { AttachmentStore, StoredAttachmentContent } from './ports/attachment.store.js';
+import { MalwareScannerUnavailable } from './ports/malware.scanner.js';
+import type { MalwareScanner } from './ports/malware.scanner.js';
 import { sniffAttachment } from './sniff-attachment.js';
 
 /** What an upload answers, an agent's (ADR-0049 §1) or a customer's (ADR-0111 §1): what the client shows of the file. */
@@ -41,6 +43,19 @@ export function checkUpload(
   const type = classifyAttachment(sniffAttachment(content, rules.allowedTypes), filename, rules.allowedTypes);
   if (type.isErr()) return type;
   return Ok({ content, type: type.unwrap() });
+}
+
+/**
+ * What the scanner says of an upload, before anything of it is stored. Whoever uploads is there to try again, so a scanner that does not answer refuses the
+ * file (ADR-0111 §3, ADR-0193 §2); the files of an e-mail or an import are held instead (`scanOrHold`).
+ */
+export async function scanUpload(scanner: MalwareScanner, content: Uint8Array): Promise<Result<ScanStatus, AttachmentScanUnavailableError>> {
+  try {
+    return Ok(await scanner.scan(content));
+  } catch (error) {
+    if (error instanceof MalwareScannerUnavailable) return Err(new AttachmentScanUnavailableError());
+    throw error;
+  }
 }
 
 export interface PendingUploadDeps {

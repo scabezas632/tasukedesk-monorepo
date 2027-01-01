@@ -185,6 +185,7 @@ export class CannedResponsesController {
    * ADR-0080 §7: one more file of the reply (`multipart/form-data`, field `file`), by whoever manages it, with the rules of an attachment (ADR-0049): the per-file
    * limit (413 `ATTACHMENT_TOO_LARGE`), the type read from the content (415 `ATTACHMENT_TYPE_NOT_ALLOWED`), the scanner. At most 10 files and 18 MB together, those
    * of one reply that goes out (422 `TOO_MANY_ATTACHMENTS`, 413 `ATTACHMENT_TOO_LARGE`); an archived reply is 409 `CANNED_RESPONSE_ARCHIVED`.
+   * 503 `ATTACHMENT_SCAN_UNAVAILABLE` when a configured antivirus cannot answer (retry).
    */
   @Post(':id/attachments')
   @UseInterceptors(AttachmentUploadInterceptor)
@@ -194,7 +195,7 @@ export class CannedResponsesController {
     schema: { type: 'object', required: [UPLOAD_FIELD], properties: { [UPLOAD_FIELD]: { type: 'string', format: 'binary', description: 'The file, with its name' } } },
   })
   @ApiOk(cannedResponseAttachmentSchema, { status: 201, description: 'The file belongs to the quick reply' })
-  @ApiProblems(400, 401, 403, 404, 409, 413, 415, 422, 500)
+  @ApiProblems(400, 401, 403, 404, 409, 413, 415, 422, 500, 503)
   async addAttachment(@Param({ schema: replyPath }) path: ReplyPath, @UploadedFile() file: UploadedFilePart | undefined, @CurrentActor() actor: AgentActorRef): Promise<CannedResponseAttachment> {
     const uploaded = orProblem(await this.addCannedResponseAttachment.execute({ actor, cannedResponseId: path.id, filename: file?.originalname ?? '', content: file?.buffer }));
     return { id: uploaded.attachmentId, fileName: uploaded.filename, size: uploaded.size, scanStatus: uploaded.scanStatus };

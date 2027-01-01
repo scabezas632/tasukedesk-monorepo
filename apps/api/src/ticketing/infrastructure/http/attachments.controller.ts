@@ -47,7 +47,8 @@ export class AttachmentsController {
   /**
    * Uploads one file (`multipart/form-data`, field `file`), at most the per-file limit of the installation (10 MB by default: 413 `ATTACHMENT_TOO_LARGE`).
    * Its type is read from its content and must be on the allowlist and agree with its name (415 `ATTACHMENT_TYPE_NOT_ALLOWED`); executables, scripts,
-   * documents with macros, HTML and SVG are always refused. 201 with what the panel shows.
+   * documents with macros, HTML and SVG are always refused. 503 `ATTACHMENT_SCAN_UNAVAILABLE` when a configured antivirus cannot answer (retry). 201 with what the
+   * panel shows.
    */
   @Post(':id/attachments')
   @UseGuards(AgentAuthGuard)
@@ -58,7 +59,7 @@ export class AttachmentsController {
     schema: { type: 'object', required: [UPLOAD_FIELD], properties: { [UPLOAD_FIELD]: { type: 'string', format: 'binary', description: 'The file, with its name' } } },
   })
   @ApiOk(attachmentSchema, { status: 201, description: 'The file was stored, pending until a message links it' })
-  @ApiProblems(400, 401, 403, 404, 413, 415, 422, 500)
+  @ApiProblems(400, 401, 403, 404, 413, 415, 422, 500, 503)
   async upload(@Param({ schema: ticketPath }) path: TicketPath, @UploadedFile() file: UploadedFilePart | undefined, @CurrentActor() actor: AgentActorRef): Promise<Attachment> {
     const uploaded = orProblem(await this.uploadAttachment.execute({ actor, ticketId: path.id, filename: file?.originalname ?? '', content: file?.buffer }));
     return { id: uploaded.attachmentId, filename: uploaded.filename, contentType: uploaded.contentType, size: uploaded.size, scanStatus: uploaded.scanStatus, expiredAt: null };

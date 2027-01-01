@@ -24,6 +24,7 @@ import { TicketNumber } from '../../domain/ticket-number.js';
 import {
   AttachmentNotAvailableError,
   AttachmentNotFoundError,
+  AttachmentScanUnavailableError,
   AttachmentTooLargeError,
   AttachmentTypeNotAllowedError,
   AttachmentUploadNotAllowedError,
@@ -41,6 +42,7 @@ import { DELIVER_REPLY_TASK } from '../reply-delivery-task.js';
 import { Message } from '../../domain/message.js';
 import { EXPIRE_ATTACHMENTS_TASK } from '../attachment-expiry.js';
 import { PURGE_PENDING_ATTACHMENTS_TASK, PurgePendingAttachments } from '../pending-attachments-purge.js';
+import { MalwareScannerUnavailable } from '../ports/malware.scanner.js';
 import type { MalwareScanner } from '../ports/malware.scanner.js';
 import { ReplyToCustomer } from '../reply-to-customer.js';
 import { TicketAccessPolicy } from '../ticket-access.policy.js';
@@ -73,11 +75,11 @@ const bob = agent(BOB, 'AGENT', ['00000000-0000-7000-8000-0000000000b9'], OTHER_
 const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false };
 
 class FixedScanner implements MalwareScanner {
-  status: ScanStatus = ScanStatus.NOT_SCANNED;
+  status: ScanStatus | Error = ScanStatus.NOT_SCANNED;
   scanned = 0;
   scan(): Promise<ScanStatus> {
     this.scanned += 1;
-    return Promise.resolve(this.status);
+    return this.status instanceof Error ? Promise.reject(this.status) : Promise.resolve(this.status);
   }
 }
 
@@ -235,6 +237,19 @@ describe('attachments of messages (ADR-0049)', () => {
       const result = expectOk(await upload(ada, 'a.pdf', FILES.pdf));
       expect(result.scanStatus).toBe('INFECTED');
       expect(scanner.scanned).toBe(1);
+    });
+
+    it('refuses the upload, to retry it, and keeps nothing while the antivirus does not answer (ADR-0193 §2)', async () => {
+      scanner.status = new MalwareScannerUnavailable();
+      expectErr(await upload(ada, 'a.pdf', FILES.pdf), AttachmentScanUnavailableError);
+      expect([store.size(), scheduler.pending().length]).toEqual([0, 0]);
+      scanner.status = ScanStatus.CLEAN;
+      expect(expectOk(await upload(ada, 'a.pdf', FILES.pdf)).scanStatus).toBe('CLEAN');
+    });
+
+    it('still fails for any other fault of the scanner', async () => {
+      scanner.status = new Error('a bug');
+      await expect(upload(ada, 'a.pdf', FILES.pdf)).rejects.toThrow('a bug');
     });
   });
 

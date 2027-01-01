@@ -3,8 +3,9 @@ import { FILES } from '../../../../test/support/files.js';
 import { InMemoryAttachmentStore } from '../../../../test/in-memory/in-memory-attachment.store.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
-import { AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError, ScanStatus } from '../../../shared/kernel/attachment-file.js';
+import { AttachmentScanUnavailableError, AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError, ScanStatus } from '../../../shared/kernel/attachment-file.js';
 import type { DomainError } from '../../../shared/kernel/domain-error.js';
+import { MalwareScannerUnavailable } from '../../application/ports/malware.scanner.js';
 import { AttachmentLimits } from '../../domain/attachment.js';
 import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import { TicketingCannedResponseFiles } from '../canned-response-files.js';
@@ -37,6 +38,13 @@ describe('TicketingCannedResponseFiles (ADR-0080 §7, the rules of ADR-0049)', (
     const { store, files } = make();
     expectErr(await files.put(TEST_TENANT_ID, ID, name, content), error);
     expect((await store.open(key)).isNone()).toBe(true);
+  });
+
+  it('refuses a file, to retry it, and keeps nothing while the antivirus does not answer (ADR-0193 §2)', async () => {
+    const store = new InMemoryAttachmentStore();
+    const files = new TicketingCannedResponseFiles(store, { scan: () => Promise.reject(new MalwareScannerUnavailable()) }, AttachmentLimits.DEFAULTS, DEFAULT_ATTACHMENT_TYPES);
+    expectErr(await files.put(TEST_TENANT_ID, ID, 'a.pdf', FILES.pdf), AttachmentScanUnavailableError);
+    expect(store.size()).toBe(0);
   });
 
   it('names an image by what its bytes are, and never draws a bitmap in place: mail programs would not (ADR-0166)', async () => {

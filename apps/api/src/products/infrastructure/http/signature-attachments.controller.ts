@@ -55,7 +55,7 @@ export class SignatureAttachmentsController {
   /**
    * ADR-0087 §5, assumption A6: one more file of the signature (`multipart/form-data`, field `file`), by its PRODUCT_ADMIN: only a raster image a browser draws, read
    * from the content (415 `ATTACHMENT_TYPE_NOT_ALLOWED`), at most 1 MiB (413 `ATTACHMENT_TOO_LARGE`) and 3 files (422 `TOO_MANY_ATTACHMENTS`); one the scanner holds
-   * back is refused (409 `ATTACHMENT_NOT_AVAILABLE`). The template then shows it as `![alt](attachment:<id>)`.
+   * back is refused (409 `ATTACHMENT_NOT_AVAILABLE`), and 503 `ATTACHMENT_SCAN_UNAVAILABLE` says that a configured antivirus cannot answer (retry). The template then shows it as `![alt](attachment:<id>)`.
    */
   @Post()
   @UseInterceptors(AttachmentUploadInterceptor)
@@ -65,7 +65,7 @@ export class SignatureAttachmentsController {
     schema: { type: 'object', required: [UPLOAD_FIELD], properties: { [UPLOAD_FIELD]: { type: 'string', format: 'binary', description: 'The image, with its name' } } },
   })
   @ApiOk(signatureAttachmentSchema, { status: 201, description: 'The file belongs to the signature' })
-  @ApiProblems(400, 401, 403, 404, 409, 413, 415, 422, 500)
+  @ApiProblems(400, 401, 403, 404, 409, 413, 415, 422, 500, 503)
   async add(@Param({ schema: productPath }) path: ProductPath, @UploadedFile() file: UploadedFilePart | undefined, @CurrentActor() actor: AgentActorRef): Promise<SignatureAttachment> {
     const uploaded = orProblem(await this.addSignatureAttachment.execute({ actor, productId: path.productId, filename: file?.originalname ?? '', content: file?.buffer }));
     return { id: uploaded.attachmentId, fileName: uploaded.filename, size: uploaded.size, scanStatus: uploaded.scanStatus };

@@ -9,9 +9,9 @@ import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { AttachmentUploadNotAllowedError, TicketNotFoundError } from '../domain/ticketing.errors.js';
-import type { AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError } from '../domain/ticketing.errors.js';
+import type { AttachmentScanUnavailableError, AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError } from '../domain/ticketing.errors.js';
 import { loadTicket } from './load-ticket.js';
-import { checkUpload, storePendingUpload } from './pending-upload.js';
+import { checkUpload, scanUpload, storePendingUpload } from './pending-upload.js';
 import type { UploadedAttachment } from './pending-upload.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { MalwareScanner } from './ports/malware.scanner.js';
@@ -42,7 +42,13 @@ export interface UploadAttachmentDeps {
   readonly allowedTypes: readonly AttachmentType[];
 }
 
-export type UploadAttachmentError = TicketNotFoundError | AttachmentUploadNotAllowedError | InvalidAttachmentError | AttachmentTooLargeError | AttachmentTypeNotAllowedError;
+export type UploadAttachmentError =
+  | TicketNotFoundError
+  | AttachmentUploadNotAllowedError
+  | InvalidAttachmentError
+  | AttachmentTooLargeError
+  | AttachmentTypeNotAllowedError
+  | AttachmentScanUnavailableError;
 
 /**
  * An agent uploads a file for a message they are about to write (ADR-0049 §1): stored PENDING, tied to them and to the ticket, until the note or the reply
@@ -50,7 +56,8 @@ export type UploadAttachmentError = TicketNotFoundError | AttachmentUploadNotAll
  * product, its current assignee: ADR-0063 §7); a customer is refused and anybody else is told the ticket does not exist.
  *
  * The type is the content's (ADR-0049 §3): sniffed from the bytes, checked against the name and the allowlist; executables, scripts, macros, HTML and SVG are
- * refused whatever they are called. The optional scanner runs before it is stored (`NOT_SCANNED` without one). The cleanup task of the organization is
+ * refused whatever they are called. The optional scanner runs before it is stored (`NOT_SCANNED` without one); one that does not
+ * answer refuses the upload, to retry it (ADR-0193 §2). The cleanup task of the organization is
  * scheduled with it (one at a time), so an upload nobody links is deleted after a day.
  */
 export class UploadAttachment {
@@ -68,7 +75,9 @@ export class UploadAttachment {
     const checked = checkUpload(command.filename, command.content, { limits, allowedTypes: this.deps.allowedTypes });
     if (checked.isErr()) return checked;
     const { content, type } = checked.unwrap();
-    const scanStatus = await scanner.scan(content);
+    const scanned = await scanUpload(scanner, content);
+    if (scanned.isErr()) return scanned;
+    const scanStatus = scanned.unwrap();
 
     const ctx = contexts.create({ actor: command.actor });
     const id = ctx.nextId();

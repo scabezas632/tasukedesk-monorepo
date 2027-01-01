@@ -1,4 +1,4 @@
-import type { AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError, ScanStatus } from '../../../shared/kernel/attachment-file.js';
+import type { AttachmentScanUnavailableError, AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError, ScanStatus } from '../../../shared/kernel/attachment-file.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { TenantId } from '../../../shared/kernel/tenant-id.js';
 
@@ -20,7 +20,8 @@ export interface OpenedCannedResponseFile {
   readonly content: AsyncIterable<Uint8Array>;
 }
 
-export type CannedResponseFileRefusal = InvalidAttachmentError | AttachmentTooLargeError | AttachmentTypeNotAllowedError;
+/** `AttachmentScanUnavailableError`: the configured antivirus did not answer, so nothing was kept and it may be retried (ADR-0193 §2). */
+export type CannedResponseFileRefusal = InvalidAttachmentError | AttachmentTooLargeError | AttachmentTypeNotAllowedError | AttachmentScanUnavailableError;
 
 /**
  * The bytes of a quick reply's own files (ADR-0080 §7): the same attachment store as the messages' (GridFS or S3, ADR-0072 §1), keyed by the file's id in its

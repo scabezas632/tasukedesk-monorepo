@@ -50,6 +50,17 @@ export class AttachmentTypeNotAllowedError extends DomainError {
   }
 }
 
+/**
+ * ADR-0111 §3, ADR-0193 §2: the configured antivirus could not look at an upload (an error, a timeout), a customer's or an agent's. It fails closed and may be
+ * retried: a file a configured scanner did not check is never kept as `NOT_SCANNED`.
+ */
+export class AttachmentScanUnavailableError extends DomainError {
+  readonly code = 'ATTACHMENT_SCAN_UNAVAILABLE';
+  constructor() {
+    super('The attachment could not be scanned');
+  }
+}
+
 /** ADR-0049 §2: more files than a message may carry. */
 export class TooManyAttachmentsError extends DomainError {
   readonly code = 'TOO_MANY_ATTACHMENTS';

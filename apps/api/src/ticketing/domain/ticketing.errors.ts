@@ -604,6 +604,7 @@ export {
   AttachmentExpiredError,
   AttachmentNotAvailableError,
   AttachmentNotFoundError,
+  AttachmentScanUnavailableError,
   AttachmentTooLargeError,
   AttachmentTypeNotAllowedError,
   InvalidAttachmentError,
@@ -626,17 +627,6 @@ export class AttachmentRejectedError extends DomainError {
   readonly code = 'ATTACHMENT_REJECTED';
   constructor() {
     super('The attachment was refused');
-  }
-}
-
-/**
- * ADR-0111 §3: the configured antivirus could not look at a customer's upload (an error, a timeout). The upload fails closed and may be retried: a file a
- * configured scanner did not check is never kept as `NOT_SCANNED`.
- */
-export class AttachmentScanUnavailableError extends DomainError {
-  readonly code = 'ATTACHMENT_SCAN_UNAVAILABLE';
-  constructor() {
-    super('The attachment could not be scanned');
   }
 }
 

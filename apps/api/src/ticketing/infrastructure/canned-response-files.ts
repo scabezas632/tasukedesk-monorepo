@@ -3,6 +3,7 @@ import { AttachmentTooLargeError, InvalidAttachmentError } from '../../shared/ke
 import { Err, None, Ok, Some } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
+import { scanUpload } from '../application/pending-upload.js';
 import type { AttachmentStore } from '../application/ports/attachment.store.js';
 import type { MalwareScanner } from '../application/ports/malware.scanner.js';
 import { sniffAttachment } from '../application/sniff-attachment.js';
@@ -32,10 +33,11 @@ export class TicketingCannedResponseFiles implements CannedResponseFileStore {
     if (content.length > this.limits.maxFileBytes) return Err(new AttachmentTooLargeError('FILE'));
     const type = classifyAttachment(sniffAttachment(content, this.allowedTypes), name, this.allowedTypes);
     if (type.isErr()) return type;
-    const scanStatus = await this.scanner.scan(content);
+    const scanned = await scanUpload(this.scanner, content);
+    if (scanned.isErr()) return scanned;
     const contentType = MEDIA_TYPE_OF[type.unwrap()];
     const stored = await this.store.put({ tenantId, attachmentId: id }, [content], { contentType });
-    return Ok({ filename: attachmentNameOf(attachmentNameOfType(name, type.unwrap())) ?? name, type: type.unwrap(), contentType, size: stored.size, sha256: stored.sha256, scanStatus });
+    return Ok({ filename: attachmentNameOf(attachmentNameOfType(name, type.unwrap())) ?? name, type: type.unwrap(), contentType, size: stored.size, sha256: stored.sha256, scanStatus: scanned.unwrap() });
   }
 
   /** The bytes under `id`, typed as detected at upload; a type ticketing no longer knows is plain bytes, never inline (ADR-0049 §4). */

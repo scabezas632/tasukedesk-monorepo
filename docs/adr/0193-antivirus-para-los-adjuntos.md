@@ -1,7 +1,8 @@
 # ADR-0193: Antivirus para los adjuntos, con ClamAV
 
 - Estado: Aceptada (2027-01-01)
-- Implementación: Pendiente (empieza por la parte 1 del orden de trabajo)
+- Implementación: Parcial (parte 1: §2 y la tarea de §3; faltan los 5 intentos de §3, que necesitan el estado de §4, y las
+  partes 2 a 4)
 - Fecha: 2027-01-01
 - Decidido por el dueño del producto, 2027-01-01: un archivo que el antivirus no puede analizar, por ejemplo uno con
   contraseña, pasa con un aviso que dice que no se pudo analizar (§4). El mismo día aceptó el resto.
