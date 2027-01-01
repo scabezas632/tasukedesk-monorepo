@@ -35,3 +35,9 @@ export const privacyKeepBody = z.object({ reason: z.enum(['LEGAL_DUTY', 'LEGAL_C
 export const privacyExtractBody = z.object({ text: z.string().max(20_000) }).strict();
 export const privacyFileBody = z.object({ language: z.enum(['es', 'en']) }).strict();
 export const privacyConfirmBody = z.object({ number: z.string().min(1).max(20) }).strict();
+
+/** ADR-0191 §6: how long the data is kept. The range of a period, and how the audit trail follows the tickets, are the API's to refuse (422 INVALID_DATA_RETENTION). */
+const months = z.number().int();
+const retentionTerms = { ticketMonths: months, auditMonths: months, products: z.array(z.object({ productId: uuid, ticketMonths: months }).strict()).max(500) };
+export const dataRetentionPreviewBody = z.object(retentionTerms).strict();
+export const dataRetentionBody = z.object({ ...retentionTerms, expectedVersion: z.number().int().min(0), confirmedTickets: z.number().int().min(0) }).strict();

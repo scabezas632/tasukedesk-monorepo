@@ -97,7 +97,8 @@ const screensOf = (world: Workspace, contactId: string): readonly Screen[] => [
   { path: '/platform/installation/gmail', surface: '.gmail' },
   { path: '/platform/mailboxes', surface: '.cfg .state--card' },
   { path: '/platform/import/zendesk', surface: '.config-card' },
-  { path: '/platform/retention', surface: '.config-card' },
+  { path: '/platform/retention', surface: '[data-part="data-retention"]' },
+  { path: '/platform/retention', surface: '[data-part="attachment-retention"]' },
   { path: '/platform/search', surface: '.config-card' },
   { path: '/platform/first-steps', surface: '.steps' },
 ];
@@ -182,10 +183,11 @@ test.describe('the right edge of a configuration screen', () => {
       ['/product/replies', '[data-part="replies-form"]', 48],
       ['/platform/search', '[data-part="search-engine-form"]', 40],
       ['/platform/retention', '[data-part="retention-form"]', 40],
+      ['/platform/retention', '[data-part="data-retention-form"]', 48],
     ] as const) {
       await test.step(`the form of ${path}`, async () => {
         await page.goto(path);
-        const start = page.locator('[data-part="retention-start"]');
+        const start = page.locator(form.includes('data-retention') ? '[data-part="data-retention-change"]' : '[data-part="retention-start"]');
         await expect(page.locator(form).or(start)).toBeVisible();
         if (await start.isVisible()) await start.click();
         const seen = await widths(form);

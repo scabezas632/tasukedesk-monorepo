@@ -68,7 +68,7 @@ describe('the entries a role is entitled to', () => {
   });
 
   it('give the platform entries to the platform admin, whatever the product', () => {
-    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'productGroups', 'organizationBrand', 'organizationPublicPages', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'personalAccessTokens', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', 'linearConnection']);
+    expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).toEqual(['products', 'productGroups', 'organizationBrand', 'organizationPublicPages', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'personalAccessTokens', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', 'linearConnection', 'retention']);
   });
 
   it('keep «Tokens de acceso personal» for the platform admin: a product admin, an agent and an agent with no role do not see it', () => {
@@ -82,7 +82,7 @@ describe('the entries a role is entitled to', () => {
 
   it('point each entry at the page that has it: the address is kebab-case, the id is not', () => {
     const entries = entitledEntries(me({ platformAdmin: true, memberships: [{ productId: P1, role: 'PRODUCT_ADMIN' }] }), P1);
-    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/product-groups', '/platform/brand', '/platform/public-pages', '/platform/widget-appearance', '/platform/organization-fields', '/platform/agents', '/platform/api-keys', '/platform/personal-access-tokens', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search', '/platform/ai-assistants', '/platform/linear']);
+    expect(entries.platform.map((item) => item.to)).toEqual(['/platform/products', '/platform/product-groups', '/platform/brand', '/platform/public-pages', '/platform/widget-appearance', '/platform/organization-fields', '/platform/agents', '/platform/api-keys', '/platform/personal-access-tokens', '/platform/identity-providers', '/platform/mailboxes', '/platform/import/zendesk', '/platform/search', '/platform/ai-assistants', '/platform/linear', '/platform/retention']);
     expect(entries.product.map((item) => item.to)).toEqual(['/product/teams', '/product/statuses', '/product/workflow', '/product/topics', '/product/form', '/product/tags', '/product/sla', '/product/satisfaction-survey', '/product/satisfaction-report', '/product/dashboards', '/product/identity', '/product/replies', '/product/automations', '/product/quick-replies', '/product/mailbox', '/product/slack', '/product/linear', '/product/brand', '/product/public-pages', '/product/widget']);
   });
 
@@ -174,10 +174,10 @@ describe('the entries a role is entitled to', () => {
   // ADR-0191 §2: a permission of its own. Who administers the organization gives it, and does not have it for that.
   it('give «Privacidad» only to who attends the personal data requests', () => {
     const privacy = { id: 'privacy', labelKey: 'shell.platform.privacy', to: '/platform/privacy' };
-    expect(entitledEntries(me({ privacyOfficer: true }), P1).platform).toEqual([privacy]);
-    expect(entitledEntries(me({ privacyOfficer: true, platformAdmin: true }), P1, { installation: true }).platform.at(-1)).toEqual(privacy);
+    expect(entitledEntries(me({ privacyOfficer: true }), P1).platform[0]).toEqual(privacy);
+    expect(entitledEntries(me({ privacyOfficer: true, platformAdmin: true }), P1, { installation: true }).platform.at(-2)).toEqual(privacy);
     expect(entitledEntries(me({ platformAdmin: true }), P1).platform.map((item) => item.id)).not.toContain('privacy');
-    expect(navigationSections(me({ privacyOfficer: true, memberships: [] }), undefined).platform).toEqual([{ id: 'privacy', labelKey: 'shell.platform.privacy', to: '/platform/privacy', pages: [privacy] }]);
+    expect(navigationSections(me({ privacyOfficer: true, memberships: [] }), undefined).platform?.[0]).toEqual({ id: 'privacy', labelKey: 'shell.platform.privacy', to: '/platform/privacy', pages: [privacy] });
   });
 
   // ADR-0192 §8: the dashboards of several products are of whoever works in those products, and administering the organization gives none.
@@ -202,12 +202,13 @@ describe('the entries a role is entitled to', () => {
     for (const other of [{ memberships: [] }, { privacyOfficer: true, platformAdmin: true, memberships: [] }, { privacyOfficer: true, memberships: [{ productId: P1, role: 'VIEWER' }] }]) expect(onlyPrivacy(me(other as Partial<AgentMe>))).toBe(false);
   });
 
-  // ADR-0072 §5: «Retención de datos» of a self-hosted installation, saved by the organization admin and read by the admin of any product.
-  it('give the «Retención de datos» page to the organization admin and to a product admin of any product, on a self-hosted installation only', () => {
-    expect(entitledEntries(me({ platformAdmin: true }), P1, { installation: true }).platform.at(-1)).toEqual({ id: 'retention', labelKey: 'shell.platform.retention', to: '/platform/retention' });
+  // ADR-0191 §6, §9: how long the data is kept, in both ways of installing.
+  it('give the «Retención de datos» page to the organization admin, to a product admin of any product and to who attends the requests, hosted or not', () => {
+    for (const installation of [true, false]) expect(entitledEntries(me({ platformAdmin: true }), P1, { installation }).platform.at(-1)).toEqual({ id: 'retention', labelKey: 'shell.platform.retention', to: '/platform/retention' });
+    expect(entitledEntries(me({ privacyOfficer: true, memberships: [] }), undefined).platform.map((item) => item.id)).toEqual(['privacy', 'retention']);
     const productAdmin = me({ memberships: [{ productId: P2, role: 'PRODUCT_ADMIN' }] });
     expect(entitledEntries(productAdmin, P1, { installation: true }).platform.map((item) => item.id)).toEqual(['retention']);
-    expect(entitledEntries(productAdmin, P1).platform).toEqual([]);
+    expect(entitledEntries(productAdmin, P1).platform.map((item) => item.id)).toEqual(['retention']);
     expect(entitledEntries(me({ memberships: [{ productId: P1, role: 'SUPERVISOR' }] }), P1, { installation: true }).platform).toEqual([]);
   });
 
@@ -345,13 +346,13 @@ describe('the sections of the navigation', () => {
     const integrations = navigationSections(everything, P1).platform?.find((section) => section.id === 'integrations');
     expect(integrations?.pages.map((page) => page.id)).toEqual(['mailboxes', 'aiAssistants', 'linearConnection']);
     expect(integrations?.to).toBe('/platform/mailboxes');
-    expect(navigationSections(everything, P1).platform?.map((section) => section.id)).toEqual(['products', 'organizationBrand', 'agents', 'access', 'integrations', 'migration']);
+    expect(navigationSections(everything, P1).platform?.map((section) => section.id)).toEqual(['products', 'organizationBrand', 'agents', 'access', 'integrations', 'migration', 'retention']);
   });
 
-  it('give a product admin of a self-hosted installation the retention section only, and nothing of the organization in hosted mode', () => {
+  it('give a product admin the retention section only of the organization, hosted or not', () => {
     const otherAdmin = me({ memberships: [{ productId: P2, role: 'PRODUCT_ADMIN' }] });
     expect(outline(navigationSections(otherAdmin, P1, undefined, { installation: true }).platform)).toEqual([['retention', ['retention']]]);
-    expect(navigationSections(otherAdmin, P1).platform).toBeNull();
+    expect(outline(navigationSections(otherAdmin, P1).platform)).toEqual([['retention', ['retention']]]);
   });
 
   it('move «Búsqueda de tickets» to the work views, for the administrator of the organization only, at its own address', () => {

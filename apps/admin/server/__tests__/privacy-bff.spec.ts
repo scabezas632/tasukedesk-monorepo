@@ -135,3 +135,31 @@ describe('the personal data requests', () => {
     expect(api.calls).toEqual([]);
   });
 });
+
+/** ADR-0191 §6, §9: the periods are in both ways of installing, so a hosted panel answers them too (this one, `organization` unset). */
+describe('how long the data is kept', () => {
+  const terms = { ticketMonths: 24, auditMonths: 36, products: [{ productId: TICKET, ticketMonths: 36 }] };
+
+  it('reads the periods, counts what new ones reach and passes the save with its confirmed number', async () => {
+    api.stub('GET', '/v1/privacy/retention', { status: 200, body: { ...terms, version: 2 } });
+    api.stub('POST', '/v1/privacy/retention/preview', { status: 200, body: { tickets: 4, discarded: 1 } });
+    api.stub('PUT', '/v1/privacy/retention', { status: 200, body: { ...terms, version: 3 } });
+
+    expect(await (await send(jar, '/api/privacy/retention')).json()).toEqual({ ...terms, version: 2 });
+    expect(await (await mutate(jar, 'POST', '/api/privacy/retention/preview', terms)).json()).toEqual({ tickets: 4, discarded: 1 });
+    expect(await (await mutate(jar, 'PUT', '/api/privacy/retention', { ...terms, expectedVersion: 2, confirmedTickets: 4 })).json()).toEqual({ ...terms, version: 3 });
+    expect(callTo('POST', '/v1/privacy/retention/preview')?.body).toEqual(terms);
+    expect(callTo('PUT', '/v1/privacy/retention')?.body).toEqual({ ...terms, expectedVersion: 2, confirmedTickets: 4 });
+  });
+
+  it('refuses what is not a save of the periods without asking the API, and passes on its refusals', async () => {
+    for (const body of [terms, { ...terms, expectedVersion: 2, confirmedTickets: -1 }, { ...terms, expectedVersion: 2, confirmedTickets: 0, forever: true }, { ...terms, products: [{ productId: 'x', ticketMonths: 1 }], expectedVersion: 2, confirmedTickets: 0 }]) {
+      expect((await mutate(jar, 'PUT', '/api/privacy/retention', body)).status, JSON.stringify(body)).toBe(422);
+    }
+    expect(api.calls).toHaveLength(0);
+    api.stub('PUT', '/v1/privacy/retention', { status: 409, code: 'DATA_RETENTION_REACH_GREW' });
+    const refused = await mutate(jar, 'PUT', '/api/privacy/retention', { ...terms, expectedVersion: 2, confirmedTickets: 0 });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ data: { code: 'DATA_RETENTION_REACH_GREW' } });
+  });
+});

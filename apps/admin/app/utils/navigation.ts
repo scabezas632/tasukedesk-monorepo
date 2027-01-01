@@ -93,6 +93,9 @@ export const buildsOrganizationReports = (me: AgentMe): boolean => me.membership
 /** The same for one over these products: in every one of them. Administering the organization gives no product. */
 export const buildsReportOf = (me: AgentMe, productIds: readonly string[]): boolean => productIds.every((id) => buildsDashboards(me, id));
 
+/** ADR-0191 §6: the administrator of the organization, who saves it, the one of any product, and who attends the requests, who has to tell a person how long their data is kept. */
+export const readsRetention = (me: AgentMe): boolean => me.platformAdmin || me.privacyOfficer === true || administersAnyProduct(me);
+
 /** The entries a role is entitled to, built or not. The API still decides what each screen may do (the UI hides what the API forbids). */
 export function entitledEntries(me: AgentMe, productId: string | undefined, options: NavigationOptions = {}): { readonly product: NavItem[]; readonly platform: NavItem[]; readonly directory: NavItem[] } {
   // The registry of companies is read by every agent with a role in some product (ADR-0038) and by the platform admin, who keeps it (ADR-0032): one entry for all of them, at one address.
@@ -121,10 +124,10 @@ export function entitledEntries(me: AgentMe, productId: string | undefined, opti
       // inherits, «Grupos» (ADR-0116 §1: the product groups of the organization), «Campos de la organización» (ADR-0120 §12: the fields its products adopt) and «Linear»
       // (ADR-0124 §1: the organization's workspace connection; each product's link is its PRODUCT_ADMIN's, on the product's own «Linear» page).
       ...(me.platformAdmin ? items('platform', ['products', 'productGroups', 'organizationBrand', 'organizationPublicPages', 'widgetAppearance', 'organizationFields', 'agents', 'apiKeys', 'personalAccessTokens', 'identityProviders', 'mailboxes', 'zendeskImport', 'search', 'aiAssistants', 'linearConnection', ...(options.installation === true ? ['installation'] : [])]) : []),
-      // ADR-0072 §5: the organization's attachment retention, saved by its administrator and read by the admin of any product (who never changes it).
-      ...(options.installation === true && (me.platformAdmin || administersAnyProduct(me)) ? items('platform', ['retention']) : []),
       // ADR-0191 §2: the personal data requests, for who attends them. Whoever administers the organization names them, and does not see them for that.
       ...(me.privacyOfficer === true ? items('platform', ['privacy']) : []),
+      // ADR-0191 §6: how long the data is kept.
+      ...(readsRetention(me) ? items('platform', ['retention']) : []),
       // ADR-0192 §8: of whoever works in the products of a dashboard, so an administrator of the organization may not see it and a supervisor finds nothing else here.
       ...(buildsOrganizationReports(me) || options.organizationReports === true ? items('platform', ['organizationReports']) : []),
     ],
@@ -161,8 +164,8 @@ export const SECTIONS = {
     // «Instalación» (self-hosted only) splits around the mailboxes: its diagnosis first, then the mailboxes, «Asistentes de IA» and «Linear» (both modes), then its Slack and Gmail pages.
     { id: 'integrations', labelKey: 'shell.platform.sections.integrations', entries: ['installation', 'mailboxes', 'aiAssistants', 'linearConnection'] },
     { id: 'migration', labelKey: 'shell.platform.sections.migration', entries: ['zendeskImport'] },
-    { id: 'retention', labelKey: 'shell.platform.retention', entries: ['retention'] },
     { id: 'privacy', labelKey: 'shell.platform.privacy', entries: ['privacy'] },
+    { id: 'retention', labelKey: 'shell.platform.retention', entries: ['retention'] },
     { id: 'organizationReports', labelKey: 'shell.platform.organizationReports', entries: ['organizationReports'] },
   ],
 } as const;

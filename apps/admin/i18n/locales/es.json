@@ -535,7 +535,9 @@
     "REPORT_DASHBOARD_NOT_FOUND": "Este tablero ya no existe o es para otros roles.",
     "REPORT_CARD_NOT_FOUND": "Esta tarjeta ya no está en el tablero. Recarga la página.",
     "REPORT_PERIOD_TOO_LARGE": "Son demasiados datos para calcularlos de una vez. Elige un periodo más corto.",
-    "REPORT_DASHBOARD_LIMIT_REACHED": "Ya hay el máximo de tableros. Elimina uno para crear otro."
+    "REPORT_DASHBOARD_LIMIT_REACHED": "Ya hay el máximo de tableros. Elimina uno para crear otro.",
+    "INVALID_DATA_RETENTION": "Los plazos no son válidos: van de 1 a 120 meses, y la auditoría nunca dura menos que los tickets.",
+    "DATA_RETENTION_REACH_GREW": "Mientras confirmabas, más tickets cumplieron su plazo. Guarda de nuevo para ver cuántos son."
   },
   "errorPage": {
     "notFound": {
@@ -851,7 +853,7 @@
       "title": "Datos eliminados",
       "person": "Persona eliminada",
       "message": "Texto eliminado",
-      "notice": "Los datos personales de este ticket se eliminaron el {date}, a pedido de la persona. Quedan sus datos estadísticos, y el ticket ya no admite cambios."
+      "notice": "Los datos personales de este ticket se eliminaron el {date}. Quedan sus datos estadísticos, y el ticket ya no admite cambios."
     },
     "addressBounced": "Un correo anterior a este contacto rebotó ({reason}, {date}). Puedes enviar la respuesta igualmente.",
     "replyComposer": {
@@ -6412,7 +6414,7 @@
   },
   "retention": {
     "title": "Retención de datos",
-    "description": "Cuánto tiempo guarda la organización los archivos adjuntos de los tickets. Aplica a todos los productos.",
+    "description": "Cuánto tiempo guarda la organización los tickets, los clientes y los archivos. Aplica a todos los productos.",
     "unavailable": "No pudimos leer la retención de adjuntos.",
     "card": {
       "title": "Conservar los adjuntos",
@@ -6457,6 +6459,77 @@
     },
     "toast": {
       "saved": "Retención de adjuntos guardada."
+    }
+  },
+  "dataRetention": {
+    "title": "Plazos de los datos",
+    "purpose": "Pasado su plazo se borran los datos personales de un ticket: sus textos, sus archivos y los datos del cliente. Lo que miden los reportes se conserva.",
+    "months": "{count} mes | {count} meses",
+    "days": "{count} día | {count} días",
+    "unit": "meses",
+    "otherProduct": "Otro producto",
+    "withTheTicket": "Con su ticket",
+    "periods": {
+      "tickets": {
+        "name": "Tickets resueltos o cerrados",
+        "from": "desde que se resolvieron o se cerraron"
+      },
+      "discarded": {
+        "name": "Tickets descartados",
+        "from": "desde que se descartaron"
+      },
+      "contacts": {
+        "name": "Clientes sin tickets",
+        "from": "desde la última vez que escribieron o entraron"
+      },
+      "files": {
+        "name": "Archivos adjuntos",
+        "from": "o antes, según «Conservar los adjuntos»"
+      },
+      "audit": {
+        "name": "Registro de auditoría",
+        "from": "desde cada hecho"
+      },
+      "events": {
+        "name": "Eventos internos del sistema",
+        "from": "desde que se entregaron"
+      }
+    },
+    "configuredAt": "Guardados el {date}.",
+    "notConfigured": "Todavía no se borra nada: los plazos empiezan a aplicarse cuando el administrador de la organización los guarda.",
+    "proposed": "Con estos plazos no se borrarían hoy los datos de ningún ticket. | Con estos plazos se borrarían hoy los datos personales de {count} ticket. | Con estos plazos se borrarían hoy los datos personales de {count} tickets.",
+    "start": "Configurar los plazos",
+    "change": "Cambiar los plazos",
+    "save": "Guardar",
+    "readOnly": "Solo el administrador de la organización puede cambiar los plazos.",
+    "invalid": "Escribe un número entero de meses entre {min} y {max}.",
+    "tickets": {
+      "label": "Meses que se conserva un ticket resuelto o cerrado",
+      "hint": "Entre {min} y {max}. Un ticket abierto no vence; si se reabre, el plazo vuelve a empezar al resolverse de nuevo."
+    },
+    "products": {
+      "legend": "Productos con un plazo propio",
+      "hint": "Los demás usan el de la organización.",
+      "months": "Meses que se conserva un ticket de {product}",
+      "remove": "Quitar el plazo propio de {product}",
+      "add": "Dar un plazo propio a",
+      "choose": "Elegir un producto"
+    },
+    "audit": {
+      "label": "Meses que se conserva la auditoría",
+      "hint": "Es la evidencia de lo que pasó con los tickets: nunca dura menos que ellos.",
+      "short": "No puede ser menos de {count} mes, lo que dura el plazo más largo de los tickets. | No puede ser menos de {count} meses, lo que dura el plazo más largo de los tickets.",
+      "raised": "También alarga la auditoría a {count} mes: nunca dura menos que los tickets. | También alarga la auditoría a {count} meses: nunca dura menos que los tickets."
+    },
+    "confirm": {
+      "title": "Confirmar los plazos",
+      "tickets": "Hoy no alcanza a ningún ticket. | Se borran los datos personales de {count} ticket, y no se puede deshacer. | Se borran los datos personales de {count} tickets, y no se puede deshacer.",
+      "rest": "También se borran los clientes sin tickets ni actividad en {contacts}, la auditoría de más de {audit} y los eventos internos entregados hace más de {events}.",
+      "daily": "Desde ahora, cada día se borra lo que cumple su plazo. Se conservan los tickets que un responsable de privacidad decidió guardar y los de quien tiene una solicitud abierta.",
+      "submit": "Confirmar y guardar"
+    },
+    "toast": {
+      "saved": "Plazos guardados."
     }
   },
   "ticketSearch": {
@@ -7555,7 +7628,7 @@
         "unmapped_brand": "Marca sin mapear",
         "created_before_start": "Creado antes de la fecha de inicio",
         "gone": "Ya no existe en Zendesk",
-        "erased": "Datos eliminados a pedido de la persona"
+        "erased": "Datos personales eliminados"
       },
       "lastProgress": "Último avance: {date}",
       "polling": "Se actualiza cada pocos segundos.",

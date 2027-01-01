@@ -535,7 +535,9 @@
     "REPORT_DASHBOARD_NOT_FOUND": "This dashboard no longer exists or is for other roles.",
     "REPORT_CARD_NOT_FOUND": "This card is no longer on the dashboard. Reload the page.",
     "REPORT_PERIOD_TOO_LARGE": "That is too much data to compute at once. Choose a shorter period.",
-    "REPORT_DASHBOARD_LIMIT_REACHED": "There are already as many dashboards as there can be. Delete one to create another."
+    "REPORT_DASHBOARD_LIMIT_REACHED": "There are already as many dashboards as there can be. Delete one to create another.",
+    "INVALID_DATA_RETENTION": "The periods are not valid: they go from 1 to 120 months, and the audit trail never lasts less than the tickets.",
+    "DATA_RETENTION_REACH_GREW": "While you were confirming, more tickets reached their period. Save again to see how many."
   },
   "errorPage": {
     "notFound": {
@@ -851,7 +853,7 @@
       "title": "Data erased",
       "person": "Erased person",
       "message": "Text erased",
-      "notice": "This ticket's personal data was erased on {date}, at the person's request. Its figures remain, and the ticket takes no more changes."
+      "notice": "This ticket's personal data was erased on {date}. Its figures remain, and the ticket takes no more changes."
     },
     "addressBounced": "An earlier email to this contact bounced ({reason}, {date}). You can still send the reply.",
     "replyComposer": {
@@ -6412,7 +6414,7 @@
   },
   "retention": {
     "title": "Data retention",
-    "description": "How long the organization keeps the files attached to tickets. It applies to every product.",
+    "description": "How long the organization keeps the tickets, the customers and the files. It applies to every product.",
     "unavailable": "We could not read the attachment retention.",
     "card": {
       "title": "Keep attachments",
@@ -6457,6 +6459,77 @@
     },
     "toast": {
       "saved": "Attachment retention saved."
+    }
+  },
+  "dataRetention": {
+    "title": "Data periods",
+    "purpose": "Once its period is over, the personal data of a ticket is erased: its texts, its files and the customer's data. What the reports measure is kept.",
+    "months": "{count} month | {count} months",
+    "days": "{count} day | {count} days",
+    "unit": "months",
+    "otherProduct": "Another product",
+    "withTheTicket": "With their ticket",
+    "periods": {
+      "tickets": {
+        "name": "Solved or closed tickets",
+        "from": "since they were solved or closed"
+      },
+      "discarded": {
+        "name": "Discarded tickets",
+        "from": "since they were discarded"
+      },
+      "contacts": {
+        "name": "Customers without tickets",
+        "from": "since they last wrote or came in"
+      },
+      "files": {
+        "name": "Attached files",
+        "from": "or sooner, as «Keep attachments» says"
+      },
+      "audit": {
+        "name": "Audit trail",
+        "from": "since each event"
+      },
+      "events": {
+        "name": "Internal system events",
+        "from": "since they were delivered"
+      }
+    },
+    "configuredAt": "Saved on {date}.",
+    "notConfigured": "Nothing is erased yet: the periods start to apply when the organization administrator saves them.",
+    "proposed": "With these periods, no ticket would lose its data today. | With these periods, the personal data of {count} ticket would be erased today. | With these periods, the personal data of {count} tickets would be erased today.",
+    "start": "Set the periods",
+    "change": "Change the periods",
+    "save": "Save",
+    "readOnly": "Only the organization administrator can change the periods.",
+    "invalid": "Enter a whole number of months between {min} and {max}.",
+    "tickets": {
+      "label": "Months a solved or closed ticket is kept",
+      "hint": "Between {min} and {max}. An open ticket has no term; if it is reopened, the period starts again when it is solved again."
+    },
+    "products": {
+      "legend": "Products with a period of their own",
+      "hint": "The others use the organization's.",
+      "months": "Months a ticket of {product} is kept",
+      "remove": "Remove the period of {product}",
+      "add": "Give a period of its own to",
+      "choose": "Choose a product"
+    },
+    "audit": {
+      "label": "Months the audit trail is kept",
+      "hint": "It is the evidence of what happened with the tickets: it never lasts less than they do.",
+      "short": "It cannot be less than {count} month, the longest period of the tickets. | It cannot be less than {count} months, the longest period of the tickets.",
+      "raised": "It also extends the audit trail to {count} month: it never lasts less than the tickets. | It also extends the audit trail to {count} months: it never lasts less than the tickets."
+    },
+    "confirm": {
+      "title": "Confirm the periods",
+      "tickets": "It reaches no ticket today. | The personal data of {count} ticket is erased, and this cannot be undone. | The personal data of {count} tickets is erased, and this cannot be undone.",
+      "rest": "Customers without tickets or activity in {contacts}, audit entries older than {audit} and internal events delivered more than {events} ago are deleted too.",
+      "daily": "From now on, what reaches its period is erased every day. Tickets that a privacy officer decided to keep, and those of somebody with an open request, stay.",
+      "submit": "Confirm and save"
+    },
+    "toast": {
+      "saved": "Periods saved."
     }
   },
   "ticketSearch": {
@@ -7555,7 +7628,7 @@
         "unmapped_brand": "Unmapped brand",
         "created_before_start": "Created before the start date",
         "gone": "No longer in Zendesk",
-        "erased": "Data erased at the person's request"
+        "erased": "Personal data erased"
       },
       "lastProgress": "Last progress: {date}",
       "polling": "Refreshes every few seconds.",
