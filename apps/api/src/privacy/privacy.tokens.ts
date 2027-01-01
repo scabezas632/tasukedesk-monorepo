@@ -19,5 +19,9 @@ export const PRIVACY_READING_DEPS = Symbol('PrivacyReadingDeps');
 export const ERASURE_PLANNING_DEPS = Symbol('ErasurePlanningDeps');
 /** The registry of who erases a person from each context (`PersonalDataHoldersModule`). */
 export const PERSONAL_DATA_HOLDERS = Symbol('PersonalDataHolders');
+/** The registry of who tells what each context keeps of a person (`PersonalDataHoldersModule`, ADR-0191 §3). */
+export const PERSON_DATA_SOURCES = Symbol('PersonDataSources');
+/** Bound by `TicketStoreModule`: what a person wrote to the help desk. */
+export const PERSON_CONVERSATIONS = Symbol('PersonConversations');
 /** What was erased (`ErasureRegisterModule`, ADR-0191 §8). */
 export const ERASURE_REGISTER = Symbol('ErasureRegister');
