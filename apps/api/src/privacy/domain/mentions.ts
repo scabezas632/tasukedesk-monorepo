@@ -6,15 +6,22 @@ const AROUND = 70;
 const withoutMarks = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const literal = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
 
+const wantedOf = (terms: ReadonlyArray<string | null>, shortest: number): string[] => terms.map((term) => withoutMarks(term ?? '').trim()).filter((term) => term.length >= shortest);
+
+/** Any of them as whole words, over a plain text. `between`: what may separate the words of one. */
+function anyOf(wanted: readonly string[], between: (term: string) => string, flags: string): RegExp {
+  const any = wanted.map((term) => term.split(new RegExp(between(term), 'u')).filter(Boolean).map(literal).join(between(term))).join('|');
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${any})(?![\\p{L}\\p{N}])`, flags);
+}
+
 /**
  * ADR-0191 §4: finds where a text names somebody, by their full name or an address, whatever its accents, its case and its spaces, and answers what is around it. A first name
  * alone is not looked for: it is of too many people.
  */
 export function mentionFinder(terms: ReadonlyArray<string | null>): (text: string) => string | undefined {
-  const wanted = terms.map((term) => withoutMarks(term ?? '').trim()).filter((term) => term.length >= SHORTEST);
+  const wanted = wantedOf(terms, SHORTEST);
   if (wanted.length === 0) return () => undefined;
-  const any = wanted.map((term) => term.split(/\s+/).map(literal).join('\\s+')).join('|');
-  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${any})(?![\\p{L}\\p{N}])`, 'u');
+  const pattern = anyOf(wanted, () => '\\s+', 'u');
 
   return (text) => {
     const letters = [...text.normalize('NFC')];
@@ -25,6 +32,31 @@ export function mentionFinder(terms: ReadonlyArray<string | null>): (text: strin
     const to = letterAt(plain, found.index + found[0].length);
     const around = letters.slice(Math.max(0, from - AROUND), to + AROUND).join('').replace(/\s+/g, ' ').trim();
     return `${from > AROUND ? '…' : ''}${around}${to + AROUND < letters.length ? '…' : ''}`;
+  };
+}
+
+/**
+ * ADR-0191 §3: puts `word` where a text names one of them, the longest first. Unlike the finder, a name of two letters counts, and the words of a name may be joined as in the
+ * name of a file: what is left of somebody else is worse than a word replaced in vain.
+ */
+export function mentionReplacer(terms: ReadonlyArray<string | null>, word: string): (text: string) => string {
+  const wanted = wantedOf(terms, 2).sort((one, other) => other.length - one.length);
+  if (wanted.length === 0) return (text) => text;
+  const pattern = anyOf(wanted, (term) => (term.includes('@') ? '\\s+' : '[\\s_.\\-]+'), 'gu');
+
+  return (text) => {
+    const letters = [...text.normalize('NFC')];
+    const plain = letters.map(withoutMarks);
+    const found = [...plain.join('').matchAll(pattern)];
+    if (found.length === 0) return text;
+    let result = '';
+    let done = 0;
+    for (const match of found) {
+      const from = letterAt(plain, match.index);
+      result += letters.slice(done, from).join('') + word;
+      done = letterAt(plain, match.index + match[0].length);
+    }
+    return result + letters.slice(done).join('');
   };
 }
 
