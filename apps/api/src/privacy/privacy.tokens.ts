@@ -9,6 +9,8 @@ export const DATA_RETENTION_DEPS = Symbol('DataRetentionDeps');
 export const HELD_BACK_DEPS = Symbol('HeldBackDeps');
 /** Bound by `TicketStoreModule`: the tickets whose period is over. */
 export const EXPIRED_TICKETS = Symbol('ExpiredTickets');
+/** Bound by `ContactsModule`: who did nothing for long. */
+export const IDLE_CONTACTS = Symbol('IdleContacts');
 export const REQUEST_TICKET_DIRECTORY = Symbol('RequestTicketDirectory');
 /** Bound by the identity module: the names of who attended a request. */
 export const PRIVACY_AGENT_NAMES = Symbol('PrivacyAgentNames');

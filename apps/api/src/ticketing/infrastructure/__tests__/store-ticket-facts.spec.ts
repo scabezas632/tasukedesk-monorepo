@@ -73,7 +73,7 @@ describe('StoreTicketFacts', () => {
       expectOk(await statuses.save(catalog));
       expectOk(await topics.save(TopicTree.fromSnapshot({ id: productId, version: 0, topics: [{ id: TOPIC, parentTopicId: null, name: 'Facturas', archived: false }] })));
       expectOk(await companies.save(Company.fromSnapshot({ id: COMPANY, version: 0, name: 'Acme', domains: [] })));
-      expectOk(await contacts.save(Contact.fromSnapshot({ id: CONTACT, version: 0, email: CURRENT_EMAIL, displayName: 'Jane Doe', companyId: COMPANY, identities: [], bouncedAddress: null, bounceClearedAt: null })));
+      expectOk(await contacts.save(Contact.fromSnapshot({ id: CONTACT, version: 0, email: CURRENT_EMAIL, displayName: 'Jane Doe', companyId: COMPANY, identities: [], bouncedAddress: null, bounceClearedAt: null, lastActivityAt: null })));
     });
   });
 

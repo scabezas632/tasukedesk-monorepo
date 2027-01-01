@@ -184,6 +184,27 @@ describe('MongoPersonTickets', () => {
     expect(await tickets.takenPartIn({ contactIds: [], addresses: [] }, [])).toEqual([]);
   });
 
+  it('says who of some people has a ticket: theirs, or of somebody else where they wrote or were in copy', async () => {
+    const people = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ contactId: idOf('c', 10 + n), address: `p${n}@example.test` }));
+    const [opened, erased, wrote, copied, inThread] = people as [(typeof people)[0], (typeof people)[0], (typeof people)[0], (typeof people)[0], (typeof people)[0]];
+    await ticket(1, opened.contactId);
+    await ticket(2, ERASED_PERSON.id, { erasedAt: new Date() }); // it was of `erased`
+    const other = await ticket(3, EVA);
+    await message(other, { type: 'CONTACT', id: wrote.contactId });
+    await message(other, { type: 'AGENT', id: TEAM }, { copyAdd: [copied.address, 'else@example.test'], copyRemove: [] });
+    await message(other, { type: 'AGENT', id: people[5]!.contactId }); // the id of an agent is nobody's contact
+    await insert('email_conversations', { _id: toBinary(other), pii: { participants: [inThread.address], awaitingFirstReply: [] } });
+    expect([...(await tickets.whoHasTickets(people))].sort()).toEqual([opened, wrote, copied, inThread].map(({ contactId }) => contactId));
+    expect(await tickets.whoHasTickets([erased, people[6]!])).toEqual([]);
+    expect(await tickets.whoHasTickets([])).toEqual([]);
+    expect(await inTenant(OTHER_TENANT_ID, () => tickets.whoHasTickets(people))).toEqual([]);
+  });
+
+  it('walks no message to find that everybody has a ticket of their own', async () => {
+    await message(await ticket(1, ANA), { type: 'CONTACT', id: ANA });
+    await expect(documentsRead(db, 'messages', () => tickets.whoHasTickets([{ contactId: ANA, address: 'ana@example.test' }]))).rejects.toThrow('Nothing was asked of messages');
+  });
+
   it('lists what others wrote that names the person, the newest first, with what is around', async () => {
     const [one, other] = [await ticket(1, EVA), await ticket(2, EVA)];
     await message(one, { type: 'AGENT', id: TEAM }, { body: 'Ana called' });

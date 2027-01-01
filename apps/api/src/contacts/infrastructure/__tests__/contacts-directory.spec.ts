@@ -113,7 +113,7 @@ describe('ContactsDirectory', () => {
 
     it('answers a contact without a company with none, finds it whatever the letter case of its id, and answers None for an unknown contact or an id that is not one', async () => {
       const id = '00000000-0000-7000-8000-0000000000ab';
-      expectOk(await contacts.save(Contact.fromSnapshot({ id, version: 0, email: 'jane@acme.example.com', displayName: 'Jane Doe', companyId: null, identities: [], bouncedAddress: null, bounceClearedAt: null })));
+      expectOk(await contacts.save(Contact.fromSnapshot({ id, version: 0, email: 'jane@acme.example.com', displayName: 'Jane Doe', companyId: null, identities: [], bouncedAddress: null, bounceClearedAt: null, lastActivityAt: null })));
       expect((await directory.snapshotOf(id.toUpperCase())).unwrap().companyId).toBeNull();
       expect((await directory.snapshotOf(GHOST)).isNone()).toBe(true);
       contacts.findById = () => Promise.reject(new Error('BSONError: Argument passed in must be a UUID'));

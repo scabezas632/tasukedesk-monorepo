@@ -48,6 +48,8 @@ export interface ContactDoc extends VersionedDoc {
   bounce?: { at: Date; code: string } | null;
   /** When bounces were last settled (the flag cleared, or an authenticated e-mail confirmed the address with no flag): a bounce recorded at or before it never flags. */
   bounceClearedAt?: Date | null;
+  /** ADR-0191 §6: when they last wrote or came in, to the day. Absent on one that an older release stored: the daily task of the periods counts it from then. */
+  lastActivityAt?: Date | null;
   pii: {
     /** Normalized (`normalizeEmail`): lower case, so the unique index below is case-insensitive by construction. */
     email: string;
@@ -103,6 +105,7 @@ export const ContactSchema = new Schema<ContactDoc>(
     affectedBy: { type: [new Schema({ bulletinId: { type: Schema.Types.UUID, required: true }, at: { type: Date, required: true } }, { _id: false })], default: undefined },
     bounce: { type: new Schema({ at: { type: Date, required: true }, code: { type: String, required: true } }, { _id: false }), required: false, default: null },
     bounceClearedAt: { type: Date, required: false, default: null },
+    lastActivityAt: { type: Date, required: false, default: null },
     pii: { type: PiiSchema, required: true },
   },
   { collection: CONTACTS_COLLECTION, versionKey: false, timestamps: false },
@@ -141,3 +144,7 @@ ContactSchema.index(CONTACT_EMAIL_DOMAIN_INDEX_KEY);
 // ADR-0173 §4: who said «Me pasa lo mismo» of a bulletin. Partial: most contacts never say it.
 export const CONTACT_AFFECTED_BY_INDEX_KEY = { tenantId: 1, 'affectedBy.bulletinId': 1 } as const;
 ContactSchema.index(CONTACT_AFFECTED_BY_INDEX_KEY, { partialFilterExpression: { 'affectedBy.bulletinId': { $exists: true } } });
+
+// ADR-0191 §6: the ones that did nothing for longer than their period, the longest first.
+export const CONTACT_LAST_ACTIVITY_INDEX_KEY = { tenantId: 1, lastActivityAt: 1, _id: 1 } as const;
+ContactSchema.index(CONTACT_LAST_ACTIVITY_INDEX_KEY);

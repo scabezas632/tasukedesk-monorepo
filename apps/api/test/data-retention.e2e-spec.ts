@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
-import { SECRET_BODY, SECRET_EMAIL, ticketingWorld } from './support/ticketing-world.js';
+import { TEST_TENANT_ID } from './support/tenant.js';
+import { JOHN, SECRET_BODY, SECRET_EMAIL, ticketingWorld } from './support/ticketing-world.js';
 
 const RETENTION = '/v1/privacy/retention';
 const PROPOSED = { ticketMonths: 24, auditMonths: 24, products: [] };
@@ -56,6 +57,20 @@ describe('how long data is kept: /v1/privacy/retention', () => {
     expect((await messages(recent)).map(({ pii }) => (pii as { body: string }).body)).toEqual([SECRET_BODY]);
     expect((await w.connection.collection('outbox').find({ type: 'privacy.retention-applied' }).toArray()).map(({ payload }): unknown => payload)).toEqual([{ kind: 'TICKETS', deleted: 1 }]);
     expect(await w.connection.collection('scheduled_tasks').findOne({ type: 'privacy.apply-retention' })).toMatchObject({ status: 'PENDING', payload: { tickets: [] }, runAt: new Date(w.clock.now().getTime() + 86_400_000) });
+  });
+
+  it('erases who did nothing for 24 months, unless they have a ticket', async () => {
+    await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201);
+    await w.as(w.http.get('/v1/me/tickets'), await w.customer(JOHN)).expect(200);
+    const contacts = w.connection.collection('contacts');
+    const emails = async () => (await contacts.find({ tenantId: toBinary(TEST_TENANT_ID) }).toArray()).map(({ pii }) => (pii as { email: string }).email).sort();
+    expect(await emails()).toEqual([SECRET_EMAIL, JOHN.email].sort());
+    await contacts.updateMany({}, { $set: { lastActivityAt: new Date(w.clock.now().getTime() - 732 * 86_400_000) } });
+    await save({}).expect(200);
+    await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
+
+    expect(await emails()).toEqual([SECRET_EMAIL]);
+    expect((await w.connection.collection('outbox').find({ type: 'privacy.retention-applied' }).toArray()).map(({ payload }): unknown => payload)).toEqual([{ kind: 'CONTACTS', deleted: 1 }]);
   });
 
   it('refuses an audit trail shorter than the tickets, and whoever does not administer the organization', async () => {

@@ -80,7 +80,7 @@ describe('StoreTicketData', () => {
       attachments,
     });
     await run(async () => {
-      expectOk(await contacts.save(Contact.fromSnapshot({ id: CONTACT, version: 0, email: EMAIL, displayName: 'Jane Doe', companyId: COMPANY, identities: [], bouncedAddress: null, bounceClearedAt: null })));
+      expectOk(await contacts.save(Contact.fromSnapshot({ id: CONTACT, version: 0, email: EMAIL, displayName: 'Jane Doe', companyId: COMPANY, identities: [], bouncedAddress: null, bounceClearedAt: null, lastActivityAt: null })));
     });
   });
 

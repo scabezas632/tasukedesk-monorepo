@@ -35,6 +35,7 @@ const toAggregate = (doc: ContactDoc): Contact =>
     groupIdentities: (doc.groupIdentities ?? []).map((i) => ({ groupId: fromBinary(i.groupId), externalUserId: i.externalUserId })),
     bouncedAddress: bouncedAddressOf(doc),
     bounceClearedAt: doc.bounceClearedAt ?? null,
+    lastActivityAt: doc.lastActivityAt ?? null,
   });
 
 // Each filter repeats the filter of the partial index that serves it: without it the planner cannot prove the index covers
@@ -120,6 +121,7 @@ export class MongoContactRepository implements ContactRepository {
       ...(s.groupIdentities.length === 0 ? {} : { groupIdentities: s.groupIdentities.map((i) => ({ groupId: toBinary(i.groupId), externalUserId: i.externalUserId })) }),
       bounce: s.bouncedAddress === null ? null : { at: s.bouncedAddress.at, code: s.bouncedAddress.code },
       bounceClearedAt: s.bounceClearedAt,
+      lastActivityAt: s.lastActivityAt,
       pii: { email: s.email, displayName: s.displayName, nameTokens: searchTokens(s.displayName), bouncedEmail: s.bouncedAddress?.email ?? null, emailDomain: emailDomainOf(s.email) ?? null },
       ...(isNew ? { knownInProductIds: identityProducts } : {}),
     };

@@ -22,11 +22,11 @@ export class ContactsPersonalDataHolder implements PersonalDataHolder {
 
   constructor(private readonly deps: ContactsPersonalDataDeps) {}
 
-  async erase({ contactIds, addresses }: ErasureTarget): Promise<void> {
+  async erase({ contactIds, addresses, idleBefore }: ErasureTarget): Promise<void> {
     const { contacts, sessions, returns, suggestions } = this.deps;
     const ids = { $in: contactIds.map(toBinary) };
     await returns.updateMany({ _id: { $in: await this.returnsOf(addresses) } }, { $set: { taken: true }, $unset: { customer: 1 } }); // before the contact: it would open it again
-    await contacts.deleteMany({ _id: ids });
+    await contacts.deleteMany({ _id: ids, ...(idleBefore === undefined ? {} : { lastActivityAt: { $lt: idleBefore } }) });
     await sessions.deleteMany({ contactId: ids });
     const domains = new Set(addresses.map(emailDomainOf).filter((domain) => domain !== undefined));
     for (const domain of domains) await suggestions.execute({ domain });

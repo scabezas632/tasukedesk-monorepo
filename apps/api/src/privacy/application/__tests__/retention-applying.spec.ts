@@ -55,6 +55,7 @@ describe('what is deleted every day because its period is over', () => {
 
   it('comes back at once while there is more, with what was left begun', async () => {
     expect(await apply([step('TICKETS', () => Promise.resolve({ deleted: 0, more: true, begun: [ticketId(2)] })), step('AUDIT', () => Promise.resolve({ deleted: 9, more: false }))])).toEqual({ begun: [ticketId(2)], runAt: NOW });
+    expect(asked).toHaveLength(1); // the next kind waits for it: a contact stays while they have a ticket
     expect(await apply([step('TICKETS', () => Promise.resolve({ deleted: 0, more: false })), step('AUDIT', () => Promise.resolve({ deleted: 9, more: true }))])).toEqual({ begun: [], runAt: NOW });
   });
 

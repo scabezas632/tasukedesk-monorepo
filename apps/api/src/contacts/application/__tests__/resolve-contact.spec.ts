@@ -82,6 +82,22 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
       expect((await snapshotOf(first.contactId)).version).toBe(1); // not saved again
     });
 
+    it('notes that they were here, at most once a day (ADR-0191 §6)', async () => {
+      const day = (n: number, ms = 0) => new Date(Date.UTC(2026, 0, 1 + n) + ms);
+      const at = (now: Date) => new ResolveContact(contacts, companies, providers, new InMemoryUnitOfWork(), new DefaultDomainContextFactory(new FakeClock(now), new FakeIdGenerator()), logger);
+      const { contactId } = expectOk(await fromToken());
+      expect(await snapshotOf(contactId)).toMatchObject({ lastActivityAt: day(0), version: 1 });
+      contacts.outbox.length = 0;
+      expectOk(await at(day(1, -1)).execute({ actor: SYSTEM, systemUser: claims() }));
+      expect((await snapshotOf(contactId)).version).toBe(1);
+      expectOk(await at(day(1)).execute({ actor: SYSTEM, systemUser: claims() }));
+      expectOk(await at(day(1, 1)).execute({ actor: SYSTEM, email: JANE }));
+      expect(await snapshotOf(contactId)).toMatchObject({ lastActivityAt: day(1), version: 2 });
+      expectOk(await at(day(3)).execute({ actor: SYSTEM, email: JANE })); // an e-mail too
+      expect(await snapshotOf(contactId)).toMatchObject({ lastActivityAt: day(3), version: 3 });
+      expect(contacts.outbox).toEqual([]);
+    });
+
     it('updates the address and the name when the product says they changed, recording only that', async () => {
       const first = expectOk(await fromToken());
       contacts.outbox.length = 0;

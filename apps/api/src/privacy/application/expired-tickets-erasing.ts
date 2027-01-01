@@ -1,6 +1,5 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { TicketCuts } from '../domain/data-retention.js';
-import { ERASING_CONTEXTS } from '../domain/erasure-run.js';
 import { heldBack } from './held-back.js';
 import type { HeldBackDeps } from './held-back.js';
 import type { ExpiredTickets } from './ports/expired-tickets.js';
@@ -44,12 +43,7 @@ export class EraseExpiredTickets implements RetentionStep {
   private async erase(ticketId: string, over: TicketCuts, at: Date): Promise<boolean> {
     const target: ErasureTarget = { contactIds: [], addresses: [], erased: [ticketId], inCopy: [], texts: [], kept: [], at, over };
     try {
-      for (const context of ERASING_CONTEXTS) {
-        const holder = this.deps.holders.of(context);
-        await holder.erase(target);
-        if ((await holder.remaining(target)) > 0) return false;
-      }
-      return true;
+      return await this.deps.holders.eraseEverywhere(target);
     } catch (error) {
       this.deps.logger.error('retention_ticket_failed', { ticketId, reason: failureOf(error) });
       return false;

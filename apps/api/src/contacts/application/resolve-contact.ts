@@ -73,7 +73,7 @@ const lostRace = (error: unknown): boolean => error instanceof ContactAlreadyExi
  * Rules that keep it safe: only the claims of a token update a contact (a name in a mail header is not to be trusted); a
  * token never moves an address that another contact holds (no merging of two people); a claim never creates a company; and a
  * company already linked is never replaced by the domain, only by the claim. A resolution that finds nothing to change
- * writes nothing: it runs on every authenticated request of a customer.
+ * writes nothing but the last activity, once a day (ADR-0191 §6): it runs on every authenticated request of a customer.
  *
  * Idempotent under concurrency: the unique indexes of the address and of the identity let one of two concurrent creations
  * win. Two ways the loser learns it, and both end in a re-read that finds the winner. Usually MongoDB answers the insert
@@ -153,7 +153,8 @@ export class ResolveContact {
       }
       // One save per authenticated e-mail: the confirmation advances even with no flag, since a bounce event may still be on its way (ADR-0061 §8).
       const confirmed = command.senderAuthenticated === true && contact.confirmAddress(email, ctx).changed;
-      if (confirmed || contact.peekEvents().length > 0) {
+      const seen = contact.seen(ctx).changed;
+      if (confirmed || seen || contact.peekEvents().length > 0) {
         const saved = await this.contacts.save(contact);
         if (saved.isErr()) return saved;
       }

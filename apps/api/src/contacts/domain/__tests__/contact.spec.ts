@@ -15,6 +15,7 @@ const OTHER_PRODUCT = '00000000-0000-7000-8000-0000000000bb';
 const COMPANY = '00000000-0000-7000-8000-0000000000dd';
 const OTHER_COMPANY = '00000000-0000-7000-8000-0000000000de';
 const JANE = 'jane.doe@acme.example.com';
+const T0 = new FakeClock().now();
 const contexts = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator());
 const ctx = (): DomainContext => contexts.create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 const aContact = (input: Partial<Parameters<typeof Contact.create>[0]> = {}): Contact => expectOk(Contact.create({ email: JANE, displayName: 'Jane Doe', ...input }, ctx()));
@@ -71,10 +72,31 @@ describe('normalizeEmail (the one form an address is stored and matched in)', ()
 });
 
 describe('Contact (docs/03: the requester, identified by a product token, an e-mail address or both)', () => {
+  describe('the last activity (ADR-0191 §6)', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const after = (ms: number): DomainContext => ({ ...ctx(), now: new Date(T0.getTime() + ms) });
+
+    it('is noted at most once a day, without an event', () => {
+      const contact = aContact();
+      contact.acknowledgeEvents(contact.peekEvents());
+      expect(contact.seen(after(DAY - 1))).toEqual({ changed: false });
+      expect(contact.toSnapshot().lastActivityAt).toEqual(T0);
+      expect(contact.seen(after(DAY))).toEqual({ changed: true });
+      expect(contact.toSnapshot().lastActivityAt).toEqual(new Date(T0.getTime() + DAY));
+      expect(contact.peekEvents()).toEqual([]);
+    });
+
+    it('is noted for one stored before it was kept', () => {
+      const contact = Contact.fromSnapshot({ ...aContact().toSnapshot(), lastActivityAt: null });
+      expect(contact.seen(ctx())).toEqual({ changed: true });
+      expect(contact.toSnapshot().lastActivityAt).toEqual(T0);
+    });
+  });
+
   describe('create', () => {
     it('keeps the normalized address and the trimmed name, and records ids only', () => {
       const contact = aContact({ email: '  Jane.Doe@ACME.example.com ', displayName: '  Jane Doe ', companyId: COMPANY });
-      expect(contact.toSnapshot()).toEqual({ id: contact.id, version: 0, email: JANE, displayName: 'Jane Doe', companyId: COMPANY, identities: [], groupIdentities: [], bouncedAddress: null, bounceClearedAt: null });
+      expect(contact.toSnapshot()).toEqual({ id: contact.id, version: 0, email: JANE, displayName: 'Jane Doe', companyId: COMPANY, identities: [], groupIdentities: [], bouncedAddress: null, bounceClearedAt: null, lastActivityAt: T0 });
       expect(eventsOf(contact)).toEqual([['contacts.contact-created', { contactId: contact.id, companyId: COMPANY }]]);
       expect(contact.peekEvents()[0]).toMatchObject({ aggregateType: 'Contact', aggregateId: contact.id, productId: null });
       expect(JSON.stringify(contact.peekEvents())).not.toMatch(/jane|Jane|acme/i);

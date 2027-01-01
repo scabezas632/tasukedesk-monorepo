@@ -9,9 +9,10 @@ import type { ErasingContext } from '../../domain/erasure-run.js';
  * How long a document lives.
  * - `EXPIRES`: MongoDB deletes it by itself (a TTL index).
  * - `WHILE_USED`: as long as what it belongs to.
- * - `NO_LIMIT_YET`: for ever, until the retention of ADR-0191 §6 gives it a term.
+ * - `BY_PERIOD`: what the organization chose (ADR-0191 §6): a daily task erases it. For ever while nobody saved the periods.
+ * - `NO_LIMIT_YET`: for ever.
  */
-export type Kept = 'EXPIRES' | 'WHILE_USED' | 'NO_LIMIT_YET';
+export type Kept = 'EXPIRES' | 'WHILE_USED' | 'BY_PERIOD' | 'NO_LIMIT_YET';
 
 export type CollectionDeclaration =
   /** Configuration, counts and technical state: nothing that names or points to a person. */
@@ -31,7 +32,7 @@ const customer = (what: string, kept: Kept, erasedBy: ErasingContext | 'EXPIRY' 
 /** By the name of the collection, or of the bucket for what GridFS keeps in two (`<bucket>.files` and `<bucket>.chunks`). */
 export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclaration>> = {
   // Customers and their companies
-  contacts: customer('name, e-mail, identities in each product, and the incidents they said happen to them too', 'NO_LIMIT_YET', 'contacts'),
+  contacts: customer('name, e-mail, identities in each product, and the incidents they said happen to them too', 'BY_PERIOD', 'contacts'),
   company_suggestions: customer('the domain of an e-mail, which may be a person\'s own', 'WHILE_USED', 'contacts'),
   portal_returns: customer('name, e-mail and company of who enters an academy portal', 'EXPIRES', 'contacts'),
   portal_sessions: customer('name, e-mail and company of who is in an academy portal', 'EXPIRES', 'contacts'),
@@ -40,18 +41,18 @@ export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclarat
   company_sla_policies: nothing,
 
   // Tickets and their conversation
-  tickets: customer('name, e-mail, subject, excerpt, context and custom field values', 'NO_LIMIT_YET', 'ticketing'),
-  messages: customer('what was written, by whom, and the addresses in copy', 'NO_LIMIT_YET', 'ticketing'),
-  email_conversations: customer('the addresses that take part in the e-mail thread', 'NO_LIMIT_YET', 'ticketing'),
-  common_replies: customer('a reply sent to several tickets, which may name a customer', 'NO_LIMIT_YET', 'ticketing'),
-  attachments: customer('the name and the fingerprint of each file', 'NO_LIMIT_YET', 'ticketing'),
-  attachment_contents: customer('the content of the files, when they live in MongoDB, and for seven days the file of who asked to see their data', 'NO_LIMIT_YET', 'ticketing'),
-  zendesk_import_items: customer('the names of the files a Zendesk import skipped', 'NO_LIMIT_YET', 'ticketing'),
-  ticket_activity: ids('the contact who acted on a ticket, in its history', 'NO_LIMIT_YET', 'ticketing'),
-  field_requests: ids('the contact asked to fill in the fields of a ticket', 'NO_LIMIT_YET', 'ticketing'),
+  tickets: customer('name, e-mail, subject, excerpt, context and custom field values', 'BY_PERIOD', 'ticketing'),
+  messages: customer('what was written, by whom, and the addresses in copy', 'BY_PERIOD', 'ticketing'),
+  email_conversations: customer('the addresses that take part in the e-mail thread', 'BY_PERIOD', 'ticketing'),
+  common_replies: customer('a reply sent to several tickets, which may name a customer', 'BY_PERIOD', 'ticketing'),
+  attachments: customer('the name and the fingerprint of each file', 'BY_PERIOD', 'ticketing'),
+  attachment_contents: customer('the content of the files, when they live in MongoDB, and for seven days the file of who asked to see their data', 'BY_PERIOD', 'ticketing'),
+  zendesk_import_items: customer('the names of the files a Zendesk import skipped', 'BY_PERIOD', 'ticketing'),
+  ticket_activity: ids('the contact who acted on a ticket, in its history', 'BY_PERIOD', 'ticketing'),
+  field_requests: ids('the contact asked to fill in the fields of a ticket', 'BY_PERIOD', 'ticketing'),
   field_request_links: ids('the open link of a request for fields, by its hash', 'EXPIRES', 'ticketing'),
-  escalations: customer('reasons, questions, notes, summaries and the subject of the ticket', 'NO_LIMIT_YET', 'escalations'),
-  satisfaction_surveys: customer('the comment of a survey and who answered it', 'NO_LIMIT_YET', 'satisfaction'),
+  escalations: customer('reasons, questions, notes, summaries and the subject of the ticket', 'BY_PERIOD', 'escalations'),
+  satisfaction_surveys: customer('the comment of a survey and who answered it', 'BY_PERIOD', 'satisfaction'),
   ticket_relations: ids('the agent who related two tickets', 'NO_LIMIT_YET'),
   ticket_dependencies: ids('the agent who opened an internal request', 'NO_LIMIT_YET'),
   ticket_migrations: ids('the agent who moved tickets to another workflow version', 'NO_LIMIT_YET'),
@@ -79,8 +80,8 @@ export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclarat
   // Academy
   article_readings: customer('what each customer read, when, and whether it helped', 'EXPIRES', 'knowledge'),
   exam_attempts: customer('what each customer answered in an exam', 'EXPIRES', 'knowledge'),
-  learning_progress: customer('how far each customer is in a course', 'NO_LIMIT_YET', 'knowledge'),
-  certificates: customer('the name of who passed a course', 'NO_LIMIT_YET', 'knowledge'),
+  learning_progress: customer('how far each customer is in a course', 'BY_PERIOD', 'knowledge'),
+  certificates: customer('the name of who passed a course', 'BY_PERIOD', 'knowledge'),
   academy_portals: ids('the agent who last changed a portal', 'WHILE_USED'),
   knowledge_settings: ids('the agent who last changed the academy', 'WHILE_USED'),
   articles: ids('the agents who wrote an article', 'WHILE_USED'),

@@ -1,4 +1,4 @@
-import type { ErasureTraces, Mention, PersonTicket, PersonTickets, TicketReference } from '../../../privacy/application/ports/person-tickets.js';
+import type { ErasureTraces, Mention, PeopleWithTickets, PersonTicket, PersonTickets, TicketReference } from '../../../privacy/application/ports/person-tickets.js';
 import type { PersonMarks } from '../../../privacy/domain/erasure-plan.js';
 import type { ErasureReach } from '../../../privacy/domain/erasure-run.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
@@ -25,6 +25,9 @@ const PROJECTION = { number: 1, contactId: 1, source: 1, 'origin.ticketId': 1, '
 const DONE: ReadonlySet<string | null> = new Set([StatusCategory.SOLVED, StatusCategory.CLOSED]);
 /** The kinds of origin that repeat what the other ticket says. Asked one by one: each has a partial index of its own. */
 const REPEATS = [TicketOriginKind.FOLLOW_UP, TicketOriginKind.SPLIT, TicketOriginKind.MOVE] as const;
+/** The copies a reply says it was sent with. */
+export const COPIES = ['pii.copyAdd', 'pii.copyRemove', 'pii.deliveredCc'] as const;
+export const TAKING_PART = ['pii.participants', 'pii.awaitingFirstReply'] as const;
 
 /** Somebody still has to attend it: not solved, closed nor discarded. */
 export const isOpenTicket = ({ state, statusCategory }: Pick<TicketDoc, 'state' | 'statusCategory'>): boolean => state === TicketStateType.PENDING_TRIAGE || (state === TicketStateType.PRODUCT && !DONE.has(statusCategory));
@@ -35,7 +38,7 @@ const ticketOf = (doc: TicketDoc): PersonTicket => ({ id: fromBinary(doc._id), n
  * Implements the privacy port `PersonTickets` (ADR-0191 §4). `takenPartIn` walks every message and e-mail thread of the organization, because nobody else asks for the tickets by an
  * address in copy: an officer does it a few times for each person, and an index would cost every message that is written.
  */
-export class MongoPersonTickets implements PersonTickets {
+export class MongoPersonTickets implements PersonTickets, PeopleWithTickets {
   constructor(private readonly stored: PersonTicketCollections) {}
 
   async countOf(contactIds: readonly string[]): Promise<ReadonlyMap<string, number>> {
@@ -107,17 +110,39 @@ export class MongoPersonTickets implements PersonTickets {
   async takenPartIn({ contactIds, addresses }: PersonMarks, except: readonly string[]): Promise<readonly TicketReference[]> {
     const inCopy = { $in: [...addresses] };
     const wrote = contactIds.length === 0 ? [] : [{ 'author.type': 'CONTACT', 'author.id': { $in: contactIds.map(toBinary) } }];
-    const copied = addresses.length === 0 ? [] : ['pii.copyAdd', 'pii.copyRemove', 'pii.deliveredCc'].map((path) => ({ [path]: inCopy }));
+    const copied = addresses.length === 0 ? [] : COPIES.map((path) => ({ [path]: inCopy }));
     const ofMessage = [...wrote, ...copied];
     const [messages, threads] = await Promise.all([
       ofMessage.length === 0 ? [] : this.stored.messages.driver.aggregate<{ _id: Binary }>({ $or: ofMessage }, [{ $group: { _id: '$ticketId' } }]),
-      addresses.length === 0 ? [] : this.stored.conversations.driver.find({ $or: [{ 'pii.participants': inCopy }, { 'pii.awaitingFirstReply': inCopy }] }, { projection: { _id: 1 } }),
+      addresses.length === 0 ? [] : this.stored.conversations.driver.find({ $or: TAKING_PART.map((path) => ({ [path]: inCopy })) }, { projection: { _id: 1 } }),
     ]);
     const left = new Set(except);
     const ids = [...new Set([...messages, ...threads].map(({ _id }) => fromBinary(_id)))].filter((id) => !left.has(id));
     if (ids.length === 0) return [];
     const docs = await this.stored.tickets.driver.find({ _id: { $in: ids.map(toBinary) } }, { projection: { number: 1 }, sort: { _id: -1 } });
     return docs.map(({ _id, number }) => ({ id: fromBinary(_id), number }));
+  }
+
+  /** An erased ticket is of nobody, and so are its messages. Only who has none of their own costs a walk over the messages, like `takenPartIn`. */
+  async whoHasTickets(people: ReadonlyArray<{ readonly contactId: string; readonly address: string }>): Promise<readonly string[]> {
+    const owners = await this.countOf(people.map(({ contactId }) => contactId));
+    const others = people.filter(({ contactId }) => !owners.has(contactId));
+    if (others.length === 0) return [...owners.keys()];
+    const ids = { $in: others.map(({ contactId }) => toBinary(contactId)) };
+    const addresses = { $in: others.map(({ address }) => address) };
+    const among = (filter: Record<string, unknown>, paths: readonly string[], values: Record<string, unknown>) => ({
+      filter,
+      stages: [{ $project: { who: { $concatArrays: paths.map((path) => ({ $ifNull: [`$${path}`, []] })) } } }, { $unwind: '$who' }, { $match: { who: values } }, { $group: { _id: '$who' } }],
+    });
+    const copies = among({ $or: COPIES.map((path) => ({ [path]: addresses })) }, COPIES, addresses);
+    const threads = among({ $or: TAKING_PART.map((path) => ({ [path]: addresses })) }, TAKING_PART, addresses);
+    const [wrote, copied, inThread] = await Promise.all([
+      this.stored.messages.driver.aggregate<{ _id: Binary }>({ 'author.type': 'CONTACT', 'author.id': ids }, [{ $group: { _id: '$author.id' } }]),
+      this.stored.messages.driver.aggregate<{ _id: string }>(copies.filter, copies.stages),
+      this.stored.conversations.driver.aggregate<{ _id: string }>(threads.filter, threads.stages),
+    ]);
+    const found = new Set<string>([...wrote.map(({ _id }) => fromBinary(_id)), ...[...copied, ...inThread].map(({ _id }) => _id)]);
+    return [...owners.keys(), ...others.filter(({ contactId, address }) => found.has(contactId) || found.has(address)).map(({ contactId }) => contactId)];
   }
 
   async mentionsIn(ticketIds: readonly string[], contactIds: readonly string[], find: (text: string) => string | undefined): Promise<readonly Mention[]> {

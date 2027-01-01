@@ -16,7 +16,7 @@ import type { FieldRequestLinkStore } from '../links/field-request-link.store.js
 import type { CommonReplyDoc } from './common-reply.schema.js';
 import type { FieldRequestDoc } from './mongo-field-request.log.js';
 import { whoseTimeIsOver } from './mongo-expired-tickets.js';
-import { isOpenTicket, MongoPersonTickets } from './mongo-person-tickets.js';
+import { COPIES, MongoPersonTickets, TAKING_PART, isOpenTicket } from './mongo-person-tickets.js';
 import type { PersonTicketCollections } from './mongo-person-tickets.js';
 import type { TicketActivityDoc } from './ticket-activity.schema.js';
 import type { TicketDoc } from './ticket.schema.js';
@@ -62,9 +62,6 @@ const EMPTIED_TICKET = {
 const WITH_TEXT = { $or: [{ 'pii.body': { $ne: '' } }, { 'pii.authorName': { $exists: true } }] };
 const NO_SUBJECT = { 'pii.subject': null, 'pii.originalSubject': null } as const;
 const WITH_SUBJECT = { $or: Object.keys(NO_SUBJECT).map((path) => ({ [path]: { $ne: null } })) };
-/** The copies a reply says it was sent with. */
-const COPIES = ['pii.copyAdd', 'pii.copyRemove', 'pii.deliveredCc'] as const;
-const TAKING_PART = ['pii.participants', 'pii.awaitingFirstReply'] as const;
 
 /**
  * Implements the privacy port `PersonalDataHolder` for the tickets (ADR-0191 §4). It writes straight on its collections, as the erasers of a product do: a CLOSED ticket takes no

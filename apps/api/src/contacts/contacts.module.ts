@@ -27,7 +27,7 @@ import type { Clock } from '../shared/kernel/clock.js';
 import { BULLETIN_COMPANIES, BULLETIN_CUSTOMERS, BULLETIN_HELP_DESK } from '../bulletins/bulletins.tokens.js';
 import { agentAuthConfig } from '../identity/infrastructure/config/agent-auth.config.js';
 import { KnowledgeStoreModule } from '../knowledge/knowledge-store.module.js';
-import { PERSON_DIRECTORY } from '../privacy/privacy.tokens.js';
+import { IDLE_CONTACTS, PERSON_DIRECTORY } from '../privacy/privacy.tokens.js';
 import { COMPANY_PEOPLE_DIRECTORY, KNOWLEDGE_READER_DIRECTORY, KNOWLEDGE_READER_NAMES } from '../knowledge/knowledge.tokens.js';
 import { ProductsModule } from '../products/products.module.js';
 import { PersonalDataHoldersModule, personalDataHolderRegistration, personDataSourceRegistration } from '../privacy/personal-data-holders.module.js';
@@ -120,6 +120,7 @@ import { PortalReturnSchema, PortalSessionSchema } from './infrastructure/persis
 import type { PortalReturnDoc, PortalSessionDoc } from './infrastructure/persistence/portal-session.schema.js';
 import { RandomPortalSecrets } from './infrastructure/random-portal-secrets.js';
 import { MongoContactRepository } from './infrastructure/persistence/mongo-contact.repository.js';
+import { MongoIdleContacts } from './infrastructure/persistence/mongo-idle-contacts.js';
 import { MongoBulletinCustomers } from './infrastructure/persistence/mongo-bulletin-customers.js';
 import { MongoContactKnownProducts } from './infrastructure/persistence/mongo-contact-known-products.js';
 import { PortalIdentityChangedHandler } from './infrastructure/messaging/portal-identity-changed.handler.js';
@@ -338,6 +339,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
     { provide: KNOWLEDGE_READER_DIRECTORY, useExisting: CONTACT_KNOWN_PRODUCTS },
     { provide: KNOWLEDGE_READER_NAMES, useFactory: (contacts: ContactReader, companies: CompanyReader) => new ContactsReaderNames(contacts, companies), inject: [CONTACT_READER, COMPANY_READER] },
     { provide: PERSON_DIRECTORY, useFactory: (contacts: ContactReader, companies: CompanyReader) => new ContactsPersonDirectory(contacts, companies), inject: [CONTACT_READER, COMPANY_READER] },
+    { provide: IDLE_CONTACTS, useFactory: (contacts: Model<ContactDoc>, tenants: TenantContext) => new MongoIdleContacts(new TenantScopedCollection(contacts, tenants)), inject: [CONTACT_MODEL, TENANT_CONTEXT] },
     // ADR-0192 §5: the names of the companies a report groups by.
     { provide: REPORT_COMPANY_NAMES, useExisting: COMPANY_READER },
     { provide: BULLETIN_COMPANIES, useFactory: (companies: CompanyReader) => new ContactsBulletinCompanies(companies), inject: [COMPANY_READER] },
@@ -407,6 +409,7 @@ class ContactsHandlerRegistration implements OnModuleInit {
     BULLETIN_CUSTOMERS, // and to keep who said «Me pasa lo mismo» (ADR-0173 §4)
     BULLETIN_HELP_DESK, // and to know who may see who they are (ADR-0173 §10)
     PERSON_DIRECTORY, // what privacy injects to find who asked for their data (ADR-0191 §1)
+    IDLE_CONTACTS, // and who did nothing for long (ADR-0191 §6)
     COMPANY_PEOPLE_DIRECTORY, // and whoever follows the training of a company who belongs to it (ADR-0170 §10)
   ],
 })

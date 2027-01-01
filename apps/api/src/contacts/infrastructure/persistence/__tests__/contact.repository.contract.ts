@@ -51,6 +51,16 @@ export function contactRepositoryContract(make: () => Promise<ContactRepositoryW
       expect((await stored(contact)).toSnapshot()).toMatchObject({ bouncedAddress: null, bounceClearedAt: ctx.now, version: 2 });
     });
 
+    it('persists the last activity, and a contact stored before it was kept has none (ADR-0191 §6)', async () => {
+      const contact = Contact.fromSnapshot({ ...aContact('jane@acme.example.com').toSnapshot(), lastActivityAt: null });
+      expectOk(await world.repository.save(contact));
+      const before = await stored(contact);
+      expect(before.toSnapshot().lastActivityAt).toBeNull();
+      before.seen(ctx);
+      expectOk(await world.repository.save(before));
+      expect((await stored(contact)).toSnapshot()).toMatchObject({ lastActivityAt: ctx.now, version: 2 });
+    });
+
     it('answers None for an unknown id, address or identity', async () => {
       expectOk(await world.repository.save(aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' })));
       expect((await world.repository.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);

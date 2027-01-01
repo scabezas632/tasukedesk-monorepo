@@ -76,6 +76,18 @@ describe('ContactsPersonalDataHolder', () => {
     expect(await holder.remaining(target())).toBe(0);
   });
 
+  it('leaves one that came back meanwhile when nobody asked for it (ADR-0191 §6)', async () => {
+    await contact(ANA, 'ana@own-domain.test');
+    await contact(EVA, 'eva@acme.test');
+    const setActivity = (id: string, lastActivityAt: Date) => models.contacts.collection.updateOne({ _id: toBinary(id) }, { $set: { lastActivityAt } });
+    await setActivity(ANA, new Date('2025-01-31T23:59:59.999Z'));
+    await setActivity(EVA, new Date('2025-02-01T00:00:00.000Z'));
+    const byPeriod = target({ contactIds: [ANA, EVA], addresses: [], idleBefore: new Date('2025-02-01T00:00:00.000Z') });
+    await holder.erase(byPeriod);
+    expect((await models.contacts.collection.find({}).toArray()).map(({ _id }) => fromBinary(_id as never))).toEqual([EVA]);
+    expect(await holder.remaining(byPeriod)).toBe(1);
+  });
+
   it('counts again the domains of their addresses, once they are gone, so that none of them is suggested as a company', async () => {
     await contact(ANA, 'ana@own-domain.test');
     await contact(EVA, 'eva@acme.test');

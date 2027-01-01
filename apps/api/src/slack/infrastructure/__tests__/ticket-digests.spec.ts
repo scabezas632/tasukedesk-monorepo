@@ -77,7 +77,7 @@ describe('StoreTicketDigests: the safety net for the customer e-mail (ADR-0070 Â
     ticketId = snapshot.id;
     await run(async () => {
       await tickets.save(Ticket.fromSnapshot(snapshot));
-      await contacts.save(Contact.fromSnapshot({ id: CONTACT, version: 0, email: CURRENT_EMAIL, displayName: 'Jane Doe', companyId: null, identities: [], bouncedAddress: null, bounceClearedAt: null }));
+      await contacts.save(Contact.fromSnapshot({ id: CONTACT, version: 0, email: CURRENT_EMAIL, displayName: 'Jane Doe', companyId: null, identities: [], bouncedAddress: null, bounceClearedAt: null, lastActivityAt: null }));
     });
   });
 

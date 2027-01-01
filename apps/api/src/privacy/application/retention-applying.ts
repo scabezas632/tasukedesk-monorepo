@@ -53,8 +53,8 @@ export interface RetentionRun {
 export const failureOf = (failure: unknown): string => (failure instanceof Error ? failure.name : 'unknown');
 
 /**
- * Deletes a batch of each kind of data whose period is over (ADR-0191 §6), with the periods saved by then, and says when to come back: at once while there is more, and the next day
- * otherwise. A kind that fails waits for the next day and never stops the others. What was deleted is told only in numbers.
+ * Deletes what is over its period (ADR-0191 §6), with the periods saved by then, a batch at a time and one kind after the other, and says when to come back: at once while there is
+ * more, and the next day otherwise. A kind that fails waits for the next day and never stops the others. What was deleted is told only in numbers.
  */
 export class ApplyRetention {
   constructor(private readonly deps: ApplyRetentionDeps) {}
@@ -66,21 +66,22 @@ export class ApplyRetention {
     const current = await retention.current();
     if (current.configuredAt === null) return { begun, runAt: tomorrow };
     const cuts = cutsOf(current.terms, ctx.now);
-    let [left, more] = [begun, false];
+    let left = begun;
     for (const step of steps) {
       const { kind } = step;
       const ofTickets = kind === 'TICKETS';
       try {
         const done = await step.run({ cuts, at: ctx.now, begun: ofTickets ? begun : [] });
         if (ofTickets) left = done.begun ?? [];
-        more ||= done.more;
-        if (done.deleted === 0) continue;
-        logger.info('retention_applied', { kind, deleted: done.deleted });
-        await events.record([eventOf('privacy.retention-applied', { type: 'DataRetention', id: current.id, productId: null }, { kind, deleted: done.deleted }, ctx)]);
+        if (done.deleted > 0) {
+          logger.info('retention_applied', { kind, deleted: done.deleted });
+          await events.record([eventOf('privacy.retention-applied', { type: 'DataRetention', id: current.id, productId: null }, { kind, deleted: done.deleted }, ctx)]);
+        }
+        if (done.more) return { begun: left, runAt: ctx.now };
       } catch (error) {
         logger.error('retention_step_failed', { kind, reason: failureOf(error) });
       }
     }
-    return { begun: left, runAt: more ? ctx.now : tomorrow };
+    return { begun: left, runAt: tomorrow };
   }
 }

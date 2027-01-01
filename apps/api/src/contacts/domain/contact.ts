@@ -4,6 +4,7 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
+import { MS_PER_DAY } from '../../shared/kernel/zoned-time.js';
 import { InvalidContactDataError } from './contact.errors.js';
 import { emailDomainOf, normalizeEmail } from './email.js';
 
@@ -74,6 +75,8 @@ export interface ContactSnapshot {
    * or before it never flags (a late or redelivered event, or one processed after the e-mail that proved the address works).
    */
   bounceClearedAt: Date | null;
+  /** ADR-0191 §6: when they last wrote or came in, to the day; `null` for one stored before it was kept. Who did nothing for long and has no tickets is deleted. */
+  lastActivityAt: Date | null;
 }
 
 export interface CreateContactInput {
@@ -141,7 +144,7 @@ export class Contact extends AggregateRoot<string> {
     if (input.groupIdentity !== undefined && !isValidGroupIdentity(input.groupIdentity)) return Err(new InvalidContactDataError('identity'));
     const identities = input.identity === undefined ? [] : [{ productId: input.identity.productId, externalUserId: input.identity.externalUserId }];
     const groupIdentities = input.groupIdentity === undefined ? [] : [{ groupId: input.groupIdentity.groupId, externalUserId: input.groupIdentity.externalUserId }];
-    const contact = new Contact({ id: ctx.nextId(), version: 0, email, displayName, companyId, identities, groupIdentities, bouncedAddress: null, bounceClearedAt: null });
+    const contact = new Contact({ id: ctx.nextId(), version: 0, email, displayName, companyId, identities, groupIdentities, bouncedAddress: null, bounceClearedAt: null, lastActivityAt: ctx.now });
     contact.emit(CONTACT_CREATED, { companyId }, ctx);
     if (input.identity !== undefined) contact.emit(CONTACT_IDENTITY_LINKED, { productId: input.identity.productId }, ctx);
     if (input.groupIdentity !== undefined) contact.emit(CONTACT_GROUP_IDENTITY_LINKED, { groupId: input.groupIdentity.groupId }, ctx);
@@ -272,6 +275,14 @@ export class Contact extends AggregateRoot<string> {
     if (flag === null) return;
     this.state = { ...this.state, bouncedAddress: null, bounceClearedAt: ctx.now };
     this.emit(CONTACT_ADDRESS_BOUNCE_CLEARED, { reason: flag.code }, ctx);
+  }
+
+  /** They wrote or came in. Noted at most once a day: it runs on every request of a customer. */
+  seen(ctx: DomainContext): { changed: boolean } {
+    const { lastActivityAt } = this.state;
+    if (lastActivityAt !== null && ctx.now.getTime() - lastActivityAt.getTime() < MS_PER_DAY) return { changed: false };
+    this.state = { ...this.state, lastActivityAt: ctx.now };
+    return { changed: true };
   }
 
   toSnapshot(): ContactSnapshot {

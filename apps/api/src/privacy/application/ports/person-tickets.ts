@@ -70,3 +70,9 @@ export interface PersonTickets {
   /** Every address in copy of those tickets, of whoever it is. */
   addressesIn(ticketIds: readonly string[]): Promise<readonly string[]>;
 }
+
+/** Implemented by the ticketing context too: who still has something of theirs in a ticket, so that nobody else is taken for idle (ADR-0191 §6). */
+export interface PeopleWithTickets {
+  /** Which of them have a ticket that was not erased: theirs, or one of somebody else where they wrote or their address is or was in copy. */
+  whoHasTickets(people: ReadonlyArray<{ readonly contactId: string; readonly address: string }>): Promise<readonly string[]>;
+}

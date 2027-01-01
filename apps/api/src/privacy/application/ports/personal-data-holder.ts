@@ -1,4 +1,5 @@
 import type { TicketCuts } from '../../domain/data-retention.js';
+import { ERASING_CONTEXTS } from '../../domain/erasure-run.js';
 import type { ErasingContext, ErasureReach } from '../../domain/erasure-run.js';
 
 /** What each context is told to erase. */
@@ -13,6 +14,8 @@ export interface ErasureTarget extends ErasureReach {
   readonly restored?: true;
   /** Nobody asked for it: the period of its tickets is over (ADR-0191 §6). One that is not over by these any more, because it was solved again, is left as it is. */
   readonly over?: TicketCuts;
+  /** Nobody asked for it: those contacts did nothing since then (ADR-0191 §6). One that came back meanwhile stays. */
+  readonly idleBefore?: Date;
 }
 
 /**
@@ -40,5 +43,15 @@ export class PersonalDataHolders {
     const holder = this.registered.get(context);
     if (holder === undefined) throw new Error(`Nobody erases the personal data of ${context}`);
     return holder;
+  }
+
+  /** In every context, one after the other. `false` when something is left in one: then the next ones are not touched. */
+  async eraseEverywhere(target: ErasureTarget): Promise<boolean> {
+    for (const context of ERASING_CONTEXTS) {
+      const holder = this.of(context);
+      await holder.erase(target);
+      if ((await holder.remaining(target)) > 0) return false;
+    }
+    return true;
   }
 }

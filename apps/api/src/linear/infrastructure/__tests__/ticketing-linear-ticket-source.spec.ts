@@ -70,7 +70,7 @@ describe('TicketingLinearTicketSource with the shared ticket texts (golden rule 
     const body = `It refuses my password, write to ${SNAPSHOT_EMAIL} or ${CURRENT_EMAIL}\n\n-- \nAna Pérez\n${PHONE}`;
     await run(async () => {
       await tickets.save(Ticket.fromSnapshot(snapshot));
-      await contacts.save(Contact.fromSnapshot({ id: CONTACT, version: 0, email: CURRENT_EMAIL, displayName: 'Ana Pérez', companyId: null, identities: [], bouncedAddress: null, bounceClearedAt: null }));
+      await contacts.save(Contact.fromSnapshot({ id: CONTACT, version: 0, email: CURRENT_EMAIL, displayName: 'Ana Pérez', companyId: null, identities: [], bouncedAddress: null, bounceClearedAt: null, lastActivityAt: null }));
       await messages.save(
         Message.fromSnapshot({
           id: FIRST,
