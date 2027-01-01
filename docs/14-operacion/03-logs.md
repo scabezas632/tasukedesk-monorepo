@@ -93,6 +93,40 @@ docker compose logs caddy mongo
   `article_video_delete_failed`), y nunca una dirección temporal. Los subtítulos escriben
   `unused_article_captions_swept` y `article_captions_delete_failed`, y nunca lo que dicen.
 
+## Antivirus
+
+Con [ClamAV encendido](../13-instalacion/03-configuracion.md#antivirus) ([ADR-0193](../adr/0193-antivirus-para-los-adjuntos.md)). Las
+líneas llevan el id del adjunto y el nombre de la firma, nunca el nombre del archivo ni su contenido.
+
+| Línea | Qué dice |
+|---|---|
+| `attachment_infected` | Encontró `signature` en el archivo `attachmentId`. Si lo subía un cliente, el archivo no se guardó y ese id no existe en la base |
+| `attachment_not_looked_into` | No pudo analizar el archivo: tiene contraseña (`Heuristics.Encrypted.*`) o supera un límite de ClamAV (`Heuristics.Limits.Exceeded.*`, `StreamMaxLength`) |
+| `malware_scanner_unavailable` | El antivirus no responde, o responde con un error a cualquier archivo (por ejemplo, con el disco lleno). Hay `held` archivos esperando y ninguno gasta un intento |
+| `held_attachments_scanned` | Cuántos archivos retenidos resolvió (`settled`) y cuántos siguen esperando (`left`) |
+| `held_attachment_given_up` | Cinco intentos sin terminar de analizar el mismo archivo: pasa como «No se pudo analizar» |
+| `held_attachment_scan_failed`, `held_attachment_without_bytes` | Un archivo retenido que no se pudo leer o que no está en el almacén. Se intenta de nuevo |
+
+**Un falso positivo.** El archivo queda bloqueado y no hay un botón para liberarlo. Si se confirma que es inofensivo:
+
+1. Buscar la firma en su línea `attachment_infected`, por ejemplo `Win.Test.Ejemplo-1`.
+2. Agregarla a las excepciones de ClamAV y volver a cargarlas:
+
+   ```bash
+   # Compose, en la carpeta del kit
+   echo 'Win.Test.Ejemplo-1' | docker compose exec -T clamav tee -a /var/lib/clamav/excepciones.ign2
+   docker compose exec clamav clamdscan --reload
+   # Kubernetes
+   echo 'Win.Test.Ejemplo-1' | kubectl exec -i -n tasuke deploy/tasuke-desk-clamav -- tee -a /var/lib/clamav/excepciones.ign2
+   kubectl exec -n tasuke deploy/tasuke-desk-clamav -- clamdscan --reload
+   ```
+
+3. Pedir que envíen el archivo otra vez: el que ya está bloqueado no se vuelve a analizar. Si llegó por correo, el original sigue
+   en la casilla.
+
+La excepción vale para todos los archivos con esa firma, así que conviene quitarla cuando ClamAV la corrija. En Kubernetes se pierde
+con cada pod nuevo, salvo que las firmas estén en un volumen propio (`clamav.signaturesClaim`).
+
 ## Respuesta común
 
 Las líneas de la respuesta común ([ADR-0076](../adr/0076-respuesta-comun-a-tickets-relacionados.md)) llevan solo ids,

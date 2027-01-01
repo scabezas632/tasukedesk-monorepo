@@ -114,7 +114,8 @@
   minimización, derechos de los titulares (acceso, rectificación, supresión) y registro de terceros que procesan datos.
 - Adjuntos en almacenamiento privado, descargados solo a través de la API (y del BFF del panel) con la misma
   autorización que el mensaje, nunca con URLs públicas ni prefirmadas; escaneo antivirus opcional detrás de un puerto
-  ([ADR-0049](adr/0049-adjuntos.md)).
+  ([ADR-0049](adr/0049-adjuntos.md)), con ClamAV dentro de la propia instalación: el archivo nunca sale de ella
+  ([ADR-0193](adr/0193-antivirus-para-los-adjuntos.md)).
 - Las imágenes de los artículos se guardan en el mismo almacén, en una carpeta propia, y se descargan del mismo modo. Se
   vuelven a codificar al subirlas, sin los metadatos del archivo original (por ejemplo, el lugar de una foto). Quien solo
   lee recibe únicamente las que muestra un artículo publicado; una imagen que ningún artículo usa se borra a los siete

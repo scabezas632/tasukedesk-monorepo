@@ -483,6 +483,30 @@ docker rm -f atlas-local
 - En CI lo corre el job `api-atlas-search` de `.github/workflows/ci.yml`, con la misma imagen fijada por digest, y falla
   si el informe no muestra todos los tests ejecutados y aprobados (una suite omitida termina igual con código 0).
 
+### Antivirus con ClamAV en local (opcional)
+
+Sin configurarlo, la API no analiza los adjuntos. Para probar el adaptador contra un ClamAV real
+([ADR-0193](adr/0193-antivirus-para-los-adjuntos.md)) está su imagen oficial; ocupa alrededor de 1 GiB de memoria. El test
+`clamav-malware.scanner.clamd.spec.ts` corre solo con `CLAMAV_TEST_ADDRESS`; sin ella se omite:
+
+```bash
+# en la raíz del repositorio: la prueba usa la configuración del kit
+docker run -d --name clamav -p 127.0.0.1:3310:3310 --user clamav \
+  -v "$PWD/deploy/compose/clamav/clamd.conf:/etc/clamav/clamd.conf:ro" \
+  --entrypoint clamd clamav/clamav:1.5.5 --foreground
+# esperar a que el contenedor esté healthy (unos 15 segundos)
+docker inspect -f '{{.State.Health.Status}}' clamav
+cd apps/api
+CLAMAV_TEST_ADDRESS=127.0.0.1:3310 corepack pnpm exec vitest run --project unit clamav-malware.scanner.clamd
+docker rm -f clamav
+```
+
+- La configuración es parte de lo que se prueba: con la que trae ClamAV, un archivo con contraseña sale como limpio.
+- Para usarlo con la API local: `MALWARE_SCANNER=clamav` y `CLAMAV_HOST=127.0.0.1` en `apps/api/.env`
+  ([variables](13-instalacion/03-configuracion.md#adjuntos)).
+- En CI lo corre el job `api-atlas-search` de `.github/workflows/ci.yml`, junto con la suite de Atlas Search, y falla si alguna
+  se omite.
+
 ### Datos de ejemplo (`tools/dev-seed`)
 
 Un panel recién instalado está vacío. `tools/dev-seed` llena una instalación local con datos ficticios de todas las entidades, **solo a través de la API pública** (con `@tasuke/sdk`): nada

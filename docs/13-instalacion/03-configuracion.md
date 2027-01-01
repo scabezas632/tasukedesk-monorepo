@@ -242,6 +242,9 @@ bucket S3 privado, en `api.env`:
 | `ATTACHMENT_EXTRA_TYPES` | Opcional, bajo la responsabilidad de la instalación: `zip` para aceptar archivos comprimidos y `mpp` para aceptar archivos de Microsoft Project, que pueden llevar macros (ADR-0162), y `xls` para aceptar los Excel de antes de 2007, solo si no tienen macros ni contraseña ([ADR-0180](../adr/0180-excel-antiguo-sin-macros.md)). Con los tres: `zip,mpp,xls` |
 | `CUSTOMER_UPLOAD_RATE_LIMIT`, `CUSTOMER_UPLOAD_RATE_LIMIT_WINDOW_SECONDS` | Opcionales: cuántos archivos puede subir un contacto desde el widget en cada ventana (30 cada 600 segundos por defecto, contados en MongoDB para todas las réplicas; pasado el límite responde 429) ([ADR-0111](../adr/0111-adjuntos-del-cliente-desde-el-widget.md)) |
 | `CUSTOMER_MAX_PENDING_UPLOADS` | Opcional: cuántos archivos puede tener un contacto subidos y todavía sin enviar con un mensaje (20 por defecto; pasado el límite responde 422) |
+| `MALWARE_SCANNER` | Opcional: `none` (por defecto, los adjuntos no se analizan) o `clamav`. Ver [Antivirus](#antivirus) |
+| `CLAMAV_HOST`, `CLAMAV_PORT` | Dónde escucha `clamd`, sin `tcp://`. El host es obligatorio con `clamav`; el puerto es 3310 por defecto. Ese puerto no tiene contraseña ni cifrado: solo la API debe alcanzarlo |
+| `CLAMAV_TIMEOUT_MS` | Opcional: cuánto espera la API por cada archivo, en milisegundos (30000 por defecto, entre 1000 y 600000) |
 
 No se escriben claves de acceso si el servidor tiene un rol: el SDK usa su cadena de credenciales por defecto (en EKS, el
 rol del pod por IRSA; en EC2, el perfil de instancia, con IMDSv2 y un límite de saltos de 2 para que lo alcance un
@@ -259,6 +262,49 @@ durante el cambio:
 |---|---|
 | `ATTACHMENT_STORE_PREVIOUS` | `gridfs` o `s3`: el almacén del que se sale. Sin valor, no hay cambio en curso. No puede ser el vigente |
 | `ATTACHMENT_PREVIOUS_S3_BUCKET`, `_REGION`, `_PREFIX`, `_KMS_KEY_ID`, `_ENDPOINT` | Como las `ATTACHMENT_S3_*`, para un anterior `s3` |
+
+## Antivirus
+
+Opcional y apagado por defecto: analiza con ClamAV cada adjunto antes de que alguien pueda descargarlo o enviarlo
+([ADR-0193](../adr/0193-antivirus-para-los-adjuntos.md)). Los archivos nunca salen del servidor.
+
+El kit trae ClamAV listo en `compose.clamav.yaml`. Antes de encenderlo, el servidor necesita **4 GB de memoria más**: ClamAV usa
+cerca de 1 GB en reposo y casi 2 GB mientras carga sus firmas nuevas. También necesita salida HTTPS a `database.clamav.net`, para
+descargarlas una vez al día.
+
+1. En `.env`, agregar el archivo al final de la lista (sin otros archivos, queda así):
+
+   ```bash
+   COMPOSE_FILE=compose.yaml:compose.clamav.yaml
+   ```
+
+2. Arrancarlo: `docker compose up -d`. La primera vez tarda unos 20 segundos en estar listo.
+3. Comprobarlo: `docker compose run --rm api doctor`. La línea «Antivirus» dice que detecta el archivo de prueba y de cuándo son sus
+   firmas.
+
+`compose.clamav.yaml` ya define `MALWARE_SCANNER`, `CLAMAV_HOST` y `CLAMAV_PORT`: no hace falta repetirlos en `api.env`.
+
+Qué cambia para las personas:
+
+| El archivo | Qué pasa |
+|---|---|
+| Está limpio | Se descarga y se envía como siempre |
+| Está infectado | Un cliente no puede subirlo. Si llegó por correo, el ticket se abre igual y el archivo queda bloqueado |
+| No se puede analizar | Se descarga y se envía, con el aviso «No se pudo analizar» junto a su nombre |
+| Llega mientras ClamAV no responde | Por correo, el ticket se abre y el archivo espera bloqueado hasta que vuelva. Quien lo sube a mano recibe un error para reintentar |
+
+Los adjuntos que ya estaban guardados no se analizan.
+
+**Con un ClamAV propio**, sin `compose.clamav.yaml`: `MALWARE_SCANNER=clamav` y `CLAMAV_HOST` en `api.env`. Su `clamd.conf` tiene que
+llevar `AlertEncrypted yes` y `AlertExceedsMax yes`: sin esas dos opciones responde que un archivo con contraseña está limpio, y el
+panel diría «Analizado» de algo que nadie pudo abrir. También importan sus límites, y `clamav/clamd.conf`, en el kit, sirve de
+ejemplo:
+
+- `StreamMaxLength` y `MaxScanSize` tienen que superar los 50 MB.
+- `MaxFileSize` tiene que ser **mayor que `MaxScanSize`**. Al revés, ClamAV saltea sin avisar un archivo muy grande escondido
+  dentro de un `zip` o de un documento de Word, y responde que el conjunto está limpio. `doctor` no lo comprueba.
+
+Un falso positivo, las alertas y los registros están en [Antivirus](../14-operacion/03-logs.md#antivirus) de la guía de operación.
 
 ## Videos de los artículos
 

@@ -594,8 +594,9 @@ y lleva número `TRI-`.
   extensión del nombre y debe estar en la lista de permitidos; ejecutables, scripts, instaladores, archivos Java o
   Android, documentos con macros, HTML y SVG se rechazan siempre. Límites de la instalación: 10 MB por archivo, 25 MB por
   mensaje que entra (y por nota), 18 MB por respuesta que sale, 10 archivos por mensaje.
-- Estado del escaneo: `NOT_SCANNED` (sin antivirus), `PENDING`, `CLEAN` o `INFECTED`; `PENDING` e `INFECTED` no se descargan
-  ni se envían. `PENDING` es un archivo retenido: llegó por correo o por una importación mientras el antivirus no respondía, y
+- Estado del escaneo: `NOT_SCANNED` (sin antivirus), `PENDING`, `CLEAN`, `INFECTED` o `UNSCANNABLE`; `PENDING` e `INFECTED` no se
+  descargan ni se envían. `UNSCANNABLE` es un archivo que el antivirus no pudo revisar, por ejemplo uno con contraseña: se
+  descarga y se envía, y el panel lo avisa junto a su nombre. `PENDING` es un archivo retenido: llegó por correo o por una importación mientras el antivirus no respondía, y
   la tarea `ticketing.scan-held-attachments` lo analiza después ([ADR-0193](adr/0193-antivirus-para-los-adjuntos.md) §3). Si
   la instalación ya no tiene antivirus, pasa a `NOT_SCANNED`. No confundirlo con el adjunto pendiente de su mensaje.
 - Un mensaje guarda los ids de sus archivos en orden (`attachmentIds`); con al menos uno, su cuerpo puede estar vacío

@@ -67,8 +67,9 @@ son iguales que en Compose. El chart arma lo que depende de la topología y se n
 `panel.env` lo repiten: `PORT`, `PUBLIC_URL` (o, con `hosts.*`, `API_PUBLIC_URL` y `PROBLEM_TYPE_BASE_URI`),
 `CUSTOMER_PUBLIC_URL`, `STATUS_PUBLIC_URLS`, `ACADEMY_PUBLIC_URLS` y `TRUSTED_PROXIES` de la API; `NUXT_TASUKE_API_URL`, `PUBLIC_URL` (o `NUXT_PANEL_ORIGIN`),
 `NUXT_SESSION_PASSWORD` y `NUXT_TRUSTED_PROXY_HOPS` del panel; también falla si se definen `publicUrl` y `hosts.*` a la vez, o
-ninguno; `MIGRATIONS_AUTO_RUN` (ver «Actualizar»); `ATTACHMENT_STORE` y `ATTACHMENT_S3_*`, que salen de `api.attachments`; y
-`ARTICLE_VIDEO_*` y `ARTICLE_CAPTIONS_GENERATOR`, que salen de `api.articleVideos`.
+ninguno; `MIGRATIONS_AUTO_RUN` (ver «Actualizar»); `ATTACHMENT_STORE` y `ATTACHMENT_S3_*`, que salen de `api.attachments`;
+`ARTICLE_VIDEO_*` y `ARTICLE_CAPTIONS_GENERATOR`, que salen de `api.articleVideos`; y, con `clamav.enabled`, `MALWARE_SCANNER`,
+`CLAMAV_HOST` y `CLAMAV_PORT`.
 
 **Adjuntos** ([ADR-0049](../adr/0049-adjuntos.md)). `api.attachments.store: s3` guarda los archivos en el bucket con el rol
 de la ServiceAccount (IRSA): no hay claves de acceso en ningún valor ni Secret. Con `s3`, el chart exige `bucket` y
@@ -76,6 +77,22 @@ de la ServiceAccount (IRSA): no hay claves de acceso en ningún valor ni Secret.
 `ATTACHMENT_EXTRA_TYPES` van en `api.env` ([13](../13-instalacion/03-configuracion.md#adjuntos)). La API prueba el almacén al arrancar y en
 cada consulta de preparación (como mucho cada cinco minutos): si al rol le falta `s3:PutObject`, `s3:GetObject` o
 `s3:DeleteObject` (o el permiso de la clave KMS), el pod no queda listo y su log dice cuál.
+
+**Antivirus** ([ADR-0193](../adr/0193-antivirus-para-los-adjuntos.md), opcional). `clamav.enabled: true` agrega un ClamAV en un pod
+aparte, uno solo para todas las réplicas de la API, y le dice a la API dónde escucha:
+
+- **Memoria:** el nodo necesita 3 GiB libres para él, con un límite de 4 (`clamav.resources`).
+- **Red:** el pod necesita salida HTTPS a `database.clamav.net`, para descargar sus firmas una vez al día. Su puerto no tiene
+  contraseña ni cifrado: el chart agrega una NetworkPolicy que solo deja entrar a la API y a `helm test`, y hace falta un cluster que
+  las aplique.
+- **Arquitectura:** la imagen oficial es solo para `linux/amd64`. Como las de Tasuke, se puede servir desde un registro propio
+  (`clamav.image.repository`).
+- **Firmas:** vienen en la imagen y cada pod nuevo descarga las que falten. `clamav.signaturesClaim` las guarda en un volumen propio de
+  2 GiB, que también conserva las [excepciones](../14-operacion/03-logs.md#antivirus).
+
+`helm test` comprueba que detecte un archivo de prueba y que sus firmas sean recientes. Para usar un ClamAV propio, `clamav.enabled`
+queda apagado y `MALWARE_SCANNER` y `CLAMAV_HOST` van en `api.env`. Qué ven las personas, en
+[13](../13-instalacion/03-configuracion.md#antivirus).
 
 **Videos de los artículos** ([ADR-0170](../adr/0170-academia-para-clientes.md) §1, opcional).
 `api.articleVideos.store: s3`, con `bucket` y `region`, los guarda en un bucket privado, que puede ser el de los adjuntos en

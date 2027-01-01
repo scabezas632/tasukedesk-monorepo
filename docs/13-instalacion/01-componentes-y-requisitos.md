@@ -64,7 +64,7 @@ El perfil estándar (RabbitMQ y los roles `worker` y `scheduler` por separado) t
 
 ## Requisitos
 
-- Un servidor Linux x86_64 con 2 vCPU, 4 GB de RAM y 20 GB de disco como mínimo. Los límites de memoria del Compose
+- Un servidor Linux x86_64 con 2 vCPU, 4 GB de RAM y 20 GB de disco como mínimo (8 GB de RAM con el [antivirus](03-configuracion.md#antivirus)). Los límites de memoria del Compose
   suman unos 3 GB: MongoDB 1,5 GB (con 0,5 GB de caché), la API 768 MB, el panel 384 MB y Caddy 256 MB.
 - Docker Engine con el plugin Compose v2 (probado con Docker 29.8 y Compose 5.5).
 - Los puertos 80/TCP y 443/TCP abiertos desde internet (80 para el desafío ACME y la redirección a `https`; 443/UDP

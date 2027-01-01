@@ -1,8 +1,7 @@
 # ADR-0193: Antivirus para los adjuntos, con ClamAV
 
 - Estado: Aceptada (2027-01-01)
-- Implementación: Parcial (parte 1: §2 y la tarea de §3; faltan los 5 intentos de §3, que necesitan el estado de §4, y las
-  partes 2 a 4)
+- Implementación: Parcial (partes 1 a 3: §1 a §7; falta la parte 4, medirlo en staging y encenderlo en producción)
 - Fecha: 2027-01-01
 - Decidido por el dueño del producto, 2027-01-01: un archivo que el antivirus no puede analizar, por ejemplo uno con
   contraseña, pasa con un aviso que dice que no se pudo analizar (§4). El mismo día aceptó el resto.
@@ -78,6 +77,9 @@ La API sigue `ready` con ClamAV caído: una pieza opcional no apaga la mesa de a
   queda `PENDING`, lo lee del almacén, lo analiza y guarda el resultado que dé el puerto.
 - Mientras el antivirus no responde, vuelve a intentar con esperas crecientes, de hasta 15 minutos y sin límite de intentos.
 - Si el antivirus funciona pero no termina con un archivo en 5 intentos, ese archivo se trata como uno que no puede ver (§4).
+  «Funciona» significa que analiza otro archivo: uno que responde pero da error con todos, por ejemplo con el disco lleno, cuenta
+  como caído y no deja pasar nada.
+- El archivo que se quedó sin respuesta va al final de la fila. Uno que hace caer al antivirus no demora a los demás.
 - Si la instalación apaga el antivirus, los retenidos pasan a `NOT_SCANNED`. Nadie queda con un archivo bloqueado por un
   antivirus que ya no existe.
 - El cambio de estado es condicional: no revive un archivo que la retención de ADR-0072 ya borró.
@@ -88,6 +90,8 @@ ClamAV, tal como viene, **no avisa** cuando un archivo tiene contraseña o super
 
 - Se configura `clamd` con `AlertEncrypted` y `AlertExceedsMax`, y el adaptador traduce esos dos avisos a un estado nuevo,
   `UNSCANNABLE`. El archivo se puede descargar y enviar.
+- `MaxFileSize` va siempre por encima de `MaxScanSize`. ClamAV no avisa cuando saltea, dentro de un `zip` o de un Word, un
+  archivo que supera el primero: con 100 MB de relleno delante, un virus salía como limpio. Del segundo sí avisa.
 - **Es distinto de `NOT_SCANNED`,** que significa que nadie lo intentó: la instalación no tiene antivirus o el archivo es
   anterior a él. Con un solo estado, el agente no sabría cuál de los dos casos tiene delante.
 
@@ -102,7 +106,9 @@ ClamAV, tal como viene, **no avisa** cuando un archivo tiene contraseña o super
 - El aviso va junto al nombre del archivo, **antes de descargarlo**, con una explicación: «El antivirus no pudo revisar este
   archivo. Ábrelo solo si confías en quien lo envió».
 - Aparece en todos los lugares del panel que muestran adjuntos: la conversación, los campos de archivo, las respuestas rápidas
-  y las firmas. También al adjuntar, para que el agente sepa qué le está enviando al cliente.
+  y las firmas. También al adjuntar, para que el agente sepa qué le está enviando al cliente: «El antivirus no pudo revisar
+  plano.zip. Envía solo archivos en los que confíes».
+- Una imagen que no se pudo analizar no muestra su vista previa: abrirla es decisión de quien la lee.
 - El widget no cambia: hoy no muestra el estado del análisis al cliente.
 - `UNSCANNABLE` es un valor nuevo en las respuestas de la API. Las notas de versión lo anuncian a quien use el SDK.
 - Si dentro del mismo archivo hay algo infectado que sí se puede leer, manda `INFECTED`.

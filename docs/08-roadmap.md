@@ -343,8 +343,8 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   [ADR-0076](adr/0076-respuesta-comun-a-tickets-relacionados.md) (Fase 3, en el piloto, construido); los demás siguen aquí.
 - Fusión de tickets duplicados.
 - Conversaciones laterales con terceros.
-- Antivirus para los adjuntos, opcional y con ClamAV ([ADR-0193](adr/0193-antivirus-para-los-adjuntos.md), aceptada): hecha la parte 1, un
-  antivirus que no responde ya no frena el correo. Faltan el adaptador de ClamAV, la instalación y la medición en staging.
+- Antivirus para los adjuntos, opcional y con ClamAV ([ADR-0193](adr/0193-antivirus-para-los-adjuntos.md), aceptada): construido,
+  con su instalación en Compose y en Kubernetes. Falta medirlo en staging antes de encenderlo en producción.
 - Snooze.
 - Detección de colisión (quién está viendo/respondiendo).
 - Enrutamiento por habilidades y asignación automática por round-robin.
