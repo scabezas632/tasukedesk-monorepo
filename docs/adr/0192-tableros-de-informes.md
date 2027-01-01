@@ -12,6 +12,9 @@
   - También trae un tablero inicial, abrir los tickets que hay detrás de una cifra y exportar a CSV. El envío por correo
     queda fuera (§6 y §7).
   - El informe de satisfacción sigue aparte (2026-11-20).
+- Después de probarlo decidió cómo se arma un tablero, el 2026-12-31 y el 2027-01-01 (§1): con un modo «edición» sobre el propio
+  tablero, tarjetas que se arrastran a cualquier lugar y cambian de tamaño desde cualquier borde o esquina, y una grilla que las
+  alinea y **no se ve**. Reemplaza lo que decía este ADR: dos anchos fijos y botones para ordenar.
 - El mismo día aceptó el resto, con los valores propuestos, y qué pasa con la página fija «Tiempo en estado» («Pregunta resuelta»).
 - Relacionada con: [ADR-0089](0089-metricas-csat-en-analytics-y-visibilidad-del-informe.md) (rol mínimo de un informe),
   [ADR-0110](0110-solicitudes-internas-a-otro-producto.md) (solicitudes internas),
@@ -42,11 +45,30 @@ Los datos existen, pero en lugares distintos:
 
 ### 1. Un tablero y sus tarjetas
 
-- Un **tablero** pertenece a un producto. Tiene nombre, un período por defecto, quién lo ve y sus tarjetas en orden.
+- Un **tablero** pertenece a un producto. Tiene nombre, un período por defecto, quién lo ve y sus tarjetas, cada una en su lugar.
 - Una **tarjeta** es un gráfico: un título, **una** medida, hasta dos agrupaciones, filtros y una forma de verse.
 - El período es del tablero y vale para todas las tarjetas. Quien lo mira puede cambiarlo sin modificar el tablero.
 - Hay cuatro formas: cifra, barras, línea y tabla. Todo gráfico puede verse también como tabla.
-- Cada tarjeta ocupa la mitad del ancho o el ancho completo, y se ordena con botones, como las automatizaciones.
+
+**El lugar de cada tarjeta**
+
+- Es un rectángulo sobre una grilla de 24 columnas: columna, fila, ancho y alto (`place`). Puede haber huecos: nada se corre solo hacia
+  la izquierda ni hacia arriba. Dos tarjetas nunca se tapan, y la API rechaza un tablero donde eso pase.
+- El lugar no cambia lo que la tarjeta calcula. Por eso la vista previa no lo lleva, y mover una tarjeta no vuelve a pedir sus cifras.
+- Una tarjeta que alguien no puede ver por su rol (§4) deja su lugar vacío.
+- En una pantalla angosta las tarjetas van una debajo de la otra, en orden de lectura.
+
+**Cómo se arma**
+
+- Se arma en el modo «edición»; fuera de él nada se mueve. La tarjeta se arrastra desde cualquier parte y cambia de tamaño desde sus
+  cuatro bordes y sus cuatro esquinas, con el lado opuesto quieto.
+- Al soltarla queda alineada a la grilla, que nunca se dibuja: solo un recuadro punteado muestra dónde va a quedar. La que estaba ahí
+  cambia de lugar con ella o baja.
+- Lo mismo se hace con el teclado (flechas, y con Mayúsculas el tamaño) y con botones en el menú de la tarjeta, sin arrastrar
+  (WCAG 2.2, criterio 2.5.7).
+- Una tarjeta nueva sale de una lista de tarjetas ya preparadas, o se crea desde cero. Su formulario se abre en un diálogo, con la
+  vista previa al lado.
+- Cada paso se puede deshacer hasta guardar. En el teléfono se editan las tarjetas, pero no se mueven.
 
 ### 2. Qué se mide
 
@@ -194,6 +216,11 @@ La segunda etapa (§8) se autoriza aparte.
   corregir un tema mal puesto no corregiría el informe.
 - **Una herramienta externa de análisis** (Metabase o similar). No conoce los roles de Tasuke, agrega un servicio a cada instalación
   y obligaría a darle acceso a la base de datos.
+- **Tarjetas de medio ancho o ancho completo, ordenadas con botones.** Fue la primera versión de esta etapa. El dueño del producto la
+  probó y pidió ubicarlas libremente.
+- **Tarjetas que se acomodan solas hacia la izquierda, o posiciones libres al píxel.** Las probó en prototipos: lo primero se siente
+  como un bloqueo y lo segundo deja el tablero desordenado. La grilla invisible da libertad y orden.
+- **Una biblioteca para la grilla.** Lo que hace falta son unas pocas reglas sobre rectángulos y los eventos del puntero, con pruebas.
 - **Un constructor sin tableros, o solo un listado exportable.** El dueño del producto eligió los tableros.
 - **Usar los grupos de productos del widget.** Ver §8.
 

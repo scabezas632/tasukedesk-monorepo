@@ -1648,7 +1648,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Tramo de estado | status interval (de una marca de entrada a la siguiente; el último queda abierto; se calcula al leer, ADR-0114 §2) |
 | Tiempo en cada estado (del ticket; informe por producto) | time in status (`GET /v1/tickets/:ticketId/time-in-status`, `GET /v1/products/:productId/time-in-status-metrics`; ajuste `timeInStatusReport.minimumRole`, ADR-0114 §6) |
 | Tablero (de informes, de un producto) | report dashboard (`ReportDashboard`, colección `report_dashboards`; eventos `analytics.report-dashboard-created`, `-updated` y `-deleted`; [ADR-0192](adr/0192-tableros-de-informes.md)) |
-| Tarjeta (de un tablero) | report card (`ReportCard`: una medida, hasta dos agrupaciones, filtros y una forma; ADR-0192 §1) |
+| Tarjeta (de un tablero) | report card (`ReportCard`: una medida, hasta dos agrupaciones, filtros, una forma y su lugar en el tablero, `place`; ADR-0192 §1) |
 | Medida, agrupación y filtro (de una tarjeta) | measure, grouping, filter (`ReportMeasure`, `ReportGrouping`, `ReportFilter`; ADR-0192 §2, §3) |
 | Solicitud sobre datos personales | `PersonalDataRequest` (`PRI-{secuencia}`; `OpenPersonalDataRequest`, `/v1/privacy/requests`) |
 | Responsable de privacidad | privacy officer (`Agent.privacyOfficer`; `PrivacyPolicy`) |

@@ -261,8 +261,8 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
   y en un informe por producto, por categoría y estado, en tiempo de reloj y en horas hábiles; acceso con un ajuste
   propio de rol mínimo.
 - Tableros de informes personalizados ([ADR-0192](adr/0192-tableros-de-informes.md), en dos etapas):
-  1. De un producto (completa): cada equipo compone sus gráficos, con derivaciones y solicitudes internas, abre los tickets de una
-     cifra y descarga la tabla en CSV. Cada producto nace con el tablero «General».
+  1. De un producto (completa): cada equipo compone sus gráficos, con derivaciones y solicitudes internas, los ubica arrastrándolos,
+     abre los tickets de una cifra y descarga la tabla en CSV. Cada producto nace con el tablero «General».
   2. De varios productos: falta, y se autoriza aparte.
 - Retención y anonimización, incluida la retención del outbox y de la auditoría (ADR-0021): la decide
   [ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) (Aceptada, en curso). La retención de los

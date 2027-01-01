@@ -817,11 +817,11 @@ de agentes, bajo `/v1/products/:productId/report-dashboards`.
 | Endpoint | Respuesta | Reglas |
 |---|---|---|
 | `GET /` | 200, los tableros que quien pide alcanza | Cada uno con cuántas de sus tarjetas ve: las que son por agente, solo desde `SUPERVISOR` |
-| `POST /` | 201 `{ id, version }` | `SUPERVISOR` o `PRODUCT_ADMIN`, para un rol que no supere el propio. Hasta 20 por producto (409 `REPORT_DASHBOARD_LIMIT_REACHED`) y 12 tarjetas en cada uno. 422 `INVALID_REPORT_DASHBOARD` o `INVALID_REPORT_CARD`. Con auditoría |
+| `POST /` | 201 `{ id, version }` | `SUPERVISOR` o `PRODUCT_ADMIN`, para un rol que no supere el propio. Hasta 20 por producto (409 `REPORT_DASHBOARD_LIMIT_REACHED`) y 12 tarjetas en cada uno, cada una en su lugar de una grilla de 24 columnas (`place`) y sin taparse. 422 `INVALID_REPORT_DASHBOARD` o `INVALID_REPORT_CARD`. Con auditoría |
 | `GET /:id` | 200, el tablero con sus tarjetas | Uno que no se alcanza responde igual que uno que no existe: 404 `REPORT_DASHBOARD_NOT_FOUND` |
 | `PUT /:id` | 200 `{ version }` | El tablero completo, con `expectedVersion`: 409 `CONCURRENT_MODIFICATION` si otra persona guardó antes |
 | `DELETE /:id` | 204 | Los mismos roles. No vuelve, tampoco el tablero inicial «General» |
-| `POST /preview` | 200, el resultado de una tarjeta sin guardar | Solo quien puede crear |
+| `POST /preview` | 200, el resultado de una tarjeta sin guardar | Solo quien puede crear. Va sin `place`: el lugar no cambia las cifras |
 | `GET /:id/cards/:cardId/result?from&to` | 200, grupos y cifras | Días de calendario en la zona del producto, hasta 366. Nunca una cifra parcial: si el período trae más de lo que una tarjeta lee, 422 `REPORT_PERIOD_TOO_LARGE`. Una tarjeta por agente es 404 `REPORT_CARD_NOT_FOUND` por debajo de `SUPERVISOR` |
 | `GET /:id/cards/:cardId/tickets` | 200, los tickets de un grupo, por páginas | Salen del mismo cálculo que la cifra, con el acceso de siempre a cada ticket: uno que quien pide no puede listar cuenta en `total` y no aparece |
 

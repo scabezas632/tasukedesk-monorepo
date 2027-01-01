@@ -199,7 +199,10 @@ clients are thin.
   beside it, never over it. Who else is editing is a notice renewed every 20 s, never a lock. Topics come from `useDojoTopics`, not from the Desk directory.
 - Report dashboards (ADR-0192, `/product/dashboards`): `utils/report-results.ts` turns the result of a card into figures and rows, and `utils/report-draft.ts`
   holds what the editor offers and refuses; `DashboardCard.vue` draws a card in a page and, with `preview`, in the editor. A measure, a grouping or a shape
-  that is added goes through both files and the words of both locales. The API decides who sees a card: never hide one here.
+  that is added goes through both files and the words of both locales. The API decides who sees a card: never hide one here. Where the cards are is only in
+  `utils/report-layout.ts` (the cells, what makes room, the sizes) and `assets/css/dashboard-grid.css`, which share their numbers, and the limits are the contract's
+  (`REPORT_GRID_COLUMNS`…). `useCardArranging` holds a card by a pointer; `DashboardCanvas.vue` gives the same by the keyboard and by buttons: change the three ways
+  together. A place never changes the figures, so nothing is asked again for it (`computedBy`).
 - Reports: a page with a period takes it from `useReportPeriod` (with `UiDateRange`, `open-end="today"`) and its headline figures from
   `components/reports/ReportTiles.vue`, where `null` is «no data», never 0. What needs tickets and articles at once (ADR-0170 §4, «Temas sin
   artículo», `uncoveredTopics`) is joined in the panel from two reads: `knowledge` and `ticketing` never import each other.
