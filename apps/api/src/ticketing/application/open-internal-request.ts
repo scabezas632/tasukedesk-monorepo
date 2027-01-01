@@ -145,6 +145,7 @@ export class OpenInternalRequest {
     if (!d.access.canRequestFromAnotherProduct(actor, origin)) return Err(new OpenTicketNotAllowedError()); // ADR-0121 §3: a VIEWER reads it and opens nothing
     const { type } = origin.ticketState;
     if (type !== TicketStateType.PRODUCT) return Err(new TicketNotModifiableError(type === TicketStateType.DISCARDED ? 'DISCARDED' : 'PENDING_TRIAGE'));
+    if (origin.frozen) return Err(new TicketNotModifiableError('FROZEN')); // ADR-0191 §5
     if ((await categoryOfTicket(d.statuses, origin)) === StatusCategory.CLOSED) return Err(new TicketNotModifiableError('CLOSED'));
     const originProductId = origin.productId as string; // a product ticket has one
 
@@ -193,6 +194,7 @@ export class OpenInternalRequest {
           firstMessageBody: command.description,
           subject,
           messageCount: copied.length + 1, // the copies and the description
+          freezesAtEnd: origin.freezesAtEnd, // its contact is the agent, and what it says is of the origin's person (ADR-0191 §5)
           customFields: await inheritedValuesOf(d.customFields, origin, targetProductId),
         },
         ctx,

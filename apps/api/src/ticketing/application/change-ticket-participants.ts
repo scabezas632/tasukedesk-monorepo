@@ -8,7 +8,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { EmailConversationRepository } from '../domain/email-conversation.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { ParticipantChangeNotAllowedError, TicketHasNoEmailConversationError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import { ParticipantChangeNotAllowedError, TicketHasNoEmailConversationError, TicketNotFoundError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import type { ParticipantLimitReachedError } from '../domain/ticketing.errors.js';
 import type { GetTicketParticipants, TicketParticipantsView } from './get-ticket-participants.js';
 import { loadTicket } from './load-ticket.js';
@@ -47,7 +47,7 @@ export interface ChangeTicketParticipantsDeps {
   readonly escalatedTeams?: EscalatedTeamsReader;
 }
 
-export type ChangeTicketParticipantsError = TicketNotFoundError | ParticipantChangeNotAllowedError | TicketHasNoEmailConversationError | ParticipantAddressError | ParticipantLimitReachedError | ConcurrencyError;
+export type ChangeTicketParticipantsError = TicketNotFoundError | TicketNotModifiableError | ParticipantChangeNotAllowedError | TicketHasNoEmailConversationError | ParticipantAddressError | ParticipantLimitReachedError | ConcurrencyError;
 
 /**
  * ADR-0141: the help desk adds addresses to the copy of an e-mail ticket and removes any of them (the customer's or an agent's). Only the members of the ticket's owner
@@ -70,6 +70,7 @@ export class ChangeTicketParticipants {
       const reader = await readerOfTicket(this.deps.access, this.deps.escalatedTeams, actor, ticket);
       if (reader.isNone() || reader.unwrap() === 'CONTACT') return Err(new TicketNotFoundError());
       if (!this.deps.access.canReadParticipants(actor, ticket)) return Err(new ParticipantChangeNotAllowedError());
+      if (ticket.frozen) return Err(new TicketNotModifiableError('FROZEN')); // ADR-0191 §5
       const found = await this.deps.conversations.findByTicket(ticket.id);
       if (found.isNone()) return Err(new TicketHasNoEmailConversationError());
       const conversation = found.unwrap();

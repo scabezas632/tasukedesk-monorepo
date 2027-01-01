@@ -36,7 +36,7 @@ import {
 import type { EmailAlreadyReceivedError, TicketNotModifiableError, TicketNotReopenableError } from '../domain/ticketing.errors.js';
 import { attachmentIdsOf, linkCustomerAttachments } from './link-attachments.js';
 import type { LinkAttachmentsError, MessageAttachments } from './link-attachments.js';
-import { categoryOfTicket, loadTicket } from './load-ticket.js';
+import { categoryOfTicket, continuesElsewhere, loadTicket } from './load-ticket.js';
 import type { ContactDirectory } from './ports/contact.directory.js';
 import type { ProductIntakeDirectory } from './ports/product-intake.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
@@ -208,11 +208,11 @@ export class AddCustomerMessage {
     };
     if (ticket.ticketState.type === TicketStateType.DISCARDED) return onDiscarded(ticket);
     const category = await categoryOfTicket(this.statuses, ticket);
-    if (category !== StatusCategory.CLOSED) return this.addTo(ticket, category, contact, command.body, ctx, extras);
+    if (!continuesElsewhere(ticket, category)) return this.addTo(ticket, category, contact, command.body, ctx, extras);
     const last = await this.lastOfChain(ticket);
     if (last.ticketState.type === TicketStateType.DISCARDED) return onDiscarded(last);
     const lastCategory = await categoryOfTicket(this.statuses, last);
-    if (lastCategory !== StatusCategory.CLOSED) return this.addTo(last, lastCategory, { contactId: contact.contactId, productId: last.productId }, command.body, ctx, extras);
+    if (!continuesElsewhere(last, lastCategory)) return this.addTo(last, lastCategory, { contactId: contact.contactId, productId: last.productId }, command.body, ctx, extras);
     const productId = last.productId as string; // a CLOSED ticket is a product's
     return this.openFollowUp(last, { contactId: contact.contactId, productId }, command.body, ctx, extras);
   }
@@ -258,12 +258,12 @@ export class AddCustomerMessage {
 
     if (ticket.ticketState.type === TicketStateType.DISCARDED) return Err(conversationClosed(ticket)); // section 3: not stored, not explained
     const category = await categoryOfTicket(this.statuses, ticket);
-    if (category !== StatusCategory.CLOSED) return withoutEmail(this.addTo(ticket, category, contact, command.body, ctx, extras));
+    if (!continuesElsewhere(ticket, category)) return withoutEmail(this.addTo(ticket, category, contact, command.body, ctx, extras));
 
     const last = await this.lastOfChain(ticket);
     if (last.ticketState.type === TicketStateType.DISCARDED) return Err(conversationClosed(last));
     const lastCategory = await categoryOfTicket(this.statuses, last);
-    if (lastCategory !== StatusCategory.CLOSED) {
+    if (!continuesElsewhere(last, lastCategory)) {
       if (this.access.viewerOf(actor, last).isNone()) return Err(new TicketNotFoundError()); // a chain is one contact's: anything else is not theirs
       return withoutEmail(this.addTo(last, lastCategory, contact, command.body, ctx, extras));
     }
@@ -307,7 +307,7 @@ export class AddCustomerMessage {
   }
 
   /**
-   * A new ticket continues the CLOSED one (section 2). Everything that can be refused is refused before a number is spent: the message, the product that must
+   * A new ticket continues the CLOSED one (section 2), or a frozen one (ADR-0191 §5). Everything that can be refused is refused before a number is spent: the message, the product that must
    * take tickets, the contact. Like `OpenTicket`, the number is the counter's and is not rolled back with the ticket, so a ticket that is not saved leaves a gap.
    */
   private async openFollowUp(

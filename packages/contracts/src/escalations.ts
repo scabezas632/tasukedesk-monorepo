@@ -250,7 +250,7 @@ export type EscalationQueue = z.infer<typeof escalationQueueSchema>;
 export const escalationRelatedLinkSkipSchema = z
   .object({
     ticketId: id,
-    reason: z.enum(['PENDING_TRIAGE', 'DISCARDED', 'SOLVED', 'CLOSED', 'OTHER_PRODUCT', 'ESCALATION_LIMIT_REACHED', 'NOT_ALLOWED', 'NOT_FOUND', 'ESCALATION_CLOSED']),
+    reason: z.enum(['PENDING_TRIAGE', 'DISCARDED', 'FROZEN', 'SOLVED', 'CLOSED', 'OTHER_PRODUCT', 'ESCALATION_LIMIT_REACHED', 'NOT_ALLOWED', 'NOT_FOUND', 'ESCALATION_CLOSED']),
   })
   .meta({ id: 'EscalationRelatedLinkSkip' });
 export type EscalationRelatedLinkSkip = z.infer<typeof escalationRelatedLinkSkipSchema>;

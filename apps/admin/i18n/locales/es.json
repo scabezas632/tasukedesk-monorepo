@@ -196,7 +196,7 @@
     "TICKET_DISCARD_NOT_ALLOWED": "Solo el equipo dueño del ticket puede descartarlo o restaurarlo.",
     "TICKET_NOT_DISCARDABLE": "Este ticket ya no se puede descartar: solo los tickets nuevos y sin respuesta pública.",
     "TICKET_NOT_RESTORABLE": "Este ticket ya no se puede restaurar: pasaron más de 30 días.",
-    "TICKET_NOT_MODIFIABLE": "Este ticket está cerrado o descartado y ya no admite cambios.",
+    "TICKET_NOT_MODIFIABLE": "Este ticket está cerrado, descartado o con los datos congelados, y ya no admite cambios.",
     "SPLIT_NOT_ALLOWED": "No puedes dividir mensajes de este ticket.",
     "MESSAGE_NOT_SPLITTABLE": "Solo se puede dividir un mensaje público que escribió el cliente.",
     "MESSAGE_NOT_FOUND": "El mensaje ya no existe.",
@@ -357,6 +357,7 @@
     "TICKET_NOT_ESCALATABLE": "Este ticket no se puede derivar: está en triage, descartado, resuelto o cerrado.",
     "ESCALATION_LIMIT_REACHED": "La derivación ya tiene todas las notas o solicitudes que puede guardar.",
     "TICKET_NOT_LINKABLE": "Este ticket no se puede vincular a la derivación: es de otro producto, está en triage, descartado, resuelto o cerrado.",
+    "ESCALATION_FROZEN": "Los datos del cliente de esta derivación están congelados: nadie puede cambiarla.",
     "TICKET_NOT_UNLINKABLE": "El ticket con el que se creó la derivación no se puede desvincular.",
     "ESCALATION_QUEUE_NOT_ALLOWED": "No puedes ver las derivaciones de ese equipo.",
     "INVALID_ESCALATION_DATA": "Revisa los datos de la derivación: alguno no es válido.",
@@ -962,6 +963,7 @@
         "ATTACHMENTS_NOT_CLEARED": "el antivirus no aprobó un archivo adjunto a tiempo",
         "ATTACHMENTS_EXPIRED": "un archivo adjunto expiró según la política de retención",
         "MAILBOX_READ_ONLY": "la casilla pasó a solo lectura antes de enviarla",
+        "DATA_FROZEN": "los datos del cliente se congelaron antes de enviarla",
         "BOUNCED": "rebotó"
       },
       "bounce": {
@@ -1505,6 +1507,7 @@
         "OTHER_PRODUCT": "Ese ticket es de otro producto o de otra mesa de ayuda: solo se relacionan tickets de la misma.",
         "PENDING_TRIAGE": "Ese ticket todavía está en triage: sácalo de triage antes de relacionarlo.",
         "DISCARDED": "Ese ticket está descartado y no se puede relacionar.",
+        "FROZEN": "Los datos del cliente de ese ticket están congelados: no se puede relacionar.",
         "CLOSED": "Ese ticket está cerrado y no se puede relacionar."
       },
       "limitReached": "Uno de los tickets ya tiene 200 relacionados, el máximo. Quita alguna relación para agregar otra.",
@@ -1566,7 +1569,7 @@
         "TICKET_NOT_FOUND": "el ticket ya no existe o no se puede leer",
         "MAILBOX_READ_ONLY": "la casilla del ticket es de solo lectura",
         "REPLY_MARK_NOT_APPLICABLE": "el ticket no admitía la respuesta",
-        "TICKET_NOT_MODIFIABLE": "el ticket cambió: está cerrado, descartado o en triage",
+        "TICKET_NOT_MODIFIABLE": "el ticket cambió: está cerrado, descartado, en triage o con los datos congelados",
         "INVALID_MESSAGE_DATA": "la respuesta no era válida para este ticket",
         "ATTACHMENT_NOT_FOUND": "un adjunto ya no existe",
         "ATTACHMENT_NOT_AVAILABLE": "un adjunto ya no estaba disponible",
@@ -1581,6 +1584,7 @@
         "NOT_IN_GROUP": "Un ticket ya no es de este grupo. Cierra y vuelve a abrir el diálogo para ver la lista actual.",
         "PENDING_TRIAGE": "Un ticket elegido está en triage y no recibe respuestas.",
         "DISCARDED": "Un ticket elegido está descartado y no recibe respuestas.",
+        "FROZEN": "Un ticket elegido es de un cliente con los datos congelados y no recibe respuestas.",
         "CLOSED": "Un ticket elegido está cerrado y no recibe respuestas."
       },
       "progress": "Respuesta de cada ticket",
@@ -1691,6 +1695,7 @@
       "notMovable": {
         "PENDING_TRIAGE": "Un ticket en triage se clasifica en su producto: no se mueve.",
         "DISCARDED": "Este ticket ya está descartado: no se puede mover.",
+        "FROZEN": "Los datos del cliente de este ticket están congelados: no se puede mover.",
         "SOLVED": "Un ticket resuelto no se mueve a otro producto.",
         "CLOSED": "Un ticket cerrado no se mueve a otro producto.",
         "SAME_PRODUCT": "El ticket ya es de ese producto.",
@@ -7094,6 +7099,7 @@
       "escalate": "Derivar",
       "notEscalatable": {
         "DISCARDED": "Un ticket descartado no se puede derivar.",
+        "FROZEN": "Los datos del cliente de este ticket están congelados: no se puede derivar.",
         "SOLVED": "Un ticket resuelto no se puede derivar: reábrelo antes.",
         "CLOSED": "Un ticket cerrado no se puede derivar."
       },
@@ -7271,6 +7277,7 @@
         "OTHER_PRODUCT": "Este ticket no se puede vincular: es de otro producto o de otra mesa de ayuda.",
         "PENDING_TRIAGE": "Este ticket no se puede vincular: todavía está en triage.",
         "DISCARDED": "Un ticket descartado no se puede vincular.",
+        "FROZEN": "Los datos del cliente de este ticket están congelados: no se puede vincular.",
         "SOLVED": "Un ticket resuelto no se puede vincular: reábrelo antes.",
         "CLOSED": "Un ticket cerrado no se puede vincular."
       },
@@ -7335,6 +7342,7 @@
       "reason": {
         "PENDING_TRIAGE": "está en triage",
         "DISCARDED": "está descartado",
+        "FROZEN": "los datos de su cliente están congelados",
         "SOLVED": "está resuelto",
         "CLOSED": "está cerrado",
         "OTHER_PRODUCT": "es de otro producto",

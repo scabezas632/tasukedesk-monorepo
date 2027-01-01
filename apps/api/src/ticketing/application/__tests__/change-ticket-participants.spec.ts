@@ -21,6 +21,7 @@ import {
   ParticipantLimitReachedError,
   TicketHasNoEmailConversationError,
   TicketNotFoundError,
+  TicketNotModifiableError,
 } from '../../domain/ticketing.errors.js';
 import { ChangeTicketParticipants } from '../change-ticket-participants.js';
 import { GetTicketParticipants } from '../get-ticket-participants.js';
@@ -120,6 +121,13 @@ describe('ChangeTicketParticipants (ADR-0141: the agent adds and removes who is 
 
     expect(view).toEqual({ count: 2, participants: [{ address: 'boss@acme.example.com' }, { address: 'vendor@supplier.example.com', awaitingFirstReply: true }] });
     expect((await stored()).participants).toEqual(['boss@acme.example.com', 'vendor@supplier.example.com']);
+  });
+
+  it('refuses a frozen ticket, whose copies stay as they were (ADR-0191 §5)', async () => {
+    await converse(['boss@acme.example.com']);
+    expectOk(await tickets.save(Ticket.fromSnapshot({ ...(await tickets.findById(ticketId)).unwrap().toSnapshot(), frozenAt: new Date(0) })));
+    expect(expectErr(await change().execute({ actor: helpDeskAgent, ticketId, remove: ['boss@acme.example.com'] }), TicketNotModifiableError).reason).toBe('FROZEN');
+    expect((await stored()).participants).toEqual(['boss@acme.example.com']);
   });
 
   it('removes any address, the one the customer copied too', async () => {

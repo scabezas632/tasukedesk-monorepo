@@ -12,6 +12,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import {
+  EscalationFrozenError,
   EscalatedTicketNotFoundError,
   EscalationActionNotAllowedError,
   EscalationNotFoundError,
@@ -104,6 +105,15 @@ describe('UnlinkTicketFromEscalation (ADR-0066 §5)', () => {
   };
   const snapshotOf = (id: string) => escalations.snapshots().find((snapshot) => snapshot.id === id);
   const written = () => ({ events: escalations.outbox.map((event) => event.type), closed: [...tickets.closed], versions: escalations.snapshots().map((s) => [s.id, s.version, s.tickets.length]) });
+
+  it('takes no frozen ticket out of it (ADR-0191 §5)', async () => {
+    const id = await escalate();
+    await link(id);
+    const before = written();
+    tickets.put({ id: TICKET, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'ON_HOLD', frozen: true });
+    expectErr(await unlink(id), EscalationFrozenError);
+    expect(written()).toEqual(before);
+  });
 
   it('unlinks a ticket that has no other open escalation: it leaves its window to the REOPEN role status', async () => {
     const id = await escalate();

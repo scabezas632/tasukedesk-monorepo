@@ -192,6 +192,12 @@ describe('SendCommonReply', () => {
       writesNothing();
     });
 
+    it('refuses as a whole a linked ticket that is frozen (ADR-0191 §5)', async () => {
+      const frozen = await world.ticket('OPEN', 'A', { bulletinId: BULLETIN, frozenAt: new Date(0) });
+      expect(expectErr(await send({ ...group(first), ticketIds: [first, frozen] }), CommonReplyTicketsRefusedError).reason).toBe('FROZEN');
+      writesNothing();
+    });
+
     it.each(['CLOSED', 'DISCARDED'] as const)('refuses as a whole a linked ticket that can never take a reply: %s', async (place) => {
       const never = await world.ticket(place, 'A', { bulletinId: BULLETIN });
       expect(expectErr(await send({ ...group(first), ticketIds: [first, never] }), CommonReplyTicketsRefusedError).reason).toBe(place);

@@ -559,6 +559,22 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
       expect((await ticketOf(first.ticketId)).state).toMatchObject({ statusId: REOPEN });
     });
 
+    it('opens a follow-up for an answer to a frozen ticket, and a new ticket for one in triage, which has no product to follow it in (ADR-0191 §5)', async () => {
+      const frozenAt = clock.now();
+      const first = await opened();
+      await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(first.ticketId)), frozenAt, state: { type: 'PRODUCT', statusId: SOLVED_STATUS, statusCategory: 'SOLVED', workflowVersion: 1 } }));
+      const answered = idsOf(expectOk(await receive.execute(email({ references: [first.command.messageId] }))));
+      expect(await ticketOf(answered.ticketId)).toMatchObject({ origin: { kind: 'FOLLOW_UP', ticketId: first.ticketId } });
+      expect((await ticketOf(first.ticketId)).messageCount).toBe(1);
+
+      const triage = await opened({ productId: null, threadId: 'thread-triage' });
+      await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(triage.ticketId)), frozenAt }));
+      const outcome = expectOk(await receive.execute(email({ productId: null, references: [triage.command.messageId] })));
+      expect(outcome.kind).toBe('OPENED');
+      expect(await ticketOf(idsOf(outcome).ticketId)).toMatchObject({ state: { type: 'PENDING_TRIAGE' }, origin: null });
+      expect((await ticketOf(triage.ticketId)).messageCount).toBe(1);
+    });
+
     it('stores an answer to a DISCARDED ticket without reopening it or announcing it (ADR-0035 §3)', async () => {
       const first = await opened();
       const snapshot = (await tickets.findById(first.ticketId)).unwrap().toSnapshot();
@@ -878,6 +894,17 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
           expect(refused.isErr()).toBe(true);
           expect(await messages.findByTicket(first.ticketId)).toHaveLength(1);
           expect(store.deleted).toHaveLength(1);
+        });
+
+        it('sends it to the open follow-up of a frozen one, and quarantines it without one (ADR-0191 §5)', async () => {
+          const first = await opened();
+          await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(first.ticketId)), frozenAt: clock.now() }));
+          asAda();
+          for (const participants of [['jane@example.org'], ['colleague@acme.example.com']]) expect((await receive.execute(fromAda(first, { participants }))).isErr()).toBe(true);
+          expect(await messages.findByTicket(first.ticketId)).toHaveLength(1);
+          const followUp = await opened({ threadId: 'thread-2' });
+          await tickets.save(Ticket.fromSnapshot({ ...(await ticketOf(followUp.ticketId)), origin: { kind: 'FOLLOW_UP', ticketId: first.ticketId } }));
+          expect(expectOk(await receive.execute(fromAda(first, { participants: ['jane@example.org'] })))).toMatchObject({ kind: 'REPLY', ticketId: followUp.ticketId });
         });
 
         it('quarantines it for a CLOSED ticket whose follow-up is CLOSED too', async () => {

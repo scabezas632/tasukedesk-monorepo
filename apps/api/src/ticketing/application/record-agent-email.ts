@@ -16,7 +16,7 @@ import { TicketSource, TicketStateType } from '../domain/ticket-vocabulary.js';
 import { TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import type { EmailAlreadyReceivedError, InvalidMessageDataError, InvalidMessageMarkdownError, TicketAlreadyExistsError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import type { ReceivedFiles } from './add-customer-message.js';
-import { categoryOfTicket, loadTicket } from './load-ticket.js';
+import { categoryOfTicket, continuesElsewhere, loadTicket } from './load-ticket.js';
 import type { InternalSenderDirectory } from './ports/internal-sender.directory.js';
 import type { StatusDirectory } from './ports/status.directory.js';
 import { lastOfChain } from './ticket-chain.js';
@@ -122,15 +122,15 @@ export class RecordAgentEmail {
     });
   }
 
-  /** ADR-0150 §4: the ticket takes it, or the last of the chain of follow-ups of a CLOSED one does; a DISCARDED ticket, or a chain without an open end, takes nothing. */
+  /** ADR-0150 §4: the ticket takes it, or the last of the chain of follow-ups of a CLOSED or frozen one does; a DISCARDED ticket, or a chain without an open end, takes nothing. */
   private async takingTicket(ticket: Ticket): Promise<Result<{ ticket: Ticket; category: StatusCategory | undefined }, TicketNotModifiableError>> {
     if (ticket.ticketState.type === TicketStateType.DISCARDED) return Err(new TicketNotModifiableError('DISCARDED'));
     const category = await categoryOfTicket(this.deps.statuses, ticket);
-    if (category !== StatusCategory.CLOSED) return Ok({ ticket, category });
+    if (!continuesElsewhere(ticket, category)) return Ok({ ticket, category });
     const last = await lastOfChain(this.deps.tickets, ticket);
     if (last.ticketState.type === TicketStateType.DISCARDED) return Err(new TicketNotModifiableError('DISCARDED'));
     const lastCategory = await categoryOfTicket(this.deps.statuses, last);
-    return lastCategory === StatusCategory.CLOSED ? Err(new TicketNotModifiableError('CLOSED')) : Ok({ ticket: last, category: lastCategory });
+    return continuesElsewhere(last, lastCategory) ? Err(new TicketNotModifiableError(last.frozen ? 'FROZEN' : 'CLOSED')) : Ok({ ticket: last, category: lastCategory });
   }
 
   /**

@@ -196,6 +196,7 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
       ['the ticket was discarded', () => change({ state: { type: 'DISCARDED', reason: 'SPAM', discardedAt: clock.now(), previous: place } })],
       ['the ticket moved to another product', () => change({ state: { type: 'DISCARDED', reason: 'MOVED', discardedAt: clock.now(), previous: place, movedToTicketId: RULE } })],
       ['the ticket has another contact', () => change({ contactId: JOHN })],
+      ['the ticket is frozen (ADR-0191 §5)', () => change({ frozenAt: clock.now() })],
     ])('%s', async (_, happen) => {
       await happen();
       expect(await open()).toEqual(unavailable);

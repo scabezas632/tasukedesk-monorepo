@@ -77,6 +77,7 @@ export class ReplyToInternalRequest {
       if (loaded.isErr()) return loaded;
       const origin = loaded.unwrap();
       if (!d.access.canRead(actor, origin)) return Err(new TicketNotFoundError());
+      if (origin.frozen) return Err(new TicketNotModifiableError('FROZEN')); // ADR-0191 §5; the dependent one says it by itself
       const dependentTicketId = canonicalUuid(command.dependentTicketId);
       const found = dependentTicketId === undefined ? undefined : await d.dependencies.findByDependentTicket(dependentTicketId);
       if (found === undefined || found.isNone() || found.unwrap().originTicketId !== origin.id) return Err(new TicketNotFoundError());

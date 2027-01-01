@@ -460,6 +460,18 @@ describe('OpenInternalRequest (ADR-0110 §2: a ticket in another product, opened
     writesNothing();
   });
 
+  it('refuses a frozen origin ticket, and freezes at its end the request of one that will be (ADR-0191 §5)', async () => {
+    const before = (await tickets.findById(originId)).unwrap().toSnapshot();
+    expectOk(await tickets.save(Ticket.fromSnapshot({ ...before, frozenAt: before.createdAt })));
+    tickets.outbox.length = 0;
+    expect(expectErr(await useCase.execute(command()), TicketNotModifiableError).reason).toBe('FROZEN');
+    writesNothing();
+    const { version } = (await tickets.findById(originId)).unwrap().toSnapshot();
+    expectOk(await tickets.save(Ticket.fromSnapshot({ ...before, version, freezesAtEnd: true })));
+    const { ticketId } = expectOk(await useCase.execute(command()));
+    expect((await tickets.findById(ticketId)).unwrap().freezesAtEnd).toBe(true); // its contact is the agent, who is not frozen
+  });
+
   it.each([
     ['does not receive internal requests', NOT_RECEIVING],
     ['is the origin ticket’s own product', ORIGIN_PRODUCT],

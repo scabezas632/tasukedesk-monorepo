@@ -376,6 +376,8 @@ export const ReplyFailureReason = {
   ATTACHMENTS_EXPIRED: 'ATTACHMENTS_EXPIRED',
   /** Decision of 2026-10-12: the ticket's mailbox became READ_ONLY while the reply waited; it never leaves, and switching back does not send it. */
   MAILBOX_READ_ONLY: 'MAILBOX_READ_ONLY',
+  /** ADR-0191 §5: the data of its person were frozen while the reply waited. It can be sent again once they are not. */
+  DATA_FROZEN: 'DATA_FROZEN',
   /** ADR-0061 §4: it was SENT, and the delivery report of its current send said it bounced. Its `ReplyDelivered` happened, and its effects stay (§5). */
   BOUNCED: 'BOUNCED',
 } as const;

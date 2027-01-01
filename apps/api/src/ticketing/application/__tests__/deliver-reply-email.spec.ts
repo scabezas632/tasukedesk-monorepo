@@ -134,6 +134,15 @@ describe('DeliverReply of a reply to an e-mail ticket (ADR-0048 §8)', () => {
     expect(channel.handed[1]?.conversation).toMatchObject({ inReplyTo: 'IBU-1042.abc@acme.example.com', references: ['first@example.org', 'second@example.org', 'IBU-1042.abc@acme.example.com'] });
   });
 
+  it('fails, without handing it to the channel, a reply that was waiting when its ticket was frozen (ADR-0191 §5)', async () => {
+    const messageId = await reply();
+    const ticket = (await tickets.findById((await messages.findById(messageId)).unwrap().ticketId)).unwrap();
+    expectOk(await tickets.save(Ticket.fromSnapshot({ ...ticket.toSnapshot(), frozenAt: new Date(0) })));
+    expect(await deliver.execute({ tenantId: TEST_TENANT_ID, messageId, attempt: 1 })).toEqual({ kind: 'COMPLETED' });
+    expect(channel.handed).toEqual([]);
+    expect((await messages.findById(messageId)).unwrap().toSnapshot().reply).toMatchObject({ status: 'FAILED', failureReason: 'DATA_FROZEN' });
+  });
+
   it('fails, without handing it to the channel, a reply whose ticket came through a READ_ONLY mailbox, also one that waited before the switch (decision of 2026-10-12)', async () => {
     const guarded = new DeliverReply({ tickets, messages, channel, contexts, logger: new FakeAppLogger(), conversations, channelCheck: new CustomerChannelCheck({ anyReadOnly: ({ mailboxIds }) => Promise.resolve(mailboxIds.includes(MAILBOX)) }, conversations) });
     const messageId = await reply();

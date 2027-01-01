@@ -168,6 +168,7 @@ export class DeliverReply {
     const loaded = await this.deps.tickets.findById(reply.ticketId);
     if (loaded.isNone()) throw new Error('A reply of a ticket that does not exist'); // a broken store, not an outcome: the runner retries, then fails the task
     const ticket = loaded.unwrap().toSnapshot();
+    if (loaded.unwrap().frozen) return this.fail(reply, ReplyFailureReason.DATA_FROZEN, ctx); // ADR-0191 §5: it was waiting when its person was frozen
     if (ticket.source !== TicketSource.EMAIL) return this.delivered(reply, ctx, 'IN_APP');
     // A shadow mailbox (decision of 2026-10-12): a reply that waited when it switched to READ_ONLY never leaves, and is not sent if it switches back.
     if (await this.deps.channelCheck?.isReadOnly(ticket)) return this.fail(reply, ReplyFailureReason.MAILBOX_READ_ONLY, ctx);

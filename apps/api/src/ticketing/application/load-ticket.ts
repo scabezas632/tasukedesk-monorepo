@@ -1,6 +1,6 @@
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
-import type { StatusCategory } from '../../shared/kernel/status-category.js';
+import { StatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
@@ -13,6 +13,12 @@ export async function loadTicket(tickets: TicketRepository, ticketId: string): P
   const found = id === undefined ? undefined : await tickets.findById(id);
   return found?.isSome() === true ? Ok(found.unwrap()) : Err(new TicketNotFoundError());
 }
+
+/**
+ * Whether what the customer writes on the ticket opens another one that continues it: a CLOSED ticket takes nothing (ADR-0035 §2), and nobody reads what is
+ * written on one whose data are frozen (ADR-0191 §5).
+ */
+export const continuesElsewhere = (ticket: Ticket, category: StatusCategory | undefined): boolean => category === StatusCategory.CLOSED || ticket.frozen;
 
 /**
  * The category of the status a ticket is in (golden rule 5: the rules work on categories, never names), or `undefined` for a

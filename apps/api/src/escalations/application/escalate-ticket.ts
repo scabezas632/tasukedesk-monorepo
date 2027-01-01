@@ -41,6 +41,7 @@ export type EscalateTicketError =
  * to an escalation (ADR-0066 §2). `undefined` when it takes escalations.
  */
 export function notEscalatableReasonOf(ticket: EscalatedTicket): TicketNotEscalatableReason | undefined {
+  if (ticket.frozen === true) return 'FROZEN';
   switch (ticket.place) {
     case 'PENDING_TRIAGE':
     case 'DISCARDED':

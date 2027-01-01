@@ -20,6 +20,8 @@ export interface TicketEscalationFacts {
   readonly productId: string | null;
   readonly ownerTeamId: string | null;
   readonly place: 'PENDING_TRIAGE' | 'DISCARDED' | StatusCategory;
+  /** ADR-0191 §5: the data of its person are frozen, so nobody acts on it nor on what was escalated from it. */
+  readonly frozen: boolean;
 }
 
 export interface SyncTicketWithEscalationsDeps {
@@ -62,6 +64,11 @@ export class SyncTicketWithEscalations {
     return sees ? Some(factsOf(ticket)) : None;
   }
 
+  /** ADR-0191 §5: whether the ticket an escalation was opened from is frozen. */
+  async isFrozen(ticketId: string): Promise<boolean> {
+    return (await this.deps.tickets.findById(ticketId)).map((ticket) => ticket.frozen).unwrapOr(false);
+  }
+
   async escalationOpened(change: { readonly ticketId: string; readonly windowKey: string; readonly opensWindow: boolean }, ctx: DomainContext): Promise<Result<void, ConcurrencyError>> {
     return this.deps.unitOfWork.run(async (): Promise<Result<void, ConcurrencyError>> => {
       const ticket = await this.load(change.ticketId);
@@ -98,5 +105,5 @@ export class SyncTicketWithEscalations {
 function factsOf(ticket: Ticket): TicketEscalationFacts {
   const state = ticket.ticketState;
   const place = state.type === TicketStateType.PRODUCT ? state.statusCategory : state.type === TicketStateType.DISCARDED ? 'DISCARDED' : 'PENDING_TRIAGE';
-  return { id: ticket.id, productId: ticket.productId, ownerTeamId: ticket.ownerTeamId, place };
+  return { id: ticket.id, productId: ticket.productId, ownerTeamId: ticket.ownerTeamId, place, frozen: ticket.frozen };
 }

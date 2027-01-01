@@ -194,6 +194,7 @@ export class SplitTicket {
     if (toOther && !this.access.canDiscard(command.actor, original)) return Err(new SplitNotAllowedError()); // ADR-0095 §10: the owner help desk, as for a move
     const { type } = original.ticketState;
     if (type !== TicketStateType.PRODUCT) return Err(new TicketNotModifiableError(type === TicketStateType.DISCARDED ? 'DISCARDED' : 'PENDING_TRIAGE'));
+    if (original.frozen) return Err(new TicketNotModifiableError('FROZEN')); // ADR-0191 §5: its message would leave it
 
     const splittable = await this.splittable(original, command.messageId);
     if (splittable.isErr()) return splittable;
@@ -230,6 +231,7 @@ export class SplitTicket {
         workflowVersion: product.workflowVersion,
         source: original.toSnapshot().source,
         contactId: original.contactId,
+        freezesAtEnd: original.freezesAtEnd,
         contact: snapshot.unwrap(),
         firstMessageId,
         firstMessageBody: body, // the excerpt of the new ticket is that of the message it copies (ADR-0039)
@@ -290,6 +292,7 @@ export class SplitTicket {
         source: original.toSnapshot().source,
         topicId: to.topicId,
         contactId: original.contactId,
+        freezesAtEnd: original.freezesAtEnd,
         contact: snapshot.unwrap(),
         firstMessageId,
         firstMessageBody: message.plainText(),

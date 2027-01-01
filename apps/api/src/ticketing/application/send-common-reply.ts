@@ -90,11 +90,12 @@ interface ResolvedGroup {
   readonly holds: (ticket: Ticket) => boolean;
 }
 
-/** Why a chosen ticket can never take a reply (ADR-0035, ADR-0076 §3): in triage, discarded or CLOSED. A SOLVED one takes it, when chosen. */
+/** Why a chosen ticket can never take a reply (ADR-0035, ADR-0076 §3): in triage, discarded, frozen (ADR-0191 §5) or CLOSED. A SOLVED one takes it, when chosen. */
 async function neverRepliableReasonOf(statuses: StatusDirectory, ticket: Ticket): Promise<CommonReplyTicketsRefusal | undefined> {
   const state = ticket.ticketState;
   if (state.type === 'PENDING_TRIAGE') return 'PENDING_TRIAGE';
   if (state.type === 'DISCARDED') return 'DISCARDED';
+  if (ticket.frozen) return 'FROZEN';
   return (await categoryOfTicket(statuses, ticket)) === StatusCategory.CLOSED ? 'CLOSED' : undefined;
 }
 

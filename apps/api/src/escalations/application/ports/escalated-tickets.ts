@@ -15,6 +15,8 @@ export interface EscalatedTicket {
   /** `null` only in triage. */
   readonly ownerTeamId: string | null;
   readonly place: EscalatedTicketPlace;
+  /** ADR-0191 §5: the data of its person are frozen: it is not escalated, linked nor unlinked. */
+  readonly frozen?: boolean;
 }
 
 /**
@@ -26,6 +28,8 @@ export interface EscalatedTicket {
 export interface EscalatedTickets {
   /** The ticket, when the actor sees it as an agent of its product (ticketing's rule) or works triage and it is in triage; `None` otherwise or when it does not exist. */
   findFor(actor: ActorRef, ticketId: string): Promise<Option<EscalatedTicket>>;
+  /** ADR-0191 §5: whether the data of the person of this ticket are frozen; asked of the ticket an escalation was opened from, whoever the actor is. */
+  isFrozen(ticketId: string): Promise<boolean>;
   /**
    * An escalation of the ticket opened. `opensWindow`: the ticket had no open escalation, so its window opens (ADR-0053 §4), keyed `windowKey`: the ticket
    * moves to the status with the INTERNAL_REVIEW role as the system and the escalation notice of that window is scheduled. Otherwise nothing moves.

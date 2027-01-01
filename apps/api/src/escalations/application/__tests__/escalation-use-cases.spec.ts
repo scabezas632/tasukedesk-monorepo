@@ -16,6 +16,7 @@ import {
   AssigneeNotInTeamError,
   EscalatedTicketNotFoundError,
   EscalationActionNotAllowedError,
+  EscalationFrozenError,
   EscalationNotFoundError,
   EscalationQueueNotAllowedError,
   EscalationTransitionNotAllowedError,
@@ -148,6 +149,26 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
     ])('refuses a ticket that is %s (ADR-0055 §8, golden rule 6)', async (place, reason) => {
       tickets.put({ id: TICKET, productId: PRODUCT, ownerTeamId: HELP_DESK, place });
       expect(expectErr(await escalate(), TicketNotEscalatableError).reason).toBe(reason);
+      expect(escalations.outbox).toEqual([]);
+    });
+
+    it('refuses a frozen ticket, whatever its status (ADR-0191 §5)', async () => {
+      tickets.put({ id: TICKET, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'OPEN', frozen: true });
+      expect(expectErr(await escalate(), TicketNotEscalatableError).reason).toBe('FROZEN');
+      expect(escalations.outbox).toEqual([]);
+    });
+
+    it('takes no change once its ticket is frozen, after saying who may not even know of it', async () => {
+      const id = await anEscalation();
+      const before = escalations.snapshots();
+      escalations.outbox.length = 0;
+      tickets.put({ id: TICKET, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'ON_HOLD', frozen: true });
+      const command = { actor: SPECIALIST, escalationId: id };
+      expectErr(await new TakeEscalation(deps).execute(command), EscalationFrozenError);
+      expectErr(await new AddEscalationNote(deps).execute({ ...command, body: 'Any news?' }), EscalationFrozenError);
+      expectErr(await new ReturnEscalation(deps).execute({ ...command, reason: 'Not ours' }), EscalationFrozenError);
+      expectErr(await new TakeEscalation(deps).execute({ ...command, actor: OUTSIDER }), EscalationNotFoundError);
+      expect(escalations.snapshots()).toEqual(before);
       expect(escalations.outbox).toEqual([]);
     });
 

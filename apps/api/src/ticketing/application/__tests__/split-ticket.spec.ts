@@ -346,6 +346,18 @@ describe('SplitTicket (ADR-0035 section 5: a new ticket from one public customer
       nothingWritten();
     });
 
+    it('refuses a frozen ticket, whose message would leave it (ADR-0191 §5)', async () => {
+      await putOriginal({ frozenAt: clock.now() });
+      expect(expectErr(await run(ada), TicketNotModifiableError).reason).toBe('FROZEN');
+      nothingWritten();
+    });
+
+    it('freezes at its end what comes from a ticket that will be frozen (ADR-0191 §5)', async () => {
+      await putOriginal({ freezesAtEnd: true });
+      const { ticketId } = expectOk(await run(ada));
+      expect((await tickets.findById(ticketId)).unwrap().freezesAtEnd).toBe(true);
+    });
+
     it('refuses a ticket in triage: it has no product, so nobody sees it here, and nothing is written', async () => {
       await putOriginal({ state: { type: 'PENDING_TRIAGE' }, productId: null, ownerTeamId: null });
       expectErr(await run(ada), TicketNotFoundError);

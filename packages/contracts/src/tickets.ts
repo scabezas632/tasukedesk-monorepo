@@ -417,7 +417,7 @@ export type DeliveryStatus = z.infer<typeof deliveryStatusSchema>;
  * Why a reply failed for good (ADR-0048 §9): a closed set, never a provider's text. `BOUNCED`: it was SENT and its delivery report said it bounced (ADR-0061 §4).
  * `ATTACHMENTS_EXPIRED`: a file of the reply expired under the retention policy before it left (ADR-0072 §8), so it can never be sent with it.
  */
-export const replyFailureReasonSchema = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED', 'ATTACHMENTS_NOT_CLEARED', 'ATTACHMENTS_EXPIRED', 'MAILBOX_READ_ONLY', 'BOUNCED']).meta({ id: 'ReplyFailureReason' });
+export const replyFailureReasonSchema = z.enum(['RECIPIENT_REJECTED', 'MESSAGE_REJECTED', 'RETRIES_EXHAUSTED', 'ATTACHMENTS_NOT_CLEARED', 'ATTACHMENTS_EXPIRED', 'MAILBOX_READ_ONLY', 'DATA_FROZEN', 'BOUNCED']).meta({ id: 'ReplyFailureReason' });
 
 /** Why a reply bounced (ADR-0061 §6), from the class and subject of the report's `Status`: a closed set, never the report's text (it may carry the customer's address). */
 export const replyBounceCodeSchema = bounceCodeSchema.meta({ id: 'ReplyBounceCode' });

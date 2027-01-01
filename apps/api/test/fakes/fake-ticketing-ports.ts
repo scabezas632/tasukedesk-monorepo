@@ -619,6 +619,8 @@ export interface FakeContact {
   readonly displayName: string;
   readonly email: string;
   readonly companyId?: string | null;
+  /** ADR-0191 §5: their data are frozen. */
+  readonly frozen?: true;
 }
 
 /** The contacts context as ticketing sees it: it finds or creates by address, remembers the calls and can be made to fail. */
@@ -665,7 +667,7 @@ export class FakeContactDirectory implements ContactDirectory {
 
   snapshotOf(contactId: string): Promise<Option<TicketContactSnapshot>> {
     const contact = this.hidden.has(contactId) ? undefined : this.byId.get(contactId);
-    return Promise.resolve(contact === undefined ? None : Some({ displayName: contact.displayName, email: contact.email, companyId: contact.companyId ?? null }));
+    return Promise.resolve(contact === undefined ? None : Some({ displayName: contact.displayName, email: contact.email, companyId: contact.companyId ?? null, ...(contact.frozen === true ? { frozen: true as const } : {}) }));
   }
 
   /** The bounced-address flags, set by the test (ADR-0061 §8). */

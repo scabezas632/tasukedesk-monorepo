@@ -8,6 +8,7 @@ import type { RelatedLinkSkip, RelatedLinkSkipReason } from '../domain/escalatio
 import {
   EscalatedTicketNotFoundError,
   EscalationActionNotAllowedError,
+  EscalationFrozenError,
   EscalationLimitReachedError,
   EscalationNotFoundError,
   EscalationTransitionNotAllowedError,
@@ -61,6 +62,7 @@ function skipReasonOf(error: LinkTicketToEscalationError): RelatedLinkSkipReason
   if (error instanceof EscalationLimitReachedError) return 'ESCALATION_LIMIT_REACHED';
   if (error instanceof EscalationActionNotAllowedError || error instanceof EscalationNotFoundError) return 'NOT_ALLOWED';
   if (error instanceof EscalatedTicketNotFoundError) return 'NOT_FOUND';
+  if (error instanceof EscalationFrozenError) return 'FROZEN';
   if (error instanceof EscalationTransitionNotAllowedError) return 'ESCALATION_CLOSED';
   return undefined;
 }

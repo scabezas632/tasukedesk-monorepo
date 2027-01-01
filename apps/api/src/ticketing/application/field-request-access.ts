@@ -37,7 +37,7 @@ export interface OpenFieldRequest {
 
 /**
  * ADR-0145 §6, §9: whether the link of a request still works, read again on every use: the request exists and has not expired, and its ticket is in a product, with the
- * contact it was asked of, neither solved, closed, discarded nor moved. `undefined` otherwise, without a reason: the page never says why (nobody learns the state of a ticket).
+ * contact it was asked of, neither solved, closed, discarded, moved nor frozen (ADR-0191 §5). `undefined` otherwise, without a reason: the page never says why (nobody learns the state of a ticket).
  */
 export async function openFieldRequestOf(deps: FieldRequestAccessDeps, claims: FieldRequestClaims | undefined): Promise<OpenFieldRequest | undefined> {
   if (claims === undefined) return undefined;
@@ -49,7 +49,7 @@ export async function openFieldRequestOf(deps: FieldRequestAccessDeps, claims: F
   if (loaded.isNone()) return undefined;
   const ticket = loaded.unwrap();
   const { productId, contactId } = ticket.toSnapshot();
-  if (productId === null || contactId !== request.contactId || ticket.ticketState.type !== 'PRODUCT') return undefined;
+  if (productId === null || contactId !== request.contactId || ticket.ticketState.type !== 'PRODUCT' || ticket.frozen) return undefined;
   const category = await categoryOfTicket(deps.statuses, ticket);
   if (category === undefined || category === StatusCategory.SOLVED || category === StatusCategory.CLOSED) return undefined;
   return { requestId: request.id, ticket, productId, category, actor: { type: 'CONTACT', tenantId: claims.tenantId, contactId, productId, companyScope: false }, expiresAt: request.expiresAt };

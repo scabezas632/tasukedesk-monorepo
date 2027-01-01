@@ -7,7 +7,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import { EscalationState } from '../domain/escalation.js';
 import type { Escalation } from '../domain/escalation.js';
-import { AssigneeNotInTeamError, EscalationActionNotAllowedError, EscalationNotFoundError, InvalidEscalationTargetError } from '../domain/escalation.errors.js';
+import { AssigneeNotInTeamError, EscalationActionNotAllowedError, EscalationFrozenError, EscalationNotFoundError, InvalidEscalationTargetError } from '../domain/escalation.errors.js';
 import type {
   EscalationLimitReachedError,
   EscalationTransitionNotAllowedError,
@@ -32,7 +32,7 @@ export interface EscalationChange {
 }
 
 /** The errors every command on an existing escalation can answer. */
-export type EscalationCommandError = EscalationNotFoundError | EscalationActionNotAllowedError | EscalationTransitionNotAllowedError | InvalidEscalationDataError | ConcurrencyError;
+export type EscalationCommandError = EscalationNotFoundError | EscalationActionNotAllowedError | EscalationFrozenError | EscalationTransitionNotAllowedError | InvalidEscalationDataError | ConcurrencyError;
 
 type Rule = 'HELP_DESK' | 'TARGET_TEAM' | 'RESOLVER' | 'EITHER_SIDE' | 'ASSIGNER' | 'RELEASER';
 
@@ -62,7 +62,8 @@ function allowedBy(policy: EscalationDeps['policy'], rule: Rule, actor: ActorRef
 
 /**
  * The shape every command on an existing escalation shares (architecture: load, authorize, behave, save), in this order so that nobody learns what they may
- * not: whoever may not read the escalation is told it does not exist (404); whoever reads it and may not do this gets a 403; the state machine comes last.
+ * not: whoever may not read the escalation is told it does not exist (404); whoever reads it and may not do this gets a 403; then one whose ticket is frozen
+ * takes nothing (ADR-0191 §5); the state machine comes last.
  * When the command closes the escalation, the ticket's synchronization joins the same unit of work (ADR-0055 §5): the last open escalation of a ticket closes
  * its window, and the ticket learns whether an escalation of that window was resolved.
  */
@@ -85,6 +86,7 @@ async function runCommand<T, E>(
     if (!policy.canRead(command.actor, parties)) return Err(new EscalationNotFoundError());
     const allowed = allowedBy(policy, rule, command.actor, parties);
     if (!allowed) return Err(new EscalationActionNotAllowedError());
+    if (await deps.tickets.isFrozen(escalation.originTicketId)) return Err(new EscalationFrozenError());
     const wasOpen = escalation.isOpen;
     const acted = await act(escalation, ctx);
     if (acted.isErr()) return acted;

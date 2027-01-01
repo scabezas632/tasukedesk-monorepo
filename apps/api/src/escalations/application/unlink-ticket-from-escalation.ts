@@ -1,6 +1,7 @@
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
-import { Ok } from '../../shared/kernel/result.js';
+import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
+import { EscalationFrozenError } from '../domain/escalation.errors.js';
 import type { InvalidEscalationDataError, TicketNotUnlinkableError } from '../domain/escalation.errors.js';
 import { closeWindowOf } from './escalation-actions.js';
 import type { EscalationDeps } from './escalation-deps.js';
@@ -28,6 +29,7 @@ export class UnlinkTicketFromEscalation {
       const loaded = await loadTicketLink(this.deps, command);
       if (loaded.isErr()) return loaded;
       const { escalation, ticket } = loaded.unwrap();
+      if (ticket.frozen === true) return Err(new EscalationFrozenError()); // ADR-0191 §5
       const windowKey = escalation.windowKeyOf(ticket.id);
       const unlinked = escalation.unlinkTicket(ticket.id, ctx);
       if (unlinked.isErr()) return unlinked;

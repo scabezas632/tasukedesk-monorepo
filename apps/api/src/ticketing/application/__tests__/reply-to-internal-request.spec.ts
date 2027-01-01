@@ -7,6 +7,7 @@ import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { StatusCategory } from '../../../shared/kernel/status-category.js';
 import { CUSTOMER_MESSAGE_ADDED } from '../../domain/message.js';
 import { TICKET_STATUS_CHANGED } from '../../domain/ticket.js';
+import { Ticket } from '../../domain/ticket.js';
 import { InternalRequestReplyNotAllowedError, InvalidMessageDataError, TicketNotFoundError, TicketNotModifiableError } from '../../domain/ticketing.errors.js';
 import { ReplyToInternalRequest } from '../reply-to-internal-request.js';
 import type { ReplyToInternalRequestCommand } from '../reply-to-internal-request.js';
@@ -95,6 +96,14 @@ describe('ReplyToInternalRequest (ADR-0110 §5: the interlocutor writes to the o
   it('refuses a CLOSED or discarded dependent ticket with TICKET_NOT_MODIFIABLE', async () => {
     await w.moveTo(w.dependentId, TI_CLOSED, StatusCategory.CLOSED);
     expect(expectErr(await useCase.execute(command()), TicketNotModifiableError).reason).toBe('CLOSED');
+    writesNothing();
+  });
+
+  it.each(['origin', 'dependent'] as const)('refuses it when the %s ticket is frozen (ADR-0191 §5)', async (which) => {
+    const ticket = (await w.tickets.findById(which === 'origin' ? w.originId : w.dependentId)).unwrap();
+    expectOk(await w.tickets.save(Ticket.fromSnapshot({ ...ticket.toSnapshot(), frozenAt: new Date(0) })));
+    w.tickets.outbox.length = 0;
+    expect(expectErr(await useCase.execute(command()), TicketNotModifiableError).reason).toBe('FROZEN');
     writesNothing();
   });
 

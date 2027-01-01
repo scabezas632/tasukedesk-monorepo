@@ -79,8 +79,16 @@ export class InvalidEscalationTargetError extends DomainError {
   }
 }
 
-/** Why a ticket takes no escalation now (ADR-0055 §8, golden rule 6): a closed set. */
-export type TicketNotEscalatableReason = 'PENDING_TRIAGE' | 'DISCARDED' | 'SOLVED' | 'CLOSED';
+/** ADR-0191 §5: the data of the person of its ticket are frozen: nobody acts on the escalation until they are not. */
+export class EscalationFrozenError extends DomainError {
+  readonly code = 'ESCALATION_FROZEN';
+  constructor() {
+    super('The data of the customer of this escalation are frozen');
+  }
+}
+
+/** Why a ticket takes no escalation now (ADR-0055 §8, golden rule 6; `FROZEN`: ADR-0191 §5): a closed set. */
+export type TicketNotEscalatableReason = 'FROZEN' | 'PENDING_TRIAGE' | 'DISCARDED' | 'SOLVED' | 'CLOSED';
 
 /**
  * A ticket in triage (no product nor owner team) or discarded takes no escalation (ADR-0055 §8), and neither does a SOLVED or CLOSED one: an open escalation

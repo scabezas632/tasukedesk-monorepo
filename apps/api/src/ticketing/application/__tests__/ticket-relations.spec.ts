@@ -137,6 +137,13 @@ describe('related tickets (ADR-0076 §1)', () => {
       expect(tickets.outbox).toEqual([]);
     });
 
+    it('refuses a frozen ticket, from either side (ADR-0191 §5)', async () => {
+      const [a, frozen] = [await store(), await store()];
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...(await tickets.findById(frozen)).unwrap().toSnapshot(), frozenAt: new Date(0) })));
+      for (const [ticketId, relatedTicketId] of [[a, frozen], [frozen, a]] as const) expect(expectErr(await relate.execute({ actor: ada, ticketId, relatedTicketId }), TicketNotRelatableError).reason).toBe('FROZEN');
+      expect(relations.all()).toEqual([]);
+    });
+
     it.each([
       ['a ticket with itself', 'SAME_TICKET'],
       ['a CLOSED ticket', 'CLOSED'],

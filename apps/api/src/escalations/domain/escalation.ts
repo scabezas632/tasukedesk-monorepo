@@ -191,7 +191,7 @@ export interface EscalationSnapshot {
  * tickets of an escalation, the agent who escalated may no longer link (deactivated, or out of the help desk), the ticket is gone, or the escalation closed
  * before the link ran.
  */
-export const RELATED_LINK_SKIP_REASONS = ['PENDING_TRIAGE', 'DISCARDED', 'SOLVED', 'CLOSED', 'OTHER_PRODUCT', 'ESCALATION_LIMIT_REACHED', 'NOT_ALLOWED', 'NOT_FOUND', 'ESCALATION_CLOSED'] as const;
+export const RELATED_LINK_SKIP_REASONS = ['PENDING_TRIAGE', 'DISCARDED', 'FROZEN', 'SOLVED', 'CLOSED', 'OTHER_PRODUCT', 'ESCALATION_LIMIT_REACHED', 'NOT_ALLOWED', 'NOT_FOUND', 'ESCALATION_CLOSED'] as const;
 export type RelatedLinkSkipReason = (typeof RELATED_LINK_SKIP_REASONS)[number];
 
 export interface RelatedLinkSkip {

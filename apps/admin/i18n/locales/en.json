@@ -196,7 +196,7 @@
     "TICKET_DISCARD_NOT_ALLOWED": "Only the team that owns the ticket can discard or restore it.",
     "TICKET_NOT_DISCARDABLE": "This ticket can no longer be discarded: only new tickets with no public reply.",
     "TICKET_NOT_RESTORABLE": "This ticket can no longer be restored: more than 30 days have passed.",
-    "TICKET_NOT_MODIFIABLE": "This ticket is closed or discarded and takes no more changes.",
+    "TICKET_NOT_MODIFIABLE": "This ticket is closed, discarded or has its data frozen, and takes no more changes.",
     "SPLIT_NOT_ALLOWED": "You cannot split messages of this ticket.",
     "MESSAGE_NOT_SPLITTABLE": "Only a public message written by the customer can be split.",
     "MESSAGE_NOT_FOUND": "The message no longer exists.",
@@ -357,6 +357,7 @@
     "TICKET_NOT_ESCALATABLE": "This ticket cannot be escalated: it is in triage, discarded, solved or closed.",
     "ESCALATION_LIMIT_REACHED": "The escalation already holds as many notes or requests as it can.",
     "TICKET_NOT_LINKABLE": "This ticket cannot be linked to the escalation: it belongs to another product, or it is in triage, discarded, solved or closed.",
+    "ESCALATION_FROZEN": "The data of this escalation's customer are frozen: nobody can change it.",
     "TICKET_NOT_UNLINKABLE": "The ticket the escalation was created for cannot be unlinked.",
     "ESCALATION_QUEUE_NOT_ALLOWED": "You cannot see the escalations of that team.",
     "INVALID_ESCALATION_DATA": "Check the escalation: something is not valid.",
@@ -962,6 +963,7 @@
         "ATTACHMENTS_NOT_CLEARED": "the antivirus did not clear an attached file in time",
         "ATTACHMENTS_EXPIRED": "an attached file expired under the retention policy",
         "MAILBOX_READ_ONLY": "the mailbox became read-only before it was sent",
+        "DATA_FROZEN": "the customer's data were frozen before it was sent",
         "BOUNCED": "it bounced"
       },
       "bounce": {
@@ -1505,6 +1507,7 @@
         "OTHER_PRODUCT": "That ticket belongs to another product or help desk: only tickets of the same one are related.",
         "PENDING_TRIAGE": "That ticket is still in triage: take it out of triage before relating it.",
         "DISCARDED": "That ticket is discarded and cannot be related.",
+        "FROZEN": "The data of that ticket's customer are frozen: it cannot be related.",
         "CLOSED": "That ticket is closed and cannot be related."
       },
       "limitReached": "One of the tickets already has 200 related tickets, the maximum. Remove a relation to add another.",
@@ -1566,7 +1569,7 @@
         "TICKET_NOT_FOUND": "the ticket no longer exists or cannot be read",
         "MAILBOX_READ_ONLY": "the ticket's mailbox is read only",
         "REPLY_MARK_NOT_APPLICABLE": "the ticket did not take the reply",
-        "TICKET_NOT_MODIFIABLE": "the ticket changed: it is closed, discarded or in triage",
+        "TICKET_NOT_MODIFIABLE": "the ticket changed: it is closed, discarded, in triage or its data are frozen",
         "INVALID_MESSAGE_DATA": "the reply was not valid for this ticket",
         "ATTACHMENT_NOT_FOUND": "an attachment no longer exists",
         "ATTACHMENT_NOT_AVAILABLE": "an attachment was no longer available",
@@ -1581,6 +1584,7 @@
         "NOT_IN_GROUP": "A ticket is no longer in this group. Close and open the dialog again to see the current list.",
         "PENDING_TRIAGE": "A chosen ticket is in triage and takes no replies.",
         "DISCARDED": "A chosen ticket is discarded and takes no replies.",
+        "FROZEN": "A chosen ticket belongs to a customer whose data are frozen and takes no replies.",
         "CLOSED": "A chosen ticket is closed and takes no replies."
       },
       "progress": "Reply of each ticket",
@@ -1691,6 +1695,7 @@
       "notMovable": {
         "PENDING_TRIAGE": "A ticket in triage is classified into its product: it is not moved.",
         "DISCARDED": "This ticket is already discarded: it cannot be moved.",
+        "FROZEN": "The data of this ticket's customer are frozen: it cannot be moved.",
         "SOLVED": "A solved ticket is not moved to another product.",
         "CLOSED": "A closed ticket is not moved to another product.",
         "SAME_PRODUCT": "The ticket already belongs to that product.",
@@ -7094,6 +7099,7 @@
       "escalate": "Escalate",
       "notEscalatable": {
         "DISCARDED": "A discarded ticket cannot be escalated.",
+        "FROZEN": "The data of this ticket's customer are frozen: it cannot be escalated.",
         "SOLVED": "A solved ticket cannot be escalated: reopen it first.",
         "CLOSED": "A closed ticket cannot be escalated."
       },
@@ -7271,6 +7277,7 @@
         "OTHER_PRODUCT": "This ticket cannot be linked: it belongs to another product or help desk.",
         "PENDING_TRIAGE": "This ticket cannot be linked: it is still in triage.",
         "DISCARDED": "A discarded ticket cannot be linked.",
+        "FROZEN": "The data of this ticket's customer are frozen: it cannot be linked.",
         "SOLVED": "A solved ticket cannot be linked: reopen it first.",
         "CLOSED": "A closed ticket cannot be linked."
       },
@@ -7335,6 +7342,7 @@
       "reason": {
         "PENDING_TRIAGE": "it is in triage",
         "DISCARDED": "it is discarded",
+        "FROZEN": "its customer's data are frozen",
         "SOLVED": "it is solved",
         "CLOSED": "it is closed",
         "OTHER_PRODUCT": "it belongs to another product",

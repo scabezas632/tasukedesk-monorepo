@@ -106,11 +106,20 @@ describe('SyncTicketWithEscalations (ADR-0053 §4, ADR-0055 §5: the ticket foll
 
   describe('findFor', () => {
     it('answers the ticket and where it is to an agent who sees it, and nothing to anyone else', async () => {
-      expect((await sync.findFor(agent([HELP_DESK]), ticketId)).unwrap()).toEqual({ id: ticketId, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'NEW' });
+      expect((await sync.findFor(agent([HELP_DESK]), ticketId)).unwrap()).toEqual({ id: ticketId, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'NEW', frozen: false });
       expect((await sync.findFor(agent([], 'SUPERVISOR'), ticketId.toUpperCase())).isSome()).toBe(true);
       expect((await sync.findFor(agent([TECH]), ticketId)).isNone()).toBe(true);
       expect((await sync.findFor({ type: 'CONTACT', tenantId: TEST_TENANT_ID, contactId: JANE, productId: PRODUCT, companyScope: false }, ticketId)).isNone()).toBe(true);
       expect((await sync.findFor(agent([HELP_DESK]), 'IBU-1')).isNone()).toBe(true);
+    });
+
+    it('says when the data of its person are frozen, also by the id alone (ADR-0191 §5)', async () => {
+      expect(await sync.isFrozen(ticketId)).toBe(false);
+      const stored = (await tickets.findById(ticketId)).unwrap().toSnapshot();
+      expectOk(await tickets.save(Ticket.fromSnapshot({ ...stored, frozenAt: new Date('2026-05-31T12:00:00.000Z') })));
+      expect((await sync.findFor(agent([HELP_DESK]), ticketId)).unwrap().frozen).toBe(true);
+      expect(await sync.isFrozen(ticketId)).toBe(true);
+      expect(await sync.isFrozen('00000000-0000-7000-8000-0000000000ff')).toBe(false);
     });
   });
 

@@ -64,11 +64,12 @@ export async function loadTicketPair(deps: TicketRelationDeps, command: TicketPa
   return Ok([ticket, second.unwrap()] as const);
 }
 
-/** Why the ticket takes no relation now (ADR-0076 §1): in triage, discarded or CLOSED. A SOLVED ticket takes one. */
+/** Why the ticket takes no relation now (ADR-0076 §1): in triage, discarded, frozen (ADR-0191 §5) or CLOSED. A SOLVED ticket takes one. */
 async function notRelatableReasonOf(statuses: StatusDirectory, ticket: Ticket): Promise<TicketNotRelatableReason | undefined> {
   const state = ticket.ticketState;
   if (state.type === 'PENDING_TRIAGE') return 'PENDING_TRIAGE';
   if (state.type === 'DISCARDED') return 'DISCARDED';
+  if (ticket.frozen) return 'FROZEN';
   return (await categoryOfTicket(statuses, ticket)) === StatusCategory.CLOSED ? 'CLOSED' : undefined;
 }
 

@@ -34,6 +34,10 @@ export class FakeEscalatedTickets implements EscalatedTickets {
     return Promise.resolve(sees ? Some(ticket) : None);
   }
 
+  isFrozen(ticketId: string): Promise<boolean> {
+    return Promise.resolve(this.tickets.get(ticketId)?.frozen === true);
+  }
+
   escalationOpened(change: { ticketId: string; windowKey: string; opensWindow: boolean }, ctx: DomainContext): Promise<Result<void, ConcurrencyError>> {
     this.opened.push({ ...change, actor: ctx.actor.type });
     return Promise.resolve(Ok(undefined));

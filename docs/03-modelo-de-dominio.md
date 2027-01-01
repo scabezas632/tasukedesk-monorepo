@@ -564,8 +564,8 @@ ticket (ver «Transiciones, descarte y listados»); las post-acciones no existen
   `PUBLIC` que escribió y las respuestas `SENT`; la consulta lo pide así al almacén.
 - Eventos: `ReplyScheduled`, `ReplyCancelled`, `ReplyDelivered`, `ReplyFailed` (con un motivo: `RECIPIENT_REJECTED`,
   `MESSAGE_REJECTED`, `RETRIES_EXHAUSTED`, `ATTACHMENTS_NOT_CLEARED`: un archivo infectado, o uno que el antivirus no
-  aprobó dentro de la hora siguiente al momento de envío, ADR-0049 §5, o `MAILBOX_READ_ONLY`: la casilla está en solo
-  lectura, ADR-0048), `ReplyBounced` (`ticketing.reply-bounced`: la respuesta pasa a `FAILED` con el motivo `BOUNCED` y
+  aprobó dentro de la hora siguiente al momento de envío, ADR-0049 §5, `MAILBOX_READ_ONLY`: la casilla está en solo
+  lectura, ADR-0048, o `DATA_FROZEN`: los datos del cliente se congelaron mientras esperaba, ADR-0191 §5), `ReplyBounced` (`ticketing.reply-bounced`: la respuesta pasa a `FAILED` con el motivo `BOUNCED` y
   un código de rebote: `UNKNOWN_RECIPIENT`, `MAILBOX_FULL`, `MAILBOX_UNAVAILABLE`, `REJECTED` u `OTHER`;
   [ADR-0061](adr/0061-rebotes-del-correo-saliente.md) §4 y §6) y `ReplyResent`; solo ids, nunca el texto, la firma ni la
   dirección. `ReplyFailed` dice que no hubo `ReplyDelivered`; `ReplyBounced`, que sí lo hubo.

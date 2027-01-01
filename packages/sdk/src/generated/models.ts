@@ -1802,6 +1802,7 @@ export const ReplyFailureReason = {
   ATTACHMENTS_NOT_CLEARED: 'ATTACHMENTS_NOT_CLEARED',
   ATTACHMENTS_EXPIRED: 'ATTACHMENTS_EXPIRED',
   MAILBOX_READ_ONLY: 'MAILBOX_READ_ONLY',
+  DATA_FROZEN: 'DATA_FROZEN',
   BOUNCED: 'BOUNCED',
 } as const;
 
@@ -8432,6 +8433,7 @@ export type EscalationRelatedLinkSkipReason = typeof EscalationRelatedLinkSkipRe
 export const EscalationRelatedLinkSkipReason = {
   PENDING_TRIAGE: 'PENDING_TRIAGE',
   DISCARDED: 'DISCARDED',
+  FROZEN: 'FROZEN',
   SOLVED: 'SOLVED',
   CLOSED: 'CLOSED',
   OTHER_PRODUCT: 'OTHER_PRODUCT',

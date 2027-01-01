@@ -7,6 +7,7 @@ import type { Escalation } from '../domain/escalation.js';
 import {
   EscalatedTicketNotFoundError,
   EscalationActionNotAllowedError,
+  EscalationFrozenError,
   EscalationNotFoundError,
   EscalationTransitionNotAllowedError,
   TicketNotLinkableError,
@@ -31,7 +32,7 @@ export interface EscalationTicketLinkChange {
 }
 
 /** The refusals a link and an unlink share, before any rule of their own. */
-export type EscalationTicketLinkAccessError = EscalationNotFoundError | EscalatedTicketNotFoundError | EscalationActionNotAllowedError | EscalationTransitionNotAllowedError;
+export type EscalationTicketLinkAccessError = EscalationNotFoundError | EscalationFrozenError | EscalatedTicketNotFoundError | EscalationActionNotAllowedError | EscalationTransitionNotAllowedError;
 
 export type LinkTicketToEscalationError =
   | EscalationTicketLinkAccessError
@@ -62,6 +63,7 @@ export async function loadTicketLink(
   const ticket = seen.unwrap();
   const ownsTicket = ticket.productId === null || ticket.ownerTeamId === null || policy.isHelpDesk(command.actor, { productId: ticket.productId, ownerTeamId: ticket.ownerTeamId });
   if (!policy.isHelpDesk(command.actor, parties) || !ownsTicket) return Err(new EscalationActionNotAllowedError());
+  if (await tickets.isFrozen(escalation.originTicketId)) return Err(new EscalationFrozenError()); // ADR-0191 §5
   if (!escalation.isOpen) return Err(new EscalationTransitionNotAllowedError(escalation.state));
   return Ok({ escalation, ticket });
 }

@@ -246,6 +246,36 @@ describe('AddCustomerMessage on a CLOSED or a DISCARDED ticket (ADR-0035 section
     });
   });
 
+  /** ADR-0191 §5: nobody reads a frozen ticket, so what its person writes there goes on in another one, which is frozen when it ends. */
+  describe('a frozen ticket: the message opens a follow-up, as for a CLOSED one', () => {
+    const frozenAt = new Date('2026-05-31T12:00:00.000Z');
+
+    it.each(['SOLVED', 'CLOSED', 'NEW'] as const)('opens it from a %s one, which does not change', async (state) => {
+      contacts.add({ contactId: JANE, displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null, frozen: true });
+      const frozen = await store(state, { frozenAt });
+      const before = await snapshot(frozen.id);
+      const { ticketId } = expectOk(await write(customer(), frozen.id));
+      expect(ticketId).not.toBe(frozen.id);
+      expect(await snapshot(ticketId)).toMatchObject({ origin: { kind: 'FOLLOW_UP', ticketId: frozen.id }, excerpt: 'Still broken', freezesAtEnd: true });
+      expect((await snapshot(ticketId)).frozenAt).toBeUndefined();
+      expect(await snapshot(frozen.id)).toEqual(before);
+      expect(expectOk(await write(customer(), frozen.id, 'And this too')).ticketId).toBe(ticketId); // the next one joins it
+    });
+
+    it('goes on past a follow-up that is frozen too', async () => {
+      const first = await store('CLOSED');
+      const second = await store('SOLVED', { frozenAt, origin: { kind: 'FOLLOW_UP', ticketId: first.id } });
+      const { ticketId } = expectOk(await write(customer(), first.id));
+      expect((await snapshot(ticketId)).origin).toEqual({ kind: 'FOLLOW_UP', ticketId: second.id });
+    });
+
+    it('says what a discarded one says', async () => {
+      const discarded = await store('DISCARDED', { frozenAt });
+      expect(expectErr(await write(customer(), discarded.id), ConversationClosedError)).toBeInstanceOf(ConversationClosedError);
+      nothingWritten();
+    });
+  });
+
   describe('a CLOSED ticket that already has follow-ups: the message goes to the LAST of the chain (section 2)', () => {
     it('adds it to the follow-up when that one is still open, so that two answers in a row do not open two tickets', async () => {
       const closed = await store('CLOSED');

@@ -13,6 +13,7 @@ import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js'
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { MAX_TICKETS } from '../../domain/escalation.js';
 import {
+  EscalationFrozenError,
   EscalatedTicketNotFoundError,
   EscalationActionNotAllowedError,
   EscalationLimitReachedError,
@@ -190,6 +191,17 @@ describe('LinkTicketToEscalation (ADR-0066)', () => {
       tickets.put({ id: TICKET, productId, ownerTeamId: productId === null ? null : HELP_DESK, place });
       const before = written();
       expect(expectErr(await link(id), TicketNotLinkableError).reason).toBe(place);
+      expect(written()).toEqual(before);
+    });
+
+    it('links nothing frozen, nor anything to an escalation whose ticket is (ADR-0191 §5)', async () => {
+      const id = await escalate();
+      const before = written();
+      tickets.put({ id: TICKET, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'OPEN', frozen: true });
+      expect(expectErr(await link(id), TicketNotLinkableError).reason).toBe('FROZEN');
+      tickets.put({ id: TICKET, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'OPEN' });
+      tickets.put({ id: ORIGIN, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'ON_HOLD', frozen: true });
+      expectErr(await link(id), EscalationFrozenError);
       expect(written()).toEqual(before);
     });
 

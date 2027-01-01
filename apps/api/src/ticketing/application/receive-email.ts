@@ -19,7 +19,7 @@ import type { MessageRepository } from '../domain/message.repository.js';
 import { cleanSubject, Ticket } from '../domain/ticket.js';
 import { TicketNumber } from '../domain/ticket-number.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { TicketOriginKind, TicketSource } from '../domain/ticket-vocabulary.js';
+import { TicketOriginKind, TicketSource, TicketStateType } from '../domain/ticket-vocabulary.js';
 import type { TicketOrigin } from '../domain/ticket-vocabulary.js';
 import { EmailAlreadyReceivedError, InvalidTicketDataError } from '../domain/ticketing.errors.js';
 import type { InvalidMessageDataError, RequesterConflictError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
@@ -214,7 +214,8 @@ export class ReceiveEmail {
   }
 
   private async receive(command: ReceiveEmailCommand, ctx: DomainContext, body: string, email: EmailDetailsInput, kept: readonly KeptFile[]): Promise<Result<ReceiveEmailOutcome, ReceiveEmailError>> {
-    const target = await this.threadTarget(command);
+    const answered = await this.threadTarget(command);
+    const target = answered?.frozen === true && answered.productId === null && answered.ticketState.type === TicketStateType.PENDING_TRIAGE ? undefined : answered; // ADR-0191 §5: no product to follow it in
     const inactiveProductId = await this.inactiveProductOf(command, target);
     if (inactiveProductId !== undefined) {
       this.deps.logger.warn('email_product_inactive', { mailboxId: command.mailboxId, productId: inactiveProductId }); // to triage: no mail is lost for it
