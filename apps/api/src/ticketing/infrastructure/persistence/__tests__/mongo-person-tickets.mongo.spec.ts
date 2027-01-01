@@ -3,6 +3,7 @@ import { documentsRead, openTestDatabase } from '../../../../../test/support/mon
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import { ERASED_PERSON } from '../../../../shared/kernel/erased-person.js';
 import { AttachmentSchema } from '../attachment.schema.js';
 import type { AttachmentDoc } from '../attachment.schema.js';
 import { EmailConversationSchema } from '../email-conversation.schema.js';
@@ -117,11 +118,15 @@ describe('MongoPersonTickets', () => {
     expect(await inTenant(OTHER_TENANT_ID, () => tickets.continuedByOthers([first]))).toEqual([]);
   });
 
-  it('leaves out the ones that were already erased, and follows what was made from them', async () => {
+  it('leaves out the ones that were already erased, and never takes for theirs what nobody can tell whose it was', async () => {
     const kept = await ticket(1, ANA);
-    const erased = await ticket(2, ANA, { ...from('SPLIT', kept), erasedAt: new Date('2027-01-20T00:00:00.000Z') });
-    await ticket(3, ANA, from('FOLLOW_UP', erased));
-    expect(numbers(await tickets.openedBy([ANA]))).toEqual(['IBU-3', 'IBU-1']);
+    const erased = await ticket(2, ERASED_PERSON.id, { ...from('SPLIT', kept), erasedAt: new Date('2027-01-20T00:00:00.000Z') });
+    await ticket(3, ANA, from('FOLLOW_UP', erased)); // hers by who opened it
+    const request = await ticket(4, TEAM); // of an erased copy, which may have been of somebody else
+    await insert('ticket_dependencies', { _id: toBinary(idOf('d', 1)), originTicketId: toBinary(erased), dependentTicketId: toBinary(request) });
+    const theirs = await tickets.openedBy([ANA]);
+    expect(numbers(theirs)).toEqual(['IBU-3', 'IBU-1']);
+    expect(await tickets.continuedByOthers(theirs.map(({ id }) => id))).toEqual([{ id: request, number: 'IBU-4' }]); // it is cleaned of her, and what names her there is listed
   });
 
   it('finds the tickets of somebody else where they wrote, or where an address of theirs is or was in copy', async () => {
