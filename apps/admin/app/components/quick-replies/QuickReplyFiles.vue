@@ -8,6 +8,7 @@ import { bodyReasonKey } from '../../utils/rich-text';
 import { fileRefusalOf, isPreviewableFile, MAX_QUICK_REPLY_FILES, quickReplyFileUrl } from '../../utils/quick-replies';
 import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import UnscannableNotice from '../tickets/UnscannableNotice.vue';
 
 /**
  * The own files of a saved quick reply (ADR-0080 §7): each with its size and what the scanner said (a pending or infected one is never inserted in a ticket), removed one
@@ -25,6 +26,7 @@ const reason = ref<string>();
 const errorKey = (code: string): string => bodyReasonKey(reason.value, 'config.quickReplies.reasons', (key) => te(key)) ?? problemMessageKey(code, (key) => te(key));
 const input = ref<HTMLInputElement>();
 
+const unscannable = (file: CannedResponseAttachment): boolean => file.scanStatus === 'UNSCANNABLE';
 const blocked = (file: CannedResponseAttachment): boolean => file.scanStatus === 'PENDING' || file.scanStatus === 'INFECTED';
 
 async function add(event: Event): Promise<void> {
@@ -97,7 +99,13 @@ async function remove(file: CannedResponseAttachment): Promise<void> {
       >
         <span class="qr-files__name">{{ file.fileName }}</span>
         <span class="qr-files__meta">{{ formatBytes(file.size, locale) }}</span>
+        <UnscannableNotice
+          v-if="unscannable(file)"
+          :id="`${id}-unscannable-${file.id}`"
+          class="qr-files__notice"
+        />
         <span
+          v-else
           class="cfg-tag"
           :data-scan="file.scanStatus"
         >{{ t(`config.quickReplies.files.scan.${file.scanStatus}`) }}</span>
@@ -114,6 +122,7 @@ async function remove(file: CannedResponseAttachment): Promise<void> {
           v-if="!blocked(file)"
           variant="quiet"
           :aria-label="t('config.quickReplies.files.downloadOf', { name: file.fileName })"
+          :aria-describedby="unscannable(file) ? `${id}-unscannable-${file.id}` : undefined"
           data-part="quick-reply-file-download"
           @click="download(file)"
         >
@@ -204,6 +213,10 @@ async function remove(file: CannedResponseAttachment): Promise<void> {
 .qr-files__name {
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.qr-files__notice {
+  flex: 1 1 100%;
 }
 
 .qr-files__meta {

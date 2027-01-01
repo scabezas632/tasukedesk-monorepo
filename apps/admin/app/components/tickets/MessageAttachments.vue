@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { Attachment } from '@tasuke/sdk';
-import { onBeforeUnmount, reactive, watch } from 'vue';
+import { onBeforeUnmount, reactive, useId, watch } from 'vue';
 import { attachmentUrl, downloadAttachment, fetchAttachmentBlob, formatBytes, isDownloadable, isExpired, isPlayable, isPreviewable } from '../../utils/attachments';
 import { formatDate } from '../../utils/format';
 import { problemMessageKey } from '../../utils/problem';
+import UnscannableNotice from './UnscannableNotice.vue';
 
 /**
  * The files of a message (ADR-0049): each one downloads through the BFF with the agent's session, never from the API or the store; a raster image shows a small
- * preview through the same route. A file nobody scanned says so; one the scanner holds back is shown blocked, with no link. An expired one (ADR-0072 §8) keeps its
+ * preview through the same route. A file nobody scanned says so; one the scanner could not look into carries a warning beside its link (ADR-0193 §4) and no preview;
+ * one it holds back is shown blocked, with no link. An expired one (ADR-0072 §8) keeps its
  * place as «Adjunto expirado», with its type and size, no name and nothing to open. A file whose retention runs out between the read and the click answers 410
  * ATTACHMENT_EXPIRED: the download says why, under the file, instead of saving a broken one. A webm or mp4 video (ADR-0123 §5) is fetched whole through the same route
  * only when the agent asks to play it, retyped as the video it is, and played from an object URL with controls and no autoplay; the URL is revoked when the file
@@ -28,6 +30,9 @@ const props = withDefaults(
 );
 const fileUrl = (attachmentId: string, inline = false): string => props.urlOf?.(attachmentId, inline) ?? attachmentUrl(props.ticketId, attachmentId, inline);
 const { t, te, locale } = useI18n();
+const id = useId();
+const isUnscannable = (attachment: Attachment): boolean => attachment.scanStatus === 'UNSCANNABLE';
+const noticeId = (attachment: Attachment): string => `${id}-unscannable-${attachment.id}`;
 /** The label of the field a file is in, for its tag. */
 const fieldOf = (attachment: Attachment): string | undefined => (attachment.customFieldId === undefined ? undefined : props.fieldLabelOf?.(attachment.customFieldId));
 
@@ -159,6 +164,7 @@ async function download(attachment: Attachment): Promise<void> {
           class="attached__link"
           :href="fileUrl(attachment.id)"
           :download="attachment.filename"
+          :aria-describedby="isUnscannable(attachment) ? noticeId(attachment) : undefined"
           data-part="attachment-download"
           @click.prevent="download(attachment)"
         >{{ attachment.filename }}</a>
@@ -167,6 +173,11 @@ async function download(attachment: Attachment): Promise<void> {
           class="attached__blocked"
           data-part="attachment-blocked"
         >{{ attachment.filename }} · {{ t(`tickets.attachments.scan.${attachment.scanStatus}`) }}</span>
+        <UnscannableNotice
+          v-if="isUnscannable(attachment)"
+          :id="noticeId(attachment)"
+          class="attached__notice"
+        />
         <span class="attached__meta">{{ formatBytes(attachment.size, locale) }}<template v-if="attachment.scanStatus === 'NOT_SCANNED' && !attachment.derived"> · {{ t('tickets.attachments.notScanned') }}</template></span>
         <span
           v-if="attachment.derived"
@@ -202,6 +213,7 @@ async function download(attachment: Attachment): Promise<void> {
 
 .attached__item {
   display: grid;
+  align-content: start;
   gap: var(--space-1);
   max-width: 100%;
   padding: var(--space-2);
@@ -234,6 +246,10 @@ async function download(attachment: Attachment): Promise<void> {
 .attached__blocked {
   overflow-wrap: anywhere;
   font-size: var(--text-sm);
+}
+
+.attached__notice {
+  max-inline-size: 40ch;
 }
 
 .attached__meta {

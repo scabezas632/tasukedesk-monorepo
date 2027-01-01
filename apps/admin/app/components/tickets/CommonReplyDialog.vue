@@ -62,7 +62,7 @@ const selected = ref<string[]>([]);
 const settings = ref<Pick<ReplySettings, 'signature' | 'undoWindowSeconds'>>();
 const body = ref<RichTextState>({ markdown: '', length: 0, over: false, blank: true });
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
-const picker = useTemplateRef<{ choose: () => void; add: (files: readonly File[]) => void; full: boolean; clear: () => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
+const picker = useTemplateRef<{ choose: () => void; add: (files: readonly File[]) => void; full: boolean; drawable: (attachmentId: string) => boolean; clear: () => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
 const field = useTemplateRef<{ clear: () => void; removeAttachment: (attachmentId: string) => void }>('field');
 const busy = ref(false);
 const errorKey = ref<string>();
@@ -175,7 +175,7 @@ const chosen = computed(() => recipients.value.filter((recipient) => isSelectabl
 /** Nothing to send: no text and no file, a file still on its way, or a text over the limit of its markdown. */
 const blank = computed(() => (body.value.blank && files.value.ids.length === 0) || files.value.uploading || body.value.over);
 /** The files of the text are pending files of the origin ticket, shown through its preview route. */
-const imageSource = (attachmentId: string): string => attachmentUrl(source.value.originTicketId, attachmentId, true);
+const imageSource = (attachmentId: string): string | undefined => (picker.value?.drawable(attachmentId) === false ? undefined : attachmentUrl(source.value.originTicketId, attachmentId, true));
 const upload = (file: File): Promise<UploadedFile | undefined> => picker.value?.upload(file) ?? Promise.resolve(undefined);
 const known = (attachmentId: string): boolean => files.value.ids.includes(attachmentId);
 /** A signature's images are the product's signature files (ADR-0087 §5). */

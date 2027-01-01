@@ -993,8 +993,11 @@
         "NOT_SCANNED": "Sin analizar",
         "PENDING": "En análisis, bloqueado",
         "CLEAN": "Analizado",
-        "INFECTED": "Bloqueado: el antivirus encontró un problema"
+        "INFECTED": "Bloqueado: el antivirus encontró un problema",
+        "UNSCANNABLE": "No se pudo analizar"
       },
+      "unscannable": "El antivirus no pudo revisar este archivo. Ábrelo solo si confías en quien lo envió.",
+      "unscannableToSend": "El antivirus no pudo revisar {names}. Envía solo archivos en los que confíes.",
       "derived": "Generado del correo · solo agentes",
       "expired": "Adjunto expirado",
       "inField": "Campo: {field}",
@@ -4287,7 +4290,8 @@
           "NOT_SCANNED": "Sin antivirus",
           "PENDING": "En revisión del antivirus: todavía no se inserta",
           "CLEAN": "Revisado",
-          "INFECTED": "Bloqueado por el antivirus: nunca se inserta"
+          "INFECTED": "Bloqueado por el antivirus: nunca se inserta",
+          "UNSCANNABLE": "No se pudo analizar"
         },
         "preview": "Ver",
         "previewOf": "Ver {name} en otra pestaña",

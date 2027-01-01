@@ -174,6 +174,7 @@ describe('the files of a quick reply (ADR-0080 §7)', () => {
     expect(isPreviewableFile({ fileName: 'Captura.PNG', scanStatus: 'CLEAN' })).toBe(true);
     expect(isPreviewableFile({ fileName: 'foto.jpeg', scanStatus: 'NOT_SCANNED' })).toBe(true);
     expect(isPreviewableFile({ fileName: 'foto.jpeg', scanStatus: 'PENDING' })).toBe(false);
+    expect(isPreviewableFile({ fileName: 'foto.jpeg', scanStatus: 'UNSCANNABLE' })).toBe(false);
     expect(isPreviewableFile({ fileName: 'cotizacion.pdf', scanStatus: 'CLEAN' })).toBe(false);
   });
 

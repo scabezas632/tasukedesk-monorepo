@@ -181,6 +181,20 @@ describe('the reply composer (ADR-0008)', () => {
     wrapper.unmount();
   });
 
+  it('names a pasted image the antivirus could not check instead of drawing it, and still sends it (ADR-0193 §4)', async () => {
+    (globalThis as Record<string, unknown>).$fetch = vi.fn().mockResolvedValue({ id: IMAGE, filename: 'captura.png', contentType: 'image/png', size: 3, scanStatus: 'UNSCANNABLE' });
+    const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' }, attachTo: document.body });
+    await write(wrapper, 'Mirá');
+    editorOf(wrapper).commands.insertContent(' ');
+    pasteImage(wrapper);
+    await flushPromises();
+    expect(fieldOf(wrapper).find('img[data-attachment-id]').exists()).toBe(false);
+    expect(fieldOf(wrapper).get('[data-kind="image"]').text()).toContain('captura');
+    await wrapper.get('form').trigger('submit');
+    expect(wrapper.emitted('submit')).toEqual([[`Mirá ![captura](attachment:${IMAGE})`, [IMAGE], false]]);
+    wrapper.unmount();
+  });
+
   it('takes a file out of the text when the agent removes it from the reply', async () => {
     (globalThis as Record<string, unknown>).$fetch = vi.fn().mockResolvedValue({ id: IMAGE, filename: 'captura.png', contentType: 'image/png', size: 3, scanStatus: 'CLEAN' });
     const wrapper = mount(ReplyComposer, { props: { busy: false, ticketId: 't1' }, attachTo: document.body });

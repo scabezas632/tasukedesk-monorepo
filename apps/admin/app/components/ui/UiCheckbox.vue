@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { useId } from 'vue';
 
-defineProps<{ label: string; modelValue: boolean; value?: string; disabled?: boolean }>();
+/** `describedby`: the id of a text next to it that its reader should hear with the label. */
+defineProps<{ label: string; modelValue: boolean; value?: string; disabled?: boolean; describedby?: string }>();
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
 const id = useId();
 </script>
@@ -14,6 +15,7 @@ const id = useId();
       :checked="modelValue"
       :value="value"
       :disabled="disabled || undefined"
+      :aria-describedby="describedby"
       @change="emit('update:modelValue', ($event.target as HTMLInputElement).checked)"
     >
     <label :for="id">{{ label }}</label>

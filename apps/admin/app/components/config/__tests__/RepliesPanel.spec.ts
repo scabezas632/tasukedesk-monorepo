@@ -91,6 +91,25 @@ describe('the signature in the visual editor', () => {
     wrapper.unmount();
   });
 
+  it('warns about a file of the signature the antivirus could not check (ADR-0193 §4)', async () => {
+    const wrapper = panel({ files: [{ ...logo, scanStatus: 'UNSCANNABLE' }, { ...logo, id: 'f2', fileName: 'otro.png' }] });
+    await flushPromises();
+    const warned = wrapper.findAll('[data-part="signature-file"]').map((file) => file.find('[data-part="attachment-unscannable"]').exists());
+    expect(warned).toEqual([true, false]);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['CLEAN', true],
+    ['UNSCANNABLE', false],
+    ['PENDING', false],
+  ] as const)('draws an image of the signature whose scan said %s: %s', async (scanStatus, drawn) => {
+    const wrapper = panel({ settings: { ...settings, signature: `![logo](attachment:${LOGO})` }, files: [{ ...logo, scanStatus }] });
+    await flushPromises();
+    expect(wrapper.get('[data-part="signature"] [role="textbox"]').find('img[data-attachment-id]').exists()).toBe(drawn);
+    wrapper.unmount();
+  });
+
   it('saves no signature when the editor is empty', async () => {
     const submit = vi.fn().mockResolvedValue({ ok: true });
     const wrapper = panel({ settings: { ...settings, signature: null }, submit });

@@ -21,6 +21,7 @@ import { bodyReasonKey, contentOfMarkdown } from '../../utils/rich-text';
 import type { HeadingLevel, RichTextState, UploadedFile } from '../../utils/rich-text';
 import RichTextEditor from '../editor/RichTextEditor.vue';
 import MessageMarkdown from '../tickets/MessageMarkdown.vue';
+import UnscannableNotice from '../tickets/UnscannableNotice.vue';
 import UiButton from '../ui/UiButton.vue';
 import ConfigCard from './ConfigCard.vue';
 import UiInput from '../ui/UiInput.vue';
@@ -278,7 +279,12 @@ async function save(): Promise<void> {
           data-part="signature-file"
         >
           <span class="replies__file-name">{{ file.fileName }}</span>
+          <UnscannableNotice
+            v-if="file.scanStatus === 'UNSCANNABLE'"
+            class="replies__file-notice"
+          />
           <span
+            v-else
             class="cfg-tag"
             :data-scan="file.scanStatus"
           >{{ t(`config.quickReplies.files.scan.${file.scanStatus}`) }}</span>
@@ -463,6 +469,10 @@ async function save(): Promise<void> {
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
+}
+
+.replies__file-notice {
+  flex: 1 1 100%;
 }
 
 .replies__file-name {

@@ -44,8 +44,8 @@ export function signatureFileRefusalOf(file: { readonly size: number; readonly t
   return undefined;
 }
 
-/** A file of the signature the scanner let through: the only ones a preview or a reply shows. */
-export const isShownSignatureFile = (file: Pick<SignatureAttachment, 'scanStatus'>): boolean => file.scanStatus !== 'PENDING' && file.scanStatus !== 'INFECTED';
+/** An image of the signature the editor draws: one the scanner let through, and not one it could not look into (ADR-0193 §4), which shows its name. */
+export const isShownSignatureFile = (file: Pick<SignatureAttachment, 'scanStatus'>): boolean => file.scanStatus !== 'PENDING' && file.scanStatus !== 'INFECTED' && file.scanStatus !== 'UNSCANNABLE';
 
 type Api = (url: string, options?: { method: string; body?: unknown }) => Promise<unknown>;
 

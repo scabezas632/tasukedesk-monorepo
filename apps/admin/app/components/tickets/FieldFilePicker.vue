@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { Attachment } from '@tasuke/sdk';
-import { ref, watch } from 'vue';
+import { ref, useId, watch } from 'vue';
 import { formatBytes } from '../../utils/attachments';
 import { fileCountText } from '../../utils/file-custom-field';
 import UiButton from '../ui/UiButton.vue';
 import UiCheckbox from '../ui/UiCheckbox.vue';
 import UiDialog from '../ui/UiDialog.vue';
+import UnscannableNotice from './UnscannableNotice.vue';
 
 /**
  * ADR-0143 §8: «Elegir de la conversación». The files the customer sent in PUBLIC messages of the ticket that the field could take (the parent lists them), to choose up to the
@@ -16,6 +17,8 @@ const props = defineProps<{ open: boolean; field: string; files: readonly Attach
 const emit = defineEmits<{ close: []; confirm: [ids: string[]] }>();
 const { t, locale } = useI18n();
 
+const id = useId();
+const noticeIdOf = (file: Attachment): string | undefined => (file.scanStatus === 'UNSCANNABLE' ? `${id}-unscannable-${file.id}` : undefined);
 const chosen = ref<Set<string>>(new Set());
 // Each time it opens it starts with nothing chosen: what an earlier opening left is not what the agent sees.
 watch(
@@ -25,10 +28,10 @@ watch(
   },
 );
 
-const toggle = (id: string, on: boolean): void => {
+const toggle = (fileId: string, on: boolean): void => {
   const next = new Set(chosen.value);
-  if (on) next.add(id);
-  else next.delete(id);
+  if (on) next.add(fileId);
+  else next.delete(fileId);
   chosen.value = next;
 };
 const confirm = (): void => emit('confirm', props.files.filter((file) => chosen.value.has(file.id)).map((file) => file.id));
@@ -63,7 +66,13 @@ const confirm = (): void => emit('confirm', props.files.filter((file) => chosen.
             :model-value="chosen.has(file.id)"
             :label="`${file.filename ?? t('tickets.customFields.file.unnamed')} · ${formatBytes(file.size, locale)}`"
             :disabled="!chosen.has(file.id) && chosen.size >= remaining"
+            :describedby="noticeIdOf(file)"
             @update:model-value="(on) => toggle(file.id, on)"
+          />
+          <UnscannableNotice
+            v-if="noticeIdOf(file)"
+            :id="noticeIdOf(file)"
+            class="picker__notice"
           />
         </li>
       </ul>
@@ -101,5 +110,9 @@ const confirm = (): void => emit('confirm', props.files.filter((file) => chosen.
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.picker__notice {
+  margin-top: var(--space-1);
 }
 </style>

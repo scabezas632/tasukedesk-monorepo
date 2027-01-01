@@ -28,6 +28,26 @@ describe('the files of a message', () => {
     expect(make({ attachments: [file('a', { customFieldId: 'gone' })], fieldLabelOf: () => undefined }).find('[data-part="attachment-field"]').exists()).toBe(false);
   });
 
+  // ADR-0193 §4: a file the antivirus could not look into goes through, with a warning next to its name that is there before anyone downloads it.
+  it('warns about a file the antivirus could not check, and still offers it', () => {
+    const wrapper = make({ attachments: [file('a', { scanStatus: 'UNSCANNABLE' })] });
+    const link = wrapper.get('[data-part="attachment-download"]');
+    const notice = wrapper.get('[data-part="attachment-unscannable"]');
+    expect(link.attributes('href')).toBe('/api/tickets/t1/attachments/a');
+    expect(notice.text()).toContain('No se pudo analizar');
+    expect(notice.text()).toContain('El antivirus no pudo revisar este archivo. Ábrelo solo si confías en quien lo envió.');
+    expect(link.attributes('aria-describedby')).toBe(notice.attributes('id'));
+  });
+
+  it('does not open by itself the preview of an image the antivirus could not check', () => {
+    const wrapper = make({ attachments: [file('a', { scanStatus: 'UNSCANNABLE', contentType: 'image/png', filename: 'a.png' })] });
+    expect(wrapper.find('[data-part="attachment-thumbnail"]').exists()).toBe(false);
+  });
+
+  it.each(['CLEAN', 'NOT_SCANNED', 'PENDING', 'INFECTED'] as const)('warns of nothing about a file %s', (scanStatus) => {
+    expect(make({ attachments: [file('a', { scanStatus })] }).find('[data-part="attachment-unscannable"]').exists()).toBe(false);
+  });
+
   it('names its list by the label given, the files of the message otherwise', () => {
     expect(make({ attachments: [file('a')] }).get('ul').attributes('aria-label')).toBe(es.tickets.attachments.ofMessage);
     expect(make({ attachments: [file('a')], label: 'Archivos de Factura' }).get('ul').attributes('aria-label')).toBe('Archivos de Factura');

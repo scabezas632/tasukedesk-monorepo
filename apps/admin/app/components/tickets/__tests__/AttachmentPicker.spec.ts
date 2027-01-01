@@ -30,6 +30,20 @@ describe('the files of a message being written (ADR-0049)', () => {
     expect(wrapper.text()).toContain('Sin analizar');
   });
 
+  // ADR-0193 §4: also when attaching, so the agent knows what the customer is about to get.
+  it('warns, by name, about the files the antivirus could not check, and still sends them', async () => {
+    fetchMock.mockResolvedValueOnce({ ...uploaded('a1', 'plan.zip'), scanStatus: 'UNSCANNABLE' }).mockResolvedValueOnce({ ...uploaded('a2', 'b.png'), scanStatus: 'CLEAN' });
+    const wrapper = mount(AttachmentPicker, { props: { ticketId: 't1' } });
+    expect(wrapper.find('[data-part="attachments-unscannable"]').exists()).toBe(false);
+    await pick(wrapper, [new File(['PK'], 'plan.zip'), new File(['png!'], 'b.png')]);
+    await flushPromises();
+    expect(wrapper.findAll('[data-part="attachment-item"]').map((item) => item.text().includes('No se pudo analizar'))).toEqual([true, false]);
+    expect(wrapper.get('[data-part="attachments-unscannable"]').text()).toBe('El antivirus no pudo revisar plan.zip. Envía solo archivos en los que confíes.');
+    expect((wrapper.vm as unknown as Picker).attachmentIds()).toEqual(['a1', 'a2']);
+    await wrapper.get('button[aria-label="Quitar plan.zip"]').trigger('click');
+    expect(wrapper.find('[data-part="attachments-unscannable"]').exists()).toBe(false);
+  });
+
   it('says why a file was refused, with the words of the code, and keeps the others', async () => {
     fetchMock.mockRejectedValueOnce({ data: { code: 'ATTACHMENT_TYPE_NOT_ALLOWED' } }).mockResolvedValueOnce(uploaded('a2', 'b.png'));
     const wrapper = mount(AttachmentPicker, { props: { ticketId: 't1' } });

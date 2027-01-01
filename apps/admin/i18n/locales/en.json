@@ -993,8 +993,11 @@
         "NOT_SCANNED": "Not scanned",
         "PENDING": "Being scanned, blocked",
         "CLEAN": "Scanned",
-        "INFECTED": "Blocked: the antivirus found a problem"
+        "INFECTED": "Blocked: the antivirus found a problem",
+        "UNSCANNABLE": "Could not be scanned"
       },
+      "unscannable": "The antivirus could not check this file. Open it only if you trust who sent it.",
+      "unscannableToSend": "The antivirus could not check {names}. Send only files you trust.",
       "derived": "Made from the e-mail · agents only",
       "expired": "Expired attachment",
       "inField": "Field: {field}",
@@ -4287,7 +4290,8 @@
           "NOT_SCANNED": "No antivirus",
           "PENDING": "Being checked by the antivirus: not inserted yet",
           "CLEAN": "Checked",
-          "INFECTED": "Blocked by the antivirus: never inserted"
+          "INFECTED": "Blocked by the antivirus: never inserted",
+          "UNSCANNABLE": "Could not be scanned"
         },
         "preview": "View",
         "previewOf": "View {name} in another tab",

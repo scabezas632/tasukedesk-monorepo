@@ -64,7 +64,7 @@ const { t } = useI18n();
 const id = useId();
 const text = ref<RichTextState>({ markdown: '', length: 0, over: false, blank: true });
 const field = useTemplateRef<RichTextHandle & { clear: () => void; insertLink: (text: string, href: string) => void; setContent: (content: ReturnType<typeof contentOfBody>) => void; removeAttachment: (attachmentId: string) => void }>('field');
-const picker = useTemplateRef<{ choose: () => void; add: (files: readonly File[]) => void; full: boolean; clear: () => void; seed: (copies: readonly CannedResponseAttachment[]) => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
+const picker = useTemplateRef<{ choose: () => void; add: (files: readonly File[]) => void; full: boolean; drawable: (attachmentId: string) => boolean; clear: () => void; seed: (copies: readonly CannedResponseAttachment[]) => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
 const quickReplies = useTemplateRef<QuickReplyPickerHandle>('quickReplies');
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
 /** The quick replies of a reply to the customer (ADR-0080 §6): only those the API offers for this composer, never an INTERNAL_ONLY one. */
@@ -104,7 +104,7 @@ function insertArticle({ title, url }: ArticleLink): void {
   field.value?.insertLink(title, url);
 }
 /** The files of the draft show through the preview route of the ticket, as the agent's own pending uploads. */
-const imageSource = (attachmentId: string): string => attachmentUrl(props.ticketId, attachmentId, true);
+const imageSource = (attachmentId: string): string | undefined => (picker.value?.drawable(attachmentId) === false ? undefined : attachmentUrl(props.ticketId, attachmentId, true));
 const upload = (file: File): Promise<UploadedFile | undefined> => picker.value?.upload(file) ?? Promise.resolve(undefined);
 const known = (attachmentId: string): boolean => files.value.ids.includes(attachmentId);
 /** ADR-0127 §2: the first people in copy by name (their address when they are no contact), and how many more. */

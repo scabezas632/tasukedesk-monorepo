@@ -26,7 +26,7 @@ const { t } = useI18n();
 const id = useId();
 const text = ref<RichTextState>({ markdown: '', length: 0, over: false, blank: true });
 const field = useTemplateRef<RichTextHandle & { clear: () => void; removeAttachment: (attachmentId: string) => void }>('field');
-const picker = useTemplateRef<{ choose: () => void; add: (files: readonly File[]) => void; full: boolean; clear: () => void; seed: (copies: readonly CannedResponseAttachment[]) => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
+const picker = useTemplateRef<{ choose: () => void; add: (files: readonly File[]) => void; full: boolean; drawable: (attachmentId: string) => boolean; clear: () => void; seed: (copies: readonly CannedResponseAttachment[]) => void; upload: (file: File) => Promise<UploadedFile | undefined> }>('picker');
 const quickReplies = useTemplateRef<QuickReplyPickerHandle>('quickReplies');
 const files = ref<{ ids: string[]; uploading: boolean }>({ ids: [], uploading: false });
 /** The quick replies of an internal note (ADR-0080 §3): those for any composer and the INTERNAL_ONLY ones, with their files (§7). */
@@ -37,7 +37,7 @@ function onInsert(rendered: RenderedCannedResponse): void {
   picker.value?.seed(rendered.attachments);
   insert(rendered);
 }
-const imageSource = (attachmentId: string): string => attachmentUrl(props.ticketId, attachmentId, true);
+const imageSource = (attachmentId: string): string | undefined => (picker.value?.drawable(attachmentId) === false ? undefined : attachmentUrl(props.ticketId, attachmentId, true));
 const upload = (file: File): Promise<UploadedFile | undefined> => picker.value?.upload(file) ?? Promise.resolve(undefined);
 const known = (attachmentId: string): boolean => files.value.ids.includes(attachmentId);
 /** Nothing to send: no text and no file, a file still on its way, or a text over the limit of its markdown. */

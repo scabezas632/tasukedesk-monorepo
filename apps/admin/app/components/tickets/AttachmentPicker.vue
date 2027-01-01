@@ -5,6 +5,7 @@ import { useApi } from '../../composables/useApi';
 import { fileRefusalCode, formatBytes, MAX_FILES, refusalOf } from '../../utils/attachments';
 import { problemCode, problemReason } from '../../utils/problem';
 import UiChip from '../ui/UiChip.vue';
+import UiNotice from '../ui/UiNotice.vue';
 
 /**
  * The files of a note or a reply being written (ADR-0049), as chips inside the editor's frame (its `attachments` slot): chosen through `choose()`, which the attach tool of the
@@ -43,6 +44,9 @@ let counter = 0;
 const full = computed(() => items.value.filter((item) => item.state !== 'failed').length >= MAX_FILES);
 const uploading = computed(() => items.value.some((item) => item.state === 'uploading'));
 const ready = computed(() => items.value.filter((item) => item.state === 'ready'));
+/** ADR-0193 §4: the names of the files the antivirus could not check: they go with the message, and the agent is told before sending them. */
+const unscannable = computed(() => ready.value.filter((item) => item.attachment?.scanStatus === 'UNSCANNABLE').map((item) => item.name));
+const unscannableNames = computed(() => new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(unscannable.value));
 
 async function upload(item: Item, file: File): Promise<void> {
   const form = new FormData();
@@ -127,6 +131,8 @@ defineExpose({
   add,
   full,
   uploading,
+  /** Whether the text may draw this image: never one the antivirus could not look into (ADR-0193 §4). */
+  drawable: (attachmentId: string): boolean => !ready.value.some((item) => item.attachment?.id === attachmentId && item.attachment.scanStatus === 'UNSCANNABLE'),
   seed,
   upload: uploadForText,
   clear: (): void => void (items.value = []),
@@ -184,8 +190,21 @@ defineExpose({
           v-else-if="item.attachment?.scanStatus === 'NOT_SCANNED'"
           class="files__state"
         >{{ t('tickets.attachments.notScanned') }}</span>
+        <span
+          v-else-if="item.attachment?.scanStatus === 'UNSCANNABLE'"
+          class="files__state files__state--warned"
+        >{{ t('tickets.attachments.scan.UNSCANNABLE') }}</span>
       </UiChip>
     </ul>
+    <UiNotice
+      v-if="unscannable.length > 0"
+      class="files__notice"
+      tone="warning"
+      compact
+      data-part="attachments-unscannable"
+    >
+      {{ t('tickets.attachments.unscannableToSend', { names: unscannableNames }) }}
+    </UiNotice>
   </div>
 </template>
 
@@ -226,6 +245,16 @@ defineExpose({
   margin-inline-start: var(--space-1);
   font-size: var(--text-xs);
   color: var(--color-ink-muted);
+}
+
+.files__state--warned {
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.files__notice {
+  margin-block-end: var(--space-2);
+  overflow-wrap: anywhere;
 }
 
 .files__error {

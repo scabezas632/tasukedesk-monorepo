@@ -263,6 +263,16 @@ describe('the form of a quick reply (ADR-0080 §4, §6)', () => {
     expect(wrapper.get('[data-part="quick-reply-files-error"]').text()).toBe(copy.reasons.ATTACHMENT_IN_TEXT);
   });
 
+  // ADR-0193 §4
+  it('warns about a file the antivirus could not check before its download, and opens no preview of it', () => {
+    const { wrapper } = make({ reply: { ...REPLY, attachments: [{ id: 'f1', fileName: 'plano.png', size: 3, scanStatus: 'UNSCANNABLE' }] } });
+    const notice = wrapper.get('[data-part="attachment-unscannable"]');
+    const download = wrapper.get('[data-part="quick-reply-file-download"]');
+    expect(notice.text()).toContain('Ábrelo solo si confías en quien lo envió.');
+    expect(download.attributes('aria-describedby')).toBe(notice.attributes('id'));
+    expect(wrapper.find('[data-part="quick-reply-file-preview"]').exists()).toBe(false);
+  });
+
   it('adds files only to a saved reply, and shows each one with what the scanner said', () => {
     expect(make().wrapper.find('[data-part="quick-reply-files"]').exists()).toBe(false);
     expect(make().wrapper.text()).toContain(copy.files.afterCreate);

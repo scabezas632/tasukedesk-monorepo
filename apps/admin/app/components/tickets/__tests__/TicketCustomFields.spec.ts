@@ -276,6 +276,18 @@ describe('a FILE field in «Campos»', () => {
     wrapper.unmount();
   });
 
+  it('warns next to a file the antivirus could not check, before it is chosen (ADR-0193 §4)', async () => {
+    const { wrapper } = makeFile({ values: [], candidates: [{ ...pdf('c1', 'factura.pdf'), scanStatus: 'UNSCANNABLE' }, pdf('c2', 'contrato.pdf')] });
+    await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');
+    await wrapper.get('[data-key="plans"] [data-part="file-pick"]').trigger('click');
+    const [warned, fine] = chooseDialog(wrapper).findAll('li');
+    const notice = warned!.get('[data-part="attachment-unscannable"]');
+    expect(warned!.get('input').attributes('aria-describedby')).toBe(notice.attributes('id'));
+    expect(fine!.find('[data-part="attachment-unscannable"]').exists()).toBe(false);
+    expect(fine!.get('input').attributes('aria-describedby')).toBeUndefined();
+    wrapper.unmount();
+  });
+
   it('offers no picking when the field is full, nor files already chosen in the form', async () => {
     const { wrapper } = makeFile({ candidates: [pdf('c1', 'factura.pdf')] });
     await wrapper.get('[data-part="edit-custom-fields"]').trigger('click');

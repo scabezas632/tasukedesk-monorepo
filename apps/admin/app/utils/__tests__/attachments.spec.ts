@@ -10,6 +10,8 @@ describe('attachments in the panel (ADR-0049)', () => {
     expect(isPreviewable({ contentType: 'image/tiff', scanStatus: 'CLEAN' })).toBe(false);
     expect(isPreviewable({ contentType: 'application/pdf', scanStatus: 'CLEAN' })).toBe(false);
     expect(isPreviewable({ contentType: 'image/png', scanStatus: 'INFECTED' })).toBe(false);
+    expect(isPreviewable({ contentType: 'image/png', scanStatus: 'UNSCANNABLE' })).toBe(false); // ADR-0193 §4: whoever reads it decides
+    expect(isDownloadable({ scanStatus: 'UNSCANNABLE' })).toBe(true);
     expect(isDownloadable({ scanStatus: 'PENDING' })).toBe(false);
   });
 
