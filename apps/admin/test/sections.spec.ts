@@ -94,4 +94,12 @@ test.describe('the sections of the panel', () => {
     await scopes.getByRole('tab', { name: message('config.quickReplies.page.scopes.product') }).click();
     await expect(page).toHaveURL(/\/product\/quick-replies\?scope=product$/);
   });
+
+  test('the old address of «Tiempo en estado» opens the dashboards, where its figures are now', async ({ page }) => {
+    const world = await seedWorkspace();
+    await signIn(page, world.agent);
+    await page.goto('/product/time-in-status');
+    await expect(page).toHaveURL(/\/product\/dashboards$/);
+    await expect(page.getByRole('heading', { level: 1, name: message('analytics.dashboards.title') })).toBeVisible();
+  });
 });

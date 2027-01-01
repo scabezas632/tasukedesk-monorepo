@@ -1881,7 +1881,6 @@
       "satisfactionSurvey": "Survey",
       "satisfactionReport": "Report",
       "dashboards": "Dashboards",
-      "timeInStatus": "Time in status",
       "identity": "Customer identity",
       "replies": "Reply delivery",
       "automations": "Automations",
@@ -2729,7 +2728,6 @@
       "topicRestored": "Topic restored.",
       "repliesConfigured": "Reply settings saved",
       "satisfactionSurveyConfigured": "Satisfaction survey saved",
-      "timeInStatusReportConfigured": "Time in status report setting saved",
       "slaConfigured": "SLA saved",
       "slaPolicyCreated": "Policy created",
       "slaPolicyUpdated": "Policy saved",
@@ -3896,13 +3894,6 @@
         "link": "https://desk.example/survey/…"
       },
       "save": "Save survey settings"
-    },
-    "timeInStatusReport": {
-      "label": "Who sees the time in status report",
-      "hint": "The least role in the product that sees this report. It is a setting apart from the satisfaction report.",
-      "AGENT": "All agents of the product",
-      "SUPERVISOR": "Supervisors and administrators",
-      "PRODUCT_ADMIN": "Product administrators only"
     },
     "satisfactionReport": {
       "title": "Satisfaction report",
@@ -7805,45 +7796,6 @@
       "allAliases": "All aliases",
       "aliasOption": "{label} · {group}",
       "aliasUnavailable": "{label} · {group} (unavailable)"
-    },
-    "timeInStatus": {
-      "title": "Time in each status",
-      "description": "How long the product's tickets spent in each status during the period, by category with the detail by status.",
-      "range": {
-        "label": "Period",
-        "start": "From",
-        "end": "To",
-        "hint": "Both days included, in your time zone.",
-        "invalid": "Choose two valid dates, the end on or after the start.",
-        "tooLong": "The period can span up to 366 days.",
-        "tooLarge": "The period holds too many tickets to report. Choose a shorter period."
-      },
-      "forbidden": {
-        "title": "The time in status report is not available for your role",
-        "text": "The administrator of {product} chooses which roles see this report. If you need it, ask them."
-      },
-      "notMember": {
-        "title": "You need a role in this product",
-        "text": "The time in status report of {product} is for the people who work in it. If you need it, ask its administrator for a role."
-      },
-      "table": {
-        "category": "Category",
-        "tickets": "Tickets",
-        "total": "Total",
-        "average": "Average per ticket",
-        "status": "Status",
-        "statuses": "Statuses"
-      },
-      "wallClock": "Wall-clock time",
-      "business": "Business hours",
-      "removedStatus": "Unknown status",
-      "expand": "Show the statuses of {category}",
-      "collapse": "Hide the statuses of {category}",
-      "note": "Time in triage, discarded and Closed is not counted, nor is the time of imported tickets.",
-      "empty": {
-        "title": "No time measured in this period",
-        "text": "No ticket of the product went through a status on these dates. Try another period."
-      }
     },
     "organizationDashboards": {
       "title": "Reports",

@@ -1,7 +1,7 @@
 import { TagColor } from '@tasuke/sdk';
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { dependencyParams, grantRoleBody, internalRequestReplyBody, internalRequestSettingsBody, openInternalRequestBody, publishWorkflowBody, timeInStatusReportBody } from '../schemas';
+import { dependencyParams, grantRoleBody, internalRequestReplyBody, internalRequestSettingsBody, openInternalRequestBody, publishWorkflowBody } from '../schemas';
 import { addTagBody, addTopicBody, companyTagsBody, tagColorBody, ticketSearchBody, ticketTagsBody, assigneeBody, commonReplyBody, signatureFileParams, escalateBody, escalationQueueQuery, escalationRedirectBody, escalationStateCountsQuery, myEscalationStateCountsQuery, companyBody, companySuggestionParams, companySuggestionsQuery, myEscalationsQuery, nameBody, noteBody, organizationWidgetLogoParams, replyBody, replyParams, replySettingsBody, satisfactionSurveyBody, subjectBody, ticketListQuery, ticketStatusCountsQuery, transitionBody, validationProblem, widgetAppearanceBody, widgetLogoParams, workflowParams } from '../schemas';
 
 const ID = '0d5f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a6b';
@@ -509,10 +509,8 @@ describe('the roles of a product', () => {
     expect(grantRoleBody.safeParse({ role: 'TENANT_ADMIN' }).success).toBe(false);
   });
 
-  it('keep the viewer out of the minimum role of a workflow edge and of the time in status report', () => {
+  it('keep the viewer out of the minimum role of a workflow edge', () => {
     expect(publishWorkflowBody.safeParse(edge('AGENT')).success).toBe(true);
     expect(publishWorkflowBody.safeParse(edge('VIEWER')).success).toBe(false);
-    expect(timeInStatusReportBody.safeParse({ minimumRole: 'AGENT' }).success).toBe(true);
-    expect(timeInStatusReportBody.safeParse({ minimumRole: 'VIEWER' }).success).toBe(false);
   });
 });

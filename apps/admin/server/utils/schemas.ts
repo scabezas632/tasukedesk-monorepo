@@ -503,12 +503,10 @@ export const MAX_WIDGET_LOGO_BYTES = 256 * 1024;
 export const signatureFileParams = z.object({ productId: uuid, attachmentId: uuid });
 /** `GET /api/products/:productId/satisfaction-survey/metrics`: the period of the CSAT report, two ISO instants (`to` excluded); whether `from` comes first is the API's to judge. */
 export const satisfactionSurveyMetricsQuery = z.object({ from: z.iso.datetime(), to: z.iso.datetime() }).strict();
-/** ADR-0116 §15: the CSAT report, its breakdown and the time in status report also keep only the tickets that entered through a group, or with an alias. Ids; the API judges them. */
+/** ADR-0116 §15: the CSAT report and its breakdown also keep only the tickets that entered through a group, or with an alias. Ids; the API judges them. */
 const reportEntryFilters = { groupId: uuid.optional(), aliasId: uuid.optional() };
 export const entryFilteredReportQuery = z.object({ from: z.iso.datetime(), to: z.iso.datetime(), ...reportEntryFilters }).strict();
 
-/** `PUT /v1/products/{productId}/time-in-status-report` (ADR-0114 decision 12): the least role that sees the time in status report. STRICT; the API decides who may set it. */
-export const timeInStatusReportBody = z.object({ minimumRole: z.enum(WORKING_ROLES) }).strict();
 /** `GET /api/products/:productId/satisfaction-survey/metrics/breakdown`: the same period and the dimension to break it down by; who may ask for which is the API's to judge. */
 export const satisfactionSurveyBreakdownQuery = z.object({ from: z.iso.datetime(), to: z.iso.datetime(), dimension: z.enum(['assignee', 'ownerTeam', 'topic', 'channel']), ...reportEntryFilters }).strict();
 export const workflowParams = z.object({ productId: uuid, number: z.string().regex(/^[1-9][0-9]{0,15}$/).refine((value) => Number.isSafeInteger(Number(value))) });
