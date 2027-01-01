@@ -10,7 +10,7 @@ import { configurationWorld } from './support/configuration-world.js';
 import { captureLogs } from './support/log-capture.js';
 import { expectOk } from './support/result.js';
 import { TEST_TENANT_ID } from './support/tenant.js';
-import { admin, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, UNKNOWN } from './support/ticketing-world.js';
+import { admin, SECRET_BODY, SECRET_EMAIL, SECRET_NAME, START, UNKNOWN } from './support/ticketing-world.js';
 import type { Headers } from './support/ticketing-world.js';
 
 /** What people ask about their own data through the real app (ADR-0191 §1, §2). What another organization sees and changes is `cross-tenant-routes`. */
@@ -18,7 +18,7 @@ describe('the requests about personal data through the app: /v1/privacy/requests
   const world = configurationWorld({ scheduler: { enabled: false } });
   const { w } = world;
   const requests = '/v1/privacy/requests';
-  const today = new Date().toISOString().slice(0, 10);
+  const today = START.toISOString().slice(0, 10); // by the clock of the app, not the real one
   let agentId: string;
   let officer: Headers;
   const signIn = async (): Promise<void> => {

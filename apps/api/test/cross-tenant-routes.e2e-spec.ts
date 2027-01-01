@@ -19,6 +19,7 @@ import { EMPTY_ZENDESK_IMPORT_MAPPING, ZendeskImportSetup } from '../src/ticketi
 import type { ZendeskImportMapping } from '../src/ticketing/domain/zendesk-import-setup.js';
 import type { ZendeskImportSetupRepository } from '../src/ticketing/domain/zendesk-import-setup.repository.js';
 import { ZENDESK_IMPORT_CONNECTION_REPOSITORY, ZENDESK_IMPORT_ITEM_REPOSITORY, ZENDESK_IMPORT_RUN_REPOSITORY, ZENDESK_IMPORT_SETUP_REPOSITORY } from '../src/ticketing/ticketing.tokens.js';
+import { TTL_SAFE_EPOCH } from './fakes/fake-clock.js';
 import { FILES } from './support/files.js';
 import { expectOk } from './support/result.js';
 import { QUESTION_ID, twoTenantWorld } from './support/two-tenant-world.js';
@@ -1213,7 +1214,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   ],
   // ADR-0191 §1: what people ask about their own data. B's request exists, and is nothing in A.
   'GET /v1/privacy/requests': () => [probe('attacker', 'GET', '/v1/privacy/requests', 200)],
-  'POST /v1/privacy/requests': () => [probe('attacker', 'POST', '/v1/privacy/requests', 201, { kind: 'OBJECTION', email: 'somebody@example.test', askedOn: new Date().toISOString().slice(0, 10) })],
+  'POST /v1/privacy/requests': () => [probe('attacker', 'POST', '/v1/privacy/requests', 201, { kind: 'OBJECTION', email: 'somebody@example.test', askedOn: TTL_SAFE_EPOCH.toISOString().slice(0, 10) })],
   'GET /v1/privacy/requests/{id}': (_, b) => [probe('attacker', 'GET', `/v1/privacy/requests/${b.personalDataRequestId}`, NOT_FOUND)],
   'PUT /v1/privacy/requests/{id}/identity-check': (_, b) => [probe('attacker', 'PUT', `/v1/privacy/requests/${b.personalDataRequestId}/identity-check`, NOT_FOUND, { identityCheck: 'OTHER' })],
   'POST /v1/privacy/requests/{id}/extension': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/extension`, NOT_FOUND, { reason: 'COMPLEX' })],
@@ -1231,6 +1232,16 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'PUT', `/v1/privacy/requests/${a.personalDataRequestId}/kept-tickets/${b.ticketId}`, 422, { reason: 'LEGAL_DUTY' }),
   ],
   'DELETE /v1/privacy/requests/{id}/kept-tickets/{ticketId}': (_, b) => [probe('attacker', 'DELETE', `/v1/privacy/requests/${b.personalDataRequestId}/kept-tickets/${b.ticketId}`, NOT_FOUND)],
+  'PUT /v1/privacy/requests/{id}/chosen-texts/{textId}': (a, b) => [
+    probe('attacker', 'PUT', `/v1/privacy/requests/${b.personalDataRequestId}/chosen-texts/${b.messageId}`, NOT_FOUND),
+    probe('attacker', 'PUT', `/v1/privacy/requests/${a.personalDataRequestId}/chosen-texts/${b.messageId}`, 422), // no text of B is one that a request of A may erase
+  ],
+  'DELETE /v1/privacy/requests/{id}/chosen-texts/{textId}': (_, b) => [probe('attacker', 'DELETE', `/v1/privacy/requests/${b.personalDataRequestId}/chosen-texts/${b.messageId}`, NOT_FOUND)],
+  'POST /v1/privacy/requests/{id}/erasure/confirmation': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/erasure/confirmation`, NOT_FOUND, { number: 'PRI-1' })],
+  'DELETE /v1/privacy/requests/{id}/erasure/confirmation': (_, b) => [probe('attacker', 'DELETE', `/v1/privacy/requests/${b.personalDataRequestId}/erasure/confirmation`, NOT_FOUND)],
+  'POST /v1/privacy/requests/{id}/erasure/retry': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/erasure/retry`, NOT_FOUND)],
+  'PUT /v1/privacy/requests/{id}/external-copies/{destination}': (_, b) => [probe('attacker', 'PUT', `/v1/privacy/requests/${b.personalDataRequestId}/external-copies/SLACK`, NOT_FOUND)],
+  'DELETE /v1/privacy/requests/{id}/external-copies/{destination}': (_, b) => [probe('attacker', 'DELETE', `/v1/privacy/requests/${b.personalDataRequestId}/external-copies/SLACK`, NOT_FOUND)],
   'POST /v1/privacy/requests/{id}/answer': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/answer`, NOT_FOUND)],
   'POST /v1/privacy/requests/{id}/rejection': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/rejection`, NOT_FOUND, { reason: 'WITHDRAWN' })],
   // ADR-0173 §6: the connections with the monitoring are the organization's own. B's exists, and is nothing in A.
