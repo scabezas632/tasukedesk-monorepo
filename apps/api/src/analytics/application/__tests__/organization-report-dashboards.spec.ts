@@ -119,6 +119,13 @@ describe('who creates and changes a dashboard of several products (ADR-0192 §8)
     expect(expectErr(await w.update(mixed, reportDashboardId, { minimumRole: 'PRODUCT_ADMIN' }), InvalidReportDashboardError).problemField).toEqual(above);
   });
 
+  it('takes no product where its author has less than the least role it keeps', async () => {
+    const w = world();
+    const id = await w.make({ minimumRole: 'PRODUCT_ADMIN' });
+    const lesserInSales = agent({ support: 'PRODUCT_ADMIN', billing: 'PRODUCT_ADMIN', sales: 'SUPERVISOR' });
+    expectErr(await w.update(lesserInSales, id, { minimumRole: 'PRODUCT_ADMIN', productIds: [SUPPORT, BILLING, SALES] }), InvalidReportDashboardError);
+  });
+
   it('says what is wrong with the list before who may have it', async () => {
     const w = world();
     for (const [productIds, reason] of [[[], 'TOO_FEW'], [[SUPPORT], 'TOO_FEW'], [[SUPPORT, SUPPORT], 'REPEATED'], [[SUPPORT, 'x'], 'INVALID']] as const) {

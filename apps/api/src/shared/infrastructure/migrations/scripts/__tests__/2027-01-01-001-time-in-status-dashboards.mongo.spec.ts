@@ -7,6 +7,7 @@ import { expectOk } from '../../../../../../test/support/result.js';
 import { inTenant, scoped } from '../../../../../../test/support/tenant.js';
 import { ReportDashboard } from '../../../../../analytics/domain/report-dashboard.js';
 import { MongoReportDashboardRepository } from '../../../../../analytics/infrastructure/persistence/mongo-report-dashboard.repository.js';
+import { toReportDashboardDocument } from '../../../../../analytics/infrastructure/persistence/report-dashboard.mapper.js';
 import { MongoReportDashboardSeeds } from '../../../../../analytics/infrastructure/persistence/mongo-report-dashboard-seeds.js';
 import { OrganizationReportDashboardSchema } from '../../../../../analytics/infrastructure/persistence/organization-report-dashboard.schema.js';
 import { ReportDashboardSchema } from '../../../../../analytics/infrastructure/persistence/report-dashboard.schema.js';
@@ -93,6 +94,14 @@ describe('migration 2027-01-01-001-time-in-status-dashboards', () => {
     const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TENANT_A, reason: 'test' } });
     const content = cards.map(({ title, measure, hours, groupings, filters, shape, place }) => ({ title, measure, hours, groupings, filters, shape, place }));
     expectOk(ReportDashboard.create(PRODUCT_1, { name, periodDays, minimumRole, cards: content }, ctx));
+  });
+
+  it('stores what the repository would, so that the first edit changes nothing else', async () => {
+    await timeInStatusDashboards.up(db);
+    const [dashboard] = await named(TENANT_A, PRODUCT_1);
+    const { tenantId, version, ...stored } = (await db.collection<Row>('report_dashboards').findOne({ productId: toBinary(PRODUCT_1), name: NAME })) ?? expect.fail('no dashboard');
+    expect([tenantId, version]).toEqual([toBinary(TENANT_A), 1]);
+    expect(stored).toEqual(toReportDashboardDocument(dashboard ?? expect.fail('no dashboard')));
   });
 
   it('adds nothing when it runs again, not even to a product whose dashboard was deleted', async () => {
