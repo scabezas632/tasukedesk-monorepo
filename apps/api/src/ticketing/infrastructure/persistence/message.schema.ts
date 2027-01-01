@@ -6,10 +6,9 @@ import { TICKET_TEXT_INDEX_LANGUAGE_OVERRIDE } from './ticket.schema.js';
 export const MESSAGES_COLLECTION = 'messages';
 
 /**
- * RETENTION (Ley 21.719, Phase 4, ADR-0021): the body is what a person typed and may hold anything about them, so it is the
- * only personal field and lives apart under `pii`, where an anonymizer clears it in one place. Everything else is ids, the
- * visibility and an instant. Nothing personal ever reaches an event, a log line or a span. The anonymizer is not built yet; this
- * layout is what it relies on (see its test).
+ * The body is what a person typed and may hold anything about them, so it is the only personal field and lives apart under
+ * `pii`, where an erasure empties it in one place (ADR-0191 §4). Everything else is ids, the visibility and an instant. Nothing
+ * personal ever reaches an event, a log line or a span.
  */
 export interface MessageDoc extends VersionedDoc {
   /** ADR-0030: the tenant the message (and its ticket) belongs to, stamped by the TenantScopedCollection. */

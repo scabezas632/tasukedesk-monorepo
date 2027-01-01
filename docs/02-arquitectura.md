@@ -158,7 +158,8 @@ que no contienen datos personales (regla de oro 7). Detalle en
 - Idempotencia de ingreso con índice único parcial `{ productId, source, externalId }` (ADR-0034).
 - Eventos de dominio persistidos en `outbox` en la misma transacción que el agregado, desde la
   Fase 1; por eso Mongo corre siempre como réplica set (desarrollo, CI y producción; ADR-0021,
-  ADR-0022). Los eventos no se borran al publicarse.
+  ADR-0022). Los eventos no se borran al publicarse: uno entregado vence a los 90 días
+  ([ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) §6), salvo los que tienen clave de deduplicación (ADR-0075).
 - **Migraciones de datos** (`shared/infrastructure/migrations`). Cada migración es un módulo de código con un id ordenable
   (`AAAA-MM-DD-NNN-descripción`), un destino (`directory`, la base del directorio, o `organization`, cada ubicación de
   datos de organizaciones: la base compartida y cada base propia que registra el directorio, ADR-0030 §2) y un `up`
@@ -447,7 +448,8 @@ usan delays del broker (ver ADR-0006).
 ## Auditoría
 
 El timeline de auditoría es una proyección (`audit_entries`, contexto `audit`) alimentada por los
-eventos del outbox, solo de escritura incremental. Detalle y retención pendiente en ADR-0021. Lo que no cambia
+eventos del outbox, solo de escritura incremental (ADR-0021). Cada entrada vence por la fecha de su hecho, a los 24 meses o lo
+que elija la organización ([ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) §6). Lo que no cambia
 ningún agregado (el intercambio de tokens, ADR-0016) registra sus eventos con un `EventRecorder`, que escribe en el
 outbox con versión de agregado 0 y valida el contrato del evento antes de escribir.
 

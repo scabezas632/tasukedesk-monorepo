@@ -107,8 +107,9 @@
   - **Un respaldo restaurado trae de vuelta a quien se eliminó.** Un registro fuera de la base permite eliminarlo otra vez antes
     de abrir el servicio (`privacy reapply`), y `doctor` avisa si falta. Guarda ids y huellas, nunca una dirección.
   - **Todavía a mano:** corregir los datos y congelarlos (etapa 4), y las copias en Slack, Linear y Gmail (etapa 5).
-- **Retención** de tickets cerrados, contactos, eventos y auditoría: todavía no existe. Es la etapa 3 de ADR-0191. Hoy solo los
-  adjuntos tienen plazo ([ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md)).
+- **Cuánto se guarda** ([ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) §6): tickets, contactos sin tickets, eventos y
+  auditoría tienen plazo, y los adjuntos uno propio ([ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md)). Nada vence
+  hasta que el administrador de la organización guarda los plazos. Un ticket vencido conserva solo lo estadístico.
 - Diseñar desde el inicio considerando la Ley 21.719 de protección de datos personales
   (rige desde el 15 de octubre de 2027: la Ley 21.855 la postergó desde el 1 de diciembre de 2026): finalidad,
   minimización, derechos de los titulares (acceso, rectificación, supresión) y registro de terceros que procesan datos.
@@ -205,7 +206,7 @@ Timeline inmutable por ticket y derivación: cambios de estado, asignación, equ
 prioridad, visibilidad, envíos y cancelaciones, con actor y fecha. Útil como evidencia
 para controles de ISO 27001. Se deriva de los eventos de dominio persistidos en el outbox
 (proyección `audit_entries`), guarda ids de actor y hechos, nunca cuerpos de mensajes ni datos de
-contacto del cliente. La retención está pendiente (ADR-0021, ADR-0191 §6): hasta entonces conserva el id de un contacto borrado. Los cambios de estado, el
+contacto del cliente. Cada entrada se borra al cumplir su plazo (ADR-0191 §6); mientras tanto conserva el id de un contacto borrado. Los cambios de estado, el
 descarte (con su motivo, que es un código cerrado y no texto libre), la restauración y la reapertura de un ticket
 `SOLVED` por un mensaje del cliente (actor `SYSTEM`, con los ids del mensaje que la causó) quedan en
 esa proyección con actor y fecha; un ticket nacido de otro (seguimiento o división) guarda el tipo de origen y los ids en su
@@ -215,8 +216,8 @@ sin etiqueta, secreto ni hash), la creación, el cambio y la revocación de una 
 (id y prefijo, sin nombre, secreto ni hash; nunca las señales), qué componentes afecta cada servicio del monitoreo cuando alguien lo
 decide (ids, nunca el nombre) y el intercambio de tokens: `identity.token-exchanged` (agente y proveedor) cuando entra un agente
 activo. Lo demás **no** se audita: un token que no verifica no prueba a nadie, y una identidad que el proveedor respaldó pero que
-ningún agente activo tiene es una cuenta del proveedor, no de Tasuke; cada intento sería una fila de un outbox que no se purga y
-cualquier cuenta corriente del proveedor podría hacerlo crecer. Esos casos se registran en el log con una razón constante (y el
+ningún agente activo tiene es una cuenta del proveedor, no de Tasuke; cada intento sería una fila del outbox y otra de la auditoría, que duran meses, y
+cualquier cuenta corriente del proveedor podría hacerlas crecer. Esos casos se registran en el log con una razón constante (y el
 nombre del proveedor, un slug de configuración, nunca el sujeto ni una referencia suya: un hash de un correo se invierte con un
 diccionario) y están limitados por tasa. Ni el token, ni el sujeto, ni los claims, ni el correo ni el nombre del agente van en un
 evento.

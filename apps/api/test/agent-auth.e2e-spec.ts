@@ -120,7 +120,7 @@ describe('agent authentication through the app (ADR-0016)', () => {
       expect(await everythingStored()).not.toMatch(new RegExp(`${SUBJECT}|${token}|Ada Lovelace|ada@example`));
     });
 
-    // The provider's accounts are not Tasuke's: any ordinary account could grow an outbox that is never purged, so an identity no active agent holds is LOGGED (the provider and a
+    // The provider's accounts are not Tasuke's: any ordinary account could grow an outbox and an audit trail that are kept for months, so an identity no active agent holds is LOGGED (the provider and a
     // constant reason), never audited, and the log never names the subject.
     it('logs, and does not audit, an identity the provider vouched for but no active agent holds: the provider and a constant reason, never the subject', async () => {
       const before = await exchangeEvents();
@@ -132,7 +132,7 @@ describe('agent authentication through the app (ADR-0016)', () => {
       expect(await everythingStored()).not.toMatch(new RegExp(`nobody-linked|${SUBJECT}`));
     });
 
-    // A credential that did not verify proves nobody: a row per attempt would let anyone grow a store that is never purged, so these are logged and rate limited, not audited.
+    // A credential that did not verify proves nobody: a row per attempt would let anyone grow stores that are kept for months, so these are logged and rate limited, not audited.
     it('audits nothing for a token that does not verify: a bad signature, an expired token, the wrong audience or issuer, garbage', async () => {
       const wrongKey = (await generateKeyPair('ES256')).privateKey;
       const before = await exchangeEvents();

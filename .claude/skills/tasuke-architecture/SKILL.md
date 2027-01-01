@@ -191,8 +191,8 @@ Ready-to-copy examples are in the references listed at the end.
 
 - Aggregates record domain events; the repository persists them to an `outbox`
   collection **in the same transaction** as the aggregate, from Phase 1 (so MongoDB always runs as
-  a replica set: local Compose, CI and production, ADR-0021/0022). Events are never deleted after
-  publishing; retention is pending an ADR.
+  a replica set: local Compose, CI and production, ADR-0021/0022). A delivered event
+  is deleted after 90 days and the audit trail after its own period (ADR-0191 §6): never build on an older event.
 - Phase 1 has no broker: an in-process dispatcher claims pending events like the relay does and
   hands them to local idempotent handlers (inbox per consumer and event). The first one is the
   audit projection (`audit_entries`, append-only, ids and facts only). The ticket history (ADR-0067) is
@@ -208,7 +208,7 @@ Ready-to-copy examples are in the references listed at the end.
   (golden rule 7).
 - A fact that changes no aggregate (the token exchange let somebody in) is recorded through the `EventRecorder` port (`AggregateWriter.record`): straight to the outbox
   with aggregate version 0, the payload validated against its contract before anything is written, joining the unit of work it is called in. Use it sparingly: an
-  event per unauthenticated attempt would grow an outbox that is never purged (ADR-0021), so only facts about a verified identity are recorded.
+  event per unauthenticated attempt would grow the outbox and the audit trail, which are kept for months (ADR-0191 §6), so only facts about a verified identity are recorded.
 - **Time-based work never uses broker delays.** Create a document in
   `scheduled_tasks` (`{ type, payload, runAt, status }`); the scheduler polls every few
   seconds and claims tasks with an atomic conditional update:

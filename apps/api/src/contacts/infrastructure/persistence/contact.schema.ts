@@ -17,13 +17,10 @@ export interface GroupIdentityDoc {
 }
 
 /**
- * RETENTION (Ley 21.719, Phase 4): everything that identifies a person is kept apart so that an anonymizer clears it in
- * one place. That is the `pii` subdocument (address and display name) and the external user ids inside `identities` and
- * `groupIdentities`: an update that sets `pii` to a tombstone and empties both arrays anonymizes a contact. What somebody said of an incident
- * (`affectedBy`) goes with them too: that update also unsets it. Nothing personal lives anywhere
- * else in this document, and nothing personal ever reaches an event, a log line, a span or the audit trail. The company
- * link is an id and stays, and so do the products that know the contact (ids). The search keys of the name (ADR-0057) are derived from it and live
- * in `pii` with it, so the tombstone clears them too. The anonymizer itself is not built yet; this layout is what it relies on (see its test).
+ * What identifies a person is kept apart: the `pii` subdocument (address, display name and the search keys made from it, ADR-0057) and the external user ids
+ * inside `identities` and `groupIdentities`. Nothing personal lives anywhere else in this document, except what somebody said of an incident (`affectedBy`),
+ * and nothing personal ever reaches an event, a log line, a span or the audit trail. An erasure deletes the whole document (ADR-0191 §4), and so does its
+ * period when the contact has no ticket (§6, by `lastActivityAt`).
  */
 export interface ContactDoc extends VersionedDoc {
   /** ADR-0030 §6: the tenant the contact belongs to, stamped by the TenantScopedCollection. A contact is shared by the products of its tenant, never across tenants. */
@@ -56,11 +53,11 @@ export interface ContactDoc extends VersionedDoc {
     displayName: string;
     /** `searchTokens(displayName)`: the words of the name without accents or capitals, what the directory searches by prefix (ADR-0057). Derived on every save. */
     nameTokens: string[];
-    /** The address the bounce flag is about (ADR-0061 §8); null when there is no flag. Personal data: the anonymizer clears it with the rest of `pii`. */
+    /** The address the bounce flag is about (ADR-0061 §8); null when there is no flag. Personal data. */
     bouncedEmail?: string | null;
     /**
      * ADR-0092 §1: the normalized domain of `email`, derived on every save (null when there is no address). Under `pii` because a domain of one's own can
-     * identify a person: the anonymizer clears it with the rest. Absent on contacts stored before it until migration 2026-10-29-001 backfills it.
+     * identify a person. Absent on contacts stored before it until migration 2026-10-29-001 backfills it.
      */
     emailDomain?: string | null;
   };

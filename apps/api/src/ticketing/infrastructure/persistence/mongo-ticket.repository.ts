@@ -238,7 +238,7 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     messageCount: s.messageCount,
     // Null, never absent: an update that left the field out would keep what the document had.
     origin: originDocOf(s.origin),
-    // Subject and context null, never absent: clearing them is an update. ADR-0021 (Fase 4): what may identify a person, in one place for the anonymizer.
+    // Subject and context null, never absent: clearing them is an update. ADR-0191 §4: what may identify a person, in one place for an erasure.
     pii: { subject: s.subject, originalSubject: s.originalSubject, excerpt: s.excerpt, systemContext: systemContextDocOf(s.systemContext), customFieldTexts: customFields.texts },
     sla:
       s.sla === null

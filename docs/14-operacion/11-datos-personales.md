@@ -1,7 +1,7 @@
 ---
 # Published on the documentation site by apps/site (Starlight).
 title: "Datos personales"
-description: "Atender a quien pide ver sus datos, llevárselos o que se eliminen, qué se elimina y qué queda, los respaldos, y qué hacer ante una filtración."
+description: "Atender a quien pide ver sus datos, llevárselos o que se eliminen, cuánto se guarda cada dato, los respaldos, y qué hacer ante una filtración."
 slug: guias/operacion/datos-personales
 sidebar:
   order: 2.11
@@ -9,7 +9,7 @@ sidebar:
 
 # Datos personales
 
-Cómo atender a una persona que pide algo sobre sus datos y qué hacer ante una filtración. Forma parte de la guía de
+Cómo atender a una persona que pide algo sobre sus datos, cuánto se guarda cada uno y qué hacer ante una filtración. Forma parte de la guía de
 [operación de la instalación autohospedada](../14-operacion.md). Lo que se decidió, y por qué, está en
 [ADR-0191](../adr/0191-derechos-sobre-los-datos-personales.md).
 
@@ -33,7 +33,7 @@ día en que vence.
 
 - **El permiso no lo tiene nadie al instalar.** Lo da y lo quita el administrador de la organización, y queda en la auditoría.
 - **Nadie se lo da a sí mismo.** Si la organización tiene un solo administrador, tiene que nombrar a otra persona.
-- **Abre solo «Privacidad».** No da acceso a la bandeja ni a los tickets.
+- **Abre «Privacidad»** y deja leer, sin cambiarla, la página «Retención de datos». No da acceso a la bandeja ni a los tickets.
 
 ## Plazos
 
@@ -139,6 +139,45 @@ marca «Ya las eliminé».
 - **No se pueden recuperar** los correos ya enviados ni lo que leyó un asistente de IA conectado.
 - **Si los tickets se importaron de Zendesk,** el original sigue allá y la solicitud no lo lista. Hay que eliminarlo en
   Zendesk mientras esa cuenta exista. Tasuke Desk no lo vuelve a traer.
+
+## Cuánto se guarda
+
+Además de lo que pide cada persona, los datos vencen solos. Los plazos están en **«Retención de datos»** y los cambia el
+administrador de la organización.
+
+| Dato | Plazo |
+|---|---|
+| Tickets resueltos o cerrados | 24 meses, o lo que se elija: de 1 mes a 10 años, para toda la organización o para un producto |
+| Tickets descartados | 90 días |
+| Clientes sin tickets | 24 meses desde la última vez que escribieron o entraron, con lo que leyeron y sus certificados |
+| Registro de auditoría | 24 meses, o lo que se elija. Nunca menos que el ticket que más dura |
+| Eventos internos del sistema | 90 días desde que se entregaron |
+| Adjuntos | Con su ticket, o antes si se configuró [su propio plazo](02-respaldo-y-restauracion.md#retención-de-los-adjuntos) |
+
+> **Antes de guardarlos en producción,** un abogado tiene que confirmar los plazos ⚖: algunos países obligan a conservar ciertos
+> registros más tiempo.
+
+**Para encenderlos:**
+
+1. Abrir «Retención de datos» y elegir los plazos. Mientras nadie los guarde no se borra nada, y la página dice cuántos tickets
+   alcanzarían.
+2. Guardar y confirmar esa cantidad. **No se puede deshacer:** alargar un plazo después no recupera lo ya borrado.
+3. Desde ese momento, una vez al día se borra lo que cumplió su plazo.
+
+**Un ticket vencido queda igual que el de una persona eliminada:** pierde los textos, los archivos y de quién era, y
+[conserva lo estadístico](#qué-se-elimina-y-qué-queda).
+
+**No vencen:**
+
+- **Un ticket abierto.** Si se reabre, su plazo vuelve a empezar cuando se resuelva de nuevo.
+- **Un ticket que un responsable de privacidad decidió conservar** en una solicitud, aunque ya esté cerrada.
+- **Los tickets de quien tiene una solicitud abierta,** hasta que se cierre.
+
+**Conviene saber:**
+
+- **Un ticket importado de Zendesk** cuenta desde el día en que se importó, no desde que se resolvió allá.
+- **Las copias en Slack, Linear y Gmail** de un ticket vencido siguen allá: por ahora hay que eliminarlas a mano.
+- **Si algo falla,** se intenta otra vez al día siguiente y queda [en los registros](03-logs.md#plazos-de-los-datos).
 
 ## Respaldos
 

@@ -5,13 +5,13 @@ import type { Binary } from '../../../shared/infrastructure/persistence/uuid-bin
 export const TICKETS_COLLECTION = 'tickets';
 
 /**
- * RETENTION (Ley 21.719, Phase 4, ADR-0021): what identifies the requester is kept apart so that an anonymizer clears it in one
+ * What identifies the requester is kept apart so that an erasure, asked for or by its period (ADR-0191 §4, §6), clears it in one
  * place: the `contact.pii` subdocument (name and address as they were when the ticket was opened). The company is an id and stays,
  * and so do the other ids. The `externalId` is whatever the sender chose and is NOT personal data of the contact by construction,
  * but a sender may put anything in it: it never reaches an event, a log line or a span. The subject and the excerpt of the first message (ADR-0039), the system
  * context (ADR-0118 §8) and the free text of the TEXT custom field values (ADR-0118 §3, any fill) are personal data too and live apart in the `pii` subdocument;
  * the structured values (options, numbers, dates, checkboxes) stay in `customFields`, where the filter and its index read them. Nothing personal lives anywhere
- * else in this document, and the anonymizer itself is not built yet; this layout is what it relies on (see its test). A document of the layout before
+ * else in this document. A document of the layout before
  * migration 2026-11-21-001 (or one an older pod wrote) keeps the context and the texts outside `pii`: the repository reads both layouts.
  */
 export interface TicketDoc extends VersionedDoc {
@@ -77,7 +77,7 @@ export interface TicketDoc extends VersionedDoc {
   origin: { kind: string; ticketId: Binary; messageId: Binary | null } | null;
   /**
    * What the ticket is about (ADR-0039): the subject the creator sent or the help desk wrote, and an excerpt of the first customer message. PERSONAL DATA of the ticket, kept
-   * apart from the rest so that the anonymizer of Phase 4 clears it in one update, like `contact.pii`. `subject` is null, never absent, for a ticket without one (an update
+   * apart from the rest so that an erasure clears it in one update, like `contact.pii`. `subject` is null, never absent, for a ticket without one (an update
    * that left the field out would keep what the document had). A ticket stored before ADR-0039 has no `pii` at all: that is no subject and no excerpt.
    */
   pii: {

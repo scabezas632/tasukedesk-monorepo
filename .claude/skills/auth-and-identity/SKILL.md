@@ -195,8 +195,8 @@ person. Rules:
 - Built: `ExchangeAgentToken` records its own audit event through an `EventRecorder` (the exchange changes no aggregate): `identity.token-exchanged` (`agentId`,
   `provider`; actor the agent) once an active agent was let in. The token is issued FIRST and the event recorded after, so the audit never claims a token that was
   never issued; if recording fails the fault propagates and the token is not handed out. Nothing else is audited: a token that does not verify proves nobody, and an
-  identity the provider vouched for that no active agent holds is an account of the provider, not of Tasuke (a row per attempt would let anyone grow an outbox that is
-  never purged). Both are LOGGED with a constant reason (`token_exchange_failed reason=...`; the second also `provider=<slug>`, a configuration value) and rate limited.
+  identity the provider vouched for that no active agent holds is an account of the provider, not of Tasuke (a row per attempt would let anyone grow an outbox and an
+  audit trail that are kept for months). Both are LOGGED with a constant reason (`token_exchange_failed reason=...`; the second also `provider=<slug>`, a configuration value) and rate limited.
   Never the subject, a hash or reference of it (a hashed e-mail is reversible with a dictionary), the token or a claim in an event or a log.
 - Built: the door has two limits, in-memory fixed windows per process, 429 `RATE_LIMITED` + `Retry-After`, numbers from env (`EXCHANGE_RATE_LIMIT_IDENTITY`,
   `EXCHANGE_RATE_LIMIT_IDENTITY_WINDOW_SECONDS`, `EXCHANGE_RATE_LIMIT_ADDRESS`, `EXCHANGE_RATE_LIMIT_ADDRESS_WINDOW_SECONDS`; defaults 30/60 s and 600/60 s; docs/07).

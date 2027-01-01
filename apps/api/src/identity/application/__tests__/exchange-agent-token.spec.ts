@@ -231,7 +231,7 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
       expect(JSON.stringify(error)).not.toContain('sub-1');
     });
 
-    // A credential that did not verify proves nobody and costs the attacker nothing: an audit row for each would let anyone grow a store that is never purged (ADR-0021),
+    // A credential that did not verify proves nobody and costs the attacker nothing: an audit row for each would let anyone grow stores that are kept for months (ADR-0191 §6),
     // so those are logged (a constant reason) and rate limited, not audited.
     it.each([
       ['a token that does not verify', new AuthenticationFailedError('BAD_SIGNATURE')],

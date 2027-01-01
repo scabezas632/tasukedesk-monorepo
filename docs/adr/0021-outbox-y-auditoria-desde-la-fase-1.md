@@ -58,6 +58,10 @@ Hasta entonces se conservan íntegros; como solo contienen ids, la anonimizació
 colecciones que guardan datos personales (contactos, mensajes e instantánea de contacto del
 ticket).
 
+> **Reemplazado por [ADR-0191](0191-derechos-sobre-los-datos-personales.md) §6 (2027-01-01):** un evento entregado se borra
+> a los 90 días y la auditoría a los 24 meses, o lo que la organización elija, desde que su administrador guarda los plazos.
+> Nunca se borra un evento pendiente, uno que falló ni uno con clave de deduplicación (ADR-0075).
+
 ## Consecuencias
 - El almacenamiento del outbox crece sin tope hasta que se defina la retención.
 - La Fase 2 agrega el relay y RabbitMQ sin tocar los repositorios; los eventos de la Fase 1 ya

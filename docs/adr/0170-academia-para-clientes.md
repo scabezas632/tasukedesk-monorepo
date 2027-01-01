@@ -591,7 +591,7 @@ La academia suma datos nuevos de cada persona: avance, intentos, votos y certifi
 - **Lo que completó lo ven los editores del producto**, con su nombre, su empresa, el día y el certificado que abrió. El
   aviso está junto a «Marcar como leído», antes de pulsarlo, y en cada examen. Borrar lo que se guarda de una persona borra
   también su avance y sus certificados. Completar algo o hacer un examen no es un evento, porque ni el outbox ni la
-  auditoría se purgan.
+  auditoría se borran con los datos de una persona.
 - **Lo que leyó antes de un ticket se borra a los 12 meses** *(decidido por el dueño del producto, 2026-12-24)*. En la
   etapa 1 el aviso va bajo las sugerencias, antes de abrir un artículo: dice que el equipo de soporte puede verlo. Lo que
   abre en la academia se guarda por el mismo tiempo, y el aviso está al pie de su menú y arriba de cada artículo. En un

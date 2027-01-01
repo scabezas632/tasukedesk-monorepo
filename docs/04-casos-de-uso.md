@@ -140,8 +140,8 @@ productos (`ListContacts`, `GetContact`; el correo solo la mesa de ayuda, ADR-00
 
 ### Retención de los adjuntos (ADR-0072)
 
-Una configuración de la **organización**, «Conservar los adjuntos», en la página «Retención de datos» de la configuración
-de la organización: cuántos días se conservan los adjuntos de los tickets antes de borrar su contenido y su nombre.
+Una configuración de la **organización**, «Conservar los adjuntos», en la página «Retención de datos», solo en una instalación
+propia. Está junto a los [plazos de los demás datos](#plazos-de-los-datos-adr-0191): cuántos días se conservan los adjuntos de los tickets antes de borrar su contenido y su nombre.
 
 | Qué | Regla |
 |---|---|
@@ -172,6 +172,31 @@ versión anterior hasta **35 días más**; con GridFS, en los respaldos de `mong
 | `GET /v1/installation/attachment-retention` | `GetAttachmentRetention` | 200 `{ days, startsFrom, configured, configuredAt }` | `TENANT_ADMIN` o un `PRODUCT_ADMIN`. Sin guardar: 90 días, `TICKET_RESOLVED`, `configured: false` |
 | `GET /v1/installation/attachment-retention/preview?days=&startsFrom=` | `PreviewAttachmentRetention` | 200 `{ count, bytes }` | Los mismos lectores. No borra nada; cuenta con el mismo corte que usa la tarea. Fuera de rango, 422 `VALIDATION_FAILED` |
 | `PUT /v1/installation/attachment-retention` | `ConfigureAttachmentRetention` | 200 con la configuración vigente | Solo `TENANT_ADMIN`. `{ days, startsFrom, confirmedCount }`; `startsFrom` es `TICKET_RESOLVED` o `UPLOADED`. Fuera de rango, 422 (`VALIDATION_FAILED` por el esquema; `INVALID_ATTACHMENT_RETENTION_DATA` si lo rechaza el caso de uso) |
+
+### Plazos de los datos (ADR-0191)
+
+La tarjeta «Plazos de los datos» de la página «Retención de datos», en una instalación propia y en la versión alojada. Dice cuánto
+dura cada dato. Qué queda de un ticket vencido está en [Datos personales](14-operacion/11-datos-personales.md#cuánto-se-guarda).
+
+| Dato | Plazo | Desde |
+|---|---|---|
+| Tickets resueltos o cerrados | **24 meses por defecto**, de 1 a 120. Cada producto puede tener el suyo | Que se resolvió o se cerró por última vez. Uno importado, desde su importación |
+| Tickets descartados | 90 días, fijo | Que se descartó |
+| Clientes sin tickets | 24 meses, fijo | Su última actividad |
+| Auditoría | **24 meses por defecto**, de 1 a 120, y nunca menos que el ticket que más dura | El hecho |
+| Eventos internos entregados | 90 días, fijo | Su entrega. No se borran los pendientes, los fallidos ni los que tienen clave de deduplicación (ADR-0075) |
+
+**Nada se borra hasta que un `TENANT_ADMIN` guarda los plazos** y confirma cuántos tickets alcanzan. Esa confirmación enciende
+todos, también los fijos. Alargar un plazo no recupera lo ya borrado.
+
+| Ruta | Caso de uso | Respuesta | Reglas clave |
+|---|---|---|---|
+| `GET /v1/privacy/retention` | `GetDataRetention` | 200 con los plazos, los fijos, `version` y `configuredAt` | `TENANT_ADMIN`, un `PRODUCT_ADMIN` o quien tiene el permiso «Responsable de privacidad»; a los demás, 403. Sin guardar, los propuestos y `configuredAt: null` |
+| `POST /v1/privacy/retention/preview` | `PreviewDataRetention` | 200 `{ tickets, discarded }` | Los mismos lectores. Cuántos tickets perderían hoy sus datos con esos plazos, y cuántos de ellos están descartados. No borra nada |
+| `PUT /v1/privacy/retention` | `ConfigureDataRetention` | 200 con los plazos vigentes | Solo `TENANT_ADMIN`. `{ ticketMonths, auditMonths, products, expectedVersion, confirmedTickets }`. 422 `INVALID_DATA_RETENTION` si la auditoría dura menos que los tickets; 409 `DATA_RETENTION_REACH_GREW` si alcanza más tickets que los confirmados; 409 `CONCURRENT_MODIFICATION` si otra persona los cambió. Eventos `privacy.retention-configured` y, por cada producto que cambió, `privacy.product-retention-configured` |
+
+El sistema, sin ruta: **aplicar los plazos** (`ApplyRetention`, tarea `privacy.apply-retention`), una vez al día desde que se
+guardan, por lotes. Registra `privacy.retention-applied` con el tipo de dato y la cantidad.
 
 ### Solicitudes sobre datos personales (ADR-0191)
 

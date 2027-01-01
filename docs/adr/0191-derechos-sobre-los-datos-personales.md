@@ -1,7 +1,7 @@
 # ADR-0191: Derechos sobre los datos personales y cuánto se guardan
 
 - Estado: Aceptada (2026-12-31)
-- Implementación: Parcial (están las etapas 1, borrar, y 2, ver y llevarse, sin publicar; faltan las etapas 3 a 5 y la revisión legal de lo marcado con ⚖)
+- Implementación: Parcial (están las etapas 1, borrar, 2, ver y llevarse, y 3, plazos, sin publicar; faltan las etapas 4 y 5 y la revisión legal de lo marcado con ⚖)
 - Fecha: 2026-12-31
 - Decidido por el dueño del producto, 2026-12-31: Tasuke Desk toma como base el reglamento europeo (RGPD), y al borrar a
   una persona se elimina lo personal de sus tickets y se conserva lo estadístico (§4). Las solicitudes las atiende quien
@@ -216,7 +216,8 @@ producto (2026-12-31); los demás son propuestos ⚖:
 | Auditoría | 24 meses por defecto, configurable | El hecho |
 
 - **Nada se borra hasta que el administrador de la organización guarda el plazo** y confirma cuántos tickets alcanza, igual
-  que con los adjuntos (ADR-0072 §10). Hasta entonces la tarea solo informa.
+  que con los adjuntos (ADR-0072 §10). Hasta entonces no corre ninguna tarea, y la página dice cuántos tickets alcanzarían
+  los plazos propuestos.
 - **El plazo de los tickets se configura** para toda la organización, y cada producto puede tener el suyo. Va de 1 mes a 10
   años *(propuesto)*, sin «guardar siempre», igual que los adjuntos (ADR-0072). Los demás plazos son de la organización.
 - **La auditoría nunca dura menos que los tickets.** Si un producto los guarda 5 años, la auditoría de la organización
@@ -227,6 +228,21 @@ producto (2026-12-31); los demás son propuestos ⚖:
 - **Los eventos y la auditoría solo guardan ids,** pero el id de un contacto todavía agrupa los hechos de una persona. Por
   eso también vencen. Antes de borrar eventos hay que comprobar que ninguna clave de deduplicación (ADR-0075) siga
   haciendo falta.
+
+**Precisiones al construirlo (2027-01-01).** El texto de arriba no las decía:
+
+- **Una sola confirmación enciende todos los plazos.** Se eligen el de los tickets y el de la auditoría; los demás son fijos.
+- **Lo que no vence:** un ticket abierto, el que un responsable de privacidad decidió conservar (§4) y los de quien tiene una
+  solicitud abierta, hasta que se cierre. Si no, podría borrarse lo que la persona pidió ver.
+- **Un ticket importado** cuenta desde el día en que se importó, como sus adjuntos (ADR-0072). La importación no trae de vuelta
+  uno que ya venció.
+- **Un contacto sin tickets** se elimina con todo lo suyo, también lo que leyó, su avance en los cursos y sus certificados.
+  Cuentan como actividad escribir, entrar al widget o a la academia. A los que ya existían, los 24 meses les corren desde que se
+  actualiza a la versión que trae los plazos. Quien escribió en el ticket de otra persona, o está en copia, espera a que ese
+  ticket se borre.
+- **Un evento con clave de deduplicación no se borra nunca:** la clave es lo que impide decir lo mismo dos veces. Son pocos,
+  como los avisos de las metas por nivel, y solo llevan ids.
+- **Las copias en Slack, Linear y Gmail** de un ticket que venció siguen allá hasta la etapa 5.
 
 ### 7. Las copias fuera de Tasuke Desk
 

@@ -382,7 +382,7 @@ Debajo de sus propias páginas, el menú de Shirase tiene la configuración de l
 - **Regla 3:** la conexión es un adaptador con un actor identificado, y solo prepara borradores.
 - **«Me pasa lo mismo»** guarda contacto, comunicado y fecha. Quiénes son lo ve solo la mesa de ayuda del producto que
   conoce a ese contacto; los demás ven la cantidad. Se borra 90 días después del cierre *(propuesto)* o con los datos de esa
-  persona. No es un evento, porque ni el outbox ni la auditoría se purgan.
+  persona. No es un evento, porque ni el outbox ni la auditoría se borran con esos datos.
 
 ### 11. Etapas
 

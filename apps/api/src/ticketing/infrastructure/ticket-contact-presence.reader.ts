@@ -37,7 +37,7 @@ export class TicketContactPresenceReader implements ContactTicketPresenceReader,
   async replyRecipientOfTicket(ticketId: string): Promise<Option<string>> {
     const id = canonicalUuid(ticketId);
     if (id === undefined) return None;
-    // Typed as what the projection may return: the anonymizer (Phase 4, ADR-0021) may leave `contact.pii` null, unset or empty.
+    // Typed as what the projection may return: a ticket without its personal data (ADR-0191 §4) may have `contact.pii` null, unset or empty.
     const doc: { contact?: { pii?: { email?: unknown } | null } } | null = await this.tickets.findOne({ _id: toBinary(id) }, { projection: { 'contact.pii.email': 1 } });
     const email = doc?.contact?.pii?.email;
     return typeof email === 'string' ? Some(email) : None; // an anonymized ticket keeps no address

@@ -92,8 +92,8 @@ tanto no quede apuntando a algo eliminado.
 - **Un borrador por contexto.** Cada contexto implementa un puerto (`ProductDataEraser`) que cuenta y borra lo suyo;
   `DeleteProduct` los llama a todos en la misma transacción, y si uno falla no se borra nada. Los archivos guardados
   (logos, firmas, archivos de respuestas rápidas) se borran después de confirmar la transacción.
-- La auditoría, el outbox y los hechos de analytics no se borran: conservan el registro de lo que pasó, incluida la
-  eliminación.
+- La auditoría, el outbox y los hechos de analytics no se borran con el producto: conservan el registro de lo que pasó,
+  incluida la eliminación. Los dos primeros tienen su propio plazo ([ADR-0191](0191-derechos-sobre-los-datos-personales.md) §6).
 - **Dónde se usa.** Antes de eliminar, `GET /v1/products/:productId/usages` (200) dice cuántos tickets y derivaciones
   lo relacionan (bloquean) y cuántos elementos de cada tipo se borrarán con él (equipos, reglas, claves, contactos,
   buzones, etc.), qué agentes perderán su rol y si el producto sigue activo (`active`).

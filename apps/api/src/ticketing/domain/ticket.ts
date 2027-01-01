@@ -23,7 +23,7 @@ import type { TicketField } from './ticketing.errors.js';
 /**
  * What the ticket remembers of the requester when it is opened (docs/03), so that history does not change when the contact
  * does. PERSONAL DATA: `displayName` and `email` never leave the ticket by an event, a log line or a span (golden rule 7) and a
- * stored ticket keeps them apart under `pii`, where the anonymizer of Phase 4 clears them (ADR-0021, Ley 21.719). The company
+ * stored ticket keeps them apart under `pii`, where an erasure clears them (ADR-0191 §4). The company
  * is an id and stays.
  */
 export interface TicketContactSnapshot {
@@ -84,7 +84,7 @@ export interface TicketSnapshot {
   origin: TicketOrigin | null;
   /**
    * What the ticket is about, in the words of its creator and later of the help desk (ADR-0039); `null` when it has none. PERSONAL DATA: a person typed it. Never in an event, a
-   * log line or a span; a stored ticket keeps it under `pii`, where the anonymizer of Phase 4 clears it (ADR-0021).
+   * log line or a span; a stored ticket keeps it under `pii`, where an erasure clears it (ADR-0191 §4).
    */
   subject: string | null;
   /**

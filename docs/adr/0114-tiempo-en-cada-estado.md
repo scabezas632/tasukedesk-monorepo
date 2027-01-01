@@ -182,6 +182,10 @@ estado de los tickets. ADR-0021 deja la retención para la Fase 4. **El ADR de r
 eventos o si esta proyección pasa a ser el registro durable del tiempo en cada estado; mientras no exista, el outbox no
 se purga y la dependencia se cumple.
 
+> **Decidido por [ADR-0191](0191-derechos-sobre-los-datos-personales.md) §6 (2027-01-01):** esta proyección es el registro
+> durable. Los eventos entregados se borran a los 90 días desde que la organización guarda sus plazos, así que la carga inicial
+> tiene que haber corrido antes, y corre al actualizar. Después ya no se puede reconstruir lo anterior a esos 90 días.
+
 ### 9. Preguntas abiertas
 
 Ninguna: el dueño del producto resolvió las de la propuesta y del diseño el 2026-11-16 (§1.7 a §1.14).

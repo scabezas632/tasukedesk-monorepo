@@ -194,7 +194,7 @@ ticket whose status category is `NEW` and that never had a public agent reply in
 - `RestoreDiscardedTicket`: same roles, within 30 days (from the `Clock`), back to the previous
   state (`PENDING_TRIAGE`, or the `NEW` status it had; the product default if that was archived).
   Emits `TicketRestored`. The SLA still counts from creation.
-- Content purge of discarded tickets follows the Phase 4 retention policy (pending). Sender
+- A discarded ticket loses its personal data after 90 days (`DataRetention`, ADR-0191 §6). Sender
   blocklists are out of scope. A customer message on a `DISCARDED` ticket: widget and API get 409 `CONVERSATION_CLOSED` and nothing is
   stored (ADR-0035 section 3); the email variant (stored, no reopening, one system notice for `NOT_SUPPORT`) is Phase 2.
 
@@ -420,8 +420,8 @@ Implemented in `contacts` (ADR-0032): `ResolveContact` runs the chain and answer
 `Company` and `Contact` are global (not per product); a contact is unique by normalized e-mail and by `(productId,
 externalUserId)`, a company by name and by domain (partial unique indexes; the loser of a race is re-resolved). Only token
 claims update a contact, a token never takes another contact's address, and a `company` claim only names an existing
-company. Events carry ids only; personal data lives under `pii` and the external user ids so a future anonymizer can clear
-it (Ley 21.719). `CreateCompany`/`RenameCompany`/`AddCompanyDomain`/`RemoveCompanyDomain`: `PLATFORM_ADMIN` (renaming and removing are idempotent: the same name or a domain the company lacks writes nothing; a removed domain frees it and leaves linked contacts linked); `LinkContactToCompany`: `PRODUCT_ADMIN` of a
+company. Events carry ids only; personal data lives under `pii` and the external user ids so that an erasure finds
+it (ADR-0191). `CreateCompany`/`RenameCompany`/`AddCompanyDomain`/`RemoveCompanyDomain`: `PLATFORM_ADMIN` (renaming and removing are idempotent: the same name or a domain the company lacks writes nothing; a removed domain frees it and leaves linked contacts linked); `LinkContactToCompany`: `PRODUCT_ADMIN` of a
 product that knows the contact (a token of the product identified them, or they have a ticket in it; an article they opened puts them only in the directory of contacts, ADR-0170 §10). From a ticket, `LinkTicketCustomerToCompany` (ADR-0041, ticketing, through the `ContactCompanyLinker` port) links the customer and updates the company in that ticket's snapshot and, on request, in the customer's other open tickets, in one transaction (event `ticketing.ticket-company-changed`, ids only). A product's customer identity (issuer, key set URL, algorithms) is set by
 `ConfigureCustomerIdentity` (`PRODUCT_ADMIN`).
 

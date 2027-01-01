@@ -326,6 +326,7 @@ Los filtros por grupo de productos y por alias no cambian quién ve un reporte: 
 | Cliente de Gmail | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Importar desde Zendesk | ❌ | ❌ | ❌ | ❌ | ✅ |
 | Motor de búsqueda de tickets | ❌ | ❌ | ❌ | ❌ | ✅ |
+| Plazos de los datos ([ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) §6). También los lee el responsable de privacidad | ❌ | ❌ | ❌ | Solo ver | ✅ |
 | Retención de adjuntos y contenido en integraciones | ❌ | ❌ | ❌ | Solo ver | ✅ |
 | Asistentes de IA: habilitarlos, sus permisos de contenido (incluido «Adjuntos», que Slackbot nunca recibe) y sus permisos de acciones: responder, editar tickets, notas internas, derivar y Linear (no para Slackbot) ([ADR-0104](adr/0104-contenido-de-los-tickets-en-los-clientes-mcp.md), [ADR-0153](adr/0153-responder-desde-un-cliente-mcp.md), [ADR-0156](adr/0156-modificar-tickets-desde-un-cliente-mcp.md)) | ❌ | ❌ | ❌ | Solo ver | ✅ |
 | Permitir que el administrador de cada producto encienda el contenido de sus productos para los asistentes de IA | ❌ | ❌ | ❌ | Solo ver | ✅ |

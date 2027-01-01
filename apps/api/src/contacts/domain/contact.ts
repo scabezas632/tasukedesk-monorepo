@@ -125,8 +125,8 @@ export function isValidGroupIdentity(identity: GroupIdentity): boolean {
  * product (an external identity per product), by e-mail, or both. Global like `Company`, so that the same person writing
  * to two products is the same contact. Uniqueness (one contact per address, one per external identity) is backed by
  * unique indexes, not by loading the others. EVERYTHING personal lives in `email`, `displayName` and the external user
- * ids; events carry ids only (golden rule 7), and the stored document keeps the personal fields apart so that a future
- * anonymizer can clear them in one place (Ley 21.719, Phase 4).
+ * ids; events carry ids only (golden rule 7), and the stored document keeps the personal fields apart. An
+ * erasure deletes the contact (ADR-0191 §4).
  */
 export class Contact extends AggregateRoot<string> {
   private constructor(private state: ContactSnapshot) {

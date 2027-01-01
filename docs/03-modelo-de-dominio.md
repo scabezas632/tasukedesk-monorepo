@@ -381,9 +381,9 @@ casillas de producto a la vez. Widget y API sin producto resoluble se rechazan.
 - El ticket nunca se borra y el cliente no recibe aviso. Se emite `TicketDiscarded` (auditado, con el motivo y el estado anterior).
 - `RestoreDiscardedTicket`: mismos roles, hasta 30 días después; vuelve al estado anterior. Mientras
   está descartado, sus relojes del SLA están en pausa y se reanudan con el tiempo acumulado
-  ([ADR-0059](adr/0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md)). La purga del contenido sigue
-  la retención de la Fase 4, salvo los adjuntos, que siguen la retención de la organización
-  ([ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md)).
+  ([ADR-0059](adr/0059-relojes-de-sla-ante-cambios-de-configuracion-triage-y-descarte.md)). A los 90 días de
+  descartado pierde sus datos personales ([ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) §6), y sus adjuntos pueden
+  irse antes, con la retención de la organización ([ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md)).
 
 ## Equipo y nivel (ADR-0019)
 
@@ -952,7 +952,7 @@ rutas están en [04](04-casos-de-uso.md).
 - **«Me pasa lo mismo»** (`MarkAffected`, §4) lo dice un contacto, una sola vez, de un incidente abierto que su widget le
   muestra: ni de una mantención, ni de uno resuelto, ni de uno que no es para él. No abre un ticket ni promete una respuesta.
   Se guarda en el documento del contacto (`affectedBy`: qué incidente y cuándo), sin cambiar su versión. **No es un evento:** ni
-  el outbox ni la auditoría se purgan.
+  el outbox ni la auditoría se borran con los datos de una persona.
 - **Cuántos son lo sabe quien ve los comunicados; quiénes son, solo la mesa de ayuda** de un producto que conoce a ese contacto
   (`ListAffectedCustomers`): su nombre, su empresa y cuándo lo dijo, nunca su correo. Publicar no lo da, ni ningún rol. El
   cliente no ve cuántos son.
@@ -1371,7 +1371,7 @@ rutas están en [04](04-casos-de-uso.md).
   Antes, el administrador del producto borra todo lo de una persona, también su avance y sus certificados, desde su ficha en
   Contactos. Quien abre o completa un artículo, o hace un examen, aparece ahí aunque no abra ningún ticket: ese producto pasa a
   conocerlo (`knownInProductIds`, ADR-0057) antes de que se guarde nada. Una lectura no es un evento, porque el outbox y la
-  auditoría no se purgan. El borrado sí deja uno, `knowledge.reader-erased`, con los ids del producto y del contacto.
+  auditoría no se borran con los datos de una persona. El borrado sí deja uno, `knowledge.reader-erased`, con los ids del producto y del contacto.
 - **Eventos** (`knowledge.article-created`, `-updated`, `-draft-discarded`, `-published`, `-archived`, `-restored`, `-renewed`,
   `-review-changed`): ids, número de versión, día de revisión y quién actuó. Nunca el título ni el texto. Los de un curso
   (`knowledge.course-created`, `-updated`, `-published`, `-archived`, `-restored`) llevan solo los ids del curso y del
@@ -1440,6 +1440,16 @@ El contexto `privacy` atiende lo que una persona pide sobre sus datos. Es de la 
   almacén de adjuntos, con todo lo que se eliminó alguna vez. Lo que tiene el archivo y no la colección es lo que trajo un
   respaldo. Guarda ids y huellas, nunca una dirección. La importación de Zendesk y el correo entrante lo consultan para no
   traer de vuelta un ticket ni un mensaje.
+- **Cuánto se guarda** (`DataRetention`, §6) es de la organización: meses de los tickets resueltos o cerrados, con uno propio por
+  producto si hace falta, y meses de la auditoría, que nunca son menos que los del ticket que más dura. Los dos van de 1 a 120.
+  Lo demás es fijo: tickets descartados y eventos entregados, 90 días; contactos sin tickets, 24 meses.
+  - **Nada vence hasta que alguien lo guarda** (`configuredAt`), con la cantidad de tickets que alcanza. Si al guardar son más que
+    los confirmados, no se guarda.
+  - **`ApplyRetention`** es la tarea diaria. Va por lotes y en orden: tickets, contactos, eventos y auditoría. Uno que falla
+    espera al día siguiente y no frena a los demás.
+  - **Un ticket vencido** pasa por el mismo borrado que pide una persona, así que queda igual (`erasedAt`). No vencen los que un
+    responsable conservó ni los de quien tiene una solicitud abierta.
+  - **Un contacto** guarda su última actividad (`lastActivityAt`): escribir, o entrar al widget o a la academia.
 - **Los eventos** (`privacy.*`) llevan ids, códigos y cantidades, nunca de quién son.
 
 ## Sesión del panel (ADR-0040)
@@ -1472,8 +1482,8 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
   `identity.token-exchanged` (`agentId`, `provider`; actor el agente) cuando entra un agente activo. Ni el token ni el sujeto ni los
   claims van en él. Lo demás **no** se audita: un token que no verifica no prueba a nadie, y una identidad que el proveedor respaldó
   pero que ningún agente activo tiene (por ejemplo una persona dada de baja que intenta volver) es una cuenta del proveedor, no de
-  Tasuke: cada intento sería una fila de un outbox que no se purga (ADR-0021) y cualquier cuenta del proveedor podría hacerlo
-  crecer. Ambos casos quedan en el log con una razón constante (el segundo, además, con el nombre del proveedor) y limitados por
+  Tasuke: cada intento sería una fila del outbox y otra de la auditoría, que duran meses (ADR-0191 §6), y cualquier cuenta del
+  proveedor podría hacerlas crecer. Ambos casos quedan en el log con una razón constante (el segundo, además, con el nombre del proveedor) y limitados por
   tasa. El token se emite primero y el evento se registra después, de modo que la auditoría nunca afirma un token que no existió;
   si no se puede registrar, el fallo se propaga y no se entrega ninguno.
 

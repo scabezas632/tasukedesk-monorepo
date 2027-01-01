@@ -259,6 +259,8 @@ clients are thin.
   release each agent has seen (`tasuke.changelog.seen.<agentId>`): «Nuevo» at the rail's version while the newest one is unseen, and the
   layout's `ChangelogAnnouncement` dialog for the newest release marked `announce: true` (once per agent; an agent who has seen none gets it
   only when it is the newest release; never over `/changelog`). Reserve `announce` for big changes.
+- «Retención de datos» (ADR-0191 §6) is one card per decision: `DataRetentionPanel.vue` (every period, hosted or not) and, only in an installation of their own,
+  `AttachmentRetentionPanel.vue`. A save sends the whole list of products with a period of their own, so the page waits for the products before it offers the form.
 - Code (components, composables, comments) in English; UI copy through i18n keys,
   Spanish first.
 - Target **Nuxt ~4.5.1** (`app/` source dir, `server/` for the BFF, `shared/`). Feature

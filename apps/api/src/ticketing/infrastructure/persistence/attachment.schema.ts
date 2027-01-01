@@ -5,7 +5,7 @@ export const ATTACHMENTS_COLLECTION = 'attachments';
 
 /**
  * What each file of a message is (ADR-0049 §1); the bytes live in the `AttachmentStore`. RETENTION (Ley 21.719, ADR-0021): the name a person gave the file
- * is the only personal field and lives under `pii`, where the Phase 4 anonymizer clears it with the message's body (ADR-0049 §8).
+ * is the only personal field and lives under `pii`, where an erasure clears it with the message's body (ADR-0191 §4).
  */
 export interface AttachmentDoc {
   _id: Binary;

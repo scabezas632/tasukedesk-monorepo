@@ -83,9 +83,10 @@ Indexes: `{ status: 1, nextAttemptAt: 1 }` (relay), `{ status: 1, leaseExpiresAt
 (lease reclaim), `{ aggregateType: 1, aggregateId: 1, aggregateVersion: 1 }` (replay and
 debugging), partial index on `status: 'failed'` (alerting).
 
-**No TTL and no purge on `outbox`** (ADR-0021): events are kept after publishing for the audit
-projection and for rebuilding projections. Retention is pending a Phase 4 ADR (Ley 21.719); do not
-add a TTL index before it exists.
+**No TTL on `outbox`** (ADR-0191 §6): `privacy.apply-retention` deletes, every day, what was delivered
+more than 90 days ago, once the organization saved its periods. Never a pending or failed row, nor one
+with a `dedupeKey` (ADR-0075): the row is what avoids saying it twice. So a projection that has to
+outlive those 90 days keeps its own data, and a backfill from the outbox only reaches that far.
 
 Not copied from the generic pattern: `tenantId` (Tasuke is multi-product, not multi-tenant) and
 `scheduledAt` for deferred publication (it would be a broker-side delay by another name).

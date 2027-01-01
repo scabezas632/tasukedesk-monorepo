@@ -57,6 +57,9 @@ Se elige la opción 3.
    ni purga (ADR-0021, «Retención»), así que hoy la ventana no tiene fin y cubre de sobra los reintentos del programador. El
    ADR de retención de la Fase 4 deberá conservar la clave (o una lápida) al menos durante la ventana de reintentos de las
    tareas que la usan.
+
+   > **Resuelto por [ADR-0191](0191-derechos-sobre-los-datos-personales.md) §6 (2027-01-01):** los eventos entregados se borran
+   > a los 90 días, salvo los que tienen clave, que se conservan. La ventana sigue sin fin.
 5. **Avisos de las metas por nivel.** La tarea `escalations.level-sla-notice` registra su hecho con la misma identidad que la
    clave de origen de sus avisos: derivación, tramo, reloj, tipo y tramo de vencimiento. Sigue registrándolo antes de avisar;
    un reintento ya no repite el hecho. Un tramo de vencimiento nuevo (un cambio de prioridad que saca al reloj del riesgo y

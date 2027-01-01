@@ -100,6 +100,10 @@ contarlo.
 - Alargar el plazo después de una expiración no recupera nada: el único camino es restaurar, y la siguiente corrida
   vuelve a borrar lo que siga vencido.
 
+**Con los [plazos de los demás datos](11-datos-personales.md#cuánto-se-guarda) pasa lo mismo:** un respaldo trae de vuelta los
+tickets, los contactos, los eventos y la auditoría que ya habían vencido, y la siguiente corrida diaria los vuelve a borrar. Si
+el respaldo es anterior al día en que se guardaron los plazos, hay que guardarlos otra vez.
+
 ## Restauración
 
 ```bash

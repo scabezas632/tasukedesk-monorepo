@@ -62,6 +62,22 @@ docker compose logs caddy mongo
   `heuristic`: qué señal la encontró). Nunca el texto de la firma, una URL ni un teléfono. Con las
   [métricas](04-salud-y-metricas.md#métricas) activas, `tasuke_email_signatures_detected_total` las cuenta por `source`.
 
+## Plazos de los datos
+
+La tarea diaria `privacy.apply-retention` ([ADR-0191](../adr/0191-derechos-sobre-los-datos-personales.md) §6) existe desde que la
+organización guarda sus [plazos](11-datos-personales.md#cuánto-se-guarda). Nunca escribe un nombre, una dirección ni un texto.
+
+| Línea | Qué dice |
+|---|---|
+| `retention_applied` | Un lote borrado: `kind` (`TICKETS`, `CONTACTS`, `EVENTS` o `AUDIT`) y `deleted`, cuántos |
+| `retention_ticket_failed` | Un ticket que no se pudo terminar (`ticketId`). Se intenta otra vez en el lote siguiente |
+| `retention_contact_failed` | Lo mismo para un contacto (`contactId`), que espera al día siguiente |
+| `retention_step_failed` | Un tipo de dato completo falló (`kind`). Los demás siguen, y ese vuelve al día siguiente |
+| `retention_run_failed` | No se pudo ni empezar. Vuelve al día siguiente |
+
+Las de error llevan `reason`, el nombre del error. **Una que se repite varios días** quiere decir que hay datos que ya no deberían
+estar.
+
 ## Adjuntos
 
 - **Retención** ([ADR-0072](../adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md)): la tarea diaria

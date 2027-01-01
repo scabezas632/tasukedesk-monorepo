@@ -130,12 +130,12 @@ describe('TicketContactPresenceReader (what LinkContactToCompany asks of ticketi
     expect((await inTenant(OTHER_TENANT_ID, () => reader.replyRecipientOfTicket(ticketId))).isNone()).toBe(true);
   });
 
-  // The anonymizer of Phase 4 (ADR-0021) is not built yet: whatever tombstone it leaves in `contact.pii`, an anonymized ticket keeps no address, which is None, never a throw.
+  // ADR-0191 §4: whatever an erasure leaves in `contact.pii`, an erased ticket keeps no address, which is None, never a throw.
   it.each([
     ['set to null', { $set: { 'contact.pii': null } }],
     ['unset', { $unset: { 'contact.pii': '' } }],
     ['emptied', { $set: { 'contact.pii': {} } }],
-  ])('names no address for an anonymized ticket whose contact pii was %s', async (_, tombstone) => {
+  ])('names no address for an erased ticket whose contact pii was %s', async (_, tombstone) => {
     await tickets.deleteMany({});
     const ticketId = await openFor(CONTACT, PRODUCT, 1);
     await tickets.collection.updateOne({ _id: new mongo.UUID(ticketId) } as never, tombstone);
