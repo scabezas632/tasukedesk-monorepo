@@ -32,14 +32,14 @@ export interface TicketingLinearTicketSourceDeps {
  * `LinearTicketSource` over the stores of the ticketing and products contexts, in the organization of the work in progress (ADR-0124 §2), as the Slack and
  * MCP adapters read them. The requester is their display name only (golden rule 7); the first PUBLIC message is cut where the customer's quote or signature
  * starts and to `MESSAGE_TEXT_MAX`, with the contacts' exact e-mails replaced (ADR-0104 §4) by the same redaction the composer applies to every text; its
- * files are named only, an expired one (no name left) not at all.
+ * files are named only, an expired one (no name left) not at all. A ticket whose data are frozen has nothing to send (ADR-0191 §5).
  */
 export class TicketingLinearTicketSource implements LinearTicketSource, LinearMessageSource {
   constructor(private readonly deps: TicketingLinearTicketSourceDeps) {}
 
   async contentOf(ticketId: string): Promise<Option<LinearTicketContent>> {
     const found = await this.deps.tickets.findById(ticketId);
-    if (found.isNone()) return None;
+    if (found.isNone() || found.unwrap().frozen) return None;
     const ticket = found.unwrap().toSnapshot();
     const redaction = await this.deps.texts.redactionOfTickets([ticket], EMAIL_MARK);
     const product = ticket.productId === null ? undefined : await this.deps.products.findById(ticket.productId);
@@ -73,7 +73,7 @@ export class TicketingLinearTicketSource implements LinearTicketSource, LinearMe
     const stored = message.toSnapshot();
     if (stored.ticketId !== ticketId) return None;
     const foundTicket = await this.deps.tickets.findById(ticketId);
-    if (foundTicket.isNone()) return None;
+    if (foundTicket.isNone() || foundTicket.unwrap().frozen) return None;
     const ticket = foundTicket.unwrap().toSnapshot();
     const redaction = await this.deps.texts.redactionOfTickets([ticket], EMAIL_MARK);
     const { text, truncated } = redaction.messageText(message, { cut: 'QUOTE_OR_SIGNATURE', image: LINEAR_COPY.image, maxLength: MESSAGE_TEXT_MAX });

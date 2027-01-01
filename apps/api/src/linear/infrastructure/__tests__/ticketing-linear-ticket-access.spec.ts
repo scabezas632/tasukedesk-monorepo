@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FROZEN_AT, officer } from '../../../../test/support/frozen-data.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { DomainError } from '../../../shared/kernel/domain-error.js';
@@ -47,5 +48,13 @@ describe('TicketingLinearTicketAccess', () => {
     const outage = new Error('mongo is down');
     await expect(accessWith(() => Promise.reject(outage)).accessOf(agent, TICKET)).rejects.toBe(outage);
     await expect(accessWith(() => Promise.resolve(Err(new TicketStoreFailedError()) as unknown as Answer)).accessOf(agent, TICKET)).rejects.toBeInstanceOf(TicketStoreFailedError);
+  });
+
+  it('works no ticket whose data are frozen, not even for the privacy officer, and says so (ADR-0191 §5)', async () => {
+    const answer = { level: 'READS', productId: 'p1', movedFromTicketId: null, frozen: true };
+
+    expect(await accessWith(() => viewOf({ productId: 'p1', frozenAt: FROZEN_AT, contentWithheld: true })).readingOf(agent, TICKET)).toEqual(answer);
+    expect(await accessWith(() => viewOf({ productId: 'p1', frozenAt: FROZEN_AT })).readingOf(officer(agent), TICKET)).toEqual(answer);
+    expect(await accessWith(() => viewOf({ productId: 'p1', frozenAt: FROZEN_AT })).accessOf(officer(agent), TICKET)).toBe('READS');
   });
 });

@@ -16,6 +16,8 @@ export interface LinearTicketReading {
   /** The ticket's product, `null` for a ticket in triage (no product) or without access. */
   readonly productId: string | null;
   readonly movedFromTicketId: string | null;
+  /** ADR-0191 §5: the data of its person are frozen, so nothing of it goes to Linear: no issue is offered for it. */
+  readonly frozen?: true;
 }
 
 /** ADR-0124 §2: who may see a ticket's Linear issue and ask for one. Implemented over the ticketing context's own read policy. */

@@ -29,6 +29,8 @@ export class TicketingLinearTicketAccess implements LinearTicketAccess {
     const view = read.unwrap();
     if (view.viewer !== 'AGENT') return none;
     const origin = view.origin;
-    return { level: view.readOnlyAccess === true ? 'READS' : 'WORKS', productId: view.productId ?? null, movedFromTicketId: origin?.kind === 'MOVE' ? origin.ticketId : null };
+    const reading = { productId: view.productId ?? null, movedFromTicketId: origin?.kind === 'MOVE' ? origin.ticketId : null };
+    if (view.frozenAt !== undefined) return { level: 'READS', ...reading, frozen: true }; // ADR-0191 §5: nobody works it, not even the privacy officer
+    return { level: view.readOnlyAccess === true ? 'READS' : 'WORKS', ...reading };
   }
 }

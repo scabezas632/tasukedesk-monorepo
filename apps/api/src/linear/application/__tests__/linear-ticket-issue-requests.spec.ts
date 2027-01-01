@@ -32,7 +32,8 @@ describe('the agents\' Linear issue of a ticket (ADR-0124 §2)', () => {
   let commands: OpenLinearIssueCommand[];
   let ticketIssues: InMemoryLinearTicketIssueRepository;
   let movedFrom: string | null;
-  const access = { accessOf: () => Promise.resolve(level), readingOf: () => Promise.resolve({ level, productId: PRODUCT, movedFromTicketId: movedFrom }) };
+  let frozen: boolean;
+  const access = { accessOf: () => Promise.resolve(level), readingOf: () => Promise.resolve({ level, productId: PRODUCT, movedFromTicketId: movedFrom, ...(frozen ? { frozen: true as const } : {}) }) };
   const open = {
     execute: (command: OpenLinearIssueCommand) => {
       commands.push(command);
@@ -43,6 +44,7 @@ describe('the agents\' Linear issue of a ticket (ADR-0124 §2)', () => {
   beforeEach(() => {
     level = 'WORKS';
     movedFrom = null;
+    frozen = false;
     opened = Ok({ created: true, issue });
     commands = [];
     ticketIssues = new InMemoryLinearTicketIssueRepository();
@@ -196,6 +198,15 @@ describe('the agents\' Linear issue of a ticket (ADR-0124 §2)', () => {
       expect(connection.markRevoked(contexts.create({ actor: agent }))).toBe(true);
       expectOk(await connections.save(connection));
 
+      expect(expectOk(await read()).creatable).toBe(false);
+    });
+
+    // ADR-0191 §5: nothing of it goes to Linear any more, so the panel does not offer it.
+    it('offers no creation for a ticket whose data are frozen', async () => {
+      await connectTo('org-1');
+      await linkProduct();
+      expect(expectOk(await read()).creatable).toBe(true);
+      frozen = true;
       expect(expectOk(await read()).creatable).toBe(false);
     });
 

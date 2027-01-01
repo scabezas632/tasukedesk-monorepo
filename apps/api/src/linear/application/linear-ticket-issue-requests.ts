@@ -68,7 +68,7 @@ async function previousIssueOf(ticketIssues: Pick<LinearTicketIssueRepository, '
 
 /**
  * `previous`: the detached issue of the ticket a move opened this one from (ADR-0124 §8), shown above the ticket's own; `null` for none. `creatable`: whether
- * «Crear issue en Linear» can make the ticket's issue now (it has none, was not moved away, and its product is linked to the connected workspace); the panel
+ * «Crear issue en Linear» can make the ticket's issue now (it has none, was not moved away, its data are not frozen, and its product is linked to the connected workspace); the panel
  * cannot read the product's link, which is its PRODUCT_ADMIN's. Who may ask is still decided when they ask.
  */
 interface IssueExtras {
@@ -98,7 +98,7 @@ export class GetLinearTicketIssue {
     const own = found.isSome() ? found.unwrap() : undefined;
     const created = own?.created;
     if (created !== undefined) return Ok({ linked: true, issue: { identifier: created.identifier, url: created.url }, previous, creatable: false });
-    const creatable = own?.status !== 'DETACHED' && (await this.linkedNow(reading.productId));
+    const creatable = reading.frozen !== true && own?.status !== 'DETACHED' && (await this.linkedNow(reading.productId));
     return Ok({ linked: false, issue: null, previous, creatable });
   }
 

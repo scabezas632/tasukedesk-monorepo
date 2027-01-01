@@ -4,6 +4,7 @@ import { InMemoryContactRepository } from '../../../../test/in-memory/in-memory-
 import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-message.repository.js';
 import { InMemoryProductRepository } from '../../../../test/in-memory/in-memory-product.repository.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
+import { freezeTicket } from '../../../../test/support/frozen-data.js';
 import { aTriageTicket } from '../../../../test/support/triage-tickets.js';
 import { inTenant, TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { Contact } from '../../../contacts/domain/contact.js';
@@ -166,5 +167,16 @@ describe('TicketingLinearTicketSource with the shared ticket texts (golden rule 
 
       expect(await read('00000000-0000-7000-8000-0000000000ea')).toMatchObject({ author: 'CUSTOMER', authorName: 'Ada Lovelace' });
     });
+  });
+
+  // ADR-0191 §5: no new issue nor comment says anything of a ticket whose data are frozen.
+  it('has neither an issue nor a comment to make of a ticket whose data are frozen', async () => {
+    expect((await run(() => source.contentOf(ticketId))).isSome()).toBe(true);
+    expect((await run(() => source.messageOf(ticketId, FIRST))).isSome()).toBe(true);
+
+    await run(() => freezeTicket(tickets, ticketId));
+
+    expect((await run(() => source.contentOf(ticketId))).isNone()).toBe(true);
+    expect((await run(() => source.messageOf(ticketId, FIRST))).isNone()).toBe(true);
   });
 });
