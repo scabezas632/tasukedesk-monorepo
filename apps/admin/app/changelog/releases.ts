@@ -9,6 +9,84 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.52.0',
+    date: '2027-01-02',
+    changes: [
+      {
+        area: 'general',
+        title: { es: 'Alguien puede atender lo que una persona pide sobre sus datos', en: 'Somebody can attend what a person asks about their data' },
+        text: {
+          es: 'El administrador de la organización elige en «Personas» a un responsable de privacidad. Esa persona registra las solicitudes en «Privacidad», ve cuándo vencen y puede entregar los datos a quien los pide, corregirlos, congelarlos o borrarlos. Un borrado empieza un día después de confirmarlo, y hasta entonces se puede cancelar.',
+          en: 'The administrator of the organization chooses a privacy officer in “People”. That person registers the requests in “Privacy”, sees when they are due and can give the data to whoever asks for it, correct it, freeze it or erase it. An erasure starts a day after it is confirmed, and can be cancelled until then.',
+        },
+      },
+      {
+        area: 'general',
+        title: { es: 'Cada organización decide cuánto guarda sus datos', en: 'Each organization decides how long it keeps its data' },
+        text: {
+          es: 'En «Retención de datos», el administrador elige cuánto se guardan los tickets terminados, los clientes sin tickets y la auditoría. Antes de guardar un plazo, la página dice cuántos tickets alcanza. Mientras nadie lo guarde, no se borra nada.',
+          en: 'In “Data retention”, the administrator chooses how long finished tickets, customers without tickets and the audit trail are kept. Before a period is saved, the page says how many tickets it reaches. Nothing is erased until somebody saves one.',
+        },
+      },
+      {
+        area: 'general',
+        title: { es: 'Tasu habla según su categoría', en: 'Tasu speaks by its category' },
+        text: {
+          es: 'Si en «Marca» se eligió una categoría para Tasu, el panel te saluda distinto al iniciar sesión y agrega una frase cuando no hay nada que mostrar.',
+          en: 'If a category was chosen for Tasu in “Brand”, the panel greets you in another way when you sign in and adds a line when there is nothing to show.',
+        },
+      },
+      {
+        area: 'desk',
+        title: { es: 'Arma tableros con los gráficos que necesitas', en: 'Build dashboards with the charts you need' },
+        text: {
+          es: 'En «Informes», los supervisores y administradores de un producto crean tableros: eligen qué medir, cómo agruparlo y quién lo ve, y ubican cada tarjeta donde quieran. Cada producto empieza con uno, «General».',
+          en: 'In “Reports”, the supervisors and administrators of a product create dashboards: they choose what to measure, how to group it and who sees it, and place each card wherever they want. Every product starts with one, “General”.',
+        },
+      },
+      {
+        area: 'desk',
+        title: { es: 'Tableros de varios productos', en: 'Dashboards of several products' },
+        text: {
+          es: 'En «Organización», «Informes», quien supervisa dos o más productos puede ver sus cifras juntas en un mismo tablero.',
+          en: 'In “Organization”, “Reports”, whoever supervises two or more products can see their figures together in one dashboard.',
+        },
+      },
+      {
+        area: 'desk',
+        title: { es: '«Tiempo en estado» ahora es un tablero', en: '“Time in status” is a dashboard now' },
+        text: {
+          es: 'Está entre los tableros de cada producto, con las mismas cifras y para las mismas personas. Como los demás, se puede editar.',
+          en: 'It is among the dashboards of each product, with the same figures and for the same people. Like the others, it can be edited.',
+        },
+      },
+      {
+        area: 'desk',
+        title: { es: 'De una cifra a sus tickets', en: 'From a figure to its tickets' },
+        text: {
+          es: 'Elige una cifra o una barra de un tablero y se abre la lista de los tickets que la forman. También puedes ver cada gráfico como tabla y descargarla en CSV.',
+          en: 'Choose a figure or a bar of a dashboard and the list of the tickets behind it opens. You can also see each chart as a table and download it as CSV.',
+        },
+      },
+      {
+        area: 'desk',
+        title: { es: 'Un ticket puede decir «Datos eliminados»', en: 'A ticket can say “Data erased”' },
+        text: {
+          es: 'Es el de una persona que pidió que se borraran sus datos. Conserva su número, sus fechas y sus tiempos para las estadísticas, pero ya no tiene textos ni archivos, y no admite cambios.',
+          en: 'It is the ticket of a person who asked for their data to be erased. It keeps its number, its dates and its times for the statistics, but it has no texts or files any more, and cannot be changed.',
+        },
+      },
+      {
+        area: 'desk',
+        title: { es: 'Un ticket puede decir «Datos congelados»', en: 'A ticket can say “Frozen data”' },
+        text: {
+          es: 'Es el de una persona que pidió que sus datos se guarden sin usarse. Nadie puede leerlo ni responderlo, salvo el responsable de privacidad, que solo lo lee. Si la persona escribe otra vez, se abre un ticket nuevo que se atiende como siempre.',
+          en: 'It is the ticket of a person who asked for their data to be kept without being used. Nobody can read or answer it, except the privacy officer, who can only read it. If the person writes again, a new ticket opens and is attended as usual.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.51.0',
     date: '2026-12-31',
     changes: [

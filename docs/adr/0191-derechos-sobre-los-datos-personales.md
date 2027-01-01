@@ -1,7 +1,7 @@
 # ADR-0191: Derechos sobre los datos personales y cuánto se guardan
 
 - Estado: Aceptada (2026-12-31)
-- Implementación: Parcial (están las cinco etapas, sin publicar; falta la revisión legal de lo marcado con ⚖)
+- Implementación: Parcial (están las cinco etapas, desde 0.52.0; falta la revisión legal de lo marcado con ⚖)
 - Fecha: 2026-12-31
 - Decidido por el dueño del producto, 2026-12-31: Tasuke Desk toma como base el reglamento europeo (RGPD), y al borrar a
   una persona se elimina lo personal de sus tickets y se conserva lo estadístico (§4). Las solicitudes las atiende quien

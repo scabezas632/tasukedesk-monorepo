@@ -12,6 +12,134 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.52.0 — 2027-01-02
+
+Tasuke Desk puede atender lo que una persona pide sobre sus datos: verlos, llevárselos, corregirlos, congelarlos o eliminarlos. En
+«Informes», los equipos arman tableros con gráficos. Y los adjuntos se pueden analizar con un antivirus, que es opcional. Trae cuatro
+migraciones y cambios que rompen en `/v1`; ninguna variable nueva es obligatoria.
+
+> **Antes de eliminar datos de clientes reales o de guardar plazos en producción,** un abogado tiene que confirmar los puntos marcados con
+> ⚖ en [ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md). **Actualizar no elimina nada:** nadie tiene el permiso hasta que el
+> administrador de la organización se lo dé, y ningún plazo corre hasta que alguien lo guarde.
+
+### Qué trae
+
+- **Solicitudes sobre datos personales** ([ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md),
+  [guía](14-operacion/11-datos-personales.md)). El administrador de la organización elige en «Personas» a un responsable de privacidad,
+  que nunca es él mismo. Esa persona atiende las solicitudes en «Privacidad», con su plazo, y recibe un aviso antes de que venzan.
+  - **Ver los datos o llevárselos:** prepara un archivo con lo que se guarda de la persona, para leer y en JSON, con sus adjuntos.
+  - **Eliminarlos:** el responsable revisa qué se elimina y lo confirma. Empieza 24 horas después, y hasta entonces se puede cancelar. Se
+    van los datos, los textos y los archivos. Quedan el número, las fechas, el tema, el estado y los tiempos de cada ticket, que en la
+    bandeja dice «Datos eliminados».
+  - **Congelarlos:** los datos se guardan sin usarse. Solo los lee el responsable de privacidad, nadie los cambia, y no van a Slack, a
+    Linear, a un asistente de IA, a una regla ni a una encuesta.
+  - **Corregirlos:** el nombre o el correo cambian en el contacto y en sus tickets. Los mensajes quedan como se escribieron.
+- **Lo copiado afuera también se elimina.** Después de un borrado, Tasuke Desk elimina sus mensajes de Slack y manda a la papelera los
+  correos de Gmail. Los issues de Linear se vacían o se eliminan, a elección del responsable. Lo que no pudo eliminar queda a la vista, con
+  el motivo y el botón «Reintentar».
+- **Cuánto se guarda cada dato.** En «Retención de datos», el administrador elige los plazos de los tickets terminados, de los clientes sin
+  tickets y de la auditoría. Mientras nadie los guarde, no se elimina nada.
+- **Tableros de informes** ([ADR-0192](adr/0192-tableros-de-informes.md)). Un tablero reúne gráficos de los tickets, las derivaciones y las
+  solicitudes internas.
+  - Cada tarjeta mide una cosa: volumen, tiempos de atención, cumplimiento de SLA o tiempo en estado. Se agrupa por fecha, tema, equipo,
+    empresa, etiqueta o campo del formulario, entre otros, y se puede filtrar.
+  - Los crean los supervisores y los administradores del producto, que eligen quién ve cada uno. Las cifras por agente son solo para ellos.
+  - Las tarjetas se arrastran a cualquier lugar y cambian de tamaño desde cualquier borde, también con el teclado.
+  - Al elegir una cifra se abren los tickets que la forman. La tabla se descarga en CSV.
+  - Cada producto empieza con el tablero «General», que se puede editar o eliminar.
+  - **De varios productos a la vez:** en «Organización», «Informes», para quien supervisa dos o más.
+  - **«Tiempo en estado» ahora es un tablero** de cada producto, con las mismas cifras y para el mismo rol que su página.
+- **Antivirus para los adjuntos, opcional** ([ADR-0193](adr/0193-antivirus-para-los-adjuntos.md)). Apagado por defecto: sin encenderlo, nada
+  cambia. Con ClamAV, cada archivo nuevo se analiza antes de que alguien pueda descargarlo o enviarlo, y nunca sale del servidor.
+  - Un archivo infectado queda bloqueado. Un cliente no puede subirlo; si llegó por correo, el ticket se abre igual.
+  - Uno que no se puede analizar, como los que tienen contraseña, se puede descargar y enviar, con el aviso «No se pudo analizar».
+  - Si el antivirus deja de responder, el correo sigue entrando: el ticket se abre y sus archivos esperan, bloqueados, hasta que vuelva.
+  - Los adjuntos que ya estaban guardados no se analizan.
+- **Restaurar un respaldo con Compose.** `restore.sh` vuelve a eliminar a quien se eliminó después del respaldo, antes de abrir el servicio.
+- **Tasu también habla según su categoría** ([ADR-0190](adr/0190-frases-de-tasu-por-categoria.md)). Si en «Marca» se eligió una, el
+  panel saluda distinto al iniciar sesión y agrega una frase cuando no hay nada que mostrar. Con General todo sigue igual.
+- **Corregido:** con Docker 29, MongoDB podía detenerse al restaurar un respaldo por falta de archivos abiertos (`Too many open files`).
+
+### Cambios que rompen (0.52.0)
+
+**Se quita una ruta:**
+
+- `PUT /v1/products/{productId}/time-in-status-report`, que guardaba quién veía la página «Tiempo en estado». Ahora se elige en el tablero.
+  Solo la usaba el panel. Las lecturas de esa página siguen, marcadas como obsoletas.
+
+**Hay valores nuevos donde la lista era cerrada.** Quien valide los valores conocidos tiene que agregarlos:
+
+| Dónde | Campo | Valor nuevo | Cuándo aparece |
+|---|---|---|---|
+| `GET /v1/me/notifications` y `GET /v1/me/account-notices` | `kind` | `PERSONAL_DATA_REQUEST_DUE`, `PERSONAL_DATA_ERASURE` | Solo para un responsable de privacidad |
+| `GET /v1/escalations/{id}` | `relatedLinkSkips[].reason` | `FROZEN` | Al derivar junto con un ticket congelado |
+| Doce respuestas con adjuntos: tickets, respuestas rápidas, firmas y archivos subidos | `scanStatus` | `UNSCANNABLE` | Solo con ClamAV encendido. El archivo se puede descargar |
+
+Una integración que lea tickets también puede ver `DATA_FROZEN` como motivo de una respuesta que no salió. Lo demás es aditivo.
+
+### Actualizar desde 0.51.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Respaldar antes.
+
+- **Con Compose, actualizar también `compose.yaml` y `scripts/restore.sh`.** El primero le da a MongoDB los archivos abiertos que
+  necesita para restaurar, y el segundo vuelve a eliminar a quien corresponda. Sin ellos, una restauración puede fallar o traer a alguien
+  de vuelta.
+- **Cuatro migraciones,** en cada base de organización. Solo agregan y se pueden repetir:
+
+  | Migración | Qué hace |
+  |---|---|
+  | `2026-12-31-001-report-dashboards` | Crea el tablero «General» de cada producto y tres índices |
+  | `2027-01-01-001-time-in-status-dashboards` | Crea el tablero «Tiempo en estado» de cada producto y un índice |
+  | `2027-01-02-001-data-retention` | Crea cinco índices y anota en cada contacto la fecha de hoy como última actividad: su plazo empieza con esta versión |
+  | `2027-01-03-001-data-freeze` | Crea dos índices |
+
+  Con muchos tickets, contactos o auditoría, los índices pueden tardar.
+- **Actualización progresiva:** sirve (`rolling`, sin detener la API). Hasta que termine:
+  - los tableros y «Privacidad» pueden mostrar un error;
+  - no confirmar un borrado, no congelar a nadie ni guardar plazos;
+  - un producto creado en ese momento puede quedar sin «General». Se crea a mano.
+- **Slack:** los mensajes directos que se enviaron con versiones anteriores no se pueden encontrar para eliminarlos. Si hace falta, cada
+  agente elimina los suyos.
+- **Antivirus:** no hay que hacer nada para seguir sin él. Encenderlo aparte, cuando la actualización haya terminado:
+  - Compose: agregar `compose.clamav.yaml` a `COMPOSE_FILE`. El servidor necesita 4 GB de memoria más ([Configuración,
+    «Antivirus»](13-instalacion/03-configuracion.md#antivirus)).
+  - Kubernetes: `clamav.enabled: true`. El nodo necesita 3 GiB de memoria libres (límite de 4), hasta 4 GiB de disco para analizar y 2 GiB
+    para las firmas ([valores del chart](15-despliegue-en-kubernetes/04-valores-e-instalacion.md)).
+  - En los dos, salida HTTPS a `database.clamav.net` y un servidor `linux/amd64`. `doctor` comprueba que funcione.
+  - Variables, todas opcionales: `MALWARE_SCANNER` (`none` o `clamav`), `CLAMAV_HOST`, `CLAMAV_PORT` y `CLAMAV_TIMEOUT_MS`.
+- **Páginas abiertas:** quien tenga abierto el panel tiene que recargar para ver los cambios.
+- **Los archivos del widget y de la academia** de esta versión son `<api-url>/v1/widget/0.52.0/tasuke-widget.js` y
+  `<api-url>/v1/widget/0.52.0/tasuke-academy.js` (con SRI, cambiar la dirección y el `integrity`).
+- **Desde 0.50.0 o antes:** vale además lo de [«Actualizar desde 0.50.0»](#actualizar-desde-0500).
+
+**Volver a 0.51.0:** por las migraciones, 0.51.0 se niega a arrancar (`MigrationDowngradeError`); lo indicado es restaurar el respaldo. Con
+`MIGRATIONS_ALLOW_DOWNGRADE=true` arranca igual, porque solo agregan, pero esa vuelta no se probó. **No volver si ya se eliminó o se congeló
+a alguien:** el respaldo trae los datos eliminados, y 0.51.0 no sabe eliminarlos otra vez ni reconoce lo congelado. Un borrado confirmado que
+todavía no empezó hay que cancelarlo antes.
+
+### Limitaciones conocidas (0.52.0)
+
+**Datos personales:**
+
+- Oponerse a un uso se registra con su plazo, pero lo que pide se hace a mano.
+- El borrado busca a la persona por su correo y su nombre completo. Un nombre de pila solo, y las derivaciones y los campos de tickets de
+  otras personas, no se revisan. El original de un ticket importado se elimina a mano en Zendesk.
+- La persona sigue en los respaldos hasta que vencen. Un respaldo tampoco trae lo que se congeló o se corrigió después de hacerlo.
+- Al vaciar un issue, Linear conserva las versiones anteriores de la descripción. Gmail guarda 30 días lo que va a la papelera.
+- La eliminación de las copias se probó contra simuladores de Slack, Linear y Gmail, todavía no con cuentas reales.
+
+**Tableros:**
+
+- Tienen hasta 12 tarjetas, y un producto hasta 20 tableros. El período llega a 366 días.
+- Una tarjeta calcula hasta 20 000 tickets, o 4 000 si usa horas hábiles o el tiempo en estado. Si hay más, pide un período más corto. Estos
+  topes no se midieron todavía con muchos datos.
+- Usan el tema, el agente, la empresa y las etiquetas que el ticket tiene hoy, así que un período pasado puede cambiar.
+- En los de varios productos no hay cifras por agente, tema, estado ni etiqueta: cada producto tiene los suyos.
+- Un ticket vencido no cuenta en «Resolución en plazo» hasta que se resuelve.
+
+Siguen las [limitaciones de 0.51.0](#limitaciones-conocidas-0510).
+
 ## 0.51.0 — 2026-12-31
 
 Publicada desde la etiqueta `v0.51.0` (commit `c0065cb2`). Las referencias de las imágenes y del chart están en
