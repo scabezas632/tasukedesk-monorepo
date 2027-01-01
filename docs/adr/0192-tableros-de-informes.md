@@ -1,7 +1,7 @@
 # ADR-0192: Tableros de informes personalizados
 
 - Estado: Aceptada (2026-12-31)
-- Implementación: Parcial (la primera etapa está completa; falta la segunda, los tableros de varios productos de §8, que se autoriza aparte)
+- Implementación: Parcial (la primera etapa está completa; la segunda, §8 y el retiro de «Tiempo en estado», está en construcción)
 - Fecha: 2026-12-31
 - Decidido por el dueño del producto, 2026-12-31:
   - Un informe personalizado es un **tablero**: una página con varios gráficos que cada equipo compone (§1).
@@ -17,6 +17,8 @@
   alinea y **no se ve**. Reemplaza lo que decía este ADR: dos anchos fijos y botones para ordenar.
 - El 2027-01-01 confirmó que las derivaciones y las solicitudes internas de un ticket descartado cuentan (§2).
 - El 2026-12-31 aceptó el resto, con los valores propuestos, y qué pasa con la página fija «Tiempo en estado» («Pregunta resuelta»).
+- El 2027-01-01 autorizó la segunda etapa y decidió que los tableros de varios productos tienen su propia sección en
+  «Organización», que los crean los supervisores de **todos** sus productos, y que «Tiempo en estado» se retira en esta etapa (§8).
 - Relacionada con: [ADR-0089](0089-metricas-csat-en-analytics-y-visibilidad-del-informe.md) (rol mínimo de un informe),
   [ADR-0110](0110-solicitudes-internas-a-otro-producto.md) (solicitudes internas),
   [ADR-0114](0114-tiempo-en-cada-estado.md) (marcas de estado),
@@ -157,11 +159,51 @@ Al eliminar un producto (ADR-0115) se eliminan sus tableros.
 
 ### 8. Segunda etapa: varios productos
 
-- Un tablero de la organización tiene su **propia lista de productos**. No usa los grupos de ADR-0116: estar en un grupo decide qué se
-  le ofrece al cliente en el widget, y un producto interno como TI no debe ofrecerse para poder medirlo.
-- Lo ve quien alcanza el rol mínimo en **todos** los productos de la lista. Así, dos personas nunca leen cifras distintas en el mismo tablero.
-- Se agrupa por lo que significa lo mismo en todos: producto, fecha, categoría de estado, prioridad, canal, empresa, equipo de la
-  derivación y campos de la organización (ADR-0120). Los temas, los estados y los campos propios de un producto no se mezclan.
+- Un tablero de la organización tiene su **propia lista de productos**, de 2 a 50. No usa los grupos de ADR-0116: estar en un grupo
+  decide qué se le ofrece al cliente en el widget, y un producto interno como TI no debe ofrecerse para poder medirlo.
+- Lo demás es igual que en un tablero de un producto: tarjetas, medidas, período, edición, tickets detrás de una cifra y CSV.
+
+**Dónde está y quién lo usa**
+
+- Está en «Organización», en su propia sección «Informes». No aparece en los «Informes» de cada producto.
+- Lo **ve** quien alcanza el rol mínimo en **todos** los productos de la lista. Así, dos personas nunca leen cifras distintas en el
+  mismo tablero.
+- Lo **crea, edita y elimina** quien es `SUPERVISOR` o `PRODUCT_ADMIN` en todos ellos. Al cambiar la lista hace falta ese rol en los
+  productos de antes y en los nuevos. El rol mínimo que puede elegir es, como mucho, el menor de los suyos.
+- Un administrador de la organización sin rol en esos productos no los crea ni los ve (§4).
+- Quien no administra la organización ve en «Organización» solo «Informes», y solo si tiene algún tablero para ver o si puede crear
+  uno, es decir, si supervisa dos o más productos.
+
+**Agrupar y filtrar**
+
+| Medidas | Se agrupan por |
+|---|---|
+| De tickets | Día, semana o mes; producto; categoría de estado; prioridad; canal; empresa; campo de la organización (ADR-0120) |
+| Derivaciones | Día, semana o mes; producto; equipo |
+| Solicitudes internas | Día, semana o mes; producto; el otro producto |
+
+- Solo entra lo que significa lo mismo en todos. Los temas, los estados, las etiquetas y los campos propios de un producto no se
+  mezclan. Tampoco hay cifras por agente.
+- En la API, «producto» es `OWN_PRODUCT` y «el otro producto» de una solicitud sigue siendo `PRODUCT`, para que cada dimensión
+  signifique siempre lo mismo.
+- Cada equipo es de un producto, así que su nombre va con el del producto: dos productos pueden tener un equipo «Tecnología».
+- Un ticket que se movió de producto suma en cada uno el tiempo que pasó en él, y en el total cuenta una sola vez.
+
+**El tiempo**
+
+- Los días son los de la zona horaria del **primer producto** de la lista, que la tarjeta muestra.
+- Las horas hábiles se miden con el calendario **del producto** de cada ticket.
+
+**Al eliminar un producto** (ADR-0115), sale de la lista de estos tableros. El que se queda sin productos se elimina.
+
+**Se retira la página «Tiempo en estado»** (ADR-0114), con su ajuste de rol mínimo
+
+- Una migración crea en cada producto el tablero «Tiempo en estado», con esa medida y el **mismo rol mínimo** que tenía la página, para
+  que nadie gane ni pierda acceso. Como el tablero «General», se puede editar o eliminar, y no vuelve.
+- Un producto nuevo no lo trae: la tarjeta está entre las ya preparadas.
+- En la API, las lecturas quedan marcadas como obsoletas (`deprecated`) hasta `/v2` y guardar el ajuste responde 410, como se hizo con
+  los ajustes que pasaron a ser automatizaciones (ADR-0085 §9).
+- El tiempo en cada estado de **un ticket**, que se ve en el ticket, no cambia.
 
 ### 9. API
 
@@ -171,6 +213,9 @@ Al eliminar un producto (ADR-0115) se eliminan sus tableros.
 | `GET /{id}/cards/{cardId}/result` | El resultado de una tarjeta guardada |
 | `GET /{id}/cards/{cardId}/tickets` | Los tickets de un grupo, por páginas |
 | `POST /preview` | Probar una tarjeta sin guardarla. Solo quien puede crear |
+
+Los tableros de la organización usan las mismas rutas en `/v1/report-dashboards`, con la lista en `productIds`. Uno que la persona no
+puede ver es un 404, igual que uno que no existe.
 
 El período va en `from` y `to`, dos días de calendario (`AAAA-MM-DD`) en la zona horaria del producto, los dos incluidos.
 
@@ -182,8 +227,9 @@ comprueban siempre sobre algo que un supervisor publicó.
 | Tema | Valor |
 |---|---|
 | Tableros por producto y tarjetas por tablero | 20 y 12 |
+| Tableros de la organización | 20, con 2 a 50 productos cada uno |
 | Período | Últimos 30 días por defecto, 366 días como máximo |
-| Tope por tarjeta | 20 000 tickets; 4 000 si calcula horas hábiles o tiempo en estado, como hoy en ADR-0114 |
+| Tope por tarjeta | 20 000 tickets; 4 000 si calcula horas hábiles o tiempo en estado, como hoy en ADR-0114. Con varios productos, es la suma de todos |
 | Grupos en un gráfico | Los 10 mayores y «Otros»; la tabla y el CSV traen todos, hasta 500. Si hay más, salen primero los que no tienen datos y después los menores, y la tarjeta dice cuántos |
 | Quién ve un tablero nuevo | Supervisores y administradores |
 
@@ -197,7 +243,12 @@ Los topes se miden con datos de staging antes de fijarlos.
 4. Editor de tarjetas con vista previa.
 5. Tickets detrás de una cifra y CSV.
 
-La segunda etapa (§8) se autoriza aparte.
+La segunda etapa (§8), autorizada el 2027-01-01:
+
+6. El cálculo sobre una lista de productos.
+7. Los tableros de la organización en la API: permisos, guardado y rutas.
+8. Su sección en el panel.
+9. El retiro de «Tiempo en estado», con su migración.
 
 ## Consecuencias
 
@@ -226,12 +277,16 @@ La segunda etapa (§8) se autoriza aparte.
 - **Una biblioteca para la grilla.** Lo que hace falta son unas pocas reglas sobre rectángulos y los eventos del puntero, con pruebas.
 - **Un constructor sin tableros, o solo un listado exportable.** El dueño del producto eligió los tableros.
 - **Usar los grupos de productos del widget.** Ver §8.
+- **Guardar los tableros de la organización junto a los de un producto.** Una sola colección ahorraría algo de código, pero un
+  documento sin producto rompería las lecturas de la versión anterior y el borrado por producto. Tienen su propia colección.
+- **Mostrar los de la organización dentro de cada producto.** El mismo tablero aparecería repetido en cada uno.
 
 ## Pregunta resuelta
 
 - **¿Qué pasa con la página fija «Tiempo en estado»?** Tiene su propio ajuste de rol mínimo (ADR-0114), y un tablero con esa medida no
   lo usaría: un supervisor podría mostrar esa cifra a sus agentes aunque la página sea solo para administradores. Decidido
-  (2026-12-31): la página se mantiene en la primera etapa y se retira, con su ajuste, cuando los tableros la reemplacen.
+  (2026-12-31): la página se mantiene en la primera etapa y se retira, con su ajuste, cuando los tableros la reemplacen. El
+  2027-01-01 decidió que eso es en la segunda etapa (§8).
 
 ## Fuera de alcance
 
