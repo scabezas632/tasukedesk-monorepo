@@ -251,6 +251,14 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  it('shows how long data is kept and how many tickets that reached (ADR-0191 §6), only on its own events', () => {
+    const periods = { ticketMonths: 24, auditMonths: 36, tickets: 7 };
+    expect(factsOf(periods, 'privacy.retention-configured')).toEqual(periods);
+    const ofProduct = { productId: '019a0000-0000-7000-8000-0000000000a1', ticketMonths: null };
+    expect(factsOf(ofProduct, 'privacy.product-retention-configured')).toEqual(ofProduct);
+    expect(factsOf(periods, 'ticketing.ticket-opened')).toEqual({});
+  });
+
   // ADR-0153 §5, §7: the trail shows who may reply from an MCP client: the product's switch, the delegation, the client's `reply` flag and the hourly limit.
   describe('the MCP action facts (ADR-0153: the reply switches, the delegation and the limit, each only on its own event)', () => {
     const PRODUCT = '00000000-0000-7000-8000-0000000000b1';

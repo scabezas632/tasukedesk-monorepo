@@ -65,6 +65,7 @@ export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclarat
 
   // Requests about personal data
   personal_data_requests: customer('the name and the address of who asked, and what the officer tells them, until the request closes', 'NO_LIMIT_YET', 'CLOSING'),
+  data_retention: ids('the agent who set how long data is kept', 'WHILE_USED'),
   erasure_register: ids('the contacts, the tickets and the messages that were erased, and fingerprints of their addresses and e-mails', 'NO_LIMIT_YET'),
 
   // E-mail

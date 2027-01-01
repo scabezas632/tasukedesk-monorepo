@@ -2,6 +2,7 @@ import type { AggregateWriter } from '../../../shared/infrastructure/persistence
 import { isDuplicateKeyOn } from '../../../shared/infrastructure/persistence/mongo-errors.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
@@ -165,5 +166,10 @@ export class MongoPersonalDataRequestStore implements PersonalDataRequestReposit
   async closed({ limit, after }: PersonalDataRequestPage): Promise<readonly PersonalDataRequestSnapshot[]> {
     const before = after === undefined ? {} : { _id: { $lt: toBinary(after) } };
     return (await this.requests.driver.find({ closed: true, ...before }, { sort: { _id: -1 }, limit })).map(snapshotOf);
+  }
+
+  async keptTickets(): Promise<readonly string[]> {
+    const rows = await this.requests.driver.aggregate<{ _id: Binary }>({ 'erasure.kept.0': { $exists: true } }, [{ $unwind: '$erasure.kept' }, { $group: { _id: '$erasure.kept.ticketId' } }]);
+    return rows.map(({ _id }) => fromBinary(_id));
   }
 }

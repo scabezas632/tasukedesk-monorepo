@@ -244,3 +244,36 @@ export type WriteExtractRequest = z.infer<typeof writeExtractRequestSchema>;
 
 export const askDataFileRequestSchema = z.strictObject({ language: personalDataFileLanguageSchema }).meta({ id: 'AskDataFileRequest' });
 export type AskDataFileRequest = z.infer<typeof askDataFileRequestSchema>;
+
+const retentionMonthsSchema = z.int().min(1).max(120);
+const retentionTerms = {
+  ticketMonths: retentionMonthsSchema,
+  auditMonths: retentionMonthsSchema,
+  products: z.array(z.strictObject({ productId: id, ticketMonths: retentionMonthsSchema }).meta({ id: 'ProductTicketRetention' })).max(500),
+};
+
+/**
+ * ADR-0191 §6: how long the organization keeps its data. `ticketMonths`: a ticket, since it was solved or closed; `products`, those with a period of their own. `auditMonths`: the audit
+ * trail, never less than any ticket. `configuredAt` is `null`, and `version` 0, while nobody saved it: those are the periods proposed, and nothing is deleted. `fixed`: the periods that
+ * nobody chooses, which start with the others.
+ */
+export const dataRetentionSchema = z
+  .object({
+    ...retentionTerms,
+    version: z.int().min(0),
+    configuredAt: instant.nullable(),
+    fixed: z.object({ discardedTicketDays: z.int().min(1), contactMonths: z.int().min(1), deliveredEventDays: z.int().min(1) }).meta({ id: 'FixedDataRetention' }),
+  })
+  .meta({ id: 'DataRetention' });
+export type DataRetention = z.infer<typeof dataRetentionSchema>;
+
+export const previewDataRetentionRequestSchema = z.strictObject(retentionTerms).meta({ id: 'PreviewDataRetentionRequest' });
+export type PreviewDataRetentionRequest = z.infer<typeof previewDataRetentionRequestSchema>;
+
+/** How many tickets those periods would erase today. `discarded`: the part of them that were discarded. */
+export const dataRetentionPreviewSchema = z.object({ tickets: z.int().min(0), discarded: z.int().min(0) }).meta({ id: 'DataRetentionPreview' });
+export type DataRetentionPreview = z.infer<typeof dataRetentionPreviewSchema>;
+
+/** `expectedVersion`: the one that was read. `confirmedTickets`: the `tickets` of the preview that was confirmed; 409 `DATA_RETENTION_REACH_GREW` when it reaches more by now. */
+export const configureDataRetentionRequestSchema = z.strictObject({ ...retentionTerms, expectedVersion: z.int().min(0), confirmedTickets: z.int().min(0) }).meta({ id: 'ConfigureDataRetentionRequest' });
+export type ConfigureDataRetentionRequest = z.infer<typeof configureDataRetentionRequestSchema>;

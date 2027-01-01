@@ -12,10 +12,13 @@ import type { TenantModels } from '../shared/infrastructure/persistence/tenant-m
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
+import { DataRetentionSchema } from './infrastructure/persistence/data-retention.schema.js';
+import type { DataRetentionDoc } from './infrastructure/persistence/data-retention.schema.js';
+import { MongoDataRetentionStore } from './infrastructure/persistence/mongo-data-retention.store.js';
 import { MongoPersonalDataRequestStore } from './infrastructure/persistence/mongo-personal-data-request.store.js';
 import { PersonalDataRequestSchema } from './infrastructure/persistence/personal-data-request.schema.js';
 import type { PersonalDataRequestDoc } from './infrastructure/persistence/personal-data-request.schema.js';
-import { PERSONAL_DATA_REQUEST_MODEL, PERSONAL_DATA_REQUEST_STORE } from './privacy.tokens.js';
+import { DATA_RETENTION_MODEL, DATA_RETENTION_STORE, PERSONAL_DATA_REQUEST_MODEL, PERSONAL_DATA_REQUEST_STORE } from './privacy.tokens.js';
 
 /** Registers the payload contract of every privacy event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. */
 @Injectable()
@@ -27,7 +30,7 @@ class PrivacyEventRegistration implements OnModuleInit {
   }
 }
 
-/** The stores of the requests about personal data (ADR-0191): apart from the use cases, so that a command may open them alone. */
+/** The stores of the requests about personal data and of how long data is kept (ADR-0191): apart from the use cases, so that a command may open them alone. */
 @Module({
   imports: [MongoModule, EventingModule],
   providers: [
@@ -37,8 +40,14 @@ class PrivacyEventRegistration implements OnModuleInit {
       useFactory: (model: Model<PersonalDataRequestDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoPersonalDataRequestStore(new TenantScopedCollection(model, tenants), writer),
       inject: [PERSONAL_DATA_REQUEST_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
+    { provide: DATA_RETENTION_MODEL, useFactory: (models: TenantModels) => models.model<DataRetentionDoc>('DataRetention', DataRetentionSchema), inject: [TENANT_MODELS] },
+    {
+      provide: DATA_RETENTION_STORE,
+      useFactory: (model: Model<DataRetentionDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoDataRetentionStore(new TenantScopedCollection(model, tenants), writer),
+      inject: [DATA_RETENTION_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
+    },
     PrivacyEventRegistration,
   ],
-  exports: [PERSONAL_DATA_REQUEST_STORE],
+  exports: [DATA_RETENTION_STORE, PERSONAL_DATA_REQUEST_STORE],
 })
 export class PrivacyStoreModule {}

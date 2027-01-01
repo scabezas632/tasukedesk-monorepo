@@ -1,4 +1,6 @@
 import {
+  DataRetentionReachGrewError,
+  InvalidDataRetentionError,
   InvalidPersonalDataRequestError,
   PersonalDataErasureBlockedError,
   PersonalDataErasureConfirmedError,
@@ -956,6 +958,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   // ADR-0118 §13: a custom field condition names a field of the rule's product that may decide and that a condition compares.
   [AutomationRuleCustomFieldUnavailableError, 422, 'Automation rule custom field unavailable'],
   // ADR-0191: the requests about personal data.
+  [InvalidDataRetentionError, 422, 'Invalid data retention'],
+  [DataRetentionReachGrewError, 409, 'Data retention reach grew'],
   [PersonalDataNotAllowedError, 403, 'Personal data not allowed'],
   [InvalidPersonalDataRequestError, 422, 'Invalid personal data request'],
   [PersonalDataRequestNotFoundError, 404, 'Personal data request not found'],

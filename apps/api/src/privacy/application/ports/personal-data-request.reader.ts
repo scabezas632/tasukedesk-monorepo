@@ -11,4 +11,6 @@ export interface PersonalDataRequestReader {
   open(page: PersonalDataRequestPage): Promise<readonly PersonalDataRequestSnapshot[]>;
   /** The newest first. */
   closed(page: PersonalDataRequestPage): Promise<readonly PersonalDataRequestSnapshot[]>;
+  /** The ids of the tickets that an officer left out of an erasure for a legal reason, whatever became of the request. */
+  keptTickets(): Promise<readonly string[]>;
 }

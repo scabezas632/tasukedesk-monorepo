@@ -52,6 +52,22 @@ export function personalDataRequestStoreContract(make: () => Promise<PersonalDat
     expect((await h.store.findById(UNKNOWN)).isNone()).toBe(true);
   });
 
+  it('says every ticket that was kept for a legal reason, once, also of a request that closed', async () => {
+    const h = await fresh();
+    const erasure = (sequence: number, ...kept: string[]) => {
+      const request = aRequest({ sequence, kind: 'ERASURE' });
+      for (const ticketId of kept) request.keep(ticketId, 'LEGAL_CLAIMS', ctx()).unwrap();
+      return request;
+    };
+    const closed = erasure(1, ADA);
+    closed.reject('LEGAL_CLAIMS', ctx()).unwrap();
+    await saved(h, closed);
+    await saved(h, erasure(2, ADA, UNKNOWN));
+    await saved(h, aRequest({ sequence: 3 }));
+    expect([...(await h.store.keptTickets())].sort()).toEqual([UNKNOWN, ADA]);
+    expect(await inTenant(OTHER_TENANT_ID, () => h.store.keptTickets())).toEqual([]);
+  });
+
   it('keeps who an erasure says the person is and what it leaves out, and forgets who when it closes', async () => {
     const h = await fresh();
     const request = aRequest({ kind: 'ERASURE' });

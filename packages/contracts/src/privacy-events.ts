@@ -4,6 +4,7 @@ const id = z.uuid();
 const facts = z.strictObject({ requestId: id });
 const reached = z.strictObject({ requestId: id, tickets: z.int().min(0), inCopy: z.int().min(0), texts: z.int().min(0) });
 const outside = z.strictObject({ requestId: id, destination: z.enum(['SLACK', 'LINEAR', 'GMAIL']) });
+const months = z.int().min(1).max(120);
 const erasingContext = z.enum(['ticketing', 'escalations', 'satisfaction', 'knowledge', 'notifications', 'contacts']);
 
 /**
@@ -58,6 +59,10 @@ export const privacyEventSchemas = {
     requestId: id,
     reason: z.enum(['IDENTITY_NOT_PROVEN', 'UNFOUNDED_OR_EXCESSIVE', 'LEGAL_DUTY', 'LEGAL_CLAIMS', 'NOT_OURS', 'WITHDRAWN']),
   }),
+  /** ADR-0191 §6: how long the organization keeps its data, from now on. `tickets`: how many it reached that day, as whoever saved it confirmed. */
+  'privacy.retention-configured': z.strictObject({ ticketMonths: months, auditMonths: months, tickets: z.int().min(0) }),
+  /** With it, the period of one product changed. `null`: it has none of its own any more. */
+  'privacy.product-retention-configured': z.strictObject({ productId: id, ticketMonths: months.nullable() }),
 } as const;
 
 export type PrivacyEventType = keyof typeof privacyEventSchemas;

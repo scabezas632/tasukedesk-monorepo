@@ -1,6 +1,12 @@
 export const PERSONAL_DATA_REQUEST_MODEL = Symbol('PersonalDataRequestModel');
 /** The repository of the requests about personal data and what is read of them (ADR-0191 §1). */
 export const PERSONAL_DATA_REQUEST_STORE = Symbol('PersonalDataRequestStore');
+export const DATA_RETENTION_MODEL = Symbol('DataRetentionModel');
+/** How long the organization keeps its data (ADR-0191 §6). */
+export const DATA_RETENTION_STORE = Symbol('DataRetentionStore');
+export const DATA_RETENTION_DEPS = Symbol('DataRetentionDeps');
+/** Bound by `TicketStoreModule`: the tickets whose period is over. */
+export const EXPIRED_TICKETS = Symbol('ExpiredTickets');
 export const REQUEST_TICKET_DIRECTORY = Symbol('RequestTicketDirectory');
 /** Bound by the identity module: the names of who attended a request. */
 export const PRIVACY_AGENT_NAMES = Symbol('PrivacyAgentNames');

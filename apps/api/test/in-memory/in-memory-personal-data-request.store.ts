@@ -44,4 +44,8 @@ export class InMemoryPersonalDataRequestStore implements PersonalDataRequestRepo
     const rows = this.rows.values().filter((row) => row.outcome !== null && (after === undefined || row.id < after));
     return Promise.resolve(rows.sort((a, b) => (a.id < b.id ? 1 : -1)).slice(0, limit));
   }
+
+  keptTickets(): Promise<readonly string[]> {
+    return Promise.resolve([...new Set(this.rows.values().flatMap((row) => row.erasure?.kept.map(({ ticketId }) => ticketId) ?? []))]);
+  }
 }

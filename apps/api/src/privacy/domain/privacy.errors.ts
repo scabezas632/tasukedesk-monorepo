@@ -130,3 +130,19 @@ export class PersonalDataFileNotReadyError extends DomainError {
     super('There is no file to download');
   }
 }
+
+/** ADR-0191 §6: a period that cannot be. `auditMonths` also when the audit trail would last less than the tickets; `products` also for one that does not exist or comes twice. */
+export class InvalidDataRetentionError extends DomainError {
+  readonly code = 'INVALID_DATA_RETENTION';
+  constructor(readonly field: 'ticketMonths' | 'auditMonths' | 'products') {
+    super(`Invalid data retention: ${field}`, { problemField: { field } });
+  }
+}
+
+/** More tickets are over than the ones somebody confirmed: what cannot be undone is confirmed as it is, so it is asked again. */
+export class DataRetentionReachGrewError extends DomainError {
+  readonly code = 'DATA_RETENTION_REACH_GREW';
+  constructor() {
+    super('The periods reach more tickets than the ones confirmed');
+  }
+}

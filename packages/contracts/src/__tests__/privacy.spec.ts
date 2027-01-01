@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findPersonRequestSchema, keepTicketRequestSchema, listPersonalDataRequestsQuerySchema, markPersonRequestSchema, openPersonalDataRequestRequestSchema, privacyEventSchemas } from '../index.js';
+import { configureDataRetentionRequestSchema, findPersonRequestSchema, keepTicketRequestSchema, listPersonalDataRequestsQuerySchema, markPersonRequestSchema, openPersonalDataRequestRequestSchema, privacyEventSchemas } from '../index.js';
 
 const REQUEST = '019a0000-0000-7000-8000-0000000000e1';
 
@@ -24,9 +24,17 @@ describe('the contracts of the requests about personal data (ADR-0191)', () => {
     expect(keepTicketRequestSchema.safeParse({ reason: 'JUST_IN_CASE' }).success).toBe(false);
   });
 
+  it('takes periods from a month to ten years, with what was read and what was confirmed', () => {
+    const asked = { ticketMonths: 24, auditMonths: 120, products: [{ productId: REQUEST, ticketMonths: 1 }], expectedVersion: 0, confirmedTickets: 0 };
+    expect(configureDataRetentionRequestSchema.parse(asked)).toEqual(asked);
+    for (const wrong of [{ ticketMonths: 0 }, { auditMonths: 121 }, { ticketMonths: 1.5 }, { products: [{ productId: REQUEST, ticketMonths: 121 }] }, { confirmedTickets: undefined }, { expectedVersion: undefined }, { forever: true }]) {
+      expect(configureDataRetentionRequestSchema.safeParse({ ...asked, ...wrong }).success).toBe(false);
+    }
+  });
+
   it.each(Object.keys(privacyEventSchemas) as (keyof typeof privacyEventSchemas)[])('never lets %s say who asked', (type) => {
     const reasons: Partial<Record<typeof type, string>> = { 'privacy.request-extended': 'COMPLEX', 'privacy.request-ticket-kept': 'LEGAL_DUTY' };
-    const facts = { requestId: REQUEST, number: 'PRI-1', kind: 'ERASURE', ticketId: REQUEST, textId: REQUEST, identityCheck: 'OTHER', contacts: 2, addresses: 0, startsAt: '2027-03-11T15:00:00.000Z', tickets: 2, inCopy: 0, texts: 0, context: 'ticketing', remaining: null, language: 'es', messages: 4, files: 1, withheld: 3, destination: 'SLACK', reason: reasons[type] ?? 'WITHDRAWN' };
+    const facts = { requestId: REQUEST, productId: REQUEST, ticketMonths: 24, auditMonths: 24, number: 'PRI-1', kind: 'ERASURE', ticketId: REQUEST, textId: REQUEST, identityCheck: 'OTHER', contacts: 2, addresses: 0, startsAt: '2027-03-11T15:00:00.000Z', tickets: 2, inCopy: 0, texts: 0, context: 'ticketing', remaining: null, language: 'es', messages: 4, files: 1, withheld: 3, destination: 'SLACK', reason: reasons[type] ?? 'WITHDRAWN' };
     const declared = Object.fromEntries(Object.entries(facts).filter(([key]) => key in privacyEventSchemas[type].shape));
     expect(privacyEventSchemas[type].safeParse(declared).success).toBe(true);
     for (const leak of [{ email: 'ana@example.test' }, { name: 'Ana' }, { person: { email: 'ana@example.test' } }]) {
