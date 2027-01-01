@@ -15,7 +15,8 @@
 - Después de probarlo decidió cómo se arma un tablero, el 2026-12-31 y el 2027-01-01 (§1): con un modo «edición» sobre el propio
   tablero, tarjetas que se arrastran a cualquier lugar y cambian de tamaño desde cualquier borde o esquina, y una grilla que las
   alinea y **no se ve**. Reemplaza lo que decía este ADR: dos anchos fijos y botones para ordenar.
-- El mismo día aceptó el resto, con los valores propuestos, y qué pasa con la página fija «Tiempo en estado» («Pregunta resuelta»).
+- El 2027-01-01 confirmó que las derivaciones y las solicitudes internas de un ticket descartado cuentan (§2).
+- El 2026-12-31 aceptó el resto, con los valores propuestos, y qué pasa con la página fija «Tiempo en estado» («Pregunta resuelta»).
 - Relacionada con: [ADR-0089](0089-metricas-csat-en-analytics-y-visibilidad-del-informe.md) (rol mínimo de un informe),
   [ADR-0110](0110-solicitudes-internas-a-otro-producto.md) (solicitudes internas),
   [ADR-0114](0114-tiempo-en-cada-estado.md) (marcas de estado),
@@ -89,7 +90,9 @@ Las definiciones son las de los informes y las API que ya existen, para que dos 
 | Solicitudes internas | Enviadas, recibidas y tiempo de espera (ADR-0110 §6) | Apertura |
 
 - Los tiempos muestran **mediana y promedio**, en horas corridas o en horas hábiles del calendario actual del producto.
-- No cuentan los tickets descartados.
+- No cuentan los tickets descartados, pero **sí sus derivaciones y sus solicitudes internas**: esas tarjetas miden el trabajo de cada
+  equipo, que existió aunque el ticket se haya descartado después. Puede haber, entonces, derivaciones de tickets que no están en las
+  otras tarjetas.
 - Los **importados de Zendesk** cuentan en creados y en abiertos, con la aproximación de ADR-0164. No cuentan en las demás medidas
   de tickets, porque no tienen historia de estados. La tarjeta lo dice cuando el período los incluye.
 

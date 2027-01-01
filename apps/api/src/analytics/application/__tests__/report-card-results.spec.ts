@@ -247,6 +247,17 @@ describe('the figures of a report card (ADR-0192 §5)', () => {
     expect((await seen({ measure: 'REQUEST_WAITING_TIME', hours: 'ELAPSED' })).figures?.total.medianSeconds).toBe(48 * 3600);
   });
 
+  it('counts the escalations and the requests of a ticket that was discarded, which are the work of each team, and not the ticket', async () => {
+    const { tickets, escalations, requests, seen } = world();
+    tickets.push(ticket(1, { discarded: true }));
+    escalations.push({ escalationId: id('02', 1), ticketIds: [ticketId(1)], teamId: TECH, openedAt: at('10'), closure: null });
+    await requests.record({ dependencyId: id('03', 1), originTicketId: ticketId(1), originProductId: PRODUCT, dependentTicketId: ticketId(2), dependentProductId: OTHER_PRODUCT }, { kind: 'OPENED', at: at('10'), version: 1 });
+
+    expect((await seen({ measure: 'TICKETS_CREATED' })).figures?.total).toEqual({ count: 0 });
+    expect((await seen({ measure: 'ESCALATIONS_OPENED' })).figures?.total).toEqual({ count: 1 });
+    expect((await seen({ measure: 'REQUESTS_SENT' })).figures?.total).toEqual({ count: 1 });
+  });
+
   it('says when imported tickets are left out, and not when they count', async () => {
     const { tickets, imported, seen } = world();
     const old = ticket(1, { imported: true });
