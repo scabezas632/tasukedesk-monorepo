@@ -48,7 +48,7 @@ export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclarat
   attachments: customer('the name and the fingerprint of each file', 'BY_PERIOD', 'ticketing'),
   attachment_contents: customer('the content of the files, when they live in MongoDB, and for seven days the file of who asked to see their data', 'BY_PERIOD', 'ticketing'),
   zendesk_import_items: customer('the names of the files a Zendesk import skipped', 'BY_PERIOD', 'ticketing'),
-  ticket_activity: ids('the contact who acted on a ticket, in its history', 'BY_PERIOD', 'ticketing'),
+  ticket_activity: customer('the values that the fields of a ticket had, the names of files, the comment of a survey and the contact who acted on it', 'BY_PERIOD', 'ticketing'),
   field_requests: ids('the contact asked to fill in the fields of a ticket', 'BY_PERIOD', 'ticketing'),
   field_request_links: ids('the open link of a request for fields, by its hash', 'EXPIRES', 'ticketing'),
   escalations: customer('reasons, questions, notes, summaries and the subject of the ticket', 'BY_PERIOD', 'escalations'),
@@ -96,7 +96,7 @@ export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclarat
   article_images: nothing,
 
   // Facts, history and work in progress
-  outbox: ids('who did each thing, and to which record', 'BY_PERIOD'), // 90 days once delivered; the ones with a dedupe key stay (ADR-0075)
+  outbox: customer('who did each thing and to which record; of a ticket, also the values its fields had and the names of files', 'BY_PERIOD', 'ticketing'), // 90 days once delivered; the ones with a dedupe key stay (ADR-0075)
   audit_entries: ids('who did each thing, and to which record', 'BY_PERIOD'),
   scheduled_tasks: ids('the record each pending task is about', 'EXPIRES'),
   inbox: nothing,

@@ -9,6 +9,8 @@ import type { TagCatalogRepository } from '../products/domain/tag-catalog.reposi
 import type { TopicTreeRepository } from '../products/domain/topic-tree.repository.js';
 import { PRODUCT_REPOSITORY, TAG_CATALOG_REPOSITORY, TICKET_CUSTOM_FIELD_FORM_DIRECTORY, TOPIC_TREE_REPOSITORY } from '../products/products.tokens.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
+import { OutboxSchema } from '../shared/infrastructure/persistence/outbox.schema.js';
+import type { OutboxDoc } from '../shared/infrastructure/persistence/outbox.schema.js';
 import { TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
@@ -64,6 +66,7 @@ export const ticketingPersonalDataHolder: Provider = personalDataHolderRegistrat
       dependencies: new TenantScopedCollection(dependencies, tenants),
       commonReplies: new TenantScopedCollection(commonReplies, tenants),
       activity: new TenantScopedCollection(activity, tenants),
+      events: new TenantScopedCollection(models.model<OutboxDoc>('Outbox', OutboxSchema), tenants),
       fieldRequests: new TenantScopedCollection(models.model<FieldRequestDoc>('FieldRequest', FieldRequestSchema), tenants),
       importItems: new TenantScopedCollection(models.model<ZendeskImportItemDoc>('ZendeskImportItem', ZendeskImportItemSchema), tenants),
       links,

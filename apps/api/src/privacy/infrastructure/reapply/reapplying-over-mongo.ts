@@ -91,6 +91,7 @@ export function reapplyingOver(database: InstallationDatabase, config: Attachmen
       ...person,
       commonReplies: of('CommonReply', CommonReplySchema),
       activity: of('TicketActivity', TicketActivitySchema),
+      events: of('Outbox', OutboxSchema),
       fieldRequests: of('FieldRequest', FieldRequestSchema),
       importItems: of('ZendeskImportItem', ZendeskImportItemSchema),
       links: new MongoFieldRequestLinkStore(directory.model<FieldRequestLinkDoc>('FieldRequestLink', FieldRequestLinkSchema)),

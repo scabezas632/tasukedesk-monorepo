@@ -157,6 +157,7 @@ Un contexto nuevo, `privacy`, con el agregado `PersonalDataRequest`. Cada solici
 | Adjuntos | Se borran el archivo, su nombre y su huella |
 | Tickets donde estaba en copia | Se quitan su dirección y sus propios mensajes. Los demás textos que la nombran se listan para que el responsable decida |
 | Encuestas | Se borra el comentario; queda la nota, sin persona |
+| Historial de sus tickets y los eventos de donde sale | Se vacían los valores que tuvieron los campos, los nombres de archivo, el comentario de la encuesta y el número que tenía en Zendesk. Queda qué pasó, cuándo y quién lo hizo |
 | Academia, certificados y «Me pasa lo mismo» | Se borran |
 | Sesiones y enlaces vigentes | Se cierran |
 | Buscador | Se actualiza con los documentos |

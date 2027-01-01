@@ -1,5 +1,6 @@
 import type { ErasureTarget, PersonalDataHolder } from '../../../privacy/application/ports/personal-data-holder.js';
 import type { UnitOfWork } from '../../../shared/application/unit-of-work.js';
+import type { OutboxDoc } from '../../../shared/infrastructure/persistence/outbox.schema.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
@@ -19,12 +20,14 @@ import { whoseTimeIsOver } from './mongo-expired-tickets.js';
 import { COPIES, MongoPersonTickets, TAKING_PART, isOpenTicket } from './mongo-person-tickets.js';
 import type { PersonTicketCollections } from './mongo-person-tickets.js';
 import type { TicketActivityDoc } from './ticket-activity.schema.js';
+import { TicketHistoryTexts } from './ticket-history-texts.js';
 import type { TicketDoc } from './ticket.schema.js';
 import type { ZendeskImportItemDoc } from './zendesk-import-item.schema.js';
 
 export interface TicketingPersonalDataDeps extends PersonTicketCollections {
   readonly commonReplies: TenantScopedCollection<CommonReplyDoc>;
   readonly activity: TenantScopedCollection<TicketActivityDoc>;
+  readonly events: TenantScopedCollection<OutboxDoc>;
   readonly fieldRequests: TenantScopedCollection<FieldRequestDoc>;
   readonly importItems: TenantScopedCollection<ZendeskImportItemDoc>;
   readonly links: Pick<FieldRequestLinkStore, 'forget'>;
@@ -73,9 +76,11 @@ const WITH_SUBJECT = { $or: Object.keys(NO_SUBJECT).map((path) => ({ [path]: { $
 export class TicketingPersonalDataHolder implements PersonalDataHolder {
   readonly context = 'ticketing';
   private readonly tickets: MongoPersonTickets;
+  private readonly history: TicketHistoryTexts;
 
   constructor(private readonly deps: TicketingPersonalDataDeps) {
     this.tickets = new MongoPersonTickets(deps);
+    this.history = new TicketHistoryTexts(deps.activity, deps.events);
   }
 
   async erase(target: ErasureTarget): Promise<void> {
@@ -90,7 +95,7 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
     const { tickets, messages, attachments, commonReplies } = this.deps;
     const ids = { $in: erased.map(toBinary) };
     const texted = { $in: chosen.map(toBinary) };
-    const [opened, whole, texts, replies, files, pending, named, subjects, elsewhere] = await Promise.all([
+    const [opened, whole, texts, replies, files, pending, named, subjects, history, elsewhere] = await Promise.all([
       tickets.driver.countDocuments({ contactId: { $in: contactIds.map(toBinary) }, _id: { $nin: kept.map(toBinary) } }),
       tickets.driver.countDocuments({ _id: ids, erasedAt: null, contactId: { $nin: contactIds.map(toBinary) } }), // a copy of theirs with another contact
       messages.driver.countDocuments({ ticketId: ids, ...SAYING_SOMETHING }),
@@ -99,9 +104,10 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
       attachments.driver.countDocuments({ ticketId: null, uploaderType: AttachmentUploaderType.CONTACT, uploadedBy: { $in: contactIds.map(toBinary) } }),
       messages.driver.countDocuments({ _id: texted, ...WITH_TEXT }),
       tickets.driver.countDocuments({ _id: texted, ...WITH_SUBJECT }),
+      this.history.saying(erased.map(toBinary)),
       this.tickets.takenPartIn({ contactIds, addresses }, [...kept, ...erased]),
     ]);
-    return opened + whole + texts + replies + files + pending + named + subjects + elsewhere.length;
+    return opened + whole + texts + replies + files + pending + named + subjects + history + elsewhere.length;
   }
 
   /** `false` when it is not there, its period is not over any more or somebody has it open again: then nothing of it is touched, and `remaining` counts it. One that a backup brought back open is nobody's: it is closed. */
@@ -125,6 +131,7 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
       await commonReplies.updateMany({ sourceTicketId: _id, ...PREPARED }, { $set: { pii: { body: '' }, attachmentIds: [] }, $unset: { bodyFormat: 1 }, $inc: { version: 1 } });
       await activity.updateMany({ ...ofTicket, 'actor.type': 'CONTACT' }, { $set: { 'actor.id': ERASED_PERSON.id } });
       await activity.updateMany({ ...ofTicket, 'facts.contactId': { $type: 'string' } }, { $set: { 'facts.contactId': ERASED_PERSON.id } });
+      await this.history.erase(_id);
       const requests = await fieldRequests.find(ofTicket, { projection: { _id: 1 } });
       await fieldRequests.updateMany(ofTicket, { $set: { contactId: NOBODY } });
       await links.forget(requests.map((request) => fromBinary(request._id)));
@@ -150,7 +157,9 @@ export class TicketingPersonalDataHolder implements PersonalDataHolder {
     const { tickets, messages, conversations, activity } = this.deps;
     const written = await messages.driver.find({ ticketId, 'author.type': 'CONTACT', 'author.id': { $in: contactIds.map(toBinary) } }, { projection: { _id: 1 } });
     const messageIds = { $in: written.map(({ _id }) => _id) };
-    await this.deleteFiles({ ticketId, messageId: messageIds }); // first: once it is emptied, the message is nobody's and its files would not be found
+    const files = { ticketId, messageId: messageIds };
+    await this.history.eraseFileNames(ticketId, (await this.deps.attachments.driver.find(files, { projection: { _id: 1 } })).map(({ _id }) => fromBinary(_id))); // while their rows say which ones they are
+    await this.deleteFiles(files); // before the text: once it is emptied, the message is nobody's and its files would not be found
     const theirs = { ticketId, _id: messageIds }; // these and no other: what they write meanwhile has files of its own, and waits for the next run
     const inCopy = { $in: [...addresses] };
     const chosen = { ticketId, _id: { $in: texts.map(toBinary) }, ...WITH_TEXT };
