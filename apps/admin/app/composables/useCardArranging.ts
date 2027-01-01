@@ -52,7 +52,8 @@ export function useCardArranging({ grid, cards, covered, done }: CardArrangingOp
     const cell = { x: (element.clientWidth + gap) / GRID_COLUMNS, y: GRID_ROW * rem };
     const usual = leastSize(card.shape);
     const least = { w: Math.min(usual.w, place.w), h: Math.min(usual.h, place.h) };
-    const topOf = (): number => element.getBoundingClientRect().top;
+    const bounds = (): DOMRect => element.getBoundingClientRect();
+    const topOf = (): number => bounds().top;
     const start = { x: event.clientX, y: event.clientY, top: topOf() };
     let at = { x: start.x, y: start.y };
     let settling: ReturnType<typeof setTimeout> | undefined;
@@ -73,7 +74,7 @@ export function useCardArranging({ grid, cards, covered, done }: CardArrangingOp
     function roll(): void {
       const speed = edgeScrollSpeed(at.y, { left: covered(), right: window.innerHeight }, SCROLL);
       // A card taken near an edge is not on its way there, and past the end of the grid there is nowhere to go.
-      const goes = speed !== 0 && Math.sign(speed) === Math.sign(at.y - start.y) && (speed < 0 || element.getBoundingClientRect().bottom > window.innerHeight);
+      const goes = speed !== 0 && Math.sign(speed) === Math.sign(at.y - start.y) && (speed < 0 || bounds().bottom > window.innerHeight);
       if (goes) {
         const from = window.scrollY;
         window.scrollBy(0, speed);
