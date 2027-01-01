@@ -19,9 +19,10 @@ import { MongoReportTicketsReader } from './infrastructure/persistence/mongo-rep
 import { MongoResolutionTicketsReader } from './infrastructure/persistence/mongo-resolution-tickets.reader.js';
 import { MongoSupportTicketCountsReader } from './infrastructure/persistence/mongo-support-ticket-counts.reader.js';
 import { MongoTicketRepository } from './infrastructure/persistence/mongo-ticket.repository.js';
-import { PERSON_TICKETS } from '../privacy/privacy.tokens.js';
+import { EXPIRED_TICKETS, PERSON_TICKETS } from '../privacy/privacy.tokens.js';
 import { EmailConversationSchema } from './infrastructure/persistence/email-conversation.schema.js';
 import type { EmailConversationDoc } from './infrastructure/persistence/email-conversation.schema.js';
+import { MongoExpiredTickets } from './infrastructure/persistence/mongo-expired-tickets.js';
 import { MongoPersonTickets } from './infrastructure/persistence/mongo-person-tickets.js';
 import { TicketDependencySchema } from './infrastructure/persistence/ticket-dependency.schema.js';
 import type { TicketDependencyDoc } from './infrastructure/persistence/ticket-dependency.schema.js';
@@ -161,8 +162,10 @@ class TicketingEventRegistration implements OnModuleInit {
         }),
       inject: [TICKET_MODEL, TENANT_CONTEXT, TENANT_MODELS],
     },
+    // Implements the privacy port `ExpiredTickets`: the tickets whose period is over (ADR-0191 §6).
+    { provide: EXPIRED_TICKETS, useFactory: (model: Model<TicketDoc>, tenants: TenantContext) => new MongoExpiredTickets(new TenantScopedCollection(model, tenants)), inject: [TICKET_MODEL, TENANT_CONTEXT] },
     TicketingEventRegistration,
   ],
-  exports: [BULLETIN_TICKETS, PERSON_TICKETS, REPORT_TICKETS_READER, RESOLUTION_TICKETS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, CUSTOM_FIELD_UNIFICATION_TICKETS, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
+  exports: [BULLETIN_TICKETS, EXPIRED_TICKETS, PERSON_TICKETS, REPORT_TICKETS_READER, RESOLUTION_TICKETS_READER, SUPPORT_TICKET_COUNTS_READER, TICKET_MODEL, TICKET_REPOSITORY, TICKET_TEAM_OWNERSHIP_READER, TICKET_TOPIC_USAGE_READER, PRODUCT_TICKET_USAGE_READER, CUSTOM_FIELD_UNIFICATION_TICKETS, TICKET_CONTACT_PRESENCE_READER, TICKET_SIGNATURE_FILES_IN_USE_READER],
 })
 export class TicketStoreModule {}

@@ -9795,6 +9795,46 @@
         ],
         "type": "object"
       },
+      "ConfigureDataRetentionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "auditMonths": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "confirmedTickets": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "expectedVersion": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/ProductTicketRetention"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "ticketMonths": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticketMonths",
+          "auditMonths",
+          "products",
+          "expectedVersion",
+          "confirmedTickets"
+        ],
+        "type": "object"
+      },
       "ConfigureEscalationNoticeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -14187,6 +14227,71 @@
         ],
         "type": "object"
       },
+      "DataRetention": {
+        "additionalProperties": false,
+        "properties": {
+          "auditMonths": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "configuredAt": {
+            "format": "date-time",
+            "nullable": true,
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "type": "string"
+          },
+          "fixed": {
+            "$ref": "#/components/schemas/FixedDataRetention"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/ProductTicketRetention"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "ticketMonths": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "version": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticketMonths",
+          "auditMonths",
+          "products",
+          "version",
+          "configuredAt",
+          "fixed"
+        ],
+        "type": "object"
+      },
+      "DataRetentionPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "discarded": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tickets": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tickets",
+          "discarded"
+        ],
+        "type": "object"
+      },
       "DeliveryStatus": {
         "enum": [
           "SCHEDULED",
@@ -16297,6 +16402,32 @@
           "dismissed",
           "steps",
           "justInTime"
+        ],
+        "type": "object"
+      },
+      "FixedDataRetention": {
+        "additionalProperties": false,
+        "properties": {
+          "contactMonths": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "deliveredEventDays": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "discardedTicketDays": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "discardedTicketDays",
+          "contactMonths",
+          "deliveredEventDays"
         ],
         "type": "object"
       },
@@ -21518,6 +21649,34 @@
         ],
         "type": "object"
       },
+      "PreviewDataRetentionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "auditMonths": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/ProductTicketRetention"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "ticketMonths": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ticketMonths",
+          "auditMonths",
+          "products"
+        ],
+        "type": "object"
+      },
       "PreviewGroupAcademyPortalRequest": {
         "additionalProperties": false,
         "properties": {
@@ -22933,6 +23092,26 @@
           "customerTargets",
           "defaultLevelTargets",
           "levelTargets"
+        ],
+        "type": "object"
+      },
+      "ProductTicketRetention": {
+        "additionalProperties": false,
+        "properties": {
+          "productId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "ticketMonths": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "productId",
+          "ticketMonths"
         ],
         "type": "object"
       },
@@ -69586,6 +69765,207 @@
         },
         "tags": [
           "PersonalDataRequests"
+        ]
+      }
+    },
+    "/v1/privacy/retention": {
+      "get": {
+        "operationId": "dataRetentionRead",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataRetention"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "DataRetention"
+        ]
+      },
+      "put": {
+        "operationId": "dataRetentionConfigure",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigureDataRetentionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataRetention"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "DataRetention"
+        ]
+      }
+    },
+    "/v1/privacy/retention/preview": {
+      "post": {
+        "operationId": "dataRetentionPreview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewDataRetentionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataRetentionPreview"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "tags": [
+          "DataRetention"
         ]
       }
     },

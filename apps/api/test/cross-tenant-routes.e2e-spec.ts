@@ -1257,6 +1257,16 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'POST', `/v1/bulletins/${b.bulletinId}/joined-drafts`, NOT_FOUND, { drafts: [{ id: a.bulletinDraftId, expectedVersion: 1 }] }),
     probe('attacker', 'POST', `/v1/bulletins/${a.bulletinId}/joined-drafts`, NOT_FOUND, { drafts: [{ id: b.bulletinDraftId, expectedVersion: 1 }] }),
   ],
+  // ADR-0191 §6: how long A keeps its data, one for each organization; a product of B does not exist in A.
+  'GET /v1/privacy/retention': () => [probe('attacker', 'GET', '/v1/privacy/retention', 200)],
+  'POST /v1/privacy/retention/preview': (_, b) => [
+    probe('attacker', 'POST', '/v1/privacy/retention/preview', 200, { ticketMonths: 24, auditMonths: 24, products: [] }),
+    probe('attacker', 'POST', '/v1/privacy/retention/preview', 422, { ticketMonths: 24, auditMonths: 24, products: [{ productId: b.productId, ticketMonths: 1 }] }),
+  ],
+  'PUT /v1/privacy/retention': (_, b) => [
+    probe('attacker', 'PUT', '/v1/privacy/retention', 422, { ticketMonths: 24, auditMonths: 24, products: [{ productId: b.productId, ticketMonths: 1 }], expectedVersion: 0, confirmedTickets: 0 }),
+    probe('attacker', 'PUT', '/v1/privacy/retention', 200, { ticketMonths: 24, auditMonths: 24, products: [], expectedVersion: 0, confirmedTickets: 0 }),
+  ],
   // ADR-0191 §1: what people ask about their own data. B's request exists, and is nothing in A.
   'GET /v1/privacy/requests': () => [probe('attacker', 'GET', '/v1/privacy/requests', 200)],
   'POST /v1/privacy/requests': () => [probe('attacker', 'POST', '/v1/privacy/requests', 201, { kind: 'OBJECTION', email: 'somebody@example.test', askedOn: TTL_SAFE_EPOCH.toISOString().slice(0, 10) })],

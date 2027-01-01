@@ -163,6 +163,7 @@ import type {
   ConfigureAcknowledgementRequest,
   ConfigureAttachmentRetentionRequest,
   ConfigureCustomerIdentityRequest,
+  ConfigureDataRetentionRequest,
   ConfigureEscalationNoticeRequest,
   ConfigureGmailClientRequest,
   ConfigureIntegrationContentRequest,
@@ -241,6 +242,8 @@ import type {
   CustomerOpenTickets,
   CustomerTicketList,
   CustomerTopicList,
+  DataRetention,
+  DataRetentionPreview,
   DescribeBulletinRequest,
   DiscardTicketRequest,
   DisclosurePreview,
@@ -386,6 +389,7 @@ import type {
   PersonalDataRequestsListParams,
   PostBulletinUpdateRequest,
   PreviewAcademyPortalRequest,
+  PreviewDataRetentionRequest,
   PreviewGroupAcademyPortalRequest,
   PreviewOrganizationReportCardRequest,
   PreviewReportCardRequest,
@@ -10944,6 +10948,97 @@ return tasukeFetch<void>(getPersonalDataRequestsRejectUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(rejectPersonalDataRequestRequest)
+  }
+);}
+
+
+
+export const getDataRetentionReadUrl = () => {
+
+
+
+
+  return `/v1/privacy/retention`
+}
+
+export const dataRetentionRead = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<DataRetention> => {
+
+  return tasukeFetch<DataRetention>(getDataRetentionReadUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getDataRetentionConfigureUrl = () => {
+
+
+
+
+  return `/v1/privacy/retention`
+}
+
+export const dataRetentionConfigure = async (configureDataRetentionRequest: ConfigureDataRetentionRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<DataRetention> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<DataRetention>(getDataRetentionConfigureUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(configureDataRetentionRequest)
+  }
+);}
+
+
+
+export const getDataRetentionPreviewUrl = () => {
+
+
+
+
+  return `/v1/privacy/retention/preview`
+}
+
+export const dataRetentionPreview = async (previewDataRetentionRequest: PreviewDataRetentionRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<DataRetentionPreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<DataRetentionPreview>(getDataRetentionPreviewUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(previewDataRetentionRequest)
   }
 );}
 

@@ -5353,6 +5353,41 @@ export interface ConfigureCustomerIdentityRequest {
   publicKeys?: CustomerPublicKey[];
 }
 
+export interface ProductTicketRetention {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  productId: string;
+  /**
+     * @minimum 1
+     * @maximum 120
+     */
+  ticketMonths: number;
+}
+
+export interface ConfigureDataRetentionRequest {
+  /**
+     * @minimum 1
+     * @maximum 120
+     */
+  auditMonths: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  confirmedTickets: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  expectedVersion: number;
+  /** @maxItems 500 */
+  products: ProductTicketRetention[];
+  /**
+     * @minimum 1
+     * @maximum 120
+     */
+  ticketMonths: number;
+}
+
 export interface ConfigureEscalationNoticeRequest {
   enabled: boolean;
   /**
@@ -7876,6 +7911,63 @@ export interface CustomerTicketView {
 
 export interface CustomerTopicList {
   items: CustomerTopic[];
+}
+
+export interface FixedDataRetention {
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  contactMonths: number;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  deliveredEventDays: number;
+  /**
+     * @minimum 1
+     * @maximum 9007199254740991
+     */
+  discardedTicketDays: number;
+}
+
+export interface DataRetention {
+  /**
+     * @minimum 1
+     * @maximum 120
+     */
+  auditMonths: number;
+  /**
+     * @nullable
+     * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+     */
+  configuredAt: string | null;
+  fixed: FixedDataRetention;
+  /** @maxItems 500 */
+  products: ProductTicketRetention[];
+  /**
+     * @minimum 1
+     * @maximum 120
+     */
+  ticketMonths: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  version: number;
+}
+
+export interface DataRetentionPreview {
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  discarded: number;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     */
+  tickets: number;
 }
 
 export type DescribeBulletinRequest = {
@@ -11667,6 +11759,21 @@ export interface PreviewAcademyPortalRequest {
   links?: PreviewAcademyPortalRequestLinksItem[];
   locale: PreviewAcademyPortalRequestLocale;
   welcome?: PreviewAcademyPortalRequestWelcome;
+}
+
+export interface PreviewDataRetentionRequest {
+  /**
+     * @minimum 1
+     * @maximum 120
+     */
+  auditMonths: number;
+  /** @maxItems 500 */
+  products: ProductTicketRetention[];
+  /**
+     * @minimum 1
+     * @maximum 120
+     */
+  ticketMonths: number;
 }
 
 export type PreviewGroupAcademyPortalRequestLinksItemLabel = {

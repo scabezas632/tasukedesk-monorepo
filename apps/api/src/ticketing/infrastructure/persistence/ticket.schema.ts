@@ -459,6 +459,8 @@ TicketSchema.index({ tenantId: 1, priorityRank: 1, lastMessageAt: 1, _id: 1 }, {
 // ADR-0072 §6, §7: the expiry of attachments walks, per organization, the tickets whose retention started before an instant, oldest first and then by id (a
 // cursor): a range after the tenant, in the order of the walk. PARTIAL: only the tickets whose retention runs (SOLVED, CLOSED or discarded) are in it.
 TicketSchema.index({ tenantId: 1, retentionStartsAt: 1, _id: 1 }, { partialFilterExpression: { retentionStartsAt: { $type: 'date' } } });
+// ADR-0191 §6: the daily erasure by period walks the same dates of the tickets that still hold something of somebody. The ones erased stay out of its range: they are more every day.
+TicketSchema.index({ tenantId: 1, erasedAt: 1, retentionStartsAt: 1, _id: 1 }, { partialFilterExpression: { retentionStartsAt: { $type: 'date' } } });
 // ADR-0085 §1, §4: the hourly check of a rule by time walks, per product, the tickets that entered their current status before a cutoff, oldest first and then by
 // id (a cursor): a range after the product's equality, in the order of the walk. The state and the category are read from the documents it reaches.
 TicketSchema.index({ tenantId: 1, productId: 1, statusChangedAt: 1, _id: 1 });
