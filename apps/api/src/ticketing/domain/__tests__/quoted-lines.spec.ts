@@ -27,4 +27,18 @@ describe('the lines a text quotes', () => {
   it('are not what the person wrote, though it looks alike', () => {
     for (const own of ['I need this:\n\n- a > b\n- 2 > 1', 'On Monday the client wrote:\nplease call me', 'De: Santiago\nA qué hora llegan', 'Plain', '']) expect(withoutQuotedLines(own)).toBe(own);
   });
+
+  it('keeps a table of the person, whose line of hyphens is no divider', () => {
+    const text = 'These are mine:\n\nName | Amount\n---|---\nAna | 10\n\nThank you';
+    expect(withoutQuotedLines(text)).toBe(text);
+  });
+
+  it.each([
+    ['a long word before many quoted lines', `${'a'.repeat(10_000)}:\n${'> x\n\n'.repeat(2_000)}`],
+    ['nothing but empty lines', '\n'.repeat(20_000)],
+  ])('reads %s at once, whoever wrote it', (_, text) => {
+    const from = performance.now();
+    withoutQuotedLines(text);
+    expect(performance.now() - from).toBeLessThan(500);
+  });
 });

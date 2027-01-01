@@ -4,9 +4,10 @@ const QUOTED = /^\s*>/u;
 const ANNOUNCES_FROM = /^(?:el|on|em|le|am)\s/iu;
 const ANNOUNCES_TO = /\s(?:escribió|wrote|escreveu|a écrit|schrieb)\s?:$/iu;
 const MAX_ANNOUNCING_LINES = 4;
-const ADDRESS = /[^\s@<>()]+@[^\s@<>()]+/u;
+/** One character at each side is enough to tell one, and takes the same time whatever the length of the line: outsiders write it. */
+const ADDRESS = /[^\s@<>()]@[^\s@<>()]/u;
 /** «-----Original Message-----», or the headers «De / Enviado» of Outlook and of any forward, which some programs write in bold. */
-const DIVIDER = /^-{3,}[^-]+-{3,}$/u;
+const DIVIDER = /^-{3,}[^-|]+-{3,}$/u;
 const FROM = /^(?:de|from|von)\s?:/iu;
 const SENT = /^(?:enviado(?: el)?|sent|fecha|date|data|envoyé|gesendet|para|to|an|à)\s?:/iu;
 
@@ -33,6 +34,12 @@ function opensUnmarked(lines: readonly string[], at: number): boolean {
   return from !== undefined && ADDRESS.test(lines.slice(from, at + 1).join(' '));
 }
 
+/** Whether what comes under this line, empty ones aside, is a quote with its marks. */
+function isQuotedAfter(lines: readonly string[], at: number): boolean {
+  const next = lines.slice(at + 1).find((other) => plain(other) !== '');
+  return next !== undefined && QUOTED.test(next);
+}
+
 /**
  * ADR-0191 §3: a text without the lines it quotes, wherever they are, nor the one that announces them, when only what its author wrote may be told. What the intake found
  * (`quoteStart`) is not enough: it marks nothing when the answer is under the quote, and an imported message has no marks. A quote without its own goes to the end of the text:
@@ -51,8 +58,7 @@ export function withoutQuotedLines(text: string): string {
       if (from !== undefined) kept.length = from;
       continue;
     }
-    const next = lines.slice(at + 1).find((other) => plain(other) !== '');
-    if (opensUnmarked(lines, at) && !(next !== undefined && QUOTED.test(next))) {
+    if (opensUnmarked(lines, at) && !isQuotedAfter(lines, at)) {
       const from = DIVIDER.test(plain(line)) || FROM.test(plain(line)) ? undefined : announcementEndingAt(kept.concat(line), kept.length);
       kept.length = from ?? kept.length;
       quotes = true;
