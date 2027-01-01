@@ -173,7 +173,7 @@ export class InMemoryTicketRepository implements TicketRepository, TicketSplitsR
     const entered = [...this.rows.values()]
       .flatMap((r) => {
         const { state } = r;
-        if (r.productId !== productId || state.type !== TicketStateType.PRODUCT || state.statusCategory === StatusCategory.CLOSED || r.erasedAt instanceof Date) return [];
+        if (r.productId !== productId || state.type !== TicketStateType.PRODUCT || state.statusCategory === StatusCategory.CLOSED || r.erasedAt instanceof Date || r.frozenAt instanceof Date) return [];
         if ((query.statusCategory !== null && state.statusCategory !== query.statusCategory) || (query.statusId !== null && state.statusId !== query.statusId)) return [];
         return r.statusChangedAt.getTime() < query.enteredBefore.getTime() ? [{ id: r.id, statusChangedAt: new Date(r.statusChangedAt) }] : [];
       })

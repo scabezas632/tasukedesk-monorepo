@@ -61,6 +61,20 @@ export function contactRepositoryContract(make: () => Promise<ContactRepositoryW
       expect((await stored(contact)).toSnapshot()).toMatchObject({ lastActivityAt: ctx.now, version: 2 });
     });
 
+    it('persists since when their data are frozen, and that they are not any more (ADR-0191 §5)', async () => {
+      const contact = aContact('jane@acme.example.com');
+      expectOk(await world.repository.save(contact));
+      expect((await stored(contact)).frozen).toBe(false);
+      const frozen = await stored(contact);
+      frozen.freeze(ctx);
+      expectOk(await world.repository.save(frozen));
+      expect((await stored(contact)).toSnapshot().frozenAt).toEqual(ctx.now);
+      const thawed = await stored(contact);
+      thawed.unfreeze(ctx);
+      expectOk(await world.repository.save(thawed));
+      expect((await stored(contact)).frozen).toBe(false);
+    });
+
     it('answers None for an unknown id, address or identity', async () => {
       expectOk(await world.repository.save(aContact('jane@acme.example.com', { productId: PRODUCT, externalUserId: 'u-1' })));
       expect((await world.repository.findById('00000000-0000-7000-8000-0000000000ff')).isNone()).toBe(true);

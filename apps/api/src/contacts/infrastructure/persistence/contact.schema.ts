@@ -47,6 +47,8 @@ export interface ContactDoc extends VersionedDoc {
   bounceClearedAt?: Date | null;
   /** ADR-0191 §6: when they last wrote or came in, to the day. Absent on one that an older release stored: the daily task of the periods counts it from then. */
   lastActivityAt?: Date | null;
+  /** ADR-0191 §5: since when nobody uses their data, because they asked for it. Absent or `null` on everybody else. */
+  frozenAt?: Date | null;
   pii: {
     /** Normalized (`normalizeEmail`): lower case, so the unique index below is case-insensitive by construction. */
     email: string;
@@ -103,6 +105,7 @@ export const ContactSchema = new Schema<ContactDoc>(
     bounce: { type: new Schema({ at: { type: Date, required: true }, code: { type: String, required: true } }, { _id: false }), required: false, default: null },
     bounceClearedAt: { type: Date, required: false, default: null },
     lastActivityAt: { type: Date, required: false, default: null },
+    frozenAt: { type: Date, required: false, default: null },
     pii: { type: PiiSchema, required: true },
   },
   { collection: CONTACTS_COLLECTION, versionKey: false, timestamps: false },
@@ -145,3 +148,7 @@ ContactSchema.index(CONTACT_AFFECTED_BY_INDEX_KEY, { partialFilterExpression: { 
 // ADR-0191 §6: the ones that did nothing for longer than their period, the longest first.
 export const CONTACT_LAST_ACTIVITY_INDEX_KEY = { tenantId: 1, lastActivityAt: 1, _id: 1 } as const;
 ContactSchema.index(CONTACT_LAST_ACTIVITY_INDEX_KEY);
+
+// ADR-0191 §5: who is frozen, the newest first. Partial: almost nobody is. A query has to ask for the type too, or the planner cannot use it.
+export const CONTACT_FROZEN_INDEX_KEY = { tenantId: 1, frozenAt: -1, _id: -1 } as const;
+ContactSchema.index(CONTACT_FROZEN_INDEX_KEY, { partialFilterExpression: { frozenAt: { $type: 'date' } } });

@@ -45,6 +45,9 @@ export const contactsEventSchemas = {
   'contacts.contact-address-bounced': z.strictObject({ contactId: id, reason: bounceCodeSchema }),
   /** ADR-0061 §8: the flag was cleared (an authenticated e-mail from the address, or a new address); `reason` is the code it had. */
   'contacts.contact-address-bounce-cleared': z.strictObject({ contactId: id, reason: bounceCodeSchema }),
+  /** ADR-0191 §5: the privacy officer froze the data of the contact, or stopped freezing them: nobody uses them in between. */
+  'contacts.contact-frozen': z.strictObject({ contactId: id }),
+  'contacts.contact-unfrozen': z.strictObject({ contactId: id }),
   /**
    * ADR-0092 §3, §5: the organization admin dismissed a suggestion of a company (it is no longer suggested), or restored it. By the id of the suggestion only: a
    * suggested domain belongs to no company yet and may be a person's own, so it never travels in an event.

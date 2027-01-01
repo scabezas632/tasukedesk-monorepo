@@ -142,11 +142,11 @@ export class TransitionValidationFailedError extends DomainError {
 /**
  * The ticket cannot be discarded (ADR-0024): it is not in a status of category NEW (`NOT_NEW`), somebody already answered it in public
  * (`HAS_PUBLIC_REPLY`, in any delivery state, cancelled ones included), it is already discarded, or it is in triage, whose branch of the
- * ADR belongs to the triage team and is not built yet (`PENDING_TRIAGE`).
+ * ADR belongs to the triage team and is not built yet (`PENDING_TRIAGE`). Nor is one that nobody may use (`FROZEN`, ADR-0191 §5).
  */
 export class TicketNotDiscardableError extends DomainError {
   readonly code = 'TICKET_NOT_DISCARDABLE';
-  constructor(readonly reason: 'NOT_NEW' | 'HAS_PUBLIC_REPLY' | 'ALREADY_DISCARDED' | 'PENDING_TRIAGE') {
+  constructor(readonly reason: 'NOT_NEW' | 'HAS_PUBLIC_REPLY' | 'ALREADY_DISCARDED' | 'PENDING_TRIAGE' | 'FROZEN') {
     super(`The ticket cannot be discarded: ${reason}`, { problemField: { reason } });
   }
 }
@@ -156,9 +156,10 @@ export class TicketNotDiscardableError extends DomainError {
  * is classified into the right product instead (`PENDING_TRIAGE`), a discarded one is out of the work (`DISCARDED`, a moved one too) and a SOLVED or CLOSED one
  * is a finished case (`SOLVED`, `CLOSED`). The use case adds what the ticket alone does not know: the destination is its own product (`SAME_PRODUCT`), it has an
  * open escalation as origin or linked (`OPEN_ESCALATIONS`, ADR-0066), a public reply is still on its way (`REPLY_PENDING`: SCHEDULED or SENDING, or a common
- * reply in preparation, ADR-0076 §4), or it is an e-mail ticket and the destination has no connected mailbox (`DESTINATION_HAS_NO_MAILBOX`). A fixed code, never a value.
+ * reply in preparation, ADR-0076 §4), or it is an e-mail ticket and the destination has no connected mailbox (`DESTINATION_HAS_NO_MAILBOX`). One that nobody may use stays
+ * where it is (`FROZEN`, ADR-0191 §5). A fixed code, never a value.
  */
-export type TicketNotMovableReason = 'PENDING_TRIAGE' | 'DISCARDED' | 'SOLVED' | 'CLOSED' | 'SAME_PRODUCT' | 'OPEN_ESCALATIONS' | 'REPLY_PENDING' | 'DESTINATION_HAS_NO_MAILBOX';
+export type TicketNotMovableReason = 'PENDING_TRIAGE' | 'DISCARDED' | 'SOLVED' | 'CLOSED' | 'SAME_PRODUCT' | 'OPEN_ESCALATIONS' | 'REPLY_PENDING' | 'DESTINATION_HAS_NO_MAILBOX' | 'FROZEN';
 
 export class TicketNotMovableError extends DomainError {
   readonly code = 'TICKET_NOT_MOVABLE';
@@ -241,11 +242,11 @@ export class TicketNotReopenableError extends DomainError {
 /**
  * Only a discarded ticket is restored (`NOT_DISCARDED`), and only within 30 days of the discard (`WINDOW_EXPIRED`, ADR-0024). A ticket moved to another product
  * never is (`MOVED`, ADR-0095 §3): its case lives on in the ticket it became, and there are never two live tickets for one case. Nor is one whose person was erased
- * (`ERASED`, ADR-0191 §4): it has nothing left to attend.
+ * (`ERASED`, ADR-0191 §4): it has nothing left to attend. One that nobody may use (`FROZEN`, §5) is restored once it is not frozen any more, if there is time.
  */
 export class TicketNotRestorableError extends DomainError {
   readonly code = 'TICKET_NOT_RESTORABLE';
-  constructor(readonly reason: 'NOT_DISCARDED' | 'WINDOW_EXPIRED' | 'DISCARDED_FROM_TRIAGE' | 'MOVED' | 'ERASED') {
+  constructor(readonly reason: 'NOT_DISCARDED' | 'WINDOW_EXPIRED' | 'DISCARDED_FROM_TRIAGE' | 'MOVED' | 'ERASED' | 'FROZEN') {
     super(`The ticket cannot be restored: ${reason}`, { problemField: { reason } });
   }
 }
@@ -486,11 +487,12 @@ export class RequesterConflictError extends DomainError {
 /**
  * The state the ticket is in does not allow the change: a CLOSED ticket is immutable (docs/03; a customer who writes to one
  * will get a follow-up ticket, which is not built yet), a DISCARDED one takes no replies, transitions or escalations
- * (ADR-0024), a ticket in triage has no owner team to assign anybody from, and one whose person was erased keeps only its figures (`ERASED`, ADR-0191 §4).
+ * (ADR-0024), a ticket in triage has no owner team to assign anybody from, and one whose person was erased keeps only its figures (`ERASED`, ADR-0191 §4). Nobody
+ * acts on one whose person asked that their data are not used (`FROZEN`, §5), until they are.
  */
 export class TicketNotModifiableError extends DomainError {
   readonly code = 'TICKET_NOT_MODIFIABLE';
-  constructor(readonly reason: 'CLOSED' | 'DISCARDED' | 'PENDING_TRIAGE' | 'ERASED') {
+  constructor(readonly reason: 'CLOSED' | 'DISCARDED' | 'PENDING_TRIAGE' | 'ERASED' | 'FROZEN') {
     super(`The ticket cannot be changed: ${reason}`);
   }
 }
@@ -650,10 +652,10 @@ export class EmailAlreadyReceivedError extends DomainError {
 }
 
 /**
- * Why two tickets cannot be related (ADR-0076 §1): the same ticket twice, tickets of another product or help desk, or a ticket in triage, discarded or
+ * Why two tickets cannot be related (ADR-0076 §1): the same ticket twice, tickets of another product or help desk, or a ticket in triage, discarded, frozen or
  * CLOSED (a SOLVED one can be related). A closed set.
  */
-export type TicketNotRelatableReason = 'SAME_TICKET' | 'OTHER_PRODUCT' | 'PENDING_TRIAGE' | 'DISCARDED' | 'CLOSED';
+export type TicketNotRelatableReason = 'SAME_TICKET' | 'OTHER_PRODUCT' | 'PENDING_TRIAGE' | 'DISCARDED' | 'FROZEN' | 'CLOSED';
 
 /** ADR-0076 §1: the two tickets cannot be related. Names the field and the reason, never a value. */
 export class TicketNotRelatableError extends DomainError {
@@ -736,9 +738,9 @@ export class CommonReplyCancelNotAllowedError extends DomainError {
 
 /**
  * Why the tickets chosen for a common reply were refused (ADR-0076 §3): none, more than 200, the same one twice, one outside the group, or one that can never
- * take a reply (in triage, discarded, CLOSED). A closed set.
+ * take a reply (in triage, discarded, frozen, CLOSED). A closed set.
  */
-export type CommonReplyTicketsRefusal = 'EMPTY' | 'TOO_MANY' | 'DUPLICATE' | 'NOT_IN_GROUP' | 'PENDING_TRIAGE' | 'DISCARDED' | 'CLOSED';
+export type CommonReplyTicketsRefusal = 'EMPTY' | 'TOO_MANY' | 'DUPLICATE' | 'NOT_IN_GROUP' | 'PENDING_TRIAGE' | 'DISCARDED' | 'FROZEN' | 'CLOSED';
 
 /** ADR-0076 §3: the tickets chosen for a common reply are refused as a whole. Names the field and the reason, never a ticket. */
 export class CommonReplyTicketsRefusedError extends DomainError {

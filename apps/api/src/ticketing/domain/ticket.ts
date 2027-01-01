@@ -30,6 +30,8 @@ export interface TicketContactSnapshot {
   companyId: string | null;
   displayName: string;
   email: string;
+  /** ADR-0191 §5: the data of this contact are frozen now. Only said by who reads the contact to open a ticket: no ticket keeps it. */
+  frozen?: true;
 }
 
 export interface TicketSnapshot {
@@ -148,6 +150,13 @@ export interface TicketSnapshot {
    * status. Absent (or `null`) for every other ticket, with no migration.
    */
   erasedAt?: Date | null;
+  /**
+   * ADR-0191 §5: since when nobody uses it, because its person asked for it or because it was kept when they were erased. Everything stays as it was, and nobody acts on it nor takes
+   * anything of it out. Absent (or `null`) for every other ticket, with no migration.
+   */
+  frozenAt?: Date | null;
+  /** ADR-0191 §5: its person is frozen and this one goes on, because they accept it or opened it later: it is frozen in the change that ends it. Absent is `false`. */
+  freezesAtEnd?: boolean;
 }
 
 /** ADR-0125 §2: an open escalation window. `anyResolved`: an escalation of the window was resolved, or a dependency of it ended SOLVED or CLOSED. */
@@ -251,6 +260,8 @@ export interface OpenTicketInput {
    * message), at least 1; left out for a ticket that starts with its first message alone.
    */
   readonly messageCount?: number;
+  /** ADR-0191 §5: it repeats what a ticket of somebody frozen says; one of a frozen contact needs no telling. */
+  readonly freezesAtEnd?: boolean;
 }
 
 /**
@@ -584,6 +595,7 @@ export class Ticket extends AggregateRoot<string> {
       aliasLabel,
       systemContext: copySystemContext(input.systemContext ?? null), // golden rule 7: never named in the event below
       customFields: copyCustomFieldValues(input.customFields ?? []), // nor are the values (ADR-0118 §3)
+      ...freezingAtEnd(input.freezesAtEnd === true || input.contact.frozen === true),
     });
     ticket.record(
       eventOf(
@@ -652,6 +664,7 @@ export class Ticket extends AggregateRoot<string> {
         systemContext: source.systemContext, // ADR-0118 §11: where the case was opened stays with it
         customFields: input.customFields ?? [], // ADR-0118 §11: the compatible values, part of the ticket as opened
         bulletinId: source.bulletinId,
+        freezesAtEnd: source.freezesAtEnd === true,
       },
       ctx,
     );
@@ -716,6 +729,7 @@ export class Ticket extends AggregateRoot<string> {
       ...NO_ENTRY, // only a widget of a product group opens a ticket with an entry (ADR-0116 §8)
       systemContext: null, // e-mail has no system context (ADR-0118 §8)
       customFields: [], // nor custom field values: the sender cannot fill them (ADR-0118 §6)
+      ...freezingAtEnd(input.contact.frozen === true),
     });
     ticket.record(
       eventOf(
@@ -802,6 +816,7 @@ export class Ticket extends AggregateRoot<string> {
       ...NO_ENTRY, // only a widget of a product group opens a ticket with an entry (ADR-0116 §8)
       systemContext: null, // an import has no system context (ADR-0118 §8)
       customFields: [], // nor custom field values (ADR-0118 §6)
+      ...(input.contact.frozen !== true ? {} : isResolved(state) ? { frozenAt: ctx.now } : freezingAtEnd(true)),
     });
     ticket.record(
       eventOf(
@@ -834,6 +849,16 @@ export class Ticket extends AggregateRoot<string> {
   /** ADR-0191 §4: the data of its person was erased, so only its figures are left. */
   get erased(): boolean {
     return this.state.erasedAt instanceof Date;
+  }
+
+  /** ADR-0191 §5: nobody uses it while it is. */
+  get frozen(): boolean {
+    return this.state.frozenAt instanceof Date;
+  }
+
+  /** ADR-0191 §5: what is opened from it repeats what it says, and is frozen when it ends too. */
+  get freezesAtEnd(): boolean {
+    return this.state.freezesAtEnd === true;
   }
 
   /** ADR-0116 §8: the group and the alias the ticket entered through, with the label it stored; `null` for a ticket that did not enter through a group. */
@@ -911,7 +936,8 @@ export class Ticket extends AggregateRoot<string> {
    */
   refreshImport(input: ImportRefreshInput, ctx: DomainContext): Result<boolean, InvalidTicketDataError | TicketNotModifiableError> {
     if (this.state.importedFrom === undefined) return invalid('importedFrom');
-    if (this.erased) return Err(new TicketNotModifiableError('ERASED'));
+    const sealed = this.sealed;
+    if (sealed !== undefined) return Err(new TicketNotModifiableError(sealed));
     const current = this.state.state;
     if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotModifiableError('DISCARDED'));
     if (current.type !== TicketStateType.PRODUCT) return Err(new TicketNotModifiableError('PENDING_TRIAGE'));
@@ -986,7 +1012,7 @@ export class Ticket extends AggregateRoot<string> {
    * touched (`false`): it is immutable, and the reply that left before it closed already says it all. No event: the reply announced its delivery.
    */
   replyDelivered(deliveredAt: Date, category: StatusCategory | undefined): boolean {
-    if (this.state.state.type === TicketStateType.PENDING_TRIAGE || this.blockedBy(category) !== undefined) return false;
+    if (this.state.state.type === TicketStateType.PENDING_TRIAGE || this.erased || this.endedBy(category) !== undefined) return false; // one that is frozen counts it: the customer has it
     const lastMessageAt = deliveredAt > this.state.lastMessageAt ? new Date(deliveredAt) : this.state.lastMessageAt;
     this.state = { ...this.state, firstResponseAt: this.state.firstResponseAt ?? new Date(deliveredAt), lastMessageAt, messageCount: this.state.messageCount + 1 };
     return true;
@@ -1013,9 +1039,10 @@ export class Ticket extends AggregateRoot<string> {
   /**
    * Leaves the ticket without an assignee (ADR-0063 §3). The rules of `assign`: a CLOSED ticket is immutable and a DISCARDED one takes nothing. Idempotent: a
    * ticket without an assignee changes nothing and records nothing. The event names who had it, by id.
+   * The system takes it from who left the organization even while it is frozen (ADR-0191 §5): it would come back with somebody who is not there.
    */
   unassign(category: StatusCategory | undefined, ctx: DomainContext): Result<void, TicketNotModifiableError> {
-    const blocked = this.blockedBy(category);
+    const blocked = ctx.actor.type === 'SYSTEM' && !this.erased ? this.endedBy(category) : this.blockedBy(category);
     if (blocked !== undefined) return Err(new TicketNotModifiableError(blocked));
     const from = this.state.assigneeId;
     if (from === null || this.state.productId === null) return Ok(undefined); // a ticket in triage has no assignee
@@ -1120,7 +1147,8 @@ export class Ticket extends AggregateRoot<string> {
     if (!isIds(change.add) || !isIds(change.remove)) return invalid('tagIds');
     const [add, remove] = [new Set(change.add), new Set(change.remove)];
     if ([...add].some((id) => remove.has(id))) return invalid('tagIds');
-    if (this.erased) return Err(new TicketNotModifiableError('ERASED'));
+    const sealed = this.sealed;
+    if (sealed !== undefined) return Err(new TicketNotModifiableError(sealed));
     const productId = this.state.productId;
     if (productId === null) return Err(new TicketNotModifiableError('PENDING_TRIAGE')); // no product, so no catalog
     const current = this.state.tagIds;
@@ -1186,7 +1214,12 @@ export class Ticket extends AggregateRoot<string> {
    * it is in changes nothing and records nothing.
    */
   transitionTo(move: StatusMove, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
-    const placed = this.placeInWorkflow();
+    return this.frozen && !this.erased ? Err(new TicketNotModifiableError('FROZEN')) : this.moveTo(move, ctx);
+  }
+
+  /** What the system moves follows its escalations and its workflow even while it is frozen: it says nothing of the person, and the ticket is right once it is not. */
+  private moveTo(move: StatusMove, ctx: DomainContext): Result<void, InvalidTicketDataError | TicketNotModifiableError> {
+    const placed = this.place();
     if (placed.isErr()) return placed;
     const current = placed.unwrap();
     if (!isCanonicalUuid(move.statusId)) return invalid('statusId');
@@ -1228,7 +1261,7 @@ export class Ticket extends AggregateRoot<string> {
    * `statusCategory`. Whether a SOLVED destination may take the ticket (`NO_OPEN_ESCALATIONS`, golden rule 6) is the use case's, as for any move.
    */
   adoptWorkflowVersion(adoption: { readonly toVersion: number; readonly migrationId: string; readonly move?: StatusMove }, ctx: DomainContext): Result<{ readonly versionChanged: boolean; readonly statusChanged: boolean }, InvalidTicketDataError | TicketNotModifiableError> {
-    const placed = this.placeInWorkflow();
+    const placed = this.place();
     if (placed.isErr()) return placed;
     const current = placed.unwrap();
     const { toVersion, migrationId, move } = adoption;
@@ -1245,7 +1278,7 @@ export class Ticket extends AggregateRoot<string> {
     this.state = { ...this.state, state: { type: TicketStateType.PRODUCT, statusId: current.statusId, statusCategory: current.statusCategory, workflowVersion: toVersion } };
     this.record(eventOf(TICKET_WORKFLOW_VERSION_CHANGED, { type: 'Ticket', id: this.id, productId }, { ticketId: this.id, productId, from: current.workflowVersion, to: toVersion, migrationId }, ctx));
     if (move === undefined || move.statusId === current.statusId) return Ok({ versionChanged: true, statusChanged: false });
-    this.transitionTo(move, ctx).unwrap(); // a product ticket outside CLOSED, a valid id and category: the move cannot be refused
+    this.moveTo(move, ctx).unwrap(); // a product ticket outside CLOSED, a valid id and category: the move cannot be refused
     return Ok({ versionChanged: true, statusChanged: true });
   }
 
@@ -1334,7 +1367,7 @@ export class Ticket extends AggregateRoot<string> {
     if (!isStatusCategory(into.statusCategory) || into.statusCategory === StatusCategory.SOLVED || into.statusCategory === StatusCategory.CLOSED) return invalid('statusCategory');
     const current = this.state.state;
     if (current.type !== TicketStateType.PRODUCT || current.statusCategory === StatusCategory.SOLVED || current.statusCategory === StatusCategory.CLOSED || current.statusId === into.statusId) return Ok(false);
-    this.transitionTo(into, ctx).unwrap(); // a product ticket outside CLOSED, a valid id and category: the move cannot be refused
+    this.moveTo(into, ctx).unwrap(); // a product ticket outside CLOSED, a valid id and category: the move cannot be refused
     return Ok(true);
   }
 
@@ -1373,6 +1406,10 @@ export class Ticket extends AggregateRoot<string> {
    * first, because the workflow it evaluates is the one of this version and from this status.
    */
   placeInWorkflow(): Result<ProductPlace, TicketNotModifiableError> {
+    return this.frozen && !this.erased ? Err(new TicketNotModifiableError('FROZEN')) : this.place();
+  }
+
+  private place(): Result<ProductPlace, TicketNotModifiableError> {
     if (this.erased) return Err(new TicketNotModifiableError('ERASED'));
     const current = this.state.state;
     if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotModifiableError('DISCARDED'));
@@ -1391,6 +1428,7 @@ export class Ticket extends AggregateRoot<string> {
     const current = this.state.state;
     if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotModifiableError('DISCARDED'));
     if (current.type !== TicketStateType.PENDING_TRIAGE) return Err(new TicketNotInTriageError());
+    if (this.frozen) return Err(new TicketNotModifiableError('FROZEN'));
     if (!isCanonicalUuid(target.productId)) return invalid('productId');
     if (!isCanonicalUuid(target.ownerTeamId)) return invalid('ownerTeamId');
     if (!isCanonicalUuid(target.statusId)) return invalid('statusId');
@@ -1413,6 +1451,7 @@ export class Ticket extends AggregateRoot<string> {
     if (!isDiscardRequestReason(reason)) return invalid('reason'); // MOVED is markMovedTo's alone (ADR-0095 §3)
     const current = this.state.state;
     if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotDiscardableError('ALREADY_DISCARDED'));
+    if (this.frozen) return Err(new TicketNotDiscardableError('FROZEN'));
     if (current.type === TicketStateType.PRODUCT && current.statusCategory !== StatusCategory.NEW) return Err(new TicketNotDiscardableError('NOT_NEW'));
     const previous = current.type === TicketStateType.PRODUCT ? { statusId: current.statusId, statusCategory: current.statusCategory, workflowVersion: current.workflowVersion } : null;
     const { productId } = this.state; // null for a ticket in triage
@@ -1426,6 +1465,7 @@ export class Ticket extends AggregateRoot<string> {
    * nothing, so the use case asks it before it spends a number; `markMovedTo` asks it again.
    */
   movable(): Result<void, TicketNotMovableError> {
+    if (this.frozen) return Err(new TicketNotMovableError('FROZEN'));
     const current = this.state.state;
     if (current.type === TicketStateType.PENDING_TRIAGE) return Err(new TicketNotMovableError('PENDING_TRIAGE'));
     if (current.type === TicketStateType.DISCARDED) return Err(new TicketNotMovableError('DISCARDED'));
@@ -1478,7 +1518,8 @@ export class Ticket extends AggregateRoot<string> {
    * expired, whatever its old status or its product have become. Answers where it was discarded from, which is what choosing the place needs.
    */
   restorable(ctx: DomainContext): Result<DiscardInfo & { readonly previous: ProductPlace }, TicketNotRestorableError> {
-    if (this.erased) return Err(new TicketNotRestorableError('ERASED'));
+    const sealed = this.sealed;
+    if (sealed !== undefined) return Err(new TicketNotRestorableError(sealed));
     const info = this.discardInfo();
     if (info === undefined) return Err(new TicketNotRestorableError('NOT_DISCARDED'));
     if (info.reason === DiscardReason.MOVED) return Err(new TicketNotRestorableError('MOVED')); // ADR-0095 §3: never two live tickets for one case
@@ -1744,6 +1785,7 @@ export class Ticket extends AggregateRoot<string> {
       if (prev.type === TicketStateType.PRODUCT && prev.statusCategory !== StatusCategory.SOLVED) resolutionCycle += 1;
     }
     this.state = { ...this.state, state: next, statusChangedAt: ctx.now, retentionStartsAt, solvedAt, resolutionCycle };
+    if (this.freezesAtEnd && isResolved(next)) this.state = { ...this.state, frozenAt: ctx.now, freezesAtEnd: false };
   }
 
   /** A move of the system into a status of category `to`, only from the categories `from`; any other ticket stays where it is (`false`). */
@@ -1753,12 +1795,21 @@ export class Ticket extends AggregateRoot<string> {
     const current = this.state.state;
     if (current.type !== TicketStateType.PRODUCT || !from.includes(current.statusCategory) || current.statusId === into.statusId) return Ok(false);
     // A product ticket outside CLOSED, a valid id and category: the move cannot be refused, and it records `ticket-status-changed` like any other.
-    this.transitionTo(into, ctx).unwrap();
+    this.moveTo(into, ctx).unwrap();
     return Ok(true);
   }
 
-  private blockedBy(category: StatusCategory | undefined): 'CLOSED' | 'DISCARDED' | 'ERASED' | undefined {
-    if (this.erased) return 'ERASED';
+  /** Whether nobody may change it, whatever its status: the data of its person are gone, or nobody uses them (ADR-0191 §4, §5). */
+  private get sealed(): 'ERASED' | 'FROZEN' | undefined {
+    return this.erased ? 'ERASED' : this.frozen ? 'FROZEN' : undefined;
+  }
+
+  private blockedBy(category: StatusCategory | undefined): 'CLOSED' | 'DISCARDED' | 'ERASED' | 'FROZEN' | undefined {
+    return this.sealed ?? this.endedBy(category);
+  }
+
+  /** The state or the status that takes no change. */
+  private endedBy(category: StatusCategory | undefined): 'CLOSED' | 'DISCARDED' | undefined {
     const { type } = this.state.state;
     if (type === TicketStateType.DISCARDED) return 'DISCARDED';
     if (type === TicketStateType.PENDING_TRIAGE) return undefined; // no status, so no category
@@ -1773,6 +1824,9 @@ const goalOfState = (state: SlaClockState): SlaClockGoal => (state === 'RUNNING'
 /** Whether a state belongs to the group whose attachments age (ADR-0072 §6): a SOLVED or CLOSED status, or the discard. */
 const isResolved = (state: TicketState): boolean =>
   state.type === TicketStateType.DISCARDED || (state.type === TicketStateType.PRODUCT && (state.statusCategory === StatusCategory.SOLVED || state.statusCategory === StatusCategory.CLOSED));
+
+/** Left out of every other ticket, which keeps its document as it was. */
+const freezingAtEnd = (does: boolean): Pick<TicketSnapshot, 'freezesAtEnd'> => (does ? { freezesAtEnd: true } : {});
 
 /** Whether a state is a status of the SOLVED category (ADR-0107 §15: `solvedAt`). */
 const isSolved = (state: TicketState): boolean => state.type === TicketStateType.PRODUCT && state.statusCategory === StatusCategory.SOLVED;
@@ -1796,6 +1850,7 @@ function copy(snapshot: TicketSnapshot): TicketSnapshot {
     // A snapshot of before ADR-0072 has no field: no start known.
     retentionStartsAt: copyInstant(snapshot.retentionStartsAt ?? null),
     ...(snapshot.erasedAt instanceof Date ? { erasedAt: new Date(snapshot.erasedAt) } : {}),
+    ...(snapshot.frozenAt instanceof Date ? { frozenAt: new Date(snapshot.frozenAt) } : {}),
     solvedAt: copyInstant(snapshot.solvedAt ?? null), // a snapshot of before ADR-0107 §15 has no field: none known
     sla: copyTicketSla(snapshot.sla ?? null),
     resolutionCycle: snapshot.resolutionCycle ?? 0,

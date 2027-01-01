@@ -93,10 +93,36 @@ describe('Contact (docs/03: the requester, identified by a product token, an e-m
     });
   });
 
+  describe('frozen (ADR-0191 §5)', () => {
+    it('is marked once and taken back once, with ids only', () => {
+      const contact = aContact();
+      contact.acknowledgeEvents(contact.peekEvents());
+      expect(contact.frozen).toBe(false);
+      expect(contact.unfreeze(ctx())).toEqual({ changed: false });
+      expect(contact.freeze(ctx())).toEqual({ changed: true });
+      expect(contact.frozen).toBe(true);
+      expect(contact.toSnapshot().frozenAt).toEqual(T0);
+      expect(contact.freeze({ ...ctx(), now: new Date(T0.getTime() + 1) })).toEqual({ changed: false });
+      expect(contact.toSnapshot().frozenAt).toEqual(T0);
+      expect(contact.unfreeze(ctx())).toEqual({ changed: true });
+      expect(contact.toSnapshot().frozenAt).toBeNull();
+      expect(contact.peekEvents().map(({ type, payload }) => ({ type, payload }))).toEqual([
+        { type: 'contacts.contact-frozen', payload: { contactId: contact.id } },
+        { type: 'contacts.contact-unfrozen', payload: { contactId: contact.id } },
+      ]);
+    });
+
+    it('is not, when it was stored before it could be', () => {
+      const before: Partial<ContactSnapshot> = aContact().toSnapshot();
+      Reflect.deleteProperty(before, 'frozenAt');
+      expect(Contact.fromSnapshot(before as Omit<ContactSnapshot, 'frozenAt'>).frozen).toBe(false);
+    });
+  });
+
   describe('create', () => {
     it('keeps the normalized address and the trimmed name, and records ids only', () => {
       const contact = aContact({ email: '  Jane.Doe@ACME.example.com ', displayName: '  Jane Doe ', companyId: COMPANY });
-      expect(contact.toSnapshot()).toEqual({ id: contact.id, version: 0, email: JANE, displayName: 'Jane Doe', companyId: COMPANY, identities: [], groupIdentities: [], bouncedAddress: null, bounceClearedAt: null, lastActivityAt: T0 });
+      expect(contact.toSnapshot()).toEqual({ id: contact.id, version: 0, email: JANE, displayName: 'Jane Doe', companyId: COMPANY, identities: [], groupIdentities: [], bouncedAddress: null, bounceClearedAt: null, lastActivityAt: T0, frozenAt: null });
       expect(eventsOf(contact)).toEqual([['contacts.contact-created', { contactId: contact.id, companyId: COMPANY }]]);
       expect(contact.peekEvents()[0]).toMatchObject({ aggregateType: 'Contact', aggregateId: contact.id, productId: null });
       expect(JSON.stringify(contact.peekEvents())).not.toMatch(/jane|Jane|acme/i);

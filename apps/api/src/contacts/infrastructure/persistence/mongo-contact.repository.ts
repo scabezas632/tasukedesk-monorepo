@@ -36,6 +36,7 @@ const toAggregate = (doc: ContactDoc): Contact =>
     bouncedAddress: bouncedAddressOf(doc),
     bounceClearedAt: doc.bounceClearedAt ?? null,
     lastActivityAt: doc.lastActivityAt ?? null,
+    frozenAt: doc.frozenAt ?? null,
   });
 
 // Each filter repeats the filter of the partial index that serves it: without it the planner cannot prove the index covers
@@ -122,6 +123,7 @@ export class MongoContactRepository implements ContactRepository {
       bounce: s.bouncedAddress === null ? null : { at: s.bouncedAddress.at, code: s.bouncedAddress.code },
       bounceClearedAt: s.bounceClearedAt,
       lastActivityAt: s.lastActivityAt,
+      frozenAt: s.frozenAt,
       pii: { email: s.email, displayName: s.displayName, nameTokens: searchTokens(s.displayName), bouncedEmail: s.bouncedAddress?.email ?? null, emailDomain: emailDomainOf(s.email) ?? null },
       ...(isNew ? { knownInProductIds: identityProducts } : {}),
     };

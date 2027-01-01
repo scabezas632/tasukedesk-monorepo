@@ -195,6 +195,8 @@ const toAggregate = (doc: TicketDoc): Ticket =>
     customFields: customFieldsOf(doc), // none on a ticket stored before them
     ...(doc.escalationWindow === undefined || doc.escalationWindow === null ? {} : { escalationWindow: { anyResolved: doc.escalationWindow.anyResolved } }), // none before ADR-0125
     ...(doc.erasedAt instanceof Date ? { erasedAt: doc.erasedAt } : {}), // absent unless its person was erased (ADR-0191)
+    ...(doc.frozenAt instanceof Date ? { frozenAt: doc.frozenAt } : {}), // nor unless its person is frozen (§5)
+    ...(typeof doc.freezesAtEnd === 'boolean' ? { freezesAtEnd: doc.freezesAtEnd } : {}),
   });
 
 function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> {
@@ -259,6 +261,9 @@ function toDocument(s: TicketSnapshot): Omit<TicketDoc, 'version' | 'tenantId'> 
     slaBreachAt: slaBreachAtOf(s.sla),
     // ADR-0191 §4: set by the erasure and never taken back: an update that leaves it out keeps it.
     ...(s.erasedAt instanceof Date ? { erasedAt: s.erasedAt } : {}),
+    // ADR-0191 §5: only the officer takes the freeze back, straight on the document; here it only comes, when the ticket ends.
+    ...(s.frozenAt instanceof Date ? { frozenAt: s.frozenAt } : {}),
+    ...(s.freezesAtEnd === undefined ? {} : { freezesAtEnd: s.freezesAtEnd }),
   };
 }
 
@@ -294,6 +299,8 @@ const retentionStartedFilter = (before: Date, after?: RetentionStartedTicket): R
 
 /** ADR-0191 §4: a ticket without its person is attended no more, whatever its status. `null` finds the field absent too. */
 const NOT_ERASED = { erasedAt: null } as const;
+/** ADR-0191 §5: nobody uses a frozen ticket, so no rule by time walks it. */
+const NOT_FROZEN = { frozenAt: null } as const;
 
 /** ADR-0085 §1: the tickets of a product in its work, not CLOSED, in the category and status asked when they are, entered before the cutoff, after the cursor. */
 const enteredStatusFilter = (query: EnteredStatusQuery & { readonly productId: string }, after?: StatusEnteredTicket): Record<string, unknown> => ({
@@ -301,6 +308,7 @@ const enteredStatusFilter = (query: EnteredStatusQuery & { readonly productId: s
   state: TicketStateType.PRODUCT,
   statusCategory: query.statusCategory ?? { $ne: StatusCategory.CLOSED },
   ...NOT_ERASED,
+  ...NOT_FROZEN,
   ...(query.statusId === null ? {} : { statusId: toBinary(query.statusId) }),
   statusChangedAt: { $type: 'date', $lt: query.enteredBefore },
   ...(after === undefined ? {} : { $or: [{ statusChangedAt: { $gt: after.statusChangedAt } }, { statusChangedAt: after.statusChangedAt, _id: { $gt: toBinary(after.id) } }] }),

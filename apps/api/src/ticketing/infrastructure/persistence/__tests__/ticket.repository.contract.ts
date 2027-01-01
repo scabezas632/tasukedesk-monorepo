@@ -630,6 +630,24 @@ export function ticketRepositoryContract(make: () => Promise<TicketRepositoryWor
       expect(await inTenant(OTHER_TENANT_ID, () => world.repository.findEnteredStatusBefore({ productId: PRODUCT, enteredBefore, statusCategory: null, statusId: null }, 10))).toEqual([]);
     });
 
+    // ADR-0191 §5: nobody uses it, so no rule by time finds it; a new version of the workflow does, or its product could never finish adopting it.
+    it('keeps since when a ticket is frozen, or that it will be when it ends, and no rule by time finds a frozen one', async () => {
+      const frozenAt = new Date('2027-01-09T12:00:00.000Z');
+      const [frozen, going, other] = [aTicket(), aTicket({ freezesAtEnd: true }), aTicket()];
+      for (const one of [Ticket.fromSnapshot({ ...frozen.toSnapshot(), frozenAt }), going, other]) expectOk(await world.repository.save(one));
+      expect((await stored(frozen)).toSnapshot().frozenAt).toEqual(frozenAt);
+      expect([(await stored(going)).freezesAtEnd, (await stored(going)).frozen, (await stored(other)).freezesAtEnd, (await stored(other)).frozen]).toEqual([true, false, false, false]);
+
+      const enteredBefore = new Date(ctx.now.getTime() + 60_000);
+      expect((await world.repository.findEnteredStatusBefore({ productId: PRODUCT, enteredBefore, statusCategory: null, statusId: null }, 10)).map(({ id }) => id)).toEqual([going.id, other.id]);
+      expect(await world.repository.countBelowWorkflowVersionByStatus(PRODUCT, 9)).toEqual([{ statusId: STATUS, count: 3 }]);
+
+      const ending = await stored(going);
+      expectOk(ending.transitionTo({ statusId: NEXT_STATUS, statusCategory: StatusCategory.SOLVED }, ctx));
+      expectOk(await world.repository.save(ending));
+      expect((await stored(going)).toSnapshot()).toMatchObject({ frozenAt: ctx.now, freezesAtEnd: false });
+    });
+
     // ADR-0191 §4: it keeps its status for the reports, and nothing that walks the tickets in work finds it.
     it('keeps when the person of a ticket was erased, and no rule by time nor new version of the workflow finds it', async () => {
       const solved = aTicket();

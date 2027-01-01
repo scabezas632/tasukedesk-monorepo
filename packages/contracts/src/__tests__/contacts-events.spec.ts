@@ -19,6 +19,8 @@ const valid = {
   'contacts.contact-company-changed': { contactId: CONTACT, from: null, to: COMPANY, reason: 'DOMAIN_ADDED' },
   'contacts.contact-address-bounced': { contactId: CONTACT, reason: 'UNKNOWN_RECIPIENT' },
   'contacts.contact-address-bounce-cleared': { contactId: CONTACT, reason: 'MAILBOX_FULL' },
+  'contacts.contact-frozen': { contactId: CONTACT },
+  'contacts.contact-unfrozen': { contactId: CONTACT },
   'contacts.company-suggestion-dismissed': { suggestionId: SUGGESTION },
   'contacts.company-suggestion-restored': { suggestionId: SUGGESTION },
 } as const;

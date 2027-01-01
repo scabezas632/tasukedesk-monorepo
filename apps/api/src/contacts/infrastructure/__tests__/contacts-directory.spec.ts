@@ -111,6 +111,13 @@ describe('ContactsDirectory', () => {
       expect((await directory.snapshotOf(contact.id)).unwrap()).toEqual({ displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: acme.id });
     });
 
+    it('says when their data are frozen, so that what they open is frozen when it ends (ADR-0191 §5)', async () => {
+      const contact = expectOk(Contact.create({ email: 'jane@acme.example.com', displayName: 'Jane Doe' }, seed));
+      contact.freeze(seed);
+      expectOk(await contacts.save(contact));
+      expect((await directory.snapshotOf(contact.id)).unwrap()).toEqual({ displayName: 'Jane Doe', email: 'jane@acme.example.com', companyId: null, frozen: true });
+    });
+
     it('answers a contact without a company with none, finds it whatever the letter case of its id, and answers None for an unknown contact or an id that is not one', async () => {
       const id = '00000000-0000-7000-8000-0000000000ab';
       expectOk(await contacts.save(Contact.fromSnapshot({ id, version: 0, email: 'jane@acme.example.com', displayName: 'Jane Doe', companyId: null, identities: [], bouncedAddress: null, bounceClearedAt: null, lastActivityAt: null })));

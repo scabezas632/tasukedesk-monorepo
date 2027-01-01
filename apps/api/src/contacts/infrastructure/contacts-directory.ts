@@ -48,7 +48,7 @@ export class ContactsDirectory implements ContactDirectory {
     const found = await this.contacts.findById(id);
     if (found.isNone()) return None;
     const { displayName, email, companyId } = found.unwrap().toSnapshot();
-    return Some({ displayName, email, companyId });
+    return Some({ displayName, email, companyId, ...(found.unwrap().frozen ? { frozen: true } : {}) });
   }
 
   /** ADR-0061 §8: the date and the code of the flag, never the address it flagged (that stays in this context, under `pii`). */

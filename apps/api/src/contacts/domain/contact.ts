@@ -77,6 +77,8 @@ export interface ContactSnapshot {
   bounceClearedAt: Date | null;
   /** ADR-0191 §6: when they last wrote or came in, to the day; `null` for one stored before it was kept. Who did nothing for long and has no tickets is deleted. */
   lastActivityAt: Date | null;
+  /** ADR-0191 §5: since when nobody uses their data, because they asked for it; `null` for everybody else. */
+  frozenAt: Date | null;
 }
 
 export interface CreateContactInput {
@@ -96,6 +98,9 @@ export const CONTACT_DETAILS_CHANGED = 'contacts.contact-details-changed';
 export const CONTACT_COMPANY_CHANGED = 'contacts.contact-company-changed';
 export const CONTACT_ADDRESS_BOUNCED = 'contacts.contact-address-bounced';
 export const CONTACT_ADDRESS_BOUNCE_CLEARED = 'contacts.contact-address-bounce-cleared';
+/** ADR-0191 §5: the privacy officer froze the data of the contact, or stopped freezing them. */
+export const CONTACT_FROZEN = 'contacts.contact-frozen';
+export const CONTACT_UNFROZEN = 'contacts.contact-unfrozen';
 
 const MAX_NAME = 200;
 const MAX_IDENTITIES = 20;
@@ -144,16 +149,16 @@ export class Contact extends AggregateRoot<string> {
     if (input.groupIdentity !== undefined && !isValidGroupIdentity(input.groupIdentity)) return Err(new InvalidContactDataError('identity'));
     const identities = input.identity === undefined ? [] : [{ productId: input.identity.productId, externalUserId: input.identity.externalUserId }];
     const groupIdentities = input.groupIdentity === undefined ? [] : [{ groupId: input.groupIdentity.groupId, externalUserId: input.groupIdentity.externalUserId }];
-    const contact = new Contact({ id: ctx.nextId(), version: 0, email, displayName, companyId, identities, groupIdentities, bouncedAddress: null, bounceClearedAt: null, lastActivityAt: ctx.now });
+    const contact = new Contact({ id: ctx.nextId(), version: 0, email, displayName, companyId, identities, groupIdentities, bouncedAddress: null, bounceClearedAt: null, lastActivityAt: ctx.now, frozenAt: null });
     contact.emit(CONTACT_CREATED, { companyId }, ctx);
     if (input.identity !== undefined) contact.emit(CONTACT_IDENTITY_LINKED, { productId: input.identity.productId }, ctx);
     if (input.groupIdentity !== undefined) contact.emit(CONTACT_GROUP_IDENTITY_LINKED, { groupId: input.groupIdentity.groupId }, ctx);
     return Ok(contact);
   }
 
-  /** `groupIdentities` may be left out: a contact stored before ADR-0116 has none. */
-  static fromSnapshot(snapshot: Omit<ContactSnapshot, 'groupIdentities'> & { readonly groupIdentities?: readonly GroupIdentity[] }): Contact {
-    return new Contact({ ...snapshot, identities: snapshot.identities.map((i) => ({ ...i })), groupIdentities: (snapshot.groupIdentities ?? []).map((i) => ({ ...i })) });
+  /** `groupIdentities` and `frozenAt` may be left out: a contact stored before ADR-0116 has no such identity, and one of before ADR-0191 §5 is not frozen. */
+  static fromSnapshot(snapshot: Omit<ContactSnapshot, 'groupIdentities' | 'frozenAt'> & { readonly groupIdentities?: readonly GroupIdentity[]; readonly frozenAt?: Date | null }): Contact {
+    return new Contact({ ...snapshot, frozenAt: snapshot.frozenAt ?? null, identities: snapshot.identities.map((i) => ({ ...i })), groupIdentities: (snapshot.groupIdentities ?? []).map((i) => ({ ...i })) });
   }
 
   get companyId(): string | null {
@@ -282,6 +287,25 @@ export class Contact extends AggregateRoot<string> {
     const { lastActivityAt } = this.state;
     if (lastActivityAt !== null && ctx.now.getTime() - lastActivityAt.getTime() < MS_PER_DAY) return { changed: false };
     this.state = { ...this.state, lastActivityAt: ctx.now };
+    return { changed: true };
+  }
+
+  get frozen(): boolean {
+    return this.state.frozenAt !== null;
+  }
+
+  /** ADR-0191 §5. Idempotent: it stays frozen since the first time. */
+  freeze(ctx: DomainContext): { changed: boolean } {
+    if (this.frozen) return { changed: false };
+    this.state = { ...this.state, frozenAt: ctx.now };
+    this.emit(CONTACT_FROZEN, {}, ctx);
+    return { changed: true };
+  }
+
+  unfreeze(ctx: DomainContext): { changed: boolean } {
+    if (!this.frozen) return { changed: false };
+    this.state = { ...this.state, frozenAt: null };
+    this.emit(CONTACT_UNFROZEN, {}, ctx);
     return { changed: true };
   }
 

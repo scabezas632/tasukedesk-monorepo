@@ -143,6 +143,10 @@ export interface TicketDoc extends VersionedDoc {
    * migration.
    */
   erasedAt?: Date | null;
+  /** ADR-0191 §5: since when nobody uses it. Absent on every other ticket, with no migration. */
+  frozenAt?: Date | null;
+  /** ADR-0191 §5: it is frozen in the change that ends it. */
+  freezesAtEnd?: boolean;
   /** The `externalId` of one that was imported and erased by its period (ADR-0191 §6): only so that the import does not bring it back. */
   erasedImport?: string;
 }
@@ -382,6 +386,8 @@ export const TicketSchema = new Schema<TicketDoc>(
     companyTagIds: { type: [{ type: Schema.Types.UUID }], required: false, default: undefined },
     companyTagsRevision: { type: Number, required: false },
     erasedAt: { type: Date, required: false },
+    frozenAt: { type: Date, required: false },
+    freezesAtEnd: { type: Boolean, required: false },
     erasedImport: { type: String, required: false },
   },
   { collection: TICKETS_COLLECTION, versionKey: false, timestamps: false },
