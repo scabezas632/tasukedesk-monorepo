@@ -1,5 +1,6 @@
 import { InvalidEnvironmentError, parseEnv } from '../../../config/env.js';
-import { InstallationDatabase, openInstallationConnections } from '../../../shared/infrastructure/persistence/installation-database.js';
+import { openInstallation } from '../../../shared/infrastructure/persistence/installation-database.js';
+import type { InstallationDatabase } from '../../../shared/infrastructure/persistence/installation-database.js';
 import { classifyError } from '../../../shared/infrastructure/safe-error-code.js';
 import { parseAttachmentsEnv } from '../../../ticketing/infrastructure/attachments/attachments.config.js';
 import type { LeftInContext } from '../../application/erasure-reapplying.js';
@@ -44,8 +45,7 @@ export async function runPrivacyCommand(args: readonly string[], env: NodeJS.Pro
   }
   let database: InstallationDatabase;
   try {
-    const { shared, directory } = await openInstallationConnections(mongo.MONGODB_URI, mongo.MONGODB_SERVER_SELECTION_TIMEOUT_MS);
-    database = new InstallationDatabase(shared, directory);
+    database = await openInstallation(mongo.MONGODB_URI, mongo.MONGODB_SERVER_SELECTION_TIMEOUT_MS);
   } catch (error) {
     line(`privacy_reapply_failed error=Cannot connect to MongoDB (${classified(error)})`);
     return FAILED;

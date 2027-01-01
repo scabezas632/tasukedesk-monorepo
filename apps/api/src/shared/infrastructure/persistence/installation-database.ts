@@ -60,3 +60,9 @@ export class InstallationDatabase implements TenantLocationDirectory {
     await this.shared.close();
   }
 }
+
+/** The installation over a connection of its own, which `close` ends. The caller never holds a raw handle. */
+export async function openInstallation(uri: string, serverSelectionTimeoutMs: number): Promise<InstallationDatabase> {
+  const { shared, directory } = await openInstallationConnections(uri, serverSelectionTimeoutMs);
+  return new InstallationDatabase(shared, directory);
+}

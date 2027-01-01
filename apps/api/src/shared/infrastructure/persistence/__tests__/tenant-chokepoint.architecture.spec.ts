@@ -307,6 +307,12 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: ['MongoDoctorDatabase'],
     reason: 'Reads server facts and recorded migrations, and writes and deletes its own probe documents in every database of the installation.',
   },
+  // The commands that serve every organization without the application (`attachments copy-store`, `privacy reapply`).
+  {
+    file: 'shared/infrastructure/persistence/installation-database.ts',
+    classes: ['InstallationDatabase'],
+    reason: "Opens the command's own connection and reads the directory's tenants and their locations; the documents of an organization are reached through its TenantModels, inside that tenant.",
+  },
   // The store change copy (`attachments copy-store`, ADR-0072 §4) runs outside any tenant, over every organization location.
   {
     file: 'ticketing/infrastructure/attachments/copy-store/mongo-attachment-copy.database.ts',
