@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3ServiceException } from '@aws-sdk/client-s3';
-import type { S3Client } from '@aws-sdk/client-s3';
+import { AbortMultipartUploadCommand, CompleteMultipartUploadCommand, CreateMultipartUploadCommand, DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3ServiceException, UploadPartCommand } from '@aws-sdk/client-s3';
+import type { CompletedPart, S3Client } from '@aws-sdk/client-s3';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
@@ -14,7 +14,12 @@ export interface S3AttachmentStoreOptions {
   readonly prefix: string;
   /** SSE-KMS with this key; without one, SSE-S3 (`AES256`). */
   readonly kmsKeyId?: string;
+  /** How much of a content is in memory at once: a longer one goes up in parts of this size. S3 takes none under 5 MB, except the last. */
+  readonly partBytes?: number;
 }
+
+/** More than any attachment (ADR-0162), so that each of them is still one request: only the file with the data of a person is longer (ADR-0191 §3). */
+const PART_BYTES = 40 * 1024 * 1024;
 
 /** What S3 answers for a missing object: 404 `NoSuchKey`, or 403 when the role may not list the bucket (SP-10: the pilot's role has no `s3:ListBucket`). */
 const isMissingOrHidden = (error: unknown): boolean =>
@@ -26,8 +31,9 @@ const isDenied = (error: unknown): boolean => error instanceof S3ServiceExceptio
  * The attachments in an S3 bucket (P10, ADR-0049 §1): one object per attachment under `<prefix>/<organization>/<attachment id>`, never a file name, encrypted at
  * rest (SSE-KMS with the configured key, else SSE-S3). The client comes from the default credential chain, so the IRSA role of the pod signs every call.
  *
- * - A file is at most a few megabytes (ADR-0049 §2): `put` reads it whole, so the request carries its length and its SHA-256 (S3 checks it), and no multipart
- *   upload is ever left behind (the role may not abort one; the bucket lifecycle is the backstop).
+ * - `put` reads an attachment whole, so the request carries its length and its SHA-256 (S3 checks it). A content longer than `partBytes` goes up in parts, each with its own,
+ *   and nobody sees it until the last one is there. One that breaks halfway is aborted; for a role that may not (`s3:AbortMultipartUpload`), the lifecycle of the bucket takes
+ *   away what it left.
  * - A missing object answers 403 to a role without `s3:ListBucket`: `open` treats 403 like 404. A role that cannot read at all looks the same, which is why
  *   the readiness probe writes, reads and deletes an object of its own.
  * - Downloads stream through the API; no presigned URL is ever made (ADR-0049 §4).
@@ -87,22 +93,46 @@ export class S3AttachmentStore implements AttachmentStore, AttachmentStoreProbe 
   }
 
   private async putObject(objectKey: string, content: ByteSource, contentType: string): Promise<StoredAttachmentContent> {
-    const parts: Buffer[] = [];
-    for await (const part of content) parts.push(Buffer.from(part));
-    const bytes = Buffer.concat(parts);
+    const parts = inParts(content, this.options.partBytes ?? PART_BYTES)[Symbol.asyncIterator]();
+    const first = await parts.next();
+    const bytes = first.done === true ? Buffer.alloc(0) : first.value;
+    const second = await parts.next();
+    if (second.done !== true) return this.putInParts(objectKey, contentType, bytes, second.value, parts);
     const digest = createHash('sha256').update(bytes).digest();
-    await this.client.send(
-      new PutObjectCommand({
-        Bucket: this.options.bucket,
-        Key: objectKey,
-        Body: bytes,
-        ContentLength: bytes.length,
-        ContentType: contentType,
-        ChecksumSHA256: digest.toString('base64'),
-        ...(this.options.kmsKeyId === undefined ? { ServerSideEncryption: 'AES256' } : { ServerSideEncryption: 'aws:kms', SSEKMSKeyId: this.options.kmsKeyId }),
-      }),
-    );
+    const described = { ...this.describe(objectKey, contentType), Body: bytes, ContentLength: bytes.length, ChecksumSHA256: digest.toString('base64') };
+    await this.client.send(new PutObjectCommand(described));
     return { size: bytes.length, sha256: digest.toString('hex') };
+  }
+
+  private describe(objectKey: string, contentType: string) {
+    const { bucket, kmsKeyId } = this.options;
+    return { Bucket: bucket, Key: objectKey, ContentType: contentType, ...(kmsKeyId === undefined ? { ServerSideEncryption: 'AES256' as const } : { ServerSideEncryption: 'aws:kms' as const, SSEKMSKeyId: kmsKeyId }) };
+  }
+
+  /** One part after the other: at most two are in memory. */
+  private async putInParts(objectKey: string, contentType: string, first: Buffer, second: Buffer, rest: AsyncIterator<Buffer>): Promise<StoredAttachmentContent> {
+    const { UploadId } = await this.client.send(new CreateMultipartUploadCommand({ ...this.describe(objectKey, contentType), ChecksumAlgorithm: 'SHA256' }));
+    const upload = { Bucket: this.options.bucket, Key: objectKey, UploadId };
+    const whole = createHash('sha256');
+    const done: CompletedPart[] = [];
+    let size = 0;
+    const send = async (bytes: Buffer): Promise<void> => {
+      whole.update(bytes);
+      size += bytes.length;
+      const part = { PartNumber: done.length + 1, ChecksumSHA256: createHash('sha256').update(bytes).digest('base64') };
+      const { ETag } = await this.client.send(new UploadPartCommand({ ...upload, ...part, Body: bytes, ContentLength: bytes.length }));
+      done.push({ ...part, ETag });
+    };
+    try {
+      await send(first);
+      await send(second);
+      for (let next = await rest.next(); next.done !== true; next = await rest.next()) await send(next.value);
+      await this.client.send(new CompleteMultipartUploadCommand({ ...upload, MultipartUpload: { Parts: done } }));
+    } catch (error) {
+      await this.client.send(new AbortMultipartUploadCommand(upload)).catch(() => undefined); // why it broke is what has to be known
+      throw error;
+    }
+    return { size, sha256: whole.digest('hex') };
   }
 
   /** A denial names the missing permission; anything else (no network, a wrong bucket) keeps the error's own classification. */
@@ -119,4 +149,24 @@ export class S3AttachmentStore implements AttachmentStore, AttachmentStoreProbe 
   private join(...segments: string[]): string {
     return [this.options.prefix, ...segments].filter((segment) => segment !== '').join('/');
   }
+}
+
+/** The same bytes in buffers of `size`, the last one with what is left. None for an empty content. */
+async function* inParts(content: ByteSource, size: number): AsyncGenerator<Buffer, void> {
+  let held: Uint8Array[] = [];
+  let length = 0;
+  for await (const chunk of content) {
+    let from = 0;
+    while (from < chunk.length) {
+      const piece = chunk.subarray(from, from + size - length);
+      held.push(piece);
+      length += piece.length;
+      from += piece.length;
+      if (length === size) {
+        yield Buffer.concat(held);
+        [held, length] = [[], 0];
+      }
+    }
+  }
+  if (length > 0) yield Buffer.concat(held);
 }
