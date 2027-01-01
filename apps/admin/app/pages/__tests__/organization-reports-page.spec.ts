@@ -34,7 +34,7 @@ beforeEach(() => {
   answers = {
     [LIST]: { items: [{ ...stored, cardCount: 2 }] },
     [ONE]: { ...stored, cards: [card] },
-    [`${LIST}/sources`]: { companies: [], teams: [], fields: [] },
+    [`${LIST}/sources`]: { companies: [], teams: [], fields: [], aliases: [] },
     [`${LIST}/preview`]: reportResult(),
     [`${ONE}/cards/${card.id}/result`]: reportResult({ groupings: [{ by: 'OWN_PRODUCT' }], groups: [group([value('sur', 'Sur')], 5)] }),
     [`${ONE}/cards/${card.id}/tickets`]: { items: [ticket], nextCursor: null, total: 1 },

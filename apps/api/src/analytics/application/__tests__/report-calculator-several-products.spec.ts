@@ -39,6 +39,8 @@ const ticket = (n: number, over: Partial<ReportTicket> = {}): ReportTicket => ({
   companyId: null,
   source: 'WEB',
   tagIds: [],
+  groupId: null,
+  aliasId: null,
   options: new Map(),
   firstResponseAt: null,
   firstResponseClock: null,

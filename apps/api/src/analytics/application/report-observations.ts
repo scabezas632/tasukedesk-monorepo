@@ -46,6 +46,10 @@ const valuesOfTicket =
         return [ticket.source];
       case 'TAG':
         return orNone(ticket.tagIds);
+      case 'PRODUCT_GROUP':
+        return [ticket.groupId];
+      case 'ALIAS':
+        return [ticket.aliasId];
       case 'CUSTOM_FIELD':
         return orNone(ticket.options.get(grouping.fieldId)?.map(({ value }) => value));
       case 'TEAM':

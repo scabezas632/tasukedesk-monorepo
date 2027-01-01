@@ -2,6 +2,7 @@ import type { DirectoryEscalationNames } from '../../../escalations/infrastructu
 import type { CustomFieldCatalogRepository } from '../../../products/domain/custom-field-catalog.repository.js';
 import { CustomFieldSource, CustomFieldType } from '../../../products/domain/custom-field-catalog.js';
 import type { AdoptableCustomFieldDefinition } from '../../../products/domain/custom-field-catalog.js';
+import type { ProductGroup } from '../../../products/domain/product-group.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../../../products/domain/organization-custom-field-catalog.repository.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
@@ -22,6 +23,7 @@ export interface ReportCatalogDeps {
   readonly teams: Pick<DirectoryEscalationNames, 'teamsOf'>;
   readonly fields: Pick<CustomFieldCatalogRepository, 'findByProduct'>;
   readonly organization: Pick<OrganizationCustomFieldCatalogRepository, 'currentDefinitions'>;
+  readonly groups: { findAll(): Promise<ReadonlyArray<Pick<ProductGroup, 'id' | 'name' | 'aliases'>>> };
 }
 
 type Names = ReadonlyMap<string, string>;
@@ -43,6 +45,10 @@ export class RepositoryReportCatalogReader implements ReportCatalogReader {
         return this.deps.agents.displayNamesOf(ids);
       case 'COMPANY':
         return this.deps.companies.namesOf(ids);
+      case 'PRODUCT_GROUP':
+        return only(new Map((await this.deps.groups.findAll()).map(({ id, name }) => [id, name])), ids);
+      case 'ALIAS':
+        return only(new Map((await this.deps.groups.findAll()).flatMap(({ name, aliases }) => aliases.map(({ id, label }) => [id, `${label} · ${name}`] as const))), ids);
       case 'TEAM':
         return this.teamNames(products, ids);
       case 'PRODUCT':

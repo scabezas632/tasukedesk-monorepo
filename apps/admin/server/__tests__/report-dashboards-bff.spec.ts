@@ -88,7 +88,7 @@ describe('the report dashboards of several products (ADR-0192 §8)', () => {
   const LIST = '/report-dashboards';
   const ONE = `${LIST}/${DASHBOARD}`;
   const productIds = [PRODUCT, OTHER];
-  const shared = { ...definition, filters: [{ by: 'OWN_PRODUCT', values: [PRODUCT] }] };
+  const shared = { ...definition, filters: [{ by: 'OWN_PRODUCT', values: [PRODUCT] }, { by: 'PRODUCT_GROUP', values: [OTHER, null] }, { by: 'ALIAS', values: [OTHER] }] };
   const several = { ...content, productIds, cards: [{ ...shared, place: card.place }] };
 
   it('lists, reads, creates, saves and deletes them as the agent', async () => {
@@ -130,8 +130,10 @@ describe('the report dashboards of several products (ADR-0192 §8)', () => {
     api.stub('GET', '/v1/companies?limit=100', { status: 200, body: { items: [{ id: 'c1', name: 'Andina' }], nextCursor: null } });
     api.stub('GET', `/v1/products/${PRODUCT}/teams?limit=100`, { status: 200, body: { items: [{ id: 't1', name: 'Soporte', productId: PRODUCT }], nextCursor: null } });
     api.stub('GET', `/v1/products/${PRODUCT}/custom-fields`, { status: 200, body: { fields: [field, { ...field, id: 'f2', scope: 'PRODUCT' }] } });
+    const alias = { id: 'a1', label: 'Cobros', groupId: 'g1', groupName: 'Suite', available: true };
+    api.stub('GET', `/v1/products/${PRODUCT}/aliases`, { status: 200, body: { items: [alias] } });
     const answer = await send(jar, `/api${LIST}/sources`);
-    expect(await answer.json()).toEqual({ companies: [{ id: 'c1', name: 'Andina' }], teams: [{ id: 't1', name: 'Soporte', productId: PRODUCT }], fields: [field] });
+    expect(await answer.json()).toEqual({ companies: [{ id: 'c1', name: 'Andina' }], teams: [{ id: 't1', name: 'Soporte', productId: PRODUCT }], fields: [field], aliases: [{ ...alias, productId: PRODUCT }] });
     expect(api.calls.filter(({ path }) => path.includes(OTHER))).toEqual([]);
   });
 });

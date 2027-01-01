@@ -67,7 +67,7 @@ const figure = computed(() => {
   const total = figures.value?.total;
   if (total === undefined) return undefined;
   const value = valueOf(kind.value, total);
-  return { text: figureText(kind.value, value, words.value), detail: value === null ? t('analytics.dashboards.noData') : detailText(kind.value, total, words.value), count: props.preview ? 0 : total.count };
+  return { text: figureText(kind.value, value, words.value), detail: value === null ? t('analytics.dashboards.noData') : detailText(props.card.measure, total, words.value), count: props.preview ? 0 : total.count };
 });
 
 const drawsChart = computed(() => props.card.shape === 'BARS' || props.card.shape === 'LINE');

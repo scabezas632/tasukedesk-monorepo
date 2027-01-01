@@ -30,6 +30,9 @@ export interface ReportTicket {
   readonly source: string;
   /** The tags of the ticket itself, never the ones of its company. */
   readonly tagIds: readonly string[];
+  /** The product group and the alias it entered by (ADR-0116 §8); null for one that came in by neither. */
+  readonly groupId: string | null;
+  readonly aliasId: string | null;
   /** The chosen options by field: only of a `SELECT`, a `MULTI_SELECT` or a `CHECKBOX` (`true` or `false`). A field without an answer is absent. */
   readonly options: ReadonlyMap<string, readonly ReportOption[]>;
   readonly firstResponseAt: Date | null;

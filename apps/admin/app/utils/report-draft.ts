@@ -1,9 +1,10 @@
 import type {
-  Company, CreateOrganizationReportDashboardRequest, CreateReportDashboardRequest, CustomField, OrganizationReportDashboard, ReportCard, ReportCardDefinition, ReportCardInput, ReportDashboard, ReportFilter, ReportGrouping,
+  Company, CreateOrganizationReportDashboardRequest, CreateReportDashboardRequest, CustomField, OrganizationReportDashboard, ProductAlias, ReportCard, ReportCardDefinition, ReportCardInput, ReportDashboard, ReportFilter, ReportGrouping,
   Team,
 } from '@tasuke/sdk';
 import { createLookup, EMPTY_DIRECTORY } from './directory';
 import type { Directory } from './directory';
+import { aliasName, groupChoices } from './report-entry-filters';
 import { freePlace, newSize } from './report-layout';
 import { REPORT_MEASURES } from './report-results';
 import type { ReportDimension, ReportMeasure, ReportSubject } from './report-results';
@@ -34,10 +35,15 @@ interface NamedProduct {
   readonly id: string;
   readonly name: string;
 }
+/** An alias of the widget with its group (ADR-0116 §15) and, of several products, the one it points at. */
+export interface DraftAlias extends ProductAlias {
+  readonly productId?: string;
+}
 /** The names behind what a card is grouped and filtered by. */
 export interface DraftSources {
   readonly directory: Pick<Directory, 'statuses' | 'topics' | 'agents' | 'companies' | 'teams' | 'tags'>;
   readonly fields: readonly CustomField[];
+  readonly aliases: readonly DraftAlias[];
   /** The other products of the organization, for the internal requests. */
   readonly products: readonly NamedProduct[];
   /** The products of a dashboard of several; without them it is of one. */
@@ -51,6 +57,7 @@ export interface OrganizationReportSources {
   readonly teams: readonly Team[];
   /** The fields of the organization that some of those products uses (ADR-0120), each one once. */
   readonly fields: readonly CustomField[];
+  readonly aliases: readonly DraftAlias[];
 }
 /** A product that the agent may put in a dashboard of several, where they are a supervisor or above. */
 export interface ReportableProduct extends NamedProduct {
@@ -78,18 +85,20 @@ const STEPS = ['DAY', 'WEEK', 'MONTH'] as const;
 export const REPORT_SHAPES: readonly ReportShape[] = ['FIGURE', 'BARS', 'LINE', 'TABLE'];
 const DIMENSIONS: Readonly<Record<DashboardScope, Readonly<Record<ReportSubject, readonly ReportDimension[]>>>> = {
   PRODUCT: {
-    TICKETS: ['TIME', 'STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'CUSTOM_FIELD'],
+    TICKETS: ['TIME', 'STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'PRODUCT_GROUP', 'ALIAS', 'CUSTOM_FIELD'],
     ESCALATIONS: ['TIME', 'TEAM'],
     REQUESTS: ['TIME', 'PRODUCT'],
   },
   // §8: only what means the same in every product, and never how each agent does.
   ORGANIZATION: {
-    TICKETS: ['TIME', 'OWN_PRODUCT', 'STATUS_CATEGORY', 'PRIORITY', 'COMPANY', 'SOURCE', 'CUSTOM_FIELD'],
+    TICKETS: ['TIME', 'OWN_PRODUCT', 'STATUS_CATEGORY', 'PRIORITY', 'COMPANY', 'SOURCE', 'PRODUCT_GROUP', 'ALIAS', 'CUSTOM_FIELD'],
     ESCALATIONS: ['TIME', 'OWN_PRODUCT', 'TEAM'],
     REQUESTS: ['TIME', 'OWN_PRODUCT', 'PRODUCT'],
   },
 };
-const OPTIONAL: ReadonlySet<ReportDimension> = new Set(['TOPIC', 'ASSIGNEE', 'COMPANY', 'TAG', 'CUSTOM_FIELD']);
+const OPTIONAL: ReadonlySet<ReportDimension> = new Set(['TOPIC', 'ASSIGNEE', 'COMPANY', 'TAG', 'PRODUCT_GROUP', 'ALIAS', 'CUSTOM_FIELD'])
+/** Of the widget of a product group: nothing to choose where no alias points at the product. */
+const OF_THE_WIDGET: ReadonlySet<ReportDimension> = new Set(['PRODUCT_GROUP', 'ALIAS']);
 const CLOSED_SETS: Partial<Record<ReportDimension, { readonly words: string; readonly values: readonly string[] }>> = {
   PRIORITY: { words: 'tickets.priority', values: ['URGENT', 'HIGH', 'NORMAL', 'LOW'] },
   STATUS_CATEGORY: { words: 'tickets.category', values: ['NEW', 'OPEN', 'WAITING_CUSTOMER', 'ON_HOLD', 'SOLVED', 'CLOSED'] },
@@ -196,11 +205,16 @@ export const cardProblem = (card: DraftCard): CardProblem | undefined => (card.t
 /** The card tells how each agent does: only a supervisor and above sees it, whoever sees the dashboard (ADR-0192 §4). */
 export const isAboutAgents = ({ groupings, filters }: Pick<DraftCard, 'groupings' | 'filters'>): boolean => [...groupings, ...filters].some(({ by }) => by === 'ASSIGNEE');
 
+/** Whether a product is of the dashboard; one of a single product has no other. */
+const isReported = ({ reported }: Pick<DraftSources, 'reported'>, productId: string | undefined): boolean => reported === undefined || reported.some(({ id }) => id === productId);
+
 const goneName = (t: Translate): string => t('analytics.dashboards.key.gone');
 /** The dimensions of a measure as choices, a custom field each: the ones in use, and the one a card already names though it is archived or gone. */
-function partChoices(measure: ReportMeasure, named: ReadonlyArray<ReportGrouping | ReportFilter>, { fields, reported }: DraftSources, t: Translate): DraftChoice[] {
-  return dimensionsOf(measure, scopeOf({ reported })).flatMap((by): DraftChoice[] => {
+function partChoices(measure: ReportMeasure, named: ReadonlyArray<ReportGrouping | ReportFilter>, sources: DraftSources, t: Translate): DraftChoice[] {
+  const { fields, aliases } = sources;
+  return dimensionsOf(measure, scopeOf(sources)).flatMap((by): DraftChoice[] => {
     if (by === 'TIME') return [];
+    if (OF_THE_WIDGET.has(by) && !aliases.some(({ productId }) => isReported(sources, productId)) && !named.some((part) => part.by === by)) return [];
     if (by !== 'CUSTOM_FIELD') return [{ value: by, label: t(`analytics.dashboards.dimension.${by}`) }];
     const usedIds = named.flatMap((part) => (part.by === 'CUSTOM_FIELD' ? [part.fieldId] : []));
     const offered = fields.filter((field) => GROUPING_FIELDS.has(field.type) && (!field.archived || usedIds.includes(field.id)));
@@ -232,15 +246,15 @@ export function filterName(filter: ReportFilter, { fields }: DraftSources, t: Tr
 
 /** Every value of a filter: what is in use, and what the filter already names though it is archived or gone, so that it can be taken out. */
 export function filterValues(filter: ReportFilter, sources: DraftSources, t: Translate): DraftChoice[] {
-  const { directory, fields, products, reported, meId } = sources;
+  const { directory, fields, aliases, products, reported, meId } = sources;
   const chosen = new Set(filter.values);
   const none = OPTIONAL.has(filter.by) ? [{ value: NONE_VALUE, label: t(`analytics.dashboards.key.none.${filter.by}`) }] : [];
   const inUse = (items: ReadonlyArray<{ readonly id: string; readonly archived: boolean }>, nameOf: (id: string) => string | undefined): DraftChoice[] =>
     items.filter(({ id, archived }) => !archived || chosen.has(id)).map(({ id }) => ({ value: id, label: nameOf(id) ?? goneName(t) }));
   const sorted = (items: ReadonlyArray<{ readonly id: string; readonly name: string }>): DraftChoice[] => [...items].sort((a, b) => a.name.localeCompare(b.name)).map(({ id, name }) => ({ value: id, label: name }));
   const lookup = createLookup({ ...EMPTY_DIRECTORY, ...directory });
-  /** Of a dashboard of several products, and what the filter already names of one that left it. */
-  const isReported = (productId: string): boolean => reported === undefined || reported.some(({ id }) => id === productId);
+  /** What is of the products of the dashboard, and what the filter already names of one that left it. */
+  const isOffered = (id: string, productId: string | undefined): boolean => isReported(sources, productId) || chosen.has(id);
   const teamName = ({ name, productId }: Team): string => {
     const product = reported === undefined ? undefined : products.find(({ id }) => id === productId)?.name;
     return product === undefined ? name : `${name} (${product})`;
@@ -265,12 +279,17 @@ export function filterValues(filter: ReportFilter, sources: DraftSources, t: Tra
         return sorted(directory.companies);
       case 'TAG':
         return inUse(directory.tags ?? [], (id) => directory.tags?.find((tag) => tag.id === id)?.name);
+      case 'PRODUCT_GROUP':
+        // The first choice of the reports is every ticket, which here is no filter at all.
+        return groupChoices(aliases.filter(({ groupId, productId }) => isOffered(groupId, productId)), t).slice(1);
+      case 'ALIAS':
+        return aliases.filter(({ id, productId }) => isOffered(id, productId)).map((alias) => ({ value: alias.id, label: aliasName(alias, t) }));
       case 'TEAM':
-        return sorted(directory.teams.filter(({ id, productId }) => isReported(productId) || chosen.has(id)).map((team) => ({ id: team.id, name: teamName(team) })));
+        return sorted(directory.teams.filter(({ id, productId }) => isOffered(id, productId)).map((team) => ({ id: team.id, name: teamName(team) })));
       case 'PRODUCT':
         return sorted(products);
       case 'OWN_PRODUCT':
-        return sorted(products.filter(({ id }) => isReported(id) || chosen.has(id)));
+        return sorted(products.filter(({ id }) => isOffered(id, id)));
       case 'CUSTOM_FIELD': {
         const field = fields.find(({ id }) => id === filter.fieldId);
         if (field?.type === 'CHECKBOX') return ['true', 'false'].map((value) => ({ value, label: t(`analytics.dashboards.key.${value === 'true' ? 'yes' : 'no'}`) }));

@@ -80,13 +80,15 @@ describe('a card of a report dashboard (ADR-0192 §1 to §3)', () => {
     { by: 'COMPANY' },
     { by: 'SOURCE' },
     { by: 'TAG' },
+    { by: 'PRODUCT_GROUP' },
+    { by: 'ALIAS' },
     { by: 'CUSTOM_FIELD', fieldId: FIELD },
   ];
 
   it.each([
     ['TICKETS', ticketDimensions, [{ by: 'TEAM' }, { by: 'PRODUCT' }]],
     ['ESCALATIONS', [{ by: 'TIME', step: 'DAY' }, { by: 'TEAM' }], [{ by: 'TOPIC' }, { by: 'ASSIGNEE' }, { by: 'PRODUCT' }]],
-    ['REQUESTS', [{ by: 'TIME', step: 'MONTH' }, { by: 'PRODUCT' }], [{ by: 'TOPIC' }, { by: 'TEAM' }]],
+    ['REQUESTS', [{ by: 'TIME', step: 'MONTH' }, { by: 'PRODUCT' }], [{ by: 'TOPIC' }, { by: 'TEAM' }, { by: 'PRODUCT_GROUP' }, { by: 'ALIAS' }]],
   ] as const)('groups the measures of %s only by what they have', (subject, allowed, others) => {
     const measures = REPORT_MEASURES.filter((measure) => reportMeasureOf(measure).subject === subject);
     expect(measures.length).toBeGreaterThan(0);
@@ -156,6 +158,8 @@ describe('a card of a report dashboard (ADR-0192 §1 to §3)', () => {
       const filters = [
         { by: 'TOPIC', values: [TOPIC, null] },
         { by: 'ASSIGNEE', values: [null] },
+        { by: 'PRODUCT_GROUP', values: [null] },
+        { by: 'ALIAS', values: [TOPIC, null] },
         { by: 'CUSTOM_FIELD', fieldId: FIELD, values: ['norte', null] },
         { by: 'CUSTOM_FIELD', fieldId: OTHER_FIELD, values: ['true'] },
       ] as const;
@@ -180,7 +184,7 @@ describe('a card of a report dashboard (ADR-0192 §1 to §3)', () => {
   describe('over several products (§8): only what means the same in all of them', () => {
     const field: ReportGrouping = { by: 'CUSTOM_FIELD', fieldId: FIELD };
     const shared: [ReportCardInput['measure'], ReportGrouping][] = [
-      ...([{ by: 'TIME', step: 'WEEK' }, { by: 'OWN_PRODUCT' }, { by: 'STATUS_CATEGORY' }, { by: 'PRIORITY' }, { by: 'SOURCE' }, { by: 'COMPANY' }, field] as const).map((by): [ReportCardInput['measure'], ReportGrouping] => ['TICKETS_CREATED', by]),
+      ...([{ by: 'TIME', step: 'WEEK' }, { by: 'OWN_PRODUCT' }, { by: 'STATUS_CATEGORY' }, { by: 'PRIORITY' }, { by: 'SOURCE' }, { by: 'COMPANY' }, { by: 'PRODUCT_GROUP' }, { by: 'ALIAS' }, field] as const).map((by): [ReportCardInput['measure'], ReportGrouping] => ['TICKETS_CREATED', by]),
       ['ESCALATIONS_OPENED', { by: 'OWN_PRODUCT' }],
       ['ESCALATIONS_OPENED', { by: 'TEAM' }],
       ['REQUESTS_SENT', { by: 'OWN_PRODUCT' }],

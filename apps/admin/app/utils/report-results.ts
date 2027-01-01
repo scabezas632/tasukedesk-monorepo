@@ -89,12 +89,18 @@ export function figureText(kind: ReportMeasureKind, value: number | null, words:
   return kind === 'DURATION' ? formatDuration(value) : kind === 'RATIO' ? words.t('analytics.dashboards.percent', { value: numberText(value, words, 1) }) : numberText(value, words);
 }
 
+/** The times that are worth adding up: what the tickets spent in each status, or waiting for a request. The sum of how long each one took to be resolved says nothing. */
+const ADDED_UP: ReadonlySet<ReportMeasure> = new Set(['TIME_IN_STATUS', 'REQUEST_WAITING_TIME']);
+
 /** What goes with that figure: from how many it comes, and the average beside the median. Nothing for a count. */
-export function detailText(kind: ReportMeasureKind, figures: ReportFigures, words: ReportWords): string {
+export function detailText(measure: ReportMeasure, figures: ReportFigures, words: ReportWords): string {
+  const kind = kindOf(measure);
   const count = numberText(figures.count, words);
   if (kind === 'RATIO') return words.t('analytics.dashboards.detail.ratio', { met: numberText(figures.met ?? 0, words), count });
-  if (kind === 'DURATION') return words.t('analytics.dashboards.detail.duration', { average: formatDuration(figures.averageSeconds ?? null), count });
-  return '';
+  if (kind !== 'DURATION') return '';
+  const average = formatDuration(figures.averageSeconds ?? null);
+  if (!ADDED_UP.has(measure)) return words.t('analytics.dashboards.detail.duration', { average, count });
+  return words.t('analytics.dashboards.detail.addedUp', { average, total: formatDuration(figures.totalSeconds ?? null), count });
 }
 
 /** A figure of the table: as it is read, and as a number for a file (`null`: nothing was measured). */
@@ -118,35 +124,37 @@ export interface ReportTableModel {
   readonly total: readonly ReportCell[];
 }
 
-export type FigureKey = 'count' | 'medianSeconds' | 'averageSeconds' | 'met' | 'breached' | 'percentage';
+export type FigureKey = 'count' | 'medianSeconds' | 'averageSeconds' | 'totalSeconds' | 'met' | 'breached' | 'percentage';
 const FIGURES: Readonly<Record<ReportMeasureKind, readonly FigureKey[]>> = {
   COUNT: ['count'],
   STOCK: ['count'],
   DURATION: ['medianSeconds', 'averageSeconds', 'count'],
   RATIO: ['met', 'breached', 'percentage'],
 };
+const figuresOf = (measure: ReportMeasure): readonly FigureKey[] => (ADDED_UP.has(measure) ? ['medianSeconds', 'averageSeconds', 'totalSeconds', 'count'] : FIGURES[kindOf(measure)]);
+export const isSeconds = (key: FigureKey): boolean => key === 'medianSeconds' || key === 'averageSeconds' || key === 'totalSeconds';
 
-const cellsOf = (kind: ReportMeasureKind, figures: ReportFigures, words: ReportWords): ReportCell[] =>
-  FIGURES[kind].map((key) => {
+const cellsOf = (keys: readonly FigureKey[], figures: ReportFigures, words: ReportWords): ReportCell[] =>
+  keys.map((key) => {
     const number = figures[key] ?? null;
-    const text = key === 'medianSeconds' || key === 'averageSeconds' ? formatDuration(number) : key === 'percentage' ? figureText('RATIO', number, words) : numberText(number ?? 0, words);
+    const text = isSeconds(key) ? formatDuration(number) : key === 'percentage' ? figureText('RATIO', number, words) : numberText(number ?? 0, words);
     return { text, number };
   });
 
 /** Every group of the result, which a chart may join, with every figure of its measure. */
 export function tableModel({ measure, groupings, figures }: ReportCardResult, words: ReportWords): ReportTableModel {
-  const kind = kindOf(measure);
+  const figureKeys = figuresOf(measure);
   return {
-    headers: [...groupings.map((grouping) => groupingName(grouping, words)), ...FIGURES[kind].map((key) => words.t(`analytics.dashboards.figure.${key}`))],
-    figureKeys: FIGURES[kind],
+    headers: [...groupings.map((grouping) => groupingName(grouping, words)), ...figureKeys.map((key) => words.t(`analytics.dashboards.figure.${key}`))],
+    figureKeys,
     rows: (figures?.groups ?? []).map((group) => ({
       id: group.id,
       count: group.figures.count,
       keys: group.keys,
       names: group.keys.map((key, index) => keyName(key, groupings[index] as ReportGroupingOfResult, words)),
-      figures: cellsOf(kind, group.figures, words),
+      figures: cellsOf(figureKeys, group.figures, words),
     })),
-    total: figures === null ? [] : cellsOf(kind, figures.total, words),
+    total: figures === null ? [] : cellsOf(figureKeys, figures.total, words),
   };
 }
 

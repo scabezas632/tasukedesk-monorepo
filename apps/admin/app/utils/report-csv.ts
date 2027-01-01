@@ -1,10 +1,9 @@
 import type { ReportCardResult } from '@tasuke/sdk';
-import { tableModel } from './report-results';
+import { isSeconds, tableModel } from './report-results';
 import type { FigureKey, ReportWords } from './report-results';
 
 /** A name that a spreadsheet would run as a formula is told to be text (OWASP, CSV injection): a company or a tag may be called `=HYPERLINK(...)`. */
 const asText = (value: string): string => (/^[=+\-@\t\r\n]/.test(value) ? `'${value}` : value);
-const isSeconds = (key: FigureKey): boolean => key === 'medianSeconds' || key === 'averageSeconds';
 
 /**
  * ADR-0192 §6: the table of a card as a file, with the names and the numbers as the spreadsheet of the reader's language takes them (in Spanish, `;` between the columns and a

@@ -7902,6 +7902,8 @@
         "COMPANY": "Empresa",
         "SOURCE": "Canal",
         "TAG": "Etiqueta",
+        "PRODUCT_GROUP": "Grupo de productos",
+        "ALIAS": "Alias del widget",
         "CUSTOM_FIELD": "Campo del formulario",
         "TEAM": "Equipo",
         "PRODUCT": "Producto relacionado",
@@ -7924,6 +7926,8 @@
           "COMPANY": "Sin empresa",
           "SOURCE": "Sin canal",
           "TAG": "Sin etiquetas",
+          "PRODUCT_GROUP": "Sin grupo",
+          "ALIAS": "Sin alias",
           "CUSTOM_FIELD": "Sin respuesta",
           "TEAM": "Sin equipo",
           "PRODUCT": "Sin producto",
@@ -7934,13 +7938,15 @@
         "count": "Cantidad",
         "medianSeconds": "Mediana",
         "averageSeconds": "Promedio",
+        "totalSeconds": "Acumulado",
         "met": "En plazo",
         "breached": "Vencidos",
         "percentage": "Porcentaje"
       },
       "detail": {
         "ratio": "{met} de {count} en plazo",
-        "duration": "Promedio {average} · {count} medidos"
+        "duration": "Promedio {average} · {count} medidos",
+        "addedUp": "Promedio {average} · Acumulado {total} · {count} medidos"
       },
       "table": {
         "total": "Total"

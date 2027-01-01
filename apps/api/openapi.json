@@ -24820,6 +24820,8 @@
                     "COMPANY",
                     "SOURCE",
                     "TAG",
+                    "PRODUCT_GROUP",
+                    "ALIAS",
                     "TEAM",
                     "PRODUCT",
                     "OWN_PRODUCT"
@@ -25107,6 +25109,12 @@
             "minimum": 0,
             "nullable": true,
             "type": "number"
+          },
+          "totalSeconds": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
           }
         },
         "required": [
@@ -25162,6 +25170,8 @@
                   "COMPANY",
                   "SOURCE",
                   "TAG",
+                  "PRODUCT_GROUP",
+                  "ALIAS",
                   "TEAM",
                   "PRODUCT",
                   "OWN_PRODUCT"
@@ -25271,6 +25281,8 @@
                   "COMPANY",
                   "SOURCE",
                   "TAG",
+                  "PRODUCT_GROUP",
+                  "ALIAS",
                   "TEAM",
                   "PRODUCT",
                   "OWN_PRODUCT"
@@ -25383,6 +25395,8 @@
                   "COMPANY",
                   "SOURCE",
                   "TAG",
+                  "PRODUCT_GROUP",
+                  "ALIAS",
                   "TEAM",
                   "PRODUCT",
                   "OWN_PRODUCT"

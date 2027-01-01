@@ -5,7 +5,7 @@ import { z } from 'zod';
  * which grouping goes with which measure is the API's to say (`INVALID_REPORT_CARD`).
  */
 const id = z.uuid();
-const dimension = z.enum(['STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'TEAM', 'PRODUCT', 'OWN_PRODUCT']);
+const dimension = z.enum(['STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'PRODUCT_GROUP', 'ALIAS', 'TEAM', 'PRODUCT', 'OWN_PRODUCT']);
 const byTime = z.strictObject({ by: z.literal('TIME'), step: z.enum(['DAY', 'WEEK', 'MONTH']) });
 const byField = z.strictObject({ by: z.literal('CUSTOM_FIELD'), fieldId: id });
 const byDimension = z.strictObject({ by: dimension });

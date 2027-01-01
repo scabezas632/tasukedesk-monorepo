@@ -9,7 +9,7 @@ import type { TicketDoc } from '../ticket.schema.js';
 
 const id = (n: number): string => `00000000-0000-7000-8000-00000000e${n.toString(16).padStart(3, '0')}`;
 const PRODUCT = id(900);
-const [STATUS, TOPIC, AGENT, COMPANY, TAG] = [id(901), id(902), id(903), id(904), id(905)];
+const [STATUS, TOPIC, AGENT, COMPANY, TAG, GROUP, ALIAS] = [id(901), id(902), id(903), id(904), id(905), id(906), id(907)];
 const [SELECT, MULTI, CHECK, TEXT, NUMBER, OLD] = [id(910), id(911), id(912), id(913), id(914), id(915)];
 const FROM = new Date('2026-12-01T03:00:00.000Z');
 const TO = new Date('2026-12-31T03:00:00.000Z');
@@ -59,6 +59,9 @@ describe('MongoReportTicketsReader', () => {
       assigneeId: toBinary(AGENT),
       contact: { companyId: toBinary(COMPANY), pii: { displayName: 'Secret Person', email: 'secret@example.test' } },
       tagIds: [toBinary(TAG)],
+      groupId: toBinary(GROUP),
+      aliasId: toBinary(ALIAS),
+      aliasLabel: 'Secret label',
       firstResponseAt: hours(FROM, 1),
       sla: { suspended: false, firstResponse: { breachedAt: null, metAt: hours(FROM, 1), dueAt: null }, resolution: { breachedAt: null, metAt: null, dueAt: hours(FROM, 8) } },
       pii: { subject: 'Secret subject', excerpt: 'Secret excerpt' },
@@ -79,6 +82,8 @@ describe('MongoReportTicketsReader', () => {
       companyId: COMPANY,
       source: 'WEB',
       tagIds: [TAG],
+      groupId: GROUP,
+      aliasId: ALIAS,
       options: new Map(),
       firstResponseAt: hours(FROM, 1),
       firstResponseClock: { breachedAt: null, metAt: hours(FROM, 1), dueAt: null },

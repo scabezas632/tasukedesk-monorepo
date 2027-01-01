@@ -6332,7 +6332,7 @@ export type ReportFilter = {
      */
   values: (string | null)[];
 } | {
-  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'TEAM' | 'PRODUCT' | 'OWN_PRODUCT';
+  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'PRODUCT_GROUP' | 'ALIAS' | 'TEAM' | 'PRODUCT' | 'OWN_PRODUCT';
   /**
      * @minItems 1
      * @maxItems 50
@@ -6350,7 +6350,7 @@ export type ReportGrouping = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   fieldId: string;
 } | {
-  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'TEAM' | 'PRODUCT' | 'OWN_PRODUCT';
+  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'PRODUCT_GROUP' | 'ALIAS' | 'TEAM' | 'PRODUCT' | 'OWN_PRODUCT';
 };
 
 /**
@@ -12961,6 +12961,12 @@ export interface ReportFigures {
      * @nullable
      */
   percentage?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 9007199254740991
+     * @nullable
+     */
+  totalSeconds?: number | null;
 }
 
 export type ReportKeyKind = typeof ReportKeyKind[keyof typeof ReportKeyKind];
@@ -13049,6 +13055,8 @@ export const ReportCardResultMissingItemBy = {
   COMPANY: 'COMPANY',
   SOURCE: 'SOURCE',
   TAG: 'TAG',
+  PRODUCT_GROUP: 'PRODUCT_GROUP',
+  ALIAS: 'ALIAS',
   TEAM: 'TEAM',
   PRODUCT: 'PRODUCT',
   OWN_PRODUCT: 'OWN_PRODUCT',
@@ -13079,7 +13087,7 @@ export type ReportResultGrouping = {
   name?: string;
   type?: 'SELECT' | 'MULTI_SELECT' | 'CHECKBOX';
 } | {
-  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'TEAM' | 'PRODUCT' | 'OWN_PRODUCT';
+  by: 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'PRODUCT_GROUP' | 'ALIAS' | 'TEAM' | 'PRODUCT' | 'OWN_PRODUCT';
 };
 
 export interface ReportCardResult {

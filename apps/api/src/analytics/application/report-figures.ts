@@ -13,6 +13,8 @@ export interface ReportFigures {
   /** Only of a time, in whole seconds; null when nothing was measured, which is not the same as zero. */
   readonly medianSeconds?: number | null;
   readonly averageSeconds?: number | null;
+  /** All of it together: what the tickets of the figure add up to. */
+  readonly totalSeconds?: number | null;
   /** Only of a target. The percentage has one decimal and is null when none could meet it. */
   readonly met?: number;
   readonly breached?: number;
@@ -96,8 +98,9 @@ const countOf = (observations: readonly ReportObservation[]): number => new Set(
 function figuresOf(observations: readonly ReportObservation[], kind: ReportMeasureKind, seconds: ReportFiguresInput['seconds']): ReportFigures {
   if (kind === 'DURATION') {
     const durations = durationsOf(observations, seconds);
-    if (durations.length === 0) return { count: 0, medianSeconds: null, averageSeconds: null };
-    return { count: durations.length, medianSeconds: medianOf(durations), averageSeconds: Math.floor(durations.reduce((total, one) => total + one, 0) / durations.length) };
+    if (durations.length === 0) return { count: 0, medianSeconds: null, averageSeconds: null, totalSeconds: null };
+    const totalSeconds = durations.reduce((total, one) => total + one, 0);
+    return { count: durations.length, medianSeconds: medianOf(durations), averageSeconds: Math.floor(totalSeconds / durations.length), totalSeconds };
   }
   if (kind === 'RATIO') {
     const met = countOf(observations.filter((observation) => observation.met === true));

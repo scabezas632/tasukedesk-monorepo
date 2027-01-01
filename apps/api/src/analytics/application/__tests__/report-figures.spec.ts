@@ -77,12 +77,12 @@ describe('the figures of a report card (ADR-0192 §2, §3)', () => {
     const lasting = (hours: number, over: Partial<ReportObservation> = {}): ReportObservation => seen({ span: { start: at(0), end: at(hours) }, ...over });
 
     it('tells the median and the average, so that one very long ticket is seen for what it is', () => {
-      expect(compute([lasting(1), lasting(2), lasting(99)], 'DURATION').total).toEqual({ count: 3, medianSeconds: 7200, averageSeconds: 122_400 });
-      expect(compute([lasting(1), lasting(3)], 'DURATION').total).toEqual({ count: 2, medianSeconds: 7200, averageSeconds: 7200 });
+      expect(compute([lasting(1), lasting(2), lasting(99)], 'DURATION').total).toEqual({ count: 3, medianSeconds: 7200, averageSeconds: 122_400, totalSeconds: 367_200 });
+      expect(compute([lasting(1), lasting(3)], 'DURATION').total).toEqual({ count: 2, medianSeconds: 7200, averageSeconds: 7200, totalSeconds: 14_400 });
     });
 
     it('has none without anything to measure: never a zero, which would read as «at once»', () => {
-      expect(compute([], 'DURATION').total).toEqual({ count: 0, medianSeconds: null, averageSeconds: null });
+      expect(compute([], 'DURATION').total).toEqual({ count: 0, medianSeconds: null, averageSeconds: null, totalSeconds: null });
     });
 
     it('adds the stretches of one ticket, and counts the time they share only once', () => {
@@ -92,11 +92,11 @@ describe('the figures of a report card (ADR-0192 §2, §3)', () => {
         'DURATION',
       );
 
-      expect(result.total).toEqual({ count: 1, medianSeconds: 7 * 3600, averageSeconds: 7 * 3600 });
+      expect(result.total).toEqual({ count: 1, medianSeconds: 7 * 3600, averageSeconds: 7 * 3600, totalSeconds: 7 * 3600 });
     });
 
     it('measures with the hours it is given', () => {
-      expect(compute([lasting(4)], 'DURATION', [], { seconds: () => 60 }).total).toEqual({ count: 1, medianSeconds: 60, averageSeconds: 60 });
+      expect(compute([lasting(4)], 'DURATION', [], { seconds: () => 60 }).total).toEqual({ count: 1, medianSeconds: 60, averageSeconds: 60, totalSeconds: 60 });
     });
   });
 
@@ -130,8 +130,8 @@ describe('the figures of a report card (ADR-0192 §2, §3)', () => {
       const result = compute([lasting('big', 9), lasting('big', 9), lasting('big', 9), lasting('b', 1), lasting('b', 2), lasting('c', 6)], 'DURATION', [{ by: 'TOPIC' }], { chartGroups: 1 });
 
       expect(result.chart).toEqual([
-        { keys: ['big'], figures: { count: 3, medianSeconds: 9 * 3600, averageSeconds: 9 * 3600 } },
-        { keys: [OTHERS], figures: { count: 3, medianSeconds: 2 * 3600, averageSeconds: 3 * 3600 } },
+        { keys: ['big'], figures: { count: 3, medianSeconds: 9 * 3600, averageSeconds: 9 * 3600, totalSeconds: 27 * 3600 } },
+        { keys: [OTHERS], figures: { count: 3, medianSeconds: 2 * 3600, averageSeconds: 3 * 3600, totalSeconds: 9 * 3600 } },
       ]);
     });
 

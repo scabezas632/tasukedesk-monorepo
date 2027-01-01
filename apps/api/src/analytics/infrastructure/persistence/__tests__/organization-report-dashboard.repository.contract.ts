@@ -31,7 +31,7 @@ const CONTENT: OrganizationReportDashboardContent = {
       measure: 'TICKETS_CREATED',
       hours: null,
       groupings: [{ by: 'OWN_PRODUCT' }, { by: 'CUSTOM_FIELD', fieldId: FIELD }],
-      filters: [{ by: 'OWN_PRODUCT', values: [SUPPORT] }, { by: 'PRIORITY', values: ['HIGH'] }],
+      filters: [{ by: 'OWN_PRODUCT', values: [SUPPORT] }, { by: 'PRODUCT_GROUP', values: [FIELD] }, { by: 'ALIAS', values: [FIELD, null] }, { by: 'PRIORITY', values: ['HIGH'] }],
       shape: 'BARS',
       place: { x: 0, y: 0, w: 12, h: 8 },
     },

@@ -14,6 +14,7 @@ import { RepositoryReportCatalogReader } from '../repository-report-catalog.read
 const PRODUCT = '00000000-0000-7000-8000-0000000000aa';
 const [ONE, TWO] = ['00000000-0000-7000-8000-000000000001', '00000000-0000-7000-8000-000000000002'];
 const SHARED = '00000000-0000-7000-8000-0000000000f1';
+const [GROUP, ALIAS] = ['00000000-0000-7000-8000-0000000000b1', '00000000-0000-7000-8000-0000000000b2'];
 
 const ctx = new DefaultDomainContextFactory(new FakeClock(), new FakeIdGenerator()).create({ actor: { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'test' } });
 const options = [{ value: 'pro', label: 'Professional' }];
@@ -32,6 +33,7 @@ function world() {
     products: { namesOf: names('product') },
     fields: { findByProduct: (productId) => Promise.resolve(productId === PRODUCT ? Some(fields) : None) },
     organization: { currentDefinitions: () => Promise.resolve([shared]) },
+    groups: { findAll: () => Promise.resolve([{ id: GROUP, name: 'Suite', aliases: [{ id: ALIAS, productId: PRODUCT, topicId: ONE, label: 'Billing' }] }]) },
   });
   const add = (input: Partial<AddCustomFieldInput> & Pick<AddCustomFieldInput, 'key' | 'type'>) => expectOk(fields.addField({ label: `Label ${input.key}`, ...input }, ctx));
   return { reader, fields, shared, add };
@@ -48,6 +50,12 @@ describe('RepositoryReportCatalogReader (ADR-0192 §3)', () => {
     ['PRODUCT', 'product'],
   ])('names what is grouped by %s, and leaves out what does not exist', async (by, name) => {
     expect(await world().reader.namesOf(oneProduct(PRODUCT), by, [ONE, TWO])).toEqual(new Map([[ONE, name]]));
+  });
+
+  it.each([['one product', oneProduct(PRODUCT)], ['several', severalProducts([ONE, PRODUCT])]])('names a group, and an alias with its group, over %s', async (_, products) => {
+    const { reader } = world();
+    expect(await reader.namesOf(products, 'PRODUCT_GROUP', [GROUP, ONE])).toEqual(new Map([[GROUP, 'Suite']]));
+    expect(await reader.namesOf(products, 'ALIAS', [ALIAS, GROUP])).toEqual(new Map([[ALIAS, 'Billing · Suite']]));
   });
 
   it('answers a field of a list with its options, an archived one included', async () => {

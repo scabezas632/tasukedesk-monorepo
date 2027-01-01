@@ -4,6 +4,7 @@ import { useInternalRequestProducts } from '../utils/internal-request-products';
 import { problemCode } from '../utils/problem';
 import type { DraftSources } from '../utils/report-draft';
 import { useCustomFieldCatalog } from './useCustomFieldCatalog';
+import { useProductAliases } from './useProductAliases';
 
 /**
  * What both pages of the editor of a dashboard need (ADR-0192 §4): the product in use, whether the agent builds its dashboards, and the names behind what a card is grouped and filtered by. The other
@@ -15,6 +16,7 @@ export function useDashboardSources() {
   const screen = useConfigScreen({ entitled: 'member' });
   const { productId, productName, directory, meId } = screen;
   const fields = useCustomFieldCatalog(productId);
+  const aliases = useProductAliases(computed(() => (screen.state.value === 'ready' ? productId.value : undefined)));
   const targets = useInternalRequestProducts(computed(() => productId.value ?? ''), computed(() => screen.state.value === 'ready'));
 
   const builds = computed(() => agent.value !== undefined && buildsDashboards(agent.value, productId.value));
@@ -22,11 +24,13 @@ export function useDashboardSources() {
   const state = computed(() => {
     if (screen.state.value !== 'ready') return screen.state.value;
     if (!builds.value) return 'forbidden';
-    return failure.value !== undefined ? 'error' : fields.ready.value ? 'ready' : 'loading';
+    // Without the aliases, one that a card names would be said to be gone.
+    if (failure.value !== undefined || aliases.status.value === 'error') return 'error';
+    return fields.ready.value && aliases.status.value === 'ready' ? 'ready' : 'loading';
   });
   const sources = computed((): DraftSources => {
     const products = new Map([...productList.value, ...(targets.value ?? [])].filter(({ id }) => id !== productId.value).map(({ id, name }) => [id, { id, name }]));
-    return { directory: directory.value, fields: fields.catalog.value?.fields ?? [], products: [...products.values()], meId: meId.value };
+    return { directory: directory.value, fields: fields.catalog.value?.fields ?? [], aliases: aliases.aliases.value, products: [...products.values()], meId: meId.value };
   });
   return {
     /** Where the dashboards of the product are. */
@@ -37,6 +41,6 @@ export function useDashboardSources() {
     forbidden: computed(() => ({ title: t('analytics.dashboards.editor.notBuilder.title'), text: t('analytics.dashboards.editor.notBuilder.text', { product: productName.value }) })),
     administers: computed(() => agent.value !== undefined && administersProduct(agent.value, productId.value)),
     sources,
-    retry: (): Promise<unknown> => Promise.all([screen.retry(), fields.refresh()]),
+    retry: (): Promise<unknown> => Promise.all([screen.retry(), fields.refresh(), aliases.read()]),
   };
 }

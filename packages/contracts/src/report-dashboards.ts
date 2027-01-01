@@ -57,8 +57,9 @@ const minimumRole = z.enum(['VIEWER', 'AGENT', 'SUPERVISOR', 'PRODUCT_ADMIN']);
 /**
  * What a ticket, an escalation or a request is grouped and filtered by, besides the time and the custom fields (ADR-0192 §3). `PRODUCT` is the other product of an
  * internal request; `OWN_PRODUCT` is the one each thing was counted in, only for a dashboard of several products (§8).
+ * `PRODUCT_GROUP` and `ALIAS` are the ones of the widget a ticket was opened with (ADR-0116 §8).
  */
-const plainDimension = z.enum(['STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'TEAM', 'PRODUCT', 'OWN_PRODUCT']);
+const plainDimension = z.enum(['STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'PRODUCT_GROUP', 'ALIAS', 'TEAM', 'PRODUCT', 'OWN_PRODUCT']);
 
 const byTime = z.strictObject({ by: z.literal('TIME'), step: reportTimeStepSchema });
 const byField = z.strictObject({ by: z.literal('CUSTOM_FIELD'), fieldId: id });
@@ -193,9 +194,9 @@ export const previewOrganizationReportCardRequestSchema = z
 export type PreviewOrganizationReportCardRequest = z.infer<typeof previewOrganizationReportCardRequestSchema>;
 
 const seconds = count.nullable().optional();
-/** `count` is always there; the seconds only of a time (`null`: nothing was measured) and the rest only of a target (`percentage` with one decimal). */
+/** `count` is always there; the seconds only of a time (`null`: nothing was measured; `totalSeconds` is all of it together) and the rest only of a target (`percentage` with one decimal). */
 export const reportFiguresSchema = z
-  .strictObject({ count, medianSeconds: seconds, averageSeconds: seconds, met: count.optional(), breached: count.optional(), percentage: z.number().min(0).max(100).nullable().optional() })
+  .strictObject({ count, medianSeconds: seconds, averageSeconds: seconds, totalSeconds: seconds, met: count.optional(), breached: count.optional(), percentage: z.number().min(0).max(100).nullable().optional() })
   .meta({ id: 'ReportFigures' });
 export type ReportFigures = z.infer<typeof reportFiguresSchema>;
 

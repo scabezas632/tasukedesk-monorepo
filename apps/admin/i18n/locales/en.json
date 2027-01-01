@@ -7902,6 +7902,8 @@
         "COMPANY": "Company",
         "SOURCE": "Channel",
         "TAG": "Tag",
+        "PRODUCT_GROUP": "Product group",
+        "ALIAS": "Widget alias",
         "CUSTOM_FIELD": "Form field",
         "TEAM": "Team",
         "PRODUCT": "Related product",
@@ -7924,6 +7926,8 @@
           "COMPANY": "No company",
           "SOURCE": "No channel",
           "TAG": "No tags",
+          "PRODUCT_GROUP": "No group",
+          "ALIAS": "No alias",
           "CUSTOM_FIELD": "No answer",
           "TEAM": "No team",
           "PRODUCT": "No product",
@@ -7934,13 +7938,15 @@
         "count": "Count",
         "medianSeconds": "Median",
         "averageSeconds": "Average",
+        "totalSeconds": "Accumulated",
         "met": "On time",
         "breached": "Breached",
         "percentage": "Percentage"
       },
       "detail": {
         "ratio": "{met} of {count} on time",
-        "duration": "Average {average} · {count} measured"
+        "duration": "Average {average} · {count} measured",
+        "addedUp": "Average {average} · Accumulated {total} · {count} measured"
       },
       "table": {
         "total": "Total"

@@ -51,9 +51,12 @@ export type ReportShape = 'FIGURE' | 'BARS' | 'LINE' | 'TABLE';
 /** What a dashboard is of: one product, or a list of products of the organization (ADR-0192 §8). */
 export type ReportScope = 'PRODUCT' | 'ORGANIZATION';
 
-/** `PRODUCT` is the other product of an internal request. `OWN_PRODUCT` is the one a ticket, an escalation or a request was counted in, which only tells something apart over several. */
+/**
+ * `PRODUCT` is the other product of an internal request. `OWN_PRODUCT` is the one a ticket, an escalation or a request was counted in, which only tells something apart over several.
+ * `PRODUCT_GROUP` and `ALIAS` are the ones of the widget the ticket was opened with (ADR-0116 §8).
+ */
 export type ReportDimension =
-  | 'TIME' | 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'CUSTOM_FIELD' | 'TEAM' | 'PRODUCT' | 'OWN_PRODUCT';
+  | 'TIME' | 'STATUS' | 'STATUS_CATEGORY' | 'PRIORITY' | 'TOPIC' | 'ASSIGNEE' | 'COMPANY' | 'SOURCE' | 'TAG' | 'PRODUCT_GROUP' | 'ALIAS' | 'CUSTOM_FIELD' | 'TEAM' | 'PRODUCT' | 'OWN_PRODUCT';
 type PlainDimension = Exclude<ReportDimension, 'TIME' | 'CUSTOM_FIELD'>;
 
 export type ReportGrouping = { readonly by: 'TIME'; readonly step: ReportTimeStep } | { readonly by: 'CUSTOM_FIELD'; readonly fieldId: string } | { readonly by: PlainDimension };
@@ -110,13 +113,13 @@ export const MAX_REPORT_OPTION_LENGTH = 200;
 
 const DIMENSIONS: Readonly<Record<ReportScope, Readonly<Record<ReportSubject, readonly ReportDimension[]>>>> = {
   PRODUCT: {
-    TICKETS: ['TIME', 'STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'CUSTOM_FIELD'],
+    TICKETS: ['TIME', 'STATUS', 'STATUS_CATEGORY', 'PRIORITY', 'TOPIC', 'ASSIGNEE', 'COMPANY', 'SOURCE', 'TAG', 'PRODUCT_GROUP', 'ALIAS', 'CUSTOM_FIELD'],
     ESCALATIONS: ['TIME', 'TEAM'],
     REQUESTS: ['TIME', 'PRODUCT'],
   },
   // §8: only what means the same in every product. A custom field is one of the organization, and how each agent does is never told.
   ORGANIZATION: {
-    TICKETS: ['TIME', 'OWN_PRODUCT', 'STATUS_CATEGORY', 'PRIORITY', 'COMPANY', 'SOURCE', 'CUSTOM_FIELD'],
+    TICKETS: ['TIME', 'OWN_PRODUCT', 'STATUS_CATEGORY', 'PRIORITY', 'COMPANY', 'SOURCE', 'PRODUCT_GROUP', 'ALIAS', 'CUSTOM_FIELD'],
     ESCALATIONS: ['TIME', 'OWN_PRODUCT', 'TEAM'],
     REQUESTS: ['TIME', 'OWN_PRODUCT', 'PRODUCT'],
   },
@@ -129,7 +132,7 @@ export const REPORT_SOURCES: readonly string[] = Object.freeze(['WEB', 'EMAIL', 
 
 const CLOSED_SETS: Partial<Record<ReportDimension, readonly string[]>> = { PRIORITY: REPORT_PRIORITIES, SOURCE: REPORT_SOURCES, STATUS_CATEGORY: STATUS_CATEGORIES };
 /** What a ticket may be without. */
-const OPTIONAL: ReadonlySet<ReportDimension> = new Set(['TOPIC', 'ASSIGNEE', 'COMPANY', 'TAG', 'CUSTOM_FIELD']);
+const OPTIONAL: ReadonlySet<ReportDimension> = new Set(['TOPIC', 'ASSIGNEE', 'COMPANY', 'TAG', 'PRODUCT_GROUP', 'ALIAS', 'CUSTOM_FIELD']);
 const SHAPES: Readonly<Record<ReportShape, (groupings: readonly ReportGrouping[]) => boolean>> = {
   FIGURE: (groupings) => groupings.length === 0,
   BARS: (groupings) => groupings.length > 0,

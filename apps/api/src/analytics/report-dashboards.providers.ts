@@ -4,6 +4,7 @@ import { TICKET_LIST_AGENT_NAMES } from '../identity/infrastructure/ticket-list-
 import type { ProductSlaReader } from '../products/application/ports/product-sla.reader.js';
 import type { CustomFieldCatalogRepository } from '../products/domain/custom-field-catalog.repository.js';
 import type { OrganizationCustomFieldCatalogRepository } from '../products/domain/organization-custom-field-catalog.repository.js';
+import type { ProductGroupRepository } from '../products/domain/product-group.repository.js';
 import type { ProductRepository } from '../products/domain/product.repository.js';
 import type { StatusCatalogRepository } from '../products/domain/status-catalog.repository.js';
 import type { TagCatalogRepository } from '../products/domain/tag-catalog.repository.js';
@@ -12,6 +13,7 @@ import type { TopicTreeRepository } from '../products/domain/topic-tree.reposito
 import {
   CUSTOM_FIELD_CATALOG_REPOSITORY,
   ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY,
+  PRODUCT_GROUP_REPOSITORY,
   PRODUCT_REPOSITORY,
   PRODUCT_SLA_READER,
   STATUS_CATALOG_REPOSITORY,
@@ -103,6 +105,7 @@ export const REPORT_DASHBOARD_PROVIDERS: Provider[] = [
       teams: TeamRepository,
       fields: CustomFieldCatalogRepository,
       organization: OrganizationCustomFieldCatalogRepository,
+      groups: ProductGroupRepository,
     ) =>
       new RepositoryReportCatalogReader({
         statuses: new ProductsStatusNamesReader(statuses),
@@ -113,10 +116,11 @@ export const REPORT_DASHBOARD_PROVIDERS: Provider[] = [
         teams: new DirectoryEscalationNames(teams, agents),
         fields,
         organization,
+        groups,
       }),
     inject: [
       STATUS_CATALOG_REPOSITORY, TAG_CATALOG_REPOSITORY, TOPIC_TREE_REPOSITORY, PRODUCT_REPOSITORY, TICKET_LIST_AGENT_NAMES, REPORT_COMPANY_NAMES, TEAM_REPOSITORY, CUSTOM_FIELD_CATALOG_REPOSITORY,
-      ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY,
+      ORGANIZATION_CUSTOM_FIELD_CATALOG_REPOSITORY, PRODUCT_GROUP_REPOSITORY,
     ],
   },
   {

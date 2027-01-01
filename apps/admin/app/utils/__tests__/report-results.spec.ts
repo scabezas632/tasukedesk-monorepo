@@ -44,9 +44,11 @@ describe('the words of a figure', () => {
     expect(figureText('DURATION', 5400, words)).toBe('1h 30m');
     expect(figureText('RATIO', 87.5, words)).toBe('87,5 %');
     expect(figureText('COUNT', 12345, words)).toBe('12.345');
-    expect(detailText('RATIO', { count: 12, met: 9, breached: 3, percentage: 75 }, words)).toBe('9 de 12 en plazo');
-    expect(detailText('DURATION', { count: 12, medianSeconds: 60, averageSeconds: 7200 }, words)).toBe('Promedio 2h · 12 medidos');
-    expect(detailText('COUNT', { count: 3 }, words)).toBe('');
+    expect(detailText('FIRST_RESPONSE_SLA', { count: 12, met: 9, breached: 3, percentage: 75 }, words)).toBe('9 de 12 en plazo');
+    const time = { count: 12, medianSeconds: 60, averageSeconds: 7200, totalSeconds: 86_400 };
+    expect(detailText('RESOLUTION_TIME', time, words)).toBe('Promedio 2h · 12 medidos');
+    for (const spent of ['TIME_IN_STATUS', 'REQUEST_WAITING_TIME'] as const) expect(detailText(spent, time, words)).toBe('Promedio 2h · Acumulado 1d · 12 medidos');
+    expect(detailText('TICKETS_CREATED', { count: 3 }, words)).toBe('');
   });
 });
 
@@ -126,6 +128,14 @@ describe('the table and the file of a result', () => {
     const times = result({ measure: 'RESOLUTION_TIME', hours: 'ELAPSED', groupings: [{ by: 'TIME', step: 'MONTH' }], groups: [group([value('2026-12-01')], 2, { medianSeconds: 5400, averageSeconds: null })], total: { count: 2, medianSeconds: 5400, averageSeconds: 5400 } });
     expect(reportCsv(times, words).split('\r\n').slice(0, 2)).toEqual(['\uFEFFMes;Mediana (horas);Promedio (horas);Cantidad', '2026-12;1,5;;2']);
     expect(reportCsv(times, { ...words, locale: 'en' }).split('\r\n')[1]).toBe('2026-12,1.5,,2');
+  });
+
+  it('adds up the time spent in each status: in the table and in the file', () => {
+    const spent = { medianSeconds: 3600, averageSeconds: 5400, totalSeconds: 10_800 };
+    const inStatus = result({ measure: 'TIME_IN_STATUS', hours: 'BUSINESS', groupings: [{ by: 'STATUS_CATEGORY' }], groups: [group([value('OPEN')], 2, spent)], total: { count: 2, ...spent } });
+    expect(tableModel(inStatus, words).headers.slice(1)).toEqual(['Mediana', 'Promedio', 'Acumulado', 'Cantidad']);
+    expect(tableModel(inStatus, words).total.map(({ text }) => text)).toEqual(['1h', '1h 30m', '3h', '2']);
+    expect(reportCsv(inStatus, words).split('\r\n')[2]).toBe('Total;1;1,5;3;2');
   });
 
   it('names the file after the card and its days, with nothing a system refuses', () => {

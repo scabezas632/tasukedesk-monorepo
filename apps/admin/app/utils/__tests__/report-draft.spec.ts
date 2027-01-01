@@ -4,12 +4,13 @@ import { i18n } from '../../test-support/setup';
 import { reportCard } from '../../test-support/reports';
 import { EMPTY_DIRECTORY } from '../directory';
 import { cardGallery, cardProblem, computedBy, daysOf, draftOf, filterDimensions, filterValues, groupingChoices, newCard, newDraft, NONE_VALUE, requestOf, sameDraft, shapeFits, withFilter, withGrouping, withMeasure } from '../report-draft';
-import type { DraftCard, DraftSources } from '../report-draft';
+import type { DraftAlias, DraftCard, DraftSources } from '../report-draft';
 
 const FIELD = '5f1f6c1e-6a1b-4a3c-9f0e-1c2d3e4f5a09';
 const t = (key: string, params: Record<string, unknown> = {}): string => i18n.global.t(key, params);
 const field = (content: Partial<CustomField>): CustomField => ({ id: FIELD, label: 'Módulo', type: 'SELECT', archived: false, options: [{ value: 'bodega', label: 'Bodega' }], ...content }) as CustomField;
-const sources = (content: Partial<DraftSources> = {}): DraftSources => ({ directory: EMPTY_DIRECTORY, fields: [], products: [], ...content });
+const sources = (content: Partial<DraftSources> = {}): DraftSources => ({ directory: EMPTY_DIRECTORY, fields: [], products: [], aliases: [], ...content });
+const alias = (id: string, label: string, groupId: string, groupName: string, content: Partial<DraftAlias> = {}): DraftAlias => ({ id, label, groupId, groupName, available: true, ...content });
 const card = (content: Parameters<typeof reportCard>[0] = {}) => ({ ...reportCard(content), key: 'k' });
 
 describe('a card that is being written', () => {
@@ -116,6 +117,28 @@ describe('what a card is grouped and filtered by', () => {
   });
 });
 
+describe('the group and the alias of the widget (ADR-0116 §15)', () => {
+  const aliases = [alias('a1', 'Cobros', 'g1', 'Suite'), alias('a2', 'Firma', 'g1', 'Suite', { available: false }), alias('a3', 'Cobros', 'g2', 'Terreno')];
+
+  it('tell the tickets apart, and nothing else', () => {
+    const of = (measure: DraftCard['measure']) => filterDimensions(card({ measure, filters: [] }), sources({ aliases }), t);
+    expect(of('TICKETS_CREATED')).toEqual(expect.arrayContaining([{ value: 'PRODUCT_GROUP', label: 'Grupo de productos' }, { value: 'ALIAS', label: 'Alias del widget' }]));
+    expect(of('ESCALATIONS_OPENED').map(({ value }) => value)).toEqual(['TEAM']);
+  });
+
+  it('are not offered without an alias to choose, unless the card names them already', () => {
+    const of = (content = {}) => groupingChoices(card({ groupings: [], ...content }), 0, sources(), t).map(({ value }) => value);
+    expect(of()).not.toEqual(expect.arrayContaining(['PRODUCT_GROUP']));
+    expect(of()).not.toEqual(expect.arrayContaining(['ALIAS']));
+    expect(of({ groupings: [{ by: 'ALIAS' }] })).toEqual(expect.arrayContaining(['ALIAS']));
+  });
+
+  it('are chosen once each, an alias with its group and whether the widget offers it, and none of them too', () => {
+    expect(filterValues({ by: 'PRODUCT_GROUP', values: [] }, sources({ aliases }), t)).toEqual([{ value: NONE_VALUE, label: 'Sin grupo' }, { value: 'g1', label: 'Suite' }, { value: 'g2', label: 'Terreno' }]);
+    expect(filterValues({ by: 'ALIAS', values: ['gone'] }, sources({ aliases }), t).map(({ label }) => label)).toEqual(['Sin alias', 'Cobros · Suite', 'Firma · Suite (no disponible)', 'Cobros · Terreno', 'Ya no existe']);
+  });
+});
+
 describe('a card over several products (ADR-0192 §8)', () => {
   const north = { id: 'n', name: 'Norte' };
   const south = { id: 's', name: 'Sur' };
@@ -141,6 +164,14 @@ describe('a card over several products (ADR-0192 §8)', () => {
     expect(labels({ by: 'OWN_PRODUCT', values: [] })).toEqual(['Norte', 'Sur']);
     expect(labels({ by: 'PRODUCT', values: [] })).toEqual(['Norte', 'Oeste', 'Sur']);
     expect(labels({ by: 'TEAM', values: [] })).toEqual(['Soporte (Norte)', 'Soporte (Sur)']);
+  });
+
+  it('offers the groups and the aliases of its products, and no other', () => {
+    const aliases = [alias('a1', 'Cobros', 'g1', 'Suite', { productId: 'n' }), alias('a3', 'Obras', 'g2', 'Terreno', { productId: 'w' })];
+    const values = (filter: ReportFilter) => filterValues(filter, several({ aliases }), t).map(({ value }) => value);
+    expect(groupingChoices(card({ groupings: [] }), 1, several({ aliases }), t).map(({ value }) => value)).toEqual(expect.arrayContaining(['PRODUCT_GROUP', 'ALIAS']));
+    expect(values({ by: 'PRODUCT_GROUP', values: [] })).toEqual([NONE_VALUE, 'g1']);
+    expect(values({ by: 'ALIAS', values: ['a3'] })).toEqual([NONE_VALUE, 'a1', 'a3']);
   });
 
   it('still names what it filters by when its product leaves the dashboard, so that it can be taken out', () => {

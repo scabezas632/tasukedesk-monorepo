@@ -61,6 +61,8 @@ const ticket = (n: number, over: Partial<ReportTicket> = {}): ReportTicket => ({
   companyId: null,
   source: 'WEB',
   tagIds: [],
+  groupId: null,
+  aliasId: null,
   options: new Map(),
   firstResponseAt: null,
   firstResponseClock: null,
@@ -207,7 +209,7 @@ describe('the figures of a report card (ADR-0192 §5)', () => {
     tickets.push(ticket(1, { createdAt: at('11', 17), firstResponseAt: at('14', 10) }));
     const elapsed = await seen({ measure: 'FIRST_RESPONSE_TIME', hours: 'ELAPSED' });
     const business = await seen({ measure: 'FIRST_RESPONSE_TIME', hours: 'BUSINESS' });
-    expect(elapsed.figures?.total).toEqual({ count: 1, medianSeconds: 65 * 3600, averageSeconds: 65 * 3600 });
+    expect(elapsed.figures?.total).toEqual({ count: 1, medianSeconds: 65 * 3600, averageSeconds: 65 * 3600, totalSeconds: 65 * 3600 });
     expect(business.figures?.total.medianSeconds).toBeLessThan(10 * 3600);
     expect(business.figures?.total.medianSeconds).toBeGreaterThan(0);
   });

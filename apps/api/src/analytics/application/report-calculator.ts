@@ -104,7 +104,7 @@ interface SeenInAll extends Pick<Seen, 'importedLeftOut'> {
 type Read<T> = Promise<T | undefined>;
 
 const MEASURES_OF_THE_CREATED: ReadonlySet<ReportMeasure> = new Set(['TICKETS_CREATED', 'FIRST_RESPONSE_TIME', 'FIRST_RESPONSE_SLA']);
-const NAMED: ReadonlySet<ReportGrouping['by']> = new Set<ReportNamedDimension>(['STATUS', 'TOPIC', 'TAG', 'ASSIGNEE', 'COMPANY', 'TEAM', 'PRODUCT', 'OWN_PRODUCT']);
+const NAMED: ReadonlySet<ReportGrouping['by']> = new Set<ReportNamedDimension>(['STATUS', 'TOPIC', 'TAG', 'ASSIGNEE', 'COMPANY', 'PRODUCT_GROUP', 'ALIAS', 'TEAM', 'PRODUCT', 'OWN_PRODUCT']);
 export const isNamed = (by: ReportGrouping['by']): by is ReportNamedDimension => NAMED.has(by);
 
 const elapsedSecondsBetween = (start: Date, end: Date): number => Math.floor((end.getTime() - start.getTime()) / 1000);

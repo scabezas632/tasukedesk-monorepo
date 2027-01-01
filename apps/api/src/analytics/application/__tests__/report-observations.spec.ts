@@ -44,6 +44,8 @@ const ticket = (ticketId: string, over: Partial<ReportTicket> = {}): ReportTicke
   companyId: null,
   source: 'WEB',
   tagIds: [],
+  groupId: null,
+  aliasId: null,
   options: new Map(),
   firstResponseAt: null,
   firstResponseClock: null,
@@ -164,11 +166,12 @@ describe('what each measure sees (ADR-0192 §2)', () => {
   });
 
   it('reads the values of a ticket: one, several or none of each', () => {
-    const [one] = [...createdTickets([ticket('a', { topicId: 'topic', tagIds: ['x', 'y'], options: new Map([['field', [{ value: 'north', label: 'North' }, { value: 'south', label: null }]]]) })])] as [ReportObservation];
+    const [one] = [...createdTickets([ticket('a', { topicId: 'topic', tagIds: ['x', 'y'], groupId: 'group', aliasId: 'alias', options: new Map([['field', [{ value: 'north', label: 'North' }, { value: 'south', label: null }]]]) })])] as [ReportObservation];
 
     expect(one.values({ by: 'TOPIC' })).toEqual(['topic']);
     expect(one.values({ by: 'COMPANY' })).toEqual([null]);
     expect(one.values({ by: 'TAG' })).toEqual(['x', 'y']);
+    expect([one.values({ by: 'PRODUCT_GROUP' }), one.values({ by: 'ALIAS' })]).toEqual([['group'], ['alias']]);
     expect(one.values({ by: 'CUSTOM_FIELD', fieldId: 'field' })).toEqual(['north', 'south']);
     expect(one.values({ by: 'CUSTOM_FIELD', fieldId: 'unanswered' })).toEqual([null]);
   });
@@ -180,6 +183,7 @@ describe('what each measure sees (ADR-0192 §2)', () => {
     expect(matchesFilters(one, [{ by: 'PRIORITY', values: ['HIGH', 'URGENT'] }, { by: 'TAG', values: ['y'] }])).toBe(true);
     expect(matchesFilters(one, [{ by: 'PRIORITY', values: ['HIGH'] }, { by: 'TAG', values: ['z'] }])).toBe(false);
     expect(matchesFilters(one, [{ by: 'TOPIC', values: [null] }])).toBe(true);
+    expect(matchesFilters(one, [{ by: 'PRODUCT_GROUP', values: [null] }, { by: 'ALIAS', values: [null] }])).toBe(true); // it came in by none
   });
 
   it('sees the escalations where they were opened or closed, by their team', () => {

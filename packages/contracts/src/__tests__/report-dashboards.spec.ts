@@ -38,7 +38,7 @@ describe('the report dashboards contract (ADR-0192)', () => {
 
   it('takes every kind of grouping and filter', () => {
     const groupings = [{ by: 'TIME', step: 'WEEK' }, { by: 'CUSTOM_FIELD', fieldId: FIELD }];
-    const filters = [{ by: 'PRIORITY', values: ['HIGH'] }, { by: 'TOPIC', values: [null, ID] }, { by: 'CUSTOM_FIELD', fieldId: FIELD, values: ['north'] }];
+    const filters = [{ by: 'PRIORITY', values: ['HIGH'] }, { by: 'PRODUCT_GROUP', values: [ID] }, { by: 'ALIAS', values: [ID, null] }, { by: 'TOPIC', values: [null, ID] }, { by: 'CUSTOM_FIELD', fieldId: FIELD, values: ['north'] }];
     const full = { ...definition, groupings, filters, shape: 'LINE' };
     expect(previewReportCardRequestSchema.parse({ ...days, card: full }).card).toEqual(full);
   });
@@ -95,8 +95,8 @@ describe('the report dashboards contract (ADR-0192)', () => {
       groupings: [{ by: 'CUSTOM_FIELD', fieldId: FIELD, name: 'Zone', type: 'SELECT' }],
       missing: [],
       figures: {
-        total: { count: 2, medianSeconds: 60, averageSeconds: 90 },
-        groups: [{ ...group, figures: { count: 0, medianSeconds: null, averageSeconds: null } }],
+        total: { count: 2, medianSeconds: 60, averageSeconds: 90, totalSeconds: 180 },
+        groups: [{ ...group, figures: { count: 0, medianSeconds: null, averageSeconds: null, totalSeconds: null } }],
         groupsLeftOut: 0,
         chart: [{ ...group, figures: { count: 4, met: 1, breached: 3, percentage: 25 } }],
         overlaps: false,

@@ -44,7 +44,7 @@ afterEach(() => {
 let shown: VueWrapper | undefined;
 const agents = [{ id: 'a1', displayName: 'Ana Pérez', active: true }] as never;
 const show = async (props: { url?: string; stored?: StoredDashboard; administers?: boolean; products?: readonly ReportableProduct[] } = {}) => {
-  const wrapper = mount(DashboardEditor, { attachTo: document.body, props: { url: LIST, administers: false, sources: { directory: { ...EMPTY_DIRECTORY, agents }, fields: [], products: [] }, ...props } });
+  const wrapper = mount(DashboardEditor, { attachTo: document.body, props: { url: LIST, administers: false, sources: { directory: { ...EMPTY_DIRECTORY, agents }, fields: [], aliases: [], products: [] }, ...props } });
   shown = wrapper;
   await flushPromises();
   return wrapper;

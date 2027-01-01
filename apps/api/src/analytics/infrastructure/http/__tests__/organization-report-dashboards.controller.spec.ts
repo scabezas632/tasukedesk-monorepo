@@ -57,7 +57,7 @@ const [AGENT, HALF, NOBODY] = ['AGENT,AGENT', 'PRODUCT_ADMIN,NONE', 'NONE,NONE']
 
 const ticket = (ticketId: string, topicId: string | null): ReportTicket => ({
   ticketId, topicId, createdAt: new Date('2026-12-10T12:00:00.000Z'), discarded: false, imported: false, statusId: null, statusCategory: 'OPEN', priority: 'NORMAL', assigneeId: null,
-  companyId: null, source: 'WEB', tagIds: [], options: new Map(), firstResponseAt: null, firstResponseClock: null, resolutionClock: null,
+  companyId: null, source: 'WEB', tagIds: [], groupId: null, aliasId: null, options: new Map(), firstResponseAt: null, firstResponseClock: null, resolutionClock: null,
 });
 const row = (id: string): TicketListItem =>
   ({

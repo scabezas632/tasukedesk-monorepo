@@ -72,7 +72,7 @@ export function chartModel({ measure, groupings, figures }: ReportCardResult, wo
   const kind = kindOf(measure);
   const markOf = (id: string, own: ReportFigures): ReportMark => {
     const value = valueOf(kind, own);
-    return { id, count: own.count, value, text: figureText(kind, value, words), detail: detailText(kind, own, words) };
+    return { id, count: own.count, value, text: figureText(kind, value, words), detail: detailText(measure, own, words) };
   };
 
   const series = second === undefined ? [{ key: '', name: '', color: DATA_COLORS[0] as string }] : seriesOf(distinct(figures.chart.flatMap(({ keys }) => keys[1] ?? [])), second, words);

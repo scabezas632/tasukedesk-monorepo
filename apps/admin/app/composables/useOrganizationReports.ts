@@ -76,9 +76,9 @@ export function useOrganizationReportSources() {
     url: screen.url,
     products: reportable,
     sources: computed((): DraftSources => {
-      const { companies = [], teams = [], fields = [] } = data.value ?? {};
+      const { companies = [], teams = [], fields = [], aliases = [] } = data.value ?? {};
       const products = new Map([...productList.value, ...(targets.value ?? [])].map(({ id, name }) => [id, { id, name }]));
-      return { directory: { ...EMPTY_DIRECTORY, companies, teams }, fields, products: [...products.values()] };
+      return { directory: { ...EMPTY_DIRECTORY, companies, teams }, fields, aliases, products: [...products.values()] };
     }),
     state,
     code: computed(() => screen.code.value ?? (error.value ? problemCode(error.value) : undefined)),
