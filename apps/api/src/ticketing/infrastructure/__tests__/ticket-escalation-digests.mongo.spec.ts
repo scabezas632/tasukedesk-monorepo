@@ -3,6 +3,7 @@ import type { Model } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { FROZEN_AT } from '../../../../test/support/frozen-data.js';
 import { openTestDatabase } from '../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../test/support/mongo.js';
 import { expectOk } from '../../../../test/support/result.js';
@@ -118,6 +119,17 @@ describe('TicketEscalationDigests', () => {
     expectOk(await repository.save(stored));
 
     expect((await digests.digestsOf([ticket.id])).get(ticket.id)).toMatchObject({ topicId: TOPIC, tagIds: [TAG_BILLING, TAG_VIP] });
+  });
+
+  it('answers since when the data of a ticket are frozen, and nothing of it once they were erased (ADR-0191 §5)', async () => {
+    const [frozen, erased, usual] = [await open('Frozen'), await open('Erased'), await open('Usual')];
+    for (const { id } of [frozen, erased]) await tickets.collection.updateOne({ _id: toBinary(id) }, { $set: { frozenAt: FROZEN_AT } });
+    await tickets.collection.updateOne({ _id: toBinary(erased.id) }, { $set: { erasedAt: FROZEN_AT } });
+
+    const found = await digests.digestsOf([frozen.id, erased.id, usual.id]);
+
+    expect(found.get(frozen.id)).toMatchObject({ subject: 'Frozen', frozenAt: FROZEN_AT });
+    for (const ticket of [erased, usual]) expect(found.get(ticket.id)).not.toHaveProperty('frozenAt');
   });
 
   it('answers no tags for a ticket stored before tags existed (ADR-0091 §2)', async () => {

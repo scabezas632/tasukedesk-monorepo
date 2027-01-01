@@ -6,6 +6,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryEscalationNames } from '../../../../test/in-memory/in-memory-escalation-names.js';
 import { InMemoryEscalationRepository } from '../../../../test/in-memory/in-memory-escalation.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { FROZEN_AT, officer } from '../../../../test/support/frozen-data.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
@@ -660,6 +661,66 @@ describe('escalation use cases (docs/04, ADR-0055)', () => {
       expect(expectOk(await new GetEscalation(deps).execute({ actor: SPECIALIST, escalationId: id })).tickets).toEqual([DIGEST]);
       expect(expectOk(await new ListTeamEscalations(deps).execute({ actor: COLLEAGUE, teamId: TECH })).items.map((row) => row.tickets)).toEqual([[DIGEST]]);
       expect(expectOk(await new GetEscalation(deps).execute({ actor: PRODUCT_SUPERVISOR, escalationId: id })).tickets).toEqual([DIGEST]);
+    });
+
+    // ADR-0191 §5: an agent reads that the data are frozen where the content was, and the privacy officer reads it whole where they already read the ticket.
+    describe('of a ticket whose data are frozen', () => {
+      const FROZEN = { ...DIGEST, frozenAt: FROZEN_AT } as const;
+      const WITHHELD = { ...FROZEN, subject: null, excerpt: '', contentWithheld: true } as const;
+      const mine = () => new ListMyHelpDeskEscalations(deps, { openAssignedTo: () => Promise.resolve([]) });
+
+      it('shows the ticket without its content in every list, and whole to the privacy officer', async () => {
+        await anEscalation();
+        ticketDigests.put(FROZEN);
+        const listsOf = async (wear: (actor: ActorRef) => ActorRef) => [
+          expectOk(await new ListTicketEscalations(deps).execute({ actor: wear(HELPER), ticketId: TICKET })).map((row) => row.tickets),
+          expectOk(await new ListTeamEscalations(deps).execute({ actor: wear(COLLEAGUE), teamId: TECH })).items.map((row) => row.tickets),
+          expectOk(await mine().execute({ actor: wear(HELPER), scope: 'all' })).items.map((row) => row.tickets),
+        ];
+        expect(await listsOf((actor) => actor)).toEqual([[[WITHHELD]], [[WITHHELD]], [[WITHHELD]]]);
+        expect(await listsOf(officer)).toEqual([[[FROZEN]], [[FROZEN]], [[FROZEN]]]);
+      });
+
+      it('withholds every text of the escalation that was opened for it, and keeps its teams, its times and who did each thing', async () => {
+        const id = await takenBy();
+        expectOk(await new RequestEscalationInformation(deps).execute({ actor: SPECIALIST, escalationId: id, question: 'Which browser does Jane use?' }));
+        expectOk(await new ProvideEscalationInformation(deps).execute({ actor: HELPER, escalationId: id, answer: 'Jane uses Firefox' }));
+        expectOk(await new AddEscalationNote(deps).execute({ actor: SPECIALIST, escalationId: id, body: 'Called Jane' }));
+        expectOk(await new ReturnEscalation(deps).execute({ actor: SPECIALIST, escalationId: id, reason: 'Jane has to answer' }));
+        const before = expectOk(await new GetEscalation(deps).execute({ actor: HELPER, escalationId: id }));
+        ticketDigests.put(FROZEN);
+
+        for (const actor of [HELPER, SPECIALIST, PRODUCT_SUPERVISOR]) {
+          const view = expectOk(await new GetEscalation(deps).execute({ actor, escalationId: id }));
+          expect(view).toEqual({
+            ...before,
+            reason: '',
+            summary: '',
+            legs: before.legs.map((leg) => ({ ...leg, reason: null })),
+            informationRequests: before.informationRequests.map((request) => ({ ...request, question: '', answer: '' })),
+            notes: before.notes.map((note) => ({ ...note, body: '' })),
+            closure: { ...before.closure, text: '' },
+            tickets: [WITHHELD],
+            frozenAt: FROZEN_AT,
+            contentWithheld: true,
+          });
+        }
+        expect(expectOk(await new GetEscalation(deps).execute({ actor: officer(HELPER), escalationId: id }))).toEqual({ ...before, tickets: [FROZEN], frozenAt: FROZEN_AT });
+      });
+
+      it('tells a question that nobody answered from one whose answer is withheld', async () => {
+        const id = await takenBy();
+        expectOk(await new RequestEscalationInformation(deps).execute({ actor: SPECIALIST, escalationId: id, question: 'Which browser?' }));
+        ticketDigests.put(FROZEN);
+        expect(expectOk(await new GetEscalation(deps).execute({ actor: HELPER, escalationId: id })).informationRequests).toMatchObject([{ question: '', answer: null }]);
+      });
+
+      it('withholds the texts from whoever reads the escalation and not its ticket', async () => {
+        const id = await anEscalation();
+        ticketDigests.put(FROZEN);
+        tickets.put({ id: TICKET, productId: PRODUCT, ownerTeamId: '00000000-0000-7000-8000-0000000000c7', place: 'OPEN' }); // HELPER still reads the escalation, no longer the ticket
+        expect(expectOk(await new GetEscalation(deps).execute({ actor: HELPER, escalationId: id }))).toMatchObject({ reason: '', summary: '', tickets: [], contentWithheld: true });
+      });
     });
 
     it('ListTeamEscalations pages the queue of a team for its members and the product supervisors, newest first, by state', async () => {

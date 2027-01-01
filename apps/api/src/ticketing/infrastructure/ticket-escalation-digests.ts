@@ -3,6 +3,7 @@ import type { EscalationTicketCustomer, EscalationTicketDigest, EscalationTicket
 import { SlaReadUnavailableError } from '../../escalations/application/ports/sla-read-unavailable.error.js';
 import type { TenantScopedCollection } from '../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../shared/infrastructure/persistence/uuid-binary.js';
+import { isFrozenData } from '../../shared/kernel/frozen-data.js';
 import { isStatusCategory } from '../../shared/kernel/status-category.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { TicketDoc } from './persistence/ticket.schema.js';
@@ -20,10 +21,10 @@ const isStoreFailure = (error: unknown): boolean =>
   (error instanceof TypeError && error.message === 'fetch failed');
 
 /**
- * What a list of escalations shows of a ticket: its status category and whether it was discarded (ADR-0076 §3), its topic and tags (ADR-0155), never its contact or
- * a message.
+ * What a list of escalations shows of a ticket: its status category and whether it was discarded (ADR-0076 §3), its topic and tags (ADR-0155) and whether its data are frozen
+ * (ADR-0191 §5), never its contact or a message.
  */
-const PROJECTION = { number: 1, priority: 1, 'pii.subject': 1, 'pii.excerpt': 1, statusCategory: 1, 'discard.discardedAt': 1, topicId: 1, tagIds: 1 } as const;
+const PROJECTION = { number: 1, priority: 1, 'pii.subject': 1, 'pii.excerpt': 1, statusCategory: 1, 'discard.discardedAt': 1, topicId: 1, tagIds: 1, frozenAt: 1, erasedAt: 1 } as const;
 
 /**
  * Implements the escalations context's `EscalationTicketDigests` over the tickets of the tenant of the context, in one read for a whole page (like
@@ -55,6 +56,7 @@ export class TicketEscalationDigests implements EscalationTicketDigests {
               discarded: doc.discard !== null && doc.discard !== undefined,
               topicId: doc.topicId === null || doc.topicId === undefined ? null : fromBinary(doc.topicId),
               tagIds: (doc.tagIds ?? []).map(fromBinary), // a ticket stored before ADR-0091 has none
+              ...(isFrozenData(doc) ? { frozenAt: doc.frozenAt as Date } : {}),
             },
           ] as const,
         ];

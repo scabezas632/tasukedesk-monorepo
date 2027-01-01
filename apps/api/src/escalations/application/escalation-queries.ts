@@ -2,6 +2,7 @@ import { pageBounds } from '../../shared/application/page-query.js';
 import { hasAtLeast, roleIn } from '../../shared/kernel/actor-ref.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
+import type { FrozenMark } from '../../shared/kernel/frozen-data.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
@@ -11,6 +12,8 @@ import { EscalatedTicketNotFoundError, EscalationNotFoundError, EscalationQueueN
 import type { EscalationDeps } from './escalation-deps.js';
 import { decodeClosedCursor, decodeClosedTeamQueueCursor, decodeHelpDeskCursor, decodeSortedCursor, decodeTeamQueueCursor, encodeClosedCursor, encodeClosedTeamQueueCursor, encodeHelpDeskCursor, encodeSortedCursor, encodeTeamQueueCursor } from './escalation-queue-cursor.js';
 import type { HelpDeskView, SortedCursorList } from './escalation-queue-cursor.js';
+import { shownDigest, shownEscalation, withoutPolicy } from './frozen-escalation.js';
+import type { EscalationTicketView } from './frozen-escalation.js';
 import { ESCALATION_SORTS } from './ports/escalation-queue.reader.js';
 import type { EscalationQueueRow, EscalationSlaFilter, EscalationSort, EscalationSortDirection, QueueScope, SortedSource, StateCount } from './ports/escalation-queue.reader.js';
 import type { EscalationTicketDigest } from './ports/escalation-ticket-digests.js';
@@ -22,13 +25,14 @@ import type { LegSlaSnapshot } from '../domain/level-sla.js';
  * A row of a list of escalations with what it shows of each of its tickets, in the order of `ticketIds` (a ticket ticketing does not answer is left out), and
  * the level SLA of its current leg as it stands now (ADR-0058 §6).
  */
-export type EscalationSummaryRow = EscalationQueueRow & { readonly tickets: readonly EscalationTicketDigest[]; readonly sla: LevelSlaView | null };
+export type EscalationSummaryRow = EscalationQueueRow & { readonly tickets: readonly EscalationTicketView[]; readonly sla: LevelSlaView | null };
 
 /**
  * An escalation as the help desk, its target team and the product's supervisors read it: internal, never shown to a customer (golden rule 2). The texts are
- * what people wrote and may name the customer, so they are in this view only, never in a list, an event or a log line (golden rule 7).
+ * what people wrote and may name the customer, so they are in this view only, never in a list, an event or a log line (golden rule 7). It is marked when the data of
+ * the ticket it was opened for are frozen (ADR-0191 §5).
  */
-export interface EscalationView {
+export interface EscalationView extends FrozenMark {
   readonly id: string;
   readonly productId: string;
   readonly ownerTeamId: string;
@@ -48,7 +52,7 @@ export interface EscalationView {
   readonly informationRequests: readonly InformationRequest[];
   readonly notes: readonly EscalationNote[];
   readonly closure: EscalationClosure | null;
-  readonly tickets: readonly EscalationTicketDigest[];
+  readonly tickets: readonly EscalationTicketView[];
   /** The stored level clocks of the current leg (ADR-0058 §6), `null` without clocks; `sla` is how they stand now. */
   readonly levelSla: LegSlaSnapshot | null;
   /** The level SLA of the current leg as it stands now; `null` without clocks, or with the product's SLA off. */
@@ -74,19 +78,24 @@ export function readsThroughEscalations(actor: ActorRef, escalations: readonly E
 
 /**
  * Each row with the digests of its tickets, read in one batch for the whole list. A digest is personal data (subject, excerpt): only the tickets the actor may
- * read are named; another one is left out of `tickets`, like a ticket ticketing does not answer (its id stays in `ticketIds`).
+ * read are named; another one is left out of `tickets`, like a ticket ticketing does not answer (its id stays in `ticketIds`). One whose data are frozen is named
+ * without its content (ADR-0191 §5).
  */
 async function withTickets<T extends { readonly ticketIds: readonly string[]; readonly productId: string; readonly teamId: string; readonly levelSla: LegSlaSnapshot | null }>(
   deps: EscalationDeps,
   actor: ActorRef,
   rows: readonly T[],
-): Promise<Array<T & { readonly tickets: readonly EscalationTicketDigest[]; readonly sla: LevelSlaView | null }>> {
+): Promise<Array<T & { readonly tickets: readonly EscalationTicketView[]; readonly sla: LevelSlaView | null }>> {
   const ids = [...new Set(rows.flatMap((row) => row.ticketIds))];
   const readable: string[] = [];
   for (const id of ids) if (await readsTicket(deps, actor, id)) readable.push(id);
   const found = readable.length === 0 ? new Map<string, EscalationTicketDigest>() : await deps.ticketDigests.digestsOf(readable);
   const slas = await deps.slaViews.viewsOf(rows);
-  return rows.map((row, index) => ({ ...row, tickets: row.ticketIds.flatMap((id) => found.get(id) ?? []), sla: slas[index] ?? null }));
+  return rows.map((row, index) => {
+    const tickets = row.ticketIds.flatMap((id) => found.get(id) ?? []).map((digest) => shownDigest(actor, digest));
+    const sla = slas[index] ?? null;
+    return { ...row, tickets, sla: tickets.some((ticket) => ticket.contentWithheld === true) ? withoutPolicy(sla) : sla };
+  });
 }
 
 const viewOf = (escalation: Escalation, helpDesk: boolean): Omit<EscalationView, 'tickets' | 'sla'> => {
@@ -148,7 +157,9 @@ export class GetEscalation {
     const escalation = found.unwrap();
     const [view] = await withTickets(this.deps, query.actor, [viewOf(escalation, this.deps.policy.isHelpDesk(query.actor, escalation))]);
     if (view === undefined) throw new Error('A view of one escalation is one row'); // our own list
-    return Ok(view);
+    // Whoever reads the escalation may not read the ticket it was opened for: whether its texts are withheld is asked all the same.
+    const origin = (await this.deps.ticketDigests.digestsOf([view.originTicketId])).get(view.originTicketId);
+    return Ok(shownEscalation(query.actor, view, origin));
   }
 }
 

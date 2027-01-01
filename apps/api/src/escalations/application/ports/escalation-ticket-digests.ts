@@ -26,6 +26,8 @@ export interface EscalationTicketDigest {
    */
   readonly topicId?: string | null;
   readonly tagIds?: readonly string[];
+  /** ADR-0191 §5: since when its data are frozen. Absent when they are not, and once they were erased. */
+  readonly frozenAt?: Date;
 }
 
 /**

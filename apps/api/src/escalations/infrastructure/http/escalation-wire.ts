@@ -1,12 +1,13 @@
 import type { Escalation as WireEscalation, EscalationSla, EscalationSlaClock, EscalationSummary } from '@tasuke/contracts';
 import type { LevelSlaClockView, LevelSlaView } from '../../application/level-sla-views.js';
 import type { EscalationSummaryRow, EscalationView } from '../../application/escalation-queries.js';
-import type { EscalationTicketDigest } from '../../application/ports/escalation-ticket-digests.js';
+import type { EscalationTicketView } from '../../application/frozen-escalation.js';
+import { withFrozenMark } from '../../../shared/infrastructure/http/frozen-mark-wire.js';
 
 const iso = (date: Date): string => date.toISOString();
 const isoOrNull = (date: Date | null): string | null => (date === null ? null : iso(date));
 
-const ticketsToWire = (tickets: readonly EscalationTicketDigest[]) => tickets.map(({ tagIds, ...ticket }) => (tagIds === undefined ? ticket : { ...ticket, tagIds: [...tagIds] }));
+const ticketsToWire = (tickets: readonly EscalationTicketView[]) => tickets.map(({ tagIds, ...ticket }) => ({ ...withFrozenMark(ticket), ...(tagIds === undefined ? {} : { tagIds: [...tagIds] }) }));
 
 /** A row of a list as the wire carries it: dates as ISO text, no text of the escalation, and what it shows of each ticket. */
 /** A level clock as the wire carries it: each instant only when it has one. */
@@ -70,6 +71,7 @@ export function escalationToWire(view: EscalationView): WireEscalation {
     sla: slaToWire(view.sla),
     closedAt: view.closure === null ? null : iso(view.closure.at),
     relatedLinkSkips: view.relatedLinkSkips.map((skip) => ({ ticketId: skip.ticketId, reason: skip.reason })),
+    ...withFrozenMark({ ...(view.frozenAt === undefined ? {} : { frozenAt: view.frozenAt }), ...(view.contentWithheld === undefined ? {} : { contentWithheld: view.contentWithheld }) }),
   };
 }
 
