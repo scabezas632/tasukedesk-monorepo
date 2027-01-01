@@ -2,9 +2,11 @@ import { Inject, Injectable, Module } from '@nestjs/common';
 import type { OnModuleInit } from '@nestjs/common';
 import type { Model } from 'mongoose';
 import { CANNED_RESPONSE_HISTORY } from '../canned-responses/canned-responses.tokens.js';
+import { EXPIRED_AUDIT_ENTRIES } from '../privacy/privacy.tokens.js';
 import { EventingModule } from '../shared/infrastructure/eventing.module.js';
 import type { EventHandlerRegistry } from '../shared/infrastructure/messaging/event-handler-registry.js';
 import { EVENT_HANDLER_REGISTRY } from '../shared/infrastructure/messaging/messaging.tokens.js';
+import { MongoExpiredRecords } from '../shared/infrastructure/persistence/mongo-expired-records.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { TENANT_MODELS } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
@@ -15,7 +17,7 @@ import { AuditProjectionHandler } from './application/audit-projection.handler.j
 import type { AuditEntryAppender } from './application/ports/audit-entry-appender.js';
 import { AUDIT_ENTRY_APPENDER, AUDIT_ENTRY_MODEL, AUDIT_ENTRY_REPOSITORY } from './audit.tokens.js';
 import { AuditCannedResponseHistory } from './infrastructure/canned-response-history.js';
-import { AuditEntrySchema } from './infrastructure/persistence/audit-entry.schema.js';
+import { AuditEntrySchema, occurredBefore } from './infrastructure/persistence/audit-entry.schema.js';
 import type { AuditEntryDoc } from './infrastructure/persistence/audit-entry.schema.js';
 import { MongoAuditEntryRepository } from './infrastructure/persistence/mongo-audit-entry.repository.js';
 
@@ -53,8 +55,14 @@ class AuditProjectionRegistration implements OnModuleInit {
       useFactory: (model: Model<AuditEntryDoc>, tenants: TenantContext) => new AuditCannedResponseHistory(new TenantScopedCollection(model, tenants)),
       inject: [AUDIT_ENTRY_MODEL, TENANT_CONTEXT],
     },
+    // ADR-0191 §6: what the daily task of the periods deletes of the trail.
+    {
+      provide: EXPIRED_AUDIT_ENTRIES,
+      useFactory: (model: Model<AuditEntryDoc>, tenants: TenantContext) => new MongoExpiredRecords(new TenantScopedCollection(model, tenants), occurredBefore, { occurredAt: 1 }),
+      inject: [AUDIT_ENTRY_MODEL, TENANT_CONTEXT],
+    },
     AuditProjectionRegistration,
   ],
-  exports: [AUDIT_ENTRY_REPOSITORY, CANNED_RESPONSE_HISTORY],
+  exports: [AUDIT_ENTRY_REPOSITORY, CANNED_RESPONSE_HISTORY, EXPIRED_AUDIT_ENTRIES],
 })
 export class AuditModule {}

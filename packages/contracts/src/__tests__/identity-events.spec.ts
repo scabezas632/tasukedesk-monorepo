@@ -33,7 +33,7 @@ describe('identity.token-exchanged (an active agent was let in)', () => {
 });
 
 // A verified identity that no active agent holds is logged (a provider and a constant reason), never audited: the provider's accounts are not Tasuke's, so a row per
-// attempt would let any ordinary account of the provider grow an outbox that is never purged (ADR-0021). The event type does not exist.
+// attempt would let any ordinary account of the provider grow the outbox and the audit trail (ADR-0021). The event type does not exist.
 describe('identity.token-exchange-rejected', () => {
   it('is not an event: a refused exchange is logged, not audited', () => {
     expect(Object.keys(identityEventSchemas)).not.toContain('identity.token-exchange-rejected');

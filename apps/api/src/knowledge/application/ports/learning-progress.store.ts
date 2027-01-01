@@ -65,7 +65,7 @@ export interface Completer {
 
 /**
  * What each person completed in the academy (ADR-0170 §5, §10), in the organization of the context. It is personal data that is erased when somebody asks for it, so completing something is no
- * event: the outbox and the audit trail are never purged. Said again, a write changes nothing, and two at once leave what one would.
+ * event: the audit trail is erased for nobody (ADR-0191 §6). Said again, a write changes nothing, and two at once leave what one would.
  */
 export interface LearningProgressStore {
   /** What the person completed in these products, all together. */

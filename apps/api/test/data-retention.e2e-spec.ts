@@ -73,6 +73,26 @@ describe('how long data is kept: /v1/privacy/retention', () => {
     expect((await w.connection.collection('outbox').find({ type: 'privacy.retention-applied' }).toArray()).map(({ payload }): unknown => payload)).toEqual([{ kind: 'CONTACTS', deleted: 1 }]);
   });
 
+  it('deletes the events delivered 90 days ago and the audit trail of 24 months ago, and nothing that was not delivered', async () => {
+    await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201);
+    await w.dispatcher.drain();
+    const [outbox, trail] = [w.connection.collection('outbox'), w.connection.collection('audit_entries')];
+    const [event] = await outbox.find({ type: 'ticketing.ticket-opened' }).toArray();
+    const ago = (days: number) => new Date(w.clock.now().getTime() - days * 86_400_000);
+    await outbox.updateOne({ _id: event!._id }, { $set: { status: 'published', publishedAt: ago(91) } });
+    const waiting = await outbox.insertOne({ ...event!, _id: toBinary('00000000-0000-7000-8000-0000000000aa') as never, status: 'failed', occurredAt: ago(91), publishedAt: null });
+    await trail.updateOne({ _id: event!._id }, { $set: { occurredAt: ago(732) } });
+    const before = await trail.countDocuments({});
+    await save({}).expect(200);
+    await w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER).runDue();
+
+    expect(await outbox.findOne({ _id: event!._id })).toBeNull();
+    expect(await outbox.findOne({ _id: waiting.insertedId })).not.toBeNull();
+    expect(await trail.findOne({ _id: event!._id })).toBeNull();
+    expect(await trail.countDocuments({})).toBe(before - 1);
+    expect((await outbox.find({ type: 'privacy.retention-applied' }).sort({ _id: 1 }).toArray()).map(({ payload }): unknown => payload)).toEqual([{ kind: 'EVENTS', deleted: 1 }, { kind: 'AUDIT', deleted: 1 }]);
+  });
+
   it('refuses an audit trail shorter than the tickets, and whoever does not administer the organization', async () => {
     expect(w.problem(await save({ ticketMonths: 36 }).expect(422))).toMatchObject({ code: 'INVALID_DATA_RETENTION', field: 'auditMonths' });
     expect(w.problem(await save({ ticketMonths: 0 }).expect(422)).code).toBe('VALIDATION_FAILED');

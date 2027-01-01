@@ -6,8 +6,8 @@ export const MAX_EVENT_DEDUPE_KEY_LENGTH = 200;
 export interface RecordOptions {
   /**
    * ADR-0075: the identity of the fact, for a caller that may record it again (a scheduled task that is retried builds the event anew, with a new id). The
-   * first recording under the key, in the tenant of the event, is written; every later one is a quiet no-op, kept as long as the outbox keeps the row (it
-   * keeps every row, ADR-0021). Only for exactly one event; 1 to `MAX_EVENT_DEDUPE_KEY_LENGTH` characters. Absent, every call records its events.
+   * first recording under the key, in the tenant of the event, is written; every later one is a quiet no-op: a row with a key
+   * is never deleted (ADR-0191 §6). Only for exactly one event; 1 to `MAX_EVENT_DEDUPE_KEY_LENGTH` characters. Absent, every call records its events.
    */
   readonly dedupeKey?: string;
 }

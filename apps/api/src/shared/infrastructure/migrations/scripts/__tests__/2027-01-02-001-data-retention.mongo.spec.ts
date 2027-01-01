@@ -2,13 +2,15 @@ import type { Schema } from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { openTestDatabase } from '../../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../../test/support/mongo.js';
+import { AuditEntrySchema } from '../../../../../audit/infrastructure/persistence/audit-entry.schema.js';
 import { ContactSchema } from '../../../../../contacts/infrastructure/persistence/contact.schema.js';
 import { TicketSchema } from '../../../../../ticketing/infrastructure/persistence/ticket.schema.js';
+import { OutboxSchema } from '../../../persistence/outbox.schema.js';
 import type { MigrationDb } from '../../migration.js';
 import { MIGRATIONS } from '../../registry.js';
 import { dataRetention } from '../2027-01-02-001-data-retention.js';
 
-const SCHEMAS: Readonly<Record<string, Schema>> = { tickets: TicketSchema, contacts: ContactSchema };
+const SCHEMAS: Readonly<Record<string, Schema>> = { tickets: TicketSchema, contacts: ContactSchema, outbox: OutboxSchema, audit_entries: AuditEntrySchema };
 
 /** ADR-0191 §6: what the daily task of the periods reads by, in every location of the organizations' data. */
 describe('migration 2027-01-02-001-data-retention', () => {

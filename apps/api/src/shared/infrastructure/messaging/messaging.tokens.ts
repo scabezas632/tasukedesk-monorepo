@@ -1,5 +1,7 @@
 /** Injection tokens of the eventing infrastructure (wiring only). */
 export const OUTBOX_MODEL = Symbol('OutboxModel');
+/** The events delivered long ago, for the daily task of the periods (ADR-0191 §6). */
+export const DELIVERED_EVENTS = Symbol('DeliveredEvents');
 export const INBOX_MODEL = Symbol('InboxModel');
 export const EVENT_SCHEMA_REGISTRY = Symbol('EventSchemaRegistry');
 export const EVENT_HANDLER_REGISTRY = Symbol('EventHandlerRegistry');

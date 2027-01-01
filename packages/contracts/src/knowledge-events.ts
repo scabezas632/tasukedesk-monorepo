@@ -97,7 +97,7 @@ export const knowledgeEventSchemas = {
   /** Its person made it public, or private again. */
   'knowledge.certificate-shared': certificateFacts,
   'knowledge.certificate-unshared': certificateFacts,
-  /** ADR-0170 §10: everything the academy of the product kept of a person was erased. That somebody read or completed an article is no event: this trail is never purged. */
+  /** ADR-0170 §10: everything the academy of the product kept of a person was erased. That somebody read or completed an article is no event: this trail is erased for nobody. */
   'knowledge.reader-erased': z.strictObject({ productId: id, contactId: id }),
 } as const;
 

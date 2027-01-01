@@ -219,7 +219,7 @@ describe('ExchangeAgentToken (ADR-0016)', () => {
     });
 
     // A verified identity that no active agent holds is logged (the controller does, with the provider and a constant reason), never audited: any ordinary account of the
-    // provider could otherwise grow an outbox that is never purged (ADR-0021). The error carries the provider (a configured slug) and nothing that identifies the person.
+    // provider could otherwise grow the outbox and the audit trail (ADR-0021). The error carries the provider (a configured slug) and nothing that identifies the person.
     it.each([
       ['no agent is linked to the identity', false, true],
       ['the agent is inactive', true, false],

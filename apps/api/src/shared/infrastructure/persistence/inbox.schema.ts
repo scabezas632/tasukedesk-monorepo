@@ -27,6 +27,6 @@ export const InboxSchema = new Schema<InboxDoc>(
 );
 
 // Keying by eventId alone would be wrong as soon as two consumers read the same event.
-// The TTL applies to the inbox only: the outbox is retained (ADR-0021). A projection rebuild must also reset
+// The TTL applies to the inbox only: what the outbox delivered goes by the periods of its organization (ADR-0191 §6). A projection rebuild must also reset
 // the inbox rows of its consumer, see AuditProjectionHandler.
 InboxSchema.index({ processedAt: 1 }, { expireAfterSeconds: INBOX_RETENTION_SECONDS });

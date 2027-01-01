@@ -28,7 +28,7 @@ export interface RecordedReading {
 
 /**
  * What the customers read of the academy (ADR-0170 §4, §10), in the organization of the context. It is personal data that has to be erasable and forgotten after its term, so a reading
- * is no event: the outbox and the audit trail are never purged. Any letter case of an id finds it, and a value that is not an id finds nothing.
+ * is no event: the audit trail has a term of its own and is erased for nobody (ADR-0191 §6). Any letter case of an id finds it, and a value that is not an id finds nothing.
  */
 export interface ArticleReadingStore {
   /** The customer opened the article, or answered it: the same reading while it is in the same place, newer than `since` and led to no ticket; another one otherwise. Without an answer it keeps the one it had, and of several languages it keeps the last (ADR-0172 §3). */

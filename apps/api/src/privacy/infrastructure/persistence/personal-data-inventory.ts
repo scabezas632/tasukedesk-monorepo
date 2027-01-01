@@ -96,8 +96,8 @@ export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclarat
   article_images: nothing,
 
   // Facts, history and work in progress
-  outbox: ids('who did each thing, and to which record', 'NO_LIMIT_YET'),
-  audit_entries: ids('who did each thing, and to which record', 'NO_LIMIT_YET'),
+  outbox: ids('who did each thing, and to which record', 'BY_PERIOD'), // 90 days once delivered; the ones with a dedupe key stay (ADR-0075)
+  audit_entries: ids('who did each thing, and to which record', 'BY_PERIOD'),
   scheduled_tasks: ids('the record each pending task is about', 'EXPIRES'),
   inbox: nothing,
   csat_survey_facts: ids('the ticket and the agent of each rating, without the comment', 'NO_LIMIT_YET'),

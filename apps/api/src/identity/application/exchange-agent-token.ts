@@ -31,7 +31,7 @@ export const TOKEN_EXCHANGED = 'identity.token-exchanged';
  * provider, by the agent as the actor) once an active agent was let in. The token is issued FIRST and the event recorded after, so the audit never claims a token that was
  * never issued; if recording fails the fault propagates and the token is never handed out (the store that holds the agents holds the outbox, so it is the same outage).
  * Nothing else is audited: a credential that did not verify proves nobody, and a verified identity that no active agent holds is an account of the provider, not of Tasuke, so
- * a row per attempt would let anyone grow an outbox that is never purged. Those are logged (the controller does: a constant reason, and the provider slug for the second) and
+ * a row per attempt would let anyone grow the outbox and the audit trail, which are kept for months. Those are logged (the controller does: a constant reason, and the provider slug for the second) and
  * rate limited. Neither the token nor the subject is ever in an event.
  */
 export class ExchangeAgentToken {

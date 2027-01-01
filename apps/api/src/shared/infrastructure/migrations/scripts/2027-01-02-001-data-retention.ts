@@ -5,6 +5,8 @@ const INDEXES = [
   { collection: 'tickets', key: { tenantId: 1, erasedAt: 1, retentionStartsAt: 1, _id: 1 }, options: { partialFilterExpression: { retentionStartsAt: { $type: 'date' } } } },
   { collection: 'tickets', key: { tenantId: 1, erasedImport: 1 }, options: { partialFilterExpression: { erasedImport: { $type: 'string' } } } },
   { collection: 'contacts', key: { tenantId: 1, lastActivityAt: 1, _id: 1 }, options: {} },
+  { collection: 'outbox', key: { tenantId: 1, dedupeKey: 1, publishedAt: 1 }, options: { partialFilterExpression: { status: 'published' } } },
+  { collection: 'audit_entries', key: { tenantId: 1, occurredAt: 1 }, options: {} },
 ] as const;
 
 /**

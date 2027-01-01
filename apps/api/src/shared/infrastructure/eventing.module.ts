@@ -15,6 +15,7 @@ import { DEFAULT_DISPATCHER_CONFIG, InProcessEventDispatcher, outboxLocationsOf 
 import type { DispatcherConfig } from './messaging/in-process-event-dispatcher.js';
 import {
   AGGREGATE_WRITER,
+  DELIVERED_EVENTS,
   DISPATCHER_CONFIG,
   EVENT_DISPATCHER,
   EVENT_RECORDER,
@@ -30,10 +31,11 @@ import { EventSchemaRegistry } from './persistence/event-schema-registry.js';
 import { InboxSchema } from './persistence/inbox.schema.js';
 import type { InboxDoc } from './persistence/inbox.schema.js';
 import { MongoInbox } from './persistence/mongo-inbox.js';
+import { MongoExpiredRecords } from './persistence/mongo-expired-records.js';
 import { MongoModule } from './persistence/mongo.module.js';
 import type { MongoTransactionRunner } from './persistence/mongo-transaction-runner.js';
 import { OutboxMapper } from './persistence/outbox.mapper.js';
-import { OutboxSchema } from './persistence/outbox.schema.js';
+import { deliveredBefore, OutboxSchema } from './persistence/outbox.schema.js';
 import type { OutboxDoc } from './persistence/outbox.schema.js';
 import { TENANT_MODELS, UNIT_OF_WORK } from './persistence/persistence.tokens.js';
 import type { TenantModels } from './persistence/tenant-models.js';
@@ -77,6 +79,11 @@ import { NestAppLogger } from './nest-app-logger.js';
       useFactory: (tx: MongoTransactionRunner, inbox: Model<InboxDoc>, clock: Clock) => new MongoInbox(tx, inbox, clock),
       inject: [UNIT_OF_WORK, INBOX_MODEL, CLOCK],
     },
+    {
+      provide: DELIVERED_EVENTS,
+      useFactory: (model: Model<OutboxDoc>, tenants: TenantContext) => new MongoExpiredRecords(new TenantScopedCollection(model, tenants), deliveredBefore, { publishedAt: 1 }),
+      inject: [OUTBOX_MODEL, TENANT_CONTEXT],
+    },
     { provide: DISPATCHER_CONFIG, useValue: DEFAULT_DISPATCHER_CONFIG },
     {
       provide: EVENT_DISPATCHER,
@@ -107,6 +114,6 @@ import { NestAppLogger } from './nest-app-logger.js';
     },
     EventDispatcherLifecycle,
   ],
-  exports: [AGGREGATE_WRITER, EVENT_RECORDER, EVENT_SCHEMA_REGISTRY, EVENT_HANDLER_REGISTRY, EVENT_DISPATCHER, INBOX],
+  exports: [AGGREGATE_WRITER, EVENT_RECORDER, EVENT_SCHEMA_REGISTRY, EVENT_HANDLER_REGISTRY, EVENT_DISPATCHER, INBOX, DELIVERED_EVENTS],
 })
 export class EventingModule {}

@@ -104,4 +104,9 @@ OutboxSchema.index({ occurredAt: -1 }, { partialFilterExpression: { status: Outb
 // ADR-0075: a fact recorded with a dedupe key is written once per tenant. Partial: only the rows that carry a key enter it, so it builds on the rows
 // written before it as they are, and the unique check never compares two rows without a key.
 OutboxSchema.index({ tenantId: 1, dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $exists: true } } });
-// No TTL and no purge: events are kept after delivery (ADR-0021). Retention is pending a Phase 4 ADR.
+// ADR-0191 §6: what was delivered, the oldest first. No TTL: each organization says when its data starts to be deleted. The key goes before the date, so that the rows that
+// keep one, which stay, are never read on the way to the ones that go.
+OutboxSchema.index({ tenantId: 1, dedupeKey: 1, publishedAt: 1 }, { partialFilterExpression: { status: OutboxStatus.PUBLISHED } });
+
+/** The events delivered before a date. Never one with a dedupe key: without it, its fact could be told again (ADR-0075). */
+export const deliveredBefore = (before: Date) => ({ status: OutboxStatus.PUBLISHED, publishedAt: { $lt: before }, dedupeKey: { $exists: false } });
