@@ -154,7 +154,7 @@ export class TicketingAutomationGateway implements AutomationTicketGateway {
   async factsOf(ticketId: string): Promise<Option<AutomationTicketFacts>> {
     const id = canonicalUuid(ticketId);
     const found = id === undefined ? None : await this.deps.tickets.findById(id);
-    if (found.isNone()) return None;
+    if (found.isNone() || found.unwrap().frozen) return None; // ADR-0191 §5: no rule reads nor changes a ticket whose data are frozen
     const snapshot = found.unwrap().toSnapshot();
     const { state, productId, ownerTeamId } = snapshot;
     if (state.type !== TicketStateType.PRODUCT || productId === null || ownerTeamId === null) return None;

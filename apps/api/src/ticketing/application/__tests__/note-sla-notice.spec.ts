@@ -4,6 +4,7 @@ import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { FakeSlaTermsDirectory, slaOn } from '../../../../test/fakes/fake-ticketing-ports.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { freezeTicket } from '../../../../test/support/frozen-data.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { startClocksOf } from '../../../../test/support/sla-clocks.js';
 import { leaveFirstResponseClock } from '../../../../test/fakes/first-response-clock.js';
@@ -110,6 +111,16 @@ describe('NoteSlaNotice (ADR-0058 §5)', () => {
     expect(tickets.outbox).toEqual([]);
     clock.advance({ minutes: 1100 });
     expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: { clock: 'RESOLUTION', kind: 'BREACHED' } })).toEqual({ outcome: 'SENT' });
+  });
+
+  it('sends nothing of a ticket whose data were frozen since it was scheduled, and keeps no notice on it (ADR-0191 §5)', async () => {
+    await freezeTicket(tickets, ticketId);
+    const { version } = (await tickets.findById(ticketId)).unwrap();
+    tickets.outbox.length = 0;
+    clock.advance({ minutes: 360 });
+    expect(await note.execute({ tenantId: TEST_TENANT_ID, ticketId, notice: FIRST_AT_RISK })).toEqual({ outcome: 'NONE' });
+    expect((await tickets.findById(ticketId)).unwrap().version).toBe(version);
+    expect(tickets.outbox).toEqual([]);
   });
 
   it('sends nothing while the product has its SLA off: there is no badge either (ADR-0058 §8)', async () => {

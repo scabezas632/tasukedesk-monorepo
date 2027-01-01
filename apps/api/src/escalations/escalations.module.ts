@@ -182,8 +182,8 @@ const useCase = <T>(type: new (deps: EscalationDeps) => T) => ({ provide: type, 
     },
     {
       provide: CheckLevelSlaNotice,
-      useFactory: (escalations: EscalationRepository, terms: LevelSlaTermsDirectory, clock: Clock) => new CheckLevelSlaNotice({ escalations, terms, clock }),
-      inject: [ESCALATION_REPOSITORY, LEVEL_SLA_TERMS, CLOCK],
+      useFactory: (escalations: EscalationRepository, terms: LevelSlaTermsDirectory, tickets: EscalatedTickets, clock: Clock) => new CheckLevelSlaNotice({ escalations, terms, tickets, clock }),
+      inject: [ESCALATION_REPOSITORY, LEVEL_SLA_TERMS, ESCALATED_TICKETS, CLOCK],
     },
     {
       provide: ESCALATION_DEPS,

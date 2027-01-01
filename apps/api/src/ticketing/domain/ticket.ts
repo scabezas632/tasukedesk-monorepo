@@ -1749,9 +1749,10 @@ export class Ticket extends AggregateRoot<string> {
    * ADR-0058 §5: the scheduler says a notice of a clock is due. It is checked again against the clock as it is now, so a task that outlived a change does
    * nothing (`NONE`) or runs early (`NOT_DUE`). A due notice is kept on the ticket, so it is never repeated, and records `ticketing.sla-at-risk` or
    * `ticketing.sla-breached`, which the notifications context turns into notices, with the target of the clock in force when it was due (what the history
-   * shows). An at-risk notice of a clock that already breached is only kept: the breach notice says more.
+   * shows). An at-risk notice of a clock that already breached is only kept: the breach notice says more. Nobody is told of a frozen ticket (ADR-0191 §5).
    */
   noteSlaNotice(notice: SlaNotice, terms: TicketSlaTerms, ctx: DomainContext): SlaNoticeOutcome {
+    if (this.frozen) return { outcome: 'NONE' };
     const sla = this.state.sla;
     const productId = this.state.productId;
     const calendar = clockCalendarOf(terms);

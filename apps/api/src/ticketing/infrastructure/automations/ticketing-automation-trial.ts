@@ -146,11 +146,13 @@ export class TicketingAutomationTrial implements AutomationTrialTickets {
    * fields would leave only while there is something to ask for (ADR-0145 §3); the trial asks for nothing and makes no link.
    */
   private async noticeOutcomeOf(command: AutomationCustomerNoticeCommand, tickets: TicketRepository, template: string | undefined): Promise<AutomationActionOutcome> {
-    const snapshot = (await tickets.findById(command.ticketId)).unwrap().toSnapshot();
+    const ticket = (await tickets.findById(command.ticketId)).unwrap();
+    const snapshot = ticket.toSnapshot();
     const { state } = snapshot;
     const onEscalation = command.event === 'ESCALATION_CREATED';
     const refusal = systemNoticeRefusal({
       kind: SystemNoticeKind.AUTOMATION_NOTICE,
+      frozen: ticket.frozen,
       source: snapshot.source,
       ticketState: state.type,
       discardReason: null,

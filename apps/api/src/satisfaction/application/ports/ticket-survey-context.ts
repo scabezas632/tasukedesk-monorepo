@@ -23,5 +23,6 @@ export interface TicketSurveyContext {
 }
 
 export interface TicketSurveyContextReader {
+  /** `undefined` when there is nobody to ask: no such ticket, one without a product, or one whose data are frozen (ADR-0191 §5). */
   contextOf(ticketId: string): Promise<TicketSurveyContext | undefined>;
 }

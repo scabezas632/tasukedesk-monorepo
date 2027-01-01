@@ -12,6 +12,7 @@ import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-
 import { InMemorySupportAddressDirectory, InMemorySystemNoticeLog, InMemorySystemNoticeQuota } from '../../../../test/in-memory/in-memory-system-notice.log.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { freezeTicket } from '../../../../test/support/frozen-data.js';
 import { expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
@@ -148,6 +149,14 @@ describe('SendSystemNotice', () => {
       expect(recordOf(opened.ticketId)).toMatchObject({ status: 'SKIPPED', reason });
       expect(events.events).toEqual([]);
       expect(JSON.stringify(lines())).not.toMatch(/@/);
+    });
+
+    it('does not leave for a ticket whose data were frozen before it did (ADR-0191 §5)', async () => {
+      const opened = await openTicket();
+      await freezeTicket(tickets, opened.ticketId);
+      expect(await run(opened)).toEqual({ kind: 'COMPLETED' });
+      expect(channel.handed).toEqual([]);
+      expect(recordOf(opened.ticketId)).toMatchObject({ status: 'SKIPPED', reason: 'DATA_FROZEN' });
     });
 
     it('never leaves for a ticket in triage', async () => {

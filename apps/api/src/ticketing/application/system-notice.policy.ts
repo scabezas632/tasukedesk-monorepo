@@ -19,6 +19,8 @@ export const SYSTEM_NOTICE_KINDS: readonly SystemNoticeKind[] = Object.freeze(Ob
 
 /** Why a notice did not leave: a closed set, kept on its record and logged, never an address. */
 export const NoticeSkipReason = {
+  /** ADR-0191 §5: the data of the ticket are frozen, so nothing is sent by itself. */
+  DATA_FROZEN: 'DATA_FROZEN',
   DISABLED: 'DISABLED',
   NOT_EMAIL: 'NOT_EMAIL',
   IN_TRIAGE: 'IN_TRIAGE',
@@ -52,6 +54,8 @@ export type NoticeSkipReason = (typeof NoticeSkipReason)[keyof typeof NoticeSkip
 /** What the decision reads of the ticket, its product, the message that caused the notice and the mailboxes. */
 export interface SystemNoticeFacts {
   readonly kind: SystemNoticeKind;
+  /** The data of the ticket are frozen (ADR-0191 §5). */
+  readonly frozen: boolean;
   readonly source: string;
   readonly ticketState: 'PRODUCT' | 'PENDING_TRIAGE' | 'DISCARDED';
   readonly discardReason: DiscardReason | null;
@@ -95,7 +99,7 @@ export function isSystemAddress(address: string): boolean {
 }
 
 /**
- * Whether a notice may leave, and why not (ADR-0050 §4, ADR-0035 §3-4, ADR-0053 §4): only for an e-mail ticket; the acknowledgement only on a product ticket
+ * Whether a notice may leave, and why not (ADR-0050 §4, ADR-0035 §3-4, ADR-0053 §4): never while the data of the ticket are frozen (ADR-0191 §5); only for an e-mail ticket; the acknowledgement only on a product ticket
  * (never in triage, never once discarded) of a product that has it on; the NOT_SUPPORT notice only on a ticket that is still discarded for that reason; the
  * escalation notice only on a product ticket that is neither discarded nor SOLVED or CLOSED, of a product that has it on, while its escalation window is still
  * open and when the ticket had none in the last 24 hours; a rule's notice on a product ticket, neither in triage nor discarded, while its rule still sends
@@ -105,6 +109,7 @@ export function isSystemAddress(address: string): boolean {
  * The per-address limit is counted apart, last.
  */
 export function systemNoticeRefusal(facts: SystemNoticeFacts): NoticeSkipReason | undefined {
+  if (facts.frozen) return NoticeSkipReason.DATA_FROZEN;
   if (facts.source !== 'EMAIL') return NoticeSkipReason.NOT_EMAIL;
   if (facts.kind !== SystemNoticeKind.NOT_SUPPORT) {
     if (facts.ticketState === 'PENDING_TRIAGE') return NoticeSkipReason.IN_TRIAGE;

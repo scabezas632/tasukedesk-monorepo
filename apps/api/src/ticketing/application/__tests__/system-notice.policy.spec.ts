@@ -20,6 +20,7 @@ const acknowledgement: SystemNoticeFacts = {
   recipient: 'jane@example.org',
   recipientIsMailbox: false,
   mailboxReadOnly: false,
+  frozen: false,
 };
 const notSupport: SystemNoticeFacts = { ...acknowledgement, kind: 'NOT_SUPPORT', ticketState: 'DISCARDED', discardReason: 'NOT_SUPPORT', acknowledgementEnabled: false };
 const escalation: SystemNoticeFacts = { ...acknowledgement, kind: 'ESCALATION_NOTICE', acknowledgementEnabled: false, escalationNoticeEnabled: true, statusCategory: 'ON_HOLD', escalationWindowOpen: true };
@@ -27,6 +28,15 @@ const automation: SystemNoticeFacts = { ...acknowledgement, kind: 'AUTOMATION_NO
 const onEscalation: SystemNoticeFacts = { ...automation, automationOnEscalation: true, statusCategory: 'ON_HOLD', escalationWindowOpen: true };
 
 describe('when a system notice may leave (ADR-0050 §4, ADR-0035 §3-4, ADR-0053 §4)', () => {
+  it('none leaves for a ticket whose data are frozen, and that is what its record says (ADR-0191 §5)', () => {
+    const survey: SystemNoticeFacts = { ...acknowledgement, kind: 'SATISFACTION_SURVEY', satisfactionSurveyEnabled: true, statusCategory: 'SOLVED' };
+    for (const facts of [acknowledgement, notSupport, escalation, automation, onEscalation, survey]) {
+      expect(systemNoticeRefusal(facts)).toBeUndefined();
+      expect(systemNoticeRefusal({ ...facts, frozen: true })).toBe('DATA_FROZEN');
+    }
+    expect(systemNoticeRefusal({ ...acknowledgement, source: 'WEB', frozen: true })).toBe('DATA_FROZEN');
+  });
+
   it.each<[string, SystemNoticeFacts, string | undefined]>([
     ['an acknowledgement of an e-mail ticket of a product that has it on, to an authenticated sender', acknowledgement, undefined],
     ['an acknowledgement when the product has it off', { ...acknowledgement, acknowledgementEnabled: false }, 'DISABLED'],

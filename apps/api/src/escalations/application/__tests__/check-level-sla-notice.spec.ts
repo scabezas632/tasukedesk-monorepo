@@ -35,6 +35,7 @@ describe('CheckLevelSlaNotice', () => {
   let keeper: EscalationSlaKeeper;
   let digests: FakeEscalationTicketDigests;
   let check: CheckLevelSlaNotice;
+  let frozen: Set<string>;
 
   const ctxOf = (agentId: string): DomainContext =>
     contexts.create({ actor: { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [] } });
@@ -48,7 +49,8 @@ describe('CheckLevelSlaNotice', () => {
     digests = new FakeEscalationTicketDigests();
     digests.put({ id: TICKET, number: 'IBU-7', subject: null, excerpt: 'x', priority: 'URGENT' }); // 30 min to take, 240 to resolve
     keeper = new EscalationSlaKeeper({ terms, tickets: digests, logger: new FakeAppLogger(), notices: new LevelSlaNotices(new InMemoryScheduler(new FakeIdGenerator())) });
-    check = new CheckLevelSlaNotice({ escalations, terms, clock });
+    frozen = new Set();
+    check = new CheckLevelSlaNotice({ escalations, terms, tickets: { isFrozen: (ticketId) => Promise.resolve(frozen.has(ticketId)) }, clock });
   });
 
   const anEscalation = async (act: (escalation: Escalation) => void = () => undefined): Promise<string> => {
@@ -82,6 +84,15 @@ describe('CheckLevelSlaNotice', () => {
     terms.configure(PRODUCT, levelSlaOn({ unmeasuredTakeTeamIds: [BILLING.id] })); // another team off: this one measures it
     advanceTo(30);
     expect(await check.execute(notice(id, { kind: 'BREACHED' }))).toMatchObject({ kind: 'NOTIFY' });
+  });
+
+  it('tells nobody of an escalation opened from a ticket whose data are frozen (ADR-0191 §5)', async () => {
+    const id = await anEscalation();
+    frozen.add(TICKET);
+    advanceTo(23);
+    expect(await check.execute(notice(id))).toEqual({ kind: 'STALE' });
+    frozen.clear();
+    expect(await check.execute(notice(id))).toMatchObject({ kind: 'NOTIFY' });
   });
 
   it('tells who took it once somebody did', async () => {

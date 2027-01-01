@@ -25,6 +25,7 @@ export class RepositoryTicketSurveyContextReader implements TicketSurveyContextR
     const found = await this.tickets.findById(ticketId);
     if (found.isNone()) return undefined;
     const ticket = found.unwrap();
+    if (ticket.frozen) return undefined;
     const snapshot = ticket.toSnapshot();
     const state = snapshot.state;
     if (state.type === 'PENDING_TRIAGE' || snapshot.productId === null || snapshot.ownerTeamId === null) return undefined;

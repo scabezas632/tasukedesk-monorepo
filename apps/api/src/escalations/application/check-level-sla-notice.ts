@@ -6,6 +6,7 @@ import { SlaStanding, standingOf } from '../../shared/kernel/sla-clock.js';
 import { clockCalendarOf } from './escalation-sla-keeper.js';
 import { noticeInstantOf } from './level-sla-notices.js';
 import type { LevelSlaNoticePayload } from './level-sla-notices.js';
+import type { EscalatedTickets } from './ports/escalated-tickets.js';
 import type { LevelSlaTermsDirectory } from './ports/level-sla-terms.directory.js';
 
 /**
@@ -14,7 +15,7 @@ import type { LevelSlaTermsDirectory } from './ports/level-sla-terms.directory.j
  *   notifications context reads with the same lookup as for the customer clocks;
  * - `LATER`: the clock moved its instant ahead since the task was scheduled (a running task cannot be cancelled): run again then;
  * - `STALE`: there is nothing to tell any more (the escalation closed, the leg ended, the clock was met, paused or is already breached for an at-risk notice, the
- *   product's SLA is off now: no badge and no notice, ADR-0058 §8, or the take clock is missing or suspended: ADR-0136 §4, a notice already scheduled is not sent).
+ *   data of the ticket it was opened from are frozen: ADR-0191 §5, the product's SLA is off now: no badge and no notice, ADR-0058 §8, or the take clock is missing or suspended: ADR-0136 §4, a notice already scheduled is not sent).
  */
 export type LevelSlaNoticeDecision =
   | {
@@ -36,6 +37,7 @@ export type LevelSlaNoticeDecision =
 export interface CheckLevelSlaNoticeDeps {
   readonly escalations: EscalationRepository;
   readonly terms: LevelSlaTermsDirectory;
+  readonly tickets: Pick<EscalatedTickets, 'isFrozen'>;
   readonly clock: Clock;
 }
 
@@ -55,6 +57,7 @@ export class CheckLevelSlaNotice {
     const escalation = found.unwrap();
     const sla = escalation.levelSla;
     if (!escalation.isOpen || escalation.legIndex !== notice.leg || sla === null) return STALE;
+    if (await this.deps.tickets.isFrozen(escalation.originTicketId)) return STALE;
     const terms = await this.deps.terms.termsOf(escalation.productId, null); // the calendar and the switch: every policy shares them (ADR-0060 §2)
     // The product of an escalation exists: a directory that cannot read it is a fault, and the task is retried.
     if (terms.isNone()) throw new Error(`The SLA of the product of the escalation ${escalation.id} cannot be read`);

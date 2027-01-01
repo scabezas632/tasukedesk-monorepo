@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { freezeTicket } from '../../../../../test/support/frozen-data.js';
 import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
 import { FakeOpenEscalationsReader, FakeProductAgentDirectory, FakeSlaTermsDirectory, FakeStatusDirectory, FakeTagDirectory, FakeTopicDirectory, FakeWorkflowDirectory, slaKeeper, slaOn } from '../../../../../test/fakes/fake-ticketing-ports.js';
@@ -160,6 +161,11 @@ describe('TicketingAutomationGateway (ADR-0085 §2-§3: ticketing answers and ch
       clock,
     });
     ticketId = await store();
+  });
+
+  it('has no facts of a ticket whose data are frozen: no rule runs on it, by event, by time nor as a trial (ADR-0191 §5)', async () => {
+    await freezeTicket(tickets, ticketId);
+    expect((await gateway.factsOf(ticketId)).isNone()).toBe(true);
   });
 
   it('answers the facts of a product ticket: ids and closed sets, the status by id and category', async () => {

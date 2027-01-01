@@ -267,6 +267,7 @@ export class SendSystemNotice {
     const state = ticket.ticketState;
     const refusal = systemNoticeRefusal({
       kind: run.kind,
+      frozen: ticket.frozen,
       source: snapshot.source,
       ticketState: state.type,
       discardReason: state.type === 'DISCARDED' ? state.reason : null,
