@@ -15,3 +15,18 @@ GET /v1/me/notifications added the new `PERSONAL_DATA_REQUEST_DUE` enum value to
 # ADR-0192 section 8: the page of the time in status is a dashboard of each product, with a minimum role of its own, so the route
 # that set the role of the page is gone. Nobody called it but the panel. Accepted by the product owner on 2027-01-01.
 PUT /v1/products/{productId}/time-in-status-report api removed without deprecation
+#
+# ADR-0193 section 4: a file the antivirus could not look into, such as one with a password, says so. Only an installation that
+# turns ClamAV on answers it. Accepted by the product owner on 2027-01-01, with the ADR.
+GET /v1/canned-responses/managed added the new `UNSCANNABLE` enum value to the `items/items/attachments/items/scanStatus` response property for the response status `200`
+GET /v1/products/{productId}/reply-settings/signature-attachments added the new `UNSCANNABLE` enum value to the `items/items/scanStatus` response property for the response status `200`
+GET /v1/tickets/{id} added the new `UNSCANNABLE` enum value to the `oneOf[#/components/schemas/AgentTicketView]/fieldAttachments/items/scanStatus` response property for the response status `200`
+GET /v1/tickets/{id} added the new `UNSCANNABLE` enum value to the `oneOf[#/components/schemas/AgentTicketView]/messages/items/attachments/items/scanStatus` response property for the response status `200`
+GET /v1/tickets/{id} added the new `UNSCANNABLE` enum value to the `oneOf[#/components/schemas/CustomerTicketView]/messages/items/attachments/items/scanStatus` response property for the response status `200`
+GET /v1/tickets/{id}/dependencies added the new `UNSCANNABLE` enum value to the `items/items/messages/items/attachments/items/scanStatus` response property for the response status `200`
+POST /v1/canned-responses/{id}/attachments added the new `UNSCANNABLE` enum value to the `scanStatus` response property for the response status `201`
+POST /v1/canned-responses/{id}/render added the new `UNSCANNABLE` enum value to the `attachments/items/scanStatus` response property for the response status `200`
+POST /v1/me/attachments added the new `UNSCANNABLE` enum value to the `scanStatus` response property for the response status `201`
+POST /v1/products/{productId}/reply-settings/signature-attachments added the new `UNSCANNABLE` enum value to the `scanStatus` response property for the response status `201`
+POST /v1/tickets/{id}/attachments added the new `UNSCANNABLE` enum value to the `scanStatus` response property for the response status `201`
+POST /v1/tickets/{id}/replies/{messageId}/cancel added the new `UNSCANNABLE` enum value to the `attachments/items/scanStatus` response property for the response status `200`

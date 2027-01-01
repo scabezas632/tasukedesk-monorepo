@@ -77,8 +77,10 @@ const customer: ActorRef = { type: 'CONTACT', tenantId: TEST_TENANT_ID, contactI
 class FixedScanner implements MalwareScanner {
   status: ScanStatus | Error = ScanStatus.NOT_SCANNED;
   scanned = 0;
-  scan(): Promise<ScanStatus> {
+  lastId: string | undefined;
+  scan(_content: Uint8Array, attachmentId: string): Promise<ScanStatus> {
     this.scanned += 1;
+    this.lastId = attachmentId;
     return this.status instanceof Error ? Promise.reject(this.status) : Promise.resolve(this.status);
   }
 }
@@ -237,6 +239,7 @@ describe('attachments of messages (ADR-0049)', () => {
       const result = expectOk(await upload(ada, 'a.pdf', FILES.pdf));
       expect(result.scanStatus).toBe('INFECTED');
       expect(scanner.scanned).toBe(1);
+      expect(scanner.lastId).toBe(result.attachmentId);
     });
 
     it('refuses the upload, to retry it, and keeps nothing while the antivirus does not answer (ADR-0193 §2)', async () => {

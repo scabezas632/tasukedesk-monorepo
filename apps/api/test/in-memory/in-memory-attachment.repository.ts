@@ -11,6 +11,7 @@ const byUpload = (a: AttachmentSnapshot, b: AttachmentSnapshot): number => a.upl
 /** Same contract as the Mongo repository, in the tenant of the test context. */
 export class InMemoryAttachmentRepository implements AttachmentRepository {
   private readonly rows = new TenantRows<AttachmentSnapshot>();
+  private readonly scanTries = new Map<string, { readonly at: Date; readonly failures: number }>();
 
   add(attachment: Attachment): Promise<void> {
     const s = attachment.toSnapshot();
@@ -137,12 +138,21 @@ export class InMemoryAttachmentRepository implements AttachmentRepository {
   }
 
   findHeldByScan(limit: number): Promise<readonly Attachment[]> {
-    const held = this.rows.values().sort(byUpload).map((row) => Attachment.fromSnapshot(row)).filter((attachment) => attachment.isHeldByScan);
+    const lastTry = (row: AttachmentSnapshot): number => this.scanTries.get(row.id)?.at.getTime() ?? Number.NEGATIVE_INFINITY;
+    const held = this.rows.values().sort(byUpload).sort((a, b) => (lastTry(a) === lastTry(b) ? 0 : lastTry(a) - lastTry(b))).map((row) => Attachment.fromSnapshot(row)).filter((attachment) => attachment.isHeldByScan);
     return Promise.resolve(held.slice(0, limit));
   }
 
   settleScan(attachmentId: string, scanStatus: SettledScan): Promise<boolean> {
     return Promise.resolve(this.transition(attachmentId, (attachment) => attachment.settleScan(scanStatus).isOk()));
+  }
+
+  noteScanTry(attachmentId: string, at: Date, failed: boolean): Promise<number> {
+    if (!this.transition(attachmentId, (attachment) => attachment.isHeldByScan)) return Promise.resolve(0);
+    const id = canonicalUuid(attachmentId) as string;
+    const failures = (this.scanTries.get(id)?.failures ?? 0) + (failed ? 1 : 0);
+    this.scanTries.set(id, { at: new Date(at), failures });
+    return Promise.resolve(failures);
   }
 
   /** A conditional update: the domain decides whether the row's state allows it, as Mongo's filter on `state` does. */

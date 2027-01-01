@@ -35,6 +35,7 @@ import type { ProductIntakeDirectory } from './ports/product-intake.directory.js
 import type { TicketNumberSequence } from './ports/ticket-number-sequence.js';
 import type { RecordAgentEmail, RecordAgentEmailError } from './record-agent-email.js';
 import { scanHeldTaskOf, scanOrHold } from './scan-held-attachments.js';
+import type { ScanRound } from './scan-held-attachments.js';
 import { sniffAttachment } from './sniff-attachment.js';
 import type { TicketSlaKeeper } from './ticket-sla-keeper.js';
 
@@ -410,6 +411,7 @@ export class ReceiveEmail {
   private async checkAndStore(command: ReceiveEmailCommand, ctx: DomainContext, kept: KeptFile[], rejected: RejectedAttachment[]): Promise<void> {
     const { store, scanner, allowedTypes } = this.deps.files;
     const limits = customerLimitsOf(this.deps.files.limits);
+    const round: ScanRound = {};
     let total = 0;
     for (const file of command.files) {
       const filename = attachmentNameOf(file.filename) ?? (file.derived ? 'mensaje.txt' : 'adjunto');
@@ -429,7 +431,7 @@ export class ReceiveEmail {
         } else {
           const type = classified.unwrap();
           const id = ctx.nextId();
-          const scanStatus = await scanOrHold(scanner, file.content);
+          const scanStatus = await scanOrHold(scanner, { id, content: file.content }, round);
           const stored = await store.put({ tenantId: command.tenantId, attachmentId: id }, [file.content], { contentType: MEDIA_TYPE_OF[type] });
           kept.push({ id, filename, type, size: stored.size, sha256: stored.sha256, scanStatus, derived: file.derived, inlineContentId: file.inline && !file.derived ? file.contentId : null });
           total += size;

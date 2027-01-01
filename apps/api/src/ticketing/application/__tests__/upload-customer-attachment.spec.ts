@@ -43,7 +43,9 @@ const service: ActorRef = { type: 'SERVICE', tenantId: TEST_TENANT_ID, apiKeyId:
 
 class ScriptedScanner implements MalwareScanner {
   answer: ScanStatus | 'UNAVAILABLE' = ScanStatus.NOT_SCANNED;
-  scan(): Promise<ScanStatus> {
+  lastId: string | undefined;
+  scan(_content: Uint8Array, attachmentId: string): Promise<ScanStatus> {
+    this.lastId = attachmentId;
     return this.answer === 'UNAVAILABLE' ? Promise.reject(new MalwareScannerUnavailable()) : Promise.resolve(this.answer);
   }
 }
@@ -165,7 +167,9 @@ describe('UploadCustomerAttachment (ADR-0111 §1-§3)', () => {
     expectErr(await upload(), AttachmentScanUnavailableError);
     expect(attachments.snapshots()).toEqual([]);
     scanner.answer = ScanStatus.CLEAN;
-    expect(expectOk(await upload()).scanStatus).toBe('CLEAN');
+    const uploaded = expectOk(await upload());
+    expect(uploaded.scanStatus).toBe('CLEAN');
+    expect(scanner.lastId).toBe(uploaded.attachmentId);
   });
 
   it('keeps a file the scanner is still looking at, pending its verdict', async () => {

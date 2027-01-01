@@ -4206,7 +4206,8 @@
           "NOT_SCANNED",
           "PENDING",
           "CLEAN",
-          "INFECTED"
+          "INFECTED",
+          "UNSCANNABLE"
         ],
         "type": "string"
       },

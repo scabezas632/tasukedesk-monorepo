@@ -53,11 +53,11 @@ describe('MongoAttachmentRepository', () => {
     const [row] = await attachments.find({}).lean<AttachmentDoc[]>();
     const plan = (await attachments.collection
       .find({ tenantId: row?.tenantId, scanStatus: 'PENDING', state: { $in: ['PENDING', 'LINKED'] } })
-      .sort({ uploadedAt: 1, _id: 1 })
+      .sort({ 'scanTry.at': 1, uploadedAt: 1, _id: 1 })
       .limit(20)
       .explain('executionStats')) as { readonly queryPlanner: { readonly winningPlan: unknown }; readonly executionStats: { readonly totalDocsExamined: number; readonly nReturned: number } };
     const winner = JSON.stringify(plan.queryPlanner.winningPlan);
-    expect(winner).toContain('tenantId_1_scanStatus_1_uploadedAt_1__id_1');
+    expect(winner).toContain('tenantId_1_scanStatus_1_scanTry.at_1_uploadedAt_1__id_1');
     expect(winner).not.toContain('"SORT"');
     expect([plan.executionStats.totalDocsExamined, plan.executionStats.nReturned]).toEqual([4, 4]);
   });

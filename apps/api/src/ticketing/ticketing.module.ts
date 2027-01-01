@@ -45,7 +45,10 @@ import type { RateLimiter } from '../shared/application/rate-limiter.js';
 import { DIRECTORY_CONNECTION } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { AttachmentsConfig } from './infrastructure/attachments/attachments.config.js';
 import { attachmentStoreOf } from './infrastructure/attachments/attachment-store.factory.js';
-import { NoOpMalwareScanner } from './infrastructure/attachments/no-op-malware.scanner.js';
+import { malwareScannerConfig } from './infrastructure/attachments/malware-scanner.config.js';
+import type { MalwareScannerConfig } from './infrastructure/attachments/malware-scanner.config.js';
+import { malwareScannerOf } from './infrastructure/attachments/malware-scanner.factory.js';
+import { MongoHeldAttachments, registerHeldAttachmentsGauge } from './infrastructure/metrics/mongo-held-attachments.gauge.js';
 import { PurgePendingAttachmentsTaskHandler } from './infrastructure/attachments/purge-pending-attachments.task-handler.js';
 import { MongoMessageProductStamper } from './infrastructure/persistence/mongo-message-product-stamper.js';
 import { RestampMessageProductsTaskHandler } from './infrastructure/persistence/restamp-message-products.task-handler.js';
@@ -123,7 +126,7 @@ import { AGGREGATE_WRITER, EVENT_RECORDER } from '../shared/infrastructure/messa
 import type { AggregateWriter } from '../shared/infrastructure/persistence/aggregate-writer.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { READINESS_PROBE, TENANT_MODELS, UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
-import type { TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
+import type { DataLocation, TenantModels } from '../shared/infrastructure/persistence/tenant-models.js';
 import { TenantScopedCollection } from '../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
@@ -256,7 +259,7 @@ import type { TicketSearchSettingDoc } from './infrastructure/persistence/ticket
 import { personConversations, ticketingInternalTexts, ticketingPersonalDataHolder } from './personal-data.providers.js';
 import { COMMON_REPLY_MODEL, CUSTOMER_UPLOAD_RATE_LIMITER, FIELD_REQUEST_LINK, FIELD_REQUEST_LOG } from './ticketing.tokens.js';
 import type { WidgetOriginDirectory } from './application/ports/widget-origin.directory.js';
-import { ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, COMMON_REPLY_REPOSITORY, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, MAILBOX_MODE_GATE, PRODUCT_MAILBOX_DIRECTORY, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_DEPENDENCY_MODEL, TICKET_DEPENDENCY_REPOSITORY, TICKET_REQUESTER_AGENT_DIRECTORY, OPEN_INTERNAL_REQUEST_DEPS, TICKET_DEPENDENCY_READ_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER, TICKET_SPLITS_READER, TICKET_MIGRATION_MODEL, TICKET_MIGRATION_REPOSITORY } from './ticketing.tokens.js';
+import { HELD_ATTACHMENTS_GAUGE, ATTACHMENT_EXPIRY_PREVIEW, ATTACHMENT_RETENTION_READER, COMMON_REPLY_REPOSITORY, SUPPORT_ADDRESS_DIRECTORY, SYSTEM_NOTICE_CHANNEL, SYSTEM_NOTICE_LOG, MAILBOX_MODE_GATE, PRODUCT_MAILBOX_DIRECTORY, EMAIL_CONVERSATION_REPOSITORY, ATTACHMENT_MODEL, ATTACHMENT_REPOSITORY, ATTACHMENT_STORE, CUSTOMER_REPLY_CHANNEL, MALWARE_SCANNER, MESSAGE_MODEL, MESSAGE_REPOSITORY, OPEN_ESCALATIONS_READER, ESCALATED_TEAMS_READER, TICKET_COUNTER_MODEL, TICKET_LIST_READER, TICKET_MODEL, TICKET_NUMBER_SEQUENCE, TICKET_REPOSITORY, TICKET_SLA_TERMS_DIRECTORY, TICKET_ACTIVITY_MODEL, TICKET_ACTIVITY_STORE, TICKET_RELATION_MODEL, TICKET_RELATION_REPOSITORY, RELATED_TICKETS_DEPS, TICKET_DEPENDENCY_MODEL, TICKET_DEPENDENCY_REPOSITORY, TICKET_REQUESTER_AGENT_DIRECTORY, OPEN_INTERNAL_REQUEST_DEPS, TICKET_DEPENDENCY_READ_DEPS, TICKET_SEARCH_SETTINGS_MODEL, TICKET_SEARCH_SETTINGS, SEARCH_INDEX_CATALOG, TEXT_TICKET_SEARCH, ATLAS_TICKET_SEARCH, TICKET_AUTOMATION_LIMIT_READER, TICKET_SPLITS_READER, TICKET_MIGRATION_MODEL, TICKET_MIGRATION_REPOSITORY } from './ticketing.tokens.js';
 import { TicketActivityHandler } from './infrastructure/messaging/ticket-activity.handler.js';
 import { TicketCompanyDomainHandler } from './infrastructure/messaging/ticket-company-domain.handler.js';
 import { RefreshCompanyTagsFollowUpTaskHandler, RefreshCompanyTagsTaskHandler, TicketCompanyTagsHandler } from './infrastructure/messaging/ticket-company-tags.handler.js';
@@ -441,7 +444,7 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
  * controller and the two that choose between mechanisms (`ServiceOrContactGuard`, `ContactOrAgentGuard`) inject them.
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ProductErasureModule, PersonalDataHoldersModule, ExternalCopiesModule, ErasureRegisterModule, ContactsModule, IdentityModule, BulletinsModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig), ConfigModule.forFeature(secretSealingConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SchedulingModule, SecretSealingModule, ProductsModule, ProductErasureModule, PersonalDataHoldersModule, ExternalCopiesModule, ErasureRegisterModule, ContactsModule, IdentityModule, BulletinsModule, TicketStoreModule, EscalationStoreModule, RetentionSettingsModule, AutomationRuleStoreModule, NotificationsModule, ConfigModule.forFeature(attachmentsConfig), ConfigModule.forFeature(customerUploadsConfig), ConfigModule.forFeature(malwareScannerConfig), ConfigModule.forFeature(secretSealingConfig), ConfigModule.forFeature(apiPublicUrlConfig)],
   controllers: [TicketsController, MyTicketsController, MyAliasesController, MyAttachmentsController, RepliesController, AttachmentsController, TriageController, RelatedTicketsController, InternalRequestsController, CommonRepliesController, TicketBulkActionsController, TicketSearchEngineController, TicketMigrationsController, PublicFieldRequestController],
   providers: [
     // ADR-0115 §3: a deleted product takes its common replies with it (none without tickets).
@@ -584,7 +587,22 @@ const ATLAS_SEARCH_INDEXES = [TICKETS_SEARCH_INDEX, MESSAGES_SEARCH_INDEX] as co
       useFactory: (model: Model<AttachmentDoc>, tenants: TenantContext) => new MongoAttachmentRepository(new TenantScopedCollection(model, tenants)),
       inject: [ATTACHMENT_MODEL, TENANT_CONTEXT],
     },
-    { provide: MALWARE_SCANNER, useFactory: () => new NoOpMalwareScanner() },
+    {
+      provide: MALWARE_SCANNER,
+      useFactory: (config: MalwareScannerConfig, metrics: Metrics | undefined) => malwareScannerOf(config, { metrics: metrics ?? NOOP_METRICS, logger: new NestAppLogger('Antivirus') }),
+      inject: [malwareScannerConfig.KEY, { token: METRICS, optional: true }],
+    },
+    {
+      provide: HELD_ATTACHMENTS_GAUGE,
+      // ADR-0193 §7: the files the antivirus holds, of every tenant location, read on a scrape (cached).
+      useFactory: (models: TenantModels, clock: Clock, metrics: Metrics | undefined): MongoHeldAttachments<DataLocation> => {
+        const held = new MongoHeldAttachments(() => models.locations(), (location) => models.modelAt<AttachmentDoc>(location, 'Attachment'), new NestAppLogger('Metrics'));
+        registerHeldAttachmentsGauge(metrics ?? NOOP_METRICS, held, clock);
+        return held;
+      },
+      // After the model provider: the registry knows the model by then.
+      inject: [TENANT_MODELS, CLOCK, { token: METRICS, optional: true }, ATTACHMENT_MODEL],
+    },
     {
       provide: UploadAttachment,
       useFactory: (tickets: TicketRepository, access: TicketAccessPolicy, attachments: AttachmentRepository, store: AttachmentStore, scanner: MalwareScanner, scheduler: Scheduler, contexts: DomainContextFactory, config: AttachmentsConfig) =>

@@ -75,7 +75,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
   let logger: FakeAppLogger;
   let receive: ReceiveEmail;
   let limits: AttachmentLimitsConfig;
-  let scan: () => Promise<ScanStatus>;
+  let scan: (attachmentId: string) => Promise<ScanStatus>;
   let ids: FakeIdGenerator;
   let clock: FakeClock;
   let scheduler: InMemoryScheduler;
@@ -116,7 +116,7 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
     scan = () => Promise.resolve(ScanStatus.NOT_SCANNED);
     receive = new ReceiveEmail({
       tickets, messages, conversations, intake, activity, numbers, contacts, internalSenders: senders, addCustomerMessage, recordAgentEmail, unitOfWork, contexts, logger,
-      files: { attachments, store, scanner: { scan: () => scan() }, limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, AttachmentType.XLS], scheduler },
+      files: { attachments, store, scanner: { scan: (_content, attachmentId) => scan(attachmentId) }, limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, AttachmentType.XLS], scheduler },
       sla: slaKeeper(slaTerms),
       erased: { hasEmail: (messageId) => Promise.resolve(erasedMails.has(messageId)) },
     });
@@ -330,10 +330,24 @@ describe('ReceiveEmail (ADR-0048 §3-7: an e-mail becomes a ticket, a customer m
         expect(heldScans().map((task) => [task.payload, task.runAt, task.dedupeKey])).toEqual([[{}, new Date(at.getTime() + 60_000), SCAN_HELD_ATTACHMENTS_TASK]]);
       });
 
-      it.each([ScanStatus.NOT_SCANNED, ScanStatus.CLEAN, ScanStatus.INFECTED])('schedules no scan for a file the scanner answered %s for', async (answer) => {
-        scan = () => Promise.resolve(answer);
-        await opened({ files: [captura] });
+      it.each([true, false])('asks it nothing more about the e-mail once it did not answer for one of its files (only that file: %s)', async (onlyThisFile) => {
+        let asked = 0;
+        scan = () => (++asked === 1 ? Promise.resolve(ScanStatus.CLEAN) : Promise.reject(new MalwareScannerUnavailable({ onlyThisFile })));
+        const { messageId } = await opened({ files: [captura, captura, captura, captura] });
+        const rows = await attachments.findByMessages([messageId]);
+        expect(rows.map((row) => row.toSnapshot().scanStatus)).toEqual([ScanStatus.CLEAN, ScanStatus.PENDING, ScanStatus.PENDING, ScanStatus.PENDING]);
+        expect(asked).toBe(2);
+        scan = () => Promise.resolve(ScanStatus.CLEAN);
+        const next = await opened({ threadId: 'thread-2', files: [captura] });
+        expect((await attachments.findByMessages([next.messageId]))[0]?.toSnapshot().scanStatus).toBe(ScanStatus.CLEAN);
+      });
+
+      it.each([ScanStatus.NOT_SCANNED, ScanStatus.CLEAN, ScanStatus.INFECTED, ScanStatus.UNSCANNABLE])('schedules no scan for a file the scanner answered %s for', async (answer) => {
+        const ids: string[] = [];
+        scan = (attachmentId) => (ids.push(attachmentId), Promise.resolve(answer));
+        const { messageId } = await opened({ files: [captura] });
         expect(heldScans()).toEqual([]);
+        expect((await attachments.findByMessages([messageId])).map((file) => file.id)).toEqual(ids);
       });
 
       it('still fails the e-mail, and keeps no bytes, for any other fault of the scanner', async () => {

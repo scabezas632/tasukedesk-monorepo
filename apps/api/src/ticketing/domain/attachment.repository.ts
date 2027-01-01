@@ -96,8 +96,16 @@ export interface AttachmentRepository {
    * `expiredAt` is `now`. False when it was not `COPYING`.
    */
   markCopyLost(attachmentId: string, now: Date): Promise<boolean>;
-  /** ADR-0193 §3: up to `limit` files waiting for the scanner (`scanStatus` PENDING) whose bytes are in the store, oldest upload first. */
+  /**
+   * ADR-0193 §3: up to `limit` files waiting for the scanner (`scanStatus` PENDING) whose bytes are in the store: the ones not tried yet first, then the one
+   * tried longest ago (`noteScanTry`), and the oldest upload among equals. A file that never gets its answer so never holds up the others.
+   */
   findHeldByScan(limit: number): Promise<readonly Attachment[]>;
   /** ADR-0193 §3: what the scanner says of a held file, conditional: false when it was not held (answered before, or the cleanup or the retention took it). */
   settleScan(attachmentId: string, scanStatus: SettledScan): Promise<boolean>;
+  /**
+   * ADR-0193 §3: a held file was tried at `at` and got no answer. `failed`: the scanner works and could not finish with this file. Answers how many times that
+   * happened so far; 0 when the file was not held any more.
+   */
+  noteScanTry(attachmentId: string, at: Date, failed: boolean): Promise<number>;
 }

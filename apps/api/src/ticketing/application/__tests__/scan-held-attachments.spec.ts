@@ -8,7 +8,7 @@ import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { TaskOutcome } from '../../../shared/application/scheduled-task-handler.js';
 import { Attachment, AttachmentLimits, ScanStatus } from '../../domain/attachment.js';
 import { MalwareScannerUnavailable } from '../ports/malware.scanner.js';
-import { SCAN_BATCH, scanHeldTaskOf, ScanHeldAttachments } from '../scan-held-attachments.js';
+import { SCAN_ATTEMPTS, SCAN_BATCH, scanHeldTaskOf, ScanHeldAttachments } from '../scan-held-attachments.js';
 
 const TICKET = '00000000-0000-7000-8000-0000000000a1';
 const MESSAGE = '00000000-0000-7000-8000-0000000000d1';
@@ -25,8 +25,10 @@ describe('ScanHeldAttachments (ADR-0193 §3)', () => {
   let attachments: InMemoryAttachmentRepository;
   let store: InMemoryAttachmentStore;
   let logger: FakeAppLogger;
+  let clock: FakeClock;
   let answers: Map<string, Answer>;
   let scanned: string[];
+  let scannedIds: string[];
   let scan: ScanHeldAttachments;
   let next: number;
 
@@ -34,18 +36,21 @@ describe('ScanHeldAttachments (ADR-0193 §3)', () => {
     attachments = new InMemoryAttachmentRepository();
     store = new InMemoryAttachmentStore();
     logger = new FakeAppLogger();
+    clock = new FakeClock(NOW);
     answers = new Map();
     scanned = [];
+    scannedIds = [];
     next = 0;
     const scanner = {
-      scan: (content: Uint8Array): Promise<ScanStatus> => {
+      scan: (content: Uint8Array, attachmentId: string): Promise<ScanStatus> => {
         const text = Buffer.from(content).toString();
         scanned.push(text);
+        scannedIds.push(attachmentId);
         const answer = answers.get(text) ?? ScanStatus.CLEAN;
         return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
       },
     };
-    scan = new ScanHeldAttachments({ attachments, store, scanner, clock: new FakeClock(NOW), logger });
+    scan = new ScanHeldAttachments({ attachments, store, scanner, clock, logger });
   });
 
   /** A file an e-mail brought, held, whose bytes are `content` (`null`: the store has none). */
@@ -87,6 +92,15 @@ describe('ScanHeldAttachments (ADR-0193 §3)', () => {
     expect(scanned).toEqual(['first']);
   });
 
+  it('reaches the other files in the next run when one takes the antivirus down each time', async () => {
+    const fatal = await held('fatal', new MalwareScannerUnavailable());
+    const second = await held('second');
+    await scan.execute(TEST_TENANT_ID);
+    clock.advance({ minutes: 1 });
+    await scan.execute(TEST_TENANT_ID);
+    expect([await statusOf(fatal), await statusOf(second)]).toEqual([ScanStatus.PENDING, ScanStatus.CLEAN]);
+  });
+
   it.each([
     [1, 1],
     [4, 4],
@@ -112,6 +126,68 @@ describe('ScanHeldAttachments (ADR-0193 §3)', () => {
     expect([await statusOf(broken), await statusOf(empty), await statusOf(fine)]).toEqual([ScanStatus.PENDING, ScanStatus.PENDING, ScanStatus.CLEAN]);
   });
 
+  it('warns that the antivirus does not answer, with how many files wait for it', async () => {
+    await held('first', new MalwareScannerUnavailable());
+    await held('second');
+    await scan.execute(TEST_TENANT_ID);
+    expect(logger.warnings).toEqual([{ event: 'malware_scanner_unavailable', fields: { held: 2 } }]);
+  });
+
+  describe('a file a working antivirus does not finish with', () => {
+    const stuck = new MalwareScannerUnavailable({ onlyThisFile: true });
+
+    it('does not hold up the newer ones, and is tried again a minute later', async () => {
+      const first = await held('first', stuck);
+      const second = await held('second');
+      expect(await scan.execute(TEST_TENANT_ID)).toEqual(TaskOutcome.rescheduled(inMinutes(1)));
+      expect([await statusOf(first), await statusOf(second)]).toEqual([ScanStatus.PENDING, ScanStatus.CLEAN]);
+      clock.advance({ minutes: 1 });
+      expect(await scan.execute(TEST_TENANT_ID)).toEqual(TaskOutcome.rescheduled(inMinutes(2)));
+    });
+
+    it('goes through as UNSCANNABLE after 5 attempts, and not one before', async () => {
+      const file = await held('first', stuck);
+      expect(SCAN_ATTEMPTS).toBe(5);
+      for (let attempt = 1; attempt < SCAN_ATTEMPTS; attempt += 1) {
+        await scan.execute(TEST_TENANT_ID);
+        expect(await statusOf(file)).toBe(ScanStatus.PENDING);
+        clock.advance({ minutes: 1 });
+      }
+      await scan.execute(TEST_TENANT_ID);
+      expect(await statusOf(file)).toBe(ScanStatus.UNSCANNABLE);
+      expect(logger.warnings).toContainEqual({ event: 'held_attachment_given_up', fields: { attachmentId: file, attempts: 5 } });
+    });
+
+    it('never goes through because the antivirus is down, however long', async () => {
+      const file = await held('first', new MalwareScannerUnavailable());
+      for (let run = 0; run < SCAN_ATTEMPTS * 3; run += 1) {
+        await scan.execute(TEST_TENANT_ID);
+        clock.advance({ minutes: 15 });
+      }
+      expect(await statusOf(file)).toBe(ScanStatus.PENDING);
+    });
+
+    it('never goes through because its bytes could not be read, however many times', async () => {
+      const missing = await held(null);
+      const broken = await held('broken', new Error('the store is down'));
+      for (let run = 0; run < SCAN_ATTEMPTS * 3; run += 1) {
+        await scan.execute(TEST_TENANT_ID);
+        clock.advance({ minutes: 15 });
+      }
+      expect([await statusOf(missing), await statusOf(broken)]).toEqual([ScanStatus.PENDING, ScanStatus.PENDING]);
+    });
+  });
+
+  it('reaches a newer file in the next run when a whole batch cannot be read', async () => {
+    for (let index = 0; index < SCAN_BATCH; index += 1) await held(null);
+    const newer = await held('newer');
+    expect(await scan.execute(TEST_TENANT_ID)).toEqual(TaskOutcome.rescheduled(inMinutes(1)));
+    expect(await statusOf(newer)).toBe(ScanStatus.PENDING);
+    clock.advance({ minutes: 1 });
+    await scan.execute(TEST_TENANT_ID);
+    expect(await statusOf(newer)).toBe(ScanStatus.CLEAN);
+  });
+
   it('runs again at once when a batch was full', async () => {
     for (let index = 0; index <= SCAN_BATCH; index += 1) await held(`file ${index}`);
     expect(await scan.execute(TEST_TENANT_ID)).toEqual(TaskOutcome.rescheduled(NOW));
@@ -129,12 +205,22 @@ describe('ScanHeldAttachments (ADR-0193 §3)', () => {
     expect(await statusOf(file)).toBe(ScanStatus.PENDING);
   });
 
+  it('logs how many files are left, and what kind of fault a file met', async () => {
+    await held('fine');
+    const broken = await held('broken', new TypeError('a bug'));
+    await held('later');
+    await scan.execute(TEST_TENANT_ID);
+    expect(logger.warnings).toContainEqual({ event: 'held_attachment_scan_failed', fields: { attachmentId: broken, errorName: 'TypeError' } });
+    expect(logger.infos).toContainEqual({ event: 'held_attachments_scanned', fields: { settled: 2, left: 1 } });
+  });
+
   it('logs ids and counts only, never the name of a file', async () => {
     const infected = await held('infected', ScanStatus.INFECTED);
-    await held('broken', new Error('a bug'));
+    const broken = await held('broken', new Error('a bug'));
     await scan.execute(TEST_TENANT_ID);
     const lines = JSON.stringify(logger.lines());
-    expect(lines).toContain(infected);
+    expect(lines).toContain(broken);
     expect(lines).not.toContain('Jane');
+    expect(scannedIds).toEqual([infected, broken]); // the scanner logs what it found with the id of the file (§7)
   });
 });

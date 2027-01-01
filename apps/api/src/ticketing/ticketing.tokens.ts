@@ -28,8 +28,10 @@ export const ATTACHMENT_STORE = Symbol('AttachmentStore');
 export const ATTACHMENT_MODEL = Symbol('AttachmentModel');
 /** `AttachmentRepository`: the `attachments` collection, what each file of a message is (ADR-0049 §1). */
 export const ATTACHMENT_REPOSITORY = Symbol('AttachmentRepository');
-/** `MalwareScanner`: the optional antivirus (ADR-0049 §5); `NoOpMalwareScanner` until an installation adds one. */
+/** `MalwareScanner`: the optional antivirus (ADR-0049 §5): `NoOpMalwareScanner`, or ClamAV when the installation chooses it (ADR-0193 §1). */
 export const MALWARE_SCANNER = Symbol('MalwareScanner');
+/** `MongoHeldAttachments`: the gauge of the files the antivirus holds (ADR-0193 §7). */
+export const HELD_ATTACHMENTS_GAUGE = Symbol('HeldAttachmentsGauge');
 /** `RateLimiter`: the uploads of each customer from the widget (ADR-0111 §3), counted in Mongo for every replica. */
 export const CUSTOMER_UPLOAD_RATE_LIMITER = Symbol('CustomerUploadRateLimiter');
 /** `TriageQueueReader`: the read side of the triage queue of the organization (ADR-0018). */

@@ -5,8 +5,11 @@ import { DomainError } from './domain-error.js';
  * (canned-responses, ADR-0080 §7). The bytes are the `AttachmentStore`'s, keyed by id; these are the facts and refusals both contexts speak.
  */
 
-/** ADR-0049 §5: what the scanner said. Without a scanner every file is `NOT_SCANNED` (the panel says so); `PENDING` and `INFECTED` are never served nor sent. */
-export const ScanStatus = { NOT_SCANNED: 'NOT_SCANNED', PENDING: 'PENDING', CLEAN: 'CLEAN', INFECTED: 'INFECTED' } as const;
+/**
+ * ADR-0049 §5: what the scanner said. Without a scanner every file is `NOT_SCANNED` (the panel says so); `PENDING` and `INFECTED` are never served nor sent.
+ * ADR-0193 §4: `UNSCANNABLE` is a file the scanner could not look into (a password, its own limits): it goes through, and the panel warns about it.
+ */
+export const ScanStatus = { NOT_SCANNED: 'NOT_SCANNED', PENDING: 'PENDING', CLEAN: 'CLEAN', INFECTED: 'INFECTED', UNSCANNABLE: 'UNSCANNABLE' } as const;
 export type ScanStatus = (typeof ScanStatus)[keyof typeof ScanStatus];
 export const SCAN_STATUSES: readonly ScanStatus[] = Object.freeze(Object.values(ScanStatus));
 

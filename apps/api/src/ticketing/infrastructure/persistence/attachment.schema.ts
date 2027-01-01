@@ -38,6 +38,8 @@ export interface AttachmentDoc {
   /** Absent once `EXPIRED` (ADR-0072 §8): it identifies the content. */
   sha256?: string;
   scanStatus: string;
+  /** ADR-0193 §3: when the scanner was last asked about a held file, and how many times it worked and did not finish with it. Absent on every other file. */
+  scanTry?: { at: Date; failures: number };
   /** Absent once `EXPIRED` (ADR-0072 §8): the name goes with the bytes. */
   pii?: { filename: string };
   /** ADR-0072 §8: when its retention ran out and its bytes, its name and its SHA-256 were deleted. Absent on every other file. */
@@ -67,6 +69,7 @@ export const AttachmentSchema = new Schema<AttachmentDoc>(
     size: { type: Number, required: true },
     sha256: { type: String, required: false },
     scanStatus: { type: String, required: true },
+    scanTry: { type: new Schema<NonNullable<AttachmentDoc['scanTry']>>({ at: { type: Date, required: true }, failures: { type: Number, required: true } }, { _id: false }), required: false, default: undefined },
     pii: { type: new Schema<NonNullable<AttachmentDoc['pii']>>({ filename: { type: String, required: true } }, { _id: false }), required: false },
     expiredAt: { type: Date, required: false, default: undefined },
     externalId: { type: String, required: false, default: undefined },
@@ -79,5 +82,5 @@ AttachmentSchema.index({ tenantId: 1, messageId: 1, uploadedAt: 1, _id: 1 });
 AttachmentSchema.index({ tenantId: 1, state: 1, uploadedAt: 1 });
 // ADR-0072 §7: the expiry reads the LINKED files of the tickets whose retention started, a page of tickets at a time.
 AttachmentSchema.index({ tenantId: 1, state: 1, ticketId: 1 });
-// ADR-0193 §3: the files waiting for the scanner, oldest first. Partial: none in an installation whose antivirus answers, or that has none.
-AttachmentSchema.index({ tenantId: 1, scanStatus: 1, uploadedAt: 1, _id: 1 }, { partialFilterExpression: { scanStatus: 'PENDING' } });
+// ADR-0193 §3: the files waiting for the scanner, the one asked about longest ago first. Partial: none in an installation whose antivirus answers, or that has none.
+AttachmentSchema.index({ tenantId: 1, scanStatus: 1, 'scanTry.at': 1, uploadedAt: 1, _id: 1 }, { partialFilterExpression: { scanStatus: 'PENDING' } });

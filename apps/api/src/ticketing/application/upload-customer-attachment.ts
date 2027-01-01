@@ -78,13 +78,13 @@ export class UploadCustomerAttachment {
     // A soft brake, not an atomic one: the count and the write that follows are two steps, so uploads that start together may leave a contact one or two past
     // the cap. The rate limit above bounds how far; what matters is that nobody fills the store without writing anything (ADR-0111 §3).
     if ((await attachments.countPendingOfContact(actor.contactId)) >= maxPendingPerContact) return Err(new TooManyAttachmentsError());
-    const scanned = await scanUpload(scanner, content);
+    const ctx = contexts.create({ actor });
+    const id = ctx.nextId();
+    const scanned = await scanUpload(scanner, content, id);
     if (scanned.isErr()) return scanned;
     const scanStatus = scanned.unwrap();
     if (scanStatus === ScanStatus.INFECTED) return Err(new AttachmentRejectedError()); // its bytes were never stored
 
-    const ctx = contexts.create({ actor });
-    const id = ctx.nextId();
     // ADR-0116 §9: a group's widget names no product (the message that carries the file picks its ticket), so its customer's upload is the group's.
     const owner = isGroupContact(actor) ? { groupId: actor.groupId } : { productId: actor.productId };
     return storePendingUpload({ attachments, store, scheduler }, ctx, { id, content, type, scanStatus }, (stored) =>

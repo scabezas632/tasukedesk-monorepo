@@ -1605,6 +1605,7 @@ export const AttachmentScanStatus = {
   PENDING: 'PENDING',
   CLEAN: 'CLEAN',
   INFECTED: 'INFECTED',
+  UNSCANNABLE: 'UNSCANNABLE',
 } as const;
 
 export interface Attachment {

@@ -16,16 +16,18 @@ const key = { tenantId: TEST_TENANT_ID, attachmentId: ID };
 describe('TicketingCannedResponseFiles (ADR-0080 §7, the rules of ADR-0049)', () => {
   const make = (scanStatus: ScanStatus = ScanStatus.NOT_SCANNED) => {
     const store = new InMemoryAttachmentStore();
-    const files = new TicketingCannedResponseFiles(store, { scan: () => Promise.resolve(scanStatus) }, { ...AttachmentLimits.DEFAULTS, maxFileBytes: 1024 }, DEFAULT_ATTACHMENT_TYPES);
-    return { store, files };
+    const scannedIds: string[] = [];
+    const files = new TicketingCannedResponseFiles(store, { scan: (_, attachmentId) => (scannedIds.push(attachmentId), Promise.resolve(scanStatus)) }, { ...AttachmentLimits.DEFAULTS, maxFileBytes: 1024 }, DEFAULT_ATTACHMENT_TYPES);
+    return { store, files, scannedIds };
   };
 
   it('sniffs, scans and keeps the bytes under the id, answering the cleaned name and what it measured', async () => {
-    const { store, files } = make(ScanStatus.CLEAN);
+    const { store, files, scannedIds } = make(ScanStatus.CLEAN);
     const stored = expectOk(await files.put(TEST_TENANT_ID, ID, 'C:\\fakepath\\Cotización.pdf ', FILES.pdf));
     expect(stored).toMatchObject({ filename: 'Cotización.pdf', type: 'pdf', contentType: 'application/pdf', size: FILES.pdf.length, scanStatus: 'CLEAN' });
     expect(stored.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect((await store.open(key)).isSome()).toBe(true);
+    expect(scannedIds).toEqual([ID]);
   });
 
   it.each<[string, string, Uint8Array | undefined, abstract new (...args: never[]) => DomainError]>([

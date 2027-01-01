@@ -289,8 +289,11 @@ const withFiles = () => z.strictObject(textOrFiles).refine(hasTextOrFiles, { pat
 export const noteRequestSchema = withFiles().meta({ id: 'NoteRequest' });
 export type NoteRequest = z.infer<typeof noteRequestSchema>;
 
-/** ADR-0049 §5: what the antivirus said; `NOT_SCANNED` without one (the panel says so). `PENDING` and `INFECTED` are never served nor sent. */
-export const attachmentScanStatusSchema = z.enum(['NOT_SCANNED', 'PENDING', 'CLEAN', 'INFECTED']).meta({ id: 'AttachmentScanStatus' });
+/**
+ * ADR-0049 §5: what the antivirus said; `NOT_SCANNED` without one (the panel says so). `PENDING` and `INFECTED` are never served nor sent. `UNSCANNABLE`
+ * (ADR-0193 §4) is a file it could not look into, such as one with a password: served and sent like a clean one, for its reader to be warned about.
+ */
+export const attachmentScanStatusSchema = z.enum(['NOT_SCANNED', 'PENDING', 'CLEAN', 'INFECTED', 'UNSCANNABLE']).meta({ id: 'AttachmentScanStatus' });
 
 /**
  * A file of a message as its readers see it (ADR-0049), and what an upload answers: the name the person gave it (PERSONAL DATA: only to whoever reads the

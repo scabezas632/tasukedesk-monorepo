@@ -17,6 +17,7 @@ import type { ImportedAttachmentRef, ImportedBodyPart, ImportedCommentRecord } f
 import { NO_TEXT } from './receive-email.js';
 import type { InboundFileHandling } from './receive-email.js';
 import { scanHeldTaskOf, scanOrHold } from './scan-held-attachments.js';
+import type { ScanRound } from './scan-held-attachments.js';
 import { sniffAttachment } from './sniff-attachment.js';
 
 /**
@@ -48,7 +49,7 @@ export interface KeptImportFile {
 }
 
 /** What a pass stored so far: the files it reported, and the ids of the bytes it put in the store, which no message took until its transaction commits. */
-export interface StoredImportFiles {
+export interface StoredImportFiles extends ScanRound {
   readonly skipped: SkippedImportAttachment[];
   readonly ids: string[];
 }
@@ -104,7 +105,7 @@ export class ImportFiles {
         else if (type.isErr()) skip(type.unwrapErr().reason === 'MACROS' ? 'macros' : 'type_not_allowed');
         else {
           const id = ctx.nextId();
-          const scanStatus = await scanOrHold(scanner, content);
+          const scanStatus = await scanOrHold(scanner, { id, content }, stored);
           stored.ids.push(id); // before the write: a fault while writing still deletes what it left
           const written = await store.put({ tenantId, attachmentId: id }, [content], { contentType: MEDIA_TYPE_OF[type.unwrap()] }); // the type its bytes show, never the one the source declares
           kept.push({ sourceId: ref.sourceId, id, filename, type: type.unwrap(), size: written.size, sha256: written.sha256, scanStatus });

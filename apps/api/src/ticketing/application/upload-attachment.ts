@@ -75,12 +75,12 @@ export class UploadAttachment {
     const checked = checkUpload(command.filename, command.content, { limits, allowedTypes: this.deps.allowedTypes });
     if (checked.isErr()) return checked;
     const { content, type } = checked.unwrap();
-    const scanned = await scanUpload(scanner, content);
+    const ctx = contexts.create({ actor: command.actor });
+    const id = ctx.nextId();
+    const scanned = await scanUpload(scanner, content, id);
     if (scanned.isErr()) return scanned;
     const scanStatus = scanned.unwrap();
 
-    const ctx = contexts.create({ actor: command.actor });
-    const id = ctx.nextId();
     const agentId = command.actor.agentId;
     return storePendingUpload({ attachments, store, scheduler }, ctx, { id, content, type, scanStatus }, (stored) =>
       Attachment.upload({ id, ticketId: ticket.id, agentId, filename: command.filename, type, size: stored.size, sha256: stored.sha256, scanStatus, uploadedAt: ctx.now }, limits),

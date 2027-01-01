@@ -140,7 +140,7 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
   let scheduler: InMemoryScheduler;
   let source: FakeImportAttachmentSource;
   let limits: AttachmentLimitsConfig;
-  let scanner: { scan: (content: Uint8Array) => Promise<ScanStatus> };
+  let scanner: { scan: (content: Uint8Array, attachmentId: string) => Promise<ScanStatus> };
   let unitOfWork: InMemoryUnitOfWork;
   let escalations: FakeOpenEscalationsReader;
   let useCase: ImportHistoricalTicket;
@@ -187,7 +187,7 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
     scanner = { scan: () => Promise.resolve(ScanStatus.NOT_SCANNED) };
     unitOfWork = new InMemoryUnitOfWork();
     escalations = new FakeOpenEscalationsReader();
-    const files = { attachments, store, scanner: { scan: (content: Uint8Array) => scanner.scan(content) }, limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, AttachmentType.XLS], scheduler };
+    const files = { attachments, store, scanner: { scan: (content: Uint8Array, attachmentId: string) => scanner.scan(content, attachmentId) }, limits, allowedTypes: [...DEFAULT_ATTACHMENT_TYPES, AttachmentType.XLS], scheduler };
     useCase = new ImportHistoricalTicket(tickets, messages, numbers, intake, productTeams, teams, statuses, contacts, agents, mailboxes, conversations, files, source, escalations, unitOfWork, new DefaultDomainContextFactory(clock, ids), logger, { hasImport: (externalId) => Promise.resolve(erasedImports.has(externalId)) });
     erasedImports.clear();
   });
@@ -826,11 +826,22 @@ describe('ImportHistoricalTicket (ADR-0078 §2-§6)', () => {
 
       it('imports the ticket with the files the antivirus did not answer for held, and schedules one scan (ADR-0193 §2)', async () => {
         let scans = 0;
-        scanner = { scan: () => (++scans === 2 ? Promise.reject(new MalwareScannerUnavailable()) : Promise.resolve(ScanStatus.CLEAN)) };
+        const scannedIds: string[] = [];
+        scanner = { scan: (_, attachmentId) => (scannedIds.push(attachmentId), ++scans === 2 ? Promise.reject(new MalwareScannerUnavailable()) : Promise.resolve(ScanStatus.CLEAN)) };
         const { ticketId } = await imported(twoFiles());
         const [message] = await messages.findByTicket(ticketId);
-        expect((await attachments.findByMessages([message?.id as string])).map((row) => row.toSnapshot().scanStatus)).toEqual([ScanStatus.CLEAN, ScanStatus.PENDING]);
+        const files = await attachments.findByMessages([message?.id as string]);
+        expect(files.map((row) => row.toSnapshot().scanStatus)).toEqual([ScanStatus.CLEAN, ScanStatus.PENDING]);
+        expect(files.map((row) => row.id)).toEqual(scannedIds);
+        expect(scans).toBe(2);
         expect(scheduler.pending().map((task) => task.type).sort()).toEqual([EXPIRE_ATTACHMENTS_TASK, SCAN_HELD_ATTACHMENTS_TASK].sort());
+      });
+
+      it('asks the antivirus once about a ticket when it does not answer', async () => {
+        let scans = 0;
+        scanner = { scan: () => ((scans += 1), Promise.reject(new MalwareScannerUnavailable())) };
+        await imported(twoFiles());
+        expect(scans).toBe(1);
       });
 
       it('deletes the bytes it stored when the scanner throws on a later file', async () => {

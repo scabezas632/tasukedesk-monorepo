@@ -49,9 +49,9 @@ export function checkUpload(
  * What the scanner says of an upload, before anything of it is stored. Whoever uploads is there to try again, so a scanner that does not answer refuses the
  * file (ADR-0111 §3, ADR-0193 §2); the files of an e-mail or an import are held instead (`scanOrHold`).
  */
-export async function scanUpload(scanner: MalwareScanner, content: Uint8Array): Promise<Result<ScanStatus, AttachmentScanUnavailableError>> {
+export async function scanUpload(scanner: MalwareScanner, content: Uint8Array, attachmentId: string): Promise<Result<ScanStatus, AttachmentScanUnavailableError>> {
   try {
-    return Ok(await scanner.scan(content));
+    return Ok(await scanner.scan(content, attachmentId));
   } catch (error) {
     if (error instanceof MalwareScannerUnavailable) return Err(new AttachmentScanUnavailableError());
     throw error;

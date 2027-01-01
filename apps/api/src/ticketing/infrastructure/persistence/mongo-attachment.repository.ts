@@ -48,7 +48,8 @@ function expirableFilter(query: ExpirableAttachments): Record<string, unknown> |
 const STORED_STATES = [AttachmentState.LINKED, AttachmentState.EXPIRING, AttachmentState.EXPIRED];
 
 /** The states of a file the scanner may still answer for (`Attachment.isHeldByScan`): its bytes are in the store and nothing is deleting them. */
-const HELD_STATES = [AttachmentState.PENDING, AttachmentState.LINKED];
+/** A file the retention took is not held any more: there is nothing left to scan. */
+export const HELD_STATES = [AttachmentState.PENDING, AttachmentState.LINKED];
 
 const idsOf = (values: readonly string[]): string[] => [...new Set(values.flatMap((value) => canonicalUuid(value) ?? []))];
 
@@ -248,15 +249,25 @@ export class MongoAttachmentRepository implements AttachmentRepository {
     return matchedCount === 1;
   }
 
-  /** Served by the partial `{ tenantId, scanStatus, uploadedAt }` index, which holds the held files only. */
+  /** Served by the partial `{ tenantId, scanStatus, scanTry.at, uploadedAt }` index, which holds the held files only. A row without a try sorts first. */
   async findHeldByScan(limit: number): Promise<readonly Attachment[]> {
-    return (await this.attachments.find({ scanStatus: ScanStatus.PENDING, state: { $in: HELD_STATES } }, { sort: { uploadedAt: 1, _id: 1 }, limit })).map(toAggregate);
+    return (await this.attachments.find({ scanStatus: ScanStatus.PENDING, state: { $in: HELD_STATES } }, { sort: { 'scanTry.at': 1, uploadedAt: 1, _id: 1 }, limit })).map(toAggregate);
   }
 
   async settleScan(attachmentId: string, scanStatus: SettledScan): Promise<boolean> {
     const id = canonicalUuid(attachmentId);
     if (id === undefined) return false;
-    const { matchedCount } = await this.attachments.updateOne({ _id: toBinary(id), scanStatus: ScanStatus.PENDING, state: { $in: HELD_STATES } }, { $set: { scanStatus } });
+    const { matchedCount } = await this.attachments.updateOne({ _id: toBinary(id), scanStatus: ScanStatus.PENDING, state: { $in: HELD_STATES } }, { $set: { scanStatus }, $unset: { scanTry: '' } });
     return matchedCount === 1;
+  }
+
+  async noteScanTry(attachmentId: string, at: Date, failed: boolean): Promise<number> {
+    const id = canonicalUuid(attachmentId);
+    if (id === undefined) return 0;
+    const row = await this.attachments.findOneAndUpdate(
+      { _id: toBinary(id), scanStatus: ScanStatus.PENDING, state: { $in: HELD_STATES } },
+      { $set: { 'scanTry.at': at }, $inc: { 'scanTry.failures': failed ? 1 : 0 } },
+    );
+    return row?.scanTry?.failures ?? 0;
   }
 }

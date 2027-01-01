@@ -49,6 +49,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     reason: 'Counts the support mailboxes of every tenant location by status; reads the status only, never an address, and writes nothing.',
   },
   {
+    file: 'ticketing/infrastructure/metrics/mongo-held-attachments.gauge.ts',
+    classes: ['MongoHeldAttachments'],
+    reason: 'Counts the attachments the antivirus holds in every tenant location (ADR-0193 §7); one number, never an id, a name or a tenant, and writes nothing.',
+  },
+  {
     file: 'shared/infrastructure/persistence/tenant-models.ts',
     classes: ['TenantModels'],
     reason: 'The registry of the models of each tenant location (ADR-0030 §2): registers them per database and hands each use the one of the tenant in context.',

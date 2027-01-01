@@ -546,7 +546,32 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
       expect((await world.repository.findHeldByScan(1)).map((file) => file.id)).toEqual([older.id]);
     });
 
-    it.each([ScanStatus.CLEAN, ScanStatus.INFECTED, ScanStatus.NOT_SCANNED])('keeps %s for a held file, once, and nothing else of the row changes', async (answer) => {
+    it('lists a file it tried behind the ones it did not, then the one tried longest ago first', async () => {
+      const files = [await received(ScanStatus.PENDING, at(1)), await received(ScanStatus.PENDING, at(2)), await received(ScanStatus.PENDING, at(3))];
+      const [first, second, third] = files.map((file) => file.id) as [string, string, string];
+      const order = async (): Promise<string[]> => (await world.repository.findHeldByScan(10)).map((file) => file.id);
+      await world.repository.noteScanTry(first, at(10), true);
+      expect(await order()).toEqual([second, third, first]);
+      await world.repository.noteScanTry(second, at(11), false);
+      await world.repository.noteScanTry(third, at(12), false);
+      expect(await order()).toEqual([first, second, third]);
+      await world.repository.noteScanTry(first, at(13), true);
+      expect(await order()).toEqual([second, third, first]);
+    });
+
+    it('counts the failed tries of a held file only, and nothing else of the row changes', async () => {
+      const file = await received(ScanStatus.PENDING);
+      expect(await world.repository.noteScanTry(file.id, at(1), false)).toBe(0);
+      expect(await world.repository.noteScanTry(file.id, at(2), true)).toBe(1);
+      expect(await world.repository.noteScanTry(file.id, at(3), false)).toBe(1);
+      expect(await world.repository.noteScanTry(file.id, at(4), true)).toBe(2);
+      expect((await world.repository.findById(file.id)).unwrap().toSnapshot()).toEqual(file.toSnapshot());
+      expect(await world.repository.settleScan(file.id, ScanStatus.UNSCANNABLE)).toBe(true);
+      expect(await world.repository.noteScanTry(file.id, at(5), true)).toBe(0);
+      expect(await world.repository.noteScanTry('not-an-id', at(5), true)).toBe(0);
+    });
+
+    it.each([ScanStatus.CLEAN, ScanStatus.INFECTED, ScanStatus.NOT_SCANNED, ScanStatus.UNSCANNABLE])('keeps %s for a held file, once, and nothing else of the row changes', async (answer) => {
       const file = await received(ScanStatus.PENDING);
       expect(await world.repository.settleScan(file.id, answer)).toBe(true);
       expect((await world.repository.findById(file.id)).unwrap().toSnapshot()).toEqual({ ...file.toSnapshot(), scanStatus: answer });
@@ -582,7 +607,9 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
       await inTenant(OTHER_TENANT_ID, async () => {
         expect(await world.repository.findHeldByScan(10)).toEqual([]);
         expect(await world.repository.settleScan(file.id, ScanStatus.CLEAN)).toBe(false);
+        expect(await world.repository.noteScanTry(file.id, at(1), true)).toBe(0);
       });
+      expect(await world.repository.noteScanTry(file.id, at(1), true)).toBe(1);
       expect(await scanOf(file.id)).toBe(ScanStatus.PENDING);
     });
   });
