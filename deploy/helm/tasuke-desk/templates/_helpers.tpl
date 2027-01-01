@@ -44,6 +44,10 @@ BOOTSTRAP_ADMIN_SUBJECT with a value in api.env or api.extraEnv. A BOOTSTRAP_ADM
 {{- printf "%s-doctor" (include "tasuke.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
+{{- define "tasuke.clamavName" -}}
+{{- printf "%s-clamav" (include "tasuke.fullname" .) | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
 {{- define "tasuke.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create }}
 {{- default (include "tasuke.apiName" .) .Values.serviceAccount.name }}
@@ -266,6 +270,16 @@ Environment of the API image, shared by the API Deployment and the migrations Jo
 {{ include "tasuke.attachmentsEnv" . }}
 {{- include "tasuke.articleVideosEnv" . }}
 {{ include "tasuke.gmailEnv" . }}
+{{- if .Values.clamav.enabled }}
+{{- include "tasuke.assertNotReserved" (dict "env" .Values.api.env "key" "api" "reserved" (list "MALWARE_SCANNER" "CLAMAV_HOST" "CLAMAV_PORT")) }}
+# ADR-0193: the chart's own ClamAV.
+- name: MALWARE_SCANNER
+  value: clamav
+- name: CLAMAV_HOST
+  value: {{ include "tasuke.clamavName" . | quote }}
+- name: CLAMAV_PORT
+  value: "3310"
+{{- end }}
 {{- if .Values.api.metrics.enabled }}
 - name: METRICS_ENABLED
   value: "true"

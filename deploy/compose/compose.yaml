@@ -8,7 +8,8 @@
 # and the Google values in `api.env`. None of these files is ever committed; back the secrets up (docs/14).
 # `./scripts/install.sh` does all of that from a few questions (or flags), validates and can start the stack.
 # `./scripts/next-steps.sh` prints what is left; `docker compose run --rm api doctor` diagnoses the installation (docs/14).
-# With an external MongoDB (Atlas), add compose.external-mongo.yaml (docs/13, "MongoDB externo").
+# With an external MongoDB (Atlas), add compose.external-mongo.yaml (docs/13, "MongoDB externo"). For an antivirus of the
+# attachments, add compose.clamav.yaml (docs/13, "Antivirus").
 #
 # The API and panel images are the published ones (docs/16): ${TASUKE_REGISTRY}/tasuke-api:${TASUKE_VERSION}, from
 # GHCR by default, which needs `docker login ghcr.io` while the packages are private. To build them from the source

@@ -1,0 +1,191 @@
+{{- if .Values.clamav.enabled }}
+{{- $c := .Values.clamav }}
+# ADR-0193 §6: the antivirus of the attachments, one for every API pod. It runs without root, on a read-only filesystem.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tasuke.clamavName" . }}
+  labels:
+    {{- include "tasuke.labels" . | nindent 4 }}
+    app.kubernetes.io/component: clamav
+data:
+  {{- (.Files.Glob "files/*.conf").AsConfig | nindent 2 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "tasuke.clamavName" . }}
+  labels:
+    {{- include "tasuke.labels" . | nindent 4 }}
+    app.kubernetes.io/component: clamav
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "tasuke.selectorLabels" (dict "ctx" . "component" "clamav") | nindent 4 }}
+  ports:
+    - name: clamd
+      port: 3310
+      targetPort: clamd
+      protocol: TCP
+---
+# Its port has no password and no encryption: only the API and its doctor (`helm test`) may reach it. Needs a cluster that
+# enforces NetworkPolicy, like api.networkPolicy. Egress is not restricted: it downloads its signatures.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tasuke.clamavName" . }}
+  labels:
+    {{- include "tasuke.labels" . | nindent 4 }}
+    app.kubernetes.io/component: clamav
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tasuke.selectorLabels" (dict "ctx" . "component" "clamav") | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        {{- range $component := list "api" "doctor" }}
+        - podSelector:
+            matchLabels:
+              {{- include "tasuke.selectorLabels" (dict "ctx" $ "component" $component) | nindent 14 }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: clamd
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tasuke.clamavName" . }}
+  labels:
+    {{- include "tasuke.labels" . | nindent 4 }}
+    app.kubernetes.io/component: clamav
+spec:
+  # One is enough: while it restarts, the files of an e-mail wait and an upload asks to try again (ADR-0193 §2).
+  replicas: 1
+  revisionHistoryLimit: 5
+  # Never two at once: each one takes the memory of clamav.resources, and a claim may belong to one pod only.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "tasuke.selectorLabels" (dict "ctx" . "component" "clamav") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tasuke.labels" . | nindent 8 }}
+        app.kubernetes.io/component: clamav
+      annotations:
+        # A change of its settings starts a new pod: clamd reads them only then.
+        checksum/config: {{ (.Files.Glob "files/*.conf").AsConfig | sha256sum }}
+        {{- with $c.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      # It never calls the Kubernetes API, nor AWS.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # The `clamav` user of the image.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # clamd does not start without signatures. The ones of the image are older, but they are there without a download.
+        - name: signatures
+          image: {{ include "tasuke.image" (dict "ctx" . "image" $c.image "key" "clamav") | quote }}
+          imagePullPolicy: {{ $c.image.pullPolicy }}
+          command: ["sh", "-c", "ls /signatures/main.c?d > /dev/null 2>&1 || cp /var/lib/clamav/* /signatures/"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - name: signatures
+              mountPath: /signatures
+      containers:
+        - name: clamav
+          image: {{ include "tasuke.image" (dict "ctx" . "image" $c.image "key" "clamav") | quote }}
+          imagePullPolicy: {{ $c.image.pullPolicy }}
+          # Not the image's start script: it keeps running when clamd dies, and Kubernetes would see that only through liveness.
+          command: ["sh", "-c", "freshclam --daemon --foreground --stdout & exec clamd --foreground"]
+          ports:
+            - name: clamd
+              containerPort: 3310
+              protocol: TCP
+          # clamdcheck.sh is the image's own check: it asks clamd for an answer.
+          startupProbe:
+            exec:
+              command: ["clamdcheck.sh"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            exec:
+              command: ["clamdcheck.sh"]
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 5
+          readinessProbe:
+            exec:
+              command: ["clamdcheck.sh"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            {{- toYaml $c.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            # File by file: /etc/clamav also holds the certificate that verifies the signatures, and clamd needs it.
+            {{- range $file := list "clamd.conf" "freshclam.conf" }}
+            - name: config
+              mountPath: /etc/clamav/{{ $file }}
+              subPath: {{ $file }}
+              readOnly: true
+            {{- end }}
+            - name: signatures
+              mountPath: /var/lib/clamav
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "tasuke.clamavName" . }}
+        - name: signatures
+          {{- if $c.signaturesClaim }}
+          persistentVolumeClaim:
+            claimName: {{ $c.signaturesClaim }}
+          {{- else }}
+          # The signatures, and room for a new set while it is downloaded.
+          emptyDir:
+            sizeLimit: 2Gi
+          {{- end }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ $c.tmpSizeLimit }}
+      {{- with $c.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $c.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $c.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

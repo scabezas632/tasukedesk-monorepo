@@ -1,0 +1,66 @@
+# Optional override: an antivirus for the attachments, ClamAV, in a container of its own (ADR-0193;
+# docs/13-instalacion/03-configuracion.md, "Antivirus"). It takes 3 to 4 GiB of memory, always. To turn it on, in `.env`:
+#
+#   COMPOSE_FILE=compose.yaml:compose.clamav.yaml
+#
+# adding it at the end of the list when there is one already (compose.external-mongo.yaml, compose.build.yaml), then
+# `docker compose up -d`. `scripts/install.sh --force` keeps it. While ClamAV does not answer, the desk keeps working: an
+# e-mail opens its ticket and its files wait, blocked, until it is back. `docker compose run --rm api doctor` checks it.
+
+services:
+  clamav:
+    # ClamAV's own image, for linux/amd64 only.
+    image: clamav/clamav:1.5.5
+    restart: unless-stopped
+    user: clamav
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Not the image's start script: it keeps running when clamd dies, and Docker would never start it again.
+    entrypoint: ["sh", "-c", "freshclam --daemon --foreground --stdout & exec clamd --foreground"]
+    volumes:
+      # Docker fills it from the image the first time, so it scans from the start and only downloads what is new.
+      - clamav-signatures:/var/lib/clamav
+      # Where it unpacks what it scans: on disk, never in its memory limit.
+      - clamav-tmp:/tmp
+      - ./clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+      - ./clamav/freshclam.conf:/etc/clamav/freshclam.conf:ro
+    networks:
+      - antivirus
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 4g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  api:
+    environment:
+      MALWARE_SCANNER: clamav
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
+    # It does not wait for ClamAV to start: the desk never depends on it.
+    networks:
+      - antivirus
+
+networks:
+  # The API and ClamAV only: its port has no password and no encryption, and it is never published. It reaches the
+  # internet to download its signatures.
+  antivirus:
+
+volumes:
+  clamav-signatures:
+  clamav-tmp:

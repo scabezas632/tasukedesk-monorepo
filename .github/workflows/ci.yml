@@ -404,6 +404,9 @@ jobs:
   # fails when the suite is skipped. The image is pinned by tag and digest: 8.3.13, the `latest` of 2026-10-14 the suite
   # was written against (mongot 1.77.0, https://hub.docker.com/r/mongodb/mongodb-atlas-local/tags). The suite took about
   # 30 s locally; the image is about 650 MB to pull.
+  # ADR-0193 §1, §4, §7: the same job runs the ClamAV adapter and its `doctor` check (*.clamd.spec.ts) against a real clamd, rather
+  # than one more job past the concurrency limit. The image carries its signatures (freshclam is off: no download, and the
+  # same ones every run), about 160 MB to pull and 1 GiB of memory; clamd is up in about 15 s and the suite takes 5 s.
   api-atlas-search:
     needs: changes
     if: needs.changes.outputs.api == 'true'
@@ -414,6 +417,9 @@ jobs:
       # The host port (bound to 127.0.0.1 only) and the readiness timeout, each defined once for the steps below.
       ATLAS_LOCAL_PORT: '27027'
       ATLAS_LOCAL_READY_SECONDS: '180'
+      CLAMAV_IMAGE: clamav/clamav:1.5.5@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
+      CLAMAV_PORT_ON_HOST: '33310'
+      CLAMAV_READY_SECONDS: '120'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -423,6 +429,12 @@ jobs:
       # container: the readiness wait below is bounded, and the last step prints the container's logs on failure.
       - name: Start Atlas Search (mongodb-atlas-local)
         run: docker run -d --name atlas-local -p "127.0.0.1:$ATLAS_LOCAL_PORT:27017" "$ATLAS_LOCAL_IMAGE"
+
+      # With the settings the kit and the chart install: they decide what it calls clean (ADR-0193 §4), so the suite tests them too.
+      - name: Start ClamAV
+        run: |
+          docker run -d --name clamav -p "127.0.0.1:$CLAMAV_PORT_ON_HOST:3310" --user clamav \
+            -v "$PWD/deploy/compose/clamav/clamd.conf:/etc/clamav/clamd.conf:ro" --entrypoint clamd "$CLAMAV_IMAGE" --foreground
 
       - run: corepack enable
 
@@ -472,9 +484,38 @@ jobs:
             exit 1
           }
 
-      - name: Logs of mongodb-atlas-local
+      # `clamdcheck.sh` is the image's own healthcheck; asked here, since Docker runs it every 30 s only.
+      - name: Wait for ClamAV
+        if: ${{ !cancelled() }}
+        run: |
+          deadline=$((SECONDS + CLAMAV_READY_SECONDS))
+          until docker exec clamav clamdcheck.sh > /dev/null 2>&1; do
+            if [ "$SECONDS" -ge "$deadline" ] || [ "$(docker inspect -f '{{.State.Running}}' clamav)" != true ]; then
+              echo "::error::clamd did not answer within $CLAMAV_READY_SECONDS s"
+              exit 1
+            fi
+            sleep 2
+          done
+          echo "clamd answers"
+
+      # Skipped without CLAMAV_TEST_ADDRESS, like the suite above: the JSON report must show that every test ran and passed.
+      - name: ClamAV adapter of the attachments, and its doctor check
+        if: ${{ !cancelled() }}
+        working-directory: apps/api
+        run: |
+          report="$RUNNER_TEMP/clamav-report.json"
+          CLAMAV_TEST_ADDRESS="127.0.0.1:$CLAMAV_PORT_ON_HOST" pnpm exec vitest run --project unit .clamd.spec --reporter=default --reporter=json --outputFile.json="$report"
+          jq -e '.numTotalTests > 0 and .numPassedTests == .numTotalTests' "$report" > /dev/null || {
+            jq '{numTotalTests, numPassedTests, numPendingTests, numTodoTests, numFailedTests}' "$report"
+            echo "::error::The ClamAV suite did not run every test (skipped or missing): is CLAMAV_TEST_ADDRESS set?"
+            exit 1
+          }
+
+      - name: Logs of mongodb-atlas-local and ClamAV
         if: failure()
-        run: docker logs --tail 200 atlas-local
+        run: |
+          docker logs --tail 200 atlas-local
+          docker logs --tail 100 clamav
 
   # The end-to-end suites `changes` selected, one job each, in parallel with `verify` (together they no longer fit its
   # timeout). The suite table (package, browser, timeout) lives in `changes`: a package that gains a `test:e2e` script
@@ -594,6 +635,9 @@ jobs:
           cp api.env.example api.env
           cp panel.env.example panel.env
           docker compose config --quiet
+          # The optional antivirus (ADR-0193 §6), with the settings the Helm chart gives it.
+          COMPOSE_FILE=compose.yaml:compose.clamav.yaml docker compose config --quiet
+          diff -r clamav ../helm/tasuke-desk/files
 
   # SP-13e: the Compose kit's scripts pass shellcheck, and the installer (deploy/compose/scripts/install.sh) writes,
   # refuses and validates as docs/13 says: piped answers, --non-interactive, --force with an external MongoDB, and
@@ -669,6 +713,9 @@ jobs:
             helm template tasuke-desk "$CHART" -n tasuke -f "$CHART/ci/$values.yaml" > "rendered-$values.yaml"
             kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" "rendered-$values.yaml"
           done
+          # The optional antivirus (ADR-0193 §6), which none of them turns on.
+          helm template tasuke-desk "$CHART" -n tasuke -f "$CHART/ci/ci-values.yaml" --set clamav.enabled=true > rendered-clamav.yaml
+          kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" rendered-clamav.yaml
 
       # ADR-0052: installs and upgrades with and without the generated Secret, `lookup` stood in for (lookupStubs).
       - name: Generated Secret on installs and upgrades
@@ -687,6 +734,11 @@ jobs:
       # only when set, and is refused when it is the current store. ADR-0170 §1: api.articleVideos renders ARTICLE_VIDEO_*.
       - name: Previous attachment store and store of the videos
         run: sh "$CHART/ci/file-stores-check.sh"
+
+      # ADR-0193 §6: clamav.enabled gives the API and its doctor the antivirus of the chart, which lets nobody else in, with
+      # the settings of the Compose kit.
+      - name: Antivirus
+        run: sh "$CHART/ci/clamav-check.sh"
 
       # ADR-0170 §8, ADR-0173 §8: customerPublicUrl and each of statusPublicUrls give their host to the API alone, with its
       # certificate and its DNS record, and are refused when that name is already in use.
