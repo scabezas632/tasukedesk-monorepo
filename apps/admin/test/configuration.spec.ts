@@ -275,11 +275,11 @@ test.describe('the configuration of a product', () => {
       await expect(page.getByRole('button', { name: message('config.teams.add') })).toHaveCount(0);
     });
 
-    test('a supervisor does not get it either: only the SLA, to read, and the quick replies', async ({ page }) => {
+    test('a supervisor does not get it either: only the SLA, to read, the quick replies and the reports', async ({ page }) => {
       const world = await seedWorkspace();
       const supervisor = await addAgent(world.productId, 'SUPERVISOR', 'Sara Supervisora');
       await signIn(page, supervisor);
-      await expect(productSection(page).getByRole('link')).toHaveText(sectionNames(['tickets', 'replies']));
+      await expect(productSection(page).getByRole('link')).toHaveText(sectionNames(['tickets', 'replies', 'reports']));
     });
   });
 

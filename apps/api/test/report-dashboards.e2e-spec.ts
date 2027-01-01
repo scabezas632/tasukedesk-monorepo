@@ -41,6 +41,7 @@ describe('the report dashboards of a product through the app', () => {
     const opened: string[] = [];
     for (let n = 0; n < 3; n += 1) opened.push(((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id);
     await w.dispatcher.drain();
+    w.clock.advance({ seconds: 1 }); // a period ends before the instant it is read at, and this clock stands still
 
     const body = { name: 'Support', periodDays: 7, minimumRole: 'AGENT', cards: [byTopic] };
     const { id } = (await w.as(w.http.post(route()), as(w.sam)).send(body).expect(201)).body as { id: string };
