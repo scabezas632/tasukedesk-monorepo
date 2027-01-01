@@ -29,6 +29,9 @@ describe('the contacts that did nothing for longer than their period', () => {
   let counted: Date[];
   let logger: FakeAppLogger;
   let requests: InMemoryPersonalDataRequestStore;
+  let leaves: Set<string>;
+  /** Who comes back while the run looks for the tickets of the page. */
+  let back: string[];
 
   beforeEach(() => {
     idle = [1, 2, 3, 4, 5].map(contact);
@@ -38,6 +41,8 @@ describe('the contacts that did nothing for longer than their period', () => {
     counted = [];
     logger = new FakeAppLogger();
     requests = new InMemoryPersonalDataRequestStore();
+    leaves = new Set();
+    back = [];
   });
 
   const run = (batch = 2) => {
@@ -51,18 +56,25 @@ describe('the contacts that did nothing for longer than their period', () => {
           if (context === 'contacts') idle = idle.filter(({ contactId }) => !target.contactIds.includes(contactId));
           return Promise.resolve();
         },
-        remaining: () => Promise.resolve(0),
+        remaining: (target) => Promise.resolve(target.contactIds.filter((id) => leaves.has(`${context}:${id}`)).length),
       });
     }
     return new EraseIdleContacts({
       idle: {
         startCounting: (at) => Promise.resolve(void counted.push(at)),
+        stillIdle: (ids, before) => Promise.resolve(idle.filter((it) => ids.includes(it.contactId) && it.lastActivityAt < before).map(({ contactId }) => contactId)),
         next: (before, limit, after) => Promise.resolve(idle.filter((it) => it.lastActivityAt < before && (after === undefined || it.lastActivityAt > after.lastActivityAt)).slice(0, limit)),
       },
       holders,
       requests,
       people: { byEmail: (email) => Promise.resolve(idle.filter(({ address }) => address === email).map(({ contactId }) => ({ contactId, email, displayName: '', companyName: null }))), byIds: () => Promise.resolve([]) },
-      personTickets: { openedBy: () => Promise.resolve([]), takenPartIn: () => Promise.resolve([]), whoHasTickets: (people) => Promise.resolve(people.map(({ contactId }) => contactId).filter((id) => withTickets.includes(id))) },
+      personTickets: {
+        openedBy: () => Promise.resolve([]), takenPartIn: () => Promise.resolve([]),
+        whoHasTickets: (people) => {
+          idle = idle.map((it) => (back.includes(it.contactId) ? { ...it, lastActivityAt: NOW } : it));
+          return Promise.resolve(people.map(({ contactId }) => contactId).filter((id) => withTickets.includes(id)));
+        },
+      },
       logger,
       batch,
     }).run({ cuts: CUTS, at: NOW, begun: [] });
@@ -92,6 +104,20 @@ describe('the contacts that did nothing for longer than their period', () => {
     expect(await run(3)).toEqual({ deleted: 4, more: true });
     expect(left()).toEqual([idOf(2)]);
     expect(logger.errors).toEqual([{ event: 'retention_contact_failed', fields: { contactId: idOf(2), reason: 'TypeError' } }]);
+  });
+
+  it('keep everything when they come back before their turn', async () => {
+    back = [idOf(2)];
+    expect(await run()).toEqual({ deleted: 3, more: true });
+    expect(left()).toEqual([2, 5].map(idOf));
+    expect(calls.flatMap(({ target }) => target.contactIds)).not.toContain(idOf(2));
+  });
+
+  it('are told when nothing failed and something of them is left', async () => {
+    leaves.add(`knowledge:${idOf(1)}`);
+    expect(await run(3)).toEqual({ deleted: 4, more: true });
+    expect(left()).toEqual([idOf(1)]);
+    expect(logger.errors).toEqual([{ event: 'retention_contact_failed', fields: { contactId: idOf(1), reason: 'SOMETHING_LEFT' } }]);
   });
 
   it('never hide the ones behind them when they fail, however many days', async () => {

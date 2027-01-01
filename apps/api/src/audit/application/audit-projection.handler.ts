@@ -14,7 +14,10 @@ const isUnaudited = (event: EventEnvelope): boolean =>
  * Feeds `audit_entries` from every outbox event (ADR-0021), except the changes of a personal quick reply (ADR-0080 §10) and the personal notices (ADR-0140 §3). Generic on purpose: it knows event envelopes,
  * not tickets. In Phase 2 this body becomes one more RabbitMQ consumer without changes.
  *
- * OPEN POINT: rebuilding the projection (drop `audit_entries` and replay the retained outbox) needs the inbox
+ * The outbox keeps only the delivered events of its last 90 days (ADR-0191 §6), and the trail lasts longer: NEVER drop `audit_entries` to rebuild it, only the entries whose event
+ * is still there. What is older cannot be written again.
+ *
+ * OPEN POINT: rebuilding the projection (those entries, from the retained outbox) needs the inbox
  * rows of the consumer `audit` to be reset first (delete `inbox` documents whose `consumer` is `audit`),
  * otherwise the inbox treats every replayed event as already processed. A rebuild tool is not part of Phase 1.
  */

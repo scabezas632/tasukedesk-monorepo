@@ -4,7 +4,7 @@ import { heldBack } from './held-back.js';
 import type { HeldBackDeps } from './held-back.js';
 import type { ExpiredTickets } from './ports/expired-tickets.js';
 import type { ErasureTarget, PersonalDataHolders } from './ports/personal-data-holder.js';
-import { failureOf } from './retention-applying.js';
+import { failureOf, SOMETHING_LEFT } from './retention-applying.js';
 import type { RetentionStep, RetentionStepInput, RetentionStepOutcome } from './retention-applying.js';
 
 /** How many tickets one run erases before it lets another task run. */
@@ -34,16 +34,23 @@ export class EraseExpiredTickets implements RetentionStep {
     const { tickets: held } = await heldBack(this.deps);
     const due = await expired.stillDue(begun, cuts, held);
     const left: string[] = [];
-    for (const ticketId of due) if (!(await this.erase(ticketId, cuts, at))) left.push(ticketId);
+    for (const ticketId of due) if ((await this.keptMeanwhile(ticketId, held)) || !(await this.erase(ticketId, cuts, at))) left.push(ticketId);
     const next = left.length >= batch ? [] : await expired.next(cuts, [...held, ...left], batch - left.length);
     return { deleted: due.length - left.length, more: next.length > 0, begun: [...left, ...next] };
+  }
+
+  /** An officer may keep one while the ones before it are erased. One that was held from the start and is due was erased already, and has to be finished. */
+  private async keptMeanwhile(ticketId: string, held: readonly string[]): Promise<boolean> {
+    return !held.includes(ticketId) && (await this.deps.requests.keptTickets()).includes(ticketId);
   }
 
   /** `false` when something of it is left. The ticket goes first: while it is not erased, nobody else touches what is theirs of it. */
   private async erase(ticketId: string, over: TicketCuts, at: Date): Promise<boolean> {
     const target: ErasureTarget = { contactIds: [], addresses: [], erased: [ticketId], inCopy: [], texts: [], kept: [], at, over };
     try {
-      return await this.deps.holders.eraseEverywhere(target);
+      const erased = await this.deps.holders.eraseEverywhere(target);
+      if (!erased) this.deps.logger.error('retention_ticket_failed', { ticketId, reason: SOMETHING_LEFT });
+      return erased;
     } catch (error) {
       this.deps.logger.error('retention_ticket_failed', { ticketId, reason: failureOf(error) });
       return false;

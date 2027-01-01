@@ -1,6 +1,6 @@
 import type { ErasureTarget, PersonalDataHolder } from '../../../privacy/application/ports/personal-data-holder.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
-import { toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import { emailDomainOf, normalizeEmail } from '../../domain/email.js';
 import type { ContactDoc } from './contact.schema.js';
 import type { PortalReturnDoc, PortalSessionDoc } from './portal-session.schema.js';
@@ -22,8 +22,10 @@ export class ContactsPersonalDataHolder implements PersonalDataHolder {
 
   constructor(private readonly deps: ContactsPersonalDataDeps) {}
 
-  async erase({ contactIds, addresses, idleBefore }: ErasureTarget): Promise<void> {
+  async erase(target: ErasureTarget): Promise<void> {
     const { contacts, sessions, returns, suggestions } = this.deps;
+    const { idleBefore } = target;
+    const { contactIds, addresses } = await this.withoutWhoCameBack(target);
     const ids = { $in: contactIds.map(toBinary) };
     await returns.updateMany({ _id: { $in: await this.returnsOf(addresses) } }, { $set: { taken: true }, $unset: { customer: 1 } }); // before the contact: it would open it again
     await contacts.deleteMany({ _id: ids, ...(idleBefore === undefined ? {} : { lastActivityAt: { $lt: idleBefore } }) });
@@ -36,6 +38,14 @@ export class ContactsPersonalDataHolder implements PersonalDataHolder {
     const ids = { $in: contactIds.map(toBinary) };
     const [contacts, sessions, returns] = await Promise.all([this.deps.contacts.countDocuments({ _id: ids }), this.deps.sessions.countDocuments({ contactId: ids }), this.returnsOf(addresses)]);
     return contacts + sessions + returns.length;
+  }
+
+  /** When nobody asked for it (ADR-0191 §6), who was here since then keeps their session and their return too. */
+  private async withoutWhoCameBack({ contactIds, addresses, idleBefore }: ErasureTarget): Promise<Pick<ErasureTarget, 'contactIds' | 'addresses'>> {
+    if (idleBefore === undefined) return { contactIds, addresses };
+    const back = await this.deps.contacts.find({ _id: { $in: contactIds.map(toBinary) }, lastActivityAt: { $gte: idleBefore } }, { projection: { 'pii.email': 1 } });
+    const [ids, emails] = [new Set(back.map(({ _id }) => fromBinary(_id))), new Set(back.map(({ pii }) => pii.email))];
+    return { contactIds: contactIds.filter((id) => !ids.has(id)), addresses: addresses.filter((address) => !emails.has(address)) };
   }
 
   /** The returns nobody used yet, which live for minutes, so there are few. Their address is as the product wrote it. */

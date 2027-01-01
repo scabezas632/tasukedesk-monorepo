@@ -90,6 +90,13 @@ describe('MongoExpiredTickets', () => {
     expect(await inTenant(OTHER_TENANT_ID, () => expired.hasImport('zendesk:7'))).toBe(false);
   });
 
+  it('finds what one was by its index, however many tickets there are', async () => {
+    for (let n = 1; n <= 40; n += 1) await ticket(n, { externalId: `zendesk:${n}`, importedFrom: 'ZENDESK' });
+    await ticket(41, { erasedAt: day('2027-01-01'), erasedImport: 'zendesk:41' });
+    expect(await documentsRead(db, 'tickets', () => expired.hasImport('zendesk:41'))).toBeLessThanOrEqual(1);
+    expect(await documentsRead(db, 'tickets', () => expired.hasImport('zendesk:7'))).toBe(0);
+  });
+
   it('never reads again the ones erased, which are more every day', async () => {
     for (let n = 1; n <= 40; n += 1) await ticket(n, { erasedAt: day('2026-01-01') });
     await ticket(41);

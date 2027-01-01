@@ -70,8 +70,8 @@ organización guarda sus [plazos](11-datos-personales.md#cuánto-se-guarda). Nun
 | Línea | Qué dice |
 |---|---|
 | `retention_applied` | Un lote borrado: `kind` (`TICKETS`, `CONTACTS`, `EVENTS` o `AUDIT`) y `deleted`, cuántos |
-| `retention_ticket_failed` | Un ticket que no se pudo terminar (`ticketId`). Se intenta otra vez en el lote siguiente |
-| `retention_contact_failed` | Lo mismo para un contacto (`contactId`), que espera al día siguiente |
+| `retention_ticket_failed` | Un ticket que no se pudo terminar (`ticketId`, `reason`). Se intenta otra vez en el lote siguiente. Con `SOMETHING_LEFT` nada falló, pero quedó algo suyo sin borrar |
+| `retention_contact_failed` | Lo mismo para un contacto (`contactId`, `reason`), que espera al día siguiente |
 | `retention_step_failed` | Un tipo de dato completo falló (`kind`). Los demás siguen, y ese vuelve al día siguiente |
 | `retention_run_failed` | No se pudo ni empezar. Vuelve al día siguiente |
 

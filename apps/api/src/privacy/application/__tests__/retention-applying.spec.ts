@@ -66,6 +66,16 @@ describe('what is deleted every day because its period is over', () => {
     expect(logger.errors).toEqual([{ event: 'retention_step_failed', fields: { kind: 'TICKETS', reason: 'Error' } }]); // never its message, which could name somebody
   });
 
+  it('tells it again when it could not be written down that something was deleted', async () => {
+    const tickets = step('TICKETS', () => Promise.resolve({ deleted: 1, more: true, begun: [ticketId(2)] }));
+    const record = events.record.bind(events);
+    events.record = () => Promise.reject(new Error('down'));
+    expect(await apply([tickets], [ticketId(1)])).toEqual({ begun: [ticketId(1)], runAt: TOMORROW }); // the one erased goes again, and erasing it twice changes nothing
+    events.record = record;
+    expect(await apply([tickets], [ticketId(1)])).toEqual({ begun: [ticketId(2)], runAt: NOW });
+    expect(events.events.map(({ payload }) => payload)).toEqual([{ kind: 'TICKETS', deleted: 1 }]);
+  });
+
   it('deletes nothing while nobody saved the periods', async () => {
     store = new InMemoryDataRetentionStore();
     expect(await apply([step('TICKETS', () => Promise.resolve({ deleted: 3, more: true }))], [ticketId(1)])).toEqual({ begun: [ticketId(1)], runAt: TOMORROW });
@@ -79,8 +89,10 @@ describe('what is deleted every day because its period is over', () => {
     let left: Map<string, number>;
     let broken: Set<string>;
     let requests: InMemoryPersonalDataRequestStore;
+    let onErase: () => Promise<void>;
 
     beforeEach(() => {
+      onErase = () => Promise.resolve();
       over = [1, 2, 3, 4, 5].map(ticketId);
       erased = [];
       calls = [];
@@ -94,12 +106,12 @@ describe('what is deleted every day because its period is over', () => {
       for (const context of ERASING_CONTEXTS) {
         holders.register({
           context,
-          erase: (target) => {
+          erase: async (target) => {
+            await onErase();
             const name = `${context}:${target.erased[0]}`;
             calls.push({ context, target });
-            if (broken.has(name)) return Promise.reject(new TypeError('ana'));
+            if (broken.has(name)) throw new TypeError('ana');
             if (context === 'ticketing' && !left.has(name)) erased.push(...target.erased);
-            return Promise.resolve();
           },
           remaining: ({ erased }) => Promise.resolve(left.get(`${context}:${erased[0]}`) ?? 0),
         });
@@ -138,7 +150,10 @@ describe('what is deleted every day because its period is over', () => {
       broken.add(`escalations:${ticketId(2)}`);
       expect(await run([1, 2, 3].map(ticketId))).toEqual({ deleted: 1, more: true, begun: [1, 2, 4].map(ticketId) });
       expect(calls.filter(({ target }) => target.erased[0] === ticketId(1)).map(({ context }) => context)).toEqual(['ticketing']); // nothing else is touched while the ticket is not erased
-      expect(logger.errors).toEqual([{ event: 'retention_ticket_failed', fields: { ticketId: ticketId(2), reason: 'TypeError' } }]);
+      expect(logger.errors).toEqual([
+        { event: 'retention_ticket_failed', fields: { ticketId: ticketId(1), reason: 'SOMETHING_LEFT' } },
+        { event: 'retention_ticket_failed', fields: { ticketId: ticketId(2), reason: 'TypeError' } },
+      ]);
     });
 
     it('wait for the next day when none of them could be erased', async () => {
@@ -161,6 +176,17 @@ describe('what is deleted every day because its period is over', () => {
       (await requests.save(request)).unwrap();
       expect(await run([ticketId(1)], 2)).toEqual({ deleted: 0, more: true, begun: [2, 3].map(ticketId) });
       expect(calls).toEqual([]);
+    });
+
+    it('are left alone when an officer keeps them while the ones before are erased', async () => {
+      const request = PersonalDataRequest.open({ sequence: 1, kind: 'ERASURE', person: { name: null, email: 'ana@example.test' }, askedOn: '2027-03-08', identityCheck: null, ticket: null }, ctx()).unwrap();
+      onErase = async () => {
+        onErase = () => Promise.resolve();
+        request.keep(ticketId(2), 'LEGAL_CLAIMS', ctx()).unwrap();
+        (await requests.save(request)).unwrap();
+      };
+      expect(await run([1, 2, 3].map(ticketId))).toMatchObject({ deleted: 2 });
+      expect(erased).toEqual([1, 3].map(ticketId));
     });
   });
 });

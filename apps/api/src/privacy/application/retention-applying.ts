@@ -49,6 +49,9 @@ export interface RetentionRun {
   readonly runAt: Date;
 }
 
+/** Nothing failed, and something of it is still there: the next run tries again. */
+export const SOMETHING_LEFT = 'SOMETHING_LEFT';
+
 /** What a log line may say of a failure: its message could name the person. */
 export const failureOf = (failure: unknown): string => (failure instanceof Error ? failure.name : 'unknown');
 
@@ -72,11 +75,11 @@ export class ApplyRetention {
       const ofTickets = kind === 'TICKETS';
       try {
         const done = await step.run({ cuts, at: ctx.now, begun: ofTickets ? begun : [] });
-        if (ofTickets) left = done.begun ?? [];
         if (done.deleted > 0) {
           logger.info('retention_applied', { kind, deleted: done.deleted });
           await events.record([eventOf('privacy.retention-applied', { type: 'DataRetention', id: current.id, productId: null }, { kind, deleted: done.deleted }, ctx)]);
         }
+        if (ofTickets) left = done.begun ?? []; // only once it is told: what was erased goes again otherwise, which changes nothing, and is told then
         if (done.more) return { begun: left, runAt: ctx.now };
       } catch (error) {
         logger.error('retention_step_failed', { kind, reason: failureOf(error) });

@@ -58,6 +58,16 @@ describe('MongoIdleContacts', () => {
     expect(await model.collection.countDocuments({ lastActivityAt: day(21) })).toBe(1);
   });
 
+  it('says who of them did not come back meanwhile', async () => {
+    await contact(1, day(5));
+    await contact(2, day(9)); // at that very moment: no longer before it
+    await contact(3, day(20));
+    await contact(4, null);
+    await contact(5, day(5), OTHER_TENANT_ID);
+    await contact(6, day(5)); // nobody asked for this one
+    expect(await idle.stillIdle([1, 2, 3, 4, 5, 99].map(idOf), day(9))).toEqual([idOf(1)]);
+  });
+
   it('reads only the page, however many there are', async () => {
     for (let n = 1; n <= 40; n += 1) await contact(n, day(n));
     expect(await documentsRead(db, 'contacts', () => idle.next(day(30), 5))).toBeLessThanOrEqual(6);

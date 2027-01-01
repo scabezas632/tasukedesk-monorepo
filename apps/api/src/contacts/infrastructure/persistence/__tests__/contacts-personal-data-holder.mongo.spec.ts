@@ -82,10 +82,16 @@ describe('ContactsPersonalDataHolder', () => {
     const setActivity = (id: string, lastActivityAt: Date) => models.contacts.collection.updateOne({ _id: toBinary(id) }, { $set: { lastActivityAt } });
     await setActivity(ANA, new Date('2025-01-31T23:59:59.999Z'));
     await setActivity(EVA, new Date('2025-02-01T00:00:00.000Z'));
-    const byPeriod = target({ contactIds: [ANA, EVA], addresses: [], idleBefore: new Date('2025-02-01T00:00:00.000Z') });
+    await session(21, ANA);
+    await session(22, EVA);
+    await returned('t1', 'ana@own-domain.test');
+    await returned('t2', 'eva@acme.test');
+    const byPeriod = target({ contactIds: [ANA, EVA], addresses: ['ana@own-domain.test', 'eva@acme.test'], idleBefore: new Date('2025-02-01T00:00:00.000Z') });
     await holder.erase(byPeriod);
     expect((await models.contacts.collection.find({}).toArray()).map(({ _id }) => fromBinary(_id as never))).toEqual([EVA]);
-    expect(await holder.remaining(byPeriod)).toBe(1);
+    expect((await models.sessions.collection.find({}).toArray()).map(({ secretHash }) => secretHash as string)).toEqual(['s22']); // who came back stays signed in
+    expect((await models.returns.collection.find({}).sort({ _id: 1 }).toArray()).map(({ taken }) => taken as boolean)).toEqual([true, false]);
+    expect(await holder.remaining(byPeriod)).toBe(3); // so the run says that it did not finish with everybody
   });
 
   it('counts again the domains of their addresses, once they are gone, so that none of them is suggested as a company', async () => {

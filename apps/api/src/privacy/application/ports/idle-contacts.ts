@@ -10,4 +10,6 @@ export interface IdleContacts {
   startCounting(at: Date): Promise<void>;
   /** Who did nothing since `before`, with a ticket or not: the longest idle first, and `after` the last one of the page before. */
   next(before: Date, limit: number, after?: IdleContact): Promise<readonly IdleContact[]>;
+  /** The ones among these that did not come back meanwhile. */
+  stillIdle(contactIds: readonly string[], before: Date): Promise<readonly string[]>;
 }

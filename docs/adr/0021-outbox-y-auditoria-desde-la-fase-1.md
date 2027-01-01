@@ -36,7 +36,9 @@ por los eventos del outbox, y no la consulta directa del outbox:
 - La proyección tiene sus propios índices (ticket, derivación, actor, fecha) y su propio ciclo de
   retención y anonimización, independientes del transporte.
 - Como los eventos se conservan, la proyección se puede reconstruir y alimentar a otras
-  (estadísticas, Fase 4).
+  (estadísticas, Fase 4). Con los plazos del [ADR-0191](0191-derechos-sobre-los-datos-personales.md) §6 esto vale
+  solo para los eventos que siguen en el outbox: los entregados se borran a los 90 días, así que la auditoría
+  anterior no se puede volver a escribir y nunca se borra para reconstruirla.
 
 Cada entrada guarda: tipo de evento, agregado e id, `productId`, actor (`type` e id), fecha
 (`occurredAt`), `correlationId` y los hechos del evento (ids, estado anterior y nuevo). Nunca

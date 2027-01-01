@@ -83,6 +83,17 @@ describe('ResolveContact against MongoDB', () => {
     }
   });
 
+  it('resolves every one of several requests at once of who was away for more than a day (ADR-0191 §6)', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      await Promise.all([contacts.deleteMany({}), outbox.deleteMany({})]);
+      const contactId = expectOk(await resolve.execute({ actor: SYSTEM, systemUser: claims('user-1', 'jane@acme.example.com') })).contactId;
+      await contacts.updateMany({}, { $set: { lastActivityAt: new Date('2020-01-01T00:00:00.000Z') } });
+      const results = await Promise.all(Array.from({ length: 6 }, () => resolve.execute({ actor: SYSTEM, systemUser: claims('user-1', 'jane@acme.example.com') })));
+      expect(results.map((r) => expectOk(r).contactId)).toEqual(Array.from({ length: 6 }, () => contactId));
+      expect((await contacts.findOne({}).lean())?.lastActivityAt?.getFullYear()).toBeGreaterThan(2020);
+    }
+  });
+
   it('resolves two identities that arrive with the same address at the same time to one contact holding both', async () => {
     for (let round = 0; round < 5; round += 1) {
       await Promise.all([contacts.deleteMany({}), outbox.deleteMany({})]);

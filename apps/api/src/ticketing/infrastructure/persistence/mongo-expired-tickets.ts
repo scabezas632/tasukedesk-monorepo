@@ -47,6 +47,6 @@ export class MongoExpiredTickets implements ExpiredTickets {
 
   /** Whether one that was erased by its period had been brought from another help desk with that `externalId`: the import does not bring it back (ADR-0191 §8). */
   async hasImport(externalId: string): Promise<boolean> {
-    return (await this.tickets.driver.countDocuments({ erasedImport: externalId })) > 0;
+    return (await this.tickets.driver.countDocuments({ erasedImport: { $type: 'string', $eq: externalId } })) > 0; // the type too: the index is only of the ones that have it
   }
 }

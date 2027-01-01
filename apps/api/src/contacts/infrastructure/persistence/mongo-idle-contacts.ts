@@ -17,4 +17,9 @@ export class MongoIdleContacts implements IdleContacts {
     const docs = await this.contacts.driver.find({ lastActivityAt: { $type: 'date', $lt: before, ...from }, ...rest }, { projection: { 'pii.email': 1, lastActivityAt: 1 }, sort: { lastActivityAt: 1, _id: 1 }, limit });
     return docs.flatMap(({ _id, pii, lastActivityAt }) => (lastActivityAt instanceof Date ? [{ contactId: fromBinary(_id), address: pii.email, lastActivityAt }] : []));
   }
+
+  async stillIdle(contactIds: readonly string[], before: Date): Promise<readonly string[]> {
+    const docs = await this.contacts.driver.find({ _id: { $in: contactIds.map(toBinary) }, lastActivityAt: { $type: 'date', $lt: before } }, { projection: { _id: 1 } });
+    return docs.map(({ _id }) => fromBinary(_id));
+  }
 }
