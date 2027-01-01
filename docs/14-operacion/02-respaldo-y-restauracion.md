@@ -132,12 +132,13 @@ eliminarlo otra vez antes de abrir el servicio,** y de eso se ocupa el rol `priv
 registro de eliminaciones y repite cada una, en todas las organizaciones. No envía nada a nadie y se puede repetir.
 
 **`scripts/restore.sh` ya lo hace.** Guarda aparte el registro antes de reemplazar la base, y lo devuelve después. Si alguna
-eliminación no se puede repetir, deja la API y el panel detenidos. Entonces:
+eliminación no se puede repetir, deja la API y el panel detenidos. Corregida la causa, los tres pasos van juntos: si el
+primero no termina en 0, el servicio no se abre y no se borra lo que el script guardó aparte del registro.
 
 ```bash
-docker compose run --rm api privacy reapply     # corregida la causa, hasta que termine en 0
-docker compose up -d --wait
-rm -rf backups/erasure-register                 # lo que el script guardó aparte del registro
+docker compose run --rm api privacy reapply &&
+  docker compose up -d --wait &&
+  rm -rf backups/erasure-register
 ```
 
 | Código de salida | Significado |
