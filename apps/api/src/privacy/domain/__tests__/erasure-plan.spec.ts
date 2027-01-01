@@ -92,8 +92,8 @@ describe('what an erasure takes (ADR-0191 §1, §4)', () => {
 
   it('is only for an erasure that is open', () => {
     const marks = { contactIds: [ANA], addresses: [] };
-    const access = open('ACCESS');
-    for (const refused of [access.mark(marks, ctx), access.keep(TICKET, 'LEGAL_DUTY', ctx), access.stopKeeping(TICKET, ctx)]) expect(refused.unwrapErr()).toBeInstanceOf(PersonalDataRequestNotErasureError);
+    const correction = open('RECTIFICATION');
+    for (const refused of [correction.mark(marks, ctx), correction.keep(TICKET, 'LEGAL_DUTY', ctx), correction.stopKeeping(TICKET, ctx)]) expect(refused.unwrapErr()).toBeInstanceOf(PersonalDataRequestNotErasureError);
     const closed = open();
     closed.reject('WITHDRAWN', ctx).unwrap();
     for (const refused of [closed.mark(marks, ctx), closed.keep(TICKET, 'LEGAL_DUTY', ctx), closed.stopKeeping(TICKET, ctx)]) expect(refused.unwrapErr()).toBeInstanceOf(PersonalDataRequestClosedError);

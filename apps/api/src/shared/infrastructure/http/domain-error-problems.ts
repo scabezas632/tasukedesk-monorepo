@@ -4,6 +4,8 @@ import {
   PersonalDataErasureConfirmedError,
   PersonalDataErasureNotDoneError,
   PersonalDataErasureNotStoppedError,
+  PersonalDataFileNotReadyError,
+  PersonalDataRequestNotDisclosureError,
   PersonalDataErasureStartedError,
   PersonalDataExternalCopiesPendingError,
   PersonalDataIdentityNotCheckedError,
@@ -968,6 +970,8 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [PersonalDataErasureStartedError, 409, 'Personal data erasure started'],
   [PersonalDataExternalCopiesPendingError, 409, 'Personal data external copies pending'],
   [PersonalDataErasureNotStoppedError, 409, 'Personal data erasure not stopped'],
+  [PersonalDataRequestNotDisclosureError, 409, 'Personal data request not disclosure'],
+  [PersonalDataFileNotReadyError, 409, 'Personal data file not ready'],
   // ADR-0173 §3: the components of Shirase.
   [ServiceCatalogNotAllowedError, 403, 'Component administration not allowed'],
   [InvalidServiceCatalogDataError, 422, 'Invalid component data'],

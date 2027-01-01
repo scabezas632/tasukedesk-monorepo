@@ -6,6 +6,8 @@ import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { PersonalDataRequestPage, PersonalDataRequestReader } from '../../application/ports/personal-data-request.reader.js';
+import { NOTHING_DISCLOSED } from '../../domain/data-file.js';
+import type { Disclosure } from '../../domain/data-file.js';
 import { PersonalDataRequest } from '../../domain/personal-data-request.js';
 import type { ErasureRun } from '../../domain/erasure-run.js';
 import type { PersonalDataRequestSnapshot } from '../../domain/personal-data-request.js';
@@ -40,6 +42,37 @@ const runDocOf = ({ reach, confirmedBy, counts, steps, external, ...times }: Era
   external: external.map((one) => ({ ...one, copies: one.copies.map((copy) => ({ ...copy, ticketId: toBinary(copy.ticketId) })), doneBy: one.doneBy === null ? null : toBinary(one.doneBy) })),
 });
 
+/** One opened before it existed has nothing yet. */
+const disclosureOf = ({ kind, disclosure, pii }: PersonalDataRequestDoc): Disclosure | null => {
+  if (kind !== 'ACCESS' && kind !== 'PORTABILITY') return null;
+  if (disclosure == null) return NOTHING_DISCLOSED;
+  const { contactIds, file } = disclosure;
+  return {
+    contactIds: contactIds.map(fromBinary),
+    addresses: pii?.copyAddresses ?? [],
+    extract: pii?.extract ?? '',
+    file:
+      file === null
+        ? null
+        : {
+            id: fromBinary(file.id),
+            language: file.language,
+            state: file.state,
+            askedAt: file.askedAt,
+            askedBy: fromBinary(file.askedBy),
+            endedAt: file.endedAt,
+            expiresAt: file.expiresAt,
+            size: file.size,
+            counts: file.counts === null ? null : { tickets: file.counts.tickets, messages: file.counts.messages, files: file.counts.files, withheld: file.counts.withheld },
+            downloads: file.downloads,
+          },
+  };
+};
+const disclosureDocOf = ({ contactIds, file }: Disclosure) => ({
+  contactIds: contactIds.map(toBinary),
+  file: file === null ? null : { ...file, id: toBinary(file.id), askedBy: toBinary(file.askedBy) },
+});
+
 const snapshotOf = (doc: PersonalDataRequestDoc): PersonalDataRequestSnapshot => ({
   id: fromBinary(doc._id),
   version: doc.version,
@@ -61,6 +94,7 @@ const snapshotOf = (doc: PersonalDataRequestDoc): PersonalDataRequestSnapshot =>
           texts: doc.erasure.texts.map(fromBinary),
         },
   run: doc.run == null ? null : runOf(doc.run, doc.pii?.erasedAddresses ?? []),
+  disclosure: disclosureOf(doc),
   outcome: doc.outcome === null ? null : { result: doc.outcome.result, reason: doc.outcome.reason, at: doc.outcome.at, by: fromBinary(doc.outcome.by) },
   openedBy: fromBinary(doc.openedBy),
   openedAt: doc.openedAt,
@@ -70,7 +104,15 @@ const documentOf = (s: PersonalDataRequestSnapshot) => ({
   _id: toBinary(s.id),
   sequence: s.sequence,
   kind: s.kind,
-  pii: s.person === null ? null : { ...s.person, copyAddresses: s.erasure === null ? [] : [...s.erasure.addresses], ...(s.run?.reach == null ? {} : { erasedAddresses: [...s.run.reach.addresses] }) },
+  pii:
+    s.person === null
+      ? null
+      : {
+          ...s.person,
+          copyAddresses: [...(s.erasure ?? s.disclosure)?.addresses ?? []],
+          ...(s.run?.reach == null ? {} : { erasedAddresses: [...s.run.reach.addresses] }),
+          ...(s.disclosure === null ? {} : { extract: s.disclosure.extract }),
+        },
   askedOn: s.askedOn,
   dueOn: s.dueOn,
   identityCheck: s.identityCheck,
@@ -78,6 +120,7 @@ const documentOf = (s: PersonalDataRequestSnapshot) => ({
   extension: s.extension === null ? null : { ...s.extension, by: toBinary(s.extension.by) },
   erasure: s.erasure === null ? null : { contactIds: s.erasure.contactIds.map(toBinary), kept: s.erasure.kept.map((ticket) => ({ ...ticket, ticketId: toBinary(ticket.ticketId), by: toBinary(ticket.by) })), texts: s.erasure.texts.map(toBinary) },
   run: s.run === null ? null : runDocOf(s.run),
+  disclosure: s.disclosure === null ? null : disclosureDocOf(s.disclosure),
   closed: s.outcome !== null,
   outcome: s.outcome === null ? null : { ...s.outcome, by: toBinary(s.outcome.by) },
   openedBy: toBinary(s.openedBy),

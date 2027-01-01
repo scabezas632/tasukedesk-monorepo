@@ -6,6 +6,8 @@ import type { Result } from '../../shared/kernel/result.js';
 import { characterCount } from '../../shared/kernel/text.js';
 import { answerDayOf, dayOf, extendedDayOf, isRequestDay } from './deadline.js';
 import type { RequestDay } from './deadline.js';
+import { FILE_KEPT_MS, MAX_EXTRACT, NOTHING_DISCLOSED, storedFileOf } from './data-file.js';
+import type { DataFile, DataFileCounts, Disclosure, FileLanguage } from './data-file.js';
 import { addressOf, marksOf, NOBODY_MARKED, sameMarks } from './erasure-plan.js';
 import type { ErasurePlan, KeepReason, PersonMarks } from './erasure-plan.js';
 import { countsOf, ERASURE_DELAY_MS, NOT_TRIED, sameReach, widened } from './erasure-run.js';
@@ -19,9 +21,11 @@ import {
   PersonalDataErasureNotStoppedError,
   PersonalDataErasureStartedError,
   PersonalDataExternalCopiesPendingError,
+  PersonalDataFileNotReadyError,
   PersonalDataIdentityNotCheckedError,
   PersonalDataPersonNotMarkedError,
   PersonalDataRequestClosedError,
+  PersonalDataRequestNotDisclosureError,
   PersonalDataRequestNotErasureError,
   PersonalDataRequestNotExtendableError,
 } from './privacy.errors.js';
@@ -82,6 +86,8 @@ export interface PersonalDataRequestSnapshot {
   readonly erasure: ErasurePlan | null;
   /** The erasure once it is confirmed; `null` until then, and again when it is cancelled. */
   readonly run: ErasureRun | null;
+  /** Of who asks to see their data or to take them away; `null` for the other kinds. */
+  readonly disclosure: Disclosure | null;
   readonly outcome: RequestOutcome | null;
   readonly openedBy: string;
   readonly openedAt: Date;
@@ -98,11 +104,13 @@ export interface NewPersonalDataRequest {
 }
 
 export type ErasurePlanRefusal = PersonalDataRequestClosedError | PersonalDataRequestNotErasureError | PersonalDataErasureConfirmedError;
+export type DisclosureRefusal = PersonalDataRequestClosedError | PersonalDataRequestNotDisclosureError;
 type ExternalRefusal = InvalidPersonalDataRequestError | PersonalDataRequestClosedError | PersonalDataRequestNotErasureError;
 type RequestFact =
   | 'opened' | 'identity-checked' | 'extended' | 'person-marked' | 'ticket-kept' | 'ticket-not-kept' | 'text-chosen' | 'text-not-chosen' | 'answered' | 'rejected'
   | 'erasure-confirmed' | 'erasure-cancelled' | 'erasure-blocked' | 'erasure-started' | 'erasure-widened' | 'erasure-step-done' | 'erasure-step-failed' | 'erasure-retried' | 'erasure-finished'
-  | 'external-copies-erased' | 'external-copies-pending';
+  | 'external-copies-erased' | 'external-copies-pending'
+  | 'extract-written' | 'file-asked' | 'file-ready' | 'file-failed' | 'file-downloaded' | 'file-deleted';
 
 function personOf({ name, email }: RequestPerson): Result<RequestPerson, InvalidPersonalDataRequestError> {
   const address = addressOf(email);
@@ -145,6 +153,7 @@ export class PersonalDataRequest extends AggregateRoot<string> {
       extension: null,
       erasure: kind === 'ERASURE' ? NOBODY_MARKED : null,
       run: null,
+      disclosure: kind === 'ACCESS' || kind === 'PORTABILITY' ? NOTHING_DISCLOSED : null,
       outcome: null,
       openedBy: agentOf(ctx),
       openedAt: ctx.now,
@@ -208,15 +217,83 @@ export class PersonalDataRequest extends AggregateRoot<string> {
 
   /** Who the person is among our contacts, and the addresses of theirs that are only in copy: what was marked before is replaced. */
   mark(marks: PersonMarks, ctx: DomainContext): Result<void, InvalidPersonalDataRequestError | ErasurePlanRefusal> {
-    const plan = this.planToChange();
-    if (plan.isErr()) return plan;
+    const { disclosure } = this.state;
+    const before = disclosure === null ? this.planToChange() : this.isClosed ? Err(new PersonalDataRequestClosedError()) : Ok(disclosure);
+    if (before.isErr()) return before;
     const next = marksOf(marks);
     if (next.isErr()) return next;
     const { contactIds, addresses } = next.unwrap();
-    if (sameMarks(plan.unwrap(), next.unwrap())) return Ok(undefined);
-    this.state = { ...this.state, erasure: { ...plan.unwrap(), contactIds, addresses } };
+    if (sameMarks(before.unwrap(), next.unwrap())) return Ok(undefined);
+    if (disclosure === null) this.state = { ...this.state, erasure: { ...(this.state.erasure ?? NOBODY_MARKED), contactIds, addresses } };
+    else this.disclose({ contactIds, addresses }, ctx);
     this.emit('person-marked', { contacts: contactIds.length, addresses: addresses.length }, ctx);
     return Ok(undefined);
+  }
+
+  /** What is read to prepare the file, while the request is open. */
+  disclosureToRead(): Result<Disclosure, DisclosureRefusal> {
+    if (this.state.disclosure === null) return Err(new PersonalDataRequestNotDisclosureError());
+    return this.isClosed ? Err(new PersonalDataRequestClosedError()) : Ok(this.state.disclosure);
+  }
+
+  /** What the officer tells of the internal texts. Empty: nothing of them. */
+  writeExtract(typed: string, ctx: DomainContext): Result<void, DisclosureRefusal | InvalidPersonalDataRequestError> {
+    const disclosure = this.disclosureToRead();
+    if (disclosure.isErr()) return disclosure;
+    const extract = typed.replace(/\r\n?/g, '\n').normalize('NFC').trim();
+    if (characterCount(extract) > MAX_EXTRACT) return Err(new InvalidPersonalDataRequestError('extract'));
+    if (extract === disclosure.unwrap().extract) return Ok(undefined);
+    this.disclose({ extract }, ctx);
+    this.emit('extract-written', {}, ctx);
+    return Ok(undefined);
+  }
+
+  /** ADR-0191 §3: a new file, with what there is now, in place of the one before. Nothing while one is being prepared. */
+  askFile(language: FileLanguage, ctx: DomainContext): Result<void, DisclosureRefusal | PersonalDataIdentityNotCheckedError | PersonalDataPersonNotMarkedError> {
+    const disclosure = this.disclosureToRead();
+    if (disclosure.isErr()) return disclosure;
+    const { contactIds, addresses, file } = disclosure.unwrap();
+    if (this.state.identityCheck === null) return Err(new PersonalDataIdentityNotCheckedError());
+    if (contactIds.length + addresses.length === 0) return Err(new PersonalDataPersonNotMarkedError());
+    if (file?.state === 'PREPARING') return Ok(undefined);
+    this.withFile({ id: ctx.nextId(), language, state: 'PREPARING', askedAt: ctx.now, askedBy: agentOf(ctx), endedAt: null, expiresAt: null, size: null, counts: null, downloads: 0 });
+    this.emit('file-asked', { language }, ctx);
+    return Ok(undefined);
+  }
+
+  /** Nothing when it is not the file that is being prepared: another one took its place, or the request closed. */
+  fileReady(fileId: string, { size, counts }: { readonly size: number; readonly counts: DataFileCounts }, ctx: DomainContext): void {
+    const file = this.preparing(fileId);
+    if (file === undefined) return;
+    this.withFile({ ...file, state: 'READY', endedAt: ctx.now, expiresAt: new Date(ctx.now.getTime() + FILE_KEPT_MS), size, counts });
+    this.emit('file-ready', { ...counts }, ctx);
+  }
+
+  fileFailed(fileId: string, ctx: DomainContext): void {
+    const file = this.preparing(fileId);
+    if (file === undefined) return;
+    this.withFile({ ...file, state: 'FAILED', endedAt: ctx.now });
+    this.emit('file-failed', {}, ctx);
+  }
+
+  /** The file, for whoever is going to give it: each time is written down. */
+  fileToDownload(ctx: DomainContext): Result<DataFile, DisclosureRefusal | PersonalDataFileNotReadyError> {
+    const disclosure = this.disclosureToRead();
+    if (disclosure.isErr()) return disclosure;
+    const { file } = disclosure.unwrap();
+    if (file?.state !== 'READY' || file.expiresAt === null || file.expiresAt <= ctx.now) return Err(new PersonalDataFileNotReadyError());
+    const downloaded = { ...file, downloads: file.downloads + 1 };
+    this.withFile(downloaded);
+    this.emit('file-downloaded', {}, ctx);
+    return Ok(downloaded);
+  }
+
+  /** Its seven days are over. */
+  fileDeleted(fileId: string, ctx: DomainContext): void {
+    const { disclosure } = this.state;
+    if (disclosure?.file == null || storedFileOf(disclosure) !== fileId) return;
+    this.withFile({ ...disclosure.file, state: 'DELETED' });
+    this.emit('file-deleted', {}, ctx);
   }
 
   /** Leaves one ticket out of the erasure, never all of them at once. */
@@ -391,6 +468,23 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     return { run, reach: run.reach };
   }
 
+  private preparing(fileId: string): DataFile | undefined {
+    const file = this.state.disclosure?.file;
+    return file?.state === 'PREPARING' && file.id === fileId ? file : undefined;
+  }
+
+  private withFile(file: DataFile): void {
+    if (this.state.disclosure !== null) this.state = { ...this.state, disclosure: { ...this.state.disclosure, file } };
+  }
+
+  /** A file prepared before says something else from now on: nobody may give it. */
+  private disclose(change: Partial<Omit<Disclosure, 'file'>>, ctx: DomainContext): void {
+    const { disclosure } = this.state;
+    if (disclosure === null) return;
+    this.state = { ...this.state, disclosure: { ...disclosure, ...change, file: null } };
+    if (storedFileOf(disclosure) !== null) this.emit('file-deleted', {}, ctx);
+  }
+
   private settleExternal(destination: ExternalDestination, done: boolean, ctx: DomainContext): Result<void, ExternalRefusal> {
     const { erasure, run } = this.state;
     if (erasure === null) return Err(new PersonalDataRequestNotErasureError());
@@ -413,7 +507,9 @@ export class PersonalDataRequest extends AggregateRoot<string> {
   private close(result: RequestOutcome['result'], reason: RejectionReason | null, ctx: DomainContext): void {
     const erasure = this.state.erasure === null ? null : { ...NOBODY_MARKED, kept: this.state.erasure.kept };
     const run = this.state.run === null ? null : { ...this.state.run, reach: null, external: this.state.run.external.map((one) => ({ ...one, copies: [] })) };
-    this.state = { ...this.state, person: null, erasure, run, outcome: { result, reason, at: ctx.now, by: agentOf(ctx) } };
+    const file = this.state.disclosure?.file ?? null;
+    const disclosure = this.state.disclosure === null ? null : { ...NOTHING_DISCLOSED, file: file === null ? null : { ...file, state: 'DELETED' as const } };
+    this.state = { ...this.state, person: null, erasure, run, disclosure, outcome: { result, reason, at: ctx.now, by: agentOf(ctx) } };
   }
 
   private emit(what: RequestFact, payload: Record<string, unknown>, ctx: DomainContext): void {

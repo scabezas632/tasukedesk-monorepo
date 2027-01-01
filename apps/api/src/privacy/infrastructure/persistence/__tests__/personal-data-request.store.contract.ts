@@ -92,6 +92,27 @@ export function personalDataRequestStoreContract(make: () => Promise<PersonalDat
     expect(request.toSnapshot()).toMatchObject({ person: null, run: { reach: null, counts: { tickets: 1, inCopy: 1, texts: 1 } } });
   });
 
+  it('keeps the file of who asks for their data at each moment of it, and forgets who they are and the extract when it closes', async () => {
+    const h = await fresh();
+    const request = aRequest({ identityCheck: 'OTHER' });
+    request.mark({ contactIds: [ADA], addresses: ['ana.rojas@example.test'] }, ctx()).unwrap();
+    request.writeExtract('We noted that you prefer to be called in the morning.', ctx()).unwrap();
+    request.askFile('en', ctx()).unwrap();
+    const preparing = await saved(h, request);
+    expect(preparing.toSnapshot()).toEqual({ ...request.toSnapshot(), version: 1 });
+
+    preparing.fileReady(preparing.toSnapshot().disclosure!.file!.id, { size: 2048, counts: { tickets: 2, messages: 7, files: 1, withheld: 3 } }, ctx());
+    preparing.fileToDownload(ctx()).unwrap();
+    const ready = await saved(h, preparing);
+    expect(ready.toSnapshot()).toEqual({ ...preparing.toSnapshot(), version: 2 });
+
+    ready.answer(ctx()).unwrap();
+    const closed = await saved(h, ready);
+    expect(closed.toSnapshot()).toEqual({ ...ready.toSnapshot(), version: 3 });
+    expect(closed.toSnapshot()).toMatchObject({ person: null, disclosure: { contactIds: [], addresses: [], extract: '', file: { state: 'DELETED', downloads: 1 } } });
+    expect(await h.events()).toEqual(['opened', 'person-marked', 'extract-written', 'file-asked', 'file-ready', 'file-downloaded', 'answered'].map((what) => `privacy.request-${what}`));
+  });
+
   it('counts them one by one in each organization', async () => {
     const h = await fresh();
     expect(await h.store.nextSequence()).toBe(1);

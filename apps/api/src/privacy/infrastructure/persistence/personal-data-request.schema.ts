@@ -1,6 +1,8 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import { DATA_FILE_STATES, FILE_LANGUAGES } from '../../domain/data-file.js';
+import type { DataFile, DataFileCounts, FileLanguage } from '../../domain/data-file.js';
 import { KEEP_REASONS } from '../../domain/erasure-plan.js';
 import type { KeepReason } from '../../domain/erasure-plan.js';
 import { ERASING_CONTEXTS, ERASURE_STEP_STATES } from '../../domain/erasure-run.js';
@@ -18,8 +20,8 @@ export interface PersonalDataRequestDoc extends VersionedDoc {
   tenantId: Binary;
   sequence: number;
   kind: RequestKind;
-  /** Who asked, the addresses of theirs that are only in copy, and every address an erasure under way goes over: `null` once it is closed. */
-  pii: { name: string | null; email: string; copyAddresses: string[]; erasedAddresses?: string[] } | null;
+  /** Who asked, the addresses of theirs that are only in copy, every address an erasure under way goes over, and what the officer tells of the internal texts: `null` once it is closed. */
+  pii: { name: string | null; email: string; copyAddresses: string[]; erasedAddresses?: string[]; extract?: string } | null;
   askedOn: string;
   dueOn: string;
   identityCheck: IdentityCheck | null;
@@ -40,6 +42,22 @@ export interface PersonalDataRequestDoc extends VersionedDoc {
     /** ADR-0191 §7: `copies` is empty once the request closes. */
     external: Array<{ destination: ExternalDestination; count: number; copies: Array<{ ticketId: Binary; ticketNumber: string; place: string | null; url: string | null }>; doneAt: Date | null; doneBy: Binary | null }>;
   } | null;
+  /** ADR-0191 §3, of who asks to see their data or to take them away. Its content is in the store of the files, under `file.id`. Absent before it existed. */
+  disclosure?: {
+    contactIds: Binary[];
+    file: {
+      id: Binary;
+      language: FileLanguage;
+      state: DataFile['state'];
+      askedAt: Date;
+      askedBy: Binary;
+      endedAt: Date | null;
+      expiresAt: Date | null;
+      size: number | null;
+      counts: DataFileCounts | null;
+      downloads: number;
+    } | null;
+  } | null;
   /** Whether it has an outcome, on its own so that the lists have an index. */
   closed: boolean;
   outcome: { result: RequestOutcome['result']; reason: RejectionReason | null; at: Date; by: Binary } | null;
@@ -50,7 +68,7 @@ export interface PersonalDataRequestDoc extends VersionedDoc {
 const id = { type: Schema.Types.UUID, required: true } as const;
 const text = { type: String, required: true } as const;
 const date = { type: Date, required: true } as const;
-const person = new Schema({ name: { type: String, default: null }, email: text, copyAddresses: { type: [String], default: [] }, erasedAddresses: { type: [String], default: undefined } }, { _id: false });
+const person = new Schema({ name: { type: String, default: null }, email: text, copyAddresses: { type: [String], default: [] }, erasedAddresses: { type: [String], default: undefined }, extract: { type: String, default: undefined } }, { _id: false });
 const ticket = new Schema({ id, number: text }, { _id: false });
 const extension = new Schema({ reason: { type: String, required: true, enum: EXTENSION_REASONS }, at: date, by: id }, { _id: false });
 const kept = new Schema({ ticketId: id, reason: { type: String, required: true, enum: KEEP_REASONS }, at: date, by: id }, { _id: false });
@@ -76,6 +94,22 @@ const run = new Schema(
   },
   { _id: false },
 );
+const file = new Schema(
+  {
+    id,
+    language: { type: String, required: true, enum: FILE_LANGUAGES },
+    state: { type: String, required: true, enum: DATA_FILE_STATES },
+    askedAt: date,
+    askedBy: id,
+    endedAt: orNull,
+    expiresAt: orNull,
+    size: { type: Number, default: null },
+    counts: { type: new Schema({ tickets: count, messages: count, files: count, withheld: count }, { _id: false }), default: null },
+    downloads: count,
+  },
+  { _id: false },
+);
+const disclosure = new Schema({ contactIds: ids, file: { type: file, default: null } }, { _id: false });
 const outcome = new Schema(
   { result: { type: String, required: true, enum: ['ANSWERED', 'REJECTED'] }, reason: { type: String, enum: [...REJECTION_REASONS, null], default: null }, at: date, by: id },
   { _id: false },
@@ -96,6 +130,7 @@ export const PersonalDataRequestSchema = new Schema<PersonalDataRequestDoc>(
     extension: { type: extension, default: null },
     erasure: { type: erasure, default: null },
     run: { type: run, default: null },
+    disclosure: { type: disclosure, default: null },
     closed: { type: Boolean, required: true },
     outcome: { type: outcome, default: null },
     openedBy: id,

@@ -43,6 +43,16 @@ export const privacyEventSchemas = {
   /** ADR-0191 §7: somebody said that they erased what is copied there, or that it was a mistake. */
   'privacy.request-external-copies-erased': outside,
   'privacy.request-external-copies-pending': outside,
+  /** ADR-0191 §3: the file with the data of who asked. The extract of what is internal is never here, nor who the person is. */
+  'privacy.request-extract-written': facts,
+  'privacy.request-file-asked': z.strictObject({ requestId: id, language: z.enum(['es', 'en']) }),
+  /** What it carries, counted. `withheld`: the internal texts it leaves out. */
+  'privacy.request-file-ready': z.strictObject({ requestId: id, tickets: z.int().min(0), messages: z.int().min(0), files: z.int().min(0), withheld: z.int().min(0) }),
+  'privacy.request-file-failed': facts,
+  /** Somebody took it: once for each time. */
+  'privacy.request-file-downloaded': facts,
+  /** Its seven days were over, or what it says changed. */
+  'privacy.request-file-deleted': facts,
   'privacy.request-answered': facts,
   'privacy.request-rejected': z.strictObject({
     requestId: id,

@@ -10,7 +10,7 @@ export class PersonalDataNotAllowedError extends DomainError {
   }
 }
 
-export type PersonalDataRequestField = 'name' | 'email' | 'askedOn' | 'ticketNumber' | 'contactIds' | 'copyAddresses' | 'ticketId' | 'textId' | 'number' | 'destination';
+export type PersonalDataRequestField = 'name' | 'email' | 'askedOn' | 'ticketNumber' | 'contactIds' | 'copyAddresses' | 'ticketId' | 'textId' | 'number' | 'destination' | 'extract';
 
 /** What of a request cannot be: names the field, never the value. */
 export class InvalidPersonalDataRequestError extends DomainError {
@@ -112,5 +112,21 @@ export class PersonalDataErasureNotStoppedError extends DomainError {
   readonly code = 'PERSONAL_DATA_ERASURE_NOT_STOPPED';
   constructor() {
     super('The erasure did not stop');
+  }
+}
+
+/** ADR-0191 §3: only who asks to see their data, or to take them away, is given a file. */
+export class PersonalDataRequestNotDisclosureError extends DomainError {
+  readonly code = 'PERSONAL_DATA_REQUEST_NOT_DISCLOSURE';
+  constructor() {
+    super('The personal data request does not ask for the data');
+  }
+}
+
+/** There is no file to give: nobody asked for it, it is being prepared, it could not be, or its seven days are over. */
+export class PersonalDataFileNotReadyError extends DomainError {
+  readonly code = 'PERSONAL_DATA_FILE_NOT_READY';
+  constructor() {
+    super('There is no file to download');
   }
 }

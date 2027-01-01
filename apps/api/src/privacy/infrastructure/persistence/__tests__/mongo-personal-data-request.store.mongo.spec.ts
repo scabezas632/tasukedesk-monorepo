@@ -1,9 +1,15 @@
 import { privacyEventSchemas } from '@tasuke/contracts';
 import type { Model } from 'mongoose';
-import { afterAll, beforeAll, describe } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
-import { scoped } from '../../../../../test/support/tenant.js';
+import { FakeClock } from '../../../../../test/fakes/fake-clock.js';
+import { FakeIdGenerator } from '../../../../../test/fakes/fake-id-generator.js';
+import { scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
+import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { ActorRef } from '../../../../shared/kernel/actor-ref.js';
+import { DefaultDomainContextFactory } from '../../../../shared/kernel/domain-context.js';
+import { PersonalDataRequest } from '../../../domain/personal-data-request.js';
 import { AggregateWriter } from '../../../../shared/infrastructure/persistence/aggregate-writer.js';
 import { EventSchemaRegistry } from '../../../../shared/infrastructure/persistence/event-schema-registry.js';
 import { MongoTransactionRunner } from '../../../../shared/infrastructure/persistence/mongo-transaction-runner.js';
@@ -14,6 +20,8 @@ import { MongoPersonalDataRequestStore } from '../mongo-personal-data-request.st
 import { PersonalDataRequestSchema } from '../personal-data-request.schema.js';
 import type { PersonalDataRequestDoc } from '../personal-data-request.schema.js';
 import { personalDataRequestStoreContract } from './personal-data-request.store.contract.js';
+
+const OFFICER: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: '019a0000-0000-7000-8000-0000000000f1', tenantAdmin: false, privacyOfficer: true, memberships: [], teamIds: [] };
 
 describe('the Mongo store of the requests about personal data', () => {
   let db: TestDatabase;
@@ -41,4 +49,12 @@ describe('the Mongo store of the requests about personal data', () => {
       events: async () => (await outbox.find().sort({ _id: 1 }).lean()).map((row) => row.type),
     }),
   );
+
+  it('reads a request to see the data that was opened before there was a file', async () => {
+    const ctx = new DefaultDomainContextFactory(new FakeClock(new Date('2027-03-10T15:00:00.000Z')), new FakeIdGenerator()).create({ actor: OFFICER });
+    const request = PersonalDataRequest.open({ sequence: 90, kind: 'ACCESS', person: { name: null, email: 'ana@example.test' }, askedOn: '2027-03-08', identityCheck: null, ticket: null }, ctx).unwrap();
+    (await store.save(request)).unwrap();
+    await docs.collection.updateOne({ _id: toBinary(request.id) }, { $unset: { disclosure: '', 'pii.extract': '' } });
+    expect((await store.findById(request.id)).unwrap().toSnapshot().disclosure).toEqual({ contactIds: [], addresses: [], extract: '', file: null });
+  });
 });
