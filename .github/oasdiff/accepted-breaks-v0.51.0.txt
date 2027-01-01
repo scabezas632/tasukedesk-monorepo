@@ -1,0 +1,13 @@
+# Breaking changes of /v1 accepted against the v0.51.0 release (ADR-0016).
+# Applied by the openapi-compatibility job of ci.yml only when the comparison base is the v0.51.0 tag.
+# oasdiff ignores an ERR finding when one line holds its method, its path and its full text.
+# Every line must be reviewed in the next release commit and listed in docs/17 under "Cambios que rompen".
+# Do not add lines to this file for a later base: a later break needs its own file for its own base tag.
+#
+# ADR-0191 sections 1 and 4: whoever attends the requests about personal data is told when one is due, and when an erasure
+# finished or stopped. Only the notices of an agent carry these kinds; the customer API does not change.
+# Accepted by the product owner on 2027-01-01.
+GET /v1/me/account-notices added the new `PERSONAL_DATA_ERASURE` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/me/account-notices added the new `PERSONAL_DATA_REQUEST_DUE` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/me/notifications added the new `PERSONAL_DATA_ERASURE` enum value to the `items/items/kind` response property for the response status `200`
+GET /v1/me/notifications added the new `PERSONAL_DATA_REQUEST_DUE` enum value to the `items/items/kind` response property for the response status `200`
