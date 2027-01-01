@@ -14391,10 +14391,10 @@
                 "erased": {
                   "type": "boolean"
                 },
-                "internal": {
-                  "type": "boolean"
+                "kind": {
+                  "$ref": "#/components/schemas/MentionKind"
                 },
-                "messageId": {
+                "textId": {
                   "format": "uuid",
                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                   "type": "string"
@@ -14414,11 +14414,11 @@
                 }
               },
               "required": [
-                "messageId",
+                "textId",
+                "kind",
                 "ticketId",
                 "ticketNumber",
                 "writtenAt",
-                "internal",
                 "around",
                 "erased"
               ],
@@ -18741,6 +18741,14 @@
           "name"
         ],
         "type": "object"
+      },
+      "MentionKind": {
+        "enum": [
+          "MESSAGE",
+          "NOTE",
+          "SUBJECT"
+        ],
+        "type": "string"
       },
       "MessageBodyFormat": {
         "enum": [
@@ -66061,7 +66069,7 @@
         ]
       }
     },
-    "/v1/privacy/requests/{id}/chosen-texts/{messageId}": {
+    "/v1/privacy/requests/{id}/chosen-texts/{textId}": {
       "delete": {
         "operationId": "erasurePlansLeave",
         "parameters": [
@@ -66077,7 +66085,7 @@
           },
           {
             "in": "path",
-            "name": "messageId",
+            "name": "textId",
             "required": true,
             "schema": {
               "maxLength": 100,
@@ -66160,7 +66168,7 @@
           },
           {
             "in": "path",
-            "name": "messageId",
+            "name": "textId",
             "required": true,
             "schema": {
               "maxLength": 100,

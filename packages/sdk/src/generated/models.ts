@@ -7817,12 +7817,21 @@ export type ErasurePreviewInCopyItem = {
   number: string;
 };
 
+export type MentionKind = typeof MentionKind[keyof typeof MentionKind];
+
+
+export const MentionKind = {
+  MESSAGE: 'MESSAGE',
+  NOTE: 'NOTE',
+  SUBJECT: 'SUBJECT',
+} as const;
+
 export type ErasurePreviewMentionsItem = {
   around: string;
   erased: boolean;
-  internal: boolean;
+  kind: MentionKind;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  messageId: string;
+  textId: string;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   ticketId: string;
   ticketNumber: string;

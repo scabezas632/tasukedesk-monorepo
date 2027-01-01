@@ -10360,18 +10360,18 @@ export const personalDataRequestsAnswer = async (id: string, options?: Parameter
 
 
 export const getErasurePlansLeaveUrl = (id: string,
-    messageId: string,) => {
+    textId: string,) => {
 
 
 
 
-  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/chosen-texts/${encodeURIComponent(String(messageId))}`
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/chosen-texts/${encodeURIComponent(String(textId))}`
 }
 
 export const erasurePlansLeave = async (id: string,
-    messageId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+    textId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
 
-  return tasukeFetch<void>(getErasurePlansLeaveUrl(id,messageId),
+  return tasukeFetch<void>(getErasurePlansLeaveUrl(id,textId),
   {
     ...options,
     method: 'DELETE'
@@ -10383,18 +10383,18 @@ export const erasurePlansLeave = async (id: string,
 
 
 export const getErasurePlansChooseTextUrl = (id: string,
-    messageId: string,) => {
+    textId: string,) => {
 
 
 
 
-  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/chosen-texts/${encodeURIComponent(String(messageId))}`
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/chosen-texts/${encodeURIComponent(String(textId))}`
 }
 
 export const erasurePlansChooseText = async (id: string,
-    messageId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+    textId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
 
-  return tasukeFetch<void>(getErasurePlansChooseTextUrl(id,messageId),
+  return tasukeFetch<void>(getErasurePlansChooseTextUrl(id,textId),
   {
     ...options,
     method: 'PUT'
