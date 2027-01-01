@@ -306,6 +306,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Gives every stored product of the location its first report dashboard, in the tenant of the product, and builds the indexes of the reports (ADR-0192 section 7); it changes no stored document.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2027-01-01-001-time-in-status-dashboards.ts',
+    classes: [],
+    reason: 'Gives every stored product of the location the dashboard that replaces its page of time in status, in the tenant of the product, marks it, and builds the index of the dashboards of several products (ADR-0192 section 8); it changes no product.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',
