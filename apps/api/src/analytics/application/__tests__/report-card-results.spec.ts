@@ -33,6 +33,7 @@ const [INVOICES, LOGIN, GONE] = [id('0a', 1), id('0a', 2), id('0a', 9)];
 const [OPEN, SOLVED] = [id('0b', 1), id('0b', 2)];
 const [PLAN, PROJECT, NOTES] = [id('0c', 1), id('0c', 2), id('0c', 3)];
 const [TECH, ANA] = [id('0d', 1), id('0e', 1)];
+const [SUITE, CHARGES] = [id('0f', 1), id('0f', 2)];
 
 /** In Santiago, three hours behind UTC in December. */
 const at = (day: string, hour = 12): Date => new Date(`2026-12-${day}T${String(hour).padStart(2, '0')}:00:00.000-03:00`);
@@ -81,7 +82,7 @@ const card = (over: Partial<ReportCardInput> = {}): ReportCardInput => ({
   ...over,
 });
 
-const NAMES: Readonly<Record<string, string>> = { [INVOICES]: 'Invoices', [LOGIN]: 'Login', [OPEN]: 'In progress', [SOLVED]: 'Solved', [TECH]: 'Technology', [ANA]: 'Ana', [OTHER_PRODUCT]: 'Billing' };
+const NAMES: Readonly<Record<string, string>> = { [INVOICES]: 'Invoices', [LOGIN]: 'Login', [OPEN]: 'In progress', [SOLVED]: 'Solved', [TECH]: 'Technology', [ANA]: 'Ana', [OTHER_PRODUCT]: 'Billing', [SUITE]: 'Suite', [CHARGES]: 'Charges · Suite' };
 const FIELDS: Readonly<Record<string, ReportFieldDefinition>> = {
   [PLAN]: { name: 'Plan', type: 'SELECT', options: new Map([['pro', 'Professional'], ['free', 'Free']]) },
   [PROJECT]: { name: 'Project', type: 'SELECT', options: null },
@@ -170,6 +171,15 @@ describe('the figures of a report card (ADR-0192 §5)', () => {
       [[WITHOUT], 1],
     ]);
     expect(new Set(shown.figures?.groups.map((group) => group.id)).size).toBe(3);
+  });
+
+  it('names the group and the alias of the widget a ticket entered by', async () => {
+    const { tickets, seen } = world();
+    tickets.push(ticket(1, { groupId: SUITE, aliasId: CHARGES }), ticket(2, { groupId: SUITE, aliasId: CHARGES }), ticket(3));
+    const keysBy = async (by: 'PRODUCT_GROUP' | 'ALIAS') => (await seen({ groupings: [{ by }], shape: 'BARS' })).figures?.groups.map(({ keys }) => keys);
+
+    expect(await keysBy('PRODUCT_GROUP')).toEqual([[value(SUITE, 'Suite')], [WITHOUT]]);
+    expect(await keysBy('ALIAS')).toEqual([[value(CHARGES, 'Charges · Suite')], [WITHOUT]]);
   });
 
   it('reads whole days of the product, never past now', async () => {

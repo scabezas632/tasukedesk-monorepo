@@ -135,7 +135,11 @@ describe('the group and the alias of the widget (ADR-0116 §15)', () => {
 
   it('are chosen once each, an alias with its group and whether the widget offers it, and none of them too', () => {
     expect(filterValues({ by: 'PRODUCT_GROUP', values: [] }, sources({ aliases }), t)).toEqual([{ value: NONE_VALUE, label: 'Sin grupo' }, { value: 'g1', label: 'Suite' }, { value: 'g2', label: 'Terreno' }]);
-    expect(filterValues({ by: 'ALIAS', values: ['gone'] }, sources({ aliases }), t).map(({ label }) => label)).toEqual(['Sin alias', 'Cobros · Suite', 'Firma · Suite (no disponible)', 'Cobros · Terreno', 'Ya no existe']);
+    expect(filterValues({ by: 'ALIAS', values: ['gone'] }, sources({ aliases }), t).map(({ label }) => label)).toEqual(['Sin alias', 'Cobros · Suite', 'Firma · Suite (no disponible)', 'Cobros · Terreno', 'Ya no está en uso']);
+  });
+
+  it('say of a group with no alias left here that it is not in use, not that it is gone: it may still exist', () => {
+    expect(filterValues({ by: 'PRODUCT_GROUP', values: ['g9'] }, sources({ aliases }), t).at(-1)).toEqual({ value: 'g9', label: 'Ya no está en uso' });
   });
 });
 

@@ -7916,6 +7916,7 @@
         "no": "No",
         "notInProduct": "Not in this product",
         "gone": "No longer exists",
+        "unused": "No longer in use",
         "none": {
           "TIME": "No date",
           "STATUS": "No status",

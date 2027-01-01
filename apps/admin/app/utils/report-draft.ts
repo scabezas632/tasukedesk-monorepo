@@ -209,6 +209,8 @@ export const isAboutAgents = ({ groupings, filters }: Pick<DraftCard, 'groupings
 const isReported = ({ reported }: Pick<DraftSources, 'reported'>, productId: string | undefined): boolean => reported === undefined || reported.some(({ id }) => id === productId);
 
 const goneName = (t: Translate): string => t('analytics.dashboards.key.gone');
+/** What a filter names and cannot be read: a group or an alias of the widget may still exist, and lead to other products now. */
+const unknownName = ({ by }: ReportFilter, t: Translate): string => (OF_THE_WIDGET.has(by) ? t('analytics.dashboards.key.unused') : goneName(t));
 /** The dimensions of a measure as choices, a custom field each: the ones in use, and the one a card already names though it is archived or gone. */
 function partChoices(measure: ReportMeasure, named: ReadonlyArray<ReportGrouping | ReportFilter>, sources: DraftSources, t: Translate): DraftChoice[] {
   const { fields, aliases } = sources;
@@ -299,7 +301,7 @@ export function filterValues(filter: ReportFilter, sources: DraftSources, t: Tra
         return [];
     }
   })();
-  const gone = filter.values.filter((value): value is string => value !== null && !known.some((choice) => choice.value === value)).map((value) => ({ value, label: goneName(t) }));
+  const gone = filter.values.filter((value): value is string => value !== null && !known.some((choice) => choice.value === value)).map((value) => ({ value, label: unknownName(filter, t) }));
   return [...none, ...known, ...gone];
 }
 
