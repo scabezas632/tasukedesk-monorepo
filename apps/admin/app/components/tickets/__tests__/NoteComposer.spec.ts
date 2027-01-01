@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
+import AttachmentPicker from '../AttachmentPicker.vue';
 import NoteComposer from '../NoteComposer.vue';
 import { editorOf, fieldOf, press, textOf, write } from './editor-helpers';
 
@@ -146,6 +147,22 @@ describe('the internal note composer', () => {
     expect(wrapper.get('[data-part="submit"]').attributes('disabled')).toBeDefined();
     await press(wrapper, 'Enter', { ctrlKey: true });
     expect(wrapper.emitted('submit')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it.each([
+    ['CLEAN', true],
+    ['UNSCANNABLE', false],
+  ] as const)('draws an image of the note whose scan said %s: %s (ADR-0193 §4)', async (scanStatus, drawn) => {
+    const image = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
+    (globalThis as Record<string, unknown>).$fetch = vi.fn().mockResolvedValue({ id: image, filename: 'captura.png', contentType: 'image/png', size: 3, scanStatus });
+    const wrapper = make();
+    await flushPromises();
+    const picker = wrapper.findComponent(AttachmentPicker).vm as unknown as { upload: (file: File) => Promise<unknown> };
+    await picker.upload(new File(['png'], 'captura.png', { type: 'image/png' }));
+    editorOf(wrapper).commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'attachmentImage', attrs: { attachmentId: image, alt: 'captura' } }] }] });
+    await flushPromises();
+    expect(fieldOf(wrapper).find('img[data-attachment-id]').exists()).toBe(drawn);
     wrapper.unmount();
   });
 

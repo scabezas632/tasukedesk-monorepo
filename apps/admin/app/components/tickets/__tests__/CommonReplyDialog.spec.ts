@@ -197,6 +197,21 @@ describe('the text of a common reply in the visual editor', () => {
     wrapper.unmount();
   });
 
+  it.each([
+    ['CLEAN', true],
+    ['UNSCANNABLE', false],
+  ] as const)('draws an image of the reply whose scan said %s: %s (ADR-0193 §4)', async (scanStatus, drawn) => {
+    const image = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
+    const wrapper = dialog();
+    await flushPromises();
+    const picker = wrapper.getComponent(AttachmentPicker).vm as unknown as { seed: (copies: { id: string; fileName: string; size: number; scanStatus: string }[]) => void };
+    picker.seed([{ id: image, fileName: 'captura.png', size: 3, scanStatus }]);
+    editorOf(wrapper).commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'attachmentImage', attrs: { attachmentId: image, alt: 'captura' } }] }] });
+    await flushPromises();
+    expect(wrapper.get('[data-part="common-reply-body"]').find('img[data-attachment-id]').exists()).toBe(drawn);
+    wrapper.unmount();
+  });
+
   it('previews a markdown signature with its formatting, its values as literal text and its images from the product', async () => {
     const LOGO = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e72';
     settings = { signature: `**{{agent.displayName}}** · {{product.name}} ![logo](attachment:${LOGO})`, undoWindowSeconds: 10 };
