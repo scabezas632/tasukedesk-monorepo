@@ -74,7 +74,7 @@ describe('GmailExternalCopies', () => {
     expectOk(await mailboxes.save(mailbox));
   };
   const traceOf = async (ticketId = TICKET): Promise<ExternalTrace> => (await copies.copiesOf([ticketId]))[0]?.trace as ExternalTrace;
-  const remove = (trace: ExternalTrace) => copies.remove(trace);
+  const remove = (trace: ExternalTrace, position?: ExternalTrace) => copies.remove(trace, { position });
   const deliver = (mailId: string, threadId?: string) => google.deliver(ADDRESS, raw(mailId), { threadId });
   const trashCalls = () => google.requests.filter(({ path }) => path.endsWith('/trash')).map(({ path }) => path.split('/').slice(-3, -1).join('/'));
 
@@ -222,12 +222,52 @@ describe('GmailExternalCopies', () => {
       tickets.put(TICKET, { messages: mails.map((_, n) => message(n, `bulk-${n}@example.org`)) });
       const trace = await traceOf();
       google.requests.length = 0;
-      expect(await remove(trace)).toEqual({ kind: 'LATER', at: new Date(clock.now().getTime() + 60_000) });
+      expect(await remove(trace)).toMatchObject({ kind: 'LATER', at: new Date(clock.now().getTime() + 60_000) });
       expect(google.requests.filter(({ path }) => path.startsWith('/gmail/')).length).toBeLessThanOrEqual(40);
       let runs = 1;
       while ((await remove(trace)).kind === 'LATER' && runs < 10) runs += 1;
       expect(google.inTrash(ADDRESS)).toHaveLength(45);
       expect(runs).toBeLessThan(5);
+    });
+
+    it.each(['TICKET', 'MESSAGES'])('goes on from the last one of many it knows by their id only, of a %s', async (only) => {
+      const mails = Array.from({ length: 45 }, (_, n) => deliver(`unnamed-${n}@example.org`));
+      tickets.put(TICKET, { messages: [message(1, null, { reply: true })] });
+      const trace = { ticketId: TICKET, mailboxId, only, threadIds: only === 'TICKET' ? mails.map(({ threadId }) => threadId) : [], mailIds: [], providerIds: mails.map(({ id: mail }) => mail), deliveryIds: [], others: 'NO' };
+
+      let answer = await remove(trace);
+      let runs = 1;
+      for (; answer.kind === 'LATER' && runs < 5; runs += 1) answer = await remove(trace, answer.position);
+
+      expect(answer).toEqual({ kind: 'REMOVED', peopleWrote: false });
+      expect(google.inTrash(ADDRESS)).toHaveLength(45);
+      expect(new Set(trashCalls()).size).toBe(trashCalls().length); // none twice
+    });
+
+    it.each(['TICKET', 'MESSAGES'])('gets to the end of a %s that takes more searches than one run does', async (only) => {
+      const long = (n: number) => `${String(n).padStart(480, 'x')}@example.org`;
+      const mails = [7, 200, 359].map((n) => deliver(long(n)));
+      const trace = { ticketId: TICKET, mailboxId, only, threadIds: [], mailIds: Array.from({ length: 360 }, (_, n) => long(n)), providerIds: [], deliveryIds: [], others: 'NO' };
+
+      let answer = await remove(trace);
+      let runs = 1;
+      for (; answer.kind === 'LATER' && runs < 5; runs += 1) answer = await remove(trace, answer.position);
+
+      expect(answer).toEqual({ kind: 'REMOVED', peopleWrote: false });
+      expect(google.inTrash(ADDRESS).toSorted()).toEqual(mails.map(({ id: mail }) => mail).toSorted());
+      expect(runs).toBe(2);
+    });
+
+    it('asks for long Message-IDs in several searches, and leaves to a person one that no mail should have', async () => {
+      const long = (n: number) => `${String(n).padStart(400, 'x')}@example.org`;
+      for (let n = 0; n < 12; n += 1) deliver(long(n));
+      tickets.put(TICKET, { messages: Array.from({ length: 12 }, (_, n) => message(n, long(n))) });
+      google.requests.length = 0;
+      await remove(await traceOf());
+      expect(google.requests.filter(({ method, path }) => method === 'GET' && path.endsWith('/messages'))).toHaveLength(2);
+
+      tickets.put(TICKET, { messages: [message(1, `${'x'.repeat(600)}@example.org`)] });
+      expect((await copies.copiesOf([TICKET])).map(({ trace }) => trace?.['mailIds'] ?? null)).toEqual([[], null]);
     });
 
     it('is for a person when the mailbox is disconnected, gone or read only, or Google refuses', async () => {
@@ -253,9 +293,9 @@ describe('GmailExternalCopies', () => {
       tickets.put(TICKET, { messages: [message(1, 'in@example.org')] });
       const trace = await traceOf();
       google.failNext('GET', /\/messages$/, 429, 1, undefined, { 'retry-after': '120' });
-      expect(await remove(trace)).toEqual({ kind: 'LATER', at: new Date(clock.now().getTime() + 120_000) });
+      expect(await remove(trace)).toMatchObject({ kind: 'LATER', at: new Date(clock.now().getTime() + 120_000) });
       google.failNext('GET', /\/messages$/, 403, 1, { error: { code: 403, errors: [{ reason: 'rateLimitExceeded' }] } });
-      expect(await remove(trace)).toEqual({ kind: 'LATER', at: new Date(clock.now().getTime() + 60_000) });
+      expect(await remove(trace)).toMatchObject({ kind: 'LATER', at: new Date(clock.now().getTime() + 60_000) });
       google.failNext('GET', /\/messages$/, 503);
       await expect(remove(trace)).rejects.toMatchObject({ name: 'GmailNotAnsweringError', message: 'Gmail did not answer' });
     });

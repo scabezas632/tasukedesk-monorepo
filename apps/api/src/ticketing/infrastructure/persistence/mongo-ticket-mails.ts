@@ -58,9 +58,13 @@ export class MongoTicketMails implements TicketMails {
 
   async mailsOfOtherTickets(mailIds: readonly string[], ticketId: string): Promise<readonly string[]> {
     if (mailIds.length === 0) return [];
-    // `$type` repeats the filter of the partial index that serves it.
-    const others = await this.stored.messages.driver.find({ 'email.messageId': { $in: [...mailIds], $type: 'string' }, ticketId: { $ne: toBinary(ticketId) } }, { projection: { 'email.messageId': 1 } });
-    return others.flatMap(({ email }) => (email === undefined ? [] : [email.messageId]));
+    const ofOthers = { ticketId: { $ne: toBinary(ticketId) } };
+    // Two searches, each served by its partial index (`$type` repeats the filter of the first): in one `$or` neither is, as in `findByEmailMessageId`. An imported message is known by
+    // the mails it was in the other system, and not by one of its own.
+    const received = await this.stored.messages.driver.find({ 'email.messageId': { $in: [...mailIds], $type: 'string' }, ...ofOthers }, { projection: { 'email.messageId': 1 } });
+    const imported = await this.stored.messages.driver.find({ knownMessageIds: { $in: [...mailIds] }, ...ofOthers }, { projection: { knownMessageIds: 1 } });
+    const theirs = new Set([...received.flatMap(({ email }) => (email === undefined ? [] : [email.messageId])), ...imported.flatMap(({ knownMessageIds = [] }) => knownMessageIds)]);
+    return mailIds.filter((mailId) => theirs.has(mailId));
   }
 
   /** The messages these are copies of that have a `Message-ID`. */

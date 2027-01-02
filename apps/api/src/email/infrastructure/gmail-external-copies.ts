@@ -11,14 +11,16 @@ import type { SentFor, SentReplyCopies } from './outbound/email-reply.channel.js
 /** How many `Message-ID`s one copy holds, the newest: a person looks for the rest. It keeps the trace small and its search within one run. */
 const MOST_MAILS = 1000;
 const SEARCHED_AT_ONCE = 50;
+/** A search travels in an address, and Google does not say how long one may be. */
+const SEARCH_LENGTH = 4000;
 /** The calls to Gmail of one run, well under the lease of a task. */
 const CALLS_A_RUN = 40;
 const WAIT_MS = 60_000;
 /**
  * The `Message-ID`s that go in a search. Whoever writes a mail writes its `Message-ID`, and what the search brings goes to the trash: one with anything that Gmail could read as
- * part of the query is left to a person.
+ * part of the query is left to a person, and so is one longer than any mail program writes.
  */
-const SEARCHED = /^[\w.!#$%&'*+/=?^`~@:-]+$/;
+const SEARCHED = /^[\w.!#$%&'*+/=?^`~@:-]{1,500}$/;
 
 export interface GmailExternalCopiesDeps {
   readonly tickets: TicketMails;
@@ -75,12 +77,28 @@ const mailIdsOf = (messages: ReadonlyArray<{ readonly mailId: string | null }>, 
   unique([...messages.flatMap(({ mailId }) => (mailId === null ? [] : [bare(mailId)])), ...sent.flatMap(({ messageIdHeader }) => (messageIdHeader === null ? [] : [bare(messageIdHeader)]))]);
 
 const isSearched = (mailId: string): boolean => SEARCHED.test(mailId);
+
+/** As few searches as they fit in. */
+function searchesOf(mailIds: readonly string[]): string[][] {
+  const searches: string[][] = [];
+  let length = Infinity;
+  for (const mailId of mailIds) {
+    const last = searches.at(-1);
+    if (last === undefined || last.length === SEARCHED_AT_ONCE || length + mailId.length > SEARCH_LENGTH) {
+      searches.push([mailId]);
+      length = mailId.length;
+    } else {
+      last.push(mailId);
+      length += mailId.length;
+    }
+  }
+  return searches;
+}
 const hasMail = ({ mails, sent, mailIds, unsearched }: Found): boolean => mailIds.length > 0 || unsearched || sent.length > 0 || mails.threads.length > 0;
 
 /**
  * The mail of some tickets in the support mailboxes (ADR-0191 §7), one copy for each mailbox: it is moved to the trash, which Gmail empties after 30 days. A thread that only the
- * ticket has is moved whole; of one that another ticket shares, and of a ticket that stays, mail by mail. What is moved leaves the search by `Message-ID`, which is how a run
- * knows where the last one stopped.
+ * ticket has is moved whole; of one that another ticket shares, and of a ticket that stays, mail by mail.
  */
 export class GmailExternalCopies implements ExternalCopySource {
   readonly destination = 'GMAIL';
@@ -125,7 +143,7 @@ export class GmailExternalCopies implements ExternalCopySource {
     return copies;
   }
 
-  async remove(trace: ExternalTrace): Promise<CopyRemoval> {
+  async remove(trace: ExternalTrace, { position = {} }: { readonly position?: ExternalTrace | undefined }): Promise<CopyRemoval> {
     const mailboxId = trace['mailboxId'] as string;
     const found = await this.deps.mailboxes.findById(mailboxId);
     const mailbox = found.isSome() ? found.unwrap() : undefined;
@@ -134,7 +152,7 @@ export class GmailExternalCopies implements ExternalCopySource {
     // Read only is a mailbox next to another help desk, where Tasuke Desk takes nothing away.
     if (mailbox.isReadOnly) return { kind: 'STOPPED', reason: 'NOT_ALLOWED' };
     try {
-      await this.trash({ tenantId: this.deps.tenantId(), mailboxId, refreshToken }, trace);
+      await this.trash({ tenantId: this.deps.tenantId(), mailboxId, refreshToken }, trace, position);
     } catch (error) {
       if (error instanceof Stop) return error.answer;
       throw error;
@@ -192,61 +210,77 @@ export class GmailExternalCopies implements ExternalCopySource {
     return copies;
   }
 
-  private async trash(access: MailboxAccess, trace: ExternalTrace): Promise<void> {
+  /**
+   * Search by search, and each one is seen to before the next, so that every run gets further than the one before. `position`: how many of the `mailIds` were searched for and seen to,
+   * and the conversations or the sends that were.
+   */
+  private async trash(access: MailboxAccess, trace: ExternalTrace, position: ExternalTrace): Promise<void> {
     const { mailbox, tickets, sends } = this.deps;
-    let calls = 0;
-    const ask = async <T>(call: () => Promise<Result<T, MailboxCleanupFailure>>): Promise<T> => {
-      if (calls >= CALLS_A_RUN) throw new Stop({ kind: 'LATER', at: this.later() });
-      calls += 1;
-      const answer = await call();
-      if (answer.isOk()) return answer.unwrap();
-      throw this.stopOf(answer.unwrapErr());
-    };
     const ticketId = trace['ticketId'] as string;
     const mailIds = listOf(trace, 'mailIds');
     const providerIds = listOf(trace, 'providerIds');
-    const found: Array<{ providerMessageId: string; threadId: string }> = [];
-    for (let from = 0; from < mailIds.length; from += SEARCHED_AT_ONCE) found.push(...(await ask(() => mailbox.findUntrashed(access, mailIds.slice(from, from + SEARCHED_AT_ONCE)))));
-
-    if (trace['only'] === 'MESSAGES') {
-      for (const id of unique([...found.map(({ providerMessageId }) => providerMessageId), ...providerIds])) await ask(() => mailbox.trashMessage(access, id));
-      return;
-    }
+    const done = new Set(listOf(position, 'done'));
+    let searched = Number(position['searched'] ?? 0);
+    let calls = 0;
+    const ask = async <T>(call: () => Promise<Result<T, MailboxCleanupFailure>>): Promise<T> => {
+      const here = { position: { searched: String(searched), done: [...done] } };
+      if (calls >= CALLS_A_RUN) throw new Stop({ kind: 'LATER', at: this.later(), ...here });
+      calls += 1;
+      const answer = await call();
+      if (answer.isOk()) return answer.unwrap();
+      throw this.stopOf(answer.unwrapErr(), here);
+    };
 
     const ours = new Set(mailIds);
     const known = new Set(listOf(trace, 'threadIds'));
-    // The threads with something left come first, so that every run gets somewhere.
-    const threadIds = unique([...found.map(({ threadId }) => threadId), ...known]);
-    // Asked now, not when the copy was written down: a follow-up may have joined a thread since.
-    const shared = new Set(await tickets.threadsOfOtherTickets(access.mailboxId, threadIds, ticketId));
-    for (const threadId of threadIds) {
-      const left = (await ask(() => mailbox.thread(access, threadId))).filter((mail) => !mail.trashed);
-      if (left.length === 0) continue;
-      const isOurs = (mail: (typeof left)[number]): boolean => providerIds.includes(mail.providerMessageId) || (mail.messageIdHeader !== null && ours.has(mail.messageIdHeader));
-      // Only a search brought it, and nothing in it is of the ticket.
-      if (!known.has(threadId) && !left.some(isOurs)) continue;
-      const strangers = left.flatMap((mail) => (isOurs(mail) || mail.messageIdHeader === null ? [] : [mail.messageIdHeader]));
-      const theirs =
-        shared.has(threadId) ||
-        (await tickets.mailsOfOtherTickets(strangers, ticketId)).length > 0 ||
-        (await sends.deliveriesOf(strangers)).some((deliveryId) => !listOf(trace, 'deliveryIds').includes(deliveryId));
-      if (!theirs) await ask(() => mailbox.trashThread(access, threadId));
-      else for (const mail of left.filter(isOurs)) await ask(() => mailbox.trashMessage(access, mail.providerMessageId));
+    const seeToThreads = async (ids: readonly string[]): Promise<void> => {
+      const threadIds = unique(ids).filter((id) => !done.has(id));
+      // Asked now, not when the copy was written down: a follow-up may have joined a thread since.
+      const shared = new Set(await tickets.threadsOfOtherTickets(access.mailboxId, threadIds, ticketId));
+      for (const threadId of threadIds) {
+        const left = (await ask(() => mailbox.thread(access, threadId))).filter((mail) => !mail.trashed);
+        const isOurs = (mail: (typeof left)[number]): boolean => providerIds.includes(mail.providerMessageId) || (mail.messageIdHeader !== null && ours.has(mail.messageIdHeader));
+        // When only a search brought it and nothing in it is of the ticket, it is left alone.
+        if (left.length > 0 && (known.has(threadId) || left.some(isOurs))) {
+          const strangers = left.flatMap((mail) => (isOurs(mail) || mail.messageIdHeader === null ? [] : [mail.messageIdHeader]));
+          const theirs =
+            shared.has(threadId) ||
+            (await tickets.mailsOfOtherTickets(strangers, ticketId)).length > 0 ||
+            (await sends.deliveriesOf(strangers)).some((deliveryId) => !listOf(trace, 'deliveryIds').includes(deliveryId));
+          if (!theirs) await ask(() => mailbox.trashThread(access, threadId));
+          else for (const mail of left.filter(isOurs)) await ask(() => mailbox.trashMessage(access, mail.providerMessageId));
+        }
+        done.add(threadId);
+      }
+    };
+    const seeToMails = async (ids: readonly string[]): Promise<void> => {
+      for (const id of unique(ids).filter((one) => !done.has(one))) {
+        await ask(() => mailbox.trashMessage(access, id));
+        done.add(id);
+      }
+    };
+
+    const ofTicket = trace['only'] === 'TICKET';
+    for (const some of searchesOf(mailIds.slice(searched))) {
+      const found = await ask(() => mailbox.findUntrashed(access, some));
+      await (ofTicket ? seeToThreads(found.map(({ threadId }) => threadId)) : seeToMails(found.map(({ providerMessageId }) => providerMessageId)));
+      searched += some.length;
     }
+    await (ofTicket ? seeToThreads([...known]) : seeToMails(providerIds));
   }
 
   private later(): Date {
     return new Date(this.deps.clock.now().getTime() + WAIT_MS);
   }
 
-  private stopOf(failure: MailboxCleanupFailure): Stop | GmailNotAnsweringError {
+  private stopOf(failure: MailboxCleanupFailure, here: { readonly position: ExternalTrace }): Stop | GmailNotAnsweringError {
     switch (failure.kind) {
       case 'REVOKED':
         return new Stop({ kind: 'STOPPED', reason: 'DISCONNECTED' });
       case 'FORBIDDEN':
         return new Stop({ kind: 'STOPPED', reason: 'NOT_ALLOWED' });
       case 'THROTTLED':
-        return new Stop({ kind: 'LATER', at: failure.retryAt ?? this.later() });
+        return new Stop({ kind: 'LATER', at: failure.retryAt ?? this.later(), ...here });
       case 'UNAVAILABLE':
         return new GmailNotAnsweringError();
     }

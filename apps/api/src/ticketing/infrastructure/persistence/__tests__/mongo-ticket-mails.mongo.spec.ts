@@ -1,6 +1,6 @@
 import type { Model } from 'mongoose';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openTestDatabase } from '../../../../../test/support/mongo.js';
+import { documentsRead, openTestDatabase } from '../../../../../test/support/mongo.js';
 import type { TestDatabase } from '../../../../../test/support/mongo.js';
 import { inTenant, OTHER_TENANT_ID, scoped, TEST_TENANT_ID } from '../../../../../test/support/tenant.js';
 import { toBinary } from '../../../../shared/infrastructure/persistence/uuid-binary.js';
@@ -43,6 +43,7 @@ describe('MongoTicketMails', () => {
       message(NOTE, ONE, 5, {}),
       message(SOURCE, TWO, 1, { email: { messageId: 'source@example.org' } }),
       message(FOREIGN, TWO, 2, { email: { messageId: 'foreign@example.org' } }),
+      message('00000000-0000-7000-8000-0000000000ff', TWO, 3, { knownMessageIds: ['old@example.org', 'older@example.org'] }),
     ] as never);
     await notices.collection.insertOne({ _id: toBinary(NOTICE), tenantId, ticketId: toBinary(ONE), kind: 'ACKNOWLEDGEMENT', windowKey: null } as never);
     await conversations.collection.insertMany([
@@ -76,11 +77,17 @@ describe('MongoTicketMails', () => {
     expect(await inTenant(OTHER_TENANT_ID, () => mails.of([ONE]))).toEqual([]);
   });
 
+  it('reads only the messages that those mails name, received or imported, however many the organization has', async () => {
+    const read = (...mailIds: string[]) => documentsRead(db, 'messages', () => mails.mailsOfOtherTickets(mailIds, ONE));
+    expect(await read('foreign@example.org', 'old@example.org')).toBe(2);
+    expect(await read('nobody@example.org')).toBe(0);
+  });
+
   it('says which threads of a mailbox and which mails are of another ticket', async () => {
     expect(await mails.threadsOfOtherTickets(MAILBOX, ['t1', 't2', 't3'], ONE)).toEqual(['t2']);
     expect(await mails.threadsOfOtherTickets(OTHER_MAILBOX, ['t1'], ONE)).toEqual(['t1']);
     expect(await mails.threadsOfOtherTickets(MAILBOX, [], ONE)).toEqual([]);
-    expect(await mails.mailsOfOtherTickets(['in@example.org', 'foreign@example.org', 'nobody@example.org'], ONE)).toEqual(['foreign@example.org']);
+    expect(await mails.mailsOfOtherTickets(['in@example.org', 'zendesk@example.org', 'foreign@example.org', 'old@example.org', 'nobody@example.org'], ONE)).toEqual(['foreign@example.org', 'old@example.org']);
     expect(await mails.mailsOfOtherTickets([], ONE)).toEqual([]);
     expect(await inTenant(OTHER_TENANT_ID, () => mails.mailsOfOtherTickets(['foreign@example.org'], ONE))).toEqual([]);
     const indexes = await conversations.collection.indexes();
