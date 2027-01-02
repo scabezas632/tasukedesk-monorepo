@@ -46,9 +46,12 @@ interface FakeMessage {
 /** A file a customer uploaded (ADR-0111): pending until a message carries it. */
 interface FakeUpload {
   readonly customer: string;
-  readonly file: Attachment;
+  file: Attachment;
   linked: boolean;
 }
+
+/** What the antivirus says: `PENDING` while it does not answer. */
+type FakeScan = 'PENDING' | 'CLEAN' | 'INFECTED';
 
 /** ADR-0049 §2: one file. */
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -309,6 +312,8 @@ export class FakeApi {
   private revokedTokens = new Set<string>();
   /** `/__fake/form`: the form each customer's widget reads (ADR-0118 §10), by customer, so parallel tests never share one; none is an empty form. */
   private readonly forms = new Map<string, CustomerForm>();
+  /** `/__fake/scanner`: what the antivirus says of each customer's files (ADR-0194), by customer like the forms; none is an installation without one. */
+  private readonly scanners = new Map<string, FakeScan>();
   /** `/__fake/bulletins`: what is published for each customer's widget, by customer like the forms; none is nothing published. */
   private readonly bulletins = new Map<string, readonly CustomerBulletin[]>();
   private readonly options: FakeApiOptions;
@@ -401,6 +406,7 @@ export class FakeApi {
       this.seenTokens.clear();
       this.revokedTokens = new Set();
       this.forms.clear();
+      this.scanners.clear();
       this.bulletins.clear();
       return send(response, 204);
     }
@@ -408,6 +414,13 @@ export class FakeApi {
       const customer = body['customer'];
       if (typeof customer !== 'string') return send(response, 422);
       this.forms.set(customer, body['form'] as CustomerForm);
+      return send(response, 204);
+    }
+    if (url.pathname === '/__fake/scanner') {
+      const [customer, scan] = [body['customer'], body['scan'] as FakeScan];
+      if (typeof customer !== 'string') return send(response, 422);
+      this.scanners.set(customer, scan);
+      for (const upload of this.uploads) if (upload.customer === customer && upload.file.scanStatus === 'PENDING') upload.file = { ...upload.file, scanStatus: scan };
       return send(response, 204);
     }
     if (url.pathname === '/__fake/bulletins') {
@@ -545,8 +558,17 @@ export class FakeApi {
       viewer: 'CONTACT',
       messages: ticket.messages
         .filter((message) => message.visibility === 'PUBLIC')
-        .map((message) => ({ id: message.id, author: message.author, body: message.body, createdAt: message.createdAt, ...(message.attachments === undefined ? {} : { attachments: [...message.attachments] }) })),
+        .map((message) => ({ id: message.id, author: message.author, body: message.body, createdAt: message.createdAt, ...this.filesOf(message) })),
     } satisfies CustomerTicketView;
+  }
+
+  /** ADR-0194 §4: the files of a message the customer may download and, apart, the ones the antivirus holds back, as the scanner leaves each one now. */
+  private filesOf(message: FakeMessage): Pick<CustomerTicketView['messages'][number], 'attachments' | 'heldAttachments'> {
+    if (message.attachments === undefined) return {};
+    const files = message.attachments.map((file) => this.uploads.find((upload) => upload.file.id === file.id)?.file ?? file);
+    const isHeld = (file: Attachment): boolean => file.scanStatus === 'PENDING' || file.scanStatus === 'INFECTED';
+    const held = files.filter(isHeld).map(({ id, filename, contentType, size, scanStatus }) => ({ id, filename: filename ?? '', contentType, size, state: scanStatus === 'PENDING' ? ('CHECKING' as const) : ('NOT_ACCEPTED' as const) }));
+    return { attachments: files.filter((file) => !isHeld(file)), ...(held.length === 0 ? {} : { heldAttachments: held }) };
   }
 
   private reply(customer: string, id: string, input: unknown): CustomerMessageCreated {
@@ -583,7 +605,7 @@ export class FakeApi {
     if (part.size > MAX_FILE_BYTES) throw new Problem(413, 'ATTACHMENT_TOO_LARGE');
     if (this.uploadDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.uploadDelayMs));
     const extension = part.filename.split('.').pop()?.toLowerCase() ?? '';
-    const file: Attachment = { id: randomUUID(), filename: part.filename, contentType: CONTENT_TYPES[extension] ?? 'application/octet-stream', size: part.size, scanStatus: 'NOT_SCANNED', expiredAt: null };
+    const file: Attachment = { id: randomUUID(), filename: part.filename, contentType: CONTENT_TYPES[extension] ?? 'application/octet-stream', size: part.size, scanStatus: this.scanners.get(customer) ?? 'NOT_SCANNED', expiredAt: null };
     this.uploads.push({ customer, file, linked: false });
     return file;
   }

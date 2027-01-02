@@ -33,6 +33,44 @@ test.describe('attachments', () => {
     await expect(panel.locator('[part~="letter-customer"] [part~="file-download"]')).toHaveText('factura.pdf');
   });
 
+  // ADR-0194: nothing waits for an antivirus that does not answer, and the customer is told what happens to their file.
+  test('sends a file the antivirus has not checked yet, says so in the request, and offers it once it is clean', async ({ host }) => {
+    await host.open();
+    await host.control('/scanner', { customer: host.customer, scan: 'PENDING' });
+    await openForm(host);
+    const { panel } = host;
+    await panel.getByLabel(copy('newTicket.message')).fill('Adjunto la factura que no cuadra.');
+    await panel.locator('tasuke-new-ticket input[type="file"]').setInputFiles([pdf, png]);
+    await expect(panel.locator('[part~="attachment-status"]')).toHaveText([copy('attachments.checkingGoOn'), copy('attachments.checkingGoOn')]);
+    for (const row of await panel.locator('[part~="attachment"]').all()) {
+      const [name, status] = [await row.locator('[part~="attachment-name"]').boundingBox(), await row.locator('[part~="attachment-status"]').boundingBox()];
+      expect(status?.y).toBeGreaterThanOrEqual((name?.y ?? Infinity) + (name?.height ?? 0)); // under the name, which keeps its room
+    }
+    await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await panel.getByRole('button', { name: copy('newTicket.sent.view') }).click();
+    const letter = panel.locator('[part~="letter-customer"]');
+    await expect(letter.locator('[part~="file-name"]')).toHaveText(['factura.pdf', 'captura.png']);
+    await expect(letter.locator('[part~="file-held"]')).toHaveText([copy('attachments.checking'), copy('attachments.checking')]);
+    await expect(letter.locator('[part~="file-download"]')).toHaveCount(0);
+    await host.control('/scanner', { customer: host.customer, scan: 'CLEAN' });
+    await expect(letter.locator('[part~="file-download"]')).toHaveText(['factura.pdf', 'captura.png'], { timeout: 15_000 }); // the request reads itself again every 10 seconds
+    await expect(letter.locator('[part~="file-held"]')).toHaveCount(0);
+  });
+
+  test('says of a file that turned out infected only that it was not accepted', async ({ host }) => {
+    await host.open();
+    await host.control('/scanner', { customer: host.customer, scan: 'PENDING' });
+    await openForm(host);
+    const { panel } = host;
+    await panel.getByLabel(copy('newTicket.message')).fill('Adjunto la factura que no cuadra.');
+    await panel.locator('tasuke-new-ticket input[type="file"]').setInputFiles(pdf);
+    await expect(panel.locator('[part~="attachment-status"]')).toHaveText(copy('attachments.checkingGoOn'));
+    await host.control('/scanner', { customer: host.customer, scan: 'INFECTED' });
+    await panel.getByRole('button', { name: copy('newTicket.submit') }).click();
+    await panel.getByRole('button', { name: copy('newTicket.sent.view') }).click();
+    await expect(panel.locator('[part~="letter-customer"] [part~="file-held"]')).toHaveText(copy('attachments.notAccepted'));
+  });
+
   test('refuses a file of a type off the list beside it, and removes it with a button that names it', async ({ host }) => {
     await host.open();
     await openForm(host);

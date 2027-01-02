@@ -1,5 +1,5 @@
 import { checkCustomFieldValue, customFieldErrorsOf, TasukeApiError } from '@tasuke/sdk';
-import type { CustomerEditableCustomField, CustomerTicketView, CustomFieldFile, TicketCustomFieldValue } from '@tasuke/sdk';
+import type { CustomerEditableCustomField, CustomerHeldFile, CustomerTicketView, CustomFieldFile, TicketCustomFieldValue } from '@tasuke/sdk';
 import { css, html, nothing } from 'lit';
 import type { ReactiveController, ReactiveControllerHost, TemplateResult } from 'lit';
 import { errorKeyOf } from '../api/error-copy.js';
@@ -10,6 +10,7 @@ import { AttachmentDraft, renderAttachmentPicker } from './attachment-draft.js';
 import { customFieldStyles, inputOf, problemKeyOf, renderCustomField, valueOf } from './custom-field-control.js';
 import type { FieldInput } from './custom-field-control.js';
 import { isFileField, maxFilesOf } from './file-field.js';
+import { renderHeldFile } from './held-file.js';
 import { saveFile } from './save-file.js';
 
 /** What the section needs of the element that shows it: the API of its connection, its copy, and an update when it changes. */
@@ -250,24 +251,33 @@ export class TicketFields implements ReactiveController {
     this.host.requestUpdate();
   }
 
-  /** The files a FILE field holds as the customer reads them: a name that downloads and its size; an expired file only says so, one still being copied has no link yet. */
-  private renderFiles(ticket: CustomerTicketView, files: readonly CustomFieldFile[], remove?: { readonly field: CustomerEditableCustomField; readonly last: boolean }): TemplateResult {
+  /**
+   * The files a FILE field holds as the customer reads them: a name that downloads and its size; an expired file only says so, one still being copied has no link
+   * yet. Last, the ones the antivirus holds back, with what happens to them (ADR-0194 §3).
+   */
+  private renderFiles(
+    ticket: CustomerTicketView,
+    files: readonly CustomFieldFile[],
+    held: readonly CustomerHeldFile[],
+    remove?: { readonly field: CustomerEditableCustomField; readonly last: boolean },
+  ): TemplateResult {
+    const removeButtonOf = (file: CustomFieldFile | CustomerHeldFile): TemplateResult | typeof nothing =>
+      remove === undefined
+        ? nothing
+        : html`<button
+            type="button"
+            class="attachment-remove"
+            part="ticket-field-file-remove"
+            aria-label=${this.host.t('attachments.remove', { name: file.filename ?? '' })}
+            aria-disabled=${remove.last ? 'true' : 'false'}
+            aria-describedby=${remove.last ? `tf-${remove.field.key}-keep` : nothing}
+            @click=${() => this.removeKept(remove.field, file.id)}
+          >${this.host.t('attachments.removeShort')}</button>`;
     return html`<ul class="files" part="ticket-field-files" aria-label=${this.host.t('ticketFields.files')}>
       ${files.map((file) => {
         const name = file.filename;
         const failure = this.failures.get(file.id);
-        const removeButton =
-          remove === undefined
-            ? nothing
-            : html`<button
-                type="button"
-                class="attachment-remove"
-                part="ticket-field-file-remove"
-                aria-label=${this.host.t('attachments.remove', { name: name ?? '' })}
-                aria-disabled=${remove.last ? 'true' : 'false'}
-                aria-describedby=${remove.last ? `tf-${remove.field.key}-keep` : nothing}
-                @click=${() => this.removeKept(remove.field, file.id)}
-              >${this.host.t('attachments.removeShort')}</button>`;
+        const removeButton = removeButtonOf(file);
         if (file.expired || name === null) {
           return html`<li part="ticket-field-file"><span class="file-expired" part="file-expired">${this.host.t('thread.fileExpired')}</span> ${removeButton}</li>`;
         }
@@ -280,6 +290,7 @@ export class TicketFields implements ReactiveController {
           ${failure === undefined ? nothing : html`<span class="field-error" part="file-error" role="alert">${this.host.t(failure)}</span>`}
         </li>`;
       })}
+      ${held.map((file) => html`<li part="ticket-field-file">${renderHeldFile(this.host, file)} ${removeButtonOf(file)}</li>`)}
     </ul>`;
   }
 
@@ -300,17 +311,19 @@ export class TicketFields implements ReactiveController {
   private renderFileEditor(ticket: CustomerTicketView, field: CustomerEditableCustomField, value: TicketCustomFieldValue | undefined): TemplateResult {
     const kept = this.kept[field.key] ?? [];
     const shown = (value?.files ?? []).filter((file) => kept.includes(file.id));
+    const held = (value?.heldFiles ?? []).filter((file) => kept.includes(file.id));
     const draft = this.draftOf(field);
     const last = this.keepsLast(field);
-    return html`${shown.length === 0 ? nothing : this.renderFiles(ticket, shown, { field, last })}
+    return html`${shown.length + held.length === 0 ? nothing : this.renderFiles(ticket, shown, held, { field, last })}
       ${last ? html`<p class="hint" id="tf-${field.key}-keep">${this.host.t('ticketFields.keepLast')}</p>` : nothing}
       ${renderAttachmentPicker(this.host, draft, `tf-${field.key}`, { field: { accepts: field.accepts } })}`;
   }
 
   /** A field's value in the list: its text, or for a FILE field the files it holds («Sin completar» when none). */
   private renderValue(ticket: CustomerTicketView, field: CustomerEditableCustomField, value: TicketCustomFieldValue | undefined): TemplateResult | string {
-    if (!isFileField(field) || value === undefined || (value.files ?? []).length === 0) return this.shown(field, value);
-    return this.renderFiles(ticket, value.files ?? []);
+    const [files, held] = [value?.files ?? [], value?.heldFiles ?? []];
+    if (!isFileField(field) || files.length + held.length === 0) return this.shown(field, value);
+    return this.renderFiles(ticket, files, held);
   }
 
   /** The section, for the request shown; `root` is the shadow root the controls live in, for focus. */

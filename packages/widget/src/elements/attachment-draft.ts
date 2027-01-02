@@ -27,6 +27,8 @@ export interface DraftFile {
   readonly progress: number;
   /** The pending upload's id once the API stored it. */
   readonly attachmentId?: string;
+  /** The antivirus has not answered about it yet (ADR-0194): it is sent all the same. */
+  readonly checking?: true;
   readonly error?: MessageKey;
   /** A webm or mp4 the customer may play before sending it (ADR-0123 §2); its bytes stay in the page. */
   readonly playable?: true;
@@ -393,7 +395,7 @@ export class AttachmentDraft implements ReactiveController {
     this.uploads.set(key, controller);
     try {
       const uploaded = await api.uploadAttachment(file, (fraction) => this.change(key, { progress: Math.round(fraction * 100) }), controller.signal);
-      this.change(key, { state: 'ready', progress: 100, attachmentId: uploaded.id });
+      this.change(key, { state: 'ready', progress: 100, attachmentId: uploaded.id, ...(uploaded.scanStatus === 'PENDING' ? { checking: true } : {}) });
     } catch (error) {
       if (controller.signal.aborted) return; // removed by the customer: nothing to say
       this.change(key, { state: 'error', error: uploadErrorOf(error) });
@@ -610,8 +612,9 @@ function renderRow(host: AttachmentPickerHost, draft: AttachmentDraft, file: Dra
   const remove = (): void => draft.remove(file.key);
   const preview = file.playable === true && file.state !== 'error' ? draft.previewOf(file.key) : undefined;
   const errorId = `${prefix}-file-${file.key}-error`;
-  const status = file.state === 'uploading' ? host.t('attachments.uploading') : file.state === 'ready' ? host.t('attachments.ready') : host.t('attachments.failed');
-  return html`<li class="attachment ${file.state}" part="attachment">
+  const ready = file.checking === true ? 'attachments.checkingGoOn' : 'attachments.ready';
+  const status = host.t(file.state === 'uploading' ? 'attachments.uploading' : file.state === 'ready' ? ready : 'attachments.failed');
+  return html`<li class="attachment ${file.state} ${file.checking === true ? 'checking' : ''}" part="attachment">
     ${renderName(file.name)}
     <span class="attachment-size" part="attachment-size">${formatBytes(file.size, host.language)}</span>
     <span class="attachment-status" part="attachment-status" aria-live="polite">${status}</span>
@@ -874,8 +877,16 @@ export const attachmentStyles = css`
     font-size: 0.8125rem;
   }
   .attachment-progress,
-  .attachment-error {
+  .attachment-error,
+  .attachment.checking .attachment-status {
     grid-column: 1 / -1;
+  }
+  /* A sentence, not a word: under the name and the size, since beside the name it would leave it no room. */
+  .attachment.checking .attachment-size {
+    grid-row: 2;
+  }
+  .attachment.checking .attachment-status {
+    grid-row: 3;
   }
   .attachment-progress {
     height: 0.25rem;

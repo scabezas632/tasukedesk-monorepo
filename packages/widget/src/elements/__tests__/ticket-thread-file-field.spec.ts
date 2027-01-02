@@ -74,6 +74,35 @@ describe('<tasuke-ticket-thread> FILE custom field (ADR-0143 §7, §12)', () => 
     expect(saved).toEqual([{ download: 'factura.pdf' }]);
   });
 
+  describe('files the antivirus holds back (ADR-0194 §3)', () => {
+    const held = (id: string, filename: string, state: 'CHECKING' | 'NOT_ACCEPTED') => ({ id, filename, size: 2048, contentType: 'application/pdf', state });
+    const withHeld = (listed: ReturnType<typeof file>[], heldFiles: ReturnType<typeof held>[]): TicketCustomFieldValue[] => [
+      { fieldId: invoiceField, key: 'invoice', type: 'FILE', fill: 'MANUAL', value: [...listed, ...heldFiles].map((item) => item.id), files: listed, heldFiles },
+    ];
+
+    it('are listed by name with what happens to them, never their id, with nothing to download', async () => {
+      stubApi({ [route]: respond.json(view(withHeld([], [held(one, 'factura.pdf', 'CHECKING'), held(two, 'acta.pdf', 'NOT_ACCEPTED')]))) });
+      const element = await thread();
+      const items = rows(element, 'ticket-field-file');
+      expect(items.map((item) => text(item.querySelector('[part~="file-name"]')))).toEqual(['factura.pdf', 'acta.pdf']);
+      expect(items.map((item) => text(item.querySelector('[part~="file-held"]')))).toEqual(['Estamos revisando este archivo', 'No pudimos aceptar este archivo']);
+      expect(part(element, 'file-download')).toBeNull();
+      expect(text(root(element).querySelector('[part~="ticket-field-invoice"]'))).not.toContain(one);
+    });
+
+    it('can be taken out of the field like any other, the rest of its files kept', async () => {
+      const api = stubApi({ [route]: respond.json(view(withHeld([file(one, 'factura.pdf')], [held(two, 'acta.pdf', 'NOT_ACCEPTED')]))), [put]: respond.json({ customFields: withFiles([file(one, 'factura.pdf')]) }) });
+      const element = await thread();
+      await click(element, part(element, 'ticket-fields-edit'));
+      const remove = rows(element, 'ticket-field-file-remove');
+      expect(remove.map((button) => button.getAttribute('aria-label'))).toEqual(['Quitar factura.pdf', 'Quitar acta.pdf']);
+      await click(element, remove[1] ?? null);
+      expect(rows(element, 'ticket-field-file')).toHaveLength(1);
+      await click(element, part(element, 'ticket-fields-save'));
+      expect(puts(api)[0]?.body).toEqual({ values: { invoice: [one] } });
+    });
+  });
+
   it('says «Sin completar» for a FILE field with no file', async () => {
     stubApi({ [route]: respond.json(view([{ fieldId: seatsField, key: 'seats', fill: 'MANUAL', value: 4 }])) });
     const element = await thread();

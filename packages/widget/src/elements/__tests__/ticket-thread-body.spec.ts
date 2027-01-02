@@ -92,6 +92,33 @@ describe('<tasuke-ticket-thread> bodies and files', () => {
     expect(letter.querySelector('[part~="letter-files"]')?.getAttribute('aria-label')).toBe('Archivos adjuntos');
   });
 
+  describe.each(['case', 'chat'])('a file of the customer the antivirus holds back (ADR-0194 §3), in the %s variant', (variant) => {
+    const heldFile = (id: string, filename: string, state: 'CHECKING' | 'NOT_ACCEPTED') => ({ id, filename, contentType: 'application/pdf', size: 1_258_291, state });
+    const mine = (overrides: Partial<CustomerTicketViewMessagesItem>) => support({ author: 'CUSTOMER', ...overrides });
+    const rowsOf = async (message: CustomerTicketViewMessagesItem) => {
+      stubApi({ [`GET /v1/tickets/${ids.a}`]: respond.json(ticketView({ statusCategory: 'OPEN', messages: [message] })) });
+      const element = await mount<TasukeTicketThread>('tasuke-ticket-thread', { 'ticket-id': ids.a, variant });
+      await settle(element);
+      return [...shadow(element).querySelectorAll('[part~="letter-file"]')];
+    };
+
+    it('is listed after the others, by its name and what happens to it, and never offered', async () => {
+      const rows = await rowsOf(
+        mine({ attachments: [attachment(files.pdf, 'factura.pdf', 'application/pdf', 830)], heldAttachments: [heldFile(files.png, 'plano.pdf', 'CHECKING'), heldFile(files.other, 'acta.pdf', 'NOT_ACCEPTED')] }),
+      );
+      expect(rows.map((row) => text(row.querySelector('[part~="file-download"], [part~="file-name"]')))).toEqual(['factura.pdf', 'plano.pdf', 'acta.pdf']);
+      expect(rows.map((row) => text(row.querySelector('[part~="file-held"]')))).toEqual(['', 'Estamos revisando este archivo', 'No pudimos aceptar este archivo']);
+      expect(rows.slice(1).flatMap((row) => [...row.querySelectorAll('button')])).toEqual([]);
+      expect(text(rows[1]?.querySelector('[part~="file-size"]'))).toBe('1,2 MB');
+    });
+
+    it('is listed when it is the only one', async () => {
+      const rows = await rowsOf(mine({ attachments: [], heldAttachments: [heldFile(files.png, 'plano.pdf', 'CHECKING')] }));
+      expect(rows).toHaveLength(1);
+      expect(text(rows[0])).toContain('plano.pdf');
+    });
+  });
+
   it('downloads a listed file through the API with the customer token, under its name, and lets its address go', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'], shouldAdvanceTime: true });
     const { api, letter, element } = await showing([support({ attachments: [attachment(files.pdf, 'factura.pdf', 'application/pdf', 830)] })], {

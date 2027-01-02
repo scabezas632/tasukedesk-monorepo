@@ -1,7 +1,7 @@
 import { css, html, nothing } from 'lit';
 import type { PropertyValues, TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
-import type { Attachment, CustomerTicketView, CustomerTicketViewMessagesItem } from '@tasuke/sdk';
+import type { Attachment, CustomerHeldFile, CustomerTicketView, CustomerTicketViewMessagesItem } from '@tasuke/sdk';
 import { errorKeyOf } from '../api/error-copy.js';
 import { formatBytes } from '../format/bytes.js';
 import { formatDay, formatDayTime, formatShortDay, formatTime } from '../format/dates.js';
@@ -9,6 +9,7 @@ import { es } from '../i18n/messages.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { theme } from '../theme/theme.js';
 import { AttachmentDraft, attachmentStyles, renderAttachmentPicker } from './attachment-draft.js';
+import { renderHeldFile } from './held-file.js';
 import { VisiblePoller } from './visible-poller.js';
 import { send as sendIcon } from './icons.js';
 import { inlineIdsOf, inlineImageIdsOf, markdownOf, markdownStyles, renderMarkdown } from './message-body.js';
@@ -44,7 +45,7 @@ export const THREAD_REFRESH_INTERVAL_MS = 10_000;
  * docked, the case card climbs over the panel header, and the reply view's heading is the header's («Responder»). `closeReply()` leaves the reply view, draft kept.
  * Events: `tasuke:reply-sent` ({ ticketId, followUp }), `tasuke:reply-opened` and `tasuke:reply-closed` ({ ticketId }). Parts: `header` (also `case-card`),
  * `case-meta`, `ticket-number`, `case-status`, `case-status-text`, `seal`, `letters`, `letter`, `letter-customer`, `letter-support`, `letter-body`, `letter-files`,
- * `letter-file`, `file-download`, `file-size`, `file-expired`, `file-error`, `file-play` («Reproducir video», a webm or mp4 loaded only
+ * `letter-file`, `file-download`, `file-size`, `file-expired`, `file-name` and `file-held` (a file the antivirus holds back, ADR-0194), `file-error`, `file-play` («Reproducir video», a webm or mp4 loaded only
  * when pressed), `file-video` (its `<video controls>`, from an object URL let go with the request), `file-video-error`, `link`, `inline-image`, `inline-image-label`, `inline-file`, `thread-foot`, `notice`,
  * `reply-button`, `reply`, `reply-head`, `reply-context`, `reply-quote`, `reply-quote-head`, `reply-quote-body`, `reply-input`, `reply-actions`, `cancel`, `send`,
  * `state`, `tasu`.
@@ -245,7 +246,16 @@ export class TasukeTicketThread extends TasukeElement {
         align-items: baseline;
         column-gap: var(--_space-2);
       }
+      .file-name {
+        overflow-wrap: anywhere;
+      }
+      /* What happens to a file held back: a line of its own under the name and size (and «Quitar», in a field being edited). */
+      .file-held {
+        order: 1;
+        flex-basis: 100%;
+      }
       .file-size,
+      .file-held,
       .file-expired {
         color: var(--_muted);
         font-size: 0.8125rem;
@@ -427,6 +437,7 @@ export class TasukeTicketThread extends TasukeElement {
       /* On the accent, the files and links take the bubble's ink. */
       .bubble.customer .file-download,
       .bubble.customer .file-size,
+      .bubble.customer .file-held,
       .bubble.customer .file-expired,
       .bubble.customer .inline-file,
       .bubble.customer a {
@@ -922,7 +933,7 @@ export class TasukeTicketThread extends TasukeElement {
       <div class="bubble-stack">
         <article class="bubble ${support ? 'support' : 'customer'}" part="bubble ${support ? 'bubble-support' : 'bubble-customer'}" aria-labelledby=${headingId}>
           <h4 id=${headingId} class="visually-hidden">${support ? this.t('thread.support') : this.t('thread.you')}</h4>
-          ${this.renderBody(ticketId, message, 'bubble-body', failure)}${listed.length === 0 ? nothing : this.renderFiles(ticketId, listed, failure)}
+          ${this.renderBody(ticketId, message, 'bubble-body', failure)}${this.renderFiles(ticketId, listed, message.heldAttachments ?? [], failure)}
         </article>
         <time class="bubble-time" part="bubble-time" datetime=${message.createdAt}>${formatTime(message.createdAt, this.language)}</time>
       </div>
@@ -999,12 +1010,16 @@ export class TasukeTicketThread extends TasukeElement {
         <h4 id=${headingId}>${support ? this.t('thread.support') : this.t('thread.you')}</h4>
         <time datetime=${message.createdAt}>${formatDayTime(message.createdAt, this.language)}</time>
       </div>
-      ${this.renderBody(ticketId, message, 'letter-body', failure)}${listed.length === 0 ? nothing : this.renderFiles(ticketId, listed, failure)}
+      ${this.renderBody(ticketId, message, 'letter-body', failure)}${this.renderFiles(ticketId, listed, message.heldAttachments ?? [], failure)}
     </article>`;
   }
 
-  /** The files of a letter: name (a download) and size; a file whose retention ran out has no name left and is never offered, only its type and size (ADR-0072 §8). */
-  private renderFiles(ticketId: string, files: readonly Attachment[], failure: (attachmentId: string) => string | undefined): TemplateResult {
+  /**
+   * The files of a letter: name (a download) and size; a file whose retention ran out has no name left and is never offered, only its type and size (ADR-0072 §8).
+   * Last, the ones of the customer the antivirus holds back, with what happens to them (ADR-0194 §3).
+   */
+  private renderFiles(ticketId: string, files: readonly Attachment[], held: readonly CustomerHeldFile[], failure: (attachmentId: string) => string | undefined): TemplateResult | typeof nothing {
+    if (files.length === 0 && held.length === 0) return nothing;
     return html`<ul class="files" part="letter-files" aria-label=${this.t('thread.files')}>
       ${files.map((file) => {
         const available = withName(file);
@@ -1022,6 +1037,7 @@ export class TasukeTicketThread extends TasukeElement {
           ${PLAYABLE_TYPES.has(file.contentType) ? this.renderVideo(ticketId, available) : nothing}
         </li>`;
       })}
+      ${held.map((file) => html`<li part="letter-file">${renderHeldFile(this, file)}</li>`)}
     </ul>`;
   }
 

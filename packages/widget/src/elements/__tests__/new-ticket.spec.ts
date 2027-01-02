@@ -424,6 +424,21 @@ describe('<tasuke-new-ticket>', () => {
       expect(rows(element)).toEqual([]); // the confirmation shows; a new form starts without files
     });
 
+    it('says of a file the antivirus has not answered about that it is being checked and that they may go on, and sends it (ADR-0194 §3)', async () => {
+      stubXhr();
+      const api = stubApi({
+        'POST /v1/me/attachments': respond.json({ id: ids.b, filename: 'factura.pdf', contentType: 'application/pdf', size: 2048, scanStatus: 'PENDING', expiredAt: null }, 201),
+        'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1051' }, 201),
+      });
+      const element = await mount<TasukeNewTicket>('tasuke-new-ticket');
+      await fill(element, { message: 'Adjunto la factura' });
+      await choose(element, pdf());
+      expect(text(rows(element)[0]?.querySelector('[part~="attachment-status"]'))).toBe('Estamos revisando este archivo. Puedes continuar.');
+      expect(rows(element)[0]?.querySelector('[part~="attachment-error"]')).toBeNull();
+      await submit(element);
+      expect(api.calls.find((call) => call.path === '/v1/tickets')?.body).toMatchObject({ attachmentIds: [ids.b] });
+    });
+
     it('shows the progress of an upload and keeps «Enviar» disabled until it ends', async () => {
       const xhr = stubXhr({ hold: true });
       const api = stubApi({ 'POST /v1/me/attachments': uploaded(ids.b, 'factura.pdf', 2048), 'POST /v1/tickets': respond.json({ id: ids.a, number: 'OBR-1052' }, 201) });
