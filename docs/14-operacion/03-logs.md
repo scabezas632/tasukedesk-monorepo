@@ -78,6 +78,17 @@ organización guarda sus [plazos](11-datos-personales.md#cuánto-se-guarda). Nun
 Las de error llevan `reason`, el nombre del error. **Una que se repite varios días** quiere decir que hay datos que ya no deberían
 estar.
 
+## Copias fuera de Tasuke Desk
+
+La tarea `privacy.remove-external-copy` elimina [una copia en Slack, Linear o Gmail](11-datos-personales.md#copias-fuera-de-tasuke-desk).
+
+| Línea | Qué dice |
+|---|---|
+| `slack_direct_message_not_recorded` | Un mensaje directo de Slack salió, pero no se pudo anotar: si su ticket se borra, nadie lo va a encontrar |
+| `external_copy_not_removed` | Un intento que falló: `destination`, `removalId` y `reason`, el nombre del error. Se intenta otra vez durante un día y después queda para una persona |
+
+Nunca lleva lo que respondió el servicio, porque podría nombrar a alguien.
+
 ## Adjuntos
 
 - **Retención** ([ADR-0072](../adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md)): la tarea diaria

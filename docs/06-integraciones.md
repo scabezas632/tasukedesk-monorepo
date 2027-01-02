@@ -211,6 +211,9 @@ efímeros en el hilo (solo esa persona los ve), en el idioma de `SLACK_LOCALE`.
 - **Seguir contactos y empresas** (ADR-0140): desde la ficha de un contacto o de una empresa, «Seguir» avisa en la
   campana, y por mensaje directo si el agente lo pidió, cuando se abre un ticket de ese contacto o de esa empresa o se le
   vincula uno a la empresa. Recordatorios por mensaje directo y `/tasuke` siguen fuera del piloto (ADR-0054).
+- **Borrado de datos personales** ([ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) §7): Tasuke Desk elimina lo que publicó del
+  ticket, en los hilos y por mensaje directo, con los permisos que ya tiene (`chat:write` y los de historial). Lo que escribieron las
+  personas queda, y la solicitud lo dice.
 - **Fase 2, triage:** los tickets de triage se anuncian en un canal de triage configurable
   (ajuste de plataforma). Al clasificarse, rigen las reglas de notificación del producto y el
   hilo se mueve o enlaza al canal del producto (ADR-0018).
@@ -340,6 +343,8 @@ Lo que sigue es el resumen.
   y marca el contacto; una demora solo guarda `deliveryDelayedAt`. Todo lo demás (no autenticado, sin correlación, de un
   envío anterior, solo de una copia, o de un aviso del sistema) se ignora como antes. Nunca crea un ticket, y el texto
   libre del reporte no se guarda ni se registra.
+- **Borrado de datos personales ([ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) §7):** los correos del ticket van a la
+  papelera de la casilla, con el permiso que ya tiene (`gmail.modify`). Gmail los borra del todo a los 30 días.
 
 ## Linear
 
@@ -363,6 +368,8 @@ Lo rigen [ADR-0124](adr/0124-sincronizacion-de-tickets-con-linear.md) y
 - Al mover un ticket a otro producto, el issue deja de sincronizarse y recibe un último comentario; el ticket nuevo crea
   su propio issue si su producto está vinculado, y muestra el anterior como «Issue anterior» (desvinculado).
 - Webhooks firmados, con inbox idempotente; los cambios propios de Tasuke se ignoran al volver.
+- Al borrar los datos de una persona, el issue de su ticket se vacía o se elimina ([ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) §7)
+  y deja de sincronizarse.
 
 ## Monitoreo (Tasuke Shirase)
 

@@ -207,6 +207,9 @@ ticket whose status category is `NEW` and that never had a public agent reply in
   refuses it (`TICKET_NOT_MODIFIABLE`, `ERASED`). All of them point to the one `ERASED_PERSON`: never group, link or search by that contact.
 - **When**: an open ticket of theirs blocks it. It is confirmed by typing the number of the request, starts 24 hours later, and until then it can be cancelled.
 - **Copies**: a split, a follow-up, a move and an internal request repeat texts: a new way of copying a ticket must leave a link the erasure can follow. A copy with another contact (the follow-up that somebody in copy opened) is that person's: it is never erased, only cleaned (`continuedByOthers`).
+- **Outside** (§7): when the erasure ends, Slack, Linear and Gmail are cleaned by a task for each copy (`ExternalRemoval`), which a failure never undoes. Who confirms
+  chooses whether the issues of Linear are emptied or deleted (`issues`); the tickets that expire are emptied. What cannot be removed is for a person, with a reason
+  (`RemovalStop`), and the request is not closed until then. Who erased it there says so only of what they saw: never while another is on its way. What is left of an expired ticket has no request: `ListExpiredCopies`.
 - **Coming back**: whatever brings old data in (a restored backup, the Zendesk import, an e-mail read again) asks the register of erasures first.
 
 ## Giving a person their data (ADR-0191 §3)

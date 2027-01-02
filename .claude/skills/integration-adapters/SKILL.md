@@ -142,6 +142,19 @@ priority/topic) and emits `ChatNotification`s; `SlackNotifier` implements the
 - **Never use RabbitMQ for delays** (no delayed-message plugin, no TTL tricks): time-based
   work goes through `scheduled_tasks` (see `tasuke-architecture`).
 
+## What is copied outside can be removed (ADR-0191 §7)
+
+Everything an adapter writes outside about a ticket goes away with it, so **write down where it landed** (ids only) when it is written.
+
+- **The port** is `ExternalCopySource` (`privacy/application/ports/external-copies.ts`). Each integration implements it in its own context and registers it with
+  `externalCopyRegistration`; `privacy` imports no integration. What lands in a new place (another message, another collection) joins the `copiesOf` of its source.
+- **`copiesOf` runs before the erasure and asks nothing outside; `remove` runs after it**, when the ticket, its messages and its addresses are gone: the `trace` carries all
+  it needs, only ids.
+- **`REMOVED` is a claim to the person.** Never answer it for what only cannot be seen (a channel out of reach, an issue Linear hides): that is `STOPPED/NOT_ALLOWED`.
+- **Erase only what is surely ours and of that ticket.** What people wrote stays. An id that came from outside (the `Message-ID` of a mail) is written by whoever sent
+  it: never put it raw in a search whose results are erased.
+- **Repeat safely**: `remove` is bounded per run and answers `LATER` to go on. What it throws never carries the answer of the service.
+
 ## Adding a new channel — checklist
 
 1. Define the payload fixture(s) and write the adapter test first.

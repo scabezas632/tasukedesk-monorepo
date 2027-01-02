@@ -157,6 +157,9 @@ al Inicio con estas mismas reglas.
 
 El mensaje no se edita después: es un aviso, no un reflejo del ticket.
 
+> Precisión de [ADR-0191](0191-derechos-sobre-los-datos-personales.md) §7 (2027-01-01): se anota qué mensajes hablan de un ticket (canal e
+> id, sin texto), para eliminarlos cuando el ticket se borra.
+
 ### 5. Manifiesto y activación por organización
 
 - El manifiesto de ADR-0074 §7 enciende la pestaña «Mensajes», de solo lectura, **sin alcances ni eventos nuevos**:

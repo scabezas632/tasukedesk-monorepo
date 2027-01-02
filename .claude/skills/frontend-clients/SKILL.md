@@ -244,6 +244,8 @@ clients are thin.
   POST, never in an address, a title or storage. A request to see or take the data (§3) has `DisclosureCard`, `InternalTextsCard` (the internal texts, read one
   ticket at a time, and the extract) and `DataFileCard` in place of the cards of an erasure. What is typed in the extract stays while the page reads again,
   except when somebody marked is not the person after all: then it goes, as the API does with the one that was kept.
+- The copies outside (ADR-0191 §7): `utils/external-copies.ts` holds the words of each reason and which ones are tried again, for `ExternalCard.vue` (of a request) and
+  `ExpiredCopiesCard.vue` (of the expired tickets, in «Retención de datos», only for the privacy officer). While the count is not known, never say that there is none.
 - A ticket whose personal data was erased has `erasedAt`: `ticketTitle` and `ticketCustomer` (`utils/ticket-people.ts`) say its words and `capabilitiesOf` offers nothing. Use them
   wherever a ticket shows its subject or its customer, and never link to its contact: all the erased tickets share it.
 - Frozen data (ADR-0191 §5): what the API answers with `contentWithheld` is of nobody, so never draw it: `ticketTitle`, `ticketSubject`, `ticketCustomer` and `contactName`

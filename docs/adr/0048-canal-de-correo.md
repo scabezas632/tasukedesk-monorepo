@@ -24,7 +24,8 @@
   sigue guardando como texto visible con su URL, pero el panel lo muestra con su texto y sale por `/redirect`),
   [ADR-0137](0137-tablas-del-correo-entrante-en-columnas.md) (§6: si el HTML trae una tabla de datos, el cuerpo sale
   del HTML aunque haya parte `text/plain`, con las columnas alineadas), [ADR-0167](0167-historial-del-correo-como-conversacion.md)
-  (§6: el historial citado se separa en mensajes y el panel los muestra como conversación)
+  (§6: el historial citado se separa en mensajes y el panel los muestra como conversación),
+  [ADR-0191](0191-derechos-sobre-los-datos-personales.md) (§2: al borrar un ticket, sus correos van a la papelera)
 - Resuelve: conflicto C9 de [11](../11-oportunidades-y-paridad.md) para el buzón de correo de este adaptador, y
   conflicto C10
 - Fecha: 2026-10-11
@@ -84,6 +85,10 @@ conversación cuando cambia el asunto: agregar el número en la primera respuest
 - **Veredicto de spam (ADR-0024):** un mensaje con la etiqueta `SPAM` de Gmail es el veredicto del proveedor
   (`SPAM_VERDICT`) y se ignora. Si una persona lo saca del spam en Gmail, el historial lo informa y el adaptador lo
   procesa entonces: el falso positivo se recupera desde Gmail mientras Gmail lo conserve.
+  > Precisión de [ADR-0191](0191-derechos-sobre-los-datos-personales.md) §7 (2027-01-01): uno que pasa del spam a la papelera no se
+  > procesa.
+- **Papelera:** al borrar un ticket (ADR-0191 §7), el adaptador mueve sus correos a la papelera de la casilla (`threads.trash` y
+  `messages.trash`, que `gmail.modify` permite). Por eso el registro de envíos guarda también la casilla desde la que salió cada uno.
 - **Etiqueta de procesado:** cada mensaje evaluado (aceptado o ignorado por el filtro) recibe la etiqueta
   `Tasuke/Procesado`. Sirve para la resincronización y para que una persona vea en Gmail qué leyó Tasuke; la
   idempotencia no depende de ella (punto 4).

@@ -88,7 +88,8 @@ También se puede responder sin preparar ninguno.
 
 1. Revisar qué se elimina, y conservar los tickets que se deban conservar.
 2. Confirmar escribiendo el número de la solicitud. El borrado comienza 24 horas después y hasta entonces se puede cancelar.
-3. Eliminar a mano [las copias que quedaron en Slack, Linear y Gmail](#copias-fuera-de-tasuke-desk).
+   Si hay issues de Linear, elegir ahí si se vacían o se eliminan.
+3. Revisar [las copias en Slack, Linear y Gmail](#copias-fuera-de-tasuke-desk): se eliminan solas, y a mano solo lo que quede.
 
 **Si la persona también pidió ver sus datos,** entregarle primero el archivo: después del borrado ya no hay qué poner en él. El
 borrado no elimina un archivo ya preparado en otra solicitud; ese se va a los 7 días o al cerrar la suya.
@@ -178,8 +179,31 @@ rechazarla.
 
 ## Copias fuera de Tasuke Desk
 
-La solicitud no se cierra mientras quede una pendiente en Slack, Linear o Gmail: muestra los enlaces, se eliminan a mano y se
-marca «Ya las eliminé».
+Cuando termina el borrado, Tasuke Desk elimina lo que copió en Slack, Linear y Gmail. **No hay que hacer nada,** salvo que la
+solicitud diga «Falta eliminar».
+
+| Dónde | Qué elimina Tasuke Desk | Qué no |
+|---|---|---|
+| Slack | Los mensajes que publicó, en los hilos y por mensaje directo | Lo que escribieron las personas |
+| Linear | Lo que copió en el issue, o el issue completo: se elige al confirmar | Si se vacía, los comentarios del equipo y las versiones anteriores de la descripción, que Linear guarda |
+| Gmail | Los correos del ticket, que van a la papelera | Gmail los borra del todo a los 30 días |
+
+La solicitud no se cierra mientras quede una copia. Cada una dice dónde está y por qué no se pudo:
+
+| Motivo | Qué hacer |
+|---|---|
+| Está desconectado | Volver a conectarlo y elegir «Reintentar» |
+| Tasuke Desk no llega a ellas o no tiene permiso | Invitar otra vez al bot al canal, o devolver el acceso al equipo de Linear, y elegir «Reintentar» |
+| No se pudo, después de un día | Elegir «Reintentar». Si se repite, [mirar los registros](03-logs.md#copias-fuera-de-tasuke-desk) |
+| Queda lo que escribieron otras personas | Leerlo, pedir que eliminen lo que hable de la persona y marcar «Ya las eliminé» |
+| Son de tickets de otras personas | Eliminar a mano solo lo que sea de la persona y marcar «Ya las eliminé» |
+| Tasuke Desk no sabe cuáles son | Buscarlas, eliminarlas a mano y marcar «Ya las eliminé» |
+
+- **«Ya las eliminé» aparece** cuando Tasuke Desk terminó con las demás copias de ese destino.
+- **De los tickets vencidos,** lo que no se pudo eliminar aparece en «Retención de datos», solo para el responsable de privacidad. Ahí el
+  botón marca solo las copias que están en pantalla; las siguientes aparecen después.
+- **Los mensajes directos de Slack enviados por versiones anteriores** no se pueden encontrar. Hay que pedir a cada agente que elimine los
+  suyos, si hace falta.
 
 - **No se pueden recuperar** los correos ya enviados ni lo que leyó un asistente de IA conectado.
 - **Si los tickets se importaron de Zendesk,** el original sigue allá y la solicitud no lo lista. Hay que eliminarlo en
@@ -222,7 +246,8 @@ administrador de la organización.
 **Conviene saber:**
 
 - **Un ticket importado de Zendesk** cuenta desde el día en que se importó, no desde que se resolvió allá.
-- **Las copias en Slack, Linear y Gmail** de un ticket vencido siguen allá: por ahora hay que eliminarlas a mano.
+- **Las copias en Slack, Linear y Gmail** de un ticket vencido [se eliminan solas](#copias-fuera-de-tasuke-desk). Sus issues de Linear se
+  vacían.
 - **Si algo falla,** se intenta otra vez al día siguiente y queda [en los registros](03-logs.md#plazos-de-los-datos).
 
 ## Respaldos

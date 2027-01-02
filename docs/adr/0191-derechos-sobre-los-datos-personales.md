@@ -1,7 +1,7 @@
 # ADR-0191: Derechos sobre los datos personales y cuánto se guardan
 
 - Estado: Aceptada (2026-12-31)
-- Implementación: Parcial (están las etapas 1, borrar, 2, ver y llevarse, 3, plazos, y 4, congelar y corregir, sin publicar; faltan la etapa 5 y la revisión legal de lo marcado con ⚖)
+- Implementación: Parcial (están las cinco etapas, sin publicar; falta la revisión legal de lo marcado con ⚖)
 - Fecha: 2026-12-31
 - Decidido por el dueño del producto, 2026-12-31: Tasuke Desk toma como base el reglamento europeo (RGPD), y al borrar a
   una persona se elimina lo personal de sus tickets y se conserva lo estadístico (§4). Las solicitudes las atiende quien
@@ -14,6 +14,8 @@
     pasa a ser un borrado, §4)
   - [ADR-0072](0072-almacenamiento-s3-y-retencion-de-adjuntos.md) (un ticket borrado se lleva sus adjuntos sin esperar
     el plazo, §4)
+  - [ADR-0048](0048-canal-de-correo.md), [ADR-0124](0124-sincronizacion-de-tickets-con-linear.md) y
+    [ADR-0140](0140-suscripcion-a-contactos-y-empresas.md) (lo copiado en Gmail, Linear y Slack se elimina con su ticket, §7)
   - [07](../07-requisitos-no-funcionales.md), [08](../08-roadmap.md) y [14](../14-operacion.md)
 - Relacionada con: [ADR-0006](0006-scheduler-en-mongo.md) (tareas programadas),
   [ADR-0057](0057-lectura-de-contactos-en-el-panel.md) (quién ve un contacto),
@@ -33,7 +35,7 @@ la prueba. Aparte, los tickets cerrados dejan de guardarse para siempre.
 | Borrar | Se borra el contenido, no se enmascara; del ticket quedan solo datos de medición (§4) |
 | Congelar y corregir | Un contacto congelado no se usa; corregirlo cambia también sus tickets (§5) |
 | Cuánto se guarda | Un plazo por organización, que nadie aplica hasta que se confirma (§6) |
-| Slack, Linear y Gmail | Se borra lo que permiten; el resto queda como tarea visible (§7) |
+| Slack, Linear y Gmail | Tasuke Desk elimina solo lo que copió; lo que no puede queda como tarea visible (§7) |
 | Respaldos | Un registro de borrados que se vuelve a aplicar al restaurar (§8) |
 
 > Este ADR no es asesoría legal. Lo marcado con ⚖ debe confirmarlo un abogado **antes de encender el borrado en
@@ -218,7 +220,7 @@ Precisiones al construirlo:
 | Un ticket que un borrado conservó (§4) | Se congela cuando el borrado termina |
 | Una respuesta que esperaba su hora de envío | No sale, y queda «Fallida» con ese motivo |
 | Tickets de otras personas donde escribió o estaba en copia | Siguen: son de quien los abrió |
-| Lo que ya está en Slack o Linear | Queda allá. Retirarlo es de la etapa 5 |
+| Lo que ya está en Slack, Linear o Gmail | Queda allá: congelar no elimina nada |
 | La persona entra al widget | Sigue viendo sus tickets: el artículo 18 limita a la organización, no a ella |
 | Corregir el correo por uno que tiene otro contacto | Se rechaza. Los contactos no se unen |
 | Corregir el correo de un ticket que sigue por correo | La dirección anterior sale del hilo: ninguna respuesta vuelve a ir allí |
@@ -264,7 +266,8 @@ producto (2026-12-31); los demás son propuestos ⚖:
   ticket se borre.
 - **Un evento con clave de deduplicación no se borra nunca:** la clave es lo que impide decir lo mismo dos veces. Son pocos,
   como los avisos de las metas por nivel, y solo llevan ids.
-- **Las copias en Slack, Linear y Gmail** de un ticket que venció siguen allá hasta la etapa 5.
+- **Las copias en Slack, Linear y Gmail** de un ticket que venció se eliminan solas, como las de una persona (§7). Sus issues de Linear
+  se vacían, porque no hay nadie que elija.
 
 ### 7. Las copias fuera de Tasuke Desk
 
@@ -273,15 +276,48 @@ pendiente a mano o imposible, con el motivo.
 
 | Destino | Qué se puede hacer | Qué queda a mano |
 |---|---|---|
-| Slack | Borrar los mensajes que publicó Tasuke Desk en el hilo | Lo que escribieron las personas en Slack |
-| Linear | Vaciar la descripción y borrar los comentarios que creó Tasuke Desk | Lo que se agregó en Linear |
+| Slack | Borrar los mensajes que publicó Tasuke Desk, en los hilos y por mensaje directo | Lo que escribieron las personas en Slack |
+| Linear | Vaciar el título y la descripción, y borrar los comentarios que creó Tasuke Desk; o eliminar el issue completo | Los comentarios que se escribieron en Linear |
 | Gmail | Mover los correos a la papelera, que es lo que permite el acceso actual (`gmail.modify`) | El borrado definitivo inmediato |
 | Asistentes de IA | Nada: ya leyeron el contenido | Avisar al proveedor, si corresponde |
 | Correos ya enviados | Nada: están en la casilla de quien los recibió | — |
 | Zendesk, si el ticket se importó | Nada: la solicitud no lo lista | Eliminar el original allá, mientras esa cuenta exista |
 
-La solicitud no se cierra mientras un destino esté pendiente. Lo que Tasuke Desk todavía no borre solo aparece como una
-tarea con sus enlaces, desde la primera etapa.
+La solicitud no se cierra mientras un destino esté pendiente. Lo que Tasuke Desk no pudo eliminar queda como una tarea, con su
+motivo y sus enlaces.
+
+**Precisiones al construirlo (2027-01-01):**
+
+- **Qué pasa con los issues de Linear se elige en cada solicitud,** al confirmar el borrado (decisión del dueño del producto):
+
+  | Opción | Qué queda |
+  |---|---|
+  | Vaciarlos (por defecto) | El issue, para el equipo que trabaja en él, sin lo que copió Tasuke Desk. Linear guarda las versiones anteriores de la descripción, y quien lee el issue puede abrirlas |
+  | Eliminarlos | Nada: se va también lo que escribió el equipo. Linear los guarda 30 días en su papelera |
+
+- **Vaciar borra la descripción completa,** también lo que alguien le agregó en Linear: no se puede separar. El título pasa a ser el número
+  del ticket. Un comentario de Tasuke Desk que alguien respondió se reemplaza por un texto fijo, porque borrarlo se llevaría las
+  respuestas.
+- **Primero se borra adentro y después afuera.** Qué hay que eliminar se anota antes de comenzar, solo con ids, y esa nota se va cuando la
+  copia ya no está o alguien la da por eliminada. Un fallo afuera nunca detiene ni deshace el borrado.
+- **Los reintentos son solos,** durante un día. Después queda para una persona, que puede volver a intentarlo.
+- **«Eliminada» solo se dice de lo que se comprobó.** Un canal al que Tasuke Desk ya no llega, o un issue que Linear dejó de mostrarle,
+  queda a mano: que no se vea no quiere decir que ya no esté.
+- **«Ya las eliminé» solo vale para lo que la persona vio.** En una solicitud aparece cuando Tasuke Desk ya no tiene nada en camino en ese
+  destino. De los tickets vencidos marca las copias que están en pantalla, hasta 50, y después aparecen las siguientes.
+- **En el ticket de otra persona** se elimina solo la copia de lo que escribió quien pidió el borrado. Si Tasuke Desk no puede separarla, o si
+  es lo que da nombre a ese ticket, queda a mano.
+- **Gmail mueve el hilo completo** solo cuando es de un ticket que se borra. Si lo comparte con otro que sigue, mueve sus correos, uno por
+  uno.
+- **Los mensajes directos de Slack** se anotan desde la versión que trae esta etapa. Los anteriores no se pueden encontrar, y la solicitud lo
+  dice.
+- **De los tickets vencidos** no hay solicitud: lo que no se pudo eliminar aparece en «Retención de datos», solo para el responsable de
+  privacidad. Lo que escribieron las personas en Slack o en Linear sobre ellos no se marca: no es de Tasuke Desk y nadie lo pidió. ⚖
+- **Límites conocidos:**
+  - Lo que la persona escriba en el ticket de otra después de que el borrado comenzó se elimina adentro, pero su copia no se busca.
+  - Un mensaje directo de Slack que salió, pero no se pudo anotar, no se encuentra después. Queda en los registros
+    (`slack_direct_message_not_recorded`).
+  - Un hilo de Slack con más de una página de respuestas de personas puede quedar a mano: Slack limita cuántas páginas deja leer por minuto.
 
 ### 8. Respaldos y prueba
 
