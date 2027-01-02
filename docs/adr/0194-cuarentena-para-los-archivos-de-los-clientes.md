@@ -1,7 +1,7 @@
 # ADR-0194: Cuarentena para los archivos que sube un cliente
 
 - Estado: Aceptada (2027-01-02)
-- Implementación: Completa (sin publicar todavía)
+- Implementación: Completa (desde 0.53.0)
 - Fecha: 2027-01-02
 - Decidido por el dueño del producto, 2027-01-02:
   - Si el antivirus no responde, el archivo de un **cliente** se sube igual y queda retenido. El de un agente sigue pidiendo que

@@ -345,7 +345,7 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
 - Conversaciones laterales con terceros.
 - Antivirus para los adjuntos, opcional y con ClamAV ([ADR-0193](adr/0193-antivirus-para-los-adjuntos.md), aceptada): construido,
   con su instalación en Compose y en Kubernetes. Encendido en producción desde el 2027-01-02. Lo que sube un cliente mientras el
-  antivirus no responde queda retenido ([ADR-0194](adr/0194-cuarentena-para-los-archivos-de-los-clientes.md), construido).
+  antivirus no responde queda retenido ([ADR-0194](adr/0194-cuarentena-para-los-archivos-de-los-clientes.md), desde 0.53.0).
 - Snooze.
 - Detección de colisión (quién está viendo/respondiendo).
 - Enrutamiento por habilidades y asignación automática por round-robin.

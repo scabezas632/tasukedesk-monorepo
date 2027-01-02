@@ -9,6 +9,28 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.53.0',
+    date: '2027-01-02',
+    changes: [
+      {
+        area: 'desk',
+        title: { es: 'Los clientes pueden enviar archivos aunque el antivirus no responda', en: 'Customers can send files even when the antivirus does not answer' },
+        text: {
+          es: 'Antes recibían un error. Ahora su mensaje llega igual y el archivo queda bloqueado hasta que se analice. Mientras tanto, el cliente lee «Estamos revisando este archivo»; si no pasa el análisis, lee «No pudimos aceptar este archivo», y tú puedes pedirle otro. Si adjuntas un archivo tú, tendrás que intentarlo de nuevo cuando el antivirus vuelva.',
+          en: 'They used to get an error. Now their message arrives anyway and the file stays blocked until it is checked. Meanwhile the customer reads that the file is being checked; if it does not pass, they read that it could not be accepted, and you can ask for another one. If you attach a file yourself, you have to try again once the antivirus is back.',
+        },
+      },
+      {
+        area: 'desk',
+        title: { es: 'El antivirus ya no se detiene en cada actualización', en: 'The antivirus no longer stops with every update' },
+        text: {
+          es: 'En las instalaciones con Kubernetes se reiniciaba con cada versión nueva y durante cerca de un minuto nadie podía adjuntar archivos. Desde la próxima actualización seguirá encendido, salvo que cambie el propio antivirus.',
+          en: 'In installations with Kubernetes it restarted with every new version, and for about a minute nobody could attach files. From the next update on it stays up, unless the antivirus itself changes.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.52.1',
     date: '2027-01-02',
     changes: [

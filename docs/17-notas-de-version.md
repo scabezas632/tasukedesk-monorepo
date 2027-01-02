@@ -12,6 +12,54 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.53.0 — 2027-01-02
+
+Publicada desde la etiqueta `v0.53.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de esta sección.
+
+Un cliente puede enviar archivos aunque el antivirus no responda, y actualizar Tasuke Desk en Kubernetes ya no reinicia ClamAV. Sin
+migraciones, sin variables nuevas y sin cambios que rompan en `/v1`. Solo importa a quien tenga el antivirus encendido.
+
+### Qué trae (0.53.0)
+
+- **Cuarentena para los archivos de los clientes** ([ADR-0194](adr/0194-cuarentena-para-los-archivos-de-los-clientes.md)). Si ClamAV no
+  responde, el cliente envía su mensaje igual. El archivo queda bloqueado y se analiza solo cuando ClamAV vuelve: hasta entonces no lo
+  descarga nadie, tampoco un agente.
+  - El cliente lee «Estamos revisando este archivo» en su consulta. Si pasa, aparece para descargar. Si está infectado, lee «No pudimos
+    aceptar este archivo», sin el motivo.
+  - Un agente que adjunta un archivo sigue recibiendo el error y reintenta, porque el suyo sale hacia el cliente.
+  - Si ClamAV responde pero no logra terminar con un archivo en 5 intentos, ese archivo se libera con el aviso «No se pudo analizar», como
+    ya pasaba con los del correo.
+- **Actualizar ya no reinicia ClamAV en Kubernetes.** Antes, cada versión reemplazaba su pod aunque nada suyo hubiera cambiado. Ahora solo
+  lo reemplaza un cambio en su imagen o en su configuración.
+- **Para quien usa la API:** en la vista del cliente hay dos listas nuevas y opcionales, `heldAttachments` en cada mensaje y `heldFiles` en
+  cada campo de archivo, con `state` `CHECKING` o `NOT_ACCEPTED`. `attachments` y `files` siguen siendo solo lo que se puede descargar. Un
+  cliente que sube un archivo puede recibir un 201 con `scanStatus: PENDING` donde antes recibía un 503.
+
+### Cambios que rompen (0.53.0)
+
+Ninguno. En `/v1` solo se agregan campos opcionales.
+
+### Actualizar desde 0.52.1
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Una actualización progresiva (`rolling`) basta.
+
+- **En Kubernetes, con el antivirus encendido, ClamAV se reinicia una última vez,** porque esta versión cambia su pod. Mientras arranca,
+  que puede tardar alrededor de un minuto, los agentes no pueden adjuntar archivos. Los clientes tampoco, hasta que la API nueva los
+  atienda; desde ahí, sus archivos esperan bloqueados.
+- **Los archivos del widget y de la academia** de esta versión son `<api-url>/v1/widget/0.53.0/tasuke-widget.js` y
+  `<api-url>/v1/widget/0.53.0/tasuke-academy.js` (con SRI, cambiar la dirección y el `integrity`). Un widget anterior sigue funcionando,
+  sin el aviso: en un campo de archivo muestra el identificador en lugar del nombre hasta que el archivo se libera.
+- **Desde 0.51.0 o antes:** vale además lo de [«Actualizar desde 0.51.0»](#actualizar-desde-0510), con sus cuatro migraciones.
+
+**Volver a 0.52.1:** con `helm rollback` o la versión anterior de las imágenes. No hay migraciones que lo impidan. ClamAV se reinicia otra
+vez, y los archivos retenidos se siguen analizando.
+
+### Limitaciones conocidas (0.53.0)
+
+Siguen las [limitaciones de 0.52.0](#limitaciones-conocidas-0520). Además, un cliente que ya se fue de la página no se entera de que su
+archivo no fue aceptado: el agente lo ve en el ticket y puede pedirle otro.
+
 ## 0.52.1 — 2027-01-02
 
 Publicada desde la etiqueta `v0.52.1` (commit `540f558f3`). Las referencias de las imágenes y del chart están en
