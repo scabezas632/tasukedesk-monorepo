@@ -208,7 +208,11 @@ Precisiones al construirlo:
 | Caso | Qué pasa |
 |---|---|
 | Quién lee un ticket congelado | El responsable de privacidad, y solo si ya podía leerlo por su rol: el permiso no abre la bandeja |
-| Quién lo cambia | Nadie, tampoco el responsable |
+| El responsable fuera del panel | En Slack, desde un asistente de IA o en una tarea programada es un agente más: no lee ni encuentra nada congelado |
+| Quién lo cambia | Nadie, tampoco el responsable. Tampoco se le suben adjuntos ni se deshace una respuesta que esperaba |
+| La empresa de la persona | Nadie la cambia, ni desde un ticket suyo que sigue abierto, y un dominio nuevo no la vincula |
+| Lo que dice su producto cuando la persona entra | Se guarda. Es ella quien actúa, y sus datos tienen que ser exactos (artículo 5) |
+| Un tablero de reportes | Cuenta el ticket, para todos, sin su empresa ni sus campos: como uno borrado |
 | La persona escribe en uno congelado | Se abre un ticket nuevo, como con uno cerrado. No se pierde ningún mensaje |
 | Un ticket abierto aceptado, o uno que abre después | Se atiende como cualquiera, Slack incluido, y se congela solo al terminar |
 | Un ticket que un borrado conservó (§4) | Se congela cuando el borrado termina |

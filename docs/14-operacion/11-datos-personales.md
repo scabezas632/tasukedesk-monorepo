@@ -146,6 +146,9 @@ Sirve para quien pide que sus datos se guarden sin usarse, por ejemplo mientras 
 - **En sus tickets se lee «Datos congelados»** en lugar del asunto, los mensajes y el cliente. Solo ve el contenido quien es
   responsable de privacidad, y solo si su rol ya le dejaba leer el ticket.
 - **Nadie los cambia ni los responde,** tampoco el responsable. Una respuesta que esperaba su hora de envío no sale.
+- **Nadie cambia su empresa,** tampoco desde un ticket suyo que sigue abierto. Si la cambia su producto, se guarda cuando la
+  persona vuelve a entrar.
+- **Los reportes los siguen contando,** sin su empresa ni sus campos.
 - **No van a Slack, a Linear ni a un asistente de IA,** y no los alcanza ninguna regla, encuesta ni plazo.
 - **Si la persona escribe,** se abre un ticket nuevo. Se atiende como siempre y se congela solo cuando termina, igual que los que
   aceptó.

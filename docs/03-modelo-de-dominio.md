@@ -1439,7 +1439,10 @@ El contexto `privacy` atiende lo que una persona pide sobre sus datos. Es de la 
     ticket nuevo, como en uno `CLOSED`.
   - **Solo lo lee el responsable**, si su rol ya le dejaba. A los demás la API no les manda el contenido: dice `frozenAt` y
     `contentWithheld`, y de cliente pone a nadie. Tampoco lo encuentran por lo que oculta: contacto, empresa, etiquetas, campos
-    ni texto.
+    ni texto. Un tablero lo cuenta sin su empresa ni sus campos.
+  - **El permiso vale solo en el panel** (`outsideThePanel`): en Slack, para un asistente o en una tarea, el responsable es un
+    agente más.
+  - **El contacto tampoco cambia de empresa** (`CONTACT_FROZEN`), salvo por lo que dice su producto cuando la persona entra.
   - **Uno abierto que la persona aceptó**, o que abre después, lleva `freezesAtEnd`: se congela en el mismo cambio en que termina,
     antes de que lo vea una encuesta o una regla.
   - **`TicketFreezer` y `ContactFreezer`** son los puertos con que `privacy` pone y quita la marca.
