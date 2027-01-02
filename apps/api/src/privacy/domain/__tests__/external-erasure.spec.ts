@@ -10,11 +10,19 @@ import { PersonalDataRequest } from '../personal-data-request.js';
 import { InvalidPersonalDataRequestError, PersonalDataExternalCopiesPendingError, PersonalDataRequestClosedError, PersonalDataRequestNotErasureError } from '../privacy.errors.js';
 
 const [ANA, ADA, TICKET, LATE] = [1, 2, 3, 4].map((n) => `019a0000-0000-7000-8000-0000000000a${n}`) as [string, string, string, string];
+const scheduler: ActorRef = { type: 'SYSTEM', tenantId: TEST_TENANT_ID, reason: 'personal-data-erasure' };
 const officer: ActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, privacyOfficer: true, memberships: [], teamIds: [] };
 const REACH = { contactIds: [ANA], addresses: ['ana@example.test'], erased: [TICKET], inCopy: [], texts: [] };
-const copy = (place: string, ticketId = TICKET, ticketNumber = 'IBU-1'): ExternalCopy => ({ ticketId, ticketNumber, place, url: `https://example.test/${place}` });
+const copy = (place: string, ticketId = TICKET, ticketNumber = 'IBU-1', byHand: ExternalCopy['byHand'] = null): ExternalCopy => ({
+  id: `copy-${ticketNumber}-${place}`,
+  ticketId,
+  ticketNumber,
+  place,
+  url: `https://example.test/${place}`,
+  byHand,
+});
 
-/** ADR-0191 §7: what is copied outside Tasuke Desk is erased by hand, and the request does not close before. */
+/** ADR-0191 §7: Tasuke Desk removes what it copied outside, a person what it cannot, and the request does not close before. */
 describe('the copies outside Tasuke Desk', () => {
   const clock = new FakeClock(new Date('2027-03-10T15:00:00.000Z'));
   const contexts = new DefaultDomainContextFactory(clock, new FakeIdGenerator());
@@ -62,6 +70,57 @@ describe('the copies outside Tasuke Desk', () => {
     request.externalPending('SLACK', ctx()).unwrap();
     expect(external()).toMatchObject([{ doneAt: null, doneBy: null }]);
     expect(facts()).toEqual([['external-copies-pending', 'SLACK']]);
+  });
+
+  it('are settled by Tasuke Desk, in the name of nobody, when it removed them all', () => {
+    finish();
+    facts();
+    const bySystem = contexts.create({ actor: scheduler });
+    const both = new Set([copy('C1').id, copy('C2').id]);
+    request.externalRemoved('SLACK', new Set([copy('C1').id]), bySystem);
+    expect(external()).toMatchObject([{ doneAt: null }]); // nobody says of the other that it is gone
+    request.externalRemoved('SLACK', both, bySystem);
+    request.externalRemoved('SLACK', both, bySystem); // the last one again
+    request.externalRemoved('GMAIL', both, bySystem); // there is none there
+    expect(external()).toMatchObject([{ doneAt: clock.now(), doneBy: null }]);
+    expect(facts()).toEqual([['external-copies-erased', 'SLACK']]);
+    request.answer(ctx()).unwrap();
+    request.externalRemoved('SLACK', both, bySystem);
+    expect(facts()).toEqual([['answered', undefined]]);
+  });
+
+  it('wait for a person while one of them is for a person', () => {
+    request.widenErasure({ ...REACH, inCopy: [LATE] }, [{ destination: 'SLACK', copies: [copy('C1', LATE, 'IBU-4', 'SOMEBODY_ELSES')] }], ctx());
+    finish();
+    facts();
+    request.externalRemoved('SLACK', new Set([copy('C1').id, copy('C2').id]), contexts.create({ actor: scheduler }));
+    expect(external()).toMatchObject([{ count: 3, doneAt: null }]);
+    expect(facts()).toEqual([]);
+  });
+
+  it('are each one of its own, also in the same place: what is removed and what is for a person never stand for each other', () => {
+    const mail = (id: string, byHand: ExternalCopy['byHand']): ExternalCopy => ({ id, ticketId: LATE, ticketNumber: 'IBU-4', place: 'desk@example.test', url: null, byHand });
+    const copies = [mail('one', null), mail('two', null), mail('three', 'NOT_KNOWN')];
+    request.widenErasure({ ...REACH, erased: [LATE] }, [{ destination: 'GMAIL', copies: [...copies, mail('four', 'NOT_KNOWN')] }], ctx());
+    expect(external()?.find(({ destination }) => destination === 'GMAIL')).toMatchObject({ count: 3, copies: [copies[0], copies[1], { place: 'desk@example.test', byHand: 'NOT_KNOWN' }] });
+  });
+
+  it('may be tried again by the officer while they are pending', () => {
+    request.retryExternal('SLACK', ctx()).unwrap();
+    expect(facts()).toEqual([['external-copies-retried', 'SLACK']]);
+    request.externalErased('SLACK', ctx()).unwrap();
+    facts();
+    request.retryExternal('SLACK', ctx()).unwrap(); // somebody erased them already
+    expect(facts()).toEqual([]);
+    expect(request.retryExternal('GMAIL', ctx()).unwrapErr()).toBeInstanceOf(InvalidPersonalDataRequestError);
+  });
+
+  it('say what the officer chose for the issues of Linear when they confirmed', () => {
+    expect(request.toSnapshot().run?.issues).toBe('EMPTY');
+    const other = open();
+    other.mark({ contactIds: [ANA], addresses: [] }, ctx()).unwrap();
+    other.confirmErasure('PRI-12', ctx(), 'DELETE').unwrap();
+    expect(other.toSnapshot().run?.issues).toBe('DELETE');
   });
 
   it('are only those there are: neither where there is none, nor before it starts, nor of a request that is not an erasure', () => {

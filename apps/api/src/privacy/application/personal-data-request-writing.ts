@@ -94,7 +94,7 @@ export class OpenPersonalDataRequest {
 
 /** The request is loaded, decides, and is saved under its version only when it changed. */
 export async function changeRequest<E>(
-  deps: PersonalDataRequestWritingDeps,
+  deps: Omit<PersonalDataRequestWritingDeps, 'tickets'>,
   { actor, requestId, correlationId }: RequestCommand,
   decide: (request: PersonalDataRequest, ctx: DomainContext) => Result<void, E> | Promise<Result<void, E>>,
 ): Promise<Result<void, E | RequestRefusal>> {

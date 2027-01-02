@@ -117,9 +117,9 @@ export function personalDataRequestStoreContract(make: () => Promise<PersonalDat
       request = read;
     };
     request.mark({ contactIds: [ADA], addresses: ['ana.rojas@example.test'] }, ctx()).unwrap();
-    request.confirmErasure('PRI-1', ctx()).unwrap();
+    request.confirmErasure('PRI-1', ctx(), 'DELETE').unwrap();
     await kept();
-    request.startErasure({ contactIds: [ADA], addresses: ['ana@example.test', 'ana.rojas@example.test'], erased: [UNKNOWN], inCopy: [ADA], texts: [UNKNOWN] }, [{ destination: 'LINEAR', copies: [{ ticketId: UNKNOWN, ticketNumber: 'IBU-7', place: 'TEC-1', url: 'https://linear.example.test/TEC-1' }, { ticketId: ADA, ticketNumber: 'IBU-8', place: null, url: null }] }], later());
+    request.startErasure({ contactIds: [ADA], addresses: ['ana@example.test', 'ana.rojas@example.test'], erased: [UNKNOWN], inCopy: [ADA], texts: [UNKNOWN] }, [{ destination: 'LINEAR', copies: [{ id: ADA, ticketId: UNKNOWN, ticketNumber: 'IBU-7', place: 'TEC-1', url: 'https://linear.example.test/TEC-1', byHand: null }, { id: UNKNOWN, ticketId: ADA, ticketNumber: 'IBU-8', place: null, url: null, byHand: 'SOMEBODY_ELSES' }] }], later());
     request.completeStep('ticketing', later());
     request.failStep('escalations', 2, later());
     request.failStep('satisfaction', null, later());

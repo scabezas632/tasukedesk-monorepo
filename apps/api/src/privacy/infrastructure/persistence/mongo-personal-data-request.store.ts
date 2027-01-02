@@ -21,7 +21,7 @@ import type { PersonalDataRequestDoc } from './personal-data-request.schema.js';
 
 const AGGREGATE_TYPE = 'PersonalDataRequest';
 
-const runOf = ({ reach, confirmedBy, counts, steps, external, ...times }: NonNullable<PersonalDataRequestDoc['run']>, addresses: readonly string[]): ErasureRun => ({
+const runOf = ({ reach, confirmedBy, counts, steps, issues, external, ...times }: NonNullable<PersonalDataRequestDoc['run']>, addresses: readonly string[]): ErasureRun => ({
   confirmedAt: times.confirmedAt,
   confirmedBy: fromBinary(confirmedBy),
   startsAt: times.startsAt,
@@ -30,10 +30,12 @@ const runOf = ({ reach, confirmedBy, counts, steps, external, ...times }: NonNul
   reach: reach === null ? null : { contactIds: reach.contactIds.map(fromBinary), addresses, erased: reach.erased.map(fromBinary), inCopy: reach.inCopy.map(fromBinary), texts: reach.texts.map(fromBinary) },
   counts: counts === null ? null : { tickets: counts.tickets, inCopy: counts.inCopy, texts: counts.texts },
   steps: steps.map(({ context, state, at, remaining }) => ({ context, state, at, remaining })),
+  // Before the copies were removed by themselves, a run did not say what happens with an issue, and a copy had no id: nobody knows how to find that one any more.
+  issues: issues ?? 'EMPTY',
   external: external.map(({ destination, count, copies, doneAt, doneBy }) => ({
     destination,
     count,
-    copies: copies.map(({ ticketId, ticketNumber, place, url }) => ({ ticketId: fromBinary(ticketId), ticketNumber, place, url })),
+    copies: copies.map(({ ticketId, id = ticketId, ticketNumber, place, url, byHand = 'NOT_KNOWN' }) => ({ id: fromBinary(id), ticketId: fromBinary(ticketId), ticketNumber, place, url, byHand })),
     doneAt,
     doneBy: doneBy === null ? null : fromBinary(doneBy),
   })),
@@ -44,7 +46,7 @@ const runDocOf = ({ reach, confirmedBy, counts, steps, external, ...times }: Era
   reach: reach === null ? null : { contactIds: reach.contactIds.map(toBinary), erased: reach.erased.map(toBinary), inCopy: reach.inCopy.map(toBinary), texts: reach.texts.map(toBinary) },
   counts,
   steps: [...steps],
-  external: external.map((one) => ({ ...one, copies: one.copies.map((copy) => ({ ...copy, ticketId: toBinary(copy.ticketId) })), doneBy: one.doneBy === null ? null : toBinary(one.doneBy) })),
+  external: external.map((one) => ({ ...one, copies: one.copies.map((copy) => ({ ...copy, id: toBinary(copy.id), ticketId: toBinary(copy.ticketId) })), doneBy: one.doneBy === null ? null : toBinary(one.doneBy) })),
 });
 
 /** One opened before it existed has nothing yet. */

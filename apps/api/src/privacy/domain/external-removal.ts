@@ -11,8 +11,7 @@ export type ExternalTrace = Readonly<Record<string, string | readonly string[]>>
  * One copy that Tasuke Desk has to remove outside (ADR-0191 §7), written down before its ticket is erased: afterwards nobody would find it. It goes away with the copy; the ones of
  * a request stay until its destination is settled, to say how far it got.
  */
-export interface ExternalRemoval extends ExternalCopy {
-  readonly id: string;
+export interface ExternalRemoval extends Omit<ExternalCopy, 'byHand'> {
   /** `null` for a ticket whose period was over (§6): nobody asked for it. */
   readonly requestId: string | null;
   readonly destination: ExternalDestination;

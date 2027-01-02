@@ -263,6 +263,14 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     expect(factsOf(frozen, 'ticketing.ticket-opened')).toEqual({ requestId });
   });
 
+  it('shows where the copies of a person were erased outside (ADR-0191 §7), and how many of the expired tickets, only on its own events', () => {
+    const outside = { requestId: '019a0000-0000-7000-8000-0000000000a1', destination: 'LINEAR' };
+    expect(factsOf(outside, 'privacy.request-external-copies-erased')).toEqual(outside);
+    const expired = { destination: 'SLACK', reason: 'DISCONNECTED', copies: 3 };
+    for (const type of ['privacy.expired-copies-retried', 'privacy.expired-copies-erased']) expect(factsOf({ ...expired, place: '#support' }, type)).toEqual(expired);
+    expect(factsOf(expired, 'ticketing.ticket-opened')).toEqual({ reason: 'DISCONNECTED' });
+  });
+
   it('shows how long data is kept and how many tickets that reached (ADR-0191 §6), only on its own events', () => {
     const periods = { ticketMonths: 24, auditMonths: 36, tickets: 7 };
     expect(factsOf(periods, 'privacy.retention-configured')).toEqual(periods);

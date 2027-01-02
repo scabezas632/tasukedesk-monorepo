@@ -4,6 +4,11 @@ const id = z.uuid();
 const facts = z.strictObject({ requestId: id });
 const reached = z.strictObject({ requestId: id, tickets: z.int().min(0), inCopy: z.int().min(0), texts: z.int().min(0) });
 const outside = z.strictObject({ requestId: id, destination: z.enum(['SLACK', 'LINEAR', 'GMAIL']) });
+const expiredCopies = z.strictObject({
+  destination: z.enum(['SLACK', 'LINEAR', 'GMAIL']),
+  reason: z.enum(['PEOPLE_WROTE', 'DISCONNECTED', 'NOT_ALLOWED', 'NOT_KNOWN', 'FAILED']),
+  copies: z.int().min(1),
+});
 const months = z.int().min(1).max(120);
 const erasingContext = z.enum(['ticketing', 'escalations', 'satisfaction', 'knowledge', 'notifications', 'contacts']);
 
@@ -41,9 +46,14 @@ export const privacyEventSchemas = {
   'privacy.request-erasure-step-failed': z.strictObject({ requestId: id, context: erasingContext, remaining: z.int().min(0).nullable() }),
   'privacy.request-erasure-retried': facts,
   'privacy.request-erasure-finished': facts,
-  /** ADR-0191 §7: somebody said that they erased what is copied there, or that it was a mistake. */
+  /** ADR-0191 §7: what was copied there is erased, because Tasuke Desk removed it or because somebody said that they did, or that was a mistake. */
   'privacy.request-external-copies-erased': outside,
   'privacy.request-external-copies-pending': outside,
+  /** Somebody asked to try again with what could not be removed there. */
+  'privacy.request-external-copies-retried': outside,
+  /** The same, of the tickets whose period was over and nobody asked for: of how many copies, and why they had stopped. */
+  'privacy.expired-copies-retried': expiredCopies,
+  'privacy.expired-copies-erased': expiredCopies,
   /** ADR-0191 §3: the file with the data of who asked. The extract of what is internal is never here, nor who the person is. */
   'privacy.request-extract-written': facts,
   'privacy.request-file-asked': z.strictObject({ requestId: id, language: z.enum(['es', 'en']) }),

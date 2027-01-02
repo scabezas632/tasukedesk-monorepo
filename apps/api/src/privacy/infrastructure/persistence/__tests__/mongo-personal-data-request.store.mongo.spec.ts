@@ -77,4 +77,25 @@ describe('the Mongo store of the requests about personal data', () => {
     (await store.save(preparing)).unwrap();
     expect((await uncounted()).toSnapshot().disclosure?.file).toMatchObject({ state: 'READY', attempts: 1, attempt: 1 });
   });
+
+  it('reads an erasure whose copies were written down before they could be removed by themselves, and keeps it', async () => {
+    await Promise.all([docs.deleteMany({}), outbox.deleteMany({})]);
+    const ids = new FakeIdGenerator();
+    const on = (day: string) => new DefaultDomainContextFactory(new FakeClock(new Date(`${day}T15:00:00.000Z`)), ids).create({ actor: OFFICER });
+    const [ctx, later] = [on('2027-03-10'), on('2027-03-11')];
+    const ticketId = '019a0000-0000-7000-8000-0000000000d1';
+    const request = PersonalDataRequest.open({ sequence: 92, kind: 'ERASURE', person: { name: null, email: 'ana@example.test' }, askedOn: '2027-03-08', identityCheck: 'OTHER', ticket: null }, ctx).unwrap();
+    request.mark({ contactIds: ['019a0000-0000-7000-8000-0000000000c1'], addresses: [] }, ctx).unwrap();
+    request.confirmErasure('PRI-92', ctx, 'DELETE').unwrap();
+    const copy = { ticketId, ticketNumber: 'IBU-1', place: null, url: null };
+    request.startErasure({ contactIds: [], addresses: [], erased: [ticketId], inCopy: [], texts: [] }, [{ destination: 'SLACK', copies: [{ ...copy, id: '019a0000-0000-7000-8000-0000000000a1', byHand: null }] }], later);
+    (await store.save(request)).unwrap();
+    await docs.collection.updateOne({ _id: toBinary(request.id) }, { $unset: { 'run.issues': '', 'run.external.0.copies.0.id': '', 'run.external.0.copies.0.byHand': '' } });
+
+    const read = (await store.findById(request.id)).unwrap();
+
+    expect(read.toSnapshot().run).toMatchObject({ issues: 'EMPTY', external: [{ copies: [{ ...copy, id: ticketId, byHand: 'NOT_KNOWN' }] }] });
+    read.externalErased('SLACK', later).unwrap();
+    (await store.save(read)).unwrap();
+  });
 });

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryExternalRemovals } from '../../../../test/in-memory/in-memory-external-removals.js';
 import { InMemoryPersonalDataRequestStore } from '../../../../test/in-memory/in-memory-personal-data-request.store.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -24,6 +25,7 @@ import { EraseText, KeepTicket, MarkPerson } from '../erasure-planning.js';
 import { PreviewErasure } from '../erasure-preview.js';
 import { CancelErasure, ConfirmErasure, ERASE_PERSON_TASK, RetryErasure, RunErasure, SettleExternalCopies } from '../erasure-running.js';
 import type { ErasureRunningDeps } from '../erasure-running.js';
+import { REMOVE_EXTERNAL_COPY_TASK } from '../external-copies-removing.js';
 import { AnswerPersonalDataRequest, ExtendPersonalDataRequest, OpenPersonalDataRequest } from '../personal-data-request-writing.js';
 import { ExternalCopySources } from '../ports/external-copies.js';
 import type { ErasureNote } from '../ports/erasure-register.js';
@@ -77,12 +79,14 @@ describe('carrying out an erasure', () => {
   let registerAway: boolean;
   let logger: FakeAppLogger;
   let requestId: string;
+  let removals: InMemoryExternalRemovals;
 
   beforeEach(async () => {
     clock = new FakeClock(new Date('2027-03-10T15:00:00.000Z'));
     const ids = new FakeIdGenerator();
     store = new InMemoryPersonalDataRequestStore();
     scheduler = new InMemoryScheduler(ids);
+    removals = new InMemoryExternalRemovals();
     desk = new Desk();
     logger = new FakeAppLogger();
     left = new Map(ERASING_CONTEXTS.map((context) => [context, 1]));
@@ -105,7 +109,7 @@ describe('carrying out an erasure', () => {
     deps = {
       requests: store, tickets: { findByNumber: () => Promise.resolve(None) }, policy: new PrivacyPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, ids), scheduler,
       people: { byEmail: () => Promise.resolve([]), byName: () => Promise.resolve([]), byIds: () => Promise.resolve(desk.contactKnown ? [ANA] : []), frozen: () => Promise.resolve([]), frozenAmong: () => Promise.resolve([]) },
-      personTickets: desk, external: new ExternalCopySources(), holders, logger, officers: { officerIds: () => Promise.resolve([ADA, GRACE]) },
+      personTickets: desk, external: new ExternalCopySources(), removals, holders, logger, officers: { officerIds: () => Promise.resolve([ADA, GRACE]) },
       register: { note: (erasure) => (registerAway ? Promise.reject(new Error('The store of files is away')) : Promise.resolve(void noted.push(erasure))) },
       notifier: { remind: () => Promise.resolve(), tellErasure: (notice) => Promise.resolve(void notices.push(notice)) },
     };
@@ -318,9 +322,10 @@ describe('carrying out an erasure', () => {
 
     it('keeps where each ticket is copied outside before anything is erased, and is not answered until somebody erased it there', async () => {
       const asked: string[][] = [];
-      const place = (ticketId: string) => ({ ticketId, place: `TEC-${ticketId.slice(-1)}`, url: null });
+      const place = (ticketId: string) => ({ ticketId, place: `TEC-${ticketId.slice(-1)}`, url: null, trace: null });
       deps.external.register({
         destination: 'LINEAR',
+        remove: () => Promise.reject(new Error('Nothing of it can be removed')),
         copiesOf: (ids) => {
           expect(told).toHaveLength(asked.length === 0 ? 0 : 1); // before the first step each time
           asked.push([...ids]);
@@ -333,7 +338,8 @@ describe('carrying out an erasure', () => {
       await run();
       expect(asked).toEqual([[SECOND.id, FIRST.id, OF_EVA.id], [LATE.id]]); // each ticket once: what is known of the others is gone
       const { external } = (await read()).run!;
-      expect(external).toMatchObject([{ destination: 'LINEAR', count: 3, doneAt: null, copies: [{ ticketNumber: 'IBU-1', place: 'TEC-1' }, { ticketNumber: 'IBU-3' }, { ticketNumber: 'IBU-4' }] }]);
+      expect(external).toMatchObject([{ destination: 'LINEAR', count: 3, doneAt: null, copies: [{ ticketNumber: 'IBU-1', place: 'TEC-1', byHand: 'NOT_KNOWN' }, { ticketNumber: 'IBU-3', byHand: 'SOMEBODY_ELSES' }, { ticketNumber: 'IBU-4' }] }]);
+      expect(removals.all()).toEqual([]);
 
       const answer = () => new AnswerPersonalDataRequest(deps).execute({ actor: officer, requestId });
       const settle = (erased: boolean, actor = officer) => new SettleExternalCopies(deps).execute({ actor, requestId, destination: 'LINEAR', erased });
@@ -342,6 +348,42 @@ describe('carrying out an erasure', () => {
       for (const erased of [true, false, true]) (await settle(erased)).unwrap();
       (await answer()).unwrap();
       expect((await read()).run?.external).toEqual([{ destination: 'LINEAR', count: 3, copies: [], doneAt: clock.now(), doneBy: ADA }]);
+    });
+
+    it('writes down what has to be removed outside before it erases, and has it removed once it finished', async () => {
+      deps.external.register({
+        destination: 'SLACK',
+        copiesOf: (ids) => Promise.resolve(ids.map((ticketId) => ({ ticketId, place: '#support', url: null, trace: { ts: ticketId.slice(-1) } }))),
+        remove: () => Promise.reject(new Error('Not here')),
+      });
+      const removing = () => scheduler.pending().filter(({ type }) => type === REMOVE_EXTERNAL_COPY_TASK);
+      broken = 'contacts';
+      await expect(run()).rejects.toThrow('The store is away');
+      const written = removals.all();
+      const common = { requestId, destination: 'SLACK', place: '#support', url: null, deleteIssue: false, state: 'PENDING', reason: null, round: 1 };
+      expect(written).toMatchObject([{ ...common, ticketNumber: 'IBU-2', trace: { ts: '2' } }, { ...common, ticketNumber: 'IBU-1', trace: { ts: '1' } }]); // the one of Eva is for a person
+      const { copies } = (await read()).run!.external[0]!;
+      expect(copies.map(({ id, byHand }) => [id, byHand])).toEqual([...written.map(({ id }) => [id, null]), [expect.any(String), 'SOMEBODY_ELSES']]);
+      expect(removing()).toEqual([]); // while it is not erased here, what is outside is still told apart
+
+      broken = undefined;
+      await run();
+      expect(removing().map(({ payload, runAt }) => ({ payload, runAt }))).toEqual(written.map(({ id }) => ({ payload: { removalId: id, round: 1 }, runAt: clock.now() })));
+      const settle = () => new SettleExternalCopies(deps).execute({ actor: officer, requestId, destination: 'SLACK', erased: true });
+      expect((await settle()).unwrapErr()).toBeInstanceOf(PersonalDataExternalCopiesPendingError);
+      for (const one of written) await removals.settle(one, { state: 'STOPPED', reason: 'DISCONNECTED' });
+      (await settle()).unwrap();
+      expect(removals.all()).toEqual([]); // the officer did it: nothing is left to do
+    });
+
+    it('deletes the issues when the officer chose it', async () => {
+      (await cancel()).unwrap();
+      (await new ConfirmErasure(deps).execute({ actor: officer, requestId, number: 'PRI-1', issues: 'DELETE' })).unwrap();
+      const startsAt = (await read()).run!.startsAt.toISOString();
+      clock.advance({ minutes: 24 * 60 });
+      deps.external.register({ destination: 'LINEAR', copiesOf: () => Promise.resolve([{ ticketId: FIRST.id, place: 'TEC-1', url: null, trace: { issue: 'i1' } }]), remove: () => Promise.reject(new Error('Not here')) });
+      await run(false, startsAt);
+      expect(removals.all()).toMatchObject([{ destination: 'LINEAR', deleteIssue: true }]);
     });
 
     it('keeps its results although the request changes meanwhile', async () => {

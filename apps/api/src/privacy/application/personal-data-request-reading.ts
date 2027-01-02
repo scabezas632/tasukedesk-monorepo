@@ -34,7 +34,7 @@ export interface PersonalDataRequestView extends Pick<PersonalDataRequestSnapsho
   readonly number: string;
   readonly extension: { readonly reason: ExtensionReason; readonly at: Date; readonly by: AttendedBy } | null;
   /** The erasure once it is confirmed: how far it got, and where it is copied outside until the request closes. */
-  readonly run: (Omit<ErasureRun, 'confirmedBy' | 'reach' | 'external'> & { readonly confirmedBy: AttendedBy; readonly external: ReadonlyArray<Omit<ExternalErasure, 'doneBy'> & { readonly doneBy: AttendedBy | null }> }) | null;
+  readonly run: (Omit<ErasureRun, 'confirmedBy' | 'reach' | 'issues' | 'external'> & { readonly confirmedBy: AttendedBy; readonly external: ReadonlyArray<Omit<ExternalErasure, 'doneBy'> & { readonly doneBy: AttendedBy | null }> }) | null;
   /** The file with the data of the person, in a request to see them or to take them away. What stays once it is closed is the proof of it. */
   readonly file: (Omit<DataFile, 'id' | 'askedBy' | 'attempts' | 'attempt'> & { readonly askedBy: AttendedBy }) | null;
   /** Once the data of the person are frozen (§5). It stays when the request closes, and when they are unfrozen: it is the proof of what was done. */

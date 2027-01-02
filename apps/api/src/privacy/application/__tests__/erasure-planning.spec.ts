@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryExternalRemovals } from '../../../../test/in-memory/in-memory-external-removals.js';
 import { InMemoryPersonalDataRequestStore } from '../../../../test/in-memory/in-memory-personal-data-request.store.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -91,7 +92,7 @@ class FakePersonTickets implements PersonTickets {
   tracesOf = () => Promise.resolve({ imports: [], mails: [] });
   addressesIn = () => Promise.resolve([]);
 }
-const copyOf = (ticketId: string): FoundCopy => ({ ticketId, place: null, url: null });
+const copyOf = (ticketId: string): FoundCopy => ({ ticketId, place: null, url: null, trace: null });
 
 class FakeCopies implements ExternalCopySource {
   constructor(
@@ -101,6 +102,7 @@ class FakeCopies implements ExternalCopySource {
   copiesOf(ticketIds: readonly string[]) {
     return Promise.resolve(this.copies.filter(({ ticketId }) => ticketIds.includes(ticketId)));
   }
+  remove = () => Promise.reject(new Error('Not here'));
 }
 const people: PersonDirectory = {
   byEmail: (email) => Promise.resolve(PEOPLE.filter((p) => p.email === email)),
@@ -127,6 +129,7 @@ describe('who the person is and what an erasure would take (ADR-0191 §1, §4)',
       ...searching,
       requests: store,
       external,
+      removals: new InMemoryExternalRemovals(),
       tickets: { findByNumber: () => Promise.resolve(None) },
       unitOfWork: new InMemoryUnitOfWork(),
       contexts: new DefaultDomainContextFactory(new FakeClock(new Date('2027-03-10T15:00:00.000Z')), new FakeIdGenerator()),

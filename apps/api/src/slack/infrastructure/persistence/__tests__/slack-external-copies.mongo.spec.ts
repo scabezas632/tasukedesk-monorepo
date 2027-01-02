@@ -38,8 +38,8 @@ describe('SlackExternalCopies', () => {
 
   it('says the channel of each thread of those tickets, by its id when it is not linked any more, and none for a thread that was never opened', async () => {
     expect(await copies.copiesOf([ONE, TWO])).toEqual([
-      { ticketId: ONE, place: '#soporte', url: 'https://slack.com/app_redirect?channel=C1' },
-      { ticketId: ONE, place: 'C2', url: 'https://slack.com/app_redirect?channel=C2' },
+      { ticketId: ONE, place: '#soporte', url: 'https://slack.com/app_redirect?channel=C1', trace: null },
+      { ticketId: ONE, place: 'C2', url: 'https://slack.com/app_redirect?channel=C2', trace: null },
     ]);
     expect(await copies.copiesOf([])).toEqual([]);
     expect(await inTenant(OTHER_TENANT_ID, () => copies.copiesOf([ONE, TWO]))).toEqual([]);

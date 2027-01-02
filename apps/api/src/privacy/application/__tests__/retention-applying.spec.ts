@@ -4,7 +4,9 @@ import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { InMemoryDataRetentionStore } from '../../../../test/in-memory/in-memory-data-retention.store.js';
 import { InMemoryEventRecorder } from '../../../../test/in-memory/in-memory-event-recorder.js';
+import { InMemoryExternalRemovals } from '../../../../test/in-memory/in-memory-external-removals.js';
 import { InMemoryPersonalDataRequestStore } from '../../../../test/in-memory/in-memory-personal-data-request.store.js';
+import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { DefaultDomainContextFactory } from '../../../shared/kernel/domain-context.js';
 import { cutsOf } from '../../domain/data-retention.js';
@@ -17,6 +19,8 @@ import type { ErasureTarget } from '../ports/personal-data-holder.js';
 import { ApplyRetention } from '../retention-applying.js';
 import type { RetentionStep, RetentionStepInput } from '../retention-applying.js';
 import { EraseExpiredTickets } from '../expired-tickets-erasing.js';
+import { REMOVE_EXTERNAL_COPY_TASK } from '../external-copies-removing.js';
+import { ExternalCopySources } from '../ports/external-copies.js';
 
 const ADA = '019a0000-0000-7000-8000-0000000000f1';
 const ANA = '019a0000-0000-7000-8000-0000000000c1';
@@ -93,6 +97,9 @@ describe('what is deleted every day because its period is over', () => {
     let onErase: () => Promise<void>;
     let frozen: string[];
     let walks: number;
+    let external: ExternalCopySources;
+    let removals: InMemoryExternalRemovals;
+    let scheduler: InMemoryScheduler;
 
     beforeEach(() => {
       onErase = () => Promise.resolve();
@@ -104,6 +111,9 @@ describe('what is deleted every day because its period is over', () => {
       left = new Map();
       broken = new Set();
       requests = new InMemoryPersonalDataRequestStore();
+      external = new ExternalCopySources();
+      removals = new InMemoryExternalRemovals();
+      scheduler = new InMemoryScheduler(new FakeIdGenerator());
     });
 
     const run = (begun: readonly string[] = [], batch = 3) => {
@@ -123,6 +133,7 @@ describe('what is deleted every day because its period is over', () => {
       }
       const expired = {
         next: (_: TicketCuts, held: readonly string[], limit: number) => Promise.resolve(over.filter((id) => !held.includes(id) && !erased.includes(id)).slice(0, limit)),
+        find: (id: string) => Promise.resolve({ number: `IBU-${Number(id.slice(-2))}`, erased: erased.includes(id) }),
         stillDue: (ids: readonly string[], _: TicketCuts, held: readonly string[]) => Promise.resolve(ids.filter((id) => over.includes(id) && !held.includes(id))),
       };
       const people = { byEmail: () => Promise.resolve([]), byIds: () => Promise.resolve([]), frozen: () => Promise.resolve(frozen.map((contactId) => ({ contactId, displayName: 'Ana', email: 'ana@example.test', companyName: null, frozenAt: NOW }))) };
@@ -130,7 +141,7 @@ describe('what is deleted every day because its period is over', () => {
         openedBy: () => Promise.resolve([]),
         takenPartIn: ({ contactIds }: { readonly contactIds: readonly string[] }) => ((walks += 1), Promise.resolve(contactIds.includes(ANA) ? [{ id: ticketId(2), number: 'IBU-2' }] : [])),
       };
-      return new EraseExpiredTickets({ expired, holders, requests, people, personTickets, logger, batch }).run({ cuts: cutsOf(TERMS, NOW), at: NOW, begun });
+      return new EraseExpiredTickets({ expired, holders, requests, people, personTickets, logger, batch, external, removals, scheduler, ids: new FakeIdGenerator() }).run({ cuts: cutsOf(TERMS, NOW), at: NOW, begun });
     };
 
     it('are chosen first and erased in the next run, so that one cut short knows what it had begun', async () => {
@@ -142,6 +153,65 @@ describe('what is deleted every day because its period is over', () => {
       expect(await run([ticketId(1)], 1)).toMatchObject({ deleted: 1 });
       const target = { contactIds: [], addresses: [], erased: [ticketId(1)], inCopy: [], texts: [], kept: [], at: NOW, over: cutsOf(TERMS, NOW).tickets };
       expect(calls).toEqual(ERASING_CONTEXTS.map((context) => ({ context, target })));
+    });
+
+    it('leave written where they are copied outside before they are erased, and it is removed once they are', async () => {
+      const removing = () => scheduler.pending().filter(({ type }) => type === REMOVE_EXTERNAL_COPY_TASK);
+      const asked: string[] = [];
+      external.register({
+        destination: 'LINEAR',
+        copiesOf: ([id]) => (asked.push(id!), Promise.resolve([{ ticketId: id!, place: 'TEC-1', url: null, trace: id === ticketId(2) ? null : { issue: 'i' } }])),
+        remove: () => Promise.reject(new Error('Not here')),
+      });
+      broken.add(`escalations:${ticketId(1)}`);
+      await run([ticketId(1), ticketId(2)]);
+      const common = { requestId: null, destination: 'LINEAR', place: 'TEC-1', deleteIssue: false, round: 1, createdAt: NOW };
+      expect(removals.all()).toMatchObject([
+        { ...common, ticketId: ticketId(1), ticketNumber: 'IBU-1', trace: { issue: 'i' }, state: 'PENDING', reason: null },
+        { ...common, ticketId: ticketId(2), ticketNumber: 'IBU-2', trace: {}, state: 'STOPPED', reason: 'NOT_KNOWN' }, // it is erased: from now on it is for a person
+      ]);
+      expect(removing()).toEqual([]); // the first one is not erased yet, and nobody knows how to remove the other
+      broken.clear();
+      await run([ticketId(1)]);
+      expect(asked).toEqual([ticketId(1), ticketId(2)]); // the second time nobody would answer
+      expect(removing().map(({ payload, runAt }) => ({ payload, runAt }))).toEqual([{ payload: { removalId: removals.all()[0]!.id, round: 1 }, runAt: NOW }]);
+    });
+
+    describe('that are not erased in the end', () => {
+      const PLACE = { url: null, trace: { ts: '1' } };
+      let copied: string[];
+      beforeEach(() => {
+        copied = ['#support'];
+        external.register({ destination: 'SLACK', remove: () => Promise.reject(new Error('Not here')), copiesOf: ([id]) => Promise.resolve(copied.map((place) => ({ ...PLACE, ticketId: id!, place, trace: place === '#old' ? null : PLACE.trace }))) });
+        left.set(`ticketing:${ticketId(1)}`, 1);
+      });
+
+      it('say again where they are copied when their turn comes, and nobody is asked for anything until then', async () => {
+        copied = ['#support', '#old'];
+        await run([ticketId(1)], 1);
+        expect(removals.all().map(({ place, state }) => [place, state])).toEqual([['#support', 'PENDING'], ['#old', 'PENDING']]);
+        expect(await removals.stoppedOfExpired(5)).toEqual([]); // its data is still here
+        copied = ['#support', '#sales'];
+        left.clear();
+        await run([ticketId(1)], 1);
+        expect(removals.all().map(({ place }) => place)).toEqual(['#support', '#sales']);
+        expect(scheduler.pending().filter(({ type }) => type === REMOVE_EXTERNAL_COPY_TASK)).toHaveLength(2);
+      });
+
+      it('leave nothing written when they are opened again', async () => {
+        await run([ticketId(1)], 1);
+        expect(removals.all()).toHaveLength(1);
+        over = [];
+        await run([ticketId(1)], 1);
+        expect(removals.all()).toEqual([]);
+      });
+    });
+
+    it('are not erased while it cannot be written down', async () => {
+      external.register({ destination: 'LINEAR', copiesOf: () => Promise.reject(new TypeError('down')), remove: () => Promise.reject(new Error('Not here')) });
+      expect(await run([ticketId(1)], 1)).toMatchObject({ deleted: 0 });
+      expect(calls).toEqual([]);
+      expect(logger.errors).toMatchObject([{ fields: { reason: 'TypeError' } }]);
     });
 
     it('end the day when there are no more', async () => {

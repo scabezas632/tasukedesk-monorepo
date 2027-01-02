@@ -33,8 +33,8 @@ describe('LinearExternalCopies', () => {
   it('counts the issue of each ticket, the one that is not in step any more and the one Linear may have included', async () => {
     const found = [...(await copies.copiesOf([ONE, TWO]))].sort((a, b) => a.ticketId.localeCompare(b.ticketId));
     expect(found).toEqual([
-      { ticketId: ONE, place: 'TEC-7', url: 'https://linear.example.test/TEC-7' },
-      { ticketId: TWO, place: null, url: null },
+      { ticketId: ONE, place: 'TEC-7', url: 'https://linear.example.test/TEC-7', trace: null },
+      { ticketId: TWO, place: null, url: null, trace: null },
     ]);
     expect(await copies.copiesOf([])).toEqual([]);
     expect(await inTenant(OTHER_TENANT_ID, () => copies.copiesOf([ONE, TWO]))).toEqual([]);

@@ -32,8 +32,8 @@ describe('GmailExternalCopies', () => {
 
   it('says each mailbox that has mail of those tickets, once, and none for one that is not there any more', async () => {
     expect(await copies.copiesOf([ONE, TWO])).toEqual([
-      { ticketId: ONE, place: 'soporte@acme.example.com', url: null },
-      { ticketId: ONE, place: null, url: null },
+      { ticketId: ONE, place: 'soporte@acme.example.com', url: null, trace: null },
+      { ticketId: ONE, place: null, url: null, trace: null },
     ]);
     expect(await copies.copiesOf([])).toEqual([]);
     expect(await inTenant(OTHER_TENANT_ID, () => copies.copiesOf([ONE, TWO]))).toEqual([]);

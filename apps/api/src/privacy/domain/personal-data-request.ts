@@ -17,7 +17,7 @@ import type { Correction, CorrectionCounts } from './correction.js';
 import { NOTHING_FROZEN } from './freeze.js';
 import type { Freeze, FreezeCounts } from './freeze.js';
 import { externalWith } from './external-erasure.js';
-import type { ExternalCopies, ExternalDestination } from './external-erasure.js';
+import type { ExternalCopies, ExternalDestination, ExternalErasure, IssueEnding } from './external-erasure.js';
 import {
   InvalidPersonalDataRequestError,
   PersonalDataErasureConfirmedError,
@@ -130,7 +130,7 @@ type ExternalRefusal = InvalidPersonalDataRequestError | PersonalDataRequestClos
 type RequestFact =
   | 'opened' | 'identity-checked' | 'extended' | 'person-marked' | 'ticket-kept' | 'ticket-not-kept' | 'text-chosen' | 'text-not-chosen' | 'answered' | 'rejected'
   | 'erasure-confirmed' | 'erasure-cancelled' | 'erasure-blocked' | 'erasure-started' | 'erasure-widened' | 'erasure-step-done' | 'erasure-step-failed' | 'erasure-retried' | 'erasure-finished'
-  | 'external-copies-erased' | 'external-copies-pending'
+  | 'external-copies-erased' | 'external-copies-pending' | 'external-copies-retried'
   | 'ticket-accepted' | 'ticket-not-accepted' | 'frozen' | 'unfrozen'
   | 'corrected'
   | 'extract-written' | 'file-asked' | 'file-ready' | 'file-failed' | 'file-downloaded' | 'file-deleted';
@@ -462,14 +462,14 @@ export class PersonalDataRequest extends AggregateRoot<string> {
   }
 
   /** ADR-0191 §4: `typed` is the number of the request, written by hand. It starts a day later, and until then it may be cancelled. */
-  confirmErasure(typed: string, ctx: DomainContext): Result<void, ErasurePlanRefusal | InvalidPersonalDataRequestError | PersonalDataPersonNotMarkedError | PersonalDataIdentityNotCheckedError> {
+  confirmErasure(typed: string, ctx: DomainContext, issues: IssueEnding = 'EMPTY'): Result<void, ErasurePlanRefusal | InvalidPersonalDataRequestError | PersonalDataPersonNotMarkedError | PersonalDataIdentityNotCheckedError> {
     const plan = this.planToChange();
     if (plan.isErr()) return plan;
     if (this.state.identityCheck === null) return Err(new PersonalDataIdentityNotCheckedError());
     if (plan.unwrap().contactIds.length + plan.unwrap().addresses.length === 0) return Err(new PersonalDataPersonNotMarkedError());
     if (typed.trim().toUpperCase() !== this.number) return Err(new InvalidPersonalDataRequestError('number'));
     const startsAt = new Date(ctx.now.getTime() + ERASURE_DELAY_MS);
-    this.state = { ...this.state, run: { confirmedAt: ctx.now, confirmedBy: agentOf(ctx), startsAt, startedAt: null, finishedAt: null, reach: null, counts: null, steps: NOT_TRIED, external: [] } };
+    this.state = { ...this.state, run: { confirmedAt: ctx.now, confirmedBy: agentOf(ctx), startsAt, startedAt: null, finishedAt: null, reach: null, counts: null, steps: NOT_TRIED, issues, external: [] } };
     this.emit('erasure-confirmed', { startsAt: startsAt.toISOString() }, ctx);
     return Ok(undefined);
   }
@@ -538,6 +538,21 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     if (this.contextsToErase().length > 0) throw new Error('An erasure with a context left does not finish');
     this.state = { ...this.state, run: { ...run, finishedAt: ctx.now } };
     this.emit('erasure-finished', {}, ctx);
+  }
+
+  /** Tasuke Desk removed these copies there (ADR-0191 §7). It settles nothing while there is another, which is for a person, nor what somebody settled before. */
+  externalRemoved(destination: ExternalDestination, removed: ReadonlySet<string>, ctx: DomainContext): void {
+    const found = this.state.run?.external.find((one) => one.destination === destination);
+    if (this.isClosed || found === undefined || found.doneAt !== null || found.copies.some(({ id }) => !removed.has(id))) return;
+    this.settle(destination, ctx.now, null, ctx);
+  }
+
+  /** What stopped there is tried again. Whoever asks for it schedules it: here it is only written down who did. */
+  retryExternal(destination: ExternalDestination, ctx: DomainContext): Result<void, ExternalRefusal> {
+    const before = this.externalToChange(destination);
+    if (before.isErr()) return before;
+    if (before.unwrap().doneAt === null) this.emit('external-copies-retried', { destination }, ctx);
+    return Ok(undefined);
   }
 
   /** Somebody says that they erased what is copied there (ADR-0191 §7): Tasuke Desk does not see it. */
@@ -612,17 +627,26 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     if (storedFileOf(disclosure) !== null) this.emit('file-deleted', {}, ctx);
   }
 
-  private settleExternal(destination: ExternalDestination, done: boolean, ctx: DomainContext): Result<void, ExternalRefusal> {
+  private externalToChange(destination: ExternalDestination): Result<ExternalErasure, ExternalRefusal> {
     const { erasure, run } = this.state;
     if (erasure === null) return Err(new PersonalDataRequestNotErasureError());
     if (this.isClosed) return Err(new PersonalDataRequestClosedError());
-    const before = run?.external.find((one) => one.destination === destination);
-    if (run === null || before === undefined) return Err(new InvalidPersonalDataRequestError('destination'));
-    if ((before.doneAt !== null) === done) return Ok(undefined);
-    const after = { ...before, doneAt: done ? ctx.now : null, doneBy: done ? agentOf(ctx) : null };
-    this.state = { ...this.state, run: { ...run, external: run.external.map((one) => (one === before ? after : one)) } };
-    this.emit(done ? 'external-copies-erased' : 'external-copies-pending', { destination }, ctx);
+    const found = run?.external.find((one) => one.destination === destination);
+    return found === undefined ? Err(new InvalidPersonalDataRequestError('destination')) : Ok(found);
+  }
+
+  private settleExternal(destination: ExternalDestination, done: boolean, ctx: DomainContext): Result<void, ExternalRefusal> {
+    const before = this.externalToChange(destination);
+    if (before.isErr()) return before;
+    if ((before.unwrap().doneAt !== null) !== done) this.settle(destination, done ? ctx.now : null, done ? agentOf(ctx) : null, ctx);
     return Ok(undefined);
+  }
+
+  private settle(destination: ExternalDestination, doneAt: Date | null, doneBy: string | null, ctx: DomainContext): void {
+    const { run } = this.state;
+    if (run === null) return;
+    this.state = { ...this.state, run: { ...run, external: run.external.map((one) => (one.destination === destination ? { ...one, doneAt, doneBy } : one)) } };
+    this.emit(doneAt === null ? 'external-copies-pending' : 'external-copies-erased', { destination }, ctx);
   }
 
   private replaceStep(step: ErasureStep): void {

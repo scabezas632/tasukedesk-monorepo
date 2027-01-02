@@ -6,10 +6,10 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { TenantId } from '../../shared/kernel/tenant-id.js';
 import { ERASING_CONTEXTS } from '../domain/erasure-run.js';
-import type { ErasingContext, ErasureReach } from '../domain/erasure-run.js';
-import type { ExternalCopies, ExternalDestination } from '../domain/external-erasure.js';
+import type { ErasingContext, ErasureReach, ErasureRun } from '../domain/erasure-run.js';
+import type { ExternalDestination, IssueEnding } from '../domain/external-erasure.js';
 import type { ErasurePlanRefusal, PersonalDataRequest } from '../domain/personal-data-request.js';
-import { PersonalDataErasureBlockedError } from '../domain/privacy.errors.js';
+import { PersonalDataErasureBlockedError, PersonalDataExternalCopiesPendingError } from '../domain/privacy.errors.js';
 import type {
   InvalidPersonalDataRequestError,
   PersonalDataErasureNotStoppedError,
@@ -22,10 +22,13 @@ import type {
 import type { ErasurePlanningDeps } from './erasure-planning.js';
 import { erasureScopeOf } from './erasure-scope.js';
 import type { ErasureScope } from './erasure-scope.js';
+import { findCopies, NO_COPIES, startRemovals } from './external-copies-removing.js';
+import type { CopiesFound } from './external-copies-removing.js';
 import { loadRequest } from './load-request.js';
 import { changeRequest } from './personal-data-request-writing.js';
 import type { PersonalDataRequestWritingDeps, RequestCommand, RequestRefusal } from './personal-data-request-writing.js';
 import type { ErasureRegister } from './ports/erasure-register.js';
+import type { TicketReference } from './ports/person-tickets.js';
 import type { ErasureTarget, PersonalDataHolders } from './ports/personal-data-holder.js';
 import type { PrivacyOfficers } from './ports/privacy-officers.js';
 import type { ErasureNotice, PrivacyNotifier } from './ports/privacy.notifier.js';
@@ -54,7 +57,7 @@ type ConfirmRefusal = RequestRefusal | ErasurePlanRefusal | InvalidPersonalDataR
 export class ConfirmErasure {
   constructor(private readonly deps: ErasurePlanningDeps) {}
 
-  async execute(command: RequestCommand & { readonly number: string }): Promise<Result<void, ConfirmRefusal>> {
+  async execute(command: RequestCommand & { readonly number: string; readonly issues?: IssueEnding | undefined }): Promise<Result<void, ConfirmRefusal>> {
     const loaded = await loadRequest(this.deps, command);
     if (loaded.isErr()) return loaded;
     const plan = loaded.unwrap().planToChange();
@@ -62,7 +65,7 @@ export class ConfirmErasure {
     const tickets = await this.deps.personTickets.openedBy(plan.unwrap().contactIds);
     if (tickets.some(({ open }) => open)) return Err(new PersonalDataErasureBlockedError());
     return changeRequest(this.deps, command, async (request, ctx): Promise<Result<void, ConfirmRefusal>> => {
-      const confirmed = request.confirmErasure(command.number, ctx);
+      const confirmed = request.confirmErasure(command.number, ctx, command.issues);
       const { run } = request.toSnapshot();
       if (confirmed.isErr() || run === null) return confirmed;
       await this.deps.scheduler.schedule({ ...taskOf(request.id, run.startsAt), runAt: run.startsAt });
@@ -99,14 +102,26 @@ export class RetryErasure {
   }
 }
 
-type SettleRefusal = RequestRefusal | InvalidPersonalDataRequestError | PersonalDataRequestClosedError | PersonalDataRequestNotErasureError;
+type SettleRefusal = RequestRefusal | InvalidPersonalDataRequestError | PersonalDataExternalCopiesPendingError | PersonalDataRequestClosedError | PersonalDataRequestNotErasureError;
 
-/** ADR-0191 §7: the officer erased, there, what is copied in one destination; `erased: false` takes it back. */
+/**
+ * ADR-0191 §7: the officer erased, there, what is for a person in one destination; `erased: false` takes it back. Not while Tasuke Desk still has to remove another: saying it would
+ * settle that one too, and nobody would remove it. What was written down goes: nothing says any more which tickets were of one person.
+ */
 export class SettleExternalCopies {
-  constructor(private readonly deps: PersonalDataRequestWritingDeps) {}
+  constructor(private readonly deps: Omit<PersonalDataRequestWritingDeps, 'tickets'> & Pick<ErasurePlanningDeps, 'removals'>) {}
 
   execute(command: RequestCommand & { readonly destination: ExternalDestination; readonly erased: boolean }): Promise<Result<void, SettleRefusal>> {
-    return changeRequest(this.deps, command, (request, ctx) => (command.erased ? request.externalErased(command.destination, ctx) : request.externalPending(command.destination, ctx)));
+    const { destination, erased } = command;
+    return changeRequest<SettleRefusal>(this.deps, command, async (request, ctx) => {
+      if (!erased) return request.externalPending(destination, ctx);
+      const settled = request.externalErased(destination, ctx);
+      if (settled.isErr()) return settled;
+      const ofIt = (await this.deps.removals.ofRequests([request.id])).filter((one) => one.destination === destination);
+      if (ofIt.some(({ state }) => state === 'PENDING')) return Err(new PersonalDataExternalCopiesPendingError());
+      await this.deps.removals.forget(ofIt.map(({ id }) => id));
+      return settled;
+    });
   }
 }
 
@@ -177,11 +192,11 @@ export class RunErasure {
       const open = scope.tickets.filter((ticket) => ticket.open).length;
       if (run.startedAt !== null && open > 0) return this.incomplete(command, actor, 'ticketing', open);
       const blocked = open > 0;
-      const external = blocked ? [] : await this.externalOf(scope, run.reach);
+      const copies = blocked ? NO_COPIES : await this.copiesOf(request.id, scope, run, ctx);
       if (blocked) request.blockErasure(ctx);
-      else if (run.startedAt === null) request.startErasure(found, external, ctx);
-      else request.widenErasure(found, external, ctx);
-      const saved = await this.save(command, request, blocked ? 'BLOCKED' : undefined);
+      else if (run.startedAt === null) request.startErasure(found, copies.found, ctx);
+      else request.widenErasure(found, copies.found, ctx);
+      const saved = await this.save(command, request, blocked ? 'BLOCKED' : undefined, () => this.deps.removals.add(copies.removals));
       if (saved.isOk()) {
         const reach = request.toSnapshot().run?.reach ?? null;
         return blocked || reach === null ? undefined : { ...reach, kept: erasure.kept.map(({ ticketId }) => ticketId), at: run.startedAt ?? ctx.now };
@@ -191,15 +206,10 @@ export class RunErasure {
   }
 
   /** Where the tickets it reaches for the first time are copied outside: what each integration knows of them goes away with them. */
-  private async externalOf({ erased, inCopy }: ErasureScope, known: ErasureReach | null): Promise<readonly ExternalCopies[]> {
-    const before = new Set([...(known?.erased ?? []), ...(known?.inCopy ?? [])]);
-    const numbers = new Map([...erased, ...inCopy].filter(({ id }) => !before.has(id)).map(({ id, number }) => [id, number]));
-    if (numbers.size === 0) return [];
-    const found = this.deps.external.all().map(async (source) => ({
-      destination: source.destination,
-      copies: (await source.copiesOf([...numbers.keys()])).map((copy) => ({ ...copy, ticketNumber: numbers.get(copy.ticketId) ?? '' })),
-    }));
-    return Promise.all(found);
+  private copiesOf(requestId: string, { erased, inCopy }: ErasureScope, { reach, issues }: ErasureRun, ctx: DomainContext): Promise<CopiesFound> {
+    const before = new Set([...(reach?.erased ?? []), ...(reach?.inCopy ?? [])]);
+    const first = (tickets: readonly TicketReference[]) => tickets.filter(({ id }) => !before.has(id));
+    return findCopies(this.deps.external, { requestId, tickets: first(erased), somebodyElses: first(inCopy), deleteIssue: issues === 'DELETE' }, ctx);
   }
 
   /** Before anything is erased, and again each time: without it, a restored backup would bring the person back and nobody would know (ADR-0191 §8). */
@@ -230,7 +240,10 @@ export class RunErasure {
       const left = await this.deps.holders.of(context).remaining(target);
       if (left > 0) return this.incomplete(command, actor, context, left);
     }
-    await write((request, ctx) => request.finishErasure(ctx), 'FINISHED');
+    // Nothing is removed outside before: whoever looks for what went wrong here still has it there, and no ticket that is in use loses its copies.
+    await this.write(command, actor, (request, ctx) => request.finishErasure(ctx), 'FINISHED', async (now) =>
+      startRemovals(this.deps, await this.deps.removals.ofRequests([command.requestId]), now),
+    );
   }
 
   private async incomplete(command: RunErasureCommand, actor: ActorRef, context: ErasingContext, left: number): Promise<never> {
@@ -248,22 +261,30 @@ export class RunErasure {
   }
 
   /** Another run of the same task may have finished meanwhile: then there is nothing to write. */
-  private async write(command: RunErasureCommand, actor: ActorRef, change: (request: PersonalDataRequest, ctx: DomainContext) => void, outcome?: ErasureNotice['outcome']): Promise<void> {
+  private async write(
+    command: RunErasureCommand,
+    actor: ActorRef,
+    change: (request: PersonalDataRequest, ctx: DomainContext) => void,
+    outcome?: ErasureNotice['outcome'],
+    withIt?: (now: Date) => Promise<void>,
+  ): Promise<void> {
     for (let tries = 1; ; tries += 1) {
       const request = await this.due(command);
       if (request === undefined) return;
-      change(request, this.deps.contexts.create({ actor }));
-      const saved = await this.save(command, request, outcome);
+      const ctx = this.deps.contexts.create({ actor });
+      change(request, ctx);
+      const saved = await this.save(command, request, outcome, withIt === undefined ? undefined : () => withIt(ctx.now));
       if (saved.isOk()) return;
       if (tries >= WRITE_TRIES) throw saved.unwrapErr();
     }
   }
 
-  /** The change and the notice of it, together or not at all. */
-  private save(command: RunErasureCommand, request: PersonalDataRequest, outcome?: ErasureNotice['outcome']): Promise<Result<void, ConcurrencyError>> {
+  /** The change, what goes `withIt` and the notice of it, together or not at all. */
+  private save(command: RunErasureCommand, request: PersonalDataRequest, outcome?: ErasureNotice['outcome'], withIt?: () => Promise<void>): Promise<Result<void, ConcurrencyError>> {
     if (!request.hasChanges) return Promise.resolve(Ok(undefined));
     return this.deps.unitOfWork.run(async () => {
       const saved = await this.deps.requests.save(request);
+      if (saved.isOk()) await withIt?.();
       if (saved.isOk() && outcome !== undefined) await this.tell(command, outcome, request.number);
       return saved;
     });

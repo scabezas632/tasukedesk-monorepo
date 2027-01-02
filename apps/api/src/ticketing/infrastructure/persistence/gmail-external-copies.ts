@@ -21,6 +21,11 @@ export class GmailExternalCopies implements ExternalCopySource {
     const found = conversations.flatMap(({ _id, threads }) => [...new Set(threads.map(({ mailboxId }) => fromBinary(mailboxId)))].map((mailboxId) => ({ ticketId: fromBinary(_id), mailboxId })));
     const addresses = new Map<string, string | null>();
     for (const mailboxId of new Set(found.map((one) => one.mailboxId))) addresses.set(mailboxId, await this.mailboxes.addressOf(mailboxId));
-    return found.map(({ ticketId, mailboxId }) => ({ ticketId, place: addresses.get(mailboxId) ?? null, url: null }));
+    return found.map(({ ticketId, mailboxId }) => ({ ticketId, place: addresses.get(mailboxId) ?? null, url: null, trace: null }));
+  }
+
+  /** What it takes to find it again is not written down yet, so each copy is for a person and nobody asks for this. */
+  remove(): Promise<never> {
+    return Promise.reject(new Error('Nothing removes the copies of Gmail yet'));
   }
 }

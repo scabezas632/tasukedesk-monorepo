@@ -11,6 +11,7 @@ import { loadRequest } from './load-request.js';
 import { changeRequest } from './personal-data-request-writing.js';
 import type { PersonalDataRequestWritingDeps, RequestCommand, RequestRefusal } from './personal-data-request-writing.js';
 import type { ExternalCopySources } from './ports/external-copies.js';
+import type { ExternalRemovals } from './ports/external-removals.js';
 import type { PersonDirectory } from './ports/person-directory.js';
 import type { PersonTickets } from './ports/person-tickets.js';
 
@@ -18,6 +19,7 @@ export interface ErasurePlanningDeps extends PersonalDataRequestWritingDeps {
   readonly people: PersonDirectory;
   readonly personTickets: PersonTickets;
   readonly external: ExternalCopySources;
+  readonly removals: ExternalRemovals;
   readonly scheduler: Pick<Scheduler, 'schedule' | 'cancelByKey'>;
 }
 

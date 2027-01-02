@@ -21,6 +21,11 @@ export class SlackExternalCopies implements ExternalCopySource {
     const channels = [...new Set(opened.map(({ channelId }) => channelId))];
     const linked = channels.length === 0 ? [] : await this.bindings.driver.find({ channelId: { $in: channels } }, { projection: { channelId: 1, channelName: 1 } });
     const names = new Map(linked.map(({ channelId, channelName }) => [channelId, `#${channelName}`]));
-    return opened.map(({ ticketId, channelId }) => ({ ticketId: fromBinary(ticketId), place: names.get(channelId) ?? channelId, url: `https://slack.com/app_redirect?channel=${encodeURIComponent(channelId)}` }));
+    return opened.map(({ ticketId, channelId }) => ({ ticketId: fromBinary(ticketId), place: names.get(channelId) ?? channelId, url: `https://slack.com/app_redirect?channel=${encodeURIComponent(channelId)}`, trace: null }));
+  }
+
+  /** What it takes to find it again is not written down yet, so each copy is for a person and nobody asks for this. */
+  remove(): Promise<never> {
+    return Promise.reject(new Error('Nothing removes the copies of Slack yet'));
   }
 }

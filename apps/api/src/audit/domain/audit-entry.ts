@@ -75,8 +75,10 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
   ['knowledge.article-', new Set(['number', 'reviewOn'])],
   // ADR-0170 §6: which exam it is now, a whole number.
   ['knowledge.exam-changed', new Set(['number'])],
-  // ADR-0191 §8: what was asked about personal data, its `PRI-` number, how the identity was checked, how many contacts and addresses they have and how many tickets it reached; never who asked.
-  ['privacy.request-', new Set(['kind', 'number', 'identityCheck', 'contacts', 'addresses', 'tickets', 'goingOn'])],
+  // ADR-0191 §8: what was asked about personal data, its `PRI-` number, how the identity was checked, how many contacts and addresses they have, how many tickets it reached and the service where its copies were erased (§7); never who asked.
+  ['privacy.request-', new Set(['kind', 'number', 'identityCheck', 'contacts', 'addresses', 'tickets', 'goingOn', 'destination'])],
+  // ADR-0191 §7: what could not be removed outside of expired tickets: where and how many copies.
+  ['privacy.expired-copies-', new Set(['destination', 'copies'])],
   // ADR-0191 §6: how long data is kept, and how many tickets it reached when it was saved; whole numbers.
   ['privacy.retention-configured', new Set(['ticketMonths', 'auditMonths', 'tickets'])],
   ['privacy.product-retention-configured', new Set(['ticketMonths'])],

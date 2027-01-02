@@ -8,4 +8,6 @@ export interface ExpiredTickets {
   next(cuts: TicketCuts, held: readonly string[], limit: number): Promise<readonly string[]>;
   /** Which of these, chosen in an earlier run, go on: those still over and not held, and those whose ticket was erased already, because something of them may be left elsewhere. */
   stillDue(ticketIds: readonly string[], cuts: TicketCuts, held: readonly string[]): Promise<readonly string[]>;
+  /** Its number, as people find it outside, and whether it was erased already; `undefined` when there is no such ticket. */
+  find(ticketId: string): Promise<{ readonly number: string; readonly erased: boolean } | undefined>;
 }

@@ -91,6 +91,12 @@ describe('MongoExpiredTickets', () => {
     expect(await expired.stillDue([], CUTS, [])).toEqual([]);
   });
 
+  it('says the number of one and whether it is erased, and of nobody else', async () => {
+    const [kept, erased] = [await ticket(1, { number: 'IBU-1' }), await ticket(2, { number: 'IBU-2', erasedAt: day('2027-01-01') })];
+    expect(await Promise.all([kept, erased, idOf('a', 99)].map((id) => expired.find(id)))).toEqual([{ number: 'IBU-1', erased: false }, { number: 'IBU-2', erased: true }, undefined]);
+    expect(await inTenant(OTHER_TENANT_ID, () => expired.find(kept))).toBeUndefined();
+  });
+
   it('remembers what an erased ticket was in the help desk it came from', async () => {
     await ticket(1, { erasedAt: day('2027-01-01'), erasedImport: 'zendesk:7' });
     await ticket(2, { externalId: 'zendesk:8', importedFrom: 'ZENDESK' });

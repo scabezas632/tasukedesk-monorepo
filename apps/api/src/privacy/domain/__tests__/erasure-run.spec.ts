@@ -53,7 +53,7 @@ describe('the erasure of a request', () => {
     it('takes the number of the request, typed, and starts 24 hours later', () => {
       request.confirmErasure(' pri-12 ', ctx()).unwrap();
       expect(run()).toEqual({
-        confirmedAt: clock.now(), confirmedBy: ADA, startsAt: new Date('2027-03-11T15:00:00.000Z'), startedAt: null, finishedAt: null, reach: null, counts: null,
+        issues: 'EMPTY', confirmedAt: clock.now(), confirmedBy: ADA, startsAt: new Date('2027-03-11T15:00:00.000Z'), startedAt: null, finishedAt: null, reach: null, counts: null,
         steps: ERASING_CONTEXTS.map((context) => ({ context, state: 'PENDING', at: null, remaining: null })),
         external: [],
       });

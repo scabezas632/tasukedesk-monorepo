@@ -45,6 +45,11 @@ export class MongoExpiredTickets implements ExpiredTickets {
     return found.map(({ _id }) => fromBinary(_id));
   }
 
+  async find(ticketId: string): Promise<{ readonly number: string; readonly erased: boolean } | undefined> {
+    const found = await this.tickets.driver.findOne({ _id: toBinary(ticketId) }, { projection: { number: 1, erasedAt: 1 } });
+    return found === null ? undefined : { number: found.number, erased: found.erasedAt instanceof Date };
+  }
+
   /** Whether one that was erased by its period had been brought from another help desk with that `externalId`: the import does not bring it back (ADR-0191 §8). */
   async hasImport(externalId: string): Promise<boolean> {
     return (await this.tickets.driver.countDocuments({ erasedImport: { $type: 'string', $eq: externalId } })) > 0; // the type too: the index is only of the ones that have it

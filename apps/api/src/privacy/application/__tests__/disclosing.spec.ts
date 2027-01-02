@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryExternalRemovals } from '../../../../test/in-memory/in-memory-external-removals.js';
 import { InMemoryPersonalDataRequestStore } from '../../../../test/in-memory/in-memory-personal-data-request.store.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -149,12 +150,12 @@ describe('telling a person what is kept of them', () => {
     internal('ticketing', new Map([[FIRST.id, [note('She is right')]], [REQUEST.id, [note('Of the request itself')]]]));
     internal('escalations', new Map([[FIRST.id, [{ ...note('It is a bug'), kind: 'ESCALATION', writtenAt: new Date('2027-01-01T12:00:00.000Z') }]]]));
     const external = new ExternalCopySources();
-    external.register({ destination: 'SLACK', copiesOf: (ticketIds) => Promise.resolve([FIRST, FIRST, SECOND, REQUEST, OF_EVA, ANSWERED].filter(({ id }) => ticketIds.includes(id)).map(({ id }) => ({ ticketId: id, place: '#support', url: null }))) });
-    external.register({ destination: 'LINEAR', copiesOf: () => Promise.resolve([]) });
+    external.register({ destination: 'SLACK', copiesOf: (ticketIds) => Promise.resolve([FIRST, FIRST, SECOND, REQUEST, OF_EVA, ANSWERED].filter(({ id }) => ticketIds.includes(id)).map(({ id }) => ({ ticketId: id, place: '#support', url: null, trace: null }))), remove: () => Promise.reject(new Error('Not here')) });
+    external.register({ destination: 'LINEAR', copiesOf: () => Promise.resolve([]), remove: () => Promise.reject(new Error('Not here')) });
     deps = {
       requests: store, tickets: { findByNumber: () => Promise.resolve(None) }, policy: new PrivacyPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, ids), scheduler, logger,
       people: { byEmail: () => Promise.resolve([]), byName: () => Promise.resolve([]), byIds: (contactIds) => Promise.resolve(contactIds.length === 0 ? [] : [ANA]), frozen: () => Promise.resolve([]), frozenAmong: () => Promise.resolve([]) },
-      personTickets: desk, external, sources, writer, files: fileStore,
+      personTickets: desk, external, removals: new InMemoryExternalRemovals(), sources, writer, files: fileStore,
       conversations: { ofPerson: async function* () {}, openFile: () => Promise.resolve(undefined) },
       organization: { factsFor: (officerId) => Promise.resolve({ name: 'Acme Desk', timeZone: officerId === ADA ? 'America/Santiago' : 'UTC', filesKeptDays: 365 }) },
     };

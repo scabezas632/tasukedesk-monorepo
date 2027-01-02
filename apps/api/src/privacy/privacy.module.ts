@@ -6,6 +6,7 @@ import { TICKET_AGENT_DIRECTORY } from '../identity/identity.tokens.js';
 import { OrganizationAttachmentRetention } from '../installation/application/attachment-retention.js';
 import { RetentionSettingsModule } from '../installation/retention-settings.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
+import type { EventRecorder } from '../shared/application/event-recorder.js';
 import type { Scheduler } from '../shared/application/scheduler.js';
 import type { UnitOfWork } from '../shared/application/unit-of-work.js';
 import { NestAppLogger } from '../shared/infrastructure/nest-app-logger.js';
@@ -13,6 +14,8 @@ import { SchedulingModule } from '../shared/infrastructure/scheduling/scheduling
 import { SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens.js';
 import { TENANT_CONTEXT } from '../shared/infrastructure/tenancy/tenancy.tokens.js';
 import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-context.js';
+import { EventingModule } from '../shared/infrastructure/eventing.module.js';
+import { EVENT_RECORDER } from '../shared/infrastructure/messaging/messaging.tokens.js';
 import { MongoModule } from '../shared/infrastructure/persistence/mongo.module.js';
 import { UNIT_OF_WORK } from '../shared/infrastructure/persistence/persistence.tokens.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
@@ -37,6 +40,8 @@ import { EraseText, KeepTicket, LeaveText, MarkPerson, StopKeepingTicket } from 
 import type { ErasurePlanningDeps } from './application/erasure-planning.js';
 import { PreviewErasure } from './application/erasure-preview.js';
 import { CancelErasure, ConfirmErasure, RetryErasure, RunErasure, SettleExternalCopies } from './application/erasure-running.js';
+import { ListExpiredCopies, RemoveExternalCopy, RetryExpiredCopies, RetryExternalCopies, SettleExpiredCopies } from './application/external-copies-removing.js';
+import type { ExternalCopiesDeps } from './application/external-copies-removing.js';
 import { AcceptTicket, FreezeMissingTickets, FreezePerson, ListFrozenContacts, PreviewFreeze, StopAcceptingTicket, UnfreezeContact } from './application/freezing.js';
 import type { FreezingDeps } from './application/freezing.js';
 import { FindPerson } from './application/person-search.js';
@@ -47,6 +52,7 @@ import type { PersonalDataRequestWritingDeps } from './application/personal-data
 import type { ContactCorrector, TicketCorrector } from './application/ports/correctors.js';
 import type { ErasureRegister } from './application/ports/erasure-register.js';
 import type { ExternalCopySources } from './application/ports/external-copies.js';
+import type { ExternalRemovals } from './application/ports/external-removals.js';
 import type { ContactFreezer, TicketFreezer } from './application/ports/freezers.js';
 import type { PersonConversations, PersonDataSources } from './application/ports/person-data.js';
 import type { PersonDirectory } from './application/ports/person-directory.js';
@@ -74,7 +80,7 @@ import { PrivacyTaskRegistration } from './infrastructure/scheduling/privacy-tas
 import { RepositoryRequestTicketDirectory } from './infrastructure/ticketing/repository-request-ticket.directory.js';
 import { PersonalDataHoldersModule } from './personal-data-holders.module.js';
 import { PrivacyStoreModule } from './privacy-store.module.js';
-import { CONTACT_CORRECTOR, CONTACT_FREEZER, CORRECTING_DEPS, DATA_FILE_RUNNING_DEPS, DISCLOSING_DEPS, ERASURE_PLANNING_DEPS, ERASURE_REGISTER, EXTERNAL_COPY_SOURCES, FREEZING_DEPS, PERSON_CONVERSATIONS, PERSON_DATA_SOURCES, PERSON_DIRECTORY, PERSON_TICKETS, PERSONAL_DATA_HOLDERS, PERSONAL_DATA_REQUEST_STORE, PRIVACY_AGENT_NAMES, PRIVACY_NOTIFIER, PRIVACY_OFFICERS, PRIVACY_READING_DEPS, PRIVACY_WRITING_DEPS, REQUEST_TICKET_DIRECTORY, TICKET_CORRECTOR, TICKET_FREEZER } from './privacy.tokens.js';
+import { CONTACT_CORRECTOR, CONTACT_FREEZER, CORRECTING_DEPS, DATA_FILE_RUNNING_DEPS, DISCLOSING_DEPS, ERASURE_PLANNING_DEPS, ERASURE_REGISTER, EXTERNAL_COPIES_DEPS, EXTERNAL_COPY_SOURCES, EXTERNAL_REMOVALS, FREEZING_DEPS, PERSON_CONVERSATIONS, PERSON_DATA_SOURCES, PERSON_DIRECTORY, PERSON_TICKETS, PERSONAL_DATA_HOLDERS, PERSONAL_DATA_REQUEST_STORE, PRIVACY_AGENT_NAMES, PRIVACY_NOTIFIER, PRIVACY_OFFICERS, PRIVACY_READING_DEPS, PRIVACY_WRITING_DEPS, REQUEST_TICKET_DIRECTORY, TICKET_CORRECTOR, TICKET_FREEZER } from './privacy.tokens.js';
 
 const writes = <T>(type: Type<T> & (new (deps: PersonalDataRequestWritingDeps) => T)): FactoryProvider<T> => ({
   provide: type,
@@ -90,6 +96,11 @@ const plans = <T>(type: Type<T> & (new (deps: ErasurePlanningDeps) => T)): Facto
   provide: type,
   useFactory: (deps: ErasurePlanningDeps) => new type(deps),
   inject: [ERASURE_PLANNING_DEPS],
+});
+const removes = <T>(type: Type<T> & (new (deps: ExternalCopiesDeps) => T)): FactoryProvider<T> => ({
+  provide: type,
+  useFactory: (deps: ExternalCopiesDeps) => new type(deps),
+  inject: [EXTERNAL_COPIES_DEPS],
 });
 const discloses = <T>(type: Type<T> & (new (deps: DisclosingDeps) => T)): FactoryProvider<T> => ({
   provide: type,
@@ -114,7 +125,7 @@ const runsFiles = <T>(type: Type<T> & (new (deps: DataFileRunningDeps) => T)): F
 
 /** The rights over personal data (ADR-0191), «Privacidad» in the panel: Nest wiring only. */
 @Module({
-  imports: [SharedModule, MongoModule, SchedulingModule, PrivacyStoreModule, ExternalCopiesModule, PersonalDataHoldersModule, ErasureRegisterModule, IdentityModule, NotificationsModule, ContactsModule, TicketStoreModule, TicketingModule, TenancyModule, RetentionSettingsModule],
+  imports: [SharedModule, MongoModule, EventingModule, SchedulingModule, PrivacyStoreModule, ExternalCopiesModule, PersonalDataHoldersModule, ErasureRegisterModule, IdentityModule, NotificationsModule, ContactsModule, TicketStoreModule, TicketingModule, TenancyModule, RetentionSettingsModule],
   controllers: [PersonalDataRequestsController, ErasurePlansController, DisclosuresController, FreezesController, CorrectionsController],
   providers: [
     { provide: REQUEST_TICKET_DIRECTORY, useFactory: (tickets: TicketRepository) => new RepositoryRequestTicketDirectory(tickets), inject: [TICKET_REPOSITORY] },
@@ -137,8 +148,13 @@ const runsFiles = <T>(type: Type<T> & (new (deps: DataFileRunningDeps) => T)): F
     },
     {
       provide: ERASURE_PLANNING_DEPS,
-      useFactory: (writing: PersonalDataRequestWritingDeps, people: PersonDirectory, personTickets: PersonTickets, external: ExternalCopySources, scheduler: Scheduler): ErasurePlanningDeps => ({ ...writing, people, personTickets, external, scheduler }),
-      inject: [PRIVACY_WRITING_DEPS, PERSON_DIRECTORY, PERSON_TICKETS, EXTERNAL_COPY_SOURCES, SCHEDULER],
+      useFactory: (writing: PersonalDataRequestWritingDeps, people: PersonDirectory, personTickets: PersonTickets, external: ExternalCopySources, removals: ExternalRemovals, scheduler: Scheduler): ErasurePlanningDeps => ({ ...writing, people, personTickets, external, removals, scheduler }),
+      inject: [PRIVACY_WRITING_DEPS, PERSON_DIRECTORY, PERSON_TICKETS, EXTERNAL_COPY_SOURCES, EXTERNAL_REMOVALS, SCHEDULER],
+    },
+    {
+      provide: EXTERNAL_COPIES_DEPS,
+      useFactory: (planning: ErasurePlanningDeps, events: EventRecorder): ExternalCopiesDeps => ({ ...planning, events, logger: new NestAppLogger(RemoveExternalCopy.name) }),
+      inject: [ERASURE_PLANNING_DEPS, EVENT_RECORDER],
     },
     {
       provide: FREEZING_DEPS,
@@ -184,6 +200,7 @@ const runsFiles = <T>(type: Type<T> & (new (deps: DataFileRunningDeps) => T)): F
     PrivacyTaskRegistration,
     ...[OpenPersonalDataRequest, CheckRequesterIdentity, ExtendPersonalDataRequest, AnswerPersonalDataRequest, RejectPersonalDataRequest].map((type) => writes<unknown>(type)),
     ...[FindPerson, MarkPerson, KeepTicket, StopKeepingTicket, EraseText, LeaveText, PreviewErasure, ConfirmErasure, CancelErasure, RetryErasure, SettleExternalCopies].map((type) => plans<unknown>(type)),
+    ...[RemoveExternalCopy, RetryExternalCopies, ListExpiredCopies, RetryExpiredCopies, SettleExpiredCopies].map((type) => removes<unknown>(type)),
     ...[PreviewFreeze, FreezePerson, AcceptTicket, StopAcceptingTicket, ListFrozenContacts, UnfreezeContact, FreezeMissingTickets].map((type) => freezes<unknown>(type)),
     ...[PreviewCorrection, CorrectPerson].map((type) => corrects<unknown>(type)),
     ...[PreviewDisclosure, ReadInternalTexts, WriteExtract, AskDataFile, DownloadDataFile].map((type) => discloses<unknown>(type)),

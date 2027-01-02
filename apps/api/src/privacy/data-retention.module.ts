@@ -18,7 +18,8 @@ import { SCHEDULER } from '../shared/infrastructure/scheduling/scheduling.tokens
 import type { Clock } from '../shared/kernel/clock.js';
 import type { DomainContextFactory } from '../shared/kernel/domain-context.js';
 import { SharedModule } from '../shared/shared.module.js';
-import { CLOCK, DOMAIN_CONTEXT_FACTORY } from '../shared/shared.tokens.js';
+import type { IdGenerator } from '../shared/kernel/id-generator.js';
+import { CLOCK, DOMAIN_CONTEXT_FACTORY, ID_GENERATOR } from '../shared/shared.tokens.js';
 import { TicketStoreModule } from '../ticketing/ticket-store.module.js';
 import { ConfigureDataRetention, GetDataRetention, PreviewDataRetention } from './application/data-retention.js';
 import type { DataRetentionDeps } from './application/data-retention.js';
@@ -28,6 +29,8 @@ import type { HeldBackDeps } from './application/held-back.js';
 import { EraseIdleContacts } from './application/idle-contacts-erasing.js';
 import type { ExpiredRecords } from './application/ports/expired-records.js';
 import type { ExpiredTickets } from './application/ports/expired-tickets.js';
+import type { ExternalCopySources } from './application/ports/external-copies.js';
+import type { ExternalRemovals } from './application/ports/external-removals.js';
 import type { IdleContacts } from './application/ports/idle-contacts.js';
 import type { PersonDirectory } from './application/ports/person-directory.js';
 import type { PeopleWithTickets, PersonTickets } from './application/ports/person-tickets.js';
@@ -36,11 +39,12 @@ import type { PersonalDataRequestReader } from './application/ports/personal-dat
 import { PrivacyPolicy } from './application/privacy.policy.js';
 import { ApplyRetention } from './application/retention-applying.js';
 import type { DataRetentionRepository } from './domain/data-retention.repository.js';
+import { ExternalCopiesModule } from './external-copies.module.js';
 import { DataRetentionController } from './infrastructure/http/data-retention.controller.js';
 import { RetentionTaskRegistration } from './infrastructure/scheduling/retention-task-registration.js';
 import { PersonalDataHoldersModule } from './personal-data-holders.module.js';
 import { PrivacyStoreModule } from './privacy-store.module.js';
-import { DATA_RETENTION_DEPS, DATA_RETENTION_STORE, EXPIRED_AUDIT_ENTRIES, EXPIRED_TICKETS, HELD_BACK_DEPS, IDLE_CONTACTS, PERSON_DIRECTORY, PERSON_TICKETS, PERSONAL_DATA_HOLDERS, PERSONAL_DATA_REQUEST_STORE } from './privacy.tokens.js';
+import { DATA_RETENTION_DEPS, DATA_RETENTION_STORE, EXPIRED_AUDIT_ENTRIES, EXPIRED_TICKETS, EXTERNAL_COPY_SOURCES, EXTERNAL_REMOVALS, HELD_BACK_DEPS, IDLE_CONTACTS, PERSON_DIRECTORY, PERSON_TICKETS, PERSONAL_DATA_HOLDERS, PERSONAL_DATA_REQUEST_STORE } from './privacy.tokens.js';
 
 const keeps = <T>(type: Type<T> & (new (deps: DataRetentionDeps) => T)): FactoryProvider<T> => ({
   provide: type,
@@ -50,7 +54,7 @@ const keeps = <T>(type: Type<T> & (new (deps: DataRetentionDeps) => T)): Factory
 
 /** How long the organization keeps its data and the task that deletes the rest (ADR-0191 §6), «Retención de datos» in the panel: Nest wiring only. */
 @Module({
-  imports: [SharedModule, MongoModule, EventingModule, SchedulingModule, AuditModule, PrivacyStoreModule, PersonalDataHoldersModule, IdentityModule, ProductsModule, ContactsModule, TicketStoreModule],
+  imports: [SharedModule, MongoModule, EventingModule, SchedulingModule, AuditModule, PrivacyStoreModule, ExternalCopiesModule, PersonalDataHoldersModule, IdentityModule, ProductsModule, ContactsModule, TicketStoreModule],
   controllers: [DataRetentionController],
   providers: [
     {
@@ -75,18 +79,24 @@ const keeps = <T>(type: Type<T> & (new (deps: DataRetentionDeps) => T)): Factory
     },
     ...[GetDataRetention, PreviewDataRetention, ConfigureDataRetention].map((type) => keeps<unknown>(type)),
     {
+      provide: EraseExpiredTickets,
+      useFactory: (held: HeldBackDeps, expired: ExpiredTickets, holders: PersonalDataHolders, external: ExternalCopySources, removals: ExternalRemovals, scheduler: Scheduler, ids: IdGenerator) =>
+        new EraseExpiredTickets({ ...held, expired, holders, external, removals, scheduler, ids, logger: new NestAppLogger(ApplyRetention.name) }),
+      inject: [HELD_BACK_DEPS, EXPIRED_TICKETS, PERSONAL_DATA_HOLDERS, EXTERNAL_COPY_SOURCES, EXTERNAL_REMOVALS, SCHEDULER, ID_GENERATOR],
+    },
+    {
       provide: ApplyRetention,
-      useFactory: (held: HeldBackDeps, retention: DataRetentionRepository, expired: ExpiredTickets, idle: IdleContacts, personTickets: PersonTickets & PeopleWithTickets, holders: PersonalDataHolders, delivered: ExpiredRecords, trail: ExpiredRecords, events: EventRecorder, contexts: DomainContextFactory) => {
+      useFactory: (held: HeldBackDeps, retention: DataRetentionRepository, tickets: EraseExpiredTickets, idle: IdleContacts, personTickets: PersonTickets & PeopleWithTickets, holders: PersonalDataHolders, delivered: ExpiredRecords, trail: ExpiredRecords, events: EventRecorder, contexts: DomainContextFactory) => {
         const logger = new NestAppLogger(ApplyRetention.name);
         const steps = [
-          new EraseExpiredTickets({ ...held, expired, holders, logger }), // the first: they are what keeps a contact
+          tickets, // the first: they are what keeps a contact
           new EraseIdleContacts({ ...held, idle, personTickets, holders, logger }),
           new DeleteExpiredRecords('EVENTS', delivered),
           new DeleteExpiredRecords('AUDIT', trail),
         ];
         return new ApplyRetention({ retention, steps, events, contexts, logger });
       },
-      inject: [HELD_BACK_DEPS, DATA_RETENTION_STORE, EXPIRED_TICKETS, IDLE_CONTACTS, PERSON_TICKETS, PERSONAL_DATA_HOLDERS, DELIVERED_EVENTS, EXPIRED_AUDIT_ENTRIES, EVENT_RECORDER, DOMAIN_CONTEXT_FACTORY],
+      inject: [HELD_BACK_DEPS, DATA_RETENTION_STORE, EraseExpiredTickets, IDLE_CONTACTS, PERSON_TICKETS, PERSONAL_DATA_HOLDERS, DELIVERED_EVENTS, EXPIRED_AUDIT_ENTRIES, EVENT_RECORDER, DOMAIN_CONTEXT_FACTORY],
     },
     RetentionTaskRegistration,
   ],
