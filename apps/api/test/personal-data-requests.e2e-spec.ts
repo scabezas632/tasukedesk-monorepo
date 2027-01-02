@@ -208,6 +208,11 @@ describe('the requests about personal data through the app: /v1/privacy/requests
     expect(w.problem(await w.as(w.http.post(`${requests}/${id}/answer`), officer).expect(409)).code).toBe('PERSONAL_DATA_FREEZE_NOT_DONE');
     await w.as(w.http.post(`${requests}/${id}/freeze`), officer).expect(204);
     expect((await read(id)).frozen).toMatchObject({ tickets: 1, goingOn: 1, by: { displayName: 'Privacy Officer' } });
+    const frozen = '/v1/privacy/frozen-contacts';
+    await w.as(w.http.post(`${frozen}/${contactId}/unfreeze`), officer).send({ personTold: true }).expect(204); // by mistake, with the request open
+    expect((await read(id)).frozen).toBeNull();
+    await w.as(w.http.post(`${requests}/${id}/freeze`), officer).expect(204);
+    expect((await read(id)).frozen).toMatchObject({ tickets: 1, goingOn: 1 });
 
     const readBy = async (ticketId: string) => JSON.stringify((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body);
     expect(await readBy(stops)).toContain('"contentWithheld":true');
@@ -216,7 +221,6 @@ describe('the requests about personal data through the app: /v1/privacy/requests
     expect(w.problem(await w.as(w.http.post(`/v1/tickets/${stops}/notes`), w.agent(w.ada)).send({ body: 'A note' }).expect(409)).code).toBe('TICKET_NOT_MODIFIABLE');
 
     await w.as(w.http.post(`${requests}/${id}/answer`), officer).expect(204); // the request closes, and the data stay frozen
-    const frozen = '/v1/privacy/frozen-contacts';
     const list = await w.as(w.http.get(frozen), officer).expect(200);
     expect(list.headers['cache-control']).toBe('no-store');
     expect(frozenContactPageSchema.parse(list.body).items).toMatchObject([{ contactId, email: SECRET_EMAIL }]);
@@ -227,8 +231,11 @@ describe('the requests about personal data through the app: /v1/privacy/requests
     await w.as(w.http.post(`/v1/tickets/${stops}/notes`), w.agent(w.ada)).send({ body: 'A note' }).expect(201);
     expect(w.problem(await w.as(w.http.post(`${frozen}/${contactId}/unfreeze`), officer).send({ personTold: true }).expect(404)).code).toBe('FROZEN_CONTACT_NOT_FOUND');
     await w.dispatcher.drain();
-    const trail = await w.connection.collection('audit_entries').find({ eventType: { $in: ['privacy.request-frozen', 'contacts.contact-frozen', 'contacts.contact-unfrozen'] } }).toArray();
-    expect(trail.map((entry): unknown => entry['eventType']).sort()).toEqual(['contacts.contact-frozen', 'contacts.contact-unfrozen', 'privacy.request-frozen']);
+    const trail = await w.connection.collection('audit_entries').find({ eventType: { $in: ['privacy.request-frozen', 'privacy.request-unfrozen', 'contacts.contact-frozen', 'contacts.contact-unfrozen'] } }).toArray();
+    expect(trail.map((entry): unknown => entry['eventType']).sort()).toEqual([
+      ...['contacts.contact-frozen', 'contacts.contact-frozen', 'contacts.contact-unfrozen', 'contacts.contact-unfrozen'],
+      ...['privacy.request-frozen', 'privacy.request-frozen', 'privacy.request-unfrozen'],
+    ]);
     expect(JSON.stringify(trail)).not.toMatch(/canary/i);
   });
 

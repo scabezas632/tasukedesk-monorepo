@@ -17,7 +17,7 @@ export interface FreezeCounts {
 /** ADR-0191 §5: whose data are frozen and which open tickets go on. `addresses` is always empty: a ticket where they were only in copy belongs to somebody else. */
 export interface Freeze extends PersonMarks {
   readonly accepted: readonly AcceptedTicket[];
-  /** `null` until the data are frozen. To unfreeze them is not of the request, which closes long before. */
+  /** `null` until the data are frozen, and again when they are unfrozen while the request is open. Once it is closed, it stays. */
   readonly done: (FreezeCounts & { readonly at: Date; readonly by: string }) | null;
 }
 

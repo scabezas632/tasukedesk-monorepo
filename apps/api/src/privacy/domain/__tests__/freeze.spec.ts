@@ -96,6 +96,25 @@ describe('freezing the data of a person (ADR-0191 §5)', () => {
     expectOk(request.acceptTicket(TICKET, ctx));
   });
 
+  it('is not done any more when one of them is unfrozen while it is open: it may be done again, or be about somebody else', () => {
+    const request = marked(ANA, ANA_AT_HOME);
+    request.unfrozen(ANA, ctx); // nothing was done yet
+    expectOk(request.freeze({ tickets: 3, goingOn: 1 }, ctx));
+    request.pullEvents();
+    request.unfrozen(TICKET, ctx); // not one of them
+    expect(facts(request)).toEqual([]);
+    request.unfrozen(ANA, ctx);
+    expect(request.toSnapshot().freeze).toMatchObject({ contactIds: [ANA, ANA_AT_HOME], done: null });
+    expect(facts(request)).toEqual([{ type: 'privacy.request-unfrozen', payload: { requestId: request.id } }]);
+    expect(request.answer(ctx).unwrapErr()).toBeInstanceOf(PersonalDataFreezeNotDoneError);
+    expectOk(request.mark({ contactIds: [ANA_AT_HOME], addresses: [] }, ctx));
+    expectOk(request.freeze({ tickets: 2, goingOn: 0 }, ctx));
+    expectOk(request.answer(ctx));
+    request.pullEvents();
+    request.unfrozen(ANA_AT_HOME, ctx); // closed: it is the proof of what was done
+    expect([request.toSnapshot().freeze?.done, facts(request)]).toEqual([{ at: NOW, by: ADA, tickets: 2, goingOn: 0 }, []]);
+  });
+
   it('is answered only once it is done, and then forgets who they were and which tickets', () => {
     const request = marked(ANA);
     expect(request.answer(ctx).unwrapErr()).toBeInstanceOf(PersonalDataFreezeNotDoneError);

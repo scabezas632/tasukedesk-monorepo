@@ -93,6 +93,7 @@ describe('freezing and unfreezing (ADR-0191 §5)', () => {
         openedBy: (contactIds) => Promise.resolve([...owned(contactIds), ...(contactIds.includes(ANA.contactId) ? [REQUEST] : [])]), // an internal request born from IBU-2
         requestsFrom: (ticketIds) => Promise.resolve(new Map(ticketIds.includes(OPEN.id) ? [[OPEN.id, [REQUEST.id]]] : [])),
       },
+      openRequests: store,
       contactFreezer: freezers,
       ticketFreezer: freezers,
     };
@@ -190,6 +191,20 @@ describe('freezing and unfreezing (ADR-0191 §5)', () => {
     expect(freezers.asked).toEqual([['unfreeze', [OPEN.id, OTHER_OPEN.id, SOLVED.id, REQUEST.id]]]);
     expect((await list()).unwrap().items.map(({ contactId }) => contactId)).toEqual([EVA.contactId]);
     for (const contactId of [ANA.contactId, 'not-an-id']) expect((await unfreeze(contactId)).unwrapErr()).toBeInstanceOf(FrozenContactNotFoundError);
+  });
+
+  it('freezes again, from the same request, who was unfrozen while it was open', async () => {
+    const id = await open('RESTRICTION', ANA.contactId);
+    const other = await open('RESTRICTION', EVA.contactId);
+    for (const requestId of [id, other]) expectOk(await freeze(requestId));
+    expectOk(await unfreeze(ANA.contactId));
+    expect([(await freezeOf(id))?.done, (await freezeOf(other))?.done]).toEqual([null, expect.objectContaining({ at: NOW })]);
+    freezers.asked.length = 0;
+    for (const change of [accept, stop]) expectOk(await change(id, OPEN.id)); // written down only: nothing of theirs is frozen now
+    expect(freezers.asked).toEqual([]);
+    expectOk(await freeze(id));
+    expect(freezers.frozen.has(ANA.contactId)).toBe(true);
+    expect(freezers.asked[0]).toEqual(['freeze', [OPEN.id, OTHER_OPEN.id, SOLVED.id, REQUEST.id], NOW]);
   });
 
   it('gives the list a page at a time', async () => {

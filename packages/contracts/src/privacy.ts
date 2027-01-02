@@ -123,7 +123,7 @@ export type PersonalDataFile = z.infer<typeof personalDataFileSchema>;
 /**
  * `person`: who asked, `null` once the request is closed, because only the proof of what was done stays (ADR-0191 §8). `dueOn`: the last day to answer, with its extension if
  * it has one. `run`: its erasure once it is confirmed, `null` otherwise. `file`: the one of a request to see the data or to take them away, once it is asked for. `frozen`: when
- * the data of the person were frozen, and how many tickets then; it stays although they are unfrozen later. `corrected`: each time something of
+ * the data of the person were frozen, and how many tickets then; `null` again when they are unfrozen while the request is open, and once it is closed it stays. `corrected`: each time something of
  * the person was corrected, and in how many tickets, never the values. `outcome`: `null` while it is open.
  */
 export const personalDataRequestSchema = z

@@ -161,6 +161,9 @@ widget.
 En la pestaña **«Datos congelados»** de «Privacidad» está quién los tiene así. Hay que **avisarle antes a la persona** y
 confirmarlo al descongelar. Todo queda como estaba.
 
+Si la solicitud con la que se congeló sigue abierta, deja de figurar como hecha: se puede congelar otra vez desde ahí, o
+rechazarla.
+
 ## Corregir los datos
 
 1. Marcar quién es la persona. Cada contacto se corrige por separado.

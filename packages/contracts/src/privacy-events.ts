@@ -59,6 +59,8 @@ export const privacyEventSchemas = {
   'privacy.request-ticket-not-accepted': z.strictObject({ requestId: id, ticketId: id }),
   /** The data of the person are frozen: how many contacts, how many tickets, and how many go on until they end. */
   'privacy.request-frozen': z.strictObject({ requestId: id, contacts: z.int().min(1), tickets: z.int().min(0), goingOn: z.int().min(0) }),
+  /** Somebody it froze was unfrozen while it was open: it is not done any more. */
+  'privacy.request-unfrozen': facts,
   /** ADR-0191 §5: the name or the address of a contact was corrected, and in how many tickets. Never the values. */
   'privacy.request-corrected': z.strictObject({ requestId: id, fields: z.array(z.enum(['NAME', 'EMAIL'])).min(1).max(2), tickets: z.int().min(0) }),
   'privacy.request-answered': facts,

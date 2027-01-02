@@ -142,8 +142,13 @@ const runsFiles = <T>(type: Type<T> & (new (deps: DataFileRunningDeps) => T)): F
     },
     {
       provide: FREEZING_DEPS,
-      useFactory: (planning: ErasurePlanningDeps, contactFreezer: ContactFreezer, ticketFreezer: TicketFreezer): FreezingDeps => ({ ...planning, contactFreezer, ticketFreezer }),
-      inject: [ERASURE_PLANNING_DEPS, CONTACT_FREEZER, TICKET_FREEZER],
+      useFactory: (planning: ErasurePlanningDeps, openRequests: PersonalDataRequestReader, contactFreezer: ContactFreezer, ticketFreezer: TicketFreezer): FreezingDeps => ({
+        ...planning,
+        openRequests,
+        contactFreezer,
+        ticketFreezer,
+      }),
+      inject: [ERASURE_PLANNING_DEPS, PERSONAL_DATA_REQUEST_STORE, CONTACT_FREEZER, TICKET_FREEZER],
     },
     {
       provide: CORRECTING_DEPS,

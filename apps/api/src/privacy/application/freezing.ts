@@ -2,6 +2,7 @@ import type { ScheduleTask } from '../../shared/application/scheduler.js';
 import { instantPageBounds, instantPageOf } from '../../shared/application/page-query.js';
 import type { PageQuery } from '../../shared/application/page-query.js';
 import type { ActorRef } from '../../shared/kernel/actor-ref.js';
+import type { DomainContext } from '../../shared/kernel/domain-context.js';
 import type { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { InvalidListQueryError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
@@ -17,6 +18,7 @@ import type { PersonalDataRequestWritingDeps, RequestCommand, RequestRefusal } f
 import type { ContactFreezer, TicketFreezer } from './ports/freezers.js';
 import type { FrozenContact, KnownContact, PersonDirectory } from './ports/person-directory.js';
 import type { PersonTicket, PersonTickets } from './ports/person-tickets.js';
+import type { PersonalDataRequestReader } from './ports/personal-data-request.reader.js';
 
 /** The scheduled task that looks again for the tickets of who is frozen (ADR-0191 §5). */
 export const FREEZE_MISSING_TICKETS_TASK = 'privacy.freeze-missing-tickets';
@@ -32,6 +34,8 @@ const missingTicketsOf = (requestId: string, now: Date): ScheduleTask => ({
 export interface FreezingDeps extends PersonalDataRequestWritingDeps {
   readonly people: Pick<PersonDirectory, 'byIds' | 'frozen'>;
   readonly personTickets: Pick<PersonTickets, 'ownedBy' | 'openedBy' | 'requestsFrom'>;
+  /** The open requests: one that froze somebody has to know that they are not frozen any more. */
+  readonly openRequests: Pick<PersonalDataRequestReader, 'open'>;
   readonly contactFreezer: ContactFreezer;
   readonly ticketFreezer: TicketFreezer;
 }
@@ -185,7 +189,7 @@ export interface UnfreezeContactCommand extends Omit<RequestCommand, 'requestId'
   readonly personTold: boolean;
 }
 
-/** ADR-0191 §5: everything of the contact is as it was. It belongs to no request: the one that froze it closed long before. */
+/** ADR-0191 §5: everything of the contact is as it was. It is not asked from a request, because the one that froze it usually closed long before; one that is still open is not done any more. */
 export class UnfreezeContact {
   constructor(private readonly deps: FreezingDeps) {}
 
@@ -205,7 +209,24 @@ export class UnfreezeContact {
       if (unfrozen.isErr()) return unfrozen;
       if (!unfrozen.unwrap()) return Err(new FrozenContactNotFoundError());
       await ticketFreezer.unfreeze((await personTickets.openedBy([contactId])).map(({ id }) => id));
-      return Ok(undefined);
+      return this.tellOpenRequests(contactId, ctx);
     });
+  }
+
+  private async tellOpenRequests(contactId: string, ctx: DomainContext): Promise<Result<void, ConcurrencyError>> {
+    const { openRequests, requests } = this.deps;
+    const ids: string[] = [];
+    for (let page = await openRequests.open({ limit: PAGE }); page.length > 0; page = page.length < PAGE ? [] : await openRequests.open({ limit: PAGE, after: page.at(-1)?.id })) {
+      for (const { id, freeze } of page) if (freeze?.contactIds.includes(contactId)) ids.push(id);
+    }
+    for (const id of ids) {
+      const found = await requests.findById(id);
+      if (found.isNone()) continue;
+      const request = found.unwrap();
+      request.unfrozen(contactId, ctx);
+      const saved = request.hasChanges ? await requests.save(request) : Ok(undefined);
+      if (saved.isErr()) return saved;
+    }
+    return Ok(undefined);
   }
 }

@@ -131,7 +131,7 @@ type RequestFact =
   | 'opened' | 'identity-checked' | 'extended' | 'person-marked' | 'ticket-kept' | 'ticket-not-kept' | 'text-chosen' | 'text-not-chosen' | 'answered' | 'rejected'
   | 'erasure-confirmed' | 'erasure-cancelled' | 'erasure-blocked' | 'erasure-started' | 'erasure-widened' | 'erasure-step-done' | 'erasure-step-failed' | 'erasure-retried' | 'erasure-finished'
   | 'external-copies-erased' | 'external-copies-pending'
-  | 'ticket-accepted' | 'ticket-not-accepted' | 'frozen'
+  | 'ticket-accepted' | 'ticket-not-accepted' | 'frozen' | 'unfrozen'
   | 'corrected'
   | 'extract-written' | 'file-asked' | 'file-ready' | 'file-failed' | 'file-downloaded' | 'file-deleted';
 
@@ -307,6 +307,14 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     this.state = { ...this.state, freeze: { ...freeze, done: { at: ctx.now, by: agentOf(ctx), tickets, goingOn } } };
     this.emit('frozen', { contacts: freeze.contactIds.length, tickets, goingOn }, ctx);
     return Ok(undefined);
+  }
+
+  /** Somebody it froze was unfrozen while it is open: it is not done any more, so it may be done again or be about somebody else. Once closed, it is the proof of what was done. */
+  unfrozen(contactId: string, ctx: DomainContext): void {
+    const { freeze } = this.state;
+    if (this.isClosed || freeze === null || freeze.done === null || !freeze.contactIds.includes(contactId)) return;
+    this.state = { ...this.state, freeze: { ...freeze, done: null } };
+    this.emit('unfrozen', {}, ctx);
   }
 
   /** Whose data are corrected, while the request is open. */
