@@ -29,6 +29,8 @@ import { TicketingModule } from '../ticketing/ticketing.module.js';
 import { ATTACHMENT_STORE, TICKET_REPOSITORY } from '../ticketing/ticketing.tokens.js';
 import { DeleteDataFile, PrepareDataFile } from './application/data-file-running.js';
 import type { DataFileRunningDeps } from './application/data-file-running.js';
+import { CorrectPerson, PreviewCorrection } from './application/correcting.js';
+import type { CorrectingDeps } from './application/correcting.js';
 import { AskDataFile, DownloadDataFile, PreviewDisclosure, ReadInternalTexts, WriteExtract } from './application/disclosing.js';
 import type { DisclosingDeps } from './application/disclosing.js';
 import { EraseText, KeepTicket, LeaveText, MarkPerson, StopKeepingTicket } from './application/erasure-planning.js';
@@ -42,6 +44,7 @@ import { GetPersonalDataRequest, ListPersonalDataRequests } from './application/
 import type { PersonalDataRequestReadingDeps } from './application/personal-data-request-reading.js';
 import { AnswerPersonalDataRequest, CheckRequesterIdentity, ExtendPersonalDataRequest, OpenPersonalDataRequest, RejectPersonalDataRequest } from './application/personal-data-request-writing.js';
 import type { PersonalDataRequestWritingDeps } from './application/personal-data-request-writing.js';
+import type { ContactCorrector, TicketCorrector } from './application/ports/correctors.js';
 import type { ErasureRegister } from './application/ports/erasure-register.js';
 import type { ExternalCopySources } from './application/ports/external-copies.js';
 import type { ContactFreezer, TicketFreezer } from './application/ports/freezers.js';
@@ -61,6 +64,7 @@ import { ErasureRegisterModule } from './erasure-register.module.js';
 import { ExternalCopiesModule } from './external-copies.module.js';
 import { AttachmentDataFileStore } from './infrastructure/data-file/attachment-data-file.store.js';
 import { dataFile } from './infrastructure/data-file/data-file.js';
+import { CorrectionsController } from './infrastructure/http/corrections.controller.js';
 import { DisclosuresController } from './infrastructure/http/disclosures.controller.js';
 import { ErasurePlansController } from './infrastructure/http/erasure-plans.controller.js';
 import { FreezesController } from './infrastructure/http/freezes.controller.js';
@@ -70,7 +74,7 @@ import { PrivacyTaskRegistration } from './infrastructure/scheduling/privacy-tas
 import { RepositoryRequestTicketDirectory } from './infrastructure/ticketing/repository-request-ticket.directory.js';
 import { PersonalDataHoldersModule } from './personal-data-holders.module.js';
 import { PrivacyStoreModule } from './privacy-store.module.js';
-import { CONTACT_FREEZER, DATA_FILE_RUNNING_DEPS, DISCLOSING_DEPS, ERASURE_PLANNING_DEPS, ERASURE_REGISTER, EXTERNAL_COPY_SOURCES, FREEZING_DEPS, PERSON_CONVERSATIONS, PERSON_DATA_SOURCES, PERSON_DIRECTORY, PERSON_TICKETS, PERSONAL_DATA_HOLDERS, PERSONAL_DATA_REQUEST_STORE, PRIVACY_AGENT_NAMES, PRIVACY_NOTIFIER, PRIVACY_OFFICERS, PRIVACY_READING_DEPS, PRIVACY_WRITING_DEPS, REQUEST_TICKET_DIRECTORY, TICKET_FREEZER } from './privacy.tokens.js';
+import { CONTACT_CORRECTOR, CONTACT_FREEZER, CORRECTING_DEPS, DATA_FILE_RUNNING_DEPS, DISCLOSING_DEPS, ERASURE_PLANNING_DEPS, ERASURE_REGISTER, EXTERNAL_COPY_SOURCES, FREEZING_DEPS, PERSON_CONVERSATIONS, PERSON_DATA_SOURCES, PERSON_DIRECTORY, PERSON_TICKETS, PERSONAL_DATA_HOLDERS, PERSONAL_DATA_REQUEST_STORE, PRIVACY_AGENT_NAMES, PRIVACY_NOTIFIER, PRIVACY_OFFICERS, PRIVACY_READING_DEPS, PRIVACY_WRITING_DEPS, REQUEST_TICKET_DIRECTORY, TICKET_CORRECTOR, TICKET_FREEZER } from './privacy.tokens.js';
 
 const writes = <T>(type: Type<T> & (new (deps: PersonalDataRequestWritingDeps) => T)): FactoryProvider<T> => ({
   provide: type,
@@ -97,6 +101,11 @@ const freezes = <T>(type: Type<T> & (new (deps: FreezingDeps) => T)): FactoryPro
   useFactory: (deps: FreezingDeps) => new type(deps),
   inject: [FREEZING_DEPS],
 });
+const corrects = <T>(type: Type<T> & (new (deps: CorrectingDeps) => T)): FactoryProvider<T> => ({
+  provide: type,
+  useFactory: (deps: CorrectingDeps) => new type(deps),
+  inject: [CORRECTING_DEPS],
+});
 const runsFiles = <T>(type: Type<T> & (new (deps: DataFileRunningDeps) => T)): FactoryProvider<T> => ({
   provide: type,
   useFactory: (deps: DataFileRunningDeps) => new type(deps),
@@ -106,7 +115,7 @@ const runsFiles = <T>(type: Type<T> & (new (deps: DataFileRunningDeps) => T)): F
 /** The rights over personal data (ADR-0191), «Privacidad» in the panel: Nest wiring only. */
 @Module({
   imports: [SharedModule, MongoModule, SchedulingModule, PrivacyStoreModule, ExternalCopiesModule, PersonalDataHoldersModule, ErasureRegisterModule, IdentityModule, NotificationsModule, ContactsModule, TicketStoreModule, TicketingModule, TenancyModule, RetentionSettingsModule],
-  controllers: [PersonalDataRequestsController, ErasurePlansController, DisclosuresController, FreezesController],
+  controllers: [PersonalDataRequestsController, ErasurePlansController, DisclosuresController, FreezesController, CorrectionsController],
   providers: [
     { provide: REQUEST_TICKET_DIRECTORY, useFactory: (tickets: TicketRepository) => new RepositoryRequestTicketDirectory(tickets), inject: [TICKET_REPOSITORY] },
     {
@@ -135,6 +144,11 @@ const runsFiles = <T>(type: Type<T> & (new (deps: DataFileRunningDeps) => T)): F
       provide: FREEZING_DEPS,
       useFactory: (planning: ErasurePlanningDeps, contactFreezer: ContactFreezer, ticketFreezer: TicketFreezer): FreezingDeps => ({ ...planning, contactFreezer, ticketFreezer }),
       inject: [ERASURE_PLANNING_DEPS, CONTACT_FREEZER, TICKET_FREEZER],
+    },
+    {
+      provide: CORRECTING_DEPS,
+      useFactory: (planning: ErasurePlanningDeps, contactCorrector: ContactCorrector, ticketCorrector: TicketCorrector): CorrectingDeps => ({ ...planning, contactCorrector, ticketCorrector }),
+      inject: [ERASURE_PLANNING_DEPS, CONTACT_CORRECTOR, TICKET_CORRECTOR],
     },
     {
       provide: DISCLOSING_DEPS,
@@ -166,6 +180,7 @@ const runsFiles = <T>(type: Type<T> & (new (deps: DataFileRunningDeps) => T)): F
     ...[OpenPersonalDataRequest, CheckRequesterIdentity, ExtendPersonalDataRequest, AnswerPersonalDataRequest, RejectPersonalDataRequest].map((type) => writes<unknown>(type)),
     ...[FindPerson, MarkPerson, KeepTicket, StopKeepingTicket, EraseText, LeaveText, PreviewErasure, ConfirmErasure, CancelErasure, RetryErasure, SettleExternalCopies].map((type) => plans<unknown>(type)),
     ...[PreviewFreeze, FreezePerson, AcceptTicket, StopAcceptingTicket, ListFrozenContacts, UnfreezeContact, FreezeMissingTickets].map((type) => freezes<unknown>(type)),
+    ...[PreviewCorrection, CorrectPerson].map((type) => corrects<unknown>(type)),
     ...[PreviewDisclosure, ReadInternalTexts, WriteExtract, AskDataFile, DownloadDataFile].map((type) => discloses<unknown>(type)),
     ...[PrepareDataFile, DeleteDataFile].map((type) => runsFiles<unknown>(type)),
     ...[ListPersonalDataRequests, GetPersonalDataRequest].map((type) => reads<unknown>(type)),

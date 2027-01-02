@@ -28,11 +28,16 @@ export const PERSON_TICKETS = Symbol('PersonTickets');
 export const TICKET_FREEZER = Symbol('TicketFreezer');
 /** Bound by `ContactsModule`: the mark of a frozen contact. */
 export const CONTACT_FREEZER = Symbol('ContactFreezer');
+/** Bound by `TicketStoreModule`: corrects the copy of a name or an address that each ticket keeps (ADR-0191 §5). */
+export const TICKET_CORRECTOR = Symbol('TicketCorrector');
+/** Bound by `ContactsModule`: corrects the contact. */
+export const CONTACT_CORRECTOR = Symbol('ContactCorrector');
 /** The registry of what each integration copied outside (`ExternalCopiesModule`). */
 export const EXTERNAL_COPY_SOURCES = Symbol('ExternalCopySources');
 export const PRIVACY_WRITING_DEPS = Symbol('PrivacyWritingDeps');
 export const PRIVACY_READING_DEPS = Symbol('PrivacyReadingDeps');
 export const ERASURE_PLANNING_DEPS = Symbol('ErasurePlanningDeps');
+export const CORRECTING_DEPS = Symbol('CorrectingDeps');
 export const FREEZING_DEPS = Symbol('FreezingDeps');
 export const DISCLOSING_DEPS = Symbol('DisclosingDeps');
 export const DATA_FILE_RUNNING_DEPS = Symbol('DataFileRunningDeps');

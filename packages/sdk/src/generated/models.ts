@@ -5795,6 +5795,40 @@ export interface CorrectBulletinUpdateRequest {
   text: string;
 }
 
+export interface CorrectPersonRequest {
+  /** @maxLength 100 */
+  contactId: string;
+  /**
+     * @minLength 3
+     * @maxLength 254
+     */
+  email?: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name?: string;
+}
+
+export type CorrectionPreviewContactsItem = {
+  /** @nullable */
+  companyName: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  contactId: string;
+  displayName: string;
+  email: string;
+  products: string[];
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  tickets: number;
+};
+
+export interface CorrectionPreview {
+  contacts: CorrectionPreviewContactsItem[];
+}
+
 export type CourseLanguage = typeof CourseLanguage[keyof typeof CourseLanguage];
 
 
@@ -11621,6 +11655,26 @@ export interface PersonalDataFile {
   state: PersonalDataFileState;
 }
 
+export type PersonalDataRequestCorrectedItemFieldsItem = typeof PersonalDataRequestCorrectedItemFieldsItem[keyof typeof PersonalDataRequestCorrectedItemFieldsItem];
+
+
+export const PersonalDataRequestCorrectedItemFieldsItem = {
+  NAME: 'NAME',
+  EMAIL: 'EMAIL',
+} as const;
+
+export type PersonalDataRequestCorrectedItem = {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  at: string;
+  by: PrivacyAttendant;
+  fields: PersonalDataRequestCorrectedItemFieldsItem[];
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  tickets: number;
+};
+
 export type PersonalDataRequestExtensionReason = typeof PersonalDataRequestExtensionReason[keyof typeof PersonalDataRequestExtensionReason];
 
 
@@ -11738,6 +11792,7 @@ export type PersonalDataRequestTicket = {
 export interface PersonalDataRequest {
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
   askedOn: string;
+  corrected: PersonalDataRequestCorrectedItem[];
   /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
   dueOn: string;
   /** @nullable */

@@ -1322,6 +1322,14 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'DELETE /v1/privacy/requests/{id}/accepted-tickets/{ticketId}': (_, b) => [probe('attacker', 'DELETE', `/v1/privacy/requests/${b.freezeRequestId}/accepted-tickets/${b.ticketId}`, NOT_FOUND)],
   'GET /v1/privacy/frozen-contacts': () => [probe('attacker', 'GET', '/v1/privacy/frozen-contacts', 200)],
   'POST /v1/privacy/frozen-contacts/{contactId}/unfreeze': (_, b) => [probe('attacker', 'POST', `/v1/privacy/frozen-contacts/${b.frozenContactId}/unfreeze`, NOT_FOUND, { personTold: true })],
+  'GET /v1/privacy/requests/{id}/correction': (a, b) => [
+    probe('attacker', 'GET', `/v1/privacy/requests/${b.correctionRequestId}/correction`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/privacy/requests/${a.correctionRequestId}/correction`, 200),
+  ],
+  'POST /v1/privacy/requests/{id}/correction': (a, b) => [
+    probe('attacker', 'POST', `/v1/privacy/requests/${b.correctionRequestId}/correction`, NOT_FOUND, { contactId: b.contactId, name: 'Hijack' }),
+    probe('attacker', 'POST', `/v1/privacy/requests/${a.correctionRequestId}/correction`, 422, { contactId: b.contactId, name: 'Hijack' }), // no contact of B is who a request of A was marked with
+  ],
   'POST /v1/privacy/requests/{id}/answer': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/answer`, NOT_FOUND)],
   'POST /v1/privacy/requests/{id}/rejection': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/rejection`, NOT_FOUND, { reason: 'WITHDRAWN' })],
   // ADR-0173 §6: the connections with the monitoring are the organization's own. B's exists, and is nothing in A.

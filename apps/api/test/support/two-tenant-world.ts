@@ -154,6 +154,8 @@ export interface Tenant {
   readonly disclosureRequestId: string;
   /** Another one, to freeze the data of its contact (ADR-0191 §5), which nobody has frozen yet. */
   readonly freezeRequestId: string;
+  /** Another one, to correct what there is of the same contact. */
+  readonly correctionRequestId: string;
   /** Another contact, without tickets, whose data are frozen. */
   readonly frozenContactId: string;
   /** A service of its monitoring (ADR-0173 §7), which affects its component. */
@@ -384,10 +386,12 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
       const session = (await http.post('/v1/auth/sessions').send({ subjectToken: await subjectToken() }).expect(201)).body as { refreshToken: string };
       const contactId = fromBinary(contact._id as unknown as Binary);
       const messageId = fromBinary(message._id as unknown as Binary);
-      const freezeRequestId = await created(
-        http.post('/v1/privacy/requests').set(boss).send({ kind: 'RESTRICTION', email: `freeze@${label.toLowerCase()}-canary.example.com`, askedOn: clock.now().toISOString().slice(0, 10), identityCheck: 'OTHER' }),
-      );
-      await http.put(`/v1/privacy/requests/${freezeRequestId}/person`).set(boss).send({ contactIds: [contactId], copyAddresses: [] }).expect(204);
+      const askedFor = async (kind: 'RESTRICTION' | 'RECTIFICATION'): Promise<string> => {
+        const requestId = await created(http.post('/v1/privacy/requests').set(boss).send({ kind, email: `${kind.toLowerCase()}@${label.toLowerCase()}-canary.example.com`, askedOn: clock.now().toISOString().slice(0, 10), identityCheck: 'OTHER' }));
+        await http.put(`/v1/privacy/requests/${requestId}/person`).set(boss).send({ contactIds: [contactId], copyAddresses: [] }).expect(204);
+        return requestId;
+      };
+      const [freezeRequestId, correctionRequestId] = [await askedFor('RESTRICTION'), await askedFor('RECTIFICATION')];
       const frozenContactId = new UuidV7IdGenerator().next();
       await connection.collection('contacts').insertOne({
         _id: toBinary(frozenContactId) as never, tenantId: toBinary(tenantId), companyId: toBinary(companyId), identities: [], groupIdentities: [], knownInProductIds: [], version: 1, frozenAt: clock.now(),
@@ -438,6 +442,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         personalDataRequestId,
         disclosureRequestId,
         freezeRequestId,
+        correctionRequestId,
         frozenContactId,
         tagId,
         providerId: ids.providerId,
@@ -449,7 +454,7 @@ export function twoTenantWorld(options: { readonly b?: WorldLocation } = {}) {
         secrets: [
           ids.productId, ids.helpDeskId, ids.specialistsId, ids.bossId, ids.bobId, ids.apiKeyId, ids.providerId, `Staff of canary-${label.toLowerCase()}`, mailboxId, `canary-${label.toLowerCase()}@mail.example.com`, companyId, contactId, ticketId, messageId, escalationId, statusId, topicId, tagId,
           relatedTicketId, commonReplyId, articleId, articleImageId, articleVideoId, articleCaptionsId, sendingVideoId, `Canary caption of ${label}`, `Canary Article ${label}`, `Canary article summary of ${label}`, `Canary article text of ${label}`, courseId, `Canary Course ${label}`, learningPathId, `Canary Path ${label}`, `Canary path description of ${label}`, `Canary course description of ${label}`, `Canary question of ${label}`, cannedResponseId, cannedResponseAttachmentId, signatureAttachmentId, `canary-${label.toLowerCase()}-logo.png`, detachedSignatureAttachmentId, `canary-${label.toLowerCase()}-old-logo.png`, automationRuleId, `Canary Rule ${label}`, `Canary rule note of ${label}`, `canary-${label.toLowerCase()}.pdf`, `Canary Quick Reply ${label}`, `Canary quick reply text of ${label}`, `Canary Related Subject ${label}`, `Canary related body of ${label}`, `Canary common reply of ${label}`,
-          personalDataRequestId, disclosureRequestId, freezeRequestId, frozenContactId, `freeze@${label.toLowerCase()}-canary.example.com`, `frozen@${label.toLowerCase()}-canary.example.com`, `Canary Frozen ${label}`, `access@${label.toLowerCase()}-canary.example.com`, `Canary Extract ${label}`, `Canary Requester ${label}`, `requester@${label.toLowerCase()}-canary.example.com`,
+          personalDataRequestId, disclosureRequestId, freezeRequestId, correctionRequestId, frozenContactId, `restriction@${label.toLowerCase()}-canary.example.com`, `rectification@${label.toLowerCase()}-canary.example.com`, `frozen@${label.toLowerCase()}-canary.example.com`, `Canary Frozen ${label}`, `access@${label.toLowerCase()}-canary.example.com`, `Canary Extract ${label}`, `Canary Requester ${label}`, `requester@${label.toLowerCase()}-canary.example.com`,
           `Canary reason ${label}`, `Canary summary ${label}`, reportDashboardId, reportCardId, organizationReportDashboardId, `Canary Dashboard ${label}`, `Canary Card ${label}`,
           `Canary Product ${label}`, `Canary Help Desk ${label}`, `Canary Boss ${label}`, `Canary Bob ${label}`, `Canary Company ${label}`, `Canary Status ${label}`,
           `Canary Topic ${label}`, `Canary Tag ${label}`, productGroupId, aliasId, `Canary Group ${label}`, `Canary Alias ${label}`, componentGroupId, serviceComponentId, `Canary System ${label}`, `Canary Component ${label}`, bulletinId, bulletinUpdateId, bulletinDraftId, `Canary Sketch ${label}`, `Canary Bulletin ${label}`, `Canary Text ${label}`, monitoring.id, monitoring.key, `Canary Monitoring ${label}`, `Canary Label ${label}`, monitoredServiceId, `canary-service-${label}`, `Canary Subject ${label}`, `Canary body of ${label}`, `Canary Customer ${label}`, `canary.${label.toLowerCase()}@customer.example.com`,

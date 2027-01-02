@@ -1,4 +1,4 @@
-import { disclosurePreviewSchema, erasurePreviewSchema, foundPersonSchema, freezePreviewSchema, frozenContactPageSchema, internalTextsSchema, personalDataRequestOpenedSchema, personalDataRequestPageSchema, personalDataRequestSchema } from '@tasuke/contracts';
+import { correctionPreviewSchema, disclosurePreviewSchema, erasurePreviewSchema, foundPersonSchema, freezePreviewSchema, frozenContactPageSchema, internalTextsSchema, personalDataRequestOpenedSchema, personalDataRequestPageSchema, personalDataRequestSchema } from '@tasuke/contracts';
 import type { PersonalDataRequest } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
@@ -230,6 +230,30 @@ describe('the requests about personal data through the app: /v1/privacy/requests
     const trail = await w.connection.collection('audit_entries').find({ eventType: { $in: ['privacy.request-frozen', 'contacts.contact-frozen', 'contacts.contact-unfrozen'] } }).toArray();
     expect(trail.map((entry): unknown => entry['eventType']).sort()).toEqual(['contacts.contact-frozen', 'contacts.contact-unfrozen', 'privacy.request-frozen']);
     expect(JSON.stringify(trail)).not.toMatch(/canary/i);
+  });
+
+  it('corrects the name and the address of somebody, and the copy in each of their tickets (ADR-0191 §5)', async () => {
+    const ticketId = ((await w.as(w.http.post('/v1/tickets'), await w.customer()).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
+    const id = await open({ kind: 'RECTIFICATION', name: SECRET_NAME, email: SECRET_EMAIL, identityCheck: 'REGISTERED_EMAIL' });
+    const { contacts } = foundPersonSchema.parse((await w.as(w.http.post(`${requests}/${id}/person-search`), officer).send({}).expect(200)).body);
+    const contactId = contacts[0]!.contactId;
+    await w.as(w.http.put(`${requests}/${id}/person`), officer).send({ contactIds: [contactId], copyAddresses: [] }).expect(204);
+    const preview = await w.as(w.http.get(`${requests}/${id}/correction`), officer).expect(200);
+    expect(preview.headers['cache-control']).toBe('no-store');
+    expect(correctionPreviewSchema.parse(preview.body).contacts).toMatchObject([{ contactId, displayName: SECRET_NAME, email: SECRET_EMAIL, tickets: 1, products: [expect.any(String)] }]);
+    const correct = (body: object, status: number) => w.as(w.http.post(`${requests}/${id}/correction`), officer).send({ contactId, ...body }).expect(status);
+    await correct({}, 422);
+    await correct({ contactId: UNKNOWN, name: 'Canary Right' }, 422);
+    await correct({ name: 'Canary Right', email: 'right@canary.example.test' }, 204);
+    expect((await read(id)).corrected).toMatchObject([{ fields: ['NAME', 'EMAIL'], tickets: 1, by: { displayName: 'Privacy Officer' } }]);
+    expect(JSON.stringify((await w.as(w.http.get(`/v1/tickets/${ticketId}`), w.agent(w.ada)).expect(200)).body)).toContain('Canary Right');
+    const stored = JSON.stringify([await w.connection.collection('contacts').find({}).toArray(), await w.connection.collection('tickets').find({}).toArray()]);
+    expect(stored).toContain('right@canary.example.test');
+    expect(stored).not.toMatch(new RegExp(`${SECRET_NAME}|${SECRET_EMAIL}`));
+    await w.dispatcher.drain();
+    const trail = JSON.stringify(await w.connection.collection('audit_entries').find({ eventType: 'privacy.request-corrected' }).toArray());
+    expect(trail).toContain('NAME');
+    expect(trail).not.toMatch(/canary/i);
   });
 
   it('is closed to everybody else, whoever administers the organization included', async () => {

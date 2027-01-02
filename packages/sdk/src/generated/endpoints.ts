@@ -190,6 +190,8 @@ import type {
   ContactDirectoryListParams,
   ContactList,
   CorrectBulletinUpdateRequest,
+  CorrectPersonRequest,
+  CorrectionPreview,
   Course,
   CourseCreated,
   CourseList,
@@ -10539,6 +10541,63 @@ export const erasurePlansChooseText = async (id: string,
     method: 'PUT'
 
 
+  }
+);}
+
+
+
+export const getCorrectionsPreviewUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/correction`
+}
+
+export const correctionsPreview = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<CorrectionPreview> => {
+
+  return tasukeFetch<CorrectionPreview>(getCorrectionsPreviewUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCorrectionsCorrectUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/correction`
+}
+
+export const correctionsCorrect = async (id: string,
+    correctPersonRequest: CorrectPersonRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getCorrectionsCorrectUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(correctPersonRequest)
   }
 );}
 
