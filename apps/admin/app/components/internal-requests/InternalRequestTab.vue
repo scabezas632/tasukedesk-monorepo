@@ -37,8 +37,9 @@ const band = computed(() => {
   if (!readable.value) return t('internalRequests.tab.bandUnreadable', { number: props.dependency.number, product: product.value });
   const wait = waitSince(props.dependency.openedAt, props.now);
   const time = t(`tickets.tape.waited.${wait.unit}`, { n: wait.count }, wait.count);
-  const params = { product: product.value, subject: props.dependency.subject ?? '', name: props.openerName, time };
-  return t(props.dependency.subject === null ? 'internalRequests.tab.bandNoSubject' : 'internalRequests.tab.band', params);
+  const subject = props.dependency.contentWithheld === true ? t('tickets.frozen.title') : props.dependency.subject; // ADR-0191 §5
+  const params = { product: product.value, subject: subject ?? '', name: props.openerName, time };
+  return t(subject === null ? 'internalRequests.tab.bandNoSubject' : 'internalRequests.tab.band', params);
 });
 type RequestMessage = TicketDependency['messages'][number];
 /** Each side signs with its product: the requester's messages come from this ticket's product, the rest from the other one. */

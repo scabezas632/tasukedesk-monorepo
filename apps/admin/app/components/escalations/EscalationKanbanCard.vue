@@ -34,7 +34,7 @@ const props = withDefaults(
 );
 const { t } = useI18n();
 
-const { first, number, others, team } = useEscalationItem(() => props);
+const { first, number, title, others, team } = useEscalationItem(() => props);
 </script>
 
 <template>
@@ -47,7 +47,7 @@ const { first, number, others, team } = useEscalationItem(() => props);
     :priority="first?.priority"
     :waiting-since="item.legStartedAt"
     :subject="first?.subject"
-    :excerpt="first?.excerpt"
+    :excerpt="title"
     :moving="moving"
   >
     <template #after-number>

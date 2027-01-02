@@ -41,10 +41,10 @@ const { t, locale } = useI18n();
             v-if="item.subject"
             class="triage__subject"
           >{{ item.subject }}</span>
-          <span class="triage__excerpt">{{ item.excerpt }}</span>
+          <span class="triage__excerpt">{{ item.contentWithheld ? t('tickets.frozen.title') : item.excerpt }}</span>
         </div>
         <div class="triage__meta">
-          <span data-part="requester">{{ item.contact.displayName }}</span>
+          <span data-part="requester">{{ item.contentWithheld ? t('tickets.frozen.person') : item.contact.displayName }}</span>
           <span class="triage__muted">{{ t('triageQueue.received', { date: formatDate(item.createdAt, locale) }) }}</span>
         </div>
       </li>

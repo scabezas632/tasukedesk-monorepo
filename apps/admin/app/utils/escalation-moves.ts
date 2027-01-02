@@ -1,6 +1,6 @@
 import { reactive } from 'vue';
 import type { EscalationState, EscalationSummary } from '@tasuke/sdk';
-import { escalationRequestOf } from './escalations';
+import { escalationRequestOf, isFrozenEscalation } from './escalations';
 import type { EscalationAction } from './escalations';
 import { STALE_ESCALATION_CODES } from './escalation-runner';
 import { problemCode, problemMessageKey } from './problem';
@@ -30,7 +30,7 @@ const MOVES: Readonly<Record<EscalationState, readonly EscalationMove[]>> = {
 export const escalationMoveTargets = (state: string): readonly EscalationMove[] => MOVES[state as EscalationState] ?? [];
 
 /** What a move needs of an escalation: where it is, and the number the board says aloud. */
-export type MovableEscalation = Pick<EscalationSummary, 'id' | 'state' | 'ticketIds'> & { readonly number?: string };
+export type MovableEscalation = Pick<EscalationSummary, 'id' | 'state' | 'ticketIds'> & Partial<Pick<EscalationSummary, 'tickets'>> & { readonly number?: string };
 
 /** What the board says aloud after a move: it went through, or the API refused it with a code. `id` changes every time, so the same words said twice are announced twice. */
 export type EscalationAnnouncement =
@@ -67,7 +67,7 @@ export function createEscalationMoves({ api, refresh, numberOf }: EscalationMove
   const state = reactive<EscalationMovesState>({ moving: {}, failures: {}, announcement: undefined, asking: undefined });
   let said = 0;
 
-  const targets = (item: MovableEscalation): readonly EscalationMove[] => escalationMoveTargets(item.state);
+  const targets = (item: MovableEscalation): readonly EscalationMove[] => (isFrozenEscalation(item) ? [] : escalationMoveTargets(item.state)); // ADR-0191 §5
   const movable = (item: MovableEscalation): boolean => targets(item).length > 0;
 
   function announce(announcement: Omit<Extract<EscalationAnnouncement, { kind: 'moved' }>, 'id'> | Omit<Extract<EscalationAnnouncement, { kind: 'refused' }>, 'id'>): void {

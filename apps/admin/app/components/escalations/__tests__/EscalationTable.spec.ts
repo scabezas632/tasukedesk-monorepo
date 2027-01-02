@@ -69,6 +69,14 @@ describe('the table of escalations', () => {
     expect(table([], { variant: 'mine' }).findAll('thead th').map((th) => th.text())).toContain(words.targetTeam);
   });
 
+  it('says that the data of the customer are frozen in the place of the subject, and offers to take nothing (ADR-0191 §5)', () => {
+    const frozen = { frozenAt: '2026-10-14T10:00:00.000Z', contentWithheld: true } as const;
+    const item = summary('e1', { tickets: [{ id: 'tk1', number: 'IBU-7', subject: null, excerpt: '', priority: 'HIGH', ...frozen }] });
+    const row = rowOf(item, { tickets: { tk1: { number: 'IBU-7', subject: null, excerpt: '', priority: 'HIGH', ...frozen } } });
+    expect(row.get('[data-part="excerpt"]').text()).toBe('Datos congelados');
+    expect(row.find('[data-part="take"]').exists()).toBe(false);
+  });
+
   it('leads with the priority, and with the subject over the number that opens the escalation', () => {
     const row = rowOf(summary('e1'));
     expect(row.get('.row__tape [data-part="code"]').text()).toBe(es.tickets.tape.code.HIGH);

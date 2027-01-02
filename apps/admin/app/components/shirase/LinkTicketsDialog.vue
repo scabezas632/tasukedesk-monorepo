@@ -14,6 +14,7 @@ import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import { ticketSubject } from '../../utils/ticket-people';
 
 /**
  * ADR-0173 §5: links several tickets to a bulletin from its page. It offers the open ones without a bulletin of the agent's help desks, none ticked; what is ticked stays while
@@ -213,7 +214,7 @@ async function submit(): Promise<void> {
               @change="tick(ticket, ($event.target as HTMLInputElement).checked)"
             >
             <span class="link__number">{{ ticket.number }}</span>
-            <span class="link__subject">{{ ticket.subject ?? t('tickets.related.noSubject') }}<span
+            <span class="link__subject">{{ ticketSubject(ticket, t) }}<span
               v-if="productOf(ticket.productId)"
               class="link__product"
             > {{ productOf(ticket.productId) }}</span></span>

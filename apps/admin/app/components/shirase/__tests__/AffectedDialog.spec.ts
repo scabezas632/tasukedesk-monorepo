@@ -49,6 +49,11 @@ describe('who it affects', () => {
     expect(api).toHaveBeenCalledWith(FIRST);
   });
 
+  it('says that the data of somebody are frozen in the place of their name (ADR-0191 §5)', async () => {
+    pages[FIRST] = page({ total: 1, items: [{ ...person('c1', 'Frozen data'), frozenAt: '2026-12-25T10:00:00.000Z', contentWithheld: true }] });
+    expect(rows(await make())).toEqual([expect.stringMatching(/^Datos congelados/)]);
+  });
+
   it('names each one with their company and when, takes to the contact, and reads more when asked', async () => {
     pages[FIRST] = page({ total: 3, items: [person('c1', 'Ana Rojas', 'Constructora Sur'), person('c2', 'Beto', null, '2026-12-25T18:00:00.000Z')], nextCursor: 'abc' });
     pages[`${FIRST}&cursor=abc`] = page({ total: 3, items: [person('c3', 'Carla')] });

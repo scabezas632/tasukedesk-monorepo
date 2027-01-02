@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { TicketListItem } from '@tasuke/sdk';
 import { ticketPath } from '../../utils/ticket-links';
+import { ticketSubject } from '../../utils/ticket-people';
 
 /** One linked ticket: its number, what it is about and its status, all a link to it. */
 defineProps<{ ticket: TicketListItem; status: string; product?: string }>();
@@ -18,7 +19,7 @@ const { t } = useI18n();
     >
       <span class="linked__number">{{ ticket.number }}</span>
       <span class="linked__about">
-        <span class="linked__subject">{{ ticket.subject ?? t('tickets.related.noSubject') }}</span>
+        <span class="linked__subject">{{ ticketSubject(ticket, t) }}</span>
         <span
           v-if="product"
           class="linked__product"

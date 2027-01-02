@@ -44,6 +44,14 @@ describe('what the panel offers on a ticket', () => {
     expect(assignTargets(admin, ticket({ erasedAt: '2026-10-08T07:00:00.000Z' }), createLookup({ agents: [{ id: 'me', displayName: 'Ada', active: true }] } as never))).toEqual([]);
   });
 
+  // ADR-0191 §5: nobody changes it, whoever may read it included.
+  it('offers nothing on a ticket whose data are frozen, whoever looks', () => {
+    const admin = me({ memberships: [{ productId: PRODUCT, role: 'PRODUCT_ADMIN' }] });
+    for (const state of [{}, { statusCategory: 'SOLVED' }, { statusCategory: 'SOLVED', contentWithheld: true as const }]) {
+      expect(Object.values(capabilitiesOf(admin, ticket({ ...state, frozenAt: '2026-10-08T07:00:00.000Z' }))).filter(Boolean)).toEqual([]);
+    }
+  });
+
   it('offers the reply to the customer to the owner team only, never on a closed or discarded ticket (golden rule 1)', () => {
     expect(capabilitiesOf(me(), ticket()).reply).toBe(true);
     expect(capabilitiesOf({ ...me(), teamIds: [] }, ticket()).reply).toBe(false);

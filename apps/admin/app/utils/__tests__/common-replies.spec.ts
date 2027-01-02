@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CommonReply, CommonReplyTicket } from '@tasuke/sdk';
-import { canUndoCommonReply, commonReplyErrorKey, defaultSelection, escalationRecipientsOf, isSettled, linkedRecipientsOf, outcomeOf, recipientsOf, skipReasonKey } from '../common-replies';
+import { canUndoCommonReply, commonReplyErrorKey, defaultSelection, escalationRecipientsOf, isSelectable, isSettled, linkedRecipientsOf, outcomeOf, recipientsOf, skipReasonKey } from '../common-replies';
 
 const has = (keys: string[]) => (key: string): boolean => keys.includes(key);
 const origin = { id: 'tk1', number: 'IBU-1', subject: 'Caída', statusCategory: 'OPEN', discard: null } as const;
@@ -37,6 +37,16 @@ describe('who receives a common reply (ADR-0076 §3)', () => {
   it('checks every open ticket by default, leaves a solved one unchecked, and never offers a closed or discarded one', () => {
     const recipients = recipientsOf(origin, [related('tk2', 'WAITING_CUSTOMER'), related('tk3', 'SOLVED'), related('tk4', 'CLOSED')]);
     expect(defaultSelection(recipients)).toEqual(['tk1', 'tk2']);
+  });
+
+  // ADR-0191 §5: one of them would make the API refuse them all.
+  it('never offers one whose data are frozen, and says so, in the three groups', () => {
+    const frozen = { frozenAt: '2026-10-20T10:00:00.000Z', contentWithheld: true } as const;
+    const inGroup = { id: 'tk2', number: 'IBU-2', subject: null, excerpt: '', priority: 'NORMAL', statusCategory: 'SOLVED', discard: null, ...frozen } as const;
+    for (const rows of [recipientsOf(origin, [inGroup]).slice(1), escalationRecipientsOf({ ticketIds: ['tk2'], tickets: [inGroup] }), linkedRecipientsOf([inGroup as never])]) {
+      expect(rows).toEqual([expect.objectContaining({ id: 'tk2', subject: null, state: 'frozen', contentWithheld: true })]);
+      expect([defaultSelection(rows), rows.some(isSelectable)]).toEqual([[], false]);
+    }
   });
 });
 

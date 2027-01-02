@@ -87,6 +87,11 @@ describe('the run history of an automation rule', () => {
     wrapper.unmount();
   });
 
+  it('says that the data of the ticket are frozen in the place of its subject (ADR-0191 §5)', async () => {
+    const wrapper = await mountHistory({ ...run, ticket: { number: 'IBU-1051', subject: null, contentWithheld: true } });
+    expect(wrapper.get('.automation-runs__subject').text()).toBe('Datos congelados');
+  });
+
   it('never links a ticket the reader does not see any more, and says when one has no subject', async () => {
     const wrapper = await mountHistory({ ...run, ticket: null }, { ...runOlder, ticket: { number: 'IBU-9', subject: null } });
     expect(cells(wrapper, 'run-ticket')).toEqual([runs.ticketGone, 'IBU-9Sin asunto']);

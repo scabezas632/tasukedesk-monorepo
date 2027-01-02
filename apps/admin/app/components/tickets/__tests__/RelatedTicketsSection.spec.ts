@@ -63,6 +63,14 @@ const section = (props: Record<string, unknown> = {}) =>
   });
 
 describe('the related tickets of a ticket (ADR-0076 §1, §8)', () => {
+  it('says that the data of one are frozen, in the place of its subject and in why it takes no reply (ADR-0191 §5)', async () => {
+    stored = [related({ subject: null, frozenAt: '2026-10-21T10:00:00.000Z', contentWithheld: true })];
+    const wrapper = section();
+    await flushPromises();
+    expect(wrapper.get('.related__subject').text()).toBe('Datos congelados');
+    expect(wrapper.get('[data-part="related-mark"]').text()).toBe(es.tickets.related.mark.FROZEN);
+  });
+
   it('lists each related ticket with a link to it, its subject and its status, and says how many there are', async () => {
     stored = [related(), related({ id: 'tk3', number: 'IBU-3', subject: null, statusId: 's-new', statusCategory: 'NEW' })];
     const wrapper = section();

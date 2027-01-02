@@ -40,6 +40,21 @@ describe('an escalation as the panel shows it', () => {
     wrapper.unmount();
   });
 
+  // ADR-0191 §5: its texts speak of the customer. The API leaves them empty for everybody but the privacy officer, and nobody changes it.
+  it('says that the data of the customer are frozen, in the place of its texts, and offers nothing', () => {
+    const frozen = { frozenAt: '2026-10-14T10:00:00.000Z' };
+    const wrapper = card(escalation({ ...frozen, contentWithheld: true, reason: '', summary: '' }));
+    expect(wrapper.get('[data-part="frozen"]').text()).toContain('14 oct 2026');
+    expect([wrapper.find('[data-part="reason"]').exists(), wrapper.find('[data-part="summary"]').exists()]).toEqual([false, false]);
+    expect([actionsOf(wrapper), modesOf(wrapper)]).toEqual([[], []]);
+    wrapper.unmount();
+    const read = card(escalation(frozen));
+    expect(read.get('[data-part="frozen"]').text()).toContain('responsable de privacidad');
+    expect(read.get('[data-part="reason"]').text()).toBe('Falla la exportación');
+    expect(actionsOf(read)).toEqual([]);
+    read.unmount();
+  });
+
   it('opens a bare address of its reason and of its summary through the redirect page (ADR-0108 §2)', () => {
     const written = 'Ver https://logs.example.com/run/42.\nDesde ayer';
     const wrapper = card(escalation({ reason: written, summary: written }));

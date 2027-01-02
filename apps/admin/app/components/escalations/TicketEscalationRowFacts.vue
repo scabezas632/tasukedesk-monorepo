@@ -3,11 +3,12 @@ import { computed, useId } from 'vue';
 import type { AgentMe, Escalation } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { cellText } from '../../utils/directory';
-import { REDIRECT_LIMIT, escalationCapabilities, escalationTimeline, isAssignedEscalation } from '../../utils/escalations';
+import { REDIRECT_LIMIT, escalationCapabilities, escalationTimeline, isAssignedEscalation, withWordsInPlace } from '../../utils/escalations';
 import type { DialogActionKind } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
 import LinkedText from '../tickets/LinkedText.vue';
 import UiButton from '../ui/UiButton.vue';
+import FrozenNotice from '../privacy/FrozenNotice.vue';
 import EscalationInternalText from './EscalationInternalText.vue';
 
 /**
@@ -27,7 +28,7 @@ const mainVariant = computed(() => (props.primary ? 'action' : 'secondary'));
 
 /** The latest entry of its activity, in words of the timeline; a note or the waiting question keeps the note material. Unset when nothing was written, or when it is the question the row opens with. */
 const latest = computed<{ lead: string; text: string | null; internal: boolean } | undefined>(() => {
-  const item = escalationTimeline(props.escalation).at(-1);
+  const item = escalationTimeline(withWordsInPlace(props.escalation, t('tickets.frozen.message'))).at(-1);
   if (item === undefined) return undefined;
   switch (item.kind) {
     case 'question':
@@ -73,8 +74,15 @@ const anyAction = computed(() => capabilities.value.take || capabilities.value.r
     >{{ t('escalations.card.redirectsLabel') }} {{ t('escalations.card.redirectsValue', { count: escalation.redirectCount, max: REDIRECT_LIMIT }) }}</span>
   </p>
 
+  <FrozenNotice
+    :mark="escalation"
+    of="escalation"
+  />
   <dl class="row__facts">
-    <div class="row__fact">
+    <div
+      v-if="!escalation.contentWithheld"
+      class="row__fact"
+    >
       <dt class="row__label">{{ t('escalations.card.reason') }}</dt>
       <dd
         class="row__text"

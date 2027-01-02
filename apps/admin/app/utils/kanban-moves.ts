@@ -10,14 +10,15 @@ import type { WorkflowVersions } from './workflow-versions';
  * What a move needs of a ticket: the ticket, where it is, and the workflow version it lives in (`null` outside a workflow, ADR-0064 §5); its category and its discard, when known,
  * say whether it can move at all.
  */
-export type MovableTicket = Pick<TicketListItem, 'id' | 'number' | 'productId' | 'statusId' | 'workflowVersion'> & Partial<Pick<TicketListItem, 'statusCategory' | 'discard' | 'erasedAt'>>;
+export type MovableTicket = Pick<TicketListItem, 'id' | 'number' | 'productId' | 'statusId' | 'workflowVersion'> & Partial<Pick<TicketListItem, 'statusCategory' | 'discard' | 'erasedAt' | 'frozenAt'>>;
 
-/** Why a ticket does not move whatever its workflow says: a discarded or `CLOSED` ticket, or one whose personal data was erased (ADR-0191 §4), never changes status (the API refuses it too). */
-export type StillReason = 'erased' | 'discarded' | 'closed';
+/** Why a ticket does not move whatever its workflow says: a discarded or `CLOSED` ticket, or one whose personal data was erased or is frozen (ADR-0191 §4, §5), never changes status (the API refuses it too). */
+export type StillReason = 'erased' | 'frozen' | 'discarded' | 'closed';
 
 /** Why a ticket takes no change from a list, or `undefined` when it does. */
-export function stillReason(item: Partial<Pick<TicketListItem, 'statusCategory' | 'discard' | 'erasedAt'>>): StillReason | undefined {
+export function stillReason(item: Partial<Pick<TicketListItem, 'statusCategory' | 'discard' | 'erasedAt' | 'frozenAt'>>): StillReason | undefined {
   if (item.erasedAt !== undefined) return 'erased';
+  if (item.frozenAt !== undefined) return 'frozen';
   if (item.discard != null) return 'discarded';
   return item.statusCategory === 'CLOSED' ? 'closed' : undefined;
 }

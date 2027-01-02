@@ -29,6 +29,7 @@ describe('the related tickets of a ticket (ADR-0076 §1)', () => {
     expect(notRelatableReason({ discard: null, statusCategory: 'SOLVED' })).toBeUndefined();
     expect(notRelatableReason({ discard: null, statusCategory: 'CLOSED' })).toBe('CLOSED');
     expect(notRelatableReason({ discard: { reason: 'SPAM' }, statusCategory: 'NEW' })).toBe('DISCARDED');
+    expect(notRelatableReason({ discard: null, statusCategory: 'OPEN', frozenAt: '2026-10-20T10:00:00.000Z' })).toBe('FROZEN'); // ADR-0191 §5
   });
 
   it('lets only the owner help desk relate, and only a ticket that takes relations', () => {
@@ -41,6 +42,7 @@ describe('the related tickets of a ticket (ADR-0076 §1)', () => {
     expect(relatedMark(related())).toBeUndefined();
     expect(relatedMark(related({ statusCategory: 'SOLVED' }))).toBeUndefined();
     expect(relatedMark(related({ statusCategory: 'CLOSED' }))).toBe('CLOSED');
+    expect(relatedMark(related({ statusCategory: 'SOLVED', frozenAt: '2026-10-20T10:00:00.000Z' }))).toBe('FROZEN');
     expect(relatedMark(related({ discard: { reason: 'SPAM', discardedAt: '2026-10-20T10:00:00.000Z' } }))).toBe('DISCARDED');
   });
 

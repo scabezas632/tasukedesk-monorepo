@@ -1,4 +1,5 @@
 import type { CommonReply, CommonReplyTicket, Escalation, TicketListItem } from '@tasuke/sdk';
+import type { FrozenMark } from './frozen-data';
 import { problemMessageKey } from './problem';
 import { bodyReasonKey } from './rich-text';
 
@@ -7,12 +8,12 @@ export const COMMON_REPLIES_URL = '/api/common-replies';
 export const commonReplyUrl = (id: string, action?: 'cancel'): string => `${COMMON_REPLIES_URL}/${encodeURIComponent(id)}${action === undefined ? '' : `/${action}`}`;
 
 /**
- * Whether a ticket of the group can receive the reply (ADR-0076 §3, ADR-0035): an `open` one is checked by default, a `solved` one is offered unchecked with why, a `closed` or
- * `discarded` one is listed without a checkbox, because the API refuses it.
+ * Whether a ticket of the group can receive the reply (ADR-0076 §3, ADR-0035): an `open` one is checked by default, a `solved` one is offered unchecked with why, a `closed`, a
+ * `discarded` or a `frozen` one (ADR-0191 §5) is listed without a checkbox, because the API refuses it.
  */
-export type RecipientState = 'open' | 'solved' | 'closed' | 'discarded';
+export type RecipientState = 'open' | 'solved' | 'closed' | 'discarded' | 'frozen';
 
-export interface Recipient {
+export interface Recipient extends Pick<FrozenMark, 'contentWithheld'> {
   readonly id: string;
   readonly number: string;
   readonly subject: string | null;
@@ -22,7 +23,7 @@ export interface Recipient {
   readonly origin: boolean;
 }
 
-interface GroupTicket {
+interface GroupTicket extends FrozenMark {
   readonly id: string;
   readonly number: string;
   readonly subject: string | null;
@@ -32,20 +33,24 @@ interface GroupTicket {
 
 const stateOf = (ticket: GroupTicket): RecipientState => {
   if (ticket.discard !== null && ticket.discard !== undefined) return 'discarded';
+  if (ticket.frozenAt !== undefined) return 'frozen';
   if (ticket.statusCategory === 'CLOSED') return 'closed';
   return ticket.statusCategory === 'SOLVED' ? 'solved' : 'open';
 };
 
+const recipientOf = (ticket: GroupTicket, origin: boolean): Recipient => ({
+  id: ticket.id,
+  number: ticket.number,
+  subject: ticket.subject,
+  statusCategory: ticket.statusCategory,
+  state: stateOf(ticket),
+  origin,
+  ...(ticket.contentWithheld === true && { contentWithheld: true }),
+});
+
 /** The group of «Responder a los relacionados»: the origin ticket first, then its related tickets as the API lists them (direct relations only, ADR-0076 §1). */
 export function recipientsOf(origin: GroupTicket, related: readonly GroupTicket[]): Recipient[] {
-  return [origin, ...related.filter((ticket) => ticket.id !== origin.id)].map((ticket, index) => ({
-    id: ticket.id,
-    number: ticket.number,
-    subject: ticket.subject,
-    statusCategory: ticket.statusCategory,
-    state: stateOf(ticket),
-    origin: index === 0,
-  }));
+  return [origin, ...related.filter((ticket) => ticket.id !== origin.id)].map((ticket, index) => recipientOf(ticket, index === 0));
 }
 
 /**
@@ -59,8 +64,8 @@ export function escalationRecipientsOf(escalation: Pick<Escalation, 'ticketIds' 
   return escalation.ticketIds.flatMap((ticketId) => {
     const ticket = named.get(ticketId);
     if (ticket === undefined) return [];
-    const row: GroupTicket = { id: ticket.id, number: ticket.number, subject: ticket.subject ?? (ticket.excerpt || null), statusCategory: ticket.statusCategory ?? 'OPEN', discard: ticket.discarded === true ? true : null };
-    return [{ id: row.id, number: row.number, subject: row.subject, statusCategory: row.statusCategory, state: stateOf(row), origin: row.id === originId }];
+    const row = { ...ticket, subject: ticket.subject ?? (ticket.excerpt || null), statusCategory: ticket.statusCategory ?? 'OPEN', discard: ticket.discarded === true ? true : null };
+    return [recipientOf(row, row.id === originId)];
   });
 }
 
@@ -74,15 +79,12 @@ export interface LinkedGroup {
 
 /** The group of «Responder a los vinculados al comunicado», as the list of tickets gives them: it has no discarded one. */
 export const linkedRecipientsOf = (tickets: readonly TicketListItem[]): Recipient[] =>
-  tickets.map(({ id, number, subject, excerpt, statusCategory }) => {
-    const row: GroupTicket = { id, number, subject: subject ?? (excerpt || null), statusCategory, discard: null };
-    return { id, number, subject: row.subject, statusCategory, state: stateOf(row), origin: false };
-  });
+  tickets.map((ticket) => recipientOf({ ...ticket, subject: ticket.subject ?? (ticket.excerpt || null), discard: null }, false));
 
 /** The tickets checked when the dialog opens: every open one; a solved one only when the agent checks it. */
 export const defaultSelection = (recipients: readonly Recipient[]): string[] => recipients.filter((recipient) => recipient.state === 'open').map((recipient) => recipient.id);
 
-/** A ticket can take the reply (with or without a check): neither closed nor discarded. */
+/** A ticket can take the reply (with or without a check): neither closed, nor discarded, nor frozen. */
 export const isSelectable = (recipient: Recipient): boolean => recipient.state === 'open' || recipient.state === 'solved';
 
 /**

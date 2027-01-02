@@ -862,6 +862,22 @@
       "message": "Texto eliminado",
       "notice": "Los datos personales de este ticket se eliminaron el {date}. Quedan sus datos estadísticos, y el ticket ya no admite cambios."
     },
+    "frozen": {
+      "title": "Datos congelados",
+      "person": "Persona no visible",
+      "message": "Texto no visible",
+      "conversation": "La conversación no se muestra, porque los datos de este ticket están congelados.",
+      "notice": {
+        "ticket": "Los datos de este ticket están congelados desde el {date}. Nadie puede cambiarlo, y su contenido solo lo ve quien es responsable de privacidad.",
+        "escalation": "Los datos del cliente están congelados desde el {date}. Nadie puede cambiar esta derivación, y lo que se escribió en ella solo lo ve quien es responsable de privacidad.",
+        "contact": "Los datos de esta persona están congelados desde el {date}. Solo los ve quien es responsable de privacidad."
+      },
+      "officer": {
+        "ticket": "Los datos de este ticket están congelados desde el {date}. Nadie puede cambiarlo; ves su contenido porque eres responsable de privacidad.",
+        "escalation": "Los datos del cliente están congelados desde el {date}. Nadie puede cambiar esta derivación; ves lo que se escribió porque eres responsable de privacidad.",
+        "contact": "Los datos de esta persona están congelados desde el {date}. Los ves porque eres responsable de privacidad."
+      }
+    },
     "addressBounced": "Un correo anterior a este contacto rebotó ({reason}, {date}). Puedes enviar la respuesta igualmente.",
     "replyComposer": {
       "heading": "Responder al cliente · lo verá el cliente",
@@ -1494,7 +1510,8 @@
       "noSubject": "Sin asunto",
       "mark": {
         "CLOSED": "Cerrado · no recibe respuestas",
-        "DISCARDED": "Descartado · no recibe respuestas"
+        "DISCARDED": "Descartado · no recibe respuestas",
+        "FROZEN": "Datos congelados · no recibe respuestas"
       },
       "relate": {
         "action": "Relacionar con otro ticket",
@@ -1541,7 +1558,8 @@
       "reason": {
         "solved": "Resuelto: márcalo si también debe recibirla; sigue resuelto.",
         "closed": "Cerrado: no recibe respuestas.",
-        "discarded": "Descartado: no recibe respuestas."
+        "discarded": "Descartado: no recibe respuestas.",
+        "frozen": "Datos congelados: no recibe respuestas."
       },
       "loading": "Leyendo los tickets relacionados…",
       "body": "Respuesta para todos los clientes",
@@ -2232,6 +2250,7 @@
       "changeStatusOf": "Cambiar el estado de {number}",
       "still": {
         "erased": "Un ticket con los datos eliminados no cambia de estado.",
+        "frozen": "Un ticket con los datos congelados no cambia de estado.",
         "discarded": "Un ticket descartado no cambia de estado.",
         "closed": "Un ticket cerrado no cambia de estado."
       },
@@ -2285,6 +2304,7 @@
       "loading": "Cargando personas…",
       "still": {
         "erased": "Un ticket con los datos eliminados no cambia de asignado.",
+        "frozen": "Un ticket con los datos congelados no cambia de asignado.",
         "discarded": "Un ticket descartado no cambia de asignado.",
         "closed": "Un ticket cerrado no cambia de asignado."
       },
@@ -3635,6 +3655,7 @@
         "SYSTEM_ADDRESS": "La dirección del cliente es de un sistema, no de una persona.",
         "OWN_MAILBOX": "La dirección del cliente es una casilla de soporte propia.",
         "MAILBOX_READ_ONLY": "La casilla del ticket está en solo lectura.",
+        "DATA_FROZEN": "Los datos del cliente están congelados.",
         "TICKET_RESOLVED": "El ticket ya está resuelto o cerrado.",
         "NOTIFIED_RECENTLY": "El cliente ya recibió un aviso de derivación en las últimas 24 horas.",
         "NO_MISSING_FIELDS": "Al ticket no le falta ningún campo obligatorio de los que completa el cliente.",

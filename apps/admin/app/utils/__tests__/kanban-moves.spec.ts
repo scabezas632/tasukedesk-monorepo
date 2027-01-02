@@ -146,6 +146,7 @@ describe('a ticket that does not move', () => {
     ['discarded', ticket({ discard: { reason: 'SPAM', discardedAt: '2026-10-08T08:00:00.000Z' } })],
     ['closed', ticket({ statusCategory: 'CLOSED' })],
     ['erased', ticket({ statusCategory: 'SOLVED', erasedAt: '2026-10-08T08:00:00.000Z' })], // ADR-0191 §4
+    ['frozen', ticket({ frozenAt: '2026-10-08T08:00:00.000Z' })], // ADR-0191 §5
   ])('is still when it is %s: not movable, no destinations, and no move asked for', async (why, item) => {
     const { moves, transition } = setup();
     await moves.prepare([item]);

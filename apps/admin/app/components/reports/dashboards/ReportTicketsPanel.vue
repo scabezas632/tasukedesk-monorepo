@@ -11,6 +11,7 @@ import StatusSeal from '../../tickets/StatusSeal.vue';
 import UiButton from '../../ui/UiButton.vue';
 import UiIcon from '../../ui/UiIcon.vue';
 import UiState from '../../ui/UiState.vue';
+import { ticketTitle } from '../../../utils/ticket-people';
 
 /**
  * The tickets behind a figure of a dashboard, beside it (ADR-0192 §6): the ones this agent may read, each one a link to itself. The API reads them again when they are asked, so they may differ a little
@@ -126,7 +127,7 @@ const statusOf = (ticket: TicketListItem) => ({ category: ticket.statusCategory,
               data-part="report-ticket"
             >
               <span class="report-tickets__number">{{ ticket.number }}</span>
-              <span class="report-tickets__subject">{{ ticket.subject ?? ticket.excerpt ?? t('tickets.related.noSubject') }}</span>
+              <span class="report-tickets__subject">{{ ticketTitle(ticket, t) || t('tickets.related.noSubject') }}</span>
               <span class="report-tickets__facts">
                 <StatusSeal
                   :category="statusOf(ticket).category"

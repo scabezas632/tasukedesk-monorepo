@@ -14,6 +14,7 @@ import AutomationActionResult from './AutomationActionResult.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiIcon from '../ui/UiIcon.vue';
 import UiState from '../ui/UiState.vue';
+import { ticketSubject } from '../../utils/ticket-people';
 
 /** Which tickets a rule applied to, when, and what each action changed (ADR-0085 §7, ADR-0148): a table that takes the place of the list, as the editor does. */
 const props = defineProps<{ productId: string; rule: AutomationRule; names: RuleNames }>();
@@ -150,7 +151,7 @@ const day = (iso: string): string => {
                       class="automation-runs__number"
                       :to="ticketPath(run.ticketId)"
                     >{{ run.ticket.number }}</NuxtLink>
-                    <span class="automation-runs__subject">{{ run.ticket.subject ?? t('tickets.related.noSubject') }}</span>
+                    <span class="automation-runs__subject">{{ ticketSubject(run.ticket, t) }}</span>
                   </template>
                   <span
                     v-else

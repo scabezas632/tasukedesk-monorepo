@@ -8,6 +8,7 @@ import { problemCode, problemMessageKey } from '../../utils/problem';
 import UiButton from '../ui/UiButton.vue';
 import UiDialog from '../ui/UiDialog.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import { contactName } from '../../utils/frozen-data';
 
 /**
  * ADR-0173 §10: who said «Me pasa lo mismo», read each time it opens. The API names only the contacts known in a product where the caller is help desk, so each one has a page in Desk
@@ -98,7 +99,7 @@ const about = ({ companyName, at }: BulletinAffectedContact): string => [company
               class="affected__name"
               :to="`/contacts/${person.contactId}`"
             >
-              {{ person.displayName }}
+              {{ contactName(person.displayName, person, t) }}
             </NuxtLink>
             <span class="affected__about">{{ about(person) }}</span>
           </li>

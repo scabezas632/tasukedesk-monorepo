@@ -9,6 +9,9 @@ export interface QueueTicket {
   /** ADR-0155: its topic (`null`: none) and its tags, by id; the panel names them from the product's directory. */
   readonly topicId: string | null;
   readonly tagIds: readonly string[];
+  /** ADR-0191 §5: its data are frozen, and its words withheld from whoever may not read them. */
+  readonly frozenAt?: string;
+  readonly contentWithheld?: true;
 }
 
 /**
@@ -21,7 +24,17 @@ export function queueTicketsOf(items: readonly EscalationSummary[]): Record<stri
     for (const id of item.ticketIds) tickets[id] ??= null;
     for (const ticket of item.tickets) {
       // An API before ADR-0155 sends neither: no topic, no tags.
-      tickets[ticket.id] = { number: ticket.number, subject: ticket.subject, excerpt: ticket.excerpt, priority: ticket.priority, topicId: ticket.topicId ?? null, tagIds: [...(ticket.tagIds ?? [])] };
+      const { frozenAt, contentWithheld } = ticket;
+      tickets[ticket.id] = {
+        number: ticket.number,
+        subject: ticket.subject,
+        excerpt: ticket.excerpt,
+        priority: ticket.priority,
+        topicId: ticket.topicId ?? null,
+        tagIds: [...(ticket.tagIds ?? [])],
+        ...(frozenAt !== undefined && { frozenAt }),
+        ...(contentWithheld !== undefined && { contentWithheld }),
+      };
     }
   }
   return tickets;

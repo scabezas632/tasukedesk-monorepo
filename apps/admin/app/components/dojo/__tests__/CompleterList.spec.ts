@@ -57,6 +57,11 @@ describe('who completed it', () => {
     expect((await make({ contacts: true })).get('a').attributes('href')).toBe('/contacts/c1');
   });
 
+  it('says that the data of somebody are frozen in the place of their name (ADR-0191 §5)', async () => {
+    pages[FIRST] = { total: 1, items: [{ ...person('c1', 'Frozen data'), frozenAt: '2026-12-25T10:00:00.000Z', contentWithheld: true }], nextCursor: null };
+    expect(names(await make({ contacts: true }))).toEqual(['Datos congelados']);
+  });
+
   it('says that nobody did yet, and speaks of a course as one', async () => {
     pages['/api/knowledge/courses/r1/completions?limit=20'] = { total: 0, items: [], nextCursor: null };
     const wrapper = await make({ kind: 'course', id: 'r1' });

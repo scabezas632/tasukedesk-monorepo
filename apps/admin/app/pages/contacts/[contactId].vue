@@ -16,6 +16,8 @@ import { platformScreenState } from '../../utils/platform-screen';
 import { problemCode } from '../../utils/problem';
 import { createTicketListStore } from '../../utils/ticket-list-store';
 import { ticketPath } from '../../utils/ticket-links';
+import FrozenNotice from '../../components/privacy/FrozenNotice.vue';
+import { contactName, isFrozen } from '../../utils/frozen-data';
 
 const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 definePageMeta({ validate: (route) => typeof route.params.contactId === 'string' && UUID.test(route.params.contactId) });
@@ -86,7 +88,7 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), contact.refresh
 <template>
   <div class="contact">
     <ConfigPage
-      :title="shown?.displayName ?? t('contacts.title')"
+      :title="shown ? contactName(shown.displayName, shown, t) : t('contacts.title')"
       product-name=""
       audience="member"
       :breadcrumb="{ label: t('contacts.back'), to: '/contacts' }"
@@ -95,13 +97,19 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), contact.refresh
       @retry="retry"
     >
       <FollowButton
-        v-if="entitled && shown"
+        v-if="entitled && shown && !isFrozen(shown)"
         :key="shown.id"
         target="CONTACT"
         :target-id="shown.id"
         :name="shown.displayName"
       />
+      <FrozenNotice
+        v-if="shown"
+        :mark="shown"
+        of="contact"
+      />
       <dl
+        v-if="!shown?.contentWithheld"
         class="contact__details"
         data-part="details"
         :aria-label="t('contacts.detail.label')"
@@ -205,7 +213,7 @@ const retry = (): Promise<unknown> => Promise.all([me.refresh(), contact.refresh
         </template>
       </section>
       <ContactAcademyCard
-        v-if="shown"
+        v-if="shown && !shown.contentWithheld"
         :contact-id="shown.id"
         :name="shown.displayName"
         :products="academies"

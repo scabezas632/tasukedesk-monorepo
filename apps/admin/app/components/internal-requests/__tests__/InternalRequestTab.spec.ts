@@ -29,6 +29,12 @@ describe('the tab of a request to another product (ADR-0110 §4, §5)', () => {
     wrapper.unmount();
   });
 
+  it('says that the data of the customer are frozen in the place of the subject (ADR-0191 §5)', () => {
+    const wrapper = tab(dependency({ subject: null, messages: [], frozenAt: '2026-10-08T10:00:00.000Z', contentWithheld: true }));
+    expect(wrapper.get('[data-part="request-band"]').text()).toContain('Datos congelados');
+    wrapper.unmount();
+  });
+
   it('says a discarded request in words, without a seal', () => {
     const wrapper = tab(dependency({ discarded: true }));
     expect(wrapper.get('[data-part="request-state"]').text()).toBe('Descartada');

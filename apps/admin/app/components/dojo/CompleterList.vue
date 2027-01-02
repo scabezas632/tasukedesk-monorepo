@@ -9,6 +9,7 @@ import { pushToast } from '../../utils/toasts';
 import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import CertificateAnnulment from './CertificateAnnulment.vue';
+import { contactName } from '../../utils/frozen-data';
 
 /**
  * ADR-0170 §9: who completed an article, a course or a path of courses, or who passed its exam (`exam`), the last one first, for whoever publishes in its product. A contact is a page of Desk: only
@@ -131,13 +132,13 @@ function annulled(certificate: IssuedCertificate): void {
             data-part="completer-name"
             :to="`/contacts/${person.contactId}`"
           >
-            {{ person.name }}
+            {{ contactName(person.name, person, t) }}
           </NuxtLink>
           <span
             v-else
             class="completers__name"
             data-part="completer-name"
-          >{{ person.name }}</span>
+          >{{ contactName(person.name, person, t) }}</span>
           <span class="completers__about">{{ about(person) }}</span>
           <div
             v-if="person.certificate"

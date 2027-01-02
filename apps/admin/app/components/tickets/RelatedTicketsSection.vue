@@ -12,6 +12,7 @@ import UiState from '../ui/UiState.vue';
 import RelateTicketDialog from './RelateTicketDialog.vue';
 import type { RelationCandidate } from './RelateTicketDialog.vue';
 import StatusSeal from './StatusSeal.vue';
+import { ticketSubject } from '../../utils/ticket-people';
 
 /**
  * The tickets related with the open one (ADR-0076 §1, §8), for its owner help desk: each one links to its ticket, with its subject and status; a closed or discarded one stays listed,
@@ -206,7 +207,7 @@ defineExpose({ openRelate, items, reload: () => load(props.ticket.id) });
         >
           {{ item.number }}
         </NuxtLink>
-        <span class="related__subject">{{ item.subject ?? t('tickets.related.noSubject') }}</span>
+        <span class="related__subject">{{ ticketSubject(item, t) }}</span>
         <StatusSeal
           :category="item.statusCategory"
           :name="statusName(item)"

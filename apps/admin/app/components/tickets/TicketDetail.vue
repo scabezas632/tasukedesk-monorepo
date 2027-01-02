@@ -79,6 +79,8 @@ import DependencyOriginNotice from '../internal-requests/DependencyOriginNotice.
 import ConversationTabs from '../internal-requests/ConversationTabs.vue';
 import type { ConversationTab } from '../internal-requests/ConversationTabs.vue';
 import InternalRequestTab from '../internal-requests/InternalRequestTab.vue';
+import { isFrozen } from '../../utils/frozen-data';
+import FrozenNotice from '../privacy/FrozenNotice.vue';
 
 /**
  * The open ticket: the top bar (the way back, the ticket's actions, the arrows), the header with each fact changed in place (`TicketFields`) and the selector of the «Actividad» area, the activity (ADR-0067: the conversation, the history or both), the reply to the customer (owner team only, with its undo window) and the internal note composer. It owns no rule: what is offered comes from `capabilitiesOf` and the workflow
@@ -581,7 +583,10 @@ const escalationChanged = (): void => {
 };
 const capabilities = computed(() => (ticket.value === undefined ? undefined : capabilitiesOf(props.me, ticket.value)));
 /** ADR-0191 §4: who wrote and what they said were erased with the person; the messages keep their place, their side and their time. */
-const contactName = computed(() => (ticket.value?.erasedAt === undefined ? (ticket.value?.contact.displayName ?? '') : t('tickets.erased.person')));
+const contactName = computed(() => {
+  if (ticket.value?.erasedAt !== undefined) return t('tickets.erased.person');
+  return ticket.value?.contentWithheld === true ? t('tickets.frozen.person') : (ticket.value?.contact.displayName ?? '');
+});
 const thread = computed<AgentTicketView['messages']>(() => {
   const { messages = [], erasedAt } = ticket.value ?? {};
   return erasedAt === undefined ? messages : messages.map((message) => (message.body === '' ? { ...message, body: t('tickets.erased.message') } : message));
@@ -1004,6 +1009,11 @@ const onTouchEnd = (event: TouchEvent): void => {
       >
         {{ t('tickets.erased.notice', { date: formatDate(ticket.erasedAt, locale) }) }}
       </UiNotice>
+      <FrozenNotice
+        :mark="ticket"
+        of="ticket"
+        flush
+      />
       <UiNotice
         v-if="ticket.mailboxReadOnly"
         tone="warning"
@@ -1085,7 +1095,7 @@ const onTouchEnd = (event: TouchEvent): void => {
       <!-- ADR-0124 §2, §8: the ticket's Linear issue and the one a move detached; «Crear issue en Linear» only for an agent who works the ticket (never a VIEWER). -->
       <TicketLinearIssue
         :ticket-id="ticket.id"
-        :can-create="ticket.erasedAt === undefined && worksInProduct(me, ticket.productId ?? undefined)"
+        :can-create="ticket.erasedAt === undefined && !isFrozen(ticket) && worksInProduct(me, ticket.productId ?? undefined)"
         :revision="`${ticket.productId ?? ''}|${ticket.statusId}|${ticket.discard ? 'discarded' : ''}`"
       />
       <!-- ADR-0170 §4: what the customer read before they wrote; nothing for a ticket without readings. -->
@@ -1093,8 +1103,9 @@ const onTouchEnd = (event: TouchEvent): void => {
         :items="readings"
         :now="clock"
       />
-      <!-- ADR-0118 §6, §10: the custom field values, by their labels, editable by the agents who change the topic; nothing for a ticket and product without them. -->
+      <!-- ADR-0118 §6, §10: the custom field values, by their labels, editable by the agents who change the topic; nothing for a ticket and product without them, nor for one whose values are withheld (ADR-0191 §5), which would read as missing. -->
       <TicketCustomFields
+        v-if="!ticket.contentWithheld"
         :key="`custom-fields-${ticketId}`"
         :values="ticket.customFields ?? []"
         :catalog="fieldCatalog"
@@ -1162,6 +1173,14 @@ const onTouchEnd = (event: TouchEvent): void => {
           :file-names-of="fileNamesOf"
         >
           <template #default="{ facts, ticketNumber }">
+            <!-- ADR-0191 §5: the API sends no message of it, and an empty conversation would read as a failure. -->
+            <p
+              v-if="ticket.contentWithheld"
+              class="detail__withheld"
+              data-part="withheld"
+            >
+              {{ t('tickets.frozen.conversation') }}
+            </p>
             <TicketMessages
               :ticket-id="ticket.id"
               :product-id="ticket.productId"
@@ -1209,7 +1228,7 @@ const onTouchEnd = (event: TouchEvent): void => {
           :locked="capabilities.replyLocked"
           :offer-await-mark="openEscalations > 0"
           :address-bounce="ticket.contact.addressBounce"
-          :contact-name="ticket.contact.displayName"
+          :contact-name="contactName"
           :copies="participants?.participants"
           :editable-copy="editableCopy"
           :heading="replyLabels.heading"
@@ -1342,7 +1361,7 @@ const onTouchEnd = (event: TouchEvent): void => {
       <CompanyLinkDialog
         :key="`company-${ticketId}`"
         :open="linkingCompany"
-        :contact-name="ticket.contact.displayName"
+        :contact-name="contactName"
         :current-company-id="ticket.contact.companyId ?? null"
         :companies="lookup.companies()"
         :busy="store.state.busy"
@@ -1474,6 +1493,12 @@ const onTouchEnd = (event: TouchEvent): void => {
 /* ADR-0068 §2: one column unless widened; the wrappers of the two columns are not boxes, so the side panel and the phone read as before. */
 .detail__columns,
 .detail__side,
+.detail__withheld {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-ink-muted);
+}
+
 .detail__main {
   display: contents;
 }

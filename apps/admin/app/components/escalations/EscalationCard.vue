@@ -3,7 +3,7 @@ import { computed, useId } from 'vue';
 import type { AgentMe, Escalation } from '@tasuke/sdk';
 import type { Lookup } from '../../utils/directory';
 import { cellText } from '../../utils/directory';
-import { REDIRECT_LIMIT, composerModes, escalationCapabilities, escalationStaffing, isAssignedEscalation, pendingQuestion } from '../../utils/escalations';
+import { REDIRECT_LIMIT, composerModes, escalationCapabilities, escalationStaffing, isAssignedEscalation, pendingQuestion, withWordsInPlace } from '../../utils/escalations';
 import type { DialogActionKind, EscalationAction, EscalationStaffing } from '../../utils/escalations';
 import { formatDateTime } from '../../utils/format';
 import { LEVEL_SLA_TITLES, slaBadgeTitle, takenLateAt } from '../../utils/sla-badge';
@@ -15,6 +15,7 @@ import EscalationComposer from './EscalationComposer.vue';
 import EscalationStateChip from './EscalationStateChip.vue';
 import EscalationTimeline from './EscalationTimeline.vue';
 import RelatedLinkSkips from './RelatedLinkSkips.vue';
+import FrozenNotice from '../privacy/FrozenNotice.vue';
 
 /**
  * One escalation in full (ADR-0055): its state, who is in charge of it (the team, the level, who took it, how many times it was redirected), the reason and the summary, and its
@@ -69,6 +70,8 @@ const takenLate = computed(() => {
 const staffing = computed<EscalationStaffing>(() => (props.staffing ? escalationStaffing(props.me, props.escalation) : { assign: false, release: false }));
 /** The question the composer answers: the one waiting for the help desk. */
 const awaiting = computed(() => (props.escalation.state === 'AWAITING_INFORMATION' ? pendingQuestion(props.escalation) : undefined));
+/** ADR-0191 §5: with its texts withheld, what was done and when is still told. */
+const told = computed(() => withWordsInPlace(props.escalation, t('tickets.frozen.message')));
 const modes = computed(() => composerModes(capabilities.value));
 const workflow = computed(() => capabilities.value.redirect || capabilities.value.redirectLimitReached || capabilities.value.return);
 const housekeeping = computed(() => staffing.value.assign || staffing.value.release);
@@ -245,7 +248,14 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
         </p>
       </div>
 
-      <dl class="escalation__facts">
+      <FrozenNotice
+        :mark="escalation"
+        of="escalation"
+      />
+      <dl
+        v-if="!escalation.contentWithheld"
+        class="escalation__facts"
+      >
         <div class="escalation__fact">
           <dt class="label-caps">{{ t('escalations.card.reason') }}</dt>
           <dd
@@ -280,7 +290,7 @@ const hasTickets = (slots: Record<string, unknown>): boolean => slots.ticket !==
 
       <EscalationTimeline
         class="escalation__activity"
-        :escalation="escalation"
+        :escalation="told"
         :lookup="lookup"
         :heading-level="subheading"
       >

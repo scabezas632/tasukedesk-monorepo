@@ -9,7 +9,7 @@ import { assignTargets } from './ticket-capabilities';
 import { listAvatarOf } from './agent-avatar';
 
 /** What an assignment needs of a ticket of the list: who has it, the facts that say whether it can change, and the status it shows in (a board reads that column again). */
-export type AssignableTicket = Pick<TicketListItem, 'id' | 'number' | 'productId' | 'ownerTeamId' | 'assigneeId' | 'statusId' | 'statusCategory' | 'discard' | 'erasedAt'>;
+export type AssignableTicket = Pick<TicketListItem, 'id' | 'number' | 'productId' | 'ownerTeamId' | 'assigneeId' | 'statusId' | 'statusCategory' | 'discard' | 'erasedAt' | 'frozenAt'>;
 
 /**
  * One line of an assignee picker: the viewer («Asignarme»), another agent of the product, or nobody («Sin asignar»). `current` marks who has the ticket now; `disabled` is a current

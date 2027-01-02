@@ -12,6 +12,7 @@ describe('who may open a request to another product (ADR-0110 §2)', () => {
     // ADR-0121 §3: a viewer opens no request, whatever the state of the ticket.
     ['an open ticket read by a viewer', { statusCategory: 'OPEN' as const, discard: null, readOnlyAccess: true as const }, false],
     ['a ticket whose personal data was erased (ADR-0191 §4)', { statusCategory: 'SOLVED' as const, discard: null, erasedAt: '2026-10-08T08:00:00.000Z' }, false],
+    ['a ticket whose data are frozen (ADR-0191 §5)', { statusCategory: 'OPEN' as const, discard: null, frozenAt: '2026-10-08T08:00:00.000Z' }, false],
   ])('%s → %s', (_, ticket, expected) => {
     expect(canOpenInternalRequest(ticket)).toBe(expected);
   });

@@ -891,6 +891,35 @@ describe('what the ticket says under its header', () => {
     wrapper.unmount();
   });
 
+  // ADR-0191 §5: the API sends no message and nobody as the customer, and the ticket says why.
+  it('says that the data of a ticket are frozen, shows nothing of its person and offers nothing on it', async () => {
+    const withheld = { messages: [], erasedAt: undefined, contentWithheld: true as const, frozenAt: '2026-10-07T15:00:00.000Z', statusCategory: 'OPEN' as const };
+    changedOnServer = { tk1: { ...erasedTicket(withheld), contact: { contactId: '00000000-0000-7000-8000-000000000000', displayName: 'Frozen data', companyId: null }, id: 'tk1', number: 'IBU-1' } };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    const notice = wrapper.get('[data-part="frozen"]');
+    expect(notice.classes()).toContain('notice--fact');
+    expect(notice.text()).toContain('7 oct 2026');
+    expect(wrapper.get('[data-part="withheld"]').text()).toBe(es.tickets.frozen.conversation);
+    expect(wrapper.text()).toContain('Persona no visible');
+    expect(wrapper.text()).not.toContain('Frozen data');
+    expect(wrapper.find('[data-part="missing-required"]').exists()).toBe(false); // the values are withheld, not missing
+    expect(wrapper.find('[data-part="compose-foot"]').exists()).toBe(false);
+    expect(wrapper.find('a[href*="00000000-0000-7000-8000-000000000000"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows the privacy officer the ticket whole, and that nobody changes it', async () => {
+    changedOnServer = { tk1: { frozenAt: '2026-10-07T15:00:00.000Z' } };
+    const wrapper = mountDetail('tk1');
+    await flushPromises();
+    expect(wrapper.get('[data-part="frozen"]').text()).toContain('responsable de privacidad');
+    expect(wrapper.find('[data-part="withheld"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-part="activity"] [data-part="body"]').length).toBeGreaterThan(0);
+    expect(wrapper.find('[data-part="compose-foot"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   // ADR-0118 §10: «Contexto», read-only, in the side column; a ticket without it shows nothing.
   it('shows the system context of a widget ticket in the side column, and nothing for a ticket without it', async () => {
     const plain = mountDetail('tk1');

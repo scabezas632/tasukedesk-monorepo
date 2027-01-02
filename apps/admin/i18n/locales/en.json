@@ -862,6 +862,22 @@
       "message": "Text erased",
       "notice": "This ticket's personal data was erased on {date}. Its figures remain, and the ticket takes no more changes."
     },
+    "frozen": {
+      "title": "Frozen data",
+      "person": "Person not shown",
+      "message": "Text not shown",
+      "conversation": "The conversation is not shown, because the data of this ticket are frozen.",
+      "notice": {
+        "ticket": "The data of this ticket have been frozen since {date}. Nobody can change it, and only a privacy officer sees its content.",
+        "escalation": "The data of the customer have been frozen since {date}. Nobody can change this escalation, and only a privacy officer sees what was written in it.",
+        "contact": "The data of this person have been frozen since {date}. Only a privacy officer sees them."
+      },
+      "officer": {
+        "ticket": "The data of this ticket have been frozen since {date}. Nobody can change it; you see its content because you are a privacy officer.",
+        "escalation": "The data of the customer have been frozen since {date}. Nobody can change this escalation; you see what was written because you are a privacy officer.",
+        "contact": "The data of this person have been frozen since {date}. You see them because you are a privacy officer."
+      }
+    },
     "addressBounced": "An earlier email to this contact bounced ({reason}, {date}). You can still send the reply.",
     "replyComposer": {
       "heading": "Reply to the customer · the customer will read it",
@@ -1494,7 +1510,8 @@
       "noSubject": "No subject",
       "mark": {
         "CLOSED": "Closed · takes no replies",
-        "DISCARDED": "Discarded · takes no replies"
+        "DISCARDED": "Discarded · takes no replies",
+        "FROZEN": "Frozen data · takes no replies"
       },
       "relate": {
         "action": "Relate to another ticket",
@@ -1541,7 +1558,8 @@
       "reason": {
         "solved": "Solved: check it if it should receive it too; it stays solved.",
         "closed": "Closed: takes no replies.",
-        "discarded": "Discarded: takes no replies."
+        "discarded": "Discarded: takes no replies.",
+        "frozen": "Frozen data: it takes no replies."
       },
       "loading": "Reading the related tickets…",
       "body": "Reply for every customer",
@@ -2232,6 +2250,7 @@
       "changeStatusOf": "Change the status of {number}",
       "still": {
         "erased": "A ticket whose data was erased does not change status.",
+        "frozen": "A ticket with frozen data does not change status.",
         "discarded": "A discarded ticket does not change status.",
         "closed": "A closed ticket does not change status."
       },
@@ -2285,6 +2304,7 @@
       "loading": "Loading people…",
       "still": {
         "erased": "A ticket whose data was erased does not change assignee.",
+        "frozen": "A ticket with frozen data does not change assignee.",
         "discarded": "A discarded ticket does not change assignee.",
         "closed": "A closed ticket does not change assignee."
       },
@@ -3635,6 +3655,7 @@
         "SYSTEM_ADDRESS": "The address of the customer belongs to a system, not a person.",
         "OWN_MAILBOX": "The address of the customer is one of your own support mailboxes.",
         "MAILBOX_READ_ONLY": "The mailbox of the ticket is read-only.",
+        "DATA_FROZEN": "The data of the customer are frozen.",
         "TICKET_RESOLVED": "The ticket is already solved or closed.",
         "NOTIFIED_RECENTLY": "The customer already got an escalation notice in the last 24 hours.",
         "NO_MISSING_FIELDS": "The ticket has no missing required field for the customer to complete.",

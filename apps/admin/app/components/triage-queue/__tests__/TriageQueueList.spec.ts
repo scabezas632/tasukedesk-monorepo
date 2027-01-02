@@ -30,6 +30,12 @@ describe('the triage queue list', () => {
     expect(wrapper.findAll('[data-part="requester"]').map((cell) => cell.text())).toEqual(['Jane Customer', 'Jane Customer']);
   });
 
+  it('says that the data of a ticket are frozen in the place of its words and of who wrote (ADR-0191 §5)', () => {
+    const wrapper = mountList({ items: [{ ...row('t1', 'TRI-1', null), excerpt: '', frozenAt: '2026-10-08T10:00:00.000Z', contentWithheld: true }] });
+    expect(wrapper.get('.triage__excerpt').text()).toBe('Datos congelados');
+    expect(wrapper.get('[data-part="requester"]').text()).toBe('Persona no visible');
+  });
+
   it('asks for the next page as the agent nears the end, only when there is one', () => {
     expect(mountList({ items: [row('t1', 'TRI-1', null)] }).find('[data-part="load-more"]').exists()).toBe(false);
     const wrapper = mountList({ items: [row('t1', 'TRI-1', null)], paging: paging(true) });

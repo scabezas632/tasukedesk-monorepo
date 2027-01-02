@@ -36,6 +36,19 @@ describe('a ticket in triage', () => {
     expect(wrapper.text()).not.toMatch(/Responder/);
   });
 
+  // ADR-0191 §5: nobody sorts nor discards it, and only the privacy officer reads it.
+  it('says that its data are frozen, and has no way out of the queue', () => {
+    const frozenAt = '2026-10-08T10:00:00.000Z';
+    const wrapper = mountPanel({ ticket: { ...ticket, subject: null, originalSubject: null, excerpt: '', messages: [], frozenAt, contentWithheld: true } });
+    expect(wrapper.get('h1').text()).toBe('Datos congelados');
+    expect(wrapper.text()).toContain('Persona no visible');
+    expect(wrapper.get('[data-part="frozen"]').text()).toContain('8 oct 2026');
+    expect([wrapper.find('[data-part="classify"]').exists(), wrapper.find('[data-part="discard"]').exists()]).toEqual([false, false]);
+    const read = mountPanel({ ticket: { ...ticket, frozenAt } });
+    expect(read.get('h1').text()).toBe('No puedo entrar');
+    expect(read.find('[data-part="classify"]').exists()).toBe(false);
+  });
+
   it('names the ticket of an inactive product it answers, linked when the agent may open it and as a plain number otherwise (ADR-0115)', () => {
     const linked = mount(TriageTicketPanel, {
       props: { ticket: { ...ticket, origin: { kind: 'INACTIVE_PRODUCT_REPLY' as const, number: 'IBU-1042', ticketId: 'tk1' } }, products, classifying: false, discarding: false } as never,

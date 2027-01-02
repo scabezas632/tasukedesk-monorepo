@@ -77,6 +77,17 @@ describe('a row of the inbox', () => {
     expect(wrapper.get('[data-part="number"]').text()).toBe('IBU-1042');
   });
 
+  // ADR-0191 §5: whoever may read it, the privacy officer, sees the row as any other.
+  it('says in the place of the subject and of the customer that the data of a ticket are frozen, but to whoever may read them', () => {
+    const frozenAt = '2026-10-07T08:00:00.000Z';
+    const wrapper = row({ ...ERASED, erasedAt: undefined, frozenAt, contentWithheld: true, contact: { ...ERASED.contact, displayName: 'Frozen data' } } as never);
+    expect(wrapper.get('[data-part="excerpt"]').text()).toBe('Datos congelados');
+    expect(wrapper.get('[data-part="client"]').text()).toBe('Persona no visible');
+    const read = row({ frozenAt });
+    expect(read.get('[data-part="subject"]').text()).toBe('No puedo entrar al panel');
+    expect(read.get('[data-part="client"]').text()).toBe('Acme · Jane Customer');
+  });
+
   it('wears the priority tape first: priority code and time since the last message', () => {
     const wrapper = row();
     expect(wrapper.get('[data-part="code"]').text()).toBe('URG');

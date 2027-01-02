@@ -1,5 +1,7 @@
 import type { AgentMe, Escalation, EscalationInformationRequest, EscalationState, EscalationSummary, ProductAgent, Team } from '@tasuke/sdk';
 import { agentsMeFirst, cellText } from './directory';
+import { isFrozen } from './frozen-data';
+import type { FrozenMark } from './frozen-data';
 import type { Lookup } from './directory';
 import { problemMessageKey } from './problem';
 import { ticketPath } from './ticket-links';
@@ -13,10 +15,11 @@ export const isOpenEscalation = (state: string): boolean => OPEN_STATES.has(stat
 export const ESCALATION_STATES: readonly EscalationState[] = ['PENDING', 'IN_PROGRESS', 'AWAITING_INFORMATION', 'RESOLVED', 'RETURNED'];
 
 /** Why the panel does not offer to escalate a ticket (ADR-0055 §8; a SOLVED one would break golden rule 6, a CLOSED one is immutable). The API refuses with `TICKET_NOT_ESCALATABLE` anyway. */
-export type NotEscalatableReason = 'DISCARDED' | 'SOLVED' | 'CLOSED';
+export type NotEscalatableReason = 'DISCARDED' | 'FROZEN' | 'SOLVED' | 'CLOSED';
 
-export function notEscalatableReason(ticket: { readonly discard: unknown; readonly statusCategory: string }): NotEscalatableReason | undefined {
+export function notEscalatableReason(ticket: { readonly discard: unknown; readonly statusCategory: string; readonly frozenAt?: string }): NotEscalatableReason | undefined {
   if (ticket.discard !== null && ticket.discard !== undefined) return 'DISCARDED';
+  if (ticket.frozenAt !== undefined) return 'FROZEN'; // ADR-0191 §5
   if (ticket.statusCategory === 'SOLVED' || ticket.statusCategory === 'CLOSED') return ticket.statusCategory;
   return undefined;
 }
@@ -90,13 +93,22 @@ export interface EscalationCapabilities {
 /** ADR-0055 §3: an escalation is redirected twice at most. */
 export const REDIRECT_LIMIT = 2;
 
-type Parties = Pick<Escalation, 'productId' | 'ownerTeamId' | 'teamId' | 'takerId' | 'state' | 'redirectCount'>;
+type Parties = Pick<Escalation, 'productId' | 'ownerTeamId' | 'teamId' | 'takerId' | 'state' | 'redirectCount'> & Partial<Pick<Escalation, 'frozenAt' | 'ticketIds' | 'tickets'>>;
+
+/**
+ * ADR-0191 §5: an escalation is of the customer of the ticket it was opened for, the first one: with the data of that ticket frozen nobody changes it. Its page says it of the
+ * escalation, and a list only of its tickets.
+ */
+export const isFrozenEscalation = ({ frozenAt, ticketIds, tickets }: Partial<Pick<Escalation, 'frozenAt' | 'ticketIds' | 'tickets'>>): boolean => frozenAt !== undefined || tickets?.find(({ id }) => id === ticketIds?.[0])?.frozenAt !== undefined;
+
+const NO_CAPABILITY: EscalationCapabilities = { take: false, requestInformation: false, provideInformation: false, resolve: false, return: false, redirect: false, redirectLimitReached: false, note: false, link: false, unlink: false };
 
 /**
  * What the panel OFFERS on an escalation (ADR-0055 §1): the team it is at takes, asks, redirects and returns; only whoever took it, or a supervisor of the product in that
  * team, resolves; the help desk that owns the ticket answers the questions; both sides add notes while it is open (ADR-0056 §1). This only hides what the API would refuse; the API decides, and a refusal is shown as what it is.
  */
 export function escalationCapabilities(me: AgentMe, escalation: Parties): EscalationCapabilities {
+  if (isFrozenEscalation(escalation)) return NO_CAPABILITY;
   const role = me.memberships.some((membership) => membership.productId === escalation.productId);
   const target = role && me.teamIds.includes(escalation.teamId);
   const helpDesk = role && me.teamIds.includes(escalation.ownerTeamId);
@@ -182,7 +194,7 @@ export interface EscalationStaffing {
 export function escalationStaffing(me: AgentMe, escalation: Parties): EscalationStaffing {
   const role = me.memberships.some((membership) => membership.productId === escalation.productId);
   const allowed = (role && me.teamIds.includes(escalation.teamId)) || supervises(me, escalation.productId);
-  const open = isOpenEscalation(escalation.state);
+  const open = isOpenEscalation(escalation.state) && !isFrozenEscalation(escalation);
   return { assign: allowed && open, release: allowed && open && escalation.takerId !== null };
 }
 
@@ -201,9 +213,10 @@ export function escalationAssignees(lookup: Lookup, escalation: Pick<Escalation,
 
 /**
  * ADR-0076 §3, §8: «Responder a todos los tickets» is offered to the help desk that owns the tickets of the escalation, open or closed (a fix is often announced once it is
- * resolved). The API decides.
+ * resolved), while one of them takes it: none does when the data of every one are frozen (ADR-0191 §5). The API decides.
  */
-export function canReplyToEscalationTickets(me: AgentMe, escalation: Pick<Escalation, 'productId' | 'ownerTeamId'>): boolean {
+export function canReplyToEscalationTickets(me: AgentMe, escalation: Pick<Escalation, 'productId' | 'ownerTeamId'> & Partial<Pick<Escalation, 'tickets'>>): boolean {
+  if (escalation.tickets !== undefined && escalation.tickets.length > 0 && escalation.tickets.every(isFrozen)) return false;
   return me.memberships.some((membership) => membership.productId === escalation.productId) && me.teamIds.includes(escalation.ownerTeamId);
 }
 
@@ -243,7 +256,7 @@ export function linkCandidates(
 }
 
 /** Whether the panel offers to link the ticket to an open escalation (ADR-0066 §1, §2): to its help desk, on a ticket that takes escalations. The API decides. */
-export function canLinkTicket(me: AgentMe, ticket: { readonly productId: string; readonly ownerTeamId: string; readonly discard: unknown; readonly statusCategory: string; readonly erasedAt?: string }): boolean {
+export function canLinkTicket(me: AgentMe, ticket: { readonly productId: string; readonly ownerTeamId: string; readonly discard: unknown; readonly statusCategory: string; readonly erasedAt?: string; readonly frozenAt?: string }): boolean {
   if (ticket.erasedAt !== undefined) return false; // ADR-0191 §4
   return me.memberships.some((membership) => membership.productId === ticket.productId) && me.teamIds.includes(ticket.ownerTeamId) && notEscalatableReason(ticket) === undefined;
 }
@@ -281,6 +294,18 @@ type EscalationClosure = NonNullable<Escalation['closure']>;
  * One entry of the activity of an escalation, read as a conversation: a question of the team it is at, the help desk's answer to it, a note of either side, a redirect (with the team
  * it left) and how it closed. `at` is when it happened.
  */
+/** ADR-0191 §5: an escalation whose texts are withheld, with `words` in the place of each one: who wrote it and when stay. */
+export function withWordsInPlace(escalation: Escalation, words: string): Escalation {
+  if (escalation.contentWithheld !== true) return escalation;
+  const { informationRequests, notes, closure } = escalation;
+  return {
+    ...escalation,
+    informationRequests: informationRequests.map((request) => ({ ...request, question: words, answer: request.answer === null ? null : words })),
+    notes: notes.map((note) => ({ ...note, body: words })),
+    closure: closure === null ? null : { ...closure, text: words },
+  };
+}
+
 export type EscalationTimelineItem =
   /** `teamId`: the team the escalation was at when it asked, by its route; `undefined` when the escalation carries no route. */
   /** `pending`: the question the help desk has to answer now, while the escalation waits for it (`pendingQuestion`). */
@@ -363,7 +388,7 @@ export const isDialogActionKind = (kind: EscalationActionKind): kind is DialogAc
  * What the queue shows of the ticket of an escalation (the BFF names it): its number, its subject and the start of its first customer message (ADR-0039; the team reads the whole conversation anyway,
  * ADR-0055 §6) and its priority, never the customer. `null` when it cannot be read.
  */
-export interface QueueTicket {
+export interface QueueTicket extends FrozenMark {
   readonly number: string;
   readonly subject: string | null;
   readonly excerpt: string;

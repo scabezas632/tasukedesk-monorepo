@@ -268,7 +268,7 @@ defineExpose({ settle, settleCopy });
         </UiButton>
       </h2>
       <p
-        v-if="!editing && ticket.erasedAt === undefined && customerSubject !== title"
+        v-if="!editing && ticket.erasedAt === undefined && !ticket.contentWithheld && customerSubject !== title"
         class="head__customer-subject"
         data-part="customer-subject"
       >
@@ -419,7 +419,7 @@ defineExpose({ settle, settleCopy });
       </ConfigDialog>
       <!-- ADR-0147 §4: it opens the inbox of this product, where the customer of an internal request has no tickets: their page has their history. -->
       <p
-        v-if="!ticket.originCustomer && ticket.erasedAt === undefined"
+        v-if="!ticket.originCustomer && ticket.erasedAt === undefined && !ticket.contentWithheld"
         class="head__wide"
       >
         <NuxtLink

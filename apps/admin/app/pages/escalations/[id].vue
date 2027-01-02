@@ -16,6 +16,7 @@ import type { EscalationAction } from '../../utils/escalations';
 import { problemCode, problemMessageKey, problemReason } from '../../utils/problem';
 import { productToFollow } from '../../utils/product-address';
 import { pushToast } from '../../utils/toasts';
+import { ticketTitle } from '../../utils/ticket-people';
 
 /**
  * One escalation (ADR-0055), where its team works it: the escalation in full with the actions the agent may take, and the ticket it is about, which opens read only for the target
@@ -42,7 +43,7 @@ const stale = ref(false);
 const tickets = computed<Record<string, { number: string; subject: string | null } | null>>(() => {
   const found = escalation.value;
   if (found === undefined) return {};
-  const named = new Map(found.tickets.map((ticket) => [ticket.id, { number: ticket.number, subject: ticket.subject ?? (ticket.excerpt || null) }]));
+  const named = new Map(found.tickets.map((ticket) => [ticket.id, { number: ticket.number, subject: ticketTitle(ticket, t) || null }]));
   return Object.fromEntries(found.ticketIds.map((ticketId) => [ticketId, named.get(ticketId) ?? null]));
 });
 /**

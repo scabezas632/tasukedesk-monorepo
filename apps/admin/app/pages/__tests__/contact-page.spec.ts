@@ -125,6 +125,26 @@ describe('the page of a contact', () => {
     wrapper.unmount();
   });
 
+  // ADR-0191 §5: nobody is told of their tickets any more, so nobody follows them.
+  it('says that their data are frozen, shows nothing of them and offers to follow nobody', async () => {
+    const frozenAt = '2026-10-07T15:00:00.000Z';
+    contactOutcome = [() => ({ id: CONTACT, displayName: 'Frozen data', companyId: null, companyName: null, frozenAt, contentWithheld: true })];
+    const wrapper = mountPage();
+    await flushPromises();
+    expect(wrapper.get('h1').text()).toBe('Datos congelados');
+    expect(wrapper.get('[data-part="frozen"]').text()).toContain('7 oct 2026');
+    expect(wrapper.find('[data-part="details"]').exists()).toBe(false);
+    expect(wrapper.find('[data-part="follow"]').exists()).toBe(false);
+    expect(calls.some(({ url }) => url.startsWith('/api/knowledge/readers/'))).toBe(false);
+    wrapper.unmount();
+    contactOutcome = [() => ({ ...jane, frozenAt })];
+    const read = mountPage();
+    await flushPromises();
+    expect([read.get('h1').text(), read.find('[data-part="follow"]').exists()]).toEqual(['Jane Customer', false]);
+    expect(read.get('[data-part="frozen"]').text()).toContain('responsable de privacidad');
+    read.unmount();
+  });
+
   // ADR-0057 §3: for who may not see it the e-mail is not in the answer, and the page has no place for it: no label, no dash, nothing that says there is one.
   it('has no e-mail anywhere, not even its label, when the API left it out', async () => {
     contactOutcome = [() => hidden];

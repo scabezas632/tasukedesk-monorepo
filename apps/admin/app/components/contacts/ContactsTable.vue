@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Contact } from '@tasuke/sdk';
+import { contactName } from '../../utils/frozen-data';
 
 /**
  * A page of the contacts directory (ADR-0057): who the contact is and their company, nothing else personal. The e-mail sits under the name when the API gave it; for an agent who may not
@@ -49,7 +50,7 @@ const { t } = useI18n();
             data-part="name"
             :to="`/contacts/${contact.id}`"
           >
-            {{ contact.displayName }}
+            {{ contactName(contact.displayName, contact, t) }}
           </NuxtLink>
           <span
             v-if="contact.email !== undefined"

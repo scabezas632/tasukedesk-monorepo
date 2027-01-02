@@ -23,6 +23,7 @@ import RichTextEditor from '../editor/RichTextEditor.vue';
 import UiNotice from '../ui/UiNotice.vue';
 import AttachmentPicker from './AttachmentPicker.vue';
 import MessageMarkdown from './MessageMarkdown.vue';
+import { ticketSubject } from '../../utils/ticket-people';
 
 /**
  * «Responder a los relacionados» (ADR-0076 §3-5, §8): one public text for the open ticket and the tickets related directly with it. Before sending it lists EXACTLY who receives it: one
@@ -337,7 +338,7 @@ const outcomeText = (ticket: CommonReply['tickets'][number]): string => {
   return te(`tickets.commonReply.outcome.${outcome}`) ? t(`tickets.commonReply.outcome.${outcome}`) : '';
 };
 const recipientLabel = (recipient: Recipient): string =>
-  `${recipient.number} · ${recipient.subject ?? t('tickets.commonReply.noSubject')}${recipient.origin ? ` (${t(`${copy.value}.origin`)})` : ''}`;
+  `${recipient.number} · ${ticketSubject(recipient, t, 'tickets.commonReply.noSubject')}${recipient.origin ? ` (${t(`${copy.value}.origin`)})` : ''}`;
 </script>
 
 <template>

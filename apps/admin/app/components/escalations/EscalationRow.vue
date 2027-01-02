@@ -36,7 +36,7 @@ const props = defineProps<{
 }>();
 const { t, locale } = useI18n();
 
-const { first, number, others, team } = useEscalationItem(() => props);
+const { first, number, title, others, team } = useEscalationItem(() => props);
 /** When it closed or, while it is open, when it opened. */
 const since = computed(() => props.item.closedAt ?? props.item.openedAt);
 const age = computed(() => {
@@ -57,7 +57,7 @@ const age = computed(() => {
     :priority="first?.priority"
     :waiting-since="item.legStartedAt"
     :subject="first?.subject"
-    :excerpt="first?.excerpt"
+    :excerpt="title"
   >
     <template #after-number>
       <EscalationMore :others="others" />

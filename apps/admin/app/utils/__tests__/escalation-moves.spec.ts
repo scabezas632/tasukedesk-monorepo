@@ -32,6 +32,14 @@ describe('the destinations of an escalation card', () => {
     expect(escalationMoveTargets('RETURNED')).toEqual([]);
   });
 
+  it('are none for one whose customer has their data frozen (ADR-0191 §5), and some when another of its tickets does', () => {
+    const { moves } = setup();
+    const frozen = (id: string) => ({ id, frozenAt: '2026-10-08T07:00:00.000Z' });
+    const of = (tickets: readonly object[]) => ({ id: 'e1', state: 'PENDING', ticketIds: ['t1', 't2'], tickets }) as never;
+    expect([moves.targets(of([{ id: 't2' }, frozen('t1')])), moves.movable(of([frozen('t1')]))]).toEqual([[], false]);
+    expect(moves.movable(of([{ id: 't1' }, frozen('t2')]))).toBe(true);
+  });
+
   it('ask for words in the steps that need them: the question, the answer, the resolution and the reason', () => {
     expect(escalationMoveTargets('IN_PROGRESS').map((move) => move.text)).toEqual([false, true, true, true]);
     expect(escalationMoveTargets('PENDING').map((move) => move.text)).toEqual([false, true]);

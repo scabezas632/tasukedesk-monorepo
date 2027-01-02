@@ -4,6 +4,7 @@ import { createLookup } from '../directory';
 import type { EscalationSummary } from '@tasuke/sdk';
 import {
   canLinkTicket,
+  canReplyToEscalationTickets,
   composerModes,
   canUnlinkTicket,
   escalationCapabilities,
@@ -283,6 +284,30 @@ describe('the open escalations a ticket can be linked to (ADR-0066 §2, §7)', (
   });
 });
 
+// ADR-0191 §5: an escalation is of the customer of the ticket it was opened for. The list names its tickets, and the page says it of the escalation.
+describe('an escalation whose customer has their data frozen', () => {
+  const frozenAt = '2026-10-08T07:00:00.000Z';
+  const supervisor = agent({ teamIds: ['desk', 'tech'], memberships: [{ productId: 'p', role: 'SUPERVISOR' }] });
+  const named = (id: string, over: Partial<Escalation['tickets'][number]> = {}) => ({ id, number: 'IBU-1', subject: null, excerpt: '', priority: 'NORMAL' as const, ...over });
+
+  it('offers nothing to anybody, whoever says it', () => {
+    for (const frozen of [escalation({ frozenAt }), escalation({ ticketIds: ['tk1', 'tk2'], tickets: [named('tk2'), named('tk1', { frozenAt })] })]) {
+      expect(Object.values(escalationCapabilities(supervisor, frozen)).filter(Boolean)).toEqual([]);
+      expect(escalationStaffing(supervisor, { ...frozen, takerId: 'a1' })).toEqual({ assign: false, release: false });
+    }
+  });
+
+  it('offers a reply to its tickets while one of them takes it', () => {
+    const reply = (...tickets: Escalation['tickets'][number][]) => canReplyToEscalationTickets(supervisor, escalation({ ticketIds: tickets.map(({ id }) => id), tickets }));
+    expect([reply(named('tk1', { frozenAt })), reply(named('tk1', { frozenAt }), named('tk2')), reply(named('tk1'))]).toEqual([false, true, true]);
+  });
+
+  it('goes on when only another of its tickets is frozen', () => {
+    const shared = escalation({ state: 'PENDING', ticketIds: ['tk1', 'tk2'], tickets: [named('tk1'), named('tk2', { frozenAt })] });
+    expect(escalationStaffing(supervisor, shared).assign).toBe(true);
+  });
+});
+
 describe('who is offered to link a ticket (ADR-0066 §1, §2)', () => {
   const ticket = { productId: 'p', ownerTeamId: 'desk', discard: null, statusCategory: 'OPEN' };
   const desk = agent({ teamIds: ['desk'] });
@@ -294,6 +319,8 @@ describe('who is offered to link a ticket (ADR-0066 §1, §2)', () => {
     expect(canLinkTicket(desk, { ...ticket, statusCategory: 'SOLVED' })).toBe(false);
     expect(canLinkTicket(desk, { ...ticket, discard: { reason: 'SPAM' } })).toBe(false);
     expect(canLinkTicket(desk, { ...ticket, erasedAt: '2026-10-08T07:00:00.000Z' })).toBe(false); // ADR-0191 §4
+    expect(canLinkTicket(desk, { ...ticket, frozenAt: '2026-10-08T07:00:00.000Z' })).toBe(false); // ADR-0191 §5
+    expect(notEscalatableReason({ ...ticket, frozenAt: '2026-10-08T07:00:00.000Z' })).toBe('FROZEN');
   });
 });
 

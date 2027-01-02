@@ -9,6 +9,9 @@ import LinkedText from '../tickets/LinkedText.vue';
 import TicketLinkMarks from '../tickets/TicketLinkMarks.vue';
 import UiButton from '../ui/UiButton.vue';
 import UiSelect from '../ui/UiSelect.vue';
+import { isFrozen } from '../../utils/frozen-data';
+import { ticketTitle } from '../../utils/ticket-people';
+import FrozenNotice from '../privacy/FrozenNotice.vue';
 
 const REASONS = ['SPAM', 'AUTOMATED', 'NOT_SUPPORT'] as const;
 type Reason = (typeof REASONS)[number];
@@ -58,7 +61,7 @@ function discard(): void {
         {{ ticket.number }}
       </p>
       <h1 class="ticket__subject">
-        {{ ticket.subject ?? ticket.excerpt }}
+        {{ ticketTitle(ticket, t) }}
       </h1>
       <!-- ADR-0115 §4: the ticket of an inactive product this one answers, a link only when the agent may open it. -->
       <TicketLinkMarks
@@ -67,7 +70,7 @@ function discard(): void {
         :label="t('tickets.links.label')"
       />
       <p class="ticket__muted">
-        {{ t('triageQueue.requester') }}: {{ ticket.contact.displayName }} · {{ t('triageQueue.received', { date: formatDateTime(ticket.createdAt, locale) }) }}
+        {{ t('triageQueue.requester') }}: {{ ticket.contentWithheld ? t('tickets.frozen.person') : ticket.contact.displayName }} · {{ t('triageQueue.received', { date: formatDateTime(ticket.createdAt, locale) }) }}
       </p>
       <p
         v-if="ticket.discard"
@@ -77,9 +80,13 @@ function discard(): void {
         {{ t('triageQueue.discard.stamp', { reason: t(`tickets.discard.reason.${ticket.discard.reason}`) }) }}
       </p>
     </header>
+    <FrozenNotice
+      :mark="ticket"
+      of="ticket"
+    />
 
     <section
-      v-if="!ticket.discard"
+      v-if="!ticket.discard && !isFrozen(ticket)"
       class="ticket__actions"
     >
       <form
@@ -135,7 +142,10 @@ function discard(): void {
       </p>
     </section>
 
-    <section class="ticket__thread">
+    <section
+      v-if="!ticket.contentWithheld"
+      class="ticket__thread"
+    >
       <h2>{{ t('triageQueue.messages.title') }}</h2>
       <ol class="ticket__messages">
         <li

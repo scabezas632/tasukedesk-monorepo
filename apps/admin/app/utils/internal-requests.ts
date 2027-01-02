@@ -7,8 +7,8 @@ import { topicRows } from './topic-tree';
  * ADR-0110 §2: a request to another product is opened from any ticket the agent reads, except a `CLOSED` or discarded one, or one they read only (ADR-0121 §3, a VIEWER). The API
  * decides the rest (who reads the ticket, which products take requests).
  */
-export const canOpenInternalRequest = (ticket: Pick<AgentTicketView, 'statusCategory' | 'discard' | 'readOnlyAccess' | 'erasedAt'>): boolean =>
-  ticket.readOnlyAccess !== true && ticket.erasedAt === undefined && ticket.statusCategory !== 'CLOSED' && ticket.discard === null;
+export const canOpenInternalRequest = (ticket: Pick<AgentTicketView, 'statusCategory' | 'discard' | 'readOnlyAccess' | 'erasedAt' | 'frozenAt'>): boolean =>
+  ticket.readOnlyAccess !== true && ticket.erasedAt === undefined && ticket.frozenAt === undefined && ticket.statusCategory !== 'CLOSED' && ticket.discard === null;
 
 /**
  * ADR-0110 §3: a dependency is open while its ticket is not solved, closed or discarded; the API stamps `resolvedAt` when it stops being open and clears it when the ticket reopens.

@@ -300,7 +300,7 @@ const bulk = createTicketBulkActions({
 });
 const bulkActions = computed(() => (view.value === undefined ? [] : bulkActionsOf(view.value)));
 const bulkType = ref<BulkActionType>();
-const bulkTickets = computed(() => selected.value.map((item) => ({ id: item.id, number: item.number, subject: item.subject ?? null })));
+const bulkTickets = computed(() => selected.value.map((item) => ({ id: item.id, number: item.number, subject: item.contentWithheld ? t('tickets.frozen.title') : (item.subject ?? null) })));
 const bulkValues = computed(() =>
   bulkType.value === undefined ? [] : bulkChoices(bulkType.value, { me: agent.value, lookup: lookup.value, tickets: bulkTickets.value, t, separator: t('common.pathSeparator') }),
 );
@@ -491,7 +491,10 @@ const oneStatus = computed(() => {
   return tab === undefined || tab === 'ACTIVE' ? undefined : t(`tickets.category.${tab}`);
 });
 /** The customer of the history is named by the name the rows show: the first row has it (they all are their tickets). */
-const customerName = computed(() => (filters.value.contactId === undefined ? undefined : store.value?.state.items[0]?.contact.displayName));
+const customerName = computed(() => {
+  const first = filters.value.contactId === undefined ? undefined : store.value?.state.items[0];
+  return first?.contentWithheld === true ? t('tickets.frozen.person') : first?.contact.displayName;
+});
 </script>
 
 <template>

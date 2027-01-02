@@ -24,6 +24,11 @@ describe('the table of contacts', () => {
     expect(row(wrapper, 'ct2').get('[data-part="name"]').text()).toBe('Tomás Pérez');
   });
 
+  it('says that the data of a contact are frozen in the place of the name (ADR-0191 §5)', () => {
+    const wrapper = make([{ id: 'ct3', displayName: 'Frozen data', companyId: null, companyName: null, frozenAt: '2026-10-08T07:00:00.000Z', contentWithheld: true }]);
+    expect(row(wrapper, 'ct3').get('[data-part="name"]').text()).toBe('Datos congelados');
+  });
+
   it('shows the e-mail under the name when the API gave it', () => {
     const wrapper = make([jane]);
     expect(row(wrapper, 'ct1').get('[data-part="email"]').text()).toBe('jane@acme.test');

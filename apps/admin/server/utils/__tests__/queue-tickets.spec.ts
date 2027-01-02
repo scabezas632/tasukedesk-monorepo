@@ -18,6 +18,13 @@ const summary = (ticketIds: string[], tickets: EscalationSummary['tickets']): Es
 });
 
 describe('queueTicketsOf', () => {
+  it('says of a ticket that its data are frozen, and that they are withheld, only when the API does (ADR-0191 §5)', () => {
+    const frozen = { frozenAt: '2026-10-08T07:00:00.000Z', contentWithheld: true } as const;
+    const ticket = { id: 'tk1', number: 'IBU-7', priority: 'HIGH', subject: null, excerpt: '' } as const;
+    expect(queueTicketsOf([{ ticketIds: ['tk1'], tickets: [{ ...ticket, ...frozen }] }] as never).tk1).toMatchObject(frozen);
+    expect(Object.keys(queueTicketsOf([{ ticketIds: ['tk1'], tickets: [ticket] }] as never).tk1!)).not.toContain('frozenAt');
+  });
+
   it('names each ticket by its number, subject, excerpt and priority, keeping the subject and the excerpt apart', () => {
     const tickets = queueTicketsOf([
       summary(['tk1', 'tk2'], [
