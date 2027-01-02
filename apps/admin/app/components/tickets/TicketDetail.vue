@@ -1493,14 +1493,14 @@ const onTouchEnd = (event: TouchEvent): void => {
 /* ADR-0068 §2: one column unless widened; the wrappers of the two columns are not boxes, so the side panel and the phone read as before. */
 .detail__columns,
 .detail__side,
+.detail__main {
+  display: contents;
+}
+
 .detail__withheld {
   margin: 0;
   padding: var(--space-4);
   color: var(--color-ink-muted);
-}
-
-.detail__main {
-  display: contents;
 }
 
 /* Widened: the activity takes the room on the left; the header, its notices and the escalations keep the width of the side panel on the right, and stay in sight. */
