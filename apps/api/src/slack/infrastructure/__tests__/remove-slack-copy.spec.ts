@@ -173,6 +173,28 @@ describe('RemoveSlackCopy', () => {
     expect(await directMessages.ofTickets([TICKET])).toHaveLength(1);
   });
 
+  it('deletes the other direct messages when Slack refuses one, and only that one is left to a person', async () => {
+    const [first, second] = [post(undefined, undefined, 'U0ADA'), post(undefined, undefined, 'U0ADA')];
+    for (const ts of [first, second]) await directMessages.record({ ticketId: TICKET, channelId: 'D0ADA', ts }, NOW);
+    slack.fail('chat.delete', 'cant_delete_message');
+
+    expect(await remove.execute({ kind: 'DIRECT_MESSAGES', ticketId: TICKET })).toEqual({ kind: 'STOPPED', reason: 'NOT_ALLOWED' });
+    expect(await directMessages.ofTickets([TICKET])).toEqual([{ ticketId: TICKET, channelId: 'D0ADA', ts: first }]);
+    expect(left()).not.toContain(second);
+  });
+
+  it('gets to the last direct message when Slack refuses more of them than one run asks for', async () => {
+    const sent = Array.from({ length: 42 }, () => post(undefined, undefined, 'U0ADA'));
+    for (const ts of sent) await directMessages.record({ ticketId: TICKET, channelId: 'D0ADA', ts }, NOW);
+    for (let n = 0; n < 41; n += 1) slack.fail('chat.delete', 'cant_delete_message');
+    const wanted = { kind: 'DIRECT_MESSAGES', ticketId: TICKET };
+
+    const halted = await remove.execute(wanted);
+    expect(halted).toMatchObject({ kind: 'LATER' });
+    expect(await remove.execute(wanted, halted.kind === 'LATER' ? halted.position : undefined)).toEqual({ kind: 'STOPPED', reason: 'NOT_ALLOWED' });
+    expect((await directMessages.ofTickets([TICKET])).map(({ ts }) => ts)).toEqual(sent.slice(0, 41));
+  });
+
   it('refuses a trace it does not know', async () => {
     await expect(remove.execute({ kind: 'OTHER' })).rejects.toThrow();
   });

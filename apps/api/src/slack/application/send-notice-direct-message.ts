@@ -118,7 +118,8 @@ export class SendNoticeDirectMessage {
     try {
       await this.deps.sent.record(message, this.deps.clock.now());
     } catch {
-      this.deps.logger.warn('slack_direct_message_not_recorded', { ...ids, ticketId: message.ticketId });
+      // With these a person can still find it in Slack once its ticket is erased.
+      this.deps.logger.warn('slack_direct_message_not_recorded', { ...ids, ...message });
     }
   }
 }

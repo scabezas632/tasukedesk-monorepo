@@ -84,7 +84,7 @@ La tarea `privacy.remove-external-copy` elimina [una copia en Slack, Linear o Gm
 
 | Línea | Qué dice |
 |---|---|
-| `slack_direct_message_not_recorded` | Un mensaje directo de Slack salió, pero no se pudo anotar: si su ticket se borra, nadie lo va a encontrar |
+| `slack_direct_message_not_recorded` | Un mensaje directo de Slack salió, pero no se pudo anotar: si su ticket se borra, nadie lo va a encontrar. Se elimina a mano con el `channelId` y el `ts` de este registro |
 | `external_copy_not_removed` | Un intento que falló: `destination`, `removalId` y `reason`, el nombre del error. Se intenta otra vez durante un día y después queda para una persona |
 
 Nunca lleva lo que respondió el servicio, porque podría nombrar a alguien.

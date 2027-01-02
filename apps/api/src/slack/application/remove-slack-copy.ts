@@ -55,7 +55,7 @@ export class RemoveSlackCopy {
     const wanted = traceOf(trace);
     let calls = 0;
     const spend = (): Halt | undefined => (calls++ < SLACK_CALLS_PER_RUN ? undefined : this.nextRun());
-    return wanted.kind === 'DIRECT_MESSAGES' ? this.directMessages(wanted.ticketId, spend) : this.thread(wanted, spend, position);
+    return wanted.kind === 'DIRECT_MESSAGES' ? this.directMessages(wanted.ticketId, spend, position) : this.thread(wanted, spend, position);
   }
 
   private async thread(trace: Extract<SlackCopyTrace, { kind: 'THREAD' | 'TEXTS' }>, spend: () => Halt | undefined, position: ExternalTrace = {}): Promise<CopyRemoval> {
@@ -103,14 +103,19 @@ export class RemoveSlackCopy {
     return { kind: 'REMOVED', peopleWrote };
   }
 
-  /** The rows are what is left to do, also the ones of messages sent after the copy was found. */
-  private async directMessages(ticketId: string, spend: () => Halt | undefined): Promise<CopyRemoval> {
+  /** The rows are what is left to do, also the ones of messages sent after the copy was found. `position`: the ones that Slack refused, which are not asked for again. */
+  private async directMessages(ticketId: string, spend: () => Halt | undefined, position: ExternalTrace = {}): Promise<CopyRemoval> {
+    const refused = new Set(position['refused'] ?? []);
     for (const message of await this.deps.directMessages.ofTickets([ticketId])) {
+      const place = `${message.channelId} ${message.ts}`;
+      if (refused.has(place)) continue;
       const halt = await this.delete(message.channelId, message.ts, spend);
-      if (halt !== undefined) return halt;
-      await this.deps.directMessages.forget(message);
+      if (halt === undefined) await this.deps.directMessages.forget(message);
+      // Each one is in a conversation of its own: that Slack refuses one says nothing of the others.
+      else if (halt.kind === 'STOPPED' && halt.reason === 'NOT_ALLOWED') refused.add(place);
+      else return halt.kind === 'STOPPED' ? halt : { ...halt, position: { refused: [...refused] } };
     }
-    return { kind: 'REMOVED', peopleWrote: false };
+    return refused.size > 0 ? { kind: 'STOPPED', reason: 'NOT_ALLOWED' } : { kind: 'REMOVED', peopleWrote: false };
   }
 
   /** `undefined` when it is gone. */

@@ -207,7 +207,7 @@ describe('SendNoticeDirectMessage', () => {
     expect(await send.execute(command, 'run1')).toEqual({ kind: 'DONE' });
 
     expect(posted).toHaveLength(1);
-    expect(logger.warnings).toEqual([{ event: 'slack_direct_message_not_recorded', fields: { noticeId: NOTICE, recipientId: AGENT, ticketId: TICKET } }]);
+    expect(logger.warnings).toEqual([{ event: 'slack_direct_message_not_recorded', fields: { noticeId: NOTICE, recipientId: AGENT, ticketId: TICKET, channelId: expect.any(String) as string, ts: expect.any(String) as string } }]);
   });
 
   it('logs ids only, never the e-mail, the subject or a name', async () => {
