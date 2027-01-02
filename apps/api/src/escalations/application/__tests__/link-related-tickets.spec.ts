@@ -208,6 +208,14 @@ describe('escalating a ticket with related tickets (ADR-0076 §2)', () => {
       expectOk(await escalations.save(escalation));
       expect(await run(escalationId)).toEqual({ linked: 0, skipped: [{ ticketId: first, reason: 'ESCALATION_CLOSED' }] });
     });
+
+    it('records them as left out when the data of the escalated ticket were frozen before the link ran (ADR-0191 §5)', async () => {
+      const first = relatedTicket(1);
+      const escalationId = await escalate();
+      tickets.put({ id: ORIGIN, productId: PRODUCT, ownerTeamId: HELP_DESK, place: 'ON_HOLD', frozen: true });
+      expect(await run(escalationId)).toEqual({ linked: 0, skipped: [{ ticketId: first, reason: 'FROZEN' }] });
+    });
+
     it('passes by a ticket linked by an earlier run when it runs again after the escalation closed', async () => {
       const first = relatedTicket(1);
       const escalationId = await escalate();

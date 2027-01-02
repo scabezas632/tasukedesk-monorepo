@@ -227,6 +227,12 @@ describe('SplitTicket to another product (ADR-0095 §10)', () => {
       for (const secret of [REASON, SECRET_BODY, 'Jane', 'crash']) expect(text).not.toContain(secret);
     });
 
+    it('freezes the new one at its end when the original will be (ADR-0191 §5)', async () => {
+      await putOrigin({ freezesAtEnd: true });
+      const { ticketId } = expectOk(await run());
+      expect((await ticket(ticketId)).freezesAtEnd).toBe(true);
+    });
+
     it('splits a SOLVED original too: the other refusals of a move do not apply', async () => {
       await putOrigin({ state: { type: 'PRODUCT', statusId: STATUS, statusCategory: 'SOLVED', workflowVersion: 2 } });
       expect(expectOk(await run()).created).toBe(true);
