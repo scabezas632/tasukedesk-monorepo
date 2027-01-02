@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Attachment } from '@tasuke/sdk';
 import es from '../../../../i18n/locales/es.json';
 import MessageAttachments from '../MessageAttachments.vue';
@@ -33,7 +33,7 @@ describe('the files of a message', () => {
     const wrapper = make({ attachments: [file('a', { scanStatus: 'UNSCANNABLE' })] });
     const link = wrapper.get('[data-part="attachment-download"]');
     const notice = wrapper.get('[data-part="attachment-unscannable"]');
-    expect(link.attributes('href')).toBe('/api/tickets/t1/attachments/a');
+    expect(link.text()).toBe('a.pdf');
     expect(notice.text()).toContain('No se pudo analizar');
     expect(notice.text()).toContain('El antivirus no pudo revisar este archivo. Ábrelo solo si confías en quien lo envió.');
     expect(link.attributes('aria-describedby')).toBe(notice.attributes('id'));
@@ -46,6 +46,57 @@ describe('the files of a message', () => {
 
   it.each(['CLEAN', 'NOT_SCANNED', 'PENDING', 'INFECTED'] as const)('warns of nothing about a file %s', (scanStatus) => {
     expect(make({ attachments: [file('a', { scanStatus })] }).find('[data-part="attachment-unscannable"]').exists()).toBe(false);
+  });
+
+  // ADR-0195 §1: nobody downloads a file the antivirus could not look into without being told what it is and saying yes.
+  describe('downloading a file the antivirus could not check', () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const open = (overrides: Partial<Attachment> = {}) => {
+      const fetched = vi.fn(() => Promise.resolve(new Response('{}', { status: 410, headers: { 'content-type': 'application/problem+json' } })));
+      vi.stubGlobal('fetch', fetched);
+      const wrapper = make({ attachments: [file('a', { scanStatus: 'UNSCANNABLE', ...overrides })] });
+      return { wrapper, fetched, dialog: () => wrapper.find<HTMLDialogElement>('dialog') };
+    };
+
+    it('asks first, naming the file, and downloads nothing until the agent says so', async () => {
+      const { wrapper, fetched, dialog } = open();
+      await wrapper.get('[data-part="attachment-download"]').trigger('click');
+      expect(dialog().element.open).toBe(true);
+      expect(dialog().text()).toContain('¿Descargar un archivo sin revisar?');
+      expect(dialog().text()).toContain('a.pdf');
+      expect(fetched).not.toHaveBeenCalled();
+    });
+
+    it('downloads it through the BFF once the agent says so, and closes the question', async () => {
+      const { wrapper, fetched, dialog } = open();
+      await wrapper.get('[data-part="attachment-download"]').trigger('click');
+      await wrapper.get('[data-part="unscannable-download"]').trigger('click');
+      expect(fetched.mock.calls.map(([url]: unknown[]) => url)).toEqual(['/api/tickets/t1/attachments/a']);
+      expect(dialog().element.open).toBe(false);
+    });
+
+    it('downloads nothing when the agent thinks better of it, and asks again the next time', async () => {
+      const { wrapper, fetched, dialog } = open();
+      await wrapper.get('[data-part="attachment-download"]').trigger('click');
+      await wrapper.get('[data-part="unscannable-cancel"]').trigger('click');
+      expect(dialog().element.open).toBe(false);
+      await wrapper.get('[data-part="attachment-download"]').trigger('click');
+      expect(dialog().element.open).toBe(true);
+      expect(fetched).not.toHaveBeenCalled();
+    });
+
+    it('has no address to open in another tab, which would skip the question', () => {
+      const { wrapper } = open();
+      expect(wrapper.find('a').exists()).toBe(false);
+      expect(wrapper.html()).not.toContain('/api/tickets/t1/attachments/a');
+    });
+
+    it.each(['CLEAN', 'NOT_SCANNED'] as const)('asks nothing about a file %s', async (scanStatus) => {
+      const { wrapper, fetched, dialog } = open({ scanStatus });
+      await wrapper.get('[data-part="attachment-download"]').trigger('click');
+      expect(fetched).toHaveBeenCalledOnce();
+      expect(dialog().exists()).toBe(false);
+    });
   });
 
   it('names its list by the label given, the files of the message otherwise', () => {

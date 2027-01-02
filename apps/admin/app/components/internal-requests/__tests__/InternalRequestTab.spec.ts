@@ -84,6 +84,16 @@ describe('the tab of a request to another product (ADR-0110 §4, §5)', () => {
     wrapper.unmount();
   });
 
+  // ADR-0195 §1
+  it('offers a file of the text the antivirus could not check as a question, not as a link', () => {
+    const ZIP = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
+    const zip = { id: ZIP, filename: 'planos.zip', contentType: 'application/zip', size: 2048, scanStatus: 'UNSCANNABLE' as const, expiredAt: null };
+    const reply = { id: 'dm3', author: { kind: 'PRODUCT' as const, agentId: null, displayName: 'TI' }, body: `Mira [planos.zip](attachment:${ZIP})`, bodyFormat: 'MARKDOWN' as const, createdAt: '2026-10-08T11:30:00.000Z', attachments: [zip] };
+    const wrapper = tab(dependency({ messages: [...dependency().messages, reply] }));
+    expect(wrapper.findAll('[data-part="request-message"]')[2]?.get('[data-part="inline-file"]').element.tagName).toBe('BUTTON');
+    wrapper.unmount();
+  });
+
   it('gives the interlocutor the composer, which says the customer never sees it and why they answer', async () => {
     const send = vi.fn(() => Promise.resolve(true));
     const wrapper = tab(dependency(), send);

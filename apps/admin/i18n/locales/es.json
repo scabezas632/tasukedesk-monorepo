@@ -1024,6 +1024,11 @@
       },
       "unscannable": "El antivirus no pudo revisar este archivo. Ábrelo solo si confías en quien lo envió.",
       "unscannableToSend": "El antivirus no pudo revisar {names}. Envía solo archivos en los que confíes.",
+      "unscannableDownload": {
+        "title": "¿Descargar un archivo sin revisar?",
+        "text": "El antivirus no pudo revisar «{name}»: puede tener contraseña o ser demasiado grande. Descárgalo solo si confías en quien lo envió.",
+        "go": "Descargar de todos modos"
+      },
       "derived": "Generado del correo · solo agentes",
       "expired": "Adjunto expirado",
       "inField": "Campo: {field}",

@@ -2,13 +2,15 @@
 // @vitest-environment-options { "url": "https://desk.example.test/inbox/t-1" }
 // (the panel is served over https, as the subset's links are: a link to its own pages is one of them)
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import MessageMarkdown from '../MessageMarkdown.vue';
 
 const IMAGE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e6f';
 const FILE = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e70';
 const make = (body: string, props: Record<string, unknown> = {}) =>
   mount(MessageMarkdown, { props: { body, imageSource: (id: string) => `/preview/${id}`, fileHref: (id: string) => `/download/${id}`, ...props } });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('a message written in the subset (ADR-0087 §8)', () => {
   it('draws real headings under the thread outline, real lists, quotes and code', () => {
@@ -71,6 +73,25 @@ describe('a message written in the subset (ADR-0087 §8)', () => {
     const file = wrapper.get('[data-part="inline-file"]');
     expect(file.text()).toBe('log.txt');
     expect(file.attributes()).toMatchObject({ href: `/download/${FILE}`, download: 'log.txt' });
+  });
+
+  // ADR-0195 §1: a file within the text asks like one under it.
+  it('asks before downloading a file of the text the antivirus could not check, and only then', async () => {
+    const fetched = vi.fn(() => Promise.resolve(new Response('{}', { status: 410, headers: { 'content-type': 'application/problem+json' } })));
+    vi.stubGlobal('fetch', fetched);
+    const wrapper = make(`[planos.zip](attachment:${FILE}) y [log.txt](attachment:${IMAGE})`, { fileUnscannable: (id: string) => id === FILE });
+    const [locked, clean] = wrapper.findAll('[data-part="inline-file"]');
+    expect([locked!.element.tagName, clean!.element.tagName]).toEqual(['BUTTON', 'A']);
+    await locked!.trigger('click');
+    const dialog = wrapper.get<HTMLDialogElement>('dialog');
+    expect(dialog.element.open).toBe(true);
+    expect(dialog.text()).toContain('planos.zip');
+    expect(fetched).not.toHaveBeenCalled();
+    await wrapper.get('[data-part="unscannable-download"]').trigger('click');
+    expect(fetched.mock.calls.map(([url]: unknown[]) => url)).toEqual([`/download/${FILE}`]);
+    expect(dialog.element.open).toBe(false);
+    await clean!.trigger('click');
+    expect(fetched).toHaveBeenCalledTimes(2);
   });
 
   it('shows the words of an image it has no source for (a signature image until it has its own route), and the name of a file it cannot offer', () => {

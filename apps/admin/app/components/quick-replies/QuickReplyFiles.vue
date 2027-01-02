@@ -8,6 +8,7 @@ import { bodyReasonKey } from '../../utils/rich-text';
 import { fileRefusalOf, isPreviewableFile, MAX_QUICK_REPLY_FILES, quickReplyFileUrl } from '../../utils/quick-replies';
 import UiButton from '../ui/UiButton.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import UnscannableDownloadDialog from '../tickets/UnscannableDownloadDialog.vue';
 import UnscannableNotice from '../tickets/UnscannableNotice.vue';
 
 /**
@@ -44,6 +45,14 @@ async function add(event: Event): Promise<void> {
   } finally {
     busy.value = false;
   }
+}
+
+/** ADR-0195 §1: the file the antivirus could not look into whose download waits for the agent's answer. */
+const asking = ref<string>();
+const start = (file: CannedResponseAttachment): void => void (unscannable(file) ? (asking.value = file.id) : download(file));
+function confirmed(file: CannedResponseAttachment): void {
+  asking.value = undefined;
+  void download(file);
 }
 
 /** The download through the BFF: fetched first and saved only when it arrived, so a refusal (a file held back meanwhile) is said in words. */
@@ -123,8 +132,9 @@ async function remove(file: CannedResponseAttachment): Promise<void> {
           variant="quiet"
           :aria-label="t('config.quickReplies.files.downloadOf', { name: file.fileName })"
           :aria-describedby="unscannable(file) ? `${id}-unscannable-${file.id}` : undefined"
+          :aria-haspopup="unscannable(file) ? 'dialog' : undefined"
           data-part="quick-reply-file-download"
-          @click="download(file)"
+          @click="start(file)"
         >
           {{ t('config.quickReplies.files.download') }}
         </UiButton>
@@ -137,6 +147,13 @@ async function remove(file: CannedResponseAttachment): Promise<void> {
         >
           {{ t('config.quickReplies.files.remove') }}
         </UiButton>
+        <UnscannableDownloadDialog
+          v-if="unscannable(file)"
+          :open="asking === file.id"
+          :name="file.fileName"
+          @close="asking = undefined"
+          @download="confirmed(file)"
+        />
       </li>
     </ul>
     <p

@@ -57,6 +57,7 @@ const fileHrefOf = (message: RequestMessage) => (attachmentId: string): string |
   const file = fileOf(message, attachmentId);
   return file !== undefined && !isExpired(file) && isDownloadable(file) ? urlOf(attachmentId, false) : undefined;
 };
+const fileUnscannableOf = (message: RequestMessage) => (attachmentId: string): boolean => fileOf(message, attachmentId)?.scanStatus === 'UNSCANNABLE';
 /** The files the text does not already show in its place. */
 const listedAttachments = (message: RequestMessage): RequestMessage['attachments'] => {
   if (message.bodyFormat !== 'MARKDOWN') return message.attachments;
@@ -146,6 +147,7 @@ const listedAttachments = (message: RequestMessage): RequestMessage['attachments
                 :body="message.body"
                 :image-source="imageSourceOf(message)"
                 :file-href="fileHrefOf(message)"
+                :file-unscannable="fileUnscannableOf(message)"
               />
               <p
                 v-else

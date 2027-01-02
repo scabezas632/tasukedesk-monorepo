@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { parseMessageMarkdown } from '@tasuke/sdk';
 import type { MarkdownBlock, MarkdownInline, MarkdownList } from '@tasuke/sdk';
-import { Fragment, computed, h, reactive } from 'vue';
+import { Fragment, computed, h, reactive, shallowRef } from 'vue';
 import type { Component, VNode, VNodeArrayChildren } from 'vue';
 import { downloadAttachment } from '../../utils/attachments';
 import { problemMessageKey } from '../../utils/problem';
 import { MESSAGE_LINK_REL, linkedParts, outboundHref, webAddressOf } from '../../utils/outbound-links';
 import { isAllowedLink } from '../../utils/rich-text';
+import UnscannableDownloadDialog from './UnscannableDownloadDialog.vue';
 
 /**
  * A body written in the closed markdown subset (ADR-0087 §8): parsed with the SDK's parser and drawn as Vue nodes, one per element of the subset, so no HTML
@@ -24,6 +25,8 @@ const props = defineProps<{
   imageSource: (attachmentId: string) => string | undefined;
   /** The download address of an inline file; `undefined` shows its name, not a link. */
   fileHref?: (attachmentId: string) => string | undefined;
+  /** True for an inline file the antivirus could not look into: it is asked about before its download (ADR-0195 §1). */
+  fileUnscannable?: (attachmentId: string) => boolean;
   /** What draws an inline image in place of a plain one, given what that one would have (the images of an article, which may move). */
   image?: Component;
   /** In a signature an image is a logo or a badge: kept to the height of a few lines. */
@@ -41,6 +44,15 @@ const blocks = computed((): readonly MarkdownBlock[] | undefined => {
 
 const broken = reactive(new Set<string>());
 const failures = reactive(new Map<string, string>());
+
+/** The file whose download waits for the reader's answer; its name stays while the question closes. */
+const asking = shallowRef({ open: false, href: '', attachmentId: '', name: '' });
+const answered = (): void => void (asking.value = { ...asking.value, open: false });
+function confirmed(): void {
+  const { href, attachmentId, name } = asking.value;
+  answered();
+  void download(href, attachmentId, name);
+}
 
 async function download(href: string, attachmentId: string, name: string): Promise<void> {
   failures.delete(attachmentId);
@@ -103,20 +115,32 @@ function inline(node: MarkdownInline, key: number, insideLink: boolean): VNode |
       const chip =
         href === undefined
           ? h('span', { class: 'markdown__file markdown__file--absent', 'data-part': 'inline-file' }, node.name)
-          : h(
-              'a',
-              {
-                class: 'markdown__file',
-                href,
-                download: node.name,
-                'data-part': 'inline-file',
-                onClick: (event: MouseEvent) => {
-                  event.preventDefault();
-                  void download(href, node.attachmentId, node.name);
+          : props.fileUnscannable?.(node.attachmentId) === true
+            ? h(
+                'button', // not a link: one could be opened in another tab, past the question
+                {
+                  type: 'button',
+                  class: 'markdown__file',
+                  'aria-haspopup': 'dialog',
+                  'data-part': 'inline-file',
+                  onClick: () => (asking.value = { open: true, href, attachmentId: node.attachmentId, name: node.name }),
                 },
-              },
-              node.name,
-            );
+                node.name,
+              )
+            : h(
+                'a',
+                {
+                  class: 'markdown__file',
+                  href,
+                  download: node.name,
+                  'data-part': 'inline-file',
+                  onClick: (event: MouseEvent) => {
+                    event.preventDefault();
+                    void download(href, node.attachmentId, node.name);
+                  },
+                },
+                node.name,
+              );
       return failure === undefined ? h('span', { key }, [chip]) : h('span', { key }, [chip, ' ', h('span', { class: 'markdown__error', role: 'alert' }, failure)]);
     }
     default:
@@ -159,6 +183,13 @@ const Body = (): VNode | VNode[] => (blocks.value === undefined ? h('p', { class
     data-part="markdown"
   >
     <Body />
+    <UnscannableDownloadDialog
+      v-if="fileUnscannable !== undefined"
+      :open="asking.open"
+      :name="asking.name"
+      @close="answered"
+      @download="confirmed"
+    />
   </div>
 </template>
 
@@ -241,6 +272,17 @@ const Body = (): VNode | VNode[] => (blocks.value === undefined ? h('p', { class
   font-size: var(--text-sm);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
+}
+
+/* The file that is asked about before its download: a button with the look of the links beside it. */
+.markdown :deep(button.markdown__file) {
+  font-family: inherit;
+  color: var(--color-action-text);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  background: none;
+  cursor: pointer;
 }
 
 .markdown :deep(.markdown__file--absent) {

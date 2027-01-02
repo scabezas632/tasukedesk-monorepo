@@ -1024,6 +1024,11 @@
       },
       "unscannable": "The antivirus could not check this file. Open it only if you trust who sent it.",
       "unscannableToSend": "The antivirus could not check {names}. Send only files you trust.",
+      "unscannableDownload": {
+        "title": "Download an unchecked file?",
+        "text": "The antivirus could not check “{name}”: it may have a password or be too large. Download it only if you trust who sent it.",
+        "go": "Download anyway"
+      },
       "derived": "Made from the e-mail · agents only",
       "expired": "Expired attachment",
       "inField": "Field: {field}",

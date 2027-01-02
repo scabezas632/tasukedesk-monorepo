@@ -69,6 +69,7 @@ const submit = async (wrapper: W): Promise<void> => {
 };
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
 
@@ -271,6 +272,20 @@ describe('the form of a quick reply (ADR-0080 §4, §6)', () => {
     expect(notice.text()).toContain('Ábrelo solo si confías en quien lo envió.');
     expect(download.attributes('aria-describedby')).toBe(notice.attributes('id'));
     expect(wrapper.find('[data-part="quick-reply-file-preview"]').exists()).toBe(false);
+  });
+
+  // ADR-0195 §1: under the text and within it.
+  it('asks before downloading a file the antivirus could not check', async () => {
+    const fetched = vi.fn(() => Promise.resolve(new Response('{}', { status: 410, headers: { 'content-type': 'application/problem+json' } })));
+    vi.stubGlobal('fetch', fetched);
+    const { wrapper } = make({ reply: { ...REPLY, attachments: [{ id: 'f1', fileName: 'planos.zip', size: 3, scanStatus: 'UNSCANNABLE' }] } });
+    const files = wrapper.get('[data-part="quick-reply-files"]');
+    await files.get('[data-part="quick-reply-file-download"]').trigger('click');
+    expect(files.get<HTMLDialogElement>('dialog').element.open).toBe(true);
+    expect(files.get('dialog').text()).toContain('planos.zip');
+    expect(fetched).not.toHaveBeenCalled();
+    await files.get('[data-part="unscannable-download"]').trigger('click');
+    expect(fetched).toHaveBeenCalledOnce();
   });
 
   it('adds files only to a saved reply, and shows each one with what the scanner said', () => {

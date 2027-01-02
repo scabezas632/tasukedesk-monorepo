@@ -222,6 +222,7 @@ const fileHrefOf = (message: Message) => (attachmentId: string): string | undefi
   const file = fileOf(message, attachmentId);
   return file !== undefined && !isExpired(file) && isDownloadable(file) ? attachmentUrl(props.ticketId, attachmentId) : undefined;
 };
+const fileUnscannableOf = (message: Message) => (attachmentId: string): boolean => fileOf(message, attachmentId)?.scanStatus === 'UNSCANNABLE';
 /**
  * A signature's images are files of the product's signature, never of the ticket (ADR-0087 §5): shown inline through the product's route, which any agent of the
  * product may read; a file the scanner holds back or removed since shows its words (`MessageMarkdown` falls back on a broken image).
@@ -330,6 +331,7 @@ const markOf = (message: Message, name: string): SelectMark => {
             :body="item.message.body"
             :image-source="imageSourceOf(item.message)"
             :file-href="fileHrefOf(item.message)"
+            :file-unscannable="fileUnscannableOf(item.message)"
           />
         </template>
       </InternalNote>
@@ -382,6 +384,7 @@ const markOf = (message: Message, name: string): SelectMark => {
             :body="item.message.body"
             :image-source="imageSourceOf(item.message)"
             :file-href="fileHrefOf(item.message)"
+            :file-unscannable="fileUnscannableOf(item.message)"
           />
         </div>
         <p

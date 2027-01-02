@@ -764,6 +764,14 @@ describe('messages written in the closed markdown subset', () => {
     expect(answer.findAll('[data-part="message-attachments"] li').map((item) => item.text())).toEqual([expect.stringContaining('factura.pdf')]);
   });
 
+  // ADR-0195 §1
+  it('offers a file of the text the antivirus could not check as a question, not as a link', () => {
+    const [customer, note, reply] = messages();
+    const locked = { ...reply!, attachments: reply!.attachments.map((item) => (item.id === FILE ? { ...item, scanStatus: 'UNSCANNABLE' as const } : item)) };
+    const answer = make({ messages: [customer!, note!, locked] }).findAll('article')[2]!;
+    expect(answer.get('[data-part="inline-file"]').element.tagName).toBe('BUTTON');
+  });
+
   // ADR-0087 §5: a signature's images are files of the product's signature, shown inline through its BFF route; never a file of the ticket.
   it('shows the images of a reply signature from the signature files of the ticket product', () => {
     const LOGO = '0195f3a8-7c1e-7b2a-9d4e-1a2b3c4d5e72';

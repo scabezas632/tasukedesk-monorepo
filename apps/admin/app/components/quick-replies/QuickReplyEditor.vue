@@ -83,6 +83,7 @@ const fileHref = (attachmentId: string): string | undefined => {
   const file = fileOf(attachmentId);
   return props.reply !== undefined && file !== undefined && file.scanStatus !== 'PENDING' && file.scanStatus !== 'INFECTED' ? quickReplyFileUrl(props.reply.id, attachmentId) : undefined;
 };
+const fileUnscannable = (attachmentId: string): boolean => fileOf(attachmentId)?.scanStatus === 'UNSCANNABLE';
 const known = (attachmentId: string): boolean => fileOf(attachmentId) !== undefined;
 const uploadError = ref<string>();
 /** A file put in the text goes to the saved reply first; a refusal is said under the text. */
@@ -351,6 +352,7 @@ async function submit(): Promise<void> {
           :body="preview"
           :image-source="imageSource"
           :file-href="fileHref"
+          :file-unscannable="fileUnscannable"
         />
         <p
           v-else

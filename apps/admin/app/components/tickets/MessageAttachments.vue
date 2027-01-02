@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import type { Attachment } from '@tasuke/sdk';
-import { onBeforeUnmount, reactive, useId, watch } from 'vue';
+import { onBeforeUnmount, reactive, ref, useId, watch } from 'vue';
 import { attachmentUrl, downloadAttachment, fetchAttachmentBlob, formatBytes, isDownloadable, isExpired, isPlayable, isPreviewable } from '../../utils/attachments';
 import { formatDate } from '../../utils/format';
 import { problemMessageKey } from '../../utils/problem';
+import UnscannableDownloadDialog from './UnscannableDownloadDialog.vue';
 import UnscannableNotice from './UnscannableNotice.vue';
 
 /**
  * The files of a message (ADR-0049): each one downloads through the BFF with the agent's session, never from the API or the store; a raster image shows a small
- * preview through the same route. A file nobody scanned says so; one the scanner could not look into carries a warning beside its link (ADR-0193 §4) and no preview;
+ * preview through the same route. A file nobody scanned says so; one the scanner could not look into carries a warning beside its name (ADR-0193 §4), no preview,
+ * and a question before its download (ADR-0195 §1), so it is a button: a link could be opened in another tab, past the question;
  * one it holds back is shown blocked, with no link. An expired one (ADR-0072 §8) keeps its
  * place as «Adjunto expirado», with its type and size, no name and nothing to open. A file whose retention runs out between the read and the click answers 410
  * ATTACHMENT_EXPIRED: the download says why, under the file, instead of saving a broken one. A webm or mp4 video (ADR-0123 §5) is fetched whole through the same route
@@ -76,6 +78,13 @@ onBeforeUnmount(() => {
   for (const url of videos.values()) URL.revokeObjectURL(url);
   videos.clear();
 });
+
+/** The file whose download waits for the agent's answer. */
+const asking = ref<string>();
+function confirmed(attachment: Attachment): void {
+  asking.value = undefined;
+  void download(attachment);
+}
 
 async function download(attachment: Attachment): Promise<void> {
   failures.delete(attachment.id);
@@ -159,12 +168,20 @@ async function download(attachment: Attachment): Promise<void> {
             data-part="attachment-error"
           >{{ t('tickets.attachments.videoFailed') }}</span>
         </template>
+        <button
+          v-if="isUnscannable(attachment)"
+          type="button"
+          class="attached__link attached__link--ask"
+          aria-haspopup="dialog"
+          :aria-describedby="noticeId(attachment)"
+          data-part="attachment-download"
+          @click="asking = attachment.id"
+        >{{ attachment.filename }}</button>
         <a
-          v-if="isDownloadable(attachment)"
+          v-else-if="isDownloadable(attachment)"
           class="attached__link"
           :href="fileUrl(attachment.id)"
           :download="attachment.filename"
-          :aria-describedby="isUnscannable(attachment) ? noticeId(attachment) : undefined"
           data-part="attachment-download"
           @click.prevent="download(attachment)"
         >{{ attachment.filename }}</a>
@@ -177,6 +194,13 @@ async function download(attachment: Attachment): Promise<void> {
           v-if="isUnscannable(attachment)"
           :id="noticeId(attachment)"
           class="attached__notice"
+        />
+        <UnscannableDownloadDialog
+          v-if="isUnscannable(attachment)"
+          :open="asking === attachment.id"
+          :name="attachment.filename ?? ''"
+          @close="asking = undefined"
+          @download="confirmed(attachment)"
         />
         <span class="attached__meta">{{ formatBytes(attachment.size, locale) }}<template v-if="attachment.scanStatus === 'NOT_SCANNED' && !attachment.derived"> · {{ t('tickets.attachments.notScanned') }}</template></span>
         <span
@@ -246,6 +270,20 @@ async function download(attachment: Attachment): Promise<void> {
 .attached__blocked {
   overflow-wrap: anywhere;
   font-size: var(--text-sm);
+}
+
+/* A button that reads as the links beside it. */
+.attached__link--ask {
+  justify-self: start;
+  padding: 0;
+  font-family: inherit;
+  color: var(--color-action-text);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  background: none;
+  border: 0;
+  cursor: pointer;
 }
 
 .attached__notice {
