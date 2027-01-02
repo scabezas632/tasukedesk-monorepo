@@ -15,10 +15,13 @@ import type { TenantContext } from '../shared/infrastructure/tenancy/tenant-cont
 import { DataRetentionSchema } from './infrastructure/persistence/data-retention.schema.js';
 import type { DataRetentionDoc } from './infrastructure/persistence/data-retention.schema.js';
 import { MongoDataRetentionStore } from './infrastructure/persistence/mongo-data-retention.store.js';
+import { ExternalRemovalSchema } from './infrastructure/persistence/external-removal.schema.js';
+import type { ExternalRemovalDoc } from './infrastructure/persistence/external-removal.schema.js';
+import { MongoExternalRemovals } from './infrastructure/persistence/mongo-external-removals.js';
 import { MongoPersonalDataRequestStore } from './infrastructure/persistence/mongo-personal-data-request.store.js';
 import { PersonalDataRequestSchema } from './infrastructure/persistence/personal-data-request.schema.js';
 import type { PersonalDataRequestDoc } from './infrastructure/persistence/personal-data-request.schema.js';
-import { DATA_RETENTION_MODEL, DATA_RETENTION_STORE, PERSONAL_DATA_REQUEST_MODEL, PERSONAL_DATA_REQUEST_STORE } from './privacy.tokens.js';
+import { DATA_RETENTION_MODEL, DATA_RETENTION_STORE, EXTERNAL_REMOVAL_MODEL, EXTERNAL_REMOVALS, PERSONAL_DATA_REQUEST_MODEL, PERSONAL_DATA_REQUEST_STORE } from './privacy.tokens.js';
 
 /** Registers the payload contract of every privacy event before the dispatcher starts (ADR-0021): an event without one is refused by the outbox mapper. */
 @Injectable()
@@ -30,7 +33,7 @@ class PrivacyEventRegistration implements OnModuleInit {
   }
 }
 
-/** The stores of the requests about personal data and of how long data is kept (ADR-0191): apart from the use cases, so that a command may open them alone. */
+/** The stores of the requests about personal data, of how long data is kept and of what is left to remove outside (ADR-0191): apart from the use cases, so that a command may open them alone. */
 @Module({
   imports: [MongoModule, EventingModule],
   providers: [
@@ -46,8 +49,14 @@ class PrivacyEventRegistration implements OnModuleInit {
       useFactory: (model: Model<DataRetentionDoc>, writer: AggregateWriter, tenants: TenantContext) => new MongoDataRetentionStore(new TenantScopedCollection(model, tenants), writer),
       inject: [DATA_RETENTION_MODEL, AGGREGATE_WRITER, TENANT_CONTEXT],
     },
+    { provide: EXTERNAL_REMOVAL_MODEL, useFactory: (models: TenantModels) => models.model<ExternalRemovalDoc>('ExternalRemoval', ExternalRemovalSchema), inject: [TENANT_MODELS] },
+    {
+      provide: EXTERNAL_REMOVALS,
+      useFactory: (model: Model<ExternalRemovalDoc>, tenants: TenantContext) => new MongoExternalRemovals(new TenantScopedCollection(model, tenants)),
+      inject: [EXTERNAL_REMOVAL_MODEL, TENANT_CONTEXT],
+    },
     PrivacyEventRegistration,
   ],
-  exports: [DATA_RETENTION_STORE, PERSONAL_DATA_REQUEST_STORE],
+  exports: [DATA_RETENTION_STORE, EXTERNAL_REMOVALS, PERSONAL_DATA_REQUEST_STORE],
 })
 export class PrivacyStoreModule {}

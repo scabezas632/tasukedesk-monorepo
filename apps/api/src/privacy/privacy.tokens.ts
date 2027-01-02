@@ -34,6 +34,9 @@ export const TICKET_CORRECTOR = Symbol('TicketCorrector');
 export const CONTACT_CORRECTOR = Symbol('ContactCorrector');
 /** The registry of what each integration copied outside (`ExternalCopiesModule`). */
 export const EXTERNAL_COPY_SOURCES = Symbol('ExternalCopySources');
+export const EXTERNAL_REMOVAL_MODEL = Symbol('ExternalRemovalModel');
+/** The copies that have to be removed outside (ADR-0191 §7). */
+export const EXTERNAL_REMOVALS = Symbol('ExternalRemovals');
 export const PRIVACY_WRITING_DEPS = Symbol('PrivacyWritingDeps');
 export const PRIVACY_READING_DEPS = Symbol('PrivacyReadingDeps');
 export const ERASURE_PLANNING_DEPS = Symbol('ErasurePlanningDeps');
