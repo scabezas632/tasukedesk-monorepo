@@ -1,7 +1,6 @@
 import type { KnownBlock } from '@slack/web-api';
 import type { SlackTokens } from '../../application/ports/slack-app.js';
-import type { SlackDirectMessagePoster, SlackDirectMessageRequest } from '../../application/ports/slack-direct-message-poster.js';
-import type { SlackPostOutcome } from '../../application/ports/slack-threads.js';
+import type { SlackDirectMessagePoster, SlackDirectMessageRequest, SlackDirectPostOutcome } from '../../application/ports/slack-direct-message-poster.js';
 import { outcomeOfFailure } from './slack-poster.js';
 import type { SlackWebClients } from './slack-web-clients.js';
 
@@ -23,7 +22,7 @@ export class WebApiSlackDirectMessagePoster implements SlackDirectMessagePoster 
     private readonly app: { tokens(): SlackTokens | undefined },
   ) {}
 
-  async post(request: SlackDirectMessageRequest): Promise<SlackPostOutcome> {
+  async post(request: SlackDirectMessageRequest): Promise<SlackDirectPostOutcome> {
     const token = this.app.tokens()?.botToken;
     if (token === undefined) return { kind: 'REFUSED', code: 'not_connected' };
     try {
@@ -36,9 +35,10 @@ export class WebApiSlackDirectMessagePoster implements SlackDirectMessagePoster 
         unfurl_links: false,
         unfurl_media: false,
       });
-      return typeof answer.ts === 'string' ? { kind: 'POSTED', ts: answer.ts } : { kind: 'UNCERTAIN' };
+      return typeof answer.ts === 'string' ? { kind: 'POSTED', ts: answer.ts, channelId: answer.channel ?? request.slackUserId } : { kind: 'UNCERTAIN' };
     } catch (error) {
-      return outcomeOfFailure(error, REFUSALS);
+      // A failed call never answers `POSTED`.
+      return outcomeOfFailure(error, REFUSALS) as SlackDirectPostOutcome;
     }
   }
 }

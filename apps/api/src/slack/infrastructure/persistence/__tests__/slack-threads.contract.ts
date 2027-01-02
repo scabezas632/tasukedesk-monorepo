@@ -143,4 +143,27 @@ export function slackThreadsContract(make: () => Promise<SlackThreads>, run: <T>
       expect(await threads.takeDescription(TICKET, 'C1')).toBe(false);
       expect(await threads.takeDescription(TICKET, 'C2')).toBe(true);
     }));
+
+  // ADR-0191 §7: once the copies of a ticket are being removed, no late update opens a thread for it nor posts in one.
+  it('answers REMOVED for every channel of a closed ticket, and finds none of its threads any more', () =>
+    run(async () => {
+      const OTHER = '00000000-0000-7000-8000-0000000000c2';
+      await threads.claim(TICKET, 'C1', 'a', T0);
+      await threads.complete(TICKET, 'C1', 'a', '1.0001', at(1), { descriptionDue: true });
+      await threads.claim(TICKET, 'C2', 'b', T0);
+      await threads.claim(OTHER, 'C1', 'c', T0);
+      await threads.complete(OTHER, 'C1', 'c', '1.0002', at(1));
+
+      await threads.close(TICKET, at(2));
+
+      expect(await threads.claim(TICKET, 'C1', 'd', at(3))).toEqual({ kind: 'REMOVED' });
+      expect(await threads.claim(TICKET, 'C9', 'd', at(3))).toEqual({ kind: 'REMOVED' });
+      expect(await threads.claim(TICKET, 'C2', 'b', at(200))).toEqual({ kind: 'REMOVED' });
+      expect(await threads.complete(TICKET, 'C2', 'b', '1.0009', at(4))).toBe(false);
+      expect(await threads.find(TICKET, 'C1')).toBeUndefined();
+      expect(await threads.threadsOf(TICKET)).toEqual([]);
+      expect(await threads.ticketAt('C1', '1.0001')).toBeUndefined();
+      expect(await threads.takeDescription(TICKET, 'C1')).toBe(false);
+      expect(await threads.find(OTHER, 'C1')).toBe('1.0002');
+    }));
 }

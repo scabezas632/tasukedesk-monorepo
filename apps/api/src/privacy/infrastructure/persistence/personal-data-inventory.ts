@@ -170,6 +170,7 @@ export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclarat
 
   // Slack
   slack_threads: ids('the thread of each ticket', 'NO_LIMIT_YET'),
+  slack_direct_messages: ids('the direct messages of Slack about a ticket, until they are deleted there', 'WHILE_USED'),
   slack_home_views: ids('the agent who opened the app in Slack', 'EXPIRES'),
   slack_note_echoes: ids('the notes written from Slack', 'EXPIRES'),
   slack_channel_bindings: nothing,

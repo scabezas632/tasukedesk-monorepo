@@ -1,5 +1,6 @@
 import { WebAPIRequestError } from '@slack/web-api';
 import type { SlackTokens } from '../../application/ports/slack-app.js';
+import { PARENT_EVENT_TYPE, REPLY_EVENT_TYPE } from '../../application/ports/slack-threads.js';
 import type { ParentSearch, SlackPoster, SlackPostOutcome, SlackPostRequest, SlackUpdateRequest } from '../../application/ports/slack-threads.js';
 import { slackCallFailureOf } from './slack-web-clients.js';
 import type { SlackWebClients } from './slack-web-clients.js';
@@ -9,8 +10,6 @@ import type { SlackWebClients } from './slack-web-clients.js';
  * longer be edited. Anything else of Slack's is a fault.
  */
 const REFUSALS = new Set(['channel_not_found', 'not_in_channel', 'is_archived', 'msg_too_long', 'no_text', 'invalid_blocks', 'restricted_action', 'thread_not_found', 'message_not_found', 'cant_update_message', 'edit_window_closed']);
-/** The mark of a thread's parent (Slack message metadata): the ticket id only, which its panel link already carries. */
-export const PARENT_EVENT_TYPE = 'tasuke_ticket_thread';
 /** Failures to open a connection at all: the request never left, so nothing can have been posted. */
 const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH']);
 /** How far `findParent` reads the channel's history: enough for any channel's last hour, and bounded. */
@@ -48,7 +47,10 @@ export class WebApiSlackPoster implements SlackPoster {
         unfurl_media: false,
         ...(request.threadTs === undefined
           ? { metadata: { event_type: PARENT_EVENT_TYPE, event_payload: { ticket_id: request.ticketId } } }
-          : { thread_ts: request.threadTs }),
+          : {
+              thread_ts: request.threadTs,
+              metadata: { event_type: REPLY_EVENT_TYPE, event_payload: { ticket_id: request.ticketId, ...(request.messageId === undefined ? {} : { message_id: request.messageId }) } },
+            }),
       });
       return typeof answer.ts === 'string' ? { kind: 'POSTED', ts: answer.ts } : { kind: 'UNCERTAIN' };
     } catch (error) {

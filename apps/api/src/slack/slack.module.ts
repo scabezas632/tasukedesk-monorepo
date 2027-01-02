@@ -161,6 +161,10 @@ import { MongoSlackThreadOrder, SlackThreadCursorSchema } from './infrastructure
 import type { SlackThreadCursorDoc } from './infrastructure/persistence/mongo-slack-thread-order.js';
 import { externalCopyRegistration, ExternalCopiesModule } from '../privacy/external-copies.module.js';
 import { SlackExternalCopies } from './infrastructure/persistence/slack-external-copies.js';
+import { MongoSlackDirectMessages, SlackDirectMessageSchema } from './infrastructure/persistence/mongo-slack-direct-messages.js';
+import type { SlackDirectMessageDoc } from './infrastructure/persistence/mongo-slack-direct-messages.js';
+import { WebApiSlackCleaner } from './infrastructure/web-api/slack-cleaner.js';
+import { RemoveSlackCopy } from './application/remove-slack-copy.js';
 import { INSTALLATION_SLACK_APP, SLACK_CHANNEL_BINDINGS, SLACK_CHANNEL_DIRECTORY, SLACK_CONNECTION_SUPERVISOR, SLACK_ENVELOPE_SINK, SLACK_TEAM_PRODUCTS, SLACK_TOKEN_VERIFIER, SLACK_WEB_CLIENTS } from './slack.tokens.js';
 
 /** ADR-0037: whether the installation has a Slack app connected; without one nothing is scheduled or posted. */
@@ -199,7 +203,16 @@ class SlackHandlerRegistration implements OnModuleInit {
   controllers: [SlackAppController, SlackChannelsController, SlackTriageChannelController, SlackDirectMessagesController],
   providers: [
     // ADR-0191 §7: the threads that say what a ticket says.
-    externalCopyRegistration('slack', (models: TenantModels, tenants: TenantContext) => new SlackExternalCopies(new TenantScopedCollection(models.model<SlackThreadDoc>('SlackThread', SlackThreadSchema), tenants), new TenantScopedCollection(models.model<SlackChannelBindingDoc>('SlackChannelBinding', SlackChannelBindingSchema), tenants)), [TENANT_MODELS, TENANT_CONTEXT]),
+    externalCopyRegistration(
+      'slack',
+      (models: TenantModels, tenants: TenantContext, clients: SlackWebClients, app: InstallationSlackApp, clock: Clock) => {
+        const threads = new TenantScopedCollection(models.model<SlackThreadDoc>('SlackThread', SlackThreadSchema), tenants);
+        const directMessages = new MongoSlackDirectMessages(new TenantScopedCollection(models.model<SlackDirectMessageDoc>('SlackDirectMessage', SlackDirectMessageSchema), tenants));
+        const removal = new RemoveSlackCopy({ threads: new MongoSlackThreads(threads), directMessages, cleaner: new WebApiSlackCleaner(clients, app), clock });
+        return new SlackExternalCopies(threads, new TenantScopedCollection(models.model<SlackChannelBindingDoc>('SlackChannelBinding', SlackChannelBindingSchema), tenants), directMessages, removal);
+      },
+      [TENANT_MODELS, TENANT_CONTEXT, SLACK_WEB_CLIENTS, INSTALLATION_SLACK_APP, CLOCK],
+    ),
     AgentAuthGuard,
     SingleModeGuard,
     { provide: SLACK_WEB_CLIENTS, useFactory: (config: ConfigType<typeof slackConfig>) => new SlackWebClients({ apiUrl: config.apiUrl, timeoutMs: config.timeoutMs }), inject: [slackConfig.KEY] },
@@ -499,6 +512,8 @@ class SlackHandlerRegistration implements OnModuleInit {
         pace: ChannelPace,
         config: ConfigType<typeof slackConfig>,
         clock: Clock,
+        models: TenantModels,
+        tenants: TenantContext,
       ) => {
         const notices: NoticesForDirectMessage = new NotificationsNoticeForDirectMessage(notifications, agents, directory);
         const poster: SlackDirectMessagePoster = new WebApiSlackDirectMessagePoster(clients, app);
@@ -510,6 +525,7 @@ class SlackHandlerRegistration implements OnModuleInit {
           users,
           tickets: digests,
           poster,
+          sent: new MongoSlackDirectMessages(new TenantScopedCollection(models.model<SlackDirectMessageDoc>('SlackDirectMessage', SlackDirectMessageSchema), tenants)),
           pace,
           defaultLocale: config.locale,
           panelUrl: config.panelUrl,
@@ -517,7 +533,7 @@ class SlackHandlerRegistration implements OnModuleInit {
           logger: new NestAppLogger('SlackDirectMessages'),
         });
       },
-      inject: [INSTALLATION_SLACK_APP, SlackDirectMessagesSwitch, AGENT_NOTICE_PROFILES, AGENT_NOTIFICATIONS, AGENT_ACTORS, NOTIFIED_TICKET_DIRECTORY, SlackDirectMessageUsers, SLACK_TICKET_DIGESTS, SLACK_WEB_CLIENTS, SLACK_DIRECT_MESSAGE_PACE, slackConfig.KEY, CLOCK],
+      inject: [INSTALLATION_SLACK_APP, SlackDirectMessagesSwitch, AGENT_NOTICE_PROFILES, AGENT_NOTIFICATIONS, AGENT_ACTORS, NOTIFIED_TICKET_DIRECTORY, SlackDirectMessageUsers, SLACK_TICKET_DIGESTS, SLACK_WEB_CLIENTS, SLACK_DIRECT_MESSAGE_PACE, slackConfig.KEY, CLOCK, TENANT_MODELS, TENANT_CONTEXT],
     },
     { provide: SLACK_DIRECT_MESSAGE_TASKS, useFactory: (send: SendNoticeDirectMessage) => new SlackDirectMessageTaskHandler(send), inject: [SendNoticeDirectMessage] },
     SlackHandlerRegistration,

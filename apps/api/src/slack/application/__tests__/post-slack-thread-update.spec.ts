@@ -1364,3 +1364,54 @@ describe('posting a ticket update to its Slack thread', () => {
     });
   });
 });
+
+/** ADR-0191 §7: the reply that carries the text of a message says which, so that it alone can be deleted; a removed thread stays removed. */
+describe('what a thread keeps for its removal', () => {
+  const setUp = async () => {
+    const threads = new InMemorySlackThreads();
+    const bindings = new InMemorySlackChannelBindings();
+    const poster = new FakePoster();
+    const digests = new FakeDigests();
+    const audiences = new FakeAudiences();
+    await bindings.put(binding(`PRODUCT:${PRODUCT}`, 'C0PRODUCT'));
+    const post = new PostSlackThreadUpdate({ connected: () => true, tickets: digests, fields: new FakeSharedFields(), bindings, threads, poster, pace: new FakePace(), audiences, composer: new SpyComposer(), echoes: new InMemorySlackNoteEchoes(), content: new FakeIntegrationContent(), clock: new FakeClock(NOW), logger: new FakeAppLogger(), postTimeoutMs: 10_000 });
+    return { threads, poster, digests, audiences, post };
+  };
+  const MESSAGE = '00000000-0000-7000-8000-0000000000e1';
+
+  it('names the message in the reply that carries its text, the description included, and in no other reply', async () => {
+    const { poster, digests, post } = await setUp();
+    digests.messageOf = () => Promise.resolve({ ticketId: TICKET, visibility: 'PUBLIC', author: 'CUSTOMER', authorName: 'Jane', body: 'Help', attachments: 0 });
+    digests.openingMessageIdOf = () => Promise.resolve(MESSAGE);
+
+    await post.execute({ kind: 'OPENED', ticketId: TICKET }, 'a');
+    await post.execute({ kind: 'CUSTOMER_MESSAGE', ticketId: TICKET, messageId: '00000000-0000-7000-8000-0000000000e2' }, 'b');
+    await post.execute({ kind: 'STATUS_CHANGED', ticketId: TICKET, to: 'OPEN' }, 'c');
+
+    expect(poster.posts.map((posted) => posted.messageId)).toEqual([undefined, MESSAGE, '00000000-0000-7000-8000-0000000000e2', undefined]);
+  });
+
+  it('names no message in a channel that gets no text', async () => {
+    const { poster, digests, audiences, post } = await setUp();
+    digests.messageOf = () => Promise.resolve({ ticketId: TICKET, visibility: 'PUBLIC', author: 'CUSTOMER', authorName: 'Jane', body: 'Help', attachments: 0 });
+    audiences.now.set('C0PRODUCT', 'EXTERNAL');
+
+    await post.execute({ kind: 'CUSTOMER_MESSAGE', ticketId: TICKET, messageId: MESSAGE }, 'a');
+
+    expect(poster.posts.map((posted) => posted.messageId)).toEqual([undefined, undefined]);
+  });
+
+  it('neither posts nor opens a thread again once the ticket is closed', async () => {
+    const { threads, poster, post } = await setUp();
+    await post.execute({ kind: 'OPENED', ticketId: TICKET }, 'a');
+    await threads.close(TICKET, NOW);
+    const before = poster.posts.length;
+
+    expect(await post.execute({ kind: 'OPENED', ticketId: TICKET }, 'b')).toEqual({ kind: 'DONE' });
+    expect(await post.execute({ kind: 'STATUS_CHANGED', ticketId: TICKET, to: 'OPEN' }, 'c')).toEqual({ kind: 'DONE' });
+    expect(await post.execute({ kind: 'FIELDS_CHANGED', ticketId: TICKET }, 'd')).toEqual({ kind: 'DONE' });
+
+    expect(poster.posts).toHaveLength(before);
+    expect(poster.updates).toEqual([]);
+  });
+});

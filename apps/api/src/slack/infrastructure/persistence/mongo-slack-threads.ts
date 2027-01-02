@@ -23,6 +23,10 @@ export interface SlackThreadDoc {
   openedAt: Date | null;
   /** ADR-0138 §4: `DUE` while the thread owes its description, `TAKEN` while a run is posting it; absent on threads opened before it existed. */
   description?: 'DUE' | 'TAKEN' | null;
+  /** ADR-0191 §7: set on every thread of a ticket whose copies are being removed. The row stays, so that the thread is not opened again. */
+  closedAt?: Date | null;
+  /** Nothing of ours is left in this one. */
+  removedAt?: Date | null;
 }
 
 export const SlackThreadSchema = new Schema<SlackThreadDoc>(
@@ -36,6 +40,8 @@ export const SlackThreadSchema = new Schema<SlackThreadDoc>(
     uncertainAt: { type: Date, default: null },
     openedAt: { type: Date, default: null },
     description: { type: String, enum: ['DUE', 'TAKEN'], default: null },
+    closedAt: { type: Date, default: null },
+    removedAt: { type: Date, default: null },
   },
   { collection: SLACK_THREADS_COLLECTION, versionKey: false, timestamps: false },
 );
@@ -49,23 +55,25 @@ export class MongoSlackThreads implements SlackThreads {
   constructor(private readonly threads: TenantScopedCollection<SlackThreadDoc>) {}
 
   async find(ticketId: string, channelId: string): Promise<string | undefined> {
-    return (await this.threads.findOne({ ticketId: toBinary(ticketId), channelId }))?.ts ?? undefined;
+    return (await this.threads.findOne({ ticketId: toBinary(ticketId), channelId, closedAt: null }))?.ts ?? undefined;
   }
 
   /** Served by the unique `tenantId + ticketId + channelId` index; ids only. */
   async threadsOf(ticketId: string): Promise<readonly OpenSlackThread[]> {
-    const docs = await this.threads.find({ ticketId: toBinary(ticketId), ts: { $type: 'string' } });
+    const docs = await this.threads.find({ ticketId: toBinary(ticketId), ts: { $type: 'string' }, closedAt: null });
     return docs.flatMap((doc) => (doc.ts ? [{ channelId: doc.channelId, ts: doc.ts }] : []));
   }
 
   /** Asked for every message of a connected channel that answers a thread. The filter repeats the type its index is partial by: without it the index does not serve it. */
   async ticketAt(channelId: string, ts: string): Promise<string | undefined> {
-    const doc = await this.threads.findOne({ channelId, ts: { $eq: ts, $type: 'string' } });
+    const doc = await this.threads.findOne({ channelId, ts: { $eq: ts, $type: 'string' }, closedAt: null });
     return doc === null ? undefined : fromBinary(doc.ticketId);
   }
 
   async claim(ticketId: string, channelId: string, claimant: string, now: Date): Promise<ThreadClaim> {
     const key = { ticketId: toBinary(ticketId), channelId };
+    // Any channel of the ticket: a late update must not open a thread where there was none.
+    if ((await this.threads.findOne({ ticketId: key.ticketId, closedAt: { $type: 'date' } })) !== null) return { kind: 'REMOVED' };
     try {
       await this.threads.updateOne(key, { $setOnInsert: { ts: null, claimant, claimedAt: now, openedAt: null } }, { upsert: true });
     } catch (error) {
@@ -75,7 +83,7 @@ export class MongoSlackThreads implements SlackThreads {
     if (doc?.ts) return { kind: 'READY', ts: doc.ts };
     // The claimant's own claim (just inserted, or claimed again by a redelivered run) restarts its minute, as a take-over of a stale one does.
     const taken = await this.threads.findOneAndUpdate(
-      { ...key, ts: null, $or: [{ claimant }, { claimedAt: { $lte: new Date(now.getTime() - CLAIM_STALE_MS) } }] },
+      { ...key, ts: null, closedAt: null, $or: [{ claimant }, { claimedAt: { $lte: new Date(now.getTime() - CLAIM_STALE_MS) } }] },
       { $set: { claimant, claimedAt: now } },
     );
     if (taken === null) return { kind: 'BUSY' };
@@ -84,7 +92,7 @@ export class MongoSlackThreads implements SlackThreads {
 
   async complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date, options: { readonly descriptionDue?: boolean } = {}): Promise<boolean> {
     const done = await this.threads.updateOne(
-      { ticketId: toBinary(ticketId), channelId, claimant, ts: null },
+      { ticketId: toBinary(ticketId), channelId, claimant, ts: null, closedAt: null },
       { $set: { ts, claimant: null, claimedAt: null, uncertainAt: null, openedAt: now, description: options.descriptionDue === true ? 'DUE' : null } },
     );
     return done.matchedCount === 1;
@@ -94,6 +102,14 @@ export class MongoSlackThreads implements SlackThreads {
   async takeDescription(ticketId: string, channelId: string): Promise<boolean> {
     const taken = await this.threads.findOneAndUpdate({ ticketId: toBinary(ticketId), channelId, description: 'DUE' }, { $set: { description: 'TAKEN' } });
     return taken !== null;
+  }
+
+  async close(ticketId: string, now: Date): Promise<void> {
+    await this.threads.updateMany({ ticketId: toBinary(ticketId), closedAt: null }, { $set: { closedAt: now, description: null } });
+  }
+
+  async removed(ticketId: string, channelId: string, now: Date): Promise<void> {
+    await this.threads.updateOne({ ticketId: toBinary(ticketId), channelId }, { $set: { removedAt: now } });
   }
 
   async restoreDescription(ticketId: string, channelId: string): Promise<void> {

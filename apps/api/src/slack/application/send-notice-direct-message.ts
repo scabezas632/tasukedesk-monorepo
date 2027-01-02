@@ -6,6 +6,7 @@ import type { DirectMessageLocale } from './direct-message-copy.js';
 import type { AgentNoticeProfiles } from './ports/agent-notice-profiles.js';
 import type { NoticesForDirectMessage } from './ports/notice-for-direct-message.js';
 import type { SlackDirectMessagePoster } from './ports/slack-direct-message-poster.js';
+import type { SentDirectMessage, SlackDirectMessages } from './ports/slack-direct-messages.js';
 import type { ChannelPace, TicketDigests } from './ports/slack-threads.js';
 import type { SlackDirectMessageUsers } from './slack-direct-message-users.js';
 
@@ -40,6 +41,8 @@ export interface SendNoticeDirectMessageDeps {
   /** The ticket's facts, with the customer's exact e-mail already replaced in the subject (ADR-0070 §6). */
   readonly tickets: Pick<TicketDigests, 'ticketOf'>;
   readonly poster: SlackDirectMessagePoster;
+  /** ADR-0191 S10: what was sent about a ticket, so that it can be deleted. */
+  readonly sent: Pick<SlackDirectMessages, 'record'>;
   /** One message per second per channel (ADR-0054 §8); here the channel is the Slack user's id. */
   readonly pace: ChannelPace;
   /** The language of an agent who never chose one in the panel: the installation's (`SLACK_LOCALE`). */
@@ -94,6 +97,7 @@ export class SendNoticeDirectMessage {
     const outcome = await deps.poster.post({ slackUserId, text: message.text, blocks: message.blocks });
     switch (outcome.kind) {
       case 'POSTED':
+        if (notice.ticketId !== null) await this.writeDown({ ticketId: notice.ticketId, channelId: outcome.channelId, ts: outcome.ts }, { noticeId, recipientId });
         return DONE;
       case 'RATE_LIMITED':
         return { kind: 'WAIT', until: new Date(deps.clock.now().getTime() + Math.max(1, outcome.retryAfterSeconds) * 1000) };
@@ -106,6 +110,15 @@ export class SendNoticeDirectMessage {
       case 'REFUSED':
         deps.logger.warn('slack_direct_message_refused', { noticeId, recipientId, slackUserId, code: outcome.code });
         return DONE;
+    }
+  }
+
+  /** The message left: whatever fails here, the task is done, or it would be sent again. */
+  private async writeDown(message: SentDirectMessage, ids: { readonly noticeId: string; readonly recipientId: string }): Promise<void> {
+    try {
+      await this.deps.sent.record(message, this.deps.clock.now());
+    } catch {
+      this.deps.logger.warn('slack_direct_message_not_recorded', { ...ids, ticketId: message.ticketId });
     }
   }
 }

@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
+import { InMemorySlackDirectMessages } from '../../../../test/in-memory/in-memory-slack-direct-messages.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import { None, Some } from '../../../shared/kernel/result.js';
 import type { AgentNoticeProfile } from '../ports/agent-notice-profiles.js';
 import type { DirectMessageNotice } from '../ports/notice-for-direct-message.js';
-import type { SlackDirectMessageRequest } from '../ports/slack-direct-message-poster.js';
-import type { ChannelPace, SlackPostOutcome, TicketDigest } from '../ports/slack-threads.js';
+import type { SlackDirectMessageRequest, SlackDirectPostOutcome } from '../ports/slack-direct-message-poster.js';
+import type { ChannelPace, TicketDigest } from '../ports/slack-threads.js';
 import type { SlackUserLookup } from '../ports/slack-users.js';
 import { SendNoticeDirectMessage } from '../send-notice-direct-message.js';
 import type { DirectMessageCommand } from '../send-notice-direct-message.js';
@@ -52,7 +53,8 @@ describe('SendNoticeDirectMessage', () => {
   let lookup: SlackUserLookup;
   let sees: boolean;
   let ticket: TicketDigest | undefined;
-  let outcome: SlackPostOutcome;
+  let outcome: SlackDirectPostOutcome;
+  let sent: InMemorySlackDirectMessages;
   let posted: SlackDirectMessageRequest[];
   let send: SendNoticeDirectMessage;
 
@@ -66,8 +68,9 @@ describe('SendNoticeDirectMessage', () => {
     lookup = { status: 'FOUND', userId: 'U0ADA' };
     sees = true;
     ticket = digest;
-    outcome = { kind: 'POSTED', ts: '1.1' };
+    outcome = { kind: 'POSTED', ts: '1.1', channelId: 'D0ADA' };
     posted = [];
+    sent = new InMemorySlackDirectMessages();
     send = new SendNoticeDirectMessage({
       connected: () => connected,
       organizationSwitch: { isOn: () => Promise.resolve(switchOn) },
@@ -75,6 +78,7 @@ describe('SendNoticeDirectMessage', () => {
       notices: { noticeOf: () => Promise.resolve(notice), agentSeesTicket: () => Promise.resolve(sees) },
       users: { userOf: () => Promise.resolve(lookup) },
       tickets: { ticketOf: () => Promise.resolve(ticket) },
+      sent,
       poster: { post: (request) => (posted.push(request), Promise.resolve(outcome)) },
       pace: new OneASecondPace(),
       defaultLocale: 'es',
@@ -183,6 +187,27 @@ describe('SendNoticeDirectMessage', () => {
     expect(await send.execute(command, 'run1')).toEqual({ kind: 'DONE' });
     expect(posted).toHaveLength(1);
     expect(logger.warnings).toEqual([{ event: 'slack_direct_message_uncertain', fields: { noticeId: NOTICE, recipientId: AGENT, slackUserId: 'U0ADA' } }]);
+  });
+
+  // ADR-0191 S10: what is written down is what it takes to delete the message later.
+  it('writes down the channel and ts of a message about a ticket, and of no other', async () => {
+    await send.execute(command, 'run1');
+    notice = { ...(notice as DirectMessageNotice), kind: 'AGENT_RENAMED', ticketId: null, ticketNumber: null, productId: null };
+    profile = { email: 'a@b.test', locale: 'en', notifications: { AGENT_RENAMED: { SLACK: true } } };
+    clock.advance({ seconds: 2 });
+    await send.execute({ ...command, kind: 'AGENT_RENAMED' }, 'run2');
+
+    expect(posted).toHaveLength(2);
+    expect(await sent.ofTickets([TICKET])).toEqual([{ ticketId: TICKET, channelId: 'D0ADA', ts: '1.1' }]);
+  });
+
+  it('never sends a message again because it could not be written down', async () => {
+    sent.failing = true;
+
+    expect(await send.execute(command, 'run1')).toEqual({ kind: 'DONE' });
+
+    expect(posted).toHaveLength(1);
+    expect(logger.warnings).toEqual([{ event: 'slack_direct_message_not_recorded', fields: { noticeId: NOTICE, recipientId: AGENT, ticketId: TICKET } }]);
   });
 
   it('logs ids only, never the e-mail, the subject or a name', async () => {

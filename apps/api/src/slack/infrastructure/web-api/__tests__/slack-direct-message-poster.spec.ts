@@ -26,7 +26,7 @@ describe('WebApiSlackDirectMessagePoster', () => {
   });
 
   it('posts the text and blocks with the user id as the channel, never as a thread nor with a thread mark', async () => {
-    expect(await poster.post({ slackUserId: 'U0ADA', text: 'hi', blocks: BLOCKS })).toEqual({ kind: 'POSTED', ts: expect.any(String) });
+    expect(await poster.post({ slackUserId: 'U0ADA', text: 'hi', blocks: BLOCKS })).toEqual({ kind: 'POSTED', ts: expect.any(String), channelId: 'D0ADA' });
 
     expect(slack.posts).toHaveLength(1);
     expect(slack.posts[0]).toMatchObject({ channel: 'U0ADA', text: 'hi', blocks: BLOCKS });

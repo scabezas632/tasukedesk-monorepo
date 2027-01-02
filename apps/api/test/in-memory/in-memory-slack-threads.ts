@@ -14,16 +14,17 @@ interface Row {
 /** The in-memory twin of `MongoSlackThreads`, for use case tests: one organization, one thread per ticket and channel. */
 export class InMemorySlackThreads implements SlackThreads {
   private readonly rows = new Map<string, Row>();
+  private readonly closed = new Map<string, Date>();
 
   find(ticketId: string, channelId: string): Promise<string | undefined> {
-    return Promise.resolve(this.rows.get(`${ticketId}|${channelId}`)?.ts ?? undefined);
+    return Promise.resolve(this.closed.has(ticketId) ? undefined : (this.rows.get(`${ticketId}|${channelId}`)?.ts ?? undefined));
   }
 
   threadsOf(ticketId: string): Promise<readonly OpenSlackThread[]> {
     const open: OpenSlackThread[] = [];
     for (const [key, row] of this.rows) {
       const [ticket, channelId] = key.split('|');
-      if (ticket === ticketId && channelId !== undefined && row.ts) open.push({ channelId, ts: row.ts });
+      if (ticket === ticketId && !this.closed.has(ticketId) && channelId !== undefined && row.ts) open.push({ channelId, ts: row.ts });
     }
     return Promise.resolve(open);
   }
@@ -31,12 +32,13 @@ export class InMemorySlackThreads implements SlackThreads {
   ticketAt(channelId: string, ts: string): Promise<string | undefined> {
     for (const [key, row] of this.rows) {
       const [ticketId, channel] = key.split('|');
-      if (channel === channelId && row.ts === ts) return Promise.resolve(ticketId);
+      if (channel === channelId && row.ts === ts && !this.closed.has(ticketId ?? '')) return Promise.resolve(ticketId);
     }
     return Promise.resolve(undefined);
   }
 
   claim(ticketId: string, channelId: string, claimant: string, now: Date): Promise<ThreadClaim> {
+    if (this.closed.has(ticketId)) return Promise.resolve({ kind: 'REMOVED' });
     const key = `${ticketId}|${channelId}`;
     const row = this.rows.get(key);
     if (row?.ts) return Promise.resolve({ kind: 'READY', ts: row.ts });
@@ -50,7 +52,7 @@ export class InMemorySlackThreads implements SlackThreads {
 
   complete(ticketId: string, channelId: string, claimant: string, ts: string, now: Date, options: { readonly descriptionDue?: boolean } = {}): Promise<boolean> {
     const row = this.rows.get(`${ticketId}|${channelId}`);
-    if (row === undefined || row.claimant !== claimant || row.ts !== null) return Promise.resolve(false);
+    if (this.closed.has(ticketId) || row === undefined || row.claimant !== claimant || row.ts !== null) return Promise.resolve(false);
     Object.assign(row, { ts, claimant: null, uncertainAt: null, openedAt: now.getTime(), description: options.descriptionDue === true ? 'DUE' : null });
     return Promise.resolve(true);
   }
@@ -60,6 +62,16 @@ export class InMemorySlackThreads implements SlackThreads {
     if (row === undefined || row.description !== 'DUE') return Promise.resolve(false);
     row.description = 'TAKEN';
     return Promise.resolve(true);
+  }
+
+  close(ticketId: string, now: Date): Promise<void> {
+    this.closed.set(ticketId, now);
+    for (const [key, row] of this.rows) if (key.startsWith(`${ticketId}|`)) row.description = null;
+    return Promise.resolve();
+  }
+
+  removed(): Promise<void> {
+    return Promise.resolve();
   }
 
   restoreDescription(ticketId: string, channelId: string): Promise<void> {

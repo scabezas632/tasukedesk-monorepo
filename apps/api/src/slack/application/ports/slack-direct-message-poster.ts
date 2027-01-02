@@ -8,10 +8,13 @@ export interface SlackDirectMessageRequest {
   readonly blocks: readonly SlackBlock[];
 }
 
+/** `channelId`: the direct conversation the message landed in, which is what deleting it takes. */
+export type SlackDirectPostOutcome = Exclude<SlackPostOutcome, { readonly kind: 'POSTED' }> | { readonly kind: 'POSTED'; readonly ts: string; readonly channelId: string };
+
 /**
  * Application port: posts a direct message with the bot token (`chat:write`; `im:write` stays out, ADR-0054 §2). It is never edited later (ADR-0140 §4). Slack has no
  * idempotency key: a post whose answer never came is `UNCERTAIN` and is never repeated.
  */
 export interface SlackDirectMessagePoster {
-  post(request: SlackDirectMessageRequest): Promise<SlackPostOutcome>;
+  post(request: SlackDirectMessageRequest): Promise<SlackDirectPostOutcome>;
 }

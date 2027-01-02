@@ -1,6 +1,7 @@
 /**
  * A fake of the Slack Web API the adapter calls (ADR-0054): `auth.test`, `apps.connections.open`, `conversations.list`, `conversations.info`,
- * `conversations.history`, `chat.postMessage`, `chat.update` (a top-level message by channel and ts, edited in place), `users.info`, SP-19's answers to who acted: `chat.postEphemeral`, `views.open` and `views.update` (by view id, with Slack's `hash` check), and the Home tab of ADR-0074:
+ * `conversations.history`, `conversations.replies` (with pages), `chat.postMessage`, `chat.update` (a top-level message by channel and ts, edited in place), `chat.delete` (only
+ * what the bot posted; a deleted parent leaves a tombstone over its replies), `users.info`, SP-19's answers to who acted: `chat.postEphemeral`, `views.open` and `views.update` (by view id, with Slack's `hash` check), and the Home tab of ADR-0074:
  * `views.publish` (one view per user, with Slack's `hash` check). No real Slack endpoint is ever called by the tests. Tokens are checked against the ones the fake was given: a bot token for the bot
  * methods, the app-level token for `apps.connections.open`. A test can make a method answer `429` with `Retry-After`, or fail with a Slack error, a few times.
  *
@@ -41,6 +42,8 @@ export interface FakeSlackPost {
   readonly text: string;
   readonly blocks: unknown;
   readonly metadata: unknown;
+  /** Who wrote it, for a message of a person (`write`); absent for the bot's. */
+  readonly user?: string;
 }
 
 /** A message edited with `chat.update`: what it was replaced with. */
@@ -140,6 +143,12 @@ export class FakeSlackServer {
   private readonly homeHashes = new Map<string, string>();
   readonly channels = new Map<string, FakeSlackChannel>();
   readonly users = new Map<string, FakeSlackUser>();
+  /** Every message deleted (`chat.delete`), in order; it leaves `posts`. */
+  readonly deletes: Array<{ readonly channel: string; readonly ts: string }> = [];
+  /** The deleted parents that still hold replies: Slack leaves a placeholder in their place. */
+  private readonly tombstones = new Set<string>();
+  /** How many messages a page of `conversations.replies` holds; all of them on one page when unset. */
+  private repliesPageSize: number | undefined;
   private readonly failures: Failure[] = [];
   private readonly delays: Delay[] = [];
   /** How many channels a page of `conversations.list` holds; all of them on one page when unset. */
@@ -173,6 +182,18 @@ export class FakeSlackServer {
 
   addUser(user: FakeSlackUser): void {
     this.users.set(user.id, user);
+  }
+
+  /** A person writes in a channel, or in a thread of it; answers the message's ts. */
+  write(channel: string, threadTs: string | undefined, user: string): string {
+    const ts = this.nextTs();
+    this.posts.push({ channel, ts, threadTs, text: 'written by a person', blocks: undefined, metadata: undefined, user });
+    return ts;
+  }
+
+  /** `conversations.replies` answers `size` messages a page, with a `next_cursor` while more remain. */
+  paginateReplies(size: number): void {
+    this.repliesPageSize = size;
   }
 
   /** The hash of the Home view Slack shows `userId` now (what `app_home_opened` and a press in the Home tab carry), if one was published. */
@@ -209,6 +230,9 @@ export class FakeSlackServer {
     this.listPageSize = undefined;
     this.calls.length = 0;
     this.posts.length = 0;
+    this.deletes.length = 0;
+    this.tombstones.clear();
+    this.repliesPageSize = undefined;
     this.updates.length = 0;
     this.ephemerals.length = 0;
     this.views.length = 0;
@@ -266,7 +290,7 @@ export class FakeSlackServer {
     if (token !== this.botToken) return { ok: false, error: 'invalid_auth' };
     switch (method) {
       case 'auth.test':
-        return { ok: true, team: this.options.team?.name ?? 'Acme', team_id: this.options.team?.id ?? 'T0FAKE', user_id: this.options.botUserId ?? 'U0BOT', bot_id: 'B0BOT' };
+        return { ok: true, team: this.options.team?.name ?? 'Acme', team_id: this.options.team?.id ?? 'T0FAKE', user_id: this.botUserId, bot_id: 'B0BOT' };
       case 'conversations.list': {
         const all = [...this.channels.values()].filter((channel) => channel.isArchived !== true).map((channel) => this.channelJson(channel));
         const from = Number(body['cursor'] ?? '0');
@@ -292,11 +316,51 @@ export class FakeSlackServer {
         const channel = this.channels.get(String(body['channel']));
         if (channel === undefined) return { ok: false, error: 'channel_not_found' };
         if (channel.isMember === false) return { ok: false, error: 'not_in_channel' };
-        this.sequence += 1;
-        const ts = `1760000000.${String(this.sequence).padStart(6, '0')}`;
+        const ts = this.nextTs();
         const threadTs = typeof body['thread_ts'] === 'string' ? body['thread_ts'] : undefined;
         this.posts.push({ channel: channel.id, ts, threadTs, text: typeof body['text'] === 'string' ? body['text'] : '', blocks: body['blocks'], metadata: body['metadata'] });
-        return { ok: true, channel: channel.id, ts };
+        // A message to a user's id lands in the direct conversation, whose id is what Slack answers.
+        return { ok: true, channel: channel.id.startsWith('U') ? `D${channel.id.slice(1)}` : channel.id, ts };
+      }
+      case 'conversations.replies': {
+        const channelId = this.channelIdOf(body['channel']);
+        const refused = this.unreadable(channelId);
+        if (refused !== undefined) return refused;
+        const ts = String(body['ts']);
+        const thread = this.posts.filter((post) => post.channel === channelId && (post.ts === ts || post.threadTs === ts)).sort((a, b) => a.ts.localeCompare(b.ts));
+        const tombstone = this.tombstones.has(`${channelId}|${ts}`);
+        if (thread.length === 0 && !tombstone) return { ok: false, error: 'thread_not_found' };
+        const withMetadata = String(body['include_all_metadata']) === 'true';
+        const all = [
+          ...(tombstone ? [{ type: 'message', subtype: 'tombstone', user: 'USLACKBOT', ts, text: 'This message was deleted.' }] : []),
+          ...thread.map((post) => ({
+            type: 'message',
+            user: post.user ?? this.botUserId,
+            ts: post.ts,
+            text: post.text,
+            ...(post.threadTs === undefined ? {} : { thread_ts: post.threadTs }),
+            ...(withMetadata && post.metadata !== undefined ? { metadata: post.metadata } : {}),
+          })),
+        ];
+        // The cursor is the ts the next page starts at, so a deletion between two pages skips nothing.
+        const from = typeof body['cursor'] === 'string' ? body['cursor'] : '';
+        const rest = all.filter((message) => message.ts >= from);
+        const size = this.repliesPageSize ?? rest.length;
+        const next = rest[size]?.ts ?? '';
+        return { ok: true, messages: rest.slice(0, size), has_more: next !== '', response_metadata: { next_cursor: next } };
+      }
+      case 'chat.delete': {
+        const channelId = this.channelIdOf(body['channel']);
+        const refused = this.unreadable(channelId);
+        if (refused !== undefined) return refused;
+        const index = this.posts.findIndex((post) => post.channel === channelId && post.ts === body['ts']);
+        const post = this.posts[index];
+        if (post === undefined) return { ok: false, error: 'message_not_found' };
+        if (post.user !== undefined && post.user !== this.botUserId) return { ok: false, error: 'cant_delete_message' };
+        this.posts.splice(index, 1);
+        this.deletes.push({ channel: channelId, ts: post.ts });
+        if (post.threadTs === undefined && this.posts.some((other) => other.channel === channelId && other.threadTs === post.ts)) this.tombstones.add(`${channelId}|${post.ts}`);
+        return { ok: true, channel: String(body['channel']), ts: post.ts };
       }
       case 'chat.update': {
         // As Slack: the message is found by its channel and ts; the text replaces it, and blocks or metadata only when the edit carries them.
@@ -357,6 +421,27 @@ export class FakeSlackServer {
       default:
         return { ok: false, error: 'unknown_method' };
     }
+  }
+
+  private get botUserId(): string {
+    return this.options.botUserId ?? 'U0BOT';
+  }
+
+  private nextTs(): string {
+    this.sequence += 1;
+    return `1760000000.${String(this.sequence).padStart(6, '0')}`;
+  }
+
+  /** The channel a call names: a direct conversation is kept under the user it is with. */
+  private channelIdOf(raw: unknown): string {
+    const id = String(raw);
+    return id.startsWith('D') && this.channels.has(`U${id.slice(1)}`) ? `U${id.slice(1)}` : id;
+  }
+
+  private unreadable(channelId: string): Record<string, unknown> | undefined {
+    const channel = this.channels.get(channelId);
+    if (channel === undefined) return { ok: false, error: 'channel_not_found' };
+    return channel.isMember === false ? { ok: false, error: 'not_in_channel' } : undefined;
   }
 
   private channelJson(channel: FakeSlackChannel): Record<string, unknown> {

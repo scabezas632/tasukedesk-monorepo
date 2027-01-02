@@ -231,7 +231,13 @@ export interface SlackPostRequest {
   readonly text: string;
   /** The parent's blocks (its buttons); the text stays as the notification's fallback. */
   readonly blocks?: readonly SlackBlock[];
+  /** ADR-0191 §7: the ticket message whose text a reply carries, so that this reply alone can be deleted. */
+  readonly messageId?: string | undefined;
 }
+
+/** The mark of a thread's parent and of a reply (Slack message metadata): ids only. A reply without one was posted before replies had it. */
+export const PARENT_EVENT_TYPE = 'tasuke_ticket_thread';
+export const REPLY_EVENT_TYPE = 'tasuke_ticket_reply';
 
 /** ADR-0118 §12: a parent edited in place (`chat.update`), with its text and blocks composed again; it keeps its mark (the ticket id). */
 export interface SlackUpdateRequest {
@@ -282,7 +288,8 @@ export interface OpenSlackThread {
 export const CLAIM_STALE_MS = 60_000;
 
 /** `CLAIMED` with `uncertainSince`: a parent post of an earlier run may have reached Slack unanswered at about that instant; look for it before posting. */
-export type ThreadClaim = { readonly kind: 'CLAIMED'; readonly uncertainSince?: Date } | { readonly kind: 'READY'; readonly ts: string } | { readonly kind: 'BUSY' };
+/** `REMOVED`: the copies of the ticket are being removed or are gone (ADR-0191 §7): nothing is posted for it any more. */
+export type ThreadClaim = { readonly kind: 'CLAIMED'; readonly uncertainSince?: Date } | { readonly kind: 'READY'; readonly ts: string } | { readonly kind: 'BUSY' } | { readonly kind: 'REMOVED' };
 
 /**
  * Application port: the thread of each ticket in each channel (`slackThreadTs` of docs/03, kept by the Slack context). Opening one is claimed first, so two
@@ -295,6 +302,10 @@ export interface SlackThreads {
   /** The ticket whose thread in `channelId` has the parent `ts` (what an agent writes in it, SP-19); `undefined` for any other conversation. */
   ticketAt(channelId: string, ts: string): Promise<string | undefined>;
   claim(ticketId: string, channelId: string, claimant: string, now: Date): Promise<ThreadClaim>;
+  /** ADR-0191 §7: before its messages are deleted, closes every thread of the ticket: none is found, opened or posted in again. */
+  close(ticketId: string, now: Date): Promise<void>;
+  /** ADR-0191 §7: every message of Tasuke Desk in that thread is gone. */
+  removed(ticketId: string, channelId: string, now: Date): Promise<void>;
   /**
    * Records the thread's ts; `false` when `claimant` no longer held the claim (another run took it over): nothing was recorded. `descriptionDue` (ADR-0138
    * §4) records in the same write that the thread still owes its first reply, the ticket's description.

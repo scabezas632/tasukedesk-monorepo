@@ -134,7 +134,7 @@ export class PostSlackThreadUpdate {
     if (update.kind === 'OPENED') return DONE;
     if (update.kind === 'INTERNAL_NOTE' && (await this.deps.echoes.cameFrom(update.messageId, binding.channelId))) return DONE;
     const view = await this.replyView(update, ticket, opened.value.audience);
-    return view === undefined ? DONE : this.post(ticket.id, binding.channelId, opened.value.ts, this.deps.composer.reply(view), claimant, this.deps.composer.replyBlocks(view));
+    return view === undefined ? DONE : this.postReply(ticket.id, binding.channelId, opened.value.ts, view, claimant, 'messageId' in update ? update.messageId : undefined);
   }
 
   /**
@@ -148,16 +148,17 @@ export class PostSlackThreadUpdate {
   private async postDescription(ticket: TicketDigest, channelId: string, thread: { readonly ts: string; readonly audience: SlackAudience }, claimant: string): Promise<ThreadOutcome | undefined> {
     if (!(await this.deps.threads.takeDescription(ticket.id, channelId))) return undefined;
     let view: ThreadReplyView | undefined;
+    let messageId: string | undefined;
     try {
       if (thread.audience === 'EXTERNAL') return undefined; // shared since the thread opened: dropped, not even the fact
-      const messageId = await this.deps.tickets.openingMessageIdOf(ticket.id);
+      messageId = await this.deps.tickets.openingMessageIdOf(ticket.id);
       view = messageId === undefined ? undefined : await this.replyView({ kind: 'CUSTOMER_MESSAGE', ticketId: ticket.id, messageId }, ticket, thread.audience);
     } catch (error) {
       await this.deps.threads.restoreDescription(ticket.id, channelId);
       throw error;
     }
     if (view === undefined) return undefined;
-    const outcome = await this.post(ticket.id, channelId, thread.ts, this.deps.composer.reply(view), claimant, this.deps.composer.replyBlocks(view));
+    const outcome = await this.postReply(ticket.id, channelId, thread.ts, view, claimant, messageId);
     if (outcome.kind === 'DONE') return undefined;
     await this.deps.threads.restoreDescription(ticket.id, channelId); // not posted: the next run posts it
     return outcome;
@@ -336,6 +337,7 @@ export class PostSlackThreadUpdate {
     const now = this.deps.clock.now();
     const claim = await this.deps.threads.claim(ticket.id, channelId, claimant, now);
     if (claim.kind === 'READY') return { ok: true, value: claim.ts };
+    if (claim.kind === 'REMOVED') return { ok: false, outcome: DONE };
     if (claim.kind === 'BUSY') return { ok: false, outcome: this.busy(now) };
     if (claim.uncertainSince !== undefined) {
       const search = await this.deps.poster.findParent(channelId, ticket.id, new Date(claim.uncertainSince.getTime() - this.deps.postTimeoutMs - CLOCK_SKEW_MS));
@@ -463,10 +465,15 @@ export class PostSlackThreadUpdate {
     return { ticketId: ticket.id, text: digest.text };
   }
 
-  private async post(ticketId: string, channelId: string, threadTs: string, text: string, claimant: string, blocks?: readonly SlackBlock[]): Promise<ThreadOutcome> {
+  /** A reply composed from its view. One that carries the text of a message names it (ADR-0191 §7); a channel that gets no text gets no name either. */
+  private postReply(ticketId: string, channelId: string, threadTs: string, view: ThreadReplyView, claimant: string, messageId?: string): Promise<ThreadOutcome> {
+    return this.post(ticketId, channelId, threadTs, this.deps.composer.reply(view), claimant, this.deps.composer.replyBlocks(view), 'body' in view ? messageId : undefined);
+  }
+
+  private async post(ticketId: string, channelId: string, threadTs: string, text: string, claimant: string, blocks?: readonly SlackBlock[], messageId?: string): Promise<ThreadOutcome> {
     const wait = this.deps.pace.reserve(channelId, this.deps.clock.now(), claimant);
     if (wait !== undefined) return { kind: 'WAIT', until: wait };
-    const outcome = await this.deps.poster.post({ ticketId, channelId, threadTs, text, ...(blocks === undefined ? {} : { blocks }) });
+    const outcome = await this.deps.poster.post({ ticketId, channelId, threadTs, text, ...(blocks === undefined ? {} : { blocks }), ...(messageId === undefined ? {} : { messageId }) });
     return outcome.kind === 'POSTED' ? DONE : this.failed(outcome, ticketId, channelId);
   }
 

@@ -66,11 +66,16 @@ describe('WebApiSlackPoster', () => {
   });
 
   describe('a post Slack may have taken without answering', () => {
-    it('marks a parent with its ticket (message metadata), never a reply', async () => {
+    it('marks a parent with its ticket (message metadata), and a reply apart, with the message it mirrors when it does', async () => {
       await poster.post({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: undefined, text: 'parent' });
       await poster.post({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: '1760000000.000001', text: 'reply' });
+      await poster.post({ ticketId: TICKET, channelId: 'C0SUPPORT', threadTs: '1760000000.000001', text: 'reply', messageId: 'm1' });
 
-      expect(slack.posts.map((post) => post.metadata ?? null)).toEqual([{ event_type: 'tasuke_ticket_thread', event_payload: { ticket_id: TICKET } }, null]);
+      expect(slack.posts.map((post) => post.metadata)).toEqual([
+        { event_type: 'tasuke_ticket_thread', event_payload: { ticket_id: TICKET } },
+        { event_type: 'tasuke_ticket_reply', event_payload: { ticket_id: TICKET } },
+        { event_type: 'tasuke_ticket_reply', event_payload: { ticket_id: TICKET, message_id: 'm1' } },
+      ]);
     });
 
     it('is uncertain, never unavailable, when the answer does not come in time or comes without a ts', async () => {
