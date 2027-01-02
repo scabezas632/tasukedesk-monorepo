@@ -10,6 +10,7 @@ import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-schedule
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
 import { FILES } from '../../../../test/support/files.js';
+import { freezeTicket } from '../../../../test/support/frozen-data.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
@@ -33,6 +34,7 @@ import {
   InvalidMessageMarkdownError,
   ReplyDeliveryStateError,
   TicketNotFoundError,
+  TicketNotModifiableError,
   TooManyAttachmentsError,
 } from '../../domain/ticketing.errors.js';
 import { AddInternalNote } from '../add-internal-note.js';
@@ -188,6 +190,13 @@ describe('attachments of messages (ADR-0049)', () => {
       ['a supervisor of the product', sam],
     ])('lets %s upload: whoever may write a note', async (_, actor) => {
       expectOk(await upload(actor, 'a.png', FILES.png));
+    });
+
+    it('takes none for a ticket whose data are frozen (ADR-0191 §5), and keeps nothing of it', async () => {
+      await freezeTicket(tickets, ticketId);
+      expect(expectErr(await upload(ada, 'captura.png', FILES.png), TicketNotModifiableError).reason).toBe('FROZEN');
+      expect(scheduler.pending()).toEqual([]);
+      expectErr(await upload(bob, 'a.png', FILES.png), TicketNotFoundError);
     });
 
     it('refuses the customer who owns the ticket, and tells anybody else the ticket does not exist', async () => {

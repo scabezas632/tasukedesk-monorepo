@@ -153,6 +153,17 @@ describe('a ticket that is frozen when it ends', () => {
     expect(moved.frozen).toBe(false);
   });
 
+  it('is frozen when another import brings its end, and not before', () => {
+    const imported = going({ importedFrom: 'ZENDESK' });
+    const refresh = (statusId: string, statusCategory: StatusCategory) =>
+      expectOk(imported.refreshImport({ status: { statusId, statusCategory }, priority: 'HIGH', subject: 'Another', statusChangedAt: NOW, addedMessages: 0, lastMessageAt: NOW }, ctx));
+    refresh(STATUS, WAITING_CUSTOMER);
+    expect(imported.toSnapshot()).toMatchObject({ freezesAtEnd: true });
+    expect(imported.frozen).toBe(false);
+    refresh(OTHER, SOLVED);
+    expect(imported.toSnapshot()).toMatchObject({ frozenAt: NOW, freezesAtEnd: false });
+  });
+
   it('is what somebody frozen opens, by any way, and what is opened from one of theirs', () => {
     const frozen: TicketContactSnapshot = { ...jane, frozen: true };
     const one = expectOk(Ticket.open({ ...input, contact: frozen }, ctx));

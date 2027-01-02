@@ -59,7 +59,7 @@ export class AttachmentsController {
     schema: { type: 'object', required: [UPLOAD_FIELD], properties: { [UPLOAD_FIELD]: { type: 'string', format: 'binary', description: 'The file, with its name' } } },
   })
   @ApiOk(attachmentSchema, { status: 201, description: 'The file was stored, pending until a message links it' })
-  @ApiProblems(400, 401, 403, 404, 413, 415, 422, 500, 503)
+  @ApiProblems(400, 401, 403, 404, 409, 413, 415, 422, 500, 503) // 409: TICKET_NOT_MODIFIABLE, its data are frozen (ADR-0191 §5)
   async upload(@Param({ schema: ticketPath }) path: TicketPath, @UploadedFile() file: UploadedFilePart | undefined, @CurrentActor() actor: AgentActorRef): Promise<Attachment> {
     const uploaded = orProblem(await this.uploadAttachment.execute({ actor, ticketId: path.id, filename: file?.originalname ?? '', content: file?.buffer }));
     return { id: uploaded.attachmentId, filename: uploaded.filename, contentType: uploaded.contentType, size: uploaded.size, scanStatus: uploaded.scanStatus, expiredAt: null };

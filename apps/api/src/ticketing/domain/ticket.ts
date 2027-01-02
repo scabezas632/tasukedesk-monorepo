@@ -967,6 +967,7 @@ export class Ticket extends AggregateRoot<string> {
     }
     if (input.lastMessageAt > lastMessageAt) lastMessageAt = new Date(input.lastMessageAt);
     this.state = { ...this.state, state, statusChangedAt, retentionStartsAt, solvedAt, lastMessageAt, priority: input.priority, subject, messageCount: this.state.messageCount + input.addedMessages };
+    this.freezeIfEnded(ctx);
     return Ok(true);
   }
 
@@ -1786,7 +1787,12 @@ export class Ticket extends AggregateRoot<string> {
       if (prev.type === TicketStateType.PRODUCT && prev.statusCategory !== StatusCategory.SOLVED) resolutionCycle += 1;
     }
     this.state = { ...this.state, state: next, statusChangedAt: ctx.now, retentionStartsAt, solvedAt, resolutionCycle };
-    if (this.freezesAtEnd && isResolved(next)) this.state = { ...this.state, frozenAt: ctx.now, freezesAtEnd: false };
+    this.freezeIfEnded(ctx);
+  }
+
+  /** ADR-0191 §5: in the very change that ends it, so that nothing sees it in between. Whatever gives it another state calls it. */
+  private freezeIfEnded(ctx: DomainContext): void {
+    if (this.freezesAtEnd && isResolved(this.state.state)) this.state = { ...this.state, frozenAt: ctx.now, freezesAtEnd: false };
   }
 
   /** A move of the system into a status of category `to`, only from the categories `from`; any other ticket stays where it is (`false`). */

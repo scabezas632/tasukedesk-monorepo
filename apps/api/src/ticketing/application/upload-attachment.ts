@@ -8,7 +8,7 @@ import type { AttachmentLimitsConfig } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { AttachmentUploadNotAllowedError, TicketNotFoundError } from '../domain/ticketing.errors.js';
+import { AttachmentUploadNotAllowedError, TicketNotFoundError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import type { AttachmentScanUnavailableError, AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError } from '../domain/ticketing.errors.js';
 import { loadTicket } from './load-ticket.js';
 import { checkUpload, scanUpload, storePendingUpload } from './pending-upload.js';
@@ -44,6 +44,7 @@ export interface UploadAttachmentDeps {
 
 export type UploadAttachmentError =
   | TicketNotFoundError
+  | TicketNotModifiableError
   | AttachmentUploadNotAllowedError
   | InvalidAttachmentError
   | AttachmentTooLargeError
@@ -71,6 +72,7 @@ export class UploadAttachment {
     const viewer = access.workerOf(command.actor, ticket); // ADR-0063 §7: its current assignee too
     if (viewer.isNone()) return Err(new TicketNotFoundError());
     if (viewer.unwrap() !== 'AGENT' || command.actor.type !== 'AGENT') return Err(new AttachmentUploadNotAllowedError());
+    if (ticket.frozen) return Err(new TicketNotModifiableError('FROZEN')); // ADR-0191 §5: no message will carry it
 
     const checked = checkUpload(command.filename, command.content, { limits, allowedTypes: this.deps.allowedTypes });
     if (checked.isErr()) return checked;

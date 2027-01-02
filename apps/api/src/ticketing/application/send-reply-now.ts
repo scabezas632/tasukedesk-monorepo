@@ -7,7 +7,7 @@ import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { ReplySendNowNotAllowedError } from '../domain/ticketing.errors.js';
+import { ReplySendNowNotAllowedError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import type { MessageNotFoundError, ReplyDeliveryStateError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import { loadReplyOf, moveReply } from './load-reply.js';
 import { deliveryKeyOf, deliveryTaskOf } from './reply-delivery-task.js';
@@ -29,7 +29,7 @@ export interface SendReplyNowDeps {
   readonly contexts: DomainContextFactory;
 }
 
-export type SendReplyNowError = TicketNotFoundError | MessageNotFoundError | ReplySendNowNotAllowedError | ReplyDeliveryStateError | ConcurrencyError;
+export type SendReplyNowError = TicketNotFoundError | TicketNotModifiableError | MessageNotFoundError | ReplySendNowNotAllowedError | ReplyDeliveryStateError | ConcurrencyError;
 
 /**
  * "Enviar ahora" (ADR-0008, docs/04): the author of a reply ends its undo window while it is `SCHEDULED`. The reply becomes due now and its one delivery task
@@ -45,8 +45,9 @@ export class SendReplyNow {
     const { messages, scheduler, unitOfWork, contexts } = this.deps;
     const found = await loadReplyOf(this.deps, command.actor, command.ticketId, command.messageId);
     if (found.isErr()) return found;
-    const { message: reply } = found.unwrap();
+    const { ticket, message: reply } = found.unwrap();
     if (command.actor.type !== 'AGENT') return Err(new ReplySendNowNotAllowedError());
+    if (ticket.frozen) return Err(new TicketNotModifiableError('FROZEN')); // ADR-0191 §5
     const agentId = command.actor.agentId;
     const ctx = contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return unitOfWork.run(async (): Promise<Result<{ messageId: string; sendAt: Date }, SendReplyNowError>> => {

@@ -12,6 +12,7 @@ import type { CustomFieldValueDoc, TicketDoc } from './ticket.schema.js';
 const PROJECTION = {
   createdAt: 1,
   state: 1,
+  frozenAt: 1,
   importedFrom: 1,
   statusId: 1,
   statusCategory: 1,
@@ -54,8 +55,10 @@ function optionsOf({ type, value, label }: CustomFieldValueDoc): readonly Report
 const toClock = (clock: { breachedAt: Date | null; metAt: Date | null; dueAt: Date | null } | null | undefined, suspended: boolean): ReportSlaClock | null =>
   clock && !suspended ? { breachedAt: optionalDate(clock.breachedAt), metAt: optionalDate(clock.metAt), dueAt: optionalDate(clock.dueAt) } : null;
 
+/** One whose data are frozen (ADR-0191 §5) is counted, and grouped by nothing of its person: as one that was erased, and as the inbox finds it. For everybody: a report has no reader. */
 const toTicket = (doc: TicketDoc): ReportTicket => {
   const suspended = doc.sla?.suspended ?? false;
+  const frozen = doc.frozenAt instanceof Date;
   return {
     ticketId: fromBinary(doc._id),
     createdAt: new Date(doc.createdAt),
@@ -66,12 +69,12 @@ const toTicket = (doc: TicketDoc): ReportTicket => {
     priority: doc.priority,
     topicId: optionalId(doc.topicId),
     assigneeId: optionalId(doc.assigneeId),
-    companyId: optionalId(doc.contact.companyId),
+    companyId: frozen ? null : optionalId(doc.contact.companyId),
     source: doc.source,
     tagIds: (doc.tagIds ?? []).map(fromBinary),
     groupId: optionalId(doc.groupId),
     aliasId: optionalId(doc.aliasId),
-    options: new Map((doc.customFields ?? []).map((field) => [fromBinary(field.fieldId), optionsOf(field)] as const).filter(([, options]) => options.length > 0)),
+    options: new Map((frozen ? [] : (doc.customFields ?? [])).map((field) => [fromBinary(field.fieldId), optionsOf(field)] as const).filter(([, options]) => options.length > 0)),
     firstResponseAt: optionalDate(doc.firstResponseAt),
     firstResponseClock: toClock(doc.sla?.firstResponse, suspended || (doc.sla?.firstResponseSuspended ?? false)),
     resolutionClock: toClock(doc.sla?.resolution, suspended),

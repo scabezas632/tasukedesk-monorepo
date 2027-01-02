@@ -6,6 +6,7 @@ import { InMemoryMessageRepository } from '../../../../test/in-memory/in-memory-
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryTicketRepository } from '../../../../test/in-memory/in-memory-ticket.repository.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
+import { freezeTicket, officer } from '../../../../test/support/frozen-data.js';
 import { expectErr, expectOk } from '../../../../test/support/result.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 import type { ActorRef, ProductRole } from '../../../shared/kernel/actor-ref.js';
@@ -303,6 +304,17 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       expect(messages.outbox.map((event) => event.type)).toEqual(['ticketing.reply-scheduled']);
     });
 
+    it('refuses it once the data of the ticket are frozen, and says nothing of the text (ADR-0191 §5)', async () => {
+      const messageId = await scheduledBy();
+      await freezeTicket(tickets, ticketId);
+      for (const actor of [ada, officer(ada)]) {
+        const refused = expectErr(await cancel.execute({ actor, ticketId, messageId }), TicketNotModifiableError);
+        expect(refused.reason).toBe('FROZEN');
+      }
+      expect((await stored(messageId)).deliveryStatus).toBe('SCHEDULED'); // its delivery leaves it FAILED
+      expect(scheduler.pending()).toHaveLength(1);
+    });
+
     it('refuses another member of the team: only the author undoes', async () => {
       const messageId = await scheduledBy();
       expectErr(await cancel.execute({ actor: grace, ticketId, messageId }), ReplyCancelNotAllowedError);
@@ -379,6 +391,14 @@ describe('replying to the customer (ADR-0008, ADR-0048, golden rules 1 and 4)', 
       expectErr(await sendNow.execute({ actor: agent(ADA, 'AGENT', [SPECIALISTS]), ticketId, messageId }), TicketNotFoundError);
       expectErr(await sendNow.execute({ actor: customer, ticketId, messageId }), TicketNotFoundError);
     });
+  });
+
+  it('does not hurry a reply of a ticket whose data are frozen (ADR-0191 §5)', async () => {
+    const messageId = expectOk(await reply.execute({ bodyFormat: 'PLAIN', actor: ada, ticketId, body: SECRET_BODY })).messageId;
+    const before = scheduler.pending();
+    await freezeTicket(tickets, ticketId);
+    expect(expectErr(await sendNow.execute({ actor: ada, ticketId, messageId }), TicketNotModifiableError).reason).toBe('FROZEN');
+    expect(scheduler.pending()).toEqual(before);
   });
 
   describe('a ticket of a READ_ONLY mailbox (decision of 2026-10-12)', () => {

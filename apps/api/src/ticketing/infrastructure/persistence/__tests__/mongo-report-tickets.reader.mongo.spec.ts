@@ -107,6 +107,18 @@ describe('MongoReportTicketsReader', () => {
     ]);
   });
 
+  it('counts one whose data are frozen, and groups it by nothing that is withheld (ADR-0191 §5)', async () => {
+    const person = { contact: { companyId: toBinary(COMPANY), pii: { displayName: 'Secret Person', email: 'secret@example.test' } }, customFields: [{ fieldId: toBinary(CHECK), key: 'key', type: 'CHECKBOX', value: true }] };
+    await insert(1, { ...person, frozenAt: FROM, tagIds: [toBinary(TAG)] });
+    await insert(2, { ...person, frozenAt: null });
+
+    const tickets = new Map((await created()).map((ticket) => [ticket.ticketId, ticket]));
+
+    expect(tickets.get(id(1))).toMatchObject({ companyId: null, options: new Map(), tagIds: [TAG], statusCategory: 'OPEN' });
+    expect(tickets.get(id(2))).toMatchObject({ companyId: COMPANY, options: new Map([[CHECK, [{ value: 'true', label: null }]]]) });
+    expect((await inTest(() => reader.ticketsOf([id(1)]))).get(id(1))?.companyId).toBeNull();
+  });
+
   it('answers no clock while the SLA is suspended, or the one of the first response when only that one is', async () => {
     const clock = { breachedAt: null, metAt: FROM, dueAt: null };
     await insert(1, { sla: { suspended: true, firstResponse: clock, resolution: clock } });

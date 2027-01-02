@@ -10,7 +10,7 @@ import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { ReplyCopyChange } from '../domain/message.js';
 import type { MessageRepository } from '../domain/message.repository.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
-import { ReplyCancelNotAllowedError } from '../domain/ticketing.errors.js';
+import { ReplyCancelNotAllowedError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import type { MessageNotFoundError, ReplyDeliveryStateError, ReplyInCommonReplyError, TicketNotFoundError } from '../domain/ticketing.errors.js';
 import { loadReplyOf, moveReply } from './load-reply.js';
 import type { AttachmentView } from './get-ticket.js';
@@ -48,7 +48,7 @@ export interface CancelledReply {
   readonly requestMissingFields: boolean;
 }
 
-export type CancelReplyDeliveryError = TicketNotFoundError | MessageNotFoundError | ReplyCancelNotAllowedError | ReplyInCommonReplyError | ReplyDeliveryStateError | ConcurrencyError;
+export type CancelReplyDeliveryError = TicketNotFoundError | TicketNotModifiableError | MessageNotFoundError | ReplyCancelNotAllowedError | ReplyInCommonReplyError | ReplyDeliveryStateError | ConcurrencyError;
 
 /**
  * The undo (ADR-0008, docs/04): the author of a reply cancels it while it is `SCHEDULED`. Cancel and send race on the same conditional update (the message
@@ -64,8 +64,9 @@ export class CancelReplyDelivery {
     const { messages, scheduler, unitOfWork, contexts } = this.deps;
     const found = await loadReplyOf(this.deps, command.actor, command.ticketId, command.messageId);
     if (found.isErr()) return found;
-    const { message: reply } = found.unwrap();
+    const { ticket, message: reply } = found.unwrap();
     if (command.actor.type !== 'AGENT') return Err(new ReplyCancelNotAllowedError());
+    if (ticket.frozen) return Err(new TicketNotModifiableError('FROZEN')); // ADR-0191 §5: the undo hands the text back, and its delivery fails it anyway
     const agentId = command.actor.agentId;
     const ctx = contexts.create({ actor: command.actor, correlationId: command.correlationId });
     return unitOfWork.run(async (): Promise<Result<CancelledReply, CancelReplyDeliveryError>> => {
