@@ -344,7 +344,7 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
 - Fusión de tickets duplicados.
 - Conversaciones laterales con terceros.
 - Antivirus para los adjuntos, opcional y con ClamAV ([ADR-0193](adr/0193-antivirus-para-los-adjuntos.md), aceptada): construido,
-  con su instalación en Compose y en Kubernetes. Falta medirlo en staging antes de encenderlo en producción.
+  con su instalación en Compose y en Kubernetes. Encendido en producción desde el 2027-01-02.
 - Snooze.
 - Detección de colisión (quién está viendo/respondiendo).
 - Enrutamiento por habilidades y asignación automática por round-robin.

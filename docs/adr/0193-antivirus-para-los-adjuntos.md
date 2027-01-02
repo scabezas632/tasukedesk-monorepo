@@ -1,7 +1,7 @@
 # ADR-0193: Antivirus para los adjuntos, con ClamAV
 
 - Estado: Aceptada (2027-01-01)
-- Implementación: Parcial (partes 1 a 3: §1 a §7; falta la parte 4, medirlo en staging y encenderlo en producción)
+- Implementación: Completa (desde 0.52.0; encendido y medido en producción el 2027-01-02)
 - Fecha: 2027-01-01
 - Decidido por el dueño del producto, 2027-01-01: un archivo que el antivirus no puede analizar, por ejemplo uno con
   contraseña, pasa con un aviso que dice que no se pudo analizar (§4). El mismo día aceptó el resto.
@@ -129,7 +129,9 @@ ClamAV, tal como viene, **no avisa** cuando un archivo tiene contraseña o super
 - **Helm:** `clamav.enabled`, apagado. Agrega el contenedor oficial, un volumen para las firmas y una `NetworkPolicy`.
 - **Compose:** un archivo opcional, `compose.clamav.yaml`, como el de Mongo externo.
 - **Red:** el puerto de `clamd` no tiene autenticación ni cifrado. Solo la API puede alcanzarlo y nunca se publica.
-- **Firmas:** el contenedor las actualiza solo, una vez al día, y necesita salida a internet para hacerlo.
+- **Firmas:** el contenedor las actualiza solo, una vez al día, y necesita salida a internet para hacerlo. La primera descarga
+  espera a que `clamd` escuche, porque solo le avisa una vez: sin esa espera, un contenedor nuevo podía seguir hasta 10 minutos
+  con las firmas de la imagen (corregido después de 0.52.0).
 - **Límites:** los de `clamd` se fijan por encima del máximo de Tasuke (50 MB), para que un archivo permitido nunca quede sin
   analizar por su tamaño.
 
@@ -163,9 +165,21 @@ ClamAV, tal como viene, **no avisa** cuando un archivo tiene contraseña o super
 
 - Un `zip` con contraseña sigue siendo una forma de hacer llegar malware: el aviso informa, pero decide quien lo abre.
 
-## Pregunta abierta
-**¿Se enciende en producción?** Se propone que sí, después de medirlo en staging. Cuesta unos 4 GiB de memoria fijos en cada
-ambiente. Se decide con esa medición.
+## Encendido en producción
+**Decidido por el dueño del producto, 2027-01-02:** se enciende en producción, sin pasar antes por staging. Ese día se midió ahí,
+con archivos inventados y dentro del contenedor de ClamAV:
+
+| Archivo | Tiempo |
+|---|---|
+| 35 MB de fotos o de datos al azar | 0,3 s |
+| Comprimido de 17 MB, con 38 MB de texto | 3,6 s |
+| Comprimido de 61 MB, con más de 300 MB de texto | 15 s |
+| Dos como el anterior a la vez | 21 s |
+
+- **Alcanzan los 30 segundos.** El de 61 MB es más grande que lo que Tasuke recibe, y llegó a `MaxScanSize`: ahí ClamAV se detiene y
+  el archivo pasa como «No se pudo analizar». Ese límite es el que acota el tiempo.
+- **Memoria:** entre 1 y 1,6 GiB en uso.
+- **Sin probar todavía:** cuatro archivos pesados a la vez, y un archivo infectado subido desde el panel o el widget.
 
 ## Alternativas consideradas
 - **GuardDuty Malware Protection para S3:** no ocupa memoria y cuesta centavos (0,09 USD por GB en us-east-1). Pero solo sirve
