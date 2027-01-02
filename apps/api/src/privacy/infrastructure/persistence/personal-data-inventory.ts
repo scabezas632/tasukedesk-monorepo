@@ -71,7 +71,7 @@ export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclarat
   erasure_register: ids('the contacts, the tickets and the messages that were erased, and fingerprints of their addresses and e-mails', 'NO_LIMIT_YET'),
 
   // E-mail
-  email_sent_replies: ids('the ids of each e-mail sent, in the mailbox', 'NO_LIMIT_YET'),
+  email_sent_replies: ids('the ids of each e-mail sent, until it goes to the trash of the mailbox', 'WHILE_USED'),
   email_intake_failures: ids('the ids of the e-mails that could not be read', 'EXPIRES'),
   support_mailboxes: nothing, // the organization's own addresses
   mailbox_addresses: nothing,

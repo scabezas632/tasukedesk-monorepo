@@ -93,6 +93,7 @@ describe('EmailSystemNoticeChannel (ADR-0050 §5, ADR-0035 §4: an automatic not
     expect(headerOf(parsed, 'auto-submitted')).toBe('auto-replied');
     expect(headerOf(parsed, 'x-auto-response-suppress')).toBe('All');
     expect((await ledger.find(NOTICE, 1)).unwrap()).toEqual({ providerMessageId: 'snt1', threadId: 'thread-1', messageIdHeader: null });
+    expect(await ledger.sentFor([NOTICE])).toMatchObject([{ mailboxId }]); // ADR-0191 §7: where to look for it when the ticket is erased
   });
 
   it('answers to the mailbox\'s own address when the mailbox has its subaddress off (P12)', async () => {

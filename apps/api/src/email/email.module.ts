@@ -1,5 +1,9 @@
 import { Inject, Injectable, Module } from '@nestjs/common';
+import { externalCopyRegistration, ExternalCopiesModule } from '../privacy/external-copies.module.js';
 import { ProductErasureModule, productEraserRegistration } from '../products/product-erasure.module.js';
+import type { TicketMails } from '../ticketing/application/ports/ticket-mails.js';
+import { TICKET_MAILS } from '../ticketing/ticketing.tokens.js';
+import { GmailExternalCopies } from './infrastructure/gmail-external-copies.js';
 import { supportMailboxProductEraser } from './infrastructure/persistence/support-mailbox-product-eraser.js';
 import { NOOP_METRICS } from '../shared/application/metrics.js';
 import type { Metrics } from '../shared/application/metrics.js';
@@ -148,11 +152,18 @@ class EmailEventRegistration implements OnModuleInit {
  * port. The installation's OAuth client and Google's endpoints come from `GMAIL_*` (`gmail.config.ts`).
  */
 @Module({
-  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, SchedulingModule, IdentityModule, ProductsModule, ProductErasureModule, TicketingModule, TenancyModule, ConfigModule.forFeature(gmailConfig), ConfigModule.forFeature(tenancyConfig)],
+  imports: [MongoModule, EventingModule, SharedModule, SecretSealingModule, SchedulingModule, IdentityModule, ProductsModule, ProductErasureModule, ExternalCopiesModule, TicketingModule, TenancyModule, ConfigModule.forFeature(gmailConfig), ConfigModule.forFeature(tenancyConfig)],
   controllers: [MailboxesController],
   providers: [
     // ADR-0115 §3: a deleted product takes its support mailboxes with it.
     productEraserRegistration('email', (tenants: TenantContext, mailboxes: Model<object>) => supportMailboxProductEraser(new TenantScopedCollection(mailboxes, tenants)), [TENANT_CONTEXT, SUPPORT_MAILBOX_MODEL]),
+    // ADR-0191 §7: the mail of an erased ticket goes to the trash of the support mailbox.
+    externalCopyRegistration(
+      'gmail',
+      (models: TenantModels, tenants: TenantContext, tickets: TicketMails, mailboxes: SupportMailboxRepository, mailbox: Mailbox, clock: Clock) =>
+        new GmailExternalCopies({ tickets, mailboxes, mailbox, clock, tenantId: () => tenants.current(), sends: new MongoSentReplyLedger(new TenantScopedCollection(models.model<SentReplyDoc>('SentReply', SentReplySchema), tenants)) }),
+      [TENANT_MODELS, TENANT_CONTEXT, TICKET_MAILS, SUPPORT_MAILBOX_REPOSITORY, MAILBOX, CLOCK],
+    ),
     AgentAuthGuard,
     EmailEventRegistration,
     { provide: SUPPORT_MAILBOX_MODEL, useFactory: (models: TenantModels) => models.model<SupportMailboxDoc>('SupportMailbox', SupportMailboxSchema), inject: [TENANT_MODELS] },

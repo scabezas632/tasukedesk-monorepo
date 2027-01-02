@@ -171,7 +171,7 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
   });
 
   it('never sends twice: a delivery recorded as sent, or found in the Sent mail by our Message-ID, is SENT', async () => {
-    await ledger.record(DELIVERY, 1, { providerMessageId: 'snt0', threadId: 't', messageIdHeader: 'CA+rewritten@mail.gmail.com' });
+    await ledger.record(DELIVERY, 1, { providerMessageId: 'snt0', threadId: 't', messageIdHeader: 'CA+rewritten@mail.gmail.com' }, null);
     expect(await channel.deliver(reply({ previousAttemptUncertain: true }))).toEqual({ kind: 'SENT', emailMessageId: 'CA+rewritten@mail.gmail.com' });
     ledger = new InMemorySentReplyLedger();
     const fresh = new EmailReplyChannel({ ...(channel as unknown as { deps: ConstructorParameters<typeof EmailReplyChannel>[0] }).deps, ledger });
@@ -206,7 +206,7 @@ describe('EmailReplyChannel (ADR-0048 §8-9: a reply leaves by the mailbox of it
       },
     });
     const resending = new EmailReplyChannel({ ...(channel as unknown as { deps: ConstructorParameters<typeof EmailReplyChannel>[0] }).deps, mailbox: transport });
-    await ledger.record(DELIVERY, 1, { providerMessageId: 'snt1', threadId: 'thread-1', messageIdHeader: 'IBU-1042.0199aaaa0000700080000000000000d1@acme.example.com' });
+    await ledger.record(DELIVERY, 1, { providerMessageId: 'snt1', threadId: 'thread-1', messageIdHeader: 'IBU-1042.0199aaaa0000700080000000000000d1@acme.example.com' }, null);
 
     const outcome = await resending.deliver(reply({ sendNumber: 2, previousAttemptUncertain: true }));
 

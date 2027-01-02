@@ -62,7 +62,7 @@ export class EmailSystemNoticeChannel implements SystemNoticeChannel {
       if (searched.isErr()) return this.failed(searched.unwrapErr(), mailbox, wait);
       if (searched.unwrap().isSome()) {
         const sent = searched.unwrap().unwrap();
-        await ledger.record(notice.noticeId, NOTICE_SEND, sent);
+        await ledger.record(notice.noticeId, NOTICE_SEND, sent, mailbox.id);
         return { kind: 'SENT', emailMessageId: sent.messageIdHeader ?? messageId };
       }
     }
@@ -74,7 +74,7 @@ export class EmailSystemNoticeChannel implements SystemNoticeChannel {
       if (failure.kind === 'REJECTED') return { kind: 'PERMANENT_FAILURE', reason: failure.reason };
       return this.failed(failure, mailbox, wait);
     }
-    await ledger.record(notice.noticeId, NOTICE_SEND, sent.unwrap()).catch(() => undefined); // the Sent search covers a record that could not be written
+    await ledger.record(notice.noticeId, NOTICE_SEND, sent.unwrap(), mailbox.id).catch(() => undefined); // the Sent search covers a record that could not be written
     return { kind: 'SENT', emailMessageId: sent.unwrap().messageIdHeader ?? messageId };
   }
 

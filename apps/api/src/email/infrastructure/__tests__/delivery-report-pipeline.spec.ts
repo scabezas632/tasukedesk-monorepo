@@ -174,7 +174,7 @@ describe('ProcessInboundEmail reads a delivery report before ignoring it (ADR-00
   });
 
   it('correlates by the Message-ID Gmail kept when it replaced ours', async () => {
-    await ledger.record(REPLY, 2, { providerMessageId: 'snt2', threadId: 'thr', messageIdHeader: 'CAF123@mail.gmail.com' });
+    await ledger.record(REPLY, 2, { providerMessageId: 'snt2', threadId: 'thr', messageIdHeader: 'CAF123@mail.gmail.com' }, null);
     arrive('d1', dsn({ original: ['Message-ID: <CAF123@mail.gmail.com>', 'To: jane@example.org'] }));
     await process.execute(context, 'd1');
     expect(reported.map(({ messageId, sendNumber }) => ({ messageId, sendNumber }))).toEqual([{ messageId: REPLY, sendNumber: 2 }]);
@@ -196,7 +196,7 @@ describe('ProcessInboundEmail reads a delivery report before ignoring it (ADR-00
   });
 
   it('falls back to an In-Reply-To of our exact shape when the report carries no original, reading the To from the sent copy', async () => {
-    await ledger.record(REPLY, 3, { providerMessageId: 'snt3', threadId: 'thr', messageIdHeader: null });
+    await ledger.record(REPLY, 3, { providerMessageId: 'snt3', threadId: 'thr', messageIdHeader: null }, null);
     mails.set('snt3', { providerMessageId: 'snt3', threadId: 'thr', raw: raw(['From: soporte@ibu.example.com', 'To: Jane@Example.org', 'Cc: cy@example.org', 'Subject: x', '', 'Hola']), spam: false, sentByMailbox: true, processed: false });
     arrive('d1', dsn({ original: null, inReplyTo: OUR_ID.replace('@', '-3@') }));
     arrive('d2', dsn({ original: null }));
@@ -232,7 +232,7 @@ describe('ProcessInboundEmail reads a delivery report before ignoring it (ADR-00
   });
 
   it('answers a failure of the mailbox reading the sent copy as it is, leaving the report unmarked and counting nothing', async () => {
-    await ledger.record(REPLY, 1, { providerMessageId: 'snt1', threadId: 'thr', messageIdHeader: null });
+    await ledger.record(REPLY, 1, { providerMessageId: 'snt1', threadId: 'thr', messageIdHeader: null }, null);
     unavailable.add('snt1');
     arrive('d1', dsn({ original: null, inReplyTo: OUR_ID }));
     expect((await process.execute(context, 'd1')).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
@@ -265,7 +265,7 @@ describe('ProcessInboundEmail reads a delivery report before ignoring it (ADR-00
     ])('defers the poll on an outage of %s, never counting it nor quarantining the report', async (_, outage) => {
       outage();
       arrive('d1', dsn({ original: ['Message-ID: <CAF123@mail.gmail.com>', 'To: jane@example.org'] }));
-      await ledger.record(REPLY, 2, { providerMessageId: 'snt2', threadId: 'thr', messageIdHeader: 'CAF123@mail.gmail.com' });
+      await ledger.record(REPLY, 2, { providerMessageId: 'snt2', threadId: 'thr', messageIdHeader: 'CAF123@mail.gmail.com' }, null);
       for (let run = 0; run < 30; run += 1) expect((await poll('d1')).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
       expect([...marked, ...quarantined]).toEqual([]);
       expect(failures.counts.size).toBe(0);

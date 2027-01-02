@@ -127,3 +127,5 @@ export const AUTOMATION_NOTICE_TEMPLATE_DIRECTORY = Symbol('AutomationNoticeTemp
 export const PRECREATED_NOTICE_RULE_DIRECTORY = Symbol('PrecreatedNoticeRuleDirectory');
 /** `AutomationTicketLimitReaderAdapter`, bound by `AutomationRuleStoreModule`: whether a ticket reached the automation change limit (`AutomationTicketLimitReader`). */
 export const TICKET_AUTOMATION_LIMIT_READER = Symbol('TicketAutomationLimitReader');
+/** What the e-mail context reads of the mail of a ticket to remove it (`TicketMails`, ADR-0191 §7). */
+export const TICKET_MAILS = Symbol('TicketMails');

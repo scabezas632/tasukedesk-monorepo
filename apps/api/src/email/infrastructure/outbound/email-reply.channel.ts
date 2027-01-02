@@ -27,11 +27,26 @@ export type SentRecord = SentMail;
  */
 export interface SentReplyLedger {
   find(deliveryId: string, sendNumber: number): Promise<Option<SentRecord>>;
-  record(deliveryId: string, sendNumber: number, sent: SentRecord): Promise<void>;
+  record(deliveryId: string, sendNumber: number, sent: SentRecord, mailboxId: string): Promise<void>;
 }
 
-export class InMemorySentReplyLedger implements SentReplyLedger, SentReplyLookup {
-  private readonly records = new Map<string, SentRecord>();
+/** A send as it is looked for when its ticket is erased. */
+export interface SentFor extends SentRecord {
+  readonly deliveryId: string;
+  /** `null` on a row written before the mailbox was recorded. */
+  readonly mailboxId: string | null;
+}
+
+/** What the removal of the mail of a ticket reads and deletes of the sends (ADR-0191 §7). */
+export interface SentReplyCopies {
+  sentFor(deliveryIds: readonly string[]): Promise<readonly SentFor[]>;
+  /** The deliveries whose mail carries any of these `Message-ID`s. */
+  deliveriesOf(messageIdHeaders: readonly string[]): Promise<readonly string[]>;
+  forget(deliveryIds: readonly string[]): Promise<void>;
+}
+
+export class InMemorySentReplyLedger implements SentReplyLedger, SentReplyLookup, SentReplyCopies {
+  private readonly records = new Map<string, SentRecord & { readonly mailboxId: string | null }>();
 
   sendOf(messageIdHeader: string): Promise<Option<ReplySend>> {
     const found = [...this.records].find(([, sent]) => sent.messageIdHeader === messageIdHeader)?.[0].split('#');
@@ -40,11 +55,30 @@ export class InMemorySentReplyLedger implements SentReplyLedger, SentReplyLookup
 
   find(deliveryId: string, sendNumber: number): Promise<Option<SentRecord>> {
     const found = this.records.get(`${deliveryId.toLowerCase()}#${sendNumber}`);
-    return Promise.resolve(found === undefined ? None : Some(found));
+    if (found === undefined) return Promise.resolve(None);
+    const { providerMessageId, threadId, messageIdHeader } = found;
+    return Promise.resolve(Some({ providerMessageId, threadId, messageIdHeader }));
   }
 
-  record(deliveryId: string, sendNumber: number, sent: SentRecord): Promise<void> {
-    this.records.set(`${deliveryId.toLowerCase()}#${sendNumber}`, sent);
+  /** `null` as the mailbox of a row written before it was recorded. */
+  record(deliveryId: string, sendNumber: number, sent: SentRecord, mailboxId: string | null): Promise<void> {
+    this.records.set(`${deliveryId.toLowerCase()}#${sendNumber}`, { ...sent, mailboxId });
+    return Promise.resolve();
+  }
+
+  sentFor(deliveryIds: readonly string[]): Promise<readonly SentFor[]> {
+    return Promise.resolve([...this.records].flatMap(([key, sent]) => {
+      const deliveryId = key.split('#')[0] as string;
+      return deliveryIds.includes(deliveryId) ? [{ ...sent, deliveryId }] : [];
+    }));
+  }
+
+  deliveriesOf(messageIdHeaders: readonly string[]): Promise<readonly string[]> {
+    return Promise.resolve([...this.records].filter(([, sent]) => sent.messageIdHeader !== null && messageIdHeaders.includes(sent.messageIdHeader)).map(([key]) => key.split('#')[0] as string));
+  }
+
+  forget(deliveryIds: readonly string[]): Promise<void> {
+    for (const key of [...this.records.keys()]) if (deliveryIds.includes(key.split('#')[0] as string)) this.records.delete(key);
     return Promise.resolve();
   }
 }
@@ -191,7 +225,7 @@ export class EmailReplyChannel implements CustomerReplyChannel {
       if (searched.isErr()) return this.failed(searched.unwrapErr(), mailbox, wait);
       if (searched.unwrap().isSome()) {
         const sent = searched.unwrap().unwrap();
-        await ledger.record(reply.deliveryId, reply.sendNumber, sent);
+        await ledger.record(reply.deliveryId, reply.sendNumber, sent, mailbox.id);
         return { kind: 'SENT', emailMessageId: sent.messageIdHeader ?? messageId };
       }
     }
@@ -204,7 +238,7 @@ export class EmailReplyChannel implements CustomerReplyChannel {
       if (failure.kind === 'REJECTED') return { kind: 'PERMANENT_FAILURE', reason: failure.reason };
       return this.failed(failure, mailbox, wait);
     }
-    await ledger.record(reply.deliveryId, reply.sendNumber, sent.unwrap()).catch(() => undefined); // the Sent search covers a record that could not be written
+    await ledger.record(reply.deliveryId, reply.sendNumber, sent.unwrap(), mailbox.id).catch(() => undefined); // the Sent search covers a record that could not be written
     if (sent.unwrap().messageIdHeader !== null && sent.unwrap().messageIdHeader !== messageId) this.deps.logger.warn('email_message_id_replaced', { mailboxId: mailbox.id, deliveryId: reply.deliveryId });
     return { kind: 'SENT', emailMessageId: sent.unwrap().messageIdHeader ?? messageId };
   }

@@ -177,4 +177,64 @@ describe('GmailMailbox (ADR-0048 §2) against a fake of the Gmail API', () => {
     const other = { ...access, refreshToken: (await sealer.seal('1//x', mailboxTokenContext(TEST_TENANT_ID, '00000000-0000-7000-8000-0000000000e2'))).unwrap() };
     await expect(mailbox.start(other)).rejects.toThrow();
   });
+
+  // ADR-0191 §7: what it takes to move the mail of an erased ticket to the trash.
+  describe('the trash', () => {
+    it('finds by their Message-ID the mails that are not in the trash, spam too, in one call', async () => {
+      const inbox = google.deliver(ADDRESS, message('t1'));
+      const spam = google.deliver(ADDRESS, message('t2'), { labelIds: ['SPAM'] });
+      const trashed = google.deliver(ADDRESS, message('t3'));
+      expect((await mailbox.trashMessage(access, trashed.id)).isOk()).toBe(true);
+      google.requests.length = 0;
+      const found = (await mailbox.findUntrashed(access, ['t1@example.org', '<t2@example.org>', 't3@example.org', 'none@example.org'])).unwrap();
+      expect(found).toEqual([
+        { providerMessageId: inbox.id, threadId: inbox.threadId },
+        { providerMessageId: spam.id, threadId: spam.threadId },
+      ]);
+      expect(google.requests.filter((request) => request.path === '/gmail/v1/users/me/messages')).toHaveLength(1);
+      expect((await mailbox.findUntrashed(access, [])).unwrap()).toEqual([]);
+      google.searchPage = 1;
+      expect((await mailbox.findUntrashed(access, ['t1@example.org', 't3@example.org', 't2@example.org'])).unwrap()).toHaveLength(found.length); // what is on another page is not gone
+    });
+
+    it('reads the mails of a thread, moves a thread or one mail to the trash, and takes what is not there as done', async () => {
+      const first = google.deliver(ADDRESS, message('u1'));
+      const second = google.deliver(ADDRESS, message('u2'), { threadId: first.threadId });
+      expect((await mailbox.trashMessage(access, second.id)).isOk()).toBe(true);
+      expect((await mailbox.thread(access, first.threadId)).unwrap()).toEqual([
+        { providerMessageId: first.id, messageIdHeader: 'u1@example.org', trashed: false },
+        { providerMessageId: second.id, messageIdHeader: 'u2@example.org', trashed: true },
+      ]);
+      expect((await mailbox.trashThread(access, first.threadId)).isOk()).toBe(true);
+      expect(google.inTrash(ADDRESS)).toEqual(expect.arrayContaining([first.id, second.id]));
+      expect((await mailbox.trashThread(access, 'gone')).isOk()).toBe(true);
+      expect((await mailbox.trashMessage(access, 'gone')).isOk()).toBe(true);
+      expect((await mailbox.thread(access, 'gone')).unwrap()).toEqual([]);
+    });
+
+    it('does not take in again a mail that left spam for the trash, and does take the next mail of the customer in that thread', async () => {
+      const spam = google.deliver(ADDRESS, message('v1'), { labelIds: ['SPAM'] });
+      const { cursor } = (await mailbox.start(access)).unwrap();
+      expect((await mailbox.trashThread(access, spam.threadId)).isOk()).toBe(true);
+      const after = (await mailbox.changesSince(access, cursor)).unwrap();
+      expect(after.changes).toEqual([]);
+      const next = google.deliver(ADDRESS, message('v2'), { threadId: spam.threadId });
+      expect((await mailbox.changesSince(access, after.cursor)).unwrap().changes).toEqual([{ providerMessageId: next.id }]);
+    });
+
+    it('tells apart a refused token, a missing permission, a service that asks to wait and one that is down', async () => {
+      const trash = () => mailbox.trashThread(access, 'any');
+      const fail = (status: number, body?: unknown, headers?: Record<string, string>) => google.failNext('POST', /\/trash$/, status, status === 401 ? 2 : 1, body, headers);
+      fail(403, { error: { code: 403, errors: [{ reason: 'insufficientPermissions' }] } });
+      expect((await trash()).unwrapErr()).toEqual({ kind: 'FORBIDDEN' });
+      fail(403, { error: { code: 403, errors: [{ reason: 'userRateLimitExceeded' }] } });
+      expect((await trash()).unwrapErr()).toEqual({ kind: 'THROTTLED' });
+      fail(429, undefined, { 'retry-after': '120' });
+      expect((await trash()).unwrapErr()).toMatchObject({ kind: 'THROTTLED', retryAt: expect.any(Date) as unknown });
+      fail(503);
+      expect((await trash()).unwrapErr()).toEqual({ kind: 'UNAVAILABLE' });
+      fail(401);
+      expect((await trash()).unwrapErr()).toEqual({ kind: 'REVOKED' });
+    });
+  });
 });

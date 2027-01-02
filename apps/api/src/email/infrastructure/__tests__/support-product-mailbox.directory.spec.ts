@@ -41,12 +41,6 @@ describe('SupportProductMailboxDirectory (ADR-0095 §2)', () => {
     await add('sombra@acme.example.com', READ_ONLY, 'READ_ONLY');
   });
 
-  it('says the address of a mailbox by its id, connected or not, and nothing for one that does not exist (ADR-0191 §7)', async () => {
-    const mailbox = (await mailboxes.findByProduct(DISCONNECTED)).unwrap();
-    expect(await directory.addressOf(mailbox.id)).toBe('ventas@acme.example.com');
-    expect([await directory.addressOf(WITHOUT_MAILBOX), await directory.addressOf('not an id')]).toEqual([null, null]);
-  });
-
   it('says yes for a product whose own mailbox is connected, in any letter case of its id', async () => {
     expect(await directory.hasConnectedMailbox(CONNECTED)).toBe(true);
     expect(await directory.hasConnectedMailbox(CONNECTED.toUpperCase())).toBe(true);

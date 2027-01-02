@@ -1,6 +1,6 @@
 /**
  * A fake of the Google endpoints the e-mail channel uses (ADR-0048 §2): the OAuth consent and token endpoints, the revocation endpoint and the parts of the
- * Gmail API the adapter calls (profile, history, messages, labels, send). No real Google endpoint is ever called by the tests.
+ * Gmail API the adapter calls (profile, history, messages, threads, labels, send, trash). No real Google endpoint is ever called by the tests.
  *
  * Written in erasable TypeScript with Node built-ins only, so it also runs as a process of its own (`node apps/api/test/support/fake-google-server.ts`
  * from the repository; deliberately not a script of the package, which becomes the image) for the browser tests of the panel, which drive it over `/_fake/*`.
@@ -85,6 +85,8 @@ export class FakeGoogle {
   private nextId = 1;
   /** Gmail replaces the `Message-ID` of a sent message (the case ADR-0048 §8 asks the pilot to check against real Gmail). */
   rewriteMessageId = false;
+  /** How many mails a search answers at once. Gmail may answer fewer than it was asked for, and says that there are more. */
+  searchPage = Infinity;
   /** The account the consent screen signs in as; `undefined`: the `login_hint`. */
   consentAs: string | undefined;
   /** The person refuses the consent. */
@@ -151,6 +153,7 @@ export class FakeGoogle {
     this.failures.length = 0;
     this.requests.length = 0;
     this.rewriteMessageId = false;
+    this.searchPage = Infinity;
     this.consentAs = undefined;
     this.denyConsent = false;
   }
@@ -208,6 +211,11 @@ export class FakeGoogle {
     if (label === undefined) return;
     account.labels.delete(label.id);
     for (const message of account.messages.values()) message.labelIds.delete(label.id);
+  }
+
+  /** The ids of the messages in the trash. */
+  inTrash(email: string): string[] {
+    return [...this.account(email).messages.values()].filter((message) => message.labelIds.has('TRASH')).map((message) => message.id);
   }
 
   /** What the mailbox sent, oldest first, as raw text. */
@@ -275,9 +283,40 @@ export class FakeGoogle {
     }
     const modify = /^\/messages\/([^/]+)\/modify$/.exec(path);
     if (method === 'POST' && modify !== null) return this.modify(account, modify[1] ?? '', JSON.parse(body.toString('utf8')) as { addLabelIds?: string[]; removeLabelIds?: string[] }, response);
+    const trash = /^\/messages\/([^/]+)\/trash$/.exec(path);
+    if (method === 'POST' && trash !== null) {
+      const message = account.messages.get(trash[1] ?? '');
+      if (message === undefined) return send(response, 404, { error: { code: 404, message: 'Requested entity was not found.' } });
+      this.moveToTrash(account, message);
+      return send(response, 200, this.summary(message));
+    }
+    const thread = /^\/threads\/([^/]+?)(\/trash)?$/.exec(path);
+    if (thread !== null) return this.thread(account, method, thread[1] ?? '', thread[2] !== undefined, url, response);
     const get = /^\/messages\/([^/]+)$/.exec(path);
     if (method === 'GET' && get !== null) return this.get(account, get[1] ?? '', url, response);
     return send(response, 404, { error: { code: 404, message: 'Not Found' } });
+  }
+
+  /** As Gmail: a message in the trash is no longer in the inbox nor in spam, and the history says which labels left. */
+  private moveToTrash(account: FakeAccount, message: FakeGmailMessage): void {
+    const removed = ['INBOX', 'SPAM'].filter((label) => message.labelIds.delete(label));
+    message.labelIds.add('TRASH');
+    this.recordHistory(account, { ...(removed.length === 0 ? {} : { labelsRemoved: [{ message: this.summary(message), labelIds: removed }] }), labelsAdded: [{ message: this.summary(message), labelIds: ['TRASH'] }] });
+  }
+
+  private thread(account: FakeAccount, method: string, id: string, trash: boolean, url: URL, response: ServerResponse): void {
+    const messages = [...account.messages.values()].filter((message) => message.threadId === id);
+    if (messages.length === 0 || method !== (trash ? 'POST' : 'GET')) return send(response, 404, { error: { code: 404, message: 'Requested entity was not found.' } });
+    if (trash) for (const message of messages) this.moveToTrash(account, message);
+    send(response, 200, { id, messages: messages.map((message) => ({ ...this.summary(message), payload: { headers: this.headersOf(message, url) } })) });
+  }
+
+  private headersOf(message: FakeGmailMessage, url: URL): Array<{ name: string; value: string }> {
+    const wanted = url.searchParams.getAll('metadataHeaders').map((name) => name.toLowerCase());
+    return ['Message-ID', 'Subject', 'To', 'From'].filter((name) => wanted.length === 0 || wanted.includes(name.toLowerCase())).flatMap((name) => {
+      const value = headerOf(message.raw, name);
+      return value === undefined ? [] : [{ name, value }];
+    });
   }
 
   private control(url: URL, body: Buffer, response: ServerResponse): void {
@@ -378,22 +417,30 @@ export class FakeGoogle {
     send(response, 200, label);
   }
 
-  /** `messages.list` with the few search terms the adapter uses: `rfc822msgid:`, `in:sent`, `in:inbox`, `newer_than:Nd` and `-label:`. */
+  /**
+   * `messages.list` with the few search terms the adapter uses: `rfc822msgid:`, `in:sent`, `in:inbox`, `-in:trash`, `newer_than:Nd`, `-label:` and `{a b}` (any of
+   * them). As Gmail, what is in spam or in the trash is left out without `includeSpamTrash`.
+   */
   private search(account: FakeAccount, url: URL, response: ServerResponse): void {
-    const terms = (url.searchParams.get('q') ?? '').split(/\s+/).filter(Boolean);
+    const terms: string[] = (url.searchParams.get('q') ?? '').match(/\{[^}]*\}|\S+/g) ?? [];
     const labelSlug = (name: string): string => name.toLowerCase().replace(/[/\s]/g, '-');
-    const matches = [...account.messages.values()].filter((message) =>
-      terms.every((term) => {
-        if (term.startsWith('rfc822msgid:')) return bareId(headerOf(message.raw, 'Message-ID') ?? '') === bareId(term.slice('rfc822msgid:'.length));
-        if (term === 'in:sent') return message.labelIds.has('SENT');
-        if (term === 'in:inbox') return message.labelIds.has('INBOX');
-        const newer = /^newer_than:(\d+)d$/.exec(term);
-        if (newer !== null) return message.internalDate >= Date.now() - Number(newer[1]) * 86_400_000;
-        if (term.startsWith('-label:')) return ![...message.labelIds].some((id) => labelSlug(account.labels.get(id)?.name ?? id) === term.slice('-label:'.length));
-        return false;
-      }),
-    );
-    send(response, 200, { messages: matches.length === 0 ? undefined : matches.map((message) => ({ id: message.id, threadId: message.threadId })), resultSizeEstimate: matches.length });
+    const everywhere = url.searchParams.get('includeSpamTrash') === 'true';
+    const matching = (message: FakeGmailMessage, term: string): boolean => {
+      if (term.startsWith('{')) return term.slice(1, -1).split(/\s+/).filter(Boolean).some((each) => matching(message, each));
+      if (term.startsWith('rfc822msgid:')) return bareId(headerOf(message.raw, 'Message-ID') ?? '') === bareId(term.slice('rfc822msgid:'.length));
+      if (term === 'in:sent') return message.labelIds.has('SENT');
+      if (term === 'in:inbox') return message.labelIds.has('INBOX');
+      if (term === '-in:trash') return !message.labelIds.has('TRASH');
+      const newer = /^newer_than:(\d+)d$/.exec(term);
+      if (newer !== null) return message.internalDate >= Date.now() - Number(newer[1]) * 86_400_000;
+      if (term.startsWith('-label:')) return ![...message.labelIds].some((id) => labelSlug(account.labels.get(id)?.name ?? id) === term.slice('-label:'.length));
+      return false;
+    };
+    const all = [...account.messages.values()].filter((message) => (everywhere || !(message.labelIds.has('TRASH') || message.labelIds.has('SPAM'))) && terms.every((term) => matching(message, term)));
+    const offset = Number(url.searchParams.get('pageToken') ?? '0');
+    const matches = all.slice(offset, offset + this.searchPage);
+    const more = offset + this.searchPage < all.length ? { nextPageToken: String(offset + this.searchPage) } : {};
+    send(response, 200, { ...more, messages: matches.length === 0 ? undefined : matches.map((message) => ({ id: message.id, threadId: message.threadId })), resultSizeEstimate: matches.length });
   }
 
   private modify(account: FakeAccount, id: string, input: { addLabelIds?: string[]; removeLabelIds?: string[] }, response: ServerResponse): void {
@@ -413,12 +460,7 @@ export class FakeGoogle {
     if (message === undefined) return send(response, 404, { error: { code: 404, message: 'Requested entity was not found.' } });
     const format = url.searchParams.get('format') ?? 'full';
     if (format === 'raw') return send(response, 200, { ...this.summary(message), raw: base64url(message.raw), historyId: String(account.historyId), internalDate: String(message.internalDate) });
-    const wanted = url.searchParams.getAll('metadataHeaders').map((name) => name.toLowerCase());
-    const headers = ['Message-ID', 'Subject', 'To', 'From'].filter((name) => wanted.length === 0 || wanted.includes(name.toLowerCase())).flatMap((name) => {
-      const value = headerOf(message.raw, name);
-      return value === undefined ? [] : [{ name, value }];
-    });
-    send(response, 200, { ...this.summary(message), payload: { headers } });
+    send(response, 200, { ...this.summary(message), payload: { headers: this.headersOf(message, url) } });
   }
 
   /** The upload endpoint, `uploadType=multipart`: a JSON part (the thread) and the message itself (`message/rfc822`), as the Gmail API takes a large message. */

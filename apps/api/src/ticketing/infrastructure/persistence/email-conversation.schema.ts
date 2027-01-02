@@ -25,3 +25,5 @@ export const EmailConversationSchema = new Schema<EmailConversationDoc>(
   },
   { collection: EMAIL_CONVERSATIONS_COLLECTION, versionKey: false, timestamps: false },
 );
+// Who else has a thread of a mailbox, asked before the mail of an erased ticket is moved to the trash (ADR-0191 §7).
+EmailConversationSchema.index({ tenantId: 1, 'threads.mailboxId': 1, 'threads.threadId': 1 });

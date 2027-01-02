@@ -5,6 +5,4 @@
  */
 export interface ProductMailboxDirectory {
   hasConnectedMailbox(productId: string): Promise<boolean>;
-  /** ADR-0191 §7: the address of a mailbox by its id, so that somebody can find there the mail of a ticket; `null` when it does not exist any more. */
-  addressOf(mailboxId: string): Promise<string | null>;
 }

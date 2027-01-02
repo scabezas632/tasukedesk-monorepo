@@ -6,7 +6,7 @@ import { None, Some } from '../../../shared/kernel/result.js';
 import type { Option } from '../../../shared/kernel/result.js';
 import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import type { ReplySend, SentReplyLookup } from '../../application/ports/reply-delivery-reports.js';
-import type { SentRecord, SentReplyLedger } from '../outbound/email-reply.channel.js';
+import type { SentFor, SentRecord, SentReplyCopies, SentReplyLedger } from '../outbound/email-reply.channel.js';
 
 export const EMAIL_SENT_REPLIES_COLLECTION = 'email_sent_replies';
 
@@ -26,6 +26,8 @@ export interface SentReplyDoc {
   providerMessageId: string;
   threadId: string;
   messageIdHeader: string | null;
+  /** The mailbox that sent it. Absent on a row written before it was recorded. */
+  mailboxId?: Binary;
 }
 
 export const SentReplySchema = new Schema<SentReplyDoc>(
@@ -38,6 +40,7 @@ export const SentReplySchema = new Schema<SentReplyDoc>(
     providerMessageId: { type: String, required: true },
     threadId: { type: String, required: true },
     messageIdHeader: { type: String, default: null },
+    mailboxId: { type: Schema.Types.UUID, required: false, default: undefined },
   },
   { collection: EMAIL_SENT_REPLIES_COLLECTION, versionKey: false, timestamps: false },
 );
@@ -53,7 +56,7 @@ SentReplySchema.index({ tenantId: 1, messageIdHeader: 1 });
 const FIRST_SEND = 1;
 
 /** `SentReplyLedger` behind the tenant chokepoint: written once per send, the moment the provider answered it. */
-export class MongoSentReplyLedger implements SentReplyLedger, SentReplyLookup {
+export class MongoSentReplyLedger implements SentReplyLedger, SentReplyLookup, SentReplyCopies {
   constructor(private readonly sends: TenantScopedCollection<SentReplyDoc>) {}
 
   /** ADR-0061 §2: the send whose `Message-ID` the provider kept (it replaced ours), by the `{ tenantId, messageIdHeader }` index. */
@@ -74,11 +77,39 @@ export class MongoSentReplyLedger implements SentReplyLedger, SentReplyLookup {
     return doc === null ? None : Some({ providerMessageId: doc.providerMessageId, threadId: doc.threadId, messageIdHeader: doc.messageIdHeader });
   }
 
-  async record(deliveryId: string, sendNumber: number, sent: SentRecord): Promise<void> {
+  async record(deliveryId: string, sendNumber: number, sent: SentRecord, mailboxId: string): Promise<void> {
     await this.sends.updateOne(
       { deliveryId: toBinary(deliveryId), sendNumber },
-      { $set: { providerMessageId: sent.providerMessageId, threadId: sent.threadId, messageIdHeader: sent.messageIdHeader } },
+      { $set: { providerMessageId: sent.providerMessageId, threadId: sent.threadId, messageIdHeader: sent.messageIdHeader, mailboxId: toBinary(mailboxId) } },
       { upsert: true },
     );
+  }
+
+  /** The numbered rows by the unique index of the sends, and the legacy ones by `_id`. */
+  async sentFor(deliveryIds: readonly string[]): Promise<readonly SentFor[]> {
+    if (deliveryIds.length === 0) return [];
+    const ids = { $in: deliveryIds.map(toBinary) };
+    const [numbered, legacy] = await Promise.all([this.sends.driver.find({ deliveryId: ids }), this.sends.driver.find({ _id: ids, deliveryId: { $exists: false } })]);
+    return [...numbered, ...legacy].map((doc) => ({
+      deliveryId: fromBinary(doc.deliveryId ?? (doc._id as Binary)),
+      mailboxId: doc.mailboxId === undefined ? null : fromBinary(doc.mailboxId),
+      providerMessageId: doc.providerMessageId,
+      threadId: doc.threadId,
+      messageIdHeader: doc.messageIdHeader,
+    }));
+  }
+
+  /** By the `{ tenantId, messageIdHeader }` index. */
+  async deliveriesOf(messageIdHeaders: readonly string[]): Promise<readonly string[]> {
+    if (messageIdHeaders.length === 0) return [];
+    const docs = await this.sends.driver.find({ messageIdHeader: { $in: [...messageIdHeaders] } });
+    return docs.map((doc) => fromBinary(doc.deliveryId ?? (doc._id as Binary)));
+  }
+
+  async forget(deliveryIds: readonly string[]): Promise<void> {
+    if (deliveryIds.length === 0) return;
+    const ids = { $in: deliveryIds.map(toBinary) };
+    await this.sends.deleteMany({ deliveryId: ids });
+    await this.sends.deleteMany({ _id: ids, deliveryId: { $exists: false } });
   }
 }

@@ -15,11 +15,4 @@ export class SupportProductMailboxDirectory implements ProductMailboxDirectory {
     const found = await this.mailboxes.findByProduct(id);
     return found.isSome() && found.unwrap().isConnected && !found.unwrap().isReadOnly;
   }
-
-  async addressOf(mailboxId: string): Promise<string | null> {
-    const id = canonicalUuid(mailboxId);
-    if (id === undefined) return null;
-    const found = await this.mailboxes.findById(id);
-    return found.isSome() ? found.unwrap().address : null;
-  }
 }

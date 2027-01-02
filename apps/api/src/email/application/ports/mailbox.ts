@@ -25,6 +25,24 @@ export type MailboxFailure =
 /** A message the provider refused to send for good (ADR-0048 §9): an invalid recipient, or the message itself. */
 export type SendRejection = { readonly kind: 'REJECTED'; readonly reason: 'RECIPIENT_REJECTED' | 'MESSAGE_REJECTED' };
 
+/**
+ * Why the provider did not move mail to the trash or say where it is (ADR-0191 §7): `REVOKED` as above; `FORBIDDEN`, the access lacks that permission; `THROTTLED`, it
+ * asks to wait; `UNAVAILABLE`, it is down or answered something unknown.
+ */
+export type MailboxCleanupFailure =
+  | { readonly kind: 'REVOKED' }
+  | { readonly kind: 'FORBIDDEN' }
+  | { readonly kind: 'THROTTLED'; readonly retryAt?: Date }
+  | { readonly kind: 'UNAVAILABLE' };
+
+/** A mail of one of the provider's conversations. */
+export interface ThreadMail {
+  readonly providerMessageId: string;
+  /** Without the angle brackets; `null` when the provider shows none. */
+  readonly messageIdHeader: string | null;
+  readonly trashed: boolean;
+}
+
 /** A message that appeared in the mailbox, or whose labels changed so that it must be looked at again (taken out of spam). */
 export interface MailboxChange {
   readonly providerMessageId: string;
@@ -80,4 +98,12 @@ export interface Mailbox {
   findSent(access: MailboxAccess, messageIdHeader: string): Promise<Result<Option<SentMail>, MailboxFailure>>;
   /** The provider's facts of a message the mailbox sent, by its id: how the `Message-ID` the provider kept is read after a send. */
   sentMessage(access: MailboxAccess, providerMessageId: string): Promise<Result<SentMail, MailboxFailure>>;
+  /** The mails with any of these `Message-ID`s that are not in the trash, spam included. One call: no more than a few dozen ids. */
+  findUntrashed(access: MailboxAccess, messageIdHeaders: readonly string[]): Promise<Result<ReadonlyArray<{ readonly providerMessageId: string; readonly threadId: string }>, MailboxCleanupFailure>>;
+  /** The mails of a conversation; none when it is not there. */
+  thread(access: MailboxAccess, threadId: string): Promise<Result<readonly ThreadMail[], MailboxCleanupFailure>>;
+  /** Moves a whole conversation to the trash. What is not there counts as moved. */
+  trashThread(access: MailboxAccess, threadId: string): Promise<Result<void, MailboxCleanupFailure>>;
+  /** Moves one mail to the trash. What is not there counts as moved. */
+  trashMessage(access: MailboxAccess, providerMessageId: string): Promise<Result<void, MailboxCleanupFailure>>;
 }
