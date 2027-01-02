@@ -221,6 +221,19 @@ describe('PostLinearComment', () => {
     expect(commentLinks.stored()).toEqual([]);
   });
 
+  it('posts nothing, and waits for nothing, on an issue that was removed (ADR-0191 §7)', async () => {
+    ticketIssues = new InMemoryLinearTicketIssueRepository();
+    await issue('CREATED');
+    const stored = (await ticketIssues.findByTicket(TICKET)).unwrap();
+    stored.markRemoved();
+    expectOk(await ticketIssues.save(stored));
+    issueInProgress = true;
+
+    expect(expectOk(await post())).toEqual({ kind: 'SKIPPED', reason: 'ISSUE_REMOVED' });
+    expect(comments.calls).toEqual([]);
+    expect(commentLinks.stored()).toEqual([]);
+  });
+
   it('posts nothing on an issue of another product than the message\'s: it is in that product\'s team (ADR-0124 §8)', async () => {
     ticketIssues = new InMemoryLinearTicketIssueRepository();
     const reserved = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: OTHER_PRODUCT, linearIssueId: ISSUE, target: { workspaceId: WORKSPACE, teamId: 'team-2', projectId: null } }, contexts.create({ actor: system })));

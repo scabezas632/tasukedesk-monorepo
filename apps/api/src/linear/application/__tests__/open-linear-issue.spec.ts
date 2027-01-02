@@ -123,6 +123,17 @@ describe('OpenLinearIssue (ADR-0124 §2)', () => {
     expect(ticketIssues.stored()).toEqual([expect.objectContaining({ status: 'DETACHED', version: 1 })]);
   });
 
+  it('creates no other issue for a ticket whose issue was removed (ADR-0191 §7)', async () => {
+    expectOk(await open());
+    const stored = (await ticketIssues.findByTicket(ticketIssues.stored()[0]?.ticketId ?? '')).unwrap();
+    stored.markRemoved();
+    expectOk(await ticketIssues.save(stored));
+    issues.calls.length = 0;
+
+    expect(expectErr(await open(agent), LinearProductNotLinkedError).reason).toBe('ISSUE_REMOVED');
+    expect(issues.calls).toEqual([]);
+  });
+
   it('answers the issue the ticket already has, and asks Linear nothing', async () => {
     expectOk(await open());
     issues.calls.length = 0;

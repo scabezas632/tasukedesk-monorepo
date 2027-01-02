@@ -5,6 +5,7 @@ import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, None, Some } from '../../../shared/kernel/result.js';
 import type { Option, Result } from '../../../shared/kernel/result.js';
+import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { isLinearId } from '../../domain/linear-ids.js';
 import { isStoredRefusalIds, LINEAR_COMMENT_REFUSAL_AGGREGATE, LINEAR_COMMENT_REFUSAL_REASONS, LINEAR_COMMENT_REFUSAL_STATUSES, LinearCommentRefusal } from '../../domain/linear-comment-refusal.js';
 import type { LinearCommentRefusalSnapshot } from '../../domain/linear-comment-refusal.js';
@@ -77,6 +78,18 @@ export class MongoLinearCommentRefusalRepository implements LinearCommentRefusal
     if (!isLinearId(value)) return None;
     const doc = await this.refusals.findOne({ [field]: value.toLowerCase() }, { readPreference: 'primary' });
     return doc === null ? None : Some(toAggregate(doc));
+  }
+
+  async noticesOfTicket(ticketId: string): Promise<readonly string[]> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return [];
+    const docs = await this.refusals.find({ ticketId: toBinary(id) });
+    return docs.map(({ noticeCommentId }) => noticeCommentId);
+  }
+
+  async forgetTicket(ticketId: string): Promise<void> {
+    const id = canonicalUuid(ticketId);
+    if (id !== undefined) await this.refusals.deleteMany({ ticketId: toBinary(id) });
   }
 
   async save(refusal: LinearCommentRefusal): Promise<Result<void, ConcurrencyError>> {

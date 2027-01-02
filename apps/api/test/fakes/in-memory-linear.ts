@@ -220,6 +220,30 @@ export class InMemoryLinearCommentLinkRepository implements LinearCommentLinkRep
     return this.rows.values();
   }
 
+  postedOfTicket(ticketId: string): Promise<readonly string[]> {
+    return Promise.resolve(this.posted().filter((row) => row.ticketId === canonicalUuid(ticketId)).map((row) => row.linearCommentId));
+  }
+
+  ofMessages(messageIds: readonly string[]): Promise<ReadonlyArray<{ readonly ticketId: string; readonly linearIssueId: string; readonly linearCommentId: string }>> {
+    const ids = new Set(messageIds.map((id) => canonicalUuid(id)));
+    return Promise.resolve(this.posted().filter((row) => ids.has(row.messageId)).map(({ ticketId, linearIssueId, linearCommentId }) => ({ ticketId, linearIssueId, linearCommentId })));
+  }
+
+  forgetTicket(ticketId: string): Promise<void> {
+    for (const row of this.rows.values()) if (row.ticketId === canonicalUuid(ticketId)) this.rows.delete(row.id);
+    return Promise.resolve();
+  }
+
+  forgetComments(linearCommentIds: readonly string[]): Promise<void> {
+    const ids = new Set(linearCommentIds.map((id) => id.toLowerCase()));
+    for (const row of this.rows.values()) if (ids.has(row.linearCommentId)) this.rows.delete(row.id);
+    return Promise.resolve();
+  }
+
+  private posted(): LinearCommentLinkSnapshot[] {
+    return this.rows.values().filter((row) => row.origin === 'TASUKE');
+  }
+
   private found(row: LinearCommentLinkSnapshot | undefined): Promise<Option<LinearCommentLink>> {
     return Promise.resolve(row === undefined ? None : Some(LinearCommentLink.fromSnapshot(row)));
   }
@@ -258,6 +282,15 @@ export class InMemoryLinearCommentRefusalRepository implements LinearCommentRefu
     this.rows.set(snapshot.id, { ...snapshot, version: snapshot.version + 1 });
     this.outbox.push(...refusal.pullEvents());
     return Ok(undefined);
+  }
+
+  noticesOfTicket(ticketId: string): Promise<readonly string[]> {
+    return Promise.resolve(this.rows.values().filter((row) => row.ticketId === canonicalUuid(ticketId)).map((row) => row.noticeCommentId));
+  }
+
+  forgetTicket(ticketId: string): Promise<void> {
+    for (const row of this.rows.values()) if (row.ticketId === canonicalUuid(ticketId)) this.rows.delete(row.id);
+    return Promise.resolve();
   }
 
   /** Every stored refusal of the current organization, as it is (for tests). */

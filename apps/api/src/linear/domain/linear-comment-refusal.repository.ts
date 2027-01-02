@@ -16,4 +16,8 @@ export interface LinearCommentRefusalRepository {
    * unique index: two runs refusing at once), is `Err(ConcurrencyError)` and writes nothing.
    */
   save(refusal: LinearCommentRefusal): Promise<Result<void, ConcurrencyError>>;
+  /** ADR-0191 §7: the ids of Tasuke's notices on the ticket's issue. */
+  noticesOfTicket(ticketId: string): Promise<readonly string[]>;
+  /** Forgets the refusals of a ticket, once its notices were removed from Linear. No event. */
+  forgetTicket(ticketId: string): Promise<void>;
 }

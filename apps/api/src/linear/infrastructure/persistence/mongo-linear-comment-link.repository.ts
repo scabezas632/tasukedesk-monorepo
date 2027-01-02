@@ -9,7 +9,7 @@ import { canonicalUuid } from '../../../shared/kernel/uuid.js';
 import { isLinearId } from '../../domain/linear-ids.js';
 import { isStoredLinearCommentId, LINEAR_COMMENT_LINK_AGGREGATE, LINEAR_COMMENT_LINK_STATUSES, LINEAR_COMMENT_ORIGINS, LINEAR_COMMENT_VISIBILITIES, LinearCommentLink } from '../../domain/linear-comment-link.js';
 import type { LinearCommentLinkSnapshot } from '../../domain/linear-comment-link.js';
-import type { LinearCommentLinkRepository } from '../../domain/linear-comment-link.repository.js';
+import type { LinearCommentLinkRepository, PostedLinearComment } from '../../domain/linear-comment-link.repository.js';
 import { LINEAR_COMMENT_LINK_COMMENT_INDEX_KEY, LINEAR_COMMENT_LINK_MESSAGE_INDEX_KEY } from './linear-comment-link.schema.js';
 import type { LinearCommentLinkDoc } from './linear-comment-link.schema.js';
 
@@ -88,6 +88,29 @@ export class MongoLinearCommentLinkRepository implements LinearCommentLinkReposi
     if (!isLinearId(linearCommentId)) return None;
     const doc = await this.links.findOne({ linearCommentId: linearCommentId.toLowerCase() }, { readPreference: 'primary' });
     return doc === null ? None : Some(toAggregate(doc));
+  }
+
+  async postedOfTicket(ticketId: string): Promise<readonly string[]> {
+    const id = canonicalUuid(ticketId);
+    if (id === undefined) return [];
+    const docs = await this.links.find({ ticketId: toBinary(id), origin: 'TASUKE' });
+    return docs.map(({ linearCommentId }) => linearCommentId);
+  }
+
+  async ofMessages(messageIds: readonly string[]): Promise<readonly PostedLinearComment[]> {
+    const ids = messageIds.flatMap((messageId) => canonicalUuid(messageId) ?? []);
+    if (ids.length === 0) return [];
+    const docs = await this.links.find({ messageId: { $in: ids.map(toBinary) }, origin: 'TASUKE' });
+    return docs.map(({ ticketId, linearIssueId, linearCommentId }) => ({ ticketId: fromBinary(ticketId), linearIssueId, linearCommentId }));
+  }
+
+  async forgetTicket(ticketId: string): Promise<void> {
+    const id = canonicalUuid(ticketId);
+    if (id !== undefined) await this.links.deleteMany({ ticketId: toBinary(id) });
+  }
+
+  async forgetComments(linearCommentIds: readonly string[]): Promise<void> {
+    await this.links.deleteMany({ linearCommentId: { $in: linearCommentIds.map((id) => id.toLowerCase()) } });
   }
 
   async save(link: LinearCommentLink): Promise<Result<void, ConcurrencyError>> {

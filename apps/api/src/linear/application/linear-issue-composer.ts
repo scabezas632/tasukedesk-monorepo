@@ -29,6 +29,9 @@ export interface LinearIssueDraft {
   readonly link: LinearIssueLink | null;
 }
 
+/** The ticket's number and subject; the number alone is also what an issue keeps once its ticket is removed (ADR-0191 §7). */
+export const linearIssueTitle = (number: string, subject: string): string => cutToCodePoints(subject === '' ? number : `${number} ${subject}`, LINEAR_ISSUE_TITLE_MAX).text;
+
 /**
  * ADR-0124 §2: the issue of a ticket. The title is the ticket's number and subject; the description names the ticket (linked to the panel), its subject, its
  * product and its requester by display name, and, only with the product's public messages switch on, the first public message with the file names of its
@@ -58,7 +61,7 @@ export function composeLinearIssue({ content, ticketUrl, includeFirstMessage }: 
   if (ticketUrl !== undefined) lines.push('', `[${LINEAR_COPY.openTicket}](${ticketUrl})`);
 
   return {
-    title: cutToCodePoints(subject === '' ? number : `${number} ${subject}`, LINEAR_ISSUE_TITLE_MAX).text,
+    title: linearIssueTitle(number, subject),
     description: lines.join('\n'),
     link: ticketUrl === undefined ? null : { url: ticketUrl, title: `${number} en Tasuke Desk`, subtitle: product },
   };

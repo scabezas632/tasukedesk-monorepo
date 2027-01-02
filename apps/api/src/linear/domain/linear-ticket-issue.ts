@@ -15,10 +15,11 @@ export const LINEAR_TICKET_ISSUE_AGGREGATE = 'LinearTicketIssue';
 
 /**
  * `PENDING`: reserved, the id chosen, Linear not yet known to have it. `CREATED`: Linear has it. `DETACHED` (ADR-0124 §8): the ticket moved to another
- * product, and the sync with this issue ended for good; the link stays as history, and no path reads it as the ticket's issue.
+ * product, and the sync with this issue ended for good; the link stays as history, and no path reads it as the ticket's issue. `REMOVED` (ADR-0191 §7): what
+ * Tasuke put in Linear about the ticket was removed; only ids are left, so that nothing writes there again nor makes another issue.
  */
-export type LinearTicketIssueStatus = 'PENDING' | 'CREATED' | 'DETACHED';
-export const LINEAR_TICKET_ISSUE_STATUSES: readonly LinearTicketIssueStatus[] = ['PENDING', 'CREATED', 'DETACHED'];
+export type LinearTicketIssueStatus = 'PENDING' | 'CREATED' | 'DETACHED' | 'REMOVED';
+export const LINEAR_TICKET_ISSUE_STATUSES: readonly LinearTicketIssueStatus[] = ['PENDING', 'CREATED', 'DETACHED', 'REMOVED'];
 
 /** Where the issue goes: the workspace and team of the product's link when it was reserved, and its project if any. */
 export interface LinearTicketIssueTarget {
@@ -197,6 +198,7 @@ export class LinearTicketIssue extends AggregateRoot<string> {
    */
   markCreated(issue: LinearCreatedIssue, ctx: DomainContext): Result<void, LinearUnexpectedResponseError | LinearTicketIssueInvalidError> {
     if (this.state.status === 'CREATED') return Ok(undefined);
+    if (this.state.status === 'REMOVED') return Err(new LinearTicketIssueInvalidError('status'));
     if (this.state.status === 'DETACHED') return Err(new LinearTicketIssueInvalidError('status')); // a late run of the creation task: the sync ended
     if (!isLinearId(issue.id) || !IDENTIFIER.test(issue.identifier) || !isLinearIssueUrl(issue.url)) return Err(new LinearUnexpectedResponseError());
     this.state = { ...this.state, linearIssueId: issue.id, identifier: issue.identifier, url: issue.url, status: 'CREATED', createdAt: ctx.now };
@@ -212,11 +214,18 @@ export class LinearTicketIssue extends AggregateRoot<string> {
    * issue it had, and `linear.issue-detached` is recorded with ids only. `true` when this call ended it; `false` when it had ended already (nothing recorded).
    */
   detach(ctx: DomainContext): Result<boolean, never> {
-    if (this.state.status === 'DETACHED') return Ok(false);
+    if (this.state.status === 'DETACHED' || this.state.status === 'REMOVED') return Ok(false);
     this.state = { ...this.state, status: 'DETACHED', detachedAt: ctx.now };
     const { ticketId, productId, workspaceId, linearIssueId } = this.state;
     this.record(eventOf(LINEAR_ISSUE_DETACHED, { type: LINEAR_TICKET_ISSUE_AGGREGATE, id: this.id, productId }, { ticketIssueId: this.id, ticketId, productId, workspaceId, linearIssueId }, ctx));
     return Ok(true);
+  }
+
+  /** ADR-0191 §7: removed from Linear. No event: nothing follows it. `false` when it was already. */
+  markRemoved(): boolean {
+    if (this.state.status === 'REMOVED') return false;
+    this.state = { ...this.state, status: 'REMOVED', identifier: null, url: null };
+    return true;
   }
 
   toSnapshot(): LinearTicketIssueSnapshot {

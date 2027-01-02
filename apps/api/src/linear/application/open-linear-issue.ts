@@ -93,6 +93,7 @@ export class OpenLinearIssue {
     const existing = await deps.ticketIssues.findByTicket(ticketId);
     // ADR-0124 §8: the ticket moved to another product and the sync with its issue ended; the new ticket gets one of its own, this one never a second.
     if (existing.isSome() && existing.unwrap().status === 'DETACHED') return Err(new LinearProductNotLinkedError('TICKET_MOVED'));
+    if (existing.isSome() && existing.unwrap().status === 'REMOVED') return Err(new LinearProductNotLinkedError('ISSUE_REMOVED'));
     const known = existing.isSome() ? existing.unwrap().created : undefined;
     if (known !== undefined) return Ok({ created: false, issue: viewOf(known) });
 

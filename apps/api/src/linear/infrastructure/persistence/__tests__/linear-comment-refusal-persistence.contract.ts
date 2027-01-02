@@ -102,4 +102,16 @@ export function linearCommentRefusalRepositoryContract(make: () => Promise<Linea
     });
     expect((await world.repository.findByLinearComment(REFUSED_A)).unwrap().toSnapshot().reason).toBe('AUTHOR_UNMAPPED');
   });
+
+  it('answers the notices of a ticket and forgets its refusals, of its own organization only (ADR-0191 §7)', async () => {
+    expectOk(await world.repository.save(refused()));
+    expect(await world.repository.noticesOfTicket(base.ticketId)).toEqual([NOTICE_A]);
+    await inTenant(OTHER_TENANT_ID, async () => {
+      expect(await world.repository.noticesOfTicket(base.ticketId)).toEqual([]);
+      await world.repository.forgetTicket(base.ticketId);
+    });
+    expect((await world.repository.findByLinearComment(REFUSED_A)).isSome()).toBe(true);
+    await world.repository.forgetTicket(base.ticketId);
+    expect((await world.repository.findByLinearComment(REFUSED_A)).isNone()).toBe(true);
+  });
 }

@@ -129,4 +129,28 @@ export function linearCommentLinkRepositoryContract(make: () => Promise<LinearCo
     expect((await world.repository.findByLinearComment(COMMENT_A)).isNone()).toBe(true);
     expect((await world.repository.findByLinearComment(COMMENT_B)).isSome()).toBe(true);
   });
+
+  it('answers and forgets what Tasuke posted of some messages and of a ticket, never what came from Linear as Tasuke\'s, nor another organization\'s (ADR-0191 §7)', async () => {
+    const otherTicket = '00000000-0000-7000-8000-0000000000c2';
+    const imported = '8c9d0e1f-2a3b-4c4d-8e5f-6a7b8c9d0e1f';
+    expectOk(await world.repository.save(reserved()));
+    expectOk(await world.repository.save(expectOk(LinearCommentLink.imported({ ...base, messageId: MESSAGE_B, linearCommentId: imported, reason: 'NOTE' }, ctx()))));
+    expectOk(await world.repository.save(reserved({ ticketId: otherTicket, messageId: '00000000-0000-7000-8000-0000000000f3', linearCommentId: COMMENT_B })));
+
+    expect(await world.repository.postedOfTicket(base.ticketId)).toEqual([COMMENT_A]);
+    expect(await world.repository.ofMessages([MESSAGE_A, MESSAGE_B, 'not-an-id'])).toEqual([{ ticketId: base.ticketId, linearIssueId: base.linearIssueId, linearCommentId: COMMENT_A }]);
+    await inTenant(OTHER_TENANT_ID, async () => {
+      expect(await world.repository.postedOfTicket(base.ticketId)).toEqual([]);
+      expect(await world.repository.ofMessages([MESSAGE_A])).toEqual([]);
+      await world.repository.forgetTicket(base.ticketId);
+      await world.repository.forgetComments([COMMENT_A]);
+    });
+    expect((await world.repository.findByLinearComment(COMMENT_A)).isSome()).toBe(true);
+
+    await world.repository.forgetComments([COMMENT_A.toUpperCase()]);
+    expect((await world.repository.findByLinearComment(COMMENT_A)).isNone()).toBe(true);
+    await world.repository.forgetTicket(base.ticketId);
+    expect((await world.repository.findByLinearComment(imported)).isNone()).toBe(true);
+    expect((await world.repository.findByLinearComment(COMMENT_B)).isSome()).toBe(true);
+  });
 }

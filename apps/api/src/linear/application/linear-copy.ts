@@ -33,5 +33,9 @@ export const LINEAR_COPY = {
    * team's, perhaps another Linear team's), and the issue's state is left as it is.
    */
   ticketMovedAway: 'Este ticket pasó a otro producto en Tasuke Desk: este issue ya no se sincroniza con él.',
+  /** ADR-0191 §7: what is left of a comment of Tasuke that people answered, since deleting it would delete their answers. */
+  removedComment: 'Comentario eliminado por Tasuke Desk.',
+  /** ADR-0191 §7: the title of an emptied issue whose ticket number is not known. */
+  removedTitle: 'Ticket de Tasuke Desk',
   stateChangeRefusedNotAllowed: 'Linear cambió el estado del issue, pero el ticket no cambió: el flujo del ticket no permite ese cambio o quien lo hizo no puede mover este ticket.',
 } as const;

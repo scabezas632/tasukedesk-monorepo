@@ -49,10 +49,10 @@ export interface PostLinearCommentCommand {
  * Why nothing is posted, a closed set (safe to log): already posted; the message is gone or never leaves (`NOT_SYNCED`: not a new message of a person of the
  * ticket, not the kind its event said, or a reply not yet delivered); the product has no link (or the ticket none, or its issue is of another product); the
  * product does not send that kind; the link or the issue is of another workspace than the connected one; the ticket opened before its product was linked
- * and nobody asked for its issue (`NO_ISSUE`: none will ever come). Any other ticket without a created issue is no skip: it is `WAITING_FOR_ISSUE`, and the
+ * and nobody asked for its issue (`NO_ISSUE`: none will ever come); the issue was removed with a person's data (ADR-0191 §7). Any other ticket without a created issue is no skip: it is `WAITING_FOR_ISSUE`, and the
  * task bounds that wait.
  */
-export type LinearCommentSkip = 'ALREADY_POSTED' | 'NO_MESSAGE' | 'NOT_SYNCED' | 'NOT_LINKED' | 'SWITCHED_OFF' | 'WORKSPACE_MISMATCH' | 'NO_ISSUE' | 'ISSUE_DETACHED';
+export type LinearCommentSkip = 'ALREADY_POSTED' | 'NO_MESSAGE' | 'NOT_SYNCED' | 'NOT_LINKED' | 'SWITCHED_OFF' | 'WORKSPACE_MISMATCH' | 'NO_ISSUE' | 'ISSUE_DETACHED' | 'ISSUE_REMOVED';
 
 export type PostLinearCommentOutcome =
   | { readonly kind: 'POSTED'; readonly linearCommentId: string }
@@ -125,6 +125,7 @@ export class PostLinearComment {
     }
     const issue = ticketIssue.unwrap();
     if (issue.status === 'DETACHED') return skipped('ISSUE_DETACHED'); // ADR-0124 §8: the ticket moved to another product, the sync with its issue ended
+    if (issue.status === 'REMOVED') return skipped('ISSUE_REMOVED');
     const created = issue.created;
     if (created === undefined) return Ok({ kind: 'WAITING_FOR_ISSUE', issue: 'ON_ITS_WAY', since: issue.requestedAt });
     if (issue.productId !== productId) return skipped('NOT_LINKED'); // the issue belongs to the product's team it was created for (ADR-0124 §8)

@@ -181,8 +181,8 @@ export const PERSONAL_DATA_INVENTORY: Readonly<Record<string, CollectionDeclarat
   // Linear
   linear_webhook_deliveries: customer('the text of a comment made in Linear, until it is processed', 'EXPIRES', 'EXPIRY'),
   linear_ticket_issues: ids('the issue of each ticket, and the agent who asked for it', 'NO_LIMIT_YET'),
-  linear_comment_links: ids('the comment of each message', 'NO_LIMIT_YET'),
-  linear_comment_refusals: ids('the comments that were not taken in', 'NO_LIMIT_YET'),
+  linear_comment_links: ids('the comment of each message, until it is removed in Linear', 'WHILE_USED'),
+  linear_comment_refusals: ids('the comments that were not taken in, until the issue is removed in Linear', 'WHILE_USED'),
   linear_connections: ids('the agent who connected Linear', 'WHILE_USED'),
   linear_connection_attempts: ids('the agent who is connecting Linear', 'EXPIRES'),
   linear_product_links: ids('the agent who linked a product to a team', 'WHILE_USED'),

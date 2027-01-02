@@ -107,6 +107,8 @@ import { TicketingLinearTicketTransitions } from './infrastructure/ticketing-lin
 import { TransitionTicket } from '../ticketing/application/transition-ticket.js';
 import { PostLinearComment } from './application/post-linear-comment.js';
 import type { LinearComments } from './application/ports/linear-comments.js';
+import type { LinearRemovals } from './application/ports/linear-removals.js';
+import { RemoveLinearCopy } from './application/remove-linear-copy.js';
 import type { LinearPanelLinks } from './application/ports/linear-ticket-source.js';
 import type { LinearCommentLinkRepository } from './domain/linear-comment-link.repository.js';
 import { LinearCommentLinkSchema } from './infrastructure/persistence/linear-comment-link.schema.js';
@@ -321,7 +323,24 @@ class LinearHandlerRegistration implements OnModuleInit {
       inject: [TENANT_MODELS, TENANT_CONTEXT, AGGREGATE_WRITER],
     },
     // ADR-0191 §7: the issues that say what a ticket says.
-    externalCopyRegistration('linear', (models: TenantModels, tenants: TenantContext) => new LinearExternalCopies(new TenantScopedCollection(models.model<LinearTicketIssueDoc>('LinearTicketIssue', LinearTicketIssueSchema), tenants)), [TENANT_MODELS, TENANT_CONTEXT]),
+    externalCopyRegistration(
+      'linear',
+      (models: TenantModels, tenants: TenantContext, commentLinks: LinearCommentLinkRepository, messages: MessageRepository, tickets: TicketRepository, remove: RemoveLinearCopy) =>
+        new LinearExternalCopies({ issues: new TenantScopedCollection(models.model<LinearTicketIssueDoc>('LinearTicketIssue', LinearTicketIssueSchema), tenants), commentLinks, messages, tickets, remove }),
+      [TENANT_MODELS, TENANT_CONTEXT, LINEAR_COMMENT_LINK_REPOSITORY, MESSAGE_REPOSITORY, TICKET_REPOSITORY, RemoveLinearCopy],
+    ),
+    {
+      provide: RemoveLinearCopy,
+      useFactory: (
+        accessTokens: LinearAccessTokens,
+        ticketIssues: LinearTicketIssueRepository,
+        commentLinks: LinearCommentLinkRepository,
+        refusals: LinearCommentRefusalRepository,
+        linear: LinearRemovals & LinearComments,
+        clock: Clock,
+      ) => new RemoveLinearCopy({ accessTokens, ticketIssues, commentLinks, refusals, removals: linear, comments: linear, clock }),
+      inject: [LINEAR_ACCESS_TOKENS, LINEAR_TICKET_ISSUE_REPOSITORY, LINEAR_COMMENT_LINK_REPOSITORY, LINEAR_COMMENT_REFUSAL_REPOSITORY, LINEAR_ISSUES, CLOCK],
+    },
     { provide: LINEAR_ISSUES, useFactory: (config: ConfigType<typeof linearConfig>) => new LinearGraphqlIssues(config), inject: [linearConfig.KEY] },
     {
       provide: TicketingLinearTicketSource,

@@ -2,9 +2,11 @@
  * A fake of the Linear endpoints the integration uses (ADR-0124 §1, §6): the token endpoint (code exchange with PKCE, rotating refresh), the revocation
  * endpoint, and the GraphQL queries of the app actor and the workspace, and of its teams, a team's projects and a team's workflow states (paginated with
  * `first`/`after` and `pageInfo`, as Linear's connections are), and the issue mutations of ADR-0124 §2 (`issueCreate` with a client-chosen id, an issue by id,
- * `attachmentCreate` kept once per issue and URL) and the comments of ADR-0124 §4 (`commentCreate` with a client-chosen id, a comment by id). No real Linear endpoint is ever called by the tests. Node built-ins only.
+ * `attachmentCreate` kept once per issue and URL) and the comments of ADR-0124 §4 (`commentCreate` with a client-chosen id, a comment by id), and what ADR-0191 §7
+ * removes: the comments of an issue by page, with the replies of people, `commentUpdate`, `commentDelete` (a root takes its replies), `issueUpdate` of the text and
+ * `issueDelete`. No real Linear endpoint is ever called by the tests. Node built-ins only.
  */
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -44,6 +46,8 @@ export const FAKE_LINEAR_TEAM: FakeLinearTeam = {
   ],
 };
 
+const notFound = (): unknown => ({ data: null, errors: [{ message: 'Entity not found', extensions: { code: 'INVALID_INPUT' } }] });
+
 /** Linear's largest page. */
 const MAX_FIRST = 250;
 
@@ -56,6 +60,8 @@ export interface FakeLinearIssue {
   readonly projectId: string | null;
   readonly title: string;
   readonly description: string;
+  /** Deleted: in the trash for 30 days. */
+  readonly trashed?: boolean;
 }
 
 /** A link attachment, one per issue and URL (`attachmentCreate` updates the one with the same URL). */
@@ -72,6 +78,8 @@ export interface FakeLinearComment {
   readonly issueId: string;
   readonly body: string;
   readonly createAsUser: string | undefined;
+  /** Of a reply: the comment it answers. */
+  readonly parentId?: string;
 }
 
 /** A user of the workspace: `active` false for a suspended or disabled account, which Linear leaves out of `users` by default. */
@@ -134,10 +142,22 @@ export class FakeLinear {
   users: FakeLinearUser[] = [];
   /** The comments created, in order. */
   readonly comments: FakeLinearComment[] = [];
+  /** The most comments a page of an issue's holds: lowered to make many pages. */
+  commentPage = MAX_FIRST;
   /** While set, the next `commentCreate` creates the comment and then answers this status instead (Linear's answer lost on the way back). */
   loseNextCommentCreateAnswer: number | undefined;
 
+  /** The operations the app's grant does not allow. */
+  readonly forbidden = new Set<string>();
+
   constructor(private readonly options: FakeLinearOptions) {}
+
+  /** A person writes on an issue in Linear: a comment, or a reply to one. */
+  write(issueId: string, body: string, parentId?: string): string {
+    const id = randomUUID();
+    this.comments.push({ id, issueId, body, createAsUser: undefined, ...(parentId === undefined ? {} : { parentId }) });
+    return id;
+  }
 
   async start(): Promise<string> {
     this.server = createServer((request, response) => {
@@ -229,6 +249,7 @@ export class FakeLinear {
     const variables = request.variables ?? {};
     const team = this.teams.find((candidate) => candidate.id === variables.teamId);
     const teams = this.teams.map(({ id, name, key }) => ({ id, name, key }));
+    if (this.forbidden.has(operation ?? '')) return { data: null, errors: [{ message: 'Forbidden', extensions: { code: 'FORBIDDEN', type: 'forbidden' } }] };
     switch (operation) {
       case 'TasukeTeams':
         return { data: { teams: this.page(teams, variables) } };
@@ -256,6 +277,20 @@ export class FakeLinear {
         return { data: { comments: { nodes: this.comments.filter((candidate) => candidate.id === variables.id).map(({ id }) => ({ id })) } } };
       case 'TasukeCommentCreate':
         return this.createComment(variables.input ?? {});
+      case 'TasukeIssueToRemove':
+        return { data: { issues: { nodes: this.issues.filter((issue) => issue.id === variables.id).map(({ id, title, description, trashed }) => ({ id, title, description: description === '' ? null : description, trashed: trashed ?? null })) } } };
+      case 'TasukeIssueComments': {
+        const ofIssue = this.comments.filter((comment) => comment.issueId === variables.id).map(({ id, parentId, body }) => ({ id, parentId: parentId ?? null, body }));
+        return { data: { comments: this.page(ofIssue, { ...variables, first: Math.min(variables.first ?? 50, this.commentPage) }) } };
+      }
+      case 'TasukeIssueBlank':
+        return this.blankIssue(textOf(variables.id), variables.input ?? {});
+      case 'TasukeIssueDelete':
+        return this.changeIssue(textOf(variables.id), { trashed: true }, 'issueDelete');
+      case 'TasukeCommentRewrite':
+        return this.rewriteComment(textOf(variables.id), textOf(variables.input?.['body']));
+      case 'TasukeCommentDelete':
+        return this.deleteComment(textOf(variables.id));
       case 'TasukeUserById':
         return { data: { users: { nodes: this.users.filter((user) => user.active && user.id === variables.id).map(({ id, email, app }) => ({ id, email, app })) } } };
       default:
@@ -296,6 +331,36 @@ export class FakeLinear {
     const comment: FakeLinearComment = { id, issueId, body: textOf(input['body']), createAsUser: typeof input['createAsUser'] === 'string' ? input['createAsUser'] : undefined };
     this.comments.push(comment);
     return { data: { commentCreate: { success: true, comment: { id } } } };
+  }
+
+  private blankIssue(issueId: string, input: Record<string, unknown>): unknown {
+    const title = textOf(input['title']);
+    // Linear refuses an empty title.
+    if (title === '') return notFound();
+    return this.changeIssue(issueId, { title, description: textOf(input['description']) }, 'issueUpdate');
+  }
+
+  private changeIssue(issueId: string, change: Partial<FakeLinearIssue>, mutation: string): unknown {
+    const index = this.issues.findIndex((issue) => issue.id === issueId);
+    const issue = this.issues[index];
+    if (issue === undefined) return notFound();
+    this.issues[index] = { ...issue, ...change };
+    return { data: { [mutation]: { success: true } } };
+  }
+
+  private rewriteComment(id: string, body: string): unknown {
+    const index = this.comments.findIndex((comment) => comment.id === id);
+    const comment = this.comments[index];
+    if (comment === undefined) return notFound();
+    this.comments[index] = { ...comment, body };
+    return { data: { commentUpdate: { success: true } } };
+  }
+
+  private deleteComment(id: string): unknown {
+    if (!this.comments.some((comment) => comment.id === id)) return notFound();
+    const kept = this.comments.filter((comment) => comment.id !== id && comment.parentId !== id);
+    this.comments.splice(0, this.comments.length, ...kept);
+    return { data: { commentDelete: { success: true } } };
   }
 
   /** The state an issue of the fake is in: the one it was moved to, else its team's first. */

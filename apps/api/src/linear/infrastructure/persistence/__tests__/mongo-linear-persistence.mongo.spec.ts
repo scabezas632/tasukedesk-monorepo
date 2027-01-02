@@ -252,6 +252,7 @@ describe('Mongo Linear persistence (ADR-0124 §1)', () => {
       const indexes = await commentLinks.collection.indexes();
       expect(indexes.find((index) => index.name === 'linear_comment_links_one_per_message')).toMatchObject({ key: { tenantId: 1, messageId: 1 }, unique: true });
       expect(indexes.find((index) => index.name === 'linear_comment_links_one_per_comment')).toMatchObject({ key: { tenantId: 1, linearCommentId: 1 }, unique: true });
+      expect(indexes.find((index) => index.name === 'linear_comment_links_by_ticket')).toMatchObject({ key: { tenantId: 1, ticketId: 1 } });
     });
 
     it('refuses to read a stored link whose status or origin the model does not know, a posted one without its time, or a comment id that is no UUID v4', async () => {

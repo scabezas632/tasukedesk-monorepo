@@ -98,7 +98,7 @@ export class GetLinearTicketIssue {
     const own = found.isSome() ? found.unwrap() : undefined;
     const created = own?.created;
     if (created !== undefined) return Ok({ linked: true, issue: { identifier: created.identifier, url: created.url }, previous, creatable: false });
-    const creatable = reading.frozen !== true && own?.status !== 'DETACHED' && (await this.linkedNow(reading.productId));
+    const creatable = reading.frozen !== true && own?.status !== 'DETACHED' && own?.status !== 'REMOVED' && (await this.linkedNow(reading.productId));
     return Ok({ linked: false, issue: null, previous, creatable });
   }
 

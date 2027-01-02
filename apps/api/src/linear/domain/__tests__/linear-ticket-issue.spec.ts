@@ -104,6 +104,24 @@ describe('LinearTicketIssue (ADR-0124 §2)', () => {
     expect(issue.peekEvents()).toEqual([]);
   });
 
+  // ADR-0191 §7: what Tasuke put there is gone; only ids are left, so that nothing writes in that issue again.
+  it.each(['PENDING', 'CREATED', 'DETACHED'] as const)('leaves a bare mark of a removed issue that was %s: no identifier, no address, nobody\'s issue any more', (state) => {
+    const issue = expectOk(LinearTicketIssue.reserve({ ticketId: TICKET, productId: PRODUCT, linearIssueId: ISSUE_ID, target }, system()));
+    if (state !== 'PENDING') expectOk(issue.markCreated(created, system()));
+    if (state === 'DETACHED') expectOk(issue.detach(system()));
+    issue.pullEvents();
+
+    expect(issue.markRemoved()).toBe(true);
+    expect(issue.markRemoved()).toBe(false);
+
+    expect(issue.toSnapshot()).toMatchObject({ status: 'REMOVED', identifier: null, url: null, linearIssueId: ISSUE_ID });
+    expect(issue.created).toBeUndefined();
+    expect(issue.detachedIssue).toBeUndefined();
+    expect(expectOk(issue.detach(system()))).toBe(false);
+    expectErr(issue.markCreated(created, system()), LinearTicketIssueInvalidError);
+    expect(issue.pullEvents()).toEqual([]);
+  });
+
   // ADR-0124 §8: a ticket moved to another product ends the sync with its issue. The link stays, as history; nothing reads it as the ticket's issue again.
   describe('detaching the issue of a ticket moved to another product (ADR-0124 §8)', () => {
     const createdIssue = (): LinearTicketIssue => {
