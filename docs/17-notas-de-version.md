@@ -14,6 +14,9 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.52.0 — 2027-01-02
 
+Publicada desde la etiqueta `v0.52.0` (commit `647e5abe2`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
 Tasuke Desk puede atender lo que una persona pide sobre sus datos: verlos, llevárselos, corregirlos, congelarlos o eliminarlos. En
 «Informes», los equipos arman tableros con gráficos. Y los adjuntos se pueden analizar con un antivirus, que es opcional. Trae cuatro
 migraciones y cambios que rompen en `/v1`; ninguna variable nueva es obligatoria.
@@ -139,6 +142,15 @@ todavía no empezó hay que cancelarlo antes.
 - Un ticket vencido no cuenta en «Resolución en plazo» hasta que se resuelve.
 
 Siguen las [limitaciones de 0.51.0](#limitaciones-conocidas-0510).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.52.0` (`sha256:78c7fbf81d4e08d29d31b6b5a78e959b45885a8794d37632a4a5980df4be5d5d`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.52.0` (`sha256:d0e9846b88275b5d4ed2566e897faa4ed654e66190497cad2f18f7d7d7710436`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.52.0` (`sha256:05442a2669e2c17769a63c3233ce7120c7f64f20d9c7d37b56161006d1cbde27`) |
+| Archivos del widget y de la academia | `tasuke-widget.js` y `tasuke-academy.js`, cada uno con su `.sha384` y su `.map`, adjuntos a la GitHub Release `v0.52.0` |
 
 ## 0.51.0 — 2026-12-31
 
