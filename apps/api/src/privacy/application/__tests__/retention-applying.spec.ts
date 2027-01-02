@@ -19,6 +19,7 @@ import type { RetentionStep, RetentionStepInput } from '../retention-applying.js
 import { EraseExpiredTickets } from '../expired-tickets-erasing.js';
 
 const ADA = '019a0000-0000-7000-8000-0000000000f1';
+const ANA = '019a0000-0000-7000-8000-0000000000c1';
 const ticketId = (n: number): string => `019a0000-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`;
 const NOW = new Date('2027-03-10T15:00:00.000Z');
 const TOMORROW = new Date('2027-03-11T15:00:00.000Z');
@@ -90,9 +91,13 @@ describe('what is deleted every day because its period is over', () => {
     let broken: Set<string>;
     let requests: InMemoryPersonalDataRequestStore;
     let onErase: () => Promise<void>;
+    let frozen: string[];
+    let walks: number;
 
     beforeEach(() => {
       onErase = () => Promise.resolve();
+      frozen = [];
+      walks = 0;
       over = [1, 2, 3, 4, 5].map(ticketId);
       erased = [];
       calls = [];
@@ -120,8 +125,11 @@ describe('what is deleted every day because its period is over', () => {
         next: (_: TicketCuts, held: readonly string[], limit: number) => Promise.resolve(over.filter((id) => !held.includes(id) && !erased.includes(id)).slice(0, limit)),
         stillDue: (ids: readonly string[], _: TicketCuts, held: readonly string[]) => Promise.resolve(ids.filter((id) => over.includes(id) && !held.includes(id))),
       };
-      const people = { byEmail: () => Promise.resolve([]), byIds: () => Promise.resolve([]), frozen: () => Promise.resolve([]) };
-      const personTickets = { openedBy: () => Promise.resolve([]), takenPartIn: () => Promise.resolve([]) };
+      const people = { byEmail: () => Promise.resolve([]), byIds: () => Promise.resolve([]), frozen: () => Promise.resolve(frozen.map((contactId) => ({ contactId, displayName: 'Ana', email: 'ana@example.test', companyName: null, frozenAt: NOW }))) };
+      const personTickets = {
+        openedBy: () => Promise.resolve([]),
+        takenPartIn: ({ contactIds }: { readonly contactIds: readonly string[] }) => ((walks += 1), Promise.resolve(contactIds.includes(ANA) ? [{ id: ticketId(2), number: 'IBU-2' }] : [])),
+      };
       return new EraseExpiredTickets({ expired, holders, requests, people, personTickets, logger, batch }).run({ cuts: cutsOf(TERMS, NOW), at: NOW, begun });
     };
 
@@ -187,6 +195,13 @@ describe('what is deleted every day because its period is over', () => {
       };
       expect(await run([1, 2, 3].map(ticketId))).toMatchObject({ deleted: 2 });
       expect(erased).toEqual([1, 3].map(ticketId));
+    });
+
+    it('are left alone when the data of somebody who took part in them are frozen while the ones before are erased', async () => {
+      onErase = () => ((frozen = [ANA]), Promise.resolve());
+      expect(await run([1, 2, 3].map(ticketId))).toMatchObject({ deleted: 2 });
+      expect(erased).toEqual([1, 3].map(ticketId));
+      expect(walks).toBe(1); // it walks the messages of the organization: only when who is held back changed
     });
   });
 });

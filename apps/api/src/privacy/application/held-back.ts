@@ -15,12 +15,34 @@ export interface HeldBack {
 
 const PAGE = 100;
 
+/** Who is held back, and the tickets that are by themselves. */
+interface Holding {
+  readonly tickets: readonly string[];
+  readonly contacts: readonly string[];
+  readonly addresses: readonly string[];
+}
+
 /**
  * ADR-0191 §5, §6: what no period reaches. The tickets that an officer kept for a legal reason; everything of whoever has a request open, because what they asked to see cannot be gone
  * before somebody answers them; and everything of whoever has their data frozen, who asked us not to delete them. Who has a request is what the officer marked, and the address they gave
  * while nobody did.
  */
-export async function heldBack({ requests, people, personTickets }: HeldBackDeps): Promise<HeldBack> {
+export function heldBack(deps: HeldBackDeps): Promise<HeldBack> {
+  return heldBackNow(deps)();
+}
+
+/** The same, to ask again right before each thing that is deleted. Looking for the tickets of somebody walks the messages of the organization, so it is done again only when who is held back changed. */
+export function heldBackNow(deps: HeldBackDeps): () => Promise<HeldBack> {
+  let last: { readonly holding: string; readonly held: HeldBack } | undefined;
+  return async () => {
+    const now = await holdingOf(deps);
+    const holding = JSON.stringify(now);
+    if (last?.holding !== holding) last = { holding, held: await withTheirTickets(deps, now) };
+    return last.held;
+  };
+}
+
+async function holdingOf({ requests, people }: HeldBackDeps): Promise<Holding> {
   const tickets = new Set(await requests.keptTickets());
   const contacts = new Set<string>();
   const addresses = new Set<string>();
@@ -36,6 +58,11 @@ export async function heldBack({ requests, people, personTickets }: HeldBackDeps
   for (let page = await people.frozen({ limit: PAGE }); page.length > 0; page = page.length < PAGE ? [] : await people.frozen({ limit: PAGE, after: page.at(-1) })) {
     for (const { contactId } of page) contacts.add(contactId);
   }
+  return { tickets: [...tickets].sort(), contacts: [...contacts].sort(), addresses: [...addresses].sort() };
+}
+
+async function withTheirTickets({ people, personTickets }: HeldBackDeps, holding: Holding): Promise<HeldBack> {
+  const [tickets, contacts, addresses] = [new Set(holding.tickets), new Set(holding.contacts), new Set(holding.addresses)];
   if (addresses.size + contacts.size === 0) return { tickets: [...tickets], contacts: [] };
   for (const { email } of await people.byIds([...contacts])) addresses.add(email);
   for (const address of addresses) for (const { contactId } of await people.byEmail(address)) contacts.add(contactId);

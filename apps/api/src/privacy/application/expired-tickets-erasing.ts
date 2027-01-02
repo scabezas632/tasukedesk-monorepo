@@ -1,6 +1,6 @@
 import type { AppLogger } from '../../shared/application/app-logger.js';
 import type { TicketCuts } from '../domain/data-retention.js';
-import { heldBack } from './held-back.js';
+import { heldBackNow } from './held-back.js';
 import type { HeldBackDeps } from './held-back.js';
 import type { ExpiredTickets } from './ports/expired-tickets.js';
 import type { ErasureTarget, PersonalDataHolders } from './ports/personal-data-holder.js';
@@ -31,17 +31,15 @@ export class EraseExpiredTickets implements RetentionStep {
 
   async run({ cuts: { tickets: cuts }, at, begun }: RetentionStepInput): Promise<RetentionStepOutcome> {
     const { expired, batch = TICKET_BATCH } = this.deps;
-    const { tickets: held } = await heldBack(this.deps);
+    const holding = heldBackNow(this.deps);
+    const { tickets: held } = await holding();
+    /** Somebody may ask for theirs, or an officer keep it, while the ones before it are erased. One that was held from the start and is due was erased already, and has to be finished. */
+    const heldMeanwhile = async (ticketId: string): Promise<boolean> => !held.includes(ticketId) && (await holding()).tickets.includes(ticketId);
     const due = await expired.stillDue(begun, cuts, held);
     const left: string[] = [];
-    for (const ticketId of due) if ((await this.keptMeanwhile(ticketId, held)) || !(await this.erase(ticketId, cuts, at))) left.push(ticketId);
+    for (const ticketId of due) if ((await heldMeanwhile(ticketId)) || !(await this.erase(ticketId, cuts, at))) left.push(ticketId);
     const next = left.length >= batch ? [] : await expired.next(cuts, [...held, ...left], batch - left.length);
     return { deleted: due.length - left.length, more: next.length > 0, begun: [...left, ...next] };
-  }
-
-  /** An officer may keep one while the ones before it are erased. One that was held from the start and is due was erased already, and has to be finished. */
-  private async keptMeanwhile(ticketId: string, held: readonly string[]): Promise<boolean> {
-    return !held.includes(ticketId) && (await this.deps.requests.keptTickets()).includes(ticketId);
   }
 
   /** `false` when something of it is left. The ticket goes first: while it is not erased, nobody else touches what is theirs of it. */
