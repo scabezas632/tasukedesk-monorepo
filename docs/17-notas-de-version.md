@@ -14,6 +14,9 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.52.1 — 2027-01-02
 
+Publicada desde la etiqueta `v0.52.1` (commit `540f558f3`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
+
 Corrige el arranque del antivirus: un ClamAV nuevo podía trabajar unos diez minutos con firmas antiguas. Lo demás es trabajo interno. Sin
 migraciones, sin variables nuevas y sin cambios en `/v1`. Solo importa a quien tenga el antivirus encendido.
 
@@ -46,6 +49,15 @@ Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actu
 ### Limitaciones conocidas (0.52.1)
 
 Siguen las [limitaciones de 0.52.0](#limitaciones-conocidas-0520).
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.52.1` (`sha256:323745fefa245d082931f17bc6d4bc5ff765c3d9b7511f67f9ce6ba78489ea5c`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.52.1` (`sha256:edc7445f4a280e1006c3be8d6e7d903aa493868cd631a57d16287e28f0936a22`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.52.1` (`sha256:db05c6eceb25f2b2002a6fd90756e8fd1c8ec82205a039e57deab3f196c9b99c`) |
+| Archivos del widget y de la academia | `tasuke-widget.js` y `tasuke-academy.js`, cada uno con su `.sha384` y su `.map`, adjuntos a la GitHub Release `v0.52.1` |
 
 ## 0.52.0 — 2027-01-02
 
