@@ -6,15 +6,10 @@ import { ConcurrencyError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { PersonalDataRequest } from '../domain/personal-data-request.js';
-import type { ExtensionReason, IdentityCheck, RejectionReason, RequestKind, RequestTicket } from '../domain/personal-data-request.js';
+import type { AnswerRefusal, ExtensionReason, IdentityCheck, RejectionReason, RejectRefusal, RequestKind, RequestTicket } from '../domain/personal-data-request.js';
 import type { PersonalDataRequestRepository } from '../domain/personal-data-request.repository.js';
 import { InvalidPersonalDataRequestError } from '../domain/privacy.errors.js';
 import type {
-  PersonalDataErasureConfirmedError,
-  PersonalDataErasureNotDoneError,
-  PersonalDataErasureStartedError,
-  PersonalDataExternalCopiesPendingError,
-  PersonalDataIdentityNotCheckedError,
   PersonalDataNotAllowedError,
   PersonalDataRequestClosedError,
   PersonalDataRequestNotExtendableError,
@@ -141,7 +136,7 @@ export class ExtendPersonalDataRequest {
 export class AnswerPersonalDataRequest {
   constructor(private readonly deps: PersonalDataRequestWritingDeps) {}
 
-  execute(command: RequestCommand): Promise<Result<void, RequestRefusal | PersonalDataRequestClosedError | PersonalDataIdentityNotCheckedError | PersonalDataErasureNotDoneError | PersonalDataExternalCopiesPendingError>> {
+  execute(command: RequestCommand): Promise<Result<void, RequestRefusal | AnswerRefusal>> {
     return changeRequest(this.deps, command, (request, ctx) => request.answer(ctx));
   }
 }
@@ -150,7 +145,7 @@ export class AnswerPersonalDataRequest {
 export class RejectPersonalDataRequest {
   constructor(private readonly deps: PersonalDataRequestWritingDeps) {}
 
-  execute(command: RequestCommand & { readonly reason: RejectionReason }): Promise<Result<void, RequestRefusal | PersonalDataRequestClosedError | PersonalDataErasureConfirmedError | PersonalDataErasureStartedError>> {
+  execute(command: RequestCommand & { readonly reason: RejectionReason }): Promise<Result<void, RequestRefusal | RejectRefusal>> {
     return changeRequest(this.deps, command, (request, ctx) => request.reject(command.reason, ctx));
   }
 }

@@ -54,6 +54,11 @@ export const privacyEventSchemas = {
   'privacy.request-file-downloaded': facts,
   /** Its seven days were over, or what it says changed. */
   'privacy.request-file-deleted': facts,
+  /** ADR-0191 §5: the person accepts that an open ticket goes on although their data are frozen, or not any more. */
+  'privacy.request-ticket-accepted': z.strictObject({ requestId: id, ticketId: id }),
+  'privacy.request-ticket-not-accepted': z.strictObject({ requestId: id, ticketId: id }),
+  /** The data of the person are frozen: how many contacts, how many tickets, and how many go on until they end. */
+  'privacy.request-frozen': z.strictObject({ requestId: id, contacts: z.int().min(1), tickets: z.int().min(0), goingOn: z.int().min(0) }),
   'privacy.request-answered': facts,
   'privacy.request-rejected': z.strictObject({
     requestId: id,

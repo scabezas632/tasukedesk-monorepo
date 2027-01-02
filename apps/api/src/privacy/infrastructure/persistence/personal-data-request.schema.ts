@@ -61,6 +61,12 @@ export interface PersonalDataRequestDoc extends VersionedDoc {
       attempt?: number | null;
     } | null;
   } | null;
+  /** ADR-0191 §5, of who asks to freeze their data. `contactIds` and `accepted` are empty once it closes. Absent before it existed. */
+  freeze?: {
+    contactIds: Binary[];
+    accepted: Array<{ ticketId: Binary; at: Date; by: Binary }>;
+    done: { at: Date; by: Binary; tickets: number; goingOn: number } | null;
+  } | null;
   /** Whether it has an outcome, on its own so that the lists have an index. */
   closed: boolean;
   outcome: { result: RequestOutcome['result']; reason: RejectionReason | null; at: Date; by: Binary } | null;
@@ -115,6 +121,14 @@ const file = new Schema(
   { _id: false },
 );
 const disclosure = new Schema({ contactIds: ids, file: { type: file, default: null } }, { _id: false });
+const freeze = new Schema(
+  {
+    contactIds: ids,
+    accepted: { type: [new Schema({ ticketId: id, at: date, by: id }, { _id: false })], default: [] },
+    done: { type: new Schema({ at: date, by: id, tickets: count, goingOn: count }, { _id: false }), default: null },
+  },
+  { _id: false },
+);
 const outcome = new Schema(
   { result: { type: String, required: true, enum: ['ANSWERED', 'REJECTED'] }, reason: { type: String, enum: [...REJECTION_REASONS, null], default: null }, at: date, by: id },
   { _id: false },
@@ -136,6 +150,7 @@ export const PersonalDataRequestSchema = new Schema<PersonalDataRequestDoc>(
     erasure: { type: erasure, default: null },
     run: { type: run, default: null },
     disclosure: { type: disclosure, default: null },
+    freeze: { type: freeze, default: null },
     closed: { type: Boolean, required: true },
     outcome: { type: outcome, default: null },
     openedBy: id,

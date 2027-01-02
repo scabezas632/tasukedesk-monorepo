@@ -9,6 +9,8 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { PersonalDataRequestPage, PersonalDataRequestReader } from '../../application/ports/personal-data-request.reader.js';
 import { NOTHING_DISCLOSED } from '../../domain/data-file.js';
 import type { Disclosure } from '../../domain/data-file.js';
+import { NOTHING_FROZEN } from '../../domain/freeze.js';
+import type { Freeze } from '../../domain/freeze.js';
 import { PersonalDataRequest } from '../../domain/personal-data-request.js';
 import type { ErasureRun } from '../../domain/erasure-run.js';
 import type { PersonalDataRequestSnapshot } from '../../domain/personal-data-request.js';
@@ -76,6 +78,24 @@ const disclosureDocOf = ({ contactIds, file }: Disclosure) => ({
   file: file === null ? null : { ...file, id: toBinary(file.id), askedBy: toBinary(file.askedBy) },
 });
 
+/** One opened before it existed has nothing yet. */
+const freezeOf = ({ kind, freeze }: PersonalDataRequestDoc): Freeze | null => {
+  if (kind !== 'RESTRICTION') return null;
+  if (freeze == null) return NOTHING_FROZEN;
+  const { contactIds, accepted, done } = freeze;
+  return {
+    contactIds: contactIds.map(fromBinary),
+    addresses: [],
+    accepted: accepted.map(({ ticketId, at, by }) => ({ ticketId: fromBinary(ticketId), at, by: fromBinary(by) })),
+    done: done === null ? null : { at: done.at, by: fromBinary(done.by), tickets: done.tickets, goingOn: done.goingOn },
+  };
+};
+const freezeDocOf = ({ contactIds, accepted, done }: Freeze) => ({
+  contactIds: contactIds.map(toBinary),
+  accepted: accepted.map(({ ticketId, at, by }) => ({ ticketId: toBinary(ticketId), at, by: toBinary(by) })),
+  done: done === null ? null : { ...done, by: toBinary(done.by) },
+});
+
 const snapshotOf = (doc: PersonalDataRequestDoc): PersonalDataRequestSnapshot => ({
   id: fromBinary(doc._id),
   version: doc.version,
@@ -98,6 +118,7 @@ const snapshotOf = (doc: PersonalDataRequestDoc): PersonalDataRequestSnapshot =>
         },
   run: doc.run == null ? null : runOf(doc.run, doc.pii?.erasedAddresses ?? []),
   disclosure: disclosureOf(doc),
+  freeze: freezeOf(doc),
   outcome: doc.outcome === null ? null : { result: doc.outcome.result, reason: doc.outcome.reason, at: doc.outcome.at, by: fromBinary(doc.outcome.by) },
   openedBy: fromBinary(doc.openedBy),
   openedAt: doc.openedAt,
@@ -124,6 +145,7 @@ const documentOf = (s: PersonalDataRequestSnapshot) => ({
   erasure: s.erasure === null ? null : { contactIds: s.erasure.contactIds.map(toBinary), kept: s.erasure.kept.map((ticket) => ({ ...ticket, ticketId: toBinary(ticket.ticketId), by: toBinary(ticket.by) })), texts: s.erasure.texts.map(toBinary) },
   run: s.run === null ? null : runDocOf(s.run),
   disclosure: s.disclosure === null ? null : disclosureDocOf(s.disclosure),
+  freeze: s.freeze === null ? null : freezeDocOf(s.freeze),
   closed: s.outcome !== null,
   outcome: s.outcome === null ? null : { ...s.outcome, by: toBinary(s.outcome.by) },
   openedBy: toBinary(s.openedBy),

@@ -10,7 +10,7 @@ export class PersonalDataNotAllowedError extends DomainError {
   }
 }
 
-export type PersonalDataRequestField = 'name' | 'email' | 'askedOn' | 'ticketNumber' | 'contactIds' | 'copyAddresses' | 'ticketId' | 'textId' | 'number' | 'destination' | 'extract';
+export type PersonalDataRequestField = 'name' | 'email' | 'askedOn' | 'ticketNumber' | 'contactIds' | 'copyAddresses' | 'ticketId' | 'textId' | 'number' | 'destination' | 'extract' | 'personTold';
 
 /** What of a request cannot be: names the field, never the value. */
 export class InvalidPersonalDataRequestError extends DomainError {
@@ -128,6 +128,38 @@ export class PersonalDataFileNotReadyError extends DomainError {
   readonly code = 'PERSONAL_DATA_FILE_NOT_READY';
   constructor() {
     super('There is no file to download');
+  }
+}
+
+/** ADR-0191 §5: only who asks to freeze their data has which tickets go on. */
+export class PersonalDataRequestNotFreezeError extends DomainError {
+  readonly code = 'PERSONAL_DATA_REQUEST_NOT_FREEZE';
+  constructor() {
+    super('The personal data request does not ask to freeze the data');
+  }
+}
+
+/** The data are frozen already: the request does not change who it is of, nor is it rejected. To unfreeze them is done from the list of who is frozen. */
+export class PersonalDataFrozenError extends DomainError {
+  readonly code = 'PERSONAL_DATA_FROZEN';
+  constructor() {
+    super('The data of the request are frozen');
+  }
+}
+
+/** Nobody is told that their data are frozen while they are not. */
+export class PersonalDataFreezeNotDoneError extends DomainError {
+  readonly code = 'PERSONAL_DATA_FREEZE_NOT_DONE';
+  constructor() {
+    super('The data were not frozen');
+  }
+}
+
+/** Nobody with that id has their data frozen. */
+export class FrozenContactNotFoundError extends DomainError {
+  readonly code = 'FROZEN_CONTACT_NOT_FOUND';
+  constructor() {
+    super('The contact is not frozen');
   }
 }
 

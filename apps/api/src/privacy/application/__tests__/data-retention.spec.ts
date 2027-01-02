@@ -167,8 +167,8 @@ describe('how long the data is kept', () => {
       expect(asked[0]?.held).toEqual([ticketId(9)]);
     });
 
-    it('is what belongs to somebody with an open request, and the tickets they took part in', async () => {
-      await open('ACCESS', 'nobody@example.test', (request) => void request.mark({ contactIds: [ANA], addresses: [] }, ctx()).unwrap());
+    it.each(['ACCESS', 'ERASURE', 'RESTRICTION'] as const)('is what belongs to somebody with an open request (%s), and the tickets they took part in', async (kind) => {
+      await open(kind, 'nobody@example.test', (request) => void request.mark({ contactIds: [ANA], addresses: [] }, ctx()).unwrap());
       await open('OBJECTION', 'luis@example.test'); // nobody is marked in this kind: the address says who it is
       const held = await heldBack(deps);
       expect([...held.tickets].sort()).toEqual([ticketId(1), ticketId(2), ticketId(3), ticketId(4), ticketId(5)]);

@@ -4,6 +4,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { KeepReason } from '../domain/erasure-plan.js';
 import { InvalidPersonalDataRequestError } from '../domain/privacy.errors.js';
+import type { PersonalDataFrozenError } from '../domain/privacy.errors.js';
 import type { ErasurePlanRefusal } from '../domain/personal-data-request.js';
 import { erasureScopeOf } from './erasure-scope.js';
 import { loadRequest } from './load-request.js';
@@ -26,8 +27,8 @@ type PlanRefusal = RequestRefusal | ErasurePlanRefusal | InvalidPersonalDataRequ
 export class MarkPerson {
   constructor(private readonly deps: ErasurePlanningDeps) {}
 
-  execute(command: RequestCommand & { readonly contactIds: readonly string[]; readonly copyAddresses: readonly string[] }): Promise<Result<void, PlanRefusal>> {
-    return changeRequest(this.deps, command, async (request, ctx): Promise<Result<void, ErasurePlanRefusal | InvalidPersonalDataRequestError>> => {
+  execute(command: RequestCommand & { readonly contactIds: readonly string[]; readonly copyAddresses: readonly string[] }): Promise<Result<void, PlanRefusal | PersonalDataFrozenError>> {
+    return changeRequest(this.deps, command, async (request, ctx): Promise<Result<void, ErasurePlanRefusal | InvalidPersonalDataRequestError | PersonalDataFrozenError>> => {
       const contactIds = [...new Set(command.contactIds.map((id) => canonicalUuid(id) ?? id))];
       const known = contactIds.length === 0 ? [] : await this.deps.people.byIds(contactIds);
       if (known.length < contactIds.length) return Err(new InvalidPersonalDataRequestError('contactIds'));

@@ -12,6 +12,8 @@ import { addressOf, leavesOut, marksOf, NOBODY_MARKED, sameMarks } from './erasu
 import type { ErasurePlan, KeepReason, PersonMarks } from './erasure-plan.js';
 import { countsOf, ERASURE_DELAY_MS, NOT_TRIED, sameReach, widened } from './erasure-run.js';
 import type { ErasingContext, ErasureReach, ErasureRun, ErasureStep } from './erasure-run.js';
+import { NOTHING_FROZEN } from './freeze.js';
+import type { Freeze, FreezeCounts } from './freeze.js';
 import { externalWith } from './external-erasure.js';
 import type { ExternalCopies, ExternalDestination } from './external-erasure.js';
 import {
@@ -22,12 +24,15 @@ import {
   PersonalDataErasureStartedError,
   PersonalDataExternalCopiesPendingError,
   PersonalDataFileNotReadyError,
+  PersonalDataFreezeNotDoneError,
+  PersonalDataFrozenError,
   PersonalDataIdentityNotCheckedError,
   PersonalDataPersonNotMarkedError,
   PersonalDataRequestClosedError,
   PersonalDataRequestNotDisclosureError,
   PersonalDataRequestNotErasureError,
   PersonalDataRequestNotExtendableError,
+  PersonalDataRequestNotFreezeError,
 } from './privacy.errors.js';
 
 /** ADR-0191 §1: to see the data, to take them away, to correct them, to erase them, to freeze them, and to object to a use of them. */
@@ -88,6 +93,8 @@ export interface PersonalDataRequestSnapshot {
   readonly run: ErasureRun | null;
   /** Of who asks to see their data or to take them away; `null` for the other kinds. */
   readonly disclosure: Disclosure | null;
+  /** Of who asks to freeze their data; `null` for the other kinds. */
+  readonly freeze: Freeze | null;
   readonly outcome: RequestOutcome | null;
   readonly openedBy: string;
   readonly openedAt: Date;
@@ -105,11 +112,20 @@ export interface NewPersonalDataRequest {
 
 export type ErasurePlanRefusal = PersonalDataRequestClosedError | PersonalDataRequestNotErasureError | PersonalDataErasureConfirmedError;
 export type DisclosureRefusal = PersonalDataRequestClosedError | PersonalDataRequestNotDisclosureError;
+export type FreezeRefusal = PersonalDataRequestClosedError | PersonalDataRequestNotFreezeError;
+export type AnswerRefusal =
+  | PersonalDataRequestClosedError
+  | PersonalDataIdentityNotCheckedError
+  | PersonalDataErasureNotDoneError
+  | PersonalDataFreezeNotDoneError
+  | PersonalDataExternalCopiesPendingError;
+export type RejectRefusal = PersonalDataRequestClosedError | PersonalDataErasureConfirmedError | PersonalDataErasureStartedError | PersonalDataFrozenError;
 type ExternalRefusal = InvalidPersonalDataRequestError | PersonalDataRequestClosedError | PersonalDataRequestNotErasureError;
 type RequestFact =
   | 'opened' | 'identity-checked' | 'extended' | 'person-marked' | 'ticket-kept' | 'ticket-not-kept' | 'text-chosen' | 'text-not-chosen' | 'answered' | 'rejected'
   | 'erasure-confirmed' | 'erasure-cancelled' | 'erasure-blocked' | 'erasure-started' | 'erasure-widened' | 'erasure-step-done' | 'erasure-step-failed' | 'erasure-retried' | 'erasure-finished'
   | 'external-copies-erased' | 'external-copies-pending'
+  | 'ticket-accepted' | 'ticket-not-accepted' | 'frozen'
   | 'extract-written' | 'file-asked' | 'file-ready' | 'file-failed' | 'file-downloaded' | 'file-deleted';
 
 function personOf({ name, email }: RequestPerson): Result<RequestPerson, InvalidPersonalDataRequestError> {
@@ -154,6 +170,7 @@ export class PersonalDataRequest extends AggregateRoot<string> {
       erasure: kind === 'ERASURE' ? NOBODY_MARKED : null,
       run: null,
       disclosure: kind === 'ACCESS' || kind === 'PORTABILITY' ? NOTHING_DISCLOSED : null,
+      freeze: kind === 'RESTRICTION' ? NOTHING_FROZEN : null,
       outcome: null,
       openedBy: agentOf(ctx),
       openedAt: ctx.now,
@@ -217,19 +234,69 @@ export class PersonalDataRequest extends AggregateRoot<string> {
 
   /**
    * Who the person is among our contacts, and the addresses of theirs that are only in copy: what was marked before is replaced. What was told of the internal texts goes when
-   * one of them is not the person after all: it may be about that one.
+   * one of them is not the person after all: it may be about that one. So does which tickets go on, when their data are being frozen.
    */
-  mark(marks: PersonMarks, ctx: DomainContext): Result<void, InvalidPersonalDataRequestError | ErasurePlanRefusal> {
-    const { disclosure } = this.state;
-    const before = disclosure === null ? this.planToChange() : this.isClosed ? Err(new PersonalDataRequestClosedError()) : Ok(disclosure);
+  mark(marks: PersonMarks, ctx: DomainContext): Result<void, InvalidPersonalDataRequestError | ErasurePlanRefusal | PersonalDataFrozenError> {
+    const { disclosure, freeze } = this.state;
+    const before = this.marksToChange();
     if (before.isErr()) return before;
     const next = marksOf(marks);
     if (next.isErr()) return next;
     const { contactIds, addresses } = next.unwrap();
+    if (freeze !== null && addresses.length > 0) return Err(new InvalidPersonalDataRequestError('copyAddresses'));
     if (sameMarks(before.unwrap(), next.unwrap())) return Ok(undefined);
-    if (disclosure === null) this.state = { ...this.state, erasure: { ...(this.state.erasure ?? NOBODY_MARKED), contactIds, addresses } };
-    else this.disclose({ contactIds, addresses, ...(leavesOut(disclosure, next.unwrap()) ? { extract: '' } : {}) }, ctx);
+    if (disclosure !== null) this.disclose({ contactIds, addresses, ...(leavesOut(disclosure, next.unwrap()) ? { extract: '' } : {}) }, ctx);
+    else if (freeze !== null) this.state = { ...this.state, freeze: { ...freeze, contactIds, accepted: leavesOut(freeze, next.unwrap()) ? [] : freeze.accepted } };
+    else this.state = { ...this.state, erasure: { ...(this.state.erasure ?? NOBODY_MARKED), contactIds, addresses } };
     this.emit('person-marked', { contacts: contactIds.length, addresses: addresses.length }, ctx);
+    return Ok(undefined);
+  }
+
+  private marksToChange(): Result<PersonMarks, ErasurePlanRefusal | PersonalDataFrozenError> {
+    const found = this.state.disclosure ?? this.state.freeze;
+    if (found === null) return this.planToChange();
+    if (this.isClosed) return Err(new PersonalDataRequestClosedError());
+    return this.isFrozen ? Err(new PersonalDataFrozenError()) : Ok(found);
+  }
+
+  /** Whose data are frozen, or are going to be, while the request is open. */
+  freezeToRead(): Result<Freeze, FreezeRefusal> {
+    if (this.state.freeze === null) return Err(new PersonalDataRequestNotFreezeError());
+    return this.isClosed ? Err(new PersonalDataRequestClosedError()) : Ok(this.state.freeze);
+  }
+
+  /** ADR-0191 §5: the person accepts that an open ticket goes on, also once their data are frozen. */
+  acceptTicket(ticketId: string, ctx: DomainContext): Result<void, FreezeRefusal> {
+    const found = this.freezeToRead();
+    if (found.isErr()) return found;
+    const freeze = found.unwrap();
+    if (freeze.accepted.some((ticket) => ticket.ticketId === ticketId)) return Ok(undefined);
+    this.state = { ...this.state, freeze: { ...freeze, accepted: [...freeze.accepted, { ticketId, at: ctx.now, by: agentOf(ctx) }] } };
+    this.emit('ticket-accepted', { ticketId }, ctx);
+    return Ok(undefined);
+  }
+
+  stopAccepting(ticketId: string, ctx: DomainContext): Result<void, FreezeRefusal> {
+    const found = this.freezeToRead();
+    if (found.isErr()) return found;
+    const freeze = found.unwrap();
+    const accepted = freeze.accepted.filter((ticket) => ticket.ticketId !== ticketId);
+    if (accepted.length === freeze.accepted.length) return Ok(undefined);
+    this.state = { ...this.state, freeze: { ...freeze, accepted } };
+    this.emit('ticket-not-accepted', { ticketId }, ctx);
+    return Ok(undefined);
+  }
+
+  /** The data of the person are frozen from now on. Whoever asks for it writes the marks in the same unit of work. */
+  freeze({ tickets, goingOn }: FreezeCounts, ctx: DomainContext): Result<void, FreezeRefusal | PersonalDataIdentityNotCheckedError | PersonalDataPersonNotMarkedError> {
+    const found = this.freezeToRead();
+    if (found.isErr()) return found;
+    const freeze = found.unwrap();
+    if (freeze.done !== null) return Ok(undefined);
+    if (this.state.identityCheck === null) return Err(new PersonalDataIdentityNotCheckedError());
+    if (freeze.contactIds.length === 0) return Err(new PersonalDataPersonNotMarkedError());
+    this.state = { ...this.state, freeze: { ...freeze, done: { at: ctx.now, by: agentOf(ctx), tickets, goingOn } } };
+    this.emit('frozen', { contacts: freeze.contactIds.length, tickets, goingOn }, ctx);
     return Ok(undefined);
   }
 
@@ -444,10 +511,11 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     return this.settleExternal(destination, false, ctx);
   }
 
-  /** It was attended and the person has their answer. An erasure has to be carried out first, here and wherever there is a copy. */
-  answer(ctx: DomainContext): Result<void, PersonalDataRequestClosedError | PersonalDataIdentityNotCheckedError | PersonalDataErasureNotDoneError | PersonalDataExternalCopiesPendingError> {
+  /** It was attended and the person has their answer. An erasure has to be carried out first, here and wherever there is a copy, and a freeze too. */
+  answer(ctx: DomainContext): Result<void, AnswerRefusal> {
     if (this.isClosed) return Err(new PersonalDataRequestClosedError());
     if (this.state.kind === 'ERASURE' && this.state.run?.finishedAt == null) return Err(new PersonalDataErasureNotDoneError());
+    if (this.state.freeze !== null && !this.isFrozen) return Err(new PersonalDataFreezeNotDoneError());
     if (this.state.run?.external.some(({ doneAt }) => doneAt === null) === true) return Err(new PersonalDataExternalCopiesPendingError());
     if (this.state.identityCheck === null) return Err(new PersonalDataIdentityNotCheckedError());
     this.close('ANSWERED', null, ctx);
@@ -455,9 +523,10 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     return Ok(undefined);
   }
 
-  /** An erasure that was confirmed is cancelled first; one that started is not rejected any more. */
-  reject(reason: RejectionReason, ctx: DomainContext): Result<void, PersonalDataRequestClosedError | PersonalDataErasureConfirmedError | PersonalDataErasureStartedError> {
+  /** An erasure that was confirmed is cancelled first; one that started, or data that are frozen, are not rejected any more. */
+  reject(reason: RejectionReason, ctx: DomainContext): Result<void, RejectRefusal> {
     if (this.isClosed) return Err(new PersonalDataRequestClosedError());
+    if (this.isFrozen) return Err(new PersonalDataFrozenError());
     if (this.state.run !== null) return Err(this.hasStarted ? new PersonalDataErasureStartedError() : new PersonalDataErasureConfirmedError());
     this.close('REJECTED', reason, ctx);
     this.emit('rejected', { reason }, ctx);
@@ -470,6 +539,10 @@ export class PersonalDataRequest extends AggregateRoot<string> {
 
   get hasChanges(): boolean {
     return this.peekEvents().length > 0;
+  }
+
+  private get isFrozen(): boolean {
+    return this.state.freeze !== null && this.state.freeze.done !== null;
   }
 
   private get hasStarted(): boolean {
@@ -524,7 +597,8 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     const run = this.state.run === null ? null : { ...this.state.run, reach: null, external: this.state.run.external.map((one) => ({ ...one, copies: [] })) };
     const file = this.state.disclosure?.file ?? null;
     const disclosure = this.state.disclosure === null ? null : { ...NOTHING_DISCLOSED, file: file === null ? null : { ...file, state: 'DELETED' as const } };
-    this.state = { ...this.state, person: null, erasure, run, disclosure, outcome: { result, reason, at: ctx.now, by: agentOf(ctx) } };
+    const freeze = this.state.freeze === null ? null : { ...NOTHING_FROZEN, done: this.state.freeze.done };
+    this.state = { ...this.state, person: null, erasure, run, disclosure, freeze, outcome: { result, reason, at: ctx.now, by: agentOf(ctx) } };
   }
 
   private emit(what: RequestFact, payload: Record<string, unknown>, ctx: DomainContext): void {
