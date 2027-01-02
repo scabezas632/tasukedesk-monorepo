@@ -1,7 +1,7 @@
 # ADR-0194: Cuarentena para los archivos que sube un cliente
 
 - Estado: Aceptada (2027-01-02)
-- Implementación: Pendiente (en construcción)
+- Implementación: Completa (sin publicar todavía)
 - Fecha: 2027-01-02
 - Decidido por el dueño del producto, 2027-01-02:
   - Si el antivirus no responde, el archivo de un **cliente** se sube igual y queda retenido. El de un agente sigue pidiendo que
@@ -58,7 +58,8 @@ Los correos ya lo resuelven: el mensaje entra, el archivo queda `PENDING` y una 
 | **Agente** (sin cambios) | «En análisis», bloqueado | El archivo | Bloqueado: el antivirus encontró un problema |
 
 - El cliente lo ve al adjuntar, en su conversación y en los campos de archivo. No se le dice que es un virus: el texto es el mismo que
-  ya lee cuando se rechaza una subida.
+  ya lee cuando se rechaza una subida. Al adjuntar, el aviso agrega «Puedes continuar», para que no se quede esperando.
+- La página pública de ADR-0145 no muestra nada del ticket (regla de oro 1), así que ahí no hay aviso.
 - Vale para los archivos de los mensajes que escribió el cliente, también los que llegaron por correo. De un archivo de un agente o de
   uno que Tasuke generó no se le dice nada, como hasta ahora.
 

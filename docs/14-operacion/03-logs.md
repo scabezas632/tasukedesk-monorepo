@@ -127,7 +127,7 @@ líneas llevan el id del adjunto y el nombre de la firma, nunca el nombre del ar
 
 | Línea | Qué dice |
 |---|---|
-| `attachment_infected` | Encontró `signature` en el archivo `attachmentId`. Si lo subía un cliente, el archivo no se guardó y ese id no existe en la base |
+| `attachment_infected` | Encontró `signature` en el archivo `attachmentId`. Si lo subía un cliente y se analizó en el momento, el archivo no se guardó y ese id no existe en la base |
 | `attachment_not_looked_into` | No pudo analizar el archivo: tiene contraseña (`Heuristics.Encrypted.*`) o supera un límite de ClamAV (`Heuristics.Limits.Exceeded.*`, `StreamMaxLength`) |
 | `attachment_scan_unanswered` | No hubo respuesta sobre el archivo `attachmentId`. `reason` dice por qué: `TIMEOUT` (tardó más que `CLAMAV_TIMEOUT_MS`), `ERROR_REPLY` (ClamAV respondió con un error; el detalle está en sus propios registros), `NO_REPLY` (cortó la conexión), o el código de red, como `ECONNREFUSED` (nadie escucha ahí) o `ENOTFOUND` (`CLAMAV_HOST` mal escrito) |
 | `malware_scanner_unavailable` | El antivirus no responde, o responde con un error a cualquier archivo (por ejemplo, con el disco lleno). Hay `held` archivos esperando y ninguno gasta un intento |

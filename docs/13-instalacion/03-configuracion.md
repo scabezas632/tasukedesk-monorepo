@@ -289,9 +289,9 @@ Qué cambia para las personas:
 | El archivo | Qué pasa |
 |---|---|
 | Está limpio | Se descarga y se envía como siempre |
-| Está infectado | Un cliente no puede subirlo. Si llegó por correo, el ticket se abre igual y el archivo queda bloqueado |
+| Está infectado | Un cliente no puede subirlo. Si llegó por correo, o si se analizó después de subirlo, el ticket se abre igual y el archivo queda bloqueado. El cliente lee «No pudimos aceptar este archivo» |
 | No se puede analizar | Se descarga y se envía, con el aviso «No se pudo analizar» junto a su nombre |
-| Llega mientras ClamAV no responde | Por correo, el ticket se abre y el archivo espera bloqueado hasta que vuelva. Quien lo sube a mano recibe un error para reintentar |
+| Llega mientras ClamAV no responde | Por correo o subido por un cliente, el ticket se abre y el archivo espera bloqueado hasta que vuelva. El cliente lee «Estamos revisando este archivo» ([ADR-0194](../adr/0194-cuarentena-para-los-archivos-de-los-clientes.md)). Un agente que sube uno recibe un error para reintentar |
 
 Los adjuntos que ya estaban guardados no se analizan.
 

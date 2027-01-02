@@ -5,6 +5,8 @@
 - Fecha: 2027-01-01
 - Decidido por el dueño del producto, 2027-01-01: un archivo que el antivirus no puede analizar, por ejemplo uno con
   contraseña, pasa con un aviso que dice que no se pudo analizar (§4). El mismo día aceptó el resto.
+- Modificada por: [ADR-0194](0194-cuarentena-para-los-archivos-de-los-clientes.md) (§2: la subida de un cliente ya no se rechaza cuando el antivirus no
+  responde, queda retenida como un correo; §3: sin nada retenido se mira cada minuto)
 - Modifica a:
   - [ADR-0049](0049-adjuntos.md) (§5: el primer adaptador real, quién analiza lo que quedó retenido y un
     estado nuevo, `UNSCANNABLE`)

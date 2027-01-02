@@ -596,9 +596,10 @@ y lleva número `TRI-`.
   mensaje que entra (y por nota), 18 MB por respuesta que sale, 10 archivos por mensaje.
 - Estado del escaneo: `NOT_SCANNED` (sin antivirus), `PENDING`, `CLEAN`, `INFECTED` o `UNSCANNABLE`; `PENDING` e `INFECTED` no se
   descargan ni se envían. `UNSCANNABLE` es un archivo que el antivirus no pudo revisar, por ejemplo uno con contraseña: se
-  descarga y se envía, y el panel lo avisa junto a su nombre. `PENDING` es un archivo retenido: llegó por correo o por una importación mientras el antivirus no respondía, y
-  la tarea `ticketing.scan-held-attachments` lo analiza después ([ADR-0193](adr/0193-antivirus-para-los-adjuntos.md) §3). Si
-  la instalación ya no tiene antivirus, pasa a `NOT_SCANNED`. No confundirlo con el adjunto pendiente de su mensaje.
+  descarga y se envía, y el panel lo avisa junto a su nombre. `PENDING` es un archivo retenido:
+  lo subió un cliente, o llegó por correo o por una importación, mientras el antivirus no respondía, y la tarea `ticketing.scan-held-attachments` lo analiza después ([ADR-0193](adr/0193-antivirus-para-los-adjuntos.md) §3). Si
+  la instalación ya no tiene antivirus, pasa a `NOT_SCANNED`. El cliente lee que se está revisando, o que no se aceptó, sin el motivo
+  ([ADR-0194](adr/0194-cuarentena-para-los-archivos-de-los-clientes.md)). No confundirlo con el adjunto pendiente de su mensaje.
 - Un mensaje guarda los ids de sus archivos en orden (`attachmentIds`); con al menos uno, su cuerpo puede estar vacío
   (ADR-0049 §7). El nombre del archivo es dato personal (`pii.filename`): nunca va a un evento, un log ni una tarea.
 - Retención ([ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md)): un adjunto vinculado expira cuando vence

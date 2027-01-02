@@ -92,8 +92,8 @@ aparte, uno solo para todas las réplicas de la API, y le dice a la API dónde e
 - **Firmas:** vienen en la imagen y cada pod nuevo descarga las que falten. `clamav.signaturesClaim` las guarda en un volumen propio de
   2 GiB, que también conserva las [excepciones](../14-operacion/03-logs.md#antivirus).
 - **Reinicios:** actualizar Tasuke no lo reinicia, salvo que la versión cambie algo de su pod, como la imagen de ClamAV o su
-  configuración; las notas de esa versión lo dicen. Mientras arranca, alrededor de un minuto, nadie puede adjuntar archivos y los que
-  llegan por correo esperan bloqueados.
+  configuración; las notas de esa versión lo dicen. Mientras arranca, alrededor de un minuto, los archivos que mandan los clientes
+  esperan bloqueados y los agentes no pueden adjuntar.
 
 `helm test` comprueba que detecte un archivo de prueba y que sus firmas sean recientes. Para usar un ClamAV propio, `clamav.enabled`
 queda apagado y `MALWARE_SCANNER` y `CLAMAV_HOST` van en `api.env`. Qué ven las personas, en

@@ -185,8 +185,9 @@ que no contienen datos personales (regla de oro 7). Detalle en
 - **Antivirus de los adjuntos (ADR-0049 §5, [ADR-0193](adr/0193-antivirus-para-los-adjuntos.md)).** Es opcional y está detrás
   del puerto `MalwareScanner`. La instalación elige el adaptador con `MALWARE_SCANNER`: `none`, que no analiza (`NOT_SCANNED`), o
   `clamav`, que envía cada archivo por TCP a un `clamd` propio. Otro motor es otro adaptador del mismo puerto.
-  Un antivirus que no responde nunca frena un mensaje: el correo y la importación entran con el archivo retenido (`PENDING`), y la
-  tarea `ticketing.scan-held-attachments`, una por organización, lo analiza después. Quien sube un archivo recibe un 503 y reintenta.
+  Un antivirus que no responde nunca frena un mensaje: el correo, la importación y lo que sube un cliente entran con el archivo retenido
+  (`PENDING`), y la tarea `ticketing.scan-held-attachments`, una por organización, lo analiza después
+  ([ADR-0194](adr/0194-cuarentena-para-los-archivos-de-los-clientes.md)). Un agente que sube un archivo recibe un 503 y reintenta.
 - **Videos de los artículos (ADR-0170 §1).** Son la excepción: no pasan por la API. El puerto `ArticleVideoStore`, de
   `knowledge`, entrega direcciones temporales con las que el navegador sube y mira cada versión directo en el almacén (S3 o
   un servicio compatible, `ARTICLE_VIDEO_STORE`). No forma parte de la preparación de la API, porque un video que no se ve no

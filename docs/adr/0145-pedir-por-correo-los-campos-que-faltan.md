@@ -12,7 +12,8 @@
 - Modificada por: [ADR-0152](0152-pagina-formulario-mas-clara.md) (§4: la sugerencia se muestra solo en el tema
   elegido, y también dice qué regla pide los campos cuando ya hay una),
   [ADR-0163](0163-marca-y-paginas-publicas.md) (§6: la apariencia, los textos y el script opcional; agregar y reemplazar
-  después de enviar; §10: la frase de la regla de oro 1)
+  después de enviar; §10: la frase de la regla de oro 1),
+  [ADR-0194](0194-cuarentena-para-los-archivos-de-los-clientes.md) (si el antivirus no responde, los archivos se guardan retenidos)
 - Modifica a:
   - [ADR-0048](0048-canal-de-correo.md) (§8: el correo de una respuesta puede llevar el enlace)
   - [ADR-0085](0085-automatizaciones-de-tickets.md) (§2: una condición nueva; §3: variables nuevas del aviso al cliente)
