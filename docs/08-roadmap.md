@@ -347,7 +347,7 @@ que dependen de un ADR en estado Propuesta no son una decisión tomada.
   con su instalación en Compose y en Kubernetes. Encendido en producción desde el 2027-01-02. Lo que sube un cliente mientras el
   antivirus no responde queda retenido ([ADR-0194](adr/0194-cuarentena-para-los-archivos-de-los-clientes.md), desde 0.53.0).
   Descargar un archivo que no se pudo analizar pide confirmación al agente y al cliente
-  ([ADR-0195](adr/0195-confirmar-la-descarga-de-un-archivo-sin-revisar.md), en main).
+  ([ADR-0195](adr/0195-confirmar-la-descarga-de-un-archivo-sin-revisar.md), desde 0.54.0).
 - Snooze.
 - Detección de colisión (quién está viendo/respondiendo).
 - Enrutamiento por habilidades y asignación automática por round-robin.

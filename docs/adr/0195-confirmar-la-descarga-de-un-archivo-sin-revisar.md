@@ -1,7 +1,7 @@
 # ADR-0195: Confirmar la descarga de un archivo que el antivirus no pudo revisar
 
 - Estado: Aceptada (2027-01-02)
-- Implementación: Completa (en main, sin publicar)
+- Implementación: Completa (desde 0.54.0)
 - Fecha: 2027-01-02
 - Decidido por el dueño del producto, 2027-01-02: la descarga de un archivo que no se pudo analizar pide confirmación, **al agente y al
   cliente**, para que sepan qué están bajando. El resto son detalles técnicos de esa decisión.

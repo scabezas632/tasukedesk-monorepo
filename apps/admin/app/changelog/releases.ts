@@ -9,6 +9,20 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.54.0',
+    date: '2027-01-02',
+    changes: [
+      {
+        area: 'desk',
+        title: { es: 'Confirmar antes de descargar un archivo sin revisar', en: 'Confirm before downloading an unchecked file' },
+        text: {
+          es: 'Si el antivirus no pudo revisar un archivo, por ejemplo porque tiene contraseña, al descargarlo verás un aviso y decidirás si continúas. Al cliente se le pregunta lo mismo en su consulta. Si respondes por correo, el archivo le llega adjunto, sin esa pregunta.',
+          en: 'When the antivirus could not check a file, for example because it has a password, you see a notice as you download it and decide whether to go on. Customers are asked the same in their request. If you reply by e-mail, the file arrives attached, without that question.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.53.0',
     date: '2027-01-02',
     changes: [

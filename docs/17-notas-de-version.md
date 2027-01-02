@@ -12,6 +12,46 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.54.0 — 2027-01-02
+
+Publicada desde la etiqueta `v0.54.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de esta sección.
+
+Descargar un archivo que el antivirus no pudo revisar ahora pide confirmación, al agente y al cliente. Sin migraciones, sin variables
+nuevas y sin cambios que rompan en `/v1`. Solo importa a quien tenga el antivirus encendido.
+
+### Qué trae (0.54.0)
+
+- **Confirmar la descarga de un archivo sin revisar** ([ADR-0195](adr/0195-confirmar-la-descarga-de-un-archivo-sin-revisar.md)). Un archivo
+  con contraseña, o que supera los límites del antivirus, sigue pasando, pero nadie lo descarga sin leer antes que no se pudo revisar.
+  - El agente lee el nombre del archivo y el posible motivo. Vale en los mensajes, dentro de su texto, en los campos de archivo, en las
+    solicitudes internas y en las respuestas rápidas.
+  - El cliente lee «No pudimos comprobar si … es seguro», sin mención de un antivirus. Vale en los mensajes de su consulta y en sus campos.
+  - No pregunta por un archivo que nunca se analizó: una instalación sin antivirus sigue igual que antes.
+- **Para quien usa la API:** cada archivo de un campo puede traer `unscannable: true`, opcional y presente solo si no se pudo analizar. Los
+  archivos de un mensaje ya lo decían con `scanStatus`. La API no exige la confirmación: la hace cada cliente.
+
+### Cambios que rompen (0.54.0)
+
+Ninguno. En `/v1` solo se agrega un campo opcional.
+
+### Actualizar desde 0.53.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Una actualización progresiva (`rolling`) basta, y en Kubernetes
+ClamAV no se reinicia.
+
+- **Los archivos del widget y de la academia** de esta versión son `<api-url>/v1/widget/0.54.0/tasuke-widget.js` y
+  `<api-url>/v1/widget/0.54.0/tasuke-academy.js` (con SRI, cambiar la dirección y el `integrity`). Un widget anterior sigue funcionando,
+  pero descarga sin preguntar.
+- **Desde 0.52.1 o antes:** vale además lo de [«Actualizar desde 0.52.1»](#actualizar-desde-0521).
+
+**Volver a 0.53.0:** con `helm rollback` o la versión anterior de las imágenes. No hay migraciones que lo impidan.
+
+### Limitaciones conocidas (0.54.0)
+
+Siguen las [limitaciones de 0.53.0](#limitaciones-conocidas-0530). Además, una respuesta por correo lleva el archivo adjunto, y ahí no se
+puede preguntar: el agente lee el aviso antes de enviarla.
+
 ## 0.53.0 — 2027-01-02
 
 Publicada desde la etiqueta `v0.53.0` (commit `cf9390104`). Las referencias de las imágenes y del chart están en
