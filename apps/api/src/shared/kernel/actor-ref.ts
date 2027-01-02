@@ -184,6 +184,14 @@ export function isPrivacyOfficer(actor: ActorRef): boolean {
   return actor.type === 'AGENT' && actor.privacyOfficer === true;
 }
 
+/**
+ * The same agent without that permission (ADR-0191 §5). It reads the data that are frozen in the panel alone: who acts from Slack, for an assistant or later, in a task, never does.
+ */
+export function outsideThePanel(agent: Extract<ActorRef, { type: 'AGENT' }>): Extract<ActorRef, { type: 'AGENT' }> {
+  const { privacyOfficer, ...rest } = agent;
+  return privacyOfficer === undefined ? agent : rest;
+}
+
 /** ADR-0173 §9: whether the actor may publish bulletins: it holds the role «Publicador», or administers the organization. */
 export function mayPublishBulletins(actor: ActorRef): boolean {
   return actor.type === 'AGENT' && (actor.tenantAdmin || actor.bulletinPublisher === true);

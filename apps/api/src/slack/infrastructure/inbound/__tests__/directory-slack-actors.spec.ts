@@ -11,7 +11,7 @@ const ADA = '00000000-0000-7000-8000-0000000000a9';
 const actor: AgentActorRef = { type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: ADA, tenantAdmin: false, memberships: [], teamIds: ['t1'] };
 const stored = { id: ADA } as unknown as Agent;
 
-const actorsOf = (options: { mapped?: string | null; found?: boolean; active?: boolean }) => {
+const actorsOf = (options: { mapped?: string | null; found?: boolean; active?: boolean; assembled?: AgentActorRef }) => {
   const asked: string[] = [];
   const actors = new DirectorySlackActors(
     {
@@ -21,7 +21,7 @@ const actorsOf = (options: { mapped?: string | null; found?: boolean; active?: b
       },
     },
     { findById: (): Promise<Option<Agent>> => Promise.resolve(options.found === false ? None : Some(stored)) },
-    { forAgent: (): Promise<Option<AgentActorRef>> => Promise.resolve(options.active === false ? None : Some(actor)) },
+    { forAgent: (): Promise<Option<AgentActorRef>> => Promise.resolve(options.active === false ? None : Some(options.assembled ?? actor)) },
     () => TEST_TENANT_ID,
   );
   return { actors, asked };
@@ -33,6 +33,10 @@ describe('the agent behind a Slack user', () => {
     const { actors, asked } = actorsOf({});
     expect(await actors.actorOf('U0ADA')).toEqual(actor);
     expect(asked).toEqual([`${TEST_TENANT_ID}:U0ADA`]);
+  });
+
+  it('is never the privacy officer there: what is frozen is read in the panel alone (ADR-0191 §5)', async () => {
+    expect(await actorsOf({ assembled: { ...actor, privacyOfficer: true } }).actors.actorOf('U0ADA')).toEqual(actor);
   });
 
   it.each([

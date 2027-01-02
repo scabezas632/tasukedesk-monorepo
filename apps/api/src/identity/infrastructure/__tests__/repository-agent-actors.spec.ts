@@ -39,6 +39,13 @@ describe('RepositoryAgentActors (the agent a scheduler task acts as, ADR-0076 §
     expect(actor).toEqual({ type: 'AGENT', tenantId: TEST_TENANT_ID, agentId: agent.id, tenantAdmin: false, memberships: [{ productId: PRODUCT, role: 'AGENT' }], teamIds: [TEAM, '00000000-0000-7000-8000-0000000000b2'] });
   });
 
+  it('is never the privacy officer, whatever the agent is: what runs later or outside the panel reads no data that are frozen (ADR-0191 §5)', async () => {
+    const agent = (await agents.findById((await stored()).id)).unwrap();
+    expectOk(agent.grantPrivacyOfficer(ctx));
+    expectOk(await agents.save(agent));
+    expect((await actors.actorOf(TEST_TENANT_ID, agent.id)).unwrap()).not.toHaveProperty('privacyOfficer');
+  });
+
   it.each([
     ['a deactivated agent', 'deactivated'],
     ['an unknown agent', 'unknown'],
