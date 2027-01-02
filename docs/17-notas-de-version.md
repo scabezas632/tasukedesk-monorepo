@@ -12,6 +12,41 @@ sidebar:
 Cada versión se publica con un tag `vX.Y.Z` (ver [Versiones y publicación](16-versiones-y-publicacion.md)). Mientras
 Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; se indica siempre en su sección.
 
+## 0.52.1 — 2027-01-02
+
+Corrige el arranque del antivirus: un ClamAV nuevo podía trabajar unos diez minutos con firmas antiguas. Lo demás es trabajo interno. Sin
+migraciones, sin variables nuevas y sin cambios en `/v1`. Solo importa a quien tenga el antivirus encendido.
+
+### Qué trae
+
+- **Corregido: las firmas de un ClamAV nuevo** ([ADR-0193](adr/0193-antivirus-para-los-adjuntos.md)). Si las firmas terminaban de descargarse
+  antes de que ClamAV estuviera listo, el aviso se perdía y seguía con las de la imagen, que pueden tener semanas. `doctor` lo mostraba como
+  `ANTIVIRUS_SIGNATURES_OLD`. Ahora la descarga empieza cuando ClamAV responde, en Kubernetes y en Compose.
+- **«Cambios recientes»** cuenta dos novedades de 0.52.0 que faltaban: el antivirus, y el borrado de las copias en Slack, Linear y Gmail.
+- **Trabajo interno:** el código del ticket se repartió en archivos más chicos. Hace lo mismo que antes y guarda los mismos datos.
+
+### Cambios que rompen
+
+Ninguno. Sin cambios en `/v1`.
+
+### Actualizar desde 0.52.0
+
+Con el procedimiento habitual ([Operación, «Actualizar»](14-operacion/01-actualizar.md);
+[Kubernetes](15-despliegue-en-kubernetes/06-actualizar-y-volver-atras.md)). Una actualización progresiva (`rolling`) basta.
+
+- **Con el antivirus encendido, ClamAV se reinicia.** Mientras arranca, que puede tardar alrededor de un minuto, los clientes no pueden
+  adjuntar archivos y los que llegan por correo esperan bloqueados. Después siguen solos.
+- **Con Compose y el antivirus,** actualizar también `compose.clamav.yaml`: la corrección está en ese archivo.
+- **Los archivos del widget y de la academia** de esta versión son `<api-url>/v1/widget/0.52.1/tasuke-widget.js` y
+  `<api-url>/v1/widget/0.52.1/tasuke-academy.js` (con SRI, cambiar la dirección y el `integrity`).
+- **Desde 0.51.0 o antes:** vale además lo de [«Actualizar desde 0.51.0»](#actualizar-desde-0510), con sus cuatro migraciones.
+
+**Volver a 0.52.0:** con `helm rollback` o la versión anterior de las imágenes. No hay migraciones que lo impidan.
+
+### Limitaciones conocidas (0.52.1)
+
+Siguen las [limitaciones de 0.52.0](#limitaciones-conocidas-0520).
+
 ## 0.52.0 — 2027-01-02
 
 Publicada desde la etiqueta `v0.52.0` (commit `647e5abe2`). Las referencias de las imágenes y del chart están en

@@ -9,6 +9,36 @@ import type { ChangelogRelease } from '../utils/changelog';
 
 export const RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '0.52.1',
+    date: '2027-01-02',
+    changes: [
+      {
+        area: 'general',
+        title: { es: 'Un borrado de datos también llega a Slack, Linear y Gmail', en: 'An erasure of data also reaches Slack, Linear and Gmail' },
+        text: {
+          es: 'Está desde la versión 0.52.0. Cuando se borran los datos de una persona, también se eliminan sus mensajes de Slack, sus correos de Gmail van a la papelera y sus issues de Linear se vacían o se eliminan. Si algo no se pudo eliminar, «Privacidad» dice por qué y deja reintentarlo.',
+          en: 'It is there since version 0.52.0. When the data of a person is erased, their Slack messages are deleted too, their Gmail e-mails go to the trash and their Linear issues are emptied or deleted. If something could not be deleted, “Privacy” says why and lets you try again.',
+        },
+      },
+      {
+        area: 'desk',
+        title: { es: 'Los archivos adjuntos se pueden revisar con un antivirus', en: 'Attached files can be checked by an antivirus' },
+        text: {
+          es: 'Está desde la versión 0.52.0, si quien administra la instalación lo activó. Cada archivo nuevo se revisa antes de que alguien pueda descargarlo o enviarlo, y uno infectado queda bloqueado. Si el antivirus no puede revisar un archivo, verás «No se pudo analizar»: ábrelo solo si confías en quien lo envió.',
+          en: 'It is there since version 0.52.0, if whoever runs the installation turned it on. Each new file is checked before anybody can download or send it, and an infected one is blocked. If the antivirus cannot check a file, it is marked as not scanned: open it only if you trust whoever sent it.',
+        },
+      },
+      {
+        area: 'desk',
+        title: { es: 'El antivirus empieza con las firmas al día', en: 'The antivirus starts with up-to-date signatures' },
+        text: {
+          es: 'Después de reiniciarse, el antivirus podía trabajar unos diez minutos con una lista de virus antigua. Ahora usa la nueva apenas la descarga.',
+          en: 'After a restart, the antivirus could work for about ten minutes with an old list of viruses. Now it uses the new one as soon as it is downloaded.',
+        },
+      },
+    ],
+  },
+  {
     version: '0.52.0',
     date: '2027-01-02',
     changes: [
