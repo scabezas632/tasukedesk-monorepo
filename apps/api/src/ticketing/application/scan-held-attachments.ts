@@ -19,8 +19,9 @@ export const SCAN_BATCH = 20;
 /** ADR-0193 §3: how many times a scanner that works may not finish with a file before the file is one it cannot look into. */
 export const SCAN_ATTEMPTS = 5;
 
+/** The shortest wait, and how often an organization that had a held file looks again: a customer may be waiting for theirs (ADR-0194 §5). */
 const MIN_WAIT_MS = 60_000;
-/** The longest wait while the antivirus does not answer, and how often an organization that had a held file looks again. */
+/** The longest wait while the antivirus does not answer. */
 const MAX_WAIT_MS = 15 * 60_000;
 
 /** The task, due a minute after `heldAt`. One per organization at a time (dedupe key): with one pending, a new held file waits for its run, 15 minutes at most. */
@@ -31,15 +32,15 @@ export const scanHeldTaskOf = (heldAt: Date): ScheduleTask => ({
   dedupeKey: SCAN_HELD_ATTACHMENTS_TASK,
 });
 
-/** What the files of one e-mail, or of one imported ticket, share while they are scanned. */
+/** What the files of one e-mail, of one imported ticket or of one answer to the public page share while they are scanned. */
 export interface ScanRound {
   /** The scanner already left one of them without an answer. */
   unanswered?: boolean;
 }
 
 /**
- * ADR-0193 §2: what the scanner says of a file nobody is there to send again (an e-mail's, an import's). A scanner that does not answer leaves it `PENDING`:
- * the message enters, and `ScanHeldAttachments` scans the file later. Never `NOT_SCANNED`, which would let it out unseen (ADR-0111 §3). The rest of the
+ * ADR-0193 §2, ADR-0194 §1: what the scanner says of a file that comes in (a customer's, an e-mail's, an import's). A scanner that does not answer leaves it
+ * `PENDING`: the message enters, and `ScanHeldAttachments` scans the file later. Never `NOT_SCANNED`, which would let it out unseen (ADR-0111 §3). The rest of the
  * `round` is then held without asking: ten files would wait for ten timeouts, and the message with them.
  */
 export async function scanOrHold(scanner: MalwareScanner, file: { readonly id: string; readonly content: Uint8Array }, round: ScanRound): Promise<ScanStatus> {
@@ -73,7 +74,7 @@ type Try = 'SETTLED' | 'FAILED' | 'LEFT' | 'SCANNER_DOWN';
  * - Its bytes could not be read (a store fault, bytes that are not there): it stays held. That says nothing of the file, so it never lets it out.
  *
  * It answers when to run again, and never gives up: while the scanner is down, after as long as it has waited already, from 1 to 15 minutes, without spending
- * an attempt; at once when a batch was full and some of it was settled. With nothing held it looks again in 15 minutes and is never "completed": a file held
+ * an attempt; at once when a batch was full and some of it was settled. With nothing held it looks again in a minute and is never "completed": a file held
  * while this run decides would find the task still running, schedule nothing, and stay blocked.
  */
 export class ScanHeldAttachments {
@@ -98,7 +99,7 @@ export class ScanHeldAttachments {
     const full = held.length === SCAN_BATCH;
     if (count.SCANNER_DOWN === 0) {
       if (full && settled > 0) return TaskOutcome.rescheduled(now);
-      if (!full && left === 0) return TaskOutcome.rescheduled(after(MAX_WAIT_MS));
+      if (!full && left === 0) return TaskOutcome.rescheduled(after(MIN_WAIT_MS));
     }
     // There is more to ask about, or it just answered: the wait starts over.
     if (settled > 0 || count.FAILED > 0 || (full && count.SCANNER_DOWN === 0)) return TaskOutcome.rescheduled(after(MIN_WAIT_MS));

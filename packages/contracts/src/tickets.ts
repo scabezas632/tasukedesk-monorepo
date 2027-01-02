@@ -154,6 +154,15 @@ export const customFieldFileSchema = z
 export type CustomFieldFile = z.infer<typeof customFieldFileSchema>;
 
 /**
+ * ADR-0194: a file of the customer that nobody may download, as the customer reads it: `CHECKING` while the antivirus has not answered yet, `NOT_ACCEPTED` when
+ * it found something (never what). Only in the customer's view, apart from the files they may download. The name is personal data, for whoever reads the message.
+ */
+export const customerHeldFileSchema = z
+  .object({ id, filename: z.string(), size: z.number().int().min(0), contentType: z.string(), state: z.enum(['CHECKING', 'NOT_ACCEPTED']) })
+  .meta({ id: 'CustomerHeldFile' });
+export type CustomerHeldFile = z.infer<typeof customerHeldFileSchema>;
+
+/**
  * ADR-0118 §3: one value a ticket keeps: its field by id and key, the `type` and `fill` the field had when the value was written (absent `type`: a value written
  * before phase 3, whose field's type the catalog still knows), the `trust` of a CONTEXT value, the typed value (a MULTI_SELECT's is the list of chosen option
  * values) and, for a SELECT or MULTI_SELECT, the label snapshot of its option(s) when it was saved.
@@ -172,6 +181,8 @@ export const ticketCustomFieldValueSchema = z
      * customer's view lists only the files they may download. Optional so that a value written by hand, a list row and the clients of before keep parsing.
      */
     files: z.array(customFieldFileSchema).optional(),
+    /** ADR-0194 §4: only a `FILE` value in the customer's view: its files the antivirus holds back, which `files` leaves out; absent when there is none. */
+    heldFiles: z.array(customerHeldFileSchema).optional(),
   })
   .meta({ id: 'TicketCustomFieldValue' });
 export type TicketCustomFieldValue = z.infer<typeof ticketCustomFieldValueSchema>;
@@ -559,6 +570,8 @@ export const customerTicketViewSchema = z
          * clients built before files keep compiling; the API always sends it.
          */
         attachments: z.array(attachmentSchema).optional(),
+        /** ADR-0194 §4: the files of a message of the customer that the antivirus holds back, which `attachments` leaves out; absent when there is none. */
+        heldAttachments: z.array(customerHeldFileSchema).optional(),
       }),
     ),
     /**

@@ -349,13 +349,14 @@ export class Attachment {
 
   /**
    * ADR-0111 §2: joins the message `messageId` that the contact `contactId` writes, in the product `productId`, on the ticket `ticketId` that receives it (which
-   * the file keeps from now on). Only a pending upload of that contact in that product, whose bytes may be sent; anything else is "not available", one answer
-   * for all, so that nobody learns whose the file is. With `customFieldId` (ADR-0143 §6), the file is also in that `FILE` field of the ticket.
+   * the file keeps from now on). Only a pending upload of that contact in that product; anything else is "not available", one answer for all, so that nobody
+   * learns whose the file is. Whatever the scanner says, or has yet to say: the message never waits for its file, nor is lost for it (ADR-0194 §2), and
+   * `isAvailable` keeps its bytes back. With `customFieldId` (ADR-0143 §6), the file is also in that `FILE` field of the ticket.
    */
   linkToCustomerMessage(messageId: string, by: CustomerMessageTarget, customFieldId?: string): Result<void, AttachmentNotAvailableError> {
     const s = this.state;
     const sameWidget = 'groupId' in by ? s.groupId !== undefined && s.groupId === by.groupId : s.productId !== undefined && s.productId === by.productId;
-    if (s.state !== AttachmentState.PENDING || this.uploaderType !== AttachmentUploaderType.CONTACT || s.uploadedBy !== by.contactId || !sameWidget || !this.isAvailable) {
+    if (s.state !== AttachmentState.PENDING || this.uploaderType !== AttachmentUploaderType.CONTACT || s.uploadedBy !== by.contactId || !sameWidget) {
       return Err(new AttachmentNotAvailableError());
     }
     this.state = { ...s, ticketId: by.ticketId, state: AttachmentState.LINKED, messageId, ...(customFieldId === undefined ? {} : { customFieldId }) };
@@ -364,13 +365,13 @@ export class Attachment {
 
   /**
    * ADR-0143 §7: a customer gives a pending upload of theirs to a `FILE` field of their ticket `by.ticketId` after it was sent: tied to the ticket and the
-   * field, with no message (so no reply, no reopening). The same ownership as `linkToCustomerMessage`: that contact, that product or group, a scanner that let
-   * it through; anything else is "not available", one answer for all.
+   * field, with no message (so no reply, no reopening). The same rules as `linkToCustomerMessage`: that contact, that product or group; anything else
+   * is "not available", one answer for all.
    */
   linkToCustomerField(customFieldId: string, by: CustomerMessageTarget): Result<void, AttachmentNotAvailableError> {
     const s = this.state;
     const sameWidget = 'groupId' in by ? s.groupId !== undefined && s.groupId === by.groupId : s.productId !== undefined && s.productId === by.productId;
-    if (s.state !== AttachmentState.PENDING || this.uploaderType !== AttachmentUploaderType.CONTACT || s.uploadedBy !== by.contactId || !sameWidget || !this.isAvailable || !isCanonicalUuid(customFieldId)) {
+    if (s.state !== AttachmentState.PENDING || this.uploaderType !== AttachmentUploaderType.CONTACT || s.uploadedBy !== by.contactId || !sameWidget || !isCanonicalUuid(customFieldId)) {
       return Err(new AttachmentNotAvailableError());
     }
     this.state = { ...s, ticketId: by.ticketId, state: AttachmentState.LINKED, messageId: null, customFieldId };

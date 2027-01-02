@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { BudgetRateLimiter } from '../../../../test/fakes/fake-rate-limiter.js';
@@ -27,6 +27,7 @@ import { CompleteFieldRequest } from '../complete-field-request.js';
 import type { CompleteFieldRequestCommand, FieldRequestFile } from '../complete-field-request.js';
 import { GetFieldRequestPage } from '../get-field-request-page.js';
 import { DEFAULT_PUBLIC_PAGE_APPEARANCE } from '../../../shared/kernel/public-page-appearance.js';
+import { MalwareScannerUnavailable } from '../ports/malware.scanner.js';
 import type { MalwareScanner } from '../ports/malware.scanner.js';
 import { UploadCustomerAttachment } from '../upload-customer-attachment.js';
 
@@ -66,6 +67,7 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
   let attachments: InMemoryAttachmentRepository;
   let store: InMemoryAttachmentStore;
   let uploads: BudgetRateLimiter;
+  let scanWith: () => Promise<ScanStatus>;
   let scan: ScanStatus;
   let page: GetFieldRequestPage;
   let complete: CompleteFieldRequest;
@@ -106,7 +108,8 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
     forms.define(PRODUCT, [AMOUNT, INVOICE, KIND, PHOTOS, URGENT, SINCE, AREAS, PROJECT, COMPANY]);
     settings = new FakeReplySettingsDirectory();
     settings.set(PRODUCT, 'iBuilder');
-    const scanner: MalwareScanner = { scan: () => Promise.resolve(scan) };
+    scanWith = () => Promise.resolve(scan);
+    const scanner: MalwareScanner = { scan: () => scanWith() };
     const deps = { requests, tickets, statuses, forms, clock };
     appearances = new FakePublicPageAppearanceDirectory();
     appearances.set(PRODUCT, { radius: 4, logo: { light: 'https://desk.example.com/logo', dark: null } });
@@ -390,6 +393,15 @@ describe('the page of a field request (ADR-0145 §6-§7)', () => {
       attachments.findByIds = () => Promise.resolve([]); // the purge took the row meanwhile
       expect(await send({ invoice: ['F-1'], kind: ['damage'], areas: ['a'] }, [png()])).toEqual({ kind: 'ANSWERED', saved: true, problems: { photos: 'FILES_LATER' } });
       expect(await values()).toEqual({ invoice: 'F-1', kind: 'damage', areas: ['a'] });
+    });
+
+    it('takes the files when the scanner does not answer, asking it once for all of them, and holds them (ADR-0194)', async () => {
+      const asked = vi.fn(() => Promise.reject(new MalwareScannerUnavailable()));
+      scanWith = asked;
+      expect(await send({ invoice: ['F-1'], kind: ['damage'] }, [png('a.png'), png('b.png')])).toEqual({ kind: 'ANSWERED', saved: true, problems: {} });
+      expect((await values())['photos']).toHaveLength(2);
+      expect(attachments.snapshots().map((row) => [row.state, row.scanStatus])).toEqual([['LINKED', 'PENDING'], ['LINKED', 'PENDING']]);
+      expect(asked).toHaveBeenCalledTimes(1);
     });
 
     it('keeps none of a file the scanner found infected', async () => {

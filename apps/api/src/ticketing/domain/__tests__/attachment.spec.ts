@@ -280,7 +280,7 @@ describe('a contact upload (ADR-0111 §1-§2)', () => {
   it.each<[string, Partial<Parameters<typeof Attachment.uploadByContact>[0]>, { ticketId: string; contactId: string; productId: string }]>([
     ['another contact', {}, { ...jane, contactId: JOHN }],
     ['another product', {}, { ...jane, productId: OTHER_PRODUCT }],
-    ['a scanner that holds it back', { scanStatus: ScanStatus.PENDING }, jane],
+    ['another contact, while it is held', { scanStatus: ScanStatus.PENDING }, { ...jane, contactId: JOHN }],
   ])('is not given to a field by %s, and stays pending', (_, overrides, by) => {
     const attachment = expectOk(byContact(overrides));
     expectErr(attachment.linkToCustomerField(FIELD, by), AttachmentNotAvailableError);
@@ -304,10 +304,19 @@ describe('a contact upload (ADR-0111 §1-§2)', () => {
   it.each<[string, Partial<Parameters<typeof Attachment.uploadByContact>[0]>, { ticketId: string; contactId: string; productId: string }]>([
     ['another contact', {}, { ...jane, contactId: JOHN }],
     ['another product', {}, { ...jane, productId: OTHER_PRODUCT }],
-    ['a scanner that holds it back', { scanStatus: ScanStatus.PENDING }, jane],
-    ['a scanner that found something', { scanStatus: ScanStatus.INFECTED }, jane],
+    ['another contact, while it is held', { scanStatus: ScanStatus.PENDING }, { ...jane, contactId: JOHN }],
   ])('is not available to %s', (_, overrides, by) => {
     expectErr(expectOk(byContact(overrides)).linkToCustomerMessage(MESSAGE, by), AttachmentNotAvailableError);
+  });
+
+  // ADR-0194 §2: the message never waits for its file, nor is it lost for one. `INFECTED`: found after the upload, which was held.
+  it.each([ScanStatus.PENDING, ScanStatus.INFECTED])('joins the message or the field of its contact while the scanner says %s, and is not served', (scanStatus) => {
+    const [inMessage, inField] = [expectOk(byContact({ scanStatus })), expectOk(byContact({ scanStatus }))];
+    expectOk(inMessage.linkToCustomerMessage(MESSAGE, jane));
+    expectOk(inField.linkToCustomerField(FIELD, jane));
+    expect(inMessage.toSnapshot()).toMatchObject({ state: AttachmentState.LINKED, messageId: MESSAGE, scanStatus });
+    expect(inField.toSnapshot()).toMatchObject({ state: AttachmentState.LINKED, customFieldId: FIELD, scanStatus });
+    expect([inMessage.isAvailable, inField.isAvailable]).toEqual([false, false]);
   });
 
   it('never joins an agent message, nor does an agent upload join a customer message', () => {

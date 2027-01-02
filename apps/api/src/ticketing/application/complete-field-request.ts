@@ -33,6 +33,7 @@ import type { MessageAttachments } from './link-attachments.js';
 import { checkUpload } from './pending-upload.js';
 import type { UploadCheckError } from './pending-upload.js';
 import type { CustomFieldFormDirectory } from './ports/custom-field-form.directory.js';
+import type { ScanRound } from './scan-held-attachments.js';
 import type { UploadCustomerAttachment, UploadCustomerAttachmentError } from './upload-customer-attachment.js';
 
 /** How many times the answers are decided again after losing their save to a concurrent write. */
@@ -211,11 +212,12 @@ export class CompleteFieldRequest {
       bytes = size;
     }
 
+    const round: ScanRound = {}; // one scanner that does not answer is waited for once, not once per file
     for (const { entry, answer, fresh } of fields) {
       if (!answers.has(entry.key)) continue;
       const ids = new Map<string, string>();
       for (const { id, file } of fresh) {
-        const stored = await this.deps.upload.execute({ actor: open.actor, filename: file.filename, content: file.content as Uint8Array });
+        const stored = await this.deps.upload.execute({ actor: open.actor, filename: file.filename, content: file.content as Uint8Array, round });
         if (stored.isErr()) {
           refuse(entry.key, uploadProblemOf(stored.unwrapErr()));
           break;

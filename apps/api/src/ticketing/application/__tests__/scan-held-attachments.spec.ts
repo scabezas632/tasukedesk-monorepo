@@ -71,10 +71,10 @@ describe('ScanHeldAttachments (ADR-0193 §3)', () => {
     expect(scanHeldTaskOf(NOW)).toEqual({ type: 'ticketing.scan-held-attachments', payload: {}, runAt: inMinutes(1), dedupeKey: 'ticketing.scan-held-attachments' });
   });
 
-  it('keeps what the scanner says of each held file, and looks again in 15 minutes', async () => {
+  it('keeps what the scanner says of each held file, and looks again in a minute: a customer may be waiting (ADR-0194 §5)', async () => {
     const clean = await held('clean');
     const infected = await held('infected', ScanStatus.INFECTED);
-    expect(await scan.execute(TEST_TENANT_ID)).toEqual(TaskOutcome.rescheduled(inMinutes(15)));
+    expect(await scan.execute(TEST_TENANT_ID)).toEqual(TaskOutcome.rescheduled(inMinutes(1)));
     expect([await statusOf(clean), await statusOf(infected)]).toEqual([ScanStatus.CLEAN, ScanStatus.INFECTED]);
   });
 

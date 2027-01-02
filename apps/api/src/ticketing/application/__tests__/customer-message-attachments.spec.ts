@@ -157,13 +157,20 @@ describe('customer messages with files (ADR-0111)', () => {
     it.each<[string, () => Promise<string>, new (...args: never[]) => unknown]>([
       ['an upload of another contact', () => uploaded(JOHN), AttachmentNotAvailableError],
       ['an upload for another product', () => uploaded(JANE, { productId: OTHER_PRODUCT }), AttachmentNotAvailableError],
-      ['an upload the scanner holds back', () => uploaded(JANE, { scanStatus: ScanStatus.INFECTED }), AttachmentNotAvailableError],
       ['an id that names no file', () => Promise.resolve('00000000-0000-7000-8000-00000000beef'), AttachmentNotFoundError],
       ['a value that is not an id', () => Promise.resolve('captura.png'), AttachmentNotFoundError],
     ])('refuses %s, linking nothing (the unit of work rolls the ticket back: the e2e tests pin it)', async (_, file, error) => {
       const id = await file();
       expectErr(await open.execute({ actor: customer(), body: 'x', attachmentIds: [id] }), error as never);
       expect(attachments.snapshots().filter((row) => row.state === AttachmentState.LINKED)).toEqual([]);
+    });
+
+    // Refusing either would leave the customer with a message that does not go out for a reason nobody tells them.
+    it.each([ScanStatus.PENDING, ScanStatus.INFECTED])('links an upload the scanner holds back as %s, in a new ticket and in a reply, still held (ADR-0194 §2)', async (scanStatus) => {
+      const [first, second] = [await uploaded(JANE, { scanStatus }), await uploaded(JANE, { scanStatus })];
+      const { ticketId } = expectOk(await open.execute({ actor: customer(), body: 'x', attachmentIds: [first] }));
+      expectOk(await write.execute({ actor: customer(), ticketId, body: '', attachmentIds: [second] }));
+      for (const id of [first, second]) expect(rowOf(id)).toMatchObject({ state: AttachmentState.LINKED, ticketId, scanStatus });
     });
 
     it('refuses an agent upload of a ticket of the contact (a contact never links an agent upload)', async () => {

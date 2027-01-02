@@ -15,7 +15,6 @@ import { AttachmentLimits, AttachmentState, ScanStatus } from '../../domain/atta
 import { DEFAULT_ATTACHMENT_TYPES } from '../../domain/attachment-type.js';
 import {
   AttachmentRejectedError,
-  AttachmentScanUnavailableError,
   AttachmentTooLargeError,
   AttachmentTypeNotAllowedError,
   AttachmentUploadNotAllowedError,
@@ -26,6 +25,7 @@ import { EXPIRE_ATTACHMENTS_TASK } from '../attachment-expiry.js';
 import { PURGE_PENDING_ATTACHMENTS_TASK, PurgePendingAttachments } from '../pending-attachments-purge.js';
 import { MalwareScannerUnavailable } from '../ports/malware.scanner.js';
 import type { MalwareScanner } from '../ports/malware.scanner.js';
+import { SCAN_HELD_ATTACHMENTS_TASK } from '../scan-held-attachments.js';
 import { UploadCustomerAttachment } from '../upload-customer-attachment.js';
 import { FakeAppLogger } from '../../../../test/fakes/fake-app-logger.js';
 
@@ -162,18 +162,21 @@ describe('UploadCustomerAttachment (ADR-0111 §1-§3)', () => {
     expect(store.size()).toBe(0);
   });
 
-  it('fails closed when the configured scanner cannot answer, so it may be retried (never kept as NOT_SCANNED)', async () => {
-    scanner.answer = 'UNAVAILABLE';
-    expectErr(await upload(), AttachmentScanUnavailableError);
-    expect(attachments.snapshots()).toEqual([]);
-    scanner.answer = ScanStatus.CLEAN;
+  // ADR-0194 §1
+  it.each(['UNAVAILABLE', ScanStatus.PENDING] as const)('holds the file when the configured scanner says %s (never NOT_SCANNED), and schedules its scan', async (answer) => {
+    scanner.answer = answer;
     const uploaded = expectOk(await upload());
-    expect(uploaded.scanStatus).toBe('CLEAN');
+    expect(uploaded.scanStatus).toBe('PENDING');
     expect(scanner.lastId).toBe(uploaded.attachmentId);
+    expect(attachments.snapshots()).toEqual([expect.objectContaining({ id: uploaded.attachmentId, state: AttachmentState.PENDING, scanStatus: 'PENDING' })]);
+    expect(store.size()).toBe(1);
+    expect(scheduler.tasks.map((task) => task.type).sort()).toEqual([EXPIRE_ATTACHMENTS_TASK, PURGE_PENDING_ATTACHMENTS_TASK, SCAN_HELD_ATTACHMENTS_TASK].sort());
   });
 
-  it('keeps a file the scanner is still looking at, pending its verdict', async () => {
-    scanner.answer = ScanStatus.PENDING;
-    expect(expectOk(await upload()).scanStatus).toBe('PENDING');
+  it('schedules the scan of a held file before its row exists, so none is left that nobody will scan', async () => {
+    scanner.answer = 'UNAVAILABLE';
+    attachments.add = () => Promise.reject(new Error('the process died here'));
+    await expect(upload()).rejects.toThrow('the process died here');
+    expect(scheduler.tasks.map((task) => task.type)).toEqual([SCAN_HELD_ATTACHMENTS_TASK]);
   });
 });

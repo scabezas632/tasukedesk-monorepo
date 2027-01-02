@@ -11,11 +11,13 @@ import type { AttachmentLimitsConfig } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import type { AttachmentType } from '../domain/attachment-type.js';
 import { AttachmentRejectedError, AttachmentUploadNotAllowedError, TooManyAttachmentsError } from '../domain/ticketing.errors.js';
-import type { AttachmentScanUnavailableError, AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError } from '../domain/ticketing.errors.js';
-import { checkUpload, scanUpload, storePendingUpload } from './pending-upload.js';
+import type { AttachmentTooLargeError, AttachmentTypeNotAllowedError, InvalidAttachmentError } from '../domain/ticketing.errors.js';
+import { checkUpload, storePendingUpload } from './pending-upload.js';
 import type { UploadedAttachment } from './pending-upload.js';
 import type { AttachmentStore } from './ports/attachment.store.js';
 import type { MalwareScanner } from './ports/malware.scanner.js';
+import { scanHeldTaskOf, scanOrHold } from './scan-held-attachments.js';
+import type { ScanRound } from './scan-held-attachments.js';
 
 export interface UploadCustomerAttachmentCommand {
   /** A customer, authenticated with the token their product signed. */
@@ -24,6 +26,8 @@ export interface UploadCustomerAttachmentCommand {
   readonly filename: string;
   /** The whole file: the controller read it with the per-file limit already enforced while it streamed in. `undefined` when the request had none. */
   readonly content: Uint8Array | undefined;
+  /** What the files sent together share, so that a scanner that does not answer is asked once for all of them (ADR-0194 §5). None: a file on its own. */
+  readonly round?: ScanRound;
 }
 
 export interface UploadCustomerAttachmentDeps {
@@ -48,8 +52,7 @@ export type UploadCustomerAttachmentError =
   | InvalidAttachmentError
   | AttachmentTooLargeError
   | AttachmentTypeNotAllowedError
-  | AttachmentRejectedError
-  | AttachmentScanUnavailableError;
+  | AttachmentRejectedError;
 
 /**
  * A customer uploads a file from the widget for the message they are about to write, a new ticket or a reply (ADR-0111 §1): stored PENDING, owned by the
@@ -57,8 +60,8 @@ export type UploadCustomerAttachmentError =
  * customer may (golden rule 9: the guard only authenticates); an agent uploads on a ticket (`UploadAttachment`) and a service does not upload at all.
  *
  * The checks are an agent's upload's (ADR-0049 §2-§3), with the limits of what a customer sends (ADR-0162 §1). After them, the abuse brakes of §3: the contact's rate limit (429) and the cap of their pending
- * uploads (422 `TOO_MANY_ATTACHMENTS`). The optional scanner runs before anything is stored: a file it found infected is refused with nothing kept, and a
- * scanner that cannot answer fails the upload closed (503, to retry). Nothing here logs the file's name.
+ * uploads (422 `TOO_MANY_ATTACHMENTS`). The optional scanner runs before anything is stored: a file it found infected is refused with nothing kept, and
+ * one it does not answer about is held (ADR-0194 §1): stored `PENDING`, scanned later, and served to nobody meanwhile. Nothing here logs the file's name.
  */
 export class UploadCustomerAttachment {
   constructor(private readonly deps: UploadCustomerAttachmentDeps) {}
@@ -80,10 +83,10 @@ export class UploadCustomerAttachment {
     if ((await attachments.countPendingOfContact(actor.contactId)) >= maxPendingPerContact) return Err(new TooManyAttachmentsError());
     const ctx = contexts.create({ actor });
     const id = ctx.nextId();
-    const scanned = await scanUpload(scanner, content, id);
-    if (scanned.isErr()) return scanned;
-    const scanStatus = scanned.unwrap();
+    const scanStatus = await scanOrHold(scanner, { id, content }, command.round ?? {});
     if (scanStatus === ScanStatus.INFECTED) return Err(new AttachmentRejectedError()); // its bytes were never stored
+    // Before the row: a process that dies in between leaves a task with nothing to do, never a held file nobody will scan.
+    if (scanStatus === ScanStatus.PENDING) await scheduler.schedule(scanHeldTaskOf(ctx.now));
 
     // ADR-0116 §9: a group's widget names no product (the message that carries the file picks its ticket), so its customer's upload is the group's.
     const owner = isGroupContact(actor) ? { groupId: actor.groupId } : { productId: actor.productId };

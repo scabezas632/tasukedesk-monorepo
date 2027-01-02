@@ -46,8 +46,8 @@ export function checkUpload(
 }
 
 /**
- * What the scanner says of an upload, before anything of it is stored. Whoever uploads is there to try again, so a scanner that does not answer refuses the
- * file (ADR-0111 §3, ADR-0193 §2); the files of an e-mail or an import are held instead (`scanOrHold`).
+ * What the scanner says of an agent's upload, before anything of it is stored. The agent is there to try again, and what they send must not leave without its
+ * file, so a scanner that does not answer refuses it (ADR-0193 §2); the files of a customer, an e-mail or an import are held instead (`scanOrHold`).
  */
 export async function scanUpload(scanner: MalwareScanner, content: Uint8Array, attachmentId: string): Promise<Result<ScanStatus, AttachmentScanUnavailableError>> {
   try {

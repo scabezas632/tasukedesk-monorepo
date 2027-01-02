@@ -25,7 +25,11 @@ export const customFieldValuesToWire = (values: readonly TicketCustomFieldView[]
  * has) are dropped here too, so no slip of the form can show the customer what the product sent about them.
  */
 export const customerCustomFieldValuesToWire = (values: readonly TicketCustomFieldView[] | undefined): WireTicketCustomFieldValue[] =>
-  (values ?? []).flatMap((v) => (v.fill === 'CONTEXT' ? [] : [customFieldValueToWire({ fieldId: v.fieldId, key: v.key, ...(v.type === undefined ? {} : { type: v.type }), fill: v.fill, value: v.value, ...(v.label === undefined ? {} : { label: v.label }), ...(v.files === undefined ? {} : { files: v.files }) })]));
+  (values ?? []).flatMap((v) => {
+    if (v.fill === 'CONTEXT') return [];
+    const wire = customFieldValueToWire({ fieldId: v.fieldId, key: v.key, ...(v.type === undefined ? {} : { type: v.type }), fill: v.fill, value: v.value, ...(v.label === undefined ? {} : { label: v.label }), ...(v.files === undefined ? {} : { files: v.files }) });
+    return [{ ...wire, ...(v.heldFiles === undefined ? {} : { heldFiles: v.heldFiles.map((file) => ({ ...file })) }) }]; // ADR-0194 §4: theirs only, an agent reads what the scanner said
+  });
 
 const snapshotToWire = (v: CustomFieldSnapshotValue | null) => (v === null ? null : { value: dataToWire(v.value), ...(v.label === undefined ? {} : { label: labelToWire(v.label) }) });
 

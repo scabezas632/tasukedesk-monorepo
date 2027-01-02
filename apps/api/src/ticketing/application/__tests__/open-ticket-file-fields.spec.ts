@@ -185,7 +185,6 @@ describe('opening a ticket with FILE custom fields (ADR-0143)', () => {
   it.each<[string, () => Promise<string>, new (...args: never[]) => unknown]>([
     ['an upload of another contact', () => uploaded({ contactId: JOHN }), AttachmentNotAvailableError],
     ['an upload for another product', () => uploaded({ productId: OTHER_PRODUCT }), AttachmentNotAvailableError],
-    ['an upload the scanner holds back', () => uploaded({ scanStatus: ScanStatus.INFECTED }), AttachmentNotAvailableError],
     ['a pending upload of an AGENT (not a contact), whatever its category', async () => {
       const file = expectOk(Attachment.upload({ id: ids.next(), ticketId: ids.next(), agentId: ids.next(), filename: 'agent.pdf', type: 'pdf', size: 10, sha256: 'a'.repeat(64), scanStatus: ScanStatus.CLEAN, uploadedAt: clock.now() }, limits));
       await attachments.add(file);
@@ -197,6 +196,12 @@ describe('opening a ticket with FILE custom fields (ADR-0143)', () => {
     const id = await file();
     expectErr(await open.execute({ actor: customer(), body: 'x', customFields: { invoice: [mine, id], project: 'p' } }), error as never);
     noneLinked();
+  });
+
+  it.each([ScanStatus.PENDING, ScanStatus.INFECTED])('takes an upload the scanner holds back as %s as the message does, still held (ADR-0194 §2)', async (scanStatus) => {
+    const id = await uploaded({ scanStatus });
+    const { ticketId } = expectOk(await open.execute({ actor: customer(), body: 'x', customFields: { invoice: [id], project: 'p' } }));
+    expect(attachments.snapshots().find((row) => row.id === id)).toMatchObject({ state: AttachmentState.LINKED, ticketId, scanStatus });
   });
 
   it('never tells the category of a file that is not the contact\'s: whose it is is checked first', async () => {

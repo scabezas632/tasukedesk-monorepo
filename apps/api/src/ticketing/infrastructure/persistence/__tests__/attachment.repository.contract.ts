@@ -589,6 +589,21 @@ export function attachmentRepositoryContract(make: () => Promise<AttachmentRepos
       expect(await world.repository.findHeldByScan(10)).toEqual([]);
     });
 
+    it('keeps what the scanner said of a held upload while its message was being written (ADR-0194 §2)', async () => {
+      const file = expectOk(
+        Attachment.uploadByContact(
+          { id: '00000000-0000-7000-8000-00000000be1d', contactId: ADA, productId: TICKET, filename: 'plano.pdf', type: 'pdf', size: 10, sha256: 'c'.repeat(64), scanStatus: ScanStatus.PENDING, uploadedAt: T0 },
+          AttachmentLimits.DEFAULTS,
+        ),
+      );
+      await world.repository.add(file);
+      expect((await world.repository.findHeldByScan(10)).map((held) => held.id)).toEqual([file.id]);
+      expect(await world.repository.settleScan(file.id, ScanStatus.INFECTED)).toBe(true);
+      expectOk(file.linkToCustomerMessage(MESSAGE, { ticketId: TICKET, contactId: ADA, productId: TICKET })); // read before the scanner answered
+      expect(await world.repository.link(file)).toBe(true);
+      expect((await world.repository.findById(file.id)).unwrap().toSnapshot()).toMatchObject({ state: AttachmentState.LINKED, messageId: MESSAGE, scanStatus: ScanStatus.INFECTED });
+    });
+
     it('neither lists nor changes a held file the retention claimed or deleted', async () => {
       const file = await received(ScanStatus.PENDING);
       expect(await world.repository.claimForExpiry(file.id)).toBe(true);

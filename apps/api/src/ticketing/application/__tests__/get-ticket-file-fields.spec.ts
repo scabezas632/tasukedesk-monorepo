@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
 import { aCustomField, FakeCustomFieldFormDirectory, FakeStatusDirectory } from '../../../../test/fakes/fake-ticketing-ports.js';
@@ -224,6 +224,74 @@ describe('GetTicket with FILE custom fields (ADR-0143 §4)', () => {
       const view = expectOk(await get.execute({ actor: customer, ticketId }));
       expect(view.viewer === 'CONTACT' ? view.customFields?.[0] : undefined).toMatchObject({ files: [{ id: fine.id }] });
       expect(view.viewer === 'CONTACT' ? view.customFields?.[0]?.files : undefined).toHaveLength(1);
+    });
+
+    describe('their files the antivirus holds back (ADR-0194 §3, §4)', () => {
+      const held = (file: Attachment, state: 'CHECKING' | 'NOT_ACCEPTED') => ({ id: file.id, filename: SECRET_NAME, size: 2048, contentType: 'application/pdf', state });
+      const read = async () => {
+        const view = expectOk(await get.execute({ actor: customer, ticketId }));
+        if (view.viewer !== 'CONTACT') throw new Error('the customer reads their own view');
+        return view;
+      };
+
+      it('are told apart from the ones to download, in the message and in the field, with no word of what the antivirus said', async () => {
+        const [fine, scanning, infected] = [await inMessage(INVOICE), await inMessage(INVOICE, { scanStatus: ScanStatus.PENDING }), await inMessage(INVOICE, { scanStatus: ScanStatus.INFECTED })];
+        await carry(fine, scanning, infected);
+        await withValues({ fieldId: INVOICE, key: 'invoice', files: [fine.id, scanning.id, infected.id] });
+        const view = await read();
+        const both = [held(scanning, 'CHECKING'), held(infected, 'NOT_ACCEPTED')];
+        expect(view.messages[0]?.attachments.map((file) => file.id)).toEqual([fine.id]);
+        expect(view.messages[0]?.heldAttachments).toEqual(both);
+        expect(view.customFields?.[0]?.files?.map((file) => file.id)).toEqual([fine.id]);
+        expect(view.customFields?.[0]?.heldFiles).toEqual(both);
+        expect(JSON.stringify(view)).not.toMatch(/INFECTED|PENDING/);
+      });
+
+      it('join the others once the antivirus lets them through', async () => {
+        const file = await inMessage(INVOICE, { scanStatus: ScanStatus.PENDING });
+        await carry(file);
+        await withValues({ fieldId: INVOICE, key: 'invoice', files: [file.id] });
+        await attachments.settleScan(file.id, ScanStatus.CLEAN);
+        const view = await read();
+        expect(view.messages[0]?.attachments.map((one) => one.id)).toEqual([file.id]);
+        expect(view.messages[0]).not.toHaveProperty('heldAttachments');
+        expect(view.customFields?.[0]).not.toHaveProperty('heldFiles');
+      });
+
+      it('never include a file Tasuke made, one still being copied, one whose retention ran out, nor one of another ticket', async () => {
+        const row = async (overrides: object): Promise<Attachment> => {
+          const file = Attachment.fromSnapshot({ ...((await inMessage(INVOICE, { scanStatus: ScanStatus.INFECTED })).toSnapshot() as StoredAttachmentSnapshot), id: ids.next(), ...overrides });
+          await attachments.add(file);
+          return file;
+        };
+        const files = [await row({ derived: true }), await row({ state: AttachmentState.COPYING, copiedFrom: ids.next() }), await inNoMessage(INVOICE, { scanStatus: ScanStatus.PENDING }, '00000000-0000-7000-8000-0000000000a9')];
+        const expired = await inMessage(INVOICE, { scanStatus: ScanStatus.INFECTED });
+        expect(await attachments.claimForExpiry(expired.id)).toBe(true);
+        expect(await attachments.markExpired(expired.id, clock.now())).toBe(true);
+        await carry(...files, expired);
+        await withValues({ fieldId: INVOICE, key: 'invoice', files: [...files, expired].map((file) => file.id) });
+        const view = await read();
+        expect(view.messages[0]).not.toHaveProperty('heldAttachments');
+        expect(view.customFields?.[0]).not.toHaveProperty('heldFiles');
+      });
+
+      it('never include a file of a message of support: the customer is not told of what an agent sent', async () => {
+        const reply = expectOk(Message.scheduleReply({ ticketId, productId: PRODUCT, agentId: ADA, body: 'Here it is', signature: null, senderName: 'Ada', sendAt: clock.now(), attachmentIds: [ids.next()] }, contexts.create({ actor: agent })));
+        const infected = (await inMessage(undefined, { scanStatus: ScanStatus.INFECTED })).toSnapshot() as StoredAttachmentSnapshot;
+        await attachments.add(Attachment.fromSnapshot({ ...infected, id: reply.attachmentIds[0] as string, messageId: reply.id }));
+        vi.spyOn(messages, 'findCustomerVisibleByTicket').mockResolvedValue([reply]);
+        expect((await read()).messages).toMatchObject([{ author: 'SUPPORT', attachments: [] }]);
+        expect((await read()).messages[0]).not.toHaveProperty('heldAttachments');
+      });
+
+      it('are not in the view of an agent, who reads what the antivirus said of each file', async () => {
+        const file = await inMessage(INVOICE, { scanStatus: ScanStatus.PENDING });
+        await carry(file);
+        await withValues({ fieldId: INVOICE, key: 'invoice', files: [file.id] });
+        const view = expectOk(await get.execute({ actor: agent, ticketId }));
+        expect(JSON.stringify(view)).not.toMatch(/heldAttachments|heldFiles/);
+        expect(view.messages[0]?.attachments).toMatchObject([{ id: file.id, scanStatus: 'PENDING' }]);
+      });
     });
 
     it('reads an expired file as expired, with no name', async () => {

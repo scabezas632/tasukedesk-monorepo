@@ -53,9 +53,9 @@ export class MyAttachmentsController {
    * (`attachmentIds` of `POST /v1/tickets` or `POST /v1/tickets/{id}/messages`), and is deleted a day later otherwise. The same rules as an agent's upload: at
    * most the per-file limit for customers (413 `ATTACHMENT_TOO_LARGE`, the read stops there), a type read from its content, on the allowlist and agreeing with its name (415
    * `ATTACHMENT_TYPE_NOT_ALLOWED`). 429 `RATE_LIMITED` with `Retry-After` past the uploads of a contact in a window; 422 `TOO_MANY_ATTACHMENTS` while the
-   * contact has the most pending uploads; 422 `ATTACHMENT_REJECTED` for a file the antivirus refused; 503 `ATTACHMENT_SCAN_UNAVAILABLE` when a configured
-   * antivirus cannot answer (retry), and 503 `ATTACHMENT_UPLOADS_BUSY` with
-   * `Retry-After` while other uploads take the memory of the API (ADR-0162 §4). 201 with what the widget shows.
+   * contact has the most pending uploads; 422 `ATTACHMENT_REJECTED` for a file the antivirus refused; 503 `ATTACHMENT_UPLOADS_BUSY` with `Retry-After` while
+   * other uploads take the memory of the API (ADR-0162 §4). 201 with what the widget shows: `scanStatus` is `PENDING` when a configured antivirus did not
+   * answer, and the file may be sent all the same (ADR-0194).
    */
   @Post()
   @UseGuards(ContactAuthGuard)

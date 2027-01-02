@@ -25,6 +25,17 @@ describe('the FILE values on the wire (ADR-0143 §12)', () => {
     expect(customerCustomFieldValuesToWire([value, context])).toEqual([value]);
   });
 
+  it('carries the files the antivirus holds back for the customer, copied, and never for an agent (ADR-0194 §4)', () => {
+    const heldFiles = [{ id: FILE, filename: 'boleta.pdf', size: 2048, contentType: 'application/pdf', state: 'CHECKING' as const }];
+    const held: TicketCustomFieldView = { ...value, files: [], heldFiles };
+    const [wire] = customerCustomFieldValuesToWire([held]);
+    expect(wire).toEqual(held);
+    expect(wire?.heldFiles?.[0]).not.toBe(heldFiles[0]);
+    expect(ticketCustomFieldValueSchema.parse(wire)).toEqual(held);
+    expect(Object.keys(customFieldValuesToWire([held])[0] ?? {})).not.toContain('heldFiles');
+    expect(Object.keys(customerCustomFieldValuesToWire([value])[0] ?? {})).not.toContain('heldFiles');
+  });
+
   it('writes no files for a value that has none (every other type, and a view without the attachments)', () => {
     const text: TicketCustomFieldView = { fieldId: FIELD, key: 'project', fill: 'MANUAL', value: 'Las Condes' };
     expect(Object.keys(customFieldValuesToWire([text])[0] ?? {})).not.toContain('files');
