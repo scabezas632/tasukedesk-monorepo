@@ -76,3 +76,6 @@ export function importedSourceOf(importedFrom: ImportSystem | undefined, externa
   const externalNumber = externalId.startsWith(prefix) ? externalId.slice(prefix.length) : '';
   return SOURCE_ID.test(externalNumber) ? { importedFrom, externalNumber } : undefined;
 }
+
+/** A real instant, not later than `now`: history happened before it is imported. */
+export const isPastInstant = (instant: Date, now: Date): boolean => instant instanceof Date && !Number.isNaN(instant.getTime()) && instant <= now;

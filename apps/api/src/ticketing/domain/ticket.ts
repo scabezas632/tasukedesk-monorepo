@@ -4,22 +4,22 @@ import { eventOf } from '../../shared/kernel/event-factory.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-category.js';
-import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import type { SystemContext } from './system-context.js';
-import { cleanExternalId, cleanSubject, CONTROL_OR_SEPARATOR, excerptOf, importedExternalId } from './ticket-fields.js';
+import { cleanSubject, excerptOf, isPastInstant } from './ticket-fields.js';
 import { copyCustomFieldValues, customFieldChangesBetween } from './ticket-custom-fields.js';
 import type { CustomFieldChange, TicketCustomFieldValue } from './ticket-custom-fields.js';
-import type { TicketNumber } from './ticket-number.js';
+import { importedPayload, importedTicket, movedTicketInput, newTicket, newTicketInTriage, openedPayload } from './ticket-opening.js';
+import type { ImportTicketInput, MovedTicketInput, OpenInTriageInput, OpenTicketInput } from './ticket-opening.js';
 import { copySystemContext, copyTicketSnapshot, isResolved, isSolved } from './ticket-snapshot.js';
-import type { TicketContactSnapshot, TicketEscalationWindow, TicketSnapshot } from './ticket-snapshot.js';
+import type { TicketEscalationWindow, TicketSnapshot } from './ticket-snapshot.js';
 import { SLA_AT_RISK, SLA_BREACHED, TICKET_ASSIGNED, TICKET_BULLETIN_CHANGED, TICKET_COMPANY_CHANGED, TICKET_CUSTOM_FIELDS_CHANGED, TICKET_DISCARDED, TICKET_ESCALATION_WINDOW_OPENED, TICKET_IMPORTED, TICKET_MOVED_TO_PRODUCT, TICKET_OPENED, TICKET_PRIORITY_CHANGED, TICKET_REOPENED, TICKET_RESTORED, TICKET_SATISFACTION_SURVEY_SUPPRESSED, TICKET_STATUS_CHANGED, TICKET_SUBJECT_CHANGED, TICKET_TAGS_CHANGED, TICKET_TOPIC_CHANGED, TICKET_TRIAGED, TICKET_UNASSIGNED, TICKET_WORKFLOW_VERSION_CHANGED } from './ticket.events.js';
 import { followHoldPause, keepTicketSla, noteTicketSlaNotice, pauseForCustomerReply, rescheduleTicketSla, retargetTicketSla, startTicketSla, suspendFirstResponse, suspendTicketSla } from './ticket-sla-clocks.js';
 import type { HoldPauseOutcome } from './ticket-sla-clocks.js';
 import { copyTicketSla, SlaNoticeKind } from './ticket-sla.js';
 import type { SlaNotice, SlaStatusHistory, TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
-import { DEFAULT_PRIORITY, DiscardReason, isDiscardRequestReason, isImportSystem, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
-import type { ImportSystem, ProductPlace, StatusMove, TicketOrigin, TicketState } from './ticket-vocabulary.js';
+import { DiscardReason, isDiscardRequestReason, isTicketPriority, TicketStateType } from './ticket-vocabulary.js';
+import type { ImportSystem, ProductPlace, StatusMove, TicketOrigin, TicketSource, TicketState } from './ticket-vocabulary.js';
 import { TicketNotInTriageError } from './triage.errors.js';
 import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotMovableError, TicketNotReopenableError, TicketNotRestorableError, TicketTagLimitReachedError } from './ticketing.errors.js';
 import type { TicketField } from './ticketing.errors.js';
@@ -27,6 +27,7 @@ import type { TicketField } from './ticketing.errors.js';
 /* What the rest of the code knows of a ticket comes from here, whatever file of the domain keeps it. */
 export { cleanExternalId, cleanSubject, customerSubjectOf, excerptOf, importedExternalId, importedSourceOf } from './ticket-fields.js';
 export type { ImportedSource } from './ticket-fields.js';
+export type { ImportTicketInput, MovedTicketInput, OpenInTriageInput, OpenTicketInput } from './ticket-opening.js';
 export type { HoldPauseOutcome } from './ticket-sla-clocks.js';
 export type { TicketContactSnapshot, TicketSnapshot } from './ticket-snapshot.js';
 export type { StatusMove } from './ticket-vocabulary.js';
@@ -72,115 +73,6 @@ export interface DiscardInfo {
   readonly movedToTicketId?: string;
 }
 
-export interface OpenTicketInput {
-  readonly number: TicketNumber;
-  readonly productId: string;
-  readonly ownerTeamId: string;
-  /** The default `NEW` status of the product (ADR-0020). */
-  readonly statusId: string;
-  /** The version of the product's workflow in force; the ticket runs on it for good (docs/03). */
-  readonly workflowVersion: number;
-  readonly source: string;
-  readonly priority?: string;
-  readonly topicId?: string | null;
-  readonly externalId?: string | null;
-  readonly contactId: string;
-  readonly contact: TicketContactSnapshot;
-  /** The request that opens a ticket is its first message; the id is known here because the event names it. */
-  readonly firstMessageId: string;
-  /** The ticket this one continues or was split from (ADR-0035); none for a ticket opened by a request of its own. */
-  readonly origin?: TicketOrigin | null;
-  /**
-   * ADR-0095 section 10: for a split into ANOTHER product, the product of the original, so that the destination's rules tell it apart from a split within one
-   * product. Only in the event (`originProductId`), never kept by the ticket; left out for every other ticket.
-   */
-  readonly originProductId?: string;
-  /** The subject the creator sent, if any (ADR-0039). */
-  readonly subject?: string | null;
-  /** The text of the first message: the ticket keeps an excerpt of it (`excerptOf`) and never the text itself (that is the message's). */
-  readonly firstMessageBody: string;
-  /**
-   * ADR-0116 §8, §13: the group and the alias the ticket entered through and the alias label to keep, all three or none: a request through a group, or a split
-   * of a ticket that entered through one (it inherits them). Left out, or null, for every other ticket.
-   */
-  readonly groupId?: string | null;
-  readonly aliasId?: string | null;
-  readonly aliasLabel?: string | null;
-  /** ADR-0118 §8: the system context the use case kept (`cleanSystemContext`, the page from an allowed origin only); left out, or null, for none. */
-  readonly systemContext?: SystemContext | null;
-  /** ADR-0118 §3: the values the use case validated against the product's form (`applyCustomFieldChanges`); left out for none. Never named in the opening event. */
-  readonly customFields?: readonly TicketCustomFieldValue[];
-  /** ADR-0173 §4, §5: the bulletin the request is about (its customer said so, or the case came from a ticket that had it); left out, or null, for none. */
-  readonly bulletinId?: string | null;
-  /**
-   * ADR-0125 §1: how many messages the ticket starts with when copies of another ticket's context come before its first one (the copies and the first
-   * message), at least 1; left out for a ticket that starts with its first message alone.
-   */
-  readonly messageCount?: number;
-  /** ADR-0191 §5: it repeats what a ticket of somebody frozen says; one of a frozen contact needs no telling. */
-  readonly freezesAtEnd?: boolean;
-}
-
-/**
- * What the destination gives the new ticket of a move (ADR-0095 §4): its number, owner, default NEW status and workflow version, an optional ACTIVE topic of
- * the destination (the use case checks it), the id of its first message (the first copy, or the reason when nothing was copied), how many messages it starts
- * with (the copies and the note of the reason) and the notes of the reason in the origin and in it, which the move's event names.
- */
-export interface MovedTicketInput {
-  readonly number: TicketNumber;
-  readonly productId: string;
-  readonly ownerTeamId: string;
-  readonly statusId: string;
-  readonly workflowVersion: number;
-  readonly topicId?: string | null;
-  readonly firstMessageId: string;
-  readonly messageCount: number;
-  readonly fromNoteId: string;
-  readonly toNoteId: string;
-  /** ADR-0118 §11: the values of the origin the destination's catalog takes (`inheritedCustomFieldValues`); left out for none. Never named in an event. */
-  readonly customFields?: readonly TicketCustomFieldValue[];
-}
-
-/** What opening a ticket in triage takes (ADR-0018): e-mail that names no single product (ADR-0048 §3). No product, owner team, status or topic yet. */
-export interface OpenInTriageInput {
-  readonly number: TicketNumber;
-  readonly source: string;
-  readonly contactId: string;
-  readonly contact: TicketContactSnapshot;
-  readonly firstMessageId: string;
-  readonly firstMessageBody: string;
-  readonly subject?: string | null;
-  /** ADR-0115 §4: the ticket of an inactive product the e-mail answers, which it does not join. Only that kind: no other origin is born in triage. */
-  readonly origin?: TicketOrigin | null;
-}
-
-/**
- * What importing a ticket takes (ADR-0078 §2-§5): its new number, its product and owner team, the status its source state maps to (with the category), the
- * workflow version in force, its number in the source help desk, and the history the source tells: when it was created, last changed status and last had a
- * message, and how many messages it brings. An assignee only when one was matched to an active agent (§4); no topic (not mapped in this version).
- */
-export interface ImportTicketInput {
-  readonly number: TicketNumber;
-  readonly productId: string;
-  readonly ownerTeamId: string;
-  readonly status: StatusMove;
-  readonly workflowVersion: number;
-  readonly importedFrom: string;
-  /** Its id in the source help desk, as the source gives it; the ticket keeps it namespaced (`importedExternalId`). */
-  readonly externalId: string;
-  readonly assigneeId?: string | null;
-  readonly priority?: string;
-  readonly subject?: string | null;
-  readonly contactId: string;
-  readonly contact: TicketContactSnapshot;
-  /** The text of the first message: the ticket keeps an excerpt of it, as `open` does. */
-  readonly firstMessageBody: string;
-  readonly messageCount: number;
-  readonly createdAt: Date;
-  readonly statusChangedAt: Date;
-  readonly lastMessageAt: Date;
-}
-
 /**
  * What a new pass of the import brings for a ticket it imported before (ADR-0078 §2, §10): the status its source state maps to now, the priority and subject
  * the source has now, when the source last changed its status, and how many comments it added since (with the instant of the newest).
@@ -205,54 +97,8 @@ export type SlaNoticeOutcome = { readonly outcome: 'SENT' } | { readonly outcome
 export const RESTORE_WINDOW_DAYS = 30;
 const RESTORE_WINDOW_MS = RESTORE_WINDOW_DAYS * 86_400_000;
 
-const MAX_NAME = 200;
-const MAX_EMAIL = 254;
 const invalid = (field: TicketField): Result<never, InvalidTicketDataError> => Err(new InvalidTicketDataError(field));
 
-/** The requester's snapshot is named and addressed, within the limits, and its company is an id or none. */
-const isValidContact = ({ displayName, email, companyId }: TicketContactSnapshot): boolean =>
-  displayName.trim() !== '' && displayName.length <= MAX_NAME && email.trim() !== '' && email.length <= MAX_EMAIL && (companyId === null || isCanonicalUuid(companyId));
-
-/** A real instant, not later than `now`: history happened before it is imported. */
-const isPastInstant = (instant: Date, now: Date): boolean => instant instanceof Date && !Number.isNaN(instant.getTime()) && instant <= now;
-
-/** The limit of an alias label, the same as the name of a topic (its default) in the products context (ADR-0116 §6). */
-const MAX_ALIAS_LABEL = 100;
-
-type TicketEntryFields = Pick<TicketSnapshot, 'groupId' | 'aliasId' | 'aliasLabel'>;
-const NO_ENTRY: TicketEntryFields = { groupId: null, aliasId: null, aliasLabel: null };
-
-/**
- * ADR-0116 §8: the group, the alias and its label a ticket keeps, all three or none. The ids are UUIDs; the label is trimmed, in NFC, 1 to 100 characters on one
- * line, as the group keeps it. The first field that breaks the rule is the one refused (`groupId` when only an alias or a label came).
- */
-function entryOf(input: Pick<OpenTicketInput, 'groupId' | 'aliasId' | 'aliasLabel'>): Result<TicketEntryFields, InvalidTicketDataError> {
-  const groupId = input.groupId ?? null;
-  const aliasId = input.aliasId ?? null;
-  const aliasLabel = input.aliasLabel ?? null;
-  if (groupId === null && aliasId === null && aliasLabel === null) return Ok(NO_ENTRY);
-  if (groupId === null || !isCanonicalUuid(groupId)) return invalid('groupId');
-  if (aliasId === null || !isCanonicalUuid(aliasId)) return invalid('aliasId');
-  const label = aliasLabel === null ? '' : aliasLabel.trim().normalize('NFC');
-  if (label === '' || characterCount(label) > MAX_ALIAS_LABEL || CONTROL_OR_SEPARATOR.test(label)) return invalid('aliasLabel');
-  return Ok({ groupId, aliasId, aliasLabel: label });
-}
-
-/**
- * The origin in the one form a ticket keeps it, or `undefined` when it cannot be one: a follow-up names the ticket it continues, a split names that
- * ticket and the message, both by id, and nothing else rides along (`null` is no origin). A copy: the caller's object is never kept.
- */
-function cleanOrigin(raw: TicketOrigin | null): TicketOrigin | null | undefined {
-  if (raw === null) return null;
-  const { kind, ticketId } = raw as { kind: string; ticketId: unknown; messageId?: unknown };
-  const messageId = (raw as { messageId?: unknown }).messageId;
-  if (typeof ticketId !== 'string' || !isCanonicalUuid(ticketId)) return undefined;
-  if (kind === TicketOriginKind.FOLLOW_UP) return messageId === undefined ? { kind: TicketOriginKind.FOLLOW_UP, ticketId } : undefined;
-  if (kind === TicketOriginKind.SPLIT) return typeof messageId === 'string' && isCanonicalUuid(messageId) ? { kind: TicketOriginKind.SPLIT, ticketId, messageId } : undefined;
-  if (kind === TicketOriginKind.MOVE) return messageId === undefined ? { kind: TicketOriginKind.MOVE, ticketId } : undefined; // ADR-0095 §4
-  if (kind === TicketOriginKind.INACTIVE_PRODUCT_REPLY) return messageId === undefined ? { kind: TicketOriginKind.INACTIVE_PRODUCT_REPLY, ticketId } : undefined; // ADR-0115 §4
-  return undefined;
-}
 
 /**
  * The customer-facing case (docs/03). The help desk owns it (`ownerTeamId`, ADR-0025), it runs on one version of its product's
@@ -270,106 +116,11 @@ export class Ticket extends AggregateRoot<string> {
   }
 
   static open(input: OpenTicketInput, ctx: DomainContext): Result<Ticket, InvalidTicketDataError> {
-    if (input.number.isTriage()) return invalid('number'); // TRI is for tickets that have no product yet
-    if (!isCanonicalUuid(input.productId)) return invalid('productId');
-    if (!isCanonicalUuid(input.ownerTeamId)) return invalid('ownerTeamId');
-    if (!isCanonicalUuid(input.statusId)) return invalid('statusId');
-    if (!Number.isSafeInteger(input.workflowVersion) || input.workflowVersion < 1) return invalid('workflowVersion');
-    if (!isCanonicalUuid(input.contactId)) return invalid('contactId');
-    if (!isCanonicalUuid(input.firstMessageId)) return invalid('messageId');
-    const messageCount = input.messageCount ?? 1;
-    if (!Number.isSafeInteger(messageCount) || messageCount < 1) return invalid('messageCount');
-    const topicId = input.topicId ?? null;
-    if (topicId !== null && !isCanonicalUuid(topicId)) return invalid('topicId');
-    const priority = input.priority ?? DEFAULT_PRIORITY;
-    if (!isTicketPriority(priority)) return invalid('priority');
-    if (!isTicketSource(input.source)) return invalid('source');
-    let externalId: string | null = null;
-    if (input.externalId !== undefined && input.externalId !== null) {
-      const cleaned = cleanExternalId(input.externalId);
-      if (cleaned === undefined) return invalid('externalId');
-      externalId = cleaned;
-    }
-    if (!isValidContact(input.contact)) return invalid('contact');
-    const { displayName, email, companyId } = input.contact;
-    const origin = cleanOrigin(input.origin ?? null);
-    if (origin === undefined || origin?.kind === TicketOriginKind.INACTIVE_PRODUCT_REPLY) return invalid('origin'); // ADR-0115 §4: born in triage only
-    let subject: string | null = null;
-    if (input.subject !== undefined && input.subject !== null) {
-      const cleaned = cleanSubject(input.subject);
-      if (cleaned === undefined) return invalid('subject');
-      subject = cleaned;
-    }
-    const entry = entryOf(input);
-    if (entry.isErr()) return entry;
-    const { groupId, aliasId, aliasLabel } = entry.unwrap();
-    const bulletinId = input.bulletinId ?? null;
-    if (bulletinId !== null && !isCanonicalUuid(bulletinId)) return invalid('bulletinId');
-
-    const ticket = new Ticket({
-      id: ctx.nextId(),
-      version: 0,
-      number: input.number.toString(),
-      productId: input.productId,
-      ownerTeamId: input.ownerTeamId,
-      assigneeId: null,
-      // The default status of a product is a `NEW` status by the invariant of its catalog (ADR-0020, ADR-0027).
-      state: { type: TicketStateType.PRODUCT, statusId: input.statusId, statusCategory: StatusCategory.NEW, workflowVersion: input.workflowVersion },
-      priority,
-      topicId,
-      source: input.source,
-      externalId,
-      contactId: input.contactId,
-      contact: { companyId, displayName, email },
-      createdAt: ctx.now,
-      firstResponseAt: null,
-      lastMessageAt: ctx.now,
-      statusChangedAt: ctx.now,
-      retentionStartsAt: null, // a ticket opens in a NEW status or in triage: never resolved nor discarded
-      solvedAt: null,
-      messageCount,
-      origin,
-      subject,
-      originalSubject: subject,
-      excerpt: excerptOf(input.firstMessageBody),
-      sla: null,
-      resolutionCycle: 0,
-      satisfactionSurveySuppressed: false,
-      tagIds: [],
-      bulletinId,
-      groupId,
-      aliasId,
-      aliasLabel,
-      systemContext: copySystemContext(input.systemContext ?? null), // golden rule 7: never named in the event below
-      customFields: copyCustomFieldValues(input.customFields ?? []), // nor are the values (ADR-0118 §3)
-      ...freezingAtEnd(input.freezesAtEnd === true || input.contact.frozen === true),
-    });
-    ticket.record(
-      eventOf(
-        TICKET_OPENED,
-        { type: 'Ticket', id: ticket.id, productId: input.productId },
-        {
-          ticketId: ticket.id,
-          productId: input.productId,
-          ownerTeamId: input.ownerTeamId,
-          statusId: input.statusId,
-          workflowVersion: input.workflowVersion,
-          priority,
-          source: input.source,
-          contactId: input.contactId,
-          topicId,
-          messageId: input.firstMessageId,
-          originKind: origin === null ? null : origin.kind,
-          originTicketId: origin === null ? null : origin.ticketId,
-          originMessageId: origin?.kind === TicketOriginKind.SPLIT ? origin.messageId : null,
-          ...(origin?.kind === TicketOriginKind.SPLIT && input.originProductId !== undefined && input.originProductId !== input.productId ? { originProductId: input.originProductId } : {}),
-          // ADR-0116 §8: by id, and only for a ticket that entered through a group; never the label, which an administrator wrote.
-          ...(groupId === null ? {} : { groupId, aliasId }),
-        },
-        ctx,
-      ),
-    );
-    if (bulletinId !== null) ticket.recordBulletinChange(input.productId, null, ctx); // every link is told by its own event, the one a ticket is born with too
+    const opened = newTicket(input, ctx);
+    if (opened.isErr()) return opened;
+    const ticket = new Ticket(opened.unwrap());
+    ticket.recordOpened(input, ctx);
+    if (ticket.state.bulletinId !== null) ticket.recordBulletinChange(input.productId, null, ctx); // every link is told by its own event, the one a ticket is born with too
     return Ok(ticket);
   }
 
@@ -385,36 +136,9 @@ export class Ticket extends AggregateRoot<string> {
    */
   static openMovedFrom(from: Ticket, input: MovedTicketInput, ctx: DomainContext): Result<Ticket, InvalidTicketDataError> {
     const source = from.state;
-    if (source.productId === null) return invalid('origin'); // a ticket in triage is classified, never moved
-    if (input.productId === source.productId) return invalid('productId');
-    if (!Number.isSafeInteger(input.messageCount) || input.messageCount < 1) return invalid('messageCount');
-    if (!isCanonicalUuid(input.fromNoteId) || !isCanonicalUuid(input.toNoteId) || input.fromNoteId === input.toNoteId) return invalid('messageId');
-    const opened = Ticket.open(
-      {
-        number: input.number,
-        productId: input.productId,
-        ownerTeamId: input.ownerTeamId,
-        statusId: input.statusId,
-        workflowVersion: input.workflowVersion,
-        source: source.source,
-        priority: source.priority,
-        topicId: input.topicId ?? null,
-        contactId: source.contactId,
-        contact: { ...source.contact },
-        firstMessageId: input.firstMessageId,
-        origin: { kind: TicketOriginKind.MOVE, ticketId: from.id },
-        firstMessageBody: source.excerpt,
-        // ADR-0116 §13: the case keeps the way it came in, even when the alias points to another product.
-        groupId: source.groupId,
-        aliasId: source.aliasId,
-        aliasLabel: source.aliasLabel,
-        systemContext: source.systemContext, // ADR-0118 §11: where the case was opened stays with it
-        customFields: input.customFields ?? [], // ADR-0118 §11: the compatible values, part of the ticket as opened
-        bulletinId: source.bulletinId,
-        freezesAtEnd: source.freezesAtEnd === true,
-      },
-      ctx,
-    );
+    const moved = movedTicketInput(source, input);
+    if (moved.isErr()) return moved;
+    const opened = Ticket.open(moved.unwrap(), ctx);
     if (opened.isErr()) return opened;
     const ticket = opened.unwrap();
     ticket.state = { ...ticket.state, subject: source.subject, originalSubject: source.originalSubject, excerpt: source.excerpt, messageCount: input.messageCount };
@@ -429,63 +153,10 @@ export class Ticket extends AggregateRoot<string> {
    * possible origin is the ticket of an inactive product the e-mail answers (ADR-0115 §4), which it keeps once it is classified.
    */
   static openInTriage(input: OpenInTriageInput, ctx: DomainContext): Result<Ticket, InvalidTicketDataError> {
-    if (!input.number.isTriage()) return invalid('number');
-    if (input.source !== TicketSource.EMAIL) return invalid('source');
-    if (!isCanonicalUuid(input.contactId)) return invalid('contactId');
-    if (!isCanonicalUuid(input.firstMessageId)) return invalid('messageId');
-    if (!isValidContact(input.contact)) return invalid('contact');
-    const origin = cleanOrigin(input.origin ?? null);
-    if (origin === undefined || (origin !== null && origin.kind !== TicketOriginKind.INACTIVE_PRODUCT_REPLY)) return invalid('origin');
-    const { displayName, email, companyId } = input.contact;
-    let subject: string | null = null;
-    if (input.subject !== undefined && input.subject !== null) {
-      const cleaned = cleanSubject(input.subject);
-      if (cleaned === undefined) return invalid('subject');
-      subject = cleaned;
-    }
-    const ticket = new Ticket({
-      id: ctx.nextId(),
-      version: 0,
-      number: input.number.toString(),
-      productId: null,
-      ownerTeamId: null,
-      assigneeId: null,
-      state: { type: TicketStateType.PENDING_TRIAGE },
-      priority: DEFAULT_PRIORITY,
-      topicId: null,
-      source: input.source,
-      externalId: null,
-      contactId: input.contactId,
-      contact: { companyId, displayName, email },
-      createdAt: ctx.now,
-      firstResponseAt: null,
-      lastMessageAt: ctx.now,
-      statusChangedAt: ctx.now,
-      retentionStartsAt: null, // a ticket opens in a NEW status or in triage: never resolved nor discarded
-      solvedAt: null,
-      messageCount: 1,
-      origin,
-      subject,
-      originalSubject: subject,
-      excerpt: excerptOf(input.firstMessageBody),
-      sla: null,
-      resolutionCycle: 0,
-      satisfactionSurveySuppressed: false,
-      tagIds: [],
-      bulletinId: null,
-      ...NO_ENTRY, // only a widget of a product group opens a ticket with an entry (ADR-0116 §8)
-      systemContext: null, // e-mail has no system context (ADR-0118 §8)
-      customFields: [], // nor custom field values: the sender cannot fill them (ADR-0118 §6)
-      ...freezingAtEnd(input.contact.frozen === true),
-    });
-    ticket.record(
-      eventOf(
-        TICKET_OPENED,
-        { type: 'Ticket', id: ticket.id, productId: null },
-        { ticketId: ticket.id, productId: null, ownerTeamId: null, statusId: null, workflowVersion: null, priority: DEFAULT_PRIORITY, source: input.source, contactId: input.contactId, topicId: null, messageId: input.firstMessageId, originKind: origin === null ? null : origin.kind, originTicketId: origin === null ? null : origin.ticketId, originMessageId: null },
-        ctx,
-      ),
-    );
+    const opened = newTicketInTriage(input, ctx);
+    if (opened.isErr()) return opened;
+    const ticket = new Ticket(opened.unwrap());
+    ticket.recordOpened(input, ctx);
     return Ok(ticket);
   }
 
@@ -498,94 +169,10 @@ export class Ticket extends AggregateRoot<string> {
    * (golden rule 6). Whether the product, team, status and assignee exist and fit is the use case's to check.
    */
   static import(input: ImportTicketInput, ctx: DomainContext): Result<Ticket, InvalidTicketDataError> {
-    if (input.number.isTriage()) return invalid('number'); // an imported ticket always has a product
-    if (!isCanonicalUuid(input.productId)) return invalid('productId');
-    if (!isCanonicalUuid(input.ownerTeamId)) return invalid('ownerTeamId');
-    if (!isCanonicalUuid(input.status.statusId)) return invalid('statusId');
-    if (!isStatusCategory(input.status.statusCategory)) return invalid('statusCategory');
-    if (!Number.isSafeInteger(input.workflowVersion) || input.workflowVersion < 1) return invalid('workflowVersion');
-    if (!isImportSystem(input.importedFrom)) return invalid('importedFrom');
-    const externalId = importedExternalId(input.importedFrom, input.externalId);
-    if (externalId === undefined) return invalid('externalId');
-    const assigneeId = input.assigneeId ?? null;
-    if (assigneeId !== null && !isCanonicalUuid(assigneeId)) return invalid('assigneeId');
-    const priority = input.priority ?? DEFAULT_PRIORITY;
-    if (!isTicketPriority(priority)) return invalid('priority');
-    let subject: string | null = null;
-    if (input.subject !== undefined && input.subject !== null) {
-      const cleaned = cleanSubject(input.subject);
-      if (cleaned === undefined) return invalid('subject');
-      subject = cleaned;
-    }
-    if (!isCanonicalUuid(input.contactId)) return invalid('contactId');
-    if (!isValidContact(input.contact)) return invalid('contact');
-    if (!Number.isSafeInteger(input.messageCount) || input.messageCount < 1) return invalid('messageCount');
-    const { createdAt, statusChangedAt, lastMessageAt } = input;
-    if (!isPastInstant(createdAt, ctx.now)) return invalid('createdAt');
-    if (!isPastInstant(statusChangedAt, ctx.now) || statusChangedAt < createdAt) return invalid('statusChangedAt');
-    if (!isPastInstant(lastMessageAt, ctx.now) || lastMessageAt < createdAt) return invalid('lastMessageAt');
-
-    const { statusId, statusCategory } = input.status;
-    const state: TicketState = { type: TicketStateType.PRODUCT, statusId, statusCategory, workflowVersion: input.workflowVersion };
-    const resolutionCycle = statusCategory === StatusCategory.SOLVED ? 1 : 0;
-    const { displayName, email, companyId } = input.contact;
-    const ticket = new Ticket({
-      id: ctx.nextId(),
-      version: 0,
-      number: input.number.toString(),
-      productId: input.productId,
-      ownerTeamId: input.ownerTeamId,
-      assigneeId,
-      state,
-      priority,
-      topicId: null,
-      source: TicketSource.EMAIL, // Zendesk answered by e-mail, and the source decides the channel of a reply (§2): the contact's address is required
-      externalId,
-      importedFrom: input.importedFrom,
-      contactId: input.contactId,
-      contact: { companyId, displayName, email },
-      createdAt: new Date(createdAt),
-      firstResponseAt: null,
-      lastMessageAt: new Date(lastMessageAt),
-      statusChangedAt: new Date(statusChangedAt),
-      retentionStartsAt: isResolved(state) ? ctx.now : null, // §8: the retention window counts from the import
-      solvedAt: isSolved(state) ? new Date(statusChangedAt) : null, // the history: when the source says it entered the status
-      messageCount: input.messageCount,
-      origin: null,
-      subject,
-      originalSubject: subject,
-      excerpt: excerptOf(input.firstMessageBody),
-      sla: null,
-      resolutionCycle,
-      satisfactionSurveySuppressed: false,
-      tagIds: [],
-      bulletinId: null,
-      ...NO_ENTRY, // only a widget of a product group opens a ticket with an entry (ADR-0116 §8)
-      systemContext: null, // an import has no system context (ADR-0118 §8)
-      customFields: [], // nor custom field values (ADR-0118 §6)
-      ...(input.contact.frozen !== true ? {} : isResolved(state) ? { frozenAt: ctx.now } : freezingAtEnd(true)),
-    });
-    ticket.record(
-      eventOf(
-        TICKET_IMPORTED,
-        { type: 'Ticket', id: ticket.id, productId: input.productId },
-        {
-          ticketId: ticket.id,
-          number: ticket.number,
-          productId: input.productId,
-          ownerTeamId: input.ownerTeamId,
-          statusId,
-          statusCategory,
-          workflowVersion: input.workflowVersion,
-          contactId: input.contactId,
-          assigneeId,
-          importedFrom: input.importedFrom,
-          externalId,
-          ...(statusCategory === StatusCategory.SOLVED ? { resolutionCycle } : {}),
-        },
-        ctx,
-      ),
-    );
+    const imported = importedTicket(input, ctx);
+    if (imported.isErr()) return imported;
+    const ticket = new Ticket(imported.unwrap());
+    ticket.record(eventOf(TICKET_IMPORTED, { type: 'Ticket', id: ticket.id, productId: input.productId }, importedPayload(ticket.state, input), ctx));
     return Ok(ticket);
   }
 
@@ -1391,6 +978,10 @@ export class Ticket extends AggregateRoot<string> {
     return copyTicketSnapshot({ ...this.state, version: this.version });
   }
 
+  private recordOpened(input: Pick<OpenTicketInput, 'firstMessageId' | 'originProductId'>, ctx: DomainContext): void {
+    this.record(eventOf(TICKET_OPENED, { type: 'Ticket', id: this.id, productId: this.state.productId }, openedPayload(this.state, input), ctx));
+  }
+
   /** Puts on the ticket what `change` makes of its clocks. `false` when it has none, or `change` answers the same ones: nothing changed. */
   private changeSla(change: (sla: TicketSlaSnapshot) => TicketSlaSnapshot): boolean {
     const { sla } = this.state;
@@ -1454,5 +1045,3 @@ export class Ticket extends AggregateRoot<string> {
   }
 }
 
-/** Left out of every other ticket, which keeps its document as it was. */
-const freezingAtEnd = (does: boolean): Pick<TicketSnapshot, 'freezesAtEnd'> => (does ? { freezesAtEnd: true } : {});
