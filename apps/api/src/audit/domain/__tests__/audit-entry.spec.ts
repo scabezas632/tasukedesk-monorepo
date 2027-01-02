@@ -251,6 +251,18 @@ describe('factsOf (allowlist: only ids and the known state facts survive)', () =
     });
   });
 
+  it('shows what was frozen and what was corrected of a person (ADR-0191 §8), never the values, and only on its own events', () => {
+    const requestId = '019a0000-0000-7000-8000-0000000000a1';
+    const frozen = { requestId, contacts: 1, tickets: 4, goingOn: 1 };
+    expect(factsOf(frozen, 'privacy.request-frozen')).toEqual(frozen);
+    const corrected = { requestId, fields: ['NAME', 'EMAIL'], tickets: 2 };
+    expect(factsOf(corrected, 'privacy.request-corrected')).toEqual(corrected);
+    expect(factsOf({ requestId, fields: ['NAME', 'jane@example.test'] }, 'privacy.request-corrected')).toEqual({ requestId });
+    expect(factsOf({ requestId, fields: 'Jane Doe' }, 'privacy.request-corrected')).toEqual({ requestId });
+    expect(factsOf(corrected, 'privacy.request-frozen')).toEqual({ requestId, tickets: 2 });
+    expect(factsOf(frozen, 'ticketing.ticket-opened')).toEqual({ requestId });
+  });
+
   it('shows how long data is kept and how many tickets that reached (ADR-0191 §6), only on its own events', () => {
     const periods = { ticketMonths: 24, auditMonths: 36, tickets: 7 };
     expect(factsOf(periods, 'privacy.retention-configured')).toEqual(periods);

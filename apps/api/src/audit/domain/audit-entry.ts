@@ -75,8 +75,8 @@ const KEYS_BY_EVENT_PREFIX: ReadonlyArray<readonly [prefix: string, keys: Readon
   ['knowledge.article-', new Set(['number', 'reviewOn'])],
   // ADR-0170 §6: which exam it is now, a whole number.
   ['knowledge.exam-changed', new Set(['number'])],
-  // ADR-0191 §8: what was asked about personal data, its `PRI-` number, how the identity was checked and how many contacts and addresses they have; never who asked.
-  ['privacy.request-', new Set(['kind', 'number', 'identityCheck', 'contacts', 'addresses'])],
+  // ADR-0191 §8: what was asked about personal data, its `PRI-` number, how the identity was checked, how many contacts and addresses they have and how many tickets it reached; never who asked.
+  ['privacy.request-', new Set(['kind', 'number', 'identityCheck', 'contacts', 'addresses', 'tickets', 'goingOn'])],
   // ADR-0191 §6: how long data is kept, and how many tickets it reached when it was saved; whole numbers.
   ['privacy.retention-configured', new Set(['ticketMonths', 'auditMonths', 'tickets'])],
   ['privacy.product-retention-configured', new Set(['ticketMonths'])],
@@ -115,11 +115,16 @@ const MCP_REPLY_LIMIT_CONFIGURED = 'installation.mcp-reply-limit-configured';
 const MCP_REPLY_LIMIT_KEY = 'perHour';
 /** ADR-0156 §10: the hourly limit of modifications, the same way: a whole number on its own event only. */
 const MCP_ACTION_LIMIT_CONFIGURED = 'installation.mcp-action-limit-configured';
+/** ADR-0191 §5, §8: what was corrected of a person, by the closed names of its contract, opened on its own event only; never what it says now nor what it said. */
+const PERSON_CORRECTED = 'privacy.request-corrected';
+const CORRECTED_FIELDS_KEY = 'fields';
+const CORRECTED_FIELDS: ReadonlySet<unknown> = new Set(['NAME', 'EMAIL']);
 const KEYS_BY_EVENT_TYPE: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ...BOOLEAN_KEYS_BY_EVENT_TYPE,
   [MCP_CLIENTS_CONFIGURED, new Set([MCP_CLIENTS_KEY])],
   [MCP_REPLY_LIMIT_CONFIGURED, new Set([MCP_REPLY_LIMIT_KEY])],
   [MCP_ACTION_LIMIT_CONFIGURED, new Set([MCP_REPLY_LIMIT_KEY])],
+  [PERSON_CORRECTED, new Set([CORRECTED_FIELDS_KEY])],
 ]);
 const MCP_CLIENT_ID = /^[a-z][a-z0-9-]{0,31}$/;
 
@@ -172,6 +177,10 @@ export function factsOf(payload: Readonly<Record<string, unknown>>, eventType?: 
     }
     if (key === MCP_REPLY_LIMIT_KEY && (eventType === MCP_REPLY_LIMIT_CONFIGURED || eventType === MCP_ACTION_LIMIT_CONFIGURED)) {
       if (typeof value === 'number' && Number.isInteger(value)) facts[key] = value;
+      continue;
+    }
+    if (key === CORRECTED_FIELDS_KEY && eventType === PERSON_CORRECTED) {
+      if (Array.isArray(value) && value.every((field) => CORRECTED_FIELDS.has(field))) facts[key] = [...(value as string[])];
       continue;
     }
     if (key === MCP_CLIENTS_KEY && eventType === MCP_CLIENTS_CONFIGURED) {
