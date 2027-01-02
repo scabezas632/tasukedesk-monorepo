@@ -1,4 +1,4 @@
-import type { DisclosurePreview, ErasurePreview, PersonalDataRequest } from '@tasuke/sdk';
+import type { CorrectionPreview, DisclosurePreview, ErasurePreview, PersonalDataRequest } from '@tasuke/sdk';
 import { PRIVACY_HOME } from './applications';
 import { displayTimeZone, formatDate, formatDateTime } from './format';
 import { daysUntil } from './maintenance';
@@ -17,6 +17,9 @@ export type ErasureRun = NonNullable<PersonalDataRequest['run']>;
 export type DataFile = NonNullable<PersonalDataRequest['file']>;
 export type FileLanguage = DataFile['language'];
 export const FILE_LANGUAGES = ['es', 'en'] as const satisfies readonly FileLanguage[];
+/** When the data were frozen, by whom and what it reached (ADR-0191 §5). */
+export type DataFreeze = NonNullable<PersonalDataRequest['frozen']>;
+export type ContactToCorrect = Pick<CorrectionPreview['contacts'][number], 'contactId' | 'displayName' | 'email'>;
 export type Destination = ErasurePreview['external'][number]['destination'];
 
 export const requestPath = (id: string): string => `${PRIVACY_HOME}/${encodeURIComponent(id)}`;
@@ -25,7 +28,7 @@ export const titleOf = ({ number, kind }: Pick<PersonalDataRequest, 'number' | '
 export const whoWords = ({ displayName }: { readonly displayName: string | null }, t: Translate): string => displayName ?? t('privacy.someone', {});
 
 /** What a request waits for, or how it ended. */
-export type RequestProgress = 'CHECK_IDENTITY' | 'CONFIRM' | 'WAITING' | 'ERASING' | 'STOPPED' | 'COPIES' | 'FILE' | 'PREPARING' | 'FILE_FAILED' | 'ANSWER' | 'ANSWERED' | 'REJECTED';
+export type RequestProgress = 'CHECK_IDENTITY' | 'CONFIRM' | 'WAITING' | 'ERASING' | 'STOPPED' | 'COPIES' | 'FILE' | 'PREPARING' | 'FILE_FAILED' | 'FREEZE' | 'CORRECT' | 'ANSWER' | 'ANSWERED' | 'REJECTED';
 
 /** An erasure starts within the minute of its hour: longer than this, something is wrong, and somebody can ask for it. */
 const LATE_MS = 15 * 60_000;
@@ -36,6 +39,10 @@ export const isForFile = ({ kind }: Pick<PersonalDataRequest, 'kind'>): boolean 
 /** What the file would tell can be read while the request is open. */
 export const hasDisclosure = (request: PersonalDataRequest): boolean => isForFile(request) && request.outcome === null;
 
+/** ADR-0191 §5: what each of these asks for is done from its page. What it reaches can be read while the request is open. */
+export const isToFreeze = ({ kind }: Pick<PersonalDataRequest, 'kind'>): boolean => kind === 'RESTRICTION';
+export const isToCorrect = ({ kind }: Pick<PersonalDataRequest, 'kind'>): boolean => kind === 'RECTIFICATION';
+
 /** One that was deleted is asked for again, unless somebody took it: then what is left is to answer. */
 function fileProgress(file: DataFile | null): RequestProgress {
   if (file === null || (file.state === 'DELETED' && file.downloads === 0)) return 'FILE';
@@ -43,7 +50,7 @@ function fileProgress(file: DataFile | null): RequestProgress {
   return file.state === 'FAILED' ? 'FILE_FAILED' : 'ANSWER';
 }
 
-export function progressOf({ kind, identityCheck, run, file, outcome }: PersonalDataRequest, now: number): RequestProgress {
+export function progressOf({ kind, identityCheck, run, file, frozen, corrected, outcome }: PersonalDataRequest, now: number): RequestProgress {
   if (outcome !== null) return outcome.result;
   if (run !== null) {
     if (run.finishedAt !== null) return copiesLeft(run) ? 'COPIES' : 'ANSWER';
@@ -52,6 +59,8 @@ export function progressOf({ kind, identityCheck, run, file, outcome }: Personal
   }
   if (identityCheck === null) return 'CHECK_IDENTITY';
   if (isForFile({ kind })) return fileProgress(file);
+  if (isToFreeze({ kind }) && frozen === null) return 'FREEZE';
+  if (isToCorrect({ kind }) && corrected.length === 0) return 'CORRECT';
   return kind === 'ERASURE' ? 'CONFIRM' : 'ANSWER';
 }
 
@@ -115,6 +124,20 @@ export function missingForFile({ identityCheck }: PersonalDataRequest, disclosur
   return missing;
 }
 
+/** What is left to do before the data are frozen or corrected: where somebody was only in copy is not theirs, so only a contact counts. */
+export function missingForPerson({ identityCheck }: PersonalDataRequest, found: { readonly contacts: readonly unknown[] } | null | undefined): Missing[] {
+  const missing: Missing[] = identityCheck === null ? [{ what: 'identity' }] : [];
+  if (found?.contacts.length === 0) missing.push({ what: 'person' });
+  return missing;
+}
+
+/** What is sent to correct somebody: only what changed. When nothing did, both: the contact is right already, and the copies in their tickets may not be. */
+export function correctionOf({ contactId, displayName, email }: ContactToCorrect, typed: { readonly name: string; readonly email: string }): PrivacyAction {
+  const [name, address] = [typed.name.trim(), typed.email.trim()];
+  const all = name === displayName && address === email;
+  return { kind: 'correct', contactId, ...((all || name !== displayName) && { name }), ...((all || address !== email) && { email: address }) };
+}
+
 /** The BFF route that answers the file. Each time it is asked for counts as a download. */
 export const dataFileUrl = (id: string): string => `/api/privacy/requests/${encodeURIComponent(id)}/file`;
 
@@ -131,6 +154,10 @@ export type PrivacyAction =
   | { readonly kind: 'leaveText'; readonly textId: string }
   | { readonly kind: 'extract'; readonly text: string }
   | { readonly kind: 'file'; readonly language: FileLanguage }
+  | { readonly kind: 'accept'; readonly ticketId: string }
+  | { readonly kind: 'doNotAccept'; readonly ticketId: string }
+  | { readonly kind: 'freeze' }
+  | { readonly kind: 'correct'; readonly contactId: string; readonly name?: string; readonly email?: string }
   | { readonly kind: 'confirm'; readonly number: string }
   | { readonly kind: 'cancel' }
   | { readonly kind: 'retry' }
@@ -171,6 +198,16 @@ export function privacyRequestOf(id: string, action: PrivacyAction): PrivacyCall
       return { url: `${base}/extract`, method: 'PUT', body: { text: action.text } };
     case 'file':
       return { url: dataFileUrl(id), method: 'POST', body: { language: action.language } };
+    case 'accept':
+      return { url: `${base}/accepted-tickets/${encodeURIComponent(action.ticketId)}`, method: 'PUT' };
+    case 'doNotAccept':
+      return { url: `${base}/accepted-tickets/${encodeURIComponent(action.ticketId)}`, method: 'DELETE' };
+    case 'freeze':
+      return { url: `${base}/freeze`, method: 'POST' };
+    case 'correct': {
+      const { contactId, name, email } = action;
+      return { url: `${base}/correction`, method: 'POST', body: { contactId, ...(name !== undefined && { name }), ...(email !== undefined && { email }) } };
+    }
     case 'confirm':
       return { url: `${base}/erasure/confirmation`, method: 'POST', body: { number: action.number } };
     case 'cancel':

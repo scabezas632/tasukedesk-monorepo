@@ -15,6 +15,11 @@ export const privacyDestinationParams = z.object({ id: uuid, destination: z.enum
 export const privacyRequestsQuery = z
   .object({ state: z.enum(['OPEN', 'CLOSED']).optional(), limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(1000).optional() })
   .strict();
+export const privacyFrozenQuery = privacyRequestsQuery.omit({ state: true });
+export const privacyContactParams = z.object({ contactId: uuid });
+/** ADR-0191 §5: nobody is unfrozen before they are told. */
+export const privacyUnfreezeBody = z.object({ personTold: z.literal(true) }).strict();
+export const privacyCorrectBody = z.object({ contactId: uuid, name: z.string().min(1).max(200).optional(), email: address.optional() }).strict();
 export const privacyOpenBody = z
   .object({
     kind: z.enum(['ACCESS', 'PORTABILITY', 'RECTIFICATION', 'ERASURE', 'RESTRICTION', 'OBJECTION']),

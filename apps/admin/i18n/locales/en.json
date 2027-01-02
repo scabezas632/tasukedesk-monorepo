@@ -531,6 +531,12 @@
     "PERSONAL_DATA_ERASURE_STARTED": "The erasure already started and cannot be cancelled or changed.",
     "PERSONAL_DATA_EXTERNAL_COPIES_PENDING": "Some copies outside Tasuke Desk still have to be erased.",
     "PERSONAL_DATA_ERASURE_NOT_STOPPED": "The erasure is not stopped.",
+    "PERSONAL_DATA_REQUEST_NOT_FREEZE": "This request is not to freeze data.",
+    "PERSONAL_DATA_FROZEN": "The data of the person are frozen already.",
+    "PERSONAL_DATA_FREEZE_NOT_DONE": "The data of the person are not frozen yet.",
+    "FROZEN_CONTACT_NOT_FOUND": "The data of this person are not frozen any more.",
+    "PERSONAL_DATA_REQUEST_NOT_CORRECTION": "This request is not to correct data.",
+    "PERSONAL_DATA_ADDRESS_TAKEN": "Another contact already has that address. If they are the same person, tick both and correct each one.",
     "INVALID_REPORT_CARD": "One of the cards cannot be computed like this. Check what it measures, how it is grouped and its filters.",
     "INVALID_REPORT_DASHBOARD": "Check the settings of the dashboard.",
     "REPORT_DASHBOARD_NOT_FOUND": "This dashboard no longer exists or is for other roles.",
@@ -11229,14 +11235,17 @@
     "tabs": {
       "label": "Requests",
       "open": "Open",
-      "closed": "Closed"
+      "closed": "Closed",
+      "frozen": "Frozen data"
     },
     "register": "Register request",
     "none": {
       "openTitle": "No open requests",
       "open": "When somebody asks for something about their data, by whatever means, register it here: the deadline runs from the day they asked.",
       "closedTitle": "None was closed yet",
-      "closed": "The proof of each request stays here, without the name or the e-mail of the person."
+      "closed": "The proof of each request stays here, without the name or the e-mail of the person.",
+      "frozenTitle": "Nobody has their data frozen",
+      "frozen": "They are frozen from a request to freeze their data. They are unfrozen from here."
     },
     "columns": {
       "request": "Request",
@@ -11274,6 +11283,8 @@
       "FILE": "Prepare the file",
       "PREPARING": "Preparing the file",
       "FILE_FAILED": "The file could not be prepared",
+      "FREEZE": "Freeze their data",
+      "CORRECT": "Correct their data",
       "ANSWER": "Answer the person",
       "ANSWERED": "Answered",
       "REJECTED": "Rejected: {reason}"
@@ -11352,6 +11363,8 @@
       "confirm": "Before confirming the erasure you still have to: {list}.",
       "answer": "Before closing it you still have to: {list}.",
       "file": "Before preparing the file you still have to: {list}.",
+      "freeze": "Before freezing, this is missing: {list}.",
+      "correct": "Before correcting, this is missing: {list}.",
       "identity": "check their identity",
       "person": "mark who they are",
       "tickets": "solve or close an open ticket | solve or close {count} open tickets",
@@ -11361,6 +11374,9 @@
       "title": "Who they are",
       "purpose": "Mark every contact and address that belongs to this person. Contacts are never merged.",
       "filePurpose": "Mark every contact and address that belongs to this person: the file tells what there is of them. If you change anything, it has to be prepared again. If you take somebody out, what you told of the internal texts is erased too.",
+      "freezePurpose": "Tick every contact that is this person. A ticket of somebody else where they were only in copy is not frozen.",
+      "frozenPurpose": "The contacts whose data were frozen.",
+      "correctPurpose": "Tick every contact that is this person: each one is corrected on its own.",
       "searchPurpose": "Look for what there is of this person by their e-mail or their name.",
       "lockedPurpose": "The contacts and addresses that are erased.",
       "search": "Search by the whole e-mail or part of the name",
@@ -11445,6 +11461,53 @@
       "extractHint": "It goes in the file as you write it, without data of other people. If you change it, the file has to be prepared again.",
       "save": "Save"
     },
+    "freeze": {
+      "title": "What is frozen",
+      "purpose": "The tickets that already ended show “Frozen data” in place of their content, except to a privacy officer. They do not go to Slack, to Linear or to AI assistants, and no automation, survey or period reaches them.",
+      "nobody": "Tick who the person is to see what is frozen.",
+      "tickets": "There is no ticket to freeze today. | One ticket is frozen. | {count} tickets are frozen.",
+      "goingOn": "None goes on. | One goes on until it ends, and then it is frozen. | {count} go on until they end, and then they are frozen.",
+      "openTitle": "Open tickets",
+      "open": "They are frozen with the rest, and nobody will be able to answer them. One goes on only if the person accepts it: ask them first and write it down here.",
+      "openAfter": "They are frozen with the rest. If the person now accepts that one goes on, write it down here and it can be answered again.",
+      "openedAt": "Created on {date}",
+      "accepts": "They accept that {number} goes on",
+      "later": "A ticket that the person opens later is attended as always, and it is frozen when it ends.",
+      "done": "{who} froze them on {date}.",
+      "doneTickets": "There was no ticket to freeze. | One ticket was frozen. | {count} tickets were frozen.",
+      "doneGoingOn": "None went on. | One open ticket went on, because the person accepted it. | {count} open tickets went on, because the person accepted it.",
+      "whereToUnfreeze": "See who has their data frozen"
+    },
+    "correct": {
+      "title": "What is corrected",
+      "purpose": "The name or the e-mail address of the contact is corrected, and the copy that each of their tickets keeps. Messages stay as they were written.",
+      "nobody": "Tick who the person is to correct their data.",
+      "action": "Correct",
+      "actionOf": "Correct the data of {name}",
+      "elsewhere": "Correct it in {list} too: the next time the person signs in, what the product says replaces what is here.",
+      "dialog": "Correct their data",
+      "dialogText": "Leave as it is what is right already.",
+      "name": "Name",
+      "email": "E-mail address",
+      "fields": {
+        "NAME": "name",
+        "EMAIL": "e-mail address"
+      },
+      "done": "{fields}, in no ticket | {fields}, in one ticket too | {fields}, in {count} tickets too",
+      "doneBy": "On {date}, by {who}",
+      "doneTitle": "What was corrected",
+      "nothingDone": "Nothing was corrected from here."
+    },
+    "frozen": {
+      "company": "Company",
+      "noCompany": "No company",
+      "since": "Frozen since",
+      "unfreeze": "Unfreeze",
+      "unfreezeOf": "Unfreeze the data of {name}",
+      "dialog": "Unfreeze their data",
+      "dialogText": "The law asks to tell the person first: Tasuke Desk does not send it to them. The team sees their tickets again, and automations and periods reach them again.",
+      "told": "I already told the person"
+    },
     "file": {
       "title": "The file",
       "purpose": "A ZIP with a page to read, the same data to take to another system, and the attachments. Tasuke Desk does not send it to the person: download it and give it to them.",
@@ -11526,6 +11589,7 @@
     "actions": {
       "confirm": "Erase their data",
       "file": "Prepare file",
+      "freeze": "Freeze their data",
       "answer": "Close as answered",
       "reject": "Reject"
     },
@@ -11583,6 +11647,11 @@
         "label": "Language of the file",
         "choose": "Choose a language",
         "submit": "Prepare file"
+      },
+      "freeze": {
+        "title": "Freeze their data",
+        "text": "Nobody in the team will see what is in those tickets, nor be able to change them, except a privacy officer. Nothing is deleted, and the data can be unfrozen after telling the person.",
+        "submit": "Freeze their data"
       }
     },
     "toast": {
@@ -11595,6 +11664,9 @@
       "include": "The ticket is erased with the others.",
       "extract": "We kept what you tell them.",
       "file": "The file is being prepared.",
+      "freeze": "Their data are frozen.",
+      "unfreeze": "Their data are not frozen any more.",
+      "correct": "Their data are corrected.",
       "confirm": "The erasure starts in 24 hours.",
       "cancel": "The erasure was cancelled.",
       "retry": "The erasure is being tried again.",

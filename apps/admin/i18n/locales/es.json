@@ -531,6 +531,12 @@
     "PERSONAL_DATA_ERASURE_STARTED": "El borrado ya comenzó y no se puede cancelar ni cambiar.",
     "PERSONAL_DATA_EXTERNAL_COPIES_PENDING": "Faltan eliminar copias fuera de Tasuke Desk.",
     "PERSONAL_DATA_ERASURE_NOT_STOPPED": "El borrado no está detenido.",
+    "PERSONAL_DATA_REQUEST_NOT_FREEZE": "Esta solicitud no es para congelar datos.",
+    "PERSONAL_DATA_FROZEN": "Los datos de la persona ya están congelados.",
+    "PERSONAL_DATA_FREEZE_NOT_DONE": "Falta congelar los datos de la persona.",
+    "FROZEN_CONTACT_NOT_FOUND": "Los datos de esta persona ya no están congelados.",
+    "PERSONAL_DATA_REQUEST_NOT_CORRECTION": "Esta solicitud no es para corregir datos.",
+    "PERSONAL_DATA_ADDRESS_TAKEN": "Otro contacto ya tiene ese correo. Si es la misma persona, marca los dos y corrige cada uno.",
     "INVALID_REPORT_CARD": "Una de las tarjetas no se puede calcular así. Revisa qué mide, cómo se agrupa y sus filtros.",
     "INVALID_REPORT_DASHBOARD": "Revisa los ajustes del tablero.",
     "REPORT_DASHBOARD_NOT_FOUND": "Este tablero ya no existe o es para otros roles.",
@@ -11229,14 +11235,17 @@
     "tabs": {
       "label": "Solicitudes",
       "open": "Abiertas",
-      "closed": "Cerradas"
+      "closed": "Cerradas",
+      "frozen": "Datos congelados"
     },
     "register": "Registrar solicitud",
     "none": {
       "openTitle": "No hay solicitudes abiertas",
       "open": "Cuando alguien pida algo sobre sus datos, por el medio que sea, regístralo aquí: el plazo corre desde el día en que lo pidió.",
       "closedTitle": "Todavía no se cerró ninguna",
-      "closed": "Aquí queda la constancia de cada solicitud, sin el nombre ni el correo de la persona."
+      "closed": "Aquí queda la constancia de cada solicitud, sin el nombre ni el correo de la persona.",
+      "frozenTitle": "Nadie tiene sus datos congelados",
+      "frozen": "Se congelan desde una solicitud para congelar sus datos. Desde aquí se descongelan."
     },
     "columns": {
       "request": "Solicitud",
@@ -11274,6 +11283,8 @@
       "FILE": "Preparar el archivo",
       "PREPARING": "Preparando el archivo",
       "FILE_FAILED": "El archivo no se pudo preparar",
+      "FREEZE": "Congelar sus datos",
+      "CORRECT": "Corregir sus datos",
       "ANSWER": "Responderle a la persona",
       "ANSWERED": "Respondida",
       "REJECTED": "Rechazada: {reason}"
@@ -11352,6 +11363,8 @@
       "confirm": "Antes de confirmar el borrado falta: {list}.",
       "answer": "Antes de cerrarla falta: {list}.",
       "file": "Antes de preparar el archivo falta: {list}.",
+      "freeze": "Antes de congelar falta: {list}.",
+      "correct": "Antes de corregir falta: {list}.",
       "identity": "comprobar su identidad",
       "person": "marcar quién es",
       "tickets": "resolver o cerrar un ticket abierto | resolver o cerrar {count} tickets abiertos",
@@ -11361,6 +11374,9 @@
       "title": "Quién es",
       "purpose": "Marca todos los contactos y direcciones que son de esta persona. Los contactos no se unen.",
       "filePurpose": "Marca todos los contactos y direcciones que son de esta persona: el archivo dice lo que hay de ellos. Si cambias algo, hay que prepararlo otra vez. Si quitas a alguien, también se borra lo que contaste de los textos internos.",
+      "freezePurpose": "Marca todos los contactos que son de esta persona. Un ticket de otra persona en que solo estaba en copia no se congela.",
+      "frozenPurpose": "Los contactos cuyos datos se congelaron.",
+      "correctPurpose": "Marca todos los contactos que son de esta persona: cada uno se corrige por separado.",
       "searchPurpose": "Busca lo que hay de esta persona por su correo o su nombre.",
       "lockedPurpose": "Los contactos y direcciones que se eliminan.",
       "search": "Buscar por el correo completo o parte del nombre",
@@ -11445,6 +11461,53 @@
       "extractHint": "Va en el archivo tal como lo escribes, sin datos de otras personas. Si lo cambias, hay que preparar el archivo otra vez.",
       "save": "Guardar"
     },
+    "freeze": {
+      "title": "Qué se congela",
+      "purpose": "Los tickets que ya terminaron muestran «Datos congelados» en lugar de su contenido, salvo a quien es responsable de privacidad. No salen a Slack, a Linear ni a asistentes de IA, y no los alcanza ninguna automatización, encuesta ni plazo.",
+      "nobody": "Marca quién es la persona para ver qué se congela.",
+      "tickets": "Hoy no hay ningún ticket que congelar. | Se congela un ticket. | Se congelan {count} tickets.",
+      "goingOn": "Ninguno sigue. | Uno sigue hasta que termine, y entonces se congela. | {count} siguen hasta que terminen, y entonces se congelan.",
+      "openTitle": "Tickets abiertos",
+      "open": "Se congelan con los demás y nadie podrá responderlos. Uno sigue solo si la persona lo acepta: pregúntaselo antes y anótalo aquí.",
+      "openAfter": "Están congelados con los demás. Si la persona acepta ahora que uno siga, anótalo aquí y se podrá responder otra vez.",
+      "openedAt": "Creado el {date}",
+      "accepts": "Acepta que {number} siga",
+      "later": "Un ticket que la persona abra más adelante se atiende como siempre, y se congela cuando termina.",
+      "done": "Los congeló {who} el {date}.",
+      "doneTickets": "No había ningún ticket que congelar. | Se congeló un ticket. | Se congelaron {count} tickets.",
+      "doneGoingOn": "Ninguno siguió. | Uno abierto siguió, porque la persona lo aceptó. | {count} abiertos siguieron, porque la persona lo aceptó.",
+      "whereToUnfreeze": "Ver quién tiene sus datos congelados"
+    },
+    "correct": {
+      "title": "Qué se corrige",
+      "purpose": "Se corrige el nombre o el correo del contacto, y la copia que guarda cada uno de sus tickets. Los mensajes quedan como se escribieron.",
+      "nobody": "Marca quién es la persona para corregir sus datos.",
+      "action": "Corregir",
+      "actionOf": "Corregir los datos de {name}",
+      "elsewhere": "Corrígelo también en {list}: la próxima vez que la persona ingrese, lo que diga el producto reemplaza lo que hay aquí.",
+      "dialog": "Corregir sus datos",
+      "dialogText": "Deja como está lo que ya es correcto.",
+      "name": "Nombre",
+      "email": "Correo",
+      "fields": {
+        "NAME": "nombre",
+        "EMAIL": "correo"
+      },
+      "done": "{fields}, en ningún ticket | {fields}, también en un ticket | {fields}, también en {count} tickets",
+      "doneBy": "El {date}, por {who}",
+      "doneTitle": "Lo que se corrigió",
+      "nothingDone": "No se corrigió nada desde aquí."
+    },
+    "frozen": {
+      "company": "Empresa",
+      "noCompany": "Sin empresa",
+      "since": "Congelados desde",
+      "unfreeze": "Descongelar",
+      "unfreezeOf": "Descongelar los datos de {name}",
+      "dialog": "Descongelar sus datos",
+      "dialogText": "La ley pide avisarle a la persona antes: Tasuke Desk no se lo envía. El equipo vuelve a ver sus tickets, y las automatizaciones y los plazos vuelven a alcanzarlos.",
+      "told": "Ya le avisé a la persona"
+    },
     "file": {
       "title": "El archivo",
       "purpose": "Un ZIP con una página para leer, los mismos datos para llevarlos a otro sistema y los adjuntos. Tasuke Desk no se lo envía a la persona: descárgalo y entrégaselo.",
@@ -11526,6 +11589,7 @@
     "actions": {
       "confirm": "Eliminar sus datos",
       "file": "Preparar archivo",
+      "freeze": "Congelar sus datos",
       "answer": "Cerrar como respondida",
       "reject": "Rechazar"
     },
@@ -11583,6 +11647,11 @@
         "label": "Idioma del archivo",
         "choose": "Elige un idioma",
         "submit": "Preparar archivo"
+      },
+      "freeze": {
+        "title": "Congelar sus datos",
+        "text": "Nadie del equipo verá lo que hay en esos tickets ni podrá cambiarlos, salvo que sea responsable de privacidad. Nada se elimina, y se puede descongelar después de avisarle a la persona.",
+        "submit": "Congelar sus datos"
       }
     },
     "toast": {
@@ -11595,6 +11664,9 @@
       "include": "El ticket se elimina con los demás.",
       "extract": "Guardamos lo que le cuentas.",
       "file": "El archivo se está preparando.",
+      "freeze": "Sus datos quedaron congelados.",
+      "unfreeze": "Sus datos quedaron descongelados.",
+      "correct": "Sus datos quedaron corregidos.",
       "confirm": "El borrado comienza en 24 horas.",
       "cancel": "El borrado quedó cancelado.",
       "retry": "El borrado se intenta de nuevo.",

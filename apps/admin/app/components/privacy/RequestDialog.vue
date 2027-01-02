@@ -12,7 +12,7 @@ import UiSelect from '../ui/UiSelect.vue';
  * ADR-0191: the questions of the page of a request: a reason from a closed list, the language of the file, or the number of the request written by hand to erase. Each says what the officer has to tell the
  * person, because Tasuke Desk sends them nothing. A refusal stays in the dialog, with what was chosen.
  */
-export type Asked = { readonly what: 'identity' | 'extend' | 'reject' | 'answer' | 'confirm' | 'cancel' | 'file' } | { readonly what: 'keep'; readonly ticketId: string; readonly number: string };
+export type Asked = { readonly what: 'identity' | 'extend' | 'reject' | 'answer' | 'confirm' | 'cancel' | 'file' | 'freeze' } | { readonly what: 'keep'; readonly ticketId: string; readonly number: string };
 const props = defineProps<{ asked: Asked | undefined; request: PersonalDataRequest; preview: ErasurePreview | null | undefined; submit: SubmitPrivacy }>();
 const emit = defineEmits<{ close: [] }>();
 const { t, locale } = useI18n();

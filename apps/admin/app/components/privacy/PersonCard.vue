@@ -10,11 +10,11 @@ import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
 
 /**
- * ADR-0191 §1: who the person is among our contacts, and which addresses of theirs are only in copy of the tickets of others. `mode`: they are marked for an erasure or for a file
- * (`mark`, `forFile`), only looked for (`search`), or the erasure is confirmed and they are read (`read`). Each box is kept as it is ticked and goes back when it could not be. What is searched for is
+ * ADR-0191 §1: who the person is among our contacts, and which addresses of theirs are only in copy of the tickets of others. `mode`: they are marked (`mark`), only looked for (`search`), or what was asked is done or confirmed and they are read (`read`). `goal`: what for, when it is not an erasure; freezing
+ * and correcting (§5) are only of contacts, because a ticket where somebody was only in copy is of somebody else. Each box is kept as it is ticked and goes back when it could not be. What is searched for is
  * personal data: it stays in this card and in the body of the request, never in an address.
  */
-const props = defineProps<{ mode: 'mark' | 'search' | 'read'; forFile?: boolean; preview: Pick<ErasurePreview, 'contacts' | 'copyAddresses'> | null | undefined; act: SubmitPrivacy; search: (text: string) => Promise<FoundPerson> }>();
+const props = defineProps<{ mode: 'mark' | 'search' | 'read'; goal?: 'file' | 'freeze' | 'correct' | undefined; preview: (Pick<ErasurePreview, 'contacts'> & { readonly copyAddresses?: readonly string[] }) | null | undefined; act: SubmitPrivacy; search: (text: string) => Promise<FoundPerson> }>();
 const { t, te } = useI18n();
 
 interface Marks {
@@ -24,6 +24,7 @@ interface Marks {
 /** What was ticked and is on its way. */
 const wanted = shallowRef<Marks>();
 const marks = computed<Marks>(() => wanted.value ?? { contactIds: props.preview?.contacts.map(({ contactId }) => contactId) ?? [], copyAddresses: props.preview?.copyAddresses ?? [] });
+const contactsOnly = computed(() => props.goal === 'freeze' || props.goal === 'correct');
 const nobodyMarked = computed(() => marks.value.contactIds.length + marks.value.copyAddresses.length === 0);
 const toggled = (values: readonly string[], value: string, on: boolean): string[] => (on ? [...values, value] : values.filter((one) => one !== value));
 async function mark(next: Marks): Promise<void> {
@@ -68,7 +69,7 @@ const rows = computed(() => {
       set: (on: boolean) => mark({ ...marks.value, contactIds: toggled(marks.value.contactIds, contact.contactId, on) }),
     };
   });
-  const copy = found.value?.copy ?? null;
+  const copy = contactsOnly.value ? null : (found.value?.copy ?? null);
   const addresses = [...(props.preview?.copyAddresses ?? [])];
   if (copy !== null && copy.tickets > 0 && !addresses.includes(copy.address)) addresses.push(copy.address);
   return [
@@ -83,7 +84,11 @@ const rows = computed(() => {
   ];
 });
 const PURPOSE = { mark: 'purpose', search: 'searchPurpose', read: 'lockedPurpose' } as const;
-const purpose = computed(() => (props.forFile ? 'filePurpose' : PURPOSE[props.mode]));
+const GOAL = { file: 'filePurpose', freeze: 'freezePurpose', correct: 'correctPurpose' } as const;
+const purpose = computed(() => {
+  if (props.goal === undefined) return PURPOSE[props.mode];
+  return props.goal === 'freeze' && props.mode === 'read' ? 'frozenPurpose' : GOAL[props.goal];
+});
 </script>
 
 <template>
@@ -154,7 +159,7 @@ const purpose = computed(() => (props.forFile ? 'filePurpose' : PURPOSE[props.mo
       <template v-if="searching">
         {{ t('privacy.person.searching') }}
       </template>
-      <template v-else-if="found && found.contacts.length === 0 && !found.copy?.tickets">
+      <template v-else-if="found && found.contacts.length === 0 && (contactsOnly || !found.copy?.tickets)">
         {{ t('privacy.person.nobody') }}
       </template>
       <template v-else-if="found?.more">

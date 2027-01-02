@@ -1,4 +1,4 @@
-import type { DisclosurePreview, ErasurePreview, ErasureRun, FoundPerson, PersonalDataFile, PersonalDataRequest } from '@tasuke/sdk';
+import type { CorrectionPreview, DisclosurePreview, ErasurePreview, ErasureRun, FoundPerson, FreezePreview, PersonalDataFile, PersonalDataRequest } from '@tasuke/sdk';
 
 /** One person and one request for every spec of «Privacidad». */
 export const NOW = Date.parse('2027-01-20T15:00:00.000Z');
@@ -16,6 +16,8 @@ export const request = (over: Partial<PersonalDataRequest> = {}): PersonalDataRe
   extension: null,
   run: null,
   file: null,
+  frozen: null,
+  corrected: [],
   outcome: null,
   openedBy: officer,
   openedAt: '2027-01-05T12:00:00.000Z',
@@ -76,6 +78,19 @@ export const dataFile = (over: Partial<PersonalDataFile> = {}): PersonalDataFile
   size: 2_411_724,
   counts: { tickets: 2, messages: 7, files: 1, withheld: 3 },
   downloads: 0,
+  ...over,
+});
+
+/** ADR-0191 §5: what freezing reaches now, and what there is to correct. */
+export const freeze = (over: Partial<FreezePreview> = {}): FreezePreview => ({
+  contacts: preview().contacts,
+  open: [{ id: 't7', number: 'IBU-7', subject: 'El informe no carga', openedAt: '2027-01-12T12:00:00.000Z', accepted: false }],
+  counts: { tickets: 3, goingOn: 0 },
+  ...over,
+});
+export const FROZEN = { at: '2027-01-20T14:00:00.000Z', by: officer, tickets: 3, goingOn: 1 };
+export const correction = (over: Partial<CorrectionPreview> = {}): CorrectionPreview => ({
+  contacts: [{ contactId: 'c1', displayName: 'Ana Rojas', email: 'ana@cliente.test', companyName: 'Constructora Andes', tickets: 3, products: ['IBIS', 'Lex'] }],
   ...over,
 });
 

@@ -46,6 +46,9 @@ describe('the personal data requests', () => {
     [`${route}/erasure`, `${upstream}/erasure`, { blocked: false }],
     [`${route}/disclosure`, `${upstream}/disclosure`, { withheld: 3 }],
     [`${route}/internal-texts/${TICKET}`, `${upstream}/internal-texts/${TICKET}`, { items: [] }],
+    [`${route}/freeze`, `${upstream}/freeze`, { contacts: [] }],
+    [`${route}/correction`, `${upstream}/correction`, { contacts: [] }],
+    ['/api/privacy/frozen-contacts?limit=30&cursor=abc', '/v1/privacy/frozen-contacts?limit=30&cursor=abc', { items: [], nextCursor: null }],
   ])('reads %s as the API says it, and lets nobody keep it', async (path, apiPath, body) => {
     api.stub('GET', apiPath, { status: 200, body });
     const response = await send(jar, path);
@@ -78,6 +81,11 @@ describe('the personal data requests', () => {
     ['tries it again', 'POST', `${route}/erasure/retry`, `${upstream}/erasure/retry`, undefined, 204, undefined],
     ['writes what the person is told of the internal texts', 'PUT', `${route}/extract`, `${upstream}/extract`, { text: '' }, 204, undefined],
     ['asks for the file', 'POST', `${route}/file`, `${upstream}/file`, { language: 'en' }, 204, undefined],
+    ['writes that the person accepts that a ticket goes on', 'PUT', `${route}/accepted-tickets/${TICKET}`, `${upstream}/accepted-tickets/${TICKET}`, undefined, 204, undefined],
+    ['takes it back', 'DELETE', `${route}/accepted-tickets/${TICKET}`, `${upstream}/accepted-tickets/${TICKET}`, undefined, 204, undefined],
+    ['freezes the data', 'POST', `${route}/freeze`, `${upstream}/freeze`, undefined, 204, undefined],
+    ['unfreezes them', 'POST', `/api/privacy/frozen-contacts/${CONTACT}/unfreeze`, `/v1/privacy/frozen-contacts/${CONTACT}/unfreeze`, { personTold: true }, 204, undefined],
+    ['corrects the data', 'POST', `${route}/correction`, `${upstream}/correction`, { contactId: CONTACT, name: 'Ana Rojas', email: 'ana@cliente.test' }, 204, undefined],
     ['says that a copy outside is erased', 'PUT', `${route}/external-copies/SLACK`, `${upstream}/external-copies/SLACK`, undefined, 204, undefined],
     ['says that it is not', 'DELETE', `${route}/external-copies/GMAIL`, `${upstream}/external-copies/GMAIL`, undefined, 204, undefined],
   ] as const)('%s', async (_label, method, path, apiPath, body, status, answer) => {
@@ -127,6 +135,9 @@ describe('the personal data requests', () => {
     ['a text longer than what fits', 'PUT', `${route}/extract`, { text: 'a'.repeat(20_001) }],
     ['a language the file is not written in', 'POST', `${route}/file`, { language: 'pt' }],
     ['the texts of a ticket that is not an id', 'GET', `${route}/internal-texts/IBU-12`, undefined],
+    ['to unfreeze without telling the person', 'POST', `/api/privacy/frozen-contacts/${CONTACT}/unfreeze`, { personTold: false }],
+    ['a correction of nobody', 'POST', `${route}/correction`, { email: 'ana@cliente.test' }],
+    ['a correction of something else', 'POST', `${route}/correction`, { contactId: CONTACT, company: 'Andes' }],
     ['a destination that does not exist', 'PUT', `${route}/external-copies/NOTION`, undefined],
   ] as const)('refuses %s before it reaches the API, and does not repeat it', async (_label, method, path, body) => {
     const response = method === 'GET' ? await send(jar, path) : await mutate(jar, method, path, body);

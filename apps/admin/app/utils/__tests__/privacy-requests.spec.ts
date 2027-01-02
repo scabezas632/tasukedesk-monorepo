@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { i18n } from '../../test-support/setup';
-import { dataFile, disclosure, NOW, preview, request, run, steps } from '../../components/privacy/__tests__/privacy-fixtures';
+import { correction, dataFile, disclosure, freeze, FROZEN, NOW, officer, preview, request, run, steps } from '../../components/privacy/__tests__/privacy-fixtures';
 import { setDisplayTimeZone } from '../format';
-import { daysLeft, dueWords, mayExtend, missingForFile, missingOf, privacyRequestOf, progressOf } from '../privacy-requests';
+import { daysLeft, dueWords, mayExtend, missingForFile, missingForPerson, missingOf, privacyRequestOf, progressOf } from '../privacy-requests';
 
 const t = i18n.global.t;
 beforeEach(() => setDisplayTimeZone('UTC'));
@@ -11,7 +11,11 @@ describe('what a personal data request waits for', () => {
   it.each([
     ['its identity is not checked', request({ identityCheck: null }), 'CHECK_IDENTITY'],
     ['nobody confirmed it', request(), 'CONFIRM'],
-    ['another kind, to be answered by hand', request({ kind: 'RECTIFICATION' }), 'ANSWER'],
+    ['another kind, to be answered by hand', request({ kind: 'OBJECTION' }), 'ANSWER'],
+    ['it is to freeze the data, and nobody did', request({ kind: 'RESTRICTION' }), 'FREEZE'],
+    ['the data are frozen', request({ kind: 'RESTRICTION', frozen: FROZEN }), 'ANSWER'],
+    ['it is to correct the data, and nobody did', request({ kind: 'RECTIFICATION' }), 'CORRECT'],
+    ['something was corrected', request({ kind: 'RECTIFICATION', corrected: [{ at: FROZEN.at, by: officer, fields: ['NAME'], tickets: 2 }] }), 'ANSWER'],
     ['it is to see the data, and nobody asked for the file', request({ kind: 'ACCESS' }), 'FILE'],
     ['it is to take the data away, and nobody asked for the file', request({ kind: 'PORTABILITY' }), 'FILE'],
     ['the file is being written', request({ kind: 'ACCESS', file: dataFile({ state: 'PREPARING', endedAt: null, expiresAt: null, size: null, counts: null }) }), 'PREPARING'],
@@ -79,6 +83,15 @@ describe('what is missing for the file', () => {
   });
 });
 
+describe('what is missing to freeze or to correct', () => {
+  it('is the identity of who asks and who they are among the contacts', () => {
+    expect(missingForPerson(request({ kind: 'RESTRICTION' }), freeze())).toEqual([]);
+    expect(missingForPerson(request({ kind: 'RESTRICTION', identityCheck: null }), freeze({ contacts: [] }))).toEqual([{ what: 'identity' }, { what: 'person' }]);
+    expect(missingForPerson(request({ kind: 'RECTIFICATION' }), correction({ contacts: [] }))).toEqual([{ what: 'person' }]);
+    expect(missingForPerson(request({ kind: 'RECTIFICATION' }), undefined)).toEqual([]);
+  });
+});
+
 describe('what the panel asks of the server', () => {
   it.each([
     [{ kind: 'identity', identityCheck: 'OTHER' }, 'PUT', '/identity-check', { identityCheck: 'OTHER' }],
@@ -93,6 +106,11 @@ describe('what the panel asks of the server', () => {
     [{ kind: 'extract', text: 'Nada.' }, 'PUT', '/extract', { text: 'Nada.' }],
     [{ kind: 'file', language: 'en' }, 'POST', '/file', { language: 'en' }],
     [{ kind: 'confirm', number: 'PRI-12' }, 'POST', '/erasure/confirmation', { number: 'PRI-12' }],
+    [{ kind: 'accept', ticketId: 't7' }, 'PUT', '/accepted-tickets/t7', undefined],
+    [{ kind: 'doNotAccept', ticketId: 't7' }, 'DELETE', '/accepted-tickets/t7', undefined],
+    [{ kind: 'freeze' }, 'POST', '/freeze', undefined],
+    [{ kind: 'correct', contactId: 'c1', name: 'Ana Rojas' }, 'POST', '/correction', { contactId: 'c1', name: 'Ana Rojas' }],
+    [{ kind: 'correct', contactId: 'c1', email: 'ana@cliente.test' }, 'POST', '/correction', { contactId: 'c1', email: 'ana@cliente.test' }],
     [{ kind: 'cancel' }, 'DELETE', '/erasure/confirmation', undefined],
     [{ kind: 'retry' }, 'POST', '/erasure/retry', undefined],
     [{ kind: 'erasedOutside', destination: 'SLACK' }, 'PUT', '/external-copies/SLACK', undefined],

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import type { PersonalDataRequest } from '@tasuke/sdk';
 import es from '../../../i18n/locales/es.json';
-import { dataFile, disclosure, found, NOW, preview, request, run, steps } from '../../components/privacy/__tests__/privacy-fixtures';
+import { correction, dataFile, disclosure, found, freeze, FROZEN, NOW, officer, preview, request, run, steps } from '../../components/privacy/__tests__/privacy-fixtures';
 import { setDisplayTimeZone } from '../../utils/format';
 import { toasts } from '../../utils/toasts';
 import ListPage from '../platform/privacy/index.vue';
@@ -379,7 +379,7 @@ describe('the page of a request', () => {
   });
 
   it('writes how the identity was checked, which is needed to close another kind', async () => {
-    answers[`GET ${base}`] = request({ kind: 'RECTIFICATION', identityCheck: null });
+    answers[`GET ${base}`] = request({ kind: 'OBJECTION', identityCheck: null });
     const wrapper = await open(RequestPage);
     expect(api.mock.calls.map(([url]) => url)).not.toContain(`${base}/erasure`);
     expect(api.mock.calls.map(([url]) => url)).not.toContain(`${base}/disclosure`);
@@ -601,5 +601,180 @@ describe('the page of a request to see the data, or to take them away', () => {
     expect(wrapper.get(part('file')).text()).toContain('Lo pidió Grace Hopper el 20 ene 2027, 14:00. Ya se eliminó.');
     expect(wrapper.get(part('file')).text()).toContain('Se descargó 2 veces.');
     for (const gone of ['person', 'disclosure', 'internal', 'prepare-file', 'prepare-again', 'download-file', 'check-file']) expect(wrapper.find(part(gone)).exists()).toBe(false);
+  });
+});
+
+describe('the page of a request to freeze the data (ADR-0191 §5)', () => {
+  const asked = (over: Partial<PersonalDataRequest> = {}) => request({ kind: 'RESTRICTION', ...over });
+  beforeEach(() => {
+    answers[`GET ${base}`] = asked();
+    answers[`GET ${base}/freeze`] = freeze();
+  });
+
+  it('says what is frozen, and nothing of an erasure nor of a file', async () => {
+    const wrapper = await open(RequestPage);
+    const card = wrapper.get(part('freeze'));
+    expect(card.get(part('freeze-counts')).text()).toBe('Se congelan 3 tickets.');
+    expect(card.text()).toContain('IBU-7');
+    expect(card.text()).toContain('El informe no carga');
+    expect(wrapper.find(part('erasure')).exists()).toBe(false);
+    expect(wrapper.find(part('disclosure')).exists()).toBe(false);
+    expect(wrapper.text()).not.toContain(copy.byHand);
+    expect(wrapper.find(part('answer')).exists()).toBe(false); // not before they are frozen
+  });
+
+  it('marks only contacts: where they were only in copy, the ticket is of somebody else', async () => {
+    answers[`GET ${base}/freeze`] = freeze({ contacts: [], open: [], counts: { tickets: 0, goingOn: 0 } });
+    answers[`PUT ${base}/person`] = undefined;
+    const wrapper = await open(RequestPage);
+    expect(wrapper.get(part('missing')).text()).toBe('Antes de congelar falta: marcar quién es.');
+    expect(wrapper.get(part('freeze-data')).attributes('disabled')).toBeDefined();
+    const boxes = wrapper.findAll(part('found'));
+    expect(boxes.map((box) => box.text()).join()).not.toContain('solo en copia');
+    expect(boxes).toHaveLength(2);
+    await boxes[0]!.get('input').setValue(true);
+    await flushPromises();
+    expect(sent('PUT', `${base}/person`)).toEqual([{ contactIds: ['c1'], copyAddresses: [] }]);
+  });
+
+  it('writes that the person accepts that an open ticket goes on, and takes it back', async () => {
+    answers[`PUT ${base}/accepted-tickets/t7`] = undefined;
+    answers[`DELETE ${base}/accepted-tickets/t7`] = undefined;
+    const wrapper = await open(RequestPage);
+    const box = () => wrapper.get(part('open-ticket')).get('input');
+    expect(wrapper.get(part('open-ticket')).get('label').text()).toBe('Acepta que IBU-7 siga');
+    answers[`GET ${base}/freeze`] = freeze({ open: [{ ...freeze().open[0]!, accepted: true }], counts: { tickets: 2, goingOn: 1 } });
+    await box().setValue(true);
+    await flushPromises();
+    expect(sent('PUT', `${base}/accepted-tickets/t7`)).toHaveLength(1);
+    expect(wrapper.get(part('freeze-counts')).text()).toBe('Se congelan 2 tickets. Uno sigue hasta que termine, y entonces se congela.');
+    await box().setValue(false);
+    await flushPromises();
+    expect(sent('DELETE', `${base}/accepted-tickets/t7`)).toHaveLength(1);
+    expect(toasts.value).toEqual([]); // the box says it by itself
+  });
+
+  it('freezes after saying what it does, and then lets it be closed and not rejected', async () => {
+    answers[`POST ${base}/freeze`] = undefined;
+    const wrapper = await open(RequestPage);
+    expect(wrapper.find(part('reject')).exists()).toBe(true);
+    await wrapper.get(part('freeze-data')).trigger('click');
+    expect(dialog(wrapper).text()).toContain(copy.dialogs.freeze.text);
+    answers[`GET ${base}`] = asked({ frozen: FROZEN });
+    await dialog(wrapper).get('form').trigger('submit');
+    await flushPromises();
+    expect(sent('POST', `${base}/freeze`)).toHaveLength(1);
+    expect(wrapper.find(part('freeze-data')).exists()).toBe(false);
+    expect(wrapper.find(part('reject')).exists()).toBe(false);
+    expect(wrapper.get(part('answer')).attributes('disabled')).toBeUndefined();
+    const done = wrapper.get(part('frozen-proof')).text();
+    for (const words of ['20 ene 2027', 'Grace Hopper', 'Se congelaron 3 tickets.', 'Uno abierto siguió']) expect(done).toContain(words);
+    expect(wrapper.findAll(`${part('person')} input[type="checkbox"]`)).toHaveLength(0);
+    expect(wrapper.get(part('freeze')).text()).toContain(copy.freeze.openAfter); // and no longer that they will be frozen
+    expect(wrapper.get(part('freeze')).text()).not.toContain(copy.freeze.open);
+  });
+
+  it('leaves of a closed one only the proof', async () => {
+    answers[`GET ${base}`] = asked({ person: null, frozen: FROZEN, outcome: { result: 'ANSWERED', reason: null, at: '2027-01-20T15:00:00.000Z', by: officer } });
+    const wrapper = await open(RequestPage);
+    expect(wrapper.get(part('frozen-proof')).text()).toContain('Se congelaron 3 tickets.');
+    expect(wrapper.find(part('person')).exists()).toBe(false);
+    expect(wrapper.find(part('open-ticket')).exists()).toBe(false);
+    expect(api).not.toHaveBeenCalledWith(`${base}/freeze`);
+  });
+});
+
+describe('the page of a request to correct the data (ADR-0191 §5)', () => {
+  beforeEach(() => {
+    answers[`GET ${base}`] = request({ kind: 'RECTIFICATION' });
+    answers[`GET ${base}/correction`] = correction();
+    answers[`POST ${base}/correction`] = undefined;
+  });
+  const correcting = async (wrapper: VueWrapper) => {
+    await wrapper.get(part('correct')).trigger('click');
+    return dialog(wrapper);
+  };
+
+  it('says what we have of the person, and where else it has to be corrected', async () => {
+    const wrapper = await open(RequestPage);
+    const card = wrapper.get(part('correction')).text();
+    for (const words of ['Ana Rojas', 'ana@cliente.test', 'Constructora Andes, 3 tickets', 'Corrígelo también en IBIS y Lex']) expect(card).toContain(words);
+    expect(wrapper.find(part('answer')).exists()).toBe(true); // it may have been attended by hand
+    expect(wrapper.text()).not.toContain(copy.byHand);
+  });
+
+  it('sends only what changed', async () => {
+    const wrapper = await open(RequestPage);
+    const form = await correcting(wrapper);
+    expect((field(form, copy.correct.name).element as HTMLInputElement).value).toBe('Ana Rojas');
+    await field(form, copy.correct.email).setValue(' ana@nuevo.test ');
+    answers[`GET ${base}`] = request({ kind: 'RECTIFICATION', corrected: [{ at: '2027-01-20T14:00:00.000Z', by: officer, fields: ['NAME', 'EMAIL'], tickets: 3 }, { at: '2027-01-20T14:30:00.000Z', by: officer, fields: ['EMAIL'], tickets: 0 }] });
+    await form.get('form').trigger('submit');
+    await flushPromises();
+    expect(sent('POST', `${base}/correction`)).toEqual([{ contactId: 'c1', email: 'ana@nuevo.test' }]);
+    const proof = wrapper.findAll(part('corrected')).map((one) => one.text());
+    expect(proof[0]).toContain('Nombre y correo, también en 3 tickets');
+    expect(proof[0]).toContain('Grace Hopper');
+    expect(proof[1]).toContain('Correo, en ningún ticket');
+  });
+
+  it('corrects the copy of the tickets when the contact is right already', async () => {
+    const form = await correcting(await open(RequestPage));
+    await form.get('form').trigger('submit');
+    await flushPromises();
+    expect(sent('POST', `${base}/correction`)).toEqual([{ contactId: 'c1', name: 'Ana Rojas', email: 'ana@cliente.test' }]);
+  });
+
+  it('says in the dialog that somebody else has the address, and keeps what was typed', async () => {
+    answers[`POST ${base}/correction`] = problem('PERSONAL_DATA_ADDRESS_TAKEN');
+    const wrapper = await open(RequestPage);
+    const form = await correcting(wrapper);
+    await field(form, copy.correct.email).setValue('eva@cliente.test');
+    await form.get('form').trigger('submit');
+    await flushPromises();
+    expect(dialog(wrapper).text()).toContain(es.errors.PERSONAL_DATA_ADDRESS_TAKEN);
+    expect((field(dialog(wrapper), copy.correct.email).element as HTMLInputElement).value).toBe('eva@cliente.test');
+  });
+
+  it('corrects nobody before their identity is checked', async () => {
+    answers[`GET ${base}`] = request({ kind: 'RECTIFICATION', identityCheck: null });
+    const wrapper = await open(RequestPage);
+    expect(wrapper.get(part('missing')).text()).toBe('Antes de corregir falta: comprobar su identidad.');
+    expect(wrapper.get(part('correct')).attributes('disabled')).toBeDefined();
+  });
+});
+
+describe('who has their data frozen (ADR-0191 §5)', () => {
+  const frozenList = 'GET /api/privacy/frozen-contacts?limit=30';
+  beforeEach(() => {
+    query = { tab: 'frozen' };
+    answers[frozenList] = { items: [{ ...preview().contacts[0]!, frozenAt: '2027-01-18T14:00:00.000Z' }], nextCursor: null };
+    answers['POST /api/privacy/frozen-contacts/c1/unfreeze'] = undefined;
+  });
+
+  it('lists them, and unfreezes one only once the person was told', async () => {
+    const wrapper = await open(ListPage);
+    const row = wrapper.get(part('frozen-row'));
+    for (const words of ['Ana Rojas', 'ana@cliente.test', 'Constructora Andes', '18 ene 2027']) expect(row.text()).toContain(words);
+    await row.get(part('unfreeze')).trigger('click');
+    const form = dialog(wrapper);
+    expect(form.get(part('submit')).attributes('disabled')).toBeDefined();
+    await form.get('input[type="checkbox"]').setValue(true);
+    answers[frozenList] = { items: [], nextCursor: null };
+    await form.get('form').trigger('submit');
+    await flushPromises();
+    expect(sent('POST', '/api/privacy/frozen-contacts/c1/unfreeze')).toEqual([{ personTold: true }]);
+    expect(wrapper.text()).toContain(copy.none.frozenTitle);
+    expect(toasts.value.map(({ message }) => message)).toEqual([copy.toast.unfreeze]);
+  });
+
+  it('says in the dialog why it could not be', async () => {
+    answers['POST /api/privacy/frozen-contacts/c1/unfreeze'] = problem('FROZEN_CONTACT_NOT_FOUND');
+    const wrapper = await open(ListPage);
+    await wrapper.get(part('unfreeze')).trigger('click');
+    await dialog(wrapper).get('input[type="checkbox"]').setValue(true);
+    await dialog(wrapper).get('form').trigger('submit');
+    await flushPromises();
+    expect(dialog(wrapper).text()).toContain(es.errors.FROZEN_CONTACT_NOT_FOUND);
   });
 });
