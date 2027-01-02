@@ -7,162 +7,30 @@ import { isStatusCategory, StatusCategory } from '../../shared/kernel/status-cat
 import { characterCount } from '../../shared/kernel/text.js';
 import { isCanonicalUuid } from '../../shared/kernel/uuid.js';
 import type { SystemContext } from './system-context.js';
+import { cleanExternalId, cleanSubject, CONTROL_OR_SEPARATOR, excerptOf, importedExternalId } from './ticket-fields.js';
 import { copyCustomFieldValues, customFieldChangesBetween } from './ticket-custom-fields.js';
 import type { CustomFieldChange, TicketCustomFieldValue } from './ticket-custom-fields.js';
 import type { TicketNumber } from './ticket-number.js';
+import { copySystemContext, copyTicketSnapshot, isResolved, isSolved } from './ticket-snapshot.js';
+import type { TicketContactSnapshot, TicketEscalationWindow, TicketSnapshot } from './ticket-snapshot.js';
+import { SLA_AT_RISK, SLA_BREACHED, TICKET_ASSIGNED, TICKET_BULLETIN_CHANGED, TICKET_COMPANY_CHANGED, TICKET_CUSTOM_FIELDS_CHANGED, TICKET_DISCARDED, TICKET_ESCALATION_WINDOW_OPENED, TICKET_IMPORTED, TICKET_MOVED_TO_PRODUCT, TICKET_OPENED, TICKET_PRIORITY_CHANGED, TICKET_REOPENED, TICKET_RESTORED, TICKET_SATISFACTION_SURVEY_SUPPRESSED, TICKET_STATUS_CHANGED, TICKET_SUBJECT_CHANGED, TICKET_TAGS_CHANGED, TICKET_TOPIC_CHANGED, TICKET_TRIAGED, TICKET_UNASSIGNED, TICKET_WORKFLOW_VERSION_CHANGED } from './ticket.events.js';
 import { followHoldPause, keepTicketSla, noteTicketSlaNotice, pauseForCustomerReply, rescheduleTicketSla, retargetTicketSla, startTicketSla, suspendFirstResponse, suspendTicketSla } from './ticket-sla-clocks.js';
 import type { HoldPauseOutcome } from './ticket-sla-clocks.js';
 import { copyTicketSla, SlaNoticeKind } from './ticket-sla.js';
 import type { SlaNotice, SlaStatusHistory, TicketSlaSnapshot, TicketSlaTerms } from './ticket-sla.js';
 import { DEFAULT_PRIORITY, DiscardReason, isDiscardRequestReason, isImportSystem, isTicketPriority, isTicketSource, TicketOriginKind, TicketSource, TicketStateType } from './ticket-vocabulary.js';
-import type { ImportSystem, ProductPlace, TicketOrigin, TicketPriority, TicketState } from './ticket-vocabulary.js';
+import type { ImportSystem, ProductPlace, StatusMove, TicketOrigin, TicketState } from './ticket-vocabulary.js';
 import { TicketNotInTriageError } from './triage.errors.js';
 import { InvalidTicketDataError, TicketNotDiscardableError, TicketNotModifiableError, TicketNotMovableError, TicketNotReopenableError, TicketNotRestorableError, TicketTagLimitReachedError } from './ticketing.errors.js';
 import type { TicketField } from './ticketing.errors.js';
 
-/**
- * What the ticket remembers of the requester when it is opened (docs/03), so that history does not change when the contact
- * does. PERSONAL DATA: `displayName` and `email` never leave the ticket by an event, a log line or a span (golden rule 7) and a
- * stored ticket keeps them apart under `pii`, where an erasure clears them (ADR-0191 §4). The company
- * is an id and stays.
- */
-export interface TicketContactSnapshot {
-  companyId: string | null;
-  displayName: string;
-  email: string;
-  /** ADR-0191 §5: the data of this contact are frozen now. Only said by who reads the contact to open a ticket: no ticket keeps it. */
-  frozen?: true;
-}
-
-export interface TicketSnapshot {
-  id: string;
-  version: number;
-  /** `{PREFIX}-{sequence}`, immutable (ADR-0018). */
-  number: string;
-  /** Empty only while the ticket is in triage (ADR-0018). */
-  productId: string | null;
-  /**
-   * The level-1 team that owns the customer relationship (ADR-0025); empty only in triage. It never changes. A future change of owner must call
-   * `UnrelateAllOf` in its unit of work (ADR-0076 §1): a relation always joins two tickets of one help desk.
-   */
-  ownerTeamId: string | null;
-  assigneeId: string | null;
-  state: TicketState;
-  priority: TicketPriority;
-  topicId: string | null;
-  source: TicketSource;
-  /**
-   * The sender's own id for the request (an API id, a widget submission id), unique per product and source: the key of idempotent intake. For an imported
-   * ticket, its number in the help desk it came from, namespaced by that help desk (`zendesk:12345`, `importedExternalId`): the key of an idempotent import.
-   */
-  externalId: string | null;
-  /** The help desk an imported ticket came from (ADR-0078 §2), so that it can say «Zendesk #12345»; absent for every other ticket. */
-  importedFrom?: ImportSystem;
-  contactId: string;
-  contact: TicketContactSnapshot;
-  createdAt: Date;
-  /** Set when the first public agent reply is delivered (`replyDelivered`, golden rule 4): the first response of the SLA. */
-  firstResponseAt: Date | null;
-  lastMessageAt: Date;
-  /**
-   * When the ticket last entered the state it is in: its opening, then every change of status (by an agent or by the system), its classification, discard
-   * and restore. The late effects of a delivered reply compare it with the delivery (P18): a status chosen after the reply left is newer, and stays.
-   */
-  statusChangedAt: Date;
-  /**
-   * When the retention of the ticket's attachments started (ADR-0072 §6, mode `TICKET_RESOLVED`): the instant it last entered a SOLVED or CLOSED status or was
-   * discarded, coming from outside those three. A move among them keeps it; leaving them (a reopening, a move back to work, a restore) clears it. `null` while
-   * the ticket is not in one of them.
-   */
-  retentionStartsAt: Date | null;
-  /**
-   * When the ticket last entered a SOLVED-category status (ADR-0107 §15: the customer reads «Resuelta el 24 oct»). A move within SOLVED keeps it; leaving SOLVED (a
-   * reopening, a move back to work, a close, a discard) clears it, and solving it again sets a new instant. `null` while the ticket is not SOLVED.
-   */
-  solvedAt: Date | null;
-  /** Messages of both visibilities. A customer never sees this number: it would tell them how many internal notes there are. */
-  messageCount: number;
-  /** Set when the ticket was born from another one (a follow-up of a CLOSED ticket, a message split out of a thread: ADR-0035); `null` for the rest. Ids only. */
-  origin: TicketOrigin | null;
-  /**
-   * What the ticket is about, in the words of its creator and later of the help desk (ADR-0039); `null` when it has none. PERSONAL DATA: a person typed it. Never in an event, a
-   * log line or a span; a stored ticket keeps it under `pii`, where an erasure clears it (ADR-0191 §4).
-   */
-  subject: string | null;
-  /**
-   * The subject the ticket was opened with (ADR-0043), immutable: a rewrite of `subject` never touches it, and it is what the customer reads (`customerSubjectOf`). `null` when
-   * the creator sent none, and for a follow-up or a split, born from a message. PERSONAL DATA, like the subject, kept under the same `pii`.
-   */
-  originalSubject: string | null;
-  /** The first characters of the first customer message (`excerptOf`), kept so that a list can say what the ticket is about. PERSONAL DATA, like the subject. */
-  excerpt: string;
-  /** The customer's SLA clocks (ADR-0058), or `null` when the ticket has none (`startSlaClocks`). Kept with the ticket so that they change with it, in its unit of work. */
-  sla: TicketSlaSnapshot | null;
-  /**
-   * ADR-0086 §1: how many times the ticket entered the `SOLVED` category; the active cycle is this number while it stays solved or after close until reopen.
-   * `0` before the first resolution.
-   */
-  resolutionCycle: number;
-  /** ADR-0086 §4: when true, `SendSatisfactionSurvey` skips this ticket (`SURVEY_SUPPRESSED`). */
-  satisfactionSurveySuppressed: boolean;
-  /**
-   * The tags of the ticket (ADR-0091 §2): ids of tags of its product's catalog, without repeats, in the order they were added, at most `MAX_TAGS_PER_TICKET`. Internal marks: never
-   * in a customer view, a notice or an integration (§6). A tag archived later stays until somebody removes it.
-   */
-  tagIds: string[];
-  /**
-   * ADR-0173 §5: the bulletin of Shirase the ticket is linked to, one at most, or `null`. Never in a customer view, a notice or an integration, and it moves nothing of the
-   * ticket: neither its status nor its clocks.
-   */
-  bulletinId: string | null;
-  /**
-   * ADR-0116 §8: the product group the ticket entered through. Only in its stored document: no view, widget, panel or integration shows it; it bounds moves (§13),
-   * rules (§14) and reports (§15). `null` for a ticket that did not enter through a group, and for one stored before ADR-0116. A move or a split inherits it (§13).
-   */
-  groupId: string | null;
-  /** ADR-0116 §8: the alias of the group the customer chose; `null` exactly when `groupId` is. It may later point to another product (§13): it records the way in. */
-  aliasId: string | null;
-  /**
-   * The label of the alias when the ticket was opened, which the customer reads in «Mis consultas» and the panel shows; a rename of the alias never changes it.
-   * Text an administrator wrote: never in an event, a log line or a span. `null` exactly when `aliasId` is.
-   */
-  aliasLabel: string | null;
-  /**
-   * ADR-0118 §8: the page the ticket was opened from and the customer's technical data, as the widget (or a product backend) sent them and the use case kept them
-   * (cleaned, the page only from an origin the widget allows). Agents only: never in an event, an integration, a log line or a customer view (golden rule 7).
-   * `null` for a ticket opened without it (e-mail, an import, the panel) and for one stored before ADR-0118. A move inherits it (§11); a split does not.
-   */
-  systemContext: SystemContext | null;
-  /**
-   * ADR-0118 §3: the custom field values of the ticket, one per field that has one (an empty field is absent), with a SELECT's label as a snapshot. They survive a
-   * topic change and the archive of their field (§6). Text a person wrote or chose: never in a log line, a span or an integration (golden rule 7). Empty for a ticket
-   * opened without them (e-mail, an import, a move or a split in this phase) and for one stored before ADR-0118.
-   */
-  customFields: TicketCustomFieldValue[];
-  /**
-   * ADR-0125 §2: the escalation window of the ticket as ticketing tracks it, open while any escalation of the ticket or any dependency it opened (ADR-0110 §3) is open,
-   * with what the window must remember when its last item closes. Absent (or `null`) while none is tracked, and on a ticket stored before ADR-0125 (no migration: a
-   * window open at the deploy is learnt at its next change). Flags only.
-   */
-  escalationWindow?: TicketEscalationWindow | null;
-  /**
-   * ADR-0191 §4: when the data of its person was erased. Its texts, its files and its contact are gone and its figures stay; it takes no change any more, whatever its
-   * status. Absent (or `null`) for every other ticket, with no migration.
-   */
-  erasedAt?: Date | null;
-  /**
-   * ADR-0191 §5: since when nobody uses it, because its person asked for it or because it was kept when they were erased. Everything stays as it was, and nobody acts on it nor takes
-   * anything of it out. Absent (or `null`) for every other ticket, with no migration.
-   */
-  frozenAt?: Date | null;
-  /** ADR-0191 §5: its person is frozen and this one goes on, because they accept it or opened it later: it is frozen in the change that ends it. Absent is `false`. */
-  freezesAtEnd?: boolean;
-}
-
-/** ADR-0125 §2: an open escalation window. `anyResolved`: an escalation of the window was resolved, or a dependency of it ended SOLVED or CLOSED. */
-export interface TicketEscalationWindow {
-  readonly anyResolved: boolean;
-}
+/* What the rest of the code knows of a ticket comes from here, whatever file of the domain keeps it. */
+export { cleanExternalId, cleanSubject, customerSubjectOf, excerptOf, importedExternalId, importedSourceOf } from './ticket-fields.js';
+export type { ImportedSource } from './ticket-fields.js';
+export type { HoldPauseOutcome } from './ticket-sla-clocks.js';
+export type { TicketContactSnapshot, TicketSnapshot } from './ticket-snapshot.js';
+export type { StatusMove } from './ticket-vocabulary.js';
+export { SLA_AT_RISK, SLA_BREACHED, TICKET_MOVED_TO_PRODUCT, TICKET_STATUS_CHANGED, TICKET_TRIAGED } from './ticket.events.js';
 
 /** ADR-0116 §8: the group and the alias a ticket entered through, with the label it stored; the three always together. */
 export interface TicketEntry {
@@ -184,17 +52,6 @@ export interface TicketTagsChange {
 export interface TicketTagsChanged {
   readonly added: readonly string[];
   readonly removed: readonly string[];
-}
-
-/** What the customer reads as the subject of their ticket (ADR-0043): their own words, the original subject or else the excerpt of their first message. Never the working subject. */
-export const customerSubjectOf = (ticket: { readonly originalSubject: string | null; readonly excerpt: string }): string => ticket.originalSubject ?? ticket.excerpt;
-
-/** Where a ticket goes when it moves: a status of its product and the category of that status, which the caller read (the aggregate does not know the catalog). */
-export interface StatusMove {
-  readonly statusId: string;
-  readonly statusCategory: StatusCategory;
-  /** ADR-0110 §3: the dependent tickets still open when the move resolved the ticket after the explicit confirmation; recorded in the event when not empty. */
-  readonly openDependencyTicketIds?: readonly string[];
 }
 
 /** Where a ticket in triage goes when it is classified (ADR-0018): the product, its level-1 team (ADR-0025), its default NEW status and its current workflow version. */
@@ -337,41 +194,6 @@ export interface ImportRefreshInput {
   readonly lastMessageAt: Date;
 }
 
-export const TICKET_OPENED = 'ticketing.ticket-opened';
-/** ADR-0078 §2: a ticket was imported with its history. Its own event, never `ticket-opened`, so that no handler of a new ticket reacts. Ids and facts only. */
-export const TICKET_IMPORTED = 'ticketing.ticket-imported';
-export const TICKET_ASSIGNED = 'ticketing.ticket-assigned';
-/** ADR-0063 §3: the ticket was left without an assignee; its own event, so that `ticketing.ticket-assigned` keeps `to` an id. */
-export const TICKET_UNASSIGNED = 'ticketing.ticket-unassigned';
-export const TICKET_STATUS_CHANGED = 'ticketing.ticket-status-changed';
-export const TICKET_DISCARDED = 'ticketing.ticket-discarded';
-/** ADR-0095 §8: a ticket was moved to another product. Recorded by the NEW ticket, so the destination's rules react to it (§6). Ids only. */
-export const TICKET_MOVED_TO_PRODUCT = 'ticketing.ticket-moved-to-product';
-export const TICKET_RESTORED = 'ticketing.ticket-restored';
-/** ADR-0142 §6: a ticket took the current version of its product's workflow, in a pass. Ids and numbers only. */
-export const TICKET_WORKFLOW_VERSION_CHANGED = 'ticketing.ticket-workflow-version-changed';
-export const TICKET_REOPENED = 'ticketing.ticket-reopened';
-export const TICKET_SUBJECT_CHANGED = 'ticketing.ticket-subject-changed';
-export const TICKET_PRIORITY_CHANGED = 'ticketing.ticket-priority-changed';
-export const TICKET_COMPANY_CHANGED = 'ticketing.ticket-company-changed';
-export const TICKET_TOPIC_CHANGED = 'ticketing.ticket-topic-changed';
-/** ADR-0091 §2: tags entered or left the ticket. The tags by id, never a name (§6). */
-export const TICKET_TAGS_CHANGED = 'ticketing.ticket-tags-changed';
-/** ADR-0173 §5: the ticket was linked to a bulletin of Shirase, or no longer is. The bulletin it has and the one it had, by id. */
-export const TICKET_BULLETIN_CHANGED = 'ticketing.ticket-bulletin-changed';
-/** ADR-0118 §3: custom field values entered, changed or left the ticket: each field by id and key with the value before and after. Never to an integration. */
-export const TICKET_CUSTOM_FIELDS_CHANGED = 'ticketing.ticket-custom-fields-changed';
-export const TICKET_TRIAGED = 'ticketing.ticket-triaged';
-/** ADR-0058 §5: a clock of the ticket entered its last quarter, or reached its target. Ids and the clock only (golden rule 7). */
-export type { HoldPauseOutcome } from './ticket-sla-clocks.js';
-
-export const SLA_AT_RISK = 'ticketing.sla-at-risk';
-export const SLA_BREACHED = 'ticketing.sla-breached';
-/** ADR-0053 §4, ADR-0085 §1: the ticket went from no open escalation to one; `escalationId` opened that window. Ids only. */
-export const TICKET_ESCALATION_WINDOW_OPENED = 'ticketing.escalation-window-opened';
-/** ADR-0086 §4: an agent marked the ticket to skip satisfaction surveys. */
-export const TICKET_SATISFACTION_SURVEY_SUPPRESSED = 'ticketing.ticket-satisfaction-survey-suppressed';
-
 /**
  * What became of a notice the scheduler asked for (`noteSlaNotice`): `SENT` recorded its event; `SUPPRESSED` handled it without one (an at-risk notice of a
  * clock that already breached); `NOT_DUE` is a task that ran early (the clock moved while it ran), due at `dueAt`; `NONE` is a stale task (the clock is not
@@ -383,69 +205,16 @@ export type SlaNoticeOutcome = { readonly outcome: 'SENT' } | { readonly outcome
 export const RESTORE_WINDOW_DAYS = 30;
 const RESTORE_WINDOW_MS = RESTORE_WINDOW_DAYS * 86_400_000;
 
-const MAX_EXTERNAL_ID = 200;
-const MAX_SUBJECT = 200;
-/** How much of the first customer message a list shows (ADR-0039), in UTF-16 units, the length JavaScript and the wire (`maxLength`) count. */
-export const EXCERPT_LENGTH = 140;
 const MAX_NAME = 200;
 const MAX_EMAIL = 254;
-const CONTROL_OR_SEPARATOR = /[\p{Cc}\p{Zl}\p{Zp}]/u;
-/** The id of a ticket in its source help desk (ADR-0078): letters, digits, dots, dashes and underscores, never free text (the event contract bounds it). */
-const SOURCE_ID = /^[A-Za-z0-9._-]+$/;
-
 const invalid = (field: TicketField): Result<never, InvalidTicketDataError> => Err(new InvalidTicketDataError(field));
 
 /** The requester's snapshot is named and addressed, within the limits, and its company is an id or none. */
 const isValidContact = ({ displayName, email, companyId }: TicketContactSnapshot): boolean =>
   displayName.trim() !== '' && displayName.length <= MAX_NAME && email.trim() !== '' && email.length <= MAX_EMAIL && (companyId === null || isCanonicalUuid(companyId));
 
-/**
- * The key an imported ticket keeps as its `externalId` (ADR-0078 §2): the source's id prefixed by the help desk it came from (`zendesk:12345`), so that it can
- * never meet the id of a request opened here. `undefined` when the id cannot be one (`cleanExternalId`). The import use case looks a ticket up by it.
- */
-export function importedExternalId(system: ImportSystem, sourceId: string): string | undefined {
-  const id = sourceId.trim();
-  return SOURCE_ID.test(id) ? cleanExternalId(`${system.toLowerCase()}:${id}`) : undefined;
-}
-
-/** Where an imported ticket came from and the number it had there (ADR-0078 §5: «Zendesk #12345»), as the views and the history tell it. */
-export interface ImportedSource {
-  readonly importedFrom: ImportSystem;
-  readonly externalNumber: string;
-}
-
-/**
- * The source of an imported ticket from what it keeps (`importedFrom` and its namespaced `externalId`), the inverse of `importedExternalId`; `undefined` for every
- * other ticket, a ticket a product opened with a key that only looks like an imported one included (it has no `importedFrom`).
- */
-export function importedSourceOf(importedFrom: ImportSystem | undefined, externalId: string | null): ImportedSource | undefined {
-  if (importedFrom === undefined || externalId === null) return undefined;
-  const prefix = `${importedFrom.toLowerCase()}:`;
-  const externalNumber = externalId.startsWith(prefix) ? externalId.slice(prefix.length) : '';
-  return SOURCE_ID.test(externalNumber) ? { importedFrom, externalNumber } : undefined;
-}
-
 /** A real instant, not later than `now`: history happened before it is imported. */
 const isPastInstant = (instant: Date, now: Date): boolean => instant instanceof Date && !Number.isNaN(instant.getTime()) && instant <= now;
-
-/**
- * The sender's id for a request in the one form a ticket keeps it, or `undefined` when it cannot be an id: trimmed, not empty, at
- * most 200 characters, with no control character and no line or paragraph separator. The key of idempotent intake is looked up
- * with it before a ticket is built, so the use case and `open` agree on what the same id is.
- */
-export function cleanExternalId(raw: string): string | undefined {
-  const id = raw.trim();
-  return id === '' || id.length > MAX_EXTERNAL_ID || CONTROL_OR_SEPARATOR.test(id) ? undefined : id;
-}
-
-/**
- * A subject in the one form a ticket keeps it, or `undefined` when it cannot be one (ADR-0039): trimmed, in NFC (so 200 characters are 200 characters however the accents
- * were typed), 1 to 200 of them, on one line (no control character and no line or paragraph separator). The same rules as a name of the configuration, plus the single line.
- */
-export function cleanSubject(raw: string): string | undefined {
-  const subject = raw.trim().normalize('NFC');
-  return subject === '' || characterCount(subject) > MAX_SUBJECT || CONTROL_OR_SEPARATOR.test(subject) ? undefined : subject;
-}
 
 /** The limit of an alias label, the same as the name of a topic (its default) in the products context (ADR-0116 §6). */
 const MAX_ALIAS_LABEL = 100;
@@ -467,24 +236,6 @@ function entryOf(input: Pick<OpenTicketInput, 'groupId' | 'aliasId' | 'aliasLabe
   const label = aliasLabel === null ? '' : aliasLabel.trim().normalize('NFC');
   if (label === '' || characterCount(label) > MAX_ALIAS_LABEL || CONTROL_OR_SEPARATOR.test(label)) return invalid('aliasLabel');
   return Ok({ groupId, aliasId, aliasLabel: label });
-}
-
-const BLANKS = /[\s\p{Cc}]+/gu;
-const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
-
-/**
- * What a list shows of the first customer message (ADR-0039): its first 140 characters with every run of blanks and control characters collapsed to one space. The cut is at
- * a grapheme boundary, so it never splits a surrogate pair, a letter from its accent or an emoji sequence: what does not fit whole is left out. Personal data, like the message.
- */
-export function excerptOf(body: string): string {
-  const text = body.replace(BLANKS, ' ').trim();
-  if (text.length <= EXCERPT_LENGTH) return text;
-  let kept = '';
-  for (const { segment } of graphemes.segment(text)) {
-    if (kept.length + segment.length > EXCERPT_LENGTH) break;
-    kept += segment;
-  }
-  return kept.trimEnd();
 }
 
 /**
@@ -839,7 +590,7 @@ export class Ticket extends AggregateRoot<string> {
   }
 
   static fromSnapshot(snapshot: TicketSnapshot): Ticket {
-    return new Ticket(copy(snapshot));
+    return new Ticket(copyTicketSnapshot(snapshot));
   }
 
   /** ADR-0191 §4: the data of its person was erased, so only its figures are left. */
@@ -1637,7 +1388,7 @@ export class Ticket extends AggregateRoot<string> {
   }
 
   toSnapshot(): TicketSnapshot {
-    return copy({ ...this.state, version: this.version });
+    return copyTicketSnapshot({ ...this.state, version: this.version });
   }
 
   /** Puts on the ticket what `change` makes of its clocks. `false` when it has none, or `change` answers the same ones: nothing changed. */
@@ -1703,54 +1454,5 @@ export class Ticket extends AggregateRoot<string> {
   }
 }
 
-/** Whether a state belongs to the group whose attachments age (ADR-0072 §6): a SOLVED or CLOSED status, or the discard. */
-const isResolved = (state: TicketState): boolean =>
-  state.type === TicketStateType.DISCARDED || (state.type === TicketStateType.PRODUCT && (state.statusCategory === StatusCategory.SOLVED || state.statusCategory === StatusCategory.CLOSED));
-
 /** Left out of every other ticket, which keeps its document as it was. */
 const freezingAtEnd = (does: boolean): Pick<TicketSnapshot, 'freezesAtEnd'> => (does ? { freezesAtEnd: true } : {});
-
-/** Whether a state is a status of the SOLVED category (ADR-0107 §15: `solvedAt`). */
-const isSolved = (state: TicketState): boolean => state.type === TicketStateType.PRODUCT && state.statusCategory === StatusCategory.SOLVED;
-
-function copyState(state: TicketState): TicketState {
-  return state.type === TicketStateType.DISCARDED ? { ...state, discardedAt: new Date(state.discardedAt), previous: state.previous === null ? null : { ...state.previous } } : { ...state };
-}
-
-const copyInstant = (instant: Date | null): Date | null => (instant === null ? null : new Date(instant));
-
-function copy(snapshot: TicketSnapshot): TicketSnapshot {
-  return {
-    ...snapshot,
-    state: copyState(snapshot.state),
-    contact: { ...snapshot.contact },
-    origin: snapshot.origin === null ? null : { ...snapshot.origin },
-    createdAt: new Date(snapshot.createdAt),
-    firstResponseAt: snapshot.firstResponseAt === null ? null : new Date(snapshot.firstResponseAt),
-    lastMessageAt: new Date(snapshot.lastMessageAt),
-    statusChangedAt: new Date(snapshot.statusChangedAt),
-    // A snapshot of before ADR-0072 has no field: no start known.
-    retentionStartsAt: copyInstant(snapshot.retentionStartsAt ?? null),
-    ...(snapshot.erasedAt instanceof Date ? { erasedAt: new Date(snapshot.erasedAt) } : {}),
-    ...(snapshot.frozenAt instanceof Date ? { frozenAt: new Date(snapshot.frozenAt) } : {}),
-    solvedAt: copyInstant(snapshot.solvedAt ?? null), // a snapshot of before ADR-0107 §15 has no field: none known
-    sla: copyTicketSla(snapshot.sla ?? null),
-    resolutionCycle: snapshot.resolutionCycle ?? 0,
-    satisfactionSurveySuppressed: snapshot.satisfactionSurveySuppressed ?? false,
-    tagIds: [...(snapshot.tagIds ?? [])], // a snapshot of before ADR-0091 has no tags
-    bulletinId: snapshot.bulletinId ?? null, // a snapshot of before ADR-0173 has none
-    // A snapshot of before ADR-0116 §8 has none: the ticket did not enter through a group.
-    groupId: snapshot.groupId ?? null,
-    aliasId: snapshot.aliasId ?? null,
-    aliasLabel: snapshot.aliasLabel ?? null,
-    systemContext: copySystemContext(snapshot.systemContext ?? null), // a snapshot of before ADR-0118 has none
-    customFields: copyCustomFieldValues(snapshot.customFields ?? []), // nor custom field values
-    // ADR-0125 §2: present only while a window is tracked, so a snapshot without one reads as before (the store writes `null` to close it).
-    ...(snapshot.escalationWindow === undefined || snapshot.escalationWindow === null ? {} : { escalationWindow: { ...snapshot.escalationWindow } }),
-  };
-}
-
-function copySystemContext(context: SystemContext | null): SystemContext | null {
-  if (context === null) return null;
-  return { ...context, sourcePage: context.sourcePage === null ? null : { ...context.sourcePage }, viewport: context.viewport === null ? null : { ...context.viewport } };
-}

@@ -129,3 +129,11 @@ export type TicketState =
       /** ADR-0095 §3, §5: the ticket a ticket discarded as `MOVED` became, in the other product; absent for every other discard. */
       readonly movedToTicketId?: string;
     };
+
+/** Where a ticket goes when it moves: a status of its product and the category of that status, which the caller read (the aggregate does not know the catalog). */
+export interface StatusMove {
+  readonly statusId: string;
+  readonly statusCategory: StatusCategory;
+  /** ADR-0110 §3: the dependent tickets still open when the move resolved the ticket after the explicit confirmation; recorded in the event when not empty. */
+  readonly openDependencyTicketIds?: readonly string[];
+}
