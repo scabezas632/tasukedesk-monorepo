@@ -122,8 +122,8 @@ export type PersonalDataFile = z.infer<typeof personalDataFileSchema>;
 
 /**
  * `person`: who asked, `null` once the request is closed, because only the proof of what was done stays (ADR-0191 §8). `dueOn`: the last day to answer, with its extension if
- * it has one. `run`: its erasure once it is confirmed, `null` otherwise. `file`: the one of a request to see the data or to take them away, once it is asked for. `outcome`: `null`
- * while it is open.
+ * it has one. `run`: its erasure once it is confirmed, `null` otherwise. `file`: the one of a request to see the data or to take them away, once it is asked for. `frozen`: when
+ * the data of the person were frozen, and how many tickets then; it stays although they are unfrozen later. `outcome`: `null` while it is open.
  */
 export const personalDataRequestSchema = z
   .object({
@@ -138,6 +138,7 @@ export const personalDataRequestSchema = z
     extension: z.object({ reason: personalDataRequestExtensionReasonSchema, at: instant, by: privacyAttendantSchema }).nullable(),
     run: erasureRunSchema.nullable(),
     file: personalDataFileSchema.nullable(),
+    frozen: z.object({ at: instant, by: privacyAttendantSchema, tickets: z.int(), goingOn: z.int() }).nullable(),
     outcome: z
       .object({ result: z.enum(['ANSWERED', 'REJECTED']), reason: personalDataRequestRejectionReasonSchema.nullable(), at: instant, by: privacyAttendantSchema })
       .nullable(),
@@ -181,6 +182,32 @@ export type KeepTicketReason = z.infer<typeof keepTicketReasonSchema>;
 
 export const keepTicketRequestSchema = z.strictObject({ reason: keepTicketReasonSchema }).meta({ id: 'KeepTicketRequest' });
 export type KeepTicketRequest = z.infer<typeof keepTicketRequestSchema>;
+
+/**
+ * ADR-0191 §5: what freezing the data of the person would reach now. `open`: their tickets that somebody still attends, the newest first; they go on only when the person accepts it.
+ * `counts`: how many tickets would be frozen at once, their copies and internal requests included, and how many would go on until they end.
+ */
+export const freezePreviewSchema = z
+  .object({
+    contacts: z.array(z.object(knownContact)),
+    open: z.array(z.object({ id, number: z.string(), subject: z.string().nullable(), openedAt: instant, accepted: z.boolean() })),
+    counts: z.object({ tickets: z.int(), goingOn: z.int() }),
+  })
+  .meta({ id: 'FreezePreview' });
+export type FreezePreview = z.infer<typeof freezePreviewSchema>;
+
+export const listFrozenContactsQuerySchema = z.strictObject({ limit: pageLimitSchema, cursor: pageCursorSchema });
+export type ListFrozenContactsQuery = z.infer<typeof listFrozenContactsQuerySchema>;
+
+/** Who has their data frozen, the latest first. */
+export const frozenContactPageSchema = z
+  .object({ items: z.array(z.object({ ...knownContact, frozenAt: instant })), nextCursor: z.string().nullable() })
+  .meta({ id: 'FrozenContactPage' });
+export type FrozenContactPage = z.infer<typeof frozenContactPageSchema>;
+
+/** `personTold`: the officer told the person before (GDPR, art. 18.3). Without it nothing is unfrozen. */
+export const unfreezeContactRequestSchema = z.strictObject({ personTold: z.literal(true) }).meta({ id: 'UnfreezeContactRequest' });
+export type UnfreezeContactRequest = z.infer<typeof unfreezeContactRequestSchema>;
 
 /** What a text that names the person is: a message, an internal note, or the subject of a ticket, whose text id is the ticket's. */
 export const mentionKindSchema = z.enum(['MESSAGE', 'NOTE', 'SUBJECT']).meta({ id: 'MentionKind' });

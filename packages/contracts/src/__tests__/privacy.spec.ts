@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { configureDataRetentionRequestSchema, findPersonRequestSchema, keepTicketRequestSchema, listPersonalDataRequestsQuerySchema, markPersonRequestSchema, openPersonalDataRequestRequestSchema, privacyEventSchemas } from '../index.js';
+import { configureDataRetentionRequestSchema, findPersonRequestSchema, keepTicketRequestSchema, listPersonalDataRequestsQuerySchema, markPersonRequestSchema, openPersonalDataRequestRequestSchema, privacyEventSchemas, unfreezeContactRequestSchema } from '../index.js';
 
 const REQUEST = '019a0000-0000-7000-8000-0000000000e1';
 
@@ -22,6 +22,11 @@ describe('the contracts of the requests about personal data (ADR-0191)', () => {
     expect(markPersonRequestSchema.safeParse({ contactIds: [] }).success).toBe(false); // both lists, so that nothing is forgotten by leaving one out
     expect(markPersonRequestSchema.safeParse({ contactIds: Array.from({ length: 51 }, () => REQUEST), copyAddresses: [] }).success).toBe(false);
     expect(keepTicketRequestSchema.safeParse({ reason: 'JUST_IN_CASE' }).success).toBe(false);
+  });
+
+  it('unfreezes nobody unless the officer says that the person was told (ADR-0191 §5)', () => {
+    expect(unfreezeContactRequestSchema.parse({ personTold: true })).toEqual({ personTold: true });
+    for (const wrong of [{}, { personTold: false }, { personTold: 'yes' }]) expect(unfreezeContactRequestSchema.safeParse(wrong).success).toBe(false);
   });
 
   it('takes periods from a month to ten years, with what was read and what was confirmed', () => {

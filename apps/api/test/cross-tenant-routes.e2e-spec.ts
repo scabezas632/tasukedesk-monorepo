@@ -1309,6 +1309,19 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'PUT /v1/privacy/requests/{id}/extract': (_, b) => [probe('attacker', 'PUT', `/v1/privacy/requests/${b.disclosureRequestId}/extract`, NOT_FOUND, { text: 'Hijack' })],
   'POST /v1/privacy/requests/{id}/file': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.disclosureRequestId}/file`, NOT_FOUND, { language: 'es' })],
   'GET /v1/privacy/requests/{id}/file': (_, b) => [probe('attacker', 'GET', `/v1/privacy/requests/${b.disclosureRequestId}/file`, NOT_FOUND)],
+  // ADR-0191 §5: and of who asks to freeze their data. No ticket of B goes on in a request of A, and who is frozen in B is nobody in A.
+  'GET /v1/privacy/requests/{id}/freeze': (a, b) => [
+    probe('attacker', 'GET', `/v1/privacy/requests/${b.freezeRequestId}/freeze`, NOT_FOUND),
+    probe('attacker', 'GET', `/v1/privacy/requests/${a.freezeRequestId}/freeze`, 200),
+  ],
+  'POST /v1/privacy/requests/{id}/freeze': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.freezeRequestId}/freeze`, NOT_FOUND)],
+  'PUT /v1/privacy/requests/{id}/accepted-tickets/{ticketId}': (a, b) => [
+    probe('attacker', 'PUT', `/v1/privacy/requests/${b.freezeRequestId}/accepted-tickets/${b.ticketId}`, NOT_FOUND),
+    probe('attacker', 'PUT', `/v1/privacy/requests/${a.freezeRequestId}/accepted-tickets/${b.ticketId}`, 422),
+  ],
+  'DELETE /v1/privacy/requests/{id}/accepted-tickets/{ticketId}': (_, b) => [probe('attacker', 'DELETE', `/v1/privacy/requests/${b.freezeRequestId}/accepted-tickets/${b.ticketId}`, NOT_FOUND)],
+  'GET /v1/privacy/frozen-contacts': () => [probe('attacker', 'GET', '/v1/privacy/frozen-contacts', 200)],
+  'POST /v1/privacy/frozen-contacts/{contactId}/unfreeze': (_, b) => [probe('attacker', 'POST', `/v1/privacy/frozen-contacts/${b.frozenContactId}/unfreeze`, NOT_FOUND, { personTold: true })],
   'POST /v1/privacy/requests/{id}/answer': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/answer`, NOT_FOUND)],
   'POST /v1/privacy/requests/{id}/rejection': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/rejection`, NOT_FOUND, { reason: 'WITHDRAWN' })],
   // ADR-0173 §6: the connections with the monitoring are the organization's own. B's exists, and is nothing in A.

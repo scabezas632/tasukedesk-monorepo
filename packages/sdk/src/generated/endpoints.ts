@@ -272,6 +272,9 @@ import type {
   FirstSteps,
   FoundArticleList,
   FoundPerson,
+  FreezePreview,
+  FreezesListParams,
+  FrozenContactPage,
   GenerateArticleCaptionsRequest,
   GmailClient,
   GmailClientConfigured,
@@ -590,6 +593,7 @@ import type {
   TriageTicketView,
   TriagedTicket,
   TryAutomationRuleRequest,
+  UnfreezeContactRequest,
   UnreadNotificationCount,
   UpdateAgentPreferencesRequest,
   UpdateAutomationRuleRequest,
@@ -10279,6 +10283,70 @@ export const personalAccessTokensRevoke = async (id: string, options?: Parameter
 
 
 
+export const getFreezesListUrl = (params?: FreezesListParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v1/privacy/frozen-contacts?${stringifiedParams}` : `/v1/privacy/frozen-contacts`
+}
+
+export const freezesList = async (params?: FreezesListParams, options?: Parameters<typeof tasukeFetch>[1]): Promise<FrozenContactPage> => {
+
+  return tasukeFetch<FrozenContactPage>(getFreezesListUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getFreezesUnfreezeUrl = (contactId: string,) => {
+
+
+
+
+  return `/v1/privacy/frozen-contacts/${encodeURIComponent(String(contactId))}/unfreeze`
+}
+
+export const freezesUnfreeze = async (contactId: string,
+    unfreezeContactRequest: UnfreezeContactRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getFreezesUnfreezeUrl(contactId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(unfreezeContactRequest)
+  }
+);}
+
+
+
 export const getPersonalDataRequestsListUrl = (params?: PersonalDataRequestsListParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -10356,6 +10424,52 @@ export const personalDataRequestsRead = async (id: string, options?: Parameters<
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getFreezesDoNotAcceptUrl = (id: string,
+    ticketId: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/accepted-tickets/${encodeURIComponent(String(ticketId))}`
+}
+
+export const freezesDoNotAccept = async (id: string,
+    ticketId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getFreezesDoNotAcceptUrl(id,ticketId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export const getFreezesAcceptUrl = (id: string,
+    ticketId: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/accepted-tickets/${encodeURIComponent(String(ticketId))}`
+}
+
+export const freezesAccept = async (id: string,
+    ticketId: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getFreezesAcceptUrl(id,ticketId),
+  {
+    ...options,
+    method: 'PUT'
 
 
   }
@@ -10720,6 +10834,48 @@ return tasukeFetch<void>(getDisclosuresAskFileUrl(id),
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(askDataFileRequest)
+  }
+);}
+
+
+
+export const getFreezesPreviewUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/freeze`
+}
+
+export const freezesPreview = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<FreezePreview> => {
+
+  return tasukeFetch<FreezePreview>(getFreezesPreviewUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getFreezesFreezeUrl = (id: string,) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/freeze`
+}
+
+export const freezesFreeze = async (id: string, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getFreezesFreezeUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 

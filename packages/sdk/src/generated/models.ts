@@ -9097,6 +9097,62 @@ export interface FoundPerson {
   more: boolean;
 }
 
+export type FreezePreviewContactsItem = {
+  /** @nullable */
+  companyName: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  contactId: string;
+  displayName: string;
+  email: string;
+};
+
+export type FreezePreviewCounts = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  goingOn: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  tickets: number;
+};
+
+export type FreezePreviewOpenItem = {
+  accepted: boolean;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  number: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  openedAt: string;
+  /** @nullable */
+  subject: string | null;
+};
+
+export interface FreezePreview {
+  contacts: FreezePreviewContactsItem[];
+  counts: FreezePreviewCounts;
+  open: FreezePreviewOpenItem[];
+}
+
+export type FrozenContactPageItemsItem = {
+  /** @nullable */
+  companyName: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  contactId: string;
+  displayName: string;
+  email: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  frozenAt: string;
+};
+
+export interface FrozenContactPage {
+  items: FrozenContactPageItemsItem[];
+  /** @nullable */
+  nextCursor: string | null;
+}
+
 export type GenerateArticleCaptionsRequestLanguage = typeof GenerateArticleCaptionsRequestLanguage[keyof typeof GenerateArticleCaptionsRequestLanguage];
 
 
@@ -11586,6 +11642,25 @@ export type PersonalDataRequestExtension = {
 /**
  * @nullable
  */
+export type PersonalDataRequestFrozen = {
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  at: string;
+  by: PrivacyAttendant;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  goingOn: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  tickets: number;
+} | null;
+
+/**
+ * @nullable
+ */
 export type PersonalDataRequestIdentityCheck = typeof PersonalDataRequestIdentityCheck[keyof typeof PersonalDataRequestIdentityCheck] | null;
 
 
@@ -11668,6 +11743,8 @@ export interface PersonalDataRequest {
   /** @nullable */
   extension: PersonalDataRequestExtension;
   file: PersonalDataFile | null;
+  /** @nullable */
+  frozen: PersonalDataRequestFrozen;
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @nullable */
@@ -17367,6 +17444,10 @@ export interface TryAutomationRuleRequest {
   ticketNumber: string;
 }
 
+export interface UnfreezeContactRequest {
+  personTold: true;
+}
+
 export interface UnreadNotificationCount {
   /**
      * The unread notices, capped at 100: the bell shows 99+ past 99
@@ -19461,6 +19542,19 @@ export type PersonalAccessTokensListParams = {
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
  */
 agentId?: string;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minLength 1
+ * @maxLength 200
+ */
+cursor?: string;
+};
+
+export type FreezesListParams = {
 /**
  * @minimum 1
  * @maximum 100
