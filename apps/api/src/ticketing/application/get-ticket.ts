@@ -7,7 +7,7 @@ import type { CustomerLanguage } from '../../shared/kernel/reply-settings.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Option, Result } from '../../shared/kernel/result.js';
 import { StatusCategory } from '../../shared/kernel/status-category.js';
-import { ScanStatus } from '../domain/attachment.js';
+import { AttachmentState, ScanStatus } from '../domain/attachment.js';
 import type { Attachment } from '../domain/attachment.js';
 import type { AttachmentRepository } from '../domain/attachment.repository.js';
 import { isFileOfField } from '../domain/custom-field-files.js';
@@ -311,11 +311,11 @@ function attachmentViewOf(attachment: Attachment): AttachmentView {
   return { id, filename, expiredAt, contentType: attachment.contentType, size, scanStatus, ...(customFieldId === undefined ? {} : { customFieldId }) };
 }
 
-/** The ones of `files`, of the customer, that the scanner holds back (ADR-0194 §3): never one Tasuke made, one still being copied, or one whose name is gone. */
+/** The ones of `files`, of the customer, that the scanner holds back (ADR-0194 §3): never one Tasuke made, one still being copied, or one the retention took. */
 function heldFilesOf(files: readonly Attachment[]): HeldFileView[] {
   return files.flatMap((file) => {
-    const { id, filename, size, scanStatus } = file.toSnapshot();
-    if (file.isAvailable || file.isDerived || file.isCopying || filename === null) return [];
+    const { id, filename, size, scanStatus, state } = file.toSnapshot();
+    if (state !== AttachmentState.LINKED || file.isAvailable || file.isDerived || filename === null) return [];
     return [{ id, filename, size, contentType: file.contentType, state: scanStatus === ScanStatus.PENDING ? ('CHECKING' as const) : ('NOT_ACCEPTED' as const) }];
   });
 }

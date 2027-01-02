@@ -48,8 +48,8 @@ export async function linkAttachments(
 /**
  * ADR-0111 §1-§2: links the pending uploads `attachmentIds` of the contact `contactId` to their message `messageId`, PUBLIC and inbound, on the ticket
  * `ticketId` that received it (the one written on, or its follow-up), in the unit of work that saves the message. Each file must exist (else "not found") and
- * be a pending upload of THIS contact in THIS product (or through THIS group, ADR-0116 §9) that the scanner did not hold back (else "not available": nobody learns whose it is), and together they
- * keep within the inbound count and total of an e-mail (ADR-0162 §1).
+ * be a pending upload of THIS contact in THIS product (or through THIS group, ADR-0116 §9), else "not available": nobody learns whose it is. One the scanner holds
+ * back is linked too, and served to nobody (ADR-0194 §2). Together they keep within the inbound count and total of an e-mail (ADR-0162 §1).
  */
 export async function linkCustomerAttachments(
   files: MessageAttachments,
@@ -73,8 +73,8 @@ export type LinkFieldAttachmentsError = LinkAttachmentsError | CustomFieldInvali
 
 /**
  * ADR-0143 §3, §5, §6: links the pending uploads of the contact (`target`) that they gave the `FILE` fields `fields` of the ticket they open, to their first
- * message `messageId` AND to the field, in the unit of work that saves the ticket (the same rules as `linkCustomerAttachments`: the same owner, product or
- * group and scanner). Apart from the message's own limits, the files of all the fields together keep within the quota of the fields (`maxFieldFiles`,
+ * message `messageId` AND to the field, in the unit of work that saves the ticket (the same rules as `linkCustomerAttachments`: the same owner and
+ * product or group, held by the scanner or not). Apart from the message's own limits, the files of all the fields together keep within the quota of the fields (`maxFieldFiles`,
  * `maxFieldBytes`; the caller says the ids are distinct and of no other field or file of the message, `duplicatedFieldFiles`). Everything is checked before
  * anything is written, in this order: they exist ("not found"), they are the contact's ("not available": nobody learns whose a file is, nor its type), each
  * is of a category its field accepts (`CUSTOM_FIELD_INVALID` naming the key), the quota; then each is linked by a conditional update, so one another message

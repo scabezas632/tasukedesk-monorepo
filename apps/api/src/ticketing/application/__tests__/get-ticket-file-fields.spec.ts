@@ -265,11 +265,12 @@ describe('GetTicket with FILE custom fields (ADR-0143 §4)', () => {
           return file;
         };
         const files = [await row({ derived: true }), await row({ state: AttachmentState.COPYING, copiedFrom: ids.next() }), await inNoMessage(INVOICE, { scanStatus: ScanStatus.PENDING }, '00000000-0000-7000-8000-0000000000a9')];
-        const expired = await inMessage(INVOICE, { scanStatus: ScanStatus.INFECTED });
-        expect(await attachments.claimForExpiry(expired.id)).toBe(true);
+        const [expiring, expired] = [await inMessage(INVOICE, { scanStatus: ScanStatus.PENDING }), await inMessage(INVOICE, { scanStatus: ScanStatus.INFECTED })];
+        for (const file of [expiring, expired]) expect(await attachments.claimForExpiry(file.id)).toBe(true);
         expect(await attachments.markExpired(expired.id, clock.now())).toBe(true);
-        await carry(...files, expired);
-        await withValues({ fieldId: INVOICE, key: 'invoice', files: [...files, expired].map((file) => file.id) });
+        files.push(expiring, expired);
+        await carry(...files);
+        await withValues({ fieldId: INVOICE, key: 'invoice', files: files.map((file) => file.id) });
         const view = await read();
         expect(view.messages[0]).not.toHaveProperty('heldAttachments');
         expect(view.customFields?.[0]).not.toHaveProperty('heldFiles');

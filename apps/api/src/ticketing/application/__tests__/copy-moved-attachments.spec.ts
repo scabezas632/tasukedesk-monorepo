@@ -88,6 +88,19 @@ describe('CopyMovedAttachments (ADR-0095 §4)', () => {
     expect(await stateOf(copy.id)).toMatchObject({ state: AttachmentState.LINKED, messageId: null, customFieldId: FIELD, ticketId: MOVED });
   });
 
+  it.each([ScanStatus.PENDING, ScanStatus.INFECTED])('keeps the copy of a file the scanner says is %s held back, before and after its bytes are copied (ADR-0194 §2)', async (scanStatus) => {
+    const { source } = await fileAndCopy();
+    const held = Attachment.fromSnapshot({ ...source.toSnapshot(), id: id(), scanStatus });
+    await attachments.add(held);
+    await store.put({ tenantId: TEST_TENANT_ID, attachmentId: held.id }, [BYTES], { contentType: 'application/pdf' });
+    const copy = expectOk(Attachment.copyOf(held, { id: id(), ticketId: MOVED, messageId: COPIED_MESSAGE, copiedAt: NOW }));
+    await attachments.add(copy);
+    expect(copy.isAvailable).toBe(false);
+    expect(await copyFiles.execute(TEST_TENANT_ID, payloadOf({ source: held, copy }))).toEqual(TaskOutcome.completed());
+    expect(await stateOf(copy.id)).toMatchObject({ state: AttachmentState.LINKED, scanStatus });
+    expect((await attachments.findById(copy.id)).unwrap().isAvailable).toBe(false);
+  });
+
   it('is idempotent per file: a run again copies only what is still COPYING', async () => {
     const first = await fileAndCopy();
     const second = await fileAndCopy();
