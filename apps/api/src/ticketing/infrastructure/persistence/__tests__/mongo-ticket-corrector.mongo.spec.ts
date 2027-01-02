@@ -55,17 +55,23 @@ describe('MongoTicketCorrector', () => {
 
   it('corrects every copy of the contact, in closed and frozen tickets too, and raises the version so that whoever had read one before loses', async () => {
     const ids = [await ticket(1), await ticket(2, { statusCategory: 'CLOSED' }), await ticket(3, { frozenAt: SOME_DAY }), await ticket(4, { contact: { companyId: null, pii: { displayName: 'A. Rojas', email: OLDER } } })];
-    expect(await corrector.correct(ANA, { displayName: 'Ana Rojas', email: { from: WRONG, to: RIGHT } })).toBe(4);
+    expect(await corrector.correct(ANA, { displayName: 'Ana Rojas', email: { from: WRONG, to: RIGHT } })).toEqual({ tickets: 4, changed: ['NAME', 'EMAIL'] });
     expect(await copies(...ids)).toEqual(ids.map(() => ['Ana Rojas', RIGHT, 4]));
-    expect(await corrector.correct(ANA, { displayName: 'Ana Rojas', email: { from: RIGHT, to: RIGHT } })).toBe(0); // again: nothing
+    expect(await corrector.correct(ANA, { displayName: 'Ana Rojas', email: { from: RIGHT, to: RIGHT } })).toEqual({ tickets: 0, changed: [] }); // again: nothing
     expect(await copies(...ids)).toEqual(ids.map(() => ['Ana Rojas', RIGHT, 4]));
   });
 
   it('changes only what is given, and never an erased ticket, of somebody else or of another organization', async () => {
     const erased = { erasedAt: SOME_DAY, contact: { companyId: null, pii: { displayName: '', email: '' } } };
     const ids = [await ticket(1), await ticket(2, erased), await ticket(3, { contactId: toBinary(EVA) }), await ticket(4, {}, OTHER_TENANT_ID)];
-    expect(await corrector.correct(ANA, { displayName: 'Ana Rojas' })).toBe(1);
+    expect(await corrector.correct(ANA, { displayName: 'Ana Rojas' })).toEqual({ tickets: 1, changed: ['NAME'] });
     expect(await copies(...ids)).toEqual([['Ana Rojas', WRONG, 4], ['', '', 3], ['Ana Roja', WRONG, 3], ['Ana Roja', WRONG, 3]]);
+  });
+
+  it('says only what was different in some ticket, although more is given', async () => {
+    await ticket(1, { contact: { companyId: null, pii: { displayName: 'Ana Rojas', email: OLDER } } });
+    await ticket(2, { contactId: toBinary(EVA) });
+    expect(await corrector.correct(ANA, { displayName: 'Ana Rojas', email: { from: RIGHT, to: RIGHT } })).toEqual({ tickets: 1, changed: ['EMAIL'] });
   });
 
   it('takes the old addresses out of the threads of their tickets, where they are who is answered and not in copy', async () => {
@@ -75,6 +81,14 @@ describe('MongoTicketCorrector', () => {
     await thread(ids[2]!, ['luis@example.test']);
     await corrector.correct(ANA, { email: { from: WRONG, to: RIGHT } });
     expect(await threads(...ids)).toEqual([[['luis@example.test'], [], 2], [['luis@example.test'], undefined, 2], [['luis@example.test'], undefined, 1]]);
+  });
+
+  it('leaves an older address in copy of somebody else: it may be of another person by now', async () => {
+    await ticket(1, { contact: { companyId: null, pii: { displayName: 'Ana', email: OLDER } } });
+    const other = await ticket(2, { contactId: toBinary(EVA) });
+    await thread(other, [OLDER, WRONG]);
+    await corrector.correct(ANA, { email: { from: WRONG, to: RIGHT } });
+    expect(await threads(other)).toEqual([[[OLDER, RIGHT], undefined, 2]]);
   });
 
   it('puts the right one where they are in copy of somebody else, once', async () => {

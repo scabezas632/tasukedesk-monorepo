@@ -16,7 +16,7 @@ import { CorrectPerson, PreviewCorrection } from '../correcting.js';
 import type { CorrectingDeps } from '../correcting.js';
 import { GetPersonalDataRequest } from '../personal-data-request-reading.js';
 import { AnswerPersonalDataRequest, OpenPersonalDataRequest } from '../personal-data-request-writing.js';
-import type { ContactCorrection, CorrectionRefusal } from '../ports/correctors.js';
+import type { ContactCorrection, CorrectionRefusal, TicketsCorrection } from '../ports/correctors.js';
 import type { KnownContact } from '../ports/person-directory.js';
 import { PrivacyPolicy } from '../privacy.policy.js';
 
@@ -32,13 +32,13 @@ describe('correcting the data of a person (ADR-0191 §5)', () => {
   let deps: CorrectingDeps;
   let asked: unknown[];
   let corrected: Result<ContactCorrection, CorrectionRefusal>;
-  let tickets: number;
+  let tickets: TicketsCorrection;
 
   beforeEach(() => {
     store = new InMemoryPersonalDataRequestStore();
     asked = [];
-    corrected = Ok({ changed: true, displayName: 'Ana Rojas', email: 'ana@example.test', previousEmail: ANA.email });
-    tickets = 3;
+    corrected = Ok({ changed: ['NAME', 'EMAIL'], displayName: 'Ana Rojas', email: 'ana@example.test', previousEmail: ANA.email });
+    tickets = { tickets: 3, changed: ['NAME'] };
     deps = {
       requests: store,
       policy: new PrivacyPolicy(),
@@ -93,12 +93,24 @@ describe('correcting the data of a person (ADR-0191 §5)', () => {
 
   it('touches only what is sent, also when the contact was right already and only the tickets were not', async () => {
     const id = await open('RECTIFICATION', ANA.contactId);
-    corrected = Ok({ changed: false, displayName: 'Ana Rojas', email: ANA.email, previousEmail: ANA.email });
+    corrected = Ok({ changed: [], displayName: 'Ana Rojas', email: ANA.email, previousEmail: ANA.email });
     expectOk(await correct(id));
     expect(asked).toEqual([['contact', ANA.contactId, { displayName: 'Ana Rojas' }], ['tickets', ANA.contactId, { displayName: 'Ana Rojas' }]]);
-    tickets = 0; // and now nothing is wrong any more
+    tickets = { tickets: 0, changed: [] }; // and now nothing is wrong any more
     expectOk(await correct(id));
     expect(await done(id)).toEqual([{ at: NOW, by: ADA, fields: ['NAME'], tickets: 3 }]);
+  });
+
+  it('writes down only what was wrong, in the contact or in a ticket, although more is sent', async () => {
+    const id = await open('RECTIFICATION', ANA.contactId);
+    const both = { name: 'Ana Rojas', email: 'ana@example.test' };
+    corrected = Ok({ changed: [], displayName: 'Ana Rojas', email: 'ana@example.test', previousEmail: 'ana@example.test' });
+    tickets = { tickets: 2, changed: ['EMAIL'] };
+    expectOk(await correct(id, both));
+    corrected = Ok({ changed: ['EMAIL'], displayName: 'Ana Rojas', email: 'ana@example.test', previousEmail: ANA.email });
+    tickets = { tickets: 1, changed: ['NAME'] };
+    expectOk(await correct(id, both));
+    expect(await done(id)).toEqual([{ at: NOW, by: ADA, fields: ['EMAIL'], tickets: 2 }, { at: NOW, by: ADA, fields: ['NAME', 'EMAIL'], tickets: 1 }]);
   });
 
   it('refuses an address that somebody else has, and changes nothing', async () => {
@@ -119,6 +131,7 @@ describe('correcting the data of a person (ADR-0191 §5)', () => {
     const id = await open('RECTIFICATION', ANA.contactId);
     const read = async () => expectOk(await new GetPersonalDataRequest({ reader: store, agents: { displayNamesOf: () => Promise.resolve(new Map([[ADA, 'Ada Lovelace']])) }, policy: deps.policy }).execute({ actor: officer, requestId: id }));
     expect((await read()).corrected).toEqual([]);
+    corrected = Ok({ changed: ['NAME'], displayName: 'Ana Rojas', email: ANA.email, previousEmail: ANA.email });
     expectOk(await correct(id));
     expectOk(await new AnswerPersonalDataRequest(deps).execute({ actor: officer, requestId: id }));
     expect(await read()).toMatchObject({ person: null, corrected: [{ at: NOW, by: { agentId: ADA, displayName: 'Ada Lovelace' }, fields: ['NAME'], tickets: 3 }] });

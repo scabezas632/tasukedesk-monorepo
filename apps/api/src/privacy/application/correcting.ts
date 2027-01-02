@@ -2,7 +2,7 @@ import type { ActorRef } from '../../shared/kernel/actor-ref.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import { canonicalUuid } from '../../shared/kernel/uuid.js';
-import type { CorrectedField } from '../domain/correction.js';
+import { CORRECTED_FIELDS } from '../domain/correction.js';
 import type { CorrectionStateRefusal } from '../domain/personal-data-request.js';
 import { InvalidPersonalDataRequestError } from '../domain/privacy.errors.js';
 import type { PersonalDataIdentityNotCheckedError, PersonalDataNotAllowedError, PersonalDataRequestNotFoundError } from '../domain/privacy.errors.js';
@@ -66,12 +66,12 @@ export class CorrectPerson {
       const corrected = await contactCorrector.correct(contactId, { ...(displayName !== undefined && { displayName }), ...(email !== undefined && { email }) }, ctx);
       if (corrected.isErr()) return corrected;
       const contact = corrected.unwrap();
-      const tickets = await ticketCorrector.correct(contactId, {
+      const copies = await ticketCorrector.correct(contactId, {
         ...(displayName !== undefined && { displayName: contact.displayName }),
         ...(email !== undefined && { email: { from: contact.previousEmail, to: contact.email } }),
       });
-      const fields: readonly CorrectedField[] = [...(displayName === undefined ? [] : (['NAME'] as const)), ...(email === undefined ? [] : (['EMAIL'] as const))];
-      if (contact.changed || tickets > 0) request.noteCorrection({ fields, tickets }, ctx);
+      const fields = CORRECTED_FIELDS.filter((field) => contact.changed.includes(field) || copies.changed.includes(field));
+      if (fields.length > 0) request.noteCorrection({ fields, tickets: copies.tickets }, ctx);
       return Ok(undefined);
     });
   }

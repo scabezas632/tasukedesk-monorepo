@@ -1,4 +1,5 @@
 import type { ContactCorrection, ContactCorrector, CorrectedDetails, CorrectionRefusal } from '../../privacy/application/ports/correctors.js';
+import { CORRECTED_FIELDS } from '../../privacy/domain/correction.js';
 import { InvalidPersonalDataRequestError, PersonalDataAddressTakenError } from '../../privacy/domain/privacy.errors.js';
 import type { ProductReader } from '../../products/application/ports/product.reader.js';
 import type { ProductGroupRepository } from '../../products/domain/product-group.repository.js';
@@ -38,16 +39,16 @@ export class ContactsCorrector implements ContactCorrector {
     const found = await this.contacts.findById(contactId);
     if (found.isNone()) return Err(new InvalidPersonalDataRequestError('contactId'));
     const contact = found.unwrap();
-    const previousEmail = contact.email;
+    const before = contact.toSnapshot();
     const decided = contact.changeDetails(details, ctx);
     if (decided.isErr()) return Err(new InvalidPersonalDataRequestError(decided.unwrapErr().field === 'email' ? 'email' : 'name'));
-    const { changed } = decided.unwrap();
     const { displayName, email } = contact.toSnapshot();
-    if (email !== previousEmail && (await this.contacts.findByEmail(email)).isSome()) return Err(new PersonalDataAddressTakenError());
-    if (changed) {
+    const changed = CORRECTED_FIELDS.filter((field) => (field === 'NAME' ? displayName !== before.displayName : email !== before.email));
+    if (changed.includes('EMAIL') && (await this.contacts.findByEmail(email)).isSome()) return Err(new PersonalDataAddressTakenError());
+    if (decided.unwrap().changed) {
       const saved = await this.contacts.save(contact);
       if (saved.isErr()) return Err(saved.unwrapErr() instanceof ConcurrencyError ? new ConcurrencyError('Contact', contactId) : new PersonalDataAddressTakenError()); // somebody took it meanwhile
     }
-    return Ok({ changed, displayName, email, previousEmail });
+    return Ok({ changed, displayName, email, previousEmail: before.email });
   }
 }

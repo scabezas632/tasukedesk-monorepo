@@ -2,7 +2,8 @@ import { NOBODY_MARKED } from './erasure-plan.js';
 import type { PersonMarks } from './erasure-plan.js';
 
 /** What of a person is corrected (ADR-0191 §5). What they wrote is not: a message says what was said. */
-export type CorrectedField = 'NAME' | 'EMAIL';
+export const CORRECTED_FIELDS = ['NAME', 'EMAIL'] as const;
+export type CorrectedField = (typeof CORRECTED_FIELDS)[number];
 
 export interface CorrectionCounts {
   readonly fields: readonly CorrectedField[];

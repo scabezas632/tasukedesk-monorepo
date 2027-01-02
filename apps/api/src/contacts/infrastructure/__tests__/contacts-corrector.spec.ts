@@ -45,9 +45,9 @@ describe('ContactsCorrector', () => {
   };
 
   it('corrects what is given, as a contact keeps it, and says what was there', async () => {
-    expect(expectOk(await corrector.correct(ana, { displayName: ' Ana Rojas ', email: 'Ana@Example.test' }, ctx))).toEqual({ changed: true, displayName: 'Ana Rojas', email: 'ana@example.test', previousEmail: 'ana@exmaple.test' });
+    expect(expectOk(await corrector.correct(ana, { displayName: ' Ana Rojas ', email: 'Ana@Example.test' }, ctx))).toEqual({ changed: ['NAME', 'EMAIL'], displayName: 'Ana Rojas', email: 'ana@example.test', previousEmail: 'ana@exmaple.test' });
     expect(await details(ana)).toEqual(['Ana Rojas', 'ana@example.test']);
-    expect(expectOk(await corrector.correct(ana, { displayName: 'Ana Rojas' }, ctx))).toEqual({ changed: false, displayName: 'Ana Rojas', email: 'ana@example.test', previousEmail: 'ana@example.test' });
+    expect(expectOk(await corrector.correct(ana, { displayName: 'Ana Rojas' }, ctx))).toEqual({ changed: [], displayName: 'Ana Rojas', email: 'ana@example.test', previousEmail: 'ana@example.test' });
   });
 
   it('refuses the address of somebody else, also one that they took at the same time', async () => {
