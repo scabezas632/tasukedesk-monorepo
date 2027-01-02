@@ -21,6 +21,7 @@ let saveFails: boolean;
 let catalogFails: boolean;
 let agent: { platformAdmin: boolean; privacyOfficer?: boolean; memberships: { productId: string; role: string }[] };
 let selfHosted: boolean;
+let stopped: unknown;
 
 const workspace = () => ({
   me: { status: ref('success'), error: ref(undefined), refresh: vi.fn(() => Promise.resolve()) },
@@ -37,6 +38,7 @@ beforeEach(() => {
   catalogFails = false;
   agent = { platformAdmin: true, memberships: [] };
   selfHosted = true;
+  stopped = { items: [] };
   toasts.value = [];
   api = vi.fn((url: string, options?: { method?: string; query?: Record<string, unknown>; body?: unknown }) => {
     if (url === '/api/privacy/retention' && options?.method === 'PUT') {
@@ -45,6 +47,11 @@ beforeEach(() => {
       return Promise.resolve(periods);
     }
     if (url === '/api/privacy/retention') return Promise.resolve(periods);
+    if (url.startsWith('/api/privacy/retention/external-copies')) {
+      if (options?.method === undefined) return stopped instanceof Error ? Promise.reject(stopped) : Promise.resolve(stopped);
+      stopped = { items: [] };
+      return Promise.resolve(undefined);
+    }
     if (url === '/api/platform/products') return catalogFails ? Promise.reject(new Error('down')) : Promise.resolve({ items: CATALOG });
     if (url === '/api/privacy/retention/preview') return Promise.resolve({ tickets: 5, discarded: 1 });
     if (url === '/api/installation/attachment-retention' && options?.method === 'PUT') {
@@ -152,6 +159,52 @@ describe('the «Retención de datos» page', () => {
     expect(dataPanel(wrapper).$props.editable).toBe(false);
     expect(wrapper.find('[data-part="attachment-retention"]').exists()).toBe(false);
     wrapper.unmount();
+  });
+
+  describe('what is left outside of the tickets that expired (ADR-0191 §7)', () => {
+    const copy = { id: 'c1', ticketId: 't1', ticketNumber: 'IBU-1', place: '#soporte', url: 'https://slack.example/1' };
+    const card = '[data-part="expired-copies"]';
+    beforeEach(() => {
+      agent = { platformAdmin: false, privacyOfficer: true, memberships: [] };
+      stopped = { items: [{ destination: 'SLACK', reason: 'DISCONNECTED', count: 52, copies: [copy] }, { destination: 'GMAIL', reason: 'NOT_KNOWN', count: 1, copies: [{ ...copy, place: null, url: null }] }] };
+    });
+
+    it('is read only by who attends the requests, and takes no place when there is nothing', async () => {
+      agent = { platformAdmin: true, privacyOfficer: false, memberships: [] };
+      const administrator = mountPage();
+      await flushPromises();
+      expect(administrator.find(card).exists()).toBe(false);
+      expect(api).not.toHaveBeenCalledWith('/api/privacy/retention/external-copies');
+      agent = { platformAdmin: false, privacyOfficer: true, memberships: [] };
+      stopped = { items: [] };
+      const officer = mountPage();
+      await flushPromises();
+      expect(officer.find(card).exists()).toBe(false);
+    });
+
+    it.each([
+      ['retry-expired', '/api/privacy/retention/external-copies/SLACK/DISCONNECTED/retry', 'POST', undefined, 'Esas copias se intentan eliminar de nuevo.'],
+      ['erased-expired', '/api/privacy/retention/external-copies/SLACK/DISCONNECTED', 'PUT', { ids: ['c1'] }, 'Anotamos que esas copias ya no están.'],
+    ])('says what is left and why, and %s', async (button, url, method, body, told) => {
+      const wrapper = mountPage();
+      await flushPromises();
+      const [slack, gmail] = wrapper.findAll('[data-part="stopped-copies"]');
+      for (const words of ['Slack', '52 copias', 'Slack está desconectado.', 'IBU-1, en #soporte', 'Y 51 más: aparecen cuando marques estas.']) expect(slack!.text()).toContain(words);
+      expect(gmail!.find('[data-part="retry-expired"]').exists()).toBe(false);
+      await slack!.get(`[data-part="${button}"]`).trigger('click');
+      await flushPromises();
+      expect(api.mock.calls.filter(([asked, options]) => asked === url && options?.method === method).map(([, options]) => options?.body as unknown)).toEqual([body]);
+      expect(toasts.value.map(({ message }) => message)).toEqual([told]);
+      expect(wrapper.find(card).exists()).toBe(false);
+    });
+
+    it('says that it could not be read, and leaves the periods as they are', async () => {
+      stopped = new Error('down');
+      const wrapper = mountPage();
+      await flushPromises();
+      expect(wrapper.find('[data-part="expired-copies-unread"]').exists()).toBe(true);
+      expect(wrapper.find('[data-part="data-retention"]').exists()).toBe(true);
+    });
   });
 
   it('offers no form while the products could not be read: saving would take away the period of each one', async () => {

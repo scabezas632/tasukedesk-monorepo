@@ -7,11 +7,15 @@ import type {
   ConfigureDataRetentionRequest,
   DataRetention,
   DataRetentionPreview,
+  ExpiredCopies,
   PreviewDataRetentionRequest,
 } from '@tasuke/sdk';
 import ConfigPage from '../../components/config/ConfigPage.vue';
 import AttachmentRetentionPanel from '../../components/installation/AttachmentRetentionPanel.vue';
 import DataRetentionPanel from '../../components/privacy/DataRetentionPanel.vue';
+import ExpiredCopiesCard from '../../components/privacy/ExpiredCopiesCard.vue';
+import UiNotice from '../../components/ui/UiNotice.vue';
+import type { ExpiredCopiesAction } from '../../utils/external-copies';
 import { administersAnyProduct, readsRetention } from '../../utils/navigation';
 import type { ProductChoice } from '../../utils/platform-admin';
 import { platformScreenState } from '../../utils/platform-screen';
@@ -53,6 +57,21 @@ const filesPreviewOf = (terms: Pick<ConfigureAttachmentRetentionRequest, 'days' 
 const defaultFiles = computed(() => (files.data.value?.configured === false ? files.data.value : null));
 const defaultFilesPreview = useAsyncData('attachment-retention-preview', () => (defaultFiles.value === null ? Promise.resolve(null) : filesPreviewOf(defaultFiles.value)), { watch: [defaultFiles] });
 
+// What was left outside of the tickets that expired is for who attends the requests, and for nobody else. That it cannot be read stops nothing of the page.
+const attends = computed(() => agent.value?.privacyOfficer === true);
+const copies = useAsyncData('expired-copies', () => (attends.value ? api<ExpiredCopies>('/api/privacy/retention/external-copies') : Promise.resolve(null)), { watch: [attends] });
+async function actOnCopies(action: ExpiredCopiesAction): Promise<void> {
+  const { kind, destination, reason } = action;
+  const url = `/api/privacy/retention/external-copies/${destination}/${reason}`;
+  try {
+    await (action.kind === 'retry' ? api(`${url}/retry`, { method: 'POST' }) : api(url, { method: 'PUT', body: { ids: action.ids } }));
+    pushToast({ kind: 'success', message: t(`privacy.external.expired.toast.${kind}`) });
+  } catch (error) {
+    pushToast({ kind: 'error', message: t(problemMessageKey(problemCode(error), (key) => te(key))) });
+  }
+  await copies.refresh();
+}
+
 const failure = (error: unknown): string | undefined => (error === undefined || error === null ? undefined : problemCode(error));
 const screen = computed(() =>
   platformScreenState({
@@ -63,7 +82,7 @@ const screen = computed(() =>
     dataReady: Boolean(data.data.value) && (!editable.value || Boolean(catalog.data.value)) && (!readsFiles.value || Boolean(files.data.value)),
   }),
 );
-const retry = (): Promise<unknown> => Promise.all([me.refresh(), editable.value ? catalog.refresh() : undefined, entitled.value ? data.refresh() : undefined, readsFiles.value ? files.refresh() : undefined]);
+const retry = (): Promise<unknown> => Promise.all([me.refresh(), editable.value ? catalog.refresh() : undefined, entitled.value ? data.refresh() : undefined, attends.value ? copies.refresh() : undefined, readsFiles.value ? files.refresh() : undefined]);
 
 const saving = ref<'data' | 'files'>();
 /** The change was made once the API answers: a read that fails afterwards is the error of the page, never an error toast of the change. */
@@ -105,6 +124,18 @@ const saveFiles = (value: ConfigureAttachmentRetentionRequest): Promise<void> =>
       :preview-of="dataPreviewOf"
       :busy="saving === 'data'"
       @save="saveData"
+    />
+    <UiNotice
+      v-if="copies.error.value"
+      tone="warning"
+      data-part="expired-copies-unread"
+    >
+      {{ t('privacy.external.expired.unread') }}
+    </UiNotice>
+    <ExpiredCopiesCard
+      v-else-if="copies.data.value && copies.data.value.items.length > 0"
+      :items="copies.data.value.items"
+      :act="actOnCopies"
     />
     <AttachmentRetentionPanel
       v-if="files.data.value"

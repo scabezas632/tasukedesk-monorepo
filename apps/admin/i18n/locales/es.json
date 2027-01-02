@@ -11300,6 +11300,7 @@
       "WAITING": "El borrado comienza el {date}",
       "ERASING": "Borrando",
       "STOPPED": "El borrado se detuvo",
+      "REMOVING": "Eliminando las copias de afuera",
       "COPIES": "Eliminar las copias de afuera",
       "FILE": "Preparar el archivo",
       "PREPARING": "Preparando el archivo",
@@ -11582,14 +11583,14 @@
     },
     "external": {
       "title": "Copias fuera de Tasuke Desk",
-      "purpose": "Tasuke Desk no puede eliminarlas: hay que hacerlo a mano en cada lugar, y la solicitud no se cierra mientras falte una.",
+      "purpose": "Cuando termina el borrado, Tasuke Desk elimina lo que copió ahí. Lo que no pueda queda aquí con su motivo, y la solicitud no se cierra mientras falte algo.",
       "destinations": {
         "SLACK": "Slack",
         "LINEAR": "Linear",
         "GMAIL": "Gmail"
       },
       "copies": "Una copia | {count} copias",
-      "after": "Cuando el borrado comience verás dónde está cada una.",
+      "after": "Cuando el borrado comience verás cómo va cada una.",
       "none": "No hay copias en Slack, en Linear ni en Gmail.",
       "place": "{ticket}, en {place}",
       "open": "Abrir",
@@ -11599,13 +11600,48 @@
       "pending": "Todavía están",
       "pendingOf": "Las copias de {destination} todavía están",
       "done": "Eliminadas el {date} por {who}",
-      "todo": "Falta eliminarlas",
+      "todo": "Falta eliminar una a mano | Falta eliminar {count} a mano",
       "impossibleTitle": "Lo que ya no se puede recuperar",
       "impossible": {
         "mail": "Los correos enviados: están en la casilla de quien los recibió.",
-        "ai": "Lo que leyó un asistente de IA conectado: está en la cuenta de quien lo usó."
+        "ai": "Lo que leyó un asistente de IA conectado: está en la cuenta de quien lo usó.",
+        "directMessages": "Los mensajes directos de Slack que Tasuke Desk envió antes de anotar cuáles eran: no sabe cómo encontrarlos."
       },
-      "showAll": "Ver las {count} copias"
+      "showAll": "Ver las {count} copias",
+      "directMessages": "{ticket}, en mensajes directos",
+      "doneByItself": "Las eliminó Tasuke Desk el {date}",
+      "waiting": "Se eliminan al terminar el borrado",
+      "working": "Tasuke Desk las está eliminando",
+      "removed": "Una ya no está. | {count} ya no están.",
+      "removing": "Tasuke Desk está eliminando una. | Tasuke Desk está eliminando {count}.",
+      "toRemove": "Tasuke Desk eliminará una al terminar el borrado. | Tasuke Desk eliminará {count} al terminar el borrado.",
+      "afterRest": "Después podrás decir que ya eliminaste las demás.",
+      "retry": "Reintentar",
+      "retryOf": "Reintentar con las copias de {destination}",
+      "reasons": {
+        "PEOPLE_WROTE": "Tasuke Desk eliminó lo suyo y queda lo que escribieron otras personas. Revisa si dice algo de la persona.",
+        "DISCONNECTED": "{destination} está desconectado. Vuelve a conectarlo y reintenta, o elimínalas a mano.",
+        "NOT_ALLOWED": "Tasuke Desk no llega a ellas en {destination}, o no tiene permiso para eliminarlas. Revisa su acceso y reintenta, o elimínalas a mano.",
+        "NOT_KNOWN": "Tasuke Desk no sabe cuáles son. Búscalas y elimínalas a mano.",
+        "FAILED": "No se pudo eliminarlas, después de intentarlo durante un día.",
+        "SOMEBODY_ELSES": "Son de tickets de otras personas. Elimina a mano solo lo que sea de la persona.",
+        "SAID": "Todavía están: hay que eliminarlas a mano."
+      },
+      "expired": {
+        "title": "Copias de tickets vencidos",
+        "purpose": "Los datos de estos tickets se eliminaron al cumplirse su plazo, pero Tasuke Desk no pudo eliminar estas copias de afuera.",
+        "unread": "No pudimos leer las copias de los tickets vencidos.",
+        "more": "Y una más: aparece cuando marques estas. | Y {count} más: aparecen cuando marques estas.",
+        "toast": {
+          "retry": "Esas copias se intentan eliminar de nuevo.",
+          "erased": "Anotamos que esas copias ya no están."
+        }
+      },
+      "issues": {
+        "EMPTY": "Sus issues se vacían.",
+        "DELETE": "Sus issues se eliminan completos."
+      },
+      "unread": "Todavía no sabemos cuántas copias hay."
     },
     "actions": {
       "confirm": "Eliminar sus datos",
@@ -11655,7 +11691,18 @@
         "text": "Comienza en 24 horas y hasta entonces se puede cancelar. Después no hay vuelta atrás: nadie podrá recuperar lo eliminado.",
         "counts": "Se elimina: {counts}",
         "label": "Escribe {number} para confirmar",
-        "submit": "Eliminar sus datos"
+        "submit": "Eliminar sus datos",
+        "issues": {
+          "legend": "Sus issues de Linear",
+          "EMPTY": {
+            "label": "Vaciarlos",
+            "hint": "Quedan para el equipo que trabaja en ellos, sin el asunto, la descripción ni los comentarios de Tasuke Desk. Linear guarda las versiones anteriores de la descripción, y quien lee el issue puede abrirlas."
+          },
+          "DELETE": {
+            "label": "Eliminarlos",
+            "hint": "Se van completos, también lo que escribió el equipo. Linear los guarda 30 días en su papelera."
+          }
+        }
       },
       "cancel": {
         "title": "Cancelar el borrado",
@@ -11692,7 +11739,8 @@
       "cancel": "El borrado quedó cancelado.",
       "retry": "El borrado se intenta de nuevo.",
       "erasedOutside": "Anotamos que esas copias ya no están.",
-      "pendingOutside": "Esas copias vuelven a estar pendientes."
+      "pendingOutside": "Esas copias vuelven a estar pendientes.",
+      "retryOutside": "Esas copias se intentan eliminar de nuevo."
     }
   }
 }

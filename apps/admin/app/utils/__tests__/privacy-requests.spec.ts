@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { i18n } from '../../test-support/setup';
-import { correction, dataFile, disclosure, freeze, FROZEN, NOW, officer, preview, request, run, steps } from '../../components/privacy/__tests__/privacy-fixtures';
+import { correction, dataFile, disclosure, freeze, FROZEN, NOW, officer, outside, preview, request, run, steps } from '../../components/privacy/__tests__/privacy-fixtures';
 import { setDisplayTimeZone } from '../format';
 import { daysLeft, dueWords, mayExtend, missingForFile, missingForPerson, missingOf, privacyRequestOf, progressOf } from '../privacy-requests';
 
@@ -30,8 +30,13 @@ describe('what a personal data request waits for', () => {
     ['one part failed', request({ run: run({ startedAt: '2027-01-20T14:00:00.000Z', steps: [{ context: 'ticketing', state: 'FAILED', at: '2027-01-20T14:01:00.000Z', remaining: 3 }] }) }), 'STOPPED'],
     [
       'a copy outside is left',
-      request({ run: run({ startedAt: '2027-01-19T14:00:00.000Z', finishedAt: '2027-01-19T14:05:00.000Z', steps: steps('DONE'), external: [{ destination: 'SLACK', count: 1, copies: [], doneAt: null, doneBy: null }] }) }),
+      request({ run: run({ startedAt: '2027-01-19T14:00:00.000Z', finishedAt: '2027-01-19T14:05:00.000Z', steps: steps('DONE'), external: [{ destination: 'SLACK', count: 1, copies: [outside()], doneAt: null, doneBy: null }] }) }),
       'COPIES',
+    ],
+    [
+      'the copies outside are being removed',
+      request({ run: run({ startedAt: '2027-01-19T14:00:00.000Z', finishedAt: '2027-01-19T14:05:00.000Z', steps: steps('DONE'), external: [{ destination: 'SLACK', count: 2, copies: [outside({ state: 'PENDING', reason: null }), outside({ state: 'REMOVED', reason: null })], doneAt: null, doneBy: null }] }) }),
+      'REMOVING',
     ],
     ['only the answer is left', request({ run: run({ startedAt: '2027-01-19T14:00:00.000Z', finishedAt: '2027-01-19T14:05:00.000Z', steps: steps('DONE') }) }), 'ANSWER'],
     ['it was answered', request({ outcome: { result: 'ANSWERED', reason: null, at: '2027-01-20T14:00:00.000Z', by: { agentId: 'a1', displayName: 'Grace' } } }), 'ANSWERED'],

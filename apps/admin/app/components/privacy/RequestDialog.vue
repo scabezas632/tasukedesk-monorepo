@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { ErasurePreview, PersonalDataRequest } from '@tasuke/sdk';
-import { countsWords, EXTENSION_REASONS, FILE_LANGUAGES, IDENTITY_CHECKS, isForFile, KEEP_REASONS, REJECTION_REASONS } from '../../utils/privacy-requests';
-import type { FileLanguage, PrivacyAction, SubmitPrivacy } from '../../utils/privacy-requests';
+import { countsWords, EXTENSION_REASONS, FILE_LANGUAGES, IDENTITY_CHECKS, isForFile, ISSUE_ENDINGS, KEEP_REASONS, REJECTION_REASONS } from '../../utils/privacy-requests';
+import type { FileLanguage, IssueEnding, PrivacyAction, SubmitPrivacy } from '../../utils/privacy-requests';
 import ConfigDialog from '../config/ConfigDialog.vue';
 import UiInput from '../ui/UiInput.vue';
 import UiNotice from '../ui/UiNotice.vue';
+import UiOptionCards from '../ui/UiOptionCards.vue';
 import UiSelect from '../ui/UiSelect.vue';
 
 /**
@@ -27,6 +28,8 @@ const CHOICES: Partial<Record<Asked['what'], readonly [values: readonly string[]
 /** The last thing asked: a dialog that closes keeps its words until it is gone. */
 const shown = ref<Asked>({ what: 'answer' });
 const value = ref('');
+/** ADR-0191 §7: what happens with the issues of Linear, asked only when there is one. */
+const issues = ref<IssueEnding>('EMPTY');
 /** What is known already, or the language the officer reads in. */
 function firstOf({ what: asks }: Asked): string {
   if (asks === 'identity') return props.request.identityCheck ?? '';
@@ -40,6 +43,7 @@ watch(
     if (asked === undefined) return;
     shown.value = asked;
     value.value = firstOf(asked);
+    issues.value = 'EMPTY';
     error.value = undefined;
   },
 );
@@ -52,6 +56,8 @@ const options = computed(() => {
 /** Closing takes the file with it. */
 const text = computed(() => t(what.value === 'answer' && isForFile(props.request) ? 'privacy.dialogs.answer.fileText' : `privacy.dialogs.${what.value}.text`));
 const notTaken = computed(() => what.value === 'answer' && props.request.file?.state === 'READY' && props.request.file.downloads === 0);
+const hasIssues = computed(() => props.preview?.external.some(({ destination, copies }) => destination === 'LINEAR' && copies > 0) === true);
+const endings = computed(() => ISSUE_ENDINGS.map((ending) => ({ value: ending, label: t(`privacy.dialogs.confirm.issues.${ending}.label`), hint: t(`privacy.dialogs.confirm.issues.${ending}.hint`) })));
 const typed = computed(() => value.value.trim().toUpperCase() === props.request.number);
 const complete = computed(() => (what.value === 'confirm' ? typed.value : options.value === undefined || value.value !== ''));
 
@@ -65,7 +71,7 @@ function actionOf(asked: Asked): PrivacyAction {
     case 'keep':
       return { kind: 'keep', ticketId: asked.ticketId, reason: value.value };
     case 'confirm':
-      return { kind: 'confirm', number: props.request.number };
+      return { kind: 'confirm', number: props.request.number, ...(hasIssues.value && { issues: issues.value }) };
     case 'file':
       return { kind: 'file', language: value.value as FileLanguage };
     default:
@@ -107,6 +113,15 @@ async function send(): Promise<void> {
       >
         {{ t('privacy.dialogs.confirm.counts', { counts: countsWords(preview.counts, t) }) }}
       </p>
+      <UiOptionCards
+        v-if="hasIssues"
+        v-model="issues"
+        stacked
+        name="linear-issues"
+        :legend="t('privacy.dialogs.confirm.issues.legend')"
+        :options="endings"
+        data-part="issue-ending"
+      />
       <UiInput
         v-model="value"
         required

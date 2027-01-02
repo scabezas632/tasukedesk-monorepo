@@ -21,6 +21,8 @@ export const FILE_LANGUAGES = ['es', 'en'] as const satisfies readonly FileLangu
 export type DataFreeze = NonNullable<PersonalDataRequest['frozen']>;
 export type ContactToCorrect = Pick<CorrectionPreview['contacts'][number], 'contactId' | 'displayName' | 'email'>;
 export type Destination = ErasurePreview['external'][number]['destination'];
+export type IssueEnding = ErasureRun['issues'];
+export const ISSUE_ENDINGS = ['EMPTY', 'DELETE'] as const satisfies readonly IssueEnding[];
 
 export const requestPath = (id: string): string => `${PRIVACY_HOME}/${encodeURIComponent(id)}`;
 export const titleOf = ({ number, kind }: Pick<PersonalDataRequest, 'number' | 'kind'>, t: Translate): string => t('privacy.titleOf', { number, kind: t(`privacy.kinds.${kind}`, {}) });
@@ -28,7 +30,7 @@ export const titleOf = ({ number, kind }: Pick<PersonalDataRequest, 'number' | '
 export const whoWords = ({ displayName }: { readonly displayName: string | null }, t: Translate): string => displayName ?? t('privacy.someone', {});
 
 /** What a request waits for, or how it ended. */
-export type RequestProgress = 'CHECK_IDENTITY' | 'CONFIRM' | 'WAITING' | 'ERASING' | 'STOPPED' | 'COPIES' | 'FILE' | 'PREPARING' | 'FILE_FAILED' | 'FREEZE' | 'CORRECT' | 'ANSWER' | 'ANSWERED' | 'REJECTED';
+export type RequestProgress = 'CHECK_IDENTITY' | 'CONFIRM' | 'WAITING' | 'ERASING' | 'STOPPED' | 'REMOVING' | 'COPIES' | 'FILE' | 'PREPARING' | 'FILE_FAILED' | 'FREEZE' | 'CORRECT' | 'ANSWER' | 'ANSWERED' | 'REJECTED';
 
 /** An erasure starts within the minute of its hour: longer than this, something is wrong, and somebody can ask for it. */
 const LATE_MS = 15 * 60_000;
@@ -53,7 +55,7 @@ function fileProgress(file: DataFile | null): RequestProgress {
 export function progressOf({ kind, identityCheck, run, file, frozen, corrected, outcome }: PersonalDataRequest, now: number): RequestProgress {
   if (outcome !== null) return outcome.result;
   if (run !== null) {
-    if (run.finishedAt !== null) return copiesLeft(run) ? 'COPIES' : 'ANSWER';
+    if (run.finishedAt !== null) return copiesProgress(run);
     if (run.startedAt === null) return startsLate(run, now) ? 'STOPPED' : 'WAITING';
     return run.steps.some(({ state }) => state === 'FAILED') ? 'STOPPED' : 'ERASING';
   }
@@ -72,6 +74,11 @@ export function progressWords(request: PersonalDataRequest, now: number, locale:
 }
 
 const copiesLeft = ({ external }: ErasureRun): boolean => external.some(({ doneAt }) => doneAt === null);
+/** Tasuke Desk erases them by itself: somebody is asked as soon as one is for them. */
+function copiesProgress(run: ErasureRun): RequestProgress {
+  if (!copiesLeft(run)) return 'ANSWER';
+  return run.external.every(({ doneAt, copies }) => doneAt !== null || (copies.length > 0 && copies.every(({ state }) => state !== 'BY_HAND'))) ? 'REMOVING' : 'COPIES';
+}
 
 /** A day has no hour: it is the same one in every zone. */
 export const requestDayWords = (day: string, locale: string): string => formatDate(`${day}T00:00:00Z`, locale, 'UTC');
@@ -158,9 +165,10 @@ export type PrivacyAction =
   | { readonly kind: 'doNotAccept'; readonly ticketId: string }
   | { readonly kind: 'freeze' }
   | { readonly kind: 'correct'; readonly contactId: string; readonly name?: string; readonly email?: string }
-  | { readonly kind: 'confirm'; readonly number: string }
+  | { readonly kind: 'confirm'; readonly number: string; readonly issues?: IssueEnding }
   | { readonly kind: 'cancel' }
   | { readonly kind: 'retry' }
+  | { readonly kind: 'retryOutside'; readonly destination: Destination }
   | { readonly kind: 'erasedOutside'; readonly destination: Destination }
   | { readonly kind: 'pendingOutside'; readonly destination: Destination };
 
@@ -209,11 +217,13 @@ export function privacyRequestOf(id: string, action: PrivacyAction): PrivacyCall
       return { url: `${base}/correction`, method: 'POST', body: { contactId, ...(name !== undefined && { name }), ...(email !== undefined && { email }) } };
     }
     case 'confirm':
-      return { url: `${base}/erasure/confirmation`, method: 'POST', body: { number: action.number } };
+      return { url: `${base}/erasure/confirmation`, method: 'POST', body: { number: action.number, ...(action.issues !== undefined && { issues: action.issues }) } };
     case 'cancel':
       return { url: `${base}/erasure/confirmation`, method: 'DELETE' };
     case 'retry':
       return { url: `${base}/erasure/retry`, method: 'POST' };
+    case 'retryOutside':
+      return { url: `${base}/external-copies/${action.destination}/retry`, method: 'POST' };
     case 'erasedOutside':
       return { url: `${base}/external-copies/${action.destination}`, method: 'PUT' };
     case 'pendingOutside':

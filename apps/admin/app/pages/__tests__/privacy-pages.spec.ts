@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import type { PersonalDataRequest } from '@tasuke/sdk';
 import es from '../../../i18n/locales/es.json';
-import { correction, dataFile, disclosure, found, freeze, FROZEN, NOW, officer, preview, request, run, steps } from '../../components/privacy/__tests__/privacy-fixtures';
+import { correction, dataFile, disclosure, found, freeze, FROZEN, NOW, officer, outside, preview, request, run, steps } from '../../components/privacy/__tests__/privacy-fixtures';
 import { setDisplayTimeZone } from '../../utils/format';
 import { toasts } from '../../utils/toasts';
 import ListPage from '../platform/privacy/index.vue';
@@ -334,26 +334,122 @@ describe('the page of a request', () => {
     expect(sent('POST', `${base}/erasure/retry`)).toHaveLength(1);
   });
 
-  it('does not close a request while a copy outside is left, and says where each one is', async () => {
-    const slack = { destination: 'SLACK' as const, count: 2, copies: [{ ticketId: 't2', ticketNumber: 'IBU-2', place: '#soporte', url: 'https://slack.example/1' }, { ticketId: 't1', ticketNumber: 'IBU-1', place: null, url: null }], doneAt: null, doneBy: null };
+  describe('the copies outside (ADR-0191 §7)', () => {
     const over = { startedAt: '2027-01-19T14:00:00.000Z', finishedAt: '2027-01-19T14:05:00.000Z', steps: steps('DONE') };
-    answers[`GET ${base}`] = request({ run: run({ ...over, external: [slack] }) });
-    const wrapper = await open(RequestPage);
-    const copies = wrapper.findAll(part('external-copy'));
-    expect(copies[0]!.text()).toContain('IBU-2, en #soporte');
-    expect(copies[0]!.get('a').attributes()).toMatchObject({ href: 'https://slack.example/1', target: '_blank', rel: 'noopener noreferrer' });
-    expect(copies[1]!.find('a').exists()).toBe(false);
-    expect(wrapper.get(part('answer')).attributes('disabled')).toBeDefined();
-    answers[`GET ${base}`] = request({ run: run({ ...over, external: [{ ...slack, doneAt: '2027-01-20T10:00:00.000Z', doneBy: { agentId: 'a1', displayName: 'Grace Hopper' } }] }) });
-    await wrapper.get(part('erased-outside')).trigger('click');
-    await flushPromises();
-    expect(sent('PUT', `${base}/external-copies/SLACK`)).toHaveLength(1);
-    expect(wrapper.get(part('external')).text()).toContain('Eliminadas el 20 ene 2027 por Grace Hopper');
-    await wrapper.get(part('answer')).trigger('click');
-    expect(dialog(wrapper).text()).toContain(copy.dialogs.answer.text);
-    await dialog(wrapper).get('form').trigger('submit');
-    await flushPromises();
-    expect(sent('POST', `${base}/answer`)).toHaveLength(1);
+    const slack = { destination: 'SLACK' as const, count: 2, copies: [outside(), outside({ ticketId: 't1', ticketNumber: 'IBU-1', place: null, url: null })], doneAt: null, doneBy: null };
+    const slackOf = (wrapper: VueWrapper) => wrapper.get(part('outside-SLACK'));
+
+    it('does not close a request while one is left, says where each one is and why, and lets somebody say that they erased them', async () => {
+      answers[`GET ${base}`] = request({ run: run({ ...over, external: [slack] }) });
+      const wrapper = await open(RequestPage);
+      expect(slackOf(wrapper).text()).toContain('Falta eliminar 2 a mano');
+      expect(slackOf(wrapper).get(part('outside-reason')).text()).toContain('Slack está desconectado. Vuelve a conectarlo y reintenta, o elimínalas a mano.');
+      const copies = wrapper.findAll(part('external-copy'));
+      expect(copies[0]!.text()).toContain('IBU-2, en #soporte');
+      expect(copies[0]!.get('a').attributes()).toMatchObject({ href: 'https://slack.example/1', target: '_blank', rel: 'noopener noreferrer' });
+      expect(copies[1]!.text()).toBe('IBU-1, en mensajes directos');
+      expect(copies[1]!.find('a').exists()).toBe(false);
+      expect(wrapper.get(part('answer')).attributes('disabled')).toBeDefined();
+      answers[`GET ${base}`] = request({ run: run({ ...over, external: [{ ...slack, copies: [], doneAt: '2027-01-20T10:00:00.000Z', doneBy: { agentId: 'a1', displayName: 'Grace Hopper' } }] }) });
+      await wrapper.get(part('erased-outside')).trigger('click');
+      await flushPromises();
+      expect(sent('PUT', `${base}/external-copies/SLACK`)).toHaveLength(1);
+      expect(slackOf(wrapper).text()).toContain('Eliminadas el 20 ene 2027 por Grace Hopper');
+      await wrapper.get(part('answer')).trigger('click');
+      expect(dialog(wrapper).text()).toContain(copy.dialogs.answer.text);
+      await dialog(wrapper).get('form').trigger('submit');
+      await flushPromises();
+      expect(sent('POST', `${base}/answer`)).toHaveLength(1);
+    });
+
+    it('says what Tasuke Desk erased by itself, which somebody may still deny', async () => {
+      answers[`GET ${base}`] = request({ run: run({ ...over, external: [{ ...slack, copies: [], doneAt: '2027-01-20T10:00:00.000Z' }] }) });
+      const wrapper = await open(RequestPage);
+      expect(slackOf(wrapper).text()).toContain('Las eliminó Tasuke Desk el 20 ene 2027');
+      await wrapper.get(part('pending-outside')).trigger('click');
+      await flushPromises();
+      expect(sent('DELETE', `${base}/external-copies/SLACK`)).toHaveLength(1);
+    });
+
+    it('asks nothing of anybody while they are being erased', async () => {
+      const going = { ...slack, copies: [outside({ state: 'PENDING', reason: null }), outside({ state: 'REMOVED', reason: null })] };
+      answers[`GET ${base}`] = request({ run: run({ ...over, external: [going] }) });
+      const wrapper = await open(RequestPage);
+      expect(slackOf(wrapper).text()).toContain(copy.external.working);
+      for (const gone of ['external-copy', 'erased-outside', 'retry-outside', 'pending-outside']) expect(wrapper.find(part(gone)).exists()).toBe(false);
+      answers[`GET ${base}`] = request({ run: run({ startedAt: over.startedAt, external: [going] }) });
+      expect(slackOf(await open(RequestPage)).text()).toContain(copy.external.waiting);
+    });
+
+    it('tries again what stopped, and lists only what is for a person, by its reason', async () => {
+      const copies = [outside({ state: 'REMOVED', reason: null }), outside({ state: 'PENDING', reason: null }), outside({ reason: 'PEOPLE_WROTE' }), outside({ ticketId: 't5', ticketNumber: 'IBU-5', reason: 'SOMEBODY_ELSES' })];
+      answers[`GET ${base}`] = request({ run: run({ ...over, external: [{ ...slack, count: 4, copies }] }) });
+      const wrapper = await open(RequestPage);
+      expect(wrapper.findAll(part('external-copy'))).toHaveLength(2);
+      expect(wrapper.findAll(part('outside-reason')).map((group) => group.get('p').text())).toEqual([copy.external.reasons.PEOPLE_WROTE, copy.external.reasons.SOMEBODY_ELSES]);
+      expect(wrapper.get(part('outside-rest')).text()).toBe('Una ya no está. Tasuke Desk está eliminando una. Después podrás decir que ya eliminaste las demás.');
+      expect(wrapper.find(part('erased-outside')).exists()).toBe(false); // it would settle the one on its way too
+      await wrapper.get(part('retry-outside')).trigger('click');
+      await flushPromises();
+      expect(sent('POST', `${base}/external-copies/SLACK/retry`)).toHaveLength(1);
+      expect(toasts.value.map(({ message }) => message)).toEqual([copy.toast.retryOutside]);
+    });
+
+    it('says what it will remove while the erasure is not over, and lets nobody settle it before', async () => {
+      const copies = [outside({ state: 'PENDING', reason: null }), outside({ reason: 'SOMEBODY_ELSES' })];
+      answers[`GET ${base}`] = request({ run: run({ startedAt: over.startedAt, external: [{ ...slack, copies }] }) });
+      const wrapper = await open(RequestPage);
+      expect(wrapper.get(part('outside-rest')).text()).toBe('Tasuke Desk eliminará una al terminar el borrado. Después podrás decir que ya eliminaste las demás.');
+      for (const gone of ['erased-outside', 'retry-outside']) expect(wrapper.find(part(gone)).exists()).toBe(false);
+    });
+
+    it.each(['NOT_KNOWN', 'SOMEBODY_ELSES', null] as const)('offers no other try for %s', async (reason) => {
+      answers[`GET ${base}`] = request({ run: run({ ...over, external: [{ ...slack, copies: [outside({ reason })] }] }) });
+      const wrapper = await open(RequestPage);
+      expect(wrapper.find(part('retry-outside')).exists()).toBe(false);
+      expect(wrapper.find(part('erased-outside')).exists()).toBe(true);
+      expect(wrapper.get(part('outside-reason')).text()).toContain(copy.external.reasons[reason ?? 'SAID']);
+    });
+
+    it('asks whether the issues of Linear are emptied or deleted only when there is one, and says what Linear keeps', async () => {
+      const plain = await open(RequestPage);
+      await plain.get(part('confirm-erasure')).trigger('click');
+      expect(dialog(plain).find(part('issue-ending')).exists()).toBe(false);
+      plain.unmount();
+
+      answers[`GET ${base}/erasure`] = preview({ external: [{ destination: 'LINEAR', copies: 1 }] });
+      const wrapper = await open(RequestPage);
+      await wrapper.get(part('confirm-erasure')).trigger('click');
+      const form = dialog(wrapper);
+      const choices = form.findAll<HTMLInputElement>('input[type="radio"]');
+      expect(choices.map(({ element }) => [element.value, element.checked])).toEqual([['EMPTY', true], ['DELETE', false]]);
+      expect(form.text()).toContain('Linear guarda las versiones anteriores de la descripción, y quien lee el issue puede abrirlas.');
+      await choices[1]!.trigger('change');
+      await field(form, 'Escribe PRI-12 para confirmar').setValue('PRI-12');
+      await form.get('form').trigger('submit');
+      await flushPromises();
+      expect(sent('POST', `${base}/erasure/confirmation`)).toEqual([{ number: 'PRI-12', issues: 'DELETE' }]);
+    });
+
+    it('lets nobody confirm while it is not known whether there is one: they would be emptied without a word', async () => {
+      delete answers[`GET ${base}/erasure`];
+      const wrapper = await open(RequestPage);
+      expect(wrapper.get(part('confirm-erasure')).attributes('disabled')).toBeDefined();
+    });
+
+    it('never says that there is none while it is not known', async () => {
+      delete answers[`GET ${base}/erasure`];
+      answers[`GET ${base}`] = request({ run: run() });
+      const wrapper = await open(RequestPage);
+      expect(wrapper.get(part('external')).text()).toContain(copy.external.unread);
+      expect(wrapper.get(part('external')).text()).not.toContain(copy.external.none);
+    });
+
+    it('says what was chosen for the issues while the erasure waits for its hour', async () => {
+      answers[`GET ${base}/erasure`] = preview({ external: [{ destination: 'LINEAR', copies: 1 }] });
+      answers[`GET ${base}`] = request({ run: run({ issues: 'DELETE' }) });
+      expect((await open(RequestPage)).get(part('external')).text()).toContain(copy.external.issues.DELETE);
+    });
   });
 
   it('rejects one with a reason, reminding what to tell the person', async () => {

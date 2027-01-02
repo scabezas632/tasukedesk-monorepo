@@ -11300,6 +11300,7 @@
       "WAITING": "The erasure starts on {date}",
       "ERASING": "Erasing",
       "STOPPED": "The erasure stopped",
+      "REMOVING": "Erasing the copies outside",
       "COPIES": "Erase the copies outside",
       "FILE": "Prepare the file",
       "PREPARING": "Preparing the file",
@@ -11582,14 +11583,14 @@
     },
     "external": {
       "title": "Copies outside Tasuke Desk",
-      "purpose": "Tasuke Desk cannot erase them: it has to be done by hand in each place, and the request is not closed while one is left.",
+      "purpose": "When the erasure finishes, Tasuke Desk erases what it copied there. What it cannot erase stays here with its reason, and the request is not closed while something is left.",
       "destinations": {
         "SLACK": "Slack",
         "LINEAR": "Linear",
         "GMAIL": "Gmail"
       },
       "copies": "One copy | {count} copies",
-      "after": "When the erasure starts you will see where each one is.",
+      "after": "When the erasure starts you will see how each one goes.",
       "none": "There are no copies in Slack, Linear or Gmail.",
       "place": "{ticket}, in {place}",
       "open": "Open",
@@ -11599,13 +11600,48 @@
       "pending": "They are still there",
       "pendingOf": "The copies in {destination} are still there",
       "done": "Erased on {date} by {who}",
-      "todo": "Still to be erased",
+      "todo": "One is still to be erased by hand | {count} are still to be erased by hand",
       "impossibleTitle": "What cannot be taken back",
       "impossible": {
         "mail": "The e-mails that were sent: they are in the mailbox of whoever received them.",
-        "ai": "What a connected AI assistant read: it is in the account of whoever used it."
+        "ai": "What a connected AI assistant read: it is in the account of whoever used it.",
+        "directMessages": "The direct messages of Slack that Tasuke Desk sent before it wrote down which ones they were: it does not know how to find them."
       },
-      "showAll": "See the {count} copies"
+      "showAll": "See the {count} copies",
+      "directMessages": "{ticket}, in direct messages",
+      "doneByItself": "Tasuke Desk erased them on {date}",
+      "waiting": "They are erased when the erasure finishes",
+      "working": "Tasuke Desk is erasing them",
+      "removed": "One is gone. | {count} are gone.",
+      "removing": "Tasuke Desk is erasing one. | Tasuke Desk is erasing {count}.",
+      "toRemove": "Tasuke Desk will erase one when the erasure ends. | Tasuke Desk will erase {count} when the erasure ends.",
+      "afterRest": "Then you can say that you erased the others.",
+      "retry": "Try again",
+      "retryOf": "Try again with the copies in {destination}",
+      "reasons": {
+        "PEOPLE_WROTE": "Tasuke Desk erased its own, and what other people wrote is left. Check whether it says something of the person.",
+        "DISCONNECTED": "{destination} is disconnected. Connect it again and try again, or erase them by hand.",
+        "NOT_ALLOWED": "Tasuke Desk does not reach them in {destination}, or may not erase them. Check its access and try again, or erase them by hand.",
+        "NOT_KNOWN": "Tasuke Desk does not know which ones they are. Find them and erase them by hand.",
+        "FAILED": "They could not be erased, after trying for a day.",
+        "SOMEBODY_ELSES": "They are of tickets of other people. Erase by hand only what is of the person.",
+        "SAID": "They are still there: they have to be erased by hand."
+      },
+      "expired": {
+        "title": "Copies of expired tickets",
+        "purpose": "The data of these tickets were erased when their period was over, but Tasuke Desk could not erase these copies outside.",
+        "unread": "We could not read the copies of the expired tickets.",
+        "more": "And one more: it shows up once you mark these. | And {count} more: they show up once you mark these.",
+        "toast": {
+          "retry": "Those copies are being tried again.",
+          "erased": "We wrote down that those copies are gone."
+        }
+      },
+      "issues": {
+        "EMPTY": "Their issues are emptied.",
+        "DELETE": "Their issues are deleted whole."
+      },
+      "unread": "We do not know yet how many copies there are."
     },
     "actions": {
       "confirm": "Erase their data",
@@ -11655,7 +11691,18 @@
         "text": "It starts in 24 hours and it can be cancelled until then. After that there is no way back: nobody will be able to recover what was erased.",
         "counts": "What is erased: {counts}",
         "label": "Write {number} to confirm",
-        "submit": "Erase their data"
+        "submit": "Erase their data",
+        "issues": {
+          "legend": "Their Linear issues",
+          "EMPTY": {
+            "label": "Empty them",
+            "hint": "They stay for the team that works in them, without the subject, the description or the comments of Tasuke Desk. Linear keeps the earlier versions of the description, and whoever reads the issue can open them."
+          },
+          "DELETE": {
+            "label": "Delete them",
+            "hint": "They go whole, with what the team wrote too. Linear keeps them in its trash for 30 days."
+          }
+        }
       },
       "cancel": {
         "title": "Cancel the erasure",
@@ -11692,7 +11739,8 @@
       "cancel": "The erasure was cancelled.",
       "retry": "The erasure is being tried again.",
       "erasedOutside": "We wrote down that those copies are gone.",
-      "pendingOutside": "Those copies are pending again."
+      "pendingOutside": "Those copies are pending again.",
+      "retryOutside": "Those copies are being tried again."
     }
   }
 }

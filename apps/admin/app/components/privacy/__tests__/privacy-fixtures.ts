@@ -33,7 +33,18 @@ export const run = (over: Partial<ErasureRun> = {}): ErasureRun => ({
   finishedAt: null,
   counts: null,
   steps: STEPS.map((context) => ({ context, state: 'PENDING', at: null, remaining: null })),
+  issues: 'EMPTY',
   external: [],
+  ...over,
+});
+/** A copy outside that is for a person. */
+export const outside = (over: Partial<ErasureRun['external'][number]['copies'][number]> = {}): ErasureRun['external'][number]['copies'][number] => ({
+  ticketId: 't2',
+  ticketNumber: 'IBU-2',
+  place: '#soporte',
+  url: 'https://slack.example/1',
+  state: 'BY_HAND',
+  reason: 'DISCONNECTED',
   ...over,
 });
 export const steps = (state: 'DONE' | 'PENDING'): ErasureRun['steps'] => STEPS.map((context) => ({ context, state, at: state === 'DONE' ? '2027-01-19T14:01:00.000Z' : null, remaining: state === 'DONE' ? 0 : null }));

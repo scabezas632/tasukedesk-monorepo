@@ -11,7 +11,10 @@ const address = z.string().min(3).max(254);
 export const privacyRequestParams = z.object({ id: uuid });
 export const privacyTicketParams = z.object({ id: uuid, ticketId: uuid });
 export const privacyTextParams = z.object({ id: uuid, textId: uuid });
-export const privacyDestinationParams = z.object({ id: uuid, destination: z.enum(['SLACK', 'LINEAR', 'GMAIL']) });
+const destination = z.enum(['SLACK', 'LINEAR', 'GMAIL']);
+export const privacyDestinationParams = z.object({ id: uuid, destination });
+export const expiredCopiesParams = z.object({ destination, reason: z.enum(['PEOPLE_WROTE', 'DISCONNECTED', 'NOT_ALLOWED', 'NOT_KNOWN', 'FAILED']) });
+export const settleExpiredCopiesBody = z.object({ ids: z.array(uuid).min(1).max(50) }).strict();
 export const privacyRequestsQuery = z
   .object({ state: z.enum(['OPEN', 'CLOSED']).optional(), limit: z.coerce.number().int().min(1).max(100).optional(), cursor: z.string().min(1).max(1000).optional() })
   .strict();
@@ -39,7 +42,7 @@ export const privacyKeepBody = z.object({ reason: z.enum(['LEGAL_DUTY', 'LEGAL_C
 /** The API counts the characters as it does for every text: the limit here only stops what could never fit. */
 export const privacyExtractBody = z.object({ text: z.string().max(20_000) }).strict();
 export const privacyFileBody = z.object({ language: z.enum(['es', 'en']) }).strict();
-export const privacyConfirmBody = z.object({ number: z.string().min(1).max(20) }).strict();
+export const privacyConfirmBody = z.object({ number: z.string().min(1).max(20), issues: z.enum(['EMPTY', 'DELETE']).optional() }).strict();
 
 /** ADR-0191 §6: how long the data is kept. The range of a period, and how the audit trail follows the tickets, are the API's to refuse (422 INVALID_DATA_RETENTION). */
 const months = z.number().int();
