@@ -25,10 +25,10 @@ export async function heldBack({ requests, people, personTickets }: HeldBackDeps
   const contacts = new Set<string>();
   const addresses = new Set<string>();
   for (let page = await requests.open({ limit: PAGE }); page.length > 0; page = page.length < PAGE ? [] : await requests.open({ limit: PAGE, after: page.at(-1)?.id })) {
-    for (const { person, ticket, erasure, disclosure, freeze } of page) {
+    for (const { person, ticket, erasure, disclosure, freeze, correction } of page) {
       if (ticket !== null) tickets.add(ticket.id);
       if (person !== null) addresses.add(person.email);
-      const marked = erasure ?? disclosure ?? freeze;
+      const marked = erasure ?? disclosure ?? freeze ?? correction;
       marked?.contactIds.forEach((contactId) => contacts.add(contactId));
       marked?.addresses.forEach((address) => addresses.add(address));
     }

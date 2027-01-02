@@ -9,6 +9,8 @@ import type { Option, Result } from '../../../shared/kernel/result.js';
 import type { PersonalDataRequestPage, PersonalDataRequestReader } from '../../application/ports/personal-data-request.reader.js';
 import { NOTHING_DISCLOSED } from '../../domain/data-file.js';
 import type { Disclosure } from '../../domain/data-file.js';
+import { NOTHING_CORRECTED } from '../../domain/correction.js';
+import type { Correction } from '../../domain/correction.js';
 import { NOTHING_FROZEN } from '../../domain/freeze.js';
 import type { Freeze } from '../../domain/freeze.js';
 import { PersonalDataRequest } from '../../domain/personal-data-request.js';
@@ -96,6 +98,13 @@ const freezeDocOf = ({ contactIds, accepted, done }: Freeze) => ({
   done: done === null ? null : { ...done, by: toBinary(done.by) },
 });
 
+const correctionOf = ({ kind, correction }: PersonalDataRequestDoc): Correction | null => {
+  if (kind !== 'RECTIFICATION') return null;
+  if (correction == null) return NOTHING_CORRECTED;
+  const { contactIds, done } = correction;
+  return { contactIds: contactIds.map(fromBinary), addresses: [], done: done.map(({ at, by, fields, tickets }) => ({ at, by: fromBinary(by), fields: [...fields], tickets })) };
+};
+
 const snapshotOf = (doc: PersonalDataRequestDoc): PersonalDataRequestSnapshot => ({
   id: fromBinary(doc._id),
   version: doc.version,
@@ -119,6 +128,7 @@ const snapshotOf = (doc: PersonalDataRequestDoc): PersonalDataRequestSnapshot =>
   run: doc.run == null ? null : runOf(doc.run, doc.pii?.erasedAddresses ?? []),
   disclosure: disclosureOf(doc),
   freeze: freezeOf(doc),
+  correction: correctionOf(doc),
   outcome: doc.outcome === null ? null : { result: doc.outcome.result, reason: doc.outcome.reason, at: doc.outcome.at, by: fromBinary(doc.outcome.by) },
   openedBy: fromBinary(doc.openedBy),
   openedAt: doc.openedAt,
@@ -146,6 +156,7 @@ const documentOf = (s: PersonalDataRequestSnapshot) => ({
   run: s.run === null ? null : runDocOf(s.run),
   disclosure: s.disclosure === null ? null : disclosureDocOf(s.disclosure),
   freeze: s.freeze === null ? null : freezeDocOf(s.freeze),
+  correction: s.correction === null ? null : { contactIds: s.correction.contactIds.map(toBinary), done: s.correction.done.map((one) => ({ ...one, by: toBinary(one.by), fields: [...one.fields] })) },
   closed: s.outcome !== null,
   outcome: s.outcome === null ? null : { ...s.outcome, by: toBinary(s.outcome.by) },
   openedBy: toBinary(s.openedBy),

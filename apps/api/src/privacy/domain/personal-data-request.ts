@@ -12,6 +12,8 @@ import { addressOf, leavesOut, marksOf, NOBODY_MARKED, sameMarks } from './erasu
 import type { ErasurePlan, KeepReason, PersonMarks } from './erasure-plan.js';
 import { countsOf, ERASURE_DELAY_MS, NOT_TRIED, sameReach, widened } from './erasure-run.js';
 import type { ErasingContext, ErasureReach, ErasureRun, ErasureStep } from './erasure-run.js';
+import { NOTHING_CORRECTED } from './correction.js';
+import type { Correction, CorrectionCounts } from './correction.js';
 import { NOTHING_FROZEN } from './freeze.js';
 import type { Freeze, FreezeCounts } from './freeze.js';
 import { externalWith } from './external-erasure.js';
@@ -32,6 +34,7 @@ import {
   PersonalDataRequestNotDisclosureError,
   PersonalDataRequestNotErasureError,
   PersonalDataRequestNotExtendableError,
+  PersonalDataRequestNotCorrectionError,
   PersonalDataRequestNotFreezeError,
 } from './privacy.errors.js';
 
@@ -95,6 +98,8 @@ export interface PersonalDataRequestSnapshot {
   readonly disclosure: Disclosure | null;
   /** Of who asks to freeze their data; `null` for the other kinds. */
   readonly freeze: Freeze | null;
+  /** Of who asks to correct their data; `null` for the other kinds. */
+  readonly correction: Correction | null;
   readonly outcome: RequestOutcome | null;
   readonly openedBy: string;
   readonly openedAt: Date;
@@ -112,6 +117,7 @@ export interface NewPersonalDataRequest {
 
 export type ErasurePlanRefusal = PersonalDataRequestClosedError | PersonalDataRequestNotErasureError | PersonalDataErasureConfirmedError;
 export type DisclosureRefusal = PersonalDataRequestClosedError | PersonalDataRequestNotDisclosureError;
+export type CorrectionStateRefusal = PersonalDataRequestClosedError | PersonalDataRequestNotCorrectionError;
 export type FreezeRefusal = PersonalDataRequestClosedError | PersonalDataRequestNotFreezeError;
 export type AnswerRefusal =
   | PersonalDataRequestClosedError
@@ -126,6 +132,7 @@ type RequestFact =
   | 'erasure-confirmed' | 'erasure-cancelled' | 'erasure-blocked' | 'erasure-started' | 'erasure-widened' | 'erasure-step-done' | 'erasure-step-failed' | 'erasure-retried' | 'erasure-finished'
   | 'external-copies-erased' | 'external-copies-pending'
   | 'ticket-accepted' | 'ticket-not-accepted' | 'frozen'
+  | 'corrected'
   | 'extract-written' | 'file-asked' | 'file-ready' | 'file-failed' | 'file-downloaded' | 'file-deleted';
 
 function personOf({ name, email }: RequestPerson): Result<RequestPerson, InvalidPersonalDataRequestError> {
@@ -171,6 +178,7 @@ export class PersonalDataRequest extends AggregateRoot<string> {
       run: null,
       disclosure: kind === 'ACCESS' || kind === 'PORTABILITY' ? NOTHING_DISCLOSED : null,
       freeze: kind === 'RESTRICTION' ? NOTHING_FROZEN : null,
+      correction: kind === 'RECTIFICATION' ? NOTHING_CORRECTED : null,
       outcome: null,
       openedBy: agentOf(ctx),
       openedAt: ctx.now,
@@ -237,23 +245,24 @@ export class PersonalDataRequest extends AggregateRoot<string> {
    * one of them is not the person after all: it may be about that one. So does which tickets go on, when their data are being frozen.
    */
   mark(marks: PersonMarks, ctx: DomainContext): Result<void, InvalidPersonalDataRequestError | ErasurePlanRefusal | PersonalDataFrozenError> {
-    const { disclosure, freeze } = this.state;
+    const { disclosure, freeze, correction } = this.state;
     const before = this.marksToChange();
     if (before.isErr()) return before;
     const next = marksOf(marks);
     if (next.isErr()) return next;
     const { contactIds, addresses } = next.unwrap();
-    if (freeze !== null && addresses.length > 0) return Err(new InvalidPersonalDataRequestError('copyAddresses'));
+    if ((freeze !== null || correction !== null) && addresses.length > 0) return Err(new InvalidPersonalDataRequestError('copyAddresses'));
     if (sameMarks(before.unwrap(), next.unwrap())) return Ok(undefined);
     if (disclosure !== null) this.disclose({ contactIds, addresses, ...(leavesOut(disclosure, next.unwrap()) ? { extract: '' } : {}) }, ctx);
     else if (freeze !== null) this.state = { ...this.state, freeze: { ...freeze, contactIds, accepted: leavesOut(freeze, next.unwrap()) ? [] : freeze.accepted } };
+    else if (correction !== null) this.state = { ...this.state, correction: { ...correction, contactIds } };
     else this.state = { ...this.state, erasure: { ...(this.state.erasure ?? NOBODY_MARKED), contactIds, addresses } };
     this.emit('person-marked', { contacts: contactIds.length, addresses: addresses.length }, ctx);
     return Ok(undefined);
   }
 
   private marksToChange(): Result<PersonMarks, ErasurePlanRefusal | PersonalDataFrozenError> {
-    const found = this.state.disclosure ?? this.state.freeze;
+    const found = this.state.disclosure ?? this.state.freeze ?? this.state.correction;
     if (found === null) return this.planToChange();
     if (this.isClosed) return Err(new PersonalDataRequestClosedError());
     return this.isFrozen ? Err(new PersonalDataFrozenError()) : Ok(found);
@@ -298,6 +307,28 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     this.state = { ...this.state, freeze: { ...freeze, done: { at: ctx.now, by: agentOf(ctx), tickets, goingOn } } };
     this.emit('frozen', { contacts: freeze.contactIds.length, tickets, goingOn }, ctx);
     return Ok(undefined);
+  }
+
+  /** Whose data are corrected, while the request is open. */
+  correctionToRead(): Result<Correction, CorrectionStateRefusal> {
+    if (this.state.correction === null) return Err(new PersonalDataRequestNotCorrectionError());
+    return this.isClosed ? Err(new PersonalDataRequestClosedError()) : Ok(this.state.correction);
+  }
+
+  /** ADR-0191 §5: whether that contact may be corrected: it is the person, and they proved it. Whoever changed an address without that would be let into the tickets of somebody else. */
+  contactToCorrect(contactId: string): Result<void, CorrectionStateRefusal | PersonalDataIdentityNotCheckedError | InvalidPersonalDataRequestError> {
+    const found = this.correctionToRead();
+    if (found.isErr()) return found;
+    if (this.state.identityCheck === null) return Err(new PersonalDataIdentityNotCheckedError());
+    return found.unwrap().contactIds.includes(contactId) ? Ok(undefined) : Err(new InvalidPersonalDataRequestError('contactId'));
+  }
+
+  /** What was corrected, in the same unit of work. A request may need several: one for each contact, or one more for what was left. */
+  noteCorrection({ fields, tickets }: CorrectionCounts, ctx: DomainContext): void {
+    const { correction } = this.state;
+    if (correction === null || this.isClosed) throw new Error('A correction belongs to an open request that asks for it'); // a bug of the caller, which asks `contactToCorrect` first
+    this.state = { ...this.state, correction: { ...correction, done: [...correction.done, { at: ctx.now, by: agentOf(ctx), fields, tickets }] } };
+    this.emit('corrected', { fields, tickets }, ctx);
   }
 
   /** What is read to prepare the file, while the request is open. */
@@ -598,7 +629,8 @@ export class PersonalDataRequest extends AggregateRoot<string> {
     const file = this.state.disclosure?.file ?? null;
     const disclosure = this.state.disclosure === null ? null : { ...NOTHING_DISCLOSED, file: file === null ? null : { ...file, state: 'DELETED' as const } };
     const freeze = this.state.freeze === null ? null : { ...NOTHING_FROZEN, done: this.state.freeze.done };
-    this.state = { ...this.state, person: null, erasure, run, disclosure, freeze, outcome: { result, reason, at: ctx.now, by: agentOf(ctx) } };
+    const correction = this.state.correction === null ? null : { ...NOTHING_CORRECTED, done: this.state.correction.done };
+    this.state = { ...this.state, person: null, erasure, run, disclosure, freeze, correction, outcome: { result, reason, at: ctx.now, by: agentOf(ctx) } };
   }
 
   private emit(what: RequestFact, payload: Record<string, unknown>, ctx: DomainContext): void {

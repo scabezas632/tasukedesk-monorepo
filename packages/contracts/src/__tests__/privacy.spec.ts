@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { configureDataRetentionRequestSchema, findPersonRequestSchema, keepTicketRequestSchema, listPersonalDataRequestsQuerySchema, markPersonRequestSchema, openPersonalDataRequestRequestSchema, privacyEventSchemas, unfreezeContactRequestSchema } from '../index.js';
+import { configureDataRetentionRequestSchema, correctPersonRequestSchema, findPersonRequestSchema, keepTicketRequestSchema, listPersonalDataRequestsQuerySchema, markPersonRequestSchema, openPersonalDataRequestRequestSchema, privacyEventSchemas, unfreezeContactRequestSchema } from '../index.js';
 
 const REQUEST = '019a0000-0000-7000-8000-0000000000e1';
 
@@ -24,6 +24,11 @@ describe('the contracts of the requests about personal data (ADR-0191)', () => {
     expect(keepTicketRequestSchema.safeParse({ reason: 'JUST_IN_CASE' }).success).toBe(false);
   });
 
+  it('corrects a name or an address, and nothing that it does not declare (ADR-0191 §5)', () => {
+    expect(correctPersonRequestSchema.parse({ contactId: REQUEST, name: ' Ana ' })).toEqual({ contactId: REQUEST, name: 'Ana' });
+    for (const wrong of [{ name: 'Ana' }, { contactId: REQUEST, name: ' ' }, { contactId: REQUEST, company: 'Acme' }]) expect(correctPersonRequestSchema.safeParse(wrong).success).toBe(false);
+  });
+
   it('unfreezes nobody unless the officer says that the person was told (ADR-0191 §5)', () => {
     expect(unfreezeContactRequestSchema.parse({ personTold: true })).toEqual({ personTold: true });
     for (const wrong of [{}, { personTold: false }, { personTold: 'yes' }]) expect(unfreezeContactRequestSchema.safeParse(wrong).success).toBe(false);
@@ -40,7 +45,7 @@ describe('the contracts of the requests about personal data (ADR-0191)', () => {
   it.each(Object.keys(privacyEventSchemas) as (keyof typeof privacyEventSchemas)[])('never lets %s say who asked', (type) => {
     const reasons: Partial<Record<typeof type, string>> = { 'privacy.request-extended': 'COMPLEX', 'privacy.request-ticket-kept': 'LEGAL_DUTY' };
     const kinds: Partial<Record<typeof type, string>> = { 'privacy.retention-applied': 'CONTACTS' };
-    const facts = { deleted: 25, requestId: REQUEST, productId: REQUEST, ticketMonths: 24, auditMonths: 24, number: 'PRI-1', kind: kinds[type] ?? 'ERASURE', ticketId: REQUEST, textId: REQUEST, identityCheck: 'OTHER', contacts: 2, addresses: 0, startsAt: '2027-03-11T15:00:00.000Z', tickets: 2, inCopy: 0, texts: 0, context: 'ticketing', remaining: null, language: 'es', messages: 4, files: 1, withheld: 3, goingOn: 1, destination: 'SLACK', reason: reasons[type] ?? 'WITHDRAWN' };
+    const facts = { deleted: 25, requestId: REQUEST, productId: REQUEST, ticketMonths: 24, auditMonths: 24, number: 'PRI-1', kind: kinds[type] ?? 'ERASURE', ticketId: REQUEST, textId: REQUEST, identityCheck: 'OTHER', contacts: 2, addresses: 0, startsAt: '2027-03-11T15:00:00.000Z', tickets: 2, inCopy: 0, texts: 0, context: 'ticketing', remaining: null, language: 'es', messages: 4, files: 1, withheld: 3, goingOn: 1, fields: ['NAME'], destination: 'SLACK', reason: reasons[type] ?? 'WITHDRAWN' };
     const declared = Object.fromEntries(Object.entries(facts).filter(([key]) => key in privacyEventSchemas[type].shape));
     expect(privacyEventSchemas[type].safeParse(declared).success).toBe(true);
     for (const leak of [{ email: 'ana@example.test' }, { name: 'Ana' }, { person: { email: 'ana@example.test' } }]) {

@@ -258,7 +258,7 @@ describe('who the person is and what an erasure would take (ADR-0191 §1, §4)',
   });
 
   it('is only for an erasure that is open', async () => {
-    const correction = await open('RECTIFICATION');
+    const correction = await open('OBJECTION');
     for (const result of [await mark(correction, {}), await keep(correction, SOLVED.id), await stopKeeping(correction, SOLVED.id), await preview(correction)]) expect(result.unwrapErr()).toBeInstanceOf(PersonalDataRequestNotErasureError);
     const closed = await open();
     await new RejectPersonalDataRequest(writing).execute({ actor: officer, requestId: closed, reason: 'WITHDRAWN' });

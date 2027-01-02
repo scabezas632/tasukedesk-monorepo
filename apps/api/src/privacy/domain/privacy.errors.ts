@@ -10,7 +10,7 @@ export class PersonalDataNotAllowedError extends DomainError {
   }
 }
 
-export type PersonalDataRequestField = 'name' | 'email' | 'askedOn' | 'ticketNumber' | 'contactIds' | 'copyAddresses' | 'ticketId' | 'textId' | 'number' | 'destination' | 'extract' | 'personTold';
+export type PersonalDataRequestField = 'name' | 'email' | 'askedOn' | 'ticketNumber' | 'contactId' | 'contactIds' | 'copyAddresses' | 'ticketId' | 'textId' | 'number' | 'destination' | 'extract' | 'personTold';
 
 /** What of a request cannot be: names the field, never the value. */
 export class InvalidPersonalDataRequestError extends DomainError {
@@ -160,6 +160,22 @@ export class FrozenContactNotFoundError extends DomainError {
   readonly code = 'FROZEN_CONTACT_NOT_FOUND';
   constructor() {
     super('The contact is not frozen');
+  }
+}
+
+/** ADR-0191 §5: only who asks to correct their data has something to correct. */
+export class PersonalDataRequestNotCorrectionError extends DomainError {
+  readonly code = 'PERSONAL_DATA_REQUEST_NOT_CORRECTION';
+  constructor() {
+    super('The personal data request does not ask to correct the data');
+  }
+}
+
+/** The address is the one of another contact. When both are the same person, each is corrected on its own. */
+export class PersonalDataAddressTakenError extends DomainError {
+  readonly code = 'PERSONAL_DATA_ADDRESS_TAKEN';
+  constructor() {
+    super('Another contact has the address');
   }
 }
 

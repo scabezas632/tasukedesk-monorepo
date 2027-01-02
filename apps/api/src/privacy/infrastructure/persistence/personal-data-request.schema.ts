@@ -1,6 +1,7 @@
 import { Schema } from 'mongoose';
 import type { VersionedDoc } from '../../../shared/infrastructure/persistence/aggregate-writer.js';
 import type { Binary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
+import type { CorrectedField } from '../../domain/correction.js';
 import { DATA_FILE_STATES, FILE_LANGUAGES } from '../../domain/data-file.js';
 import type { DataFile, DataFileCounts, FileLanguage } from '../../domain/data-file.js';
 import { KEEP_REASONS } from '../../domain/erasure-plan.js';
@@ -67,6 +68,8 @@ export interface PersonalDataRequestDoc extends VersionedDoc {
     accepted: Array<{ ticketId: Binary; at: Date; by: Binary }>;
     done: { at: Date; by: Binary; tickets: number; goingOn: number } | null;
   } | null;
+  /** ADR-0191 §5, of who asks to correct their data: what was corrected, never the values. `contactIds` is empty once it closes. Absent before it existed. */
+  correction?: { contactIds: Binary[]; done: Array<{ at: Date; by: Binary; fields: CorrectedField[]; tickets: number }> } | null;
   /** Whether it has an outcome, on its own so that the lists have an index. */
   closed: boolean;
   outcome: { result: RequestOutcome['result']; reason: RejectionReason | null; at: Date; by: Binary } | null;
@@ -129,6 +132,10 @@ const freeze = new Schema(
   },
   { _id: false },
 );
+const correction = new Schema(
+  { contactIds: ids, done: { type: [new Schema({ at: date, by: id, fields: { type: [String], required: true }, tickets: count }, { _id: false })], default: [] } },
+  { _id: false },
+);
 const outcome = new Schema(
   { result: { type: String, required: true, enum: ['ANSWERED', 'REJECTED'] }, reason: { type: String, enum: [...REJECTION_REASONS, null], default: null }, at: date, by: id },
   { _id: false },
@@ -151,6 +158,7 @@ export const PersonalDataRequestSchema = new Schema<PersonalDataRequestDoc>(
     run: { type: run, default: null },
     disclosure: { type: disclosure, default: null },
     freeze: { type: freeze, default: null },
+    correction: { type: correction, default: null },
     closed: { type: Boolean, required: true },
     outcome: { type: outcome, default: null },
     openedBy: id,

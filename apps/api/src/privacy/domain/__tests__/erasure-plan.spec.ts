@@ -92,7 +92,7 @@ describe('what an erasure takes (ADR-0191 §1, §4)', () => {
 
   it('is only for an erasure that is open', () => {
     const marks = { contactIds: [ANA], addresses: [] };
-    const correction = open('RECTIFICATION');
+    const correction = open('OBJECTION');
     for (const refused of [correction.mark(marks, ctx), correction.keep(TICKET, 'LEGAL_DUTY', ctx), correction.stopKeeping(TICKET, ctx)]) expect(refused.unwrapErr()).toBeInstanceOf(PersonalDataRequestNotErasureError);
     const closed = open();
     closed.reject('WITHDRAWN', ctx).unwrap();

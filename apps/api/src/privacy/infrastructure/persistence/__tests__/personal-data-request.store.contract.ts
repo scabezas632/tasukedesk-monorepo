@@ -95,6 +95,17 @@ export function personalDataRequestStoreContract(make: () => Promise<PersonalDat
     expect((await saved(h, frozen)).toSnapshot()).toEqual({ ...frozen.toSnapshot(), version: 3 });
   });
 
+  it('keeps a correction, and forgets who it was of when it closes (ADR-0191 §5)', async () => {
+    const h = await fresh();
+    const request = aRequest({ kind: 'RECTIFICATION', identityCheck: 'OTHER' });
+    request.mark({ contactIds: [ADA], addresses: [] }, ctx()).unwrap();
+    request.noteCorrection({ fields: ['NAME', 'EMAIL'], tickets: 2 }, ctx());
+    const read = await saved(h, request);
+    expect(read.toSnapshot()).toEqual({ ...request.toSnapshot(), version: 1 });
+    read.answer(ctx()).unwrap();
+    expect((await saved(h, read)).toSnapshot()).toEqual({ ...read.toSnapshot(), version: 2 });
+  });
+
   it('keeps an erasure at each moment of it, and what it reached only until the request closes', async () => {
     const h = await fresh();
     let request = aRequest({ kind: 'ERASURE', identityCheck: 'OTHER' });

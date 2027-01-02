@@ -7,6 +7,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import { PersonalDataRequest } from '../domain/personal-data-request.js';
 import type { DataFile } from '../domain/data-file.js';
 import type { ErasureRun } from '../domain/erasure-run.js';
+import type { Correction } from '../domain/correction.js';
 import type { Freeze } from '../domain/freeze.js';
 import type { ExternalErasure } from '../domain/external-erasure.js';
 import type { ExtensionReason, PersonalDataRequestSnapshot, RequestOutcome } from '../domain/personal-data-request.js';
@@ -38,6 +39,8 @@ export interface PersonalDataRequestView extends Pick<PersonalDataRequestSnapsho
   readonly file: (Omit<DataFile, 'id' | 'askedBy' | 'attempts' | 'attempt'> & { readonly askedBy: AttendedBy }) | null;
   /** Once the data of the person are frozen (§5). It stays when the request closes, and when they are unfrozen: it is the proof of what was done. */
   readonly frozen: (Omit<NonNullable<Freeze['done']>, 'by'> & { readonly by: AttendedBy }) | null;
+  /** Each time the data of the person were corrected (§5): what, never the values. */
+  readonly corrected: ReadonlyArray<Omit<Correction['done'][number], 'by'> & { readonly by: AttendedBy }>;
   readonly outcome: (Omit<RequestOutcome, 'by'> & { readonly by: AttendedBy }) | null;
   readonly openedBy: AttendedBy;
 }
@@ -66,7 +69,7 @@ const fileOf = ({ language, state, askedAt, askedBy, endedAt, expiresAt, size, c
 });
 
 async function viewsOf(agents: PrivacyAgentNames, rows: readonly PersonalDataRequestSnapshot[]): Promise<readonly PersonalDataRequestView[]> {
-  const ids = rows.flatMap((row) => [row.openedBy, row.extension?.by, row.run?.confirmedBy, row.disclosure?.file?.askedBy, row.freeze?.done?.by, ...(row.run?.external ?? []).map(({ doneBy }) => doneBy), row.outcome?.by]).filter((id) => id != null);
+  const ids = rows.flatMap((row) => [row.openedBy, row.extension?.by, row.run?.confirmedBy, row.disclosure?.file?.askedBy, row.freeze?.done?.by, ...(row.correction?.done ?? []).map(({ by }) => by), ...(row.run?.external ?? []).map(({ doneBy }) => doneBy), row.outcome?.by]).filter((id) => id != null);
   const names = ids.length === 0 ? new Map<string, string>() : await agents.displayNamesOf([...new Set(ids)]);
   const who = (agentId: string): AttendedBy => ({ agentId, displayName: names.get(agentId) ?? null });
   return rows.map((row) => ({
@@ -82,6 +85,7 @@ async function viewsOf(agents: PrivacyAgentNames, rows: readonly PersonalDataReq
     run: row.run === null ? null : runOf(row.run, who),
     file: row.disclosure?.file == null ? null : fileOf(row.disclosure.file, who),
     frozen: row.freeze?.done == null ? null : { ...row.freeze.done, by: who(row.freeze.done.by) },
+    corrected: (row.correction?.done ?? []).map((one) => ({ ...one, by: who(one.by) })),
     outcome: row.outcome === null ? null : { ...row.outcome, by: who(row.outcome.by) },
     openedBy: who(row.openedBy),
     openedAt: row.openedAt,

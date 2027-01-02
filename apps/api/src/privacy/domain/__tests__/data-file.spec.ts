@@ -69,8 +69,8 @@ describe('the file with the data of a person (ADR-0191 §3)', () => {
     expect(JSON.stringify(facts(request))).not.toContain(ANA);
   });
 
-  it.each(['RECTIFICATION', 'OBJECTION'] as const)('a request of kind %s has nobody marked', (kind) => {
-    expect(opened({ kind }).mark({ contactIds: [ANA], addresses: [] }, ctx()).unwrapErr()).toBeInstanceOf(PersonalDataRequestNotErasureError);
+  it('an objection has nobody marked', () => {
+    expect(opened({ kind: 'OBJECTION' }).mark({ contactIds: [ANA], addresses: [] }, ctx()).unwrapErr()).toBeInstanceOf(PersonalDataRequestNotErasureError);
   });
 
   it.each(['RECTIFICATION', 'RESTRICTION', 'OBJECTION'] as const)('a request of kind %s has no file', (kind) => {

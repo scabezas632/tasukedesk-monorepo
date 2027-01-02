@@ -54,6 +54,7 @@ const bodyOf = (view: PersonalDataRequestView): PersonalDataRequest => ({
       ? null
       : { ...view.file, askedAt: view.file.askedAt.toISOString(), endedAt: view.file.endedAt?.toISOString() ?? null, expiresAt: view.file.expiresAt?.toISOString() ?? null },
   frozen: view.frozen === null ? null : { ...view.frozen, at: view.frozen.at.toISOString() },
+  corrected: view.corrected.map((one) => ({ ...one, at: one.at.toISOString(), fields: [...one.fields] })),
   outcome: view.outcome === null ? null : { ...view.outcome, at: view.outcome.at.toISOString() },
   openedAt: view.openedAt.toISOString(),
 });

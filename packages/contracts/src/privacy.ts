@@ -123,7 +123,8 @@ export type PersonalDataFile = z.infer<typeof personalDataFileSchema>;
 /**
  * `person`: who asked, `null` once the request is closed, because only the proof of what was done stays (ADR-0191 §8). `dueOn`: the last day to answer, with its extension if
  * it has one. `run`: its erasure once it is confirmed, `null` otherwise. `file`: the one of a request to see the data or to take them away, once it is asked for. `frozen`: when
- * the data of the person were frozen, and how many tickets then; it stays although they are unfrozen later. `outcome`: `null` while it is open.
+ * the data of the person were frozen, and how many tickets then; it stays although they are unfrozen later. `corrected`: each time something of
+ * the person was corrected, and in how many tickets, never the values. `outcome`: `null` while it is open.
  */
 export const personalDataRequestSchema = z
   .object({
@@ -139,6 +140,7 @@ export const personalDataRequestSchema = z
     run: erasureRunSchema.nullable(),
     file: personalDataFileSchema.nullable(),
     frozen: z.object({ at: instant, by: privacyAttendantSchema, tickets: z.int(), goingOn: z.int() }).nullable(),
+    corrected: z.array(z.object({ at: instant, by: privacyAttendantSchema, fields: z.array(z.enum(['NAME', 'EMAIL'])), tickets: z.int() })),
     outcome: z
       .object({ result: z.enum(['ANSWERED', 'REJECTED']), reason: personalDataRequestRejectionReasonSchema.nullable(), at: instant, by: privacyAttendantSchema })
       .nullable(),
@@ -208,6 +210,21 @@ export type FrozenContactPage = z.infer<typeof frozenContactPageSchema>;
 /** `personTold`: the officer told the person before (GDPR, art. 18.3). Without it nothing is unfrozen. */
 export const unfreezeContactRequestSchema = z.strictObject({ personTold: z.literal(true) }).meta({ id: 'UnfreezeContactRequest' });
 export type UnfreezeContactRequest = z.infer<typeof unfreezeContactRequestSchema>;
+
+/**
+ * ADR-0191 §5: what we have of each contact of the person. `tickets`: how many they opened, each with its own copy. `products`: the products and groups that sign them in, where it has
+ * to be corrected too; the next time they come in, what those say replaces what is here.
+ */
+export const correctionPreviewSchema = z
+  .object({ contacts: z.array(z.object({ ...knownContact, tickets: z.int(), products: z.array(z.string()) })) })
+  .meta({ id: 'CorrectionPreview' });
+export type CorrectionPreview = z.infer<typeof correctionPreviewSchema>;
+
+/** `contactId`: one of the contacts that were marked. What is left out stays as it is; without both, 422. */
+export const correctPersonRequestSchema = z
+  .strictObject({ contactId: z.string().max(100), name: z.string().trim().normalize('NFC').min(1).max(200).optional(), email: z.string().trim().min(3).max(254).optional() })
+  .meta({ id: 'CorrectPersonRequest' });
+export type CorrectPersonRequest = z.infer<typeof correctPersonRequestSchema>;
 
 /** What a text that names the person is: a message, an internal note, or the subject of a ticket, whose text id is the ticket's. */
 export const mentionKindSchema = z.enum(['MESSAGE', 'NOTE', 'SUBJECT']).meta({ id: 'MentionKind' });
