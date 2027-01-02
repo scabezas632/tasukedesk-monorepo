@@ -28,8 +28,9 @@ import type { ErasureRunningDeps } from '../erasure-running.js';
 import { REMOVE_EXTERNAL_COPY_TASK } from '../external-copies-removing.js';
 import { AnswerPersonalDataRequest, ExtendPersonalDataRequest, OpenPersonalDataRequest } from '../personal-data-request-writing.js';
 import { ExternalCopySources } from '../ports/external-copies.js';
+import type { TextsWanted } from '../ports/external-copies.js';
 import type { ErasureNote } from '../ports/erasure-register.js';
-import type { PersonTicket, PersonTickets, TicketReference } from '../ports/person-tickets.js';
+import type { PersonTicket, PersonTickets, TextsOfTicket, TicketReference } from '../ports/person-tickets.js';
 import { PersonalDataHolders } from '../ports/personal-data-holder.js';
 import type { ErasureTarget } from '../ports/personal-data-holder.js';
 import type { ErasureNotice } from '../ports/privacy.notifier.js';
@@ -60,6 +61,8 @@ class Desk implements PersonTickets {
   contentOf = () => Promise.resolve({ messages: 0, files: 0 });
   tracesOf = () => Promise.resolve(this.hers.length === 0 ? { imports: [], mails: [] } : { imports: ['zendesk:7'], mails: ['m1@acme.test'] });
   addressesIn = () => Promise.resolve([]);
+  texts: TextsOfTicket = { messageIds: [], describes: false };
+  textsToErase = (ticketIds: readonly string[]) => Promise.resolve(new Map(ticketIds.map((id) => [id, this.texts])));
 }
 
 /** ADR-0191 §4: from the confirmation of the officer to the last look for the person. */
@@ -323,6 +326,7 @@ describe('carrying out an erasure', () => {
     it('keeps where each ticket is copied outside before anything is erased, and is not answered until somebody erased it there', async () => {
       const asked: string[][] = [];
       const place = (ticketId: string) => ({ ticketId, place: `TEC-${ticketId.slice(-1)}`, url: null, trace: null });
+      const askedTexts: TextsWanted[] = [];
       deps.external.register({
         destination: 'LINEAR',
         remove: () => Promise.reject(new Error('Nothing of it can be removed')),
@@ -331,12 +335,14 @@ describe('carrying out an erasure', () => {
           asked.push([...ids]);
           return Promise.resolve(ids.filter((id) => id !== SECOND.id).map(place));
         },
+        copiesOfTexts: (texts) => (askedTexts.push(...texts), Promise.resolve(texts.map(({ ticketId }) => place(ticketId)))),
       });
       onErase = (context) => (context === 'ticketing' && asked.length === 1 ? Promise.reject(new Error('Not yet')) : Promise.resolve());
       await expect(run()).rejects.toThrow('Not yet');
       desk.hers = [LATE];
       await run();
-      expect(asked).toEqual([[SECOND.id, FIRST.id, OF_EVA.id], [LATE.id]]); // each ticket once: what is known of the others is gone
+      expect(asked).toEqual([[SECOND.id, FIRST.id], [LATE.id]]); // each ticket once: what is known of the others is gone
+      expect(askedTexts).toEqual([{ ticketId: OF_EVA.id, messageIds: [] }]);
       const { external } = (await read()).run!;
       expect(external).toMatchObject([{ destination: 'LINEAR', count: 3, doneAt: null, copies: [{ ticketNumber: 'IBU-1', place: 'TEC-1', byHand: 'NOT_KNOWN' }, { ticketNumber: 'IBU-3', byHand: 'SOMEBODY_ELSES' }, { ticketNumber: 'IBU-4' }] }]);
       expect(removals.all()).toEqual([]);
@@ -354,6 +360,7 @@ describe('carrying out an erasure', () => {
       deps.external.register({
         destination: 'SLACK',
         copiesOf: (ids) => Promise.resolve(ids.map((ticketId) => ({ ticketId, place: '#support', url: null, trace: { ts: ticketId.slice(-1) } }))),
+        copiesOfTexts: (texts) => Promise.resolve(texts.map(({ ticketId }) => ({ ticketId, place: '#support', url: null, trace: null }))),
         remove: () => Promise.reject(new Error('Not here')),
       });
       const removing = () => scheduler.pending().filter(({ type }) => type === REMOVE_EXTERNAL_COPY_TASK);
@@ -381,9 +388,22 @@ describe('carrying out an erasure', () => {
       (await new ConfirmErasure(deps).execute({ actor: officer, requestId, number: 'PRI-1', issues: 'DELETE' })).unwrap();
       const startsAt = (await read()).run!.startsAt.toISOString();
       clock.advance({ minutes: 24 * 60 });
-      deps.external.register({ destination: 'LINEAR', copiesOf: () => Promise.resolve([{ ticketId: FIRST.id, place: 'TEC-1', url: null, trace: { issue: 'i1' } }]), remove: () => Promise.reject(new Error('Not here')) });
+      deps.external.register({ destination: 'LINEAR', copiesOf: () => Promise.resolve([{ ticketId: FIRST.id, place: 'TEC-1', url: null, trace: { issue: 'i1' } }]), copiesOfTexts: (texts) => Promise.resolve(texts.map(({ ticketId, messageIds }) => ({ ticketId, place: 'TEC-3', url: null, trace: { comments: [...messageIds] } }))), remove: () => Promise.reject(new Error('Not here')) });
+      desk.texts = { messageIds: ['m7'], describes: false };
       await run(false, startsAt);
-      expect(removals.all()).toMatchObject([{ destination: 'LINEAR', deleteIssue: true }]);
+      expect(removals.all()).toMatchObject([
+        { destination: 'LINEAR', trace: { issue: 'i1' }, deleteIssue: true },
+        { destination: 'LINEAR', trace: { comments: ['m7'] }, ticketId: OF_EVA.id, ticketNumber: 'IBU-3', deleteIssue: false }, // the issue of somebody else stays
+      ]);
+    });
+
+    it('leaves to a person the copies of a ticket of somebody else that is known by what they wrote', async () => {
+      const source = (ids: readonly string[]) => Promise.resolve(ids.map((ticketId) => ({ ticketId, place: '#support', url: null, trace: { ts: '1' } })));
+      deps.external.register({ destination: 'SLACK', copiesOf: source, copiesOfTexts: () => Promise.reject(new Error('Nobody could tell them apart')), remove: () => Promise.reject(new Error('Not here')) });
+      desk.texts = { messageIds: ['m7'], describes: true };
+      await run();
+      expect(removals.all().map(({ ticketId }) => ticketId)).toEqual([SECOND.id, FIRST.id]);
+      expect((await read()).run!.external[0]!.copies.find(({ ticketId }) => ticketId === OF_EVA.id)).toMatchObject({ place: '#support', byHand: 'SOMEBODY_ELSES' });
     });
 
     it('keeps its results although the request changes meanwhile', async () => {

@@ -1,4 +1,4 @@
-import type { ExternalCopySource, FoundCopy } from '../../../privacy/application/ports/external-copies.js';
+import type { ExternalCopySource, FoundCopy, TextsWanted } from '../../../privacy/application/ports/external-copies.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { LinearTicketIssueDoc } from './linear-ticket-issue.schema.js';
@@ -15,6 +15,10 @@ export class LinearExternalCopies implements ExternalCopySource {
   async copiesOf(ticketIds: readonly string[]): Promise<readonly FoundCopy[]> {
     const issues = await this.issues.driver.find({ ticketId: { $in: ticketIds.map(toBinary) } }, { projection: { ticketId: 1, identifier: 1, url: 1 } });
     return issues.map(({ ticketId, identifier, url }) => ({ ticketId: fromBinary(ticketId), place: identifier ?? null, url: url ?? null, trace: null }));
+  }
+
+  copiesOfTexts(texts: readonly TextsWanted[]): Promise<readonly FoundCopy[]> {
+    return this.copiesOf(texts.map(({ ticketId }) => ticketId));
   }
 
   /** What it takes to find it again is not written down yet, so each copy is for a person and nobody asks for this. */

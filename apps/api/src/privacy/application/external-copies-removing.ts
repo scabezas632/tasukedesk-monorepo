@@ -14,7 +14,7 @@ import { changeRequest } from './personal-data-request-writing.js';
 import type { PersonalDataRequestWritingDeps, RequestCommand, RequestRefusal } from './personal-data-request-writing.js';
 import type { ExternalCopySources } from './ports/external-copies.js';
 import type { ExternalRemovals, RemovalEnd } from './ports/external-removals.js';
-import type { TicketReference } from './ports/person-tickets.js';
+import type { TextsOfTicket, TicketReference } from './ports/person-tickets.js';
 
 /** The scheduled task that removes one copy outside (ADR-0191 §7). */
 export const REMOVE_EXTERNAL_COPY_TASK = 'privacy.remove-external-copy';
@@ -38,8 +38,11 @@ export interface CopiesWanted {
   /** `null` for a ticket whose period is over. */
   readonly requestId: string | null;
   readonly tickets: readonly TicketReference[];
-  /** The ones of somebody else, where only what the person wrote has to go: nobody knows which copy that is, so they are for a person. */
-  readonly somebodyElses: readonly TicketReference[];
+  /**
+   * The ones of somebody else, where only some messages have to go. A copy that nobody can tell apart is for a person, and so is everything of a ticket that is known by what goes:
+   * the thread and the issue repeat it, and they are also of whoever stays.
+   */
+  readonly somebodyElses: ReadonlyArray<TicketReference & TextsOfTicket>;
   readonly deleteIssue: boolean;
 }
 
@@ -47,16 +50,24 @@ export interface CopiesWanted {
 export async function findCopies(sources: ExternalCopySources, { requestId, tickets, somebodyElses, deleteIssue }: CopiesWanted, { now, nextId }: Pick<DomainContext, 'now' | 'nextId'>): Promise<CopiesFound> {
   const numbers = new Map([...tickets, ...somebodyElses].map(({ id, number }) => [id, number]));
   if (numbers.size === 0) return NO_COPIES;
-  const shared = new Set(somebodyElses.map(({ id }) => id));
   const removals: ExternalRemoval[] = [];
-  const found = await Promise.all(sources.all().map(async (source) => ({ destination: source.destination, copies: await source.copiesOf([...numbers.keys()]) })));
+  const whole = new Set(tickets.map(({ id }) => id));
+  const asked = [...whole, ...somebodyElses.filter(({ describes }) => describes).map(({ id }) => id)];
+  const texts = somebodyElses.filter(({ describes }) => !describes).map(({ id, messageIds }) => ({ ticketId: id, messageIds }));
+  const found = await Promise.all(
+    sources.all().map(async (source) => {
+      const [ofTickets, ofTexts] = await Promise.all([asked.length === 0 ? [] : source.copiesOf(asked), texts.length === 0 ? [] : source.copiesOfTexts(texts)]);
+      return { destination: source.destination, copies: [...ofTickets.map((copy) => (whole.has(copy.ticketId) ? copy : { ...copy, trace: null })), ...ofTexts] };
+    }),
+  );
   return {
     found: found.map(({ destination, copies }) => ({
       destination,
       copies: copies.map(({ trace, ...place }): ExternalCopy => {
+        const ofTicket = whole.has(place.ticketId);
         const copy = { ...place, id: nextId(), ticketNumber: numbers.get(place.ticketId) ?? '' };
-        if (shared.has(place.ticketId)) return { ...copy, byHand: 'SOMEBODY_ELSES' };
-        const removal = { ...copy, requestId, destination, deleteIssue, round: 1, createdAt: now };
+        if (!ofTicket && trace === null) return { ...copy, byHand: 'SOMEBODY_ELSES' };
+        const removal = { ...copy, requestId, destination, deleteIssue: deleteIssue && ofTicket, round: 1, createdAt: now };
         if (trace !== null) removals.push({ ...removal, trace, state: 'PENDING', reason: null });
         else if (requestId === null) removals.push({ ...removal, trace: {}, state: 'PENDING', reason: 'NOT_KNOWN' }); // no request says it
         return { ...copy, byHand: trace === null ? 'NOT_KNOWN' : null };

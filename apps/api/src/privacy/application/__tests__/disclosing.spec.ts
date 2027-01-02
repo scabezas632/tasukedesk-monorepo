@@ -60,6 +60,7 @@ const desk: PersonTickets = {
   contentOf: () => Promise.resolve({ messages: 0, files: 0 }),
   tracesOf: () => Promise.resolve({ imports: [], mails: [] }),
   addressesIn: () => Promise.resolve([]),
+  textsToErase: () => Promise.resolve(new Map()),
 };
 
 /** ADR-0191 §3: from who the person is to the file they take, and its end. */
@@ -150,8 +151,8 @@ describe('telling a person what is kept of them', () => {
     internal('ticketing', new Map([[FIRST.id, [note('She is right')]], [REQUEST.id, [note('Of the request itself')]]]));
     internal('escalations', new Map([[FIRST.id, [{ ...note('It is a bug'), kind: 'ESCALATION', writtenAt: new Date('2027-01-01T12:00:00.000Z') }]]]));
     const external = new ExternalCopySources();
-    external.register({ destination: 'SLACK', copiesOf: (ticketIds) => Promise.resolve([FIRST, FIRST, SECOND, REQUEST, OF_EVA, ANSWERED].filter(({ id }) => ticketIds.includes(id)).map(({ id }) => ({ ticketId: id, place: '#support', url: null, trace: null }))), remove: () => Promise.reject(new Error('Not here')) });
-    external.register({ destination: 'LINEAR', copiesOf: () => Promise.resolve([]), remove: () => Promise.reject(new Error('Not here')) });
+    external.register({ destination: 'SLACK', copiesOfTexts: () => Promise.resolve([]), copiesOf: (ticketIds) => Promise.resolve([FIRST, FIRST, SECOND, REQUEST, OF_EVA, ANSWERED].filter(({ id }) => ticketIds.includes(id)).map(({ id }) => ({ ticketId: id, place: '#support', url: null, trace: null }))), remove: () => Promise.reject(new Error('Not here')) });
+    external.register({ destination: 'LINEAR', copiesOf: () => Promise.resolve([]), copiesOfTexts: () => Promise.resolve([]), remove: () => Promise.reject(new Error('Not here')) });
     deps = {
       requests: store, tickets: { findByNumber: () => Promise.resolve(None) }, policy: new PrivacyPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, ids), scheduler, logger,
       people: { byEmail: () => Promise.resolve([]), byName: () => Promise.resolve([]), byIds: (contactIds) => Promise.resolve(contactIds.length === 0 ? [] : [ANA]), frozen: () => Promise.resolve([]), frozenAmong: () => Promise.resolve([]) },

@@ -253,6 +253,29 @@ describe('MongoPersonTickets', () => {
     await inTenant(OTHER_TENANT_ID, async () => expect(await tickets.tracesOf({ contactIds: [ANA], erased: [hers], inCopy: [ofEva] })).toEqual({ imports: [], mails: [] }));
   });
 
+  it('says which messages go in a ticket of somebody else: theirs and the chosen ones, and whether that is what describes it', async () => {
+    const [wrote, opened, chosen, renamed, only] = [await ticket(1, EVA), await ticket(2, EVA), await ticket(3, EVA), await ticket(4, EVA), await ticket(5, EVA)];
+    const at = (day: number) => ({ createdAt: new Date(Date.UTC(2027, 0, day)) });
+    const written = (ticketId: string, by: string, over: Record<string, unknown>) => message(ticketId, { type: 'CONTACT', id: by }, {}, { _id: toBinary(over['id'] as string), ...at(over['day'] as number), ...(over['more'] as object) });
+    const [evaFirst, anaThen, note, anaFirst, evaThen, evaChosen] = Array.from({ length: 6 }, (_, n) => idOf('e', n)) as [string, string, string, string, string, string];
+    await written(wrote, EVA, { id: evaFirst, day: 2 });
+    await written(wrote, ANA, { id: anaThen, day: 3 });
+    await message(wrote, { type: 'AGENT', id: TEAM }, {}, { _id: toBinary(note), visibility: 'INTERNAL', ...at(1) }); // before the first one the customer sees
+    await written(opened, ANA, { id: anaFirst, day: 2 }); // split from one of hers
+    await written(opened, EVA, { id: evaThen, day: 3 });
+    await written(chosen, EVA, { id: evaChosen, day: 2 });
+    const found = await tickets.textsToErase([wrote, opened, chosen, renamed, only], [ANA], [note, evaChosen, renamed]);
+    expect([...found].map(([id, { messageIds, describes }]) => [id, [...messageIds].sort(), describes])).toEqual([
+      [wrote, [anaThen, note].sort(), false],
+      [opened, [anaFirst], true],
+      [chosen, [evaChosen], true],
+      [renamed, [], true],
+      [only, [], false],
+    ]);
+    expect(await tickets.textsToErase([], [ANA], [])).toEqual(new Map());
+    await inTenant(OTHER_TENANT_ID, async () => expect([...(await tickets.textsToErase([opened], [ANA], [])).values()]).toEqual([{ messageIds: [], describes: false }]));
+  });
+
   it('says every address in copy of some tickets, once', async () => {
     const [one, other] = [await ticket(1, EVA), await ticket(2, EVA)];
     await message(one, { type: 'AGENT', id: TEAM }, { copyAdd: ['a@x.test'], copyRemove: ['b@x.test'], deliveredCc: ['a@x.test', 'c@x.test'] });

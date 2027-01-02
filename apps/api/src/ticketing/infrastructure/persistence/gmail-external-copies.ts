@@ -1,4 +1,4 @@
-import type { ExternalCopySource, FoundCopy } from '../../../privacy/application/ports/external-copies.js';
+import type { ExternalCopySource, FoundCopy, TextsWanted } from '../../../privacy/application/ports/external-copies.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
 import { fromBinary, toBinary } from '../../../shared/infrastructure/persistence/uuid-binary.js';
 import type { ProductMailboxDirectory } from '../../application/ports/product-mailbox.directory.js';
@@ -22,6 +22,10 @@ export class GmailExternalCopies implements ExternalCopySource {
     const addresses = new Map<string, string | null>();
     for (const mailboxId of new Set(found.map((one) => one.mailboxId))) addresses.set(mailboxId, await this.mailboxes.addressOf(mailboxId));
     return found.map(({ ticketId, mailboxId }) => ({ ticketId, place: addresses.get(mailboxId) ?? null, url: null, trace: null }));
+  }
+
+  copiesOfTexts(texts: readonly TextsWanted[]): Promise<readonly FoundCopy[]> {
+    return this.copiesOf(texts.map(({ ticketId }) => ticketId));
   }
 
   /** What it takes to find it again is not written down yet, so each copy is for a person and nobody asks for this. */

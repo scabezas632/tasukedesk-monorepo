@@ -192,7 +192,7 @@ export class RunErasure {
       const open = scope.tickets.filter((ticket) => ticket.open).length;
       if (run.startedAt !== null && open > 0) return this.incomplete(command, actor, 'ticketing', open);
       const blocked = open > 0;
-      const copies = blocked ? NO_COPIES : await this.copiesOf(request.id, scope, run, ctx);
+      const copies = blocked ? NO_COPIES : await this.copiesOf(request.id, scope, found, run, ctx);
       if (blocked) request.blockErasure(ctx);
       else if (run.startedAt === null) request.startErasure(found, copies.found, ctx);
       else request.widenErasure(found, copies.found, ctx);
@@ -206,10 +206,13 @@ export class RunErasure {
   }
 
   /** Where the tickets it reaches for the first time are copied outside: what each integration knows of them goes away with them. */
-  private copiesOf(requestId: string, { erased, inCopy }: ErasureScope, { reach, issues }: ErasureRun, ctx: DomainContext): Promise<CopiesFound> {
+  private async copiesOf(requestId: string, { erased, inCopy }: ErasureScope, { contactIds, texts }: ErasureReach, { reach, issues }: ErasureRun, ctx: DomainContext): Promise<CopiesFound> {
     const before = new Set([...(reach?.erased ?? []), ...(reach?.inCopy ?? [])]);
     const first = (tickets: readonly TicketReference[]) => tickets.filter(({ id }) => !before.has(id));
-    return findCopies(this.deps.external, { requestId, tickets: first(erased), somebodyElses: first(inCopy), deleteIssue: issues === 'DELETE' }, ctx);
+    const others = first(inCopy);
+    const going = await this.deps.personTickets.textsToErase(others.map(({ id }) => id), contactIds, texts);
+    const somebodyElses = others.map((ticket) => ({ ...ticket, ...(going.get(ticket.id) ?? { messageIds: [], describes: false }) }));
+    return findCopies(this.deps.external, { requestId, tickets: first(erased), somebodyElses, deleteIssue: issues === 'DELETE' }, ctx);
   }
 
   /** Before anything is erased, and again each time: without it, a restored backup would bring the person back and nobody would know (ADR-0191 §8). */

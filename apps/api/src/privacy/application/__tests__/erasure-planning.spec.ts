@@ -91,6 +91,7 @@ class FakePersonTickets implements PersonTickets {
   }
   tracesOf = () => Promise.resolve({ imports: [], mails: [] });
   addressesIn = () => Promise.resolve([]);
+  textsToErase = () => Promise.resolve(new Map());
 }
 const copyOf = (ticketId: string): FoundCopy => ({ ticketId, place: null, url: null, trace: null });
 
@@ -102,6 +103,7 @@ class FakeCopies implements ExternalCopySource {
   copiesOf(ticketIds: readonly string[]) {
     return Promise.resolve(this.copies.filter(({ ticketId }) => ticketIds.includes(ticketId)));
   }
+  copiesOfTexts = () => Promise.resolve([]);
   remove = () => Promise.reject(new Error('Not here'));
 }
 const people: PersonDirectory = {

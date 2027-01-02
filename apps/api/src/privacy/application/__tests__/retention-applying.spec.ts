@@ -160,6 +160,7 @@ describe('what is deleted every day because its period is over', () => {
       const asked: string[] = [];
       external.register({
         destination: 'LINEAR',
+        copiesOfTexts: () => Promise.reject(new Error('Nothing of somebody else expires')),
         copiesOf: ([id]) => (asked.push(id!), Promise.resolve([{ ticketId: id!, place: 'TEC-1', url: null, trace: id === ticketId(2) ? null : { issue: 'i' } }])),
         remove: () => Promise.reject(new Error('Not here')),
       });
@@ -182,7 +183,7 @@ describe('what is deleted every day because its period is over', () => {
       let copied: string[];
       beforeEach(() => {
         copied = ['#support'];
-        external.register({ destination: 'SLACK', remove: () => Promise.reject(new Error('Not here')), copiesOf: ([id]) => Promise.resolve(copied.map((place) => ({ ...PLACE, ticketId: id!, place, trace: place === '#old' ? null : PLACE.trace }))) });
+        external.register({ destination: 'SLACK', copiesOfTexts: () => Promise.resolve([]), remove: () => Promise.reject(new Error('Not here')), copiesOf: ([id]) => Promise.resolve(copied.map((place) => ({ ...PLACE, ticketId: id!, place, trace: place === '#old' ? null : PLACE.trace }))) });
         left.set(`ticketing:${ticketId(1)}`, 1);
       });
 
@@ -208,7 +209,7 @@ describe('what is deleted every day because its period is over', () => {
     });
 
     it('are not erased while it cannot be written down', async () => {
-      external.register({ destination: 'LINEAR', copiesOf: () => Promise.reject(new TypeError('down')), remove: () => Promise.reject(new Error('Not here')) });
+      external.register({ destination: 'LINEAR', copiesOf: () => Promise.reject(new TypeError('down')), copiesOfTexts: () => Promise.reject(new TypeError('down')), remove: () => Promise.reject(new Error('Not here')) });
       expect(await run([ticketId(1)], 1)).toMatchObject({ deleted: 0 });
       expect(calls).toEqual([]);
       expect(logger.errors).toMatchObject([{ fields: { reason: 'TypeError' } }]);

@@ -75,7 +75,7 @@ describe('removing the copies outside', () => {
     asked = [];
     answer = () => Promise.resolve({ kind: 'REMOVED', peopleWrote: false });
     const external = new ExternalCopySources();
-    external.register({ destination: 'SLACK', copiesOf: () => Promise.resolve([]), remove: (trace, how) => (asked.push({ trace, ...how }), answer()) });
+    external.register({ destination: 'SLACK', copiesOf: () => Promise.resolve([]), copiesOfTexts: () => Promise.resolve([]), remove: (trace, how) => (asked.push({ trace, ...how }), answer()) });
     deps = { requests, removals, external, scheduler, events, logger, policy: new PrivacyPolicy(), unitOfWork: new InMemoryUnitOfWork(), contexts: new DefaultDomainContextFactory(clock, ids) };
     const byOfficer = deps.contexts.create({ actor: officer });
     const request = PersonalDataRequest.open({ sequence: 1, kind: 'ERASURE', person: { name: null, email: 'ana@example.test' }, askedOn: '2027-03-08', identityCheck: 'OTHER', ticket: null }, byOfficer).unwrap();

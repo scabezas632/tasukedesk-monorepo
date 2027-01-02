@@ -36,6 +36,11 @@ export interface ErasureTraces {
   readonly mails: readonly string[];
 }
 
+export interface TextsOfTicket {
+  readonly messageIds: readonly string[];
+  readonly describes: boolean;
+}
+
 /** Implemented by the ticketing context: the tickets of a person (ADR-0191 §4). Only the officer reads it. */
 export interface PersonTickets {
   /** How many each contact opened. One without any is left out. */
@@ -67,6 +72,11 @@ export interface PersonTickets {
   contentOf(ticketIds: readonly string[]): Promise<{ readonly messages: number; readonly files: number }>;
   /** Of the tickets that are erased whole, and of what those contacts wrote in the others. Empty once it is erased: whoever needs it asks before. */
   tracesOf(reach: Pick<ErasureReach, 'contactIds' | 'erased' | 'inCopy'>): Promise<ErasureTraces>;
+  /**
+   * In each of those tickets of somebody else, the messages that go: what those contacts wrote and the chosen `texts`. `describes`: one of them is the first message, or the subject
+   * is chosen, and that is what the ticket is known by wherever it is copied. Nothing of it can be known once it is erased.
+   */
+  textsToErase(ticketIds: readonly string[], contactIds: readonly string[], texts: readonly string[]): Promise<ReadonlyMap<string, TextsOfTicket>>;
   /** Every address in copy of those tickets, of whoever it is. */
   addressesIn(ticketIds: readonly string[]): Promise<readonly string[]>;
 }

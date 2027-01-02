@@ -1,4 +1,4 @@
-import type { ErasureTraces, Mention, PeopleWithTickets, PersonTicket, PersonTickets, TicketReference } from '../../../privacy/application/ports/person-tickets.js';
+import type { ErasureTraces, Mention, PeopleWithTickets, PersonTicket, PersonTickets, TextsOfTicket, TicketReference } from '../../../privacy/application/ports/person-tickets.js';
 import type { PersonMarks } from '../../../privacy/domain/erasure-plan.js';
 import type { ErasureReach } from '../../../privacy/domain/erasure-run.js';
 import type { TenantScopedCollection } from '../../../shared/infrastructure/persistence/tenant-scoped-collection.js';
@@ -185,6 +185,21 @@ export class MongoPersonTickets implements PersonTickets, PeopleWithTickets {
     const messages = await this.stored.messages.driver.find({ $or: [{ ticketId: whole }, written] }, { projection: { 'email.messageId': 1, knownMessageIds: 1 } });
     const mails = messages.flatMap(({ email, knownMessageIds }) => [...(typeof email?.messageId === 'string' ? [email.messageId] : []), ...(knownMessageIds ?? [])]);
     return { imports: imported.map(({ externalId }) => externalId as string), mails: [...new Set(mails)] };
+  }
+
+  async textsToErase(ticketIds: readonly string[], contactIds: readonly string[], texts: readonly string[]): Promise<ReadonlyMap<string, TextsOfTicket>> {
+    if (ticketIds.length === 0) return new Map();
+    const { messages } = this.stored;
+    const ticketId = { $in: ticketIds.map(toBinary) };
+    const going = { ticketId, $or: [{ 'author.type': 'CONTACT', 'author.id': { $in: contactIds.map(toBinary) } }, { _id: { $in: texts.map(toBinary) } }] };
+    const found = await messages.driver.find(going, { projection: { ticketId: 1 } });
+    const chosen = new Set(texts);
+    const entries = ticketIds.map(async (id) => {
+      const messageIds = found.filter((message) => fromBinary(message.ticketId) === id).map(({ _id }) => fromBinary(_id));
+      const [first] = messageIds.length === 0 ? [] : await messages.driver.find({ ticketId: toBinary(id), visibility: MessageVisibility.PUBLIC }, { projection: { _id: 1 }, sort: { createdAt: 1, _id: 1 }, limit: 1 });
+      return [id, { messageIds, describes: chosen.has(id) || (first !== undefined && messageIds.includes(fromBinary(first._id))) }] as const;
+    });
+    return new Map(await Promise.all(entries));
   }
 
   async addressesIn(ticketIds: readonly string[]): Promise<readonly string[]> {
