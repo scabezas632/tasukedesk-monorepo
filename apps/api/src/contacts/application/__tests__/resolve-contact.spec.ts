@@ -276,6 +276,16 @@ describe('ResolveContact (the ContactResolver chain of docs/03)', () => {
       expect(expectOk(await fromEmail('someone@GMAIL.com')).companyId).toBeNull();
     });
 
+    it('does not link one whose data are frozen: nobody said it, only the domain does (ADR-0191 §5). What their product says counts', async () => {
+      const { contactId } = expectOk(await fromEmail(JANE));
+      const contact = (await contacts.findById(contactId)).unwrap();
+      contact.freeze(seed);
+      expectOk(await contacts.save(contact));
+      const acme = await aCompany('Acme', 'acme.example.com');
+      expect(expectOk(await fromEmail(JANE))).toEqual({ contactId, companyId: null, created: false });
+      expect(expectOk(await fromToken({ companyName: 'Acme' }))).toEqual({ contactId, companyId: acme, created: false });
+    });
+
     it('matches the whole domain: a subdomain, or a name that only ends like the domain, is not the company', async () => {
       await aCompany('Acme', 'acme.example.com');
       expect(expectOk(await fromEmail('a@mail.acme.example.com')).companyId).toBeNull();

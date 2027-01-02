@@ -145,8 +145,8 @@ export class ResolveContact {
         const refreshed = await this.refresh(contact, claims, email, ctx);
         if (refreshed.isErr()) return refreshed;
       }
-      // The claim decides the company; the domain only fills a gap (step 3 for a contact that has none yet).
-      const companyId = claimedCompany ?? (contact.companyId === null ? await this.companyOwning(email) : undefined);
+      // The claim decides the company; the domain only fills a gap (step 3 for a contact that has none yet), and not while their data are frozen (ADR-0191 §5).
+      const companyId = claimedCompany ?? (contact.companyId === null && !contact.frozen ? await this.companyOwning(email) : undefined);
       if (companyId !== undefined) {
         const changed = contact.changeCompany(companyId, claimedCompany === undefined ? ContactCompanyChangeReason.EMAIL_DOMAIN : ContactCompanyChangeReason.COMPANY_CLAIM, ctx);
         if (changed.isErr()) return changed;
