@@ -1,7 +1,7 @@
 # ADR-0191: Derechos sobre los datos personales y cuánto se guardan
 
 - Estado: Aceptada (2026-12-31)
-- Implementación: Parcial (están las etapas 1, borrar, 2, ver y llevarse, y 3, plazos, sin publicar; faltan las etapas 4 y 5 y la revisión legal de lo marcado con ⚖)
+- Implementación: Parcial (están las etapas 1, borrar, 2, ver y llevarse, 3, plazos, y 4, congelar y corregir, sin publicar; faltan la etapa 5 y la revisión legal de lo marcado con ⚖)
 - Fecha: 2026-12-31
 - Decidido por el dueño del producto, 2026-12-31: Tasuke Desk toma como base el reglamento europeo (RGPD), y al borrar a
   una persona se elimina lo personal de sus tickets y se conserva lo estadístico (§4). Las solicitudes las atiende quien
@@ -203,6 +203,23 @@ el EDPB, comprobada por el CI.
 - **Corregir** cambia el nombre o el correo en el contacto y en la copia de cada ticket. Los mensajes no se editan. Si el
   dato viene del producto, la solicitud recuerda corregirlo allí también, porque el próximo ingreso lo volvería a traer.
 
+Precisiones al construirlo:
+
+| Caso | Qué pasa |
+|---|---|
+| Quién lee un ticket congelado | El responsable de privacidad, y solo si ya podía leerlo por su rol: el permiso no abre la bandeja |
+| Quién lo cambia | Nadie, tampoco el responsable |
+| La persona escribe en uno congelado | Se abre un ticket nuevo, como con uno cerrado. No se pierde ningún mensaje |
+| Un ticket abierto aceptado, o uno que abre después | Se atiende como cualquiera, Slack incluido, y se congela solo al terminar |
+| Un ticket que un borrado conservó (§4) | Se congela cuando el borrado termina |
+| Una respuesta que esperaba su hora de envío | No sale, y queda «Fallida» con ese motivo |
+| Tickets de otras personas donde escribió o estaba en copia | Siguen: son de quien los abrió |
+| Lo que ya está en Slack o Linear | Queda allá. Retirarlo es de la etapa 5 |
+| La persona entra al widget | Sigue viendo sus tickets: el artículo 18 limita a la organización, no a ella |
+| Corregir el correo por uno que tiene otro contacto | Se rechaza. Los contactos no se unen |
+| Corregir el correo de un ticket que sigue por correo | La dirección anterior sale del hilo: ninguna respuesta vuelve a ir allí |
+| Un certificado de la academia ya emitido | Conserva el nombre con que se emitió |
+
 ### 6. Cuánto se guarda
 
 La página «Retención de datos» suma estos plazos. Los de los tickets y la auditoría los decidió el dueño del
@@ -306,8 +323,8 @@ organización completa, el acceso registrado del operador a los datos y la regi�
 | 4. Congelar y corregir | El congelamiento en todos los canales y la corrección |
 | 5. Copias externas | Slack, Linear y Gmail sin trabajo manual |
 
-El RGPD exige todos estos derechos, así que **el cumplimiento llega con la etapa 4**. Si alguien los pide antes, se
-resuelven a mano con la solicitud abierta.
+El RGPD exige todos estos derechos, así que **el cumplimiento llega con la etapa 4**. Oponerse a un uso se resuelve a mano,
+con la solicitud abierta.
 
 ## Fuera de alcance
 

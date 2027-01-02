@@ -225,7 +225,14 @@ organización, toda ruta de esta tabla responde 403 `PERSONAL_DATA_NOT_ALLOWED`.
 | `DELETE …/:id/erasure/confirmation` | `CancelErasure` | 204 | Hasta que comience; después, 409 `PERSONAL_DATA_ERASURE_STARTED` |
 | `POST …/:id/erasure/retry` | `RetryErasure` | 204 | Sigue un borrado que se detuvo, desde su paso |
 | `PUT` y `DELETE …/:id/external-copies/:destination` | `SettleExternalCopies` | 204 | Alguien eliminó a mano las copias de `SLACK`, `LINEAR` o `GMAIL`, o se marcó por error |
-| `POST …/:id/answer` | `AnswerPersonalDataRequest` | 204 | La cierra y olvida a la persona. Un borrado tiene que haber terminado, y sin copias pendientes (409 `PERSONAL_DATA_EXTERNAL_COPIES_PENDING`) |
+| `GET …/:id/freeze` | `PreviewFreeze` | 200 | Cuántos tickets se congelarían ahora, y los abiertos por los que hay que preguntarle a la persona. De otro tipo de solicitud, 409 `PERSONAL_DATA_REQUEST_NOT_FREEZE` |
+| `PUT` y `DELETE …/:id/accepted-tickets/:ticketId` | `AcceptTicket`, `StopAcceptingTicket` | 204 | La persona acepta que un ticket abierto siga, o deja de aceptarlo. Vale también después de congelar. Uno que no es suyo o ya terminó es un 422 |
+| `POST …/:id/freeze` | `FreezePerson` | 204 | Exige la identidad comprobada y la persona marcada. Desde entonces la solicitud no cambia de persona ni se rechaza (409 `PERSONAL_DATA_FROZEN`) |
+| `GET /v1/privacy/frozen-contacts` | `ListFrozenContacts` | 200, por páginas | Quién tiene sus datos congelados, el más reciente primero |
+| `POST /v1/privacy/frozen-contacts/:contactId/unfreeze` | `UnfreezeContact` | 204 | El responsable declara que ya se lo avisó a la persona. Todo queda como estaba. 404 `FROZEN_CONTACT_NOT_FOUND` |
+| `GET …/:id/correction` | `PreviewCorrection` | 200 | Qué dice cada contacto marcado y en qué productos hay que corregirlo también. De otro tipo de solicitud, 409 `PERSONAL_DATA_REQUEST_NOT_CORRECTION` |
+| `POST …/:id/correction` | `CorrectPerson` | 204 | El nombre, el correo o los dos de un contacto, y la copia de sus tickets. Exige la identidad comprobada. Un correo que tiene otro contacto, 409 `PERSONAL_DATA_ADDRESS_TAKEN` |
+| `POST …/:id/answer` | `AnswerPersonalDataRequest` | 204 | La cierra y olvida a la persona. Un borrado tiene que haber terminado, y sin copias pendientes (409 `PERSONAL_DATA_EXTERNAL_COPIES_PENDING`). Una de congelar, tiene que haberse congelado (409 `PERSONAL_DATA_FREEZE_NOT_DONE`) |
 | `POST …/:id/rejection` | `RejectPersonalDataRequest` | 204 | La cierra con un motivo cerrado y olvida a la persona |
 
 El sistema, sin ruta:

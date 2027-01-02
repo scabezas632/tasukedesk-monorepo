@@ -266,7 +266,7 @@ compartidos, la sugerencia de derivaciones similares y resolver con derivaciones
      en estado», que ahora es un tablero de cada producto.
 - Retención y anonimización, incluida la retención del outbox y de la auditoría (ADR-0021): la decide
   [ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) (Aceptada, en curso): ya están el borrado, el archivo con los
-  datos de una persona y los plazos. La retención de los adjuntos (contenido y nombre) no esperó a esta fase: la cubre
+  datos de una persona, los plazos, el congelamiento y la corrección; faltan las copias externas. La retención de los adjuntos (contenido y nombre) no esperó a esta fase: la cubre
   [ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md).
 - Notificaciones con los últimos mensajes relevantes.
 - Exportación completa de tickets, mensajes y eventos.

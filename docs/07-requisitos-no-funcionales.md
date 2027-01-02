@@ -106,7 +106,9 @@
     nadie agrega datos personales sin decidir cómo se eliminan.
   - **Un respaldo restaurado trae de vuelta a quien se eliminó.** Un registro fuera de la base permite eliminarlo otra vez antes
     de abrir el servicio (`privacy reapply`), y `doctor` avisa si falta. Guarda ids y huellas, nunca una dirección.
-  - **Todavía a mano:** corregir los datos y congelarlos (etapa 4), y las copias en Slack, Linear y Gmail (etapa 5).
+  - **Congelar los datos** los guarda sin usarlos: los lee solo el responsable, nadie cambia esos tickets y no salen a ninguna
+    integración, regla ni encuesta. **Corregirlos** cambia el nombre o el correo en el contacto y en sus tickets.
+  - **Todavía a mano:** las copias en Slack, Linear y Gmail (etapa 5).
 - **Cuánto se guarda** ([ADR-0191](adr/0191-derechos-sobre-los-datos-personales.md) §6): tickets, contactos sin tickets, eventos y
   auditoría tienen plazo, y los adjuntos uno propio ([ADR-0072](adr/0072-almacenamiento-s3-y-retencion-de-adjuntos.md)). Nada vence
   hasta que el administrador de la organización guarda los plazos. Un ticket vencido conserva solo lo estadístico.

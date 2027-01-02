@@ -1,7 +1,7 @@
 ---
 # Published on the documentation site by apps/site (Starlight).
 title: "Datos personales"
-description: "Atender a quien pide ver sus datos, llevárselos o que se eliminen, cuánto se guarda cada dato, los respaldos, y qué hacer ante una filtración."
+description: "Atender a quien pide ver sus datos, llevárselos, corregirlos, congelarlos o eliminarlos, cuánto se guarda cada dato, los respaldos, y qué hacer ante una filtración."
 slug: guias/operacion/datos-personales
 sidebar:
   order: 2.11
@@ -24,6 +24,8 @@ Cómo atender a una persona que pide algo sobre sus datos, cuánto se guarda cad
 4. Hace lo que la persona pidió:
    - **Ver sus datos o llevárselos:** [prepara el archivo, lo revisa y lo descarga](#ver-los-datos-o-llevárselos).
    - **Eliminarlos:** [revisa qué se elimina y lo confirma](#eliminar-los-datos).
+   - **Congelarlos:** [pregunta por los tickets abiertos y los congela](#congelar-los-datos).
+   - **Corregirlos:** [cambia el nombre o el correo](#corregir-los-datos).
 5. Le responde a la persona por el medio de siempre y cierra la solicitud.
 
 **Tasuke Desk no le envía nada a la persona.** Avisa al responsable en la campana a los 7 y a los 2 días de vencer, y el
@@ -43,8 +45,7 @@ día en que vence.
 | Extenderlo, una sola vez y con un motivo | 30 días corridos más. Hay que decírselo a la persona antes de que venza el primero |
 | Congelar los datos | 2 días hábiles, de lunes a viernes. No se cuentan los feriados, así que el día nunca queda más tarde de lo que pide la ley |
 
-**Todavía a mano:** corregir los datos, congelarlos u oponerse a un uso se registran con su plazo, pero lo que piden lo tiene
-que hacer una persona.
+**A mano:** oponerse a un uso se registra con su plazo, pero lo que pide lo tiene que hacer una persona.
 
 ## Ver los datos o llevárselos
 
@@ -131,6 +132,44 @@ La solicitud dice en qué paso y el responsable recibe un aviso. Lo eliminado no
 veces; después se pide con «Reintentar ahora». La causa más común es un ticket que se volvió a abrir: resolverlo y
 reintentar.
 
+## Congelar los datos
+
+Sirve para quien pide que sus datos se guarden sin usarse, por ejemplo mientras reclama que están mal.
+
+1. Marcar quién es la persona.
+2. **Preguntarle por cada ticket abierto.** Uno sigue solo si lo acepta: se anota en «Acepta que … siga». Los demás se congelan y
+   nadie puede responderlos.
+3. Elegir **«Congelar sus datos»**, responderle y cerrar la solicitud. Los datos siguen congelados después de cerrarla.
+
+**Qué cambia:**
+
+- **En sus tickets se lee «Datos congelados»** en lugar del asunto, los mensajes y el cliente. Solo ve el contenido quien es
+  responsable de privacidad, y solo si su rol ya le dejaba leer el ticket.
+- **Nadie los cambia ni los responde,** tampoco el responsable. Una respuesta que esperaba su hora de envío no sale.
+- **No van a Slack, a Linear ni a un asistente de IA,** y no los alcanza ninguna regla, encuesta ni plazo.
+- **Si la persona escribe,** se abre un ticket nuevo. Se atiende como siempre y se congela solo cuando termina, igual que los que
+  aceptó.
+
+**Qué no cambia:** lo que ya estaba en Slack o en Linear, los tickets de otras personas donde escribió y lo que ella ve en el
+widget.
+
+### Descongelar
+
+En la pestaña **«Datos congelados»** de «Privacidad» está quién los tiene así. Hay que **avisarle antes a la persona** y
+confirmarlo al descongelar. Todo queda como estaba.
+
+## Corregir los datos
+
+1. Marcar quién es la persona. Cada contacto se corrige por separado.
+2. Con **«Corregir»**, cambiar el nombre, el correo o los dos. Cambian también en sus tickets, terminados incluidos. Los mensajes
+   quedan como se escribieron.
+3. **Corregirlo también en el producto,** si la solicitud lo dice: la próxima vez que la persona ingrese, lo que diga el producto
+   reemplaza lo de aquí.
+
+- **Un correo que ya tiene otro contacto** se rechaza. Los contactos no se unen.
+- **La dirección anterior sale del hilo de correo** de sus tickets: ninguna respuesta vuelve a ir allí.
+- **Un certificado de la academia** conserva el nombre con que se emitió.
+
 ## Copias fuera de Tasuke Desk
 
 La solicitud no se cierra mientras quede una pendiente en Slack, Linear o Gmail: muestra los enlaces, se eliminan a mano y se
@@ -172,6 +211,7 @@ administrador de la organización.
 - **Un ticket abierto.** Si se reabre, su plazo vuelve a empezar cuando se resuelva de nuevo.
 - **Un ticket que un responsable de privacidad decidió conservar** en una solicitud, aunque ya esté cerrada.
 - **Los tickets de quien tiene una solicitud abierta,** hasta que se cierre.
+- **Nada de quien tiene sus datos congelados,** hasta que se descongelen.
 
 **Conviene saber:**
 
@@ -191,6 +231,9 @@ Los respaldos no se modifican: **la persona sigue en ellos hasta que vencen.** H
 
 **Al restaurar un respaldo, vuelve quien se eliminó después de hacerlo.** Hay que eliminarlo otra vez antes de abrir el
 servicio: [Personas eliminadas después del respaldo](02-respaldo-y-restauracion.md#personas-eliminadas-después-del-respaldo).
+
+**También se pierde lo que se congeló o se corrigió después de hacerlo,** y eso no se repite solo:
+[Datos congelados o corregidos después del respaldo](02-respaldo-y-restauracion.md#datos-congelados-o-corregidos-después-del-respaldo).
 
 ## Qué queda como prueba
 

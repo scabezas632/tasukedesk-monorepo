@@ -222,6 +222,18 @@ ticket whose status category is `NEW` and that never had a public agent reply in
   6 hours, and goes after 7 days, when another takes its place or when the request closes. Changing the marks or the extract discards it; taking somebody out of the
   marks also erases the extract.
 
+## Freezing and correcting the data of a person (ADR-0191 §5)
+
+- **Frozen** (`frozenAt` on `Contact` and on every `Ticket` they opened, with the internal requests born from it): the data are kept and nobody uses them. Every command
+  refuses the ticket, whatever its status (`TICKET_NOT_MODIFIABLE`, `FROZEN`), and what the person writes to it opens a follow-up, as for a `CLOSED` one.
+- **Who reads it**: only the «Responsable de privacidad», and only where their role already let them (`isWithheldFrom`, `shared/kernel/frozen-data.ts`). Erasing empties the
+  data and freezing keeps them, so **every new read of a ticket, an escalation or a contact asks it** and answers `frozenAt` and `contentWithheld`, and no filter finds a
+  frozen ticket by what it withholds. The person still reads their own.
+- **Every new exit or use asks it too**: Slack, Linear, an assistant (the officer's gets nothing either), automations and their trial, notices, surveys, periods.
+- **Open tickets** go on only when the person accepts it. Those, and the ones opened later, carry `freezesAtEnd` and are frozen in the same change that ends them.
+- **Correcting** changes the name or the address of a contact and the copy in each ticket, ended and frozen ones too, never the messages. A new copy of either joins
+  `TicketCorrector`. Nobody is merged: the address of another contact is refused.
+
 ## Ticketing core, slice 7a (ADR-0034)
 
 Implemented in `ticketing` (no outbound customer reply: `ReplyToCustomer` is Phase 2):

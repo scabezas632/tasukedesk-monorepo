@@ -1407,8 +1407,8 @@ El contexto `privacy` atiende lo que una persona pide sobre sus datos. Es de la 
     sola vez, 30 días, con un motivo cerrado.
   - **Termina** respondida (`ANSWERED`) o rechazada (`REJECTED`) con un motivo cerrado. Al terminar olvida el nombre y el
     correo de la persona, y no se vuelve a abrir.
-  - **Se ejecutan** el borrado (`ERASURE`) y el archivo para ver los datos o llevárselos (`ACCESS`, `PORTABILITY`). Las demás se
-    registran y lo que piden se hace a mano.
+  - **Se ejecutan** el borrado (`ERASURE`), el archivo para ver los datos o llevárselos (`ACCESS`, `PORTABILITY`), el
+    congelamiento (`RESTRICTION`) y la corrección (`RECTIFICATION`). Oponerse (`OBJECTION`) se registra y lo que pide se hace a mano.
 - **El archivo** (`Disclosure`) vive en la solicitud: quién es la persona, lo que el responsable cuenta de los textos internos
   (`extract`) y el último archivo pedido (`DataFile`: `PREPARING`, `READY`, `FAILED` o `DELETED`).
   - **Se escribe en segundo plano** y queda en el almacén de adjuntos 7 días. Cambiar a la persona o el `extract` lo descarta, y
@@ -1433,6 +1433,19 @@ El contexto `privacy` atiende lo que una persona pide sobre sus datos. Es de la 
   agentes o datos de clientes, con cuánto dura y quién la borra. Una prueba falla si falta una.
 - **Un ticket borrado** (`Ticket.erasedAt`) conserva solo lo estadístico. No admite cambios, sea cual sea su estado
   (`TICKET_NOT_MODIFIABLE`, `ERASED`), y su contacto es la única «Persona eliminada» (`ERASED_PERSON`), la misma para todos.
+- **Congelar** (§5) pone la marca `frozenAt` en el contacto y en cada ticket que abrió, con las solicitudes internas que nacieron de
+  él.
+  - **No admite cambios**, sea cual sea su estado (`TICKET_NOT_MODIFIABLE`, `FROZEN`). Lo que la persona escribe abre un
+    ticket nuevo, como en uno `CLOSED`.
+  - **Solo lo lee el responsable**, si su rol ya le dejaba. A los demás la API no les manda el contenido: dice `frozenAt` y
+    `contentWithheld`, y de cliente pone a nadie. Tampoco lo encuentran por lo que oculta: contacto, empresa, etiquetas, campos
+    ni texto.
+  - **Uno abierto que la persona aceptó**, o que abre después, lleva `freezesAtEnd`: se congela en el mismo cambio en que termina,
+    antes de que lo vea una encuesta o una regla.
+  - **`TicketFreezer` y `ContactFreezer`** son los puertos con que `privacy` pone y quita la marca.
+- **Corregir** (§5) cambia el nombre, el correo o los dos de un contacto marcado, y la copia de cada uno de sus tickets, también
+  los terminados y los congelados (`ContactCorrector`, `TicketCorrector`). Los mensajes no cambian. La solicitud dice en qué
+  productos hay que corregirlo también, porque lo que diga el producto en el próximo ingreso reemplaza lo de aquí.
 - **Las copias en Slack, Linear y Gmail** son tareas de la solicitud, una por destino, que alguien hace a mano y marca. No se
   puede responder mientras quede una.
 - **El registro de eliminaciones** (`ErasureRegister`) permite repetirlas al restaurar un respaldo (`ReapplyErasures`, el rol
@@ -1680,6 +1693,7 @@ Decisiones donde los documentos no decían. Ninguna cambia un ADR vigente, salvo
 | Acumulado (de un tiempo) | total (`totalSeconds`, ADR-0192 §2) |
 | Solicitud sobre datos personales | `PersonalDataRequest` (`PRI-{secuencia}`; `OpenPersonalDataRequest`, `/v1/privacy/requests`) |
 | Responsable de privacidad | privacy officer (`Agent.privacyOfficer`; `PrivacyPolicy`) |
+| Datos congelados | frozen data (`Ticket.frozenAt`, `Contact.frozenAt`; `contentWithheld` para quien no puede leerlos; `FreezePerson`, `UnfreezeContact`) |
 | Eliminar los datos de una persona; confirmarlo, cancelarlo, reintentarlo | erasure (`ErasureRun`); `ConfirmErasure`, `CancelErasure`, `RetryErasure`, `RunErasure` |
 | Quien borra lo que guarda un contexto | `PersonalDataHolder` |
 | Conservar un ticket | `KeepTicket` (`KeepReason`: `LEGAL_DUTY`, `LEGAL_CLAIMS`) |

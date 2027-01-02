@@ -181,6 +181,15 @@ las mismas claves; copiarlos al kit **antes** de `scripts/init.sh`, que entonces
 (primer arranque), copiar la carpeta del respaldo y ejecutar `sh scripts/restore.sh <carpeta>`: arranca primero solo
 MongoDB, así la API nunca crea una organización ni un administrador nuevos antes de la restauración.
 
+### Datos congelados o corregidos después del respaldo
+
+El registro de eliminaciones no los cuenta: después de restaurar, **esas personas vuelven a estar sin congelar y con los datos de
+antes.** Antes de restaurar, si la base todavía responde:
+
+1. Anotar quién está en «Privacidad», pestaña «Datos congelados», y qué solicitudes de corregir se atendieron desde el día del
+   respaldo.
+2. Al abrir el servicio, registrarlas y atenderlas otra vez, antes de seguir con los tickets.
+
 ### Simulacro probado
 
 Ejecutado el 2026-10-11 sobre una instalación de prueba completa (las imágenes del repositorio, este Compose con

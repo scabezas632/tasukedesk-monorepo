@@ -277,6 +277,9 @@ que ningún rol las atiende: hace falta el permiso **«Responsable de privacidad
 | Leer lo que el equipo escribió en los tickets de quien pidió ver sus datos ²¹ | ❌ | ❌ | ✅ |
 | Preparar y descargar el archivo con los datos de una persona | ❌ | ❌ | ✅ |
 | Eliminar los datos de una persona, y cancelarlo antes de que comience | ❌ | ❌ | ✅ |
+| Congelar y descongelar los datos de una persona, y corregir su nombre o su correo | ❌ | ❌ | ✅ |
+| Leer un ticket con los datos congelados | ❌ | ❌ | Solo si su rol ya le deja leer ese ticket |
+| Cambiar o responder un ticket con los datos congelados | ❌ | ❌ | ❌ |
 
 ²¹ Ve el nombre y el correo de los contactos que coinciden, y los textos de tickets de otras personas que nombran a quien lo
 pidió. En una solicitud para ver los datos o llevárselos lee también las notas internas y derivaciones de los tickets de esa

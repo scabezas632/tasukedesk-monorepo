@@ -37,6 +37,7 @@ apps/api/src/
                       `application/status-page-content.ts`, for the public one, its preview and the panel alike
   privacy/            Requests about personal data (ADR-0191), the organization's. `PersonalDataRequest` holds who the person is, what stays and the run of its erasure.
                       It knows nobody's collections: each context registers a `PersonalDataHolder` (`erase`, `remaining`), which must be safe to repeat.
+                      `TicketFreezer`, `ContactFreezer`, `TicketCorrector` and `ContactCorrector` (§5) are ports of ticketing and contacts that join its unit of work.
                       `privacy reapply` builds those same holders by hand (`reapplying-over-mongo.ts`), without the application: a new one joins both places.
                       What a person is told goes the same way: `PersonDataSource` (what each context keeps), `PersonConversations` (their tickets as they read
                       them) and `InternalTextSource` (what only the officer reads). `Disclosure` is the part of the request that holds the file and the extract

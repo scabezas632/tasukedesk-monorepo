@@ -246,6 +246,9 @@ clients are thin.
   except when somebody marked is not the person after all: then it goes, as the API does with the one that was kept.
 - A ticket whose personal data was erased has `erasedAt`: `ticketTitle` and `ticketCustomer` (`utils/ticket-people.ts`) say its words and `capabilitiesOf` offers nothing. Use them
   wherever a ticket shows its subject or its customer, and never link to its contact: all the erased tickets share it.
+- Frozen data (ADR-0191 §5): what the API answers with `contentWithheld` is of nobody, so never draw it: `ticketTitle`, `ticketSubject`, `ticketCustomer` and `contactName`
+  (`utils/frozen-data.ts`) say the words, `FrozenNotice.vue` says since when, and a part that would read as empty (the conversation, the fields) is left out or says why.
+  With `frozenAt` nothing that changes it is offered, to the privacy officer either, who reads the rest as always.
 - Tasu (ADR-0185): a page names the pose of `UiTasu` and never its category, which is the organization's (`usePanelTasu`); a preview of a brand passes `category`. In the
   widget and the academy, `tasuImage` of `state-view.ts` draws it: General is embedded, the others come from the API, and General shows when one does not arrive. A new
   category follows the steps in ADR-0185: its images, `tools/brand/tasu-copies.py`, its name in the contract, the API and the panel.

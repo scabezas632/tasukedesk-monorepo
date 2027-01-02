@@ -31,7 +31,7 @@ Si el correo es respuesta a un hilo existente, se agrega como mensaje del client
    nunca por el asunto. Si el remitente pasó SPF o DKIM alineado (según `mx.google.com`) y participa del ticket, el
    correo se agrega (un agente activo de la organización deja una nota interna, salvo que sea el solicitante del ticket,
    cuyo correo entra como su mensaje: [ADR-0048](adr/0048-canal-de-correo.md), actualización del 2026-10-19; un `SOLVED` se reabre, un
-   `WAITING_CUSTOMER` vuelve a `OPEN`, un `CLOSED` pasa a su seguimiento, un `DISCARDED` lo guarda sin reabrir). Si no, abre un ticket nuevo, marcado «remitente no
+   `WAITING_CUSTOMER` vuelve a `OPEN`, un `CLOSED`, o uno con los datos congelados (ADR-0191 §5), pasa a su seguimiento, un `DISCARDED` lo guarda sin reabrir). Si no, abre un ticket nuevo, marcado «remitente no
    verificado» cuando no pasó.
 5. La casilla etiqueta el correo `Tasuke/Procesado` y el cursor avanza solo cuando todos los mensajes leídos se
    entregaron: un corte a mitad se vuelve a leer (sin duplicar nada).
