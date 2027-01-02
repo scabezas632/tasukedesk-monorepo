@@ -269,6 +269,7 @@ import type {
   ExamSaved,
   ExamsPassesParams,
   ExchangeTokenRequest,
+  ExpiredCopies,
   ExtendPersonalDataRequestRequest,
   FindPersonRequest,
   FirstSteps,
@@ -507,6 +508,7 @@ import type {
   SetSlackSigningSecretRequest,
   SetTicketSatisfactionSurveySuppressedRequest,
   SetTopicFieldRuleRequest,
+  SettleExpiredCopiesRequest,
   ShareCertificateRequest,
   ShownArticlesRequest,
   SignInOptions,
@@ -10805,6 +10807,29 @@ export const erasurePlansErasedOutside = async (id: string,
 
 
 
+export const getErasurePlansRetryOutsideUrl = (id: string,
+    destination: 'SLACK' | 'LINEAR' | 'GMAIL',) => {
+
+
+
+
+  return `/v1/privacy/requests/${encodeURIComponent(String(id))}/external-copies/${encodeURIComponent(String(destination))}/retry`
+}
+
+export const erasurePlansRetryOutside = async (id: string,
+    destination: 'SLACK' | 'LINEAR' | 'GMAIL', options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getErasurePlansRetryOutsideUrl(id,destination),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
 export const getDisclosuresExtractUrl = (id: string,) => {
 
 
@@ -11219,6 +11244,88 @@ return tasukeFetch<DataRetention>(getDataRetentionConfigureUrl(),
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
     body: JSON.stringify(configureDataRetentionRequest)
+  }
+);}
+
+
+
+export const getExpiredCopiesListUrl = () => {
+
+
+
+
+  return `/v1/privacy/retention/external-copies`
+}
+
+export const expiredCopiesList = async ( options?: Parameters<typeof tasukeFetch>[1]): Promise<ExpiredCopies> => {
+
+  return tasukeFetch<ExpiredCopies>(getExpiredCopiesListUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getExpiredCopiesErasedOutsideUrl = (destination: 'SLACK' | 'LINEAR' | 'GMAIL',
+    reason: 'PEOPLE_WROTE' | 'DISCONNECTED' | 'NOT_ALLOWED' | 'NOT_KNOWN' | 'FAILED',) => {
+
+
+
+
+  return `/v1/privacy/retention/external-copies/${encodeURIComponent(String(destination))}/${encodeURIComponent(String(reason))}`
+}
+
+export const expiredCopiesErasedOutside = async (destination: 'SLACK' | 'LINEAR' | 'GMAIL',
+    reason: 'PEOPLE_WROTE' | 'DISCONNECTED' | 'NOT_ALLOWED' | 'NOT_KNOWN' | 'FAILED',
+    settleExpiredCopiesRequest: SettleExpiredCopiesRequest, options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return tasukeFetch<void>(getExpiredCopiesErasedOutsideUrl(destination,reason),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(settleExpiredCopiesRequest)
+  }
+);}
+
+
+
+export const getExpiredCopiesRetryUrl = (destination: 'SLACK' | 'LINEAR' | 'GMAIL',
+    reason: 'PEOPLE_WROTE' | 'DISCONNECTED' | 'NOT_ALLOWED' | 'NOT_KNOWN' | 'FAILED',) => {
+
+
+
+
+  return `/v1/privacy/retention/external-copies/${encodeURIComponent(String(destination))}/${encodeURIComponent(String(reason))}/retry`
+}
+
+export const expiredCopiesRetry = async (destination: 'SLACK' | 'LINEAR' | 'GMAIL',
+    reason: 'PEOPLE_WROTE' | 'DISCONNECTED' | 'NOT_ALLOWED' | 'NOT_KNOWN' | 'FAILED', options?: Parameters<typeof tasukeFetch>[1]): Promise<void> => {
+
+  return tasukeFetch<void>(getExpiredCopiesRetryUrl(destination,reason),
+  {
+    ...options,
+    method: 'POST'
+
+
   }
 );}
 

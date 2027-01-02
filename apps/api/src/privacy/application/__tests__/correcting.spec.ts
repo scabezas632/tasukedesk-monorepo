@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryExternalRemovals } from '../../../../test/in-memory/in-memory-external-removals.js';
 import { InMemoryPersonalDataRequestStore } from '../../../../test/in-memory/in-memory-personal-data-request.store.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -129,7 +130,7 @@ describe('correcting the data of a person (ADR-0191 §5)', () => {
 
   it('says in the request what was corrected and by whom, also once it is closed', async () => {
     const id = await open('RECTIFICATION', ANA.contactId);
-    const read = async () => expectOk(await new GetPersonalDataRequest({ reader: store, agents: { displayNamesOf: () => Promise.resolve(new Map([[ADA, 'Ada Lovelace']])) }, policy: deps.policy }).execute({ actor: officer, requestId: id }));
+    const read = async () => expectOk(await new GetPersonalDataRequest({ reader: store, removals: new InMemoryExternalRemovals(), agents: { displayNamesOf: () => Promise.resolve(new Map([[ADA, 'Ada Lovelace']])) }, policy: deps.policy }).execute({ actor: officer, requestId: id }));
     expect((await read()).corrected).toEqual([]);
     corrected = Ok({ changed: ['NAME'], displayName: 'Ana Rojas', email: ANA.email, previousEmail: ANA.email });
     expectOk(await correct(id));

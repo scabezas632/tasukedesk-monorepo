@@ -73,6 +73,7 @@ import { dataFile } from './infrastructure/data-file/data-file.js';
 import { CorrectionsController } from './infrastructure/http/corrections.controller.js';
 import { DisclosuresController } from './infrastructure/http/disclosures.controller.js';
 import { ErasurePlansController } from './infrastructure/http/erasure-plans.controller.js';
+import { ExpiredCopiesController } from './infrastructure/http/expired-copies.controller.js';
 import { FreezesController } from './infrastructure/http/freezes.controller.js';
 import { PersonalDataRequestsController } from './infrastructure/http/personal-data-requests.controller.js';
 import { InstallationOrganizationFacts } from './infrastructure/organization/installation-organization-facts.js';
@@ -126,7 +127,7 @@ const runsFiles = <T>(type: Type<T> & (new (deps: DataFileRunningDeps) => T)): F
 /** The rights over personal data (ADR-0191), «Privacidad» in the panel: Nest wiring only. */
 @Module({
   imports: [SharedModule, MongoModule, EventingModule, SchedulingModule, PrivacyStoreModule, ExternalCopiesModule, PersonalDataHoldersModule, ErasureRegisterModule, IdentityModule, NotificationsModule, ContactsModule, TicketStoreModule, TicketingModule, TenancyModule, RetentionSettingsModule],
-  controllers: [PersonalDataRequestsController, ErasurePlansController, DisclosuresController, FreezesController, CorrectionsController],
+  controllers: [PersonalDataRequestsController, ErasurePlansController, DisclosuresController, FreezesController, CorrectionsController, ExpiredCopiesController],
   providers: [
     { provide: REQUEST_TICKET_DIRECTORY, useFactory: (tickets: TicketRepository) => new RepositoryRequestTicketDirectory(tickets), inject: [TICKET_REPOSITORY] },
     {
@@ -143,8 +144,8 @@ const runsFiles = <T>(type: Type<T> & (new (deps: DataFileRunningDeps) => T)): F
     },
     {
       provide: PRIVACY_READING_DEPS,
-      useFactory: (reader: PersonalDataRequestReader & PersonalDataRequestRepository, agents: PrivacyAgentNames): PersonalDataRequestReadingDeps => ({ reader, agents, policy: new PrivacyPolicy() }),
-      inject: [PERSONAL_DATA_REQUEST_STORE, PRIVACY_AGENT_NAMES],
+      useFactory: (reader: PersonalDataRequestReader & PersonalDataRequestRepository, removals: ExternalRemovals, agents: PrivacyAgentNames): PersonalDataRequestReadingDeps => ({ reader, removals, agents, policy: new PrivacyPolicy() }),
+      inject: [PERSONAL_DATA_REQUEST_STORE, EXTERNAL_REMOVALS, PRIVACY_AGENT_NAMES],
     },
     {
       provide: ERASURE_PLANNING_DEPS,

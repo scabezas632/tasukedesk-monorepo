@@ -5675,7 +5675,16 @@ export interface ConfirmArticleTranslationRequest {
   original: number;
 }
 
+export type ConfirmErasureRequestIssues = typeof ConfirmErasureRequestIssues[keyof typeof ConfirmErasureRequestIssues];
+
+
+export const ConfirmErasureRequestIssues = {
+  EMPTY: 'EMPTY',
+  DELETE: 'DELETE',
+} as const;
+
 export interface ConfirmErasureRequest {
+  issues?: ConfirmErasureRequestIssues;
   /** @maxLength 20 */
   number: string;
 }
@@ -8282,16 +8291,6 @@ export type ErasureRunCounts = {
   tickets: number;
 } | null;
 
-export type ErasureRunExternalItemCopiesItem = {
-  /** @nullable */
-  place: string | null;
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
-  ticketId: string;
-  ticketNumber: string;
-  /** @nullable */
-  url: string | null;
-};
-
 export type ErasureRunExternalItemDestination = typeof ErasureRunExternalItemDestination[keyof typeof ErasureRunExternalItemDestination];
 
 
@@ -8301,6 +8300,43 @@ export const ErasureRunExternalItemDestination = {
   GMAIL: 'GMAIL',
 } as const;
 
+/**
+ * @nullable
+ */
+export type ExternalCopyReason = typeof ExternalCopyReason[keyof typeof ExternalCopyReason] | null;
+
+
+export const ExternalCopyReason = {
+  PEOPLE_WROTE: 'PEOPLE_WROTE',
+  DISCONNECTED: 'DISCONNECTED',
+  NOT_ALLOWED: 'NOT_ALLOWED',
+  NOT_KNOWN: 'NOT_KNOWN',
+  FAILED: 'FAILED',
+  SOMEBODY_ELSES: 'SOMEBODY_ELSES',
+} as const;
+
+export type ExternalCopyState = typeof ExternalCopyState[keyof typeof ExternalCopyState];
+
+
+export const ExternalCopyState = {
+  PENDING: 'PENDING',
+  REMOVED: 'REMOVED',
+  BY_HAND: 'BY_HAND',
+} as const;
+
+export interface ExternalCopy {
+  /** @nullable */
+  place: string | null;
+  /** @nullable */
+  reason: ExternalCopyReason;
+  state: ExternalCopyState;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId: string;
+  ticketNumber: string;
+  /** @nullable */
+  url: string | null;
+}
+
 export interface PrivacyAttendant {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   agentId: string;
@@ -8309,7 +8345,7 @@ export interface PrivacyAttendant {
 }
 
 export type ErasureRunExternalItem = {
-  copies: ErasureRunExternalItemCopiesItem[];
+  copies: ExternalCopy[];
   /**
      * @minimum -9007199254740991
      * @maximum 9007199254740991
@@ -8323,6 +8359,14 @@ export type ErasureRunExternalItem = {
   doneAt: string | null;
   doneBy: PrivacyAttendant | null;
 };
+
+export type ErasureRunIssues = typeof ErasureRunIssues[keyof typeof ErasureRunIssues];
+
+
+export const ErasureRunIssues = {
+  EMPTY: 'EMPTY',
+  DELETE: 'DELETE',
+} as const;
 
 export type ErasureRunStepsItemContext = typeof ErasureRunStepsItemContext[keyof typeof ErasureRunStepsItemContext];
 
@@ -8373,6 +8417,7 @@ export interface ErasureRun {
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
      */
   finishedAt: string | null;
+  issues: ErasureRunIssues;
   /**
      * @nullable
      * @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
@@ -8930,6 +8975,53 @@ export interface ExchangeTokenRequest {
      * @maxLength 63
      */
   tenant?: string;
+}
+
+export type ExpiredCopiesItemsItemCopiesItem = {
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  id: string;
+  /** @nullable */
+  place: string | null;
+  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+  ticketId: string;
+  ticketNumber: string;
+  /** @nullable */
+  url: string | null;
+};
+
+export type ExpiredCopiesItemsItemDestination = typeof ExpiredCopiesItemsItemDestination[keyof typeof ExpiredCopiesItemsItemDestination];
+
+
+export const ExpiredCopiesItemsItemDestination = {
+  SLACK: 'SLACK',
+  LINEAR: 'LINEAR',
+  GMAIL: 'GMAIL',
+} as const;
+
+export type ExpiredCopiesItemsItemReason = typeof ExpiredCopiesItemsItemReason[keyof typeof ExpiredCopiesItemsItemReason];
+
+
+export const ExpiredCopiesItemsItemReason = {
+  PEOPLE_WROTE: 'PEOPLE_WROTE',
+  DISCONNECTED: 'DISCONNECTED',
+  NOT_ALLOWED: 'NOT_ALLOWED',
+  NOT_KNOWN: 'NOT_KNOWN',
+  FAILED: 'FAILED',
+} as const;
+
+export type ExpiredCopiesItemsItem = {
+  copies: ExpiredCopiesItemsItemCopiesItem[];
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  count: number;
+  destination: ExpiredCopiesItemsItemDestination;
+  reason: ExpiredCopiesItemsItemReason;
+};
+
+export interface ExpiredCopies {
+  items: ExpiredCopiesItemsItem[];
 }
 
 export type ExtendPersonalDataRequestRequestReason = typeof ExtendPersonalDataRequestRequestReason[keyof typeof ExtendPersonalDataRequestRequestReason];
@@ -14736,6 +14828,15 @@ export const SetTopicFieldRuleRequestRule = {
 
 export interface SetTopicFieldRuleRequest {
   rule: SetTopicFieldRuleRequestRule;
+}
+
+export interface SettleExpiredCopiesRequest {
+  /**
+     * @minItems 1
+     * @maxItems 50
+     * @items.pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+     */
+  ids: string[];
 }
 
 export interface ShareCertificateRequest {

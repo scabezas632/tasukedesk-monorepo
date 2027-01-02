@@ -1267,6 +1267,10 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
     probe('attacker', 'PUT', '/v1/privacy/retention', 422, { ticketMonths: 24, auditMonths: 24, products: [{ productId: b.productId, ticketMonths: 1 }], expectedVersion: 0, confirmedTickets: 0 }),
     probe('attacker', 'PUT', '/v1/privacy/retention', 200, { ticketMonths: 24, auditMonths: 24, products: [], expectedVersion: 0, confirmedTickets: 0 }),
   ],
+  // B has one that stopped for this very reason: it is not in the list of A, and nothing that A asks for touches it.
+  'GET /v1/privacy/retention/external-copies': () => [{ ...probe('attacker', 'GET', '/v1/privacy/retention/external-copies', 200), answers: { items: [] } }],
+  'POST /v1/privacy/retention/external-copies/{destination}/{reason}/retry': () => [probe('attacker', 'POST', '/v1/privacy/retention/external-copies/LINEAR/DISCONNECTED/retry', NOTHING_TO_REMOVE)],
+  'PUT /v1/privacy/retention/external-copies/{destination}/{reason}': () => [probe('attacker', 'PUT', '/v1/privacy/retention/external-copies/LINEAR/DISCONNECTED', NOTHING_TO_REMOVE, { ids: [B_LINEAR.removalId] })],
   // ADR-0191 §1: what people ask about their own data. B's request exists, and is nothing in A.
   'GET /v1/privacy/requests': () => [probe('attacker', 'GET', '/v1/privacy/requests', 200)],
   'POST /v1/privacy/requests': () => [probe('attacker', 'POST', '/v1/privacy/requests', 201, { kind: 'OBJECTION', email: 'somebody@example.test', askedOn: TTL_SAFE_EPOCH.toISOString().slice(0, 10) })],
@@ -1296,6 +1300,7 @@ const ROUTES: Record<string, (a: Tenant, b: Tenant) => Probe[]> = {
   'DELETE /v1/privacy/requests/{id}/erasure/confirmation': (_, b) => [probe('attacker', 'DELETE', `/v1/privacy/requests/${b.personalDataRequestId}/erasure/confirmation`, NOT_FOUND)],
   'POST /v1/privacy/requests/{id}/erasure/retry': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/erasure/retry`, NOT_FOUND)],
   'PUT /v1/privacy/requests/{id}/external-copies/{destination}': (_, b) => [probe('attacker', 'PUT', `/v1/privacy/requests/${b.personalDataRequestId}/external-copies/SLACK`, NOT_FOUND)],
+  'POST /v1/privacy/requests/{id}/external-copies/{destination}/retry': (_, b) => [probe('attacker', 'POST', `/v1/privacy/requests/${b.personalDataRequestId}/external-copies/SLACK/retry`, NOT_FOUND)],
   'DELETE /v1/privacy/requests/{id}/external-copies/{destination}': (_, b) => [probe('attacker', 'DELETE', `/v1/privacy/requests/${b.personalDataRequestId}/external-copies/SLACK`, NOT_FOUND)],
   // ADR-0191 §3: the same of the one who asks to see their data. No ticket of B is one whose internal texts a request of A may read.
   'GET /v1/privacy/requests/{id}/disclosure': (a, b) => [
@@ -1405,6 +1410,7 @@ const B_LINEAR = {
   connectionId: '019a0000-0000-7000-8000-00000000b0d1',
   linkId: '019a0000-0000-7000-8000-00000000b0d2',
   issueRowId: '019a0000-0000-7000-8000-00000000b0d3',
+  removalId: '019a0000-0000-7000-8000-00000000b0d8',
   workspaceId: 'b0d4b0d4-0000-4000-8000-00000000b0d4',
   workspaceName: 'Canary Linear Workspace B',
   teamId: 'b0d5b0d5-0000-4000-8000-00000000b0d5',
@@ -1528,6 +1534,22 @@ async function storeLinearOfB(world: ReturnType<typeof twoTenantWorld>): Promise
     requestedBy: null,
     createdAt: now,
     detachedAt: null,
+  } as never);
+  await data.collection('external_removals').insertOne({
+    _id: toBinary(B_LINEAR.removalId),
+    tenantId: toBinary(b.tenantId),
+    requestId: null,
+    destination: 'LINEAR',
+    ticketId: toBinary(b.ticketId),
+    ticketNumber: 'CANB-9',
+    place: B_LINEAR.identifier,
+    url: `https://linear.app/canary-b/issue/${B_LINEAR.identifier}`,
+    trace: { issueId: B_LINEAR.issueId },
+    deleteIssue: false,
+    state: 'STOPPED',
+    reason: 'DISCONNECTED',
+    round: 1,
+    createdAt: now,
   } as never);
 }
 

@@ -427,7 +427,7 @@ describe('telling a person what is kept of them', () => {
   });
 
   it('shows how the file goes in the request, with who asked for it and never its name in the store', async () => {
-    const reading = { reader: store, agents: { displayNamesOf: () => Promise.resolve(new Map([[ADA, 'Ada Lovelace']])) }, policy: new PrivacyPolicy() };
+    const reading = { reader: store, removals: new InMemoryExternalRemovals(), agents: { displayNamesOf: () => Promise.resolve(new Map([[ADA, 'Ada Lovelace']])) }, policy: new PrivacyPolicy() };
     const read = async () => (await new GetPersonalDataRequest(reading).execute({ actor: officer, requestId })).unwrap().file;
     expect(await read()).toBeNull();
     const fileId = await ready();

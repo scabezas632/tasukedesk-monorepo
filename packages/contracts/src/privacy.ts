@@ -60,6 +60,33 @@ export type PrivacyAttendant = z.infer<typeof privacyAttendantSchema>;
 export const externalDestinationSchema = z.enum(['SLACK', 'LINEAR', 'GMAIL']);
 export type ExternalDestination = z.infer<typeof externalDestinationSchema>;
 
+/**
+ * Why Tasuke Desk left a copy to a person: somebody wrote beside it, its service is disconnected or does not allow it, nobody knows how to find it, or it was tried for a day.
+ */
+export const removalStopSchema = z.enum(['PEOPLE_WROTE', 'DISCONNECTED', 'NOT_ALLOWED', 'NOT_KNOWN', 'FAILED']);
+export type RemovalStop = z.infer<typeof removalStopSchema>;
+
+/** What happens with the issues of Linear: they stay, without what they say, or they go with all they have. */
+export const issueEndingSchema = z.enum(['EMPTY', 'DELETE']);
+export type IssueEnding = z.infer<typeof issueEndingSchema>;
+
+/**
+ * Where a ticket is copied outside: the channel, the issue or the mailbox, `null` when it is not known or it is no place (the direct messages of Slack), and its link when there is
+ * one. `BY_HAND`: it is for a person, and `reason` says why: `SOMEBODY_ELSES` when the ticket is of somebody else and nobody can tell what has to go; `null` when they said that it is
+ * still there.
+ */
+export const externalCopySchema = z
+  .object({
+    ticketId: id,
+    ticketNumber: z.string(),
+    place: z.string().nullable(),
+    url: z.string().nullable(),
+    state: z.enum(['PENDING', 'REMOVED', 'BY_HAND']),
+    reason: z.enum([...removalStopSchema.options, 'SOMEBODY_ELSES']).nullable(),
+  })
+  .meta({ id: 'ExternalCopy' });
+export type ExternalCopy = z.infer<typeof externalCopySchema>;
+
 /** The parts of Tasuke Desk that keep something of a customer, in the order they are erased. */
 export const erasingContextSchema = z.enum(['ticketing', 'escalations', 'satisfaction', 'knowledge', 'notifications', 'contacts']);
 export type ErasingContext = z.infer<typeof erasingContextSchema>;
@@ -68,13 +95,14 @@ export type ErasingContext = z.infer<typeof erasingContextSchema>;
  * An erasure that was confirmed. Until `startsAt` it may be cancelled; `startedAt` says there is no way back, and `finishedAt` that every step is done and nothing of the person was
  * found. `counts`: how much it goes over, `null` until it starts. Of a step, `at` is the last time it was tried and `remaining` how many documents still held something of the
  * person then, `null` when it was not tried or it broke.
- * `external`: where it is copied outside Tasuke Desk, only where there is a copy, and who said that they erased it there. `copies` says where each one is (the channel, the issue or
- * the mailbox, and its link when there is one) and is empty once the request closes.
+ * `issues`: what the officer chose for the issues of Linear. `external`: where it is copied outside Tasuke Desk, only where there is a copy; `doneBy` is who said that they erased it
+ * there, and `null` when Tasuke Desk removed it all. `copies` is empty once the request closes.
  */
 export const erasureRunSchema = z
   .object({
     confirmedAt: instant,
     confirmedBy: privacyAttendantSchema,
+    issues: issueEndingSchema,
     startsAt: instant,
     startedAt: instant.nullable(),
     finishedAt: instant.nullable(),
@@ -84,7 +112,7 @@ export const erasureRunSchema = z
       z.object({
         destination: externalDestinationSchema,
         count: z.int(),
-        copies: z.array(z.object({ ticketId: id, ticketNumber: z.string(), place: z.string().nullable(), url: z.string().nullable() })),
+        copies: z.array(externalCopySchema),
         doneAt: instant.nullable(),
         doneBy: privacyAttendantSchema.nullable(),
       }),
@@ -93,8 +121,8 @@ export const erasureRunSchema = z
   .meta({ id: 'ErasureRun' });
 export type ErasureRun = z.infer<typeof erasureRunSchema>;
 
-/** `number`: the one of the request, typed by hand. */
-export const confirmErasureRequestSchema = z.strictObject({ number: z.string().trim().max(20) }).meta({ id: 'ConfirmErasureRequest' });
+/** `number`: the one of the request, typed by hand. `issues`: what happens with the issues of Linear; they are left empty when it is not said. */
+export const confirmErasureRequestSchema = z.strictObject({ number: z.string().trim().max(20), issues: issueEndingSchema.optional() }).meta({ id: 'ConfirmErasureRequest' });
 export type ConfirmErasureRequest = z.infer<typeof confirmErasureRequestSchema>;
 
 /** The languages a file for a person is written in. */
@@ -321,3 +349,26 @@ export type DataRetentionPreview = z.infer<typeof dataRetentionPreviewSchema>;
 /** `expectedVersion`: the one that was read. `confirmedTickets`: the `tickets` of the preview that was confirmed; 409 `DATA_RETENTION_REACH_GREW` when it reaches more by now. */
 export const configureDataRetentionRequestSchema = z.strictObject({ ...retentionTerms, expectedVersion: z.int().min(0), confirmedTickets: z.int().min(0) }).meta({ id: 'ConfigureDataRetentionRequest' });
 export type ConfigureDataRetentionRequest = z.infer<typeof configureDataRetentionRequestSchema>;
+
+/**
+ * The copies outside of tickets whose period was over that Tasuke Desk could not remove (ADR-0191 §6, §7), together by destination and reason. `copies` are the first
+ * `SHOWN_EXPIRED_COPIES`: the next ones come once somebody settles these.
+ */
+export const SHOWN_EXPIRED_COPIES = 50;
+export const expiredCopiesSchema = z
+  .object({
+    items: z.array(
+      z.object({
+        destination: externalDestinationSchema,
+        reason: removalStopSchema,
+        count: z.int(),
+        copies: z.array(z.object({ id, ticketId: id, ticketNumber: z.string(), place: z.string().nullable(), url: z.string().nullable() })),
+      }),
+    ),
+  })
+  .meta({ id: 'ExpiredCopies' });
+export type ExpiredCopies = z.infer<typeof expiredCopiesSchema>;
+
+/** `ids`: the copies that somebody saw and erased there. Nothing is said of the others that stopped for the same reason. */
+export const settleExpiredCopiesRequestSchema = z.strictObject({ ids: z.array(id).min(1).max(SHOWN_EXPIRED_COPIES) }).meta({ id: 'SettleExpiredCopiesRequest' });
+export type SettleExpiredCopiesRequest = z.infer<typeof settleExpiredCopiesRequestSchema>;

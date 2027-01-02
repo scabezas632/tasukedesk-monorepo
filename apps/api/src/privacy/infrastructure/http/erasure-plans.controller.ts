@@ -11,6 +11,7 @@ import { orProblem } from '../../../shared/infrastructure/http/or-problem.js';
 import { EraseText, KeepTicket, LeaveText, MarkPerson, StopKeepingTicket } from '../../application/erasure-planning.js';
 import { PreviewErasure } from '../../application/erasure-preview.js';
 import { CancelErasure, ConfirmErasure, RetryErasure, SettleExternalCopies } from '../../application/erasure-running.js';
+import { RetryExternalCopies } from '../../application/external-copies-removing.js';
 import { FindPerson } from '../../application/person-search.js';
 
 const anId = z.string().min(1).max(100);
@@ -43,6 +44,7 @@ export class ErasurePlansController {
     private readonly cancelErasure: CancelErasure,
     private readonly retryErasure: RetryErasure,
     private readonly settleExternal: SettleExternalCopies,
+    private readonly retryExternal: RetryExternalCopies,
   ) {}
 
   /** The contacts that may be the person, by address and by name. It is a POST so that neither is in an address; it writes nothing. */
@@ -128,7 +130,7 @@ export class ErasurePlansController {
   @ApiNoContent({ description: 'The erasure starts in 24 hours' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async confirm(@Param({ schema: requestPath }) path: RequestPath, @Body({ schema: confirmErasureRequestSchema }) body: ConfirmErasureRequest, @CurrentActor() actor: AgentActorRef): Promise<void> {
-    orProblem(await this.confirmErasure.execute({ actor, requestId: path.id, number: body.number }));
+    orProblem(await this.confirmErasure.execute({ actor, requestId: path.id, number: body.number, issues: body.issues }));
   }
 
   /** Until it starts; then 409 `PERSONAL_DATA_ERASURE_STARTED`. Asking it twice changes nothing. */
@@ -149,14 +151,23 @@ export class ErasurePlansController {
   }
 
   /**
-   * Somebody erased, in that destination, what is copied there: Tasuke Desk does not see it, and the request is not answered before (409 `PERSONAL_DATA_EXTERNAL_COPIES_PENDING`).
-   * 422 for a destination without copies.
+   * Somebody erased, in that destination, what is copied there and Tasuke Desk could not remove. The request is not answered before (409 `PERSONAL_DATA_EXTERNAL_COPIES_PENDING`),
+   * and the same says that Tasuke Desk still has to remove another there. 422 for a destination without copies.
    */
   @Put(':id/external-copies/:destination')
   @ApiNoContent({ description: 'It is erased there' })
   @ApiProblems(401, 403, 404, 409, 422, 500)
   async erasedOutside(@Param({ schema: destinationPath }) path: DestinationPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.settleExternal.execute({ actor, requestId: path.id, destination: path.destination, erased: true }));
+  }
+
+  /** Tries again what could not be removed there: they connected it again, or erased what people wrote beside it. What nobody knows how to find is not tried. */
+  @Post(':id/external-copies/:destination/retry')
+  @HttpCode(204)
+  @ApiNoContent({ description: 'It is tried again now' })
+  @ApiProblems(401, 403, 404, 409, 422, 500)
+  async retryOutside(@Param({ schema: destinationPath }) path: DestinationPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
+    orProblem(await this.retryExternal.execute({ actor, requestId: path.id, destination: path.destination }));
   }
 
   /** It was a mistake: it is still there. */

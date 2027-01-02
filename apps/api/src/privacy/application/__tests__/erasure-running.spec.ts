@@ -27,6 +27,7 @@ import { CancelErasure, ConfirmErasure, ERASE_PERSON_TASK, RetryErasure, RunEras
 import type { ErasureRunningDeps } from '../erasure-running.js';
 import { REMOVE_EXTERNAL_COPY_TASK } from '../external-copies-removing.js';
 import { AnswerPersonalDataRequest, ExtendPersonalDataRequest, OpenPersonalDataRequest } from '../personal-data-request-writing.js';
+import { GetPersonalDataRequest } from '../personal-data-request-reading.js';
 import { ExternalCopySources } from '../ports/external-copies.js';
 import type { TextsWanted } from '../ports/external-copies.js';
 import type { ErasureNote } from '../ports/erasure-register.js';
@@ -395,6 +396,32 @@ describe('carrying out an erasure', () => {
         { destination: 'LINEAR', trace: { issue: 'i1' }, deleteIssue: true },
         { destination: 'LINEAR', trace: { comments: ['m7'] }, ticketId: OF_EVA.id, ticketNumber: 'IBU-3', deleteIssue: false }, // the issue of somebody else stays
       ]);
+    });
+
+    it('says of each copy whether it waits, is removed or is for a person, and why', async () => {
+      desk.hers = [FIRST, SECOND, LATE];
+      const trace = (ticketId: string) => (ticketId === LATE.id ? null : { ts: ticketId.slice(-1) });
+      deps.external.register({
+        destination: 'SLACK',
+        copiesOf: (ids) => Promise.resolve(ids.map((ticketId) => ({ ticketId, place: '#support', url: null, trace: trace(ticketId) }))),
+        copiesOfTexts: (texts) => Promise.resolve(texts.map(({ ticketId }) => ({ ticketId, place: '#support', url: null, trace: null }))),
+        remove: () => Promise.reject(new Error('Not here')),
+      });
+      await run();
+      const view = async () => {
+        const [external] = (await new GetPersonalDataRequest({ reader: store, removals, agents: { displayNamesOf: () => Promise.resolve(new Map()) }, policy: deps.policy }).execute({ actor: officer, requestId })).unwrap().run!.external;
+        return external!.copies.map(({ ticketNumber, state, reason }) => [ticketNumber, state, reason]);
+      };
+      const settle = (erased: boolean) => new SettleExternalCopies(deps).execute({ actor: officer, requestId, destination: 'SLACK', erased });
+      const others = [['IBU-4', 'BY_HAND', 'NOT_KNOWN'], ['IBU-3', 'BY_HAND', 'SOMEBODY_ELSES']];
+      const sorted = async () => (await view()).sort();
+      expect(await sorted()).toEqual([['IBU-1', 'PENDING', null], ['IBU-2', 'PENDING', null], ...others].sort());
+      for (const removal of removals.all()) await removals.settle(removal, removal.ticketId === FIRST.id ? { state: 'REMOVED' } : { state: 'STOPPED', reason: 'PEOPLE_WROTE' });
+      expect(await sorted()).toEqual([['IBU-1', 'REMOVED', null], ['IBU-2', 'BY_HAND', 'PEOPLE_WROTE'], ...others].sort());
+      await settle(true);
+      expect(new Set((await view()).map(([, state]) => state))).toEqual(new Set(['REMOVED']));
+      await settle(false); // what removes them is gone: the officer said that they did it
+      expect(await sorted()).toEqual([['IBU-1', 'BY_HAND', null], ['IBU-2', 'BY_HAND', null], ...others].sort());
     });
 
     it('leaves to a person the copies of a ticket of somebody else that is known by what they wrote', async () => {

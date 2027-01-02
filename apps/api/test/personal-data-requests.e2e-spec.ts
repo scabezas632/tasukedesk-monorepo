@@ -1,4 +1,5 @@
-import { correctionPreviewSchema, disclosurePreviewSchema, erasurePreviewSchema, foundPersonSchema, freezePreviewSchema, frozenContactPageSchema, internalTextsSchema, personalDataRequestOpenedSchema, personalDataRequestPageSchema, personalDataRequestSchema } from '@tasuke/contracts';
+import { randomUUID } from 'node:crypto';
+import { correctionPreviewSchema, disclosurePreviewSchema, erasurePreviewSchema, expiredCopiesSchema, foundPersonSchema, freezePreviewSchema, frozenContactPageSchema, internalTextsSchema, personalDataRequestOpenedSchema, personalDataRequestPageSchema, personalDataRequestSchema } from '@tasuke/contracts';
 import type { PersonalDataRequest } from '@tasuke/contracts';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-tokens.js';
@@ -102,6 +103,21 @@ describe('the requests about personal data through the app: /v1/privacy/requests
     await w.as(w.http.get(`${requests}/${id}/erasure`), world.owner).expect(403);
   });
 
+  it('lets only the officer see and settle what could not be removed outside of the expired tickets', async () => {
+    const copies = '/v1/privacy/retention/external-copies';
+    const list = await w.as(w.http.get(copies), officer).expect(200);
+    expect(list.headers['cache-control']).toBe('no-store');
+    expect(expiredCopiesSchema.parse(list.body)).toEqual({ items: [] });
+    for (const call of [() => w.http.post(`${copies}/LINEAR/DISCONNECTED/retry`), () => w.http.put(`${copies}/LINEAR/DISCONNECTED`).send({ ids: [randomUUID()] })]) {
+      await w.as(call(), officer).expect(204);
+      await w.as(call(), world.owner).expect(403);
+      await call().expect(401);
+    }
+    await w.as(w.http.get(copies), world.owner).expect(403);
+    await w.as(w.http.put(`${copies}/LINEAR/BECAUSE`).send({ ids: [randomUUID()] }), officer).expect(422);
+    await w.as(w.http.put(`${copies}/LINEAR/DISCONNECTED`).send({ ids: [] }), officer).expect(422); // never «all of them»
+  });
+
   it('erases the person a day after it is confirmed, and nothing says who they were any more', async () => {
     const customer = await w.customer();
     const ticketId = ((await w.as(w.http.post('/v1/tickets'), customer).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
@@ -132,6 +148,7 @@ describe('the requests about personal data through the app: /v1/privacy/requests
     expect(run).toMatchObject({ counts: { tickets: 1, inCopy: 0, texts: 0 }, external: [] });
     await w.as(w.http.put(`${requests}/${id}/external-copies/SLACK`), officer).expect(422); // nothing was copied there
     await w.as(w.http.put(`${requests}/${id}/external-copies/FAX`), officer).expect(422);
+    await w.as(w.http.post(`${requests}/${id}/external-copies/SLACK/retry`), officer).expect(422);
     expect(run?.steps.map(({ state }) => state)).toEqual(run?.steps.map(() => 'DONE'));
     expect(run?.finishedAt).not.toBeNull();
     expect(w.problem(await w.as(w.http.delete(confirmation), officer).expect(409)).code).toBe('PERSONAL_DATA_ERASURE_STARTED');

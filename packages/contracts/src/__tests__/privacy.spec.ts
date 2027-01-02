@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { configureDataRetentionRequestSchema, correctPersonRequestSchema, findPersonRequestSchema, keepTicketRequestSchema, listPersonalDataRequestsQuerySchema, markPersonRequestSchema, openPersonalDataRequestRequestSchema, privacyEventSchemas, unfreezeContactRequestSchema } from '../index.js';
+import { configureDataRetentionRequestSchema, confirmErasureRequestSchema, correctPersonRequestSchema, findPersonRequestSchema, keepTicketRequestSchema, listPersonalDataRequestsQuerySchema, markPersonRequestSchema, openPersonalDataRequestRequestSchema, privacyEventSchemas, settleExpiredCopiesRequestSchema, SHOWN_EXPIRED_COPIES, unfreezeContactRequestSchema } from '../index.js';
 
 const REQUEST = '019a0000-0000-7000-8000-0000000000e1';
 
@@ -27,6 +27,18 @@ describe('the contracts of the requests about personal data (ADR-0191)', () => {
   it('corrects a name or an address, and nothing that it does not declare (ADR-0191 §5)', () => {
     expect(correctPersonRequestSchema.parse({ contactId: REQUEST, name: ' Ana ' })).toEqual({ contactId: REQUEST, name: 'Ana' });
     for (const wrong of [{ name: 'Ana' }, { contactId: REQUEST, name: ' ' }, { contactId: REQUEST, company: 'Acme' }]) expect(correctPersonRequestSchema.safeParse(wrong).success).toBe(false);
+  });
+
+  it('confirms an erasure with what happens to the issues of Linear, from a closed list, or without it (ADR-0191 §7)', () => {
+    expect(confirmErasureRequestSchema.parse({ number: ' PRI-12 ' })).toEqual({ number: 'PRI-12' });
+    for (const issues of ['EMPTY', 'DELETE']) expect(confirmErasureRequestSchema.safeParse({ number: 'PRI-12', issues }).success).toBe(true);
+    for (const issues of ['KEEP', '', null]) expect(confirmErasureRequestSchema.safeParse({ number: 'PRI-12', issues }).success).toBe(false);
+  });
+
+  it('settles the copies of expired tickets that are named, never all of them (ADR-0191 §7)', () => {
+    const ids = (count: number) => Array.from({ length: count }, () => REQUEST);
+    expect(settleExpiredCopiesRequestSchema.safeParse({ ids: ids(SHOWN_EXPIRED_COPIES) }).success).toBe(true);
+    for (const wrong of [{}, { ids: [] }, { ids: ['x'] }, { ids: ids(SHOWN_EXPIRED_COPIES + 1) }]) expect(settleExpiredCopiesRequestSchema.safeParse(wrong).success).toBe(false);
   });
 
   it('unfreezes nobody unless the officer says that the person was told (ADR-0191 §5)', () => {

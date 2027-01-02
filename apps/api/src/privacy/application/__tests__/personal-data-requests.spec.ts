@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock } from '../../../../test/fakes/fake-clock.js';
 import { FakeIdGenerator } from '../../../../test/fakes/fake-id-generator.js';
+import { InMemoryExternalRemovals } from '../../../../test/in-memory/in-memory-external-removals.js';
 import { InMemoryPersonalDataRequestStore } from '../../../../test/in-memory/in-memory-personal-data-request.store.js';
 import { InMemoryScheduler } from '../../../../test/in-memory/in-memory-scheduler.js';
 import { InMemoryUnitOfWork } from '../../../../test/in-memory/in-memory-unit-of-work.js';
@@ -48,7 +49,7 @@ describe('the requests about personal data (ADR-0191 §1, §2)', () => {
 
   const open = (over: Partial<OpenPersonalDataRequestCommand> = {}) =>
     new OpenPersonalDataRequest(deps).execute({ actor: officer, kind: 'ACCESS', name: 'Ana Rojas', email: 'ana@example.test', askedOn: '2027-03-08', identityCheck: 'REGISTERED_EMAIL', ...over });
-  const reading = () => ({ reader: store, policy: new PrivacyPolicy(), agents: { displayNamesOf: () => Promise.resolve(new Map([[ADA, 'Ada Lovelace']])) } });
+  const reading = () => ({ reader: store, removals: new InMemoryExternalRemovals(), policy: new PrivacyPolicy(), agents: { displayNamesOf: () => Promise.resolve(new Map([[ADA, 'Ada Lovelace']])) } });
   const read = (requestId: string, actor: ActorRef = officer) => new GetPersonalDataRequest(reading()).execute({ actor, requestId });
   const list = (over: Partial<Parameters<ListPersonalDataRequests['execute']>[0]> = {}) => new ListPersonalDataRequests(reading()).execute({ actor: officer, state: 'OPEN', ...over });
 
