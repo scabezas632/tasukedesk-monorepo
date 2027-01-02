@@ -159,6 +159,7 @@ describe('RemoveLinearCopy', () => {
     expect(linear.graphqlRequests.length).toBeLessThanOrEqual(40);
     expect(linear.comments.length).toBeGreaterThan(0);
     expect(await links()).toBe(60);
+    expect(await status()).toBe('REMOVED'); // nothing is written there while it waits
     expect(await run()).toEqual({ kind: 'REMOVED', peopleWrote: false });
     expect(linear.comments).toEqual([]);
   });

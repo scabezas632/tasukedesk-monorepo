@@ -62,6 +62,21 @@ export function linearTicketIssueRepositoryContract(make: () => Promise<LinearTi
     expect((await world.events()).map((event) => event.type)).toEqual([LINEAR_ISSUE_CREATED]);
   });
 
+  it('keeps one that was removed from Linear, created or detached before, without its place', async () => {
+    for (const [ticketId, before] of [[TICKET_A, 'CREATED'], [TICKET_B, 'DETACHED']] as const) {
+      await world.reset();
+      const issue = reserved(ticketId);
+      expectOk(issue.markCreated(created, ctx()));
+      if (before === 'DETACHED') expectOk(issue.detach(ctx()));
+      expect(issue.markRemoved()).toBe(true);
+      const expected = { ...issue.toSnapshot(), version: 1 };
+      expectOk(await world.repository.save(issue));
+
+      expect((await reload(ticketId)).toSnapshot()).toEqual(expected);
+      expect(expected).toMatchObject({ status: 'REMOVED', identifier: null, url: null });
+    }
+  });
+
   // ADR-0124 §8: the link of a moved ticket is kept, detached, and still found by either key (every path then sees it is no longer the ticket's issue).
   it('keeps a detached link whole, with its event, found by its ticket and by its Linear issue', async () => {
     expectOk(await world.repository.save(reserved()));

@@ -138,6 +138,8 @@ export class RemoveLinearCopy {
     const { issueId, ticketId } = trace;
     const read = () => run.read((token, now) => removals.issueToRemove(token, issueId, now));
     const issue = await this.issueOf(run, trace);
+    // Before anything of it is listed: nothing written afterwards would be seen.
+    await this.close(ticketId);
     let peopleWrote = false;
     if (issue !== null && deleteIssue) {
       if (!issue.trashed && (await run.try((token, now) => removals.deleteIssue(token, issueId, now))) === undefined) {
@@ -156,7 +158,8 @@ export class RemoveLinearCopy {
       peopleWrote = comments.some((comment) => !isOurs(comment));
       await this.remove(run, comments.filter(isOurs), comments);
     }
-    await this.forgetTicket(ticketId);
+    await this.deps.commentLinks.forgetTicket(ticketId);
+    await this.deps.refusals.forgetTicket(ticketId);
     return { kind: 'REMOVED', peopleWrote };
   }
 
@@ -200,14 +203,12 @@ export class RemoveLinearCopy {
     }
   }
 
-  /** The mark first, so that nothing writes in the issue while the rest is forgotten. */
-  private async forgetTicket(ticketId: string): Promise<void> {
+  /** Nothing is posted in the issue of a ticket that was removed. */
+  private async close(ticketId: string): Promise<void> {
     const found = await this.deps.ticketIssues.findByTicket(ticketId);
     if (found.isSome() && found.unwrap().markRemoved()) {
       const saved = await this.deps.ticketIssues.save(found.unwrap());
       if (saved.isErr()) throw saved.unwrapErr();
     }
-    await this.deps.commentLinks.forgetTicket(ticketId);
-    await this.deps.refusals.forgetTicket(ticketId);
   }
 }
