@@ -70,6 +70,8 @@ export interface FieldFileView {
   readonly expired: boolean;
   /** ADR-0143 §9: only for the agents, while the copy a move or a split made of it waits for its bytes. */
   readonly copying?: true;
+  /** ADR-0195 §3: the scanner could not look into it, so whoever downloads it is asked first. */
+  readonly unscannable?: true;
 }
 
 /**
@@ -470,8 +472,16 @@ export class GetTicket {
     if (this.attachments === undefined || ids.length === 0) return [...values];
     const byId = new Map((await this.attachments.findByIds(ids)).map((row) => [row.id, row]));
     const viewOf = (row: Attachment): FieldFileView => {
-      const { id, filename, size } = row.toSnapshot();
-      return { id, filename, size, contentType: row.contentType, expired: row.isExpired, ...(reader === 'AGENT' && row.isCopying ? { copying: true as const } : {}) };
+      const { id, filename, size, scanStatus } = row.toSnapshot();
+      return {
+        id,
+        filename,
+        size,
+        contentType: row.contentType,
+        expired: row.isExpired,
+        ...(reader === 'AGENT' && row.isCopying ? { copying: true as const } : {}),
+        ...(scanStatus === ScanStatus.UNSCANNABLE && !row.isExpired ? { unscannable: true as const } : {}), // an expired one has nothing left to download
+      };
     };
     return values.map((value) => {
       if (value.type !== 'FILE' || !Array.isArray(value.value)) return value;

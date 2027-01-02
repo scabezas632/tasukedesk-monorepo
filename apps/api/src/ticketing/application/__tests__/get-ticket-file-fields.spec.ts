@@ -112,6 +112,35 @@ describe('GetTicket with FILE custom fields (ADR-0143 §4)', () => {
     expectOk(await messages.save(first));
   };
 
+  // ADR-0195 §3: whoever downloads a file the antivirus could not look into is asked first, so a field says it of its files as a message does.
+  it.each([
+    ['the agent', agent],
+    ['the customer', customer],
+  ])('says to %s which files of a field the antivirus could not look into, and nothing of the others', async (_, actor) => {
+    const [locked, clean, unscanned] = [
+      await inMessage(INVOICE, { scanStatus: ScanStatus.UNSCANNABLE }),
+      await inMessage(INVOICE, { scanStatus: ScanStatus.CLEAN }),
+      await inMessage(INVOICE, { scanStatus: ScanStatus.NOT_SCANNED }),
+    ];
+    await withValues({ fieldId: INVOICE, key: 'invoice', files: [locked.id, clean.id, unscanned.id] });
+    const view = expectOk(await get.execute({ actor, ticketId }));
+    const common = { filename: SECRET_NAME, size: 2048, contentType: 'application/pdf', expired: false };
+    expect(view.customFields?.[0]?.files).toEqual([
+      { id: locked.id, ...common, unscannable: true },
+      { id: clean.id, ...common },
+      { id: unscanned.id, ...common },
+    ]);
+  });
+
+  it('says nothing of one that has expired: there is nothing left to download', async () => {
+    const file = await inMessage(INVOICE, { scanStatus: ScanStatus.UNSCANNABLE });
+    await withValues({ fieldId: INVOICE, key: 'invoice', files: [file.id] });
+    expect(await attachments.claimForExpiry(file.id)).toBe(true);
+    expect(await attachments.markExpired(file.id, clock.now())).toBe(true);
+    const view = expectOk(await get.execute({ actor: agent, ticketId }));
+    expect(view.customFields?.[0]?.files).toEqual([{ id: file.id, filename: null, size: 2048, contentType: 'application/pdf', expired: true }]);
+  });
+
   describe('the agent', () => {
     it('reads each FILE value with its files: id, name, size, type and whether they expired, in the order of the value', async () => {
       const [pdf, png] = [await inMessage(INVOICE), await inMessage(INVOICE, { type: 'png', size: 99 })];

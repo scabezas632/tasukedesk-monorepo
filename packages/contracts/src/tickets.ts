@@ -149,6 +149,8 @@ export const customFieldFileSchema = z
     expired: z.boolean(),
     /** ADR-0143 §9, ADR-0095 §4: present (true) only while the copy a move or a split made of this file waits for its bytes («copiando»): agents only. */
     copying: z.literal(true).optional(),
+    /** ADR-0195 §3: present (true) only for a file the antivirus could not look into (`UNSCANNABLE`): a client asks its reader before it downloads one. */
+    unscannable: z.literal(true).optional(),
   })
   .meta({ id: 'CustomFieldFile' });
 export type CustomFieldFile = z.infer<typeof customFieldFileSchema>;

@@ -25,6 +25,11 @@ describe('the FILE values on the wire (ADR-0143 §12)', () => {
     expect(customerCustomFieldValuesToWire([value, context])).toEqual([value]);
   });
 
+  it('says to both which file the antivirus could not look into (ADR-0195 §3)', () => {
+    const locked: TicketCustomFieldView = { ...value, files: [{ ...files[0]!, unscannable: true }] };
+    for (const [wire] of [customFieldValuesToWire([locked]), customerCustomFieldValuesToWire([locked])]) expect(ticketCustomFieldValueSchema.parse(wire)).toEqual(locked);
+  });
+
   it('carries the files the antivirus holds back for the customer, copied, and never for an agent (ADR-0194 §4)', () => {
     const heldFiles = [{ id: FILE, filename: 'boleta.pdf', size: 2048, contentType: 'application/pdf', state: 'CHECKING' as const }];
     const held: TicketCustomFieldView = { ...value, files: [], heldFiles };

@@ -1957,6 +1957,7 @@ export interface CustomFieldFile {
      * @maximum 9007199254740991
      */
   size: number;
+  unscannable?: true;
 }
 
 export type TicketCustomFieldValueFill = typeof TicketCustomFieldValueFill[keyof typeof TicketCustomFieldValueFill];
