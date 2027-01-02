@@ -74,13 +74,13 @@ export class LinkContactsByCompanyDomain {
     return owner.isSome() && owner.unwrap().id === companyId;
   }
 
-  /** `true` when this contact was linked. A contact that is gone, has a company now or another domain is left as it is. */
+  /** `true` when this contact was linked. A contact that is gone, has a company now or another domain, or whose data are frozen (ADR-0191 §5), is left as it is. */
   private async linkOne(contactId: string, companyId: string, domain: string, ctx: DomainContext): Promise<Result<boolean, ConcurrencyError>> {
     return this.unitOfWork.run(async (): Promise<Result<boolean, ConcurrencyError>> => {
       const loaded = await loadContact(this.contacts, contactId);
       if (loaded.isErr()) return Ok(false);
       const contact = loaded.unwrap();
-      if (contact.companyId !== null || contact.emailDomain !== domain) return Ok(false);
+      if (contact.companyId !== null || contact.emailDomain !== domain || contact.frozen) return Ok(false);
       const changed = contact.changeCompany(companyId, ContactCompanyChangeReason.DOMAIN_ADDED, ctx);
       if (changed.isErr()) {
         // A canonical id never fails it; should the aggregate refuse anyway, it is said by ids and the code instead of passing unseen.

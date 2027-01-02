@@ -1,7 +1,7 @@
 import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import type { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import type { Result } from '../../../shared/kernel/result.js';
-import type { CustomerCompanyLinkNotAllowedError, InvalidTicketDataError, LinkedCompanyNotFoundError } from '../../domain/ticketing.errors.js';
+import type { CustomerCompanyLinkNotAllowedError, InvalidTicketDataError, LinkedCompanyNotFoundError, TicketNotModifiableError } from '../../domain/ticketing.errors.js';
 
 export interface LinkCustomerCompanyCommand {
   readonly actor: ActorRef;
@@ -13,7 +13,8 @@ export interface LinkCustomerCompanyCommand {
   readonly correlationId?: string | undefined;
 }
 
-export type LinkCustomerCompanyError = CustomerCompanyLinkNotAllowedError | LinkedCompanyNotFoundError | InvalidTicketDataError | ConcurrencyError;
+/** `TicketNotModifiableError`: the data of the customer are frozen (ADR-0191 §5). */
+export type LinkCustomerCompanyError = CustomerCompanyLinkNotAllowedError | LinkedCompanyNotFoundError | InvalidTicketDataError | TicketNotModifiableError | ConcurrencyError;
 
 /**
  * What the ticketing context asks of the contacts context (ADR-0032, ADR-0041): link the contact to a company, or unlink it. The contacts context implements it with its own

@@ -17,6 +17,14 @@ export class ContactNotFoundError extends DomainError {
   }
 }
 
+/** ADR-0191 §5: its data are frozen, so nobody changes them. What the person, or their product, says when they come in does not meet it. */
+export class ContactFrozenError extends DomainError {
+  readonly code = 'CONTACT_FROZEN';
+  constructor() {
+    super('The data of the contact are frozen');
+  }
+}
+
 /**
  * One contact per address and one per external identity (docs/03, ADR-0023). Raised by the repository, whose unique indexes
  * are the only race-free check; `reason` says which one lost (the message never carries the address or the user id).

@@ -4,10 +4,10 @@ import type { ActorRef } from '../../../shared/kernel/actor-ref.js';
 import { ConcurrencyError } from '../../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../../shared/kernel/result.js';
 import type { Result } from '../../../shared/kernel/result.js';
-import { CustomerCompanyLinkNotAllowedError, InvalidTicketDataError, LinkedCompanyNotFoundError } from '../../../ticketing/domain/ticketing.errors.js';
+import { CustomerCompanyLinkNotAllowedError, InvalidTicketDataError, LinkedCompanyNotFoundError, TicketNotModifiableError } from '../../../ticketing/domain/ticketing.errors.js';
 import type { LinkContactToCompany, LinkContactToCompanyCommand, LinkContactToCompanyError } from '../../application/link-contact-to-company.js';
 import { CompanyNotFoundError } from '../../domain/company.errors.js';
-import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../../domain/contact.errors.js';
+import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactFrozenError, ContactNotFoundError, InvalidContactDataError } from '../../domain/contact.errors.js';
 import { ContactsCompanyLinker } from '../contacts-company-linker.js';
 import { TEST_TENANT_ID } from '../../../../test/support/tenant.js';
 
@@ -34,6 +34,7 @@ describe('ContactsCompanyLinker (what the contacts context offers ticketing: lin
   it.each<[string, LinkContactToCompanyError, new (...args: never[]) => Error]>([
     ['a contact the actor may not administer', new ContactAdministrationNotAllowedError('PRODUCT_ADMIN'), CustomerCompanyLinkNotAllowedError],
     ['a company that does not exist', new CompanyNotFoundError(COMPANY), LinkedCompanyNotFoundError],
+    ['a contact whose data are frozen', new ContactFrozenError(), TicketNotModifiableError],
     ['a company id the contact refuses', new InvalidContactDataError('companyId'), InvalidTicketDataError],
   ])('translates %s, so that ticketing never sees the contacts domain', async (_, error, expected) => {
     const { linker } = useCase(Err(error));

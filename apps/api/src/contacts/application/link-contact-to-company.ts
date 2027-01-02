@@ -8,7 +8,7 @@ import { canonicalUuid } from '../../shared/kernel/uuid.js';
 import type { CompanyNotFoundError } from '../domain/company.errors.js';
 import type { CompanyRepository } from '../domain/company.repository.js';
 import { ContactCompanyChangeReason } from '../domain/contact.js';
-import { ContactNotFoundError } from '../domain/contact.errors.js';
+import { ContactFrozenError, ContactNotFoundError } from '../domain/contact.errors.js';
 import type { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, InvalidContactDataError } from '../domain/contact.errors.js';
 import type { ContactRepository } from '../domain/contact.repository.js';
 import type { ContactAdministrationPolicy } from './contact-administration.policy.js';
@@ -32,7 +32,7 @@ export interface LinkContactToCompanyCommand {
 export type LinkContactToCompanyReason = typeof ContactCompanyChangeReason.CONTACT_LINK | typeof ContactCompanyChangeReason.TICKET_LINK;
 
 export type LinkContactToCompanyError =
-  | ContactAdministrationNotAllowedError | ContactNotFoundError | CompanyNotFoundError | InvalidContactDataError | ContactAlreadyExistsError | ConcurrencyError;
+  | ContactAdministrationNotAllowedError | ContactNotFoundError | ContactFrozenError | CompanyNotFoundError | InvalidContactDataError | ContactAlreadyExistsError | ConcurrencyError;
 
 /**
  * Step 4 of the chain, "linkable later" (docs/03): the PRODUCT_ADMIN of a product that knows the contact links it to a
@@ -63,6 +63,7 @@ export class LinkContactToCompany {
       const contact = loaded.unwrap();
       // Known by a token of the product, or by a ticket in it (asked only when the token did not settle it).
       if (!contact.isKnownIn(productId) && !(await this.presence.hasTicketIn(contact.id, productId))) return Err(new ContactNotFoundError(contact.id));
+      if (contact.frozen) return Err(new ContactFrozenError());
       let companyId: string | null = null;
       if (command.companyId !== null) {
         const company = await loadCompany(this.companies, command.companyId);

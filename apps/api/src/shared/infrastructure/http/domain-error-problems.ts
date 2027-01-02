@@ -239,7 +239,7 @@ import {
 } from '../../../contacts/domain/company.errors.js';
 import { CustomerAuthenticationFailedError, CustomerIdentityUnavailableError, OriginNotAllowedError } from '../../../contacts/domain/customer-authentication.errors.js';
 import { PortalSignInFailedError } from '../../../contacts/domain/portal-session.errors.js';
-import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../../../contacts/domain/contact.errors.js';
+import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactFrozenError, ContactNotFoundError, InvalidContactDataError } from '../../../contacts/domain/contact.errors.js';
 import {
   CustomerIssuerTakenError,
   InvalidCustomerIdentityError,
@@ -653,6 +653,7 @@ export const DOMAIN_ERROR_PROBLEMS = [
   [CompanyDomainTakenError, 409, 'Company domain taken'],
   [ContactNotFoundError, 404, 'Contact not found'],
   [ContactAlreadyExistsError, 409, 'Contact already exists'],
+  [ContactFrozenError, 409, 'Contact frozen'],
   [InvalidContactDataError, 422, 'Invalid contact data'],
   [InvalidTicketDataError, 422, 'Invalid ticket data'],
   [TicketNotModifiableError, 409, 'Ticket not modifiable'],

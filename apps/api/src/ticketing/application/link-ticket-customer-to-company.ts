@@ -7,7 +7,7 @@ import type { Result } from '../../shared/kernel/result.js';
 import type { Ticket } from '../domain/ticket.js';
 import type { TicketRepository } from '../domain/ticket.repository.js';
 import { CustomerCompanyLinkNotAllowedError, InvalidTicketDataError, TicketNotFoundError } from '../domain/ticketing.errors.js';
-import type { LinkedCompanyNotFoundError, TicketAlreadyExistsError } from '../domain/ticketing.errors.js';
+import type { LinkedCompanyNotFoundError, TicketAlreadyExistsError, TicketNotModifiableError } from '../domain/ticketing.errors.js';
 import { categoryOfTicket, loadTicket } from './load-ticket.js';
 import type { ContactCompanyLinker } from './ports/contact-company.linker.js';
 import type { StatusDirectory } from './ports/status.directory.js';
@@ -28,7 +28,7 @@ export interface LinkTicketCustomerToCompanyCommand {
 }
 
 export type LinkTicketCustomerToCompanyError =
-  | TicketNotFoundError | CustomerCompanyLinkNotAllowedError | LinkedCompanyNotFoundError | InvalidTicketDataError | TicketAlreadyExistsError | ConcurrencyError;
+  | TicketNotFoundError | CustomerCompanyLinkNotAllowedError | LinkedCompanyNotFoundError | InvalidTicketDataError | TicketNotModifiableError | TicketAlreadyExistsError | ConcurrencyError;
 
 /** How many open tickets are loaded and saved per read of the walk. The walk is by id, so a ticket that is saved never moves the next page. */
 const WALK_PAGE = 100;

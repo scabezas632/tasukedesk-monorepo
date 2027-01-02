@@ -18,7 +18,7 @@ import {
   InvalidCompanyDataError,
 } from '../../domain/company.errors.js';
 import { Contact } from '../../domain/contact.js';
-import { ContactAdministrationNotAllowedError, ContactNotFoundError } from '../../domain/contact.errors.js';
+import { ContactAdministrationNotAllowedError, ContactFrozenError, ContactNotFoundError } from '../../domain/contact.errors.js';
 import { StaticFreeEmailProviders } from '../../domain/free-email-providers.js';
 import { AddCompanyDomain } from '../add-company-domain.js';
 import { CompanyAdministrationPolicy } from '../company-administration.policy.js';
@@ -173,6 +173,21 @@ describe('company and contact administration (docs/04)', () => {
       expect(contacts.outbox).toEqual([]);
       expectOk(await link.execute({ actor: admin, productId: PRODUCT, contactId, companyId: null }));
       expect((await contacts.findById(contactId)).unwrap().companyId).toBeNull();
+    });
+
+    it('does not touch a contact whose data are frozen (ADR-0191 §5), until they are not', async () => {
+      const [contactId, companyId] = [await aContact('jane@acme.example.com', PRODUCT), await aCompany()];
+      const contact = (await contacts.findById(contactId)).unwrap();
+      contact.freeze(seed);
+      expectOk(await contacts.save(contact));
+      contacts.outbox.length = 0;
+      expectErr(await link.execute({ actor: admin, productId: PRODUCT, contactId, companyId }), ContactFrozenError);
+      expect((await contacts.findById(contactId)).unwrap().companyId).toBeNull();
+      expect(contacts.outbox).toEqual([]);
+      const thawed = (await contacts.findById(contactId)).unwrap();
+      thawed.unfreeze(seed);
+      expectOk(await contacts.save(thawed));
+      expectOk(await link.execute({ actor: admin, productId: PRODUCT, contactId, companyId }));
     });
 
     it('finds the contact whatever the letter case of its id, and rejects an unknown company', async () => {

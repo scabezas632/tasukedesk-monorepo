@@ -3,11 +3,11 @@ import type { DomainError } from '../../shared/kernel/domain-error.js';
 import { Err, Ok } from '../../shared/kernel/result.js';
 import type { Result } from '../../shared/kernel/result.js';
 import type { ContactCompanyLinker, LinkCustomerCompanyCommand, LinkCustomerCompanyError } from '../../ticketing/application/ports/contact-company.linker.js';
-import { CustomerCompanyLinkNotAllowedError, InvalidTicketDataError, LinkedCompanyNotFoundError } from '../../ticketing/domain/ticketing.errors.js';
+import { CustomerCompanyLinkNotAllowedError, InvalidTicketDataError, LinkedCompanyNotFoundError, TicketNotModifiableError } from '../../ticketing/domain/ticketing.errors.js';
 import type { LinkContactToCompany } from '../application/link-contact-to-company.js';
 import { CompanyNotFoundError } from '../domain/company.errors.js';
 import { ContactCompanyChangeReason } from '../domain/contact.js';
-import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactNotFoundError, InvalidContactDataError } from '../domain/contact.errors.js';
+import { ContactAdministrationNotAllowedError, ContactAlreadyExistsError, ContactFrozenError, ContactNotFoundError, InvalidContactDataError } from '../domain/contact.errors.js';
 
 /**
  * What the contacts context offers ticketing (ADR-0032, ADR-0041), as the port of `ticketing` asks for it: link the contact of a ticket to a company, or unlink it. It is the
@@ -31,6 +31,7 @@ export class ContactsCompanyLinker implements ContactCompanyLinker {
     if (error instanceof ContactAdministrationNotAllowedError) return Err(new CustomerCompanyLinkNotAllowedError());
     if (error instanceof CompanyNotFoundError) return Err(new LinkedCompanyNotFoundError());
     if (error instanceof InvalidContactDataError) return Err(new InvalidTicketDataError('companyId'));
+    if (error instanceof ContactFrozenError) return Err(new TicketNotModifiableError('FROZEN')); // ADR-0191 §5: also from an open ticket of theirs that goes on
     if (error instanceof ConcurrencyError) return Err(error);
     if (error instanceof ContactAlreadyExistsError) return Err(new ConcurrencyError('Contact', command.contactId)); // a lost race the caller may retry
     const unmapped: ContactNotFoundError = error; // `error` is only a ContactNotFoundError here: a new error of the use case stops compiling

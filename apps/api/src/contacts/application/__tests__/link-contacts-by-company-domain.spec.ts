@@ -114,6 +114,20 @@ describe('LinkContactsByCompanyDomain', () => {
     expect(changes()).toEqual([]);
   });
 
+  it('leaves alone a contact whose data are frozen (ADR-0191 §5)', async () => {
+    const acme = await aCompany('Acme', DOMAIN);
+    const jane = await aContact(`jane@${DOMAIN}`);
+    const frozen = (await contacts.findById(jane)).unwrap();
+    frozen.freeze(contexts.create({ actor: system }));
+    expectOk(await contacts.save(frozen));
+    contacts.outbox.length = 0;
+
+    expect(expectOk(await link.execute(command(acme)))).toEqual({ linked: 0 });
+
+    expect(await companyOf(jane)).toBeNull();
+    expect(contacts.outbox).toEqual([]);
+  });
+
   it('walks more than one page', async () => {
     const acme = await aCompany('Acme', DOMAIN);
     const ids = await Promise.all(['a', 'b', 'c', 'd', 'e'].map((name) => aContact(`${name}@${DOMAIN}`)));
