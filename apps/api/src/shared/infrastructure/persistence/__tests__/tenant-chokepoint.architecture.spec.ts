@@ -321,6 +321,11 @@ const RAW_ACCESS_EXCEPTIONS: ReadonlyArray<{ readonly file: string; readonly cla
     classes: [],
     reason: 'Builds the indexes of the daily task of the periods and dates the last activity of every stored contact of the location that has none (ADR-0191 section 6): the same date for all, whatever their tenant.',
   },
+  {
+    file: 'shared/infrastructure/migrations/scripts/2027-01-03-001-data-freeze.ts',
+    classes: [],
+    reason: 'Builds the indexes that find the tickets and the contacts whose data are frozen (ADR-0191 section 5); it changes no stored document.',
+  },
   // The install diagnosis (`doctor` role, docs/14) runs outside any tenant, on whole databases, and writes nothing but its own probes, which it deletes.
   {
     file: 'doctor/mongo-doctor-database.ts',
