@@ -596,7 +596,8 @@ y lleva número `TRI-`.
   mensaje que entra (y por nota), 18 MB por respuesta que sale, 10 archivos por mensaje.
 - Estado del escaneo: `NOT_SCANNED` (sin antivirus), `PENDING`, `CLEAN`, `INFECTED` o `UNSCANNABLE`; `PENDING` e `INFECTED` no se
   descargan ni se envían. `UNSCANNABLE` es un archivo que el antivirus no pudo revisar, por ejemplo uno con contraseña: se
-  descarga y se envía, y el panel lo avisa junto a su nombre. `PENDING` es un archivo retenido:
+  descarga y se envía, el panel lo avisa junto a su nombre, y descargarlo pide confirmación al agente y al cliente
+  ([ADR-0195](adr/0195-confirmar-la-descarga-de-un-archivo-sin-revisar.md)). `PENDING` es un archivo retenido:
   lo subió un cliente, o llegó por correo o por una importación, mientras el antivirus no respondía, y la tarea `ticketing.scan-held-attachments` lo analiza después ([ADR-0193](adr/0193-antivirus-para-los-adjuntos.md) §3). Si
   la instalación ya no tiene antivirus, pasa a `NOT_SCANNED`. El cliente lee que se está revisando, o que no se aceptó, sin el motivo
   ([ADR-0194](adr/0194-cuarentena-para-los-archivos-de-los-clientes.md)). No confundirlo con el adjunto pendiente de su mensaje.
