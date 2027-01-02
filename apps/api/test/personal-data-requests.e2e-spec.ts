@@ -6,6 +6,7 @@ import type { AgentTokenIssuer } from '../src/identity/application/ports/agent-t
 import { RegisterAgent } from '../src/identity/application/register-agent.js';
 import { AGENT_TOKENS } from '../src/identity/identity.tokens.js';
 import { readZip } from '../src/privacy/infrastructure/data-file/__tests__/zip-reader.js';
+import { toBinary } from '../src/shared/infrastructure/persistence/uuid-binary.js';
 import type { ScheduledTaskRunner } from '../src/shared/infrastructure/scheduling/scheduled-task-runner.js';
 import { SCHEDULED_TASK_RUNNER } from '../src/shared/infrastructure/scheduling/scheduling.tokens.js';
 import { configurationWorld } from './support/configuration-world.js';
@@ -118,6 +119,21 @@ describe('the requests about personal data through the app: /v1/privacy/requests
     await w.as(w.http.put(`${copies}/LINEAR/DISCONNECTED`).send({ ids: [] }), officer).expect(422); // never «all of them»
   });
 
+  it('takes off the list a copy of an expired ticket that somebody erased there', async () => {
+    const copies = '/v1/privacy/retention/external-copies';
+    const [id, ticketId] = [randomUUID(), randomUUID()];
+    const stopped = { requestId: null, destination: 'LINEAR', ticketNumber: 'CAN-9', place: 'ENG-9', url: 'https://linear.app/canary/issue/ENG-9', trace: { ticketId }, deleteIssue: false, state: 'STOPPED', reason: 'DISCONNECTED', round: 1, createdAt: START };
+    await w.connection.collection('external_removals').insertOne({ _id: toBinary(id), tenantId: toBinary(TEST_TENANT_ID), ticketId: toBinary(ticketId), ...stopped } as never);
+    const list = async () => expiredCopiesSchema.parse((await w.as(w.http.get(copies), officer).expect(200)).body).items;
+
+    expect(await list()).toEqual([{ destination: 'LINEAR', reason: 'DISCONNECTED', count: 1, copies: [{ id, ticketId, ticketNumber: 'CAN-9', place: 'ENG-9', url: stopped.url }] }]);
+    await w.as(w.http.put(`${copies}/LINEAR/NOT_ALLOWED`).send({ ids: [id] }), officer).expect(204);
+    expect(await list()).toHaveLength(1); // it stopped for another reason
+    await w.as(w.http.put(`${copies}/LINEAR/DISCONNECTED`).send({ ids: [id] }), officer).expect(204);
+    expect(await list()).toEqual([]);
+    expect(await w.connection.collection('external_removals').countDocuments({})).toBe(0);
+  });
+
   it('erases the person a day after it is confirmed, and nothing says who they were any more', async () => {
     const customer = await w.customer();
     const ticketId = ((await w.as(w.http.post('/v1/tickets'), customer).send({ body: SECRET_BODY }).expect(201)).body as { id: string }).id;
@@ -126,16 +142,17 @@ describe('the requests about personal data through the app: /v1/privacy/requests
     await w.as(w.http.put(`${requests}/${id}/person`), officer).send({ contactIds: contacts.map(({ contactId }) => contactId), copyAddresses: [] }).expect(204);
 
     const confirmation = `${requests}/${id}/erasure/confirmation`;
-    const confirm = (status: number, number = 'PRI-1') => w.as(w.http.post(confirmation), officer).send({ number }).expect(status);
+    const confirm = (status: number, number = 'PRI-1', choice: { issues?: 'DELETE' } = {}) => w.as(w.http.post(confirmation), officer).send({ number, ...choice }).expect(status);
     expect(w.problem(await confirm(409)).code).toBe('PERSONAL_DATA_ERASURE_BLOCKED');
     await w.as(w.http.post(`/v1/tickets/${ticketId}/discard`), w.agent(w.ada)).send({ reason: 'SPAM' }).expect(200);
     await confirm(422, 'PRI-9');
     await w.as(w.http.post(confirmation), world.owner).send({ number: 'PRI-1' }).expect(403);
-    await confirm(204);
+    await confirm(204, 'PRI-1', { issues: 'DELETE' });
+    expect((await read(id)).run?.issues).toBe('DELETE');
     await w.as(w.http.delete(confirmation), officer).expect(204);
     expect((await read(id)).run).toBeNull();
     await confirm(204);
-    expect(await read(id)).toMatchObject({ run: { confirmedBy: { displayName: 'Privacy Officer' }, startedAt: null, counts: null } });
+    expect(await read(id)).toMatchObject({ run: { confirmedBy: { displayName: 'Privacy Officer' }, issues: 'EMPTY', startedAt: null, counts: null } });
     expect(w.problem(await w.as(w.http.post(`${requests}/${id}/erasure/retry`), officer).expect(409)).code).toBe('PERSONAL_DATA_ERASURE_NOT_STOPPED');
 
     const runner = w.app.get<ScheduledTaskRunner>(SCHEDULED_TASK_RUNNER);

@@ -118,9 +118,10 @@ export interface RemoveExternalCopyCommand {
   readonly position?: ExternalTrace | undefined;
 }
 
-/** When it has to be asked again, and from where. */
+/** When it has to be asked again, since when it waits, and from where it goes on. */
 export interface RemovalContinuing {
   readonly at: Date;
+  readonly since: Date;
   readonly position?: ExternalTrace | undefined;
 }
 
@@ -162,7 +163,8 @@ export class RemoveExternalCopy {
           return { state: 'STOPPED', reason: answer.reason };
         case 'LATER': {
           const { now } = this.contextOf(tenantId);
-          return waitingSince !== undefined && now.getTime() - waitingSince.getTime() >= LONGEST_WAIT_MS ? { state: 'STOPPED', reason: 'FAILED' } : { at: answer.at, position: answer.position };
+          const since = waitingSince ?? now;
+          return now.getTime() - since.getTime() >= LONGEST_WAIT_MS ? { state: 'STOPPED', reason: 'FAILED' } : { at: answer.at, since, position: answer.position };
         }
       }
     } catch (error) {

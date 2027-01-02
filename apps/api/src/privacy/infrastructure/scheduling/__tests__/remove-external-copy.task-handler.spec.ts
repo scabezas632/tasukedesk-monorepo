@@ -25,9 +25,10 @@ describe('RemoveExternalCopyTaskHandler (privacy.remove-external-copy, ADR-0191 
 
   it('waits until the service says, and the next time it goes on from where it was and knows since when it waits', async () => {
     const position = { at: 'page-2', known: ['a'] };
-    const payload = { removalId: REMOVAL, round: 1, since: '2027-03-10T15:00:00.000Z', position };
-    expect(await handlerOf({ at: LATER, position }).handle(run({ removalId: REMOVAL, round: 1 }))).toEqual({ kind: 'RESCHEDULED', runAt: LATER, payload });
-    expect(await handlerOf({ at: LATER }).handle(run(payload, { runAt: LATER }))).toEqual({ kind: 'RESCHEDULED', runAt: LATER, payload: { removalId: REMOVAL, round: 1, since: payload.since } });
+    const since = new Date('2027-03-10T15:00:01.000Z');
+    const payload = { removalId: REMOVAL, round: 1, since: since.toISOString(), position };
+    expect(await handlerOf({ at: LATER, since, position }).handle(run({ removalId: REMOVAL, round: 1 }))).toEqual({ kind: 'RESCHEDULED', runAt: LATER, payload });
+    expect(await handlerOf({ at: LATER, since }).handle(run(payload))).toEqual({ kind: 'RESCHEDULED', runAt: LATER, payload: { removalId: REMOVAL, round: 1, since: payload.since } });
     expect(asked.splice(0)).toMatchObject([{ waitingSince: undefined, position: undefined }, { waitingSince: new Date(payload.since), position }]);
   });
 

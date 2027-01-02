@@ -30,7 +30,7 @@ export class RemoveExternalCopyTaskHandler implements ScheduledTaskHandler {
 
   constructor(private readonly copies: Pick<RemoveExternalCopy, 'execute'>) {}
 
-  async handle({ tenantId, payload, attempt, runAt }: ScheduledTaskRun): Promise<TaskOutcome> {
+  async handle({ tenantId, payload, attempt }: ScheduledTaskRun): Promise<TaskOutcome> {
     const removalId = typeof payload['removalId'] === 'string' ? canonicalUuid(payload['removalId']) : undefined;
     const { round, since, position } = payload;
     const waitingSince = since === undefined ? undefined : new Date(since as string);
@@ -40,6 +40,6 @@ export class RemoveExternalCopyTaskHandler implements ScheduledTaskHandler {
     }
     const next = await this.copies.execute({ tenantId, removalId, round, lastAttempt: attempt >= TRIES, waitingSince, position });
     if (next === undefined) return TaskOutcome.completed();
-    return TaskOutcome.rescheduled(next.at, { removalId, round, since: (waitingSince ?? runAt).toISOString(), ...(next.position === undefined ? {} : { position: next.position }) });
+    return TaskOutcome.rescheduled(next.at, { removalId, round, since: next.since.toISOString(), ...(next.position === undefined ? {} : { position: next.position }) });
   }
 }

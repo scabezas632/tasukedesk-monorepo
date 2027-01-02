@@ -110,9 +110,10 @@ describe('removing the copies outside', () => {
 
   it('waits when it is told to, without a limit of its own but a day', async () => {
     answer = () => Promise.resolve({ kind: 'LATER', at: LATER });
-    expect(await run(A)).toEqual({ at: LATER, position: undefined });
+    expect(await run(A)).toEqual({ at: LATER, since: NOW, position: undefined });
     answer = () => Promise.resolve({ kind: 'LATER', at: LATER, position: { page: '2' } });
-    expect(await run(A, { waitingSince: new Date(NOW.getTime() - 23 * 3_600_000), position: { page: '1' } })).toEqual({ at: LATER, position: { page: '2' } });
+    const yesterday = new Date(NOW.getTime() - 23 * 3_600_000);
+    expect(await run(A, { waitingSince: yesterday, position: { page: '1' } })).toEqual({ at: LATER, since: yesterday, position: { page: '2' } });
     expect(asked).toMatchObject([{ position: undefined }, { position: { page: '1' } }]);
     expect(states()).toEqual([['PENDING', null, 1], ['PENDING', null, 1]]);
     expect(await run(A, { waitingSince: new Date(NOW.getTime() - 24 * 3_600_000) })).toBeUndefined();

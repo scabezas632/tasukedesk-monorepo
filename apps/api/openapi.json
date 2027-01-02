@@ -71451,7 +71451,7 @@
         ],
         "responses": {
           "204": {
-            "description": "They are tried again now"
+            "description": "They are tried again now. Nothing changes for the ones of `NOT_KNOWN`"
           },
           "401": {
             "content": {

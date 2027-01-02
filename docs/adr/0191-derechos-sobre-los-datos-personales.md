@@ -316,8 +316,9 @@ motivo y sus enlaces.
 - **Límites conocidos:**
   - Lo que la persona escriba en el ticket de otra después de que el borrado comenzó se elimina adentro, pero su copia no se busca.
   - Un mensaje directo de Slack que salió, pero no se pudo anotar, no se encuentra después. Queda en los registros
-    (`slack_direct_message_not_recorded`).
-  - Un hilo de Slack con más de una página de respuestas de personas puede quedar a mano: Slack limita cuántas páginas deja leer por minuto.
+    (`slack_direct_message_not_recorded`), con lo que hace falta para eliminarlo a mano.
+  - Un hilo de Slack muy largo tarda: Slack limita cuántas páginas deja leer por minuto. Si no termina en un día, queda a mano.
+  - Lo que se estaba enviando a Slack o a Linear en el mismo instante en que empieza a eliminarse su copia puede quedar allá.
 
 ### 8. Respaldos y prueba
 

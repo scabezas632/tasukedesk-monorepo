@@ -38,7 +38,7 @@ export class ExpiredCopiesController {
   /** Tries them again. Nothing changes for `NOT_KNOWN`: nobody knows how to find those. */
   @Post(':destination/:reason/retry')
   @HttpCode(204)
-  @ApiNoContent({ description: 'They are tried again now' })
+  @ApiNoContent({ description: 'They are tried again now. Nothing changes for the ones of `NOT_KNOWN`' })
   @ApiProblems(401, 403, 422, 500)
   async retry(@Param({ schema: groupPath }) path: GroupPath, @CurrentActor() actor: AgentActorRef): Promise<void> {
     orProblem(await this.retryCopies.execute({ actor, ...path }));
