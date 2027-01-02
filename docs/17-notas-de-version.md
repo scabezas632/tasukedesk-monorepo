@@ -14,7 +14,8 @@ Tasuke Desk esté en `0.x`, una versión menor puede traer cambios que rompen; s
 
 ## 0.54.0 — 2027-01-02
 
-Publicada desde la etiqueta `v0.54.0`. Las referencias de las imágenes y del chart están en «Artefactos», al final de esta sección.
+Publicada desde la etiqueta `v0.54.0` (commit `7db4e0084`). Las referencias de las imágenes y del chart están en
+«Artefactos», al final de esta sección.
 
 Descargar un archivo que el antivirus no pudo revisar ahora pide confirmación, al agente y al cliente. Sin migraciones, sin variables
 nuevas y sin cambios que rompan en `/v1`. Solo importa a quien tenga el antivirus encendido.
@@ -51,6 +52,15 @@ ClamAV no se reinicia.
 
 Siguen las [limitaciones de 0.53.0](#limitaciones-conocidas-0530). Además, una respuesta por correo lleva el archivo adjunto, y ahí no se
 puede preguntar: el agente lee el aviso antes de enviarla.
+
+### Artefactos
+
+| Artefacto | Referencia |
+|---|---|
+| Imagen de la API | `ghcr.io/scabezas632/tasuke-api:0.54.0` (`sha256:c50ea6de68a71f0058f72587df3f8b373a4549b884b85dea18db0e9740fad4e3`) |
+| Imagen del panel | `ghcr.io/scabezas632/tasuke-panel:0.54.0` (`sha256:9b8dde2de198bce2c60ae3262cef4fe79ac03182406f963e001da4424e63656b`) |
+| Chart de Helm | `oci://ghcr.io/scabezas632/charts/tasuke-desk` versión `0.54.0` (`sha256:53ba3ebd4f6b2204ee7898e1d2bdca4ce5c0f0fcac433c3592342eac3a93fb46`) |
+| Archivos del widget y de la academia | `tasuke-widget.js` y `tasuke-academy.js`, cada uno con su `.sha384` y su `.map`, adjuntos a la GitHub Release `v0.54.0` |
 
 ## 0.53.0 — 2027-01-02
 
